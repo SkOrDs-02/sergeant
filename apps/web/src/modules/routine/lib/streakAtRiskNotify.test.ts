@@ -120,6 +120,43 @@ describe("maybeNotifyStreakAtRisk", () => {
     expect(show).not.toHaveBeenCalled();
   });
 
+  it("звичка з власним нагадуванням о 20:00 не потрапляє в зведення о 20:01", () => {
+    const s = atRisk();
+    s.habits = [{ ...s.habits[0]!, reminderTimes: ["20:00"] }];
+    store.set(`routine_notify_h1_20:00_${TODAY}`, "1");
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:01")).toBe(false);
+    expect(show).not.toHaveBeenCalled();
+    // Порожнє зведення мітку дня не ставить: пізніший тік (50 хв потому) спрацює.
+    expect(store.has(streakAtRiskNotifyKey(TODAY))).toBe(false);
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:31")).toBe(true);
+  });
+
+  it("власне нагадування без мітки (не спрацювало) зведення не блокує", () => {
+    const s = atRisk();
+    s.habits = [{ ...s.habits[0]!, reminderTimes: ["20:00"] }];
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:01")).toBe(true);
+  });
+
+  it("мітка власного нагадування старша за 30 хв не глушить зведення", () => {
+    const s = atRisk();
+    s.habits = [{ ...s.habits[0]!, reminderTimes: ["20:00"] }];
+    store.set(`routine_notify_h1_20:00_${TODAY}`, "1");
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:31")).toBe(true);
+  });
+
+  it("з двох звичок глушить лише ту, чиє нагадування щойно було", () => {
+    const s = atRisk();
+    s.habits = [
+      { ...s.habits[0]!, reminderTimes: ["20:00"] },
+      { ...s.habits[0]!, id: "h2", name: "Читання" },
+    ];
+    s.completions = { h1: keysAgo(2, 9), h2: keysAgo(2, 9) };
+    store.set(`routine_notify_h1_20:00_${TODAY}`, "1");
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:01")).toBe(true);
+    expect(String(show.mock.calls[0]?.[1])).toContain("Читання");
+    expect(String(show.mock.calls[0]?.[1])).not.toContain("Зарядка");
+  });
+
   it("приватний режим: без назви звички", () => {
     const s = atRisk({ routineReminderPrivacy: "minimal" });
     maybeNotifyStreakAtRisk(s, TODAY, "20:00");

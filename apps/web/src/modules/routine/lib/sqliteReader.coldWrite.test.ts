@@ -516,8 +516,9 @@ describe("запис у холодний кеш до read-boot (справжні
       setPref(loadRoutineState(), "showFinykSubscriptionsInCalendar", true);
       await routineDualWriteIdle();
       await tick(30);
-      const patchEntry = journalEntries().find((e) => e.payload.coldPatch);
-      expect(patchEntry?.appliedInMemory).toBe(true);
+      // Д4: застосований і замінений блоб-записом патч знято фізично, а не
+      // лишено з прапором (спільні 200 слотів журналу).
+      expect(journalEntries().some((e) => e.payload.coldPatch)).toBe(false);
       const before = journalEntries().length;
 
       for (let boot = 0; boot < 2; boot++) {

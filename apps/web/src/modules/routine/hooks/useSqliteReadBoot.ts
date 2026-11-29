@@ -15,7 +15,10 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
-import { bootSqliteReadPath } from "../lib/sqliteReadBoot";
+import {
+  bootSqliteReadPath,
+  prepareRoutineReadPathForUser,
+} from "../lib/sqliteReadBoot";
 import { emitRoutineStorage } from "../lib/routineStorage";
 import {
   expectRoutineReadBootNow,
@@ -36,12 +39,17 @@ export function useSqliteReadBoot(): void {
   // cache (QA D-001) and an anonymous visitor reads back what
   // `useRoutineDualWriteBoot` wrote under the same id.
   const userId = useLocalUserId();
-  const didBoot = useRef(false);
+  // Для якого id цей екземпляр хука вже бутив диск (гість → акаунт = новий буті).
+  const bootedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (didBoot.current || !userId) return;
-    didBoot.current = true;
+    if (!userId || bootedFor.current === userId) return;
+    bootedFor.current = userId;
 
+    // Інший користувач без reload: спершу скидання read-path гостя, потім boot.
+    // Кеш очищено: екрани перечитують стан і до першого читання показують
+    // «Завантажую…», а не дані гостя.
+    if (prepareRoutineReadPathForUser(userId)) emitRoutineStorage();
     markRoutineReadBootStarted();
     void bootSqliteReadPath(userId)
       .then((activated) => {

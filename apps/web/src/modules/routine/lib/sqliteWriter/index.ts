@@ -7,10 +7,8 @@ import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import type { DualWriteOutcome } from "@sergeant/dualwrite-core";
 import { logger as webLogger } from "@shared/lib";
 
-import {
-  recordDualWriteOutcome,
-  recordReadFallback,
-} from "../../../../core/observability/dualWriteTelemetry.js";
+import { recordDualWriteOutcome } from "../../../../core/observability/dualWriteTelemetry.js";
+import { refreshAfterReplay } from "./replayRefresh.js";
 import {
   applyRoutineDualWriteOps,
   type ApplyDualWriteResult,
@@ -26,15 +24,17 @@ import {
 import {
   __resetColdWriteGuardForTests,
   ackColdPatchEntries,
+  coldPatchIdsOf,
+  dropColdPatchEntry,
   effectiveJournalColdPatch,
   journalColdPatch,
   nextMonotonicClientTs,
   rememberColdPatchEntry,
+  reportColdPatchNotJournaled,
   stripColdBlobOps,
   type RoutineJournalPayload,
 } from "./coldWriteGuard.js";
 import {
-  ackDualWrite,
   journalDualWrite,
   pendingDualWrites,
   settleDualWriteEntry,
@@ -47,8 +47,6 @@ import {
 import {
   getCachedSqliteCompletions,
   isRoutineStateDiskLoaded,
-  refreshSqliteCompletions,
-  refreshSqliteRoutineState,
   seedRoutineColdPatch,
   setRoutineColdRebaseListener,
 } from "../sqliteReader.js";
@@ -405,17 +403,24 @@ export function triggerRoutineDualWrite(
   // Строго зростаючий clientTs: LWW адаптерів строго `>`.
   const clientTs = nextMonotonicClientTs(ctx.getNow());
   const userId = ctx.getUserId();
-  if (cold && userId) journalColdPatch(userId, prev, next, clientTs);
+  // Патч не ліг у журнал: намір живе лише в памʼяті, тож той самий банер, що
+  // й для збою SQL (раз на сесію).
+  if (cold && userId && !journalColdPatch(userId, prev, next, clientTs)) {
+    reportColdPatchNotJournaled();
+  }
+  // Корекція після накладання патча несе маркер: які патчі вона вже враховує.
+  const covers = ackPatch && userId ? coldPatchIdsOf(userId) : [];
   const journalId =
     ops.length > 0 && userId
       ? journalDualWrite<RoutineJournalPayload>("routine", userId, {
           ops,
           clientTs,
+          ...(covers.length > 0 ? { coversPatches: covers } : {}),
         })
       : null;
   // Патч людини ліг у звичайний журнальований запис (або нічого не змінює).
-  if (ackPatch && (ops.length === 0 || journalId !== null)) {
-    ackColdPatchEntries();
+  if (ackPatch && userId && (ops.length === 0 || journalId !== null)) {
+    ackColdPatchEntries(userId);
   }
   startRoutineRun(ctx, ops, clientTs, next, journalId, ordered);
 }
@@ -433,14 +438,14 @@ function replayRoutineJournal(ctx: RoutineDualWriteContext): void {
     replayedJournalIds.add(entry.id);
     // Запис-патч: намір людини щодо порядку й prefs з минулого запуску.
     if (entry.payload.coldPatch) {
-      // Частини, перекриті новішим блоб-записом, і вже застосований у
-      // `:memory:` патч (N4) не відтворюються: блоб несе кінцевий стан.
+      // Патч, який уже враховано (маркер `coversPatches` у пізнішому записі),
+      // і застосований у `:memory:` не відтворюються: блоб несе кінцевий стан.
       const patch = effectiveJournalColdPatch(entries, index);
       if (!patch) {
-        if (!entry.appliedInMemory) ackDualWrite(entry.id);
+        dropColdPatchEntry(entry.id); // перекрито/застосовано: фізично, і в `:memory:`
         return;
       }
-      rememberColdPatchEntry(entry.id);
+      rememberColdPatchEntry(entry.id, userId, patch);
       // Диск ще не прочитано: засіваємо СИНХРОННО, до реплей-ранів, і ПІД
       // живий патч (N3): живий намір цієї сесії перекриває журнальний. Інакше
       // старий намір, засіяний після читання, відкочував би новіший вибір.
@@ -534,43 +539,6 @@ function startRoutineRun(
 
 function wroteRows(outcome: DualWriteOutcome | null): boolean {
   return outcome?.status === "applied" && outcome.result.applied > 0;
-}
-
-/**
- * Перечитати кеш і сповістити екран після реплею журналу на старті.
- *
- * AI-CONTEXT (прогін `full-2026-11-19`): запис, чия сторінка померла до
- * коміту в SQLite, доїжджає в базу реплеєм, але read-boot до того вже
- * прогрів кеш порожнім знімком. Write-through-у в реплею немає, тож
- * Рутина показувала «Звичок ще немає» до наступного перезавантаження. У
- * залогіненого це маскував pull-refresh sync-рушія
- * (`refreshCachesAfterPull`), а в аноніма рушія немає. Фінік, Їжа й Фізрук
- * перечитують кеш після КОЖНОГО застосування; Рутина — лише тут, бо на
- * звичайному шляху теплий кеш уже тримає оптимістичний стан.
- */
-async function refreshAfterReplay(ctx: RoutineDualWriteContext): Promise<void> {
-  const userId = ctx.getUserId();
-  if (!userId) return;
-  try {
-    const client = await ctx.getMigrationClient();
-    if (!client) return;
-    await refreshSqliteRoutineState(client, userId);
-    await refreshSqliteCompletions(client, userId);
-  } catch (err) {
-    recordReadFallback(
-      "routine",
-      err instanceof Error
-        ? `replay-refresh-failed: ${err.message}`
-        : "replay-refresh-failed",
-    );
-    return;
-  }
-  try {
-    window.dispatchEvent(new CustomEvent(ROUTINE_EVENT));
-  } catch {
-    /* noop — без window (тести, воркер) сповіщати нікого */
-  }
-  emitHubBus("storageUpdated", undefined);
 }
 
 function logSafe(

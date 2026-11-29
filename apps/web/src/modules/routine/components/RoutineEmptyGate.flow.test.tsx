@@ -20,6 +20,7 @@ vi.mock("../../../core/auth/AuthContext", () => ({
   useAuth: () => ({ user: { id: "u1" }, status: "authenticated" }),
 }));
 vi.mock("../lib/sqliteReadBoot", () => ({
+  prepareRoutineReadPathForUser: () => false,
   bootSqliteReadPath: () =>
     new Promise<boolean>((resolve) => {
       resolveBoot = (v) => {

@@ -38,6 +38,10 @@ vi.mock("./sqliteReader.js", () => ({
 }));
 
 import {
+  __resetRoutineReadBootStateForTests,
+  isRoutineReadBootExhausted,
+} from "./readBootState";
+import {
   ROUTINE_BOOT_RETRY_DELAYS_MS,
   __resetSqliteReadBootForTests,
   bootSqliteReadPath,
@@ -47,6 +51,7 @@ describe("bootSqliteReadPath", () => {
   afterEach(() => {
     vi.useRealTimers();
     __resetSqliteReadBootForTests();
+    __resetRoutineReadBootStateForTests();
   });
 
   beforeEach(() => {
@@ -128,7 +133,9 @@ describe("bootSqliteReadPath", () => {
     vi.useFakeTimers();
     getSqliteDbMock.mockRejectedValue(new Error("down"));
     await bootSqliteReadPath("u1");
+    expect(isRoutineReadBootExhausted()).toBe(false); // ще пробуємо
     await vi.advanceTimersByTimeAsync(120_000);
+    expect(isRoutineReadBootExhausted()).toBe(true); // читання не вдалося
     // 1 спроба буту + по одній на кожну затримку.
     expect(getSqliteDbMock).toHaveBeenCalledTimes(
       1 + ROUTINE_BOOT_RETRY_DELAYS_MS.length,

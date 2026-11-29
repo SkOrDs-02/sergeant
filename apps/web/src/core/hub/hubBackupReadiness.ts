@@ -32,6 +32,7 @@ import { getCachedFizrukSqliteState } from "../../modules/fizruk/lib/sqliteReade
 import { isFizrukDualWriteRegistered } from "../../modules/fizruk/lib/sqliteWriter/index";
 import { getCachedNutritionSqliteState } from "../../modules/nutrition/lib/sqliteReader";
 import { isNutritionDualWriteRegistered } from "../../modules/nutrition/lib/sqliteWriter/index";
+import { isRoutineReadBootExhausted } from "../../modules/routine/lib/readBootState";
 import {
   getCachedSqliteCompletions,
   getCachedSqliteRoutineState,
@@ -43,10 +44,11 @@ export type HubRestoreModule = "finyk" | "fizruk" | "routine" | "nutrition";
 
 /**
  * Чому імпорт зараз заблокований: `loading` (контекст не зареєстрований чи
- * кеш холодний), `sync` (локально все готово, але повного pull з акаунта ще не
- * було), `null` (можна).
+ * кеш холодний), `failed` (диск Рутини не прочитано всю сесію: повтори читання
+ * вичерпано, «скоро» тут було б неправдою), `sync` (локально все готово, але
+ * повного pull з акаунта ще не було), `null` (можна).
  */
-export type HubRestoreBlock = "loading" | "sync" | null;
+export type HubRestoreBlock = "loading" | "failed" | "sync" | null;
 
 /**
  * Для залогіненого користувача: чи наздогнала локальна репліка акаунт. Анонім
@@ -88,6 +90,19 @@ function isModuleLocallyReady(module: HubRestoreModule): boolean {
   }
 }
 
+/**
+ * Читання диска Рутини не вдалося всю сесію. Стелі часу на «ще читається»
+ * немає навмисно (replace поверх непрочитаного диска небезпечний), тож це
+ * єдиний шлях до чесного тексту. Пізніше прочитаний диск (sync-pull) знімає стан.
+ */
+function isModuleReadFailed(module: HubRestoreModule): boolean {
+  return (
+    module === "routine" &&
+    isRoutineReadBootExhausted() &&
+    !isRoutineStateDiskLoaded()
+  );
+}
+
 export function isHubRestoreModuleReady(module: HubRestoreModule): boolean {
   return isModuleLocallyReady(module) && isHubRestoreSynced();
 }
@@ -96,7 +111,9 @@ export function isHubRestoreModuleReady(module: HubRestoreModule): boolean {
 export function getHubRestoreModuleBlock(
   module: HubRestoreModule,
 ): HubRestoreBlock {
-  if (!isModuleLocallyReady(module)) return "loading";
+  if (!isModuleLocallyReady(module)) {
+    return isModuleReadFailed(module) ? "failed" : "loading";
+  }
   return isHubRestoreSynced() ? null : "sync";
 }
 
@@ -109,6 +126,7 @@ const ALL_MODULES: readonly HubRestoreModule[] = [
 
 /** Причина блокування кнопки імпорту, або `null`, коли імпорт можна. */
 export function getHubRestoreBlock(): HubRestoreBlock {
+  if (ALL_MODULES.some(isModuleReadFailed)) return "failed";
   if (!ALL_MODULES.every(isModuleLocallyReady)) return "loading";
   return isHubRestoreSynced() ? null : "sync";
 }

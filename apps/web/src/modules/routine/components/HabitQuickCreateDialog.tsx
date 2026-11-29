@@ -220,14 +220,17 @@ export function HabitQuickCreateDialog({
         : patch;
       // Звичку могли видалити на іншому пристрої чи вкладці, поки форма була
       // відкрита: `updateHabit` тоді no-op, а тост «оновлено» збрехав би.
-      if (!routine.habits.some((h) => h.id === editingId)) {
+      // Звіряємо з тим самим станом сховища, у який пише `updateHabit`, а не з
+      // React-станом: видалення могло дійти в кеш раніше, ніж перерендерилась форма.
+      const fresh = loadRoutineState();
+      if (!fresh.habits.some((h) => h.id === editingId)) {
         toast.warning("Цю звичку вже видалено, зміни не збережено.");
         onClose();
         return;
       }
       // Рахуємо поза updater-ом: `updateHabit` пише у сховище й емітить подію,
       // а побічний ефект в updater-і викликає setState слухача посеред рендеру.
-      setRoutine(updateHabit(loadRoutineState(), editingId, changed));
+      setRoutine(updateHabit(fresh, editingId, changed));
       hapticSuccess();
       toast.success("Звичку оновлено.");
     } else {

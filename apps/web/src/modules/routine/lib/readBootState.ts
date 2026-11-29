@@ -37,6 +37,7 @@ let expected = false;
 let started = false;
 let settled = false;
 let gateReleased = false;
+let exhausted = false;
 let version = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let runTimer: ReturnType<typeof setTimeout> | null = null;
@@ -106,6 +107,48 @@ export function settleRoutineReadBoot(): void {
   notify();
 }
 
+/**
+ * Повтори читання диска вичерпано (`boot-retries-exhausted`): цієї сесії диск
+ * Рутини не прочитано. Це окремий стан від «ще читається»: імпорт бекапу не
+ * має обіцяти «скоро», а чесно сказати, що читання не вдалося. Стелі часу
+ * немає навмисно: replace поверх непрочитаного диска небезпечний.
+ */
+export function markRoutineReadBootExhausted(): void {
+  if (exhausted) return;
+  exhausted = true;
+  notify();
+}
+
+export function isRoutineReadBootExhausted(): boolean {
+  return exhausted;
+}
+
+/**
+ * Користувач змінився без reload (гість → акаунт): read-path перебутовується,
+ * тож «вирішено» й «вичерпано» гостя не діють. Очікувачів запису відпускаємо
+ * (їхні опи підуть у нову партицію після нового рішення, а не повиснуть).
+ */
+export function resetRoutineReadBootForUserChange(): void {
+  settled = false;
+  started = false;
+  gateReleased = false;
+  exhausted = false;
+  expected = true;
+  if (runTimer !== null) {
+    clearTimeout(runTimer);
+    runTimer = null;
+  }
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  const release = waiters;
+  waiters = [];
+  for (const resolve of release) resolve();
+  armCeiling();
+  notify();
+}
+
 /** `true`, доки порожній стан показувати рано. */
 export function isRoutineReadBootPending(): boolean {
   return expected && !settled && !gateReleased;
@@ -146,6 +189,7 @@ export function __resetRoutineReadBootStateForTests(): void {
   started = false;
   settled = false;
   gateReleased = false;
+  exhausted = false;
   version = 0;
   if (timer !== null) {
     clearTimeout(timer);

@@ -342,8 +342,34 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     expect(saved.endDate).toBe("2026-12-31");
   });
 
+  it("перевірка «вже видалено» йде за кешем сховища, а не за React-станом", async () => {
+    const onClose = vi.fn();
+    const h1 = makeHabit("h1", "Пошта");
+    // Кеш сховища уже без звички, а React-стан ще тримає її (запізнілий рендер).
+    __setRoutineSqliteStateCacheForTests({ habits: [] });
+    render(
+      <Harness
+        initial={{ ...defaultRoutineState(), habits: [h1] }}
+        editingId="h1"
+        onClose={onClose}
+      />,
+    );
+    fireEvent.change(screen.getByDisplayValue("Пошта"), {
+      target: { value: "Пошта 2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    expect(
+      await screen.findByText("Цю звичку вже видалено, зміни не збережено."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Звичку оновлено.")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("не каже «оновлено», якщо звичку тим часом видалено", async () => {
     const onClose = vi.fn();
+    __setRoutineSqliteStateCacheForTests({
+      habits: [makeHabit("h1", "Пошта")],
+    });
     function DeletedHarness() {
       const [routine, setRoutine] = useState<RoutineState>({
         ...defaultRoutineState(),
@@ -353,7 +379,11 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
         <ToastProvider>
           <button
             type="button"
-            onClick={() => setRoutine((s) => ({ ...s, habits: [] }))}
+            onClick={() => {
+              // Видалення доходить у кеш сховища (pull), а потім у React-стан.
+              __setRoutineSqliteStateCacheForTests({ habits: [] });
+              setRoutine((s) => ({ ...s, habits: [] }));
+            }}
           >
             видалити з іншого пристрою
           </button>

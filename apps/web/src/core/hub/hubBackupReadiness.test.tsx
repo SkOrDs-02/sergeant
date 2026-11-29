@@ -46,6 +46,10 @@ import {
   markInitialPullComplete,
 } from "../syncEngine/initialPullState";
 import {
+  __resetRoutineReadBootStateForTests,
+  markRoutineReadBootExhausted,
+} from "../../modules/routine/lib/readBootState";
+import {
   getHubRestoreBlock,
   getHubRestoreModuleBlock,
   isHubRestoreModuleReady,
@@ -154,6 +158,29 @@ describe("isHubRestoreReady", () => {
     });
     expect(getCachedSqliteRoutineState().refreshedAt).not.toBeNull();
     expect(isHubRestoreModuleReady("routine")).toBe(false);
+  });
+
+  it("Рутина: повтори читання диска вичерпано, диск не прочитано = failed, а не «ще завантажується»", () => {
+    clearSqliteRoutineStateCache();
+    __setRoutineSqliteCompletionsCacheForTests({});
+    setCachedSqliteRoutineState({
+      habits: [],
+      tags: [],
+      categories: [],
+      prefs: {},
+      habitOrder: [],
+      completionNotes: {},
+      skips: {},
+    });
+    expect(getHubRestoreBlock()).toBe("loading");
+    markRoutineReadBootExhausted();
+    expect(getHubRestoreBlock()).toBe("failed");
+    expect(getHubRestoreModuleBlock("routine")).toBe("failed");
+    expect(getHubRestoreModuleBlock("finyk")).toBeNull();
+    // Диск пізніше прочитано (sync-pull): стан знято, імпорт відкривається.
+    __setRoutineSqliteStateCacheForTests({});
+    expect(getHubRestoreBlock()).toBeNull();
+    __resetRoutineReadBootStateForTests();
   });
 
   it("Рутина потребує обидва кеші: і стану, і відміток", () => {

@@ -39,6 +39,12 @@ import {
 import { migrateRoutine } from "./clientMigrate.js";
 import { registerRealEntryCounter } from "../../../core/onboarding/realEntryProbe.js";
 import {
+  markRoutineReadBootExhausted,
+  resetRoutineReadBootForUserChange,
+} from "./readBootState.js";
+import {
+  clearSqliteCompletionsCache,
+  clearSqliteRoutineStateCache,
   getCachedSqliteRoutineState,
   holdRoutineColdPatchAfterBootFailure,
   refreshSqliteCompletions,
@@ -67,6 +73,8 @@ export const ROUTINE_BOOT_RETRY_DELAYS_MS: readonly number[] = [
 ];
 
 let booted = false;
+/** Для кого read-path востаннє бутився: зміна id без reload = інший користувач. */
+let bootedForUserId: string | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cancelBootRetry(): void {
@@ -101,6 +109,7 @@ function scheduleBootRetry(
   const delay = ROUTINE_BOOT_RETRY_DELAYS_MS[attempt];
   if (delay === undefined) {
     recordReadFallback("routine", "boot-retries-exhausted");
+    markRoutineReadBootExhausted(); // імпорт бекапу каже правду, а не «скоро»
     return;
   }
   cancelBootRetry();
@@ -131,6 +140,31 @@ function scheduleBootRetry(
       () => scheduleBootRetry(userId, attempt + 1, partition),
     );
   }, delay);
+}
+
+/**
+ * Перехід гість → акаунт БЕЗ reload (`AuthContext`: `anon → user` навмисно не
+ * робить teardown, щоб перенос анонімних даних встиг). Модульний стан read-path
+ * лишається від гостя: кеш тримає його дані, прапор «диск прочитано» і
+ * незастосований холодний патч (порядок/prefs) теж його. Патч гостя НЕ можна
+ * накладати на базу акаунта: перенос гостьових даних (`anonymousDataMigration`)
+ * їде рядками таблиць, а патчу в таблиці немає. Тому на зміну id скидаємо read-
+ * path цілком: кеші, патч, `touched`, boot-прапор, повтори і рішення read-boot
+ * (екрани знову показують «Завантажую…», запис чекає читання). Далі hook бутить
+ * диск під новим id (партицію до цього вже перемкнув перенос). Журнал гостя
+ * (`local-anon`) не чіпаємо: це його дані. Викликати ДО `markRoutineReadBootStarted`.
+ * Повертає `true`, коли скидання було.
+ */
+export function prepareRoutineReadPathForUser(userId: string): boolean {
+  const previous = bootedForUserId;
+  bootedForUserId = userId;
+  if (previous === null || previous === userId) return false;
+  cancelBootRetry();
+  booted = false;
+  clearSqliteRoutineStateCache();
+  clearSqliteCompletionsCache();
+  resetRoutineReadBootForUserChange();
+  return true;
 }
 
 /**
@@ -175,5 +209,6 @@ export async function bootSqliteReadPath(
 /** Test helper — reset boot state between specs. */
 export function __resetSqliteReadBootForTests(): void {
   booted = false;
+  bootedForUserId = null;
   cancelBootRetry();
 }

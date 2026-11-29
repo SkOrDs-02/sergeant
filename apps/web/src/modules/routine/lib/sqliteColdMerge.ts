@@ -99,6 +99,24 @@ export function diffColdPatch(prev: BlobFields, next: BlobFields): ColdPatch {
   };
 }
 
+/**
+ * Зливає дві перестановки (Д3): старіша не губиться, коли нова переставила
+ * ІНШІ id. Відносний порядок id, яких нова не згадує, береться зі старішої
+ * (вони йдуть першими); для спільних id виграє нова (їхній порядок задає
+ * вона). Дублікати відкидаються.
+ */
+function mergeOrderSeq(
+  older: readonly string[] | undefined,
+  newer: readonly string[] | undefined,
+): string[] | undefined {
+  if (!newer || newer.length === 0) return older ? [...older] : undefined;
+  if (!older || older.length === 0) return [...newer];
+  const inNewer = new Set(newer);
+  const out = [...new Set(older.filter((id) => !inNewer.has(id)))];
+  for (const id of newer) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
 /** Накладає новіший патч на старіший (останній вибір виграє). */
 export function mergeColdPatch(older: ColdPatch, newer: ColdPatch): ColdPatch {
   const removed = new Set(older.orderRemoved);
@@ -110,7 +128,7 @@ export function mergeColdPatch(older: ColdPatch, newer: ColdPatch): ColdPatch {
     removed.delete(id);
     if (!added.includes(id)) added.push(id);
   }
-  const orderSeq = newer.orderSeq ?? older.orderSeq;
+  const orderSeq = mergeOrderSeq(older.orderSeq, newer.orderSeq);
   return {
     prefs: { ...older.prefs, ...newer.prefs },
     orderAdded: added,

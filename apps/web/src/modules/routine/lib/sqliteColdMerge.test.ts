@@ -71,4 +71,33 @@ describe("ColdPatch: перестановка порядку", () => {
       "y",
     ]);
   });
+  it("Д3: перестановка з сесії 1 не губиться, коли сесія 2 переставила інші id", () => {
+    const session1 = {
+      ...emptyColdPatch(),
+      orderAdded: ["x", "y"],
+      orderSeq: ["y", "x"],
+    };
+    const session2 = {
+      ...emptyColdPatch(),
+      orderAdded: ["z", "w"],
+      orderSeq: ["w", "z"],
+    };
+    const merged = mergeColdPatch(session1, session2);
+    expect(merged.orderSeq).toEqual(["y", "x", "w", "z"]);
+    expect(applyColdPatchToOrder(["c", "b", "a"], merged)).toEqual([
+      "c",
+      "b",
+      "a",
+      "y",
+      "x",
+      "w",
+      "z",
+    ]);
+  });
+
+  it("Д3: для спільних id виграє новіша, решта старішої лишається попереду", () => {
+    const older = { ...emptyColdPatch(), orderSeq: ["a", "b", "c"] };
+    const newer = { ...emptyColdPatch(), orderSeq: ["c", "a"] };
+    expect(mergeColdPatch(older, newer).orderSeq).toEqual(["b", "c", "a"]);
+  });
 });
