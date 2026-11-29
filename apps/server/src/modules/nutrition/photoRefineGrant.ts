@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Request, RequestHandler } from "express";
 import { withBypassContext, withUserContext } from "../../db.js";
 import { requireAiQuota } from "../../http/index.js";
+import { isDatabaseConfigured } from "../../http/badOutputRefundCap.js";
 import {
   isAiBadOutput,
   isRefundableStatus,
@@ -73,7 +74,7 @@ export async function recordPhotoRefineGrant(
   userId: string | undefined,
   imageBase64: string,
 ): Promise<void> {
-  if (!userId || !process.env["DATABASE_URL"]) return;
+  if (!userId || !isDatabaseConfigured()) return;
   try {
     const now = Date.now();
     const expiredBefore = new Date(now - REFINE_GRANT_TTL_MS);
@@ -130,7 +131,7 @@ async function tryConsumeFreeRefine(
   userId: string,
   imageBase64: string,
 ): Promise<boolean> {
-  if (!process.env["DATABASE_URL"]) return false;
+  if (!isDatabaseConfigured()) return false;
   try {
     const freshAfter = new Date(Date.now() - REFINE_GRANT_TTL_MS);
     const r = await withUserContext(userId, (db) =>

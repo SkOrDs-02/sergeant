@@ -80,7 +80,10 @@ vi.mock("./hooks/useNutritionPantries", () => ({
     activePantryId: "default",
     effectiveItems: [],
     pantryStorageErr: "",
+    pantryItems: [],
     upsertItem: vi.fn(),
+    upsertItemForAutoImport: vi.fn(() => []),
+    revertReplenish: vi.fn(),
     removeItem: vi.fn(),
     consumeItem: vi.fn(),
     addPantry: vi.fn(),
@@ -151,21 +154,15 @@ vi.mock("./hooks/useNutritionUiState", () => ({
   })),
 }));
 
-const mockShoppingToPantry = {
-  readyCount: 0,
-  ambiguousShopIds: new Set<string>(),
-  ambiguousItems: [],
-  addCheckedToPantry: vi.fn(),
-  resolveAmbiguous: vi.fn(),
-  dismissAmbiguous: vi.fn(),
-};
-vi.mock("./hooks/useShoppingToPantry", () => ({
-  useShoppingToPantry: vi.fn(() => mockShoppingToPantry),
-}));
-
 const mockShopping = {
-  shoppingList: [],
-  checkedItems: [{ name: "Молоко" }, { name: "Яйця" }],
+  shoppingList: { categories: [] },
+  checkedItems: [
+    { id: "s1", name: "Молоко" },
+    { id: "s2", name: "Яйця" },
+  ],
+  // Справжній `useShoppingToPantry` прибирає зі списку те, що лягло в комору.
+  removeItems: vi.fn(),
+  restoreItems: vi.fn(),
   addItems: vi.fn(),
   toggleItem: vi.fn(),
   clearChecked: vi.fn(),
@@ -257,7 +254,12 @@ vi.mock("@shared/hooks/useCloudPullPending", () => ({
   useCloudPullPending: vi.fn(() => false),
 }));
 
-const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+const mockToast = {
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  show: vi.fn(),
+};
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: vi.fn(() => mockToast),
 }));
@@ -741,7 +743,7 @@ describe("NutritionApp — page shells", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
     }
     expect(screen.getByTestId("nutrition-pantry-page")).toBeInTheDocument();
-    expect(mockShoppingToPantry.addCheckedToPantry).toHaveBeenCalledTimes(1);
+    expect(mockShopping.removeItems).toHaveBeenCalledWith(["s1", "s2"]);
   });
 
   it("opens the populated meal segment and closes its detail sheet", () => {

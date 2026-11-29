@@ -2,6 +2,14 @@ import { withSubjectContext } from "../db.js";
 import { toKyivISODate } from "@sergeant/shared";
 
 /**
+ * Чи є база в цьому процесі. Читається на кожен виклик, а не з `env`:
+ * юніт-тести вмикають і вимикають `DATABASE_URL` після завантаження модулів.
+ */
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env["DATABASE_URL"]);
+}
+
+/**
  * Денна стеля повернень квоти за `AI_BAD_OUTPUT` (модель відпрацювала, оплата
  * апстріму є, але вивід непридатний). Без стелі «зламай вивід моделі» (напис
  * на фото, текст у qna) давав би необмежену кількість безкоштовних викликів.
@@ -20,7 +28,7 @@ export async function tryConsumeBadOutputRefund(
   userId: string,
   dailyCap: number = AI_BAD_OUTPUT_REFUND_DAILY_CAP,
 ): Promise<boolean> {
-  if (!process.env["DATABASE_URL"]) return false;
+  if (!isDatabaseConfigured()) return false;
   const subject = `u:${userId}`;
   try {
     const r = await withSubjectContext(subject, (db) =>
