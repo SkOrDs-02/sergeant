@@ -167,6 +167,23 @@ function fiveYears(pick: (i: number) => boolean): string[] {
   return out;
 }
 
+/**
+ * Найкращий із кількох прогонів. Один замір на годиннику ловить не лише
+ * алгоритм, а й паузу раннера (GC після важкого тесту вище, сусідні таски
+ * turbo): у CI той самий виклик одного разу зайняв 1195 мс при 3 мс локально.
+ * Мінімум із пʼяти паузу відсіює, а квадрат (секунди на КОЖЕН прогін) ні.
+ */
+function bestOf<T>(run: () => T, times = 5): { ms: number; value: T } {
+  let ms = Infinity;
+  let value = run();
+  for (let i = 0; i < times; i++) {
+    const t0 = performance.now();
+    value = run();
+    ms = Math.min(ms, performance.now() - t0);
+  }
+  return { ms, value };
+}
+
 describe("бюджет часу найдовшої серії (5 років відміток)", () => {
   it("гнучка 5 разів на тиждень < 200 мс", () => {
     const done = fiveYears((i) => (i + BASE + 3) % 7 < 5);
@@ -178,9 +195,10 @@ describe("бюджет часу найдовшої серії (5 років ві
       weeklyTargetHistory: [{ from: key(0), target: 5 }],
     };
     const today = key(5 * 365 - 1);
-    const t0 = performance.now();
-    const v = longestStreakForHabit(habit, done, today);
-    expect(performance.now() - t0).toBeLessThan(200);
+    const { ms, value: v } = bestOf(() =>
+      longestStreakForHabit(habit, done, today),
+    );
+    expect(ms).toBeLessThan(200);
     expect(v).toBeGreaterThan(200);
   });
 
@@ -193,18 +211,18 @@ describe("бюджет часу найдовшої серії (5 років ві
       startDate: key(0),
     };
     const today = key(5 * 365 - 1);
-    const t0 = performance.now();
-    longestStreakForHabit(habit, done, today);
-    expect(performance.now() - t0).toBeLessThan(200);
+    expect(
+      bestOf(() => longestStreakForHabit(habit, done, today)).ms,
+    ).toBeLessThan(200);
 
     const habits = Array.from({ length: 10 }, (_, n) => ({
       ...habit,
       id: `h${n}`,
     }));
     const completions = Object.fromEntries(habits.map((h) => [h.id, done]));
-    const t1 = performance.now();
-    longestStreakAcrossHabits(habits, completions, today);
-    expect(performance.now() - t1).toBeLessThan(1500);
+    expect(
+      bestOf(() => longestStreakAcrossHabits(habits, completions, today), 3).ms,
+    ).toBeLessThan(1500);
   });
 });
 
