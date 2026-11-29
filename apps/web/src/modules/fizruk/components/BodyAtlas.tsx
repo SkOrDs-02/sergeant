@@ -224,11 +224,17 @@ interface BodyAtlasProps {
    * ignored: the page still opens, just without a highlight.
    */
   focusMuscleId?: string | null | undefined;
+  /**
+   * Compact-only: дія праворуч у рядку перемикача «Спереду / Ззаду»
+   * (кнопка «Атлас» у картці відновлення).
+   */
+  toolbarEnd?: ReactNode;
 }
 
 export function BodyAtlas({
   data,
   compact = false,
+  toolbarEnd,
   onOpenFull,
   onAskCoach,
   focusMuscleId,
@@ -332,13 +338,28 @@ export function BodyAtlas({
             ariaLabel="Режим карти мʼязів"
           />
         )}
-        <div className="flex-1" />
-        <BodyAtlasSegGroup
-          options={SIDES}
-          value={side}
-          onChange={pickSide}
-          ariaLabel="Бік тіла"
-        />
+        {compact ? (
+          <>
+            <BodyAtlasSegGroup
+              options={SIDES}
+              value={side}
+              onChange={pickSide}
+              ariaLabel="Бік тіла"
+            />
+            <div className="flex-1" />
+            {toolbarEnd}
+          </>
+        ) : (
+          <>
+            <div className="flex-1" />
+            <BodyAtlasSegGroup
+              options={SIDES}
+              value={side}
+              onChange={pickSide}
+              ariaLabel="Бік тіла"
+            />
+          </>
+        )}
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
@@ -351,7 +372,7 @@ export function BodyAtlas({
               : "max-w-[300px] basis-[300px]",
           )}
         >
-          <div className="mb-1.5 flex items-center justify-center gap-2 text-style-caption text-subtle">
+          <div className="mb-1.5 flex items-center justify-center gap-2 text-style-caption text-muted">
             <span>{LEGEND_COPY[mode].left}</span>
             <div className="flex h-1.5 w-28 overflow-hidden rounded-lg">
               {Array.from({ length: 24 }, (_, i) => (
@@ -565,7 +586,7 @@ export function BodyAtlas({
                         cx={c[0]}
                         cy={c[1]}
                         r={0.9}
-                        className="fill-subtle"
+                        className="fill-muted"
                       />
                       <text
                         x={tx}
@@ -574,7 +595,7 @@ export function BodyAtlas({
                         fontSize={7.6}
                         className={cn(
                           "select-none",
-                          isSel ? "fill-text font-medium" : "fill-subtle",
+                          isSel ? "fill-text font-medium" : "fill-muted",
                         )}
                       >
                         {BODY_ATLAS_MUSCLE_LABELS_UK[slot.id]}
@@ -598,7 +619,7 @@ export function BodyAtlas({
               ) : (
                 <>
                   <p className="text-style-label text-text">{t.emptyTitle}</p>
-                  <p className="mt-1 text-style-caption text-subtle">
+                  <p className="mt-1 text-style-caption text-muted">
                     {t.emptyDescription}
                   </p>
                 </>
@@ -659,7 +680,7 @@ function SelectedCard({
 
       {datum.exercises.length > 0 && (
         <>
-          <p className="mb-1.5 text-style-caption text-subtle">
+          <p className="mb-1.5 text-style-caption text-muted">
             Вправи на цю групу
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -694,7 +715,7 @@ function SelectedCard({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-panel bg-surface p-2.5">
-      <p className="text-style-caption text-subtle">{label}</p>
+      <p className="text-style-caption text-muted">{label}</p>
       <p className="mt-0.5 text-lg font-medium text-text">{value}</p>
     </div>
   );

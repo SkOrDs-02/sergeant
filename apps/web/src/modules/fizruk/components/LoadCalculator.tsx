@@ -63,10 +63,10 @@ export function LoadCalculator({
   return (
     <Card>
       <div className="flex items-baseline justify-between gap-2 mb-3">
-        <SectionHeading as="div" size="xs" variant="fizruk">
+        <SectionHeading as="div" size="xs" variant="text">
           Калькулятор навантаження
         </SectionHeading>
-        <div className="text-style-caption text-subtle">
+        <div className="text-style-caption text-muted">
           {reduced ? t.referenceLabel : t.peakLabel} ={" "}
           <Measure value={oneRM} unit={t.kgUnit} />
         </div>
@@ -90,9 +90,7 @@ export function LoadCalculator({
               >
                 {zone.goal}
               </span>
-              <span className="text-style-caption text-subtle">
-                {zone.desc}
-              </span>
+              <span className="text-style-caption text-muted">{zone.desc}</span>
             </div>
             <div className="grid grid-cols-4 gap-1">
               {zone.entries.map((entry) => (
@@ -105,7 +103,7 @@ export function LoadCalculator({
                   // висоту осередка (і зон) тією самою.
                   className="text-center bg-panel border border-line rounded-panel py-[5px] px-1"
                 >
-                  <div className="text-style-caption text-subtle leading-none mb-0.5">
+                  <div className="text-style-caption text-muted leading-none mb-0.5">
                     {entry.percent}%
                   </div>
                   <div className="text-style-label text-text tabular-nums leading-tight">

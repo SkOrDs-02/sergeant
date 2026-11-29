@@ -10,7 +10,7 @@ import {
   EmptyState,
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
-import { Measure } from "@shared/components/ui/Measure";
+import { Quantity } from "../components/exercise/Quantity";
 import { Button } from "@shared/components/ui/Button";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
@@ -292,9 +292,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
             </div>
           )}
           {muscleLabels.length === 0 && (
-            <p className="text-style-caption text-subtle mt-1">
-              Профіль вправи
-            </p>
+            <p className="text-style-caption text-muted mt-1">Профіль вправи</p>
           )}
         </div>
 
@@ -323,7 +321,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
             <p className="text-style-label text-text">
               {`${messages.fizruk.oneRmAging.regressionTitle} · ${best.deltaVsPeakPct}%`}
             </p>
-            <p className="text-style-caption text-subtle">
+            <p className="text-style-caption text-muted">
               {messages.fizruk.oneRmAging.regressionNote}
             </p>
           </div>
@@ -335,7 +333,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               prominence={history.length > 0 ? "hero" : "panel"}
               tone="fizruk"
             >
-              <SectionHeading as="h2" size="lg" variant="fizruk">
+              <SectionHeading as="h2" size="lg" variant="text">
                 {isStrengthCard
                   ? recordCopy.strengthTitle
                   : recordDim === "time"
@@ -348,24 +346,27 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 <>
                   <div className="text-style-headline text-text mt-1 tabular-nums">
                     {best.best1rm ? (
-                      <Measure value={best.best1rm} unit="кг" />
+                      <Quantity value={best.best1rm} unit="кг" />
                     ) : (
                       "—"
                     )}
                   </div>
-                  <div className="text-style-caption text-subtle mt-1">
+                  <div className="text-style-caption text-muted mt-1">
                     {best.bestSet ? (
                       <>
-                        <Measure value={best.bestSet.weightKg ?? 0} unit="кг" />{" "}
+                        <Quantity
+                          value={best.bestSet.weightKg ?? 0}
+                          unit="кг"
+                        />{" "}
                         ×{" "}
-                        <Measure value={best.bestSet.reps ?? 0} unit="повт." />
+                        <Quantity value={best.bestSet.reps ?? 0} unit="повт." />
                       </>
                     ) : (
                       recordCopy.strengthEmpty
                     )}
                   </div>
                   {best.bestSet?.at && (
-                    <div className="text-style-caption text-subtle mt-1">
+                    <div className="text-style-caption text-muted mt-1">
                       {formatShortDate(best.bestSet.at)}
                     </div>
                   )}
@@ -377,7 +378,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                       ? formatRecordValue(nonStrengthRecord)
                       : "—"}
                   </div>
-                  <div className="text-style-caption text-subtle mt-1">
+                  <div className="text-style-caption text-muted mt-1">
                     {nonStrengthRecord?.at
                       ? formatShortDate(nonStrengthRecord.at)
                       : nonStrengthRecord
@@ -399,64 +400,63 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 </>
               )}
               {aging.isStale && (
-                <div className="text-style-caption text-subtle mt-1">
+                <div className="text-style-caption text-muted mt-1">
                   {messages.fizruk.prBoard.staleBadge}
                 </div>
               )}
             </Card>
           )}
           <Card>
-            <SectionHeading as="h2" size="lg" variant="fizruk">
+            <SectionHeading as="h2" size="lg" variant="text">
               Наступного разу
             </SectionHeading>
-            <div className="text-style-headline text-text mt-1 tabular-nums">
-              {suggestedNext ? (
-                <Measure
-                  value={suggestedNext.weightKg}
-                  unit="кг"
-                  fractionDigits={1}
-                />
-              ) : (
-                "—"
-              )}
-            </div>
-            <div className="text-style-caption text-subtle mt-1">
-              {suggestedNext ? (
-                <>
-                  × <Measure value={suggestedNext.reps} unit="повт." />
-                </>
-              ) : (
-                "Заповни підходи, щоб зʼявилась рекомендація"
-              )}
-            </div>
-            {/* Обидва поля в гейті, а не одне: `altReps` теж необовʼязкове,
-                і шаблонний рядок до цього виводив би буквальне
-                «undefined повт.». Типізація це показала, бо `Measure`
-                приймає число, а не рядок. */}
-            {suggestedNext?.altWeightKg != null &&
-              suggestedNext.altReps != null && (
-                <div className="text-style-caption text-text mt-1">
-                  або{" "}
-                  <Measure
-                    value={suggestedNext.altWeightKg}
-                    unit="кг"
-                    fractionDigits={1}
-                  />{" "}
-                  × <Measure value={suggestedNext.altReps} unit="повт." />
+            <div className="mt-1 space-y-1 text-style-body tabular-nums">
+              <div className="font-bold text-text">
+                {suggestedNext ? (
+                  <>
+                    <Quantity
+                      value={suggestedNext.weightKg}
+                      unit="кг"
+                      fractionDigits={1}
+                    />{" "}
+                    × <Quantity value={suggestedNext.reps} unit="повт." />
+                  </>
+                ) : (
+                  <span className="font-normal text-muted">
+                    Заповни підходи, щоб зʼявилась рекомендація
+                  </span>
+                )}
+              </div>
+              {/* Обидва поля в гейті, а не одне: `altReps` теж необовʼязкове,
+                  і шаблонний рядок до цього виводив би буквальне
+                  «undefined повт.». Типізація це показала, бо `Quantity`
+                  приймає число, а не рядок. */}
+              {suggestedNext?.altWeightKg != null &&
+                suggestedNext.altReps != null && (
+                  <div className="text-text">
+                    або{" "}
+                    <Quantity
+                      value={suggestedNext.altWeightKg}
+                      unit="кг"
+                      fractionDigits={1}
+                    />{" "}
+                    × <Quantity value={suggestedNext.altReps} unit="повт." />
+                  </div>
+                )}
+              {suggestedNext && best.lastTop && (
+                <div className="text-muted">
+                  зараз:{" "}
+                  <Quantity value={best.lastTop.weightKg ?? 0} unit="кг" /> ×{" "}
+                  <Quantity value={best.lastTop.reps ?? 0} unit="повт." />
                 </div>
               )}
-            {suggestedNext && best.lastTop && (
-              <div className="text-style-caption text-subtle mt-1">
-                зараз: <Measure value={best.lastTop.weightKg ?? 0} unit="кг" />{" "}
-                × <Measure value={best.lastTop.reps ?? 0} unit="повт." />
-              </div>
-            )}
+            </div>
           </Card>
         </div>
 
         {hasStrength && (
           <Card>
-            <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+            <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Прогресія 1RM (за тижнями)
             </SectionHeading>
             <ExerciseProgressChart
@@ -470,7 +470,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
 
         {hasStrength && (
           <Card>
-            <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+            <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Обʼєм тренування (кг × повтори, за тижнями)
             </SectionHeading>
             {/* PR-Z3 (ревізія 2026-11-17): `volPoints` це сума вага × повтори
@@ -487,7 +487,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
 
         {hasCardio && (
           <Card>
-            <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+            <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               {recordCopy.paceTitle}
             </SectionHeading>
             <ExerciseProgressChart
@@ -497,7 +497,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               formatValue={formatPaceMinKm}
               color={chartStatusSeries.warning}
             />
-            <div className="text-style-caption text-subtle mt-1">
+            <div className="text-style-caption text-muted mt-1">
               {recordCopy.paceHint}
             </div>
           </Card>
@@ -505,7 +505,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
 
         {hasCardio && (
           <Card>
-            <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+            <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Дистанція (км): кардіо
             </SectionHeading>
             <ExerciseProgressChart
@@ -530,7 +530,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         )}
 
         <Card padding="lg">
-          <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+          <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
             Історія підходів
           </SectionHeading>
           {history.length === 0 ? (
@@ -551,12 +551,12 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                     className="border border-line rounded-panel p-3 bg-bg"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-style-caption text-subtle">
+                      <div className="text-style-caption text-muted">
                         {workout?.startedAt
                           ? formatShortDate(workout.startedAt)
                           : "—"}
                       </div>
-                      <div className="text-style-caption px-2 py-1 rounded-lg border border-line text-subtle">
+                      <div className="text-style-caption px-2 py-1 rounded-lg border border-line text-muted">
                         {item.type === "strength"
                           ? "силова"
                           : item.type === "distance"
@@ -598,7 +598,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 ))}
               {history.length > visibleHistoryCount && (
                 <div className="flex flex-col items-center gap-2 pt-1">
-                  <p className="text-style-caption text-subtle">
+                  <p className="text-style-caption text-muted">
                     {messages.fizruk.exercise.historyShownPrefix}{" "}
                     {visibleHistoryCount}{" "}
                     {messages.fizruk.exercise.historyShownOfWord}{" "}

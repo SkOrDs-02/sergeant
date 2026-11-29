@@ -9,6 +9,7 @@ import {
   EmptyState,
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
+import { Icon } from "@shared/components/ui/Icon";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { messages } from "@shared/i18n/uk";
 import { useDailyLog } from "../hooks/useDailyLog";
@@ -307,7 +308,7 @@ export function Progress({ onNavigate }: ProgressProps) {
             <h1 className="text-style-headline text-text">
               {messages.fizruk.progress.title}
             </h1>
-            <p className="text-style-caption text-subtle mt-0.5">
+            <p className="text-style-caption text-muted mt-0.5">
               {quickStats.latestWorkoutAt !== "—"
                 ? `Останнє: ${quickStats.latestWorkoutAt} · ${quickStats.prsCount} PR`
                 : "Аналітика тренувань"}
@@ -316,7 +317,7 @@ export function Progress({ onNavigate }: ProgressProps) {
           {/* «PR 0» до першого рекорду подає порожній стан як результат. */}
           {(!loaded || quickStats.prsCount > 0) && (
             <div className="text-center">
-              <div className="text-style-caption text-subtle">PR</div>
+              <div className="text-style-caption text-muted">PR</div>
               {loaded ? (
                 <div className="text-base font-extrabold text-text tabular-nums">
                   {quickStats.prsCount}
@@ -365,7 +366,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 <div className="text-style-label text-text">
                   {messages.fizruk.progress.measurementsTitle}
                 </div>
-                <div className="text-style-caption text-subtle truncate">
+                <div className="text-style-caption text-muted truncate">
                   {messages.fizruk.progress.measurementsSubtitle} ·{" "}
                   {entries.length}{" "}
                   {pluralize(
@@ -376,6 +377,12 @@ export function Progress({ onNavigate }: ProgressProps) {
                   )}
                 </div>
               </div>
+              <Icon
+                name="chevron-right"
+                size="md"
+                className="shrink-0 text-muted"
+                aria-hidden
+              />
             </button>
 
             {/*
@@ -469,7 +476,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Weight trend chart */}
                 {weightTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.weightTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -484,7 +491,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Body fat trend chart */}
                 {fatTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.bodyFatTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -499,7 +506,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Wellbeing chart */}
                 {wellbeingData.length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.wellbeing}
                     </SectionHeading>
                     <WellbeingChart data={wellbeingData} />
@@ -566,7 +573,7 @@ function BodyStatRow({
           {value}
         </span>
         {trend && (
-          <span className="block text-style-caption text-subtle tabular-nums">
+          <span className="block text-style-caption text-muted tabular-nums">
             {trend}
           </span>
         )}

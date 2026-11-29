@@ -86,7 +86,7 @@ export function PrBoard({
   return (
     <Card padding="lg">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <SectionHeading size="xs" variant="fizruk">
+        <SectionHeading size="xs" variant="text">
           {messages.fizruk.prBoard.heading} · {prs.length}
         </SectionHeading>
         {filtered.length !== prs.length && (
@@ -106,8 +106,8 @@ export function PrBoard({
             className={cn(
               "focus-ring shrink-0 px-3 min-h-[44px] rounded-lg text-style-caption transition-colors border",
               prFilter === "all"
-                ? "bg-text text-bg border-line dark:text-bg"
-                : "bg-panel border-line text-subtle hover:text-text",
+                ? "bg-text text-bg border-text dark:text-bg"
+                : "bg-panel border-control text-text hover:bg-panelHi",
             )}
           >
             {messages.fizruk.prBoard.filterAll}
@@ -121,8 +121,8 @@ export function PrBoard({
               className={cn(
                 "focus-ring shrink-0 px-3 min-h-[44px] rounded-lg text-style-caption transition-colors border whitespace-nowrap",
                 prFilter === g
-                  ? "bg-text text-bg border-line dark:text-bg"
-                  : "bg-panel border-line text-subtle hover:text-text",
+                  ? "bg-text text-bg border-text dark:text-bg"
+                  : "bg-panel border-control text-text hover:bg-panelHi",
               )}
             >
               {primaryGroupsUk?.[g] || g}

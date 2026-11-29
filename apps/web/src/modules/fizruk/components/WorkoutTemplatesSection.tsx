@@ -363,7 +363,7 @@ export function WorkoutTemplatesSection({
                         >
                           <button
                             type="button"
-                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-danger-strong dark:text-danger hover:text-danger px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-danger-strong dark:text-danger hover:text-danger px-1 focus-ring"
                             aria-label={messages.fizruk.templateSection.ungroup}
                             onClick={() => handleRemoveGroup(group.id)}
                           >

@@ -36,7 +36,7 @@ export function QuickTemplatesCard({
       <div className="flex items-center justify-between gap-2 mb-3">
         {/* Була «Швидкий старт» — так само називалась кнопка на вкладці
             «Тренування», яка робила інше (власник 2026-09-16). */}
-        <SectionHeading as="h2" size="lg" variant="fizruk">
+        <SectionHeading as="h2" size="lg" variant="text">
           {copy.title}
         </SectionHeading>
         <span className="text-style-caption text-muted">

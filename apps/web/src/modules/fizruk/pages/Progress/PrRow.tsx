@@ -58,14 +58,14 @@ export function PrRow({
         */}
         <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 mt-0.5 min-w-0 text-style-caption text-muted">
           {facts}
-          <span className="ml-auto shrink-0 text-subtle">{caption}</span>
+          <span className="ml-auto shrink-0 text-muted">{caption}</span>
         </div>
         {footer}
       </div>
       <Icon
         name="chevron-right"
         size="md"
-        className="shrink-0 text-subtle"
+        className="shrink-0 text-muted"
         aria-hidden
       />
     </button>

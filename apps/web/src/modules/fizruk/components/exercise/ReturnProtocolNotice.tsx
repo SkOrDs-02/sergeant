@@ -13,7 +13,7 @@
  * Витягнуто окремим компонентом, бо `pages/Exercise.tsx` уже близько до
  * стелі `max-lines: 600` (Hard Rule #18).
  */
-import { Measure } from "@shared/components/ui/Measure";
+import { Quantity } from "./Quantity";
 import { messages } from "@shared/i18n/uk";
 import type { OneRmAging } from "@sergeant/fizruk-domain/domain";
 
@@ -38,9 +38,9 @@ export function ReturnProtocolNotice({ aging }: ReturnProtocolNoticeProps) {
         <p className="text-style-caption text-text">
           {injury ? t.injuryNote : comeback ? t.comebackNote : t.staleNote}
         </p>
-        <p className="text-style-caption text-subtle mt-1 tabular-nums">
+        <p className="text-style-caption text-muted mt-1 tabular-nums">
           {t.referenceLabel}:{" "}
-          <Measure value={aging.reference1rm} unit={t.kgUnit} />
+          <Quantity value={aging.reference1rm} unit={t.kgUnit} />
           {aging.reductionPct > 0
             ? ` · −${aging.reductionPct}% ${t.reducedSuffix}`
             : ""}

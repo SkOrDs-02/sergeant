@@ -192,7 +192,7 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
 
   return (
     <Card as="section" aria-label={messages.fizruk.body.formAriaLabel}>
-      <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
+      <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
         {messages.fizruk.body.formHeading}
       </SectionHeading>
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -347,7 +347,7 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
         {isEntryEmpty && !submitSuccess && (
           <p
             id="body-entry-empty"
-            className="text-style-caption text-subtle -mt-2"
+            className="text-style-caption text-muted -mt-2"
           >
             {messages.fizruk.body.entryEmpty}
           </p>

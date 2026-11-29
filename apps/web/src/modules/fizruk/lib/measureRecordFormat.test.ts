@@ -22,22 +22,22 @@ const rec = (over: Partial<MeasureRecord>): MeasureRecord => ({
 
 describe("формат значення рекорду", () => {
   it("час: секунди до хвилини, далі хв:с", () => {
-    expect(formatRecordTime(45)).toBe("45 с");
+    expect(formatRecordTime(45)).toBe("45 с");
     expect(formatRecordTime(2700)).toBe("45:00");
   });
   it("дистанція: км з комою, нижче кілометра — метри", () => {
     expect(formatRecordValue(rec({ dimension: "distance", value: 8200 }))).toBe(
-      "8,2 км",
+      "8,2 км",
     );
     expect(formatRecordValue(rec({ dimension: "distance", value: 40 }))).toBe(
-      "40 м",
+      "40 м",
     );
   });
   it("повтори й темп", () => {
     expect(formatRecordValue(rec({ dimension: "reps", value: 25 }))).toBe(
-      "25 повт.",
+      "25 повт.",
     );
-    expect(formatRecordPace(330)).toBe("5:30 /км");
+    expect(formatRecordPace(330)).toBe("5:30 /км");
   });
   it("підпис за величиною", () => {
     expect(recordCaption(rec({ dimension: "time" }))).toBe("найдовший");

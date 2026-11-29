@@ -28,6 +28,7 @@ import { StartConflictSheet } from "../components/dashboard/StartConflictSheet";
 import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import { HeroCard, type HeroCardState } from "../components/dashboard/HeroCard";
 import { PrBadge, isPrBadgeVisible } from "../components/dashboard/PrBadge";
+import { workoutHistoryTitle } from "../lib/workoutHistoryRow";
 import { RecentWorkoutsSection } from "../components/dashboard/RecentWorkoutsSection";
 import { recoveryConflictsForExercise } from "@sergeant/fizruk-domain";
 import { workoutDurationSec } from "@sergeant/fizruk-domain";
@@ -371,10 +372,17 @@ export function Dashboard({
     });
   }, [workouts, measurements, dayKey]);
 
-  const recentWorkouts = useMemo(
-    () => listRecentCompletedWorkouts(workouts || [], { limit: 3 }),
-    [workouts],
-  );
+  // Назва рядка та сама, що в журналі («Жим · Присід», «Швидкий запис»):
+  // `row.label` з домену знає лише нотатку чи першу вправу.
+  const recentWorkouts = useMemo(() => {
+    const byStart = new Map((workouts || []).map((w) => [w.startedAt, w]));
+    return listRecentCompletedWorkouts(workouts || [], { limit: 3 }).map(
+      (row) => {
+        const w = byStart.get(row.startedAt);
+        return w ? { ...row, label: workoutHistoryTitle(w) } : row;
+      },
+    );
+  }, [workouts]);
 
   // Спека `fizruk-hero-recovery-bars.md` рішення 1: до 6 рядків «стан тіла»
   // для hero — травми першими, далі мʼязи з навантаженням за 14 днів.

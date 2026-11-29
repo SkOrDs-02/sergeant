@@ -242,7 +242,7 @@ export function AddMeasurementForm({
 
   return (
     <Card>
-      <SectionHeading as="div" size="xs" className="mb-3" variant="fizruk">
+      <SectionHeading as="div" size="xs" className="mb-3" variant="text">
         {messages.fizruk.measurements.addHeading}
       </SectionHeading>
       {body}

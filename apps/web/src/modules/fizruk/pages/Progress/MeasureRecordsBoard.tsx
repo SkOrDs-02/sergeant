@@ -33,7 +33,7 @@ export function MeasureRecordsBoard({
   if (rows.length === 0) return null;
   return (
     <Card padding="lg">
-      <SectionHeading size="xs" variant="fizruk" className="mb-3">
+      <SectionHeading size="xs" variant="text" className="mb-3">
         {messages.fizruk.records.boardHeading} · {rows.length}
       </SectionHeading>
       <div className="space-y-2">
