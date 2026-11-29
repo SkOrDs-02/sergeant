@@ -26,7 +26,6 @@ import { useFizrukProgramStart } from "./hooks/useFizrukProgramStart";
 import { useRecovery } from "./hooks/useRecovery";
 import { useInjuries } from "./hooks/useInjuries";
 import { HARD_BLOCK_START_COPY } from "./components/workouts/WorkoutsConfirmDialogs";
-import { useFizrukQuickStart } from "./hooks/useFizrukQuickStart";
 import { useFizrukDualWriteBoot } from "./hooks/useFizrukDualWriteBoot";
 import { useFizrukSqliteReadBoot } from "./hooks/useFizrukSqliteReadBoot";
 import { useFizrukWorkoutReminder } from "./hooks/useFizrukWorkoutReminder";
@@ -157,16 +156,6 @@ function FizrukAppBody({
     onRecoveryConflict: (start) => setPendingRiskyProgramStart(() => start),
   });
 
-  // Той самий `onConflict`, що й у програмного старту: діалог «уже є
-  // активне тренування» один на обидва шляхи, тож людина не бачить двох
-  // схожих модалок залежно від того, звідки почала.
-  const handleQuickStart = useFizrukQuickStart({
-    workouts,
-    createWorkout,
-    navigate,
-    onConflict: (start) => setPendingProgramStart(() => start),
-  });
-
   // Активне тренування (указівник сесії), а не перше незавершене в списку:
   // інакше «Завершити» могло закрити не те. Без указівника (стерся) беремо
   // перше незавершене, як і детектор конфлікту.
@@ -181,16 +170,19 @@ function FizrukAppBody({
     resolveStaleWorkout(current, resolution, start);
   };
 
-  // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) відкриває
-  // аркуш «Почати тренування», а не лише веде на сторінку: стан аркуша
-  // живе у `Workouts`, тож сюди йде лічильник-запит, а не boolean —
-  // повторний інтент має відкрити аркуш і після того, як його закрили.
+  // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) і кнопка
+  // «Почати тренування» на порожньому Огляді відкривають аркуш вибору
+  // способу, а не лише ведуть на сторінку: стан аркуша живе у `Workouts`,
+  // тож сюди йде лічильник-запит, а не boolean — повторний запит має
+  // відкрити аркуш і після того, як його закрили. Порожньої сесії в один
+  // тап немає ніде (канон §3, рішення власника 2026-09-16 і 2026-11-29).
   const [quickStartRequest, setQuickStartRequest] = useState(0);
+  const openStartSheet = () => {
+    navigate("workouts");
+    setQuickStartRequest((n) => n + 1);
+  };
   usePwaAction(pwaAction, onPwaActionConsumed, {
-    start_workout: () => {
-      navigate("workouts");
-      setQuickStartRequest((n) => n + 1);
-    },
+    start_workout: openStartSheet,
   });
 
   // First-run flag bookkeeping. Fizruk's Dashboard already surfaces an
@@ -321,7 +313,7 @@ function FizrukAppBody({
                   slot,
                 })
               }
-              onQuickStart={handleQuickStart}
+              onRequestStart={openStartSheet}
               onOpenModule={onOpenModule}
             />
           </SwipePages>

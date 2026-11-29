@@ -418,16 +418,6 @@ export function useWorkoutsOrchestrator(
     isLoading: !workoutsLoaded,
   };
 
-  const handleQuickStart = useCallback(() => {
-    requestWorkoutStart(() => {
-      const workout = createWorkout();
-      setActiveWorkoutId(workout.id);
-      trackFizrukWorkoutStarted(workout.id, "quick_start");
-      if (onWorkoutStarted) onWorkoutStarted(workout.id);
-      else setView("log");
-    });
-  }, [createWorkout, onWorkoutStarted, requestWorkoutStart]);
-
   /**
    * «Внести проведене заняття» — тренування заднім числом.
    *
@@ -647,7 +637,6 @@ export function useWorkoutsOrchestrator(
     recentWorkouts,
     handlePullRefresh,
     journalQuery,
-    handleQuickStart,
     logPastOpen,
     setLogPastOpen,
     submitPastWorkout,

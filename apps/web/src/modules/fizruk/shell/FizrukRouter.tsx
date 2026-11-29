@@ -104,7 +104,7 @@ export interface FizrukRouterProps {
     target: FizrukPage | string,
     options?: FizrukNavigateOptions,
   ) => void;
-  onQuickStart: () => void;
+  onRequestStart: () => void;
   onStartProgramWorkout: (
     session: ProgramSessionDef,
     program: TrainingProgramDef,
@@ -130,7 +130,7 @@ function renderPage(props: FizrukRouterProps) {
     quickStartRequest,
     onNavigate,
     onStartProgramWorkout,
-    onQuickStart,
+    onRequestStart,
     onOpenModule,
   } = props;
   switch (page) {
@@ -142,7 +142,7 @@ function renderPage(props: FizrukRouterProps) {
           todaySession={todaySession}
           restSession={restSession ?? null}
           onStartProgramWorkout={onStartProgramWorkout}
-          onQuickStart={onQuickStart}
+          onRequestStart={onRequestStart}
           onNavigate={onNavigate}
         />
       );

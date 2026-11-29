@@ -372,7 +372,7 @@ export function EmptyState({
   body,
   onOpenTemplates,
   onOpenPrograms,
-  onQuickStart,
+  onRequestStart,
   cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "empty" }>;
@@ -380,7 +380,7 @@ export function EmptyState({
   readonly body: HeroBodyInfo;
   readonly onOpenTemplates: () => void;
   readonly onOpenPrograms: () => void;
-  readonly onQuickStart?: (() => void) | undefined;
+  readonly onRequestStart?: (() => void) | undefined;
   readonly cornerSlot?: ReactNode;
 }) {
   const templatesLabel = state.hasTemplates
@@ -414,11 +414,11 @@ export function EmptyState({
         <Button
           variant="solid"
           className="col-span-2"
-          onClick={onQuickStart ?? onOpenTemplates}
+          onClick={onRequestStart ?? onOpenTemplates}
         >
-          {onQuickStart ? messages.fizruk.hero.quickStart : templatesLabel}
+          {onRequestStart ? messages.fizruk.hero.startWorkout : templatesLabel}
         </Button>
-        {onQuickStart ? (
+        {onRequestStart ? (
           <Button
             variant="outline"
             tone="neutral"
@@ -431,7 +431,7 @@ export function EmptyState({
         <Button
           variant="outline"
           tone="neutral"
-          className={onQuickStart ? "whitespace-nowrap px-2" : "col-span-2"}
+          className={onRequestStart ? "whitespace-nowrap px-2" : "col-span-2"}
           onClick={onOpenPrograms}
         >
           {messages.fizruk.hero.programs}

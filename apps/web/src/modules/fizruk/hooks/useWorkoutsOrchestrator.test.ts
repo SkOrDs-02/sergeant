@@ -445,17 +445,6 @@ describe("useWorkoutsOrchestrator – handleRiskyTemplateConfirm", () => {
   });
 });
 
-describe("useWorkoutsOrchestrator – handleQuickStart", () => {
-  it("creates an empty workout and opens it", () => {
-    const { result } = renderHook(() => useWorkoutsOrchestrator());
-    act(() => result.current.handleQuickStart());
-    expect(mockCreateWorkout).toHaveBeenCalled();
-    expect(mockAddItem).not.toHaveBeenCalled();
-    expect(result.current.activeWorkoutId).toBe("w-new");
-    expect(result.current.view).toBe("log");
-  });
-});
-
 describe("useWorkoutsOrchestrator – repeatWorkout", () => {
   function makeSourceWorkout(overrides: Record<string, unknown> = {}) {
     return {

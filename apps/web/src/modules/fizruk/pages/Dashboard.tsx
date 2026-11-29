@@ -95,12 +95,11 @@ interface DashboardProps {
    */
   onNavigate: (target: FizrukPage | string) => void;
   /**
-   * «Швидкий старт» — порожнє тренування зараз. До PR-Z6 порожній hero
-   * пропонував лише «Створити шаблон» і «До програм», тобто на першому
-   * запуску з Огляду СТАРТУВАТИ було нічим: обидві кнопки вели у списки, а
-   * єдина кнопка старту жила на сусідній вкладці.
+   * «Почати тренування» у порожньому hero: веде на вкладку «Тренування» з
+   * відкритим аркушем вибору способу (за шаблоном / підібрати вправи / за
+   * програмою). Порожньої сесії в один тап немає (канон §3, 2026-11-29).
    */
-  onQuickStart?: (() => void) | undefined;
+  onRequestStart?: (() => void) | undefined;
 }
 
 export function Dashboard({
@@ -109,7 +108,7 @@ export function Dashboard({
   todaySession,
   restSession,
   onStartProgramWorkout,
-  onQuickStart,
+  onRequestStart,
   onNavigate,
 }: DashboardProps) {
   // Use the shared nominative formatter so weekday matches HubHeader
@@ -573,7 +572,7 @@ export function Dashboard({
           onOpenPlan={openPlan}
           onOpenTemplates={openTemplates}
           onOpenPrograms={() => onOpenPrograms?.()}
-          {...(onQuickStart ? { onQuickStart } : {})}
+          {...(onRequestStart ? { onRequestStart } : {})}
           cornerSlot={
             isPrBadgeVisible(prLatest) ? <PrBadge pr={prLatest} /> : undefined
           }

@@ -436,7 +436,6 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     handlePullRefresh: vi.fn(),
     handleDeleteExerciseConfirm: vi.fn(),
     handleRiskyTemplateConfirm: vi.fn(),
-    handleQuickStart: vi.fn(),
     startWorkoutFromTemplate: vi.fn(),
     repeatWorkout: vi.fn(),
     summarizeWorkoutForFinish: vi.fn(),
@@ -809,17 +808,17 @@ describe("Workouts page — home action wiring", () => {
     // Рішення власника 2026-09-16: спосіб старту обирають усередині аркуша
     // (шаблон / підбір вправ / програма), тож кнопка більше не створює
     // порожнє тренування напряму.
-    const handleQuickStart = vi.fn();
+    const startWorkoutFromTemplate = vi.fn();
     mockedOrchestrator.mockReturnValue(
       makeOrchestrator("home", {
-        handleQuickStart,
+        startWorkoutFromTemplate,
       }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
     );
 
     renderWorkouts();
     fireEvent.click(screen.getByTestId("request-start"));
 
-    expect(handleQuickStart).not.toHaveBeenCalled();
+    expect(startWorkoutFromTemplate).not.toHaveBeenCalled();
     expect(screen.getByTestId("quick-start-sheet")).toBeInTheDocument();
   });
 
