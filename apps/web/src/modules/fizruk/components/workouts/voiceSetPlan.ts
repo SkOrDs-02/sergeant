@@ -19,6 +19,7 @@ export interface VoiceParsed {
   weight: number | null;
   reps: number | null;
   sets: number | null;
+  exerciseName?: string | null | undefined;
 }
 
 export type VoiceSetPlan =
@@ -31,9 +32,12 @@ export type VoiceSetPlan =
       appended: number;
     };
 
-/** Порожній плановий рядок: повторів немає, а прапорець не «зроблено». */
+/**
+ * Порожній плановий РОБОЧИЙ рядок: повторів немає, прапорець не «зроблено»,
+ * тип не розминка (голос не перетворює розминку на робочий підхід).
+ */
 function isEmptyPlannedRow(s: WorkoutSet): boolean {
-  return !(Number(s.reps) > 0) && s.done !== true;
+  return !(Number(s.reps) > 0) && s.done !== true && s.setType !== "warmup";
 }
 
 export function planVoiceSets(
@@ -43,6 +47,13 @@ export function planVoiceSets(
 ): VoiceSetPlan {
   const reps = Number(parsed.reps);
   if (!Number.isFinite(reps) || reps <= 0) return { ok: false };
+  // «3 по 10 з вагою 60»: парсер не вміє «з вагою» і лишає слово в назві, а
+  // вагу губить (було б 0×10). Слід «вага» в назві при `weight == null` значить,
+  // що вагу сказали, але не розпізнали, тож це не підхід (правка парсера
+  // зачепила б інших споживачів).
+  if (parsed.weight == null && /ваг/i.test(parsed.exerciseName ?? "")) {
+    return { ok: false };
+  }
   const wantedRaw = Number(parsed.sets);
   const count =
     Number.isFinite(wantedRaw) && wantedRaw >= 1
@@ -58,7 +69,13 @@ export function planVoiceSets(
       ...(base ?? {}),
       weightKg,
       reps,
-      ...(isRetro ? {} : { done: true }),
+      // Ретро: ✓ немає, але плановий `done:false` рядок із введеним значенням
+      // стає зарахованим (як `withDoneOnCountInput`); без прапорця — не чіпаємо.
+      ...(isRetro
+        ? base?.done === false
+          ? { done: true }
+          : {}
+        : { done: true }),
     };
     if (emptyIdx === -1) {
       next.push(filled);

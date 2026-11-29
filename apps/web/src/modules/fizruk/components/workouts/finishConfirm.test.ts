@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 import {
   FINISH_UNDO_WINDOW_MS,
   buildFinishConfirmSummary,
@@ -73,9 +74,9 @@ describe("рядки без ✓ у діалозі завершення", () => {
       ],
     } as never;
     expect(countUnmarkedFilledSets(w)).toBe(1);
-    const patches = markFilledSetsDone(w);
-    expect(patches).toHaveLength(1);
-    expect(patches[0]?.sets.map((s) => s.done)).toEqual([true, true, false]);
+    const items = markFilledSetsDone(w);
+    expect(items).toHaveLength(1);
+    expect(items?.[0]?.sets?.map((s) => s.done)).toEqual([true, true, false]);
   });
 
   it("порожнє тренування: нічого зробленого й нічого без ✓", () => {
@@ -84,5 +85,36 @@ describe("рядки без ✓ у діалозі завершення", () => {
       items: [item([{ weightKg: 50, reps: 5, done: false }])],
     } as never;
     expect(isEmptyWorkoutForFinish(w, 0)).toBe(false);
+  });
+
+  it("розминка без ✓ не в числі попередження, але «позначити» її теж позначає", () => {
+    const w = {
+      items: [
+        item([
+          { weightKg: 20, reps: 10, done: false, setType: "warmup" },
+          { weightKg: 60, reps: 5, done: false },
+        ]),
+      ],
+    } as never;
+    expect(countUnmarkedFilledSets(w)).toBe(1);
+    expect(markFilledSetsDone(w)?.[0]?.sets?.map((s) => s.done)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("позначена розминка робить тренування непорожнім", () => {
+    const w = {
+      items: [
+        item([{ weightKg: 20, reps: 10, done: true, setType: "warmup" }]),
+      ],
+    } as never;
+    expect(isEmptyWorkoutForFinish(w, 0)).toBe(false);
+  });
+});
+
+describe("копія попередження", () => {
+  it("форма one несе {n}: для 21 не вийде «1 підхід»", () => {
+    expect(sessionExtraCopy.unmarked.one).toContain("{n}");
   });
 });

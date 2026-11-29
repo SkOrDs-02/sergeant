@@ -431,7 +431,8 @@ export function WorkoutSetRow({
             type="button"
             disabled={isReadOnly}
             aria-label={checkAria}
-            aria-pressed={onSetDone ? explicitlyDone : undefined}
+            // Стан для скрінрідера від того самого предиката, що й заливка.
+            aria-pressed={onSetDone ? done : undefined}
             data-set-slot="check"
             className={cn(
               "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors",

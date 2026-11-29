@@ -60,6 +60,7 @@ import {
   setPendingRetroEnd,
 } from "../../lib/pendingRetroEnd";
 import { isImplausiblyLongSession } from "../../lib/sessionDuration";
+import { LiveFinishSummary } from "./LiveFinishSummary";
 import { LongSessionDialog } from "./LongSessionDialog";
 import {
   FINISH_UNDO_WINDOW_MS,
@@ -486,14 +487,18 @@ export function WorkoutJournalSection({
         title={finishCopy.title}
         description={
           <>
-            {buildFinishConfirmSummary({
-              ...(summarizeWorkoutForFinish({
-                ...activeWorkout,
-                endedAt: peekPendingRetroEnd(activeWorkout.id),
-              }) ?? { durationSec: 0, items: 0, tonnageKg: 0 }),
-              doneItems: finishDoneItems,
-              sets: computeWorkoutSetCount(activeWorkout),
-            })}
+            <LiveFinishSummary
+              compute={() =>
+                buildFinishConfirmSummary({
+                  ...(summarizeWorkoutForFinish({
+                    ...activeWorkout,
+                    endedAt: peekPendingRetroEnd(activeWorkout.id),
+                  }) ?? { durationSec: 0, items: 0, tonnageKg: 0 }),
+                  doneItems: finishDoneItems,
+                  sets: computeWorkoutSetCount(activeWorkout),
+                })
+              }
+            />
             . {finishUndoHint()}
             {unmarkedSets > 0 ? (
               <span
@@ -512,11 +517,8 @@ export function WorkoutJournalSection({
                   tone="neutral"
                   className="h-11 min-h-[44px]"
                   onClick={() => {
-                    for (const patch of markFilledSetsDone(activeWorkout)) {
-                      updateItem(activeWorkout.id, patch.itemId, {
-                        sets: patch.sets,
-                      });
-                    }
+                    const items = markFilledSetsDone(activeWorkout);
+                    if (items) updateWorkout(activeWorkout.id, { items });
                   }}
                 >
                   {uc.markAll}

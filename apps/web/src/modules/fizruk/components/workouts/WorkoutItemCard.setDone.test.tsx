@@ -194,4 +194,13 @@ describe("тип підходу (тап по номеру)", () => {
       "80,5",
     ]);
   });
+
+  it("D2: старий рядок без done, але з повторами: заливка і aria-pressed збігаються", () => {
+    renderCard(item([{ weightKg: 60, reps: 5 }]));
+    const check = document.querySelector(
+      "button[data-set-slot=check]",
+    ) as HTMLElement;
+    expect(check.className).toContain("bg-text");
+    expect(check).toHaveAttribute("aria-pressed", "true");
+  });
 });

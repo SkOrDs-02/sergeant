@@ -61,4 +61,35 @@ describe("planVoiceSets", () => {
     if (plan.ok) expect(plan.sets).toHaveLength(10);
     else throw new Error("expected ok");
   });
+
+  it("слово «вага» в назві без розпізнаної ваги — нерозпізнано", () => {
+    expect(
+      planVoiceSets(
+        { weight: null, reps: 10, sets: null, exerciseName: "По з вагою" },
+        [],
+        false,
+      ),
+    ).toEqual({ ok: false });
+  });
+
+  it("не заповнює порожню розминку робочим підходом, а дописує", () => {
+    const plan = planVoiceSets(
+      { weight: 60, reps: 5, sets: null },
+      [{ weightKg: 20, reps: 0, done: false, setType: "warmup" }],
+      false,
+    );
+    if (!plan.ok) throw new Error("expected ok");
+    expect(plan.appended).toBe(1);
+    expect(plan.sets[0]?.reps).toBe(0);
+  });
+
+  it("ретро: плановий done:false рядок після голосу зарахований", () => {
+    const plan = planVoiceSets(
+      { weight: 60, reps: 5, sets: null },
+      [{ weightKg: 0, reps: 0, done: false }],
+      true,
+    );
+    if (!plan.ok) throw new Error("expected ok");
+    expect(plan.sets[0]?.done).toBe(true);
+  });
 });

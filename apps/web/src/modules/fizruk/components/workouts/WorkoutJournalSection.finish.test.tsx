@@ -61,11 +61,15 @@ import {
 function confirmFinish() {
   fireEvent.click(screen.getByTestId("finish-btn"));
   const dialog = screen.getByRole("alertdialog");
-  // Порожнє тренування: основна дія — «Видалити тренування», завершення
-  // лишається кнопкою «Все одно завершити».
+  fireEvent.click(within(dialog).getByRole("button", { name: "Завершити" }));
+}
+
+/** Порожнє тренування: основна дія «Видалити тренування», завершення — «Все одно завершити». */
+function confirmFinishEmpty() {
+  fireEvent.click(screen.getByTestId("finish-btn"));
+  const dialog = screen.getByRole("alertdialog");
   fireEvent.click(
-    within(dialog).queryByRole("button", { name: "Завершити" }) ??
-      within(dialog).getByRole("button", { name: "Все одно завершити" }),
+    within(dialog).getByRole("button", { name: "Все одно завершити" }),
   );
 }
 
@@ -79,6 +83,14 @@ function renderWithToast(ui: React.ReactElement) {
       <ToastContainer />
     </ToastProvider>,
   );
+}
+
+/** Порожнє тренування (0 вправ): діалог завершення пропонує видалення. */
+function emptyWorkout(): Workout {
+  return {
+    ...workoutWithDoneSet(),
+    items: [],
+  };
 }
 
 /** Тренування з одним зарахованим підходом: діалог завершення не порожній. */
@@ -109,17 +121,7 @@ function workoutWithDoneSet(): Workout {
 function baseProps(
   overrides: { activeWorkout?: Workout } & Record<string, unknown> = {},
 ) {
-  const active: Workout = overrides.activeWorkout ?? {
-    id: "w-active",
-    // Година тому: старіша за 12 год сесія тепер дає попередження (data-37).
-    startedAt: new Date(Date.now() - 3600_000).toISOString(),
-    endedAt: null,
-    items: [],
-    groups: [],
-    warmup: null,
-    cooldown: null,
-    note: "",
-  };
+  const active: Workout = overrides.activeWorkout ?? workoutWithDoneSet();
   return {
     activeWorkout: active,
     activeDuration: "00:42",
@@ -177,13 +179,35 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Позначити зробленими" }),
     );
-    expect(props.updateItem).toHaveBeenCalledWith("w-active", "it-1", {
-      sets: [
-        { weightKg: 80.5, reps: 8, done: true },
-        { weightKg: 80.5, reps: 8, done: true },
-        { weightKg: 0, reps: 0, done: false },
-      ],
-    });
+    // Один запис на все тренування.
+    expect(props.updateItem).not.toHaveBeenCalled();
+    expect(props.updateWorkout).toHaveBeenCalledTimes(1);
+    const patch = props.updateWorkout.mock.calls[0]?.[1] as {
+      items: Array<{ sets: unknown[] }>;
+    };
+    expect(patch.items[0]?.sets).toEqual([
+      { weightKg: 80.5, reps: 8, done: true },
+      { weightKg: 80.5, reps: 8, done: true },
+      { weightKg: 0, reps: 0, done: false },
+    ]);
+  });
+
+  it("D2: розминка без ✓ у число попередження не входить; позначені розминки роблять тренування непорожнім", () => {
+    const w = workoutWithDoneSet();
+    (w.items[0] as { sets: unknown[] }).sets = [
+      { weightKg: 20, reps: 10, done: false, setType: "warmup" },
+    ];
+    renderWithToast(
+      <WorkoutJournalSection {...baseProps({ activeWorkout: w })} />,
+    );
+    fireEvent.click(screen.getByTestId("finish-btn"));
+    expect(screen.queryByText(/без позначки/)).toBeNull();
+    // Рядок зі значеннями без ✓ — не порожнє тренування.
+    expect(
+      within(screen.getByRole("alertdialog")).queryByRole("button", {
+        name: "Видалити тренування",
+      }),
+    ).toBeNull();
   });
 
   it("D2: без таких рядків (порожні планові) попередження немає", () => {
@@ -210,7 +234,7 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
   });
 
   it("D2: порожнє тренування — основна дія «Видалити тренування», таймер скидається", () => {
-    const props = baseProps();
+    const props = baseProps({ activeWorkout: emptyWorkout() });
     renderWithToast(<WorkoutJournalSection {...props} />);
     fireEvent.click(screen.getByTestId("finish-btn"));
     const dialog = screen.getByRole("alertdialog");
@@ -226,9 +250,9 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
   });
 
   it("D2: порожнє тренування все одно можна завершити", () => {
-    const props = baseProps();
+    const props = baseProps({ activeWorkout: emptyWorkout() });
     renderWithToast(<WorkoutJournalSection {...props} />);
-    confirmFinish();
+    confirmFinishEmpty();
     expect(props.endWorkout).toHaveBeenCalledTimes(1);
     expect(props.deleteWorkout).not.toHaveBeenCalled();
   });
@@ -352,7 +376,7 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
       id: "w-undo",
       startedAt: new Date(Date.now() - 3600_000).toISOString(),
       endedAt: null,
-      items: [],
+      items: workoutWithDoneSet().items,
       groups: [],
       warmup: null,
       cooldown: null,
@@ -488,7 +512,7 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
     renderWithToast(
       <WorkoutJournalSection {...baseProps({ activeWorkout: short })} />,
     );
-    confirmFinish();
+    confirmFinishEmpty();
     off();
     expect(events).toEqual([]);
   });

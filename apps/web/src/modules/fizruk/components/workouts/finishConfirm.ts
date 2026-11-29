@@ -7,7 +7,7 @@
  */
 import { pluralUa } from "@sergeant/shared";
 import type { Workout, WorkoutItem, WorkoutSet } from "@sergeant/fizruk-domain";
-import { isSetCompleted } from "@sergeant/fizruk-domain/domain";
+import { isSetCompleted, isWarmupSet } from "@sergeant/fizruk-domain/domain";
 import { messages } from "@shared/i18n/uk";
 import { fmtVolume } from "../../lib/numberFmt";
 import { formatWorkoutItemsCount } from "../../lib/workoutItemsLabel";
@@ -64,39 +64,62 @@ function isFilledButUnmarked(set: WorkoutSet, item: WorkoutItem): boolean {
   return set.done === false && isSetCompleted({ ...set, done: null }, item);
 }
 
-/** Скільки рядків зі значеннями лишилось без ✓. Порожні планові не рахуються. */
+/**
+ * Скільки РОБОЧИХ підходів лишилось без ✓ (`isWorkingSet`, як лічильник
+ * «Підходів» підсумку). Розминка тут не рахується: після позначки вона не
+ * збільшить «Підходів», тож обіцяти цього не можна. Порожні планові — ні.
+ */
 export function countUnmarkedFilledSets(
   workout: Pick<Workout, "items"> | null | undefined,
 ): number {
   let n = 0;
   for (const it of workout?.items || []) {
-    for (const s of it.sets || []) if (isFilledButUnmarked(s, it)) n += 1;
+    for (const s of it.sets || []) {
+      if (isFilledButUnmarked(s, it) && !isWarmupSet(s)) n += 1;
+    }
   }
   return n;
 }
 
-/** Вправи, де є такі рядки, з уже позначеними `done: true` підходами. */
-export function markFilledSetsDone(
-  workout: Pick<Workout, "items"> | null | undefined,
-): Array<{ itemId: string; sets: WorkoutSet[] }> {
-  const patches: Array<{ itemId: string; sets: WorkoutSet[] }> = [];
-  for (const it of workout?.items || []) {
-    const sets = it.sets || [];
-    if (!sets.some((s) => isFilledButUnmarked(s, it))) continue;
-    patches.push({
-      itemId: it.id,
-      sets: sets.map((s) =>
-        isFilledButUnmarked(s, it) ? { ...s, done: true } : s,
-      ),
-    });
-  }
-  return patches;
+/** Є хоч один рядок зі значеннями без ✓ (розминка теж). */
+function hasAnyUnmarkedFilled(workout: Pick<Workout, "items">): boolean {
+  return (workout.items || []).some((it) =>
+    (it.sets || []).some((s) => isFilledButUnmarked(s, it)),
+  );
 }
 
-/** Порожнє тренування: жодної зробленої вправи й жодного рядка «без ✓». */
+/**
+ * Нові `items` тренування з позначеними `done: true` рядками зі значеннями
+ * (розминки теж: вони йдуть у відновлення). `null` — нічого позначати.
+ * Один масив на все тренування, щоб запис був єдиний.
+ */
+export function markFilledSetsDone(
+  workout: Pick<Workout, "items"> | null | undefined,
+): WorkoutItem[] | null {
+  if (!workout || !hasAnyUnmarkedFilled(workout)) return null;
+  return (workout.items || []).map((it) =>
+    (it.sets || []).some((s) => isFilledButUnmarked(s, it))
+      ? {
+          ...it,
+          sets: (it.sets || []).map((s) =>
+            isFilledButUnmarked(s, it) ? { ...s, done: true } : s,
+          ),
+        }
+      : it,
+  );
+}
+
+/**
+ * Порожнє тренування: жодної зробленої вправи, жодного зарахованого підходу
+ * (розминка теж: відновлення бачить її як навантаження) і жодного рядка зі
+ * значеннями без ✓.
+ */
 export function isEmptyWorkoutForFinish(
   workout: Workout,
   doneItems: number,
 ): boolean {
-  return doneItems === 0 && countUnmarkedFilledSets(workout) === 0;
+  if (doneItems > 0 || hasAnyUnmarkedFilled(workout)) return false;
+  return !(workout.items || []).some((it) =>
+    (it.sets || []).some((s) => isSetCompleted(s, it)),
+  );
 }

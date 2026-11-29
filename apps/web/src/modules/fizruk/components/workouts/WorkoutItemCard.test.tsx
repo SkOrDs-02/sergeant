@@ -675,6 +675,17 @@ describe("WorkoutItemCard — time / distance", () => {
     expect(screen.getByText(/Темп/)).toBeInTheDocument();
   });
 
+  it("D2: «0» поверх 5 км не стирається, «5,2555» не стрибає, на blur канонічний вигляд", () => {
+    renderCard({ it: makeItem({ type: "distance", distanceM: 5000 }) });
+    const km = screen.getByRole("textbox", { name: "Дистанція в кілометрах" });
+    fireEvent.change(km, { target: { value: "0" } });
+    expect(km).toHaveValue("0");
+    fireEvent.change(km, { target: { value: "5,2555" } });
+    expect(km).toHaveValue("5,2555");
+    fireEvent.blur(km);
+    expect(km).toHaveValue("5,256");
+  });
+
   it("renders the last-time hint for a time entry", () => {
     renderCard({
       it: makeItem({ type: "time", durationSec: 0 }),

@@ -535,7 +535,7 @@ describe("SessionView — групи вправ", () => {
         name: "Ще дії з тренуванням: Жим лежачи",
       }),
     );
-    fireEvent.click(screen.getByRole("menuitem", { name: "Розгрупувати" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Розпустити групу" }));
     expect(updateWorkout).toHaveBeenCalledWith("w1", { groups: [] });
   });
 });

@@ -2,6 +2,7 @@
  * Last validated: 2026-09-11
  * Status: Active
  */
+import { useState } from "react";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import {
   formatProgramExercisePlan,
@@ -10,7 +11,6 @@ import {
 import { findExerciseById } from "@sergeant/fizruk-domain/data";
 import { Input } from "@shared/components/ui/Input";
 import { clampNumericInput } from "@shared/lib/format/numberInput";
-import { useDecimalDraft } from "@shared/hooks/useDecimalDraft";
 import { messages } from "@shared/i18n/uk";
 import { MAX_DISTANCE_M, MAX_DURATION_SEC } from "../../lib/numericBounds";
 import { joinDuration, splitDuration } from "../../lib/measureFormat";
@@ -83,7 +83,21 @@ function DurationFields({
   );
 }
 
-/** Дистанція в кілометрах з десятковою комою; зберігання в метрах. */
+const kmToText = (meters: number | undefined): string =>
+  meters ? String(meters / 1000).replace(".", ",") : "";
+
+const textToMeters = (text: string): number => {
+  const km = Number(text.replace(",", "."));
+  return Number.isFinite(km) && km > 0
+    ? Math.min(Math.round(km * 1000), MAX_DISTANCE_M)
+    : 0;
+};
+
+/**
+ * Дистанція в кілометрах з десятковою комою; зберігання в метрах. Чернетку
+ * не переформатовуємо під час набору («0» не стирається, «5,2555» не стрибає
+ * на «5,256»); канонічний вигляд ставимо на blur.
+ */
 function DistanceKmField({
   meters,
   readOnly,
@@ -94,12 +108,14 @@ function DistanceKmField({
   onChange: (m: number) => void;
 }) {
   const c = sessionExtraCopy.cardio;
-  const draft = useDecimalDraft(
-    meters ? meters / 1000 : "",
-    MAX_DISTANCE_M / 1000,
-    (km) => onChange(Math.round((km ?? 0) * 1000)),
-    { decimalComma: true },
-  );
+  const [text, setText] = useState(() => kmToText(meters));
+  const [lastMeters, setLastMeters] = useState(meters);
+  if (lastMeters !== meters) {
+    setLastMeters(meters);
+    // Зовнішня зміна (відкат, інший пристрій) переписує чернетку; відлуння
+    // власного вводу ні.
+    if (textToMeters(text) !== (meters ?? 0)) setText(kmToText(meters));
+  }
   return (
     <Input
       className={INPUT_CLASS}
@@ -107,10 +123,16 @@ function DistanceKmField({
       inputMode="decimal"
       placeholder={c.kmPlaceholder}
       aria-label={c.kmAria}
-      value={draft.value}
+      value={text}
       readOnly={readOnly}
       onFocus={(e) => e.target.select()}
-      onChange={draft.onChange}
+      onChange={(e) => {
+        const raw = e.target.value;
+        if (!/^[\d.,]*$/.test(raw)) return;
+        setText(raw);
+        onChange(textToMeters(raw));
+      }}
+      onBlur={() => setText(kmToText(textToMeters(text)))}
     />
   );
 }
