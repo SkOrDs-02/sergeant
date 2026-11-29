@@ -21,23 +21,13 @@
  * це робить `upsertItemForAutoImport`; відкат іде через `revertReplenish`
  * (чекпойнт `adjust`), журнал не мутується.
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import {
   applyPantryToShoppingList,
   matchPantryItemName,
 } from "@sergeant/nutrition-domain";
-import {
-  getShoppingPantryMathEnabled,
-  subscribeShoppingPantryMath,
-} from "../lib/shoppingPantryMathToggle";
+import { useShoppingPantryMathEnabled } from "../lib/shoppingPantryMathToggle";
 import type { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
@@ -122,11 +112,7 @@ export function useShoppingToPantry({
   // показана кількість «купити», а не сира кількість моделі. Той самий
   // розрахунок і той самий тумблер, що й у списку (`useShoppingListPantryMath`).
   // Тумблер — те саме джерело, що й у картці (R1), і він у залежностях.
-  const mathEnabled = useSyncExternalStore(
-    subscribeShoppingPantryMath,
-    getShoppingPantryMathEnabled,
-    getShoppingPantryMathEnabled,
-  );
+  const mathEnabled = useShoppingPantryMathEnabled();
   const displayed = useMemo(() => {
     const quantities = new Map<string, string>();
     const covered = new Set<string>();
@@ -207,7 +193,7 @@ export function useShoppingToPantry({
       const n = entries.length;
       // Кількість, що лягла окремим рядком (несумісні одиниці), іде в той
       // самий тост: один зведений, а не два поспіль.
-      const separated = lines.filter((l) => l.rowId);
+      const separated = lines.filter((l) => l.separate);
       const base = `${n} ${pluralUa(n, {
         one: "позиція",
         few: "позиції",

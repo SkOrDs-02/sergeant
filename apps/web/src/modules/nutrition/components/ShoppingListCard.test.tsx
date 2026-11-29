@@ -343,6 +343,36 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
     ).toBeInTheDocument();
   });
 
+  it("D-A: ручна позиція при наявному продукті лишається активною з нейтральною приміткою", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "Яйця",
+                items: [
+                  {
+                    id: "m",
+                    name: "яйця 30 шт",
+                    quantity: "",
+                    note: "",
+                    checked: false,
+                    source: "manual",
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [{ name: "яйця", qty: 10, unit: "шт", notes: null }],
+        })}
+      />,
+    );
+    expect(screen.getByText("яйця 30 шт")).toBeInTheDocument();
+    expect(screen.getByText("вдома є: яйця 10 шт")).toBeInTheDocument();
+    expect(screen.queryByText("Вже вдома")).not.toBeInTheDocument();
+  });
+
   it("moves a fully-covered item into the collapsed «Вже вдома» section", () => {
     render(
       <ShoppingListCard

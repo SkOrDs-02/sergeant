@@ -622,3 +622,78 @@ describe("L2: запасне нечітке зіставлення назв", ()
     ).toBeNull();
   });
 });
+
+describe("D-A: ручна позиція — явний намір купити; згенерована — потреба мінус комора", () => {
+  const manual = (name: string) =>
+    listOf([
+      {
+        name: "К",
+        items: [{ ...item("m", name, ""), source: "manual" as const }],
+      },
+    ]);
+  const generated = (name: string, quantity: string) =>
+    listOf([
+      {
+        name: "К",
+        items: [{ ...item("a", name, quantity), source: "ai" as const }],
+      },
+    ]);
+
+  it("ручна «яйця 30 шт» при «яйця 10 шт»: активна, 30 шт, нейтральна примітка", () => {
+    const r = applyPantryToShoppingList(manual("яйця 30 шт"), [
+      { name: "яйця", qty: 10, unit: "шт" },
+    ]);
+    expect(r.athome).toHaveLength(0);
+    const out = r.categories[0]!.items[0]!;
+    expect(out.name).toBe("яйця 30 шт");
+    expect(out.quantity).toBe("");
+    expect(out.calcNote).toBe("вдома є: яйця 10 шт");
+  });
+
+  it("ручна «Куряче філе 2 кг» при «курка філе 1,2 кг»: активна, примітка з назвою комори", () => {
+    const r = applyPantryToShoppingList(manual("Куряче філе 2 кг"), [
+      { name: "курка філе", qty: 1.2, unit: "кг" },
+    ]);
+    expect(r.athome).toHaveLength(0);
+    expect(r.categories[0]!.items[0]!.calcNote).toContain("курка філе");
+  });
+
+  it("ручна «молоко 1 л» при «молоко 1 л» удома: намір купити не губиться", () => {
+    const r = applyPantryToShoppingList(manual("молоко 1 л"), [
+      { name: "молоко", qty: 1, unit: "л" },
+    ]);
+    expect(r.athome).toHaveLength(0);
+    expect(r.categories[0]!.items).toHaveLength(1);
+  });
+
+  it("згенерована «яйця» з quantity «30 шт» при 10 шт → 20 шт", () => {
+    const r = applyPantryToShoppingList(generated("Яйця", "30 шт"), [
+      { name: "яйця", qty: 10, unit: "шт" },
+    ]);
+    expect(r.categories[0]!.items[0]!.quantity).toBe("20 шт");
+  });
+
+  it("згенерована з кількістю лише в назві («яйця 30 шт», quantity порожнє) → теж 20 шт", () => {
+    const r = applyPantryToShoppingList(generated("яйця 30 шт", ""), [
+      { name: "яйця", qty: 10, unit: "шт" },
+    ]);
+    const out = r.categories[0]!.items[0]!;
+    expect(out.quantity).toBe("20 шт");
+    expect(out.name.toLowerCase()).toBe("яйця");
+  });
+
+  it("згенерована «сіль за смаком» при «сіль» без кількості → «Вже вдома» з чесною приміткою", () => {
+    const r = applyPantryToShoppingList(generated("Сіль", "за смаком"), [
+      { name: "сіль", qty: null, unit: null },
+    ]);
+    expect(r.categories).toHaveLength(0);
+    expect(r.athome[0]!.calcNote).toBe(UNQUANTIFIED_CALC_NOTE);
+  });
+
+  it("згенерована, повністю покрита коморою, іде у «Вже вдома»", () => {
+    const r = applyPantryToShoppingList(generated("Яйця", "10 шт"), [
+      { name: "яйця", qty: 12, unit: "шт" },
+    ]);
+    expect(r.athome).toHaveLength(1);
+  });
+});

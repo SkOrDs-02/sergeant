@@ -28,6 +28,7 @@ import {
   displayFoodName,
   matchFoodName,
   normalizeUnit,
+  parseLoosePantryText,
 } from "./pantryTextParser.js";
 import { isPantryItemLowStock } from "./pantryLowStock.js";
 // Таблиці одиниць живуть у `units.ts` — та сама шкала, що й у картці
@@ -302,11 +303,42 @@ function buildPools(summaries: Map<string, PantryKeySummary>): StockPool {
  * Залишок, що після округлення до точності показу дорівнює нулю
  * (10 шт − 9.7 шт, 1 кг − 0.996 кг), означає «покрито коморою».
  */
+/**
+ * Потреба згенерованої позиції з порожнім `quantity`, але кількістю в назві
+ * («яйця 30 шт»): розбираємо тим самим парсером, що й перенесення в комору, і
+ * далі рахуємо як «потреба мінус комора». Без розпізнаної кількості - як є.
+ */
+function withQuantityFromName(item: ShoppingItem): ShoppingItem {
+  if (String(item.quantity ?? "").trim()) return item;
+  const parsed = parseLoosePantryText(item.name);
+  const only = parsed[0];
+  if (parsed.length !== 1 || !only || only.qty == null || !only.unit)
+    return item;
+  const need = parseQuantity(`${only.qty} ${only.unit}`);
+  if (!need) return item;
+  return {
+    ...item,
+    name: displayFoodName(only.name),
+    quantity: formatQty(need.value, need.unit),
+  };
+}
+
+/** «вдома є: яйця 10 шт» для ручної позиції (нейтрально, без віднімання). */
+function homeNote(summary: PantryKeySummary): string {
+  const rep = summary.representative;
+  const have = rep ? ` ${formatQty(rep.value, rep.unit)}` : "";
+  return `вдома є: ${summary.displayName}${have}`;
+}
+
 function resolveItem(
-  item: ShoppingItem,
+  rawItem: ShoppingItem,
   summaries: Map<string, PantryKeySummary>,
   pools: StockPool,
 ): { item: ShoppingItemWithCalc; covered: boolean } {
+  // Ручна позиція - явний намір купити: комора її не ховає і не зменшує, лише
+  // нейтральна примітка, що продукт є вдома.
+  const manual = rawItem.source === "manual";
+  const item = manual ? rawItem : withQuantityFromName(rawItem);
   let key = canonicalFoodKey(item.name);
   let summary = key ? summaries.get(key) : undefined;
   const base: ShoppingItemWithCalc = {
@@ -333,6 +365,15 @@ function resolveItem(
     }
   }
   if (!summary || !key) return { item: base, covered: false };
+  if (manual) {
+    return {
+      item: {
+        ...base,
+        calcNote: homeNote(summary),
+      },
+      covered: false,
+    };
+  }
   const resolved = resolveWithSummary(
     item,
     base,

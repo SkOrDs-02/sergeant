@@ -334,3 +334,290 @@ describe("покласти в комору і повернути (справжн
     expect(listNames(result)).toContain("Нутелла 350");
   });
 });
+
+// ── Подія й відкат будуються з результату злиття по кожній позиції ────────
+describe("replenish/revert за рядком і в одиницях рядка (справжні хуки)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearNutritionSqliteCache();
+    appendMock.mockClear();
+  });
+
+  type Pantry = ReturnType<typeof setup>["result"]["current"]["pantry"];
+  const rowsOf = (pantry: Pantry, name: string) =>
+    pantry.pantryItems
+      .filter((x) => x.name.toLowerCase() === name)
+      .map((x) => ({ id: x.id, qty: x.qty, unit: x.unit }));
+
+  /** Допоміжна перевірка (ж): початок + сума подій = кількість рядка. */
+  function ledgerQty(rowId: string, initial: number): number {
+    let qty = initial;
+    for (const c of appendMock.mock.calls) {
+      const e = c[0];
+      if (e.itemId !== rowId) continue;
+      if (e.kind === "replenish") qty += e.deltaQty ?? 0;
+      else if (e.kind === "adjust") qty = e.absQty ?? qty;
+    }
+    return Math.round(qty * 1000) / 1000;
+  }
+
+  const seed = (id: string, name: string, qty: number, unit: string) =>
+    ({ id, name, qty, unit, notes: null }) as never;
+
+  it("(а) пакет із двох вимірів: кожна лягає у свій рядок, відкат вертає обидва", () => {
+    const { result } = setup(
+      [seed("X", "помідор", 4, "шт"), seed("Y", "помідор", 500, "г")],
+      [],
+    );
+    let lines: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      lines = result.current.pantry.upsertItemForAutoImport(
+        [
+          { name: "помідор", qty: 2, unit: "шт", notes: null },
+          { name: "помідор", qty: 300, unit: "г", notes: null },
+        ],
+        { silent: true },
+      );
+    });
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 6, unit: "шт" },
+      { id: "Y", qty: 800, unit: "г" },
+    ]);
+    const rep = appendMock.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e.kind === "replenish");
+    expect(rep.map((e) => [e.itemId, e.deltaQty, e.unit])).toEqual([
+      ["X", 2, "шт"],
+      ["Y", 300, "г"],
+    ]);
+    expect(ledgerQty("X", 4)).toBe(6);
+    expect(ledgerQty("Y", 500)).toBe(800);
+
+    act(() => result.current.pantry.revertReplenish(lines));
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 4, unit: "шт" },
+      { id: "Y", qty: 500, unit: "г" },
+    ]);
+    expect(ledgerQty("X", 4)).toBe(4);
+    expect(ledgerQty("Y", 500)).toBe(500);
+  });
+
+  it.each([
+    ["гречка", 1, "кг", 300, "г", 1.3, 0.3],
+    ["молоко", 1, "л", 300, "мл", 1.3, 0.3],
+  ])(
+    "(б,в) «%s %s %s» + «%s %s»: відкат вертає рівно початкове, компенсація в одиниці рядка",
+    (name, qty0, unit0, add, addUnit, after, added) => {
+      const { result } = setup([seed("R", name, qty0, unit0)], []);
+      let lines: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+      act(() => {
+        lines = result.current.pantry.upsertItemForAutoImport(
+          [{ name, qty: add, unit: addUnit, notes: null }],
+          { silent: true },
+        );
+      });
+      expect(rowsOf(result.current.pantry, name)[0]).toMatchObject({
+        qty: after,
+        unit: unit0,
+      });
+      const rep = appendMock.mock.calls
+        .map((c) => c[0])
+        .find((e) => e.kind === "replenish")!;
+      expect(rep).toMatchObject({ itemId: "R", deltaQty: added, unit: unit0 });
+      expect(ledgerQty("R", qty0)).toBe(after);
+      appendMock.mockClear();
+      act(() => result.current.pantry.revertReplenish(lines));
+      expect(rowsOf(result.current.pantry, name)[0]).toMatchObject({
+        qty: qty0,
+        unit: unit0,
+      });
+      expect(appendMock.mock.calls.map((c) => c[0])).toMatchObject([
+        { kind: "adjust", itemId: "R", absQty: qty0, unit: unit0 },
+      ]);
+    },
+  );
+
+  it("(г) «Покласти в комору» показаного залишку «500 г» (1500 г − 1 кг) поверх рядка в «кг» і відкат", () => {
+    const { result, toast } = setup(
+      [seed("G", "гречка", 1, "кг")],
+      [
+        {
+          name: "Крупи",
+          items: [
+            {
+              id: "g",
+              name: "Гречка",
+              quantity: "1500 г",
+              note: "",
+              checked: false,
+            },
+          ],
+        },
+      ],
+    );
+    act(() => result.current.shopping.toggle("Крупи", "g"));
+    act(() => result.current.toPantry.addCheckedToPantry());
+    expect(rowsOf(result.current.pantry, "гречка")).toEqual([
+      { id: "G", qty: 1.5, unit: "кг" },
+    ]);
+    const action = (
+      toast.show.mock.calls[0] as unknown as [
+        string,
+        string,
+        number,
+        { onClick: () => void },
+      ]
+    )[3];
+    act(() => action.onClick());
+    expect(rowsOf(result.current.pantry, "гречка")).toEqual([
+      { id: "G", qty: 1, unit: "кг" },
+    ]);
+  });
+
+  it("відомий кейс: «помідор 4 шт» + «помідор 500 г», покупка «1,5 кг» → 2000 г, відкат рівно 500 г (не 1998,5)", () => {
+    const { result } = setup(
+      [seed("X", "помідор", 4, "шт"), seed("Y", "помідор", 500, "г")],
+      [],
+    );
+    let lines: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      lines = result.current.pantry.upsertItemForAutoImport(
+        [{ name: "помідор", qty: 1.5, unit: "кг", notes: null }],
+        { silent: true },
+      );
+    });
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 4, unit: "шт" },
+      { id: "Y", qty: 2000, unit: "г" },
+    ]);
+    act(() => result.current.pantry.revertReplenish(lines));
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 4, unit: "шт" },
+      { id: "Y", qty: 500, unit: "г" },
+    ]);
+  });
+
+  it("D-A: ручна «яйця 30 шт» при «яйця 10 шт» лишається в списку, «Покласти» → 40 шт", () => {
+    const { result } = setup([seed("E", "яйця", 10, "шт")], []);
+    act(() => result.current.shopping.addItem({ name: "яйця 30 шт" }));
+    const item = result.current.shopping.shoppingList.categories.flatMap(
+      (c) => c.items,
+    )[0]!;
+    const cat = result.current.shopping.shoppingList.categories[0]!.name;
+    act(() => result.current.shopping.toggle(cat, item.id));
+    expect(result.current.toPantry.readyCount).toBe(1);
+    act(() => result.current.toPantry.addCheckedToPantry());
+    expect(rowsOf(result.current.pantry, "яйця")).toEqual([
+      { id: "E", qty: 40, unit: "шт" },
+    ]);
+  });
+
+  it("(д) відкат після списання 100 г: не нижче нуля і не більше, ніж додано", () => {
+    const { result } = setup([seed("G", "гречка", 1, "кг")], []);
+    let lines: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      lines = result.current.pantry.upsertItemForAutoImport(
+        [{ name: "гречка", qty: 300, unit: "г", notes: null }],
+        { silent: true },
+      );
+    });
+    act(() => {
+      result.current.pantry.consumePantryItem("гречка", 100);
+    });
+    const afterConsume = rowsOf(result.current.pantry, "гречка")[0]!;
+    expect(afterConsume.qty).toBeCloseTo(1.2, 3);
+    act(() => result.current.pantry.revertReplenish(lines));
+    // Додане (0.3 кг) віднято, списане лишилось списаним: 1 − 0.1.
+    expect(rowsOf(result.current.pantry, "гречка")[0]!.qty).toBeCloseTo(0.9, 3);
+  });
+
+  it("(д2) створений рядок, з якого вже списали більше за додане, після відкату зникає, а не йде в мінус", () => {
+    const { result } = setup([], []);
+    let lines: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      lines = result.current.pantry.upsertItemForAutoImport(
+        [{ name: "гречка", qty: 300, unit: "г", notes: null }],
+        { silent: true },
+      );
+    });
+    act(() => {
+      result.current.pantry.consumePantryItem("гречка", 100);
+    });
+    act(() => result.current.pantry.revertReplenish(lines));
+    expect(rowsOf(result.current.pantry, "гречка")).toEqual([]);
+  });
+
+  it("(е) два виклики в одному тіку з тією самою назвою: дві події на правильні рядки, відкат обох вертає початок", () => {
+    const { result } = setup(
+      [seed("X", "помідор", 4, "шт"), seed("Y", "помідор", 500, "г")],
+      [],
+    );
+    let all: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      const api = result.current.pantry;
+      all = [
+        ...api.upsertItemForAutoImport(
+          [{ name: "помідор", qty: 300, unit: "г", notes: null }],
+          { silent: true },
+        ),
+        ...api.upsertItemForAutoImport(
+          [{ name: "помідор", qty: 2, unit: "шт", notes: null }],
+          { silent: true },
+        ),
+      ];
+    });
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 6, unit: "шт" },
+      { id: "Y", qty: 800, unit: "г" },
+    ]);
+    const rep = appendMock.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e.kind === "replenish");
+    expect(rep.map((e) => [e.itemId, e.deltaQty])).toEqual([
+      ["Y", 300],
+      ["X", 2],
+    ]);
+    act(() => result.current.pantry.revertReplenish(all));
+    expect(rowsOf(result.current.pantry, "помідор")).toEqual([
+      { id: "X", qty: 4, unit: "шт" },
+      { id: "Y", qty: 500, unit: "г" },
+    ]);
+    expect(ledgerQty("X", 4)).toBe(4);
+    expect(ledgerQty("Y", 500)).toBe(500);
+  });
+
+  it("дубль покупки з чека (noop): ні події, ні лінії", () => {
+    const { result } = setup([], []);
+    const src = {
+      id: "receipt-1",
+      qty: 500,
+      unit: "г",
+      price: null,
+      brand: null,
+      purchasedAt: null,
+    } as never;
+    const item = {
+      name: "сир",
+      qty: 500,
+      unit: "г",
+      notes: null,
+      sources: [src],
+    };
+    let first: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    let second: ReturnType<Pantry["upsertItemForAutoImport"]> = [];
+    act(() => {
+      first = result.current.pantry.upsertItemForAutoImport([item], {
+        silent: true,
+      });
+    });
+    appendMock.mockClear();
+    act(() => {
+      second = result.current.pantry.upsertItemForAutoImport([item], {
+        silent: true,
+      });
+    });
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(0);
+    expect(appendMock).not.toHaveBeenCalled();
+  });
+});

@@ -357,7 +357,8 @@ export const nutritionPageMessages = {
   shoppingListPantryMath: {
     toggleLabel: "Враховувати комору",
     athomeSectionLabel: "Вже вдома",
-    athomeSectionHint: "Достатньо в коморі, лише звір.",
+    athomeSectionHint:
+      "Є вдома, купувати не треба. Де в примітці «звір сам», перевір кількість.",
     // Той самий бейдж-текст, що і `pantryLowStock.badge` на позиції комори —
     // одна фраза на все, свідомо коротша за назву fallback-категорії
     // `LOW_STOCK_CATEGORY_NAME` («Закінчується вдома»), щоб бейдж на

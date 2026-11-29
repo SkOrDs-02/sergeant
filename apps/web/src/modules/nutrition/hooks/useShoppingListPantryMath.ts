@@ -12,7 +12,7 @@
  * розрахунок — через `safeReadLS`/`safeWriteLS` (Hard Rule: жоден raw
  * `localStorage` виклик поза цими врапперами).
  */
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo } from "react";
 import {
   applyPantryToShoppingList,
   categorizeFood,
@@ -22,9 +22,8 @@ import {
   type ShoppingList,
 } from "@sergeant/nutrition-domain";
 import {
-  getShoppingPantryMathEnabled,
   setShoppingPantryMathEnabled,
-  subscribeShoppingPantryMath,
+  useShoppingPantryMathEnabled,
   SHOPPING_PANTRY_MATH_TOGGLE_KEY,
 } from "../lib/shoppingPantryMathToggle";
 
@@ -60,11 +59,7 @@ export function useShoppingListPantryMath(
   shoppingList: ShoppingList | null | undefined,
   pantryItems: readonly PantryItem[] | null | undefined,
 ): UseShoppingListPantryMathResult {
-  const enabled = useSyncExternalStore(
-    subscribeShoppingPantryMath,
-    getShoppingPantryMathEnabled,
-    getShoppingPantryMathEnabled,
-  );
+  const enabled = useShoppingPantryMathEnabled();
 
   const setEnabled = useCallback((next: boolean) => {
     setShoppingPantryMathEnabled(next);

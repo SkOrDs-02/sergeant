@@ -135,9 +135,39 @@ function existingSourcesOf(item: PantryItem): readonly PantryItemSource[] {
  * зливати» лишається, але кількість не зникає мовчки: викликач бачить її й
  * може спитати людину або додати окремою позицією.
  */
+/**
+ * Що сталося з КОЖНОЮ вхідною позицією (за індексом у `newItems`): у який
+ * рядок вона лягла і скільки додано В ОДИНИЦІ ЦЬОГО РЯДКА (після конвертації).
+ * Подія журналу й відкат будуються саме з цього запису, а не з вгадування
+ * цілі за назвою після злиття.
+ *
+ * - `merged` — кількість додана до наявного рядка (`rowId`);
+ * - `created` — позицію створено (нова назва); id = `it.id` або новий;
+ * - `separate` — для несумісного виміру створено окремий рядок поруч;
+ * - `dropped` — кількість не злилась і НЕ додана (викликач може покласти її
+ *   окремим рядком; `rowId` — id вхідної позиції для цього);
+ * - `noop` — нічого не змінилось (дубль покупки, гола назва поверх наявної).
+ */
+export type MergeOutcome =
+  "merged" | "created" | "separate" | "dropped" | "noop";
+
+export interface MergeItemResult {
+  inputIndex: number;
+  outcome: MergeOutcome;
+  /** Рядок, до якого/в якому лягла позиція; `null`, якщо в рядка немає id чи `noop`. */
+  rowId: string | null;
+  /** Додано в одиниці `rowUnit`; `null`, коли вхідна позиція без кількості. */
+  addedInRowUnit: number | null;
+  rowUnit: string | null;
+  /** Заповнює `mergeItemsIntoPlacesDetailed`: місце рядка. */
+  pantryId?: string | null;
+}
+
 export interface MergeItemsResult {
   items: PantryItem[];
   dropped: PantryItem[];
+  /** Рівно по одному запису на кожну вхідну позицію, у її порядку. */
+  results: MergeItemResult[];
 }
 
 export function mergeItems(
@@ -152,14 +182,27 @@ export function mergeItemsDetailed(
   newItems: readonly PantryItem[] | unknown,
 ): MergeItemsResult {
   const dropped: PantryItem[] = [];
+  const results: MergeItemResult[] = [];
   const a = (Array.isArray(oldItems) ? oldItems : []) as PantryItem[];
   const b = (Array.isArray(newItems) ? newItems : []) as PantryItem[];
   const merged: PantryItem[] = [...a];
 
-  for (const it of b) {
+  for (let inputIndex = 0; inputIndex < b.length; inputIndex++) {
+    const it = b[inputIndex] as PantryItem;
+    const record = (
+      outcome: MergeOutcome,
+      rowId: string | null,
+      addedInRowUnit: number | null,
+      rowUnit: string | null,
+    ): void => {
+      results.push({ inputIndex, outcome, rowId, addedInRowUnit, rowUnit });
+    };
     // `display` іде у показ і в новий запис, `key` — лише у зіставлення.
     const display = displayFoodName(it?.name);
-    if (!display) continue;
+    if (!display) {
+      record("noop", null, null, null);
+      continue;
+    }
     const key = canonicalFoodKey(display);
 
     const rawQty =
@@ -253,7 +296,8 @@ export function mergeItemsDetailed(
                     ].filter(Boolean) as PantryItemSource[]);
               // Картка продукту: числа лишаються в базовій одиниці, а
               // «Яготинське 2.6%» не зникає разом із брендом.
-              merged[idx] = withSources(
+              const beforeTotal = sourcesTotal(existingSourcesOf(cur));
+              const updated = withSources(
                 { ...cur, name },
                 mergeSources(
                   existingSourcesOf(cur),
@@ -266,6 +310,12 @@ export function mergeItemsDetailed(
                   { dedupe: incomingSources.length > 0 },
                 ),
               );
+              merged[idx] = updated;
+              // Дубль покупки (дедуп) кількості не додав: це `noop`.
+              const added = roundBase(Number(updated.qty) - beforeTotal);
+              if (added > 0)
+                record("merged", cur.id ?? null, added, updated.unit ?? null);
+              else record("noop", cur.id ?? null, null, updated.unit ?? null);
               continue;
             }
             const totalBase: BaseUnit = {
@@ -279,6 +329,12 @@ export function mergeItemsDetailed(
               qty: out.qty,
               unit: out.unit,
             };
+            record(
+              "merged",
+              cur.id ?? null,
+              roundBase(fromBaseToUnit(baseIncoming.value, out.unit)),
+              out.unit,
+            );
             continue;
           }
         }
@@ -312,6 +368,7 @@ export function mergeItemsDetailed(
           qty: roundBase(Number(cur.qty) + incomingQty),
           unit: incomingUnit,
         };
+        record("merged", cur.id ?? null, incomingQty, incomingUnit);
         continue;
       }
     }
@@ -337,10 +394,16 @@ export function mergeItemsDetailed(
           unit: incomingUnit,
           notes: it?.notes ?? null,
         };
-        merged.push(
+        const separateRow =
           incomingSources.length > 0
             ? withSources(fresh, incomingSources)
-            : fresh,
+            : fresh;
+        merged.push(separateRow);
+        record(
+          "separate",
+          fresh.id ?? null,
+          Number(separateRow.qty),
+          separateRow.unit ?? null,
         );
         continue;
       }
@@ -384,6 +447,12 @@ export function mergeItemsDetailed(
           qty: incomingQty,
           unit: incomingUnit,
         });
+        record("dropped", it?.id ?? null, incomingQty, incomingUnit);
+      } else if (landed && (incomingQty != null || incomingUnit)) {
+        // Наявна гола позиція «апґрейдиться» першою явною кількістю.
+        record("merged", cur.id ?? null, incomingQty, incomingUnit);
+      } else {
+        record("noop", cur.id ?? null, null, null);
       }
       continue;
     }
@@ -397,10 +466,16 @@ export function mergeItemsDetailed(
       unit: incomingUnit,
       notes: it?.notes ?? null,
     };
-    merged.push(
-      incomingSources.length > 0 ? withSources(fresh, incomingSources) : fresh,
+    const createdRow =
+      incomingSources.length > 0 ? withSources(fresh, incomingSources) : fresh;
+    merged.push(createdRow);
+    record(
+      "created",
+      fresh.id ?? null,
+      createdRow.qty == null ? null : Number(createdRow.qty),
+      createdRow.unit ?? null,
     );
   }
 
-  return { items: merged, dropped };
+  return { items: merged, dropped, results };
 }
