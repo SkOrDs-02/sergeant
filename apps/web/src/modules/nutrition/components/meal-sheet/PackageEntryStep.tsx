@@ -32,12 +32,26 @@ import {
 import type { PickedFood } from "./FoodPickerSection";
 
 interface PackageEntryStepProps {
+  /** Назва, знайдена за штрихкодом без КБЖВ, — підставляється в поле назви. */
+  initialName?: string | undefined;
   /** Обраний продукт — аркуш авто-переходить на крок «fill». */
   onCreated: (product: PickedFood, grams: string) => void;
 }
 
-export function PackageEntryStep({ onCreated }: PackageEntryStepProps) {
-  const [draft, setDraft] = useState<FoodDraft>(EMPTY_FOOD_DRAFT);
+export function PackageEntryStep({
+  initialName,
+  onCreated,
+}: PackageEntryStepProps) {
+  const [draft, setDraft] = useState<FoodDraft>(
+    initialName ? { ...EMPTY_FOOD_DRAFT, name: initialName } : EMPTY_FOOD_DRAFT,
+  );
+  // Крок вже змонтовано (вкладка відвідана раніше), а нова назва зі скану
+  // приїхала пізніше: підставляємо її, лише поки поле назви порожнє.
+  const [seededName, setSeededName] = useState(initialName ?? "");
+  if (initialName && initialName !== seededName) {
+    setSeededName(initialName);
+    setDraft((d) => (d.name.trim() ? d : { ...d, name: initialName }));
+  }
   const [grams, setGrams] = useState("100");
   const [err, setErr] = useState("");
   const [portionErrors, setPortionErrors] = useState<Record<string, string>>(

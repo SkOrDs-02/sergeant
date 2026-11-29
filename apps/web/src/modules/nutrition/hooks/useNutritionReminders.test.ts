@@ -33,6 +33,13 @@ vi.mock("@shared/lib", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
+// Журнал дня для перевірки «день уже заповнений».
+const logState: { current: Record<string, unknown> } = { current: {} };
+vi.mock("../lib/nutritionStorage", () => ({
+  loadNutritionLog: () => logState.current,
+}));
+
+import * as storage from "../../../core/db/storageReady";
 import { useNutritionReminders } from "./useNutritionReminders";
 
 // ── Clock fixtures ────────────────────────────────────────────────────────────
@@ -68,7 +75,7 @@ function installGrantedNotification(): void {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 }
 
 // Годинник нагадувань — годинник ПРИСТРОЮ (спека
@@ -81,6 +88,7 @@ const ORIGINAL_TZ = process.env["TZ"];
 beforeEach(() => {
   process.env["TZ"] = "Europe/Kyiv";
   store.clear();
+  logState.current = {};
   vi.useFakeTimers();
   vi.setSystemTime(KYIV_NOON);
 });
@@ -191,5 +199,87 @@ describe("useNutritionReminders — Kyiv-time bug fix", () => {
 
     // Kyiv is 12:00, default is 12 — should fire.
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
+  });
+
+  const meal = (mealType: string) => ({
+    id: mealType,
+    mealType,
+    name: mealType,
+    macros: { kcal: 300, protein_g: 10, fat_g: 10, carbs_g: 30 },
+  });
+
+  it("не нагадує, коли за сьогодні вже є три типи прийомів (канон §5.2)", async () => {
+    installGrantedNotification();
+    logState.current = {
+      [KYIV_NOON_DAY]: {
+        meals: [meal("breakfast"), meal("lunch"), meal("dinner")],
+      },
+    };
+    renderHook(() =>
+      useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
+    );
+    await flushMicrotasks();
+
+    expect(showNotificationMock).not.toHaveBeenCalled();
+    // Ключ не з'їдено: якщо записи видалять, нагадування ще можливе.
+    expect(store.has("nutrition_last_reminder_notif_key")).toBe(false);
+  });
+
+  it("нагадує, коли записано лише два типи прийомів", async () => {
+    installGrantedNotification();
+    logState.current = {
+      [KYIV_NOON_DAY]: { meals: [meal("breakfast"), meal("lunch")] },
+    };
+    renderHook(() =>
+      useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
+    );
+    await flushMicrotasks();
+
+    expect(showNotificationMock).toHaveBeenCalledTimes(1);
+    expect(store.get("nutrition_last_reminder_notif_key")).toBe(
+      `${KYIV_NOON_DAY}-12`,
+    );
+  });
+
+  it("без дозволу на сповіщення не пише ключ «уже нагадав»", async () => {
+    installGrantedNotification();
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      value: "default",
+    });
+    renderHook(() =>
+      useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
+    );
+    await flushMicrotasks();
+
+    expect(showNotificationMock).not.toHaveBeenCalled();
+    expect(store.has("nutrition_last_reminder_notif_key")).toBe(false);
+  });
+
+  it("поки сховище не готове (bootstrap kv_store), не нагадує і не пише ключ", async () => {
+    installGrantedNotification();
+    storage.markStorageBooting();
+    renderHook(() =>
+      useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
+    );
+    await flushMicrotasks();
+    expect(showNotificationMock).not.toHaveBeenCalled();
+    expect(store.has("nutrition_last_reminder_notif_key")).toBe(false);
+    storage.markStorageReady();
+  });
+
+  it("serviceWorker.ready, що не завершується, не вішає ключ: після таймауту наступний тік пробує знову", async () => {
+    installGrantedNotification();
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { ready: new Promise(() => {}), controller: null },
+    });
+    renderHook(() =>
+      useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
+    );
+    await flushMicrotasks();
+    expect(store.has("nutrition_last_reminder_notif_key")).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(store.has("nutrition_last_reminder_notif_key")).toBe(false);
   });
 });

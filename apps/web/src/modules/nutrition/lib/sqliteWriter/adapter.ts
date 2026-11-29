@@ -22,6 +22,7 @@ import {
 } from "./diff.prefsPatch.js";
 import { insertGoalPeriod, restoreGoalPeriod } from "./adapter.goalPeriods.js";
 import { appendPantryEvent } from "./adapter.pantryEvents.js";
+import { setPlan } from "./adapter.plans.js";
 import {
   softDeletePantryItemsById,
   softDeleteRemovedChildren,
@@ -98,7 +99,12 @@ const applyOps = createApplyOps<NutritionDualWriteOp>({
       return "applied";
     },
     "water-log-set": async (client, op, rt) => {
-      await setWaterLog(client, op.dateKey, op.volumeMl, rt);
+      await setWaterLog(client, op.dateKey, op.volumeMl, rt, op.deltaMl);
+      return "applied";
+    },
+    // Міграція 180: AI-плани харчування (денний / тижневий).
+    "plan-set": async (client, op, rt) => {
+      await setPlan(client, op, rt);
       return "applied";
     },
     "shopping-list-set": async (client, op, rt) => {
@@ -655,6 +661,7 @@ async function setWaterLog(
   dateKey: string,
   volumeMl: number,
   { userId, clientTs }: DualWriteRuntime,
+  deltaMl?: number,
 ): Promise<void> {
   const safeVolume = toIntOrNull(volumeMl);
   await client.run(WATER_LOG_UPSERT_SQL, [
@@ -668,7 +675,20 @@ async function setWaterLog(
     table: "nutrition_water_log",
     op: "insert",
     clientTs,
-    row: { user_id: userId, date_key: dateKey, volume_ml: safeVolume ?? 0 },
+    row: {
+      user_id: userId,
+      date_key: dateKey,
+      // Абсолютний підсумок лишається завжди: його читає старий сервер, що не
+      // знає `delta_ml` і робить `set` (деградація до LWW, а не втрата).
+      volume_ml: safeVolume ?? 0,
+      // Дія «додав / відняв»: новий сервер додає Δ до свого значення, тож дві
+      // склянки з двох пристроїв дають суму. Явна правка (`set`) поля не має.
+      ...(typeof deltaMl === "number" &&
+      Number.isInteger(deltaMl) &&
+      deltaMl !== 0
+        ? { delta_ml: deltaMl }
+        : {}),
+    },
   });
 }
 

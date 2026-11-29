@@ -68,6 +68,8 @@ import { AccessDenialNotice } from "../../core/access/AccessDenialNotice";
 import { DayPlanLoadingSkeleton } from "./components/DayPlanLoadingSkeleton";
 import { usePantryAddedToast } from "./hooks/usePantryAddedToast";
 import { useNutritionFirstRun } from "./hooks/useNutritionFirstRun";
+import { useShoppingToPantry } from "./hooks/useShoppingToPantry";
+import { pantryShortfallMessage } from "./lib/pantryShortfall";
 
 interface NutritionAppProps {
   onGoToHub?: () => void;
@@ -137,9 +139,6 @@ export default function NutritionApp({
   } = useNutritionFirstRun({
     activePage,
     menuSubTab,
-    pwaAction,
-    setActivePageAndHash,
-    setMenuSubTab,
   });
 
   // «Куди лягло» тост — див. `usePantryAddedToast` (рішення власника 2026-09-11).
@@ -151,6 +150,7 @@ export default function NutritionApp({
     setStatusText,
     setDenial,
     onItemsAdded: onPantryItemsAdded,
+    onConsumeShortfall: (s) => toast.info(pantryShortfallMessage(s)),
   });
   useEffect(() => {
     pantryRef.current = pantry;
@@ -376,15 +376,8 @@ export default function NutritionApp({
     setShoppingBusy,
   });
 
-  const addCheckedItemsToPantry = useCallback(() => {
-    // Одним викликом, а не циклом по позиції: `upsertItem` тепер повідомляє
-    // «куди лягло» тостом (2026-09-11), і N окремих викликів дали б N
-    // тостів на одне натискання «У комору». Текст рядка парситься так само,
-    // як і в режимі «Списком».
-    const text = shopping.checkedItems.map((item) => item.name).join(", ");
-    if (text.trim()) pantry.upsertItem(text);
-    shopping.clearChecked();
-  }, [shopping, pantry]);
+  // «Покласти куплене в комору»: структурно, лише те, що лягло, з відкатом.
+  const shoppingToPantry = useShoppingToPantry({ shopping, pantry, toast });
 
   const { handleBackupPasswordConfirm, applyRestorePayload } =
     useNutritionCloudBackup({
@@ -622,7 +615,7 @@ export default function NutritionApp({
                     onDismissPantryBarcodeNotice={dismissPantryBarcodeNotice}
                     toast={toast}
                     generateShoppingList={generateShoppingList}
-                    addCheckedItemsToPantry={addCheckedItemsToPantry}
+                    shoppingToPantry={shoppingToPantry}
                   />
                 )}
 

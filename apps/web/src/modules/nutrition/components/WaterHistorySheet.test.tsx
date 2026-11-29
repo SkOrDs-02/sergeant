@@ -5,7 +5,7 @@
  * itself calls `todayISODate()` (device-local, ADR-0078; no explicit
  * `referenceMs`), so it always resolves "today" against the real clock.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { WaterHistorySheet } from "./WaterHistorySheet";
 
@@ -90,5 +90,103 @@ describe("WaterHistorySheet", () => {
       />,
     );
     expect(screen.queryByText("Історія води")).not.toBeInTheDocument();
+  });
+
+  describe("правка значення за день", () => {
+    const LOG = { "2025-06-17": 1200, "2025-06-18": 500 };
+
+    function open(onSetDay: (d: string, ml: number) => boolean) {
+      vi.useFakeTimers();
+      vi.setSystemTime(FIXED_NOW);
+      render(
+        <WaterHistorySheet
+          open
+          onClose={() => {}}
+          log={LOG}
+          goalMl={2000}
+          onSetDay={onSetDay}
+        />,
+      );
+    }
+
+    it("без onSetDay історія лише для читання", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(FIXED_NOW);
+      render(<WaterHistorySheet open onClose={() => {}} log={LOG} />);
+      expect(screen.queryByRole("button", { name: /Змінити воду/ })).toBeNull();
+    });
+
+    it("виправляє вчорашнє значення", () => {
+      const onSetDay = vi.fn(() => true);
+      open(onSetDay);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      const input = screen.getByRole("textbox", { name: /Скільки мл води/ });
+      fireEvent.change(input, { target: { value: "1800" } });
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+      expect(onSetDay).toHaveBeenCalledWith("2025-06-17", 1800);
+      expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
+    it("значення поза межами 0..10000 не зберігається і показує підказку", () => {
+      const onSetDay = vi.fn((_d: string, ml: number) => ml <= 10_000);
+      open(onSetDay);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "10001" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("від 0 до 10000");
+      expect(screen.getByRole("textbox")).toBeInTheDocument();
+    });
+
+    it("Escape у полі закриває правку, а не весь аркуш", () => {
+      const onClose = vi.fn();
+      vi.useFakeTimers();
+      vi.setSystemTime(FIXED_NOW);
+      render(
+        <WaterHistorySheet
+          open
+          onClose={onClose}
+          log={LOG}
+          goalMl={2000}
+          onSetDay={() => true}
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("кнопки правки не забирають фокус у поля (перший тап при клавіатурі)", () => {
+      open(() => true);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      // `fireEvent` повертає false, коли mousedown скасовано (preventDefault).
+      expect(
+        fireEvent.mouseDown(screen.getByRole("button", { name: "Зберегти" })),
+      ).toBe(false);
+      expect(
+        fireEvent.mouseDown(screen.getByRole("button", { name: "Скасувати" })),
+      ).toBe(false);
+    });
+
+    it("порожнє поле не зберігається", () => {
+      const onSetDay = vi.fn(() => true);
+      open(onSetDay);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+      expect(onSetDay).not.toHaveBeenCalled();
+    });
   });
 });

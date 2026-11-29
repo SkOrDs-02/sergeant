@@ -17,6 +17,7 @@ function state(overrides: Partial<AdaptiveGoalState>): AdaptiveGoalState {
     weightPoints: 0,
     lastUpdatedAt: null,
     lastReason: null,
+    calibrationGap: null,
     ...overrides,
   };
 }
@@ -60,6 +61,66 @@ describe("AdaptiveGoalCard", () => {
     );
     expect(screen.getByText(/3\/10 повних днів/)).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("calibrating з weight-span називає справжню причину, а не «14/10»", () => {
+    render(
+      <MemoryRouter>
+        <AdaptiveGoalCard
+          state={state({
+            mode: "calibrating",
+            completeDays: 14,
+            weightPoints: 5,
+            calibrationGap: {
+              ok: false,
+              reason: "weight-span",
+              have: 5,
+              need: 7,
+            },
+          })}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText("Потрібні зважування щонайменше за 7 днів: зараз 5."),
+    ).toBeInTheDocument();
+  });
+
+  it("calibrating з intake-window і implausible має власні тексти", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <AdaptiveGoalCard
+          state={state({
+            mode: "calibrating",
+            calibrationGap: {
+              ok: false,
+              reason: "intake-window",
+              have: 4,
+              need: 7,
+            },
+          })}
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText(/щонайменше 7 повних днів.*зараз 4/),
+    ).toBeInTheDocument();
+    rerender(
+      <MemoryRouter>
+        <AdaptiveGoalCard
+          state={state({
+            mode: "calibrating",
+            calibrationGap: {
+              ok: false,
+              reason: "implausible",
+              have: 0,
+              need: 0,
+            },
+          })}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/неправдоподібним/)).toBeInTheDocument();
   });
 
   it("дія для 'profile-needed' відкриває аркуш «Моя норма», а не веде на /profile", () => {

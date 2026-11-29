@@ -5,9 +5,25 @@
  * Unit tests for the `useShoppingList` hook.
  */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+let firstPullPending = false;
+vi.mock("./usePantryFirstPullPending", () => ({
+  usePantryFirstPullPending: () => firstPullPending,
+}));
+const persistShoppingList = vi.fn((_l: unknown) => true);
+vi.mock("../lib/shoppingListStorage", async () => {
+  const actual = await vi.importActual<
+    typeof import("../lib/shoppingListStorage")
+  >("../lib/shoppingListStorage");
+  return {
+    ...actual,
+    persistShoppingList: (l: unknown) => persistShoppingList(l),
+  };
+});
 
 import { useShoppingList } from "./useShoppingList";
+import { pickShoppingEntries } from "../lib/shoppingListRestore";
 
 const CATEGORIES = [
   {
@@ -21,6 +37,8 @@ const CATEGORIES = [
 
 beforeEach(() => {
   localStorage.clear();
+  firstPullPending = false;
+  persistShoppingList.mockReset().mockReturnValue(true);
 });
 
 describe("useShoppingList", () => {
@@ -124,5 +142,55 @@ describe("useShoppingList", () => {
     expect(names).toContain("Морква");
     expect(names).not.toContain("Молоко");
     expect(names).not.toContain("Сир");
+  });
+
+  it("removeItems прибирає лише названі позиції й порожні категорії", () => {
+    const { result } = renderHook(() => useShoppingList());
+    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => result.current.removeItems(["i1"]));
+    expect(
+      result.current.shoppingList.categories[0]!.items.map((x) => x.id),
+    ).toEqual(["i2"]);
+    act(() => result.current.removeItems(["i2"]));
+    expect(result.current.shoppingList.categories).toEqual([]);
+  });
+
+  it("restoreItems повертає лише прибрані позиції й не стирає нове", () => {
+    const { result } = renderHook(() => useShoppingList());
+    act(() => result.current.setGeneratedList(CATEGORIES));
+    const removed = pickShoppingEntries(result.current.shoppingList);
+    act(() => result.current.clearAll());
+    expect(result.current.shoppingList.categories).toEqual([]);
+    // Поки діє «Повернути», людина додала своє.
+    act(() => result.current.addItem({ name: "Хліб" }));
+    act(() => result.current.restoreItems(removed));
+    const names = result.current.shoppingList.categories.flatMap((c) =>
+      c.items.map((i) => i.name),
+    );
+    expect(names.sort()).toEqual(["Молоко", "Сир", "Хліб"].sort());
+    // Повторне повернення нічого не дублює.
+    act(() => result.current.restoreItems(removed));
+    expect(
+      result.current.shoppingList.categories.flatMap((c) => c.items),
+    ).toHaveLength(3);
+  });
+
+  it("до першого pull порожній список не приймає ручних позицій", () => {
+    firstPullPending = true;
+    const { result } = renderHook(() => useShoppingList());
+    expect(result.current.syncing).toBe(true);
+    act(() => result.current.addItem({ name: "Хліб" }));
+    expect(result.current.shoppingList.categories).toEqual([]);
+  });
+
+  it("запис, відкинутий гейтом, дає storageErr лише після дії людини", () => {
+    persistShoppingList.mockReturnValue(false);
+    const { result } = renderHook(() => useShoppingList());
+    expect(result.current.storageErr).toBe("");
+    act(() => result.current.addItem({ name: "Хліб" }));
+    expect(result.current.storageErr).toMatch(/не збережено/);
+    persistShoppingList.mockReturnValue(true);
+    act(() => result.current.toggle("Інше", "x"));
+    expect(result.current.storageErr).toBe("");
   });
 });

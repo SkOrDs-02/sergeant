@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+/**
+ * Плани харчування в синк-сховищі (міграція 180): запис через dual-write,
+ * читання з кешу, гейт першого pull, легасі-слот localStorage і одноразове
+ * перенесення. Без SQLite: `triggerNutritionDualWrite` - шпигун, кеш - тестовий.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const triggerSpy = vi.fn();
+
+vi.mock("./sqliteWriter/index", async () => {
+  const actual = await vi.importActual<typeof import("./sqliteWriter/index")>(
+    "./sqliteWriter/index",
+  );
+  return {
+    ...actual,
+    triggerNutritionDualWrite: (...args: unknown[]) => triggerSpy(...args),
+  };
+});
+
+import {
+  NUTRITION_DAY_PLAN_KEY,
+  NUTRITION_WEEK_PLAN_KEY,
+  __resetPlanStorageForTests,
+  loadDayPlan,
+  loadWeekPlan,
+  migrateLegacyPlans,
+  saveDayPlan,
+  saveWeekPlan,
+} from "./planStorage";
+import { __resetNutritionPlanStoreForTests } from "./nutritionPlanStore";
+import {
+  __setNutritionSqliteCacheForTests,
+  clearNutritionSqliteCache,
+} from "./sqliteReader";
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../../../core/syncEngine/initialPullState";
+import type { NutritionDualWriteState } from "./sqliteWriter/diff";
+
+const PLAN = {
+  meals: [{ type: "breakfast", title: "Вівсянка", kcal: 420 }],
+  totalKcal: 420,
+};
+
+function lastNext(): NutritionDualWriteState {
+  const call = triggerSpy.mock.calls.at(-1);
+  return call![1] as NutritionDualWriteState;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  triggerSpy.mockReset();
+  clearNutritionSqliteCache();
+  __resetNutritionPlanStoreForTests();
+  __resetPlanStorageForTests();
+  __resetInitialPullStateForTests();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 10, 29, 12, 0, 0)); // 2026-11-29, неділя
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("плани в синк-сховищі: гейт відкритий", () => {
+  beforeEach(() => {
+    __setNutritionSqliteCacheForTests({});
+    markInitialPullComplete("user-1", {});
+  });
+
+  it("денний план пишеться через dual-write з device-local ключем дня", () => {
+    const savedAt = saveDayPlan(PLAN);
+    expect(savedAt).toBe(Date.now());
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+    const day = lastNext().plans?.find((p) => p.kind === "day");
+    expect(day?.planKey).toBe("2026-11-29");
+    expect(JSON.parse(day!.dataJson)).toEqual({ plan: PLAN, savedAt });
+    // легасі-слот не створюється
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+  });
+
+  it("читання одразу після запису бачить план (read-your-write, кеш ще старий)", () => {
+    saveDayPlan(PLAN);
+    expect(loadDayPlan()).toMatchObject({ plan: PLAN, dayKey: "2026-11-29" });
+  });
+
+  it("тижневий план: ключ - понеділок тижня пристрою, plan і raw одним документом", () => {
+    saveWeekPlan({ days: [{ day: "Пн" }] }, "сирий");
+    const week = lastNext().plans?.find((p) => p.kind === "week");
+    expect(week?.planKey).toBe("2026-11-23");
+    expect(JSON.parse(week!.dataJson)).toMatchObject({
+      plan: { days: [{ day: "Пн" }] },
+      raw: "сирий",
+    });
+    expect(loadWeekPlan()).toMatchObject({
+      raw: "сирий",
+      weekKey: "2026-11-23",
+    });
+  });
+
+  it("повторний запис такого самого плану нічого не пише і не омолоджує savedAt", () => {
+    const first = saveDayPlan(PLAN);
+    vi.setSystemTime(new Date(2026, 10, 29, 13, 0, 0));
+    const second = saveDayPlan({ ...PLAN });
+    expect(second).toBe(first);
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("очищення плану пишеться порожнім документом (їде в синк), читання дає null", () => {
+    saveDayPlan(PLAN);
+    saveDayPlan(null);
+    expect(triggerSpy).toHaveBeenCalledTimes(2);
+    const doc = JSON.parse(
+      lastNext().plans!.find((p) => p.kind === "day")!.dataJson,
+    );
+    expect(doc.plan).toBeNull();
+    expect(loadDayPlan()).toBeNull();
+  });
+
+  it("очищення, коли плану й так немає, нічого не пише", () => {
+    expect(saveDayPlan(null)).toBeNull();
+    saveWeekPlan(null, "");
+    expect(triggerSpy).not.toHaveBeenCalled();
+  });
+
+  it("план з іншого пристрою (рядок у кеші) читається з ключем дня", () => {
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-28",
+          dataJson: JSON.stringify({ plan: PLAN, savedAt: 123 }),
+        },
+        week: null,
+      },
+    });
+    expect(loadDayPlan()).toEqual({
+      plan: PLAN,
+      savedAt: 123,
+      dayKey: "2026-11-28",
+    });
+  });
+
+  it("той самий документ у кеші - той самий обʼєкт (хук не перемальовується)", () => {
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-28",
+          dataJson: JSON.stringify({ plan: PLAN, savedAt: 123 }),
+        },
+        week: null,
+      },
+    });
+    expect(loadDayPlan()).toBe(loadDayPlan());
+  });
+});
+
+describe("плани: гейт закритий і легасі-слот", () => {
+  it("кеш не прогрітий: план лишається в легасі-слоті, dual-write не викликається", () => {
+    saveDayPlan(PLAN);
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+    expect(loadDayPlan()?.plan).toEqual(PLAN);
+  });
+
+  it("новий пристрій до першого pull: запис не затирає серверний, іде в слот", () => {
+    __setNutritionSqliteCacheForTests({}); // прогрітий, але без рядка й без pull
+    saveWeekPlan(null, "текст");
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).not.toBeNull();
+  });
+
+  it("migrateLegacyPlans переносить легасі-плани, коли гейт відкрився, і прибирає слот", () => {
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({
+        plan: PLAN,
+        savedAt: new Date(2026, 10, 27, 9, 0, 0).getTime(),
+      }),
+    );
+    localStorage.setItem(
+      NUTRITION_WEEK_PLAN_KEY,
+      JSON.stringify({
+        plan: null,
+        raw: "тиждень",
+        savedAt: new Date(2026, 10, 25, 9, 0, 0).getTime(),
+      }),
+    );
+    __setNutritionSqliteCacheForTests({});
+    migrateLegacyPlans();
+    expect(triggerSpy).not.toHaveBeenCalled(); // pull ще не завершено
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+
+    markInitialPullComplete("user-1", {});
+    migrateLegacyPlans();
+    // Кеш у тесті не оновлюється (dual-write - шпигун), тож кожен виклик несе
+    // лише свій план: збираємо їх з усіх викликів.
+    const plans = triggerSpy.mock.calls.flatMap(
+      (c) => (c[1] as NutritionDualWriteState).plans ?? [],
+    );
+    // ключі виводяться з savedAt годинником пристрою
+    expect(plans.find((p) => p.kind === "day")?.planKey).toBe("2026-11-27");
+    expect(plans.find((p) => p.kind === "week")?.planKey).toBe("2026-11-23");
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).toBeNull();
+  });
+
+  it("легасі, старіший за серверний план, не перезаписує його і просто прибирається", () => {
+    markInitialPullComplete("user-1", {});
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-29",
+          dataJson: JSON.stringify({ plan: PLAN, savedAt: 2000 }),
+        },
+        week: null,
+      },
+    });
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: { meals: [{ title: "старе" }] }, savedAt: 1000 }),
+    );
+    migrateLegacyPlans();
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    expect(loadDayPlan()?.plan).toEqual(PLAN);
+  });
+
+  it("читання бере новіший з двох джерел (легасі новіший за кеш)", () => {
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-29",
+          dataJson: JSON.stringify({ plan: PLAN, savedAt: 1000 }),
+        },
+        week: null,
+      },
+    });
+    const newer = { meals: [{ title: "новіше" }] };
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: newer, savedAt: 2000 }),
+    );
+    expect(loadDayPlan()?.plan).toEqual(newer);
+  });
+});

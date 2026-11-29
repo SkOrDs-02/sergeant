@@ -27,6 +27,11 @@ export interface BackupPasswordDialogState {
   mode: "upload" | "download";
   title?: string;
   description?: string;
+  /**
+   * Другий крок створення бекапу («Повтори пароль»): тут лежить пароль з
+   * першого кроку, з яким треба звірити повтор.
+   */
+  firstPassword?: string;
 }
 
 export interface RestoreConfirmState {

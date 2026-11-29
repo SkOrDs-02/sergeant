@@ -7,6 +7,13 @@
  * має власне сховище — решта полів там справді ефемерні (busy-прапорці,
  * відкриті діалоги). Історія і межі рішення — у `../lib/planStorage`.
  *
+ * **Крос-девайс (2026-11-29).** План лежить у синк-сховищі (`planStorage`), тож
+ * після кожного оновлення кеша Їжі (`useNutritionSqliteReadTick`: pull чужого
+ * плану, прогрів кеша) стан перечитується з нього. Ефекти запису цього не
+ * множать: `saveDayPlan`/`saveWeekPlan` не пишуть план, що збігається з
+ * наявним, тож гідрація не породжує ні нового `savedAt`, ні синк-оп-а.
+ * Легасі-слот localStorage переноситься в сховище при монтуванні й на кожен тік.
+ *
  * **Чому lazy-ініціалізація `useState`, а не гідрація в `useEffect`.**
  * Ефект гідрації відпрацював би ПІСЛЯ першого прогону ефекту запису, і
  * той записав би початковий `null` поверх збереженого плану. Вийшло б
@@ -15,20 +22,19 @@
  * `useState` читає сховище ще до першого рендера, тож перший запис
  * збігається з тим, що вже лежить у сховищі, і жодного вікна немає.
  */
-import {
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+
+import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 
 import {
   loadDayPlan,
   loadWeekPlan,
+  migrateLegacyPlans,
   saveDayPlan,
   saveWeekPlan,
 } from "../lib/planStorage";
+import { isNutritionPlanCacheWarm } from "../lib/nutritionPlanStore";
+import { useNutritionSqliteReadTick } from "../lib/sqliteReadGate";
 import type {
   NutritionDayPlan,
   NutritionWeekPlan,
@@ -50,25 +56,46 @@ export interface UseNutritionPlanStateResult {
 }
 
 export function useNutritionPlanState(): UseNutritionPlanStateResult {
-  const [dayPlan, setDayPlan] = useState<NutritionDayPlan | null>(
+  const tick = useNutritionSqliteReadTick();
+  // Кеш ще не прогрітий -> `undefined`: лишаємо те, що є (легасі-слот уже в
+  // початковому стані), а не затираємо порожнім дефолтом.
+  const warm = () => isNutritionPlanCacheWarm();
+
+  const [dayPlan, setDayPlan] = useSqliteTickOverlay<NutritionDayPlan | null>(
+    tick,
+    () => (warm() ? (loadDayPlan()?.plan ?? null) : undefined),
     () => loadDayPlan()?.plan ?? null,
   );
-  const [dayPlanSavedAt, setDayPlanSavedAt] = useState<number | null>(
+  const [dayPlanSavedAt, setDayPlanSavedAt] = useSqliteTickOverlay<
+    number | null
+  >(
+    tick,
+    () => (warm() ? (loadDayPlan()?.savedAt ?? null) : undefined),
     () => loadDayPlan()?.savedAt ?? null,
   );
 
-  const [weekPlan, setWeekPlan] = useState<NutritionWeekPlan | null>(
-    () => loadWeekPlan()?.plan ?? null,
-  );
-  const [weekPlanRaw, setWeekPlanRaw] = useState<string>(
+  const [weekPlan, setWeekPlan] =
+    useSqliteTickOverlay<NutritionWeekPlan | null>(
+      tick,
+      () => (warm() ? (loadWeekPlan()?.plan ?? null) : undefined),
+      () => loadWeekPlan()?.plan ?? null,
+    );
+  const [weekPlanRaw, setWeekPlanRaw] = useSqliteTickOverlay<string>(
+    tick,
+    () => (warm() ? (loadWeekPlan()?.raw ?? "") : undefined),
     () => loadWeekPlan()?.raw ?? "",
   );
 
+  // Легасі-слот localStorage -> синк-сховище. Ідемпотентно; без слота нічого
+  // не робить, поки гейт запису закритий - слот лишається до наступного тіку.
+  useEffect(() => {
+    migrateLegacyPlans();
+  }, [tick]);
+
   // Перший прогін ефекту пропускається — і це не мікрооптимізація. Стан на
-  // маунті вже дорівнює тому, що лежить у сховищі (його звідти й прочитали),
-  // тож запис був би не просто зайвим: `saveDayPlan` штампує новий `savedAt`,
-  // і кожне перемонтування «омолоджувало» б план, який ніхто не генерував.
-  // Мітка часу перестала б означати те, для чого існує.
+  // маунті вже дорівнює тому, що лежить у сховищі (його звідти й прочитали).
+  // Запис такого ж плану й так нічого не пише (`saveDayPlan` порівнює з
+  // наявним), але пропуск гарантує, що маунт взагалі не торкається сховища.
   const dayPlanPristine = useRef(true);
   useEffect(() => {
     if (dayPlanPristine.current) {
@@ -78,7 +105,7 @@ export function useNutritionPlanState(): UseNutritionPlanStateResult {
     // Мітка йде зі сховища, а не з окремого `Date.now()` тут — інакше вони
     // розійшлися б, і підпис у картці показував би не те, що збережено.
     setDayPlanSavedAt(saveDayPlan(dayPlan));
-  }, [dayPlan]);
+  }, [dayPlan, setDayPlanSavedAt]);
 
   // Обидва поля тижневого плану пишуться одним записом: `plan` і `raw` — це
   // два представлення однієї відповіді LLM, і розʼїхавшись вони дали б картку,

@@ -236,6 +236,8 @@ const SOURCES = [
     addedAt: "2026-09-30",
     packCount: null,
     packGrams: 930,
+    // Початкова покупка запамʼятана при першому списанні: ключ дедупу чека.
+    originalQty: 1000,
   },
   {
     name: "Молоко Галичина 300мл",
@@ -408,8 +410,25 @@ describe("nutrition backup — повнота (data-35)", () => {
 
     const restored = getCachedNutritionSqliteState().pantries[0]!.items[0]!;
     expect(JSON.stringify(restored.sources)).toBe(JSON.stringify(SOURCES));
-    // До dual-write пішла позиція з історією покупок, а не з `sources: null`.
+    // Той самий пристрій: стан після імпорту value-рівний поточному, тож
+    // `pantry-upsert` не емітиться (анти-резурекція DCRUD-007, no-op upsert
+    // годував би петлю overlay → persist → refresh).
+    expect(allOpKinds()).not.toContain("pantry-upsert");
+  });
+
+  it("round-trip на порожній пристрій: у dual-write іде позиція з історією покупок, а не з sources: null", async () => {
+    __setNutritionSqliteCacheForTests({ pantries: MILK_PANTRY as never });
+    const file = await exportNutritionFile();
+
+    // Пристрій B: прогрітий, комора порожня.
+    __setNutritionSqliteCacheForTests({ pantries: [] });
+    triggerSpy.mockClear();
+    await applyNutritionBackupPayload(file, "replace");
+
+    const restored = getCachedNutritionSqliteState().pantries[0]!.items[0]!;
+    expect(JSON.stringify(restored.sources)).toBe(JSON.stringify(SOURCES));
     const pantryUpsert = allOps().find((op) => op.kind === "pantry-upsert");
+    expect(pantryUpsert).toBeDefined();
     expect(JSON.stringify(pantryUpsert)).toContain("Яготинське");
   });
 

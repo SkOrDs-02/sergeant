@@ -62,6 +62,26 @@ function fill(template: string, values: Record<string, string>): string {
 }
 
 /**
+ * Чесний текст калібрування: коли лічильники вже на порогах, а цілі немає,
+ * називаємо справжню причину відмови домену, а не «14/10».
+ */
+function calibratingText(state: AdaptiveGoalState): string {
+  const gap = state.calibrationGap;
+  switch (gap?.reason) {
+    case "weight-days":
+      return `Потрібні зважування щонайменше в ${gap.need} різні дні: зараз ${gap.have}.`;
+    case "weight-span":
+      return `Потрібні зважування щонайменше за ${gap.need} днів: зараз ${gap.have}.`;
+    case "intake-window":
+      return `Між першим і останнім зважуванням треба щонайменше ${gap.need} повних днів у журналі: зараз ${gap.have}.`;
+    case "implausible":
+      return "Розрахунок вийшов неправдоподібним, тому ціль не міняю. Перевір зважування й записи в журналі.";
+    default:
+      return `Калібрую за журналом: ${state.completeDays}/10 повних днів і ${state.weightPoints}/4 зважувань.`;
+  }
+}
+
+/**
  * Дашборд показує рядок лише тоді, коли є що сказати: `disabled` мовчить
  * завжди, `active` — лише в вікні після зміни цілі (див. вище).
  * `calibrating` і `profile-needed` лишаються компактним інформаційним
@@ -94,7 +114,7 @@ export function AdaptiveGoalCard({ state }: AdaptiveGoalCardProps) {
             delta: formatDeltaKg(reason.weightDeltaKg),
             tdee: String(Math.round(reason.tdeeKcal)),
           })
-        : `Калібрую за журналом: ${state.completeDays}/10 повних днів і ${state.weightPoints}/4 зважувань.`;
+        : calibratingText(state);
 
   return (
     <div className="flex items-start justify-between gap-3 border-y border-line py-3">

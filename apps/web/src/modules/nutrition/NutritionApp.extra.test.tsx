@@ -13,7 +13,7 @@
  *   • handlePullRefresh + handlePullRefreshError  (PTR callbacks)
  *   • wrappedSaveMeal – add path and edit path  (via NutritionOverlays)
  *   • statusText / err banners  (via captured setters from hook args)
- *   • addCheckedItemsToPantry  (via NutritionPantryPage)
+ *   • shoppingToPantry.addCheckedToPantry  (via NutritionPantryPage)
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
@@ -149,6 +149,18 @@ vi.mock("./hooks/useNutritionUiState", () => ({
     pantryScanStatus: "",
     setPantryScanStatus: vi.fn(),
   })),
+}));
+
+const mockShoppingToPantry = {
+  readyCount: 0,
+  ambiguousShopIds: new Set<string>(),
+  ambiguousItems: [],
+  addCheckedToPantry: vi.fn(),
+  resolveAmbiguous: vi.fn(),
+  dismissAmbiguous: vi.fn(),
+};
+vi.mock("./hooks/useShoppingToPantry", () => ({
+  useShoppingToPantry: vi.fn(() => mockShoppingToPantry),
 }));
 
 const mockShopping = {
@@ -401,7 +413,7 @@ vi.mock("./pages/NutritionPantryPage", () => ({
     onRetryPantryBarcode: () => void;
     onDismissPantryBarcodeNotice: () => void;
     generateShoppingList: () => void;
-    addCheckedItemsToPantry: () => void;
+    shoppingToPantry: { addCheckedToPantry: () => void };
   }) => (
     <div data-testid="nutrition-pantry-page">
       <button onClick={() => props.setPantrySubTab("shopping")}>subtab</button>
@@ -420,7 +432,7 @@ vi.mock("./pages/NutritionPantryPage", () => ({
       <button onClick={() => props.generateShoppingList()}>
         generate-list
       </button>
-      <button onClick={() => props.addCheckedItemsToPantry()}>
+      <button onClick={() => props.shoppingToPantry.addCheckedToPantry()}>
         add-checked
       </button>
     </div>
@@ -729,6 +741,7 @@ describe("NutritionApp — page shells", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
     }
     expect(screen.getByTestId("nutrition-pantry-page")).toBeInTheDocument();
+    expect(mockShoppingToPantry.addCheckedToPantry).toHaveBeenCalledTimes(1);
   });
 
   it("opens the populated meal segment and closes its detail sheet", () => {

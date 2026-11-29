@@ -131,8 +131,10 @@ function normalizePantryItemSources(
       addedAt: addedAt ?? null,
     };
     // `packCount` / `packGrams` їдуть як є: це підказки відображення, не
-    // частина інваріанта кількості.
-    for (const key of ["packCount", "packGrams"] as const) {
+    // частина інваріанта кількості. `originalQty` - ключ дедупу повторного
+    // імпорту чека (`isSamePurchaseSource`): без нього відновлений бекап
+    // записав би ту саму покупку вдруге.
+    for (const key of ["packCount", "packGrams", "originalQty"] as const) {
       const v = r[key];
       if (v === undefined) continue;
       if (v !== null && (typeof v !== "number" || !Number.isFinite(v))) {
@@ -201,6 +203,7 @@ function normalizePrefs(x: unknown): NutritionPrefs {
       .goalWeightKg,
     adaptiveGoalEnabled: Boolean(p.adaptiveGoalEnabled),
     adaptiveGoalIntent: p.adaptiveGoalIntent,
+    trainingDayProteinEnabled: p.trainingDayProteinEnabled === true,
     adaptiveGoalLastUpdatedAt:
       typeof p.adaptiveGoalLastUpdatedAt === "string"
         ? p.adaptiveGoalLastUpdatedAt

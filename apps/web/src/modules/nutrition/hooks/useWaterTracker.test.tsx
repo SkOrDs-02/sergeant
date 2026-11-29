@@ -9,6 +9,11 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+// Гейт «до першого pull» не предмет цього файлу (покритий у
+// `useWaterTracker.setDay.test.tsx`): тут журнал працює як після pull.
+vi.mock("./usePantryFirstPullPending", () => ({
+  usePantryFirstPullPending: () => false,
+}));
 import { useWaterTracker } from "./useWaterTracker";
 
 // 2026-06-04 12:00 UTC — a safe mid-day UTC instant that resolves to the

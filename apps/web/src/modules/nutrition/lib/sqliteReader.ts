@@ -33,6 +33,21 @@ import {
   normalizeRecipeComponents,
 } from "@sergeant/nutrition-domain";
 
+/**
+ * Рядок `nutrition_plans` у кеші: документ плану як сирий JSON (`data_json`) і
+ * device-local ключ, для якого його згенеровано (ADR-0078). Розбір і валідацію
+ * робить `planStorage.ts`, кеш лише переносить рядок.
+ */
+export interface NutritionPlanRowSnapshot {
+  readonly planKey: string | null;
+  readonly dataJson: string;
+}
+
+export interface NutritionPlansCache {
+  readonly day: NutritionPlanRowSnapshot | null;
+  readonly week: NutritionPlanRowSnapshot | null;
+}
+
 export interface SqliteNutritionCache {
   /** Nutrition log keyed by date string (YYYY-MM-DD). */
   log: NutritionLog;
@@ -57,6 +72,8 @@ export interface SqliteNutritionCache {
   shoppingList: ShoppingList | null;
   /** Append-only goal history; consumers resolve the effective day goal. */
   goalPeriods: GoalPeriod[];
+  /** AI-плани харчування (денний / тижневий), міграція 180. */
+  plans: NutritionPlansCache;
   /** ISO timestamp of the last successful refresh, or null. */
   refreshedAt: string | null;
 }
@@ -70,6 +87,7 @@ const EMPTY_CACHE: SqliteNutritionCache = {
   waterLog: {},
   shoppingList: null,
   goalPeriods: [],
+  plans: { day: null, week: null },
   refreshedAt: null,
 };
 
@@ -152,6 +170,13 @@ interface WaterLogRow {
 
 interface ShoppingListRow {
   user_id: string;
+  data_json: string | null;
+  [key: string]: unknown;
+}
+
+interface PlanRow {
+  kind: string;
+  plan_key: string | null;
   data_json: string | null;
   [key: string]: unknown;
 }
@@ -305,6 +330,7 @@ export async function refreshNutritionSqliteState(
     waterRows,
     shoppingRows,
     goalPeriodRows,
+    planRows,
   ] = await Promise.all([
     client.all<MealRow>(
       `SELECT id, eaten_at, meal_type, name, label,
@@ -360,6 +386,12 @@ export async function refreshNutritionSqliteState(
          FROM nutrition_goal_periods
         WHERE user_id = ?
         ORDER BY effective_from ASC, created_at ASC`,
+      [userId],
+    ),
+    client.all<PlanRow>(
+      `SELECT kind, plan_key, data_json
+         FROM nutrition_plans
+        WHERE user_id = ?`,
       [userId],
     ),
   ]);
@@ -433,6 +465,18 @@ export async function refreshNutritionSqliteState(
     deletedAt: row.deleted_at,
   }));
 
+  const plans = { day: null, week: null } as {
+    day: NutritionPlanRowSnapshot | null;
+    week: NutritionPlanRowSnapshot | null;
+  };
+  for (const row of planRows) {
+    if ((row.kind !== "day" && row.kind !== "week") || !row.data_json) continue;
+    plans[row.kind] = {
+      planKey: row.plan_key ?? null,
+      dataJson: row.data_json,
+    };
+  }
+
   if (seq <= publishedSeq) return cache;
   publishedSeq = seq;
   cache = {
@@ -444,6 +488,7 @@ export async function refreshNutritionSqliteState(
     waterLog,
     shoppingList,
     goalPeriods,
+    plans,
     refreshedAt: new Date().toISOString(),
   };
   return cache;

@@ -27,7 +27,8 @@ import { PantryVariantChoiceSheet } from "./PantryVariantChoiceSheet";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { AddMealSheet } from "./AddMealSheet";
 import { MealTypeSheet } from "./MealTypeSheet";
-import { InputDialog } from "@shared/components/ui/InputDialog";
+import { AiQuotaPaywall } from "./AiQuotaPaywall";
+import { BackupPasswordDialog } from "./BackupPasswordDialog";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import type {
   BackupPasswordDialogState,
@@ -320,17 +321,10 @@ export function NutritionOverlays({
         }}
       />
 
-      <InputDialog
-        open={!!backupPasswordDialog}
-        title={backupPasswordDialog?.title || ""}
-        description={backupPasswordDialog?.description || ""}
-        type="password"
-        placeholder="Пароль"
-        confirmLabel={
-          backupPasswordDialog?.mode === "download"
-            ? "Розшифрувати"
-            : "Зашифрувати"
-        }
+      <AiQuotaPaywall />
+
+      <BackupPasswordDialog
+        dialog={backupPasswordDialog}
         onConfirm={handleBackupPasswordConfirm}
         onCancel={() => setBackupPasswordDialog(null)}
       />

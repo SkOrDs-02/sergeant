@@ -123,6 +123,10 @@ function makeShopping(
     setGeneratedList: vi.fn(),
     addItem: vi.fn(),
     checkedItems: [],
+    removeItems: vi.fn(),
+    restoreItems: vi.fn(),
+    syncing: false,
+    storageErr: "",
     ...override,
   } as ReturnType<typeof useShoppingList>;
 }
@@ -157,10 +161,11 @@ function renderPantryPage(
     } | null;
     onRetryPantryBarcode?: () => void;
     onDismissPantryBarcodeNotice?: () => void;
+    shopping?: Partial<ReturnType<typeof useShoppingList>>;
   } = {},
 ) {
   const pantry = makePantry(overrides.pantry);
-  const shopping = makeShopping();
+  const shopping = makeShopping(overrides.shopping);
   const toast = overrides.toast ?? makeToast();
   const setPantrySubTab = overrides.setPantrySubTab ?? vi.fn();
   const setPantryScanStatus: Dispatch<SetStateAction<string>> =
@@ -194,7 +199,14 @@ function renderPantryPage(
       }
       toast={toast}
       generateShoppingList={vi.fn()}
-      addCheckedItemsToPantry={vi.fn()}
+      shoppingToPantry={{
+        readyCount: 0,
+        addCheckedToPantry: vi.fn(),
+        ambiguousItems: [],
+        ambiguousShopIds: new Set(),
+        resolveAmbiguous: vi.fn(),
+        dismissAmbiguous: vi.fn(),
+      }}
     />,
   );
 
@@ -238,6 +250,53 @@ describe("NutritionPantryPage", () => {
       savedRecipesBusy: true,
       savedRecipesError: true,
     });
+  });
+
+  it("«Видалити позначені» і «Очистити» дають тост із поверненням списку зі знімка", () => {
+    const list = {
+      categories: [
+        {
+          name: "Молочні",
+          items: [
+            { id: "a", name: "Сир", quantity: "", note: "", checked: true },
+            { id: "b", name: "Хліб", quantity: "", note: "", checked: false },
+          ],
+        },
+      ],
+    };
+    const toast = makeToast();
+    const { shopping } = renderPantryPage({
+      pantrySubTab: "shopping",
+      toast,
+      shopping: {
+        shoppingList: list,
+        checkedItems: [list.categories[0]!.items[0]!],
+      },
+    });
+    const props = shoppingCardProps.current as {
+      onClearChecked: () => void;
+      onClearAll: () => void;
+    };
+
+    props.onClearChecked();
+    expect(shopping.clearChecked).toHaveBeenCalledTimes(1);
+    const undoAction = (toast.show as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[3] as { onClick: () => void } | undefined;
+    expect(undoAction).toBeTruthy();
+    undoAction!.onClick();
+    expect(shopping.restoreItems).toHaveBeenCalledWith([
+      { categoryName: "Молочні", item: list.categories[0]!.items[0] },
+    ]);
+
+    props.onClearAll();
+    expect(shopping.clearAll).toHaveBeenCalledTimes(1);
+    const undoAll = (toast.show as ReturnType<typeof vi.fn>).mock
+      .calls[1]?.[3] as { onClick: () => void } | undefined;
+    undoAll!.onClick();
+    expect(shopping.restoreItems).toHaveBeenLastCalledWith([
+      { categoryName: "Молочні", item: list.categories[0]!.items[0] },
+      { categoryName: "Молочні", item: list.categories[0]!.items[1] },
+    ]);
   });
 
   it("renders without crashing — shows SubTabs with Комора and Покупки", () => {

@@ -81,9 +81,9 @@ function navButton(label: string) {
 
 // Real first-run flag `useModuleFirstRun("nutrition")` reads
 // (`core/onboarding/useModuleFirstRun.ts`). On a genuinely first visit the
-// module auto-routes to Menu→Plan (see the dedicated first-run test below);
-// most routing tests here care about deliberate navigation instead, so they
-// seed this flag as already-seen.
+// module stays on the overview (owner decision 2026-11-29; see the dedicated
+// first-run test below); most routing tests here care about deliberate
+// navigation instead, so they seed this flag as already-seen.
 const NUTRITION_FIRST_SEEN_KEY =
   "sergeant.onboarding.module_first_seen.nutrition.v1";
 
@@ -109,13 +109,17 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
     expect(screen.queryAllByText("Аналіз фото страви")).toHaveLength(0);
   });
 
-  it("a genuinely first Nutrition visit auto-routes to Меню → План на день without a hint banner", async () => {
-    // No seeded seen-flag — exercises the real `useNutritionFirstRun` jump.
+  it("a genuinely first Nutrition visit stays on the overview with explicit first steps", async () => {
+    // No seeded seen-flag: раніше `useNutritionFirstRun` перекидав у
+    // «Меню → План на день» (форма AI-плану з порожніми цілями).
     renderApp();
     expect(
-      await screen.findByRole("tab", { name: "План на день" }),
+      await screen.findByRole("button", { name: "Задати ціль" }),
     ).toBeInTheDocument();
-    // Банер-підказку першого входу знято (redesign v3, наджі геть).
+    expect(
+      screen.getByRole("button", { name: "Додай перший прийом" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "План на день" })).toBeNull();
     expect(screen.queryByTestId("first-run-hint-banner")).toBeNull();
   });
 

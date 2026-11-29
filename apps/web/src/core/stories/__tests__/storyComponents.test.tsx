@@ -146,6 +146,10 @@ describe("story slide components", () => {
         avgCarbs: 180,
         daysLogged: 5,
         daysInPeriod: 7,
+        daysWithMeals: 5,
+        completeDays: 3,
+        incompleteDays: 2,
+        avgKcalCompleteDays: 1600,
       },
       ai: { summary: "Білок стабільний." },
     };

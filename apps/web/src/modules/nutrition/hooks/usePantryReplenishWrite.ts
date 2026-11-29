@@ -1,6 +1,10 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
+  DEFAULT_PLACE_ID,
+  isSamePurchaseSource,
   mergeItemsIntoPlaces,
+  mergeItemsIntoPlacesDetailed,
+  newPantryItemId,
   sourcesTotal,
   updatePantry,
   type Pantry,
@@ -48,23 +52,27 @@ export interface PantryReplenishLine {
   isNewPosition: boolean;
   /** Варіант покупки, який приніс цей запис; «Повернути» прибирає саме його. */
   source: PantryItemSource | null;
-}
-
-/** Та сама покупка: ключ збігається з тим, яким `mergeSources` відкидає дублі. */
-function sameSource(a: PantryItemSource, b: PantryItemSource): boolean {
-  return (
-    matchFoodName(a.name) === matchFoodName(b.name) &&
-    a.qty === b.qty &&
-    a.unit === b.unit &&
-    (a.addedAt ?? "") === (b.addedAt ?? "")
-  );
+  /**
+   * Id окремого рядка, що ліг поруч через несумісні одиниці. «Повернути»
+   * прибирає саме його за id, а не віднімає від іншого рядка тієї ж назви.
+   */
+  rowId?: string | null;
 }
 
 export interface UsePantryReplenishWriteParams {
+  /** Знімок комор цього рендеру: з нього рахується, що не злилось (`dropped`). */
+  pantries: readonly Pantry[];
   pantryItems: readonly PlacedPantryItem[];
   placeOf: (name: unknown) => string;
   setPantries: Dispatch<SetStateAction<Pantry[]>>;
-  onItemsAdded?: ((items: PantryItemsAddedEntry[]) => void) | undefined;
+  /**
+   * Другий аргумент: кількості, що не злились з наявною позицією
+   * (несумісні одиниці: «кава 200 г» поверх «кава 2 уп») і лягли ОКРЕМИМ
+   * рядком, - щоб викликач показав один зведений тост.
+   */
+  onItemsAdded?:
+    | ((items: PantryItemsAddedEntry[], separated?: PantryItem[]) => void)
+    | undefined;
 }
 
 /**
@@ -100,7 +108,7 @@ export function normalizeIncomingItems(
  * самий товар. Продукт, про який ще не питали, повертається без змін: тоді
  * прапорець доходить до UI і викликає підказку.
  */
-function resolveAmbiguousItemWithMemory(item: PantryItem): PantryItem {
+export function resolveAmbiguousItemWithMemory(item: PantryItem): PantryItem {
   if (!item.ambiguousQty) return item;
   const remembered = getRememberedAmbiguousUnit(canonicalFoodKey(item.name));
   if (!remembered) return item;
@@ -110,6 +118,7 @@ function resolveAmbiguousItemWithMemory(item: PantryItem): PantryItem {
 }
 
 export function usePantryReplenishWrite({
+  pantries,
   pantryItems,
   placeOf,
   setPantries,
@@ -127,7 +136,10 @@ export function usePantryReplenishWrite({
   // 'replenish'-подія на позицію з відомою кількістю. Використовується і
   // прямим шляхом (немає неоднозначних чисел), і з дозволу підказки
   // «шт чи г?» нижче - обидва мають записати рівно те саме.
-  const mergeParsedItems = (items: PantryItem[]): PantryReplenishLine[] => {
+  const mergeParsedItems = (
+    items: PantryItem[],
+    options: { silent?: boolean } = {},
+  ): PantryReplenishLine[] => {
     if (!items.length) return [];
     // Місце фіксується ДО `setPantries`: і подія, і колбек нижче мають
     // читати те саме місце, яке щойно вирішило злиття, а не перерахунок
@@ -145,13 +157,92 @@ export function usePantryReplenishWrite({
         (x) => matchFoodName(x.name) === matchFoodName(item.name),
       ),
     );
+    // Що не злилось, рахуємо зі знімка рендеру (не з updater-а: його React
+    // може виконати відкладено). Таку кількість не губимо мовчки: вона лягає
+    // окремим рядком, а людина чує про це в тості. Окремий рядок простіший і
+    // чесніший за питання: перерахунок «200 г кави» в «уп» був би вигадкою.
+    const { dropped } = mergeItemsIntoPlacesDetailed(pantries, items, placeOf);
+    const pending = [...dropped];
+    const separate: PantryItem[] = [];
+    // Місце окремого рядка: бажане, а якщо його вже немає - дефолтне.
+    const separatePlace = new Map<string, string>();
+    const isDropped = (item: PantryItem): boolean => {
+      const at = pending.findIndex(
+        (d) =>
+          canonicalFoodKey(d.name) === canonicalFoodKey(item.name) &&
+          d.qty === item.qty &&
+          d.unit === item.unit,
+      );
+      if (at < 0) return false;
+      const [d] = pending.splice(at, 1);
+      if (d) {
+        const row = { ...d, id: d.id || newPantryItemId() };
+        const wanted = placeOf(row.name);
+        separatePlace.set(
+          row.id,
+          pantries.some((p) => p.id === wanted) ? wanted : DEFAULT_PLACE_ID,
+        );
+        separate.push(row);
+      }
+      return true;
+    };
+    const droppedFlags = items.map(isDropped);
     setPantries((cur) => mergeItemsIntoPlaces(cur, items, placeOf));
+    if (separate.length > 0) {
+      setPantries((cur) =>
+        separate.reduce((acc, row) => {
+          const target = separatePlace.get(row.id ?? "") ?? DEFAULT_PLACE_ID;
+          return updatePantry(acc, target, (p) => ({
+            ...p,
+            items: [...(Array.isArray(p.items) ? p.items : []), row],
+          }));
+        }, cur),
+      );
+    }
     // W1-PANTRY-APPEND стадія 2 - паралельно до запису `qty` вище: одна
     // 'replenish'-подія на кожну позицію з відомою кількістю. Позиції без
     // qty (гола назва - «сіль») дельту не несуть, тож пропускаємо.
     const lines: PantryReplenishLine[] = [];
     items.forEach((item, i) => {
       if (item.qty == null || !Number.isFinite(item.qty)) return;
+      if (droppedFlags[i]) {
+        // Окремий рядок: подія пишеться з id нової позиції, а лінія для
+        // відкату несе `rowId`: `revertReplenish` шукає за назвою й відняв би
+        // кількість від іншого рядка.
+        const row = separate.find(
+          (r) =>
+            canonicalFoodKey(r.name) === canonicalFoodKey(item.name) &&
+            r.qty === item.qty &&
+            r.unit === item.unit,
+        );
+        appendNutritionPantryEvent({
+          id: null,
+          pantryId:
+            (row?.id ? separatePlace.get(row.id) : undefined) ??
+            placements[i]?.pantryId ??
+            placeOf(item.name),
+          itemId: row?.id ?? null,
+          itemKey: canonicalFoodKey(item.name),
+          kind: "replenish",
+          deltaQty: item.qty,
+          absQty: null,
+          unit: item.unit,
+          source: "manual",
+          mealId: null,
+        });
+        if (row?.id) {
+          lines.push({
+            pantryId: separatePlace.get(row.id) ?? DEFAULT_PLACE_ID,
+            itemName: item.name,
+            addedQty: item.qty,
+            unit: item.unit,
+            isNewPosition: true,
+            source: null,
+            rowId: row.id,
+          });
+        }
+        return;
+      }
       const pantryId = placements[i]?.pantryId ?? placeOf(item.name);
       // Покупку, яка вже є серед варіантів позиції, злиття відкидає як дубль:
       // кількість не росте, тож і поповнення в ledger, і лінії для відкату
@@ -161,7 +252,10 @@ export function usePantryReplenishWrite({
       const existing = pantryItems.find(
         (x) => x.pantryId === pantryId && canonicalFoodKey(x.name) === key,
       );
-      if (source && existing?.sources?.some((s) => sameSource(s, source))) {
+      if (
+        source &&
+        existing?.sources?.some((s) => isSamePurchaseSource(s, source))
+      ) {
         return;
       }
       appendNutritionPantryEvent({
@@ -187,7 +281,10 @@ export function usePantryReplenishWrite({
         source,
       });
     });
-    onItemsAdded?.(placements);
+    if (!options.silent) {
+      if (separate.length > 0) onItemsAdded?.(placements, separate);
+      else onItemsAdded?.(placements);
+    }
     return lines;
   };
 
@@ -223,6 +320,7 @@ export function usePantryReplenishWrite({
    */
   const upsertItemForAutoImport = (
     items: PantryItem[],
+    options: { silent?: boolean } = {},
   ): PantryReplenishLine[] => {
     const parsed = normalizeIncomingItems(items);
     if (!parsed.length) return [];
@@ -230,7 +328,7 @@ export function usePantryReplenishWrite({
       .map(resolveAmbiguousItemWithMemory)
       .filter((item) => !item.ambiguousQty);
     if (!ready.length) return [];
-    return mergeParsedItems(ready);
+    return mergeParsedItems(ready, options);
   };
 
   /**
@@ -247,6 +345,33 @@ export function usePantryReplenishWrite({
     // виконує відкладено, тож значення, присвоєні всередині нього, подія
     // ledger нижче ще не бачила б. Лінії однієї позиції (кілька чеків з
     // тим самим продуктом) групуються й відкочуються разом.
+    // Окремі рядки (несумісні одиниці) прибираються за id з компенсуючою
+    // подією журналу: комора - ledger, подію `replenish` не мутуємо.
+    for (const line of lines) {
+      if (!line.rowId) continue;
+      const row = pantryItems.find((x) => x.id === line.rowId);
+      if (!row) continue;
+      setPantries((cur) =>
+        updatePantry(cur, row.pantryId, (p) => ({
+          ...p,
+          items: (Array.isArray(p.items) ? p.items : []).filter(
+            (x) => x?.id !== line.rowId,
+          ),
+        })),
+      );
+      appendNutritionPantryEvent({
+        id: null,
+        pantryId: row.pantryId,
+        itemId: line.rowId,
+        itemKey: canonicalFoodKey(line.itemName),
+        kind: "adjust",
+        deltaQty: null,
+        absQty: 0,
+        unit: line.unit,
+        source: "manual",
+        mealId: null,
+      });
+    }
     const groups = new Map<
       string,
       {
@@ -256,6 +381,7 @@ export function usePantryReplenishWrite({
       }
     >();
     for (const line of lines) {
+      if (line.rowId) continue;
       const key = matchFoodName(line.itemName);
       if (!key) continue;
       const groupKey = `${line.pantryId}\0${key}`;
@@ -282,7 +408,7 @@ export function usePantryReplenishWrite({
         : null;
       if (remaining) {
         for (const src of sources) {
-          const idx = remaining.findIndex((s) => sameSource(s, src));
+          const idx = remaining.findIndex((s) => isSamePurchaseSource(s, src));
           if (idx >= 0) remaining.splice(idx, 1);
         }
       }
@@ -342,6 +468,7 @@ export function usePantryReplenishWrite({
   };
 
   return {
+    mergeParsedItems,
     upsertItem,
     upsertItemForAutoImport,
     revertReplenish,

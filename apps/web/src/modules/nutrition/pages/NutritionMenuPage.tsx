@@ -123,7 +123,14 @@ export function NutritionMenuPage({
         />
         {menuSubTab === "plan" ? (
           <DataState
-            query={dayPlanQuery}
+            // Є готовий план — не підміняємо його скелетоном на час запиту:
+            // заміна однієї страви малює скелетон лише на її місці
+            // (`DailyPlanCard`), а повна регенерація лишає старий план видимим.
+            query={{
+              ...dayPlanQuery,
+              isLoading: Boolean(dayPlanQuery.isLoading) && !dayPlan,
+              data: dayPlan ?? dayPlanQuery.data,
+            }}
             skeleton={dayPlanLoadingSkeleton}
             errorAction={
               // R2-UX-18 · The day-plan derives from cached prefs + recipes;

@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-06-02
+ * Last validated: 2026-11-29
  * Status: Active
  *
  * Recipe-generator card — prefs form (goal / servings / minutes /
@@ -9,7 +9,13 @@
  * Extracted in page-audit-08 F7 split (see
  * docs/audits/2026-05-13-page-audit-08-nutrition.md).
  */
-import type { Dispatch, SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Card } from "@shared/components/ui/Card";
 import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
@@ -19,6 +25,76 @@ import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 import type { RecipeCacheEntry } from "../lib/recipeCache";
 import type { RecipeLike } from "./RecipesCard.helpers";
 import { PantryModeSelect } from "./PantryModeSelect";
+import { InlineAiStatus } from "./InlineAiStatus";
+import { useAiRequestActive } from "../lib/aiRequestActivity";
+import { cancelAiRequest } from "../lib/aiRequestControl";
+
+/** Межі полів генератора: порції 1..20, хвилини 0..600. */
+const RECIPE_SERVINGS_RANGE = { min: 1, max: 20 } as const;
+const RECIPE_MINUTES_RANGE = { min: 0, max: 600 } as const;
+
+interface BoundedIntFieldProps {
+  value: number | string;
+  min: number;
+  max: number;
+  onCommit: (value: number) => void;
+  disabled?: boolean | undefined;
+  "aria-label": string;
+}
+
+/**
+ * Ціле число з локальною чернеткою. Раніше кожен символ одразу йшов у prefs:
+ * порожнє поле ставало 1/0 (тож «4» поверх давало «14»), а «1.5» — «15».
+ * Тепер у чернетці лише цифри й роздільник (дробове округлюється), а коміт з межами — на blur або Enter.
+ */
+function BoundedIntField({
+  value,
+  min,
+  max,
+  onCommit,
+  disabled,
+  "aria-label": ariaLabel,
+}: BoundedIntFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null);
+  const latest = useRef({ value, min, max, onCommit });
+  useEffect(() => {
+    latest.current = { value, min, max, onCommit };
+  });
+  const flush = () => {
+    const raw = draftRef.current;
+    if (raw === null) return;
+    draftRef.current = null;
+    const l = latest.current;
+    const parsed = Number(raw.replace(",", "."));
+    const n = Number.isFinite(parsed) ? parsed : l.min;
+    const next = Math.min(l.max, Math.max(l.min, Math.round(n)));
+    if (next !== Number(l.value)) l.onCommit(next);
+  };
+  const commit = () => {
+    setDraft(null);
+    flush();
+  };
+  // Розмонтування посеред набору не губить значення (як `GoalNumberInput`).
+  useEffect(() => flush, []);
+  return (
+    <Input
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        const next = e.target.value.replace(/[^\d.,]/g, "");
+        draftRef.current = next;
+        setDraft(next);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      disabled={disabled}
+    />
+  );
+}
 
 interface GeneratorProps {
   busy?: boolean | undefined;
@@ -49,6 +125,7 @@ export function GeneratorCard({
   onSave,
   onAddToLog,
 }: GeneratorProps) {
+  const recipesRunning = useAiRequestActive("recipes");
   return (
     <Card as="section" padding="md">
       <SectionHeading as="div" size="lg">
@@ -91,31 +168,21 @@ export function GeneratorCard({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="text-style-label text-muted mb-1">Порції</div>
-              <Input
-                value={String(prefs.servings)}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setPrefs((p) => ({
-                    ...p,
-                    servings: Number.isFinite(n) && n > 0 ? n : 1,
-                  }));
-                }}
-                inputMode="numeric"
+              <BoundedIntField
+                value={prefs.servings}
+                {...RECIPE_SERVINGS_RANGE}
+                aria-label="Порції"
+                onCommit={(n) => setPrefs((p) => ({ ...p, servings: n }))}
                 disabled={busy}
               />
             </div>
             <div>
               <div className="text-style-label text-muted mb-1">Хвилин</div>
-              <Input
-                value={String(prefs.timeMinutes)}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setPrefs((p) => ({
-                    ...p,
-                    timeMinutes: Number.isFinite(n) && n >= 0 ? n : 0,
-                  }));
-                }}
-                inputMode="numeric"
+              <BoundedIntField
+                value={prefs.timeMinutes}
+                {...RECIPE_MINUTES_RANGE}
+                aria-label="Хвилин"
+                onCommit={(n) => setPrefs((p) => ({ ...p, timeMinutes: n }))}
                 disabled={busy}
               />
             </div>
@@ -173,6 +240,12 @@ export function GeneratorCard({
         >
           Запропонувати рецепти
         </Button>
+        {recipesRunning && (
+          <InlineAiStatus
+            text="Генерую рецепти…"
+            onCancel={() => cancelAiRequest("recipes")}
+          />
+        )}
 
         {recipes.length > 0 && (
           <div className="divide-y divide-line border-y border-line">

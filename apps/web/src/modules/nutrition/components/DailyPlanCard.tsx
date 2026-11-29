@@ -1,13 +1,14 @@
 /**
- * Last validated: 2026-05-14
+ * Last validated: 2026-11-29
  * Status: Active
  */
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { GoalNumberInput } from "./GoalNumberInput";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { Measure } from "@shared/components/ui/Measure";
+import { SkeletonMealCard } from "@shared/components/ui/Skeleton";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { openHubSettingsSection } from "@shared/lib/modules/hubNav";
 import {
@@ -34,6 +35,7 @@ import {
 import { DailyPlanGoalSelectors } from "./DailyPlanGoalSelectors";
 import { PantryModeSelect } from "./PantryModeSelect";
 import { describePlanFreshness } from "../lib/planFreshness";
+import { cancelAiRequest } from "../lib/aiRequestControl";
 
 // Re-export pure validation helpers for tests / consumers that already
 // imported them from the original (now slimmed) component module. The
@@ -42,6 +44,13 @@ export {
   calcGoalRangeIssues,
   calcMacroKcalMismatch,
 } from "../lib/dailyPlanValidation";
+
+const GOAL_FIELD = {
+  dailyTargetKcal: "kcal",
+  dailyTargetProtein_g: "protein_g",
+  dailyTargetFat_g: "fat_g",
+  dailyTargetCarbs_g: "carbs_g",
+} as const;
 
 interface WeekPlanDay {
   label?: string;
@@ -85,6 +94,18 @@ export function DailyPlanCard({
   fetchWeekPlan,
 }: DailyPlanCardProps) {
   const hasTargets = prefs.dailyTargetKcal != null;
+  // Яку страву замінюють зараз: скелетон малюється лише на її місці, решта
+  // плану лишається видимою (раніше весь план підміняв скелетон).
+  const [regenType, setRegenType] = useState<string | null>(null);
+  const regeneratingType = dayPlanBusy ? regenType : null;
+  const handleRegen = (mealType: string) => {
+    setRegenType(mealType);
+    return regenMeal(mealType);
+  };
+  const handleFetchDayPlan = () => {
+    setRegenType(null);
+    return fetchDayPlan();
+  };
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
@@ -150,6 +171,7 @@ export function DailyPlanCard({
                 </div>
                 <GoalNumberInput
                   value={prefs[key] ?? null}
+                  field={GOAL_FIELD[key]}
                   onCommit={(v) =>
                     setPrefs((p) => {
                       const next = {
@@ -275,17 +297,37 @@ export function DailyPlanCard({
             type="button"
             variant="solid"
             className="w-full"
-            onClick={fetchDayPlan}
+            onClick={handleFetchDayPlan}
             disabled={busy || dayPlanBusy}
           >
             {dayPlanBusy ? "Генерую план…" : "Згенерувати денний план"}
           </Button>
+          {dayPlanBusy && (
+            <Button
+              type="button"
+              variant="text"
+              size="sm"
+              onClick={() => cancelAiRequest("dayPlan")}
+            >
+              Скасувати
+            </Button>
+          )}
           {typeof fetchWeekPlan === "function" && (
             <WeekPlanButton
               onClick={fetchWeekPlan}
               disabled={busy || weekPlanBusy}
               busy={weekPlanBusy}
             />
+          )}
+          {weekPlanBusy && (
+            <Button
+              type="button"
+              variant="text"
+              size="sm"
+              onClick={() => cancelAiRequest("weekPlan")}
+            >
+              Скасувати
+            </Button>
           )}
           {pantryItems?.length === 0 && !pantryIgnored && (
             <div className="text-style-body text-muted text-center">
@@ -412,15 +454,26 @@ export function DailyPlanCard({
             )}
 
             <div className="divide-y divide-line border-y border-line">
-              {sortedMeals.map((meal, i) => (
-                <DailyPlanMealRow
-                  key={`${meal.type}_${i}`}
-                  meal={meal}
-                  onAddToLog={addMealToLog}
-                  onRegen={regenMeal}
-                  busy={busy || dayPlanBusy}
-                />
-              ))}
+              {sortedMeals.map((meal, i) =>
+                regeneratingType && meal.type === regeneratingType ? (
+                  <div
+                    key={`${meal.type}_${i}`}
+                    className="py-3"
+                    role="status"
+                    aria-label="Підбираю нову страву"
+                  >
+                    <SkeletonMealCard shimmer />
+                  </div>
+                ) : (
+                  <DailyPlanMealRow
+                    key={`${meal.type}_${i}`}
+                    meal={meal}
+                    onAddToLog={addMealToLog}
+                    onRegen={handleRegen}
+                    busy={busy || dayPlanBusy}
+                  />
+                ),
+              )}
             </div>
 
             {dayPlan?.note && (

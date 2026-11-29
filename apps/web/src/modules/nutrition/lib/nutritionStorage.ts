@@ -49,6 +49,7 @@ import { hasCompletedInitialPull } from "../../../core/syncEngine/initialPullSta
 import { isSyncableUserId } from "../../../core/syncEngine/syncableUserId.js";
 import type {
   NutritionMealSnapshot,
+  NutritionPlanSnapshot,
   NutritionPantryEventSnapshot,
   NutritionPantrySnapshot,
   NutritionRecipeSnapshot,
@@ -415,9 +416,40 @@ function isNutritionCacheWarm(): boolean {
  * базою ще до першого pull. Whole-blob singleton пишемо, лише якщо кеш уже
  * має власний рядок (`hasLocalRow`) або початковий pull завершено.
  */
-function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
+export function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
   if (!isNutritionCacheWarm()) return false;
   return hasLocalRow || isInitialSyncSettled();
+}
+
+/**
+ * Підказки наміру «додав / відняв N мл» між діями людини і наступним
+ * `persistNutritionWaterLog` (його викликає ефект хука після рендера, тож кілька
+ * швидких дій можуть злитись в один запис). Накопичуються сумою за днем і
+ * споживаються (скидаються) одним записом. Без підказки зміна дня їде як
+ * абсолютний `set` (скидання, «Змінити» в історії, відновлення з бекапу).
+ */
+let pendingWaterDeltas: Record<string, number> = {};
+
+/**
+ * Записує намір «до дня `dayKey` додали `ml` мл» (від'ємне - відняли). Нуль
+ * ігнорується. Сам по собі нічого не пише.
+ */
+export function noteNutritionWaterDelta(dayKey: string, ml: number): void {
+  if (!Number.isInteger(ml) || ml === 0) return;
+  const sum = (pendingWaterDeltas[dayKey] ?? 0) + ml;
+  if (sum === 0) delete pendingWaterDeltas[dayKey];
+  else pendingWaterDeltas[dayKey] = sum;
+}
+
+function takePendingWaterDeltas(): Record<string, number> | undefined {
+  const taken = pendingWaterDeltas;
+  pendingWaterDeltas = {};
+  return Object.keys(taken).length > 0 ? taken : undefined;
+}
+
+/** Test-only: скинути накопичені підказки між кейсами. */
+export function __resetNutritionWaterDeltasForTests(): void {
+  pendingWaterDeltas = {};
 }
 
 /**
@@ -430,6 +462,9 @@ function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
 export function persistNutritionWaterLog(
   waterLog: Record<string, number> | null | undefined,
 ): boolean {
+  // Підказки діють лише на цей запис: якщо його відкинуто гейтом нижче, дія не
+  // збереглась, і підказка не має «доїхати» до чужого пізнішого запису.
+  const waterDeltas = takePendingWaterDeltas();
   // data-03/04: whole-blob запис з непрогрітого кешу затирає воду на сервері.
   if (
     !isNutritionSingletonWritable(
@@ -447,7 +482,11 @@ export function persistNutritionWaterLog(
       if (Number.isFinite(n) && n >= 0) safe[k] = Math.round(n);
     }
   }
-  const next: NutritionDualWriteState = { ...prev, waterLog: safe };
+  const next: NutritionDualWriteState = {
+    ...prev,
+    waterLog: safe,
+    ...(waterDeltas ? { waterDeltas } : {}),
+  };
   triggerNutritionDualWrite(prev, next);
   return true;
 }
@@ -578,10 +617,21 @@ export function peekNutritionDualWriteState(): NutritionDualWriteState | null {
       // із кешу (readers — стадія 3+). Викликач, що хоче емітити подію,
       // будує `next.pantryEvents` сам — див. `appendNutritionPantryEvent`.
       pantryEvents: [],
+      // Міграція 180: плани харчування з кешу (діф порівнює з ними `next`).
+      plans: planSnapshotsFromCache(cache.plans),
     };
   } catch {
     return null;
   }
+}
+
+function planSnapshotsFromCache(
+  plans: SqliteNutritionCache["plans"] | undefined,
+): NutritionPlanSnapshot[] {
+  const out: NutritionPlanSnapshot[] = [];
+  if (plans?.day) out.push({ kind: "day", ...plans.day });
+  if (plans?.week) out.push({ kind: "week", ...plans.week });
+  return out;
 }
 
 // ─────────────────────────────────────────────

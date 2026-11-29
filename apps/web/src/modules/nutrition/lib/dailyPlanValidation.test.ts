@@ -32,6 +32,7 @@ function makePrefs(
     dailyTargetCarbs_g: null,
     adaptiveGoalEnabled: false,
     adaptiveGoalIntent: "maintenance",
+    trainingDayProteinEnabled: false,
     adaptiveGoalLastUpdatedAt: null,
     adaptiveGoalLastReason: null,
     mealTemplates: [],

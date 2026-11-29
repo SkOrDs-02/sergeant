@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+/**
+ * «Покласти куплене в комору»: структурні позиції, зі списку йде лише те, що
+ * лягло, неоднозначне лишається і питається на вкладці «Покупки», тост з
+ * поверненням.
+ */
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useShoppingToPantry } from "./useShoppingToPantry";
+import { nutritionStorage } from "../lib/nutritionStorageInstance";
+import { NUTRITION_PANTRY_AMBIGUOUS_UNIT_MEMORY_KEY } from "../lib/pantryAmbiguousUnitMemory";
+
+const item = (id: string, name: string, quantity: string) => ({
+  id,
+  name,
+  quantity,
+  note: "",
+  checked: true,
+});
+
+function setup(
+  checked: ReturnType<typeof item>[],
+  pantryItems: { name: string }[] = [],
+) {
+  const lines = [{ itemName: "x" }];
+  const pantry = {
+    pantryItems,
+    upsertItemForAutoImport: vi.fn(() => lines),
+    revertReplenish: vi.fn(),
+    removeItem: vi.fn(),
+  };
+  const list = { categories: [{ name: "Інше", items: checked }] };
+  const shopping = {
+    shoppingList: list,
+    checkedItems: checked,
+    removeItems: vi.fn(),
+    restoreItems: vi.fn(),
+  };
+  const toast = { show: vi.fn(() => 1) };
+  const { result } = renderHook(() =>
+    useShoppingToPantry({
+      shopping: shopping as never,
+      pantry: pantry as never,
+      toast: toast as never,
+    }),
+  );
+  return { result, pantry, shopping, toast, lines, list };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe("useShoppingToPantry", () => {
+  it("передає розібрану кількість і прибирає зі списку лише покладене", () => {
+    const { result, pantry, shopping } = setup([
+      item("a", "Кефір", "1 л"),
+      item("b", "Гречка", "2 кг"),
+    ]);
+    act(() => result.current.addCheckedToPantry());
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as {
+      name: string;
+      qty: number;
+      unit: string;
+    }[];
+    expect(sent.map((i) => [i.name, i.qty, i.unit])).toEqual([
+      ["Кефір", 1, "л"],
+      ["Гречка", 2, "кг"],
+    ]);
+    expect(shopping.removeItems).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  it("«Нутелла 350» лишається в списку і питається тут же; відповідь кладе й прибирає", () => {
+    const { result, pantry, shopping } = setup([
+      item("a", "Кефір", "1 л"),
+      item("n", "Нутелла", "350"),
+    ]);
+    act(() => result.current.addCheckedToPantry());
+    // Лягло лише Кефір: Нутелла чекає відповіді.
+    expect(shopping.removeItems).toHaveBeenCalledWith(["a"]);
+    expect(result.current.ambiguousItems.map((i) => i.name)).toEqual([
+      "Нутелла",
+    ]);
+    expect(result.current.ambiguousShopIds.has("n")).toBe(true);
+    // Лічильник «Покласти N» не рахує того, що чекає відповіді.
+    expect(result.current.readyCount).toBe(1);
+
+    act(() => result.current.resolveAmbiguous(0, "г"));
+    const second = (
+      pantry.upsertItemForAutoImport.mock.calls[1] as unknown[]
+    )[0] as {
+      name: string;
+      qty: number;
+      unit: string;
+    }[];
+    expect(second[0]).toMatchObject({ name: "Нутелла", qty: 350, unit: "г" });
+    expect(shopping.removeItems).toHaveBeenLastCalledWith(["n"]);
+    expect(result.current.ambiguousItems).toEqual([]);
+  });
+
+  it("відмова від питання лишає позицію в списку й нічого не пише", () => {
+    const { result, pantry, shopping } = setup([item("n", "Нутелла", "350")]);
+    act(() => result.current.addCheckedToPantry());
+    expect(pantry.upsertItemForAutoImport).not.toHaveBeenCalled();
+    act(() => result.current.dismissAmbiguous(0));
+    expect(shopping.removeItems).not.toHaveBeenCalled();
+    expect(result.current.ambiguousItems).toEqual([]);
+  });
+
+  it("тост «N позицій у коморі» з поверненням: відкат комори і списку", () => {
+    const { result, pantry, shopping, toast, lines, list } = setup([
+      item("a", "Кефір", "1 л"),
+      item("s", "Сіль", ""),
+    ]);
+    act(() => result.current.addCheckedToPantry());
+    const call = toast.show.mock.calls[0] as unknown as [
+      string,
+      string,
+      number,
+      { onClick: () => void },
+    ];
+    expect(call[0]).toBe("2 позиції у коморі");
+    act(() => call[3].onClick());
+    expect(pantry.revertReplenish).toHaveBeenCalledWith(lines);
+    // Гола «Сіль» нової позиції не має лінії відкату: прибирається за назвою.
+    expect(pantry.removeItem).toHaveBeenCalledWith("Сіль");
+    expect(shopping.restoreItems).toHaveBeenCalledWith([
+      { categoryName: "Інше", item: list.categories[0]!.items[0] },
+      { categoryName: "Інше", item: list.categories[0]!.items[1] },
+    ]);
+  });
+
+  it("запамʼятана відповідь не питає вдруге", () => {
+    nutritionStorage.writeJSON(NUTRITION_PANTRY_AMBIGUOUS_UNIT_MEMORY_KEY, {
+      нутелла: "г",
+    });
+    const { result, pantry } = setup([item("n", "Нутелла", "350")]);
+    act(() => result.current.addCheckedToPantry());
+    expect(result.current.ambiguousItems).toEqual([]);
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as {
+      unit: string;
+    }[];
+    expect(sent[0]).toMatchObject({ unit: "г" });
+  });
+
+  it("позицію зняли з позначки: питання зникає й не вискакує знову само", () => {
+    const n = item("n", "Нутелла", "350");
+    const pantry = {
+      pantryItems: [],
+      upsertItemForAutoImport: vi.fn(() => []),
+      revertReplenish: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    let checked = [n];
+    const shopping = {
+      shoppingList: { categories: [{ name: "Інше", items: [n] }] },
+      get checkedItems() {
+        return checked;
+      },
+      removeItems: vi.fn(),
+      restoreItems: vi.fn(),
+    };
+    const { result, rerender } = renderHook(() =>
+      useShoppingToPantry({
+        shopping: shopping as never,
+        pantry: pantry as never,
+        toast: { show: vi.fn(() => 1) } as never,
+      }),
+    );
+    act(() => result.current.addCheckedToPantry());
+    expect(result.current.ambiguousItems).toHaveLength(1);
+    checked = [];
+    rerender();
+    expect(result.current.ambiguousItems).toEqual([]);
+    checked = [n];
+    rerender();
+    expect(result.current.ambiguousItems).toEqual([]);
+  });
+
+  it("відповідь «г» кладе поточну кількість позиції, а не знімок питання", () => {
+    const n = item("n", "Нутелла", "350");
+    const pantry = {
+      pantryItems: [],
+      upsertItemForAutoImport: vi.fn(() => []),
+      revertReplenish: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    let checked = [n];
+    const shopping = {
+      shoppingList: { categories: [{ name: "Інше", items: [n] }] },
+      get checkedItems() {
+        return checked;
+      },
+      removeItems: vi.fn(),
+      restoreItems: vi.fn(),
+    };
+    const { result, rerender } = renderHook(() =>
+      useShoppingToPantry({
+        shopping: shopping as never,
+        pantry: pantry as never,
+        toast: { show: vi.fn(() => 1) } as never,
+      }),
+    );
+    act(() => result.current.addCheckedToPantry());
+    // Людина виправила кількість у списку, поки питання висіло.
+    checked = [{ ...n, quantity: "400" }];
+    rerender();
+    act(() => result.current.resolveAmbiguous(0, "г"));
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as {
+      qty: number;
+      unit: string;
+    }[];
+    expect(sent[0]).toMatchObject({ qty: 400, unit: "г" });
+  });
+});

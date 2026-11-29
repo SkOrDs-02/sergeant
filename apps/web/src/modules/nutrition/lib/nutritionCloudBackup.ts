@@ -70,6 +70,28 @@ export async function encryptJsonToBlob(
   };
 }
 
+/**
+ * Невірний пароль: AES-GCM не проходить перевірку тега й кидає безлике
+ * `OperationError`, яке раніше потрапляло в банер сирим. Окремий клас,
+ * щоб виклик відрізнив це від пошкодженого бекапу.
+ */
+export class BackupWrongPasswordError extends Error {
+  constructor() {
+    super(
+      "Невірний пароль або бекап пошкоджено. Перевір пароль і спробуй ще раз.",
+    );
+    this.name = "BackupWrongPasswordError";
+  }
+}
+
+/** Конверт, base64 чи JSON після успішного розшифрування не розібрались. */
+export class BackupCorruptedError extends Error {
+  constructor() {
+    super("Бекап пошкоджено. Спробуй інший бекап.");
+    this.name = "BackupCorruptedError";
+  }
+}
+
 export async function decryptBlobToJson(
   blob: unknown,
   passphrase: string,
@@ -78,17 +100,34 @@ export async function decryptBlobToJson(
     blob && typeof blob === "object" ? blob : {}
   ) as Partial<EncryptedCloudBackupBlob>;
   if (obj.v !== 1) throw new Error("Непідтримувана версія бекапу.");
-  const salt = base64ToBytes(obj.salt_b64);
-  const iv = base64ToBytes(obj.iv_b64);
-  const data = base64ToBytes(obj.data_b64);
+  let salt: Uint8Array;
+  let iv: Uint8Array;
+  let data: Uint8Array;
+  try {
+    salt = base64ToBytes(obj.salt_b64);
+    iv = base64ToBytes(obj.iv_b64);
+    data = base64ToBytes(obj.data_b64);
+  } catch {
+    throw new BackupCorruptedError();
+  }
   const key = await deriveAesKey(passphrase, salt);
-  const pt = new Uint8Array(
-    await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: iv as BufferSource },
-      key,
-      data as BufferSource,
-    ),
-  );
+  let pt: Uint8Array;
+  try {
+    pt = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: iv as BufferSource },
+        key,
+        data as BufferSource,
+      ),
+    );
+  } catch {
+    throw new BackupWrongPasswordError();
+  }
   const dec = new TextDecoder();
-  return JSON.parse(dec.decode(pt));
+  try {
+    return JSON.parse(dec.decode(pt));
+  } catch {
+    // Розшифрувалось (тег збігся), а вміст не JSON: пароль вірний.
+    throw new BackupCorruptedError();
+  }
 }

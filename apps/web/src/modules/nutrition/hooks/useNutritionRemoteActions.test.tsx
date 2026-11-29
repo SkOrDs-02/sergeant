@@ -179,6 +179,7 @@ describe("useNutritionRemoteActions", () => {
             locale: "uk-UA",
           }),
         }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
@@ -208,6 +209,7 @@ describe("useNutritionRemoteActions", () => {
       await waitFor(() => expect(apiRecommendRecipes).toHaveBeenCalled());
       expect(apiRecommendRecipes).toHaveBeenCalledWith(
         expect.objectContaining({ pantry: [] }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
   });
@@ -240,6 +242,7 @@ describe("useNutritionRemoteActions", () => {
       await waitFor(() => expect(apiFetchWeekPlan).toHaveBeenCalled());
       expect(apiFetchWeekPlan).toHaveBeenCalledWith(
         expect.objectContaining({ pantry: [] }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
       expect(spies.setErr).not.toHaveBeenCalledWith("Додай продукти в комору.");
     });
@@ -272,6 +275,7 @@ describe("useNutritionRemoteActions", () => {
       await waitFor(() => expect(apiFetchWeekPlan).toHaveBeenCalled());
       expect(apiFetchWeekPlan).toHaveBeenCalledWith(
         expect.objectContaining({ pantryMode: "ignore", pantry: [] }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 

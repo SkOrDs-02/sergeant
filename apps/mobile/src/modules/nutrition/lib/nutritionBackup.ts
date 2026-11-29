@@ -125,6 +125,7 @@ function normalizePrefs(x: unknown): NutritionPrefs {
     goalWeightKg: normalizeNutritionPrefs({ goalWeightKg: p.goalWeightKg })
       .goalWeightKg,
     adaptiveGoalEnabled: Boolean(p.adaptiveGoalEnabled),
+    trainingDayProteinEnabled: p.trainingDayProteinEnabled === true,
     adaptiveGoalIntent: p.adaptiveGoalIntent,
     adaptiveGoalLastUpdatedAt:
       typeof p.adaptiveGoalLastUpdatedAt === "string"

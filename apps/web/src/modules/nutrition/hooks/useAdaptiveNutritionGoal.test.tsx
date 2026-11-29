@@ -414,6 +414,24 @@ describe("useAdaptiveNutritionGoal · тижневий перерахунок", 
     expect(written?.adaptiveGoalLastUpdatedAt).toBeTypeOf("string");
   });
 
+  it("14 повних днів і 5 зважувань за 5 днів: calibrating з причиною weight-span", () => {
+    fizrukMock.measurements = [1, 2, 3, 4, 5].map((d) => weightAt(d, 80));
+    const seen: Array<{ gap: unknown; mode: string }> = [];
+    function GapProbe() {
+      const state = useAdaptiveNutritionGoal(
+        logOfCompleteDays(14, 2000),
+        prefsWithGoal(2000, 8),
+      );
+      seen.push({ gap: state.calibrationGap, mode: state.mode });
+      return null;
+    }
+    render(<GapProbe />);
+    const last = seen[seen.length - 1];
+    expect(last?.mode).toBe("calibrating");
+    expect(last?.gap).toMatchObject({ reason: "weight-span", need: 7 });
+    expect(persisted.adaptive).toHaveLength(0);
+  });
+
   it("до кінця тижня не рухає ціль", () => {
     const log = armSufficientData();
     render(<ProbeWithLog log={log} prefs={prefsWithGoal(2000, 3)} />);

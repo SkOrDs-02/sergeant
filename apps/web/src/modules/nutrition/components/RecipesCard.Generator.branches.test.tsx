@@ -3,11 +3,12 @@
  * Last validated: 2026-07-10
  * Status: Active
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SetStateAction } from "react";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 import { GeneratorCard } from "./RecipesCard.Generator";
+import { setAiRequestActive } from "../lib/aiRequestActivity";
 
 const PREFS = {
   goal: "balanced",
@@ -134,15 +135,16 @@ describe("GeneratorCard", () => {
     });
     expect(currentPrefs).toMatchObject({ goal: "high_protein" });
 
-    fireEvent.change(screen.getByDisplayValue("2"), {
-      target: { value: "0" },
-    });
+    const servings = screen.getByLabelText("Порції");
+    fireEvent.change(servings, { target: { value: "0" } });
+    fireEvent.blur(servings);
     expect(currentPrefs).toMatchObject({ servings: 1 });
 
-    fireEvent.change(screen.getByDisplayValue("30"), {
-      target: { value: "-5" },
-    });
-    expect(currentPrefs).toMatchObject({ timeMinutes: 0 });
+    const minutes = screen.getByLabelText("Хвилин");
+    fireEvent.change(minutes, { target: { value: "-5" } });
+    fireEvent.blur(minutes);
+    // «-» відкидається, лишається «5».
+    expect(currentPrefs).toMatchObject({ timeMinutes: 5 });
 
     fireEvent.change(screen.getByPlaceholderText("Продукти"), {
       target: { value: "арахіс" },
@@ -249,5 +251,116 @@ describe("GeneratorCard", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("порожнє поле порцій не стає 1 одразу: «4» поверх дає 4, а не 14", () => {
+    const setPrefs = vi.fn();
+    render(
+      <GeneratorCard
+        prefs={PREFS}
+        setPrefs={setPrefs}
+        recommendRecipes={vi.fn()}
+        recipes={[]}
+        fmtMacro={(v) => String(v)}
+        onSave={vi.fn()}
+        onAddToLog={vi.fn()}
+      />,
+    );
+    const servings = screen.getByLabelText("Порції");
+    fireEvent.change(servings, { target: { value: "" } });
+    expect(setPrefs).not.toHaveBeenCalled();
+    expect((servings as HTMLInputElement).value).toBe("");
+    fireEvent.change(servings, { target: { value: "4" } });
+    fireEvent.blur(servings);
+    expect(setPrefs).toHaveBeenCalledTimes(1);
+    const update = setPrefs.mock.calls[0]![0] as (
+      p: NutritionPrefs,
+    ) => NutritionPrefs;
+    expect(update(PREFS).servings).toBe(4);
+  });
+
+  it("«1.5» округлюється, а не склеюється в «15», межі: порції ≤ 20, хвилини ≤ 600", () => {
+    let current = PREFS;
+    const setPrefs = vi.fn((u: SetStateAction<NutritionPrefs>) => {
+      current = typeof u === "function" ? u(current) : u;
+    });
+    render(
+      <GeneratorCard
+        prefs={PREFS}
+        setPrefs={setPrefs}
+        recommendRecipes={vi.fn()}
+        recipes={[]}
+        fmtMacro={(v) => String(v)}
+        onSave={vi.fn()}
+        onAddToLog={vi.fn()}
+      />,
+    );
+    const servings = screen.getByLabelText("Порції");
+    fireEvent.change(servings, { target: { value: "1.5" } });
+    fireEvent.keyDown(servings, { key: "Enter" });
+    expect(current.servings).toBe(2);
+    fireEvent.change(servings, { target: { value: "99" } });
+    fireEvent.blur(servings);
+    expect(current.servings).toBe(20);
+    const minutes = screen.getByLabelText("Хвилин");
+    fireEvent.change(minutes, { target: { value: "9999" } });
+    fireEvent.blur(minutes);
+    expect(current.timeMinutes).toBe(600);
+  });
+});
+
+describe("BoundedIntField — розмонтування і власний статус рецептів", () => {
+  it("розмонтування посеред набору комітить чернетку", () => {
+    const setPrefs = vi.fn();
+    const { unmount } = render(
+      <GeneratorCard
+        prefs={PREFS}
+        setPrefs={setPrefs}
+        recommendRecipes={vi.fn()}
+        recipes={[]}
+        fmtMacro={(v) => String(v)}
+        onSave={vi.fn()}
+        onAddToLog={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Порції"), {
+      target: { value: "6" },
+    });
+    expect(setPrefs).not.toHaveBeenCalled();
+    unmount();
+    expect(setPrefs).toHaveBeenCalledTimes(1);
+  });
+
+  it("спільний busy (розбір комори) не малює «Генерую рецепти…»", () => {
+    render(
+      <GeneratorCard
+        busy
+        prefs={PREFS}
+        setPrefs={vi.fn()}
+        recommendRecipes={vi.fn()}
+        recipes={[]}
+        fmtMacro={(v) => String(v)}
+        onSave={vi.fn()}
+        onAddToLog={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Генерую рецепти…")).toBeNull();
+  });
+
+  it("власна активність рецептів малює статус зі «Скасувати»", () => {
+    act(() => setAiRequestActive("recipes", true));
+    render(
+      <GeneratorCard
+        prefs={PREFS}
+        setPrefs={vi.fn()}
+        recommendRecipes={vi.fn()}
+        recipes={[]}
+        fmtMacro={(v) => String(v)}
+        onSave={vi.fn()}
+        onAddToLog={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Генерую рецепти…")).toBeInTheDocument();
+    act(() => setAiRequestActive("recipes", false));
   });
 });

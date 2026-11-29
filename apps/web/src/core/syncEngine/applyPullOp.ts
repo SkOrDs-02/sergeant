@@ -55,6 +55,9 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "nutrition_recipes",
   "nutrition_water_log",
   "nutrition_shopping_list",
+  // Міграція 180: AI-плани харчування (kind = day | week). Generic-гілка:
+  // PK `(user_id, kind)`, LWW по `updated_at`.
+  "nutrition_plans",
   "finyk_hidden_accounts",
   "finyk_hidden_transactions",
   "finyk_budgets",

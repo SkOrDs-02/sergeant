@@ -6,7 +6,6 @@ import { useId, type Dispatch, type Ref, type SetStateAction } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Input, Textarea } from "@shared/components/ui/Input";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
-import { Spinner } from "@shared/components/ui/Spinner";
 import { useResetPinchZoomAfterCameraCapture } from "@shared/hooks/useResetPinchZoomOnResume";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
@@ -15,29 +14,10 @@ import type { NullableMacros } from "@sergeant/shared";
 import type { NutritionPhotoItem } from "@sergeant/api-client";
 import { PHOTO_NOTE_MAX_LENGTH } from "../hooks/usePhotoAnalysis";
 import { splitPhotoQuestions } from "../lib/photoQuestions";
+import { InlineAiStatus } from "./InlineAiStatus";
 import { NotFoodNotice } from "./NotFoodNotice";
 import { PhotoItemsList } from "./PhotoItemsList";
 import { PhotoPrivacyNotice } from "./PhotoPrivacyNotice";
-
-/**
- * Inline "in progress" line — spinner + copy, anchored right where the
- * action was triggered instead of a page-top banner the user has to
- * scroll up to notice (page-audit nutrition-overview-01, issue 3: "фото
- * не аналізується" reports where the analysis was actually running).
- * `role="status"` + `aria-live="polite"` per `Spinner`'s own a11y note.
- */
-function InlineAnalysisStatus({ text }: { text: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mt-2 flex items-center gap-2 text-style-caption text-muted"
-    >
-      <Spinner size="xs" />
-      <span>{text}</span>
-    </div>
-  );
-}
 
 interface PhotoIngredient {
   name?: string;
@@ -96,6 +76,8 @@ interface PhotoAnalyzeCardProps {
   analyzing?: boolean | undefined;
   /** `photo.isRefining` — drives the inline status line next to «Перерахувати». */
   refining?: boolean | undefined;
+  /** «Скасувати» поруч зі статусом «Аналізую фото…» / «Уточнюю…». */
+  onCancelAnalysis?: (() => void) | undefined;
   /** Fired once when the user confirms the privacy notice («Зрозуміло»). */
   onPrivacyAck?: (() => void) | undefined;
   /**
@@ -136,6 +118,7 @@ export function PhotoAnalyzeCard({
   onSaveToLog,
   analyzing,
   refining,
+  onCancelAnalysis,
   onPrivacyAck,
   analysisAwaitingPrivacyAck,
   onRemoveItem,
@@ -173,7 +156,9 @@ export function PhotoAnalyzeCard({
         )}
       </div>
 
-      {analyzing && <InlineAnalysisStatus text="Аналізую фото…" />}
+      {analyzing && (
+        <InlineAiStatus text="Аналізую фото…" onCancel={onCancelAnalysis} />
+      )}
 
       <PhotoPrivacyNotice
         onAck={onPrivacyAck}
@@ -433,7 +418,10 @@ export function PhotoAnalyzeCard({
               уже правильні страви теж можуть змінитися.
             </p>
             {refining && (
-              <InlineAnalysisStatus text="Уточнюю порцію та перераховую…" />
+              <InlineAiStatus
+                text="Уточнюю порцію та перераховую…"
+                onCancel={onCancelAnalysis}
+              />
             )}
           </div>
         </div>

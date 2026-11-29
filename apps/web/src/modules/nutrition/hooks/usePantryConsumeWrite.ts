@@ -23,6 +23,7 @@ import {
   type PlacedPantryItem,
 } from "@sergeant/nutrition-domain";
 import { appendNutritionPantryEvent } from "../lib/nutritionStorage";
+import type { PantryShortfall } from "../lib/pantryShortfall";
 import {
   canonicalFoodKey,
   displayFoodName,
@@ -70,9 +71,12 @@ function withoutPlacement(item: PlacedPantryItem): PantryItem {
 export function usePantryConsumeWrite({
   pantryItems,
   setPantries,
+  onShortfall,
 }: {
   pantryItems: readonly PlacedPantryItem[];
   setPantries: Dispatch<SetStateAction<Pantry[]>>;
+  /** Списали більше, ніж лежало: позиція вичерпалась, недобір іде сюди. */
+  onShortfall?: ((shortfall: PantryShortfall) => void) | undefined;
 }) {
   // Вибір варіанта при списанні (рішення 11): показується ЛИШЕ коли
   // варіантів два і більше. Списання спрацьовує всередині збереження
@@ -112,8 +116,11 @@ export function usePantryConsumeWrite({
       gramsConsumed,
       variantName,
     );
-    let deductedQty: number | null = null;
-    let deductedUnit: string | null = null;
+    // Подія й квитанція — зі знімка цього рендеру (`preview`), а не зі
+    // значень, присвоєних усередині updater-а: React виконує його відкладено,
+    // тож умова `if (deducted != null)` після `setPantries` могла не
+    // спрацювати, і qty змінювалась без події в журналі (ADR-0077).
+    if (!preview) return;
     setPantries((cur) =>
       updatePantry(cur, holderId, (p) => {
         const items = Array.isArray(p.items) ? [...p.items] : [];
@@ -123,8 +130,6 @@ export function usePantryConsumeWrite({
         if (!item) return p;
         const res = applyConsumeToPantryItem(item, gramsConsumed, variantName);
         if (!res) return p;
-        deductedQty = res.deducted;
-        deductedUnit = res.unit;
         if (res.item === null) {
           items.splice(idx, 1);
         } else {
@@ -134,33 +139,44 @@ export function usePantryConsumeWrite({
       }),
     );
     // W1-PANTRY-APPEND стадія 2 — audit E-2: це саме той шлях, який ADR-0077
-    // закриває. 'consume' несе РЕАЛЬНО списану дельту (`deducted` = qty до
-    // мінус qty після; при вичерпанні — сира перевитрата), а не вигадану —
-    // batch-страва все одно дасть
-    // N подій на N логів, і це навмисно ВИДИМО, а не приховано (ADR §6).
-    if (deductedQty != null) {
+    // закриває. 'consume' несе РЕАЛЬНО списану дельту: при недоборі
+    // (`shortfall`) це те, що справді лежало, а не запит, бо інакше залишок
+    // у журналі пішов би нижче нуля. Недобір не губиться, а іде в тост.
+    const actualDeducted = Math.max(
+      0,
+      Math.round((preview.deducted - (preview.shortfall ?? 0)) * 1000) / 1000,
+    );
+    if (actualDeducted > 0) {
       appendNutritionPantryEvent({
         id: null,
         pantryId: holderId,
         itemId: holder.id ?? null,
         itemKey: canonicalFoodKey(norm),
         kind: "consume",
-        deltaQty: -deductedQty,
+        deltaQty: -actualDeducted,
         absQty: null,
-        unit: deductedUnit,
+        unit: preview.unit,
         source: "meal_log",
         mealId: null,
       });
     }
-    if (preview) {
-      ticket.receipt = {
-        pantryId: holderId,
-        itemKey: norm,
-        before: withoutPlacement(holder),
-        after: preview.item,
-        deducted: preview.deducted,
+    ticket.receipt = {
+      pantryId: holderId,
+      itemKey: norm,
+      before: withoutPlacement(holder),
+      after: preview.item,
+      // Реально списане, без недобору: «Повернути» додає це до залишку, і
+      // повернути більше, ніж лежало в позиції, не можна.
+      deducted: actualDeducted,
+      unit: preview.unit,
+    };
+    if (preview.shortfall && preview.shortfall > 0) {
+      onShortfall?.({
+        itemName: displayFoodName(holder.name),
+        grams: preview.shortfallGrams ?? 0,
+        qty: preview.shortfall,
         unit: preview.unit,
-      };
+      });
     }
   };
 

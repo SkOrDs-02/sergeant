@@ -66,9 +66,14 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onToggleItem: vi.fn(),
     onClearChecked: vi.fn(),
     onClearAll: vi.fn(),
-    onAddCheckedToPantry: vi.fn(),
     onAddItem: vi.fn(),
-    checkedItems: [],
+    pantryBar: {
+      readyCount: 0,
+      onAddToPantry: vi.fn(),
+      ambiguousItems: [],
+      onResolveAmbiguous: vi.fn(),
+      onDismissAmbiguous: vi.fn(),
+    },
     ...overrides,
   };
 }
@@ -131,7 +136,6 @@ describe("ShoppingListCard", () => {
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
           onToggleItem,
         })}
       />,
@@ -144,20 +148,28 @@ describe("ShoppingListCard", () => {
   it("exposes clear + add-to-pantry actions when items are checked", () => {
     const onClearAll = vi.fn();
     const onClearChecked = vi.fn();
-    const onAddCheckedToPantry = vi.fn();
+    const onAddToPantry = vi.fn();
     render(
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
           onClearAll,
           onClearChecked,
-          onAddCheckedToPantry,
+          pantryBar: {
+            readyCount: 1,
+            onAddToPantry,
+            ambiguousItems: [],
+            onResolveAmbiguous: vi.fn(),
+            onDismissAmbiguous: vi.fn(),
+          },
         })}
       />,
     );
-    fireEvent.click(screen.getByText("До комори"));
-    expect(onAddCheckedToPantry).toHaveBeenCalled();
+    // Помітна дія зі лічильником замість дрібної «До комори».
+    fireEvent.click(
+      screen.getByRole("button", { name: "Покласти 1 у комору" }),
+    );
+    expect(onAddToPantry).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Видалити позначені"));
     expect(onClearChecked).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Очистити"));
@@ -344,12 +356,59 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
         })}
       />,
     );
     const row = screen.getByText("Молоко").closest("button")!;
     expect(row).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("ShoppingListCard — покласти в комору і питання про одиницю", () => {
+  it("не показує кнопку, коли нічого покласти, і показує питання «шт чи г?»", () => {
+    const onResolveAmbiguous = vi.fn();
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listWithItems,
+          awaitingUnitIds: new Set(["i2"]),
+          pantryBar: {
+            readyCount: 0,
+            onAddToPantry: vi.fn(),
+            ambiguousItems: [
+              { name: "Нутелла", qty: 350, unit: null, ambiguousQty: true },
+            ],
+            onResolveAmbiguous,
+            onDismissAmbiguous: vi.fn(),
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Покласти/ })).toBeNull();
+    expect(screen.getByText("Чекає відповіді: шт чи г?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /350 г/ }));
+    expect(onResolveAmbiguous).toHaveBeenCalledWith(0, "г");
+  });
+
+  it("блокує ручне додавання, поки новий пристрій чекає перший pull", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          pantryBar: {
+            readyCount: 0,
+            onAddToPantry: vi.fn(),
+            ambiguousItems: [],
+            onResolveAmbiguous: vi.fn(),
+            onDismissAmbiguous: vi.fn(),
+            syncing: true,
+            storageErr: "Список не збережено",
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/Підтягую список із хмари/)).toBeInTheDocument();
+    expect(screen.getByText("Список не збережено")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeDisabled();
   });
 });
 

@@ -18,6 +18,19 @@ vi.mock("@shared/api", async () => {
     await vi.importActual<typeof import("@shared/api")>("@shared/api");
   return { ...actual, nutritionApi: { parsePantry: vi.fn() } };
 });
+import { nutritionApi } from "@shared/api";
+
+// Гейт доступу не предмет цього тесту: пропускає все.
+vi.mock("../../../core/access/useCanUse", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../core/access/useCanUse")
+  >("../../../core/access/useCanUse");
+  return {
+    ...actual,
+    useCanUse: () => () => null,
+    useAccessGuard: () => (_feature: unknown, run: () => void) => run(),
+  };
+});
 
 vi.mock("../lib/nutritionStorage", async () => {
   const actual = await vi.importActual<
@@ -321,5 +334,165 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
     expect(lines).toEqual([]);
     expect(appendMock).not.toHaveBeenCalled();
     expect(qtyOf(result, "молоко")).toBe(874);
+  });
+});
+
+describe("useNutritionPantries — журнал не губить подію (ADR-0077)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearNutritionSqliteCache();
+    appendMock.mockClear();
+  });
+
+  function renderWith(
+    extra: Partial<Parameters<typeof useNutritionPantries>[0]> = {},
+  ) {
+    const { result } = renderHook(
+      () =>
+        useNutritionPantries({
+          setBusy: vi.fn(),
+          setErr: vi.fn(),
+          setStatusText: vi.fn(),
+          setDenial: vi.fn(),
+          ...extra,
+        }),
+      { wrapper: makeWrapper() },
+    );
+    return result;
+  }
+
+  it("списання пише 'consume' навіть коли updater відкладено іншим апдейтом у тому ж батчі", () => {
+    seedPantries([{ name: "рис", qty: 500, unit: "г", notes: null }]);
+    const result = renderWith();
+    act(() => {
+      // Черга вже не порожня, тож React не обчислює наступний updater
+      // одразу: колишні значення, присвоєні всередині нього, не доходили до
+      // події журналу.
+      result.current.upsertItem("мука 1 кг");
+      result.current.consumePantryItem("рис", 200);
+    });
+    const consume = appendMock.mock.calls
+      .map((c) => c[0])
+      .find((e) => e.kind === "consume");
+    expect(consume).toBeTruthy();
+    expect(consume!.deltaQty).toBe(-200);
+    expect(consume!.unit).toBe("г");
+  });
+
+  it("недобір: позиція 650 г, прийом 1000 г - позиція зникає, подія на 650, недобір іде в колбек", () => {
+    seedPantries([{ name: "гречка", qty: 650, unit: "г", notes: null }]);
+    const onConsumeShortfall = vi.fn();
+    const result = renderWith({ onConsumeShortfall });
+    act(() => {
+      result.current.consumePantryItem("гречка", 1000);
+    });
+    const consume = appendMock.mock.calls
+      .map((c) => c[0])
+      .find((e) => e.kind === "consume");
+    expect(consume!.deltaQty).toBe(-650);
+    expect(onConsumeShortfall).toHaveBeenCalledTimes(1);
+    expect(onConsumeShortfall.mock.calls[0]![0]).toMatchObject({
+      itemName: "гречка",
+      grams: 350,
+      qty: 350,
+      unit: "г",
+    });
+    expect(
+      result.current.pantryItems.find((x) => x.name === "гречка"),
+    ).toBeUndefined();
+  });
+
+  it("квитанція недобору несе реально списане: «Повернути» після повторного додавання не дає зайвого", () => {
+    seedPantries([{ name: "гречка", qty: 650, unit: "г", notes: null }]);
+    const result = renderWith();
+    let ticket: ReturnType<typeof result.current.consumePantryItem>;
+    act(() => {
+      ticket = result.current.consumePantryItem("гречка", 1000);
+    });
+    expect(ticket!.receipt!.deducted).toBe(650);
+    // Людина знову поклала гречку (позиція вичерпалась і зникла).
+    act(() => result.current.upsertItem("гречка 100 г"));
+    act(() => {
+      result.current.revertConsume(ticket!.receipt!);
+    });
+    const grech = result.current.pantryItems.find((x) => x.name === "гречка");
+    expect(grech?.qty).toBe(750);
+  });
+
+  it("повне списання без недобору не кличе onConsumeShortfall", () => {
+    seedPantries([{ name: "гречка", qty: 650, unit: "г", notes: null }]);
+    const onConsumeShortfall = vi.fn();
+    const result = renderWith({ onConsumeShortfall });
+    act(() => {
+      result.current.consumePantryItem("гречка", 650);
+    });
+    expect(onConsumeShortfall).not.toHaveBeenCalled();
+  });
+
+  it("редагування кількості пише 'adjust' зі знімка, а не з updater-а", () => {
+    seedPantries([{ name: "рис", qty: 500, unit: "г", notes: null }]);
+    const result = renderWith();
+    act(() => result.current.editItemAt(0));
+    act(() => {
+      result.current.upsertItem("мука 1 кг");
+      result.current.onSaveItemEdit(0, "Рис", 300, "г");
+    });
+    const adjust = appendMock.mock.calls
+      .map((c) => c[0])
+      .find((e) => e.kind === "adjust");
+    expect(adjust).toBeTruthy();
+    expect(adjust!.absQty).toBe(300);
+  });
+
+  it("підтвердження розбору списку пише 'replenish' на кожну позицію з кількістю", async () => {
+    seedPantries([]);
+    vi.mocked(nutritionApi.parsePantry).mockResolvedValue({
+      items: [
+        { name: "гречка", qty: 500, unit: "г" },
+        { name: "сіль", qty: null, unit: null },
+      ],
+    } as never);
+    const result = renderWith();
+    act(() => result.current.setPantryText("гречка 500 г, сіль"));
+    await act(async () => {
+      result.current.parsePantry();
+    });
+    await vi.waitFor(() => expect(result.current.parsePreview).not.toBeNull());
+    appendMock.mockClear();
+    act(() =>
+      result.current.confirmParsePreview(result.current.parsePreview!.items),
+    );
+    expect(appendMock).toHaveBeenCalledTimes(1);
+    const ev = appendMock.mock.calls[0]![0];
+    expect(ev.kind).toBe("replenish");
+    expect(ev.deltaQty).toBe(500);
+    expect(ev.unit).toBe("г");
+    expect(result.current.pantryItems.map((x) => x.name).sort()).toEqual([
+      "гречка",
+      "сіль",
+    ]);
+    expect(result.current.parsePreview).toBeNull();
+  });
+
+  it("несумісні одиниці: «кава 200 г» поверх «кава 2 уп» не губиться, лягає окремим рядком з подією і сповіщенням", () => {
+    seedPantries([{ name: "кава", qty: 2, unit: "уп", notes: null }]);
+    const onItemsAdded = vi.fn();
+    const result = renderWith({ onItemsAdded });
+    act(() => result.current.upsertItem("кава 200 г"));
+    const rows = result.current.pantryItems.filter((x) => x.name === "кава");
+    expect(rows.map((r) => `${r.qty} ${r.unit}`).sort()).toEqual([
+      "2 уп",
+      "200 г",
+    ]);
+    // Один виклик на додавання: «куди лягло» і «лягло окремо» разом.
+    expect(onItemsAdded).toHaveBeenCalledTimes(1);
+    expect(onItemsAdded.mock.calls[0]![1]![0]).toMatchObject({
+      qty: 200,
+      unit: "г",
+    });
+    const ev = lastEvent();
+    expect(ev.kind).toBe("replenish");
+    expect(ev.deltaQty).toBe(200);
+    expect(ev.itemId).toBe(rows.find((r) => r.unit === "г")!.id);
   });
 });

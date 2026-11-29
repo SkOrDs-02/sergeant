@@ -26,6 +26,25 @@ export const nutritionPageMessages = {
     // Лише на Огляді, де живе картка води (redesign v3.2, позиція 01).
     water: { label: "Вода", hint: "Свій обʼєм у мл" },
   },
+  // Дія «Покласти куплене в комору» у списку покупок (`ShoppingPantryBar`).
+  shoppingPantryBar: {
+    syncing: "Підтягую список із хмари. Додавати можна за кілька секунд.",
+    addCta: "Покласти {count} у комору",
+    ambiguousHint: "Не знаю одиницю: скажи, шт чи г, і я покладу в комору.",
+  },
+  // Правка води за день в історії (`WaterHistorySheet`).
+  waterDayEdit: {
+    unit: "мл",
+    edit: "Змінити",
+    save: "Зберегти",
+    cancel: "Скасувати",
+    editAria: "Змінити воду за {day}",
+    fieldAria: "Скільки мл води за {day}",
+    invalid: "Введи число від {min} до {max} мл",
+  },
+  trainingDayNote: {
+    label: "Тренувальний день: +{grams}\u00a0г білка",
+  },
   waterAdd: {
     submit: "Записати",
   },
@@ -129,6 +148,14 @@ export const nutritionPageMessages = {
     srKcal: "Калорії",
     srEstimated: "З них оцінка з фото",
   },
+  /** Діалог пароля бекапу (`BackupPasswordDialog.tsx`). */
+  backupDialog: {
+    placeholder: "Пароль",
+    decrypt: "Розшифрувати",
+    encrypt: "Зашифрувати",
+    next: "Далі",
+  },
+
   /**
    * Hero-стрічка дня (`MealStrip.tsx`, спека
    * `docs/work/specs/nutrition-hero-day-strip.md`) — заміна

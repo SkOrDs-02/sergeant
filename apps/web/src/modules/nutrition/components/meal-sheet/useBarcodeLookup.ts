@@ -1,9 +1,10 @@
 /**
- * Last validated: 2026-11-17
+ * Last validated: 2026-11-29
  * Status: Active
  */
 import {
   useCallback,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -37,8 +38,11 @@ export interface UseBarcodeLookupParams {
  * E-6.
  */
 export interface BarcodeLookupNotice {
-  kind: "not-found" | "unavailable";
+  kind: "not-found" | "unavailable" | "partial";
   code: string;
+  /** Лише `partial`: назва й бренд, знайдені без КБЖВ, для кроку «з упаковки». */
+  name?: string;
+  brand?: string;
 }
 
 export interface UseBarcodeLookupResult {
@@ -113,17 +117,22 @@ export function useBarcodeLookup({
   // `код|продукт`, для якого людина натиснула «Скасувати» в рядку привʼязки.
   const [declinedBind, setDeclinedBind] = useState<string | null>(null);
   const lookupProduct = useBarcodeProductLookup();
+  // Два скани поспіль: відповідь першого, що приїхала пізніше, не має
+  // перезаписати вибір другого.
+  const lookupSeq = useRef(0);
 
   const handleBarcodeLookup = useCallback(
     async (codeRaw: string) => {
       const code = String(codeRaw || "").trim();
       if (!code) return;
+      const seq = ++lookupSeq.current;
       setBarcodeStatus("Шукаю…");
       setBarcodeNotice(null);
       setMissedBarcode(null);
       setDeclinedBind(null);
 
       const localFound = await lookupFoodByBarcode(code);
+      if (seq !== lookupSeq.current) return;
       if (localFound) {
         setBarcodeStatus("Знайдено");
         setPickedFood(localFound);
@@ -134,7 +143,9 @@ export function useBarcodeLookup({
       let p;
       try {
         p = await lookupProduct(code);
+        if (seq !== lookupSeq.current) return;
       } catch (err) {
+        if (seq !== lookupSeq.current) return;
         if (isApiError(err) && err.isOffline) {
           setBarcodeStatus(
             "Немає підключення. Перевір інтернет і спробуй знову.",
@@ -170,6 +181,22 @@ export function useBarcodeLookup({
       }
       if (!p.name) {
         setBarcodeStatus("Продукт знайдено, але дані неповні. Введи вручну.");
+        return;
+      }
+
+      // Назва є, КБЖВ немає (UPCitemdb): нулі в `per100` записали б продукт
+      // як 0 ккал. Не прив'язуємо картку, а ведемо на крок «з упаковки» з
+      // підставленою назвою; штрихкод привʼяжеться до створеного продукту
+      // (`missedBarcode`, як при 404).
+      if (p.partial || p.kcal_100g == null) {
+        setBarcodeStatus("");
+        setBarcodeNotice({
+          kind: "partial",
+          code,
+          name: p.name,
+          ...(p.brand ? { brand: p.brand } : {}),
+        });
+        setMissedBarcode(code);
         return;
       }
 
@@ -222,16 +249,9 @@ export function useBarcodeLookup({
             : s.carbs_g,
         err: "",
       }));
-      // partial = UPCitemdb found name/brand but has no nutrition data
-      if (p.partial) {
-        setBarcodeStatus(
-          `Знайдено: ${[p.name, p.brand].filter(Boolean).join(" · ")}, введи КБЖВ вручну.`,
-        );
-      } else {
-        setBarcodeStatus(
-          `Знайдено: ${[p.name, p.brand].filter(Boolean).join(" · ")}`,
-        );
-      }
+      setBarcodeStatus(
+        `Знайдено: ${[p.name, p.brand].filter(Boolean).join(" · ")}`,
+      );
     },
     [lookupProduct, setPickedFood, setPickedGrams, setForm],
   );

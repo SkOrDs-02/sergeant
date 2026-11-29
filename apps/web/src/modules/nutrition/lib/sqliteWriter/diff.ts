@@ -59,6 +59,14 @@ import {
   type NutritionPantryEventSnapshot,
   type PantryEventAppendOp,
 } from "./diff.pantryEvents.js";
+import {
+  diffPlanOps,
+  type NutritionPlanKind,
+  type NutritionPlanSnapshot,
+  type PlanSetOp,
+} from "./diff.plans.js";
+// Re-export: типи планів живуть у `diff.plans.ts` (Hard Rule #18 split).
+export type { NutritionPlanKind, NutritionPlanSnapshot, PlanSetOp };
 // Re-export: types live in `diff.pantryEvents.ts` (Hard Rule #18 split).
 export type { NutritionPantryEventSnapshot, PantryEventAppendOp };
 // Те саме для відновлення сходинок цілей з бекапу (`diff.goalPeriodRestore.ts`).
@@ -236,7 +244,17 @@ export interface RecipeDeleteOp {
 export interface WaterLogSetOp {
   readonly kind: "water-log-set";
   readonly dateKey: string;
+  /** Абсолютний підсумок дня; локальний SQLite завжди пише саме його. */
   readonly volumeMl: number;
+  /**
+   * Дельта «додав / відняв N мл» (ненульове ціле), коли зміну зробила дія
+   * додавання, а не явна правка значення. Якщо задана, у sync-outbox їде
+   * `delta_ml`, і сервер ДОДАЄ її до свого значення (комутативно між
+   * пристроями) замість LWW-заміни. `volume_ml` у тому ж рядку лишається
+   * абсолютним підсумком: старий сервер дельти не знає й робить `set`
+   * (стара поведінка, без втрати). Відсутня - явна правка (`set`).
+   */
+  readonly deltaMl?: number;
 }
 
 /**
@@ -283,7 +301,8 @@ export type NutritionDualWriteOp =
   | ShoppingListSetOp
   | GoalPeriodInsertOp
   | GoalPeriodRestoreOp
-  | PantryEventAppendOp;
+  | PantryEventAppendOp
+  | PlanSetOp;
 
 // -----------------------------------------------------------------------
 // State shape — what LS looks like across all nutrition keys
@@ -305,6 +324,18 @@ export interface NutritionDualWriteState {
    * as a single `shopping-list-set` op.
    */
   readonly shoppingList: NutritionShoppingListSnapshot | null;
+  /**
+   * Плани харчування (денний / тижневий), міграція 180. Опційне: старіші стани
+   * (тести) його не несуть - трактується як «нічого не змінилось».
+   */
+  readonly plans?: readonly NutritionPlanSnapshot[];
+  /**
+   * Підказка наміру лише для поточного переходу: `dateKey -> Δмл` для днів, де
+   * воду ДОДАЛИ/ВІДНЯЛИ (а не виправили значення). Не персистований стан.
+   * Накопичується `noteNutritionWaterDelta` між діями й споживається одним
+   * `persistNutritionWaterLog`.
+   */
+  readonly waterDeltas?: Readonly<Record<string, number>>;
   /** Черга ledger-подій цього переходу, не персистований стан — деталі в
    * `diff.pantryEvents.ts` (W1-PANTRY-APPEND стадія 2). Опційне: старіші
    * стани, зібрані вручну в тестах, не несуть цього поля — трактується як
@@ -435,6 +466,9 @@ export function diffNutritionDualWriteOps(
   // --- Shopping list (Stage 11) ---
   diffShoppingListOps(prev, next, ops);
 
+  // --- Плани харчування (міграція 180) ---
+  diffPlanOps(prev, next, ops);
+
   return ops;
 }
 
@@ -456,7 +490,12 @@ function diffWaterLogOps(
     const prevVal = prevLog[dateKey] ?? 0;
     const nextVal = nextLog[dateKey] ?? 0;
     if (prevVal === nextVal) continue;
-    setOps.push({ kind: "water-log-set", dateKey, volumeMl: nextVal });
+    const delta = next.waterDeltas?.[dateKey];
+    setOps.push(
+      typeof delta === "number" && Number.isInteger(delta) && delta !== 0
+        ? { kind: "water-log-set", dateKey, volumeMl: nextVal, deltaMl: delta }
+        : { kind: "water-log-set", dateKey, volumeMl: nextVal },
+    );
   }
   setOps.sort((a, b) =>
     a.dateKey < b.dateKey ? -1 : a.dateKey > b.dateKey ? 1 : 0,

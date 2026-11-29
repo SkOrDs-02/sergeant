@@ -170,13 +170,17 @@ export function useWebScanner({
 }: UseWebScannerOptions): UseWebScannerState {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const cancelRef = useRef(false);
+  // Прапор скасування належить ЗАПУСКУ ефекту, а не хуку: при «відкрив,
+  // закрив, відкрив» другий запуск скидав спільний прапор у `false`, і
+  // `getUserMedia` першого запуску, що приїхав пізніше, лишав потік
+  // увімкненим (камера горить без сканера).
+  const cancelRef = useRef<{ current: boolean }>({ current: false });
   const zxingStopRef = useRef<(() => void) | null>(null);
   const rafRef = useRef(0);
   const [status, setStatus] = useState("");
 
   const stopAll = useCallback(() => {
-    cancelRef.current = true;
+    cancelRef.current.current = true;
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
@@ -215,7 +219,8 @@ export function useWebScanner({
 
   useEffect(() => {
     if (!active) return;
-    cancelRef.current = false;
+    const mine = { current: false };
+    cancelRef.current = mine;
 
     const run = async () => {
       if (!navigator?.mediaDevices?.getUserMedia) {
@@ -238,7 +243,7 @@ export function useWebScanner({
         return;
       }
 
-      if (cancelRef.current) {
+      if (mine.current) {
         for (const t of stream.getTracks()) t.stop();
         return;
       }
@@ -250,7 +255,7 @@ export function useWebScanner({
         await video.play().catch(() => {});
       }
 
-      if (cancelRef.current) return;
+      if (mine.current) return;
 
       const WANTED_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
       const usedBarcodeDetector =
@@ -289,7 +294,7 @@ export function useWebScanner({
         let consecutiveErrors = 0;
         let lastTickTime = 0;
         const tick = async () => {
-          if (cancelRef.current) return;
+          if (mine.current) return;
           const now = performance.now();
           if (now - lastTickTime < 150) {
             rafRef.current = requestAnimationFrame(tick);
@@ -314,12 +319,12 @@ export function useWebScanner({
           } catch {
             consecutiveErrors++;
             if (consecutiveErrors >= 5) {
-              if (!cancelRef.current) {
+              if (!mine.current) {
                 startZxingScanner(
                   videoRef.current,
                   streamRef.current,
                   handleDetected,
-                  cancelRef,
+                  mine,
                   zxingStopRef,
                 ).catch(() =>
                   setStatus("Сканер не підтримується. Введи код вручну."),
@@ -328,7 +333,7 @@ export function useWebScanner({
               return;
             }
           }
-          if (!cancelRef.current) {
+          if (!mine.current) {
             rafRef.current = requestAnimationFrame(tick);
           }
         };
@@ -341,7 +346,7 @@ export function useWebScanner({
           videoRef.current,
           streamRef.current,
           handleDetected,
-          cancelRef,
+          mine,
           zxingStopRef,
         );
       } catch {

@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-10-10
+ * Last validated: 2026-11-29
  * Status: Active
  */
 import { FIELD_LABEL } from "@shared/components/ui/Input";
@@ -13,6 +13,29 @@ import {
 // Усі три в hue даних модуля, різна прозорість; легенда несе слова.
 const SEGMENT_OPACITY = ["opacity-100", "opacity-60", "opacity-40"] as const;
 
+/**
+ * Відсотки цілими, сума рівно 100: метод найбільшого залишку. Раніше третє
+ * число рахувалось як `100 − Б − Ж`, тож уся похибка округлення лягала на
+ * вуглеводи (26/29/45 замість чесних 26/29/46).
+ */
+export function largestRemainderPercents(parts: number[]): number[] {
+  const total = parts.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return parts.map(() => 0);
+  const exact = parts.map((p) => (p / total) * 100);
+  const floors = exact.map(Math.floor);
+  let left = 100 - floors.reduce((a, b) => a + b, 0);
+  const order = exact
+    .map((v, i) => ({ i, rem: v - Math.floor(v) }))
+    // Рівні залишки розв'язує порядок макро (Б, Ж, В): результат стабільний.
+    .sort((a, b) => b.rem - a.rem || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    floors[i] = (floors[i] ?? 0) + 1;
+    left -= 1;
+  }
+  return floors;
+}
+
 export function MacroRatioBar({ prefs }: { prefs: NutritionPrefs }) {
   const prot = prefs.dailyTargetProtein_g ?? 0;
   const fat = prefs.dailyTargetFat_g ?? 0;
@@ -22,11 +45,12 @@ export function MacroRatioBar({ prefs }: { prefs: NutritionPrefs }) {
   const protKcal = prot * ATWATER_KCAL_PER_G.protein;
   const fatKcal = fat * ATWATER_KCAL_PER_G.fat;
   const carbKcal = carb * ATWATER_KCAL_PER_G.carbs;
-  const total = protKcal + fatKcal + carbKcal || 1;
 
-  const pctP = Math.round((protKcal / total) * 100);
-  const pctF = Math.round((fatKcal / total) * 100);
-  const pctC = 100 - pctP - pctF;
+  const [pctP, pctF, pctC] = largestRemainderPercents([
+    protKcal,
+    fatKcal,
+    carbKcal,
+  ]) as [number, number, number];
 
   const segments = [pctP, pctF, pctC];
 

@@ -145,7 +145,7 @@ describe("useNutritionCloudBackup", () => {
     it("encrypts payload, posts to backup-upload, shows success toast", async () => {
       apiBackupUpload.mockResolvedValueOnce({ ok: true });
       const { result, toast, setBackupPasswordDialog } = renderHarness({
-        backupPasswordDialog: { mode: "upload" },
+        backupPasswordDialog: { mode: "upload", firstPassword: "s3cret" },
       });
 
       act(() => {
@@ -167,7 +167,7 @@ describe("useNutritionCloudBackup", () => {
     it("surfaces upload error via setErr", async () => {
       apiBackupUpload.mockRejectedValueOnce(new Error("Upload 500"));
       const { result, setErr } = renderHarness({
-        backupPasswordDialog: { mode: "upload" },
+        backupPasswordDialog: { mode: "upload", firstPassword: "s3cret" },
       });
       act(() => {
         result.current.handleBackupPasswordConfirm("s3cret");
@@ -177,9 +177,40 @@ describe("useNutritionCloudBackup", () => {
       });
     });
 
+    it("перший крок просить повторити пароль і не шифрує", () => {
+      const { result, setBackupPasswordDialog } = renderHarness({
+        backupPasswordDialog: { mode: "upload" },
+      });
+      act(() => {
+        result.current.handleBackupPasswordConfirm("s3cret");
+      });
+      expect(setBackupPasswordDialog).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "upload", firstPassword: "s3cret" }),
+      );
+      expect(encryptJsonToBlob).not.toHaveBeenCalled();
+      expect(apiBackupUpload).not.toHaveBeenCalled();
+    });
+
+    it("повтор не збігся: вертає на перший крок і нічого не шле", () => {
+      const { result, setBackupPasswordDialog } = renderHarness({
+        backupPasswordDialog: { mode: "upload", firstPassword: "s3cret" },
+      });
+      act(() => {
+        result.current.handleBackupPasswordConfirm("s3cReT");
+      });
+      expect(setBackupPasswordDialog).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          mode: "upload",
+          description: expect.stringContaining("Паролі не збіглись"),
+        }),
+      );
+      expect(encryptJsonToBlob).not.toHaveBeenCalled();
+      expect(apiBackupUpload).not.toHaveBeenCalled();
+    });
+
     it("no-op if pass is empty", () => {
       const { result } = renderHarness({
-        backupPasswordDialog: { mode: "upload" },
+        backupPasswordDialog: { mode: "upload", firstPassword: "s3cret" },
       });
       act(() => {
         result.current.handleBackupPasswordConfirm("");

@@ -22,7 +22,14 @@ vi.mock("../../../core/billing", () => ({
   PaywallModal: () => null,
 }));
 import { flatMatch } from "@shared/testing/numberText";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  within,
+} from "@testing-library/react";
+import { registerAiCanceller } from "../lib/aiRequestControl";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 
 // ─── Stub heavy sub-components ────────────────────────────────────────────
@@ -491,5 +498,59 @@ describe("DailyPlanCard — холодний старт (data-59/60)", () => {
     } finally {
       markFirstPullSettled();
     }
+  });
+});
+
+describe("DailyPlanCard — заміна однієї страви і скасування", () => {
+  const plan = {
+    meals: [
+      { type: "breakfast", name: "Омлет", kcal: 300 },
+      { type: "lunch", name: "Суп", kcal: 400 },
+    ],
+    totalKcal: 700,
+  } as never;
+
+  it("під час заміни страви лишок плану видимий, скелетон лише на її місці", () => {
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy={false}
+      />,
+    );
+    fireEvent.click(
+      within(screen.getByTestId("meal-row-lunch")).getByRole("button", {
+        name: "Регенерувати",
+      }),
+    );
+    expect(defaultHandlers.regenMeal).toHaveBeenCalledWith("lunch");
+    rerender(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy
+      />,
+    );
+    expect(screen.getByTestId("meal-row-breakfast")).toBeInTheDocument();
+    expect(screen.queryByTestId("meal-row-lunch")).toBeNull();
+    expect(screen.getByLabelText("Підбираю нову страву")).toBeInTheDocument();
+  });
+
+  it("«Скасувати» біля «Генерую план…» викликає скасування денного плану", () => {
+    const cancel = vi.fn();
+    const off = registerAiCanceller("dayPlan", cancel);
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    off();
   });
 });

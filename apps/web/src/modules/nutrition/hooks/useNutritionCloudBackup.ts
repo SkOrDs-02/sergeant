@@ -144,8 +144,32 @@ export function useNutritionCloudBackup({
   const handleBackupPasswordConfirm = useCallback(
     (pass: string) => {
       const mode = backupPasswordDialog?.mode;
+      const firstPassword = backupPasswordDialog?.firstPassword;
+      if (!pass) {
+        setBackupPasswordDialog(null);
+        return;
+      }
+      if (mode === "upload" && firstPassword === undefined) {
+        // Пароль шифрування не відновити, тож друкарську помилку тут
+        // ловимо повтором, а не після того, як бекап уже зашифровано.
+        setBackupPasswordDialog({
+          mode: "upload",
+          title: "Повтори пароль",
+          description: "Введи той самий пароль ще раз:",
+          firstPassword: pass,
+        });
+        return;
+      }
+      if (mode === "upload" && firstPassword !== pass) {
+        setBackupPasswordDialog({
+          mode: "upload",
+          title: "Пароль для шифрування",
+          description:
+            "Паролі не збіглись. Введи пароль для шифрування ще раз:",
+        });
+        return;
+      }
       setBackupPasswordDialog(null);
-      if (!pass) return;
       if (mode === "upload") {
         uploadMutation.mutate({ pass });
       } else if (mode === "download") {
