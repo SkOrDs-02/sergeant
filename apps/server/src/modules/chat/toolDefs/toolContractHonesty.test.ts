@@ -16,7 +16,10 @@ function find(tools: readonly { name: string }[], name: string) {
   const tool = tools.find((t) => t.name === name) as
     | {
         description: string;
-        input_schema: { properties: Record<string, { description: string }> };
+        input_schema: {
+          properties: Record<string, { description: string }>;
+          required?: string[];
+        };
       }
     | undefined;
   if (!tool) throw new Error(`немає тулу ${name}`);
@@ -108,6 +111,13 @@ describe("чесність опису тулів (аудит 2026-11-17 § 5.4)"
     const tool = find(ROUTINE_TOOLS, "pause_habit");
     const text = JSON.stringify(tool);
     expect(text).not.toMatch(/Europe\/Kyiv/);
+  });
+
+  it("pause_habit: опис не обіцяє дефолт `from`, бо схема його вимагає", () => {
+    const tool = find(ROUTINE_TOOLS, "pause_habit");
+    expect(tool.input_schema.required ?? []).toContain("from");
+    expect(tool.description).not.toMatch(/Без `from`/);
+    expect(tool.description).toMatch(/`from` обовʼязковий/);
   });
 
   it("archive_habit та інші: habit_id веде до query_habits, назва не є id (2026-11-18)", () => {
