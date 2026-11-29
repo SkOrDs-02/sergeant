@@ -25,6 +25,7 @@ export const MCC_CATEGORIES = [
       "продукт",
       "супермаркет",
       "grocery",
+      "silpo",
       "наш край",
       "rancho",
       "ранчо",
@@ -81,13 +82,22 @@ export const MCC_CATEGORIES = [
       "chatgpt",
       "icloud",
       "openai",
+      "megogo",
+      "мегого",
+      "sweet.tv",
+      "kyivstar tv",
+      "google play",
+      "google one",
+      "google storage",
+      "apple.com/bill",
+      "youtube premium",
     ],
   },
   {
     id: "health",
     label: "Здоровʼя",
     mccs: [5122, 5912, 8011, 8021, 8049, 8099],
-    keywords: ["аптека", "лікар", "pharmacy", "клінік", "стоматолог"],
+    keywords: ["аптек", "аптеці", "лікар", "pharmacy", "клінік", "стоматолог"],
   },
   {
     id: "shopping",
@@ -146,6 +156,7 @@ export const MCC_CATEGORIES = [
     keywords: [
       "алкогол",
       "вино",
+      "вина",
       "пиво",
       "віскі",
       "коньяк",
@@ -188,12 +199,15 @@ export const MCC_CATEGORIES = [
     // приходить лише з ручного вводу, де людина обирає її явно. `keywords`
     // працюють по опису транзакції і тому корисні.
     //
+    // 4900 додано 2026-11-29: банк стампує ним комуналку (сервер мапить його
+    // в utilities, `lookupMccCategory`), у каталозі його більше ніде немає.
+    //
     // «інтернет» звідси переїхав у `telecom` (2026-10-01): доти це був
     // єдиний кошик, куди провайдера можна було покласти, а відтоді звʼязок
     // має власну категорію.
     id: "utilities",
     label: "Комунальні",
-    mccs: [],
+    mccs: [4900],
     keywords: [
       "комунал",
       "квартплат",
@@ -205,6 +219,17 @@ export const MCC_CATEGORIES = [
       "світло",
       "опалення",
       "водоканал",
+      // Складені назви постачальників: «газ» як короткий корінь вимагає межі
+      // слова з обох боків і складене слово не ловить.
+      "нафтогаз",
+      "київгаз",
+      "газпостач",
+      "газопостач",
+      "обленерго",
+      "теплоенерго",
+      "енергопостач",
+      "yasno",
+      "дтек",
     ],
   },
   {
@@ -485,6 +510,53 @@ export const SPECIFIC_FIRST_IDS: ReadonlySet<string> = new Set([
   "gifts",
 ]);
 
+/**
+ * Точні брендові слова, які перемагають навіть MCC (як `SPECIFIC_FIRST_IDS`,
+ * але по окремих словах, а не по всій категорії). «APPLE.COM/BILL» чи
+ * «OpenAI *ChatGPT» банк стампує MCC магазину ПЗ/електроніки (5734, 5732), і
+ * без цього списку підписка їхала б у «Покупки». Загальні «apple»/«google»
+ * сюди НЕ входять: «Apple Store» з MCC 5732 лишається покупкою.
+ */
+export const BRAND_FIRST_KEYWORDS: readonly {
+  id: string;
+  keywords: readonly string[];
+}[] = [
+  {
+    id: "subscriptions",
+    keywords: [
+      "apple.com/bill",
+      "icloud",
+      "google play",
+      "google one",
+      "google storage",
+      "youtube",
+      "chatgpt",
+      "openai",
+      "netflix",
+      "spotify",
+      "megogo",
+      "sweet.tv",
+      "kyivstar tv",
+      "steam",
+    ],
+  },
+];
+
+/**
+ * Ключові слова довші за поріг лівої межі (4 символи), яким усе одно потрібна
+ * межа зліва: «виплата» не має ловитись у «Соцвиплата» (це соціальна виплата).
+ */
+export const LEFT_BOUNDARY_KEYWORDS: ReadonlySet<string> = new Set(["виплата"]);
+
+/**
+ * Чотирисимвольні корені, яким потрібна межа справа (з відмінковими
+ * закінченнями): «вино» не ловить «Виноград», «кафе» — «Кафедру».
+ */
+export const RIGHT_BOUNDARY_KEYWORDS: ReadonlySet<string> = new Set([
+  "вино",
+  "кафе",
+]);
+
 export const CATEGORY_RESOLUTION_ORDER = [
   ...MCC_CATEGORIES.filter((c) => SPECIFIC_FIRST_IDS.has(c.id)),
   ...MCC_CATEGORIES.filter((c) => !SPECIFIC_FIRST_IDS.has(c.id)),
@@ -569,7 +641,15 @@ export const INCOME_CATEGORIES = [
   {
     id: "in_pension",
     label: "Пенсія/соц.",
-    keywords: ["пенсія", "соц", "виплата держ", "допомога"],
+    keywords: [
+      "пенсія",
+      "соц",
+      "соцвиплат",
+      "соціальн",
+      "субсиді",
+      "виплата держ",
+      "допомога",
+    ],
   },
   // keywords навмисно порожні: автокатегоризація за словами дала б хибні
   // спрацювання на «повернення боргу» (спека finyk-observations, PR-3).

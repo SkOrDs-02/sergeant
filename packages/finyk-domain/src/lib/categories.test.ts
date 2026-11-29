@@ -112,9 +112,81 @@ describe("keywordMatches", () => {
     expect(keywordMatches("оплата газом", "газ")).toBe(true);
     // Довгі корені приймають закінчення.
     expect(keywordMatches("продукти", "продукт")).toBe(true);
-    expect(keywordMatches("мегапродукт", "продукт")).toBe(false);
+    // ...і всередині складеного слова (ліва межа лише для коротких коренів).
+    expect(keywordMatches("мегапродукт", "продукт")).toBe(true);
+    expect(keywordMatches("нафтогаз україни", "нафтогаз")).toBe(true);
+    // 4-символьні корені з явною правою межею.
+    expect(keywordMatches("виноград", "вино")).toBe(false);
+    expect(keywordMatches("кафедра", "кафе")).toBe(false);
+    expect(keywordMatches("у кафе", "кафе")).toBe(true);
+    expect(keywordMatches("вином", "вино")).toBe(true);
+    // Цифри після кореня межі не ламають.
+    expect(keywordMatches("wog123", "wog")).toBe(true);
     // Межа вже в самому слові.
     expect(keywordMatches("моя зп", " зп")).toBe(true);
     expect(keywordMatches("h&m kyiv", "h&m")).toBe(true);
+  });
+});
+
+describe("getCategory — таблиця описів (регресії категоризації 2026-11-29)", () => {
+  it.each([
+    // складені назви комуналки
+    ["Нафтогаз України", 4900, "utilities"],
+    ["Нафтогаз", 0, "utilities"],
+    ["Київгаз", 4900, "utilities"],
+    ["Київгаз", 0, "utilities"],
+    ["Газпостачання", 4900, "utilities"],
+    ["Київводоканал", 4900, "utilities"],
+    ["Київтеплоенерго", 0, "utilities"],
+    ["ДТЕК", 0, "utilities"],
+    ["Обленерго", 0, "utilities"],
+    ["Оплата за газ", 0, "utilities"],
+    // бренд підписки сильніший за MCC магазину ПЗ
+    ["APPLE.COM/BILL", 5734, "subscriptions"],
+    ["Google Play", 5734, "subscriptions"],
+    ["OpenAI *ChatGPT Subscr", 5734, "subscriptions"],
+    ["Steam", 5734, "subscriptions"],
+    ["MEGOGO", 0, "subscriptions"],
+    ["SWEET.TV", 0, "subscriptions"],
+    ["Apple Store", 5732, "shopping"],
+    ["Apple Store", 5734, "shopping"],
+    ["Магазин одягу", 5651, "shopping"],
+    // хибні збіги коротких коренів
+    ["Газета", 0, "other"],
+    ["Газета", 5994, "other"],
+    ["Курс валют", 0, "other"],
+    ["Ковбаски Салямі Стік", 5411, "food"],
+    ["Ковбаски Салямі Стік", 0, "other"],
+    ["Виноград", 0, "other"],
+    ["Кафедра", 0, "other"],
+    // слова, які мають далі ловитись
+    ["Вино червоне", 0, "alcohol"],
+    ["вина", 0, "alcohol"],
+    ["Кафе Львів", 0, "restaurant"],
+    ["Обід у кафе", 0, "restaurant"],
+    ["Продукти", 0, "food"],
+    ["Оплата продуктів", 0, "food"],
+    ["Мегапродукт", 0, "food"],
+    ["Аптека", 0, "health"],
+    ["В аптеці", 0, "health"],
+    ["Аптеки", 0, "health"],
+    ["Таксі", 0, "transport"],
+    ["SILPO123", 0, "food"],
+    ["АТБ-МАРКЕТ", 0, "food"],
+    ["WOG123", 0, "transport"],
+  ])("«%s» (MCC %i) → %s", (desc, mcc, expected) => {
+    expect(getCategory(desc, mcc).id).toBe(expected);
+  });
+});
+
+describe("getIncomeCategory — соціальні виплати та хибні збіги", () => {
+  it.each([
+    ["Соцвиплата", "pension"],
+    ["Соціальна допомога", "pension"],
+    ["Субсидія", "pension"],
+    ["Асоціація ОСББ", "other-income"],
+    ["Соцький Іван", "other-income"],
+  ])("«%s» → %s", (desc, expected) => {
+    expect(getIncomeCategory(desc).id).toBe(expected);
   });
 });

@@ -1,9 +1,12 @@
 import {
+  BRAND_FIRST_KEYWORDS,
   CATEGORY_RESOLUTION_ORDER,
   INCOME_CATEGORIES,
+  LEFT_BOUNDARY_KEYWORDS,
   MCC_CATEGORIES,
   P2P_TRANSFER_ID,
   P2P_TRANSFER_MCCS,
+  RIGHT_BOUNDARY_KEYWORDS,
   SPECIFIC_FIRST_IDS,
 } from "../constants";
 import {
@@ -188,10 +191,14 @@ function keywordHaystack(desc: string): string {
 }
 
 const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u;
-const LETTER_RUN_RE = /^[\p{L}\p{N}]*/u;
+// Лише літери: цифри після кореня («WOG123») межі слова не ламають.
+const LETTER_RUN_RE = /^\p{L}*/u;
 
 /** Ключове слово до цієї довжини (символів) має закінчуватись на межі слова. */
 const SHORT_KEYWORD_MAX_LENGTH = 3;
+
+/** Ключове слово до цієї довжини має починатись на межі слова. */
+const LEFT_BOUNDARY_MAX_LENGTH = 4;
 
 /**
  * Закінчення, які дозволені після короткого кореня («газ» → «газу», «газом»),
@@ -219,26 +226,35 @@ const SHORT_KEYWORD_SUFFIXES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Чи містить `haystack` (уже в нижньому регістрі) ключове слово на межі слова.
+ * Чи містить `haystack` (уже в нижньому регістрі) ключове слово.
  *
  * AI-CONTEXT (2026-11-29): `includes` ловив слово всередині чужого: «Газета»
- * → «газ» (комунальні), «Асоціація» → «соц» (пенсія). Тому ЛІВА межа
- * обовʼязкова завжди (перед збігом не літера й не цифра), а ПРАВА лише для
- * коротких коренів (до 3 символів): довші слова-корені навмисно приймають
- * закінчення («продукт» → «продукти», «комунал» → «комунальні»). `\b` тут
- * не працює: під прапорцем `u` він бачить кирилицю як не-слово, тож межі
- * міряються Unicode-класами літер і цифр. Ключове слово, що саме починається
- * чи закінчується пробілом/пунктуацією («зп », «h&m»), відповідну межу вже
- * несе в собі.
+ * → «газ» (комунальні), «Асоціація» → «соц» (пенсія), «Виноград» → «вино»,
+ * «Кафедра» → «кафе». Тому для КОРОТКИХ коренів (до 4 символів) обовʼязкова
+ * ЛІВА межа (перед збігом не літера й не цифра). ПРАВА межа (далі лише
+ * дозволене відмінкове закінчення, див. `SHORT_KEYWORD_SUFFIXES`) потрібна
+ * кореням до 3 символів і явному списку `RIGHT_BOUNDARY_KEYWORDS`. Довші
+ * корені межі не мають і ловляться всередині складеного слова («Нафтогаз»,
+ * «Київводоканал»), а закінчення приймають («продукт» → «продукти»). Короткі
+ * корені, що мусять ловити складені назви, мають у каталозі явні довші слова
+ * («нафтогаз», «київгаз»). Цифри після кореня не міняють правої межі
+ * («WOG123»). `\b` тут не працює: під прапорцем `u` він бачить кирилицю як
+ * не-слово, тож межі міряються Unicode-класами. Ключове слово, що саме
+ * починається чи закінчується пробілом/пунктуацією («зп », «h&m»), відповідну
+ * межу вже несе в собі.
  */
 export function keywordMatches(haystack: string, keyword: string): boolean {
   if (!keyword) return false;
+  const length = Array.from(keyword).length;
   const first = keyword.charAt(0);
   const last = keyword.charAt(keyword.length - 1);
-  const needLeft = LETTER_OR_DIGIT_RE.test(first);
+  const needLeft =
+    LETTER_OR_DIGIT_RE.test(first) &&
+    (length <= LEFT_BOUNDARY_MAX_LENGTH || LEFT_BOUNDARY_KEYWORDS.has(keyword));
   const needRight =
     LETTER_OR_DIGIT_RE.test(last) &&
-    Array.from(keyword).length <= SHORT_KEYWORD_MAX_LENGTH;
+    (length <= SHORT_KEYWORD_MAX_LENGTH ||
+      RIGHT_BOUNDARY_KEYWORDS.has(keyword));
   let from = 0;
   for (;;) {
     const at = haystack.indexOf(keyword, from);
@@ -287,6 +303,12 @@ export function getCategory(
     (cat.keywords ?? []).some((k: string) => keywordMatches(haystack, k));
   for (const cat of resolutionOrder) {
     if (SPECIFIC_FIRST_IDS.has(cat.id) && hasKeyword(cat)) return cat;
+  }
+  // Точні брендові слова (підписки) сильніші за широкий MCC магазину ПЗ.
+  for (const brand of BRAND_FIRST_KEYWORDS) {
+    if (!brand.keywords.some((k) => keywordMatches(haystack, k))) continue;
+    const cat = resolutionOrder.find((c) => c.id === brand.id);
+    if (cat) return cat;
   }
   for (const cat of resolutionOrder) {
     if ((cat.mccs ?? []).includes(mcc)) return cat;
