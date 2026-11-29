@@ -9,46 +9,107 @@ import type { SyncV2StreamOp } from "./syncV2Stream.js";
 export const FOLLOW_UP_KEY_PREFIX = "srv:";
 
 /** Follow-up-и батча: один на PK (таблиця + ключ), ключ - останній оп-автор. */
-export interface PendingFollowUp {
+interface PendingFollowUp {
   followUp: AppliedFollowUp;
   sourceKey: string;
 }
 
-export function followUpMapKey(followUp: AppliedFollowUp): string {
-  return `${followUp.table}\u0000${JSON.stringify(followUp.pk)}`;
+/** Ключ PK, який зачіпає оп (для таблиць із follow-up-ом), або `null`. */
+function opPkKey(op: {
+  table: string;
+  row: Record<string, unknown>;
+}): string | null {
+  if (op.table !== "nutrition_water_log") return null;
+  const dateKey = op.row["date_key"];
+  if (typeof dateKey !== "string") return null;
+  return `${op.table}\u0000${JSON.stringify({ date_key: dateKey })}`;
+}
+
+function followUpKey(followUp: AppliedFollowUp): string {
+  return `${followUp.table}\u0000${JSON.stringify({ date_key: followUp.pk["date_key"] })}`;
 }
 
 /**
- * Читає ФІНАЛЬНИЙ стан рядка і піднімає серверний `updated_at` до `now` (та сама
- * мітка піде в `client_ts` follow-up-а). `null` - рядка вже немає.
+ * Збирає follow-up-и одного пуша. Для кожного PK тримає найбільшу (обрізану)
+ * мітку серед УСІХ прийнятих оп-ів цього PK у батчі (не лише дельт): до неї
+ * `finalizeRow` підтягує серверний `updated_at`.
+ */
+export class FollowUpBatch {
+  private readonly pending = new Map<string, PendingFollowUp>();
+  private readonly maxTs = new Map<string, number>();
+
+  /** Викликати для кожного прийнятого оп-а; `followUp` - з результату apply. */
+  record(
+    op: {
+      table: string;
+      row: Record<string, unknown>;
+      idempotency_key: string;
+    },
+    clientTs: Date,
+    followUp: AppliedFollowUp | undefined,
+  ): void {
+    const key = opPkKey(op);
+    if (key !== null) {
+      this.maxTs.set(
+        key,
+        Math.max(this.maxTs.get(key) ?? 0, clientTs.getTime()),
+      );
+    }
+    if (followUp) {
+      this.pending.set(followUpKey(followUp), {
+        followUp,
+        sourceKey: op.idempotency_key,
+      });
+    }
+  }
+
+  async finalize(
+    client: PoolClient,
+    userId: string,
+  ): Promise<SyncV2StreamOp[]> {
+    return finalizeFollowUps(client, userId, this.pending, this.maxTs);
+  }
+}
+
+/**
+ * Читає ФІНАЛЬНИЙ стан рядка і піднімає серверний `updated_at` до
+ * `max(мітки оп-ів цього PK у батчі) + 1 мс` (не нижче `updated_at + 1 мс`, не
+ * вище `now`); та сама мітка йде в `client_ts` follow-up-а. `null` - рядка немає.
  *
- * Чому піднімати. Пристрої застосовують follow-up за клієнтським LWW (мітка
- * оп-а проти локального `updated_at`), а сервер приймає наступні `set` за своїм
- * `updated_at`. Якби серверний лишався міткою автора (< now), `set` із міткою
- * між ними сервер прийняв би, а пристрої лишились би з follow-up-ом, що його
- * «перебив» би хибно. Однакова мітка робить обидва LWW однаковими.
+ * Чому так. Пристрої застосовують follow-up за клієнтським LWW (мітка оп-а проти
+ * локального `updated_at`), а сервер приймає наступні `set` за своїм
+ * `updated_at`. Однакова мітка робить обидва LWW однаковими. Мітка саме з
+ * клієнтського годинника, а не `now`: явна правка користувача ПІСЛЯ дельти, що
+ * приїхала наступною пачкою з міткою раніше за серверний `now` першого коміту,
+ * інакше отримувала б `lww_conflict` і мовчки губилась.
  */
 async function finalizeRow(
   client: PoolClient,
   userId: string,
   followUp: AppliedFollowUp,
+  targetMs: number,
   now: Date,
-): Promise<Record<string, unknown> | null> {
+): Promise<{ row: Record<string, unknown>; ts: Date } | null> {
   if (followUp.table === "nutrition_water_log") {
-    const res = await client.query<{ volume_ml: number }>(
+    const res = await client.query<{ volume_ml: number; updated_at: Date }>(
       `UPDATE nutrition_water_log
-          SET updated_at = GREATEST(updated_at, $3)
+          SET updated_at = LEAST(
+                $4::timestamptz,
+                GREATEST(updated_at + interval '1 millisecond', $3::timestamptz))
         WHERE user_id = $1 AND date_key = $2
-        RETURNING volume_ml`,
-      [userId, followUp.pk["date_key"], now],
+        RETURNING volume_ml, updated_at`,
+      [userId, followUp.pk["date_key"], new Date(targetMs), now],
     );
     const r = res.rows[0];
     if (!r) return null;
     return {
-      user_id: userId,
-      date_key: followUp.pk["date_key"],
-      // Hard Rule #1: числові поля з БД - у number.
-      volume_ml: Number(r.volume_ml),
+      row: {
+        user_id: userId,
+        date_key: followUp.pk["date_key"],
+        // Hard Rule #1: числові поля з БД - у number.
+        volume_ml: Number(r.volume_ml),
+      },
+      ts: r.updated_at,
     };
   }
   return null;
@@ -56,8 +117,8 @@ async function finalizeRow(
 
 /**
  * Наприкінці батча дописує в `sync_op_log` по ОДНОМУ серверному оп-у на PK з
- * фінального стану рядка (`op='insert'`, `origin_device_id = NULL`, `client_ts =
- * now`). NULL-origin бачить КОЖЕН пристрій, зокрема автор, чий власний оп pull
+ * фінального стану рядка (`op='insert'`, `origin_device_id = NULL`, `client_ts` = підняті
+ * `updated_at` рядка). NULL-origin бачить КОЖЕН пристрій, зокрема автор, чий власний оп pull
  * відфільтровує; мітка `now` новіша за будь-яку обрізану клієнтську.
  *
  * Ключ `srv:<ключ-автора>` + `ON CONFLICT DO NOTHING` страхують гонку. Повтор
@@ -70,6 +131,7 @@ export async function finalizeFollowUps(
   client: PoolClient,
   userId: string,
   pending: ReadonlyMap<string, PendingFollowUp>,
+  maxTs: ReadonlyMap<string, number>,
 ): Promise<SyncV2StreamOp[]> {
   const out: SyncV2StreamOp[] = [];
   if (pending.size === 0) return out;
@@ -77,8 +139,9 @@ export async function finalizeFollowUps(
   for (const { followUp, sourceKey } of pending.values()) {
     await client.query("SAVEPOINT op_follow_up");
     try {
-      const row = await finalizeRow(client, userId, followUp, now);
-      if (!row) {
+      const target = (maxTs.get(followUpKey(followUp)) ?? now.getTime()) + 1;
+      const final = await finalizeRow(client, userId, followUp, target, now);
+      if (!final) {
         await client.query("RELEASE SAVEPOINT op_follow_up");
         continue;
       }
@@ -93,8 +156,8 @@ export async function finalizeFollowUps(
           userId,
           `${FOLLOW_UP_KEY_PREFIX}${sourceKey}`,
           followUp.table,
-          JSON.stringify(encryptOpRowForStorage(followUp.table, row)),
-          now,
+          JSON.stringify(encryptOpRowForStorage(followUp.table, final.row)),
+          final.ts,
         ],
       );
       await client.query("RELEASE SAVEPOINT op_follow_up");
@@ -104,8 +167,8 @@ export async function finalizeFollowUps(
         id: Number(inserted.id),
         table: followUp.table,
         op: "insert",
-        row,
-        client_ts: now.toISOString(),
+        row: final.row,
+        client_ts: final.ts.toISOString(),
         server_ts: inserted.server_ts.toISOString(),
         origin_device_id: null,
       });

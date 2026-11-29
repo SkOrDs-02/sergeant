@@ -398,6 +398,44 @@ describe("pull-apply: чужий план і серверний підсумок
     expect(outcome).toBe("skipped");
   });
 
+  it("перенесений легасі-план (мітка savedAt) програв на сервері: план, що приїхав з сервера пізніше, застосовується поверх", async () => {
+    // Перенесення пише локально й в outbox з міткою генерації (стара), сервер
+    // відхилив його як lww_conflict; серверний план новішої мітки приходить pull-ом.
+    await applyNutritionDualWriteOps(
+      handle.client,
+      [
+        {
+          kind: "plan-set",
+          plan: {
+            kind: "day",
+            planKey: "2026-10-01",
+            dataJson: '{"plan":{"meals":[{"name":"старе"}]},"savedAt":1}',
+            clientTs: "2026-10-01T09:00:00.000Z",
+          },
+        },
+      ],
+      { userId: UID, clientTs: T2 },
+    );
+    const outcome = await applyPullOp(
+      handle.client,
+      pullOp(
+        "nutrition_plans",
+        {
+          user_id: UID,
+          kind: "day",
+          plan_key: "2026-11-29",
+          data_json: dayDoc,
+        },
+        T1,
+      ),
+      UID,
+      "this-device",
+    );
+    expect(outcome).toBe("applied");
+    const cache = await refreshNutritionSqliteState(handle.client, UID);
+    expect(cache.plans.day?.dataJson).toBe(dayDoc);
+  });
+
   it("серверний підсумок води (origin NULL, новіша мітка) виправляє локальну склянку автора", async () => {
     // Автор додав 250 мл локально (мітка T1), сервер злив з чужими 250 -> 500.
     await applyNutritionDualWriteOps(

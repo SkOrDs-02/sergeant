@@ -268,7 +268,7 @@ describe("nutrition_plans через syncV2Push/Pull", () => {
   it("відхиляє чужий kind, погану форму, завеликий документ і чужого user_id", async (ctx) => {
     if (!ready) return ctx.skip();
     const ts = new Date(Date.now() - 1000).toISOString();
-    const big = JSON.stringify({ plan: null, raw: "x".repeat(61_000) });
+    const big = JSON.stringify({ plan: null, raw: "x".repeat(49_000) });
     const results = await push("npw-plan", "dev-1", [
       planOp({ kind: "month", data_json: dayDoc }, ts, "bad-kind"),
       planOp({ kind: "day", data_json: "[1,2]" }, ts, "bad-shape"),
@@ -292,14 +292,31 @@ describe("nutrition_plans через syncV2Push/Pull", () => {
     ]);
   });
 
-  it("документ майже на межі (59 КБ) приймається і проходить CHECK бази", async (ctx) => {
+  it("реалістичний структурований документ біля серверного ліміту проходить валідацію і CHECK бази", async (ctx) => {
     if (!ready) return ctx.skip();
+    const { PLAN_DATA_MAX_BYTES } = await import("./nutrition/applyPlans.js");
+    // Багато коротких ключів і значень: саме так jsonb::text розпухає найбільше
+    // (пробіл після кожного `:` і `,`).
+    const meals: Array<Record<string, unknown>> = [];
+    let doc = "";
+    for (let n = 1; ; n += 1) {
+      meals.push({ n, a: 1, b: 2, c: [1, 2, 3], d: "x" });
+      const next = JSON.stringify({ plan: { meals } });
+      if (Buffer.byteLength(next, "utf8") > PLAN_DATA_MAX_BYTES) break;
+      doc = next;
+    }
+    expect(Buffer.byteLength(doc, "utf8")).toBeGreaterThan(
+      PLAN_DATA_MAX_BYTES - 200,
+    );
     const ts = new Date(Date.now() - 1000).toISOString();
-    const doc = JSON.stringify({ plan: null, raw: "x".repeat(59_000) });
     const [r] = await push("npw-plan", "dev-1", [
-      planOp({ kind: "week", data_json: doc }, ts, "near-limit"),
+      planOp({ kind: "day", data_json: doc }, ts, "near-limit"),
     ]);
-    expect(r?.status).toBe("applied");
+    expect(r).toMatchObject({ status: "applied" });
+    const len = await testPool!.query<{ n: number }>(
+      `SELECT octet_length(data::text) AS n FROM nutrition_plans WHERE user_id='npw-plan' AND kind='day'`,
+    );
+    expect(Number(len.rows[0]!.n)).toBeLessThanOrEqual(65536);
   });
 
   it("очищений план (plan: null) їде тим самим LWW і зберігається", async (ctx) => {
@@ -531,7 +548,7 @@ describe("nutrition_water_log: дельти", () => {
     expect(ops.filter((o) => o.origin_device_id === null)).toHaveLength(1);
   });
 
-  it("(б) явний set B з міткою між дельтою A і її пушем: lww_conflict, B сходиться з рештою", async (ctx) => {
+  it("(б) явний set B з міткою ПІЗНІШОЮ за дельту A зберігається і розходиться всім", async (ctx) => {
     if (!ready) return ctx.skip();
     const day = "2026-11-21";
     const tDelta = new Date(Date.now() - 6000).toISOString();
@@ -542,8 +559,8 @@ describe("nutrition_water_log: дельти", () => {
     const [b] = await push("npw-a", "dev-B", [
       waterOp("npw-a", day, { volume_ml: 1000 }, { ts: tSetB }),
     ]);
-    expect(b).toMatchObject({ status: "rejected", reason: "lww_conflict" });
-    expect(await waterMl("npw-a", day)).toBe(250);
+    expect(b?.status).toBe("applied");
+    expect(await waterMl("npw-a", day)).toBe(1000);
     const aState = applyPulled(
       { ml: 250, ts: Date.parse(tDelta) },
       await pull("npw-a", "dev-A"),
@@ -553,7 +570,46 @@ describe("nutrition_water_log: дельти", () => {
       await pull("npw-a", "dev-B"),
     );
     const cState = applyPulled({ ml: 0, ts: 0 }, await pull("npw-a", "dev-C"));
-    expect([aState.ml, bState.ml, cState.ml]).toEqual([250, 250, 250]);
+    expect([aState.ml, bState.ml, cState.ml]).toEqual([1000, 1000, 1000]);
+  });
+
+  it("set зі СПРАВДІ старішою міткою за дельту програє, B сходиться з рештою", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const day = "2026-11-19";
+    const tOld = new Date(Date.now() - 9000).toISOString();
+    const tDelta = new Date(Date.now() - 6000).toISOString();
+    await push("npw-a", "dev-A", [
+      waterOp("npw-a", day, { volume_ml: 250, delta_ml: 250 }, { ts: tDelta }),
+    ]);
+    const [b] = await push("npw-a", "dev-B", [
+      waterOp("npw-a", day, { volume_ml: 1000 }, { ts: tOld }),
+    ]);
+    expect(b).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    const bState = applyPulled(
+      { ml: 1000, ts: Date.parse(tOld) },
+      await pull("npw-a", "dev-B"),
+    );
+    expect(bState.ml).toBe(250);
+  });
+
+  it("правка в НАСТУПНІЙ пачці після дельти (мітка раніше за серверний now першого коміту) зберігається", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const day = "2026-11-18";
+    // Дельта зроблена 300 мс тому, правка - через 50 мс після неї; пуш першої
+    // пачки (серверний now) відбувається ПІСЛЯ мітки правки.
+    const base = Date.now() - 300;
+    const tDelta = new Date(base).toISOString();
+    const tEdit = new Date(base + 50).toISOString();
+    await push("npw-a", "dev-A", [
+      waterOp("npw-a", day, { volume_ml: 250, delta_ml: 250 }, { ts: tDelta }),
+    ]);
+    const [edit] = await push("npw-a", "dev-A", [
+      waterOp("npw-a", day, { volume_ml: 900 }, { ts: tEdit }),
+    ]);
+    expect(edit?.status).toBe("applied");
+    expect(await waterMl("npw-a", day)).toBe(900);
+    const c = applyPulled({ ml: 0, ts: 0 }, await pull("npw-a", "dev-C"));
+    expect(c.ml).toBe(900);
   });
 
   it("дельта, старіша за вікно ретеншну, відкочується до set з volume_ml, а не відхиляється", async (ctx) => {

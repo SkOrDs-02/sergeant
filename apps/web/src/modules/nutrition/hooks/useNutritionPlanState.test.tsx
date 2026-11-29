@@ -19,7 +19,6 @@ import * as writer from "../lib/sqliteWriter/index";
 import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
-  markTablesBackfilled,
 } from "../../../core/syncEngine/initialPullState";
 
 const PLAN = {
@@ -183,10 +182,6 @@ describe("useNutritionPlanState", () => {
       );
       __setNutritionSqliteCacheForTests({});
       markInitialPullComplete("user-1", {});
-      // Без проходу, що бачив таблицю планів, слот не переноситься.
-      renderHook(() => useNutritionPlanState()).unmount();
-      expect(trigger).not.toHaveBeenCalled();
-      markTablesBackfilled("user-1", {});
       renderHook(() => useNutritionPlanState());
       expect(trigger).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();

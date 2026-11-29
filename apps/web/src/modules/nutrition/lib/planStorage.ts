@@ -41,7 +41,6 @@ import {
   readNutritionPlanRow,
   writeNutritionPlanRow,
 } from "./nutritionPlanStore";
-import { hasBackfilledTables } from "../../../core/syncEngine/initialPullState";
 import { nutritionStorage } from "./nutritionStorageInstance";
 import type { NutritionPlanKind } from "./sqliteWriter/diff.plans";
 
@@ -318,10 +317,6 @@ function derivePlanKey(
  */
 export function migrateLegacyPlans(): void {
   if (!isNutritionPlanCacheWarm()) return;
-  // Лише після проходу, який бачив таблицю `nutrition_plans` (примусовий
-  // повтор версії 2 або перше відновлення): до того чужий новіший план міг ще
-  // не приїхати, і перенесення «зараз» перемогло б його.
-  if (!hasBackfilledTables()) return;
   for (const kind of ["day", "week"] as const) {
     const legacy = readLegacyDoc(kind);
     if (!legacy) continue;

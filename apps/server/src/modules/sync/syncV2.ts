@@ -102,11 +102,7 @@ import {
   isIncrementPastReplayWindow,
   dropDeltaPastReplayWindow,
 } from "./staleIncrementGuard.js";
-import {
-  finalizeFollowUps,
-  followUpMapKey,
-  type PendingFollowUp,
-} from "./syncV2-followUp.js";
+import { FollowUpBatch } from "./syncV2-followUp.js";
 
 export { APPLY_REJECT_REASONS, ENGINE_REJECT_REASONS };
 export type { ApplyRejectReason, EngineRejectReason, RejectReason };
@@ -327,7 +323,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
   let appliedCount = 0;
   let rejectedCount = 0;
   const newlyAppliedForStream: SyncV2StreamOp[] = [];
-  const pendingFollowUps = new Map<string, PendingFollowUp>();
+  const followUps = new FollowUpBatch();
   // data-51: `updated_at = min(client_ts, server_now)`, монотонно в межах пуша.
   const clampClientTs = createClientTsClamp();
 
@@ -663,13 +659,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
           server_ts: insertedRow.server_ts.toISOString(),
           origin_device_id: originDeviceId,
         });
-        if (appliedFollowUp) {
-          // Один на PK, з ФІНАЛЬНОГО стану, наприкінці батча (див. нижче).
-          pendingFollowUps.set(followUpMapKey(appliedFollowUp), {
-            followUp: appliedFollowUp,
-            sourceKey: op.idempotency_key,
-          });
-        }
+        followUps.record(op, clientTs, appliedFollowUp);
       } else {
         rejectedCount++;
         results.push({
@@ -697,11 +687,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
     }
 
     // Серверні оп-и-наслідки (дельта води) - один на PK з фінального стану.
-    for (const fu of await finalizeFollowUps(
-      client,
-      user.id,
-      pendingFollowUps,
-    )) {
+    for (const fu of await followUps.finalize(client, user.id)) {
       if (fu.id > lastOpId) lastOpId = fu.id;
       newlyAppliedForStream.push(fu);
     }

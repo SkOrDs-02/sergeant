@@ -28,15 +28,6 @@ interface CompletedPull {
 }
 
 let completed: CompletedPull | null = null;
-/**
- * Pull довів до кінця проход, який бачив усі таблиці поточної версії протоколу
- * (`REPLICA_REPULL_VERSION`). Вужчий за `completed`: звичайний pull старої копії
- * з відкладеним примусовим повтором (є неспушена черга) `completed` ставить, а
- * це - ні. Потрібен тим, хто ПИШЕ в таблицю, яку старий клієнт не знав
- * (`nutrition_plans`): запис до того, як пристрій побачив чужий рядок, міг би
- * перемогти новіший план з іншого пристрою.
- */
-let tablesBackfilled: CompletedPull | null = null;
 let version = 0;
 
 /**
@@ -141,25 +132,6 @@ export function markInitialPullComplete(userId: string, client: unknown): void {
   bump();
 }
 
-/** Повний прохід поточної версії завершено: нові таблиці вже підтягнуто. */
-export function markTablesBackfilled(userId: string, client: unknown): void {
-  if (
-    tablesBackfilled !== null &&
-    tablesBackfilled.userId === userId &&
-    tablesBackfilled.client === client
-  ) {
-    return;
-  }
-  tablesBackfilled = { userId, client };
-  bump();
-}
-
-/** Чи підтягнуто нові таблиці (з `userId` - саме для цього користувача). */
-export function hasBackfilledTables(userId?: string): boolean {
-  if (tablesBackfilled === null) return false;
-  return userId === undefined || tablesBackfilled.userId === userId;
-}
-
 /**
  * Звірити прапор з поточним станом на початку тіка: інший користувач, інший
  * client або відсутня сесія (`userId === null`, logout) скидають його.
@@ -168,15 +140,6 @@ export function reconcileInitialPull(
   userId: string | null,
   client: unknown,
 ): void {
-  if (
-    tablesBackfilled !== null &&
-    (userId === null ||
-      tablesBackfilled.userId !== userId ||
-      tablesBackfilled.client !== client)
-  ) {
-    tablesBackfilled = null;
-    bump();
-  }
   if (completed === null) return;
   if (
     userId !== null &&
@@ -191,7 +154,6 @@ export function reconcileInitialPull(
 /** Скинути прапор (logout, зупинка reader-а, тести). */
 export function resetInitialPull(): void {
   firstPullFailures = 0;
-  tablesBackfilled = null;
   const wasBooting = clearBootPending();
   if (completed === null && firstPullPhase === "idle") {
     if (wasBooting) bump();
@@ -259,7 +221,6 @@ export function subscribeInitialPull(listener: () => void): () => void {
 /** Test-only: повний скид стану разом із підписниками. */
 export function __resetInitialPullStateForTests(): void {
   completed = null;
-  tablesBackfilled = null;
   version = 0;
   firstPullPhase = "idle";
   firstPullFailures = 0;

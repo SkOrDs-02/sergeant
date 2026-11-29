@@ -36,7 +36,6 @@ import {
 import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
-  markTablesBackfilled,
 } from "../../../core/syncEngine/initialPullState";
 import type { NutritionDualWriteState } from "./sqliteWriter/diff";
 
@@ -197,10 +196,6 @@ describe("плани: гейт закритий і легасі-слот", () =>
 
     markInitialPullComplete("user-1", {});
     migrateLegacyPlans();
-    // pull завершено, але прохід, що бачив таблицю планів, ще ні
-    expect(triggerSpy).not.toHaveBeenCalled();
-    markTablesBackfilled("user-1", {});
-    migrateLegacyPlans();
     // Кеш у тесті не оновлюється (dual-write - шпигун), тож кожен виклик несе
     // лише свій план: збираємо їх з усіх викликів.
     const plans = triggerSpy.mock.calls.flatMap(
@@ -219,7 +214,6 @@ describe("плани: гейт закритий і легасі-слот", () =>
 
   it("легасі, старіший за серверний план, не перезаписує його і просто прибирається", () => {
     markInitialPullComplete("user-1", {});
-    markTablesBackfilled("user-1", {});
     __setNutritionSqliteCacheForTests({
       plans: {
         day: {
@@ -277,10 +271,6 @@ describe("плани: очищення при закритому гейті не
     });
     markInitialPullComplete("user-1", {});
     expect(loadDayPlan()).toBeNull();
-    // ще не бачили таблицю - мітка в слоті лишається
-    migrateLegacyPlans();
-    expect(triggerSpy).not.toHaveBeenCalled();
-    markTablesBackfilled("user-1", {});
     migrateLegacyPlans();
     const written = triggerSpy.mock.calls.flatMap(
       (c) => (c[1] as NutritionDualWriteState).plans ?? [],
