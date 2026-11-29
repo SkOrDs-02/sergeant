@@ -45,6 +45,7 @@ const FULL_CASH = {
   countAsExpenseTxIds: ["w1", "w2"],
   ignoredDepositTxIds: ["g1"],
   preferForManual: true,
+  flowOptions: { countDeposits: true, countPartialReversals: true },
 } satisfies Required<CashOnHandState>;
 
 type CashKeys = keyof CashOnHandState;
@@ -55,6 +56,7 @@ const COVERED: Record<CashKeys, true> = {
   countAsExpenseTxIds: true,
   ignoredDepositTxIds: true,
   preferForManual: true,
+  flowOptions: true,
 };
 
 describe("формат дельти: контракт", () => {
@@ -179,5 +181,37 @@ describe("legacyFullToDelta і resolvePulledPrefs", () => {
     expect(
       resolvePulledPrefs(snap, pending, new Set(["k1"])).monthlyPlanJson,
     ).toBe('{"income":2000}');
+  });
+});
+
+describe("flowOptions у дельті", () => {
+  it("прапорці переживають знімок -> дельта -> злиття, вимкнення прибирає ключ", () => {
+    const baseCash = {
+      initialAmount: 1,
+      createdAt: 10,
+      adjustments: [],
+      countAsExpenseTxIds: [],
+      preferForManual: false,
+    };
+    const mk = (flow?: object) =>
+      cols({
+        merchantRules: [],
+        cashOnHand: { ...baseCash, ...(flow ? { flowOptions: flow } : {}) },
+      });
+    const a = mk();
+    const b = mk({ countDeposits: true });
+    const d = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    expect(d.cash?.flowOptions).toEqual({ countDeposits: true });
+    expect(parsePrefsDelta(d)).toEqual(d);
+    const merged = applyPrefsDeltaToColumns(a, d);
+    expect(JSON.parse(merged.prefsJson).cashOnHand.flowOptions).toEqual({
+      countDeposits: true,
+    });
+    const back = computePrefsDelta(columnsToLike(b), columnsToLike(a));
+    expect(back.cash?.flowOptions).toEqual({ countDeposits: false });
+    const cleared = applyPrefsDeltaToColumns(merged, back);
+    expect("flowOptions" in JSON.parse(cleared.prefsJson).cashOnHand).toBe(
+      false,
+    );
   });
 });

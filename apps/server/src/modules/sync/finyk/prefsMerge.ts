@@ -294,6 +294,15 @@ export function mergeFinykPrefsDelta(
         stamp("s:prefer");
         c.preferForManual = d.preferForManual;
       }
+      if (d.flowOptions) {
+        const fo: NonNullable<typeof c.flowOptions> = {};
+        for (const [k, v] of Object.entries(d.flowOptions)) {
+          if (typeof v !== "boolean" || !accepts(`s:flow:${k}`)) continue;
+          stamp(`s:flow:${k}`);
+          fo[k as keyof typeof fo] = v;
+        }
+        if (Object.keys(fo).length) c.flowOptions = fo;
+      }
       const cex = pickExtra(d.extra, "cx:");
       if (cex) c.extra = cex;
     }

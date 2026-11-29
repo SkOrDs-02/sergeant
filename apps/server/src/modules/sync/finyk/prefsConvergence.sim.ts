@@ -93,6 +93,7 @@ export function normalize(c: PrefsColumns | null): string {
           ...((p["cashOnHand"].ignoredDepositTxIds ?? []) as string[]),
         ].sort(),
         f: p["cashOnHand"].preferForManual,
+        o: p["cashOnHand"].flowOptions ?? null,
       }
     : null;
   return JSON.stringify({
@@ -128,6 +129,7 @@ export const ALL_ACTIONS = [
   "cashCount",
   "cashIgnored",
   "cashPrefer",
+  "cashFlowOption",
   "plan",
   "bal",
   "extra",
@@ -144,6 +146,7 @@ export const ACTION_SETS: Record<string, string[] | undefined> = {
     "cashCount",
     "cashIgnored",
     "cashPrefer",
+    "cashFlowOption",
   ],
   adjOnly: ["cashAdj"],
   scalars: ["plan", "bal"],
@@ -252,6 +255,16 @@ export function runSim(seed: number, o: SimOpts) {
         );
         if (list.length) p["cashOnHand"].ignoredDepositTxIds = list;
         else delete p["cashOnHand"].ignoredDepositTxIds;
+        break;
+      }
+      case "cashFlowOption": {
+        if (!p["cashOnHand"]) return;
+        const key = pick(["countDeposits", "countPartialReversals"]);
+        const fo: Any = { ...(p["cashOnHand"].flowOptions ?? {}) };
+        if (fo[key]) delete fo[key];
+        else fo[key] = true;
+        if (Object.keys(fo).length) p["cashOnHand"].flowOptions = fo;
+        else delete p["cashOnHand"].flowOptions;
         break;
       }
       case "cashPrefer":

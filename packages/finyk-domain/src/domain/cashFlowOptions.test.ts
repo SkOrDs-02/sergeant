@@ -8,6 +8,7 @@ import {
   findCashFlowExcludedTxIds,
   findPartialCashReversals,
   sanitizeCashOnHand,
+  setCashFlowOption,
   toggleCashCountAsExpense,
   toggleCashIgnoreDeposit,
   type CashBankTxLike,
@@ -222,5 +223,73 @@ describe("виключення зі статистики", () => {
     expect(excluded.has("d") && excluded.has("r") && excluded.has("w")).toBe(
       true,
     );
+  });
+});
+
+describe("flowOptions у стані готівки", () => {
+  const base = createCashOnHand(10_000, 1000);
+
+  it("sanitize зберігає лише true; порожнє = поля немає", () => {
+    const raw = {
+      ...base,
+      flowOptions: { countDeposits: true, countPartialReversals: false },
+    };
+    expect(sanitizeCashOnHand(raw)?.flowOptions).toEqual({
+      countDeposits: true,
+    });
+    const none = sanitizeCashOnHand({
+      ...base,
+      flowOptions: { countDeposits: false },
+    });
+    expect(none).not.toBeNull();
+    expect(none && "flowOptions" in none).toBe(false);
+  });
+
+  it("setCashFlowOption не чіпає решту стану і знімає false", () => {
+    const withAdj = {
+      ...base,
+      preferForManual: true,
+      countAsExpenseTxIds: ["w1"],
+    };
+    const on = setCashFlowOption(withAdj, "countDeposits", true);
+    expect(on).toEqual({ ...withAdj, flowOptions: { countDeposits: true } });
+    const off = setCashFlowOption(on, "countDeposits", false);
+    expect(off).toEqual(withAdj);
+    expect("flowOptions" in off).toBe(false);
+  });
+});
+
+describe("excluded-набір бере опції зі стану готівки", () => {
+  const cash = createCashOnHand(100_000, CREATED);
+  const deposit = bank("d1", 30_000, CREATED + H, "Поповнення через термінал");
+
+  it("без flowOptions набір той самий, що й без опцій", () => {
+    const a = buildFinykExcludedTxIds({
+      transactions: [deposit],
+      cashOnHand: cash,
+    });
+    const b = buildFinykExcludedTxIds({
+      transactions: [deposit],
+      cashOnHand: cash,
+      cashFlowOptions: {},
+    });
+    expect([...a]).toEqual([...b]);
+    expect(a.has("d1")).toBe(false);
+  });
+
+  it("з увімкненим countDeposits внесення виходить зі статистики", () => {
+    const on = setCashFlowOption(cash, "countDeposits", true);
+    const set = buildFinykExcludedTxIds({
+      transactions: [deposit],
+      cashOnHand: on,
+    });
+    expect(set.has("d1")).toBe(true);
+    expect(
+      computeCashBalanceMinor({
+        cash: on,
+        bankTxs: [deposit],
+        options: on.flowOptions,
+      }),
+    ).toBe(70_000);
   });
 });

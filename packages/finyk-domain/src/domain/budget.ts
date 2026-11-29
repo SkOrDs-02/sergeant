@@ -522,6 +522,12 @@ export function buildAtRiskKey(
   return `${monthKey}|${ids.join(",")}`;
 }
 
+/** Чи ціль перенесено в архів (`archivedAt` - непорожній рядок). */
+export function isGoalArchived(goal: object | null | undefined): boolean {
+  const at = (goal as { archivedAt?: unknown } | null | undefined)?.archivedAt;
+  return typeof at === "string" && at !== "";
+}
+
 // Сума ручних поповнень цілі. Чиста арифметика — не знає ні про банку, ні
 // про storage; викликач передає лише масив.
 export function sumGoalContributions(
@@ -550,7 +556,7 @@ export function calculateGoalSavedAmount(goal: GoalSavedInput): number {
 // Міграція без втрат (design decision #4): наявний `savedAmount > 0`
 // конвертується в перший запис логу поповнень один раз. Ідемпотентна —
 // ціль з уже непорожнім `contributions` повертається без змін, тож повторний
-// виклик на кожному читанні `getBudget()` безпечний.
+// виклик на кожному читанні бюджетів безпечний.
 export function migrateGoalSavedAmountToContribution(
   goal: GoalBudget,
   migrationDate: string,

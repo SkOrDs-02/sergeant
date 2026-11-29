@@ -126,6 +126,12 @@ export interface GoalBudget {
   linkedJarId?: string | undefined;
   targetDate?: string;
   label?: string;
+  /**
+   * День перенесення цілі в архів (`YYYY-MM-DD`). Поле немає = ціль активна.
+   * Споживачі, що показують або пропонують цілі (чат, рекомендації), мусять
+   * пропускати архівні через `isGoalArchived`.
+   */
+  archivedAt?: string | undefined;
 }
 
 /**

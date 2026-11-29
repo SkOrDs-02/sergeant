@@ -164,7 +164,9 @@ export function buildFinykExcludedTxIds(
   for (const id of findCashFlowExcludedTxIds(
     input.transactions,
     input.cashOnHand,
-    input.cashFlowOptions,
+    // Без явних опцій беремо збережені в стані готівки (усі споживачі
+    // отримують одне й те саме правило, див. `CashOnHandState.flowOptions`).
+    input.cashFlowOptions ?? input.cashOnHand?.flowOptions,
   )) {
     out.add(id);
   }

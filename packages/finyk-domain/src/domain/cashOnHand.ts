@@ -73,6 +73,11 @@ export interface CashOnHandState {
    * який із них створено останнім, а без рахунку дефолт і так «Без рахунку».
    */
   preferForManual: boolean;
+  /**
+   * Опції руху готівки «у зворотний бік» (див. `CashFlowOptions`). Зберігаються
+   * лише `true`-значення; порожнє = поля немає (обидві опції вимкнені).
+   */
+  flowOptions?: CashFlowOptions | undefined;
 }
 
 function isFiniteInt(value: unknown): value is number {
@@ -107,6 +112,7 @@ export function sanitizeCashOnHand(raw: unknown): CashOnHandState | null {
         (id): id is string => typeof id === "string" && id !== "",
       )
     : [];
+  const flowOptions = sanitizeFlowOptions(r["flowOptions"]);
   return {
     initialAmount: r["initialAmount"],
     createdAt: r["createdAt"],
@@ -114,7 +120,32 @@ export function sanitizeCashOnHand(raw: unknown): CashOnHandState | null {
     countAsExpenseTxIds,
     ...(ignoredDepositTxIds.length ? { ignoredDepositTxIds } : {}),
     preferForManual: r["preferForManual"] === true,
+    ...(flowOptions ? { flowOptions } : {}),
   };
+}
+
+/** `flowOptions` із сирого JSON: лише `true`-прапорці, порожнє -> `undefined`. */
+function sanitizeFlowOptions(raw: unknown): CashFlowOptions | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: CashFlowOptions = {};
+  if (r["countDeposits"] === true) out.countDeposits = true;
+  if (r["countPartialReversals"] === true) out.countPartialReversals = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Змінити одну опцію руху готівки, не чіпаючи решти стану. */
+export function setCashFlowOption(
+  state: CashOnHandState,
+  key: keyof CashFlowOptions,
+  value: boolean,
+): CashOnHandState {
+  const flow: CashFlowOptions = { ...(state.flowOptions ?? {}) };
+  if (value) flow[key] = true;
+  else delete flow[key];
+  const { flowOptions: _drop, ...rest } = state;
+  void _drop;
+  return Object.keys(flow).length ? { ...rest, flowOptions: flow } : rest;
 }
 
 export function createCashOnHand(

@@ -46,7 +46,15 @@ export const CASH_KNOWN_KEYS: readonly string[] = [
   "countAsExpenseTxIds",
   "ignoredDepositTxIds",
   "preferForManual",
+  "flowOptions",
 ];
+
+/** Прапорці `CashOnHandState.flowOptions`: у дельті окремі LWW-скаляри. */
+export const CASH_FLOW_OPTION_KEYS = [
+  "countDeposits",
+  "countPartialReversals",
+] as const;
+export type CashFlowOptionKey = (typeof CASH_FLOW_OPTION_KEYS)[number];
 
 const ID_SET_MAX = 5000;
 const EXTRA_KEYS_MAX = 50;
@@ -85,6 +93,8 @@ export interface FinykPrefsDelta {
     countAsExpense?: IdSetDelta;
     ignoredDeposits?: IdSetDelta;
     preferForManual?: boolean;
+    /** Опції руху готівки: кожен прапорець - окремий LWW-скаляр. */
+    flowOptions?: Partial<Record<CashFlowOptionKey, boolean>>;
     /** Невідомі ключі `cashOnHand`. */
     extra?: ExtraDelta;
   };
@@ -258,7 +268,16 @@ interface CashState {
   countAsExpenseTxIds: string[];
   ignoredDepositTxIds: string[];
   preferForManual: boolean;
+  flowOptions: Record<CashFlowOptionKey, boolean>;
   extra: Json;
+}
+
+function readFlowOptions(raw: unknown): Record<CashFlowOptionKey, boolean> {
+  const r = isObj(raw) ? raw : {};
+  return {
+    countDeposits: r["countDeposits"] === true,
+    countPartialReversals: r["countPartialReversals"] === true,
+  };
 }
 
 /** Розбір `cashOnHand` із сирого JSON; невалідний рахунок (немає сум) = `null`. */
@@ -292,11 +311,14 @@ export function readCash(raw: unknown): CashState | null {
     countAsExpenseTxIds: strList(raw["countAsExpenseTxIds"]),
     ignoredDepositTxIds: strList(raw["ignoredDepositTxIds"]),
     preferForManual: raw["preferForManual"] === true,
+    flowOptions: readFlowOptions(raw["flowOptions"]),
     extra,
   };
 }
 
 function writeCash(c: CashState): Json {
+  const flow: Json = {};
+  for (const k of CASH_FLOW_OPTION_KEYS) if (c.flowOptions[k]) flow[k] = true;
   return {
     ...c.extra,
     initialAmount: c.initialAmount,
@@ -307,6 +329,7 @@ function writeCash(c: CashState): Json {
       ? { ignoredDepositTxIds: c.ignoredDepositTxIds }
       : {}),
     preferForManual: c.preferForManual,
+    ...(Object.keys(flow).length ? { flowOptions: flow } : {}),
   };
 }
 
@@ -325,6 +348,7 @@ function freshCash(set: {
     countAsExpenseTxIds: [],
     ignoredDepositTxIds: [],
     preferForManual: false,
+    flowOptions: { countDeposits: false, countPartialReversals: false },
     extra: {},
   };
 }
@@ -357,6 +381,12 @@ function cashDelta(
   if (ign) out.ignoredDeposits = ign;
   if ((base?.preferForManual ?? false) !== next.preferForManual)
     out.preferForManual = next.preferForManual;
+  const flow: NonNullable<FinykPrefsDelta["cash"]>["flowOptions"] = {};
+  for (const k of CASH_FLOW_OPTION_KEYS) {
+    const was = base?.flowOptions[k] ?? false;
+    if (was !== next.flowOptions[k]) flow[k] = next.flowOptions[k];
+  }
+  if (Object.keys(flow).length) out.flowOptions = flow;
   const ex = extraDelta(base?.extra ?? {}, next.extra, []);
   if (ex) out.extra = ex;
   return Object.keys(out).length ? out : undefined;
@@ -446,6 +476,13 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
     if (ign) c.ignoredDeposits = ign;
     if (typeof cash["preferForManual"] === "boolean")
       c.preferForManual = cash["preferForManual"];
+    const fo = cash["flowOptions"];
+    if (isObj(fo)) {
+      const flow: NonNullable<FinykPrefsDelta["cash"]>["flowOptions"] = {};
+      for (const k of CASH_FLOW_OPTION_KEYS)
+        if (typeof fo[k] === "boolean") flow[k] = fo[k];
+      if (Object.keys(flow).length) c.flowOptions = flow;
+    }
     const cex = parseExtra(cash["extra"], CASH_KNOWN_KEYS);
     if (cex) c.extra = cex;
     if (Object.keys(c).length) out.cash = c;
@@ -555,6 +592,12 @@ export function legacyFullToDelta(cols: PrefsColumns): FinykPrefsDelta {
   if (d.cash?.countAsExpense) d.cash.countAsExpense.remove = [];
   if (d.cash?.ignoredDeposits) d.cash.ignoredDeposits.remove = [];
   if (d.cash?.extra) d.cash.extra.remove = [];
+  // Знімок без прапорця не означає «вимкнено»: лише додаємо наявні true.
+  if (d.cash?.flowOptions) {
+    for (const k of CASH_FLOW_OPTION_KEYS)
+      if (d.cash.flowOptions[k] === false) delete d.cash.flowOptions[k];
+    if (!Object.keys(d.cash.flowOptions).length) delete d.cash.flowOptions;
+  }
   return d;
 }
 
@@ -634,6 +677,7 @@ export function applyPrefsDelta(
           typeof d.preferForManual === "boolean"
             ? d.preferForManual
             : cash.preferForManual,
+        flowOptions: { ...cash.flowOptions, ...(d.flowOptions ?? {}) },
         extra,
       };
       prefs["cashOnHand"] = writeCash(cash);

@@ -44,6 +44,7 @@ function randomCols(r: () => number): PrefsColumns {
           countAsExpenseTxIds: sub(["w1", "w2"]),
           ...(r() < 0.5 ? { ignoredDepositTxIds: sub(["g1", "g2"]) } : {}),
           preferForManual: r() < 0.5,
+          ...(r() < 0.5 ? { flowOptions: { countDeposits: true } } : {}),
           ...(r() < 0.3 ? { futureCash: pick([1, 2]) } : {}),
         }
       : null;
