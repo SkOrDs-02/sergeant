@@ -1,16 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeFinykBackup } from "./backup.js";
+import {
+  normalizeFinykBackup,
+  normalizeFinykBackupWithReport,
+} from "./backup.js";
 
 const n = (extra: Record<string, unknown>) =>
   normalizeFinykBackup({ version: 3, ...extra });
 
-describe("normalizeFinykBackup: вкладені значення", () => {
-  it("txCategories з нерядковим значенням відхиляється", () => {
-    expect(() => n({ txCategories: { t1: 42 } })).toThrow(/txCategories/);
+const rep = (extra: Record<string, unknown>) =>
+  normalizeFinykBackupWithReport({ version: 3, ...extra });
+
+describe("normalizeFinykBackup: вкладені значення (поблажливо)", () => {
+  it("txCategories: нерядкове значення відкидає ключ", () => {
+    const { backup, report } = rep({ txCategories: { t1: null, t2: "food" } });
+    expect(backup.txCategories).toEqual({ t2: "food" });
+    expect(report.dropped["txCategories"]).toBe(1);
   });
-  it("txSplits з не-масивом відхиляється, сміття в частках чиститься", () => {
-    expect(() => n({ txSplits: { y: "oops" } })).toThrow(/txSplits/);
+  it("txSplits: не-масив відкидає ключ, сміття в частках чиститься", () => {
+    const o = rep({ txSplits: { y: { a: 1 }, z: "oops" } });
+    expect(o.backup.txSplits).toEqual({});
+    expect(o.report.dropped["txSplits"]).toBe(2);
     const out = n({
       txSplits: {
         a: [
@@ -21,53 +31,92 @@ describe("normalizeFinykBackup: вкладені значення", () => {
     });
     expect(out.txSplits).toEqual({ a: [{ categoryId: "food", amount: 100 }] });
   });
-  it("budgets[].limit: нескінченне/нечислове відхиляється", () => {
-    expect(() => n({ budgets: [{ id: "b", limit: "-5e400" }] })).toThrow(
-      /budgets/,
-    );
-    expect(() => n({ budgets: [{ id: "b", limit: "abc" }] })).toThrow(
-      /budgets/,
-    );
+  it("budgets[].limit: сміття -> 0 (ліміт) або поле прибрано (ціль)", () => {
+    const { backup, report } = rep({
+      budgets: [
+        { id: "a", limit: null },
+        { id: "b", limit: "abc" },
+        { id: "c", limit: -5 },
+        { id: "d", limit: "-5e400" },
+        { id: "g", type: "goal", limit: null, targetAmount: 10 },
+        { id: "e", limit: "250" },
+      ],
+    });
+    expect(backup.budgets).toEqual([
+      { id: "a", limit: 0 },
+      { id: "b", limit: 0 },
+      { id: "c", limit: 0 },
+      { id: "d", limit: 0 },
+      { id: "g", type: "goal", targetAmount: 10 },
+      { id: "e", limit: 250 },
+    ]);
+    expect(report.fixed["budgets"]).toBe(5);
     expect(n({ budgets: [{ id: "b", limit: 500 }] }).budgets).toEqual([
       { id: "b", limit: 500 },
     ]);
   });
-  it("manualExpenses[].amount нечислове відхиляється", () => {
-    expect(() => n({ manualExpenses: [{ id: "m", amount: "abc" }] })).toThrow(
-      /manualExpenses/,
-    );
-    expect(
-      n({ manualExpenses: [{ id: "m", amount: "12.5" }] }).manualExpenses,
-    ).toEqual([{ id: "m", amount: 12.5 }]);
-    expect(n({ manualExpenses: [{ id: "m" }] }).manualExpenses).toEqual([
-      { id: "m" },
+  it("manualExpenses[].amount: кома -> число, нечитане -> запис відкинуто", () => {
+    const { backup, report } = rep({
+      manualExpenses: [
+        { id: "a", amount: "150,50" },
+        { id: "b", amount: null },
+        { id: "c", amount: "abc" },
+        { id: "d", amount: "12.5" },
+        { id: "e" },
+      ],
+    });
+    expect(backup.manualExpenses).toEqual([
+      { id: "a", amount: 150.5 },
+      { id: "d", amount: 12.5 },
+      { id: "e" },
     ]);
+    expect(report.dropped["manualExpenses"]).toBe(2);
   });
-  it("monthlyPlan: вкладений обʼєкт відхиляється, рядки/числа проходять", () => {
-    expect(() => n({ monthlyPlan: { expense: { a: 1 } } })).toThrow(
-      /monthlyPlan/,
-    );
+  it("monthlyPlan: null/обʼєкт -> порожній рядок для будь-якого ключа", () => {
+    const { backup, report } = rep({
+      monthlyPlan: { income: null, expense: { a: 1 }, extra: null, savings: 7 },
+    });
+    expect(backup.monthlyPlan).toEqual({
+      income: "",
+      expense: "",
+      extra: "",
+      savings: 7,
+    });
+    expect(report.fixed["monthlyPlan"]).toBe(3);
     expect(
       n({ monthlyPlan: { income: "100", expense: 50, savings: "" } })
         .monthlyPlan,
     ).toEqual({ income: "100", expense: 50, savings: "" });
   });
-  it("subscriptions[].billingDay поза 1..31 відхиляється", () => {
-    expect(() => n({ subscriptions: [{ id: "s", billingDay: "99" }] })).toThrow(
-      /subscriptions/,
-    );
-    expect(() => n({ subscriptions: [{ id: "s", billingDay: 0 }] })).toThrow(
-      /subscriptions/,
-    );
-    expect(
-      n({ subscriptions: [{ id: "s", billingDay: 15 }] }).subscriptions,
-    ).toEqual([{ id: "s", billingDay: 15 }]);
+  it("subscriptions[].billingDay: нормалізація, поле прибирається, підписка лишається", () => {
+    const { backup, report } = rep({
+      subscriptions: [
+        { id: "a", billingDay: "" },
+        { id: "b", billingDay: 0 },
+        { id: "c", billingDay: 1.5 },
+        { id: "d", billingDay: "15" },
+        { id: "e", billingDay: 99 },
+        { id: "f", billingDay: 15 },
+      ],
+    });
+    expect(backup.subscriptions).toEqual([
+      { id: "a" },
+      { id: "b" },
+      { id: "c", billingDay: 1 },
+      { id: "d", billingDay: 15 },
+      { id: "e" },
+      { id: "f", billingDay: 15 },
+    ]);
+    expect(report.fixed["subscriptions"]).toBe(3);
   });
-  it("cashOnHand: хибний тип чи форма кидає, а не губиться мовчки", () => {
+  it("cashOnHand: форма верхнього рівня кидає, невалідний вміст відкидається", () => {
     expect(() => n({ cashOnHand: "oops" })).toThrow(/cashOnHand/);
-    expect(() => n({ cashOnHand: { initialAmount: "x" } })).toThrow(
-      /cashOnHand/,
-    );
+    for (const bad of [{}, { initialAmount: "x" }]) {
+      const { backup, report } = rep({ cashOnHand: bad, hiddenTxIds: ["t"] });
+      expect(backup.cashOnHand).toBeUndefined();
+      expect(backup.hiddenTxIds).toEqual(["t"]);
+      expect(report.dropped["cashOnHand"]).toBe(1);
+    }
     const ok = {
       initialAmount: 100,
       createdAt: 1,

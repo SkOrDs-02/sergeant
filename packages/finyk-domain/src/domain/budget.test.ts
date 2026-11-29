@@ -367,6 +367,24 @@ describe("budget: goal progress", () => {
   });
 });
 
+describe("budget: goal daysLeft edge cases", () => {
+  it("нечитана дата -> null, а не NaN", () => {
+    const p = calculateGoalProgress(
+      { targetAmount: 100, savedAmount: 10, targetDate: "не-дата" },
+      new Date(2024, 2, 15),
+    );
+    expect(p.daysLeft).toBeNull();
+  });
+  it("день дедлайну дає 0, а не -0", () => {
+    const now = new Date(2024, 2, 15, 12);
+    const p = calculateGoalProgress(
+      { targetAmount: 100, savedAmount: 10, targetDate: now.toISOString() },
+      now,
+    );
+    expect(Object.is(p.daysLeft, 0)).toBe(true);
+  });
+});
+
 describe("budget: goal saved amount (jar + contributions)", () => {
   it("sumGoalContributions sums amountUah, ignoring bad entries", () => {
     expect(sumGoalContributions(undefined)).toBe(0);

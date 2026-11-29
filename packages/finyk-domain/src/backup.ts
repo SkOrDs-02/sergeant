@@ -99,14 +99,34 @@ function needObj(
   return v as Record<string, unknown>;
 }
 
-/** Скінченне число або числовий рядок → число; інакше `null`. */
+/**
+ * Скінченне число або числовий рядок → число; інакше `null`. Десяткова кома
+ * («150,50») читається як крапка, лише коли крапки в рядку немає.
+ */
 function finiteNumber(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v);
+    const t = v.trim();
+    const n = Number(t.includes(".") ? t : t.replace(",", "."));
     return Number.isFinite(n) ? n : null;
   }
   return null;
+}
+
+/**
+ * Звіт про точкові виправлення/відкидання вкладених значень. Ключі:
+ * `manualExpenses`, `budgets`, `subscriptions`, `monthlyPlan`, `txCategories`,
+ * `txSplits`, `cashOnHand` (рахунок записів або ключів).
+ */
+export interface FinykBackupReport {
+  /** Відкинуте повністю (запис, ключ мапи, поле `cashOnHand`). */
+  dropped: Record<string, number>;
+  /** Запис лишився, але значення поля виправлено або прибрано. */
+  fixed: Record<string, number>;
+}
+
+function bump(m: Record<string, number>, k: string): void {
+  m[k] = (m[k] ?? 0) + 1;
 }
 
 /**
@@ -122,36 +142,59 @@ function safeMapEntries(
 
 /**
  * Числові поля вкладених записів (аудит 2026-11-29): `limit` бюджету,
- * `amount` ручної операції, `billingDay` підписки. Повертає копії рядків із
- * нормалізованими числами; невалідне значення кидає, як і решта перевірок.
+ * `amount` ручної операції, `billingDay` підписки. Поблажливо до окремих
+ * значень (старі записи читаються зі SQLite як непрозорі блоби): сміття не
+ * кидає, а виправляється або відкидається точково, див. `report`.
  */
-function normalizeNestedNumbers(field: string, items: unknown[]): unknown[] {
-  const bad = () => new Error(`Некоректний запис у «${field}»`);
+function normalizeNestedNumbers(
+  field: string,
+  items: unknown[],
+  report: FinykBackupReport,
+): unknown[] {
   if (field === "budgets") {
     return items.map((row) => {
       const r = row as Record<string, unknown>;
       if (r["limit"] === undefined) return row;
       const n = finiteNumber(r["limit"]);
-      if (n === null || n < 0) throw bad();
-      return { ...r, limit: n };
+      if (n !== null && n >= 0) {
+        return n === r["limit"] ? row : { ...r, limit: n };
+      }
+      bump(report.fixed, "budgets");
+      const { limit: _drop, ...rest } = r;
+      void _drop;
+      return r["type"] === "goal" ? rest : { ...rest, limit: 0 };
     });
   }
   if (field === "manualExpenses") {
-    return items.map((row) => {
+    const out: unknown[] = [];
+    for (const row of items) {
       const r = row as Record<string, unknown>;
-      if (r["amount"] === undefined) return row;
+      if (r["amount"] === undefined) {
+        out.push(row);
+        continue;
+      }
       const n = finiteNumber(r["amount"]);
-      if (n === null) throw bad();
-      return { ...r, amount: n };
-    });
+      if (n === null) {
+        bump(report.dropped, "manualExpenses");
+        continue;
+      }
+      out.push(n === r["amount"] ? row : { ...r, amount: n });
+    }
+    return out;
   }
   if (field === "subscriptions") {
     return items.map((row) => {
       const r = row as Record<string, unknown>;
       if (r["billingDay"] === undefined) return row;
       const n = finiteNumber(r["billingDay"]);
-      if (n === null || !Number.isInteger(n) || n < 1 || n > 31) throw bad();
-      return { ...r, billingDay: n };
+      const day = n === null ? null : Math.floor(n);
+      if (day !== null && day >= 1 && day <= 31) {
+        return day === r["billingDay"] ? row : { ...r, billingDay: day };
+      }
+      bump(report.fixed, "subscriptions");
+      const { billingDay: _drop, ...rest } = r;
+      void _drop;
+      return rest;
     });
   }
   return items;
@@ -202,6 +245,19 @@ function checkArrayItems(field: string, items: unknown[]): void {
  * {@link FINYK_BACKUP_VERSION}: + нотатки, теги, правила мерчантів, готівка).
  */
 export function normalizeFinykBackup(parsed: unknown): FinykBackup {
+  return normalizeFinykBackupWithReport(parsed).backup;
+}
+
+/**
+ * Те саме, що {@link normalizeFinykBackup}, але разом зі звітом про те, що
+ * довелося виправити чи відкинути. Форма верхнього рівня перевіряється суворо
+ * (кидає), невалідні вкладені значення чистяться точково.
+ */
+export function normalizeFinykBackupWithReport(parsed: unknown): {
+  backup: FinykBackup;
+  report: FinykBackupReport;
+} {
+  const report: FinykBackupReport = { dropped: {}, fixed: {} };
   if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Файл має містити JSON-обʼєкт");
   }
@@ -244,7 +300,7 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     const v = needArr(obj[field], field);
     if (v) {
       checkArrayItems(field, v);
-      out[field] = normalizeNestedNumbers(field, v);
+      out[field] = normalizeNestedNumbers(field, v, report);
     }
   }
 
@@ -253,8 +309,8 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     // Той самий санітайзер, що читає сховище: форма, яку він відкине на
     // читанні, не має потрапляти в бекап «тихо».
     const state = sanitizeCashOnHand(cash);
-    if (!state) throw new Error("Некоректний запис у «cashOnHand»");
-    out.cashOnHand = state as unknown as Record<string, unknown>;
+    if (state) out.cashOnHand = state as unknown as Record<string, unknown>;
+    else bump(report.dropped, "cashOnHand");
   }
 
   if (obj["monthlyPlan"] !== undefined && obj["monthlyPlan"] !== null) {
@@ -268,15 +324,14 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     for (const [k, v] of safeMapEntries(
       obj["monthlyPlan"] as Record<string, unknown>,
     )) {
-      // Суми плану - рядок (поле вводу) або число; вкладене не має сенсу.
-      if (
-        (k === "income" || k === "expense" || k === "savings") &&
-        typeof v !== "string" &&
-        finiteNumber(v) === null
-      ) {
-        throw new Error("Некоректний запис у «monthlyPlan»");
+      // Суми плану - рядок (поле вводу) або число; null/обʼєкт/NaN → порожній
+      // рядок, як у `DEFAULT_FINYK_MONTHLY_PLAN`.
+      if (typeof v === "string" || finiteNumber(v) !== null) {
+        plan[k] = typeof v === "string" ? v : finiteNumber(v);
+      } else {
+        plan[k] = "";
+        bump(report.fixed, "monthlyPlan");
       }
-      plan[k] = v;
     }
     out.monthlyPlan = plan;
   }
@@ -290,18 +345,19 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     const v = needObj(obj[field], field);
     if (!v) continue;
     if (field === "txSplits") {
-      for (const [, list] of safeMapEntries(v)) {
-        if (!Array.isArray(list)) {
-          throw new Error("Некоректний запис у «txSplits»");
-        }
+      const arrays: Record<string, unknown> = {};
+      for (const [k, list] of safeMapEntries(v)) {
+        if (Array.isArray(list)) arrays[k] = list;
+        else bump(report.dropped, "txSplits");
       }
-      out.txSplits = sanitizeTxSplitsMap(v);
+      out.txSplits = sanitizeTxSplitsMap(arrays);
       continue;
     }
     const clean: Record<string, unknown> = {};
     for (const [k, value] of safeMapEntries(v)) {
       if (field === "txCategories" && typeof value !== "string") {
-        throw new Error("Некоректний запис у «txCategories»");
+        bump(report.dropped, "txCategories");
+        continue;
       }
       clean[k] = value;
     }
@@ -380,5 +436,5 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     );
   }
 
-  return out;
+  return { backup: out, report };
 }

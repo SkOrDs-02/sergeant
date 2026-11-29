@@ -574,11 +574,15 @@ export function calculateGoalProgress(
   const saved = Number(goal?.savedAmount) || 0;
   const pct =
     target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
-  const daysLeft = goal?.targetDate
+  // Нечитана дата -> null (не NaN: картка читала б це як «Термін минув»);
+  // `|| 0` прибирає -0 у день дедлайну.
+  const rawDays = goal?.targetDate
     ? Math.ceil(
         (new Date(goal.targetDate).getTime() - now.getTime()) / 86400000,
       )
     : null;
+  const daysLeft =
+    rawDays === null || !Number.isFinite(rawDays) ? null : rawDays || 0;
   const monthly = calcMonthlyNeeded(target, saved, goal?.targetDate, now);
   return { saved, pct, daysLeft, monthly };
 }
