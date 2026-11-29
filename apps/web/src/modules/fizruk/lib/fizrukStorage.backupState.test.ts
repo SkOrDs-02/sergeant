@@ -127,4 +127,32 @@ describe("імпорт повного бекапу не губить зрізи,
     const [prev, next] = writeSpy.mock.calls[0]!;
     expect(diffFizrukDualWriteOps(prev, next)).toEqual([]);
   });
+
+  it("невалідний тип виміру в prefs відхиляє файл, а не стирає prefs", async () => {
+    await expect(
+      applyFizrukFullBackupPayload(
+        {
+          data: {
+            fizruk_exercise_prefs_v1: JSON.stringify({ "ex-run": "bogus" }),
+          },
+        },
+        "replace",
+      ),
+    ).rejects.toThrow(/Пошкоджений файл/);
+    expect(writeSpy).not.toHaveBeenCalled();
+  });
+
+  it("programs: null у файлі (поле або текст null) лишає поточну програму", async () => {
+    await applyFizrukFullBackupPayload(
+      { data: { fizruk_programs_v1: null } },
+      "replace",
+    );
+    await applyFizrukFullBackupPayload(
+      { data: { fizruk_programs_v1: "null" } },
+      "replace",
+    );
+    for (const [, next] of writeSpy.mock.calls) {
+      expect(next.programs).toEqual({ activeProgramId: "prog-1" });
+    }
+  });
 });

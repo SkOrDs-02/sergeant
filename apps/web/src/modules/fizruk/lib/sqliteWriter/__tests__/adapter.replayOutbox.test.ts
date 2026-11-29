@@ -95,4 +95,59 @@ describe("реплей журналу дописує outbox після збою 
       "fizruk_workouts",
     ]);
   });
+
+  it("два пристрої: реплей дописує лише рядок цього запису, незмінений підхід не шле", async () => {
+    const T1 = "2026-05-01T12:00:00.000Z";
+    const twoSets = (reps0: number): FizrukDualWriteOp => {
+      const op = workout() as Extract<
+        FizrukDualWriteOp,
+        { kind: "workout-upsert" }
+      >;
+      const item = op.workout.items[0]!;
+      return {
+        kind: "workout-upsert",
+        workout: {
+          ...op.workout,
+          items: [
+            {
+              ...item,
+              sets: [
+                { weightKg: 60, reps: reps0, done: true },
+                { weightKg: 70, reps: 5, done: true },
+              ],
+            },
+          ],
+        },
+      };
+    };
+    await applyFizrukDualWriteOps(handle.client, [twoSets(10)], {
+      userId: UID,
+      clientTs: TS1,
+      logger: silent,
+    });
+    const baseline = (await outboxTables()).length;
+
+    // 12:00: змінено лише s0, enqueue впав.
+    await applyFizrukDualWriteOps(failingOutboxClient(), [twoSets(11)], {
+      userId: UID,
+      clientTs: T1,
+      logger: silent,
+    });
+    expect((await outboxTables()).length).toBe(baseline);
+
+    await applyFizrukDualWriteOps(handle.client, [twoSets(11)], {
+      userId: UID,
+      clientTs: T1,
+      logger: silent,
+      replay: true,
+    });
+    const rows = await handle.client.all<{ table_name: string; row: string }>(
+      `SELECT table_name, row FROM sync_op_outbox ORDER BY id`,
+    );
+    const fresh = rows.slice(baseline);
+    const setIds = fresh
+      .filter((r) => r.table_name === "fizruk_workout_sets")
+      .map((r) => (JSON.parse(r.row) as { id: string }).id);
+    expect(setIds).toEqual(["bench:s0"]);
+  });
 });

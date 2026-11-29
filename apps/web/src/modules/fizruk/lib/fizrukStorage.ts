@@ -47,7 +47,10 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 
-import type { ExerciseMeasure } from "@sergeant/fizruk-domain/domain";
+import {
+  isExerciseMeasure,
+  type ExerciseMeasure,
+} from "@sergeant/fizruk-domain/domain";
 
 import { fizrukStorage } from "./fizrukStorageInstance";
 import {
@@ -392,6 +395,15 @@ export function validateFizrukFullBackupPayload(
     if (key === FIZRUK_BACKUP_SLICES.workouts && !workoutsNestedOk(value)) {
       throw corruptSliceError(label);
     }
+    // Невалідний тип виміру відхиляє файл: екстрактор мовчки відкинув би запис,
+    // а в `replace` це стерло б усі prefs.
+    if (
+      key === FIZRUK_BACKUP_SLICES.exercisePrefs &&
+      isPlainObject(value) &&
+      !Object.values(value).every(isExerciseMeasure)
+    ) {
+      throw corruptSliceError(label);
+    }
   }
   return d;
 }
@@ -574,8 +586,10 @@ function backupOntoFizrukState(
               ExerciseMeasure
             >,
           ),
+    // `null` у файлі (відсутній рядок або текст "null") = «файл програми не
+    // везе»: лишаємо поточну, не знімаємо.
     programs:
-      programs === undefined
+      programs === undefined || parseJsonObject(programs) === null
         ? (prev.programs ?? null)
         : extractProgramsSnapshot(parseJsonObject(programs)),
   };

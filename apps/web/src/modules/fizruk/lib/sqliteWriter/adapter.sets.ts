@@ -66,20 +66,26 @@ export async function upsertWorkoutSet(
   const done = setDoneValue(set);
   const setType = setTypeColumn(set);
   // Незмінений підхід не чіпаємо (B7a): ні нового `updated_at`, ні outbox-оп.
-  // На реплеї журналу скорочення не діє (outbox міг не дописатись).
+  // На реплеї обходимо його лише для рядка цього запису журналу (updated_at === clientTs).
   if (
-    !replay &&
-    (await liveRowUnchanged(client, "fizruk_workout_sets", setId, userId, {
-      workout_item_id: workoutItemId,
-      weight_kg: set.weightKg ?? 0,
-      reps: set.reps ?? 0,
-      rpe: set.rpe ?? null,
-      sort_order: sortOrder,
-      duration_sec: durationSec,
-      distance_m: distanceM,
-      done,
-      set_type: setType,
-    }))
+    await liveRowUnchanged(
+      client,
+      "fizruk_workout_sets",
+      setId,
+      userId,
+      {
+        workout_item_id: workoutItemId,
+        weight_kg: set.weightKg ?? 0,
+        reps: set.reps ?? 0,
+        rpe: set.rpe ?? null,
+        sort_order: sortOrder,
+        duration_sec: durationSec,
+        distance_m: distanceM,
+        done,
+        set_type: setType,
+      },
+      replay ? clientTs : undefined,
+    )
   ) {
     return;
   }

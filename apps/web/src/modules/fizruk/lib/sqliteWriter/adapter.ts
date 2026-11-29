@@ -287,11 +287,17 @@ async function upsertWorkout(
   const programId = w.programRef?.programId ?? null;
   const programSlot = w.programRef ? w.programRef.slot : null;
 
-  // Реплей журналу: попередній прогін міг лишити рядок локально без outbox,
-  // тож скорочення «не змінився» не застосовуємо (інакше оп не дійде до сервера).
-  const workoutUnchanged =
-    !replay &&
-    (await liveRowUnchanged(client, "fizruk_workouts", w.id, userId, {
+  // Реплей журналу: попередній прогін міг лишити рядок локально без outbox.
+  // Скорочення «не змінився» обходимо лише для рядка, який записав САМЕ цей
+  // запис журналу (`updated_at === clientTs`); решта лишається як у звичайному
+  // шляху, інакше незмінений рядок пішов би на сервер з чужою міткою і затер
+  // зміну з іншого пристрою.
+  const workoutUnchanged = await liveRowUnchanged(
+    client,
+    "fizruk_workouts",
+    w.id,
+    userId,
+    {
       started_at: w.startedAt,
       ended_at: w.endedAt ?? null,
       note: w.note ?? "",
@@ -302,7 +308,9 @@ async function upsertWorkout(
       kcal_burned: kcalBurned,
       program_id: programId,
       program_slot: programSlot,
-    }));
+    },
+    replay ? clientTs : undefined,
+  );
 
   if (!workoutUnchanged) {
     await client.run(WORKOUT_UPSERT_SQL, [
@@ -379,9 +387,12 @@ async function upsertWorkoutItem(
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
   const musclesSecondary = JSON.stringify(item.musclesSecondary ?? []);
 
-  const itemUnchanged =
-    !replay &&
-    (await liveRowUnchanged(client, "fizruk_workout_items", item.id, userId, {
+  const itemUnchanged = await liveRowUnchanged(
+    client,
+    "fizruk_workout_items",
+    item.id,
+    userId,
+    {
       workout_id: workoutId,
       exercise_id: item.exerciseId ?? "",
       name_uk: item.nameUk ?? "",
@@ -394,7 +405,9 @@ async function upsertWorkoutItem(
       chosen_variant: (item["chosenVariant"] as string | undefined) ?? null,
       measure: itemMeasureColumn(item),
       sort_order: sortOrder,
-    }));
+    },
+    replay ? clientTs : undefined,
+  );
 
   if (!itemUnchanged) {
     await client.run(WORKOUT_ITEM_UPSERT_SQL, [

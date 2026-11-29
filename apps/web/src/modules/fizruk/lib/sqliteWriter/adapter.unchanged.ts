@@ -28,12 +28,17 @@ export async function liveRowUnchanged(
   id: string,
   userId: string,
   expected: Record<string, unknown>,
+  /**
+   * Реплей журналу: `clientTs` запису. Рядок із `updated_at === ownTs` записав
+   * саме цей запис (outbox міг не дописатись), тож НЕ вважається незмінним.
+   */
+  ownTs?: string,
 ): Promise<boolean> {
   const cols = Object.keys(expected);
   let rows: Record<string, unknown>[];
   try {
     rows = await client.all<Record<string, unknown>>(
-      `SELECT ${cols.join(", ")} FROM ${table}
+      `SELECT ${cols.join(", ")}, updated_at FROM ${table}
         WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
       [id, userId],
     );
@@ -42,5 +47,6 @@ export async function liveRowUnchanged(
   }
   const row = rows[0];
   if (!row) return false;
+  if (ownTs !== undefined && row["updated_at"] === ownTs) return false;
   return cols.every((c) => norm(row[c]) === norm(expected[c]));
 }
