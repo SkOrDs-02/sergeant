@@ -49,7 +49,6 @@ import {
   parseAnalyticsUrl,
   type AnalyticsUrlState,
 } from "../lib/analyticsUrlState";
-import { requestConnectBank } from "../lib/connectBank";
 
 export interface AnalyticsProps {
   mono: {
@@ -83,6 +82,8 @@ export interface AnalyticsProps {
    * числа до самих операцій було ніяк.
    */
   onSelectCategory?: (categoryId: string, period: AnalyticsPeriod) => void;
+  /** Відкрити оверлей підключення Monobank (без навігації, URL не чіпає). */
+  onConnectBank?: (() => void) | undefined;
   /**
    * «Приховати суми» (PR-F3 founder-UX audit 2026-09-13): доти сторінка
    * не приймала цей проп узагалі, тож перемикач з Огляду не діяв тут —
@@ -97,6 +98,7 @@ export function Analytics({
   mono,
   storage,
   onSelectCategory,
+  onConnectBank,
   showBalance = true,
 }: AnalyticsProps) {
   // Київський день: «поточний період» живе за межами доби Europe/Kyiv.
@@ -301,16 +303,14 @@ export function Analytics({
   const emptyByFilter =
     (accountFilter !== null || tagFilter !== null) && allActiveTx.length > 0;
   const hasBank = (mono.accounts?.length ?? 0) > 0;
+  // AI-CONTEXT: розрізнення живе в ЗАГОЛОВКУ порожнього стану: `EmptyState
+  // compact` ховає description (рішення 2026-11-25), тож три різні тексти в
+  // описі були візуально невидимі.
   const emptyCopy = emptyByFilter
-    ? { kind: "filter" as const, text: copy.emptyFiltered }
+    ? { kind: "filter" as const, title: copy.emptyFiltered }
     : isCurrent
-      ? {
-          kind: "current" as const,
-          text: `${copy.emptyCurrent[period.kind]} ${
-            hasBank ? copy.emptyCurrentHintConnected : copy.emptyCurrentHint
-          }`,
-        }
-      : { kind: "past" as const, text: copy.emptyPast };
+      ? { kind: "current" as const, title: copy.emptyCurrent[period.kind] }
+      : { kind: "past" as const, title: copy.emptyPast };
   const emptyAction =
     emptyCopy.kind === "filter" ? (
       <Button
@@ -323,8 +323,8 @@ export function Analytics({
       >
         {copy.resetFilter}
       </Button>
-    ) : emptyCopy.kind === "current" && !hasBank ? (
-      <Button variant="outline" size="sm" onClick={requestConnectBank}>
+    ) : emptyCopy.kind === "current" && !hasBank && onConnectBank ? (
+      <Button variant="outline" size="sm" onClick={onConnectBank}>
         {messages.finykRedesign.connectMonobank}
       </Button>
     ) : undefined;
@@ -418,12 +418,7 @@ export function Analytics({
           {pageLoading ? (
             <Skeleton className="h-40 rounded-panel" />
           ) : distribution.length === 0 ? (
-            <EmptyState
-              compact
-              title="Поки немає витрат"
-              description={emptyCopy.text}
-              action={emptyAction}
-            />
+            <EmptyState compact title={emptyCopy.title} action={emptyAction} />
           ) : (
             <Suspense fallback={<ChartFallback className="h-40" />}>
               <CategoryBars
@@ -508,12 +503,7 @@ export function Analytics({
           ) : topMerchants.length === 0 ? (
             <EmptyState
               compact
-              title="Поки немає продавців"
-              description={
-                emptyCopy.kind === "current"
-                  ? copy.emptyPeriodMerchants
-                  : emptyCopy.text
-              }
+              title={emptyCopy.title}
               action={emptyCopy.kind === "filter" ? emptyAction : undefined}
             />
           ) : (

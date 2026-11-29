@@ -17,21 +17,19 @@
  *   - URL → стан, лише коли адресу змінив НЕ цей хук (Назад/Вперед, тап по
  *     активній вкладці). Власні записи впізнаємо за набором `written`: без
  *     цього пізній коміт «ab» затирав би вже набране «abc».
- * Поза роутером (юніт-тести хуків і сторінок без `MemoryRouter`) обидва
- * контексти порожні, і хук нічого не робить: поведінка лишається як була.
+ * Поза роутером (юніт-тести хуків і сторінок без `MemoryRouter`) хук нічого
+ * не робить: поведінка лишається як була. Реалізацію (з роутером чи без)
+ * обирає `useInRouterContext()` стабільно на весь час життя компонента, як у
+ * `pages/budgets/useClearCatParam.ts`; лише публічне API react-router.
  */
 import {
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useCallback,
 } from "react";
-import {
-  UNSAFE_LocationContext,
-  UNSAFE_NavigationContext,
-} from "react-router-dom";
+import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 
 interface LocationLike {
   pathname: string;
@@ -41,9 +39,36 @@ interface LocationLike {
 
 type HistoryMode = "push" | "replace";
 
+type NavigateFn = (
+  to: { pathname: string; search: string; hash: string },
+  options: { replace: boolean },
+) => unknown;
+
+interface RouterHandle {
+  location: LocationLike;
+  navigate: NavigateFn;
+}
+
+function useRouterRouted(): RouterHandle {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return { location, navigate };
+}
+
+function useRouterNoop(): RouterHandle | null {
+  return null;
+}
+
+/** Роутер (`location` + `navigate`) або `null`, коли компонент поза роутером. */
+function useOptionalRouter(): RouterHandle | null {
+  const inRouter = useInRouterContext();
+  const useImpl = inRouter ? useRouterRouted : useRouterNoop;
+  return useImpl();
+}
+
 /** Поточний `location` або `null`, коли компонент поза роутером. */
 export function useOptionalLocation(): LocationLike | null {
-  return useContext(UNSAFE_LocationContext)?.location ?? null;
+  return useOptionalRouter()?.location ?? null;
 }
 
 /** Початковий `URLSearchParams` для ініціалізаторів `useState` (порожній поза роутером). */
@@ -67,13 +92,14 @@ export interface UrlStateSyncOptions<S> {
 }
 
 export function useUrlStateSync<S>(options: UrlStateSyncOptions<S>): void {
-  const location = useOptionalLocation();
-  const navigator = useContext(UNSAFE_NavigationContext)?.navigator ?? null;
+  const router = useOptionalRouter();
+  const location = router?.location ?? null;
+  const navigate = router?.navigate ?? null;
   const { state } = options;
 
-  const latest = useRef({ location, navigator, options });
+  const latest = useRef({ location, navigate, options });
   useLayoutEffect(() => {
-    latest.current = { location, navigator, options };
+    latest.current = { location, navigate, options };
   });
 
   const written = useRef(new Set<string>());
@@ -84,7 +110,7 @@ export function useUrlStateSync<S>(options: UrlStateSyncOptions<S>): void {
 
   // Стан → URL.
   useEffect(() => {
-    const { location: loc, navigator: nav, options: o } = latest.current;
+    const { location: loc, navigate: nav, options: o } = latest.current;
     const prev = prevState.current;
     prevState.current = state;
     const isFirstRun = !mounted.current;
@@ -101,7 +127,10 @@ export function useUrlStateSync<S>(options: UrlStateSyncOptions<S>): void {
     const mode: HistoryMode = isFirstRun
       ? "replace"
       : o.historyMode(prev, state);
-    nav[mode]({ pathname: loc.pathname, search: nextSearch, hash: loc.hash });
+    void nav(
+      { pathname: loc.pathname, search: nextSearch, hash: loc.hash },
+      { replace: mode === "replace" },
+    );
   }, [state]);
 
   // URL → стан (адресу змінив не цей хук).
@@ -121,25 +150,29 @@ export function useUrlStateSync<S>(options: UrlStateSyncOptions<S>): void {
  * `false`, коли роутера чи параметра немає: тоді викликач користується власним способом.
  */
 export function useRemoveUrlParam(): (name: string) => boolean {
-  const location = useOptionalLocation();
-  const navigator = useContext(UNSAFE_NavigationContext)?.navigator ?? null;
-  const latest = useRef({ location, navigator });
+  const router = useOptionalRouter();
+  const location = router?.location ?? null;
+  const navigate = router?.navigate ?? null;
+  const latest = useRef({ location, navigate });
   useLayoutEffect(() => {
-    latest.current = { location, navigator };
+    latest.current = { location, navigate };
   });
   return useCallback((name: string) => {
-    const { location: loc, navigator: nav } = latest.current;
+    const { location: loc, navigate: nav } = latest.current;
     if (!loc || !nav) return false;
     const params = new URLSearchParams(loc.search);
     // Параметра немає в адресі — прибирати нічого, нехай діє колбек власника.
     if (!params.has(name)) return false;
     params.delete(name);
     const str = params.toString();
-    nav.replace({
-      pathname: loc.pathname,
-      search: str ? `?${str}` : "",
-      hash: loc.hash,
-    });
+    void nav(
+      {
+        pathname: loc.pathname,
+        search: str ? `?${str}` : "",
+        hash: loc.hash,
+      },
+      { replace: true },
+    );
     return true;
   }, []);
 }

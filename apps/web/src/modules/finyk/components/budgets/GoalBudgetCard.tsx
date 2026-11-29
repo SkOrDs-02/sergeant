@@ -2,6 +2,7 @@
  * Last validated: 2026-07-29
  * Status: Active
  */
+import { WHOLE_HRYVNIA_MESSAGE, hasKopiyky } from "./wholeHryvnia";
 import { memo, useEffect, useId, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
@@ -152,8 +153,16 @@ function GoalBudgetCardComponent({
     if (isEditing) setDraft(initialDraft());
   }
   const draftTarget = draft.targetAmount;
+  // Як і створення: цілі гривні (збережене дробове значення можна лишити).
+  const draftTargetFractional =
+    draftTarget !== null &&
+    draftTarget !== budget.targetAmount &&
+    hasKopiyky(draftTarget);
   const draftTargetValid =
-    draftTarget !== null && Number.isFinite(draftTarget) && draftTarget > 0;
+    draftTarget !== null &&
+    Number.isFinite(draftTarget) &&
+    draftTarget > 0 &&
+    !draftTargetFractional;
   const draftNameValid = draft.name.trim() !== "";
   const draftChanged =
     draft.name.trim() !== (budget.name ?? "") ||
@@ -253,7 +262,9 @@ function GoalBudgetCardComponent({
                   className="mt-1 text-style-caption text-danger-strong"
                   role="alert"
                 >
-                  {messages.validation.goalAmountRequired}
+                  {draftTargetFractional
+                    ? `${WHOLE_HRYVNIA_MESSAGE}.`
+                    : messages.validation.goalAmountRequired}
                 </p>
               )}
             </div>

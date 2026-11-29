@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import { useRemoveUrlParam } from "../../hooks/useUrlStateSync";
-import { requestConnectBank } from "../../lib/connectBank";
 import { useToast } from "@shared/hooks/useToast";
 import { useTransactionsPullRefresh } from "./useTransactionsPullRefresh";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
@@ -80,6 +79,7 @@ export function Transactions({
   onEditManualExpense,
   dayFilter,
   onClearDayFilter,
+  onConnectBank,
   receiptLinks,
   focusTxId,
   onFocusTxConsumed,
@@ -361,7 +361,7 @@ export function Transactions({
         onSwipeHideTx={selection.stableSwipeHideTx}
         onSwipeDeleteManual={selection.stableSwipeDeleteManual}
         onOpenTransaction={handleOpenTransaction}
-        onConnectBank={requestConnectBank}
+        onConnectBank={onConnectBank}
         onRefresh={handlePullRefresh}
         searchEmpty={
           filters.advancedActive ? (

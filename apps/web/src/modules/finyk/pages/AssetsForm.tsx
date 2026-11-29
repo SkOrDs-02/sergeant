@@ -1,8 +1,7 @@
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
-import { MoneyInput } from "@shared/components/ui/MoneyInput";
-import { MaxAmountHint } from "../components/MaxAmountHint";
+import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
 import { Money } from "@shared/components/ui/Money";
 import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
@@ -215,8 +214,9 @@ export function ReceivableForm({
         value={newRecv.name}
         onChange={(e) => setNewRecv((a) => ({ ...a, name: e.target.value }))}
       />
-      <MoneyInput
+      <MaxAmountMoneyInput
         aria-label="Сума у гривнях"
+
         placeholder="Сума ₴"
         value={newRecv.amount}
         onValueChange={(next) =>
@@ -226,7 +226,6 @@ export function ReceivableForm({
           }))
         }
       />
-      <MaxAmountHint value={newRecv.amount} />
       <Input
         aria-label="Нотатка (необовʼязково)"
         placeholder="Нотатка (необовʼязково)"
@@ -358,8 +357,9 @@ export function AssetForm({
               setNewAsset((a) => ({ ...a, name: e.target.value }))
             }
           />
-          <MoneyInput
+          <MaxAmountMoneyInput
             aria-label="Сума активу"
+
             placeholder="Сума"
             value={newAsset.amount}
             onValueChange={(next) =>
@@ -369,7 +369,6 @@ export function AssetForm({
               }))
             }
           />
-          <MaxAmountHint value={newAsset.amount} />
           <div className="rounded-panel border border-line bg-panel px-4 py-3">
             <div className="text-style-caption text-muted">Валюта активу</div>
             <div className="text-style-label text-text">
@@ -527,9 +526,10 @@ export function DebtForm({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="debt-initial-amount">Початкова сума боргу</Label>
-        <MoneyInput
+        <MaxAmountMoneyInput
           id="debt-initial-amount"
           aria-label="Початкова сума боргу у гривнях"
+
           placeholder="Початкова сума ₴"
           value={newDebt.totalAmount}
           onValueChange={(next) =>
@@ -539,7 +539,6 @@ export function DebtForm({
             }))
           }
         />
-        <MaxAmountHint value={newDebt.totalAmount} />
       </div>
       {editingDebt && (
         <div className="rounded-panel border border-line bg-panel px-3 py-2.5 space-y-1.5">

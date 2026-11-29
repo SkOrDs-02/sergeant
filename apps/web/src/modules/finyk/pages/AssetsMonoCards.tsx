@@ -4,7 +4,6 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { Switch } from "@shared/components/ui/Switch";
 import { Badge } from "@shared/components/ui/Badge";
 import { Button } from "@shared/components/ui/Button";
-import { requestConnectBank } from "../lib/connectBank";
 import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
@@ -55,18 +54,17 @@ export function AssetsMonoCards({
   hiddenAccounts,
   toggleHideAccount,
   showBalance,
-  onConnectBank = requestConnectBank,
+  onConnectBank,
 }: {
   accounts: readonly CardAccount[];
   hiddenAccounts: readonly string[];
   toggleHideAccount: (id: string) => void;
   showBalance: boolean;
   /**
-   * Кнопка в порожній групі (немає банку). За замовчуванням шле дію
-   * `connect_bank` хабу (`lib/connectBank`); `FinykApp` може передати свій
-   * обробник пропом.
+   * Кнопка в порожній групі (немає банку): відкриває оверлей підключення
+   * у `FinykApp` без навігації. Без обробника кнопки немає.
    */
-  onConnectBank?: () => void;
+  onConnectBank?: (() => void) | undefined;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [groupOpen, toggleGroup] = usePersistedGroupOpen(
@@ -88,9 +86,11 @@ export function AssetsMonoCards({
       {accounts.length === 0 && (
         <div className="flex flex-col items-start gap-2 px-1 py-3">
           <p className="text-style-body text-muted">{t.emptyHint}</p>
-          <Button variant="outline" size="sm" onClick={onConnectBank}>
-            {messages.finykRedesign.connectMonobank}
-          </Button>
+          {onConnectBank && (
+            <Button variant="outline" size="sm" onClick={onConnectBank}>
+              {messages.finykRedesign.connectMonobank}
+            </Button>
+          )}
         </div>
       )}
       {accounts.map((a, i) => {

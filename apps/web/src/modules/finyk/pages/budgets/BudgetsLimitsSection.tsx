@@ -252,8 +252,18 @@ export function BudgetsLimitsSection({
                   setBudgets((bs) =>
                     bs.map((x, j) => {
                       if (j !== globalIdx || x.type !== "limit") return x;
+                      // AI-DANGER: порівнюємо з ЗБЕРЕЖЕНИМ набором (як і картка
+                      // при ініціалізації чернетки), а не з `limitBudgetCategoryIds`:
+                      // той на читанні додає «Техніку» до старого «Покупки». Зі
+                      // списком-читанням зміна лише суми виглядала б зміною
+                      // категорій і писала `categoryTaxonomyVersion: 2`, мовчки
+                      // звужуючи охоплення ліміту.
+                      const savedCategoryIds =
+                        Array.isArray(x.categoryIds) && x.categoryIds.length > 0
+                          ? x.categoryIds
+                          : [x.categoryId];
                       const categoriesChanged = !isSameLimitCategorySet(
-                        limitBudgetCategoryIds(x),
+                        savedCategoryIds,
                         draft.categoryIds,
                       );
                       return {

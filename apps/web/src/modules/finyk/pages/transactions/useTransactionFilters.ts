@@ -151,8 +151,13 @@ export function useTransactionFilters({
   // URL і дзеркаляться в них нижче (`useUrlStateSync`). Поза роутером —
   // порожній URL і поведінка як раніше.
   const initialParams = useInitialUrlParams();
+  // `?f=` приймаємо лише для вбудованих вкладок і відомих категорій
+  // (включно з власними): невідоме значення лишило б порожній список без
+  // жодної активної вкладки.
+  const isKnownCategory = (id: string) =>
+    mergeExpenseCategoryDefinitions(customCategories).some((c) => c.id === id);
   const [initialUrl] = useState(() =>
-    parseTransactionsUrl(initialParams, kyivNowMonth()),
+    parseTransactionsUrl(initialParams, kyivNowMonth(), isKnownCategory),
   );
   const [filter, setFilter] = useState(initialUrl.filter);
   // Ф-2 (а): запит живе, поки відкриті «Операції», і переживає зміну місяця:
@@ -167,7 +172,7 @@ export function useTransactionFilters({
   const [rangeFilter, setRangeFilter] = useState<{
     fromKey: string;
     toKey: string;
-  } | null>(null);
+  } | null>(initialUrl.range);
   const [showHidden, setShowHidden] = useState(initialUrl.showHidden);
   const [selMonth, setSelMonth] = useState(initialUrl.month);
 
@@ -178,10 +183,11 @@ export function useTransactionFilters({
       month: selMonth,
       query: searchQuery,
       filter,
+      range: rangeFilter,
       showHidden,
       advanced: advancedFilters,
     }),
-    [selMonth, searchQuery, filter, showHidden, advancedFilters],
+    [selMonth, searchQuery, filter, rangeFilter, showHidden, advancedFilters],
   );
   useUrlStateSync<TransactionsUrlState>({
     state: urlState,
@@ -191,10 +197,12 @@ export function useTransactionFilters({
       setFilter(next.filter);
       setShowHidden(next.showHidden);
       setAdvancedFilters(next.advanced);
-      // Діапазон дрил-дауну живе лише в памʼяті: інший місяць його скасовує.
-      setRangeFilter(null);
+      // Діапазон дрил-дауну теж у URL (`from`/`to`): «Назад» і reload
+      // повертають той самий зріз.
+      setRangeFilter(next.range);
     },
-    parse: (params) => parseTransactionsUrl(params, kyivNowMonth()),
+    parse: (params) =>
+      parseTransactionsUrl(params, kyivNowMonth(), isKnownCategory),
     apply: (params, state) =>
       applyTransactionsUrl(params, state, kyivNowMonth()),
     equal: transactionsUrlStateEqual,
@@ -233,11 +241,14 @@ export function useTransactionFilters({
       setRangeFilter(categoryRange ?? null);
       // Дрил-даун несе місяць Аналітики: без цього список стартував би на
       // поточному й категорія за минулий місяць показувала б порожньо.
+      // Майбутній місяць (кінець «Року» поточного року) обрізаємо до
+      // поточного: інакше в URL потрапив би `m`, який розбір відкидає.
       if (categoryMonth) {
-        setSelMonth({
-          year: categoryMonth.year,
-          month: categoryMonth.month - 1,
-        });
+        const now = kyivNowMonth();
+        const y = categoryMonth.year;
+        const m0 = categoryMonth.month - 1;
+        const isFuture = y > now.year || (y === now.year && m0 > now.month);
+        setSelMonth(isFuture ? now : { year: y, month: m0 });
       }
     }
   }
@@ -247,9 +258,12 @@ export function useTransactionFilters({
     if (!categoryFilter) return;
     if (categoryMonth) {
       const now = kyivNowMonth();
-      if (!(
-        categoryMonth.year === now.year && categoryMonth.month - 1 === now.month
-      )) {
+      const m0 = categoryMonth.month - 1;
+      const isCurrent = categoryMonth.year === now.year && m0 === now.month;
+      const isFuture =
+        categoryMonth.year > now.year ||
+        (categoryMonth.year === now.year && m0 > now.month);
+      if (!isCurrent && !isFuture) {
         // Fire-and-forget, як у `goMonth`: відмова моно лишає порожній стан.
         fetchedMonthRef.current = `${categoryMonth.year}-${categoryMonth.month - 1}`;
         fetchMonth(categoryMonth.year, categoryMonth.month - 1).catch(() => {});

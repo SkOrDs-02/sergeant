@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { cn } from "@shared/lib/ui/cn";
-import { formatMoneyFromKopecks } from "@sergeant/shared";
+import { NARROW_NBSP, splitMoneyParts } from "@sergeant/shared";
 import { useInertWhileCollapsed } from "@shared/hooks/useInertWhileCollapsed";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 
@@ -9,6 +9,19 @@ import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 import type { TxSplitsMap } from "@sergeant/finyk-domain/domain/types";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain/constants";
+
+/**
+ * Сума для доступної назви: ті самі частини, що малює `Money` у видимому
+ * рядку (справжній мінус U+2212, вузький нерозривний пробіл перед валютою).
+ * `formatMoneyFromKopecks` давав дефіс, і назва розходилась із видимим текстом.
+ */
+function spokenAmount(kopecks: number): string {
+  const parts = splitMoneyParts(Math.round(kopecks) / 100, {
+    signed: true,
+    minFractionDigits: 2,
+  });
+  return `${parts.sign}${parts.integer}${parts.decimalSeparator}${parts.fraction}${NARROW_NBSP}${parts.symbol}`;
+}
 
 /** Назва операції для доступної назви кнопки вибору (як у видимому рядку). */
 function selectionName(tx: TxRowTx): string {
@@ -73,10 +86,7 @@ function TxListItemImpl({
   const rowInertRef = useInertWhileCollapsed(!selectMode);
   const selectLabel = hideAmount
     ? `Вибрати: ${selectionName(tx)}`
-    : `Вибрати: ${selectionName(tx)}, ${formatMoneyFromKopecks(tx.amount, {
-        signed: true,
-        minFractionDigits: 2,
-      })}`;
+    : `Вибрати: ${selectionName(tx)}, ${spokenAmount(tx.amount)}`;
   const canSwipeLeft = isManual
     ? typeof onSwipeDeleteManual === "function"
     : !hidden && typeof onSwipeHideTx === "function";

@@ -146,6 +146,9 @@ describe("TxListItem swipe label", () => {
 
     const pick = screen.getByRole("button", { name: /^Вибрати: Кава, / });
     expect(pick).toHaveAttribute("aria-pressed", "true");
+    // Сума в назві з типографським мінусом, як і у видимому тексті.
+    expect(pick.getAttribute("aria-label")).toMatch(/, [−+]\d/);
+    expect(pick.getAttribute("aria-label")).not.toContain("-");
     fireEvent.click(pick);
     expect(onToggleSelect).toHaveBeenCalledWith("bank-2");
     expect(screen.getByTestId("swipe")).toHaveAttribute(

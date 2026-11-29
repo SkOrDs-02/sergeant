@@ -10,6 +10,7 @@ export function Assets({
   showBalance = true,
   initialOpenDebt = false,
   initialOpenSubscriptions = false,
+  onConnectBank,
 }: AssetsProps) {
   const state = useAssetsState({
     mono,
@@ -54,7 +55,7 @@ export function Assets({
           transactions={state.transactions}
           showBalance={state.showBalance}
         />
-        <AssetsTable state={state} />
+        <AssetsTable state={state} onConnectBank={onConnectBank} />
       </div>
     </div>
   );

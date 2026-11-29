@@ -8,9 +8,11 @@
  * однакову поведінку й однакову перевірку в обох місцях.
  *
  * Перекриття дозволене з попередженням (канон finyk.md § 4, «Мульти-категорійний
- * ліміт»), блокується лише точний дублікат набору — його показує помилка
- * поруч, тож підказка «витрати йдуть в обидва ліміти» для дубліката була б
- * суперечливою і не показується.
+ * ліміт»), блокується лише точний дублікат: той самий набір категорій І той
+ * самий період. Тижневий і місячний ліміт на одну категорію - різні ліміти:
+ * для них показується попередження «витрати йдуть в обидва ліміти». Дублікат
+ * показує помилка поруч, тож підказка для нього була б суперечливою і не
+ * показується.
  */
 import { memo, useMemo } from "react";
 import { Icon } from "@shared/components/ui/Icon";
@@ -19,10 +21,9 @@ import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import {
   findLimitCategoryOverlaps,
   formatLimitBudgetLabel,
-  isSameLimitCategorySet,
-  limitBudgetCategoryIds,
 } from "@sergeant/finyk-domain/domain/budget";
 import { CategorySelector } from "../CategorySelector";
+import { isExactLimitDuplicate, limitPeriodOf } from "./limitDuplicate";
 
 export interface LimitCategoryOption {
   id: string;
@@ -35,6 +36,8 @@ interface LimitCategoryPickerProps {
   existingBudgets: readonly Budget[];
   /** Ліміт, що редагується: його власні категорії не є «перекриттям». */
   excludeBudgetId?: string | undefined;
+  /** Період ліміту, що створюється/редагується; без нього дублікат = той самий набір. */
+  period?: string | undefined;
   resolveLabel: (id: string) => string;
   onAdd: (id: string) => void;
   onRemove: (id: string) => void;
@@ -47,6 +50,7 @@ function LimitCategoryPickerComponent({
   expenseCategoryList,
   existingBudgets,
   excludeBudgetId,
+  period,
   resolveLabel,
   onAdd,
   onRemove,
@@ -61,12 +65,13 @@ function LimitCategoryPickerComponent({
         excludeBudgetId ? { excludeBudgetId } : {},
       ).filter(
         (o) =>
-          !isSameLimitCategorySet(
-            limitBudgetCategoryIds(o.budget),
+          !isExactLimitDuplicate(
+            o.budget,
             categoryIds,
+            period ?? limitPeriodOf(o.budget),
           ),
       ),
-    [categoryIds, existingBudgets, excludeBudgetId],
+    [categoryIds, existingBudgets, excludeBudgetId, period],
   );
   const selectable = useMemo(
     () =>

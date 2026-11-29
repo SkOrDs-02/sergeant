@@ -406,10 +406,18 @@ describe("ReceivableForm", () => {
     const field = screen.getByLabelText("Сума у гривнях");
     fireEvent.change(field, { target: { value: "5000" } });
     expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
+    // Рівно стеля — допустиме значення, підказки немає.
+    fireEvent.change(field, { target: { value: "10000000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-describedby");
     fireEvent.change(field, { target: { value: "99999999999" } });
-    expect(
-      screen.getByText("Максимальна сума: 10 000 000 ₴"),
-    ).toBeInTheDocument();
+    const hint = screen.getByText("Максимальна сума: 10 000 000 ₴");
+    expect(hint).toBeInTheDocument();
+    // Підказка привʼязана до поля.
+    expect(field).toHaveAttribute("aria-describedby", hint.id);
+    // Далі людина виправила ввід у межах стелі: підказка зникає.
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
   });
 
   it("calls setShowRecvForm(false) on cancel", () => {

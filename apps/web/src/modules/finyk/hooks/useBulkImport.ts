@@ -82,20 +82,9 @@ export function useImportStatementPreview() {
   });
 }
 
-/** `ManualExpenseWriteThroughStorage` + джерело запису для аналітики
- * (`addManualExpense(..., { source })`). Реальне сховище сумісне з обома. */
-export type ImportWriteThroughStorage = Omit<
-  ManualExpenseWriteThroughStorage,
-  "addManualExpense"
-> & {
-  addManualExpense: (
-    expense: Parameters<
-      ManualExpenseWriteThroughStorage["addManualExpense"]
-    >[0],
-    restoredLinks?: undefined,
-    opts?: { userAction?: boolean; source?: "manual" | "import" | "receipt" },
-  ) => unknown;
-};
+/** Спільний контракт write-through: `opts.source` (джерело запису для
+ * аналітики) уже є в `ManualExpenseWriteThroughStorage`. */
+export type ImportWriteThroughStorage = ManualExpenseWriteThroughStorage;
 
 export interface UseImportCommitOptions {
   storage: ImportWriteThroughStorage;

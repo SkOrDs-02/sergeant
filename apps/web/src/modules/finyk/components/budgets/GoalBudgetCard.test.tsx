@@ -207,6 +207,44 @@ describe("GoalBudgetCard", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("редагування цілі приймає лише цілі гривні, як і створення", () => {
+    const onSave = vi.fn();
+    render(
+      <GoalBudgetCard
+        budget={{ ...baseBudget, targetAmount: 10000.5 }}
+        saved={4000}
+        pct={40}
+        daysLeft={120}
+        isEditing
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    // Наявне дробове значення показано як є; змінити лише назву можна.
+    const target = screen.getByLabelText("Сума цілі");
+    expect((target as HTMLInputElement).value.replace(/\s/g, "")).toBe(
+      "10000.5",
+    );
+    fireEvent.change(screen.getByLabelText("Назва цілі"), {
+      target: { value: "Море" },
+    });
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+    // Нове значення з копійками - помилка вводу, зберегти не можна.
+    fireEvent.change(target, { target: { value: "700,50" } });
+    expect(
+      screen.getByText("Сума в цілих гривнях, без копійок."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Зберегти")).toBeDisabled();
+    fireEvent.change(target, { target: { value: "700" } });
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+    fireEvent.click(screen.getByText("Зберегти"));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ targetAmount: 700, name: "Море" }),
+    );
+  });
+
   it("shows a jar dropdown in edit mode only when jars are available", () => {
     const onSave = vi.fn();
     render(

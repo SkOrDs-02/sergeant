@@ -60,13 +60,13 @@ async function expandTodayAndExpect(
 ) {
   await expect(async () => {
     const toggle = page.getByRole("button", {
-      name: /(Розгорнути|Згорнути) Сьогодні/,
+      // Назва = видимий текст + «, Розгорнути/Згорнути» (aria-label немає).
+      name: /^Сьогодні .*(Розгорнути|Згорнути)$/,
     });
-    const name =
-      (await toggle.getAttribute("aria-label")) ??
-      (await toggle.textContent()) ??
-      "";
-    if (name.includes("Розгорнути")) await toggle.dispatchEvent("click");
+    // Стан - з `aria-expanded`, а не з тексту назви.
+    if ((await toggle.getAttribute("aria-expanded")) === "false") {
+      await toggle.dispatchEvent("click");
+    }
     await expect(page.getByText(text)).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: timeoutMs });
 }

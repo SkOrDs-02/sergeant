@@ -1,10 +1,12 @@
 /** @status Active */
 import { finykSavingsMessages } from "./uk.finykSavings";
 import { finykReceiptTotalMessages } from "./uk.finykReceiptTotal";
+import { finykMonoDisconnectMessages } from "./uk.finykMonoDisconnect";
 
 export const finykPageMessages = {
   ...finykSavingsMessages,
   ...finykReceiptTotalMessages,
+  ...finykMonoDisconnectMessages,
   // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): наявні входи модуля.
   addSources: {
     manual: { label: "Вручну", hint: "Сума, категорія і дата" },
@@ -675,8 +677,8 @@ export const finykPageMessages = {
     historyLoading: "Завантажую історію: {done} з {total} місяців",
     emptyPeriod:
       "За цей період витрат ще немає. Додай першу або підключи Monobank.",
-    emptyPeriodMerchants: "Витрат за цей період ще не записано.",
-    // Три різні порожні стани «Категорій» і «Найбільших продавців»: поточний
+    // Три різні порожні стани «Категорій» і «Найбільших продавців» (текст іде
+    // в ЗАГОЛОВОК: `EmptyState compact` ховає опис): поточний
     // період (витрати ще можуть зʼявитись), минулий (їх уже не буде) і
     // порожньо через фільтр рахунку чи тегу (причина у фільтрі, а не в даних).
     emptyCurrent: {
@@ -685,8 +687,6 @@ export const finykPageMessages = {
       year: "Цього року витрат ще немає.",
       range: "За цей період витрат ще немає.",
     },
-    emptyCurrentHint: "Додай першу або підключи Monobank.",
-    emptyCurrentHintConnected: "Додай першу витрату.",
     emptyPast: "За цей період витрат немає.",
     emptyFiltered: "За цим фільтром нічого немає.",
     resetFilter: "Скинути фільтр",

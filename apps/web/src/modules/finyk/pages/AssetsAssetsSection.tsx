@@ -27,7 +27,13 @@ type State = ReturnType<typeof useAssetsState>;
 // розгортатись сама, коли форма показана, інакше вибір відкривав би форму
 // в згорнутій групі.
 
-export function AssetsAssetsSection({ state }: { state: State }) {
+export function AssetsAssetsSection({
+  state,
+  onConnectBank,
+}: {
+  state: State;
+  onConnectBank?: (() => void) | undefined;
+}) {
   const toast = useToast();
   const [allReceivablesVisible, setAllReceivablesVisible] = useState(false);
   const [allAssetsVisible, setAllAssetsVisible] = useState(false);
@@ -135,6 +141,7 @@ export function AssetsAssetsSection({ state }: { state: State }) {
         hiddenAccounts={hiddenAccounts}
         toggleHideAccount={toggleHideAccount}
         showBalance={showBalance}
+        onConnectBank={onConnectBank}
       />
 
       <AssetsMonoJars jars={jars} showBalance={showBalance} />

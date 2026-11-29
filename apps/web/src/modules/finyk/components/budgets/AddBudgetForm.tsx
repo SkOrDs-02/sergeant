@@ -1,4 +1,6 @@
 import { messages } from "@shared/i18n";
+import { WHOLE_HRYVNIA_MESSAGE } from "./wholeHryvnia";
+import { isExactLimitDuplicate } from "./limitDuplicate";
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import { z } from "zod";
 import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
@@ -17,11 +19,7 @@ import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
 import { useApiForm } from "@shared/forms";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import {
-  formatLimitBudgetLabel,
-  isSameLimitCategorySet,
-  limitBudgetCategoryIds,
-} from "@sergeant/finyk-domain/domain/budget";
+import { formatLimitBudgetLabel } from "@sergeant/finyk-domain/domain/budget";
 import type { MonoJarDto } from "@shared/api";
 import { LimitCategoryPicker } from "./LimitCategoryPicker";
 import { JarSelector } from "../JarSelector";
@@ -123,7 +121,6 @@ function goalIconOf(raw: string | undefined): IconName {
 // Бюджети лишаються в цілих гривнях: дробовий ліміт читається як помилка
 // вводу, а не як намір. Але повідомлення для «1500,50» окреме: «введи суму
 // більше 0» при додатному числі було б брехнею.
-const WHOLE_HRYVNIA_MESSAGE = "Сума в цілих гривнях, без копійок";
 
 const positiveNumberString = (message: string) =>
   z.string().superRefine((value, ctx) => {
@@ -240,13 +237,12 @@ function AddBudgetFormComponent({
           // Дублікат — лише ТОЧНО такий самий набір категорій; частковий
           // перетин дозволений і супроводжується попередженням нижче
           // (рішення founder-а 2026-08-25, multi-category limits).
+          // Той самий набір в ІНШОМУ періоді (тиждень поряд з місяцем) - не
+          // дублікат, а перекриття з попередженням.
           const dup = existingBudgets.some(
             (b) =>
-              b?.type === "limit" &&
-              isSameLimitCategorySet(
-                limitBudgetCategoryIds(b),
-                data.categoryIds,
-              ),
+              b != null &&
+              isExactLimitDuplicate(b, data.categoryIds, data.period),
           );
           if (dup) {
             ctx.addIssue({
@@ -416,7 +412,14 @@ function AddBudgetFormComponent({
             <Select
               id={`${fieldId}-period`}
               disabled={isSubmitting}
-              {...limitForm.register("period")}
+              {...limitForm.register("period", {
+                onChange: () => {
+                  // Помилка «ліміт уже існує» залежить від періоду: перевіряємо
+                  // наново, щоб вона не лишалась після зміни періоду.
+                  if (limitCategoriesError)
+                    void limitForm.trigger("categoryIds");
+                },
+              })}
             >
               <option value="month">Щомісяця</option>
               <option value="week">Щотижня</option>
@@ -427,6 +430,7 @@ function AddBudgetFormComponent({
             categoryIds={limitCategoryIds}
             expenseCategoryList={expenseCategoryList}
             existingBudgets={existingBudgets}
+            period={limitPeriod}
             resolveLabel={resolveCategoryLabel}
             onAdd={addLimitCategory}
             onRemove={removeLimitCategory}

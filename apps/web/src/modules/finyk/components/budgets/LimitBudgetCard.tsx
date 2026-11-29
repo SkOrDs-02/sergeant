@@ -2,6 +2,8 @@
  * Last validated: 2026-09-24
  * Status: Active
  */
+import { WHOLE_HRYVNIA_MESSAGE, hasKopiyky } from "./wholeHryvnia";
+import { isExactLimitDuplicate } from "./limitDuplicate";
 import { memo, useId, useMemo, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Skeleton } from "@shared/components/ui/Skeleton";
@@ -22,10 +24,7 @@ import {
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { CategorySwatch } from "../CategorySwatch";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import {
-  isSameLimitCategorySet,
-  limitBudgetCategoryIds,
-} from "@sergeant/finyk-domain/domain/budget";
+import { isSameLimitCategorySet } from "@sergeant/finyk-domain/domain/budget";
 import { stripLeadingEmoji } from "../txRowHelpers";
 import {
   LimitCategoryPicker,
@@ -185,15 +184,24 @@ function LimitBudgetCardComponent({
   }, [expenseCategoryList]);
   const resolveLabel = (id: string) => categoryLabelById.get(id) ?? id;
   const draftLimit = draft.limit;
+  // Як і створення: цілі гривні. Дробове значення, що вже збережене, можна
+  // лишити як є (змінюєш період чи категорії), але нове з копійками — ні.
+  const draftLimitFractional =
+    draftLimit !== null &&
+    draftLimit !== budget.limit &&
+    hasKopiyky(draftLimit);
   const draftLimitValid =
-    draftLimit !== null && Number.isFinite(draftLimit) && draftLimit > 0;
+    draftLimit !== null &&
+    Number.isFinite(draftLimit) &&
+    draftLimit > 0 &&
+    !draftLimitFractional;
   const duplicateOfOther =
     draft.categoryIds.length > 0 &&
     existingBudgets.some(
       (b) =>
         b?.type === "limit" &&
         b.id !== budget.id &&
-        isSameLimitCategorySet(limitBudgetCategoryIds(b), draft.categoryIds),
+        isExactLimitDuplicate(b, draft.categoryIds, draft.period),
     );
   const draftCategoriesError =
     draft.categoryIds.length === 0
@@ -264,7 +272,9 @@ function LimitBudgetCardComponent({
                 className="mt-1 text-style-caption text-danger-strong"
                 role="alert"
               >
-                Введи ліміт більше 0
+                {draftLimitFractional
+                  ? `${WHOLE_HRYVNIA_MESSAGE}.`
+                  : "Введи ліміт більше 0"}
               </p>
             )}
           </div>
@@ -288,6 +298,7 @@ function LimitBudgetCardComponent({
             expenseCategoryList={expenseCategoryList}
             existingBudgets={existingBudgets}
             excludeBudgetId={budget.id}
+            period={draft.period}
             resolveLabel={resolveLabel}
             onAdd={(id) =>
               setDraft((d) =>

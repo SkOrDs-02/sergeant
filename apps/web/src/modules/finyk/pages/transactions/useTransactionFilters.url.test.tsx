@@ -131,4 +131,63 @@ describe("useTransactionFilters: параметри URL", () => {
     });
     expect(result.current.filters.selMonth).toEqual({ year: 2026, month: 5 });
   });
+
+  it("невідомий `f` в адресі ігнорується, відомі категорії (включно з власними) приймаються", () => {
+    const { result: bad } = renderHook(() => useFiltersWithRouter(params()), {
+      wrapper: wrapper("/finyk/transactions?f=zzz"),
+    });
+    expect(bad.current.filters.filter).toBe("all");
+    const { result: builtIn } = renderHook(
+      () => useFiltersWithRouter(params()),
+      { wrapper: wrapper("/finyk/transactions?f=food") },
+    );
+    expect(builtIn.current.filters.filter).toBe("food");
+    const { result: custom } = renderHook(
+      () =>
+        useFiltersWithRouter(
+          params({ customCategories: [{ id: "custom_x", label: "Моя" }] }),
+        ),
+      { wrapper: wrapper("/finyk/transactions?f=custom_x") },
+    );
+    expect(custom.current.filters.filter).toBe("custom_x");
+  });
+
+  it("дрил-даун з «Року»: у URL діапазон і категорія, майбутній місяць не пишеться", () => {
+    const { result } = renderHook(
+      () =>
+        useFiltersWithRouter(
+          params({
+            categoryFilter: "food",
+            // Кінець року - грудень (1-based), а зараз червень.
+            categoryMonth: { year: 2026, month: 12 },
+            categoryRange: { fromKey: "2026-01-01", toKey: "2026-12-31" },
+          }),
+        ),
+      { wrapper: wrapper("/finyk/transactions") },
+    );
+    const sp = new URLSearchParams(result.current.search);
+    expect(sp.get("f")).toBe("food");
+    expect(sp.get("from")).toBe("2026-01-01");
+    expect(sp.get("to")).toBe("2026-12-31");
+    expect(sp.has("m")).toBe(false);
+    expect(result.current.filters.selMonth).toEqual({ year: 2026, month: 5 });
+  });
+
+  it("перезавантаження з `from`/`to` в адресі відновлює діапазон", () => {
+    const { result } = renderHook(() => useFiltersWithRouter(params()), {
+      wrapper: wrapper(
+        "/finyk/transactions?f=food&from=2026-01-01&to=2026-12-31",
+      ),
+    });
+    expect(result.current.filters.rangeFilter).toEqual({
+      fromKey: "2026-01-01",
+      toKey: "2026-12-31",
+    });
+    // Перехід на інший місяць скасовує діапазон й прибирає його з адреси.
+    act(() => result.current.filters.goMonth(-1));
+    const sp = new URLSearchParams(result.current.search);
+    expect(sp.has("from")).toBe(false);
+    expect(sp.has("to")).toBe(false);
+    expect(result.current.filters.rangeFilter).toBeNull();
+  });
 });

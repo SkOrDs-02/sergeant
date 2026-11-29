@@ -212,6 +212,95 @@ describe("LimitBudgetCard", () => {
     });
   });
 
+  it("редагування ліміту приймає лише цілі гривні, як і створення", () => {
+    const onSave = vi.fn();
+    const fractional = { ...baseLimitBudget, limit: 700.5 };
+    render(
+      <LimitBudgetCard
+        budget={fractional}
+        categoryLabel="Продукти"
+        spent={100}
+        pctRaw={14}
+        pctRounded={14}
+        remaining={600}
+        isEditing
+        showProactiveAdvice={false}
+        expenseCategoryList={[{ id: "food", label: "Продукти" }]}
+        existingBudgets={[fractional]}
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const field = screen.getByLabelText("Ліміт");
+    // Наявне дробове значення показано як є, а змінити період можна.
+    expect(field).toHaveValue("700.5");
+    fireEvent.change(screen.getByLabelText("Період"), {
+      target: { value: "week" },
+    });
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+    // Нове значення з копійками - помилка вводу.
+    fireEvent.change(field, { target: { value: "800,50" } });
+    expect(
+      screen.getByText("Сума в цілих гривнях, без копійок."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Зберегти")).toBeDisabled();
+    fireEvent.change(field, { target: { value: "800" } });
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+    fireEvent.click(screen.getByText("Зберегти"));
+    expect(onSave).toHaveBeenCalledWith({
+      limit: 800,
+      period: "week",
+      categoryIds: ["food"],
+    });
+  });
+
+  it("тижневий ліміт на категорію з місячним - не дублікат, а перекриття з попередженням", () => {
+    const onSave = vi.fn();
+    const monthly = { ...baseLimitBudget, id: "limit-food-m" };
+    const weekly = {
+      ...baseLimitBudget,
+      id: "limit-food-w",
+      period: "week" as const,
+    };
+    render(
+      <LimitBudgetCard
+        budget={weekly}
+        categoryLabel="Продукти"
+        spent={100}
+        pctRaw={2}
+        pctRounded={2}
+        remaining={4900}
+        isEditing
+        showProactiveAdvice={false}
+        expenseCategoryList={[{ id: "food", label: "Продукти" }]}
+        existingBudgets={[monthly, weekly]}
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    // Змінюємо період тижня на місяць: тепер це точний дублікат ліміту `monthly`.
+    fireEvent.change(screen.getByLabelText("Період"), {
+      target: { value: "month" },
+    });
+    expect(
+      screen.getByText("Ліміт для цієї категорії вже існує"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Зберегти")).toBeDisabled();
+    // Назад на тиждень: той самий набір, але інший період від `monthly`.
+    fireEvent.change(screen.getByLabelText("Період"), {
+      target: { value: "one_time" },
+    });
+    expect(screen.queryByText("Ліміт для цієї категорії вже існує")).toBeNull();
+    expect(
+      screen.getByText(/витрати йдуть в обидва ліміти/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+  });
+
   it("says «Ліміт вичерпано» without an amount when spent equals the limit", () => {
     render(
       <LimitBudgetCard

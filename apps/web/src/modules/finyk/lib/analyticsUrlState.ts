@@ -36,11 +36,16 @@ export function parseAnalyticsUrl(
   const kind = params.get("p");
   const from = params.get("from");
   const to = params.get("to");
-  let period = periodOf("month", todayKey);
+  const fallback = periodOf("month", todayKey);
+  let period = fallback;
+  // Майбутні періоди відкидаємо (як і в «Операціях»): початок після сьогодні
+  // повертає поточний місяць.
   if (kind !== null && CALENDAR_KINDS.has(kind) && validDay(from)) {
-    period = periodOf(kind as CalendarPeriodKind, from);
+    const candidate = periodOf(kind as CalendarPeriodKind, from);
+    if (candidate.fromKey <= todayKey) period = candidate;
   } else if (kind === "range" && validDay(from) && validDay(to)) {
-    period = rangePeriod(from, to);
+    const candidate = rangePeriod(from, to);
+    if (candidate.fromKey <= todayKey) period = candidate;
   }
   return {
     period,

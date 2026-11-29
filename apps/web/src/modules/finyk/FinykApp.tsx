@@ -311,6 +311,7 @@ export default function App({
             }}
             dayFilter={focusTransactionDate}
             onClearDayFilter={() => navigate("transactions")}
+            onConnectBank={() => setShowLoginOverlay(true)}
             onEditManualExpense={(id) => {
               setEditingManualExpenseId(String(id));
               setShowExpenseSheet(true);
@@ -362,6 +363,7 @@ export default function App({
             mono={mergedMono}
             storage={storage}
             showBalance={showBalance}
+            onConnectBank={() => setShowLoginOverlay(true)}
             onSelectCategory={(categoryId, period) => {
               // Порядок важливий: спершу кладемо категорію, тоді
               // переходимо. `Transactions` монтується вже з нею й одразу
@@ -394,6 +396,7 @@ export default function App({
             mono={mergedMono}
             storage={storage}
             showBalance={showBalance}
+            onConnectBank={() => setShowLoginOverlay(true)}
           />
         </SectionErrorBoundary>
       );

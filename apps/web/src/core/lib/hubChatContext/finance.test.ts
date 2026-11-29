@@ -290,7 +290,11 @@ describe("appendFinanceLines", () => {
   });
 
   it("чинний ліміт «Покупки» рахує й «Техніку» (охоплення ліміту, а не сирий categoryId)", () => {
-    const june = Math.floor(NOW.getTime() / 1000) - 100;
+    // Дати ПІСЛЯ переходу таксономії (2026-09-01, `preservePreCutoverTechCategory`
+    // у finyk-domain/lib/categories.ts): до нього техніка й так резолвиться в
+    // «Покупки», тож тест проходив би і зі старим кодом.
+    const after = new Date("2026-10-15T12:00:00Z");
+    const october = Math.floor(after.getTime() / 1000) - 100;
     const data = (extra: Record<string, unknown>) =>
       baseData({
         budgets: [
@@ -304,17 +308,26 @@ describe("appendFinanceLines", () => {
         ],
         txCategories: { "t-tech": "tech", "t-shop": "shopping" },
         statTx: [
-          { id: "t-tech", amount: -100000, time: june, description: "Laptop" },
-          { id: "t-shop", amount: -20000, time: june, description: "Shop" },
+          {
+            id: "t-tech",
+            amount: -100000,
+            time: october,
+            description: "Laptop",
+          },
+          { id: "t-shop", amount: -20000, time: october, description: "Shop" },
         ],
       });
     const line = (extra: Record<string, unknown>) =>
-      joined(data(extra), NOW)
+      joined(data(extra), after)
         .split("\n")
         .find((l) => l.startsWith("[Ліміти]"))
         ?.replace(/\s/g, "");
     // Чинний ліміт без версії таксономії: 1 000 (техніка) + 200 (покупки).
     expect(line({})).toMatch(/1200\//);
+    // Ліміт зі свіжою таксономією (версія 2): техніка окрема, лишається 200.
+    const v2 = line({ categoryTaxonomyVersion: 2 });
+    expect(v2).toMatch(/200\//);
+    expect(v2).not.toMatch(/1200\//);
   });
 
   it("emits monthly plan and subscriptions", () => {

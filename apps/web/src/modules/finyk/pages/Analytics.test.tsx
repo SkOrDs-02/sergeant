@@ -132,9 +132,11 @@ describe("Analytics page", () => {
     expect(screen.getByText("Категорії")).toBeInTheDocument();
     // Поточний місяць: дельти продавців теж міряються тими ж днями.
     expect(screen.getByText("Найбільші продавці")).toBeInTheDocument();
-    // empty-state copy for no data
-    expect(screen.getByText("Поки немає витрат")).toBeInTheDocument();
-    expect(screen.getByText("Поки немає продавців")).toBeInTheDocument();
+    // empty-state copy for no data: однаковий заголовок у «Категоріях» і в
+    // «Найбільших продавцях» (поточний місяць).
+    expect(screen.getAllByText("Цього місяця витрат ще немає.")).toHaveLength(
+      2,
+    );
   });
 
   it("disables the next-month button while on the current month", async () => {
@@ -197,8 +199,7 @@ describe("Analytics page", () => {
       ));
     });
 
-    expect(screen.queryByText("Поки немає витрат")).toBeNull();
-    expect(screen.queryByText("Поки немає продавців")).toBeNull();
+    expect(screen.queryByText("Цього місяця витрат ще немає.")).toBeNull();
     expect(
       container.querySelectorAll('[class*="animate-pulse"]').length,
     ).toBeGreaterThanOrEqual(5);
@@ -311,8 +312,7 @@ describe("Analytics page", () => {
     expect(
       screen.queryByText("Не вдалось завантажити операції"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Поки немає витрат")).toBeInTheDocument();
-    expect(screen.getByText("Поки немає продавців")).toBeInTheDocument();
+    expect(screen.getAllByText("За цей період витрат немає.")).toHaveLength(2);
   });
 
   it("clamps the bank slice to the selected month (mirror-overlay leak)", async () => {
@@ -884,6 +884,7 @@ describe("Analytics: порожні стани й URL (звіт 2026-11-29)", ()
     );
   }
 
+  const onConnectBank = vi.fn();
   function renderRouted(
     entry = "/finyk/analytics",
     storage: AnalyticsProps["storage"] = buildStorage(),
@@ -891,23 +892,30 @@ describe("Analytics: порожні стани й URL (звіт 2026-11-29)", ()
     return render(
       <MemoryRouter initialEntries={[entry]}>
         <Probe />
-        <Analytics mono={buildMono()} storage={storage} />
+        <Analytics
+          mono={buildMono()}
+          storage={storage}
+          onConnectBank={onConnectBank}
+        />
       </MemoryRouter>,
     );
   }
 
-  it("поточний місяць без витрат: «Цього місяця…» і кнопка підключення Monobank", async () => {
+  it("поточний місяць без витрат: розрізнення в заголовку, кнопка підключення Monobank не чіпає URL", async () => {
     await act(async () => {
-      renderRouted();
+      renderRouted("/finyk/analytics?p=month&from=2026-06-01&tag=t");
     });
+    // `EmptyState compact` ховає опис, тож текст стоїть у ЗАГОЛОВКУ.
     expect(
-      screen.getAllByText(
-        "Цього місяця витрат ще немає. Додай першу або підключи Monobank.",
-      ).length,
+      screen.getAllByText("Цього місяця витрат ще немає.").length,
     ).toBeGreaterThan(0);
-    expect(
+    const before = screen.getByTestId("search").textContent;
+    fireEvent.click(
       screen.getByRole("button", { name: "Підключити Monobank" }),
-    ).toBeInTheDocument();
+    );
+    expect(onConnectBank).toHaveBeenCalledTimes(1);
+    // Оверлей відкриває власник без навігації: параметри періоду на місці.
+    expect(screen.getByTestId("search").textContent).toBe(before);
   });
 
   it("минулий місяць без витрат: «За цей період витрат немає», без Monobank", async () => {

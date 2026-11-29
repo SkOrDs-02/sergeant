@@ -91,6 +91,8 @@ export type AssetsProps = {
   showBalance?: boolean;
   initialOpenDebt?: boolean;
   initialOpenSubscriptions?: boolean;
+  /** Відкрити оверлей підключення Monobank (порожня група карток). */
+  onConnectBank?: (() => void) | undefined;
 };
 
 export type SectionOpenState = {
