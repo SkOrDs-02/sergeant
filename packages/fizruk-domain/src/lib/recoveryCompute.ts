@@ -167,12 +167,13 @@ export function computeWellbeingSignal(
   stamped.sort((a, b) => b.t - a.t);
   const sorted = stamped.map((x) => x.e);
 
-  // `0`, `""` і не-число — «не вказано», не «спав 0 годин» (інакше +0.3).
+  // `null`, `""` і не-число — «не вказано». `0` — свідоме «не спав» (форма
+  // приймає 0..24, чат-тул пише 0), і воно мусить сповільнювати відновлення.
   const hasSleep = (e: Partial<DailyLogEntry>): boolean => {
     const v: unknown = e.sleepHours;
     if (v == null || v === "") return false;
     const n = Number(v);
-    return Number.isFinite(n) && n > 0;
+    return Number.isFinite(n) && n >= 0;
   };
   const hasEnergy = (e: Partial<DailyLogEntry>): boolean => {
     const v: unknown = e.energyLevel;

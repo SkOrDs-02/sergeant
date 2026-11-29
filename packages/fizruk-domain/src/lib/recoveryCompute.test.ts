@@ -550,15 +550,26 @@ describe("computeWellbeingSignal — відбір записів", () => {
     );
     expect(s.multiplier).toBeCloseTo(0.9);
   });
-  it('sleepHours 0 і "" — «не вказано»', () => {
+  it('sleepHours "" — «не вказано», а 0 — свідоме «не спав»', () => {
     const at = "2026-11-25T07:00:00Z";
-    expect(
-      computeWellbeingSignal([{ at, sleepHours: 0 }], now).multiplier,
-    ).toBe(1);
     expect(
       computeWellbeingSignal([{ at, sleepHours: "" as unknown as number }], now)
         .multiplier,
     ).toBe(1);
+    // Форма приймає 0..24, чат-тул пише 0: безсонна ніч сповільнює відновлення.
+    expect(
+      computeWellbeingSignal([{ at, sleepHours: 0 }], now).multiplier,
+    ).toBe(1.3);
+  });
+  it("свіжий сон 0 не поступається старішому доброму запису", () => {
+    const s = computeWellbeingSignal(
+      [
+        { at: "2026-11-24T02:00:00Z", sleepHours: 9 },
+        { at: "2026-11-25T07:00:00Z", sleepHours: 0 },
+      ],
+      now,
+    );
+    expect(s.multiplier).toBe(1.3);
   });
   it("запис із майбутнього не враховується", () => {
     const s = computeWellbeingSignal(

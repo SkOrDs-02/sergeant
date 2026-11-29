@@ -17,6 +17,7 @@ import type { Insight } from "@shared/lib/insights/types";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import { useMeasurements } from "../hooks/useMeasurements";
 import { useRecovery } from "../hooks/useRecovery";
+import { useDailyLog } from "../hooks/useDailyLog";
 import { useInjuries } from "../hooks/useInjuries";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
 import { isFizrukReadBootInFlight } from "../hooks/useFizrukSqliteReadBoot";
@@ -118,6 +119,7 @@ export function Dashboard({
     return formatKyivNominativeDate();
   }, [kyivNow]);
   const rec = useRecovery();
+  const { entries: dailyLogEntries } = useDailyLog();
   const { all: injuryMarks } = useInjuries();
   const {
     workouts,
@@ -398,8 +400,13 @@ export function Dashboard({
       (r) => r.kind === "muscle" && r.status === "red",
     );
     if (!hasRedMuscleRow) return {};
-    return forecastFullRecoveryByDate(workouts || [], musclesUk);
-  }, [heroRecoveryRows, workouts, musclesUk]);
+    return forecastFullRecoveryByDate(
+      workouts || [],
+      musclesUk,
+      undefined,
+      dailyLogEntries,
+    );
+  }, [heroRecoveryRows, workouts, musclesUk, dailyLogEntries]);
 
   const heroState: HeroCardState = useMemo(() => {
     if (activeWorkout?.startedAt) {
