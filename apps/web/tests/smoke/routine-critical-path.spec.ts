@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import {
   KYIV,
   addHabit,
+  gotoWithAbortRetry,
   expectHero,
   habitRow,
   habitToggle,
@@ -14,6 +15,7 @@ import {
   prepareRoutinePage,
   reloadRoutine,
   streakLine,
+  waitForRoutineJournalDrained,
 } from "./routineHelpers";
 
 /**
@@ -39,6 +41,7 @@ test.use({
 test("@critical routine: відмітка → reload → стан і серія на місці", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
   await addHabit(page, "Читати", { recurrence: "Щодня" });
@@ -51,6 +54,11 @@ test("@critical routine: відмітка → reload → стан і серія 
   await expectHero(page, 1, 1);
   await expect(streakLine(page, "Найкраща серія 1 день")).toBeVisible();
 
+  // Свідомо БЕЗ барʼєра сервіс-воркера і без очікування перед reload: сценарій
+  // «створив одразу -> відмітив -> перезавантажив одразу» і є регресією дефекту
+  // 2026-11-29 (реплей журналу на старті писав звичку й відмітку на диск, але
+  // кеш не перечитувався: «Звичок ще немає» до наступного reload, 5 з 5 запусків
+  // на продакшн-збірці). Барʼєр додав би ~2 с і сховав би його.
   await reloadRoutine(page, "Читати");
   await expect(habitToggle(page, "Читати")).toHaveAttribute(
     "aria-pressed",
@@ -321,7 +329,7 @@ test("@routine routine: видалення звички з відмітками 
     .click();
   await expect(habitRow(page, "Зарядка")).toBeVisible();
 
-  await reloadRoutine(page, "Зарядка");
+  await reloadRoutine(page, "Зарядка", { barrier: true });
   await expect(habitToggle(page, "Зарядка")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -344,6 +352,9 @@ test("@routine routine: гість після reload не бачить «Зви�
   await addHabit(page, "Читати", { recurrence: "Щодня" });
   await addHabit(page, "Біг", { recurrence: "Щодня" });
   await markDone(page, "Читати");
+  // Тест про читання наявних даних, не про реплей журналу (його покриває
+  // `@critical` «відмітка → reload»): спершу всі записи мусять лягти на диск.
+  await waitForRoutineJournalDrained(page);
 
   // Спостерігач ставиться до наступного завантаження: від DOMContentLoaded і до
   // появи назви звички в DOM фіксує, чи бодай раз був порожній стан.
@@ -373,7 +384,7 @@ test("@routine routine: гість після reload не бачить «Зви�
   });
 
   for (const path of ["/routine", "/routine/habits", "/routine/stats"]) {
-    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await gotoWithAbortRetry(page, path);
     // innerText ігнорує прихований вміст (sr-only дубль назви на /habits).
     await page.waitForFunction(
       () => document.body.innerText.includes("Читати"),

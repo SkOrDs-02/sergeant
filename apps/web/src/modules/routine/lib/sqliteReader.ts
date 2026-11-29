@@ -155,6 +155,15 @@ let completionsPublishedSeq = 0;
 let stateRefreshSeq = 0;
 let statePublishedSeq = 0;
 
+/**
+ * Необовʼязковий «дзвінок назад» читачів: `published = false`, коли знімок
+ * диска відкинуто гвардом (запис у польоті або новіша публікація). Потрібен
+ * реплею журналу, щоб повторити читання, а не вважати кеш свіжим.
+ */
+export interface RefreshOutcome {
+  published: boolean;
+}
+
 /** Returns the current cached completions (sync, zero-cost). */
 export function getCachedSqliteCompletions(): SqliteCompletionsCache {
   return cache;
@@ -171,7 +180,9 @@ export function getCachedSqliteCompletions(): SqliteCompletionsCache {
 export async function refreshSqliteCompletions(
   client: SqliteMigrationClient,
   userId: string,
+  outcome?: RefreshOutcome,
 ): Promise<SqliteCompletionsCache> {
+  if (outcome) outcome.published = true;
   const seq = ++completionsRefreshSeq;
   const localWrites = markRoutineLocalWrites();
   const rows = await client.all<{ id: string }>(
@@ -210,7 +221,10 @@ export async function refreshSqliteCompletions(
     };
     return cache;
   }
-  if (seq <= completionsPublishedSeq) return cache;
+  if (seq <= completionsPublishedSeq) {
+    if (outcome) outcome.published = false;
+    return cache;
+  }
   // Той самий причинний гвард, що й у `refreshSqliteRoutineState`: знімок,
   // прочитаний доки dual-write у польоті, старший за write-through-відмітку.
   // Найперший boot-refresh нового акаунта чекає, поки відкриється sqlite-wasm
@@ -222,6 +236,7 @@ export async function refreshSqliteCompletions(
   // запису без write-through, тож відкинутий знімок лишив би історію відміток
   // порожньою на всю сесію.
   if (cache.refreshedAt !== null && routineLocalWritesMoved(localWrites)) {
+    if (outcome) outcome.published = false;
     return cache;
   }
   completionsPublishedSeq = seq;
@@ -284,7 +299,9 @@ export function getCachedSqliteRoutineState(): SqliteRoutineStateCache {
 export async function refreshSqliteRoutineState(
   client: SqliteMigrationClient,
   userId: string,
+  outcome?: RefreshOutcome,
 ): Promise<SqliteRoutineStateCache> {
+  if (outcome) outcome.published = true;
   const seq = ++stateRefreshSeq;
   const localWrites = markRoutineLocalWrites();
   const [habits, tags, categories, prefs, order, notes, skips, counts] =
@@ -311,13 +328,17 @@ export async function refreshSqliteRoutineState(
       counts,
     });
   }
-  if (seq <= statePublishedSeq) return stateCache;
+  if (seq <= statePublishedSeq) {
+    if (outcome) outcome.published = false;
+    return stateCache;
+  }
   // Знімок, прочитаний доки локальний запис у польоті, причинно старший за
   // оптимістичний стан — публікувати його означає затерти щойно створене
   // нулем. Розбір і заміри — `./localWriteWindow.ts`. Лише для теплого кеша:
   // холодному (реплей журналу на старті, write-through-у не було) нічого
   // захищати, а відкинутий знімок лишив би звички порожніми.
   if (stateCache.refreshedAt !== null && routineLocalWritesMoved(localWrites)) {
+    if (outcome) outcome.published = false;
     return stateCache;
   }
   statePublishedSeq = seq;

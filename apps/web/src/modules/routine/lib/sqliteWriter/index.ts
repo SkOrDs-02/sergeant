@@ -173,6 +173,7 @@ export function __clearRoutineDualWriteContextForTests(): void {
   pendingBeforeRegistration.length = 0;
   // Запуски «померлої» сторінки не мають тримати наступні (`routineDualWriteIdle`).
   inFlight = Promise.resolve();
+  replayRefreshes = Promise.resolve();
   __resetColdWriteGuardForTests();
 }
 
@@ -321,6 +322,13 @@ setRoutineColdRebaseListener(({ prev, next }: ColdRebaseCorrection) => {
 // послідовна черга як у finyk/nutrition: тут завдання стартує одразу,
 // планування не змінюється — змінна лише дає чим дочекатись їх усіх.
 let inFlight: Promise<unknown> = Promise.resolve();
+/**
+ * Перечитування кеша після реплею НЕ входить в `inFlight`: воно чекає тиші
+ * записів (`whenRoutineLocalWritesIdle`), а `ordered`-запуск чекає `inFlight`.
+ * Якби refresh сидів у ньому, корекція порядку чекала б refresh, а refresh її
+ * запис: взаємне очікування до стелі. `routineDualWriteIdle` дочекається обох.
+ */
+let replayRefreshes: Promise<unknown> = Promise.resolve();
 
 /**
  * Resolves once every dual-write started so far has settled.
@@ -332,9 +340,11 @@ let inFlight: Promise<unknown> = Promise.resolve();
  */
 export async function routineDualWriteIdle(): Promise<void> {
   let awaited: Promise<unknown> | null = null;
-  while (awaited !== inFlight) {
+  let awaitedRefreshes: Promise<unknown> | null = null;
+  while (awaited !== inFlight || awaitedRefreshes !== replayRefreshes) {
     awaited = inFlight;
-    await awaited;
+    awaitedRefreshes = replayRefreshes;
+    await Promise.all([awaited, awaitedRefreshes]);
   }
 }
 
@@ -525,16 +535,14 @@ function startRoutineRun(
       // Паритет читає всі таблиці: після закриття вікна, а не всередині нього.
       const probe = parityProbe as (() => Promise<void>) | null;
       if (probe) await probe();
-    })
-    .then(() => {
-      // Реплей (`next === null`) — після закриття вікна, інакше гвард
-      // теплого кеша відкинув би це читання як причинно застаріле.
-      if (next === null && wroteRows(outcome)) {
-        return refreshAfterReplay(ctx);
-      }
-      return undefined;
     });
   inFlight = Promise.allSettled([inFlight, task]);
+  // Реплей (`next === null`) — після закриття вікна, інакше гвард теплого кеша
+  // відкинув би це читання як причинно застаріле; і поза `inFlight`.
+  const refresh = task.then(() =>
+    next === null && wroteRows(outcome) ? refreshAfterReplay(ctx) : undefined,
+  );
+  replayRefreshes = Promise.allSettled([replayRefreshes, refresh]);
 }
 
 function wroteRows(outcome: DualWriteOutcome | null): boolean {
