@@ -45,16 +45,30 @@ function todaySpendPoints(
   end: number,
 ): Array<[number, number]> {
   const excluded = new Set(excludedTxIds);
-  const points: Array<[number, number]> = [];
+  const raw: Array<[number, number]> = [];
   for (const tx of transactions ?? []) {
     if (!tx || excluded.has(tx.id) || (tx.amount ?? 0) >= 0) continue;
     const ms = txTimeMs(tx.time);
     if (!Number.isFinite(ms) || ms < start || ms >= end) continue;
     const amt = getTxStatAmount(tx, txSplits);
     if (!Number.isFinite(amt) || amt <= 0) continue;
-    points.push([Math.floor((ms - start) / 60_000), Math.round(amt)]);
+    raw.push([Math.floor((ms - start) / 60_000), amt]);
   }
-  return points.sort((a, b) => a[0] - b[0]);
+  raw.sort((a, b) => a[0] - b[0]);
+  // Накопичуємо точні значення і округлюємо накопичений підсумок, а не
+  // кожну витрату: інакше три по 10,40 дають 30 при `todaySpent` 31.
+  // Крок точки = різниця округлених підсумків, тож їх сума рівно
+  // `round(Σ)`, як і в `todaySpent`.
+  const points: Array<[number, number]> = [];
+  let exact = 0;
+  let prevRounded = 0;
+  for (const [minute, amt] of raw) {
+    exact += amt;
+    const rounded = Math.round(exact);
+    points.push([minute, rounded - prevRounded]);
+    prevRounded = rounded;
+  }
+  return points;
 }
 
 /**

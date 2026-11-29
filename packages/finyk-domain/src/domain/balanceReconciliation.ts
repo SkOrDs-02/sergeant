@@ -82,19 +82,33 @@ export interface ReconcileAccountResult {
  */
 function pickAnchor(
   transactions: readonly ReconcileTransaction[],
+  accountBalance: number,
 ): ReconcileTransaction | null {
-  let best: ReconcileTransaction | null = null;
-  let bestTime = Number.NEGATIVE_INFINITY;
+  // Монобанк віддає час із точністю до секунди, тож кілька операцій однієї
+  // секунди мають невизначений порядок. Беремо всі з найсвіжішої секунди й
+  // вважаємо збігом, якщо `balance` БУДЬ-якої з них дорівнює знімку; тай-брейк
+  // стабільний за id, тож результат не залежить від порядку вхідного масиву.
+  let latestSecond = Number.NEGATIVE_INFINITY;
+  let latest: ReconcileTransaction[] = [];
   for (const tx of transactions) {
     if (tx.balance === null || tx.hold === true) continue;
     const t = Date.parse(tx.time);
     if (!Number.isFinite(t)) continue;
-    if (t > bestTime) {
-      bestTime = t;
-      best = tx;
+    const sec = Math.floor(t / 1000);
+    if (sec > latestSecond) {
+      latestSecond = sec;
+      latest = [tx];
+    } else if (sec === latestSecond) {
+      latest.push(tx);
     }
   }
-  return best;
+  if (latest.length === 0) return null;
+  const byId = (a: ReconcileTransaction, b: ReconcileTransaction) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  latest.sort(byId);
+  return (
+    latest.find((tx) => tx.balance === accountBalance) ?? latest[0] ?? null
+  );
 }
 
 export function reconcileAccount(
@@ -108,7 +122,7 @@ export function reconcileAccount(
   };
   if (input.accountBalance === null) return unknown;
 
-  const anchor = pickAnchor(input.transactions);
+  const anchor = pickAnchor(input.transactions, input.accountBalance);
   if (!anchor || anchor.balance === null) return unknown;
 
   const diff = input.accountBalance - anchor.balance;

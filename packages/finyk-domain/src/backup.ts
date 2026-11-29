@@ -11,6 +11,8 @@
  * no React. Safe to import from tests and from the mobile app.
  */
 
+import { sanitizeCashOnHand } from "./domain/cashOnHand.js";
+import { isUnsafeMapKey, sanitizeTxSplitsMap } from "./lib/transactions.js";
 import { FINYK_BACKUP_STORAGE_KEYS } from "./storageKeys.js";
 
 /** Версія формату експорту JSON (бекап). */
@@ -97,6 +99,64 @@ function needObj(
   return v as Record<string, unknown>;
 }
 
+/** Скінченне число або числовий рядок → число; інакше `null`. */
+function finiteNumber(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Копія мапи без небезпечних ключів (`__proto__`, `constructor`,
+ * `prototype`): `JSON.parse` створює `__proto__` власним ключем, і присвоєння
+ * `out["__proto__"] = …` у наївному копіюванні підмінило б прототип.
+ */
+function safeMapEntries(
+  src: Record<string, unknown>,
+): Array<[string, unknown]> {
+  return Object.entries(src).filter(([k]) => !isUnsafeMapKey(k));
+}
+
+/**
+ * Числові поля вкладених записів (аудит 2026-11-29): `limit` бюджету,
+ * `amount` ручної операції, `billingDay` підписки. Повертає копії рядків із
+ * нормалізованими числами; невалідне значення кидає, як і решта перевірок.
+ */
+function normalizeNestedNumbers(field: string, items: unknown[]): unknown[] {
+  const bad = () => new Error(`Некоректний запис у «${field}»`);
+  if (field === "budgets") {
+    return items.map((row) => {
+      const r = row as Record<string, unknown>;
+      if (r["limit"] === undefined) return row;
+      const n = finiteNumber(r["limit"]);
+      if (n === null || n < 0) throw bad();
+      return { ...r, limit: n };
+    });
+  }
+  if (field === "manualExpenses") {
+    return items.map((row) => {
+      const r = row as Record<string, unknown>;
+      if (r["amount"] === undefined) return row;
+      const n = finiteNumber(r["amount"]);
+      if (n === null) throw bad();
+      return { ...r, amount: n };
+    });
+  }
+  if (field === "subscriptions") {
+    return items.map((row) => {
+      const r = row as Record<string, unknown>;
+      if (r["billingDay"] === undefined) return row;
+      const n = finiteNumber(r["billingDay"]);
+      if (n === null || !Number.isInteger(n) || n < 1 || n > 31) throw bad();
+      return { ...r, billingDay: n };
+    });
+  }
+  return items;
+}
+
 /** Поля-масиви, де кожен елемент це рядок-id. */
 const STRING_ITEM_FIELDS: ReadonlySet<string> = new Set([
   "hiddenAccounts",
@@ -138,7 +198,8 @@ function checkArrayItems(field: string, items: unknown[]): void {
 
 /**
  * Перевіряє та нормалізує обʼєкт бекапу для застосування в сховище.
- * Підтримує version 1 (без категорій/сплітів) і 2 (повний набір).
+ * Підтримує version 1 (без категорій/сплітів), 2 (повний набір) і 3 (поточна,
+ * {@link FINYK_BACKUP_VERSION}: + нотатки, теги, правила мерчантів, готівка).
  */
 export function normalizeFinykBackup(parsed: unknown): FinykBackup {
   if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -183,13 +244,17 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     const v = needArr(obj[field], field);
     if (v) {
       checkArrayItems(field, v);
-      out[field] = v;
+      out[field] = normalizeNestedNumbers(field, v);
     }
   }
 
-  const cash = obj["cashOnHand"];
-  if (cash && typeof cash === "object" && !Array.isArray(cash)) {
-    out.cashOnHand = cash as Record<string, unknown>;
+  const cash = needObj(obj["cashOnHand"], "cashOnHand");
+  if (cash) {
+    // Той самий санітайзер, що читає сховище: форма, яку він відкине на
+    // читанні, не має потрапляти в бекап «тихо».
+    const state = sanitizeCashOnHand(cash);
+    if (!state) throw new Error("Некоректний запис у «cashOnHand»");
+    out.cashOnHand = state as unknown as Record<string, unknown>;
   }
 
   if (obj["monthlyPlan"] !== undefined && obj["monthlyPlan"] !== null) {
@@ -199,7 +264,21 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     ) {
       throw new Error("Поле «monthlyPlan» має бути обʼєктом");
     }
-    out.monthlyPlan = obj["monthlyPlan"] as Record<string, unknown>;
+    const plan: Record<string, unknown> = {};
+    for (const [k, v] of safeMapEntries(
+      obj["monthlyPlan"] as Record<string, unknown>,
+    )) {
+      // Суми плану - рядок (поле вводу) або число; вкладене не має сенсу.
+      if (
+        (k === "income" || k === "expense" || k === "savings") &&
+        typeof v !== "string" &&
+        finiteNumber(v) === null
+      ) {
+        throw new Error("Некоректний запис у «monthlyPlan»");
+      }
+      plan[k] = v;
+    }
+    out.monthlyPlan = plan;
   }
 
   const OBJECT_FIELDS = [
@@ -209,27 +288,48 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
   ] as const;
   for (const field of OBJECT_FIELDS) {
     const v = needObj(obj[field], field);
-    if (v) out[field] = v;
+    if (!v) continue;
+    if (field === "txSplits") {
+      for (const [, list] of safeMapEntries(v)) {
+        if (!Array.isArray(list)) {
+          throw new Error("Некоректний запис у «txSplits»");
+        }
+      }
+      out.txSplits = sanitizeTxSplitsMap(v);
+      continue;
+    }
+    const clean: Record<string, unknown> = {};
+    for (const [k, value] of safeMapEntries(v)) {
+      if (field === "txCategories" && typeof value !== "string") {
+        throw new Error("Некоректний запис у «txCategories»");
+      }
+      clean[k] = value;
+    }
+    out[field] = clean;
   }
 
   const notes = needObj(obj["txNotes"], "txNotes");
   if (notes) {
-    for (const note of Object.values(notes)) {
+    const clean: Record<string, string> = {};
+    for (const [k, note] of safeMapEntries(notes)) {
       if (typeof note !== "string") {
         throw new Error("Некоректний запис у txNotes");
       }
+      clean[k] = note;
     }
-    out.txNotes = notes as Record<string, string>;
+    out.txNotes = clean;
   }
 
   const tags = needObj(obj["txTags"], "txTags");
   if (tags) {
-    for (const list of Object.values(tags)) {
+    const clean: Record<string, string[]> = {};
+    for (const [k, list] of safeMapEntries(tags)) {
       if (!Array.isArray(list) || list.some((t) => typeof t !== "string")) {
         throw new Error("Некоректний запис у txTags");
       }
+      clean[k] = list as string[];
     }
-    out.txTags = tags as Record<string, string[]>;
+    out.txTags = clean;
   }
 
   if (obj["networthHistory"] !== undefined && obj["networthHistory"] !== null) {

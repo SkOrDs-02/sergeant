@@ -40,8 +40,59 @@ function readSplits(
   txSplits: TxSplitsLike,
   id: string,
 ): readonly SpendingSplitLike[] {
-  const v = txSplitsFor(txSplits, id);
-  return Array.isArray(v) ? (v as readonly SpendingSplitLike[]) : [];
+  return sanitizeTxSplitList(txSplitsFor(txSplits, id));
+}
+
+/** Ключі, які ніколи не стають власними ключами мап з імпортованого JSON. */
+const UNSAFE_MAP_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+export function isUnsafeMapKey(key: string): boolean {
+  return UNSAFE_MAP_KEYS.has(key);
+}
+
+/**
+ * Сирий список часток спліту → лише валідні: обʼєкт із непорожнім
+ * `categoryId` та скінченною додатною числовою `amount` (гривні).
+ * Рядки, NaN, ±Infinity, нуль і відʼємні частки відкидаються: інакше
+ * `reduce` склеював би їх у рядок (`"0150150"`) чи отруював підсумок NaN.
+ */
+export function sanitizeTxSplitList(raw: unknown): SpendingSplitLike[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SpendingSplitLike[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const categoryId = r["categoryId"];
+    const amount = r["amount"];
+    if (typeof categoryId !== "string" || categoryId === "") continue;
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+      continue;
+    }
+    out.push({ categoryId, amount });
+  }
+  return out;
+}
+
+/**
+ * Сира мапа `txId → частки` → безпечна мапа: небезпечні ключі
+ * (`__proto__` тощо) викинуто, частки пройшли {@link sanitizeTxSplitList},
+ * порожні списки відкинуто.
+ */
+export function sanitizeTxSplitsMap(
+  raw: unknown,
+): Record<string, SpendingSplitLike[]> {
+  const out: Record<string, SpendingSplitLike[]> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (isUnsafeMapKey(key)) continue;
+    const list = sanitizeTxSplitList(value);
+    if (list.length > 0) out[key] = list;
+  }
+  return out;
 }
 
 /**
