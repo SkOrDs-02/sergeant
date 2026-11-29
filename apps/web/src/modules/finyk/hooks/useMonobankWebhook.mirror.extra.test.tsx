@@ -45,9 +45,14 @@ vi.mock("../../../core/observability/analytics", () => ({
 }));
 
 const fetchAllMonoTransactions = vi.fn();
+const truncatedFlag = vi.hoisted(() => ({ value: false }));
 vi.mock("./monoTransactionsLoader", () => ({
   fetchAllMonoTransactions: (...args: unknown[]) =>
     fetchAllMonoTransactions(...args),
+  fetchAllMonoTransactionsWithMeta: async (...args: unknown[]) => ({
+    transactions: await fetchAllMonoTransactions(...args),
+    truncated: Boolean(truncatedFlag.value),
+  }),
 }));
 
 // Mirror gate — tick controlled via mirrorState

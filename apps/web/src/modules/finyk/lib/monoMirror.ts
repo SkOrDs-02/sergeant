@@ -217,11 +217,26 @@ export async function writeMonoAccountSnapshots(
     const cutoff = new Date(
       at - SNAPSHOT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
     ).toISOString();
-    await client.run(
-      `DELETE FROM finyk_mono_account_snapshots
-        WHERE user_id = ? AND snapshot_at < ?`,
-      [userId, cutoff],
-    );
+    // Лише рахунки поточної пачки й ніколи не останній знімок рахунку:
+    // рахунок, що перестав оновлюватись, лишає по собі хоч один знімок.
+    for (const chunk of chunked(
+      ids.map((id) => [id]),
+      400,
+    )) {
+      await client.run(
+        `DELETE FROM finyk_mono_account_snapshots
+          WHERE user_id = ?
+            AND account_id IN (${chunk.map(() => "?").join(", ")})
+            AND snapshot_at < ?
+            AND EXISTS (
+              SELECT 1 FROM finyk_mono_account_snapshots newer
+               WHERE newer.user_id = finyk_mono_account_snapshots.user_id
+                 AND newer.account_id = finyk_mono_account_snapshots.account_id
+                 AND newer.snapshot_at > finyk_mono_account_snapshots.snapshot_at
+            )`,
+        [userId, ...chunk.flat(), cutoff],
+      );
+    }
   }
   return rows.length;
 }

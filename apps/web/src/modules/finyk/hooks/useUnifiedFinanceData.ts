@@ -29,7 +29,7 @@ export function useUnifiedFinanceData({
   hiddenAccountIds,
 }: UseUnifiedFinanceDataArgs) {
   // AI-CONTEXT: залежності — лише поля `privat`, які читає мемо, а не весь
-  // обʼєкт: `usePrivatbank` повертає новий літерал на кожен рендер, і з
+  // обʼєкт: `usePrivatbank` колись повертав новий літерал на кожен рендер, і з
   // `[privat]` у залежностях `realTx` змінював ідентичність щоразу.
   const privatConnected = privat.connected;
   const privatRefresh = privat.refresh;

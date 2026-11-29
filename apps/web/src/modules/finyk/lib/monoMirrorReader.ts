@@ -50,6 +50,8 @@ let cache: SqliteMonoMirrorCache = EMPTY_CACHE;
 // earlier but finished later must not clobber a newer snapshot.
 let refreshSeq = 0;
 let publishedSeq = 0;
+/** Користувач, чиї дані зараз у `cache` (null: порожній або засіяний тестом). */
+let cacheUserId: string | null = null;
 
 /**
  * Last-non-empty snapshot of transactions. Preserved across refreshes so
@@ -131,6 +133,7 @@ export function getVisibleFinykMonoMirrorStateWithLastGood(): SqliteMonoMirrorCa
 /** Test-only escape hatch: clears the cache between specs. */
 export function clearFinykMonoMirrorCache(): void {
   cache = EMPTY_CACHE;
+  cacheUserId = null;
   lastGoodTransactions = [];
   refreshSeq = 0;
   publishedSeq = 0;
@@ -191,8 +194,15 @@ function jsonSame(a: unknown, b: unknown): boolean {
 }
 
 /** Чи кеш уже містить усе, що описує підказка (тоді refresh можна пропустити). */
-function cacheAlreadyHolds(hint: MonoMirrorRefreshHint): boolean {
+function cacheAlreadyHolds(
+  hint: MonoMirrorRefreshHint,
+  userId: string,
+): boolean {
   if (cache.refreshedAt === null) return false;
+  // Кеш чужого користувача (зміна акаунта в тій самій вкладці) не «тримає».
+  if (cacheUserId !== userId) return false;
+  // Інше перечитування ще в дорозі: кеш може скоро змінитись, пропуск небезпечний.
+  if (refreshSeq !== publishedSeq) return false;
   const { transactions, accounts, deletedAccountIds } = hint;
   const hasBatch =
     (transactions?.length ?? 0) > 0 ||
@@ -242,11 +252,12 @@ export async function refreshFinykMonoMirrorState(
   userId: string,
   hint?: MonoMirrorRefreshHint,
 ): Promise<SqliteMonoMirrorCache> {
-  if (userId && hint && cacheAlreadyHolds(hint)) return cache;
+  if (userId && hint && cacheAlreadyHolds(hint, userId)) return cache;
   const seq = ++refreshSeq;
   if (!userId) {
     publishedSeq = seq;
     cache = EMPTY_CACHE;
+    cacheUserId = null;
     return cache;
   }
 
@@ -281,6 +292,7 @@ export async function refreshFinykMonoMirrorState(
 
   if (seq <= publishedSeq) return cache;
   publishedSeq = seq;
+  cacheUserId = userId;
   cache = {
     transactions,
     accounts,

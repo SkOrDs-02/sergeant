@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { monoWebhookApi, type MonoBackfillProgress } from "@shared/api";
 import { finykKeys, hubKeys } from "@shared/lib/api/queryKeys";
 import { authAwareRetry } from "@shared/lib/api/queryClient";
+import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 /**
  * Poll cadence while the server reports `status === "running"`. 2 s gives a
@@ -77,6 +78,9 @@ export function useMonoBackfillProgress({
       queryKey: finykKeys.monoWebhookTransactionsPrefix,
     });
     queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
+    // Історичні діапазони читаються `fetchQuery` без підписників: інвалідація
+    // їх не перезавантажує, тож споживачі історії слухають епоху.
+    bumpMonoHistoryEpoch();
   }, [status, startedAt, completedAt, queryClient]);
 
   return {

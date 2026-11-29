@@ -1,13 +1,7 @@
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
-import {
-  normalizeFinykBackup,
-  FINYK_BACKUP_VERSION,
-  type FinykBackup,
-} from "../lib/finykBackup";
-import { downloadJson, toKyivISODate } from "@sergeant/shared";
+import { type FinykBackup } from "../lib/finykBackup";
 import { sanitizeMerchantRules } from "@sergeant/finyk-domain/lib/merchantRules";
 import { sanitizeCashOnHand } from "@sergeant/finyk-domain/domain/cashOnHand";
-import { reportSilentError } from "./useStorage.persist";
 import type {
   Subscription,
   Budget,
@@ -24,58 +18,31 @@ import type {
 } from "./useStorage.types";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
 
-interface BackupToast {
-  success: (msg: string) => number;
-  error: (msg: string) => number;
-}
-
 /**
- * Backup helpers: експорт у JSON та імпорт з файлу. Це окремий шар поверх `slots`, бо
- * усі ці методи зачіпають великий під-сет setter-ів одразу і логічно
- * описують один контракт ("міграція цілого Finyk-стану з/у бекап").
+ * Backup helper: застосування розпарсеного бекапу до слотів. Окремий шар
+ * поверх `slots`, бо метод зачіпає великий під-сет setter-ів одразу.
+ * Експорт/імпорт файлу з хука прибрано: їх ніхто не викликав.
  */
-export function useFinykBackupSync(
-  slots: FinykStorageSlots,
-  toast: BackupToast | undefined,
-) {
+export function useFinykBackupSync(slots: FinykStorageSlots) {
   const {
-    budgets,
     setBudgets,
-    subscriptions,
     setSubscriptions,
-    manualAssets,
     setManualAssets,
-    manualDebts,
     setManualDebts,
-    receivables,
     setReceivables,
-    hiddenAccounts,
     setHiddenAccounts,
-    hiddenTxIds,
     setHiddenTxIds,
-    excludedStatTxIds,
     setExcludedStatTxIds,
-    monthlyPlan,
     setMonthlyPlan,
-    txCategories,
     setTxCategories,
-    txSplits,
     setTxSplits,
-    txNotes,
     setTxNotes,
-    txTags,
     setTxTags,
-    monoDebtLinkedTxIds,
     setMonoDebtLinkedTxIds,
-    networthHistory,
     setNetworthHistory,
-    customCategories,
     setCustomCategories,
-    dismissedRecurring,
     setDismissedRecurring,
-    merchantRules,
     setMerchantRules,
-    cashOnHand,
     setCashOnHand,
   } = slots;
 
@@ -110,75 +77,7 @@ export function useFinykBackupSync(
     notifyFinykRoutineCalendarSync();
   };
 
-  const exportData = async () => {
-    const data = {
-      version: FINYK_BACKUP_VERSION,
-      budgets,
-      subscriptions,
-      manualAssets,
-      manualDebts,
-      receivables,
-      hiddenAccounts,
-      hiddenTxIds,
-      excludedStatTxIds,
-      monthlyPlan,
-      txCategories,
-      txSplits,
-      txNotes,
-      txTags,
-      monoDebtLinkedTxIds,
-      networthHistory,
-      customCategories,
-      dismissedRecurring,
-      merchantRules,
-      ...(cashOnHand ? { cashOnHand: { ...cashOnHand } } : {}),
-    };
-    await downloadJson(`finyk-backup-${toKyivISODate()}.json`, data);
-  };
-
-  /** @returns {Promise<boolean>} */
-  const importData = (file: Blob): Promise<boolean> =>
-    new Promise<boolean>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const result = e.target?.result;
-          if (typeof result !== "string") {
-            throw new Error("неправильний формат файлу");
-          }
-          const parsed = JSON.parse(result);
-          const normalized = normalizeFinykBackup(parsed);
-          applyData(normalized);
-          toast?.success("Дані імпортовано.");
-          resolve(true);
-        } catch (err) {
-          // Технічна деталь іде у звіт, а не на екран. У цей catch доходять
-          // рівно два джерела — виняток `JSON.parse` (англомовний, з
-          // позицією в буфері) і локальний `new Error("неправильний формат
-          // файлу")`; `normalizeFinykBackup` не кидає нічого. Обидва
-          // показувались людині з префіксом «Помилка: », тобто §7 (заборонена
-          // standalone-конструкція) і §3 («без stack-trace-у») порушувались
-          // одним рядком. PR-X3, аудит 2026-09-13.
-          reportSilentError("import data", err);
-          // Дія у ТЕКСТІ, а не кнопкою, і це навмисно: цей файл у allowlist
-          // `require-toast-error-action`, бо хук приймає готовий `Blob` і не
-          // володіє файловим input-ом, тож «Обери інший» звідси не підняти.
-          toast?.error(
-            "Не вдалось прочитати резервну копію: файл пошкоджений або не той. Обери інший.",
-          );
-          resolve(false);
-        }
-      };
-      reader.onerror = () => {
-        toast?.error("Не вдалось прочитати файл. Обери інший.");
-        resolve(false);
-      };
-      reader.readAsText(file);
-    });
-
   return {
     applyData,
-    exportData,
-    importData,
   };
 }

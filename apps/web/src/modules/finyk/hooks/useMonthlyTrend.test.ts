@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 vi.mock("./useFinykStatTransactions", () => ({
   useFinykMirrorTransactions: () => [],
@@ -39,5 +40,13 @@ describe("useMonthlyTrend", () => {
     );
     await Promise.resolve();
     expect(result.current.points).toEqual([]);
+  });
+
+  it("після бекфілу історії (епоха) вікно тренду запитується знову", () => {
+    const fetchRange = vi.fn().mockResolvedValue([]);
+    renderHook(() => useMonthlyTrend(storage, null, fetchRange));
+    expect(fetchRange).toHaveBeenCalledTimes(1);
+    act(() => bumpMonoHistoryEpoch());
+    expect(fetchRange).toHaveBeenCalledTimes(2);
   });
 });

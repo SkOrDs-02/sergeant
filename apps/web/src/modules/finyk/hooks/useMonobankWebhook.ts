@@ -22,7 +22,10 @@ import {
   trackEvent,
   ANALYTICS_EVENTS,
 } from "../../../core/observability/analytics";
-import { fetchAllMonoTransactions } from "./monoTransactionsLoader";
+import {
+  fetchAllMonoTransactions,
+  fetchAllMonoTransactionsWithMeta,
+} from "./monoTransactionsLoader";
 import { kyivMonthRangeIso } from "../lib/monthWindow";
 import { apiQueryKeys } from "@sergeant/api-client/react";
 import type { MeResponse } from "@sergeant/api-client";
@@ -47,6 +50,7 @@ import {
   refreshFinykMonoMirrorState,
   type MonoMirrorRefreshHint,
 } from "../lib/monoMirrorReader";
+import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import {
   notifyFinykMonoMirrorRefresh,
   useFinykMonoMirrorTick,
@@ -440,12 +444,30 @@ export function useMonobankWebhook({
     [userId],
   );
 
+  // Діапазони, список яких обрізано на ліміті сторінок: історія за ними
+  // неповна, і показувати її як повну не можна.
+  const truncatedRangesRef = useRef(new Set<string>());
+  const [historyTruncated, setHistoryTruncated] = useState(false);
+
   const fetchRangeRaw = useCallback(
     async (from: string, to: string): Promise<Transaction[]> => {
+      const rangeKey = `${from}|${to}`;
       const data = await queryClient.fetchQuery({
-        queryKey: finykKeys.monoWebhookTransactions(`${from}|${to}`),
-        queryFn: ({ signal }) =>
-          fetchAllMonoTransactions({ from, to }, { signal }),
+        queryKey: finykKeys.monoWebhookTransactions(rangeKey),
+        queryFn: async ({ signal }) => {
+          const { transactions: rows, truncated } =
+            await fetchAllMonoTransactionsWithMeta({ from, to }, { signal });
+          if (truncated) {
+            logger.warn("[finyk.monoHistory] range truncated at page limit", {
+              loaded: rows.length,
+            });
+            truncatedRangesRef.current.add(rangeKey);
+          } else {
+            truncatedRangesRef.current.delete(rangeKey);
+          }
+          setHistoryTruncated(truncatedRangesRef.current.size > 0);
+          return rows;
+        },
         // A restored query can predate new bank operations even inside 60s.
         // It must revalidate when sync-state enables it, as well as on focus.
         staleTime: 0,
@@ -478,6 +500,8 @@ export function useMonobankWebhook({
   // відповідь давнього місяця інакше перетирала б `historyTx` вибраного:
   // фільтр Операцій за місяцем тоді відсікав усе.
   const latestMonthRequestRef = useRef(0);
+  // Останній місяць, відкритий в Операціях (для перечитування після бекфілу).
+  const lastMonthArgsRef = useRef<{ year: number; month: number } | null>(null);
 
   const fetchMonth = useCallback(
     async (year: number, month: number): Promise<Transaction[]> => {
@@ -487,6 +511,7 @@ export function useMonobankWebhook({
       // for a month that simply hasn't been fetched yet.
       if (!isConnected) throw new MonoNotConnectedError();
       const requestId = ++latestMonthRequestRef.current;
+      lastMonthArgsRef.current = { year, month };
       setLoadingHistory(true);
       try {
         // Kyiv-anchored month boundaries (consistent with the current-month
@@ -508,6 +533,18 @@ export function useMonobankWebhook({
     },
     [isConnected, fetchRangeRaw, backfillMirror],
   );
+
+  // Бекфіл історії завершився: `historyTx` місяця, відкритого в Операціях,
+  // читається `fetchQuery` без підписників і сам не оновиться.
+  const historyEpoch = useMonoHistoryEpoch();
+  const seenEpochRef = useRef(historyEpoch);
+  useEffect(() => {
+    if (seenEpochRef.current === historyEpoch) return;
+    seenEpochRef.current = historyEpoch;
+    const last = lastMonthArgsRef.current;
+    if (!last) return;
+    fetchMonth(last.year, last.month).catch(() => {});
+  }, [historyEpoch, fetchMonth]);
 
   // === Connect ===
   const connect = useCallback(
@@ -696,6 +733,7 @@ export function useMonobankWebhook({
       fetchRange,
       historyTx,
       loadingHistory,
+      historyTruncated,
       clearTxCache,
       disconnect,
       // Webhook-specific
@@ -719,6 +757,7 @@ export function useMonobankWebhook({
       fetchRange,
       historyTx,
       loadingHistory,
+      historyTruncated,
       clearTxCache,
       disconnect,
       syncStateData,

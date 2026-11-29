@@ -13,7 +13,10 @@ vi.mock("@shared/api", async () => {
 });
 
 import { monoWebhookApi, type MonoTransactionDto } from "@shared/api";
-import { fetchAllMonoTransactions } from "./monoTransactionsLoader";
+import {
+  fetchAllMonoTransactions,
+  fetchAllMonoTransactionsWithMeta,
+} from "./monoTransactionsLoader";
 
 const mockedTransactions = monoWebhookApi.transactions as unknown as ReturnType<
   typeof vi.fn
@@ -131,5 +134,24 @@ describe("fetchAllMonoTransactions", () => {
     const result = await fetchAllMonoTransactions({});
     expect(result.length).toBe(50);
     expect(mockedTransactions).toHaveBeenCalledTimes(50);
+  });
+
+  it("WithMeta: truncated=true at the 50-page cap while the server still has a cursor", async () => {
+    mockedTransactions.mockResolvedValue({
+      data: [tx("loop")],
+      nextCursor: "infinite",
+    });
+    const res = await fetchAllMonoTransactionsWithMeta({});
+    expect(res.truncated).toBe(true);
+    expect(res.transactions).toHaveLength(50);
+  });
+
+  it("WithMeta: truncated=false when the last page has no cursor", async () => {
+    mockedTransactions
+      .mockResolvedValueOnce({ data: [tx("a")], nextCursor: "c" })
+      .mockResolvedValueOnce({ data: [tx("b")], nextCursor: null });
+    const res = await fetchAllMonoTransactionsWithMeta({});
+    expect(res.truncated).toBe(false);
+    expect(res.transactions).toHaveLength(2);
   });
 });

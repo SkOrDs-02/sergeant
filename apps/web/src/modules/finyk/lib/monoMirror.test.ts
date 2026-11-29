@@ -249,6 +249,35 @@ describe("writeMonoAccountSnapshots retention", () => {
   });
 });
 
+describe("writeMonoAccountSnapshots retention scope", () => {
+  const rowsOf = async (accountId: string) =>
+    (
+      (await handle.client.all(
+        `SELECT snapshot_at FROM finyk_mono_account_snapshots
+          WHERE user_id = ? AND account_id = ? ORDER BY snapshot_at`,
+        [UID, accountId],
+      )) as { snapshot_at: string }[]
+    ).map((r) => r.snapshot_at);
+
+  it("never deletes the only (latest) snapshot of an account, even older than 90 days", async () => {
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      [{ id: "stale", balance: 5 }],
+      "2026-01-01T10:00:00.000Z",
+    );
+    // Рахунок `stale` у пачці відсутній, а власний єдиний знімок збережено.
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      [{ id: "live", balance: 1 }],
+      "2026-08-01T10:00:00.000Z",
+    );
+    expect(await rowsOf("stale")).toEqual(["2026-01-01T10:00:00.000Z"]);
+    expect(await rowsOf("live")).toEqual(["2026-08-01T10:00:00.000Z"]);
+  });
+});
+
 describe("batched writes", () => {
   it("writes more rows than one statement holds", async () => {
     const many = Array.from({ length: 250 }, (_, i) =>
@@ -282,6 +311,34 @@ describe("refreshFinykMonoMirrorState hint", () => {
     });
     expect(second).not.toBe(first);
     expect(second.transactions[0]!.description).toBe("new");
+  });
+});
+
+describe("refreshFinykMonoMirrorState hint guards", () => {
+  it("does not skip the re-read for another user over a cached batch of the first one", async () => {
+    const batch = [tx({ id: "a", time: 1 })];
+    await writeMonoTransactions(handle.client, UID, batch);
+    await refreshFinykMonoMirrorState(handle.client, UID);
+    // Інший акаунт у тій самій вкладці: у нього цієї операції немає.
+    const other = await refreshFinykMonoMirrorState(handle.client, "other", {
+      transactions: batch,
+    });
+    expect(other.transactions).toEqual([]);
+  });
+
+  it("does not skip the re-read while another refresh is still in flight", async () => {
+    const batch = [tx({ id: "a", time: 1 })];
+    await writeMonoTransactions(handle.client, UID, batch);
+    await refreshFinykMonoMirrorState(handle.client, UID);
+    const before = getCachedFinykMonoMirrorState();
+    const inFlight = refreshFinykMonoMirrorState(handle.client, UID);
+    const hinted = await refreshFinykMonoMirrorState(handle.client, UID, {
+      transactions: batch,
+    });
+    await inFlight;
+    // Підказка збігається з кешем, але перечитування не пропущено: кеш
+    // перепублікований (інший об'єкт, а не той самий `before`).
+    expect(hinted).not.toBe(before);
   });
 });
 

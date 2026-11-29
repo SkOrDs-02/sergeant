@@ -21,6 +21,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { kyivMonthRangeIso } from "../lib/monthWindow";
+import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import { useFinykMirrorTransactions } from "./useFinykStatTransactions";
 
 export interface MonthlyTrendStorage {
@@ -73,13 +74,17 @@ export function useMonthlyTrend(
   // новий день і місяць на першому ж рендері, а не лише зі зміною даних.
   const dayKey = getKyivDayKey();
 
+  // Епоха бекфілу історії: після його завершення діапазон тягнемо знову.
+  const historyEpoch = useMonoHistoryEpoch();
+
   useEffect(() => {
     if (!fetchRange) return;
+    void historyEpoch;
     const { from, to } = trendHistoryRange();
     // Без банку або без мережі тренд лишається з тим, що вже є в дзеркалі;
     // помилку тут нема кому показати, а картка чесно каже, звідки веде.
     fetchRange(from, to).catch(() => {});
-  }, [fetchRange]);
+  }, [fetchRange, historyEpoch]);
 
   const {
     excludedTxIds,

@@ -120,7 +120,16 @@ async function startZxingQrScanner(
   // Запуск застарів, поки чекали `decodeFromStream`: зупиняємо свої controls
   // одразу, а не кладемо в спільний ref, де їх ніхто не зупинить.
   if (session.cancelled) {
+    // AI-DANGER: `controls.stop()` у zxing викликає `cleanVideoSource(video)`,
+    // тобто `srcObject = null` на СПІЛЬНОМУ `<video>`. Якщо новий запуск уже
+    // віддав елементу свій потік, превʼю лишилось би чорним (Safari, де
+    // завжди zxing). Потік, що не наш, повертаємо на місце.
+    const foreign = videoEl.srcObject;
     stopZxing();
+    if (foreign && foreign !== stream && videoEl.srcObject !== foreign) {
+      videoEl.srcObject = foreign;
+      void Promise.resolve(videoEl.play?.()).catch(() => {});
+    }
     return;
   }
   zxingStopRef.current = stopZxing;
@@ -278,11 +287,12 @@ export function useReceiptQrScanner({
                   handleDetected,
                   session,
                   zxingStopRef,
-                ).catch(() =>
+                ).catch(() => {
+                  if (session.cancelled) return;
                   setStatus(
                     "Сканер не підтримується. Спробуй сфотографувати чек.",
-                  ),
-                );
+                  );
+                });
               }
               return;
             }
@@ -304,6 +314,7 @@ export function useReceiptQrScanner({
           zxingStopRef,
         );
       } catch {
+        if (session.cancelled) return;
         setStatus(
           "Сканер не підтримується в цьому браузері. Спробуй сфотографувати чек.",
         );

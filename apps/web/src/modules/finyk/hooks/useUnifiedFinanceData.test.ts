@@ -1,7 +1,23 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+
+vi.mock("@shared/api", async () => {
+  const actual =
+    await vi.importActual<typeof import("@shared/api")>("@shared/api");
+  return {
+    ...actual,
+    privatApi: {
+      request: vi.fn(),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      status: vi.fn(async () => ({ connected: false, merchantId: null })),
+    },
+  };
+});
+
 import { useUnifiedFinanceData } from "./useUnifiedFinanceData";
+import { usePrivatbank } from "./usePrivatbank";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 
 function tx(id: string, time: number): Transaction {
@@ -186,7 +202,7 @@ describe("useUnifiedFinanceData", () => {
     expect(result.current.mergedMono.syncState.status).toBe("idle");
   });
 
-  // Регресія: `usePrivatbank` повертає новий літерал на кожен рендер, а
+  // Регресія: колись `usePrivatbank` повертав новий літерал на кожен рендер, а
   // `useMonobankWebhook` раніше теж; realTx щоразу мав нову ідентичність.
   it("keeps realTx/mergedMono identity stable across rerenders without data change", () => {
     const mono = makeMono({ realTx: [tx("a", 200), tx("b", 100)] });
@@ -211,5 +227,22 @@ describe("useUnifiedFinanceData", () => {
     rerender();
     expect(result.current.mergedMono).toBe(first);
     expect(result.current.mergedMono.realTx).toBe(first.realTx);
+  });
+
+  // Регресія: стабільність має триматись на СПРАВЖНЬОМУ usePrivatbank, а не
+  // на моку з одним refresh на весь тест (інакше тест перевіряє сам себе).
+  it("keeps realTx/mergedMono/mergedRefresh stable with the real usePrivatbank", () => {
+    const mono = makeMono({ realTx: [tx("a", 200)] });
+    const { result, rerender } = renderHook(() => {
+      const privat = usePrivatbank(false);
+      return { privat, ...useUnifiedFinanceData({ mono, privat }) };
+    });
+    const first = result.current;
+    rerender();
+    expect(result.current.privat).toBe(first.privat);
+    expect(result.current.privat.refresh).toBe(first.privat.refresh);
+    expect(result.current.mergedRefresh).toBe(first.mergedRefresh);
+    expect(result.current.mergedMono).toBe(first.mergedMono);
+    expect(result.current.mergedMono.realTx).toBe(first.mergedMono.realTx);
   });
 });

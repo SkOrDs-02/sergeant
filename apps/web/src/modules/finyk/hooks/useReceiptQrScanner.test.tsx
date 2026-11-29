@@ -118,6 +118,52 @@ describe("useReceiptQrScanner", () => {
     expect(second._track.stop).not.toHaveBeenCalled();
   });
 
+  it("a stale zxing run that stops late does not blank the preview already owned by the new run", async () => {
+    const getUserMedia = vi.fn();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+    const first = makeStream();
+    const second = makeStream();
+    getUserMedia.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+
+    let finishFirst!: (c: { stop: () => void }) => void;
+    decodeFromStreamMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ stop: vi.fn() });
+
+    const { result, rerender } = renderHook(
+      ({ active }) => useReceiptQrScanner({ active, onDetected: vi.fn() }),
+      { initialProps: { active: true } },
+    );
+    attachVideo(result);
+    const videoEl = result.current.videoRef.current as HTMLVideoElement;
+    await waitFor(() => expect(decodeFromStreamMock).toHaveBeenCalledTimes(1));
+
+    rerender({ active: false });
+    rerender({ active: true });
+    await waitFor(() => expect(decodeFromStreamMock).toHaveBeenCalledTimes(2));
+    expect(videoEl.srcObject).toBe(second);
+
+    // Як справжній zxing: stop() старого запуску обнуляє спільне відео.
+    await act(async () => {
+      finishFirst({
+        stop: () => {
+          videoEl.srcObject = null;
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(videoEl.srcObject).toBe(second);
+  });
+
   it("does nothing when inactive", () => {
     const getUserMedia = vi.fn();
     vi.stubGlobal("navigator", {
