@@ -143,6 +143,11 @@ export const fizrukPageMessages = {
     latest: "Останні шаблони",
     noExercises: "Немає вправ у каталозі",
   },
+  /** Секція шаблонів: одна дія — одна назва з сесією (`session.ungroup`). */
+  templateSection: {
+    ungroup: "Розпустити групу",
+    nothingFound: "Нічого не знайшов",
+  },
   /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
   exerciseRecord: {
     strengthTitle: "Особистий рекорд",
@@ -159,6 +164,8 @@ export const fizrukPageMessages = {
     description: "Заверши поточне або викинь, тоді починай нове.",
     finish: "Завершити старе й почати нове",
     discard: "Викинути старе й почати нове",
+    /** Undo «Викинути», коли вже стартувало нове: старе вертається завершеним. */
+    restoredFinished: "Уже є нове тренування, тож старе повернув завершеним.",
   },
   // Header band of the active/finished-workout panel
   // (`ActiveWorkoutHeader.tsx`). V-8 audit fix: "Видалити" moved off the
@@ -178,7 +185,7 @@ export const fizrukPageMessages = {
     makeSuperset: "Суперсет",
     makeCircuit: "Коло",
     cancelSelect: "Скасувати",
-    ungroup: "Розгрупувати",
+    ungroup: "Розпустити групу",
     addExercise: "Вправа",
     addExerciseAria: "Додати вправу",
     addExerciseSheetTitle: "Додати вправу",

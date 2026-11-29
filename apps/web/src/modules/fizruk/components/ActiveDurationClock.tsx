@@ -17,12 +17,21 @@ export interface ActiveDurationClockProps {
   readonly endedAt: string | null | undefined;
 }
 
-export function ActiveDurationClock({
+export function ActiveDurationClock(props: ActiveDurationClockProps) {
+  const ticking = Boolean(props.startedAt) && !props.endedAt;
+  // `key` по стану тіку: перехід «без тіку -> живий» перемонтовує годинник, і
+  // початкове `now` свіже одразу, а не застаріле до першої секунди.
+  return (
+    <Clock key={ticking ? "live" : "static"} {...props} ticking={ticking} />
+  );
+}
+
+function Clock({
   startedAt,
   endedAt,
-}: ActiveDurationClockProps) {
+  ticking,
+}: ActiveDurationClockProps & { ticking: boolean }) {
   const [now, setNow] = useState(() => Date.now());
-  const ticking = Boolean(startedAt) && !endedAt;
   useEffect(() => {
     if (!ticking) return;
     const id = setInterval(() => setNow(Date.now()), 1000);

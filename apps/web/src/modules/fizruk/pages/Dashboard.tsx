@@ -53,8 +53,9 @@ import { useRestDayOverdueInsight } from "../hooks/useRestDayOverdueInsight";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { usePrLatest } from "../hooks/usePrLatest";
 import { messages } from "@shared/i18n/uk";
-import { exerciseItemSeed } from "../lib/exerciseItemSeed";
-import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
+import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
+import { findActiveWorkout } from "../lib/findActiveWorkout";
+import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 
 interface DashboardTodaySession {
   sessionKey: string;
@@ -124,8 +125,7 @@ export function Dashboard({
   const {
     workouts,
     loaded: workoutsLoaded,
-    createWorkout,
-    addItem,
+    restoreWorkout,
     endWorkout,
     deleteWorkout,
   } = useWorkouts();
@@ -143,13 +143,10 @@ export function Dashboard({
   // `activeWorkout` to detect a start conflict. Leaving the memo further
   // down makes React Compiler drop the memoization it cannot order.
   const activeWorkoutId = useActiveFizrukWorkout();
-  const activeWorkout = useMemo(() => {
-    if (!activeWorkoutId) return null;
-    const w = (workouts || []).find(
-      (it) => it && it.id === activeWorkoutId && !it.endedAt,
-    );
-    return w || null;
-  }, [activeWorkoutId, workouts]);
+  const activeWorkout = useMemo(
+    () => findActiveWorkout(workouts, activeWorkoutId),
+    [activeWorkoutId, workouts],
+  );
 
   const [planConfirmOpen, setPlanConfirmOpen] = useState(false);
   const [pendingPicks, setPendingPicks] = useState<RawExerciseDef[] | null>(
@@ -180,18 +177,13 @@ export function Dashboard({
     picks: RawExerciseDef[],
     templateId?: string | null,
   ) => {
-    const w = createWorkout();
-    for (const ex of picks) {
-      addItem(w.id, {
-        exerciseId: ex.id,
-        nameUk: ex?.name?.uk || ex?.name?.en || ex.id,
-        primaryGroup: ex.primaryGroup || "",
-        musclesPrimary: ex?.muscles?.primary || [],
-        musclesSecondary: ex?.muscles?.secondary || [],
-        ...exerciseItemSeed(ex, currentExerciseMeasurePrefs()),
-      });
-    }
+    // Одним записом (вправи + групи шаблону), як в оркестраторі «Тренувань»:
+    // серія create/addItem губила суперсети.
+    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
+    const w = buildTemplateWorkout(tpl, picks);
+    restoreWorkout(w);
     if (templateId) markTemplateUsed(templateId);
+    trackFizrukWorkoutStarted(w.id, templateId ? "template" : "quick_start");
     safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
     onNavigate(`workout/${w.id}`);
   };
@@ -208,7 +200,7 @@ export function Dashboard({
   };
 
   const { resolve: resolveStaleWorkout, longSessionDialog } =
-    useResolveActiveWorkout({ endWorkout, deleteWorkout });
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const resolveStartConflict = (resolution: "finish" | "discard") => {
     if (!startConflict || !activeWorkout) return;
     const pending = startConflict;

@@ -151,20 +151,3 @@ export function useRestTimerCountdown(
     };
   }, [endsAt, markCompletedNaturally, setRestTimer]);
 }
-
-/**
- * Re-render the active-workout duration once per second while the
- * session is unfinished. Re-subscribes only when the active workout
- * `id` or its `endedAt` changes — full workout-object churn (set
- * edits, etc.) doesn't restart the interval.
- */
-export function useLiveWorkoutTick(
-  activeWorkout: Workout | null,
-  setNow: Dispatch<SetStateAction<number>>,
-): void {
-  useEffect(() => {
-    if (!activeWorkout?.id || activeWorkout.endedAt) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [activeWorkout?.id, activeWorkout?.endedAt, setNow]);
-}

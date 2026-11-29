@@ -47,13 +47,11 @@ import {
 } from "../lib/pendingRetroEnd";
 import type { AddExerciseForm } from "../components/workouts/AddExerciseSheet";
 import type { LogPastWorkoutActivity } from "../components/workouts/LogPastWorkoutSheet";
+import { findActiveWorkout } from "../lib/findActiveWorkout";
 import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
 import { useResolveActiveWorkout } from "./useResolveActiveWorkout";
 import { useQuickLog } from "./useQuickLog";
-import {
-  trackFizrukWorkoutDiscarded,
-  trackFizrukWorkoutStarted,
-} from "../lib/workoutTelemetry";
+import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 
 interface UseWorkoutsOrchestratorOptions {
   requestedWorkoutId?: string | undefined;
@@ -222,8 +220,8 @@ export function useWorkoutsOrchestrator(
   );
 
   const conflictingWorkout = useMemo(
-    () => workouts.find((workout) => !workout.endedAt) ?? null,
-    [workouts],
+    () => findActiveWorkout(workouts, activeWorkoutId),
+    [workouts, activeWorkoutId],
   );
 
   const requestWorkoutStart = useCallback(
@@ -240,14 +238,13 @@ export function useWorkoutsOrchestrator(
   // Спільний шлях (`useResolveActiveWorkout`): «Завершити» проходить перевірку
   // задовгої сесії, «Викинути» дає undo-тост.
   const { resolve: resolveStaleWorkout, longSessionDialog } =
-    useResolveActiveWorkout({ endWorkout, deleteWorkout });
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const continuePendingWorkoutStart = useCallback(
     (resolution: "finish" | "discard") => {
       const start = pendingWorkoutStart;
       if (!start || !conflictingWorkout) return;
       setPendingWorkoutStart(null);
       resolveStaleWorkout(conflictingWorkout, resolution, () => {
-        if (resolution === "discard") trackFizrukWorkoutDiscarded();
         setActiveWorkoutId(null);
         start();
       });

@@ -40,3 +40,29 @@ describe("ActiveDurationClock", () => {
     spy.mockRestore();
   });
 });
+
+describe("ActiveDurationClock: перехід у живий стан", () => {
+  it("одразу показує свіже значення, а не застаріле до першого тіку", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-29T10:00:00Z"));
+    const { rerender } = render(
+      <p data-testid="t">
+        <ActiveDurationClock
+          startedAt="2026-11-29T09:00:00Z"
+          endedAt="2026-11-29T09:10:00Z"
+        />
+      </p>,
+    );
+    expect(screen.getByTestId("t")).toHaveTextContent("10:00");
+    act(() => {
+      vi.setSystemTime(new Date("2026-11-29T10:30:00Z"));
+    });
+    rerender(
+      <p data-testid="t">
+        <ActiveDurationClock startedAt="2026-11-29T09:00:00Z" endedAt={null} />
+      </p>,
+    );
+    // 09:00 -> 10:30 = 1:30:00 одразу, без очікування секунди.
+    expect(screen.getByTestId("t")).toHaveTextContent("1:30:00");
+  });
+});

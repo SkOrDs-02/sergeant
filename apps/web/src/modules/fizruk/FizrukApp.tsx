@@ -17,6 +17,7 @@ import { Button } from "@shared/components/ui/Button";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
+import { findActiveWorkout } from "./lib/findActiveWorkout";
 import { useResolveActiveWorkout } from "./hooks/useResolveActiveWorkout";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { usePwaAction } from "@shared/hooks/usePwaAction";
@@ -55,7 +56,20 @@ interface FizrukAppProps {
   onPwaActionConsumed?: () => void;
 }
 
-export default function FizrukApp({
+/**
+ * Провайдер таймера відпочинку стоїть ЗОВНІ тіла: шлях конфлікту старту
+ * (`useResolveActiveWorkout`) скидає таймер старої сесії, а читати контекст
+ * із компонента, що сам його створює, не можна.
+ */
+export default function FizrukApp(props: FizrukAppProps = {}) {
+  return (
+    <RestTimerProvider>
+      <FizrukAppBody {...props} />
+    </RestTimerProvider>
+  );
+}
+
+function FizrukAppBody({
   onGoToHub,
   onOpenSettings,
   onOpenModule,
@@ -158,12 +172,9 @@ export default function FizrukApp({
   // перше незавершене, як і детектор конфлікту.
   const activeWorkoutId = useActiveFizrukWorkout();
   const { resolve: resolveStaleWorkout, longSessionDialog } =
-    useResolveActiveWorkout({ endWorkout, deleteWorkout });
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
-    const current =
-      workouts.find(
-        (workout) => workout.id === activeWorkoutId && !workout.endedAt,
-      ) ?? workouts.find((workout) => !workout.endedAt);
+    const current = findActiveWorkout(workouts, activeWorkoutId);
     const start = pendingProgramStart;
     if (!current || !start) return;
     setPendingProgramStart(null);
@@ -243,7 +254,7 @@ export default function FizrukApp({
 
   return (
     <ModuleAccentContext.Provider value={null}>
-      <RestTimerProvider>
+      <>
         {/* Module-level rest-timer overlay — rendered above the router so it
           survives navigation between Огляд / Атлас / Тренування while a
           rest countdown is active (audit-06 F3). */}
@@ -371,7 +382,7 @@ export default function FizrukApp({
             />
           )}
         </ModuleShell>
-      </RestTimerProvider>
+      </>
     </ModuleAccentContext.Provider>
   );
 }

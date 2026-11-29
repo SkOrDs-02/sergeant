@@ -164,7 +164,6 @@ vi.mock("./useWorkoutsLifecycle", () => ({
   useActiveWorkoutIdPersistence: vi.fn(),
   useStaleActiveWorkoutCleanup: vi.fn(),
   useWorkoutsViewFromSession: vi.fn(),
-  useLiveWorkoutTick: vi.fn(),
 }));
 
 // ─── RestTimerContext ─────────────────────────────────────────────────────

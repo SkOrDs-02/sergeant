@@ -14,6 +14,7 @@ import {
 } from "@shared/components/ui/EmptyState";
 import { Icon } from "@shared/components/ui/Icon";
 import { Tooltip } from "@shared/components/ui/Tooltip";
+import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { WorkoutTemplate } from "../hooks/useWorkoutTemplates";
@@ -242,7 +243,7 @@ export function WorkoutTemplatesSection({
               ))}
               {pickList.length === 0 && (
                 <div className="p-3 text-style-caption text-muted text-center">
-                  Нічого не знайшов
+                  {messages.fizruk.templateSection.nothingFound}
                 </div>
               )}
             </div>
@@ -347,13 +348,13 @@ export function WorkoutTemplatesSection({
                       {group && <SupersetBadge type={group.type} compact />}
                       {group && !groupSelectMode && (
                         <Tooltip
-                          content="Розпустити групу"
+                          content={messages.fizruk.templateSection.ungroup}
                           placement="top-center"
                         >
                           <button
                             type="button"
                             className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-danger-strong dark:text-danger hover:text-danger px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45"
-                            aria-label="Розпустити групу"
+                            aria-label={messages.fizruk.templateSection.ungroup}
                             onClick={() => handleRemoveGroup(group.id)}
                           >
                             <Icon name="x-circle" size="sm" />
