@@ -108,9 +108,13 @@ describe("buildHabitRangeRows: гнучка звичка рахується ці
   ];
   const today = new Date(2026, 8, 26, 12, 0, 0, 0);
 
-  it("вікно 30 днів дає 5/6, а не 5/9, і збігається зі «Зведенням»", () => {
+  it("вікно 30 днів збігається зі «Зведенням» і не роздуває знаменник (v27: пропорційно дням)", () => {
     const [row] = buildHabitRangeRows([habit], { f: done }, today, 30);
-    expect(row).toMatchObject({ completed: 5, scheduled: 6 });
+    // Стартовий тиждень 14–20: 3/3 → 3; тиждень 21–27 (поточний) 2 відмітки з
+    // ціллю 3 при 6 з 7 днів: scheduled = 3 × 6/7, очікувано до сьогодні 18/7,
+    // відмічено 2 → completed = 18/7 × 2/(18/7) = 2.
+    expect(row?.scheduled).toBeCloseTo(3 + 18 / 7, 9);
+    expect(row?.completed).toBeCloseTo(5, 9);
     const summary = completionRateForRange(
       [habit],
       { f: done },

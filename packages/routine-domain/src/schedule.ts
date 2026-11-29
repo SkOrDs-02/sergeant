@@ -88,7 +88,10 @@ export function habitCountsTowardMetrics(habit: Habit): boolean {
  * UTC-зріз `slice(0, 10)`, що о 00:30 за Києвом давав учорашню дату.
  * Невалідна дата → старий зріз рядка; немає `createdAt` → `fallback`.
  */
-function startFromCreatedAt(createdAt: unknown, fallback: string): string {
+export function startFromCreatedAt(
+  createdAt: unknown,
+  fallback: string,
+): string {
   if (!createdAt) return fallback;
   // Дата без часу вже є ключем (без `new Date`: UTC-північ зсувала б день).
   if (typeof createdAt === "string" && isValidDateKey(createdAt.trim())) {

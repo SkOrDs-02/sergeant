@@ -6,6 +6,7 @@ import {
   keyFromDayNumber,
   mondayDayNumber,
 } from "./dayNumbers.js";
+import { startFromCreatedAt } from "./schedule.js";
 import type { Habit, HabitSkip } from "./types.js";
 import {
   DEFAULT_WEEKLY_TARGET,
@@ -79,9 +80,8 @@ function createWeekEvaluator(
     return Math.max(1, Math.floor(target));
   };
 
-  const startRaw =
-    habit.startDate ||
-    (habit.createdAt ? String(habit.createdAt).slice(0, 10) : "");
+  // Запасний початок: той самий день ПРИСТРОЮ, що й у розкладі (не UTC-зріз).
+  const startRaw = habit.startDate || startFromCreatedAt(habit.createdAt, "");
   const startDay = isDateKey(startRaw) ? dayNumberFromKey(startRaw) : -Infinity;
   const endDay = isDateKey(habit.endDate)
     ? dayNumberFromKey(habit.endDate)
