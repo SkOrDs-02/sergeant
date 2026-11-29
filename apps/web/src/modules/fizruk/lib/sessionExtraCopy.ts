@@ -29,4 +29,31 @@ export const sessionExtraCopy = {
     kmPlaceholder: "км",
   },
   restPresetSaves: "Обране з меню зберігається як типовий час цієї вправи",
+  /** Панель кроків під активним рядком підходу (фіча F1, 2026-11-29). */
+  steppers: {
+    groupAria: "Швидка зміна підходу",
+    weightGroupAria: "Вага",
+    repsGroupAria: "Повтори",
+    addReps: "Додати 1 повторення",
+    subReps: "Відняти 1 повторення",
+    add: "Додати",
+    sub: "Відняти",
+  },
+  /** Перехід до наступної вправи з дока сесії. */
+  nextExercise: {
+    label: "Далі:",
+    aria: "Далі: перейти до вправи",
+  },
 } as const;
+
+/** «кілограм» у потрібному відмінку для aria-підпису кроку ваги. */
+export function kilogramsPhrase(value: number): string {
+  const label = String(value).replace(".", ",");
+  if (!Number.isInteger(value)) return `${label} кілограма`;
+  const mod100 = value % 100;
+  const mod10 = value % 10;
+  if (mod100 >= 11 && mod100 <= 14) return `${label} кілограмів`;
+  if (mod10 === 1) return `${label} кілограм`;
+  if (mod10 >= 2 && mod10 <= 4) return `${label} кілограми`;
+  return `${label} кілограмів`;
+}

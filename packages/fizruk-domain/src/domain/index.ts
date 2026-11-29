@@ -4,4 +4,8 @@ export * from "./measurements/index.js";
 export * from "./body/index.js";
 export * from "./programs/index.js";
 export * from "./workouts/index.js";
+export * from "./exercises/index.js";
+export * from "./records/index.js";
 export * from "./dashboard/index.js";
+export * from "./templates/index.js";
+export * from "./history/index.js";

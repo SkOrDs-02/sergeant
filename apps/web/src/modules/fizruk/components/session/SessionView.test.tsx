@@ -650,3 +650,52 @@ describe("SessionView — Фз-1 екран не гасне", () => {
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+describe("SessionView — «Далі: <вправа>» у доці", () => {
+  it("у доці вправи є кнопка «Далі», що веде на наступну вправу (onOpenItem → replace)", () => {
+    renderView({ focusItemId: "b" });
+    fireEvent.click(screen.getByRole("button", { name: "Далі: Тяга штанги" }));
+    expect(onOpenItem).toHaveBeenCalledWith("c");
+  });
+
+  it("основна (solid) лише коли всі підходи вправи зараховані", () => {
+    renderView({ focusItemId: "a" });
+    const done = screen.getByRole("button", { name: "Далі: Присідання" });
+    expect(done).toHaveAttribute("data-emphasis", "next");
+    cleanup();
+    renderView({ focusItemId: "b" });
+    expect(
+      screen.getByRole("button", { name: "Далі: Тяга штанги" }),
+    ).not.toHaveAttribute("data-emphasis");
+  });
+
+  it("на останній вправі «Далі» немає, «Завершити» не дублюється", () => {
+    renderView({ focusItemId: "c" });
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Завершити" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("у списку «Далі» немає", () => {
+    renderView();
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
+  });
+
+  it("під час відпочинку після останнього підходу підпис дока веде далі", () => {
+    renderView(
+      { focusItemId: "a" },
+      { remaining: 83, total: 90, endsAt: Date.now() + 83_000 },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Далі: Присідання" }));
+    expect(onOpenItem).toHaveBeenCalledWith("b");
+  });
+
+  it("під час відпочинку між підходами підпис лишається текстом", () => {
+    renderView(
+      { focusItemId: "b" },
+      { remaining: 83, total: 90, endsAt: Date.now() + 83_000 },
+    );
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
+  });
+});

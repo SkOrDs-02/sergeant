@@ -20,6 +20,7 @@ import type { RestTimerState } from "../../hooks/useFizrukRestSound";
 import { startRestTimerState } from "../../lib/restTimer";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import { parseWorkoutSetSpeech } from "@sergeant/shared";
+import { weightStepKg } from "@sergeant/fizruk-domain";
 import {
   itemMeasure,
   itemUsesSetRows,
@@ -275,6 +276,10 @@ export function WorkoutItemCard({
   const currentIdx = sets.findIndex((s) => !isSetDone(s, it));
   const anyDone = sets.some((s) => isSetDone(s, it));
   const restSec = restSecAfterCheck(it, group, defSec);
+  // Той самий крок, що й у підказці наступного підходу (`suggestNextSet`).
+  const stepKg = weightStepKg(
+    it.exerciseId ? findExerciseById(it.exerciseId) : null,
+  );
 
   const startRest = () => {
     if (activeWorkout.endedAt || isRetro || restSec == null) return;
@@ -412,6 +417,8 @@ export function WorkoutItemCard({
                 isRetro ? undefined : (done) => updateSet(idx, { done })
               }
               onChangeSetType={(setType) => updateSet(idx, { setType })}
+              weightStepKg={stepKg}
+              onChangeValues={(patch) => updateSet(idx, patch)}
             />
           ))}
           {/* Видалення останнього підходу — тиха дія під рядками, а не

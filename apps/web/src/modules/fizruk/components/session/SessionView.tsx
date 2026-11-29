@@ -28,6 +28,8 @@ import {
 } from "../../hooks/useWorkouts";
 import { trackFizrukRestTimerDone } from "../../lib/workoutTelemetry";
 import { adjustRestTimerState } from "../../lib/restTimer";
+import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
+import { Icon } from "@shared/components/ui/Icon";
 import { uid } from "../workouts/activeWorkoutLib";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
@@ -102,6 +104,7 @@ export function SessionView({
   onOpenExerciseStats,
 }: SessionViewProps) {
   const ss = messages.fizruk.session;
+  const nx = sessionExtraCopy.nextExercise;
   const toast = useToast();
   const { restTimer, setRestTimer } = useRestTimer();
   const {
@@ -278,6 +281,21 @@ export function SessionView({
     return null;
   })();
 
+  // «Далі: <наступна вправа>» у доці: лише на екрані вправи й лише коли
+  // сусід є (на останній вправі «Завершити» вже стоїть у верхній смузі).
+  // Основною кнопка стає, коли всі підходи цієї вправи зараховані.
+  const nextItem = focused
+    ? (items[items.findIndex((x) => x.id === focused.id) + 1] ?? null)
+    : null;
+  const focusedSets = focused?.sets || [];
+  const focusedAllDone =
+    focused != null &&
+    itemUsesSetRows(focused) &&
+    focusedSets.length > 0 &&
+    focusedSets.every((s) => isSetDone(s, focused));
+  const goNext = nextItem ? () => onOpenItem(nextItem.id) : null;
+  const nextLabel = nextItem ? `${nx.label} ${nextItem.nameUk}` : "";
+
   const topMenu: DropdownMenuItem[] =
     !isReadOnly && items.length >= 2 && !focused
       ? [
@@ -394,6 +412,11 @@ export function SessionView({
         onSkipRest={skipRest}
         onAdjustRest={adjustRest}
         restHint={restHint}
+        restNext={
+          goNext && focusedAllDone && !isReadOnly
+            ? { ariaLabel: nextLabel, onClick: goNext }
+            : null
+        }
       >
         {selectMode ? (
           <>
@@ -433,16 +456,32 @@ export function SessionView({
           // пресет із рекомендованим часом уже стоїть у ряду дій картки
           // вправи (обидва дублі — браузерний прохід 2026-09-11).
           items.length > 0 && (
-            <Button
-              variant="outline"
-              tone="neutral"
-              className="h-11 flex-1"
-              onClick={onAddExercise}
-              {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
-              aria-label={ss.addExerciseAria}
-            >
-              {ss.addExercise}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                tone="neutral"
+                className={goNext ? "h-11 shrink-0" : "h-11 flex-1"}
+                onClick={onAddExercise}
+                {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
+                aria-label={ss.addExerciseAria}
+              >
+                {ss.addExercise}
+              </Button>
+              {goNext ? (
+                <Button
+                  variant={focusedAllDone ? "solid" : "outline"}
+                  tone="neutral"
+                  className="h-11 min-w-0 flex-1"
+                  data-emphasis={focusedAllDone ? "next" : undefined}
+                  onClick={goNext}
+                  aria-label={nextLabel}
+                  title={nextLabel}
+                >
+                  <span className="truncate">{nextLabel}</span>
+                  <Icon name="chevron-right" size="md" aria-hidden />
+                </Button>
+              ) : null}
+            </>
           )
         )}
       </SessionDock>

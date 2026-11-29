@@ -24,6 +24,7 @@ import {
   MAX_WEIGHT_KG,
 } from "../../lib/numericBounds";
 import { fmtLoose } from "../../lib/numberFmt";
+import { SetSteppers } from "./SetSteppers";
 import { RPE_CELL_CLASS, WorkoutSetRpeMenu } from "./WorkoutSetRpeMenu";
 import { isWorkoutSetType, type WorkoutSetType } from "@sergeant/shared";
 import {
@@ -96,6 +97,14 @@ export interface WorkoutSetRowProps {
    * тригером панелі типу. Без пропа номер лише показує літеру типу.
    */
   onChangeSetType?: ((t: WorkoutSetType | null) => void) | undefined;
+  /**
+   * Крок ваги вправи (`weightStepKg`). З пропом активний рядок силової
+   * вправи (кг × повт) у живій сесії показує панель кроків `SetSteppers`.
+   */
+  weightStepKg?: number | undefined;
+  /** Атомарний запис кількох полів: два виклики поспіль перетерли б один одного. */
+  onChangeValues?:
+    ((patch: { weightKg?: number; reps?: number }) => void) | undefined;
 }
 
 /**
@@ -201,6 +210,8 @@ export function WorkoutSetRow({
   showCheck = true,
   onSetDone,
   onChangeSetType,
+  weightStepKg,
+  onChangeValues,
 }: WorkoutSetRowProps) {
   const sr = messages.fizruk.setRow;
   const ss = messages.fizruk.session;
@@ -228,6 +239,38 @@ export function WorkoutSetRow({
     // поруч із введеним «80,5». Парсинг приймає обидва роздільники.
     { decimalComma: true },
   );
+
+  // Панель кроків: лише активний незарахований рядок «кг × повт» у живій
+  // сесії (✓ є лише там). База кроку — значення рядка, а порожнє поле бере
+  // «було», яке людина й так бачить плейсхолдером.
+  const showSteppers =
+    weightStepKg !== undefined &&
+    isCurrent &&
+    !isReadOnly &&
+    !done &&
+    showCheck &&
+    countBy === "reps" &&
+    fields.includes("weight");
+  const baseWeight = set.weightKg || ghostSet?.weightKg || 0;
+  const baseReps = set.reps || ghostSet?.reps || 0;
+  // Рядок із `done: false` значень не зараховує, тож другу величину можна
+  // зафіксувати разом зі stepped: інакше ✓ «з минулого разу» перетре повтори.
+  // Без прапорця ненульові повтори самі зарахували б підхід.
+  const keepOther = set.done === false;
+  const stepWeight = (weightKg: number) => {
+    if (!onChangeValues) return onChangeWeight(weightKg);
+    onChangeValues({
+      weightKg,
+      ...(keepOther && baseReps > 0 ? { reps: baseReps } : {}),
+    });
+  };
+  const stepReps = (reps: number) => {
+    if (!onChangeValues) return onChangeReps(reps);
+    onChangeValues({
+      reps,
+      ...(keepOther && baseWeight > 0 ? { weightKg: baseWeight } : {}),
+    });
+  };
 
   const ghostLabel = ghostSet ? ghostText(ghostSet, fields) : null;
   // Рядок уже має лічильну величину, але позначений незробленим (план
@@ -453,6 +496,16 @@ export function WorkoutSetRow({
           </button>
         ) : null}
       </div>
+      {showSteppers && weightStepKg !== undefined ? (
+        <SetSteppers
+          setNumber={setNumber}
+          weightKg={baseWeight}
+          reps={baseReps}
+          stepKg={weightStepKg}
+          onStepWeight={stepWeight}
+          onStepReps={stepReps}
+        />
+      ) : null}
       {overflowText && (
         <p
           id={`set-${setNumber}-${overflow}-error`}
