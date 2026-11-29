@@ -4,6 +4,9 @@ import {
   formatClockMinSec,
   formatDistanceHuman,
   formatMeasureSets,
+  formatSetSeconds,
+  formatSetSecondsBare,
+  formatSetValues,
   joinDuration,
   splitDuration,
 } from "./measureFormat";
@@ -49,7 +52,7 @@ describe("formatMeasureSets — підсумок вправи за типом в
           durationSec: 0,
         })),
       }),
-    ).toBe("3 × 400 м");
+    ).toBe("3 × 400\u202Fм");
   });
 
   it("вага × дистанція — вага однією приміткою", () => {
@@ -62,17 +65,17 @@ describe("formatMeasureSets — підсумок вправи за типом в
           { weightKg: 24, reps: 0, distanceM: 40 },
         ],
       }),
-    ).toBe("2 × 40 м · 24 кг");
+    ).toBe("2 × 40\u202Fм · 24 кг");
   });
 
-  it("один забіг із часом — «5000 м за 25 хв 0 с»", () => {
+  it("один забіг із часом — «5 км за 25:00»", () => {
     expect(
       formatMeasureSets({
         type: "distance",
         measure: "distance_time",
         sets: [{ weightKg: 0, reps: 0, distanceM: 5000, durationSec: 1500 }],
       }),
-    ).toBe("5000 м за 25 хв 0 с");
+    ).toBe("5\u202Fкм за 25:00");
   });
 
   it("лише повтори — без «0×»", () => {
@@ -96,6 +99,34 @@ describe("formatMeasureSets — підсумок вправи за типом в
       formatMeasureSets({ type: "strength", sets: [{ weightKg: 1, reps: 1 }] }),
     ).toBeNull();
     expect(formatMeasureSets({ type: "time", durationSec: 90 })).toBeNull();
+  });
+});
+
+describe("підхід для людини", () => {
+  it("5400 м і 1935 с — «5,4 км за 32:15»", () => {
+    expect(
+      formatMeasureSets({
+        type: "distance",
+        measure: "distance_time",
+        sets: [{ weightKg: 0, reps: 0, distanceM: 5400, durationSec: 1935 }],
+      }),
+    ).toBe("5,4\u202Fкм за 32:15");
+  });
+
+  it("планка: до 2 хв секунди, від 2 хв — «2:00»", () => {
+    expect(formatSetSeconds(90)).toBe("90 с");
+    expect(formatSetSeconds(120)).toBe("2:00");
+    expect(formatSetSecondsBare(119)).toBe("119");
+    expect(formatSetSecondsBare(150)).toBe("2:30");
+  });
+
+  it("значення для aria ✓", () => {
+    expect(
+      formatSetValues(
+        { weightKg: 0, reps: 0, distanceM: 5400, durationSec: 1920 },
+        "distance_time",
+      ),
+    ).toBe("5,4\u202Fкм за 32:00");
   });
 });
 

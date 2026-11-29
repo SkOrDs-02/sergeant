@@ -87,7 +87,7 @@ describe("log_set: секунди й метри", () => {
       { weightKg: 0, reps: 0, durationSec: 60, done: true },
     ]);
     expect(item.durationSec).toBe(60);
-    expect(result).toContain("1 хв 0 с");
+    expect(result).toContain("60 с");
   });
 
   it("три підходи по 30 с — «3 × 30 с» у відповіді", () => {
@@ -109,7 +109,7 @@ describe("log_set: секунди й метри", () => {
     expect(item.type).toBe("distance");
     expect(item.sets?.[0]?.distanceM).toBe(400);
     expect(item.distanceM).toBe(400);
-    expect(result).toContain("400 м");
+    expect(result).toContain("400\u202Fм");
   });
 
   it("порожній виклик без reps / duration_sec / distance_m відхиляється", () => {
@@ -259,6 +259,6 @@ describe("картка дії log_set", () => {
   it("дистанція — «400 м»", () => {
     expect(
       renderSummary("log_set", { exercise_name: "Біг", distance_m: 400 }, "ok"),
-    ).toContain("400 м");
+    ).toContain("400\u202Fм");
   });
 });

@@ -17,6 +17,7 @@ import {
   REST_CATEGORY_LABELS,
 } from "../../hooks/useRestSettings";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
+import { formatSetSecondsBare } from "../../lib/measureFormat";
 import { startRestTimerState } from "../../lib/restTimer";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import { parseWorkoutSetSpeech } from "@sergeant/shared";
@@ -257,8 +258,8 @@ export function WorkoutItemCard({
   const timePlaceholder =
     plan?.kind === "time"
       ? plan.secMin === plan.secMax
-        ? String(plan.secMin)
-        : `${plan.secMin}–${plan.secMax}`
+        ? formatSetSecondsBare(plan.secMin)
+        : `${formatSetSecondsBare(plan.secMin)}–${formatSetSecondsBare(plan.secMax)}`
       : undefined;
 
   const defSec = it.exerciseId

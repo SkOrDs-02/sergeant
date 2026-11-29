@@ -1,9 +1,10 @@
-import { formatDurShort, type WorkoutSet } from "@sergeant/fizruk-domain";
+import type { WorkoutSet } from "@sergeant/fizruk-domain";
 import {
   isSetCompleted,
   itemMeasure,
   itemUsesSetRows,
   measureFields,
+  type ExerciseMeasure,
   type MeasureSetsItemLike,
 } from "@sergeant/fizruk-domain/domain";
 import { messages } from "@shared/i18n/uk";
@@ -35,13 +36,13 @@ export function formatMeasureSets(item: MeasureSetsItemLike): string | null {
   const core = (s: WorkoutSet): string => {
     if (f.reps) return String(num(s.reps));
     if (f.distance) {
-      const base = `${num(s.distanceM)} ${t.meters}`;
+      const base = formatDistanceHuman(num(s.distanceM));
       const sec = num(s.durationSec);
       return f.time && sec > 0
-        ? `${base} ${t.over} ${formatDurShort(sec)}`
+        ? `${base} ${t.over} ${formatClockMinSec(sec)}`
         : base;
     }
-    return formatDurShort(num(s.durationSec));
+    return formatSetSeconds(num(s.durationSec));
   };
   const weights = done.map((s) => num(s.weightKg));
   const sameWeight = weights.every((w) => w === weights[0]);
@@ -71,6 +72,49 @@ export function formatClockMinSec(sec: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * Секунди чистого часу (планка, віс) для людини: до двох хвилин «45 с»,
+ * від двох «2:00». Ввід лишається в секундах; це лише показ.
+ */
+export function formatSetSeconds(sec: number): string {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  return total >= 120
+    ? formatClockMinSec(total)
+    : `${total} ${messages.fizruk.measureSummary.sec}`;
+}
+
+/** Те саме без одиниці для плейсхолдера: «45», «2:00». */
+export function formatSetSecondsBare(sec: number): string {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  return total >= 120 ? formatClockMinSec(total) : String(total);
+}
+
+/**
+ * Значення підходу для людини за полями типу виміру: «80×8», «5,4 км за
+ * 32:15», «2:00», «24×40 м». Для підказки на кнопці ✓.
+ */
+export function formatSetValues(
+  set: WorkoutSet,
+  measure: ExerciseMeasure,
+): string {
+  const f = measureFields(measure);
+  const parts: string[] = [];
+  if (f.weight) parts.push(fmtLoose(num(set.weightKg)));
+  if (f.reps) parts.push(String(num(set.reps)));
+  if (f.distance) {
+    const d = formatDistanceHuman(num(set.distanceM));
+    const sec = num(set.durationSec);
+    parts.push(
+      f.time
+        ? `${d} ${messages.fizruk.measureSummary.over} ${formatClockMinSec(sec)}`
+        : d,
+    );
+  } else if (f.time) {
+    parts.push(formatSetSeconds(num(set.durationSec)));
+  }
+  return parts.join("×");
 }
 
 /**
