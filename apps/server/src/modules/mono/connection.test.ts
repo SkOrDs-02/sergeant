@@ -72,6 +72,14 @@ import {
   disconnectHandler,
   syncStateHandler,
 } from "./connection.js";
+import {
+  acquireBackfillLease,
+  __resetBackfillLeases,
+} from "./backfillGuard.js";
+import { refreshJarsFromMono, __resetJarsRefreshThrottle } from "./jars.js";
+import { pool as _pool } from "../../db.js";
+
+const poolQuery = (_pool as unknown as { query: Mock }).query;
 
 const dbQuery = _query as unknown as Mock;
 
@@ -260,6 +268,62 @@ describe("connectHandler", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const webhookCall = mockFetch.mock.calls[1]!;
     expect(webhookCall[0]!).toBe("https://api.monobank.ua/personal/webhook");
+  });
+
+  it("повторний connect: скасовує старий бекфіл (старий токен) і запускає новий з новим токеном", async () => {
+    __resetBackfillLeases();
+    // Старий бекфіл ще йде: він тримає оренду й токен із замикання.
+    const oldLease = acquireBackfillLease("user_1")!;
+    expect(oldLease.aborted).toBe(false);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ accounts: [{ id: "acc_1", currencyCode: 980 }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    poolQuery.mockClear();
+
+    const res = makeRes();
+    await connectHandler(makeReq({ token: "valid_personal_token_12345" }), res);
+    expect(res.statusCode).toBe(200);
+
+    // Старий запуск скасовано, оренда звільнена.
+    expect(oldLease.aborted).toBe(true);
+
+    // Новий запуск стартував (не `skipped_busy`): він перечитує токен
+    // підключення з БД, тобто бере НОВИЙ токен, а не замикання старого.
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    expect(poolQuery).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT token_ciphertext"),
+      ["user_1"],
+    );
+    __resetBackfillLeases();
+  });
+
+  it("після connect банки вважаються свіжими: перше читання jars не йде в client-info вдруге", async () => {
+    __resetBackfillLeases();
+    __resetJarsRefreshThrottle();
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ accounts: [{ id: "acc_1", currencyCode: 980 }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+
+    await connectHandler(
+      makeReq({ token: "valid_personal_token_12345" }),
+      makeRes(),
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    await refreshJarsFromMono("user_1");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    __resetBackfillLeases();
+    __resetJarsRefreshThrottle();
   });
 
   it("connects successfully: also upserts jars from client-info (goal-progress-auto-sync)", async () => {

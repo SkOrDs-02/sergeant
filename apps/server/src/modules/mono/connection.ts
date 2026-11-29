@@ -28,7 +28,11 @@ import {
 import { scheduleHistoryBackfill } from "./historyFetch.js";
 import { abortBackfill } from "./backfillGuard.js";
 import { clearBackfillProgress } from "./backfill.js";
-import { upsertJars, type MonoClientInfoJar } from "./jars.js";
+import {
+  markJarsRefreshed,
+  upsertJars,
+  type MonoClientInfoJar,
+} from "./jars.js";
 
 /**
  * POST /api/mono/connect  — register Monobank webhook + persist connection.
@@ -340,6 +344,18 @@ export async function connectHandler(
     fingerprint,
     accountsCount: accounts.length,
   });
+
+  // Банки щойно оновлено запитом client-info вище: ставимо мітку троттлу, щоб
+  // перше читання `/api/mono/jars` не йшло в client-info вдруге (ліміт банку
+  // 1 запит / 60 с на токен) і не отримало 429.
+  markJarsRefreshed(userId);
+
+  // Повторний connect (напр. після відкликаного токена): старий бекфіл, якщо
+  // ще йде, тримає у замиканні СТАРИЙ токен. Скасовуємо його (оренда
+  // звільняється одразу) і скидаємо прогрес, інакше новий запуск пропустився б
+  // як `busy`, а історія нового підключення не підтягнулась.
+  abortBackfill(userId);
+  clearBackfillProgress(userId);
 
   // Fire-and-forget: fetch the last three months of transactions for each
   // account (three 31-day windows, OD-26 Ф-3 (а)).

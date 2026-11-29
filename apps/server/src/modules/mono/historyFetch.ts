@@ -27,6 +27,11 @@ import {
 } from "./backfillGuard.js";
 import { formatNumberUk, toKyivISODate } from "@sergeant/shared";
 import {
+  beginBackgroundBackfillProgress,
+  finishBackgroundBackfillProgress,
+  updateBackgroundBackfillProgress,
+} from "./backfill.js";
+import {
   MONO_STATEMENT_PAGE_SIZE,
   monoHistoryWindows,
   nextStatementPageTo,
@@ -239,10 +244,15 @@ export async function runMonoHistoryBackfill(
     throwIfAborted(lease);
   };
 
+  let failedAccounts = 0;
+  let lastAccountError: unknown;
   for (const account of accounts) {
     let fetched = 0;
     let inserted = 0;
     let dropped = 0;
+    updateBackgroundBackfillProgress(userId, lease, {
+      currentAccountId: account.id,
+    });
     try {
       // Вікна й сторінки від нових до старих; помилка зупиняє лише цей
       // рахунок, тож його покриття лишається суцільним від «зараз» назад.
@@ -267,6 +277,11 @@ export async function runMonoHistoryBackfill(
           // точний облік унікальних операцій.
           dropped += statement.dropped;
           inserted += await upsertTransactions(userId, account.id, fresh);
+          // Прогрес рахує оброблені операції (як у ручного бекфілу), а не
+          // лише нові вставки.
+          updateBackgroundBackfillProgress(userId, lease, {
+            transactionsDelta: fresh.length,
+          });
           // Повнота сторінки і межа наступної за СИРИМИ рядками (`data-65`):
           // відкинутий схемою рядок не обриває гортання.
           if (statement.rawTimes.length < MONO_STATEMENT_PAGE_SIZE) break;
@@ -293,6 +308,8 @@ export async function runMonoHistoryBackfill(
         logger.info({ msg: "mono_backfill_aborted", userId });
         return;
       }
+      failedAccounts++;
+      lastAccountError = err;
       logger.warn({
         msg: "mono_backfill_account_error",
         userId,
@@ -312,6 +329,9 @@ export async function runMonoHistoryBackfill(
       });
     }
     totalInserted += inserted;
+    updateBackgroundBackfillProgress(userId, lease, {
+      accountsProcessedDelta: 1,
+    });
   }
 
   await pool
@@ -329,6 +349,16 @@ export async function runMonoHistoryBackfill(
     accounts: accounts.length,
     totalInserted,
   });
+
+  // Помилка кожного рахунку (відкликаний токен, ліміт банку) не має
+  // виглядати як «завантажено»: тоді статус `failed`.
+  finishBackgroundBackfillProgress(
+    userId,
+    lease,
+    accounts.length > 0 && failedAccounts === accounts.length
+      ? { kind: "failed", err: lastAccountError }
+      : { kind: "completed" },
+  );
 }
 
 /**
@@ -351,6 +381,10 @@ export function scheduleHistoryBackfill(
     return;
   }
 
+  // Видимий прогрес одразу, ще до першого запиту: `backfill-progress` покаже
+  // `running`, а ручний `POST /backfill` отримає 429 з пояснюваним станом.
+  beginBackgroundBackfillProgress(userId, accountIds.length, lease);
+
   setImmediate(() => {
     pool
       .query<BackfillConnectionRow>(
@@ -360,7 +394,10 @@ export function scheduleHistoryBackfill(
       )
       .then((result) => {
         const row = result.rows[0];
-        if (!row) return;
+        if (!row) {
+          finishBackgroundBackfillProgress(userId, lease, { kind: "clear" });
+          return;
+        }
         return runMonoHistoryBackfill(
           userId,
           accountIds.map((id) => ({ id })),
@@ -370,6 +407,10 @@ export function scheduleHistoryBackfill(
         );
       })
       .catch((err: unknown) => {
+        finishBackgroundBackfillProgress(userId, lease, {
+          kind: "failed",
+          err,
+        });
         logger.warn({
           msg: "mono_backfill_schedule_error",
           userId,

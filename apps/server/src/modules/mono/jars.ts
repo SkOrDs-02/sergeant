@@ -160,6 +160,14 @@ export function __resetJarsRefreshThrottle(): void {
   jarsRefreshedAt.clear();
 }
 
+/**
+ * Позначає банки свіжими «зараз»: викликається після запиту, що вже оновив
+ * їх (`connect`), щоб наступне читання не ходило в client-info повторно.
+ */
+export function markJarsRefreshed(userId: string): void {
+  jarsRefreshedAt.set(userId, Date.now());
+}
+
 export async function refreshJarsFromMono(userId: string): Promise<void> {
   const ring = monoKeyRing();
   if (!ring) return;

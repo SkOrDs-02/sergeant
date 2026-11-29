@@ -322,6 +322,10 @@ describe("backfillHandler", () => {
         typeof c[0] === "string" && (c[0] as string).includes("ON CONFLICT"),
     );
     expect(upsertCalls.length).toBeGreaterThan(0);
+    // Пізній hold-знімок не затирає проведену операцію (hold FALSE або NULL).
+    expect(String(upsertCalls[0]![0])).toMatch(
+      /WHERE NOT \(EXCLUDED\.hold IS TRUE AND mono_transaction\.hold IS NOT TRUE\)/,
+    );
   });
 
   it("pacing: uses sleep between accounts", async () => {

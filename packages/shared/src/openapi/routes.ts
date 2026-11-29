@@ -38,6 +38,13 @@ const unauthorized = {
   },
 } as const;
 
+const tooManyRequests = {
+  description: "Too many requests — rate-limit перевищено.",
+  content: {
+    "application/json": { schema: namedSchemas.ApiError },
+  },
+} as const;
+
 /**
  * Більшість endpoint-ів повертають довільний JSON (поки що response-схеми
  * є лише на частині — Phase 2). Документуємо як `200 OK` з `object` shape.
@@ -1208,7 +1215,7 @@ export const paths: ZodOpenApiPathsObject = {
             ),
         }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/webhook/{secret}": {
@@ -1228,7 +1235,7 @@ export const paths: ZodOpenApiPathsObject = {
       requestParams: {
         path: z.object({ secret: z.string() }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/connect": {
@@ -1244,6 +1251,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1260,6 +1268,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1276,6 +1285,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1292,6 +1302,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1308,6 +1319,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1326,6 +1338,7 @@ export const paths: ZodOpenApiPathsObject = {
         },
         "400": validationError,
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1343,6 +1356,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1360,6 +1374,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },

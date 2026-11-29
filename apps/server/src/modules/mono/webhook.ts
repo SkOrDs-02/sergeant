@@ -154,13 +154,10 @@ function formatMonoMoney(amountMinor: number, currencyCode: number): string {
 }
 
 /**
- * Build the push payload for a freshly-inserted Monobank statement item.
- * Mirrors Monobank's own native notification shape: the headline is the
- * signed amount, the body carries the merchant/description + remaining
- * balance. Only called on first INSERT — see `inserted` flag in
- * `webhookHandler`.
- */
-/**
+ * Пуш для щойно вставленої операції виписки (формат як у нативних
+ * сповіщень Monobank: сума зі знаком, опис і залишок). Викликається лише на
+ * першій вставці (`inserted`).
+ *
  * `item.amount` і `item.balance` лежать у валюті РАХУНКУ, а `item.currencyCode`
  * це валюта ОПЕРАЦІЇ (див. `stubAccountCurrencyCode`), тож символ береться з
  * `accountCurrencyCode`. Для валютної операції (`currencyCode` інший, суми
@@ -346,9 +343,10 @@ export async function webhookHandler(
        END,
        received_at = NOW()
      -- Пізній ретрай старої hold-події після settle не має повертати стару
-     -- суму і hold=true: settled-рядок (hold = FALSE) hold-подією не
+     -- суму і hold=true: проведений рядок (hold FALSE або NULL: обидва писачі
+     -- пишуть hold ?? null, тож IS FALSE NULL не ловив) hold-подією не
      -- перезаписується (як data-66 для балансу). Тоді RETURNING порожній.
-     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS FALSE)
+     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS NOT TRUE)
      RETURNING (xmax = 0) AS inserted,
        (SELECT a.currency_code FROM mono_account a
          WHERE a.user_id = $1 AND a.mono_account_id = $2) AS account_currency_code`;

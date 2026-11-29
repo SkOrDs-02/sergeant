@@ -100,6 +100,83 @@ function emptyProgress(): BackfillProgress {
 }
 
 /**
+ * Прогрес фонового бекфілу після `connect` (`historyFetch.ts`): той самий слот
+ * `progressByUser` і та сама форма відповіді, що в ручного бекфілу, тож
+ * `GET /api/mono/backfill-progress` показує `running`, а «Синхронізувати»
+ * не вдає, що бекфілу немає. Усі функції no-op, якщо оренда `lease` уже
+ * скасована (відключення / повторний `connect`): прогрес нового запуску
+ * старий цикл чіпати не повинен.
+ */
+export function beginBackgroundBackfillProgress(
+  userId: string,
+  accountsTotal: number,
+  lease: BackfillLease,
+): void {
+  if (lease.aborted) return;
+  progressByUser.set(userId, {
+    status: "running",
+    startedAt: new Date(),
+    completedAt: null,
+    accountsTotal,
+    accountsProcessed: 0,
+    currentAccountId: null,
+    transactionsProcessed: 0,
+    lastError: null,
+  });
+}
+
+/** Оновлює лічильники фонового бекфілу (див. {@link beginBackgroundBackfillProgress}). */
+export function updateBackgroundBackfillProgress(
+  userId: string,
+  lease: BackfillLease | undefined,
+  patch: {
+    currentAccountId?: string | null;
+    accountsProcessedDelta?: number;
+    transactionsDelta?: number;
+  },
+): void {
+  if (!lease || lease.aborted) return;
+  const p = progressByUser.get(userId);
+  if (!p || p.status !== "running") return;
+  if (patch.currentAccountId !== undefined) {
+    p.currentAccountId = patch.currentAccountId;
+  }
+  if (patch.accountsProcessedDelta) {
+    p.accountsProcessed += patch.accountsProcessedDelta;
+  }
+  if (patch.transactionsDelta) {
+    p.transactionsProcessed += patch.transactionsDelta;
+  }
+}
+
+/**
+ * Закриває фоновий прогрес: `completed`, або `failed` з узагальненим текстом
+ * (без тіла відповіді банку). `outcome: "clear"` прибирає слот зовсім (немає
+ * підключення, нічого показувати).
+ */
+export function finishBackgroundBackfillProgress(
+  userId: string,
+  lease: BackfillLease | undefined,
+  outcome:
+    | { kind: "completed" }
+    | { kind: "failed"; err: unknown }
+    | { kind: "clear" },
+): void {
+  if (!lease || lease.aborted) return;
+  const p = progressByUser.get(userId);
+  if (!p || p.status !== "running") return;
+  if (outcome.kind === "clear") {
+    progressByUser.delete(userId);
+    return;
+  }
+  p.status = outcome.kind;
+  p.completedAt = new Date();
+  p.currentAccountId = null;
+  if (outcome.kind === "failed") p.lastError = publicBackfillError(outcome.err);
+  scheduleProgressCleanup(userId);
+}
+
+/**
  * Test-only handle. Maintains the historical name `__getActiveBackfills` so
  * existing tests that read the in-flight set keep working — entries are
  * present iff `status === "running"`.
@@ -279,7 +356,10 @@ async function upsertTransaction(
        received_at = CASE
          WHEN mono_transaction.source = 'backfill' THEN EXCLUDED.received_at
          ELSE mono_transaction.received_at
-       END`,
+       END
+     -- Пізній hold-знімок виписки не затирає проведену операцію (hold FALSE
+     -- або NULL: писачі пишуть hold ?? null, тож IS FALSE не підходить).
+     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS NOT TRUE)`,
     [
       userId,
       accountId,

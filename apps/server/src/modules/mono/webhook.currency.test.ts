@@ -198,7 +198,7 @@ describe("webhookHandler: застаріла hold-подія", () => {
     const sqls = client.query.mock.calls.map((c) => String(c[0]));
     const upsert = sqls.find((s) => /INSERT INTO mono_transaction/.test(s))!;
     expect(upsert).toMatch(
-      /WHERE NOT \(EXCLUDED\.hold IS TRUE AND mono_transaction\.hold IS FALSE\)/,
+      /WHERE NOT \(EXCLUDED\.hold IS TRUE AND mono_transaction\.hold IS NOT TRUE\)/,
     );
     expect(sqls.some((s) => /UPDATE mono_account/.test(s))).toBe(false);
     expect((res as unknown as { statusCode: number }).statusCode).toBe(200);

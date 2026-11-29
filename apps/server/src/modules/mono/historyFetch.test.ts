@@ -21,6 +21,8 @@ vi.mock("./tokenStore.js", () => ({
   decryptAndLazyReencrypt: harness.decryptAndLazyReencrypt,
 }));
 
+import { backfillProgressHandler } from "./backfill.js";
+import { __resetBackfillLeases } from "./backfillGuard.js";
 import {
   BackfillItemSchema,
   buildMemoryContent,
@@ -690,5 +692,101 @@ describe("scheduleHistoryBackfill", () => {
       expect.stringContaining("UPDATE mono_connection"),
       ["user_1"],
     );
+  });
+
+  interface ProgressBody {
+    status?: string;
+    accountsTotal?: number;
+    accountsProcessed?: number;
+    startedAt?: string | null;
+    completedAt?: string | null;
+    currentAccountId?: string | null;
+    lastError?: string | null;
+  }
+  function progressOf(userId: string): ProgressBody {
+    let body: ProgressBody = {};
+    const res = {
+      json(b: ProgressBody) {
+        body = b;
+        return this;
+      },
+      status() {
+        return this;
+      },
+    };
+    void backfillProgressHandler(
+      { user: { id: userId } } as never,
+      res as never,
+    );
+    return body;
+  }
+
+  it("фоновий бекфіл видимий у backfill-progress: running одразу, completed наприкінці", async () => {
+    __resetBackfillLeases();
+    harness.pool.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: "c",
+            token_iv: "i",
+            token_tag: "t",
+            token_key_version: "v1",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: async () => [] }),
+    );
+
+    scheduleHistoryBackfill("user_progress", ["acc1", "acc2"], {} as never);
+    const running = progressOf("user_progress");
+    expect(running.status).toBe("running");
+    expect(running.accountsTotal).toBe(2);
+    expect(running.startedAt).toEqual(expect.any(String));
+
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const done = progressOf("user_progress");
+    expect(done.status).toBe("completed");
+    expect(done.accountsProcessed).toBe(2);
+    expect(done.currentAccountId).toBeNull();
+    expect(done.completedAt).toEqual(expect.any(String));
+    expect(done.lastError).toBeNull();
+  });
+
+  it("усі рахунки впали (відкликаний токен): статус failed із узагальненим текстом", async () => {
+    __resetBackfillLeases();
+    harness.pool.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: "c",
+            token_iv: "i",
+            token_tag: "t",
+            token_key_version: "v1",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        text: async () => "secret upstream body",
+      }),
+    );
+
+    scheduleHistoryBackfill("user_failed", ["acc1"], {} as never);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const p = progressOf("user_failed");
+    expect(p.status).toBe("failed");
+    expect(String(p.lastError)).not.toContain("secret upstream body");
+    expect(p.lastError).toEqual(expect.any(String));
   });
 });
