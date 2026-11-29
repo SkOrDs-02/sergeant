@@ -7,7 +7,7 @@
  * were tightened for cross-platform consumers.
  */
 
-import { dateKeyFromDate } from "./dateKeys.js";
+import { dateKeyFromDate, isValidDateKey } from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, resolveHabitGlyph } from "./glyphs.js";
 import type {
   Habit,
@@ -35,6 +35,8 @@ export interface HabitFormErrors {
   name?: string;
   weekdays?: string;
   weeklyTarget?: string;
+  /** Дата завершення раніше за початок. */
+  endDate?: string;
   /** Ціль лічильника не ціле ≥ 1 (Р-1 (а)). */
   countTarget?: string;
 }
@@ -343,11 +345,26 @@ export function validateHabitDraft(draft: HabitDraft): HabitFormErrors {
   ) {
     errors.weekdays = "Обери хоча б один день тижня.";
   }
+  // Ціль тижня: ціле 1..7; NaN/дроби/нечисла — помилка (`NaN < 1` хибне,
+  // тож порівняння самі NaN пропускали).
   if (
     patch.recurrence === "flexible" &&
-    (draft.weeklyTarget < 1 || draft.weeklyTarget > 7)
+    !(
+      Number.isInteger(draft.weeklyTarget) &&
+      draft.weeklyTarget >= 1 &&
+      draft.weeklyTarget <= 7
+    )
   ) {
     errors.weeklyTarget = "Обери ціль від 1 до 7 разів.";
+  }
+  if (
+    patch.startDate &&
+    patch.endDate &&
+    isValidDateKey(patch.startDate) &&
+    isValidDateKey(patch.endDate) &&
+    patch.endDate < patch.startDate
+  ) {
+    errors.endDate = "Дата завершення раніше за початок.";
   }
   const target = draft.countTarget;
   if (
@@ -367,6 +384,7 @@ export function isHabitDraftValid(draft: HabitDraft): boolean {
     !errors.name &&
     !errors.weekdays &&
     !errors.weeklyTarget &&
+    !errors.endDate &&
     !errors.countTarget
   );
 }

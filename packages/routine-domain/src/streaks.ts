@@ -15,7 +15,11 @@ import {
   weekStartKeyForDateKey,
   weeklyTargetForDate,
 } from "./weeklyTarget.js";
-import { weeklyGoalStreakWeeks } from "./weeklyGoalStreak.js";
+import {
+  weeklyGoalMaxStreakWeeks,
+  weeklyGoalStreakWeeks,
+  type WeeklyGoalStreakOptions,
+} from "./weeklyGoalStreak.js";
 
 /**
  * Поточна серія: від сьогодні назад, лише дні де звичка запланована;
@@ -27,11 +31,12 @@ export function streakForHabit(
   habit: Habit,
   completionsForHabit: string[] | undefined,
   todayKey: string,
+  opts: WeeklyGoalStreakOptions = {},
 ): number {
   // `once` не бере участі в стріку (канон §7 п.2, рішення 2026-08-30).
   if (!habitCountsTowardMetrics(habit)) return 0;
   if (isFlexibleHabit(habit)) {
-    return weeklyGoalStreakWeeks(habit, completionsForHabit, todayKey);
+    return weeklyGoalStreakWeeks(habit, completionsForHabit, todayKey, opts);
   }
   const set = new Set(completionsForHabit || []);
   if (set.size === 0) return 0;
@@ -63,19 +68,15 @@ export function streakForHabit(
 export function maxStreakAllTime(
   habit: Habit,
   completionsForHabit: string[] | undefined,
+  opts: WeeklyGoalStreakOptions = {},
 ): number {
   if (!habitCountsTowardMetrics(habit)) return 0;
   const sorted = [...(completionsForHabit || [])].sort();
   if (sorted.length === 0) return 0;
   if (isFlexibleHabit(habit)) {
-    let bestWeeks = 0;
-    for (const key of sorted) {
-      bestWeeks = Math.max(
-        bestWeeks,
-        weeklyGoalStreakWeeks(habit, sorted, key),
-      );
-    }
-    return bestWeeks;
+    // Один прохід по тижнях замість якоря на кожній відмітці (раніше
+    // 260 відміток ≈ 15 с через Intl на кожен виклик).
+    return weeklyGoalMaxStreakWeeks(habit, sorted, opts);
   }
   // Всі історичні відмітки враховуються — користувач позначив виконання, незалежно
   // від поточного розкладу. Раніше при зміні розкладу (напр. daily→weekly) історичні стріки

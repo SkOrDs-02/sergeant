@@ -21,6 +21,7 @@ function ev(
   state: "done" | "undone",
   occurredAt: string,
   deviceId: string | null = "dev-a",
+  discriminator?: number,
 ): CompletionEvent {
   return createCompletionEvent(habitId, dateKey, state, {
     occurredAt,
@@ -28,6 +29,7 @@ function ev(
     dayAnchor: "device-local",
     source: "ui",
     deviceId,
+    discriminator,
   });
 }
 
@@ -112,7 +114,46 @@ describe("buildCompletionEventId", () => {
   });
 });
 
+describe("buildCompletionEventId: дискримінатор", () => {
+  const base = {
+    habitId: "hab_1",
+    dateKey: "2026-07-20",
+    state: "done" as const,
+    deviceId: "dev-a",
+  };
+  it("без дискримінатора формат старий (4 частини)", () => {
+    expect(buildCompletionEventId(base).split("|")).toHaveLength(4);
+  });
+  it("той самий дискримінатор → той самий id; інший → інший", () => {
+    expect(buildCompletionEventId({ ...base, discriminator: 2 })).toBe(
+      buildCompletionEventId({ ...base, discriminator: 2 }),
+    );
+    expect(buildCompletionEventId({ ...base, discriminator: 2 })).not.toBe(
+      buildCompletionEventId({ ...base, discriminator: 1 }),
+    );
+  });
+});
+
 describe("foldCompletionEvents", () => {
+  it("occurredAt порівнюється як час, а не як рядок (різні offset)", () => {
+    // 10:00+03:00 = 07:00Z раніше за 08:00Z, хоч рядок "2026-07-20T10..." більший.
+    const earlier = ev(
+      "hab_1",
+      "2026-07-20",
+      "done",
+      "2026-07-20T10:00:00+03:00",
+    );
+    const later = ev(
+      "hab_1",
+      "2026-07-20",
+      "undone",
+      "2026-07-20T08:00:00Z",
+      "dev-b",
+    );
+    expect(foldCompletionEvents([earlier, later])).toEqual({});
+    expect(foldCompletionEvents([later, earlier])).toEqual({});
+  });
+
   it("порожній журнал → порожня згортка", () => {
     expect(foldCompletionEvents([])).toEqual({});
   });
@@ -127,11 +168,34 @@ describe("foldCompletionEvents", () => {
 
   it("toggle → untoggle → toggle згортається у «відмічено», нічого не втрачено", () => {
     const journal = [
-      ev("hab_1", "2026-07-20", "done", "2026-07-20T09:00:00.000+03:00"),
-      ev("hab_1", "2026-07-20", "undone", "2026-07-20T09:05:00.000+03:00"),
-      ev("hab_1", "2026-07-20", "done", "2026-07-20T09:10:00.000+03:00"),
+      ev(
+        "hab_1",
+        "2026-07-20",
+        "done",
+        "2026-07-20T09:00:00.000+03:00",
+        "dev-a",
+        1,
+      ),
+      ev(
+        "hab_1",
+        "2026-07-20",
+        "undone",
+        "2026-07-20T09:05:00.000+03:00",
+        "dev-a",
+        1,
+      ),
+      ev(
+        "hab_1",
+        "2026-07-20",
+        "done",
+        "2026-07-20T09:10:00.000+03:00",
+        "dev-a",
+        2,
+      ),
     ];
     expect(journal).toHaveLength(3);
+    // Три РІЗНІ id: повторне «виконано» не губиться на INSERT OR IGNORE.
+    expect(new Set(journal.map((e) => e.id)).size).toBe(3);
     expect(foldCompletionEvents(journal)).toEqual({ hab_1: ["2026-07-20"] });
   });
 

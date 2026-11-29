@@ -11,7 +11,11 @@
  *     day of short months.
  */
 
-import { isoWeekdayFromDateKey, parseDateKey } from "./dateKeys.js";
+import {
+  dateKeyFromDate,
+  isoWeekdayFromDateKey,
+  parseDateKey,
+} from "./dateKeys.js";
 import type { Habit, PauseInterval } from "./types.js";
 import {
   dateKeyWithinHabitBounds,
@@ -78,6 +82,18 @@ export function habitCountsTowardMetrics(habit: Habit): boolean {
   return (habit.recurrence || "daily") !== "once";
 }
 
+/**
+ * Запасний початок розкладу з `createdAt`: день ПРИСТРОЮ (ADR-0078), а не
+ * UTC-зріз `slice(0, 10)`, що о 00:30 за Києвом давав учорашню дату.
+ * Невалідна дата → старий зріз рядка; немає `createdAt` → `fallback`.
+ */
+function startFromCreatedAt(createdAt: unknown, fallback: string): string {
+  if (!createdAt) return fallback;
+  const d = new Date(createdAt as string | number);
+  if (Number.isNaN(d.getTime())) return String(createdAt).slice(0, 10);
+  return dateKeyFromDate(d);
+}
+
 export function habitScheduledOnDate(
   habit: Habit,
   dateKey: string,
@@ -95,9 +111,7 @@ export function habitScheduledOnDate(
     if (dateKey >= opts.pausedFrom) return false;
   }
   if (!dateKeyWithinHabitBounds(habit, dateKey)) return false;
-  const start =
-    habit.startDate ||
-    (habit.createdAt ? String(habit.createdAt).slice(0, 10) : dateKey);
+  const start = habit.startDate || startFromCreatedAt(habit.createdAt, dateKey);
   const r = habit.recurrence || "daily";
   if (isFlexibleHabit(habit)) {
     if (opts.weekDoneCount === undefined) return true;
