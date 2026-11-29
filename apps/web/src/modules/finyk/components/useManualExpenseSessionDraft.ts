@@ -8,14 +8,27 @@
  * `open: true → false`, тож чернетку знімає cleanup ефекту, а не обробники
  * окремих кнопок.
  *
- * Памʼять модуля, не сховище: чернетка живе до перезавантаження вкладки
- * (рішення задачі W1). Це окремий шар від `useManualExpenseLockDraft`, який
- * переживає замок застосунку через sessionStorage. Режиму редагування
- * наявного запису чернетка не стосується.
+ * Чернетка живе в `localStorage` пристрою (durable-хелпери, ключ
+ * {@link MANUAL_EXPENSE_DRAFT_KEY}) і переживає повне перезавантаження: під час
+ * набору пишеться з debounce, при закритті фіксується. Конверт привʼязаний до
+ * користувача (`owner`), живе до 24 год; зіпсоване й прострочене видаляється.
+ * Це окремий шар від `useManualExpenseLockDraft`, який переживає замок
+ * застосунку через sessionStorage. Режиму редагування чернетка не стосується.
  */
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useLatestRef } from "@shared/hooks/useLatestRef";
 import { getFormDraftUserKey } from "@shared/lib/storage/formDrafts";
+import {
+  safeReadStringLSDurable,
+  safeRemoveLSDurable,
+  safeWriteLSDurable,
+} from "@shared/lib/storage/storage";
 import { toKyivISODate } from "@sergeant/shared";
 import { addTxTag, type TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import type { ManualExpenseKind } from "@sergeant/finyk-domain/domain/transactions";
@@ -33,18 +46,96 @@ export interface ManualExpenseSessionDraft {
   tags: readonly string[];
 }
 
-/** Чернетка памʼяті модуля привʼязана до користувача, що її ввів. */
-let stored: { owner: string; draft: ManualExpenseSessionDraft } | null = null;
+/**
+ * Ключ чернетки на пристрої. Не в `STORAGE_KEYS`, щоб не потрапити до списку
+ * синку (чернетка не синхронізується); префікс `finyk_` покриває чистка при
+ * виході з акаунта (`purgeAppOwnedLocalStorage`).
+ */
+export const MANUAL_EXPENSE_DRAFT_KEY = "finyk_manual_expense_draft_v1";
+/** Чернетка старша за добу відкидається мовчки. */
+export const MANUAL_EXPENSE_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** Затримка запису під час набору, мс. */
+export const MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS = 400;
 
-/** Чернетка, що чекає наступного відкриття форми додавання (не стирає її). */
+/** Конверт у сховищі: чернетка привʼязана до користувача, що її ввів. */
+interface DraftEnvelope {
+  v: 1;
+  owner: string;
+  savedAt: number;
+  draft: ManualExpenseSessionDraft;
+}
+
+function isString(x: unknown): x is string {
+  return typeof x === "string";
+}
+
+function isValidDraft(d: unknown): d is ManualExpenseSessionDraft {
+  if (!d || typeof d !== "object") return false;
+  const r = d as Partial<Record<keyof ManualExpenseSessionDraft, unknown>>;
+  return (
+    isString(r.description) &&
+    isString(r.amount) &&
+    isString(r.category) &&
+    isString(r.date) &&
+    typeof r.dateIsToday === "boolean" &&
+    (r.kind === "expense" || r.kind === "income") &&
+    (r.account === null || r.account === "cash") &&
+    Array.isArray(r.tags) &&
+    r.tags.every(isString)
+  );
+}
+
+function persistDraft(draft: ManualExpenseSessionDraft): void {
+  const envelope: DraftEnvelope = {
+    v: 1,
+    owner: getFormDraftUserKey(),
+    savedAt: Date.now(),
+    draft,
+  };
+  // Durable: синхронне дзеркало в localStorage, щоб жорсткий reload одразу
+  // після набору не втратив запис (гонка з write-back у SQLite).
+  safeWriteLSDurable(MANUAL_EXPENSE_DRAFT_KEY, envelope);
+}
+
+/**
+ * Чернетка, що чекає наступного відкриття форми додавання (не стирає її).
+ * Чужа, прострочена чи зіпсована чернетка не віддається; прострочену й
+ * зіпсовану видаляємо.
+ */
 export function peekManualExpenseSessionDraft(): ManualExpenseSessionDraft | null {
-  if (!stored || stored.owner !== getFormDraftUserKey()) return null;
-  return stored.draft;
+  const rawText = safeReadStringLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
+  if (rawText === null) return null;
+  let e: Partial<DraftEnvelope> | null;
+  try {
+    e = JSON.parse(rawText) as Partial<DraftEnvelope> | null;
+  } catch {
+    safeRemoveLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
+    return null;
+  }
+  if (
+    !e ||
+    typeof e !== "object" ||
+    e.v !== 1 ||
+    !isString(e.owner) ||
+    typeof e.savedAt !== "number" ||
+    !Number.isFinite(e.savedAt) ||
+    !isValidDraft(e.draft)
+  ) {
+    safeRemoveLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
+    return null;
+  }
+  const age = Date.now() - e.savedAt;
+  if (age > MANUAL_EXPENSE_DRAFT_MAX_AGE_MS || age < -60_000) {
+    safeRemoveLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
+    return null;
+  }
+  if (e.owner !== getFormDraftUserKey()) return null;
+  return e.draft;
 }
 
 /** «Очистити» і після збереження: забути чернетку. */
 export function clearManualExpenseSessionDraft(): void {
-  stored = null;
+  safeRemoveLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
 }
 
 /** Стан «чистої» форми, від якого рахується «брудність» (разом із prefill-ом). */
@@ -175,6 +266,20 @@ export function useManualExpenseSessionDraft(
   const savedRef = useRef(false);
   const unmountingRef = useRef(false);
 
+  // Запис під час набору, з debounce: чернетка переживає перезавантаження
+  // посеред відкритого аркуша. Лише в ефекті (не в рендері); `null`-знімок
+  // нічого не стирає (стирання — при закритті, «Очистити» чи збереженні), бо
+  // до ініціалізації форми знімок теж `null`, а стара чернетка ще чекає на
+  // відновлення.
+  useEffect(() => {
+    if (!snapshot) return undefined;
+    const timer = setTimeout(() => {
+      if (savedRef.current) return;
+      persistDraft(snapshot);
+    }, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [snapshot]);
+
   // Розмонтування посеред відкритого аркуша (перехід, замок) чернеткою сесії не
   // є: цей cleanup стоїть перед основним і лише піднімає прапорець.
   useLayoutEffect(() => {
@@ -192,23 +297,26 @@ export function useManualExpenseSessionDraft(
     savedRef.current = false;
     return () => {
       // `latest.current` ще тримає останній стан відкритої форми.
-      if (unmountingRef.current) return;
-      if (savedRef.current) {
-        stored = null;
-        return;
-      }
       // eslint-disable-next-line react-hooks/exhaustive-deps -- читаємо ref саме в cleanup: потрібен останній стан відкритої форми, а не знімок на момент монтування ефекту
       const { snapshot: next, keep: keepWhenClean } = latest.current;
+      // Розмонтування (не закриття) сховище не чіпає: під замком чернетку
+      // веде `useManualExpenseLockDraft`.
+      if (unmountingRef.current) return;
+      if (savedRef.current) {
+        clearManualExpenseSessionDraft();
+        return;
+      }
       // Нічого не змінено відносно prefill-у / чернетки замку: стара чернетка
       // сесії лишається цілою.
       if (next === null && keepWhenClean) return;
-      stored = next ? { owner: getFormDraftUserKey(), draft: next } : null;
+      if (next) persistDraft(next);
+      else clearManualExpenseSessionDraft();
     };
   }, [open, isEditing, latest]);
 
   const markSaved = useCallback(() => {
     savedRef.current = true;
-    stored = null;
+    clearManualExpenseSessionDraft();
   }, []);
 
   return { markSaved };
