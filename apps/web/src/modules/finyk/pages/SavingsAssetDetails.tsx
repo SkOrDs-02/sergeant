@@ -30,8 +30,14 @@ import type { ManualAsset } from "../hooks/useStorage";
 import { parseDecimal, withCachedAmount } from "../lib/savingsAssetDraft";
 import { fromDomainAsset, toDomainAsset } from "../lib/manualAssetAdapter";
 import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
+import { useToast } from "@shared/hooks/useToast";
+import { showUndoToast } from "@shared/lib/ui/undoToast";
+
+/** Новий запис або функція від актуального (для undo без застарілого знімка). */
+export type AssetChange = ManualAsset | ((prev: ManualAsset) => ManualAsset);
 
 const t = messages.finyk.savingsAssets;
+const d = messages.finyk.debtAssets;
 const EVENT_TYPES: readonly AssetEventType[] = [
   "contribution",
   "withdrawal",
@@ -41,7 +47,11 @@ const EVENT_TYPES: readonly AssetEventType[] = [
 
 function fmtMoney(minor: number, currency: string): string {
   const sym = getManualAssetCurrencySymbol(currency);
-  return `${formatNumberUk(minor / 100, { maximumFractionDigits: 2 })} ${sym}`;
+  // Завжди два знаки копійок: «2 500,50 ₴», а не «2 500,5 ₴» (IW3 п.7).
+  return `${formatNumberUk(minor / 100, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${sym}`;
 }
 
 function fmtDate(key: string): string {
@@ -58,8 +68,9 @@ export function SavingsAssetDetails({
   asset: ManualAsset;
   today: string;
   showBalance: boolean;
-  onChange: (next: ManualAsset) => void;
+  onChange: (next: AssetChange) => void;
 }) {
+  const toast = useToast();
   const a = toDomainAsset(asset);
   const kind = assetKindOf(a);
   const v = valueAsset(a, today);
@@ -70,6 +81,39 @@ export function SavingsAssetDetails({
   );
   const commit = (next: DomainAsset) =>
     onChange(fromDomainAsset(withCachedAmount(next, today), asset));
+  // Відкат працює від АКТУАЛЬНОГО запису: за 5 секунд тосту людина могла
+  // додати подію, і знімок на момент дії її б затер.
+  const commitFromPrev = (change: (prev: DomainAsset) => DomainAsset) =>
+    onChange((prev) =>
+      fromDomainAsset(
+        withCachedAmount(change(toDomainAsset(prev)), today),
+        prev,
+      ),
+    );
+  const closeAsset = () => {
+    commit({ ...a, status: "closed", closedAt: today });
+    showUndoToast(toast, {
+      msg: d.closedToast.replace("{name}", a.name),
+      onUndo: () =>
+        commitFromPrev((prev) => ({
+          ...prev,
+          status: "active",
+          closedAt: null,
+        })),
+    });
+  };
+  const reopenAsset = () => {
+    commit({ ...a, status: "active", closedAt: null });
+    showUndoToast(toast, {
+      msg: d.reopenedToast.replace("{name}", a.name),
+      onUndo: () =>
+        commitFromPrev((prev) => ({
+          ...prev,
+          status: "closed",
+          closedAt: today,
+        })),
+    });
+  };
   const hide = (s: string) => (showBalance ? s : HIDDEN_AMOUNT_MASK);
 
   const lines: string[] = [];
@@ -169,11 +213,21 @@ export function SavingsAssetDetails({
             size="sm"
             variant="outline"
             aria-label={t.closeAria.replace("{name}", a.name)}
-            onClick={() => commit({ ...a, status: "closed", closedAt: today })}
+            onClick={closeAsset}
           >
             {t.close}
           </Button>
         </div>
+      )}
+      {a.status === "closed" && (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={d.reopenAria.replace("{name}", a.name)}
+          onClick={reopenAsset}
+        >
+          {d.reopen}
+        </Button>
       )}
       {kind !== "other" && (
         <>
@@ -194,6 +248,14 @@ export function SavingsAssetDetails({
               currency={currency}
               showBalance={showBalance}
               onCommit={commit}
+              onRestoreEvent={(event) =>
+                commitFromPrev((prev) => ({
+                  ...prev,
+                  events: (prev.events ?? []).some((x) => x.id === event.id)
+                    ? prev.events
+                    : [...(prev.events ?? []), event],
+                }))
+              }
             />
           )}
         </>
@@ -209,6 +271,7 @@ function AssetJournal({
   currency,
   showBalance,
   onCommit,
+  onRestoreEvent,
 }: {
   asset: DomainAsset;
   events: AssetEvent[];
@@ -216,7 +279,9 @@ function AssetJournal({
   currency: string;
   showBalance: boolean;
   onCommit: (next: DomainAsset) => void;
+  onRestoreEvent: (event: AssetEvent) => void;
 }) {
+  const toast = useToast();
   const [type, setType] = useState<AssetEventType>("contribution");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
@@ -249,12 +314,18 @@ function AssetJournal({
               aria-label={t.deleteEventAria
                 .replace("{type}", t.eventTypes[e.type])
                 .replace("{date}", fmtDate(e.date))}
-              onClick={() =>
+              onClick={() => {
                 onCommit({
                   ...asset,
                   events: (asset.events ?? []).filter((x) => x.id !== e.id),
-                })
-              }
+                });
+                showUndoToast(toast, {
+                  msg: d.eventDeletedToast
+                    .replace("{type}", t.eventTypes[e.type])
+                    .replace("{date}", fmtDate(e.date)),
+                  onUndo: () => onRestoreEvent(e),
+                });
+              }}
             >
               <Icon name="trash" size="md" aria-hidden />
             </button>

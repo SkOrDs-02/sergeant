@@ -10,13 +10,20 @@ import { useCallback, useMemo } from "react";
 import {
   computeCashBalanceMinor,
   createCashOnHand,
+  findCashDepositTxIds,
+  findCashFlowExcludedTxIds,
   findCashTransferTxIds,
   toggleCashCountAsExpense,
+  toggleCashIgnoreDeposit,
   withCashAdjustment,
 } from "@sergeant/finyk-domain/domain/cashOnHand";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { generatePrefixedId } from "@sergeant/shared";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
+import {
+  readCashFlowOptions,
+  type CashFlowOptionKey,
+} from "../lib/cashFlowOptions";
 
 export function useFinykCashOnHand(
   slots: Pick<
@@ -27,10 +34,53 @@ export function useFinykCashOnHand(
 ) {
   const { cashOnHand, setCashOnHand, manualExpenses } = slots;
 
+  // Опції зворотного руху (внесення, часткова видача): за замовчуванням
+  // вимкнені, див. `lib/cashFlowOptions.ts`.
+  const cashFlowOptions = useMemo(
+    () => readCashFlowOptions(cashOnHand),
+    [cashOnHand],
+  );
+
   const cashBalanceMinor = useMemo(
     () =>
-      computeCashBalanceMinor({ cash: cashOnHand, bankTxs, manualExpenses }),
-    [cashOnHand, bankTxs, manualExpenses],
+      computeCashBalanceMinor({
+        cash: cashOnHand,
+        options: cashFlowOptions,
+        bankTxs,
+        manualExpenses,
+      }),
+    [cashOnHand, cashFlowOptions, bankTxs, manualExpenses],
+  );
+
+  // Внесення на картку для рядка журналу готівки (лише коли правило ввімкнено).
+  const depositKey = useMemo(
+    () =>
+      JSON.stringify(
+        cashFlowOptions?.countDeposits
+          ? [...findCashDepositTxIds(bankTxs, cashOnHand)].sort()
+          : [],
+      ),
+    [bankTxs, cashOnHand, cashFlowOptions],
+  );
+  const cashDepositTxIds = useMemo(
+    () => new Set<string>(JSON.parse(depositKey) as string[]),
+    [depositKey],
+  );
+
+  // Id, що виходять зі статистики за ввімкненими опціями (внесення, часткові
+  // скасування). Споживач додає їх до excluded-set разом з `cashTransferTxIds`.
+  const flowExcludedKey = useMemo(
+    () =>
+      JSON.stringify(
+        [
+          ...findCashFlowExcludedTxIds(bankTxs, cashOnHand, cashFlowOptions),
+        ].sort(),
+      ),
+    [bankTxs, cashOnHand, cashFlowOptions],
+  );
+  const cashFlowExcludedTxIds = useMemo(
+    () => new Set<string>(JSON.parse(flowExcludedKey) as string[]),
+    [flowExcludedKey],
   );
 
   // Ключ-рядок замість Set у залежностях: дзеркало банку оновлюється після
@@ -79,6 +129,36 @@ export function useFinykCashOnHand(
     [setCashOnHand],
   );
 
+  // «Це не внесення готівки» / повернути внесення в облік.
+  const toggleCashIgnoreDepositTx = useCallback(
+    (txId: string) => {
+      setCashOnHand((prev) =>
+        prev ? toggleCashIgnoreDeposit(prev, txId) : prev,
+      );
+    },
+    [setCashOnHand],
+  );
+
+  // Перемикач опції. Поле `flowOptions` у стані готівки ще не вміє зберігати
+  // `sanitizeCashOnHand` (див. `lib/cashFlowOptions.ts`), тож до правки домену
+  // UI за прапорцем не викликає цю дію.
+  const setCashFlowOption = useCallback(
+    (key: CashFlowOptionKey, value: boolean) => {
+      setCashOnHand((prev) =>
+        prev
+          ? ({
+              ...prev,
+              flowOptions: {
+                ...((prev as { flowOptions?: object }).flowOptions ?? {}),
+                [key]: value,
+              },
+            } as typeof prev)
+          : prev,
+      );
+    },
+    [setCashOnHand],
+  );
+
   // Дефолт рахунку нового ручного запису (Р3.2); без змін стан не пишемо.
   const rememberManualAccount = useCallback(
     (account: "cash" | null) => {
@@ -97,6 +177,11 @@ export function useFinykCashOnHand(
     cashOnHand,
     cashBalanceMinor,
     cashTransferTxIds,
+    cashFlowOptions,
+    cashDepositTxIds,
+    cashFlowExcludedTxIds,
+    toggleCashIgnoreDeposit: toggleCashIgnoreDepositTx,
+    setCashFlowOption,
     createCashOnHand: createCash,
     setCashActualAmount,
     toggleCashCountAsExpense: toggleCashCountAsExpenseTx,

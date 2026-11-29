@@ -17,6 +17,8 @@ import { ReceivableForm, AssetForm } from "./AssetsForm";
 import { ManualAssetRow } from "./ManualAssetRow";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import { messages } from "@shared/i18n";
+import { isArchived, withArchived, withoutArchived } from "../lib/debtArchive";
+import { useDebtPaymentFlow } from "./useDebtPaymentFlow";
 import type { useAssetsState } from "./useAssetsState";
 
 type State = ReturnType<typeof useAssetsState>;
@@ -35,6 +37,8 @@ export function AssetsAssetsSection({
   onConnectBank?: (() => void) | undefined;
 }) {
   const toast = useToast();
+  const payment = useDebtPaymentFlow(state);
+  const [archivedRecvOpen, setArchivedRecvOpen] = useState(false);
   const [allReceivablesVisible, setAllReceivablesVisible] = useState(false);
   const [allAssetsVisible, setAllAssetsVisible] = useState(false);
   const [receivablesExpanded, setReceivablesExpanded] = useState(true);
@@ -69,7 +73,63 @@ export function AssetsAssetsSection({
     createCashOnHand,
     setCashActualAmount,
     switchAssetKind,
+    rateFocusAssetId,
+    clearRateFocus,
+    cashFlowOptions,
+    cashDepositTxIds,
+    toggleCashIgnoreDeposit,
+    setCashFlowOption,
   } = state;
+
+  // «Вказати курс» з банера капіталу: розгорнути групу, показати весь список
+  // і дістатись до поля курсу саме цього активу.
+  useEffect(() => {
+    if (!rateFocusAssetId) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      // Фіксуємо розгорнутий стан уже після першого кадру (на цей кадр його
+      // дає похідне `assetsOpen` / `visibleAssets`), тоді фокусуємо поле.
+      setAssetsExpanded(true);
+      setAllAssetsVisible(true);
+      inner = requestAnimationFrame(() => {
+        const field = document.getElementById(`asset-rate-${rateFocusAssetId}`);
+        field?.scrollIntoView?.({
+          behavior: motionScrollBehavior(),
+          block: "center",
+        });
+        try {
+          field?.focus({ preventScroll: true });
+        } catch {
+          field?.focus();
+        }
+        clearRateFocus();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [rateFocusAssetId, clearRateFocus]);
+
+  const activeReceivables = receivables.filter((r) => !isArchived(r));
+  const archivedReceivables = receivables.filter(isArchived);
+  const setRecvArchived = (id: string, archived: boolean, name: string) => {
+    const day = localTodayKey();
+    const apply = (on: boolean) =>
+      setReceivables((rs) =>
+        rs.map((x) =>
+          x.id === id ? (on ? withArchived(x, day) : withoutArchived(x)) : x,
+        ),
+      );
+    apply(archived);
+    showUndoToast(toast, {
+      msg: (archived
+        ? messages.finyk.debtAssets.archivedToast
+        : messages.finyk.debtAssets.restoredToast
+      ).replace("{name}", name),
+      onUndo: () => apply(!archived),
+    });
+  };
 
   // Форма «Мені винні» стоїть у групі вище за «Інші активи»: після
   // перемикання типу її треба показати, інакше вона зʼявиться поза екраном.
@@ -88,7 +148,9 @@ export function AssetsAssetsSection({
   // Похідний стан, а не ефект із setState: поки форма показана, група
   // відкрита незалежно від того, що людина згорнула раніше.
   const receivablesOpen = receivablesExpanded || showRecvForm;
-  const assetsOpen = assetsExpanded || showAssetForm;
+  const assetsOpen =
+    assetsExpanded || showAssetForm || Boolean(rateFocusAssetId);
+  const showAllAssets = allAssetsVisible || Boolean(rateFocusAssetId);
 
   // Закриті рахунки-активи (спека finyk-savings-assets) — окремою
   // згорнутою групою; видалення й правка йдуть за id, не за індексом.
@@ -114,7 +176,13 @@ export function AssetsAssetsSection({
       }}
       onChange={(next) =>
         setManualAssets((as) =>
-          as.map((item) => (item.id === a.id ? next : item)),
+          as.map((item) =>
+            item.id === a.id
+              ? typeof next === "function"
+                ? next(item)
+                : next
+              : item,
+          ),
         )
       }
       onDelete={() => {
@@ -131,6 +199,49 @@ export function AssetsAssetsSection({
             }),
         });
       }}
+    />
+  );
+
+  const renderRecv = (r: (typeof receivables)[number], archived: boolean) => (
+    <DebtCard
+      key={r.id}
+      name={r.name ?? ""}
+      emoji={r.emoji ?? ""}
+      remaining={calcReceivableRemaining(r, transactions)}
+      paid={getRecvPaid(r, transactions)}
+      total={getReceivableEffectiveTotal(r, transactions)}
+      dueDate={r.dueDate}
+      isReceivable
+      onEdit={() => {
+        setEditingRecvId(r.id);
+        setNewRecv({
+          name: r.name ?? "",
+          emoji: r.emoji ?? "",
+          amount: String(r.amount ?? ""),
+          note: String(r["note"] ?? ""),
+          dueDate: r.dueDate ?? "",
+        });
+        setShowRecvForm(true);
+      }}
+      showBalance={showBalance}
+      onDelete={() => {
+        const removed = r;
+        setReceivables((rs) => rs.filter((x) => x.id !== removed.id));
+        showUndoToast(toast, {
+          msg: `Видалено «${removed.name}» зі списку «Мені винні»`,
+          onUndo: () => setReceivables((rs) => [...rs, removed]),
+        });
+      }}
+      onLink={() => setTxPicker({ id: r.id, type: "recv" })}
+      linkedCount={r.linkedTxIds?.length || 0}
+      archived={archived}
+      onAddPayment={
+        payment.available
+          ? () => payment.open({ kind: "receivable", item: r })
+          : undefined
+      }
+      onArchive={() => setRecvArchived(r.id, true, r.name ?? "")}
+      onRestore={() => setRecvArchived(r.id, false, r.name ?? "")}
     />
   );
 
@@ -152,6 +263,21 @@ export function AssetsAssetsSection({
           onCreate={createCashOnHand}
           onSetActual={setCashActualAmount}
           showBalance={showBalance}
+          flowOptions={cashFlowOptions}
+          onToggleOption={setCashFlowOption}
+          deposits={[...(cashDepositTxIds ?? [])].flatMap((id) => {
+            const tx = transactions.find((x) => x.id === id);
+            return tx
+              ? [
+                  {
+                    id,
+                    amountMinor: Math.abs(tx.amount),
+                    description: tx.description,
+                  },
+                ]
+              : [];
+          })}
+          onIgnoreDeposit={toggleCashIgnoreDeposit}
         />
       )}
 
@@ -168,43 +294,10 @@ export function AssetsAssetsSection({
             щоб автоматично рахувати повернене.
           </p>
         )}
-        {receivables
+        {activeReceivables
           .slice(0, allReceivablesVisible ? undefined : 3)
-          .map((r) => (
-            <DebtCard
-              key={r.id}
-              name={r.name ?? ""}
-              emoji={r.emoji ?? ""}
-              remaining={calcReceivableRemaining(r, transactions)}
-              paid={getRecvPaid(r, transactions)}
-              total={getReceivableEffectiveTotal(r, transactions)}
-              dueDate={r.dueDate}
-              isReceivable
-              onEdit={() => {
-                setEditingRecvId(r.id);
-                setNewRecv({
-                  name: r.name ?? "",
-                  emoji: r.emoji ?? "",
-                  amount: String(r.amount ?? ""),
-                  note: String(r["note"] ?? ""),
-                  dueDate: r.dueDate ?? "",
-                });
-                setShowRecvForm(true);
-              }}
-              showBalance={showBalance}
-              onDelete={() => {
-                const removed = r;
-                setReceivables((rs) => rs.filter((x) => x.id !== removed.id));
-                showUndoToast(toast, {
-                  msg: `Видалено «${removed.name}» зі списку «Мені винні»`,
-                  onUndo: () => setReceivables((rs) => [...rs, removed]),
-                });
-              }}
-              onLink={() => setTxPicker({ id: r.id, type: "recv" })}
-              linkedCount={r.linkedTxIds?.length || 0}
-            />
-          ))}
-        {receivables.length > 3 && (
+          .map((r) => renderRecv(r, false))}
+        {activeReceivables.length > 3 && (
           <Button
             variant="text"
             onClick={() => setAllReceivablesVisible((visible) => !visible)}
@@ -212,9 +305,23 @@ export function AssetsAssetsSection({
           >
             {allReceivablesVisible
               ? "Показати менше"
-              : `Показати всі (${receivables.length})`}
+              : `Показати всі (${activeReceivables.length})`}
           </Button>
         )}
+        {archivedReceivables.length > 0 && (
+          <Button
+            variant="text"
+            onClick={() => setArchivedRecvOpen((v) => !v)}
+            aria-expanded={archivedRecvOpen}
+          >
+            {messages.finyk.debtAssets.archivedGroup.replace(
+              "{n}",
+              String(archivedReceivables.length),
+            )}
+          </Button>
+        )}
+        {archivedRecvOpen &&
+          archivedReceivables.map((r) => renderRecv(r, true))}
         {showRecvForm && (
           <div ref={recvFormRef}>
             <ReceivableForm
@@ -298,7 +405,7 @@ export function AssetsAssetsSection({
           />
         )}
         {activeAssets
-          .slice(0, allAssetsVisible ? undefined : 3)
+          .slice(0, showAllAssets ? undefined : 3)
           .map((a) => renderAssetRow(a))}
         {activeAssets.length > 3 && (
           <Button
@@ -325,6 +432,7 @@ export function AssetsAssetsSection({
         )}
         {closedVisible && closedAssets.map((a) => renderAssetRow(a))}
       </AssetsGroupCard>
+      {payment.sheet}
     </div>
   );
 }

@@ -47,6 +47,8 @@ export function AssetsTable({
         totalDebt={totalDebt}
         showBalance={showBalance}
         nonUahManualAssetCount={nonUahManualAssetCount}
+        onSetFxRate={state.openFxRateEditor}
+        onAddAsset={openAssetForm}
       />
 
       <FinykStatsStrip

@@ -3,6 +3,7 @@ import { useAssetsState, type AssetsProps } from "./useAssetsState";
 import { AssetsTxPickerView } from "./AssetsTxPickerView";
 import { AssetsTable } from "./AssetsTable";
 import { AssetsMonthlySaved } from "./AssetsMonthlySaved";
+import { AssetsInflows } from "./AssetsInflows";
 
 export function Assets({
   mono,
@@ -53,6 +54,10 @@ export function Assets({
           manualAssets={state.manualAssets}
           jars={state.jars}
           transactions={state.transactions}
+          showBalance={state.showBalance}
+        />
+        <AssetsInflows
+          manualAssets={state.manualAssets}
           showBalance={state.showBalance}
         />
         <AssetsTable state={state} onConnectBank={onConnectBank} />

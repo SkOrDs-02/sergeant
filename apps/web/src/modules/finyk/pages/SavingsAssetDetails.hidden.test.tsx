@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SavingsAssetDetails } from "./SavingsAssetDetails";
+import { ToastProvider } from "@shared/hooks/useToast";
 import type { ManualAsset } from "../hooks/useStorage";
 
 const asset = {
@@ -23,12 +24,14 @@ const asset = {
 
 function open(showBalance: boolean) {
   render(
-    <SavingsAssetDetails
-      asset={asset}
-      today="2026-11-29"
-      showBalance={showBalance}
-      onChange={() => {}}
-    />,
+    <ToastProvider>
+      <SavingsAssetDetails
+        asset={asset}
+        today="2026-11-29"
+        showBalance={showBalance}
+        onChange={() => {}}
+      />
+    </ToastProvider>,
   );
   fireEvent.click(screen.getByRole("button", { expanded: false }));
 }
