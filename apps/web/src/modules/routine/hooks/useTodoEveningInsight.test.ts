@@ -178,3 +178,40 @@ describe("useTodoEveningInsight", () => {
     expect(result.current?.title).toBe(`${n} ${form} чекають`);
   });
 });
+
+describe("useTodoEveningInsight × серія під загрозою", () => {
+  /** Серія 8 днів, вчора пропуск: сьогоднішній пропуск обірве серію. */
+  function atRiskState(prefs: RoutineState["prefs"]): RoutineState {
+    const done: string[] = [];
+    for (let i = 2; i <= 9; i++) {
+      const d = new Date(`${TODAY}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - i);
+      done.push(d.toISOString().slice(0, 10));
+    }
+    const state = makeState(
+      [
+        makeHabit({ id: "a", startDate: "2026-01-01" }),
+        makeHabit({ id: "b", startDate: "2026-07-18" }),
+      ],
+      { a: done },
+    );
+    return { ...state, prefs };
+  }
+
+  it("мовчить, коли діє сповіщення про серію (пріоритет за ним)", () => {
+    setDeviceHour(21);
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current).toBeNull();
+  });
+
+  it("показує інсайт, коли сповіщення про серію вимкнено", () => {
+    setDeviceHour(21);
+    const state = atRiskState({
+      routineRemindersEnabled: true,
+      routineStreakAtRiskEnabled: false,
+    });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+  });
+});

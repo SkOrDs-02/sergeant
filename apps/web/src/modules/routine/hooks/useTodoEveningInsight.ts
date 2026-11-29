@@ -3,6 +3,8 @@ import { useMemo } from "react";
 import {
   habitScheduledOnDate,
   isFlexibleHabit,
+  isStreakAtRiskAlertActive,
+  selectStreaksAtRisk,
   weekDoneCountExcludingDate,
 } from "@sergeant/routine-domain";
 import { pluralHabits } from "@sergeant/shared";
@@ -50,8 +52,20 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
     return names;
   }, [isEvening, routine.habits, routine.completions, todayKey]);
 
+  // Серія під загрозою має пріоритет: коли вечірнє сповіщення про неї діє
+  // (головний opt-in нагадувань + власний тумблер), інсайт про те саме
+  // мовчить, щоб не було двох вечірніх сигналів про одне.
+  const streakAlertOwnsEvening = useMemo(
+    () =>
+      isEvening &&
+      isStreakAtRiskAlertActive(routine.prefs) &&
+      selectStreaksAtRisk(routine, todayKey).length > 0,
+    [isEvening, routine, todayKey],
+  );
+
   return useMemo((): Insight | null => {
     if (!isEvening) return null;
+    if (streakAlertOwnsEvening) return null;
     if (pendingNames.length < 2) return null;
     return {
       id: "routine-todo-evening",
@@ -62,5 +76,5 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
       action: { type: "navigate", path: "/routine/today" },
       showOn: "both",
     };
-  }, [isEvening, pendingNames]);
+  }, [isEvening, streakAlertOwnsEvening, pendingNames]);
 }

@@ -21,6 +21,7 @@ import {
   getRoutineReminderPrivacy,
   reminderNotificationContent,
 } from "../lib/reminderPrivacy";
+import { maybeNotifyStreakAtRisk } from "../lib/streakAtRiskNotify";
 import type { RoutineState } from "../lib/types";
 
 export const ROUTINE_NOTIFY_PREFIX = "routine_notify_";
@@ -85,6 +86,10 @@ export function useRoutineReminders(routine: RoutineState): void {
       if (typeof Notification === "undefined") return;
       if (Notification.permission !== "granted") return;
 
+      // Звички, чиє нагадування за часом припадає на цю хвилину: у вечірнє
+      // зведення «серія під загрозою» вони не дублюються.
+      const dueNowHabitIds = new Set<string>();
+
       for (const h of r.habits) {
         if (h.archived) continue;
         const times = normalizeReminderTimes(h);
@@ -105,6 +110,7 @@ export function useRoutineReminders(routine: RoutineState): void {
         // (`apps/server/src/lib/reminders/due.ts`).
         if (r.skips?.[h.id]?.[dk]) continue;
 
+        dueNowHabitIds.add(h.id);
         const storageKey = `${ROUTINE_NOTIFY_PREFIX}${h.id}_${hm}_${dk}`;
         if (safeReadStringLS(storageKey, null)) continue;
 
@@ -129,6 +135,9 @@ export function useRoutineReminders(routine: RoutineState): void {
           logger.warn("[routine.reminders] sw-sent-postmessage-failed", err);
         }
       }
+
+      // Вечірнє попередження про серії (о 20:00 пристрою, раз на день).
+      maybeNotifyStreakAtRisk(r, dk, hm, dueNowHabitIds);
     },
     // routineRef is intentionally not a dep — it's a stable ref that always
     // holds the latest value, avoiding re-creating onMinuteTick on every render.
