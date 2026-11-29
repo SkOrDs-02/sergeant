@@ -97,11 +97,8 @@ export function TransactionDayHeader({
           </MaskedAmount>
         </span>
       )}
-      {/* WCAG 2.5.3: доступна назва ПОЧИНАЄТЬСЯ з видимого тексту («Сьогодні ·
-          2 −990,50 ₴»), дія — хвостом; стан додатково дає aria-expanded. */}
-      <span className="sr-only">
-        , {collapsed ? messages.actions.expand : messages.actions.collapse}
-      </span>
+      {/* WCAG 2.5.3: доступна назва = видимий текст; стан несуть шеврон і
+          aria-expanded, без прихованого тексту. */}
     </button>
   );
 }

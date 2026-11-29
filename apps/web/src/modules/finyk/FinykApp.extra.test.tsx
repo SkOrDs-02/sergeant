@@ -7,13 +7,20 @@
  * SyncPill balance toggle, and the corner add button.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import {
-  render,
+  render as rtlRender,
+  type RenderOptions,
   screen,
   cleanup,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+
+// Реальний `useFinykUrlHygiene` читає роутер: обгортаємо в MemoryRouter.
+function render(ui: React.ReactElement, options?: RenderOptions) {
+  return rtlRender(ui, { wrapper: MemoryRouter, ...options });
+}
 
 // ── Stable mock references ────────────────────────────────────────────────────
 
@@ -95,10 +102,6 @@ vi.mock("./hooks/useStorage", () => ({
 vi.mock("./hooks/useFinykRoute", () => ({
   useFinykRoute: vi.fn(() => ["overview", navigateMock]),
   useFinykQueryParam: vi.fn(() => null),
-}));
-
-vi.mock("./useFinykUrlHygiene", () => ({
-  useFinykUrlHygiene: vi.fn(),
 }));
 
 vi.mock("./hooks/useUnifiedFinanceData", () => ({

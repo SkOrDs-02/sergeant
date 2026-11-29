@@ -11,7 +11,7 @@ import {
   type SubscriptionPeriod,
 } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { toKyivISODate } from "@sergeant/shared";
-import { formatDayMonth } from "@shared/lib/time/formatDate";
+import { formatDateFull } from "@shared/lib/time/formatDate";
 import { messages } from "@shared/i18n";
 
 const t = messages.finyk.subscriptionPlan;
@@ -55,12 +55,8 @@ export function subscriptionCadencePatch(
 
 /** `12 березня 2027`: рік завжди, бо дата далеко. Поля дати читаються локально. */
 export function formatFarDate(date: Date): string {
-  const day = formatDayMonth(date);
-  if (!day) return "";
-  const year = new Intl.DateTimeFormat("uk-UA", { year: "numeric" }).format(
-    date,
-  );
-  return `${day} ${year.replace(/\D+$/, "")}`;
+  // `formatDateFull` додає «р.» після року — відрізаємо, як і раніше.
+  return formatDateFull(date).replace(/\D+$/, "");
 }
 
 /** Дата з роком для unix-секунд (час транзакції), за київським календарем. */

@@ -9,6 +9,7 @@ import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { fmtDate } from "../utils";
 import { getSubscriptionDueDate } from "../lib/upcomingSchedule";
 import { cn } from "@shared/lib/ui/cn";
+import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { messages } from "@shared/i18n";
 import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import { Card } from "@shared/components/ui/Card";
@@ -151,6 +152,7 @@ function SubCardComponent({
         />
         <Input
           aria-label="Пошук операції за описом"
+          {...searchFieldProps("subscription-search")}
           placeholder="Ключове слово з операції (якщо без ручної привʼязки)"
           value={form.keyword}
           onChange={(e) => setForm((f) => ({ ...f, keyword: e.target.value }))}

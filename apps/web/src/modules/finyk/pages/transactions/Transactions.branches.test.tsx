@@ -199,7 +199,10 @@ describe("Transactions page (branches)", () => {
   function enterSelectModeWithExpandedDay() {
     fireEvent.click(screen.getByRole("button", { name: "Вибрати" }));
     fireEvent.click(
-      screen.getByRole("button", { name: /четвер, 4 червня.*розгорнути/i }),
+      screen.getByRole("button", {
+        name: /четвер, 4 червня/i,
+        expanded: false,
+      }),
     );
   }
 

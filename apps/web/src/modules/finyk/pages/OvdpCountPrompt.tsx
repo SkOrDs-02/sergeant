@@ -75,7 +75,6 @@ export function OvdpCountPrompt({
         />
         <Button
           size="sm"
-          variant="outline"
           onClick={() => {
             setTouched(true);
             if (parsed !== null) onSave(parsed);

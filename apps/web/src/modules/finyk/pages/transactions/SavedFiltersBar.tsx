@@ -41,7 +41,7 @@ export function SavedFiltersBar({
           <li
             key={f.id}
             className={cn(
-              "inline-flex items-center rounded-full border text-style-label",
+              "inline-flex items-center rounded-lg border text-style-label",
               active
                 ? "border-finyk-strong bg-finyk-tint text-text"
                 : "border-line bg-panel text-text",
@@ -52,7 +52,7 @@ export function SavedFiltersBar({
               aria-pressed={active}
               aria-label={copy.apply.replace("{name}", f.name)}
               onClick={() => onApply(f)}
-              className="min-h-[36px] pointer-coarse:min-h-[44px] rounded-l-full pl-3 pr-1.5 text-left"
+              className="min-h-[36px] pointer-coarse:min-h-[44px] rounded-l-lg pl-3 pr-1.5 text-left"
             >
               <span className="block max-w-[10rem] truncate">{f.name}</span>
             </button>
@@ -60,7 +60,7 @@ export function SavedFiltersBar({
               type="button"
               aria-label={copy.delete.replace("{name}", f.name)}
               onClick={() => onRemove(f)}
-              className="grid min-h-[36px] min-w-[36px] pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] place-items-center rounded-r-full text-muted"
+              className="grid min-h-[36px] min-w-[36px] pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] place-items-center rounded-r-lg text-muted"
             >
               <Icon name="close" size="sm" aria-hidden />
             </button>

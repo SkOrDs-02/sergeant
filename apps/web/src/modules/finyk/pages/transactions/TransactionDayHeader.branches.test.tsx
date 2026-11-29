@@ -126,8 +126,8 @@ describe("TransactionDayHeader (branches)", () => {
   });
 
   // WCAG 2.5.3 (axe label-content-name-mismatch): доступна назва починається
-  // з видимого тексту, а дія стоїть після нього.
-  it("accessible name starts with the visible text and ends with the action", () => {
+  // з видимого тексту; стан несе лише aria-expanded, без прихованого тексту.
+  it("accessible name equals the visible text, state lives in aria-expanded", () => {
     render(
       <TransactionDayHeader
         dayKey={todayKey()}
@@ -139,8 +139,9 @@ describe("TransactionDayHeader (branches)", () => {
     );
     const button = screen.getByRole("button");
     expect(button).not.toHaveAttribute("aria-label");
-    const visible = (button.textContent ?? "").split(",")[0] ?? "";
-    expect(visible).toMatch(/^Сьогодні/);
-    expect(button).toHaveAccessibleName(/^Сьогодні.*2.*990,50.*розгорнути$/i);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button.textContent ?? "").toMatch(/^Сьогодні/);
+    expect(button).toHaveAccessibleName(/^Сьогодні.*2.*990,50.*₴$/i);
+    expect(button.textContent ?? "").not.toMatch(/розгорнути|згорнути/i);
   });
 });

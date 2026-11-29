@@ -357,7 +357,6 @@ export function TransactionsFiltersSheet({
             onChange={(event) => setSaveName(event.target.value)}
           />
           <Button
-            variant="outline"
             disabled={!valid || !snapshotHasConditions(snapshot)}
             onClick={() => {
               if (!valid || !snapshotHasConditions(snapshot)) return;

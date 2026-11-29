@@ -333,9 +333,9 @@ function SwipeToActionImpl({
               aria-label={leftName}
               title={leftName}
               onClick={onSwipeRight}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-visible:ring-2 focus-visible:ring-focus/45"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
             >
-              <Icon name="check" size={16} aria-hidden />
+              <Icon name="check" size="md" aria-hidden />
             </button>
           )}
           {onSwipeLeft && rightName && (
@@ -344,11 +344,11 @@ function SwipeToActionImpl({
               aria-label={rightName}
               title={rightName}
               onClick={onSwipeLeft}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-visible:ring-2 focus-visible:ring-focus/45"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
             >
               <Icon
                 name={/прихов/i.test(rightName) ? "eye-off" : "trash"}
-                size={16}
+                size="md"
                 aria-hidden
               />
             </button>

@@ -4,6 +4,7 @@
  */
 import { Select } from "@shared/components/ui/Select";
 import { messages } from "@shared/i18n";
+import { formatMonthYear } from "@shared/lib/time/formatDate";
 import type { SubscriptionPeriod } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { SUBSCRIPTION_PERIOD_LABEL } from "../lib/subscriptionDisplay";
 
@@ -11,11 +12,12 @@ const t = messages.finyk.subscriptionPlan;
 
 /** Назви місяців у називному відмінку з великої літери (за `Intl`, не з копії). */
 const MONTH_NAMES: readonly string[] = Array.from({ length: 12 }, (_, i) => {
-  const name = new Intl.DateTimeFormat("uk-UA", {
-    month: "long",
+  // «березень 2026 р.» → «Березень»: рік відрізаємо, місяць лишається в називному.
+  const name = formatMonthYear(new Date(Date.UTC(2026, i, 15)), {
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(2026, i, 15)));
-  return name.charAt(0).toUpperCase() + name.slice(1);
+    capitalize: true,
+  });
+  return name.replace(/\s*\d.*$/, "");
 });
 
 const PERIODS: readonly SubscriptionPeriod[] = [
