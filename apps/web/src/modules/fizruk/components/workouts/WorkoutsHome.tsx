@@ -2,7 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { pluralExercises } from "@sergeant/shared";
 import { setsCountLabel } from "../session/sessionLib";
 import { formatWorkoutItemsCount } from "../../lib/workoutItemsLabel";
@@ -29,7 +29,7 @@ type WorkoutShape = {
 
 export interface WorkoutsHomeProps {
   activeWorkout: WorkoutShape | null;
-  activeDuration: string | null;
+  activeDuration: ReactNode;
   recentWorkouts: ReadonlyArray<WorkoutShape>;
   onOpenSession: () => void;
   onOpenCatalog: () => void;

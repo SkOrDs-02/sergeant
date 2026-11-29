@@ -5,12 +5,14 @@
 import { Button } from "@shared/components/ui/Button";
 import {
   DropdownMenu,
+  type DropdownMenuEntry,
   type DropdownMenuItem,
 } from "@shared/components/ui/DropdownMenu";
 import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
 import { startRestTimerState } from "../../lib/restTimer";
+import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 
 export interface WorkoutItemRestPresetsProps {
   catLabel: string;
@@ -55,6 +57,20 @@ export function WorkoutItemRestPresets({
     },
   }));
 
+  // На телефоні `title` не видно, тож «зберігається як типовий» стоїть видимим
+  // пунктом-підписом у самому меню (аудит 2026-11-29). Це `label`-рядок над варіантами.
+  const menuWithHint: DropdownMenuEntry[] =
+    menuItems.length > 0 && setDefaultForExercise && exerciseId
+      ? [
+          {
+            type: "label",
+            id: "save-default-hint",
+            label: sessionExtraCopy.restPresetSaves,
+          },
+          ...menuItems,
+        ]
+      : menuItems;
+
   return (
     // Сесійний режим 2026-09: пресет живе в одному ряду дій з «+ Підхід» і
     // мікрофоном, а не окремим рядком під розділювачем (аудит 09-03, B9).
@@ -75,7 +91,7 @@ export function WorkoutItemRestPresets({
       {menuItems.length > 0 && (
         <DropdownMenu
           ariaLabel={rt.presetsMenuAriaLabel}
-          items={menuItems}
+          items={menuWithHint}
           trigger={
             <Button
               type="button"

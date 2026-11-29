@@ -118,6 +118,45 @@ describe("useFizrukRoute", () => {
     expect(result.current.path).toBe("/fizruk");
   });
 
+  it("replace між сусідніми вправами сесії: системне «Назад» веде до списку, а не до попередньої вправи", async () => {
+    const { result } = renderHook(
+      () => ({
+        route: useFizrukRoute(),
+        back: useNavigate(),
+        path: useLocation().pathname,
+      }),
+      { wrapper: wrapper("/fizruk/workout/w1") },
+    );
+    act(() => result.current.route.navigate("workout/w1/a"));
+    act(() => result.current.route.navigate("workout/w1/b", { replace: true }));
+    act(() => result.current.route.navigate("workout/w1/c", { replace: true }));
+    expect(result.current.path).toBe("/fizruk/workout/w1/c");
+    await act(async () => {
+      await result.current.back(-1);
+    });
+    expect(result.current.path).toBe("/fizruk/workout/w1");
+  });
+
+  it("«Список» з вправи (back) повертається назад, коли попередній запис - список", async () => {
+    const { result } = renderHook(
+      () => ({
+        route: useFizrukRoute(),
+        back: useNavigate(),
+        path: useLocation().pathname,
+      }),
+      { wrapper: wrapper("/fizruk/workout/w1") },
+    );
+    act(() => result.current.route.navigate("workout/w1/a"));
+    act(() => result.current.route.navigate("workout/w1/b", { replace: true }));
+    act(() => result.current.route.navigate("workout/w1", { back: true }));
+    expect(result.current.path).toBe("/fizruk/workout/w1");
+    // Один крок назад виходить зі списку (а не відкриває вправу знову).
+    await act(async () => {
+      await result.current.back(-1);
+    });
+    expect(result.current.path).not.toContain("/w1/");
+  });
+
   it("returns from a cold directory link without adding another history entry", async () => {
     const { result } = renderHook(
       () => ({

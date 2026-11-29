@@ -25,6 +25,8 @@ export interface DualWriteRuntime {
   readonly userId: string;
   /** ISO-8601; source is the orchestrator's `getNow()`, never `Date.now()` here. */
   readonly clientTs: string;
+  /** Реплей журналу: див. `ApplyDualWriteOptions.replay`. */
+  readonly replay?: boolean | undefined;
 }
 
 export type OpHandler<Op, K extends string> = (
@@ -61,6 +63,7 @@ export function createApplyOps<Op extends { readonly kind: string }>(
     const rt: DualWriteRuntime = {
       userId: options.userId,
       clientTs: options.clientTs,
+      replay: options.replay,
     };
 
     return applyBestEffort(spec, client, ops, rt, logger);

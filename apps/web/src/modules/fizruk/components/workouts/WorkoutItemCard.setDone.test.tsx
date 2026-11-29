@@ -162,4 +162,36 @@ describe("тип підходу (тап по номеру)", () => {
       sets: [{ weightKg: 20, reps: 10, setType: null }],
     });
   });
+
+  it("D2: зроблений рядок має заливку, незроблений — ні; aria-pressed лишається", () => {
+    renderCard(
+      item([
+        { weightKg: 60, reps: 5, done: true },
+        { weightKg: 60, reps: 5, done: false },
+      ]),
+    );
+    const done = screen.getByRole("button", {
+      name: "Підхід 1: зроблено, зняти позначку",
+    });
+    expect(done.className).toContain("bg-text");
+    expect(done).toHaveAttribute("aria-pressed", "true");
+    const notDone = screen.getByRole("button", {
+      name: "Підхід 2: позначити зробленим 60×5",
+    });
+    expect(notDone.className).not.toContain("bg-text");
+  });
+
+  it("D2: вага в рядках завжди з комою, і для скопійованого «+ Підхід»", () => {
+    renderCard(
+      item([
+        { weightKg: 80.5, reps: 8, done: true },
+        { weightKg: 80.5, reps: 8, done: false },
+      ]),
+    );
+    const weights = screen.getAllByLabelText("Вага в кілограмах");
+    expect(weights.map((w) => (w as HTMLInputElement).value)).toEqual([
+      "80,5",
+      "80,5",
+    ]);
+  });
 });

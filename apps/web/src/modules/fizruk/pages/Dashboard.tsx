@@ -9,9 +9,7 @@ import type { FizrukPage } from "../shell/fizrukRoute";
 // signature — keep the import even when TS doesn't track JSDoc refs.
 
 import { safeWriteLS } from "@shared/lib/storage/storage";
-import { pluralExercises } from "@sergeant/shared";
 import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { useMemo, useState } from "react";
@@ -23,6 +21,9 @@ import { useInjuries } from "../hooks/useInjuries";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
 import { isFizrukReadBootInFlight } from "../hooks/useFizrukSqliteReadBoot";
 import { useWorkouts } from "../hooks/useWorkouts";
+import { useResolveActiveWorkout } from "../hooks/useResolveActiveWorkout";
+import { QuickTemplatesCard } from "../components/dashboard/QuickTemplatesCard";
+import { StartConflictSheet } from "../components/dashboard/StartConflictSheet";
 import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import { HeroCard, type HeroCardState } from "../components/dashboard/HeroCard";
 import { PrBadge, isPrBadgeVisible } from "../components/dashboard/PrBadge";
@@ -42,7 +43,6 @@ import type {
   ProgramSessionDef,
   TrainingProgramDef,
 } from "@sergeant/fizruk-domain/domain";
-import { Card } from "@shared/components/ui/Card";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { InsightCard } from "@shared/components/ui/InsightCard";
@@ -205,13 +205,15 @@ export function Dashboard({
     executeWorkoutFromPlan(picks, templateId);
   };
 
+  const { resolve: resolveStaleWorkout, longSessionDialog } =
+    useResolveActiveWorkout({ endWorkout, deleteWorkout });
   const resolveStartConflict = (resolution: "finish" | "discard") => {
     if (!startConflict || !activeWorkout) return;
-    if (resolution === "finish") endWorkout(activeWorkout.id);
-    else deleteWorkout(activeWorkout.id);
     const pending = startConflict;
     setStartConflict(null);
-    executeWorkoutFromPlan(pending.picks, pending.templateId);
+    resolveStaleWorkout(activeWorkout, resolution, () =>
+      executeWorkoutFromPlan(pending.picks, pending.templateId),
+    );
   };
 
   const tryStartPlan = (
@@ -444,6 +446,25 @@ export function Dashboard({
     estimatedDurationMin,
   ]);
 
+  // N-10 (аудит 2026-09-16): герой і список шаблонів не повторюють одну
+  // пропозицію старту - коли герой уже показує конкретний шаблон, його рядок
+  // звідси прибираємо.
+  const quickTemplateRows = useMemo(() => {
+    const heroTemplateId =
+      heroState.kind === "today" && primaryAction?.kind === "template"
+        ? primaryAction.templateId
+        : null;
+    return (recentlyUsed.length > 0 ? recentlyUsed : templates.slice(0, 3))
+      .filter((tpl) => tpl.id !== heroTemplateId)
+      .map((tpl) => ({
+        id: tpl.id,
+        name: tpl.name,
+        picks: (tpl.exerciseIds || [])
+          .map((id) => exercises.find((e) => e.id === id))
+          .filter((e): e is RawExerciseDef => Boolean(e)),
+      }));
+  }, [heroState, primaryAction, recentlyUsed, templates, exercises]);
+
   const openWorkoutsTab = () => {
     onNavigate(activeWorkout?.id ? `workout/${activeWorkout.id}` : "workouts");
   };
@@ -572,66 +593,13 @@ export function Dashboard({
           />
         ))}
 
-        {templates.length > 0 &&
-          (() => {
-            // N-10 (аудит 2026-09-16): герой і цей список не повторюють
-            // одну й ту саму пропозицію старту - коли герой уже показує
-            // конкретний шаблон, прибираємо його рядок звідси.
-            const heroTemplateId =
-              heroState.kind === "today" && primaryAction?.kind === "template"
-                ? primaryAction.templateId
-                : null;
-            const quickTemplates = (
-              recentlyUsed.length > 0 ? recentlyUsed : templates.slice(0, 3)
-            ).filter((tpl) => tpl.id !== heroTemplateId);
-            if (quickTemplates.length === 0) return null;
-            return (
-              <Card as="section" prominence="panel" aria-label="Шаблони">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  {/* Була «Швидкий старт» — так само називалась кнопка на
-                      вкладці «Тренування», яка робила інше. Одна назва на
-                      дві різні речі (власник 2026-09-16). */}
-                  <SectionHeading as="h2" size="lg" variant="fizruk">
-                    Шаблони
-                  </SectionHeading>
-                  <span className="text-style-caption text-muted">
-                    {recentlyUsed.length > 0
-                      ? "Нещодавно використані"
-                      : "Останні шаблони"}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {quickTemplates.map((tpl) => {
-                    const picks = (tpl.exerciseIds || [])
-                      .map((id) => exercises.find((e) => e.id === id))
-                      .filter((e): e is RawExerciseDef => Boolean(e));
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        className="w-full text-left flex items-center gap-3 rounded-lg hover:bg-panelHi p-3 min-h-[52px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
-                        onClick={() => tryStartPlan(picks, tpl.id)}
-                        disabled={!picks.length}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="text-style-label text-text truncate">
-                            {tpl.name}
-                          </div>
-                          <div className="text-style-caption text-muted mt-0.5">
-                            {picks.length > 0
-                              ? `${picks.length} ${pluralExercises(
-                                  picks.length,
-                                )}`
-                              : "Немає вправ у каталозі"}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </Card>
-            );
-          })()}
+        {quickTemplateRows.length > 0 && (
+          <QuickTemplatesCard
+            rows={quickTemplateRows}
+            recent={recentlyUsed.length > 0}
+            onStart={(row) => tryStartPlan([...row.picks], row.id)}
+          />
+        )}
 
         {/*
           The «Програма сьогодні» card used to live here, but it duplicated
@@ -692,47 +660,12 @@ export function Dashboard({
         </p>
       </Sheet>
 
-      <Sheet
+      <StartConflictSheet
         open={startConflict !== null}
         onClose={() => setStartConflict(null)}
-        title="Уже є активне тренування"
-        description="Перш ніж почати нове, заверши поточне або викинь його."
-        panelClassName="fizruk-sheet max-w-md"
-        zIndex={110}
-        footer={
-          <div className="flex flex-col gap-2">
-            <Button
-              variant="solid"
-              tone="neutral"
-
-              className="w-full h-12"
-              onClick={() => resolveStartConflict("finish")}
-            >
-              Завершити старе й почати нове
-            </Button>
-            <Button
-              variant="solid"
-              tone="danger"
-              className="w-full h-12"
-              onClick={() => resolveStartConflict("discard")}
-            >
-              Викинути старе й почати нове
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full h-12"
-              onClick={() => setStartConflict(null)}
-            >
-              Скасувати
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-style-body text-muted leading-relaxed">
-          Нове тренування не створиться, доки ти не вибереш, що зробити з
-          поточним.
-        </p>
-      </Sheet>
+        onResolve={resolveStartConflict}
+      />
+      {longSessionDialog}
     </div>
   );
 }

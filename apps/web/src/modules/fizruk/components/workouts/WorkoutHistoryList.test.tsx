@@ -182,6 +182,22 @@ describe("WorkoutHistoryList – badge variants", () => {
       id: "w-full",
       startedAt: started.toISOString(),
       endedAt: new Date(started.getTime() + 45 * 60_000).toISOString(),
+      items: [
+        {
+          id: "i1",
+          exerciseId: "bench",
+          nameUk: "Жим",
+          primaryGroup: "chest",
+          musclesPrimary: [],
+          musclesSecondary: [],
+          type: "strength" as const,
+          sets: [
+            { weightKg: 60, reps: 5, done: true },
+            { weightKg: 60, reps: 5, done: true },
+            { weightKg: 60, reps: 5, done: true },
+          ],
+        },
+      ],
     });
     renderWithToast(
       <WorkoutHistoryList {...baseProps({ workouts: [full] })} />,

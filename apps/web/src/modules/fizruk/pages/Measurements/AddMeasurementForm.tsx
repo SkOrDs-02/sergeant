@@ -147,20 +147,27 @@ export function AddMeasurementForm({
   );
 
   // F4: forbid saving a fully-empty form — button disabled until at least
-  // one field has a parseable numeric value. NaN inputs ("abc") are
-  // stripped before persisting so a stray entry cannot pollute the
-  // snapshot.
+  // one field has some input. Нечислове поле («abc») раніше мовчки
+  // відкидалось, а решта зберігалась: людина думала, що записала все.
+  // Тепер воно дає помилку поля й нічого не зберігається (аудит D1).
   const parsedPayload: Record<string, number> = {};
+  const nonNumeric: Record<string, string> = {};
   for (const f of MEASURE_FIELDS) {
     const v = (form[f.id] || "").trim();
     if (!v) continue;
     const n = Number(v.replace(",", "."));
     if (Number.isFinite(n)) parsedPayload[f.id] = n;
+    else nonNumeric[f.id] = messages.fizruk.measurements.notANumber;
   }
-  const hasAnyValue = Object.keys(parsedPayload).length > 0;
+  const hasAnyValue =
+    Object.keys(parsedPayload).length > 0 || Object.keys(nonNumeric).length > 0;
 
   const handleSubmit = () => {
     if (!hasAnyValue) return;
+    if (Object.keys(nonNumeric).length > 0) {
+      setFieldErrors(nonNumeric);
+      return;
+    }
     // F3: run the zod range schema and surface first error via toast so
     // out-of-range PII (negative weight, 99 999 kg, etc.) can never reach
     // the SQLite dual-write pipeline.

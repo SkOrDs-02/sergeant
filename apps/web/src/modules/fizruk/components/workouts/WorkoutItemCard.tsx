@@ -35,6 +35,7 @@ import {
 } from "./WorkoutItemLastTimeHint";
 import { WorkoutItemNextSetHint } from "./WorkoutItemNextSetHint";
 import { WorkoutItemRecoveryChip } from "./WorkoutItemRecoveryChip";
+import { planVoiceSets } from "./voiceSetPlan";
 import { WorkoutItemRestPresets } from "./WorkoutItemRestPresets";
 import { WorkoutItemCardioFields } from "./WorkoutItemCardioFields";
 import {
@@ -483,32 +484,28 @@ export function WorkoutItemCard({
                   onError={setVoiceErr}
                   onResult={(transcript) => {
                     const parsed = parseWorkoutSetSpeech(transcript);
-                    if (
-                      !parsed ||
-                      (parsed.weight == null &&
-                        parsed.reps == null &&
-                        parsed.sets == null)
-                    ) {
-                      // Мовчазний `return` тут коштував дорожче, ніж
-                      // виглядав: людина говорила, бачила чип із
-                      // розпізнаним текстом — і далі не з'являлось ні
-                      // сету, ні помилки. Збій був невидимий, тому й
-                      // польових скарг на голос не було.
+                    // Без повторів (> 0) фраза не є підходом: «80 кг» чи
+                    // «три підходи» давали зарахований 80×0 / 0×0 і
+                    // стартували відпочинок. Мовчазний `return` теж коштував
+                    // дорожче, ніж виглядав, тож відмова завжди показує
+                    // помилку.
+                    const plan = parsed
+                      ? planVoiceSets(parsed, it.sets || [], isRetro)
+                      : null;
+                    if (!plan?.ok) {
                       setVoiceErr(messages.fizruk.voiceSet.notParsed);
                       return;
                     }
-                    // Сказаний підхід — уже зроблений (✓ у живій сесії);
-                    // у ретро прапорця немає, як до фічі.
-                    const newSet: WorkoutSet = {
-                      weightKg: parsed.weight ?? 0,
-                      reps: parsed.reps ?? 0,
-                      ...(isRetro ? {} : { done: true }),
-                    };
                     setVoiceErr(null);
-                    setSetIds((prev) => [...prev, crypto.randomUUID()]);
-                    updateItem(activeWorkout.id, it.id, {
-                      sets: [...(it.sets || []), newSet],
-                    });
+                    if (plan.appended > 0) {
+                      setSetIds((prev) => [
+                        ...prev,
+                        ...Array.from({ length: plan.appended }, () =>
+                          crypto.randomUUID(),
+                        ),
+                      ]);
+                    }
+                    updateItem(activeWorkout.id, it.id, { sets: plan.sets });
                     startRest();
                   }}
                 />

@@ -44,10 +44,12 @@ import { WorkoutJournalSection } from "./WorkoutJournalSection";
 /** «Завершити» → підтвердження «Завершити зараз?» → «Завершити» (Фз-2). */
 function confirmFinish() {
   fireEvent.click(screen.getByTestId("finish-btn"));
+  const dialog = within(screen.getByRole("alertdialog"));
+  // Порожнє тренування: основна дія діалогу — «Видалити тренування», а
+  // завершення лишається текстовою кнопкою «Все одно завершити».
   fireEvent.click(
-    within(screen.getByRole("alertdialog")).getByRole("button", {
-      name: "Завершити",
-    }),
+    dialog.queryByRole("button", { name: "Завершити" }) ??
+      dialog.getByRole("button", { name: "Все одно завершити" }),
   );
 }
 

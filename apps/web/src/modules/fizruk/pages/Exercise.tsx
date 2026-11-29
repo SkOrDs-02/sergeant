@@ -20,13 +20,15 @@ import {
   formatDurShort,
   latestClearedInjuryAtForExercise,
   suggestNextSet,
-  uncappedEpley1rm,
+  epley1rmClamped,
 } from "@sergeant/fizruk-domain";
 import {
   collectExerciseHistory,
   computeExerciseBest,
   collectStrengthSessionPoints,
   computeOneRmAgingForSummary,
+  measureToItemType,
+  resolveExerciseMeasure,
 } from "@sergeant/fizruk-domain/domain";
 import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
@@ -37,6 +39,8 @@ import {
   ExerciseProgressChart,
   type ProgressPoint,
 } from "../components/ExerciseProgressChart";
+import { formatPaceMinKm } from "../lib/paceFormat";
+import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { buildStrengthProgressData } from "../lib/exerciseProgress";
 import { formatShortDate } from "../lib/dateFmt";
 import { formatDateShort } from "@shared/lib/time/formatDate";
@@ -97,7 +101,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         // режим повернення не вмикається взагалі.
         best.best1rm > 0
           ? best
-          : { ...best, best1rm: uncappedEpley1rm(best.lastTop) },
+          : { ...best, best1rm: epley1rmClamped(best.lastTop) },
         {
           sessions: collectStrengthSessionPoints(history),
           injuryClearedAt: latestClearedInjuryAtForExercise(ex, injuryMarks),
@@ -111,14 +115,19 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   // легка сесія повернення знижувалась би вдруге; так само рахує
   // `computeNextSetAging` для підказки в тренуванні.
   const suggestedNext = useMemo(() => {
-    const lastTop1rm = uncappedEpley1rm(best.lastTop);
+    const lastTop1rm = epley1rmClamped(best.lastTop);
     const reductionPct =
       lastTop1rm > 0
         ? Math.max(0, Math.round((1 - aging.reference1rm / lastTop1rm) * 100))
         : 0;
     return suggestNextSet(best.lastTop, {
       exercise: ex,
-      aging: { ...aging, reductionPct },
+      aging: {
+        ...aging,
+        reductionPct,
+        weightStepAllowed:
+          aging.returnReason === "layoff" && aging.comebackSessions >= 2,
+      },
     });
   }, [best.lastTop, ex, aging]);
 
@@ -143,7 +152,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
       const durMin = dur / 60;
       const paceMinKm = durMin / distKm;
       const dateLabel = formatDateShort(new Date(workout.startedAt));
-      pacePoints.push({ value: Math.round(paceMinKm * 10) / 10, dateLabel });
+      pacePoints.push({ value: paceMinKm, dateLabel });
       distPoints.push({ value: Math.round(distKm * 100) / 100, dateLabel });
     }
     return {
@@ -151,6 +160,28 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
       distPoints: distPoints.slice(-12),
     };
   }, [history]);
+
+  // Тип виміру визначає, що таке «рекорд»: для часу й дистанції 1RM і
+  // «силові підходи» безглузді.
+  const kind = measureToItemType(
+    resolveExerciseMeasure(ex, currentExerciseMeasurePrefs()),
+  );
+  const nonStrengthRecord = useMemo(() => {
+    if (kind === "strength") return null;
+    let top: { value: number; at: string } | null = null;
+    for (const { workout, item } of history) {
+      // Найкращий ОДИН підхід, а не сума по вправі (3 × 40 с — це 40 с).
+      const field = kind === "time" ? "durationSec" : "distanceM";
+      const perSet = (item?.sets || []).map((st) => Number(st?.[field]) || 0);
+      const v = perSet.some((n) => n > 0)
+        ? Math.max(...perSet)
+        : Number(item?.[field]);
+      if (!Number.isFinite(v) || v <= 0 || !workout?.startedAt) continue;
+      if (!top || v > top.value) top = { value: v, at: workout.startedAt };
+    }
+    return top;
+  }, [history, kind]);
+  const recordCopy = messages.fizruk.exerciseRecord;
 
   const hasCardio = cardioData.pacePoints.length > 0;
   const hasStrength =
@@ -306,25 +337,54 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
             tone="fizruk"
           >
             <SectionHeading as="h2" size="lg" variant="fizruk">
-              Особистий рекорд
+              {kind === "strength"
+                ? recordCopy.strengthTitle
+                : kind === "time"
+                  ? recordCopy.timeTitle
+                  : recordCopy.distanceTitle}
             </SectionHeading>
-            <div className="text-style-headline text-text mt-1 tabular-nums">
-              {best.best1rm ? <Measure value={best.best1rm} unit="кг" /> : "—"}
-            </div>
-            <div className="text-style-caption text-subtle mt-1">
-              {best.bestSet ? (
-                <>
-                  <Measure value={best.bestSet.weightKg ?? 0} unit="кг" /> ×{" "}
-                  <Measure value={best.bestSet.reps ?? 0} unit="повт." />
-                </>
-              ) : (
-                "Немає силових підходів"
-              )}
-            </div>
-            {best.bestSet?.at && (
-              <div className="text-style-caption text-subtle mt-1">
-                {formatShortDate(best.bestSet.at)}
-              </div>
+            {kind === "strength" ? (
+              <>
+                <div className="text-style-headline text-text mt-1 tabular-nums">
+                  {best.best1rm ? (
+                    <Measure value={best.best1rm} unit="кг" />
+                  ) : (
+                    "—"
+                  )}
+                </div>
+                <div className="text-style-caption text-subtle mt-1">
+                  {best.bestSet ? (
+                    <>
+                      <Measure value={best.bestSet.weightKg ?? 0} unit="кг" /> ×{" "}
+                      <Measure value={best.bestSet.reps ?? 0} unit="повт." />
+                    </>
+                  ) : (
+                    recordCopy.strengthEmpty
+                  )}
+                </div>
+                {best.bestSet?.at && (
+                  <div className="text-style-caption text-subtle mt-1">
+                    {formatShortDate(best.bestSet.at)}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="text-style-headline text-text mt-1 tabular-nums">
+                  {nonStrengthRecord
+                    ? kind === "time"
+                      ? formatDurShort(nonStrengthRecord.value)
+                      : `${fmt(nonStrengthRecord.value / 1000, 2)}\u202Fкм`
+                    : "—"}
+                </div>
+                <div className="text-style-caption text-subtle mt-1">
+                  {nonStrengthRecord
+                    ? formatShortDate(nonStrengthRecord.at)
+                    : kind === "time"
+                      ? recordCopy.timeEmpty
+                      : recordCopy.distanceEmpty}
+                </div>
+              </>
             )}
             {aging.isStale && (
               <div className="text-style-caption text-subtle mt-1">
@@ -415,16 +475,17 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         {hasCardio && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="fizruk">
-              Темп (хв/км): кардіо
+              {recordCopy.paceTitle}
             </SectionHeading>
             <ExerciseProgressChart
               points={cardioData.pacePoints}
               label="Темп"
               unit="хв/км"
+              formatValue={formatPaceMinKm}
               color={chartStatusSeries.warning}
             />
             <div className="text-style-caption text-subtle mt-1">
-              Менше – краще (швидший темп)
+              {recordCopy.paceHint}
             </div>
           </Card>
         )}

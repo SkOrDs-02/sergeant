@@ -377,7 +377,9 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     view,
     mode: view === "log" ? "log" : "catalog",
     activeWorkout: null,
-    activeDuration: 0,
+    activeDurationStartedAt: null,
+    activeDurationEndedAt: null,
+    longSessionDialog: null,
     recentWorkouts: [],
     workouts: [],
     activeWorkoutId: null,
@@ -599,11 +601,26 @@ describe("Workouts page — log view", () => {
 
     expect(onNavigate.mock.calls).toEqual([
       ["workout/w1/i1"],
-      ["workout/w1"],
+      ["workout/w1", { back: true }],
       ["exercise/e1"],
       ["workouts"],
     ]);
     expect(setSelected).toHaveBeenCalledWith({ id: "e1" });
+  });
+
+  it("між сусідніми вправами сесії навігація йде replace, зі списку - push", () => {
+    const onNavigate = vi.fn();
+    mockedOrchestrator.mockReturnValue(
+      makeOrchestrator("log", {
+        activeWorkout: { id: "w1", endedAt: null },
+      }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
+    );
+    // Вправа вже відкрита (`focusItemId`): сусідня замінює запис історії.
+    renderWorkouts({ onNavigate, focusItemId: "i0" });
+    fireEvent.click(screen.getByTestId("journal-open-item"));
+    expect(onNavigate).toHaveBeenCalledWith("workout/w1/i1", {
+      replace: true,
+    });
   });
 
   it("does not select an exercise that is absent from the local catalog", () => {

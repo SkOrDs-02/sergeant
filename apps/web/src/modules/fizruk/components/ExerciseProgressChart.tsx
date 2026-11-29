@@ -19,6 +19,11 @@ interface ExerciseProgressChartProps {
   label: string;
   unit: string;
   color: string;
+  /**
+   * Як показувати значення (підписи осі, поточне, зміна). За замовчуванням
+   * число з одним знаком; для темпу це «хв:с» (5:30), а не 5,5.
+   */
+  formatValue?: ((v: number) => string) | undefined;
 }
 
 export function ExerciseProgressChart({
@@ -26,7 +31,13 @@ export function ExerciseProgressChart({
   label,
   unit,
   color,
+  formatValue,
 }: ExerciseProgressChartProps) {
+  const show = (v: number) => (formatValue ? formatValue(v) : fmt(v, 1));
+  const showDelta = (d: number) =>
+    formatValue
+      ? `${d > 0 ? "+" : "−"}${formatValue(Math.abs(d))}`
+      : `${d > 0 ? "+" : ""}${fmt(d, 1)}`;
   if (!points || points.length < 2) {
     return (
       <div className="rounded-panel border border-dashed border-line bg-panelHi/50 py-6 text-center text-style-caption text-subtle">
@@ -62,7 +73,9 @@ export function ExerciseProgressChart({
 
   const yTicks = [0, 0.5, 1].map((fr) => ({
     y: padT + innerH * (1 - fr),
-    lab: fmt(minVal + fr * range),
+    lab: formatValue
+      ? formatValue(minVal + fr * range)
+      : fmt(minVal + fr * range),
   }));
 
   const labelSet = new Set([0, n - 1]);
@@ -151,22 +164,22 @@ export function ExerciseProgressChart({
       </svg>
       <div id={summaryId} className="sr-only">
         <p>
-          Прогрес {label}. Поточне значення: {fmt(lastVal, 1)} {unit}.
+          Прогрес {label}. Поточне значення: {show(lastVal)} {unit}.
           {delta !== 0 && Number.isFinite(delta)
-            ? ` Зміна від першого запису: ${delta > 0 ? "+" : ""}${fmt(delta, 1)} ${unit}.`
+            ? ` Зміна від першого запису: ${showDelta(delta)} ${unit}.`
             : ""}
         </p>
         <ul>
           {points.map((p, i) => (
             <li key={i}>
-              {p.dateLabel}: {fmt(p.value, 1)} {unit}
+              {p.dateLabel}: {show(p.value)} {unit}
             </li>
           ))}
         </ul>
       </div>
       <div className="flex items-baseline gap-2 mt-1">
         <span className="text-lg font-extrabold tabular-nums text-text">
-          {fmt(lastVal, 1)} {unit}
+          {show(lastVal)} {unit}
         </span>
         {delta !== 0 && Number.isFinite(delta) && (
           <span
@@ -177,8 +190,7 @@ export function ExerciseProgressChart({
                 : "text-warning-strong dark:text-warning",
             )}
           >
-            {delta > 0 ? "+" : ""}
-            {fmt(delta, 1)} {unit}
+            {showDelta(delta)} {unit}
           </span>
         )}
       </div>

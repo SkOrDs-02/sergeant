@@ -254,6 +254,42 @@ describe("SessionView — list", () => {
     expect(screen.queryByRole("button", { name: /Суперсет \(/ })).toBeNull();
   });
 
+  it("D2: картка вправи перемонтовується між вправами (key), стан не їде на сусідню", () => {
+    const { rerender } = renderView({ focusItemId: "a" });
+    const before = screen.getAllByLabelText("Вага в кілограмах")[0];
+    rerender(
+      <ToastProvider>
+        <RestTimerContext.Provider
+          value={{
+            restTimer: null,
+            setRestTimer: vi.fn() as unknown as Dispatch<
+              SetStateAction<RestTimerState | null>
+            >,
+          }}
+        >
+          <SessionView
+            activeWorkout={workout()}
+            activeDuration="12:34"
+            lastByExerciseId={{}}
+            recBy={{}}
+            injurySites={new Set<never>()}
+            removeItem={removeItem}
+            updateItem={updateItem}
+            updateWorkout={updateWorkout}
+            onFinishClick={onFinishClick}
+            onDeleteWorkout={onDeleteWorkout}
+            onCollapse={onCollapse}
+            onOpenItem={onOpenItem}
+            onAddExercise={onAddExercise}
+            focusItemId="b"
+          />
+        </RestTimerContext.Provider>
+      </ToastProvider>,
+    );
+    const after = screen.getAllByLabelText("Вага в кілограмах")[0];
+    expect(after).not.toBe(before);
+  });
+
   it("expands the warmup chip and seeds the default checklist", () => {
     renderView();
     fireEvent.click(screen.getByRole("button", { name: "Розминка" }));

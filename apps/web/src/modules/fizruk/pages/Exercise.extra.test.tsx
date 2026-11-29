@@ -51,6 +51,13 @@ const CATALOG = {
       muscles: { primary: ["chest"], secondary: ["triceps"] },
     },
     {
+      id: "plank",
+      name: { uk: "Планка", en: "Plank" },
+      primaryGroup: "core",
+      measure: "time",
+      muscles: { primary: ["core"], secondary: [] },
+    },
+    {
       id: "run",
       name: { uk: "Біг", en: "Run" },
       primaryGroup: "cardio",
@@ -224,7 +231,7 @@ describe("Exercise page — старіння 1RM і повернення (кан
     useExerciseCatalog.mockReturnValue(CATALOG);
     useWorkouts.mockReturnValue({
       loaded: true,
-      // Epley(100×1) = 103.33; 28 днів порогу + 14 понад = −5% від піка.
+      // e1RM(100×1) = 100 (один повтор і є максимум); 28 днів порогу + 14 понад = −5% від піка.
       workouts: [
         strengthWorkout("w1", daysAgoIso(42), [{ weightKg: 100, reps: 1 }]),
       ],
@@ -233,7 +240,7 @@ describe("Exercise page — старіння 1RM і повернення (кан
     const oneRm = Number(
       screen.getByTestId("load-calculator").getAttribute("data-one-rm"),
     );
-    expect(oneRm).toBeCloseTo(100 * (1 + 1 / 30) * 0.95, 3);
+    expect(oneRm).toBeCloseTo(100 * 0.95, 3);
     expect(screen.getByText("Рекорд застарів")).toBeInTheDocument();
   });
 
@@ -309,7 +316,7 @@ describe("Exercise page — старіння 1RM і повернення (кан
     expect(screen.queryByText("Рекорд застарів")).toBeNull();
     expect(
       Number(screen.getByTestId("load-calculator").getAttribute("data-one-rm")),
-    ).toBeCloseTo(100 * (1 + 1 / 30), 3);
+    ).toBeCloseTo(100, 3);
   });
 });
 
@@ -339,6 +346,62 @@ describe("Exercise page — cardio history", () => {
     render(<Exercise exerciseId="run" onNavigate={onNavigate} />);
     // The history row carries a "· <pace> хв/км · <speed> км/год" summary.
     expect(screen.getByText(/км\/год/)).toBeInTheDocument();
+  });
+});
+
+describe("Exercise page — картка рекорду за типом виміру", () => {
+  it("дистанційна вправа: «Найбільша дистанція», без 1RM і слова «силових»", () => {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({
+      loaded: true,
+      workouts: [
+        cardioWorkout("c2", "2026-06-20T08:00:00Z", 5000, 1500),
+        cardioWorkout("c1", "2026-06-10T08:00:00Z", 8000, 2600),
+      ],
+    });
+    render(<Exercise exerciseId="run" onNavigate={onNavigate} />);
+    expect(screen.getByText("Найбільша дистанція")).toBeInTheDocument();
+    expect(screen.queryByText("Особистий рекорд")).toBeNull();
+    expect(screen.queryByText(/силових/)).toBeNull();
+    expect(screen.getByText(/8,00\s*км/)).toBeInTheDocument();
+  });
+
+  it("вправа на час без записів: нейтральний порожній стан без «силових»", () => {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({ loaded: true, workouts: [] });
+    render(<Exercise exerciseId="plank" onNavigate={onNavigate} />);
+    expect(screen.getByText("Найдовший час")).toBeInTheDocument();
+    expect(screen.getByText("Немає записів часу")).toBeInTheDocument();
+    expect(screen.queryByText(/силових/)).toBeNull();
+  });
+
+  it("вправа на час: найдовший ОДИН підхід, а не сума", () => {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({
+      loaded: true,
+      workouts: [
+        {
+          id: "t1",
+          startedAt: "2026-06-10T08:00:00Z",
+          items: [
+            {
+              id: "t1-it",
+              exerciseId: "plank",
+              type: "time",
+              durationSec: 150,
+              sets: [
+                { weightKg: 0, reps: 0, durationSec: 50 },
+                { weightKg: 0, reps: 0, durationSec: 100 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    render(<Exercise exerciseId="plank" onNavigate={onNavigate} />);
+    expect(screen.getByText("Найдовший час")).toBeInTheDocument();
+    // 100 с = 1 хв 40 с; сума 150 с = 2 хв 30 с не має показуватись.
+    expect(screen.getByText(/^1 хв/)).toBeInTheDocument();
   });
 });
 

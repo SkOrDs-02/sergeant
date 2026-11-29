@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   FINISH_UNDO_WINDOW_MS,
   buildFinishConfirmSummary,
+  countUnmarkedFilledSets,
+  isEmptyWorkoutForFinish,
+  markFilledSetsDone,
 } from "./finishConfirm";
 
 describe("buildFinishConfirmSummary (Фз-2)", () => {
@@ -43,5 +46,43 @@ describe("buildFinishConfirmSummary (Фз-2)", () => {
 
   it("the undo window is the founder's ten seconds", () => {
     expect(FINISH_UNDO_WINDOW_MS).toBe(10_000);
+  });
+});
+
+describe("рядки без ✓ у діалозі завершення", () => {
+  const item = (sets: Array<Record<string, unknown>>) =>
+    ({
+      id: "i1",
+      exerciseId: "bench",
+      nameUk: "Жим",
+      type: "strength",
+      primaryGroup: "chest",
+      musclesPrimary: [],
+      musclesSecondary: [],
+      sets,
+    }) as never;
+
+  it("рахує лише рядки зі значеннями й done:false, порожні планові — ні", () => {
+    const w = {
+      items: [
+        item([
+          { weightKg: 80.5, reps: 8, done: true },
+          { weightKg: 80.5, reps: 8, done: false },
+          { weightKg: 0, reps: 0, done: false },
+        ]),
+      ],
+    } as never;
+    expect(countUnmarkedFilledSets(w)).toBe(1);
+    const patches = markFilledSetsDone(w);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.sets.map((s) => s.done)).toEqual([true, true, false]);
+  });
+
+  it("порожнє тренування: нічого зробленого й нічого без ✓", () => {
+    expect(isEmptyWorkoutForFinish({ items: [] } as never, 0)).toBe(true);
+    const w = {
+      items: [item([{ weightKg: 50, reps: 5, done: false }])],
+    } as never;
+    expect(isEmptyWorkoutForFinish(w, 0)).toBe(false);
   });
 });

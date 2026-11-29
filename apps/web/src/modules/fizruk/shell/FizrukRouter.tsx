@@ -7,6 +7,7 @@ import { ModulePageLoader } from "@shared/components/ui/ModulePageLoader";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { lazyImport } from "../../../core/lib/lazyImport";
 import type { FizrukPage } from "./fizrukRoute";
+import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
 import type {
   TrainingProgramDef,
   ProgramSessionDef,
@@ -99,7 +100,10 @@ export interface FizrukRouterProps {
    * `useFizrukRoute().navigate` so call-sites can hand-roll a path-based
    * deep-link without reaching into `window.location.hash`.
    */
-  onNavigate: (target: FizrukPage | string) => void;
+  onNavigate: (
+    target: FizrukPage | string,
+    options?: FizrukNavigateOptions,
+  ) => void;
   onQuickStart: () => void;
   onStartProgramWorkout: (
     session: ProgramSessionDef,

@@ -14,7 +14,11 @@ import type { LastByExerciseEntry } from "../workouts/WorkoutItemLastTimeHint";
 import { filterNonEmptyStrengthSets } from "../workouts/WorkoutItemLastTimeHint";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemMeasure, itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
-import { formatMeasureSets } from "../../lib/measureFormat";
+import {
+  formatClockMinSec,
+  formatDistanceHuman,
+  formatMeasureSets,
+} from "../../lib/measureFormat";
 import { summarizeRecoveryChip } from "../workouts/WorkoutItemRecoveryChip";
 import {
   groupMemberPosition,
@@ -90,12 +94,16 @@ function rowSubline(
   }
   if (it.type === "time") {
     return {
-      text: it.durationSec ? `${it.durationSec}\u202Fс` : ss.cardioNoTime,
+      text: it.durationSec
+        ? formatClockMinSec(it.durationSec)
+        : ss.cardioNoTime,
       danger: false,
     };
   }
   return {
-    text: it.distanceM ? `${it.distanceM}\u202Fм` : ss.cardioNoDistance,
+    text: it.distanceM
+      ? formatDistanceHuman(it.distanceM)
+      : ss.cardioNoDistance,
     danger: false,
   };
 }

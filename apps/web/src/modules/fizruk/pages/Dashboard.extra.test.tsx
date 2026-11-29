@@ -13,6 +13,20 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 
 // ── Stubs (same pattern as Dashboard.test.tsx) ───────────────────────────────
 
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
+// ToastProvider.
+const mockToastShow = vi.hoisted(() => vi.fn());
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({
+    show: mockToastShow,
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+
 vi.mock("../../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,
   bootstrapKvStore: () => Promise.resolve(),
@@ -219,6 +233,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  mockToastShow.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-06-04T09:00:00+03:00"));
 });
@@ -287,12 +302,14 @@ describe("Dashboard extended coverage", () => {
     // Картка шаблонів. Була «Швидкий старт» — так само називалась кнопка на
     // вкладці «Тренування», яка робила інше (власник 2026-09-16).
     expect(screen.getByLabelText("Шаблони")).toBeInTheDocument();
-    const tplButton = screen.getByText("Жим лежачи A").closest("button");
-    expect(tplButton).toBeInTheDocument();
-    // Raw `<button>` template row — must carry the canonical
-    // focus-visible ring, not rely on the browser default outline.
-    expect(tplButton).toHaveClass("focus-visible:ring-2");
-    expect(tplButton).toHaveClass("focus-visible:ring-focus/45");
+    expect(screen.getByText("Жим лежачи A")).toBeInTheDocument();
+    // Старт — явна дія в рядку («Почати» з назвою шаблону в aria-label), а
+    // не тап по всьому рядку; шаблон без вправ у каталозі вимкнений.
+    const start = screen.getByRole("button", {
+      name: "Почати тренування за шаблоном «Жим лежачи A»",
+    });
+    expect(start).toHaveTextContent("Почати");
+    expect(start).toBeDisabled();
   });
 
   it("shows 'Нещодавно використані' label when recentlyUsed templates exist", () => {
@@ -583,7 +600,11 @@ describe("Dashboard extended coverage", () => {
     render(<Dashboard {...defaultProps} />);
 
     // Click the template button — recovery conflict → plan confirm sheet opens
-    fireEvent.click(screen.getByText("Спина"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Спина»/,
+      }),
+    );
 
     // Sheet title "Мʼязи ще відновлюються" should appear
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
@@ -632,7 +653,11 @@ describe("Dashboard extended coverage", () => {
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
     try {
       render(<Dashboard {...defaultProps} />);
-      fireEvent.click(screen.getByText("Спина"));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Почати тренування за шаблоном «Спина»/,
+        }),
+      );
       expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
       expect(screen.queryByText("Мʼязи ще відновлюються")).toBeNull();
     } finally {
@@ -717,7 +742,11 @@ describe("Dashboard — navigation callbacks", () => {
     } as ReturnType<typeof useRecovery>);
 
     render(<Dashboard {...defaultProps} />);
-    fireEvent.click(screen.getByText("Спина"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Спина»/,
+      }),
+    );
     // Sheet is now open
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
     // Click Скасувати to dismiss
@@ -831,7 +860,11 @@ describe("Dashboard — Продовжити confirm flow", () => {
     setupRecoveryConflict();
 
     render(<Dashboard {...defaultProps} />);
-    fireEvent.click(screen.getByText("Руки"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Руки»/,
+      }),
+    );
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Почати все одно"));
@@ -887,7 +920,8 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       workouts: [
         {
           id: "w-active",
-          startedAt: "2026-09-01T08:00:00Z",
+          // Забуте вчорашнє тренування (>12 год до зафіксованого «зараз»).
+          startedAt: "2026-06-03T08:00:00Z",
           endedAt: null,
           items: [],
         },
@@ -930,6 +964,13 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       screen.getByRole("button", { name: "Завершити старе й почати нове" }),
     );
 
+    // Фікстура стартувала місяці тому: «Завершити» не закриває її мовчки
+    // «зараз», а питає про кінець (data-37), і нове ще не створене.
+    expect(screen.getByText("Тренування вийшло задовгим")).toBeInTheDocument();
+    expect(endWorkout).not.toHaveBeenCalled();
+    expect(createWorkout).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Лишити як є" }));
     expect(endWorkout).toHaveBeenCalledWith("w-active");
     expect(deleteWorkout).not.toHaveBeenCalled();
     expect(createWorkout).toHaveBeenCalledTimes(1);
@@ -948,6 +989,8 @@ describe("Dashboard — starting a plan while another workout is active", () => 
     );
 
     expect(deleteWorkout).toHaveBeenCalledWith("w-active");
+    // Видалення з undo-тостом, не голе (знімок до `deleteWorkout`).
+    expect(mockToastShow).toHaveBeenCalledTimes(1);
     expect(endWorkout).not.toHaveBeenCalled();
     expect(createWorkout).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith("workout/w-next");

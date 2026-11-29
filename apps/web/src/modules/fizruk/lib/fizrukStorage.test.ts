@@ -165,9 +165,11 @@ describe("fizrukStorage – defensive parsing/import", () => {
         "fizruk_custom_activities_v1",
         "fizruk_custom_exercises_v1",
         "fizruk_daily_log_v1",
+        "fizruk_exercise_prefs_v1",
         "fizruk_injuries_v1",
         "fizruk_measurements_v1",
         "fizruk_monthly_plan_v1",
+        "fizruk_programs_v1",
         "fizruk_workout_templates_v1",
         "fizruk_workouts_v1",
       ]);

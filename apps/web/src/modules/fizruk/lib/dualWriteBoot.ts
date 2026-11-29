@@ -42,6 +42,22 @@ export interface BootFizrukDualWriteInput {
  */
 let migrationsApplied = false;
 
+let lastClientTsMs = 0;
+
+/**
+ * Монотонний годинник для `clientTs`: `max(now, last + 1)`.
+ *
+ * AI-DANGER: два записи в межах однієї мілісекунди давали РІВНІ мітки.
+ * Локальний LWW-гард строгий (`updated_at < clientTs`), тож другий запис
+ * локально відкидався, а в outbox їхав безумовно: пристрій і сервер
+ * розходились (локально `groups_json = []`, на сервері групи). Строго
+ * зростаюча мітка прибирає нічию.
+ */
+export function monotonicClientTs(nowMs: number = Date.now()): string {
+  lastClientTsMs = Math.max(nowMs, lastClientTsMs + 1);
+  return new Date(lastClientTsMs).toISOString();
+}
+
 /**
  * Install the Fizruk dual-write context. Returns a teardown function.
  *
@@ -62,9 +78,7 @@ export function bootFizrukDualWrite(
       }
       return client;
     },
-    getNow: () =>
-      // eslint-disable-next-line no-restricted-syntax -- LWW clientTs wall-clock, not a Kyiv day key
-      new Date().toISOString(),
+    getNow: () => monotonicClientTs(),
   };
   return registerFizrukDualWriteContext(ctx);
 }
@@ -72,4 +86,5 @@ export function bootFizrukDualWrite(
 /** Test-only escape hatch — clears the migrations-applied flag. */
 export function __resetFizrukDualWriteBootForTests(): void {
   migrationsApplied = false;
+  lastClientTsMs = 0;
 }

@@ -214,6 +214,7 @@ export function SessionExerciseFocus({
         </div>
         <div className="mt-2">
           <WorkoutItemCard
+            key={it.id}
             it={it}
             activeWorkout={activeWorkout}
             group={group}

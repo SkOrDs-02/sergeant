@@ -5,7 +5,7 @@
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { SESSION_FOCUS_FALLBACK } from "./focusFallback";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type {
   ChecklistItem,
   Workout,
@@ -48,7 +48,7 @@ type WarmupField = "warmup" | "cooldown";
 
 export interface SessionViewProps {
   activeWorkout: Workout;
-  activeDuration: string | null;
+  activeDuration: ReactNode;
   /** `workout/<id>/<itemId>` — вправа, відкрита на весь екран. */
   focusItemId?: string | undefined;
   pendingRetroEnd?: string | null | undefined;
@@ -307,6 +307,7 @@ export function SessionView({
       <div className="mx-auto mt-3 max-w-xl space-y-3 px-3">
         {focused ? (
           <SessionExerciseFocus
+            key={focused.id}
             activeWorkout={activeWorkout}
             it={focused}
             items={items}

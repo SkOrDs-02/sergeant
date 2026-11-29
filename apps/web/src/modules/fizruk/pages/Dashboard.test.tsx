@@ -47,6 +47,19 @@ import {
   clearFizrukSqliteCache,
 } from "../lib/sqliteReader";
 
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
+// ToastProvider.
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({
+    show: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+
 const mockNavigate = vi.fn();
 // Типізовано САМИМ пропсовим типом сторінки, а не виведено з літерала:
 // `Partial<typeof defaultProps>` звужував перекриття до тих ключів, що тут

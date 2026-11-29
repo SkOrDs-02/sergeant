@@ -17,6 +17,7 @@ import { Button } from "@shared/components/ui/Button";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
+import { useResolveActiveWorkout } from "./hooks/useResolveActiveWorkout";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { usePwaAction } from "@shared/hooks/usePwaAction";
 import { useExerciseCatalog } from "./hooks/useExerciseCatalog";
@@ -152,14 +153,21 @@ export default function FizrukApp({
     onConflict: (start) => setPendingProgramStart(() => start),
   });
 
+  // Активне тренування (указівник сесії), а не перше незавершене в списку:
+  // інакше «Завершити» могло закрити не те. Без указівника (стерся) беремо
+  // перше незавершене, як і детектор конфлікту.
+  const activeWorkoutId = useActiveFizrukWorkout();
+  const { resolve: resolveStaleWorkout, longSessionDialog } =
+    useResolveActiveWorkout({ endWorkout, deleteWorkout });
   const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
-    const current = workouts.find((workout) => !workout.endedAt);
+    const current =
+      workouts.find(
+        (workout) => workout.id === activeWorkoutId && !workout.endedAt,
+      ) ?? workouts.find((workout) => !workout.endedAt);
     const start = pendingProgramStart;
     if (!current || !start) return;
-    if (resolution === "finish") endWorkout(current.id);
-    else deleteWorkout(current.id);
     setPendingProgramStart(null);
-    start();
+    resolveStaleWorkout(current, resolution, start);
   };
 
   // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) відкриває
@@ -195,7 +203,6 @@ export default function FizrukApp({
   // now stays present everywhere. `fizrukNavActiveId` resolves which tab
   // should read as active on routes that don't own one of their own
   // (Атлас → «Моє тіло», Вправа → «Тренування», …).
-  const activeWorkoutId = useActiveFizrukWorkout();
   const handleFabClick = () => {
     if (activeWorkoutId) navigate(`workout/${activeWorkoutId}`);
   };
@@ -294,7 +301,9 @@ export default function FizrukApp({
               todaySession={todaySession}
               restSession={restSession}
               quickStartRequest={quickStartRequest}
-              onNavigate={(target) => navigate(target)}
+              onNavigate={(target, options) =>
+                options ? navigate(target, options) : navigate(target)
+              }
               onStartProgramWorkout={(session, program, slot) =>
                 handleStartProgramWorkout(session, {
                   programId: program.id,
@@ -354,6 +363,7 @@ export default function FizrukApp({
               </div>
             }
           />
+          {longSessionDialog}
           {showFab && (
             <CornerAction
               label={messages.fizruk.resumeWorkoutFab}

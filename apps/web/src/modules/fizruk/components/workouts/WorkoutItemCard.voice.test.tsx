@@ -194,11 +194,11 @@ describe("WorkoutItemCard voice set entry", () => {
     });
 
     cleanup();
-    renderCard({ it: makeItem({ type: "time", durationSec: 60, sets: [] }) });
-    fireEvent.change(screen.getByLabelText("Тривалість у секундах"), {
+    renderCard({ it: makeItem({ type: "time", durationSec: 90, sets: [] }) });
+    fireEvent.change(screen.getByLabelText("Тривалість, секунди"), {
       target: { value: "" },
     });
-    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { durationSec: 0 });
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { durationSec: 60 });
 
     cleanup();
     renderCard({
@@ -209,13 +209,52 @@ describe("WorkoutItemCard voice set entry", () => {
         sets: [],
       }),
     });
-    fireEvent.change(screen.getByLabelText("Дистанція в метрах"), {
+    fireEvent.change(screen.getByLabelText("Дистанція в кілометрах"), {
       target: { value: "" },
     });
-    fireEvent.change(screen.getByLabelText("Тривалість у секундах"), {
+    fireEvent.change(screen.getByLabelText("Тривалість, хвилини"), {
       target: { value: "" },
     });
     expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { distanceM: 0 });
+    // 300 с = 5 хв 0 с; стерті хвилини лишають 0.
     expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { durationSec: 0 });
+  });
+
+  it("D2: «80 кг» без повторів не додає підхід і не стартує відпочинок", () => {
+    parseWorkoutSetSpeech.mockReturnValue({
+      weight: 80,
+      reps: null,
+      sets: null,
+    });
+    renderCard();
+    fireEvent.click(screen.getByText("voice-valid"));
+    expect(updateItem).not.toHaveBeenCalled();
+    expect(setRestTimer).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Не розчув");
+  });
+
+  it("D2: «3 підходи по 10» дає три підходи, відпочинок стартує раз", () => {
+    parseWorkoutSetSpeech.mockReturnValue({ weight: 60, reps: 10, sets: 3 });
+    renderCard({ it: makeItem({ sets: [] }) });
+    fireEvent.click(screen.getByText("voice-valid"));
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", {
+      sets: [
+        { weightKg: 60, reps: 10, done: true },
+        { weightKg: 60, reps: 10, done: true },
+        { weightKg: 60, reps: 10, done: true },
+      ],
+    });
+    expect(setRestTimer).toHaveBeenCalledTimes(1);
+  });
+
+  it("D2: порожній плановий рядок заповнюється, а не дописується в кінець", () => {
+    parseWorkoutSetSpeech.mockReturnValue({ weight: 70, reps: 5, sets: null });
+    renderCard({
+      it: makeItem({ sets: [{ weightKg: 0, reps: 0, done: false }] }),
+    });
+    fireEvent.click(screen.getByText("voice-valid"));
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", {
+      sets: [{ weightKg: 70, reps: 5, done: true }],
+    });
   });
 });

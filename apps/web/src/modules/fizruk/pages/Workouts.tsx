@@ -21,6 +21,8 @@ import { WorkoutsHeader } from "../components/workouts/WorkoutsHeader";
 import { WorkoutsConfirmDialogs } from "../components/workouts/WorkoutsConfirmDialogs";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { StrongImportReview } from "../components/StrongImportReview";
+import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
+import { ActiveDurationClock } from "../components/ActiveDurationClock";
 import { useWorkoutsOrchestrator } from "../hooks/useWorkoutsOrchestrator";
 import { useTrainingProgram } from "../hooks/useTrainingProgram";
 import { useDailyLog } from "../hooks/useDailyLog";
@@ -52,7 +54,8 @@ interface WorkoutsProps {
    * «назад» веде на хаб «Тренування», а не перемикає локальний `view`.
    */
   section?: "catalog" | "templates" | undefined;
-  onNavigate?: ((target: string) => void) | undefined;
+  onNavigate?:
+    ((target: string, options?: FizrukNavigateOptions) => void) | undefined;
   /**
    * Deep-link to the Routine module's calendar tab. Wired by
    * `FizrukRouter.tsx` from the optional `onOpenModule` prop on the
@@ -146,6 +149,14 @@ export function Workouts({
   const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const sessionCopy = messages.fizruk.session;
+  // Годинник тривалості — листовий компонент із власним тіком: корінь
+  // сторінки (рядки підходів, каталог) не перемальовується щосекунди.
+  const activeDurationClock = (
+    <ActiveDurationClock
+      startedAt={o.activeDurationStartedAt}
+      endedAt={o.activeDurationEndedAt}
+    />
+  );
 
   /**
    * Скільки разів кожна вправа вже в активному тренуванні. Каталог у
@@ -203,7 +214,7 @@ export function Workouts({
         {o.view === "home" ? (
           <WorkoutsHome
             activeWorkout={o.activeWorkout}
-            activeDuration={o.activeDuration}
+            activeDuration={activeDurationClock}
             recentWorkouts={o.recentWorkouts}
             activeProgramName={activeProgram?.name ?? null}
             onOpenSession={() => {
@@ -316,15 +327,22 @@ export function Workouts({
               {() => (
                 <WorkoutJournalSection
                   activeWorkout={o.activeWorkout}
-                  activeDuration={o.activeDuration}
+                  activeDuration={activeDurationClock}
                   focusItemId={focusItemId}
                   onOpenItem={(itemId) => {
                     if (!o.activeWorkout) return;
-                    onNavigate?.(
-                      itemId
-                        ? `workout/${o.activeWorkout.id}/${itemId}`
-                        : `workout/${o.activeWorkout.id}`,
-                    );
+                    const base = `workout/${o.activeWorkout.id}`;
+                    if (!itemId) {
+                      // «Список»: повернення назад, коли попередній запис
+                      // історії — список (інакше replace, без дубля).
+                      onNavigate?.(base, { back: true });
+                    } else if (focusItemId) {
+                      // Між сусідніми вправами replace: системне «Назад»
+                      // не ходить по всіх відкритих вправах.
+                      onNavigate?.(`${base}/${itemId}`, { replace: true });
+                    } else {
+                      onNavigate?.(`${base}/${itemId}`);
+                    }
                   }}
                   onAddExercise={() => setCatalogSheetOpen(true)}
                   onOpenExerciseInfo={(exerciseId) => {
@@ -518,6 +536,7 @@ export function Workouts({
         />
       </div>
 
+      {o.longSessionDialog}
       <WorkoutsConfirmDialogs
         deleteExerciseConfirm={o.deleteExerciseConfirm}
         onDeleteExerciseConfirm={o.handleDeleteExerciseConfirm}

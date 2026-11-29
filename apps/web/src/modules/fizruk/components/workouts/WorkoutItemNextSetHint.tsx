@@ -7,7 +7,7 @@ import {
   programPlanTargetReps,
   progressionTopSet,
   suggestNextSet,
-  uncappedEpley1rm,
+  epley1rmClamped,
 } from "@sergeant/fizruk-domain";
 import type {
   ReadinessAnswer,
@@ -82,7 +82,7 @@ export function WorkoutItemNextSetHint({
   // сесію (аудит `logic-04`): одне легке заняття після паузи його не знімає,
   // як і на сторінці вправи.
   const aging = computeNextSetAging({
-    lastBest1rm: uncappedEpley1rm(best),
+    lastBest1rm: epley1rmClamped(best),
     lastSessionAt: last._startedAt ?? null,
     sessions: last._sessions,
     injuryClearedAt: last._injuryClearedAt ?? null,

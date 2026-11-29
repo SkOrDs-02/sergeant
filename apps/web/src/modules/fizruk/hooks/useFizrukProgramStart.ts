@@ -13,7 +13,7 @@ import {
   progressionTopSet,
   recoveryConflictsForExercise,
   suggestNextSet,
-  uncappedEpley1rm,
+  epley1rmClamped,
   type InjuryMark,
   type ProgramSessionPlan,
   type WorkoutProgramRef,
@@ -85,7 +85,7 @@ function programStartWeightKg(
   const top = progressionTopSet(item?.sets);
   if (top) {
     const aging = computeNextSetAging({
-      lastBest1rm: uncappedEpley1rm(top),
+      lastBest1rm: epley1rmClamped(top),
       lastSessionAt: lastWorkoutWithEx.startedAt ?? null,
       sessions: collectStrengthSessionPoints(
         collectExerciseHistory(workouts, ex.id),

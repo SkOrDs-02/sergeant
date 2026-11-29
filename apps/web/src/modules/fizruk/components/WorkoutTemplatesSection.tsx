@@ -347,13 +347,13 @@ export function WorkoutTemplatesSection({
                       {group && <SupersetBadge type={group.type} compact />}
                       {group && !groupSelectMode && (
                         <Tooltip
-                          content="Прибрати з групи"
+                          content="Розпустити групу"
                           placement="top-center"
                         >
                           <button
                             type="button"
-                            className="inline-flex items-center justify-center text-danger-strong dark:text-danger hover:text-danger px-1"
-                            aria-label="Прибрати з групи"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-danger-strong dark:text-danger hover:text-danger px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45"
+                            aria-label="Розпустити групу"
                             onClick={() => handleRemoveGroup(group.id)}
                           >
                             <Icon name="x-circle" size="sm" />

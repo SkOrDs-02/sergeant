@@ -224,6 +224,9 @@ export function WorkoutSetRow({
     set.weightKg || "",
     MAX_WEIGHT_KG,
     (value) => onChangeWeight(value ?? 0),
+    // Кома для uk: скопований «+ Підхід» рядок не мусить показувати «80.5»
+    // поруч із введеним «80,5». Парсинг приймає обидва роздільники.
+    { decimalComma: true },
   );
 
   const ghostLabel = ghostSet ? ghostText(ghostSet, fields) : null;
@@ -435,7 +438,10 @@ export function WorkoutSetRow({
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
               "disabled:cursor-not-allowed",
               done
-                ? "border-line bg-panelHi text-text hover:bg-panelHi"
+                ? // Зроблений рядок читається з першого погляду: заливка
+                  // основного темного кольору (як у відміченого чекбокса
+                  // розминки), а не ледь помітний `bg-panelHi` проти `bg-panel`.
+                  "border-text bg-text text-bg hover:opacity-90"
                 : ghostSet
                   ? "border-line bg-panel text-text hover:bg-panelHi"
                   : "border-line bg-panel text-text opacity-70 hover:opacity-100",

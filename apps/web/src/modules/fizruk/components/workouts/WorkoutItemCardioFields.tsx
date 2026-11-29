@@ -10,8 +10,11 @@ import {
 import { findExerciseById } from "@sergeant/fizruk-domain/data";
 import { Input } from "@shared/components/ui/Input";
 import { clampNumericInput } from "@shared/lib/format/numberInput";
+import { useDecimalDraft } from "@shared/hooks/useDecimalDraft";
 import { messages } from "@shared/i18n/uk";
 import { MAX_DISTANCE_M, MAX_DURATION_SEC } from "../../lib/numericBounds";
+import { joinDuration, splitDuration } from "../../lib/measureFormat";
+import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 import { calcCardioMetrics } from "./activeWorkoutLib";
 
 export interface WorkoutItemCardioFieldsProps {
@@ -27,6 +30,90 @@ export interface WorkoutItemCardioFieldsProps {
 
 const INPUT_CLASS =
   "tabular-nums read-only:opacity-70 read-only:cursor-not-allowed";
+
+/**
+ * Тривалість двома полями «хв» і «с»: людина думає «45 хвилин», а не «2700
+ * секунд». Зберігання лишається в секундах (`durationSec`); секунди понад 59
+ * переносяться в хвилини.
+ */
+function DurationFields({
+  value,
+  readOnly,
+  onChange,
+}: {
+  value: number | undefined;
+  readOnly: boolean;
+  onChange: (sec: number) => void;
+}) {
+  const c = sessionExtraCopy.cardio;
+  const { min, sec } = splitDuration(value ?? 0);
+  const commit = (m: number, s: number) =>
+    onChange(Math.min(joinDuration(m, s), MAX_DURATION_SEC));
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Input
+        className={INPUT_CLASS}
+        type="number"
+        inputMode="numeric"
+        placeholder={c.minPlaceholder}
+        min={0}
+        aria-label={c.minutesAria}
+        value={min || ""}
+        readOnly={readOnly}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) =>
+          commit(clampNumericInput(e.target.value, MAX_DURATION_SEC / 60), sec)
+        }
+      />
+      <Input
+        className={INPUT_CLASS}
+        type="number"
+        inputMode="numeric"
+        placeholder={c.secPlaceholder}
+        min={0}
+        aria-label={c.secondsAria}
+        value={sec || ""}
+        readOnly={readOnly}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) =>
+          commit(min, clampNumericInput(e.target.value, MAX_DURATION_SEC))
+        }
+      />
+    </div>
+  );
+}
+
+/** Дистанція в кілометрах з десятковою комою; зберігання в метрах. */
+function DistanceKmField({
+  meters,
+  readOnly,
+  onChange,
+}: {
+  meters: number | undefined;
+  readOnly: boolean;
+  onChange: (m: number) => void;
+}) {
+  const c = sessionExtraCopy.cardio;
+  const draft = useDecimalDraft(
+    meters ? meters / 1000 : "",
+    MAX_DISTANCE_M / 1000,
+    (km) => onChange(Math.round((km ?? 0) * 1000)),
+    { decimalComma: true },
+  );
+  return (
+    <Input
+      className={INPUT_CLASS}
+      type="text"
+      inputMode="decimal"
+      placeholder={c.kmPlaceholder}
+      aria-label={c.kmAria}
+      value={draft.value}
+      readOnly={readOnly}
+      onFocus={(e) => e.target.select()}
+      onChange={draft.onChange}
+    />
+  );
+}
 
 /**
  * Time / distance inputs of a non-strength item. Split out of
@@ -46,19 +133,11 @@ export function WorkoutItemCardioFields({
       : null;
 
   const durationInput = (
-    <Input
-      className={INPUT_CLASS}
-      type="number"
-      inputMode="numeric"
-      placeholder={ss.cardioSecondsPlaceholder}
-      aria-label={ss.cardioDurationAria}
-      value={it.durationSec || ""}
+    <DurationFields
+      value={it.durationSec}
       readOnly={isReadOnly}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) =>
-        updateItem(activeWorkout.id, it.id, {
-          durationSec: clampNumericInput(e.target.value, MAX_DURATION_SEC),
-        })
+      onChange={(durationSec) =>
+        updateItem(activeWorkout.id, it.id, { durationSec })
       }
     />
   );
@@ -73,10 +152,7 @@ export function WorkoutItemCardioFields({
     const timedPlan = plan?.kind === "time" ? plan : null;
     return (
       <div className="mt-2 space-y-1.5">
-        <div className="grid grid-cols-2 gap-2">
-          {durationInput}
-          <div className="h-12" aria-hidden />
-        </div>
+        {durationInput}
         <div className="text-style-caption text-subtle">
           {timedPlan
             ? `${ss.timedPlanPrefix} ${formatProgramExercisePlan(timedPlan)}, ${ss.timedPlanTotalHint}`
@@ -88,26 +164,14 @@ export function WorkoutItemCardioFields({
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="grid grid-cols-2 gap-2">
-        <Input
-          className={INPUT_CLASS}
-          type="number"
-          inputMode="numeric"
-          placeholder={ss.cardioMetersPlaceholder}
-          min={0}
-          max={MAX_DISTANCE_M}
-          aria-label={ss.cardioDistanceAria}
-          value={it.distanceM || ""}
-          readOnly={isReadOnly}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) =>
-            updateItem(activeWorkout.id, it.id, {
-              distanceM: clampNumericInput(e.target.value, MAX_DISTANCE_M),
-            })
-          }
-        />
-        {durationInput}
-      </div>
+      <DistanceKmField
+        meters={it.distanceM}
+        readOnly={isReadOnly}
+        onChange={(distanceM) =>
+          updateItem(activeWorkout.id, it.id, { distanceM })
+        }
+      />
+      {durationInput}
       {cardioMetrics && (
         <div className="flex items-baseline gap-4 text-style-caption text-subtle">
           <span>

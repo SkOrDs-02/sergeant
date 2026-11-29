@@ -47,6 +47,8 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 
+import type { ExerciseMeasure } from "@sergeant/fizruk-domain/domain";
+
 import { fizrukStorage } from "./fizrukStorageInstance";
 import {
   assertFizrukBackupShape,
@@ -63,7 +65,9 @@ import {
   extractDailyLogSnapshots,
   extractInjurySnapshots,
   extractMeasurementSnapshots,
+  extractExercisePrefSnapshots,
   extractMonthlyPlanSnapshot,
+  extractProgramsSnapshot,
   extractWorkoutSnapshots,
   extractWorkoutTemplateSnapshots,
   peekFizrukDualWriteState,
@@ -168,6 +172,10 @@ const FIZRUK_BACKUP_SLICES = {
   workoutTemplates: TEMPLATES_STORAGE_KEY,
   injuries: "fizruk_injuries_v1",
   monthlyPlan: MONTHLY_PLAN_STORAGE_KEY,
+  /** Памʼять типу виміру вправи: мапа `id -> measure`. Додано 2026-11-29. */
+  exercisePrefs: "fizruk_exercise_prefs_v1",
+  /** Активна програма: `{ activeProgramId }`. Додано 2026-11-29. */
+  programs: "fizruk_programs_v1",
 } as const;
 
 /**
@@ -196,6 +204,12 @@ export function buildFizrukFullBackupPayload() {
     [FIZRUK_BACKUP_SLICES.injuries]: JSON.stringify(cache.injuries),
     [FIZRUK_BACKUP_SLICES.monthlyPlan]: cache.monthlyPlan
       ? JSON.stringify(cache.monthlyPlan)
+      : null,
+    [FIZRUK_BACKUP_SLICES.exercisePrefs]: JSON.stringify(
+      cache.exercisePrefs ?? {},
+    ),
+    [FIZRUK_BACKUP_SLICES.programs]: cache.programs
+      ? JSON.stringify({ activeProgramId: cache.programs.activeProgramId })
       : null,
   };
   return {
@@ -285,6 +299,16 @@ const FIZRUK_SLICE_CHECKS: ReadonlyArray<{
   {
     key: FIZRUK_BACKUP_SLICES.monthlyPlan,
     label: "план місяця",
+    shape: "object",
+  },
+  {
+    key: FIZRUK_BACKUP_SLICES.exercisePrefs,
+    label: "тип виміру вправ",
+    shape: "object",
+  },
+  {
+    key: FIZRUK_BACKUP_SLICES.programs,
+    label: "активна програма",
     shape: "object",
   },
 ];
@@ -430,6 +454,12 @@ function mergeFizrukState(
     ),
     injuries: addMissingBy(prev.injuries, replaced.injuries, byId),
     monthlyPlan: prev.monthlyPlan ?? replaced.monthlyPlan,
+    programs: prev.programs ?? replaced.programs ?? null,
+    exercisePrefs: addMissingBy(
+      prev.exercisePrefs ?? [],
+      replaced.exercisePrefs ?? [],
+      byId,
+    ),
   };
 }
 
@@ -480,7 +510,12 @@ function backupOntoFizrukState(
   );
   const injuries = sliceRaw(data, FIZRUK_BACKUP_SLICES.injuries);
   const monthlyPlan = sliceRaw(data, FIZRUK_BACKUP_SLICES.monthlyPlan);
+  const exercisePrefs = sliceRaw(data, FIZRUK_BACKUP_SLICES.exercisePrefs);
+  const programs = sliceRaw(data, FIZRUK_BACKUP_SLICES.programs);
 
+  // Кожен ключ `FizrukDualWriteState` мусить бути тут: або з файлу, або
+  // перенесений з `prev`. Зріз, якого немає в обʼєкті, diff читає як
+  // «порожньо» і шле delete на кожен рядок (аудит 2026-11, пачка C).
   return {
     workouts:
       workouts === undefined
@@ -530,5 +565,18 @@ function backupOntoFizrukState(
       monthlyPlan === undefined
         ? prev.monthlyPlan
         : extractMonthlyPlanSnapshot(parseJsonObject(monthlyPlan)),
+    exercisePrefs:
+      exercisePrefs === undefined
+        ? (prev.exercisePrefs ?? [])
+        : extractExercisePrefSnapshots(
+            (parseJsonObject(exercisePrefs) ?? {}) as Record<
+              string,
+              ExerciseMeasure
+            >,
+          ),
+    programs:
+      programs === undefined
+        ? (prev.programs ?? null)
+        : extractProgramsSnapshot(parseJsonObject(programs)),
   };
 }

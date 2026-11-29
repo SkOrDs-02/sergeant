@@ -61,3 +61,35 @@ export function formatMeasureSets(item: MeasureSetsItemLike): string | null {
     ? `${body} · ${fmtLoose(w0)} ${t.kg}`
     : body;
 }
+
+/**
+ * Тривалість кардіо для людини: «45:00», «5:30», «90:00» (хв:с, години не
+ * виділяються). Зберігання лишається в секундах.
+ */
+export function formatClockMinSec(sec: number): string {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * Дистанція для людини: «5,2 км», від кілометра, нижче — «800 м». Зберігання
+ * лишається в метрах. Роздільник — кома (`fmtLoose`), як на решті модуля.
+ */
+export function formatDistanceHuman(meters: number): string {
+  const m = Math.max(0, Number(meters) || 0);
+  if (m >= 1000) return `${fmtLoose(m / 1000, 2)}\u202Fкм`;
+  return `${fmtLoose(m, 0)}\u202Fм`;
+}
+
+/** Секунди → хвилини й залишок секунд для двох полів вводу. */
+export function splitDuration(sec: number): { min: number; sec: number } {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  return { min: Math.floor(total / 60), sec: total % 60 };
+}
+
+/** Хвилини й секунди з двох полів → секунди (секунди понад 59 переносяться). */
+export function joinDuration(min: number, sec: number): number {
+  return Math.max(0, Math.floor(min) || 0) * 60 + (Math.floor(sec) || 0);
+}

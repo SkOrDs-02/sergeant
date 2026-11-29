@@ -217,7 +217,7 @@ describe("WorkoutTemplatesSection", () => {
     expect(screen.getAllByText("Коло").length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Прибрати з групи" })[0]!,
+      screen.getAllByRole("button", { name: "Розпустити групу" })[0]!,
     );
     expect(screen.queryByText("Коло")).not.toBeInTheDocument();
   });

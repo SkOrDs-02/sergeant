@@ -75,7 +75,7 @@ export const fizrukPageMessages = {
     pickerTitle: "Обери заняття",
     pickerSearch: "Пошук (біг, йога, силове)",
     pickerEmpty:
-      "Нічого не знайшли. Спробуй інше слово або додай своє заняття.",
+      "Нічого не знайшов. Спробуй інше слово або додай своє заняття.",
     newActivityName: "Назва заняття",
     newActivityNamePlaceholder: "Назва активності",
     newActivityCategory: "Категорія",
@@ -133,6 +133,26 @@ export const fizrukPageMessages = {
     /** `{n}` — число повторень, `{exercise}` — назва вправи. */
     savedToast: "Записано: {n} · {exercise}",
     invalidReps: "Введи число від 1 до 1000.",
+  },
+  /** Рядок шаблону на Огляді: старт — явна дія, а не тап по всьому рядку. */
+  dashboardTemplateStart: {
+    label: "Почати",
+    aria: "Почати тренування за шаблоном «{name}»",
+    title: "Шаблони",
+    recent: "Нещодавно використані",
+    latest: "Останні шаблони",
+    noExercises: "Немає вправ у каталозі",
+  },
+  /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
+  exerciseRecord: {
+    strengthTitle: "Особистий рекорд",
+    strengthEmpty: "Немає силових підходів",
+    timeTitle: "Найдовший час",
+    timeEmpty: "Немає записів часу",
+    distanceTitle: "Найбільша дистанція",
+    distanceEmpty: "Немає записів дистанції",
+    paceTitle: "Темп (хв/км): кардіо",
+    paceHint: "Менше – краще (швидший темп)",
   },
   activeWorkoutConflict: {
     title: "Уже є активне тренування",
@@ -522,6 +542,7 @@ export const fizrukPageMessages = {
     addButton: "+ Замір",
     addHeading: "Додати замір",
     invalidValue: "Неправильне значення",
+    notANumber: "Введи число, наприклад 82,5",
     submit: "Зберегти замір",
     lastEntry: "Останній замір",
     history: "Історія",

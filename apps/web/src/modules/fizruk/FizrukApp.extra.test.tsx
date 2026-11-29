@@ -21,6 +21,19 @@ const markSeenMock = vi.fn();
 
 // ── Heavy hook stubs ─────────────────────────────────────────────────────────
 
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
+// ToastProvider.
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({
+    show: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+
 vi.mock("../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,
   bootstrapKvStore: () => Promise.resolve(),
