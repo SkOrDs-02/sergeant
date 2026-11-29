@@ -146,11 +146,13 @@ describe("FinykInsightsBlock: підзаголовок із сумою", () => {
     expect(screen.getByText(/щомісяця/)).toBeInTheDocument();
   });
 
-  it("у прихованому режимі лишається лише заголовок", () => {
+  it("у прихованому режимі суми замасковані, текст без сум лишається", () => {
     __setFinykSqliteStateCacheForTests({ showBalance: false });
     render(block());
     expect(screen.getByText(/Netflix/)).toBeInTheDocument();
-    expect(screen.queryByText(/щомісяця/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/•••• щомісяця\. Зробити регулярним платежем\?/),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\d\s?₴/);
   });
 });

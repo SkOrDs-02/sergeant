@@ -187,7 +187,7 @@ export function FinykSection() {
           <SettingsSubGroup variant="bounded" title="Показ сум">
             <ToggleRow
               label="Приховувати суми"
-              description="Баланс, бюджети, аналітика й суми на головному показують «••••». Операції у Фініку видно."
+              description={messages.collection.finykHideAmountsDescription}
               checked={!showBalance}
               onChange={(hide) => setShowBalance(!hide)}
             />

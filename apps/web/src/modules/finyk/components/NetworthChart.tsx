@@ -71,8 +71,10 @@ function formatCompact(v: number): string {
   const abs = Math.abs(v);
   const sign = v < 0 && Math.round(abs) > 0 ? MINUS : "";
   let body: string;
-  if (abs < 1000) {
-    body = formatNumberUk(Math.round(abs));
+  // Округлення ДО перевірки межі: 999,5 → 1000 → «1 тис.», а не «1 000 ₴».
+  const rounded = Math.round(abs);
+  if (rounded < 1000) {
+    body = formatNumberUk(rounded);
   } else {
     const thousands = Math.round((abs / 1000) * 10) / 10;
     if (thousands < 1000) {

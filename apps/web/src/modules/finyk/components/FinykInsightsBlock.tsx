@@ -22,7 +22,7 @@ import { useNavigate } from "react-router-dom";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
-import { useBalanceHidden } from "../lib/balanceVisibility";
+import { maskAmountsInText, useBalanceHidden } from "../lib/balanceVisibility";
 import { useCoffeeLimitInsight } from "../hooks/useCoffeeLimitInsight";
 import { useBudgetOverrunInsight } from "../hooks/useBudgetOverrunInsight";
 import { useRecurringDetectedInsight } from "../hooks/useRecurringDetectedInsight";
@@ -132,8 +132,12 @@ export function FinykInsightsBlock({
           id={insight.id}
           title={insight.title}
           // Підзаголовки інсайтів несуть суми рядками з хуків: у режимі
-          // «Приховати суми» лишається лише заголовок.
-          subtitle={hidden ? "" : insight.subtitle}
+          // «Приховати суми» суми маскуються, текст без сум лишається.
+          subtitle={
+            insight.subtitle
+              ? maskAmountsInText(insight.subtitle, hidden)
+              : insight.subtitle
+          }
           onActivate={() => handleActivate(insight)}
           onAskAi={() =>
             emitHubBus("openChat", {
