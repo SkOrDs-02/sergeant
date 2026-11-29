@@ -28,9 +28,13 @@ import {
   incomeCategoryDisplay,
   upgradeIncomeCategory,
 } from "./manualIncomeCategories";
+import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import type { ExpenseFormValues } from "./manualExpenseForm";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
-import { peekManualExpenseSessionDraft } from "./useManualExpenseSessionDraft";
+import {
+  peekManualExpenseSessionDraft,
+  type ManualExpenseDraftBaseline,
+} from "./useManualExpenseSessionDraft";
 
 /** Порожня форма: дефолтна категорія й сьогоднішній день. */
 export function emptyExpenseValues(): ExpenseFormValues {
@@ -159,6 +163,52 @@ export function buildCategoryView(args: {
   return { categoryDisplay, categorySlug, categorySlugs };
 }
 
+/**
+ * Чи чекає чернетка замку застосунку. Читати синхронно в ефекті аркуша: її
+ * `take()` (хук замку) стирає сховище в ефекті, що йде пізніше.
+ */
+export function lockDraftIsPending(keepDraftUnderLock: boolean): boolean {
+  return (
+    keepDraftUnderLock &&
+    peekFormDraft(FORM_DRAFT_IDS.finykManualExpense) !== null
+  );
+}
+
+/** Базова лінія «брудності» з поточних значень форми. */
+export function makeDraftBaseline(
+  values: ExpenseFormValues,
+  account: ManualAccount,
+  flags: Pick<ManualExpenseDraftBaseline, "keepWhenClean" | "neverWrite"> = {},
+): ManualExpenseDraftBaseline {
+  return { ...values, tags: [], account, ...flags };
+}
+
+/**
+ * Свіжо відкрита форма без prefill-у: найчастіша категорія, сьогоднішній день.
+ * Той самий стан дає «Очистити» у рядку відновлення.
+ */
+export function freshEntryState(args: {
+  frequentCategories: readonly FrequentCategory[];
+  customIds: ReadonlySet<string>;
+  cashOnHandExists: boolean;
+  defaultAccount: ManualAccount;
+}): {
+  account: ManualAccount;
+  values: ExpenseFormValues;
+  baseline: ManualExpenseDraftBaseline;
+} {
+  const values = {
+    ...emptyExpenseValues(),
+    category: resolveStartCategory(
+      null,
+      args.frequentCategories,
+      args.customIds,
+    ),
+  };
+  const account = args.cashOnHandExists ? args.defaultAccount : null;
+  return { account, values, baseline: makeDraftBaseline(values, account) };
+}
+
 /** Початковий стан форми ДОДАВАННЯ (не редагування) при відкритті аркуша. */
 export function initNewEntry(args: {
   initialCategory: string | null | undefined;
@@ -169,22 +219,18 @@ export function initNewEntry(args: {
   customIds: ReadonlySet<string>;
   cashOnHandExists: boolean;
   defaultAccount: ManualAccount;
+  /** Чекає чернетка замку: вона перекриє форму, тож чернетку сесії не чіпаємо. */
+  lockDraftPending?: boolean;
 }): {
   kind: ManualExpenseKind;
   account: ManualAccount;
   /** Теги відновленої чернетки; `null` — чернетки немає. */
   tags: readonly string[] | null;
   restoredKind: ManualExpenseKind | null;
-  baseline: { category: string; date: string };
+  baseline: ManualExpenseDraftBaseline;
   values: ExpenseFormValues;
 } {
-  const category = resolveStartCategory(
-    args.initialCategory,
-    args.frequentCategories,
-    args.customIds,
-  );
-  const date = args.initialDate || toKyivISODate();
-  const baseline = { category, date };
+  const fresh = freshEntryState(args);
   // Чернетка з памʼяті сесії: лише для чистого відкриття, без prefill-у
   // (чек Сільпо, підказка категорії), який має перевагу.
   const hasPrefill =
@@ -192,6 +238,16 @@ export function initNewEntry(args: {
     !!args.initialDescription ||
     args.initialAmount != null ||
     !!args.initialDate;
+  if (args.lockDraftPending) {
+    return {
+      kind: "expense",
+      account: fresh.account,
+      tags: null,
+      restoredKind: null,
+      baseline: { ...fresh.baseline, neverWrite: true },
+      values: fresh.values,
+    };
+  }
   const draft = hasPrefill ? null : peekManualExpenseSessionDraft();
   if (draft) {
     return {
@@ -199,30 +255,38 @@ export function initNewEntry(args: {
       account: draft.account,
       tags: draft.tags,
       restoredKind: draft.kind,
-      baseline,
+      baseline: fresh.baseline,
       values: {
         description: draft.description,
         amount: draft.amount,
         category: draft.category,
-        date: draft.date,
+        // Дата, яку людина не міняла («сьогодні» тоді), стає сьогоднішньою тепер.
+        date: draft.dateIsToday ? toKyivISODate() : draft.date,
       },
     };
   }
+  const values: ExpenseFormValues = {
+    description:
+      typeof args.initialDescription === "string"
+        ? args.initialDescription
+        : "",
+    amount: args.initialAmount != null ? String(args.initialAmount) : "",
+    category: resolveStartCategory(
+      args.initialCategory,
+      args.frequentCategories,
+      args.customIds,
+    ),
+    date: args.initialDate || toKyivISODate(),
+  };
   return {
     kind: "expense",
-    account: args.cashOnHandExists ? args.defaultAccount : null,
+    account: fresh.account,
     tags: null,
     restoredKind: null,
-    baseline,
-    values: {
-      description:
-        typeof args.initialDescription === "string"
-          ? args.initialDescription
-          : "",
-      amount: args.initialAmount != null ? String(args.initialAmount) : "",
-      category,
-      date,
-    },
+    baseline: makeDraftBaseline(values, fresh.account, {
+      keepWhenClean: hasPrefill,
+    }),
+    values,
   };
 }
 

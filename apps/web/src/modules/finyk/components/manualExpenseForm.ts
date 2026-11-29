@@ -102,32 +102,41 @@ export function fixLeadingDecimalAmount(raw: string): string {
 // «не пізніше сьогодні» (запис із майбутньою датою недосяжний у списку, бо
 // перемикач місяців уперед не йде); мʼяке вікно рендериться як попередження
 // в аркуші.
-export const expenseFormSchema = z.object({
-  description: z.string().max(NAME_MAX_LEN),
-  // Канонічні тексти парсера вже точні («Вкажи суму» для порожнього,
-  // «Сума має бути більше 0» для нуля).
-  amount: z.string().superRefine((value, ctx) => {
-    const parsed = parseAmountToMinor(fixLeadingDecimalAmount(value));
-    if (!parsed.ok) {
-      ctx.addIssue({
-        code: "custom",
-        message: AMOUNT_ERROR_MESSAGE[parsed.error],
-      });
-    }
-  }),
-  category: z.string().min(1, "Обери категорію"),
-  date: z
-    .string()
-    .refine(
-      (v) => v === "" || classifyDateBound(v) !== "invalid",
-      DATE_INVALID_MESSAGE,
-    )
-    .refine(
-      (v) =>
-        v === "" || classifyDateBound(v) === "invalid" || v <= toKyivISODate(),
-      messages.finyk.manualExpenseSheet.dateFuture,
-    ),
-});
+/**
+ * `unchangedDate` — день уже збереженого запису в режимі редагування: старі
+ * записи з майбутньою датою (з часів до заборони) можна зберегти без зміни дати;
+ * будь-яка інша дата мусить бути не з майбутнього.
+ */
+export const makeExpenseFormSchema = (unchangedDate: string | null = null) =>
+  z.object({
+    description: z.string().max(NAME_MAX_LEN),
+    // Канонічні тексти парсера вже точні («Вкажи суму» для порожнього,
+    // «Сума має бути більше 0» для нуля).
+    amount: z.string().superRefine((value, ctx) => {
+      const parsed = parseAmountToMinor(fixLeadingDecimalAmount(value));
+      if (!parsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          message: AMOUNT_ERROR_MESSAGE[parsed.error],
+        });
+      }
+    }),
+    category: z.string().min(1, "Обери категорію"),
+    date: z
+      .string()
+      .refine(
+        (v) => v === "" || classifyDateBound(v) !== "invalid",
+        DATE_INVALID_MESSAGE,
+      )
+      .refine(
+        (v) =>
+          v === "" ||
+          classifyDateBound(v) === "invalid" ||
+          v <= toKyivISODate() ||
+          v === unchangedDate,
+        messages.finyk.manualExpenseSheet.dateFuture,
+      ),
+  });
 
 /**
  * Гривні для write-path. Схема вже гарантує валідність, тож нуль тут —
@@ -135,6 +144,8 @@ export const expenseFormSchema = z.object({
  */
 export const expenseAmountHryvnia = (value: string): number =>
   amountStringToHryvnia(fixLeadingDecimalAmount(value));
+
+export const expenseFormSchema = makeExpenseFormSchema();
 
 export type ExpenseFormValues = z.infer<typeof expenseFormSchema>;
 

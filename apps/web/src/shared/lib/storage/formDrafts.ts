@@ -84,6 +84,11 @@ export function setFormDraftUser(userId: string | null): void {
   currentUserKey = userKeyOf(userId);
 }
 
+/** Ключ поточного користувача (`anon` без сесії): для привʼязки чернеток у памʼяті. */
+export function getFormDraftUserKey(): string {
+  return currentUserKey;
+}
+
 /** Запамʼятати знімок форми в памʼяті; у сховище він потрапить лише при замку. */
 export function stashFormDraft(formId: string, data: unknown): void {
   stash.set(formId, { data, stashedAt: Date.now() });
