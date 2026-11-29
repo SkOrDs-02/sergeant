@@ -27,6 +27,8 @@ interface World {
   /** Рядки `routine_prefs` + `user_preferences` (кандидати). */
   candidates?: Record<string, unknown>[];
   habits?: Record<string, unknown>[];
+  /** Звички з нагадуваннями для «берегти слот звичкам» (за замовч. нема). */
+  reminderHabits?: Record<string, unknown>[];
   /** `{user_id, habit_id, date_key, state}`. */
   completions?: Record<string, unknown>[];
   skips?: Record<string, unknown>[];
@@ -76,11 +78,47 @@ function fakePool(world: World, preTaken: string[] = []): Fake {
         .filter((r) => log.has(`${r.user_id}|${r.dedup_key}`));
       return { rows, rowCount: 0 };
     }
+    if (sql.includes("reminder_times <>")) {
+      bump("reminderHabits");
+      return { rows: world.reminderHabits ?? [], rowCount: 0 };
+    }
     if (sql.includes("FROM routine_habits")) {
       bump("habits");
       return { rows: world.habits ?? [], rowCount: 0 };
     }
     if (sql.includes("FROM routine_completion_events")) {
+      // Відмітки доби для «берегти слот звичкам»: окремі від історії серій.
+      if (sql.includes("date_key = $2")) {
+        bump("todayDone");
+        const [, day] = params as [string[], string];
+        return {
+          rows: (world.completions ?? []).filter(
+            (r) =>
+              r["date_key"] === day &&
+              (params as [string[]])[0]!.includes(r["user_id"] as string),
+          ),
+          rowCount: 0,
+        };
+      }
+      if (sql.includes("date_key <= $4")) {
+        bump("week");
+        const [users, ids, from, to] = params as [
+          string[],
+          string[],
+          string,
+          string,
+        ];
+        return {
+          rows: (world.completions ?? []).filter(
+            (r) =>
+              users.includes(r["user_id"] as string) &&
+              ids.includes(r["habit_id"] as string) &&
+              (r["date_key"] as string) >= from &&
+              (r["date_key"] as string) <= to,
+          ),
+          rowCount: 0,
+        };
+      }
       bump("completions");
       const from = (params as unknown[])[2] as string;
       completionBounds.push(from);
@@ -92,6 +130,16 @@ function fakePool(world: World, preTaken: string[] = []): Fake {
       };
     }
     if (sql.includes("FROM routine_habit_skips")) {
+      if (sql.includes("skip_key = ANY")) {
+        bump("todaySkips");
+        const [, keys] = params as [string[], string[]];
+        return {
+          rows: (world.skips ?? []).filter((r) =>
+            keys.includes(r["skip_key"] as string),
+          ),
+          rowCount: 0,
+        };
+      }
       bump("skips");
       return { rows: world.skips ?? [], rowCount: 0 };
     }
@@ -700,6 +748,222 @@ describe("runStreakRiskPushSweep", () => {
       });
       expect(res2.sent).toBe(3);
       expect(sendToUserQuietly).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe("слот звичкам (рішення власника 2026-11-29)", () => {
+    const TAKEN_ONE = [`u1|push-budget-${DAY}-1`];
+
+    /** Звичка з нагадуваннями, яка в історії серій не бере участі. */
+    function reminder(
+      id: string,
+      times: string[],
+      over: Record<string, unknown> = {},
+    ): Record<string, unknown> {
+      return habitRow({ id, reminder_times: times, ...over });
+    }
+
+    async function run(world: World, taken: string[]) {
+      const f = fakePool({ ...AT_RISK, ...world }, taken);
+      const before = await metric("reserved_for_habits");
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      const reserved = (await metric("reserved_for_habits")) - before;
+      return { f, reserved };
+    }
+
+    it("стеля 2, зайнято 1, о 21:00 є нагадування: зведення не йде, ключ зайнято", async () => {
+      const { f, reserved } = await run(
+        { reminderHabits: [reminder("h2", ["21:00"])] },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+      expect(f.log.has(`u1|${KEY}`)).toBe(true);
+      // Слот не взято: його заб'є саме нагадування звички о 21:00.
+      expect(f.calls["slot"]).toBeUndefined();
+      expect(f.budget).toEqual(TAKEN_ONE);
+    });
+
+    it("стеля 2, зайнято 0, одне нагадування о 21:00: слот лишається, зведення йде", async () => {
+      const { reserved } = await run(
+        { reminderHabits: [reminder("h2", ["21:00"])] },
+        [],
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("нагадування о 21:00 для звички, уже відміченої сьогодні: зведення йде", async () => {
+      const { reserved } = await run(
+        {
+          reminderHabits: [reminder("h2", ["21:00"])],
+          completions: [
+            ...done("u1", "h1", 2, 6),
+            { user_id: "u1", habit_id: "h2", date_key: DAY, state: "done" },
+          ],
+        },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("два нагадування на одну хвилину рахуються одним push", async () => {
+      const { reserved } = await run(
+        {
+          reminderHabits: [
+            reminder("h2", ["21:00"]),
+            reminder("h3", ["21:00"]),
+          ],
+        },
+        [],
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("два нагадування на різні хвилини дають два push: слота зведенню не лишається", async () => {
+      const { reserved } = await run(
+        {
+          reminderHabits: [
+            reminder("h2", ["21:00"]),
+            reminder("h3", ["21:30"]),
+          ],
+        },
+        [],
+      );
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+    });
+
+    it("нагадування о 22:30 у тихих годинах з 22:00 РАХУЄТЬСЯ (прохід його не глушить)", async () => {
+      const { reserved } = await run(
+        { reminderHabits: [reminder("h2", ["22:30"])] },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+    });
+
+    it("нагадування о 19:00 (уже минуло) не рахується", async () => {
+      const { reserved } = await run(
+        { reminderHabits: [reminder("h2", ["19:00"])] },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    describe("гнучка звичка", () => {
+      const flexible = reminder("h2", ["21:00"], { recurrence: "flexible" });
+      // Тиждень пн 23.11 - нд 29.11; сьогодні (нд) у добраний тиждень не входить.
+      const week = (n: number) =>
+        [24, 25, 26].slice(0, n).map((d) => ({
+          user_id: "u1",
+          habit_id: "h2",
+          date_key: `2026-11-${d}`,
+          state: "done",
+        }));
+
+      it("тижнева ціль добрана: нагадування не рахується, зведення йде", async () => {
+        const { reserved } = await run(
+          {
+            reminderHabits: [flexible],
+            completions: [...done("u1", "h1", 2, 6), ...week(3)],
+          },
+          TAKEN_ONE,
+        );
+        expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+        expect(reserved).toBe(0);
+      });
+
+      it("ціль не добрана (контроль): нагадування рахується, слот береже звичка", async () => {
+        const { reserved } = await run(
+          {
+            reminderHabits: [flexible],
+            completions: [...done("u1", "h1", 2, 6), ...week(2)],
+          },
+          TAKEN_ONE,
+        );
+        expect(sendToUserQuietly).not.toHaveBeenCalled();
+        expect(reserved).toBe(1);
+      });
+    });
+
+    it("«не зміг» сьогодні: нагадування не рахується", async () => {
+      const { reserved } = await run(
+        {
+          reminderHabits: [reminder("h2", ["21:00"])],
+          skips: [
+            {
+              user_id: "u1",
+              skip_key: `h2__${DAY}`,
+              reason: "sick",
+              at: "2026-11-29T10:00:00.000Z",
+            },
+          ],
+        },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("стеля вичерпана: як раніше, cap_exhausted, а не reserved_for_habits", async () => {
+      const { f, reserved } = await run(
+        { reminderHabits: [reminder("h2", ["21:00"])] },
+        [`u1|push-budget-${DAY}-1`, `u1|push-budget-${DAY}-2`],
+      );
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(0);
+      expect(f.log.has(`u1|${KEY}`)).toBe(true);
+    });
+
+    it("людина без нагадувань звичок: жодних запитів відміток і слотів понад один", async () => {
+      const { f } = await run({}, []);
+      expect(f.calls["reminderHabits"]).toBe(1);
+      expect(f.calls["todayDone"]).toBeUndefined();
+      expect(f.calls["precheck"]).toBe(1);
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+    });
+
+    it("N+1 немає: кількість запитів на пачку не залежить від числа людей", async () => {
+      const users = ["u1", "u2", "u3", "u4", "u5"];
+      const world: World = {
+        candidates: users.map((user_id) => candidate({ user_id })),
+        habits: users.map((user_id) => habitRow({ user_id })),
+        completions: users.flatMap((u) => done(u, "h1", 2, 6)),
+        reminderHabits: users.map((user_id) =>
+          reminder(`r_${user_id}`, ["21:00"], { user_id }),
+        ),
+      };
+      const many = fakePool(
+        world,
+        users.map((u) => `${u}|push-budget-${DAY}-1`),
+      );
+      await runStreakRiskPushSweep(many.pool, NOW, null, { enabled: true });
+      const one = fakePool(
+        {
+          ...world,
+          candidates: [candidate()],
+          habits: [habitRow()],
+          reminderHabits: [reminder("r_u1", ["21:00"])],
+        },
+        TAKEN_ONE,
+      );
+      await runStreakRiskPushSweep(one.pool, NOW, null, { enabled: true });
+      for (const kind of [
+        "reminderHabits",
+        "todayDone",
+        "todaySkips",
+        "precheck",
+        "week",
+      ]) {
+        expect(many.calls[kind]).toBe(one.calls[kind]);
+      }
+      expect(many.calls["reminderHabits"]).toBe(1);
+      expect(many.calls["todayDone"]).toBe(1);
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
     });
   });
 

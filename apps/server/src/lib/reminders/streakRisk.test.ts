@@ -14,8 +14,11 @@ import {
   habitIdsNeedingFullHistory,
   inStreakRiskWindow,
   lookbackStartKey,
+  laterHabitPushes,
   needsFullHistory,
   recentOwnReminderKeys,
+  remainingBudgetSlots,
+  shouldReserveForHabits,
   streaksAtRiskFor,
   withoutSentOwnReminders,
   type UserStreakHistory,
@@ -309,5 +312,102 @@ describe("needsFullHistory", () => {
         TODAY,
       ),
     ).toBe(false);
+  });
+});
+
+describe("laterHabitPushes / слот звичкам", () => {
+  const habit = (id: string, times: string[], over: Partial<Habit> = {}) =>
+    ({
+      id,
+      name: id,
+      archived: false,
+      recurrence: "daily",
+      startDate: "2026-01-01",
+      reminderTimes: times,
+      ...over,
+    }) as Habit;
+  const none = new Set<string>();
+  const base = {
+    dayKey: TODAY,
+    hm: "20:00",
+    cap: 2,
+    quiet: { startMin: 22 * 60, endMin: 8 * 60 },
+    completedHabitIds: none,
+    skippedHabitIds: none,
+    weekCompletionsByHabitId: new Map<string, readonly string[]>(),
+  };
+
+  it("одне майбутнє нагадування дає один push", () => {
+    expect(laterHabitPushes({ ...base, habits: [habit("a", ["21:00"])] })).toBe(
+      1,
+    );
+  });
+
+  it("нагадування на одну хвилину згортаються в один push", () => {
+    expect(
+      laterHabitPushes({
+        ...base,
+        habits: [habit("a", ["21:00"]), habit("b", ["21:00"])],
+      }),
+    ).toBe(1);
+  });
+
+  it("минулі й відмічені не рахуються; нагадування цієї хвилини теж", () => {
+    expect(
+      laterHabitPushes({
+        ...base,
+        habits: [
+          habit("past", ["19:00"]),
+          habit("now", ["20:00"]),
+          habit("done", ["21:00"]),
+          habit("skipped", ["21:15"]),
+        ],
+        completedHabitIds: new Set(["done"]),
+        skippedHabitIds: new Set(["skipped"]),
+      }),
+    ).toBe(0);
+  });
+
+  it("нагадування в тихі години РАХУЄТЬСЯ: час, поставлений людиною, прохід не глушить", () => {
+    expect(
+      laterHabitPushes({
+        ...base,
+        habits: [habit("quiet", ["22:30"])],
+      }),
+    ).toBe(1);
+  });
+
+  it("понад стелю згортається в cap слотів, як у проході", () => {
+    // 3 часи при cap 2: план ріже по найбільшому проміжку, слотів не більше 2.
+    const n = laterHabitPushes({
+      ...base,
+      habits: [
+        habit("a", ["20:30"]),
+        habit("b", ["20:40"]),
+        habit("c", ["21:55"]),
+      ],
+    });
+    expect(n).toBeLessThanOrEqual(2);
+    expect(n).toBeGreaterThan(0);
+  });
+
+  it("згорнутий слот, що вже відстрілявся (середина до hm), не рахується", () => {
+    // 19:00 і 21:00 при cap 1: один слот із компромісом 20:00 (= hm), уже оброблений.
+    expect(
+      laterHabitPushes({
+        ...base,
+        cap: 1,
+        habits: [habit("a", ["19:00"]), habit("b", ["21:00"])],
+      }),
+    ).toBe(0);
+  });
+
+  it("remainingBudgetSlots і shouldReserveForHabits", () => {
+    const taken = new Set([`u|push-budget-${TODAY}-1`]);
+    expect(remainingBudgetSlots("u", TODAY, 2, taken)).toBe(1);
+    expect(remainingBudgetSlots("u", TODAY, 1, taken)).toBe(0);
+    expect(shouldReserveForHabits(1, 1)).toBe(true);
+    expect(shouldReserveForHabits(2, 1)).toBe(false);
+    expect(shouldReserveForHabits(0, 0)).toBe(false);
   });
 });

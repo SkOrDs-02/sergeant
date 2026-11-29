@@ -41,7 +41,18 @@
  *
  * Push займає слот спільної стелі (`claimBudgetSlot`). Слота немає: ключ дня
  * лишається зайнятим, push не йде, зведення цього дня не буде (відповідь
- * власника). Тихі години людини перевіряються на ПОТОЧНІЙ хвилині вікна
+ * власника).
+ *
+ * Слот звичкам (рішення власника 2026-11-29, «берегти слот звичкам»):
+ * власні нагадування мають пріоритет над зведенням. Зведення НЕ шлеться, якщо
+ * вільних слотів стелі не більше, ніж push-ів, які основний прохід ще надішле
+ * сьогодні після поточної хвилини (`laterHabitPushes`: ті самі предикати
+ * `routineDueNow` і розкладання `planSends`). Тоді ключ дня займається (рішення
+ * на добу ухвалено, щохвилини до 20:15 не перераховуємо), метрика
+ * `reserved_for_habits`, слот не береться. Межі: оцінка о 20:00 не знає, що
+ * людина відмітить звичку о 20:30 (слот тоді лишиться невикористаним, а
+ * зведення вже не прийде); нагадування Фізрука, Харчування й нудж Сержанта в
+ * оцінку не входять. Читання одне на пачку, не на людину. Тихі години людини перевіряються на ПОТОЧНІЙ хвилині вікна
  * ДО читання історії і до claim ключа: тихі години, що закінчуються о 20:05,
  * дають push о 20:05 (довибір у межах вікна корисний, а не «без
  * відкладення»); тихі години до 20:30 глушать усе вікно, ключ не займається,
@@ -96,6 +107,7 @@ import {
   loadSentReminderKeys,
   loadSkips,
   releaseKey,
+  reservedForHabits,
 } from "./streakRiskDb.js";
 import {
   habitIdsNeedingFullHistory,
@@ -137,6 +149,7 @@ export type StreakRiskOutcome =
   | "nobody"
   | "own_reminder_wait"
   | "cap_exhausted"
+  | "reserved_for_habits"
   | "quiet_hours"
   | "no_target"
   | "deduped"
@@ -451,7 +464,11 @@ async function evaluate(
     ),
   );
 
-  const pending: Pending[] = [];
+  // Перший прохід: хто лишився зі зведенням після виключення власних нагадувань.
+  const splits = new Map<
+    string,
+    { items: StreakAtRisk[]; retryable: boolean }
+  >();
   for (const c of fresh) {
     try {
       const history = histories.get(c.userId)!;
@@ -461,32 +478,66 @@ async function evaluate(
           .filter((k) => k.startsWith(`${c.userId}|`))
           .map((k) => k.slice(c.userId.length + 1)),
       );
-      const { items, retryable } = withoutSentOwnReminders(
-        raw,
-        history.habits,
-        c.clock.hm,
-        c.clock.dayKey,
-        mine,
+      splits.set(
+        c.userId,
+        withoutSentOwnReminders(
+          raw,
+          history.habits,
+          c.clock.hm,
+          c.clock.dayKey,
+          mine,
+        ),
       );
-      const outcome = await decide(pool, c, items.length > 0, retryable);
+    } catch (err) {
+      failUser(c, err);
+    }
+  }
+
+  // «Берегти слот звичкам»: лише ті, кому зведення справді належить; один
+  // пакетний набір запитів на пачку (див. `loadReserveData`).
+  const reserved = await reservedForHabits(
+    pool,
+    fresh
+      .filter(
+        (c) => c.clock.cap > 0 && (splits.get(c.userId)?.items.length ?? 0) > 0,
+      )
+      .map((c) => ({ userId: c.userId, ...c.clock })),
+  );
+
+  const pending: Pending[] = [];
+  for (const c of fresh) {
+    const split = splits.get(c.userId);
+    if (!split) continue;
+    try {
+      const outcome = await decide(
+        pool,
+        c,
+        split.items.length > 0,
+        split.retryable,
+        reserved.has(c.userId),
+      );
       result.evaluated++;
       if (outcome === "sent") {
         // Текст складається тут, де відомі назви; у лог він не потрапляє.
         // Метрику `sent` пише `sendAll` після успішної відправки.
-        pending.push(buildPending(c, items));
+        pending.push(buildPending(c, split.items));
       } else {
         count(outcome);
       }
     } catch (err) {
-      count("error");
-      logger.warn({
-        msg: "routine_streak_risk_user_failed",
-        userId: c.userId,
-        err: serializeError(err, { includeStack: false }),
-      });
+      failUser(c, err);
     }
   }
   return pending;
+}
+
+function failUser(c: Candidate, err: unknown): void {
+  count("error");
+  logger.warn({
+    msg: "routine_streak_risk_user_failed",
+    userId: c.userId,
+    err: serializeError(err, { includeStack: false }),
+  });
 }
 
 function buildPending(c: Candidate, items: readonly StreakAtRisk[]): Pending {
@@ -514,12 +565,15 @@ async function decide(
   c: Candidate,
   hasItems: boolean,
   retryable: boolean,
+  reserved: boolean,
 ): Promise<StreakRiskOutcome> {
   if (!hasItems && retryable) return "own_reminder_wait";
   // Ключ дня займаємо в усіх підсумках оцінки, і коли нікого, і коли немає
   // слота: так історію читаємо раз на добу, а не кожну хвилину вікна.
   if (!(await claimKey(pool, c.userId, c.clock.dayKey))) return "deduped";
   if (!hasItems) return "nobody";
+  // Слот лишається звичкам, ключ дня зайнято: рішення на добу ухвалено.
+  if (reserved) return "reserved_for_habits";
   let slot: string | null;
   try {
     slot = await claimBudgetSlot(pool, c.userId, c.clock.dayKey, c.clock.cap);

@@ -191,4 +191,79 @@ describe("runStreakRiskPushSweep (Postgres)", () => {
     await runStreakRiskPushSweep(pool, NOW, null, { enabled: true });
     expect(await pushedUsers()).toEqual(["srk_own_missed"]);
   });
+
+  describe("слот звичкам (рішення власника 2026-11-29)", () => {
+    /** Друга звичка з нагадуванням о `time` (історії серій не має). */
+    async function addReminderHabit(
+      userId: string,
+      time: string,
+    ): Promise<string> {
+      const id = randomUUID();
+      await pool.query(
+        `INSERT INTO routine_habits
+           (id, user_id, name, archived, recurrence, start_date, reminder_times)
+         VALUES ($1, $2, 'Вода', false, 'daily', '2026-01-01', $3::jsonb)`,
+        [id, userId, JSON.stringify([time])],
+      );
+      return id;
+    }
+
+    async function takeSlot(userId: string, k: number): Promise<void> {
+      await pool.query(
+        `INSERT INTO push_reminder_log (user_id, dedup_key, module, day_key)
+         VALUES ($1, $2, 'budget', $3)`,
+        [userId, `push-budget-${DAY}-${k}`, DAY],
+      );
+    }
+
+    it("стеля 2, зайнято 1, нагадування о 21:00: зведення не йде, ключ зайнято, 21:00 отримує слот", async () => {
+      await seed("srk_res");
+      await addReminderHabit("srk_res", "21:00");
+      await takeSlot("srk_res", 1);
+
+      await runStreakRiskPushSweep(pool, NOW, null, { enabled: true });
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      const key = await pool.query(
+        `SELECT 1 FROM push_reminder_log WHERE user_id = $1 AND dedup_key = $2`,
+        ["srk_res", KEY],
+      );
+      expect(key.rows).toHaveLength(1);
+
+      // О 21:00 основний прохід бере слот, якого зведення не зайняло.
+      const { runReminderSweep } = await import("./sweep.js");
+      const at21 = new Date("2026-11-29T19:00:00.000Z");
+      await runReminderSweep(pool, at21, new Date(at21.getTime() - 60_000));
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      const slots = await pool.query(
+        `SELECT dedup_key FROM push_reminder_log
+          WHERE user_id = $1 AND module = 'budget' ORDER BY dedup_key`,
+        ["srk_res"],
+      );
+      expect(slots.rows.map((r) => r.dedup_key)).toEqual([
+        `push-budget-${DAY}-1`,
+        `push-budget-${DAY}-2`,
+      ]);
+    });
+
+    it("стеля 2, зайнято 0, нагадування о 21:00: слот лишається, зведення йде", async () => {
+      await seed("srk_keep");
+      await addReminderHabit("srk_keep", "21:00");
+      await runStreakRiskPushSweep(pool, NOW, null, { enabled: true });
+      expect(await pushedUsers()).toEqual(["srk_keep"]);
+    });
+
+    it("нагадування звички, уже відміченої сьогодні, зведення не блокує", async () => {
+      await seed("srk_donetoday");
+      const habit2 = await addReminderHabit("srk_donetoday", "21:00");
+      await pool.query(
+        `INSERT INTO routine_completion_events
+           (id, user_id, habit_id, date_key, state)
+         VALUES ($1, 'srk_donetoday', $2, $3, 'done')`,
+        [randomUUID(), habit2, DAY],
+      );
+      await takeSlot("srk_donetoday", 1);
+      await runStreakRiskPushSweep(pool, NOW, null, { enabled: true });
+      expect(await pushedUsers()).toEqual(["srk_donetoday"]);
+    });
+  });
 });

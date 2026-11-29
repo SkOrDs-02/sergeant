@@ -252,7 +252,7 @@ async function loadRoutineCandidates(pool: Pool): Promise<RoutineHabitRow[]> {
  * «відмітив → зняв → відмітив» згортається правильно, а знята відмітка
  * (`state = 'undone'`) повертає звичку у список тих, кому нагадуємо.
  */
-async function loadCompleted(
+export async function loadCompleted(
   pool: Pool,
   userIds: string[],
   dayKey: string,
@@ -282,7 +282,7 @@ async function loadCompleted(
 }
 
 /** Звички, яким користувач сьогодні поставив «не зміг з причиною». */
-async function loadSkipped(
+export async function loadSkipped(
   pool: Pool,
   userIds: string[],
   habitIds: string[],
@@ -321,7 +321,7 @@ async function loadSkipped(
  * `weekDoneCount` не читається взагалі, тож запитувати їхні відмітки
  * немає сенсу.
  */
-async function loadWeekCompletions(
+export async function loadWeekCompletions(
   pool: Pool,
   userIds: string[],
   habitIds: string[],

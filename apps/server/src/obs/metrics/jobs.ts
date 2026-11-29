@@ -216,6 +216,9 @@ reminderSweepRunsTotal.inc({ outcome: "failed" }, 0);
  *     ключа дня для наступної хвилини вікна (інкремент на кількість людей);
  *   - `cap_exhausted`: слота денної стелі `push_daily_cap` немає, ключ дня
  *     зайнято, push не йде;
+ *   - `reserved_for_habits`: слотів стелі лишилось не більше, ніж пізніших
+ *     сьогодні нагадувань звичок, тож зведення не йде (нагадування, які людина
+ *     налаштувала сама, мають пріоритет); ключ дня зайнято, слот не взято;
  *   - `quiet_hours`: 20:00 людини лежить у її тихих годинах, push не йде;
  *   - `no_target`: немає ні web-підписки, ні native-пристрою;
  *   - `deduped`: інший процес уже застовпив ключ дня;
@@ -240,6 +243,7 @@ for (const outcome of [
   "nobody",
   "own_reminder_wait",
   "cap_exhausted",
+  "reserved_for_habits",
   "quiet_hours",
   "no_target",
   "deduped",

@@ -45,7 +45,9 @@ import {
   type StreakAtRisk,
 } from "@sergeant/routine-domain";
 
-import { hmToMinute } from "./time.js";
+import { budgetSlotKey, planSends } from "./budget.js";
+import { routineDueNow, type RoutineHabitRow } from "./due.js";
+import { hmToMinute, type QuietWindow } from "./time.js";
 
 /** Скільки днів історії читає перший рівень. */
 export const STREAK_RISK_LOOKBACK_DAYS = 120;
@@ -253,4 +255,113 @@ export function withoutSentOwnReminders(
 /** Чи `dateKey` людини лежить у прочитаному вікні (для фільтра `> today`). */
 export function notAfter(keys: readonly string[], todayKey: string): string[] {
   return keys.filter((k) => k <= todayKey);
+}
+
+/** Дані однієї людини для оцінки «що ще нагадає основний прохід сьогодні». */
+export interface LaterPushesInput {
+  /** Звички людини з будь-яким нагадуванням (і гнучкі, і разові). */
+  habits: readonly Habit[];
+  dayKey: string;
+  /** Поточна хвилина людини: усе, що не пізніше, прохід уже обробив. */
+  hm: string;
+  cap: number;
+  quiet: QuietWindow | null;
+  /** Звички, відмічені виконаними сьогодні. */
+  completedHabitIds: ReadonlySet<string>;
+  /** Звички з «не зміг» на сьогодні. */
+  skippedHabitIds: ReadonlySet<string>;
+  /** Відмітки гнучких звичок за поточний тиждень. */
+  weekCompletionsByHabitId: ReadonlyMap<string, readonly string[]>;
+}
+
+/**
+ * Скільки push-ів основний прохід нагадувань імовірно ще надішле людині
+ * сьогодні ПІСЛЯ поточної хвилини.
+ *
+ * Не дублює правил «due»: «заплановано сьогодні» і «ще актуально» рахує сам
+ * `routineDueNow` (розклад із паузами, `weekDoneCount` гнучких звичок, відмітки,
+ * «не зміг»), а розкладання на слоти стелі це `planSends`, як у `sweep.ts`.
+ * Для кожного унікального часу нагадувань людини (їх одиниці, не 240
+ * хвилин) прожинається `routineDueNow`: з порожніми відмітками для ПЛАНУ доби
+ * (план не залежить від відміток, як і в проході) і зі справжніми для
+ * «досі актуальних». Далі рахуємо слоти плану, що:
+ *  - лежать після поточної хвилини (слот до неї вже оброблено проходом цієї
+ *    самої хвилини; згорнутий слот зі «середнім» часом до `hm` уже відстрілявся);
+ *  - не потрапляють у тихі години (push там не піде, див. межі нижче);
+ *  - покривають хоч один досі актуальний привід.
+ * Приводи на одну хвилину і згорнуті в один слот дають ОДИН push.
+ *
+ * Межі, які ми не вирішуємо: оцінка робиться на момент зведення й не знає, що
+ * людина відмітить звичку пізніше (слот тоді лишиться невикористаним);
+ * нагадування Фізрука, Харчування й нудж Сержанта не входять; у плані
+ * ті слоти беруться лише з нагадувань звичок, тож у людини з кількома
+ * модулями справжній план міг бути густішим.
+ */
+export function laterHabitPushes(input: LaterPushesInput): number {
+  const rows: RoutineHabitRow[] = input.habits.map((habit) => ({
+    userId: "",
+    habit,
+    privacyMinimal: false,
+  }));
+  const times = [...new Set(input.habits.flatMap(normalizeReminderTimes))];
+  const none: ReadonlySet<string> = new Set();
+  const dueAt = (
+    hm: string,
+    completed: ReadonlySet<string>,
+    skipped: ReadonlySet<string>,
+  ): string[] =>
+    routineDueNow({
+      rows,
+      dayKey: input.dayKey,
+      hm,
+      completedHabitIds: completed,
+      skippedHabitIds: skipped,
+      weekCompletionsByHabitId: input.weekCompletionsByHabitId,
+    }).map((r) => r.at);
+
+  const planned = times.flatMap((t) => dueAt(t, none, none));
+  if (planned.length === 0) return 0;
+  const pending = new Set(
+    times
+      .filter((t) => t > input.hm)
+      .flatMap((t) => dueAt(t, input.completedHabitIds, input.skippedHabitIds)),
+  );
+  if (pending.size === 0) return 0;
+  return planSends(planned, input.cap, input.quiet).filter(
+    (slot) =>
+      slot.sendAt > input.hm &&
+      // Тихі години тут свідомо НЕ фільтр: час, який людина поставила звичці
+      // сама, основний прохід ними не глушить (канон push), тож нагадування
+      // о 22:30 при тихих годинах з 22:00 справді піде і слот йому потрібен.
+      slot.times.some((t) => pending.has(t)),
+  ).length;
+}
+
+/**
+ * Скільки слотів денної стелі ще вільні: ті з `1..cap`, ключів яких немає в
+ * журналі (так само вибирає `claimBudgetSlot`). `taken` це `userId|ключ`.
+ */
+export function remainingBudgetSlots(
+  userId: string,
+  dayKey: string,
+  cap: number,
+  taken: ReadonlySet<string>,
+): number {
+  let free = 0;
+  for (let k = 1; k <= cap; k++) {
+    if (!taken.has(`${userId}|${budgetSlotKey(dayKey, k)}`)) free++;
+  }
+  return free;
+}
+
+/**
+ * Чи берегти слот звичкам: зведення йде лише коли після пізніших нагадувань
+ * звичок лишається хоч один вільний слот. Немає вільних слотів зовсім, це не
+ * наша справа: далі стелю встановить `claimBudgetSlot` (`cap_exhausted`).
+ */
+export function shouldReserveForHabits(
+  remainingSlots: number,
+  laterSends: number,
+): boolean {
+  return remainingSlots > 0 && remainingSlots - laterSends < 1;
 }

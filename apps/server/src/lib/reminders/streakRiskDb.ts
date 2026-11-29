@@ -9,6 +9,7 @@
 import type { Pool } from "pg";
 
 import {
+  isFlexibleHabit,
   parseHabitSkipKey,
   streakAtRiskNotifyKey,
   type Habit,
@@ -16,8 +17,19 @@ import {
   type SkipReason,
 } from "@sergeant/routine-domain";
 
+import { logger, serializeError } from "../../obs/logger.js";
+import { budgetSlotKey } from "./budget.js";
+import {
+  laterHabitPushes,
+  remainingBudgetSlots,
+  shouldReserveForHabits,
+} from "./streakRisk.js";
+import type { UserClock } from "./userClock.js";
 import {
   isHabitRowSchedulable,
+  loadCompleted,
+  loadSkipped,
+  loadWeekCompletions,
   toHabit,
   warnPoisonedHabitOnce,
   type RoutineHabitDbRow,
@@ -202,4 +214,185 @@ export async function releaseKey(
       WHERE user_id = $1 AND dedup_key = $2 AND module = 'routine'`,
     [userId, streakAtRiskNotifyKey(dayKey)],
   );
+}
+
+/** Людина, для якої читаємо дані «що ще нагадає основний прохід». */
+export interface ReserveUser {
+  userId: string;
+  dayKey: string;
+  cap: number;
+}
+
+/** Усе, що читає розрахунок «берегти слот звичкам» для пачки людей. */
+export interface ReserveData {
+  /** Звички з будь-яким нагадуванням (разом із гнучкими й разовими). */
+  habits: Map<string, Habit[]>;
+  completed: Map<string, Set<string>>;
+  skipped: Map<string, Set<string>>;
+  week: Map<string, Map<string, string[]>>;
+  /** `userId|ключ` слотів стелі, які вже зайняті сьогодні. */
+  takenSlots: Set<string>;
+}
+
+/**
+ * Звички людей з нагадуваннями: той самий відбір, що в основному проході
+ * (`loadRoutineCandidates`), але без фільтра підписки (кандидати зведення
+ * вже мають куди слати). Окремо від `loadHabits`: той навмисно не бере
+ * гнучкі й разові звички, а нагадування вони слати вміють.
+ */
+async function loadReminderHabits(
+  pool: Pool,
+  userIds: readonly string[],
+): Promise<Map<string, Habit[]>> {
+  const { rows } = await pool.query<RoutineHabitDbRow>(
+    `SELECT t.user_id, t.id, t.name, t.emoji, t.archived, t.paused,
+            t.pause_intervals, t.recurrence, t.start_date, t.end_date,
+            t.time_of_day, t.reminder_times, t.weekdays,
+            t.weekly_target_history, NULL::text AS privacy
+       FROM routine_habits t
+      WHERE t.user_id = ANY($1)
+        AND t.deleted_at IS NULL
+        AND t.archived = false
+        AND (t.reminder_times <> '[]'::jsonb OR t.time_of_day IS NOT NULL)`,
+    [userIds],
+  );
+  const out = new Map<string, Habit[]>();
+  for (const row of rows) {
+    if (!isHabitRowSchedulable(row)) {
+      warnPoisonedHabitOnce(row);
+      continue;
+    }
+    const list = out.get(row.user_id);
+    if (list) list.push(toHabit(row));
+    else out.set(row.user_id, [toHabit(row)]);
+  }
+  return out;
+}
+
+/** Злити результати окремих доб (людина лежить рівно в одній групі). */
+function mergeMaps<T>(parts: readonly Map<string, T>[]): Map<string, T> {
+  return new Map(parts.flatMap((part) => [...part]));
+}
+
+/**
+ * Дані для рішення «берегти слот звичкам» пачці людей. Кількість запитів
+ * НЕ залежить від числа людей: звички (1), зайняті слоти стелі (1, лише
+ * коли в когось є такі звички), а
+ * відмітки, «не зміг» і тиждень гнучких звичок по одному запиту на кожну
+ * різну добу пристрою в пачці (на практиці 1-2); тиждень лише коли є
+ * гнучкі звички. Люди без нагадувань звичок далі запитів не викликають.
+ */
+export async function loadReserveData(
+  pool: Pool,
+  users: readonly ReserveUser[],
+): Promise<ReserveData> {
+  const userIds = users.map((u) => u.userId);
+  const habits = await loadReminderHabits(pool, userIds);
+  // Далі лише люди зі звичками-нагадувачами: решті звичкам нічого берегти.
+  const withHabits = users.filter((u) => habits.has(u.userId));
+  const takenSlots = await loadSentReminderKeys(
+    pool,
+    withHabits.flatMap((u) =>
+      Array.from({ length: Math.max(0, u.cap) }, (_, i) => ({
+        userId: u.userId,
+        key: budgetSlotKey(u.dayKey, i + 1),
+      })),
+    ),
+  );
+
+  const byDay = new Map<string, string[]>();
+  for (const u of withHabits) {
+    const list = byDay.get(u.dayKey);
+    if (list) list.push(u.userId);
+    else byDay.set(u.dayKey, [u.userId]);
+  }
+  const allHabits = (ids: readonly string[]): Habit[] =>
+    ids.flatMap((id) => habits.get(id) ?? []);
+  const days = [...byDay];
+  const [completed, skipped, week] = await Promise.all([
+    Promise.all(days.map(([dk, ids]) => loadCompleted(pool, ids, dk))),
+    Promise.all(
+      days.map(([dk, ids]) =>
+        loadSkipped(
+          pool,
+          ids,
+          allHabits(ids).map((h) => h.id),
+          dk,
+        ),
+      ),
+    ),
+    Promise.all(
+      days.map(([dk, ids]) =>
+        loadWeekCompletions(
+          pool,
+          ids,
+          allHabits(ids)
+            .filter(isFlexibleHabit)
+            .map((h) => h.id),
+          dk,
+        ),
+      ),
+    ),
+  ]);
+  return {
+    habits,
+    completed: mergeMaps(completed),
+    skipped: mergeMaps(skipped),
+    week: mergeMaps(week),
+    takenSlots,
+  };
+}
+
+/**
+ * Хто з людей пачки має зберегти слот стелі нагадуванням звичок (рішення
+ * власника 2026-11-29: власні нагадування мають пріоритет над зведенням).
+ * Збій читання не блокує зведення: поведінка тоді як до правила, у лог лише
+ * попередження без даних людей.
+ */
+export async function reservedForHabits(
+  pool: Pool,
+  users: readonly (UserClock & { userId: string })[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (users.length === 0) return out;
+  try {
+    const data = await loadReserveData(pool, users);
+    for (const { userId, dayKey, hm, cap, quiet } of users) {
+      if (!data.habits.has(userId)) continue;
+      const remaining = remainingBudgetSlots(
+        userId,
+        dayKey,
+        cap,
+        data.takenSlots,
+      );
+      // Немає вільного слота: далі це `cap_exhausted`, звичкам нічого берегти.
+      if (remaining <= 0) continue;
+      let later = 0;
+      try {
+        later = laterHabitPushes({
+          habits: data.habits.get(userId) ?? [],
+          dayKey,
+          hm,
+          cap,
+          quiet,
+          completedHabitIds: data.completed.get(userId) ?? new Set(),
+          skippedHabitIds: data.skipped.get(userId) ?? new Set(),
+          weekCompletionsByHabitId: data.week.get(userId) ?? new Map(),
+        });
+      } catch (err) {
+        // Отруєний розклад однієї людини не блокує її зведення.
+        logger.warn({
+          msg: "routine_streak_risk_reserve_user_failed",
+          err: serializeError(err, { includeStack: false }),
+        });
+      }
+      if (shouldReserveForHabits(remaining, later)) out.add(userId);
+    }
+  } catch (err) {
+    logger.warn({
+      msg: "routine_streak_risk_reserve_failed",
+      err: serializeError(err, { includeStack: false }),
+    });
+  }
+  return out;
 }
