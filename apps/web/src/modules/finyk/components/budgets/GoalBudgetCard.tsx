@@ -13,21 +13,24 @@ import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
 import { Icon } from "@shared/components/ui/Icon";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+import { GoalContributionHistory } from "./GoalContributionHistory";
 import { webKVStore } from "@shared/lib/storage/storage";
 import {
   dismissNudge,
-  // `formatMoney` лишається рівно для `aria-label` кнопки видалення:
-  // там потрібен РЯДОК, а `Money` — це вузли. Видиме число на екрані
-  // йде через `Money`, озвучене — через рядок; обидва з одних даних.
-  formatMoney,
+  formatNumberUk,
   isNudgeDismissed,
   pluralDays,
+  toKyivISODate,
 } from "@sergeant/shared";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { Money } from "@shared/components/ui/Money";
 import { useCelebration } from "@shared/components/ui/CelebrationModal";
 import { JarSelector, type JarOption } from "../JarSelector";
 import { messages } from "@shared/i18n";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { clampSaved } from "../../lib/goalContributions";
+
+const t = messages.finyk.goalPlan;
 
 interface GoalBudgetInput {
   id: string;
@@ -68,6 +71,12 @@ interface GoalBudgetCardProps {
   onBeginEdit: () => void;
   onAddContribution?: (amountUah: number, note?: string) => void;
   onDeleteContribution?: (id: string) => void;
+  /** Зняття з цілі: додатна сума, у сховищі стає відʼємним внеском. */
+  onWithdraw?: (amountUah: number, note?: string) => void;
+  /** Скільки можна зняти (лише відкладене вручну); 0 ховає кнопку. */
+  maxWithdraw?: number;
+  /** «Перенести в архів» для досягнутої цілі. */
+  onArchive?: () => void;
   onSave: (draft: GoalEditDraft) => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -112,6 +121,9 @@ function GoalBudgetCardComponent({
   onBeginEdit,
   onAddContribution,
   onDeleteContribution,
+  onWithdraw,
+  maxWithdraw = 0,
+  onArchive,
   onSave,
   onCancel,
   onDelete,
@@ -127,7 +139,12 @@ function GoalBudgetCardComponent({
   const contribAmountId = `${fieldId}-contrib-amount`;
   const contribNoteId = `${fieldId}-contrib-note`;
 
-  const [addingContribution, setAddingContribution] = useState(false);
+  const todayIso = toKyivISODate(new Date(useKyivDayNow()));
+  // Форма внеску одна на два режими: поповнення і зняття.
+  const [contribMode, setContribMode] = useState<"deposit" | "withdraw" | null>(
+    null,
+  );
+  const addingContribution = contribMode !== null;
   const [contribAmount, setContribAmount] = useState("");
   const [contribNote, setContribNote] = useState("");
   // Список поповнень згорнутий за замовчуванням (design decision #2).
@@ -190,22 +207,40 @@ function GoalBudgetCardComponent({
     const celebrationId = `finyk:goal-completed:${budget.id}`;
     if (isNudgeDismissed(webKVStore, celebrationId)) return;
     dismissNudge(webKVStore, celebrationId);
-    goalCompleted(budget.name ?? "Ціль закрито", saved, "₴", "finyk");
+    // Сума рядком із розділювачем розрядів: число без нього модалка
+    // друкує впритул («12500»).
+    goalCompleted(
+      budget.name ?? "Ціль закрито",
+      formatNumberUk(saved, { maximumFractionDigits: 2 }),
+      "₴",
+      "finyk",
+    );
   }, [isEditing, pct, budget.id, budget.name, saved, goalCompleted]);
 
   const contribAmountNum = Number(contribAmount);
-  const contribAmountValid =
+  const withdrawing = contribMode === "withdraw";
+  const contribAmountPositive =
     contribAmount.trim() !== "" &&
     Number.isFinite(contribAmountNum) &&
     contribAmountNum > 0;
+  const withdrawTooMuch =
+    withdrawing && contribAmountPositive && contribAmountNum > maxWithdraw;
+  const contribAmountValid = contribAmountPositive && !withdrawTooMuch;
 
   const handleAddContribution = () => {
     if (!contribAmountValid) return;
-    onAddContribution?.(contribAmountNum, contribNote.trim() || undefined);
+    const note = contribNote.trim() || undefined;
+    if (withdrawing) onWithdraw?.(contribAmountNum, note);
+    else onAddContribution?.(contribAmountNum, note);
     setContribAmount("");
     setContribNote("");
-    setAddingContribution(false);
+    setContribMode(null);
     setHistoryOpen(true);
+  };
+
+  const openContribMode = (mode: "deposit" | "withdraw") => {
+    setContribAmount("");
+    setContribMode((cur) => (cur === mode ? null : mode));
   };
 
   // Показуємо розбивку лише коли обидва джерела дійсно внесли щось —
@@ -339,7 +374,7 @@ function GoalBudgetCardComponent({
               value={
                 showBalance ? (
                   <>
-                    <Money amount={saved} />{" "}
+                    <Money amount={clampSaved(saved)} />{" "}
                     <span className="text-style-caption font-medium text-muted">
                       / <Money amount={budget.targetAmount} />
                     </span>
@@ -352,7 +387,7 @@ function GoalBudgetCardComponent({
             <div className="h-2 bg-bg rounded-[3px] overflow-hidden">
               <div
                 className="h-full rounded-[3px] bg-success transition-[width,background-color] duration-slower"
-                style={{ width: `${pct}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
               />
             </div>
             {monthlyLabel && (
@@ -361,11 +396,13 @@ function GoalBudgetCardComponent({
               </div>
             )}
             <div className="text-style-caption text-muted mt-2">
-              {pct}% ·{" "}
+              {Math.max(0, pct)}% ·{" "}
               {daysLeft !== null
                 ? daysLeft > 0
                   ? `${daysLeft} ${pluralDays(daysLeft)} до мети`
-                  : "Термін минув"
+                  : daysLeft === 0
+                    ? t.lastDay
+                    : "Термін минув"
                 : "Без дедлайну"}
             </div>
             {hasBreakdown && (
@@ -385,10 +422,19 @@ function GoalBudgetCardComponent({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setAddingContribution((v) => !v)}
+                onClick={() => openContribMode("deposit")}
               >
                 + Поповнити
               </Button>
+              {onWithdraw && maxWithdraw > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openContribMode("withdraw")}
+                >
+                  {t.withdraw}
+                </Button>
+              )}
               {contributions.length > 0 && (
                 <Button
                   variant="text"
@@ -403,7 +449,9 @@ function GoalBudgetCardComponent({
             {addingContribution && (
               <div className="mt-2 space-y-2 p-3 rounded-panel bg-bg border border-line">
                 <div>
-                  <Label htmlFor={contribAmountId}>Сума поповнення</Label>
+                  <Label htmlFor={contribAmountId}>
+                    {withdrawing ? t.withdrawAmountLabel : "Сума поповнення"}
+                  </Label>
                   <MoneyInput
                     id={contribAmountId}
                     size="sm"
@@ -413,6 +461,14 @@ function GoalBudgetCardComponent({
                       setContribAmount(next == null ? "" : String(next))
                     }
                   />
+                  {withdrawTooMuch && (
+                    <p
+                      className="mt-1 text-style-caption text-danger-strong"
+                      role="alert"
+                    >
+                      {t.withdrawTooMuch}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label htmlFor={contribNoteId}>Нотатка (необовʼязково)</Label>
@@ -433,13 +489,13 @@ function GoalBudgetCardComponent({
                     tone="ink"
                     variant="solid"
                   >
-                    Додати
+                    {withdrawing ? t.withdrawSubmit : "Додати"}
                   </Button>
                   <Button
                     className="flex-1"
                     size="sm"
                     variant="outline"
-                    onClick={() => setAddingContribution(false)}
+                    onClick={() => setContribMode(null)}
                   >
                     Скасувати
                   </Button>
@@ -447,30 +503,22 @@ function GoalBudgetCardComponent({
               </div>
             )}
             {historyOpen && contributions.length > 0 && (
-              <ul className="mt-2 space-y-1">
-                {[...contributions].reverse().map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 text-style-caption text-subtle"
-                  >
-                    <span>
-                      {c.date}
-                      {c.note ? ` · ${c.note}` : ""}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      {showBalance ? <Money amount={c.amountUah} /> : "••••"}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteContribution?.(c.id)}
-                        aria-label={`Видалити поповнення ${formatMoney(c.amountUah)} від ${c.date}`}
-                        className="text-subtle hover:text-danger-strong dark:hover:text-danger transition-colors"
-                      >
-                        <Icon name="trash" size="sm" aria-hidden />
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <GoalContributionHistory
+                contributions={contributions}
+                showBalance={showBalance}
+                todayIso={todayIso}
+                onDelete={onDeleteContribution}
+              />
+            )}
+            {onArchive && pct >= 100 && (
+              <Button
+                className="mt-3"
+                size="sm"
+                variant="soft"
+                onClick={onArchive}
+              >
+                {t.archive}
+              </Button>
             )}
           </>
         )}

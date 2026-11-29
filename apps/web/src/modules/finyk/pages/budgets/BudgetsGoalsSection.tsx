@@ -16,9 +16,19 @@ import {
 } from "@sergeant/finyk-domain/domain/budget";
 import type { Budget, GoalBudget } from "@sergeant/finyk-domain/domain/types";
 import { GoalBudgetCard } from "../../components/budgets/GoalBudgetCard";
+import { GoalsArchiveList, type ArchivedGoalRow } from "./GoalsArchiveList";
+import {
+  clampSaved,
+  isGoalArchived,
+  maxWithdrawable,
+  withArchivedAt,
+} from "../../lib/goalContributions";
+import { messages } from "@shared/i18n";
 import { maskAmountsInText } from "../../lib/balanceVisibility";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { useToast } from "@shared/hooks/useToast";
+
+const tGoal = messages.finyk.goalPlan;
 
 export interface BudgetsGoalsSectionProps {
   goalsOpen: boolean;
@@ -86,6 +96,72 @@ export function BudgetsGoalsSection({
     [jars],
   );
 
+  const activeGoals = useMemo(
+    () => goalBudgets.filter((g) => !isGoalArchived(g)),
+    [goalBudgets],
+  );
+  const archivedRows = useMemo<ArchivedGoalRow[]>(
+    () =>
+      goalBudgets.filter(isGoalArchived).map((goal) => {
+        const migrated = migrateGoalSavedAmountToContribution(
+          goal,
+          migrationDate,
+        );
+        const jar = goal.linkedJarId
+          ? jarsById.get(goal.linkedJarId)
+          : undefined;
+        return {
+          goal,
+          saved: clampSaved(
+            calculateGoalSavedAmount({
+              contributions: migrated.contributions,
+              linkedJarBalanceUah:
+                jar?.balance != null ? jar.balance / 100 : undefined,
+            }),
+          ),
+        };
+      }),
+    [goalBudgets, jarsById, migrationDate],
+  );
+
+  // Усі зміни цілі йдуть за id, а не за індексом: індекс у `budgets` зсувається
+  // між дією і відкатом із тосту.
+  const patchGoal = (goalId: string, fn: (g: GoalBudget) => GoalBudget): void =>
+    setBudgets((bs) =>
+      bs.map((x) => {
+        if (x.type !== "goal" || x.id !== goalId) return x;
+        return fn(migrateGoalSavedAmountToContribution(x, migrationDate));
+      }),
+    );
+
+  const addContribution = (goalId: string, amountUah: number, note?: string) =>
+    patchGoal(goalId, (base) => ({
+      ...base,
+      contributions: [
+        ...base.contributions,
+        {
+          id: crypto.randomUUID(),
+          amountUah,
+          // eslint-disable-next-line no-restricted-syntax -- wall-clock instant passed straight into Kyiv-time helper toKyivISODate
+          date: toKyivISODate(new Date()),
+          note,
+        },
+      ],
+    }));
+
+  const setArchived = (goal: GoalBudget, archived: boolean) => {
+    // eslint-disable-next-line no-restricted-syntax -- wall-clock instant passed straight into Kyiv-time helper toKyivISODate
+    const today = toKyivISODate(new Date());
+    patchGoal(goal.id, (g) => withArchivedAt(g, archived ? today : undefined));
+    showUndoToast(toast, {
+      msg: archived ? tGoal.archivedToast : tGoal.unarchivedToast,
+      onUndo: () =>
+        patchGoal(goal.id, (g) =>
+          withArchivedAt(g, archived ? undefined : today),
+        ),
+    });
+  };
+
   return (
     <Card padding="none" className="px-4">
       <button
@@ -102,9 +178,9 @@ export function BudgetsGoalsSection({
             variant="text"
           >
             Цілі накопичення
-            {goalBudgets.length > 0 && (
+            {activeGoals.length > 0 && (
               <span className="ml-1 text-subtle font-normal">
-                ({goalBudgets.length})
+                ({activeGoals.length})
               </span>
             )}
           </SectionHeading>
@@ -119,7 +195,7 @@ export function BudgetsGoalsSection({
         />
       )}
       {goalsOpen &&
-        goalBudgets.map((b, i) => {
+        activeGoals.map((b, i) => {
           // `b` is a `GoalBudget` (union narrowed by `getGoalBudgets`), so
           // goal fields are read type-safely — no more `(b as { … }).x`
           // unknown casts (page-audit-05 F15).
@@ -137,10 +213,14 @@ export function BudgetsGoalsSection({
           const fromContributions = sumGoalContributions(
             migrated.contributions,
           );
-          const saved = calculateGoalSavedAmount({
-            contributions: migrated.contributions,
-            linkedJarBalanceUah: jarBalanceUah,
-          });
+          // Зняття можуть звести внески нижче нуля разом із банкою: прогрес
+          // показується не нижче нуля.
+          const saved = clampSaved(
+            calculateGoalSavedAmount({
+              contributions: migrated.contributions,
+              linkedJarBalanceUah: jarBalanceUah,
+            }),
+          );
           const goalInput = {
             targetAmount: b.targetAmount,
             savedAmount: saved,
@@ -198,46 +278,40 @@ export function BudgetsGoalsSection({
                 isEditing={isEditing}
                 onBeginEdit={() => setEditIdx(globalIdx)}
                 onAddContribution={(amountUah, note) =>
-                  setBudgets((bs) =>
-                    bs.map((x, j) => {
-                      if (j !== globalIdx || x.type !== "goal") return x;
-                      const base = migrateGoalSavedAmountToContribution(
-                        x,
-                        migrationDate,
-                      );
-                      return {
-                        ...base,
-                        contributions: [
-                          ...base.contributions,
-                          {
-                            id: crypto.randomUUID(),
-                            amountUah,
-                            // eslint-disable-next-line no-restricted-syntax -- wall-clock instant passed straight into Kyiv-time helper toKyivISODate
-                            date: toKyivISODate(new Date()),
-                            note,
-                          },
-                        ],
-                      };
-                    }),
-                  )
+                  addContribution(b.id, amountUah, note)
                 }
-                onDeleteContribution={(contributionId) =>
-                  setBudgets((bs) =>
-                    bs.map((x, j) => {
-                      if (j !== globalIdx || x.type !== "goal") return x;
-                      const base = migrateGoalSavedAmountToContribution(
-                        x,
-                        migrationDate,
-                      );
-                      return {
-                        ...base,
-                        contributions: base.contributions.filter(
-                          (c) => c.id !== contributionId,
-                        ),
-                      };
-                    }),
-                  )
+                maxWithdraw={maxWithdrawable(migrated.contributions)}
+                onWithdraw={(amountUah, note) =>
+                  addContribution(b.id, -amountUah, note)
                 }
+                onArchive={() => setArchived(b, true)}
+                onDeleteContribution={(contributionId) => {
+                  const idx = migrated.contributions.findIndex(
+                    (c) => c.id === contributionId,
+                  );
+                  const removed = migrated.contributions[idx];
+                  if (!removed) return;
+                  patchGoal(b.id, (base) => ({
+                    ...base,
+                    contributions: base.contributions.filter(
+                      (c) => c.id !== contributionId,
+                    ),
+                  }));
+                  showUndoToast(toast, {
+                    msg:
+                      removed.amountUah < 0
+                        ? tGoal.removedWithdrawal
+                        : tGoal.removedDeposit,
+                    onUndo: () =>
+                      patchGoal(b.id, (base) => {
+                        if (base.contributions.some((c) => c.id === removed.id))
+                          return base;
+                        const next = [...base.contributions];
+                        next.splice(Math.min(idx, next.length), 0, removed);
+                        return { ...base, contributions: next };
+                      }),
+                  });
+                }}
                 onCancel={() => setEditIdx(null)}
                 onSave={(draft) => {
                   setBudgets((bs) =>
@@ -278,6 +352,13 @@ export function BudgetsGoalsSection({
             </div>
           );
         })}
+      {goalsOpen && (
+        <GoalsArchiveList
+          rows={archivedRows}
+          showBalance={showBalance}
+          onRestore={(g) => setArchived(g, false)}
+        />
+      )}
     </Card>
   );
 }

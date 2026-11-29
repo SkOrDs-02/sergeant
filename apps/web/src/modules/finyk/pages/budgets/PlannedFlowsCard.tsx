@@ -32,7 +32,13 @@ const PlannedFlowsCardImpl = function PlannedFlowsCard({
       </div>
       <div className="px-5 pb-3">
         {plannedFlows.slice(0, 5).map((f) => (
-          <FlowRow key={f.id} flow={f} showAmount={showBalance} />
+          <FlowRow
+            key={f.id}
+            // Валюта картки невідома (`currency === ""`): число без символу
+            // читалось би як гривні, тож рядок показує «сума невідома».
+            flow={f.currency === "" ? { ...f, amount: null } : f}
+            showAmount={showBalance}
+          />
         ))}
       </div>
     </Card>

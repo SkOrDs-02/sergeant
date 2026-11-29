@@ -20,6 +20,7 @@ import {
   safeReadStringLS,
   safeWriteLS,
 } from "../../../shared/lib/storage/storage";
+import { buildSubscriptionFromRecurring } from "./subscriptionFromRecurring";
 import type {
   Subscription,
   RecurringCandidate,
@@ -449,31 +450,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
   ) => {
     if (!candidate || !candidate.key) return null;
     const id = `auto_${Date.now().toString(36)}_${crypto.randomUUID()}`;
-    const sub: {
-      id: string;
-      name: string;
-      emoji: string;
-      keyword: string;
-      billingDay: number;
-      currency: string;
-      linkedTxId?: string;
-      expectedAmount?: number;
-    } = {
-      id,
-      name: candidate.displayName || candidate.key,
-      emoji: "",
-      keyword: candidate.key,
-      billingDay: candidate.billingDay || 1,
-      currency: candidate.currency === "USD" ? "USD" : "UAH",
-    };
-    if (candidate.sampleTxIds && candidate.sampleTxIds[0]) {
-      sub.linkedTxId = candidate.sampleTxIds[0];
-    }
-    // Р20: сума відома з історії одразу, а не «сума невідома» до першого
-    // збігу транзакції.
-    if (candidate.avgAmount && candidate.avgAmount > 0) {
-      sub.expectedAmount = Math.round(candidate.avgAmount * 100);
-    }
+    const sub = buildSubscriptionFromRecurring(candidate, id);
     setSubscriptions((prev) => [...prev, sub]);
     // Автоматично прибираємо з пропозицій — sub з таким keyword уже його покриває,
     // але ключ лишиться в localStorage як запасна страховка.

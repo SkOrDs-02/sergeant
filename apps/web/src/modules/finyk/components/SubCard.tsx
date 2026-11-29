@@ -2,13 +2,14 @@
  * Last validated: 2026-09-03
  * Status: Active
  */
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { kyivCalendarDaysBetween, pluralDays } from "@sergeant/shared";
 import { Money } from "@shared/components/ui/Money";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { fmtDate } from "../utils";
 import { getSubscriptionDueDate } from "../lib/upcomingSchedule";
 import { cn } from "@shared/lib/ui/cn";
+import { messages } from "@shared/i18n";
 import { Card } from "@shared/components/ui/Card";
 import { FinanceItemHeading } from "./FinanceItemHeading";
 import { Button } from "@shared/components/ui/Button";
@@ -16,10 +17,21 @@ import { Input } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
 import { Icon } from "@shared/components/ui/Icon";
 import {
+  detectSubscriptionPriceChange,
   getLastTxForSubscription,
   getSubscriptionAmountMeta,
+  type SubscriptionPeriod,
 } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import {
+  SUBSCRIPTION_PERIOD_LABEL,
+  describeNextCharge,
+  readSubscriptionCadence,
+} from "../lib/subscriptionDisplay";
+import { SubscriptionPeriodFields } from "./SubscriptionPeriodFields";
+import { SubscriptionPriceChangeNote } from "./SubscriptionPriceChangeNote";
+
+const tPlan = messages.finyk.subscriptionPlan;
 
 interface SubscriptionInput {
   id: string;
@@ -29,6 +41,11 @@ interface SubscriptionInput {
   billingDay?: number | string | undefined;
   currency?: string | undefined;
   linkedTxId?: string | undefined;
+  /** Періодичність; відсутнє = щомісяця. */
+  period?: SubscriptionPeriod | undefined;
+  /** Якірний місяць 1-12 для квартальних і річних. */
+  billingMonth?: number | undefined;
+  expectedAmount?: number | undefined;
   [extra: string]: unknown;
 }
 
@@ -42,6 +59,9 @@ interface SubCardProps {
     keyword: string;
     billingDay: number;
     currency: string;
+    /** `undefined` = щомісяця: поле знімається із запису. */
+    period: SubscriptionPeriod | undefined;
+    billingMonth: number | undefined;
   }) => void;
   onLinkTransactions?: () => void;
   showBalance?: boolean;
@@ -64,6 +84,7 @@ function SubCardComponent({
     keyword: sub.keyword || "",
     billingDay: sub.billingDay,
     currency: sub.currency || "UAH",
+    ...readSubscriptionCadence(sub),
   });
 
   const lastTx = getLastTxForSubscription(sub, [...transactions]);
@@ -71,13 +92,17 @@ function SubCardComponent({
     ...transactions,
   ]);
   const now = useKyivDayNow();
-  const days = kyivCalendarDaysBetween(
-    getSubscriptionDueDate(
-      Number(sub.billingDay) || 1,
-      new Date(now),
-      lastTx?.time,
-    ).getTime(),
-    now,
+  const cadence = readSubscriptionCadence(sub);
+  const dueDate = getSubscriptionDueDate(
+    Number(sub.billingDay) || 1,
+    new Date(now),
+    lastTx?.time,
+    cadence,
+  );
+  const days = kyivCalendarDaysBetween(dueDate.getTime(), now);
+  const priceChange = useMemo(
+    () => detectSubscriptionPriceChange(sub, [...transactions]),
+    [sub, transactions],
   );
   const veryClose = days <= 1;
   const soon = days <= 3;
@@ -97,6 +122,8 @@ function SubCardComponent({
       keyword: form.keyword,
       billingDay: parsedDay,
       currency: form.currency,
+      period: form.period === "monthly" ? undefined : form.period,
+      billingMonth: form.period === "monthly" ? undefined : form.billingMonth,
     });
     setEditing(false);
   };
@@ -106,7 +133,8 @@ function SubCardComponent({
     form.name.trim().length > 0 &&
     Number.isInteger(parsedBillingDay) &&
     parsedBillingDay >= 1 &&
-    parsedBillingDay <= 31;
+    parsedBillingDay <= 31 &&
+    (form.period === "monthly" || form.billingMonth !== undefined);
 
   if (editing) {
     return (
@@ -157,9 +185,16 @@ function SubCardComponent({
             </Select>
           </div>
         </div>
+        <SubscriptionPeriodFields
+          period={form.period}
+          billingMonth={form.billingMonth}
+          onChange={(next) => setForm((f) => ({ ...f, ...next }))}
+        />
         {!editValid ? (
           <p className="text-style-caption text-subtle" role="status">
-            Заповни назву та вкажи день списання від 1 до 31.
+            {form.period !== "monthly" && form.billingMonth === undefined
+              ? tPlan.monthRequired
+              : "Заповни назву та вкажи день списання від 1 до 31."}
           </p>
         ) : null}
         <div className="flex gap-2">
@@ -184,6 +219,7 @@ function SubCardComponent({
                 keyword: sub.keyword || "",
                 billingDay: sub.billingDay,
                 currency: sub.currency || "UAH",
+                ...readSubscriptionCadence(sub),
               });
               setEditing(false);
             }}
@@ -223,12 +259,16 @@ function SubCardComponent({
               )}
             >
               {" "}
-              {days === 0
-                ? "Сьогодні"
-                : days === 1
-                  ? "Завтра"
-                  : `Через ${days} ${pluralDays(days)}`}{" "}
-              · {sub.billingDay}-го
+              {describeNextCharge(days, dueDate, (n) =>
+                n === 0
+                  ? "Сьогодні"
+                  : n === 1
+                    ? "Завтра"
+                    : `Через ${n} ${pluralDays(n)}`,
+              )}{" "}
+              {cadence.period === "monthly"
+                ? `· ${sub.billingDay}-го`
+                : `· ${SUBSCRIPTION_PERIOD_LABEL[cadence.period].toLowerCase()}`}
             </div>
             {sub.linkedTxId && lastTx && (
               <div className="text-style-caption text-text mt-0.5">
@@ -249,12 +289,20 @@ function SubCardComponent({
           </>
         }
         value={
-          amount == null ? undefined : showBalance ? (
+          amount == null ? undefined : currency === "" ? (
+            tPlan.unknownCurrencyAmount
+          ) : showBalance ? (
             <Money amount={amount} symbol={currency} maxFractionDigits={2} />
           ) : (
             "••••"
           )
         }
+      />
+      <SubscriptionPriceChangeNote
+        subId={sub.id}
+        change={priceChange}
+        nowMs={now}
+        showBalance={showBalance}
       />
       <div className="mt-2 flex items-center justify-end gap-1">
         {onLinkTransactions && (

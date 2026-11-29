@@ -1,10 +1,12 @@
 /** @status Active */
 import { finykSavingsMessages } from "./uk.finykSavings";
+import { finykDebtAssetsMessages } from "./uk.finykDebtAssets";
 import { finykReceiptTotalMessages } from "./uk.finykReceiptTotal";
 import { finykMonoDisconnectMessages } from "./uk.finykMonoDisconnect";
 
 export const finykPageMessages = {
   ...finykSavingsMessages,
+  ...finykDebtAssetsMessages,
   ...finykReceiptTotalMessages,
   ...finykMonoDisconnectMessages,
   // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): наявні входи модуля.
@@ -12,6 +14,15 @@ export const finykPageMessages = {
     manual: { label: "Вручну", hint: "Сума, категорія і дата" },
     receipt: { label: "Чек", hint: "Фото чека з магазину" },
     import: { label: "Документи", hint: "Скріншоти банку й виписки" },
+    // Підпис на «Чек» і «Документи» для аноніма: обидва потребують акаунта.
+    accountRequiredHint: "Потрібен акаунт",
+  },
+  // Підтвердження перед переходом на вхід з пунктів, що потребують акаунта.
+  scanAccountGate: {
+    title: "Щоб сканувати чеки, увійди в акаунт",
+    description: "Після входу повернешся сюди й продовжиш.",
+    confirm: "Увійти",
+    cancel: "Не зараз",
   },
   // Тип нового активу у формі на «Активах» (redesign v3.2): «Мені винні» -
   // актив, тож це вибір у формі, а не окремий рядок аркуша «Додати».
@@ -63,6 +74,7 @@ export const finykPageMessages = {
     // нерозривним пробілом. Тут лишається саме слово.
     remainingSuffix: "залишок",
     paidPrefix: "Сплачено:",
+    receivedPrefix: "Отримано:",
     paidJoiner: "з",
     hints: {
       debtSource: "Причина боргу. Сума вже врахована.",
@@ -128,6 +140,55 @@ export const finykPageMessages = {
     addGoalLabel: "Ціль",
     addGoalDescription: "Накопичення на конкретну суму",
     addSubscriptionDescription: "Регулярний щомісячний платіж",
+  },
+  /**
+   * Періодичність підписки, підсумок і зміна ціни (пакет IW2). Місяці в
+   * називному відмінку: це підписи пунктів вибору, не частина речення.
+   */
+  subscriptionPlan: {
+    periodLabel: "Як часто списується",
+    monthly: "Щомісяця",
+    quarterly: "Щокварталу",
+    yearly: "Щороку",
+    monthLabelQuarterly: "Місяць першого списання",
+    monthLabelYearly: "Місяць списання",
+    monthRequired: "Обери місяць списання.",
+    totalsPrefix: "Підписки:",
+    totalsPerMonth: "на місяць",
+    totalsPerYear: "на рік",
+    totalsHidden: "Підписки: суми приховані",
+    excludedOne: "Ще 1 у валюті: не входить у суму",
+    excludedMany: "Ще {count} у валюті: не входять у суму",
+    noAmountOne: "Ще 1 без суми: не входить у суму",
+    noAmountMany: "Ще {count} без суми: не входять у суму",
+    unknownCurrencyAmount: "сума у валюті картки",
+    priceChanged: "Ціна змінилась: було {previous}, стало {current}",
+    priceChangedHidden: "Ціна змінилась, суми приховані",
+    priceChangedDate: "з {date}",
+    priceChangedAck: "Зрозуміло",
+    rareNext: "наступне списання близько {date}",
+  },
+  /** Зняття, архів і історія цілей накопичення (пакет IW2). */
+  goalPlan: {
+    withdraw: "Зняти з цілі",
+    withdrawAmountLabel: "Сума зняття",
+    withdrawSubmit: "Зняти",
+    withdrawTooMuch: "Більше, ніж відкладено вручну. Введи меншу суму.",
+    historyDeposit: "Поповнення",
+    historyWithdrawal: "Зняття",
+    deleteDepositAria: "Видалити поповнення від {date}",
+    deleteWithdrawalAria: "Видалити зняття від {date}",
+    deleteDepositAriaAmount: "Видалити поповнення {amount} від {date}",
+    deleteWithdrawalAriaAmount: "Видалити зняття {amount} від {date}",
+    removedDeposit: "Видалено поповнення",
+    removedWithdrawal: "Видалено зняття",
+    lastDay: "Сьогодні останній день",
+    achieved: "Ціль досягнута",
+    archive: "Перенести в архів",
+    unarchive: "Повернути з архіву",
+    archivedToast: "Ціль перенесено в архів",
+    unarchivedToast: "Ціль повернено з архіву",
+    archivedSection: "Досягнуті цілі",
   },
   networthSection: {
     title: "Динаміка капіталу",

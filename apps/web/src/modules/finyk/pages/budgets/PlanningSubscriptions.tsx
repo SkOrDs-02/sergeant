@@ -17,6 +17,7 @@ import { AssetsTxPickerView } from "../AssetsTxPickerView";
 import { useAssetsState, type AssetsProps } from "../useAssetsState";
 import { useFlowSchedule } from "../overview/useFlowSchedule";
 import { PlannedFlowsCard } from "./PlannedFlowsCard";
+import { SubscriptionsTotalsLine } from "./SubscriptionsTotalsLine";
 
 /**
  * Блок «майбутнього» на сторінці Планування: найближчі платежі, підказки
@@ -176,6 +177,11 @@ export function PlanningSubscriptions({
         />
         {open.subscriptions && (
           <div className="px-4 pt-4">
+            <SubscriptionsTotalsLine
+              subscriptions={subscriptions}
+              transactions={transactions}
+              showBalance={showBalance}
+            />
             <AssetsSubscriptionsSection state={state} />
           </div>
         )}

@@ -10,7 +10,17 @@ import { Button } from "@shared/components/ui/Button";
 
 import { Money } from "@shared/components/ui/Money";
 import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
-import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
+import {
+  detectRareRecurring,
+  detectRecurring,
+} from "@sergeant/finyk-domain/lib/recurringDetect";
+import { messages } from "@shared/i18n";
+import {
+  SUBSCRIPTION_PERIOD_LABEL,
+  formatSecondsDate,
+} from "../lib/subscriptionDisplay";
+
+const tPlan = messages.finyk.subscriptionPlan;
 
 type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
 type Confidence = "high" | "medium" | "low";
@@ -44,6 +54,12 @@ type RecurringCandidate = {
   currency?: string;
   occurrences: number;
   billingDay?: number;
+  /** Лише для рідких кандидатів (`detectRareRecurring`): квартал чи рік. */
+  period?: "quarterly" | "yearly";
+  /** Київський місяць (1-12) останнього списання; лише для рідких. */
+  billingMonth?: number;
+  /** Очікуване наступне списання, unix-секунди. */
+  nextExpectedTime?: number;
 };
 
 type SubscriptionLite = {
@@ -114,11 +130,18 @@ export function RecurringSuggestions({
         : Array.isArray(excludedTxIds)
           ? [...excludedTxIds]
           : [];
-    return detectRecurring(transactions as Transaction[], {
+    const options = {
       subscriptions: (subscriptions || []) as SubscriptionLite[],
       dismissedKeys: (dismissedRecurring || []) as string[],
       excludedTxIds: excluded,
-    }) as RecurringCandidate[];
+    };
+    // Рідкий прохід сам пропускає мерчантів, яких уже знайшов місячний, тож
+    // списки просто склеюються. Обидва проходи важкі: мемо нижче тримає їх
+    // на стабільних залежностях, а не на кожному рендері.
+    return [
+      ...detectRecurring(transactions as Transaction[], options),
+      ...detectRareRecurring(transactions as Transaction[], options),
+    ] as RecurringCandidate[];
   }, [transactions, subscriptions, dismissedRecurring, excludedTxIds]);
 
   if (!candidates.length) return null;
@@ -174,7 +197,22 @@ export function RecurringSuggestions({
                       <AmountValue amount={c.avgAmount} currency={c.currency} />
                     </span>
                     <span>·</span>
-                    <span>{CADENCE_LABEL[c.cadence] || c.cadence}</span>
+                    <span>
+                      {c.period
+                        ? SUBSCRIPTION_PERIOD_LABEL[c.period]
+                        : CADENCE_LABEL[c.cadence] || c.cadence}
+                    </span>
+                    {c.period && c.nextExpectedTime ? (
+                      <>
+                        <span>·</span>
+                        <span>
+                          {tPlan.rareNext.replace(
+                            "{date}",
+                            formatSecondsDate(c.nextExpectedTime),
+                          )}
+                        </span>
+                      </>
+                    ) : null}
                     <span>·</span>
                     <span>{c.occurrences}×</span>
                     {c.cadence === "monthly" && (

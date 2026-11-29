@@ -85,3 +85,40 @@ describe("RecurringSuggestions", () => {
     expect(container.firstChild).toBeNull();
   });
 });
+
+describe("RecurringSuggestions: рідкі регулярні платежі", () => {
+  function yearlyTx(id: string, daysAgo: number): Transaction {
+    return { ...tx(id, daysAgo, 59900), description: "Domain Registrar" };
+  }
+
+  it("показує річного кандидата з періодом і датою наступного списання", () => {
+    render(
+      <RecurringSuggestions
+        transactions={[yearlyTx("y1", 340), yearlyTx("y2", 340 + 365)]}
+        defaultOpen
+      />,
+    );
+    expect(screen.getByText("Щороку")).toBeInTheDocument();
+    expect(
+      screen.getByText(/наступне списання близько .* 2026/),
+    ).toBeInTheDocument();
+  });
+
+  it("«+ Підписка» віддає кандидата з period і billingMonth", () => {
+    const onAdd = vi.fn();
+    render(
+      <RecurringSuggestions
+        transactions={[yearlyTx("y1", 340), yearlyTx("y2", 340 + 365)]}
+        defaultOpen
+        onAdd={onAdd}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "+ Підписка" }));
+    expect(onAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        period: "yearly",
+        billingMonth: expect.any(Number),
+      }),
+    );
+  });
+});

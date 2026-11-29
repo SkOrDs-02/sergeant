@@ -60,10 +60,17 @@ export function getFinykDayPlan({
   });
   const monthEnd = new Date(parts.year, parts.month, 0);
   const inMonth = (f: { dueDate: Date }) => f.dueDate <= monthEnd;
-  const sumMinor = (list: readonly { amount: number | null }[]) =>
+  // Лише гривневі потоки: сума в іншій чи невідомій валюті (`currency` «$»
+  // або порожня) не гривні, і віднімати її від гривневого плану не можна.
+  const sumMinor = (
+    list: readonly { amount: number | null; currency: string }[],
+  ) =>
     list.reduce(
       (sum, f) =>
-        sum + (typeof f.amount === "number" ? Math.round(f.amount * 100) : 0),
+        sum +
+        (typeof f.amount === "number" && f.currency === "₴"
+          ? Math.round(f.amount * 100)
+          : 0),
       0,
     );
   // Заплановані списання — спільний предикат із рядком «спишеться» на хабі
