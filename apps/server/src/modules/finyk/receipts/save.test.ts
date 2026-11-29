@@ -143,6 +143,15 @@ function makeFakeClient(
     ) {
       return overrides["insertManualExpense"](params);
     }
+    if (/SELECT .* FROM finyk_manual_expenses/s.test(sql)) {
+      // За замовчуванням привʼязана ручна витрата жива.
+      return overrides["selectManualExpense"]
+        ? overrides["selectManualExpense"](params)
+        : { rows: [{ deleted_at: null }] };
+    }
+    if (overrides["updateLink"] && /UPDATE finyk_tx_receipt_links/.test(sql)) {
+      return overrides["updateLink"](params);
+    }
     if (/INSERT INTO sync_op_log/.test(sql)) {
       return { rows: [], rowCount: 1 } as { rows: unknown[] };
     }
@@ -442,6 +451,111 @@ describe("saveReceiptHandler — ідемпотентність (повторн�
       ),
     ).toBe(false);
     expect(client.calls.some((c) => c.sql.trim() === "COMMIT")).toBe(true);
+  });
+
+  describe("привʼязана ручна витрата видалена або осиротіла", () => {
+    const scenarios: Array<[string, { rows: unknown[] }]> = [
+      [
+        "tombstone (deleted_at не null)",
+        { rows: [{ deleted_at: new Date() }] },
+      ],
+      ["рядка немає взагалі (осиротілий лінк)", { rows: [] }],
+    ];
+
+    it.each(scenarios)(
+      "%s: створює нову витрату й перевʼязує лінк в одній транзакції",
+      async (_name, existing) => {
+        const client = makeFakeClient({
+          insertReceipt: () => ({ rows: [] }),
+          selectReceipt: () => ({ rows: [receiptDbRow()] }),
+          selectItems: () => ({ rows: [itemDbRow] }),
+          selectLink: () => ({
+            rows: [{ tx_kind: "manual", tx_ref: "expense-dead" }],
+          }),
+          selectManualExpense: () => existing,
+          insertManualExpense: () => ({ rows: [manualExpenseDbRow] }),
+          updateLink: () => ({ rows: [] }),
+        });
+        mocks.connect.mockResolvedValue(client);
+
+        const res = makeRes();
+        await saveReceiptHandler(makeReq(baseSaveBody()), res);
+
+        // Форма відповіді не змінилась: існуючий чек, 200.
+        expect(res.statusCode).toBe(200);
+        const body = res.body as {
+          alreadyExists: boolean;
+          receipt: { link: { txKind: string; txRef: string } };
+        };
+        expect(body.alreadyExists).toBe(true);
+        expect(body.receipt.link.txKind).toBe("manual");
+        expect(body.receipt.link.txRef).not.toBe("expense-dead");
+
+        const expenseCall = client.calls.find((c) =>
+          c.sql.includes("INSERT INTO finyk_manual_expenses"),
+        );
+        expect(expenseCall).toBeDefined();
+        const newId = (expenseCall!.params as string[])[0];
+        expect(body.receipt.link.txRef).toBe(newId);
+
+        const updateCall = client.calls.find((c) =>
+          c.sql.includes("UPDATE finyk_tx_receipt_links"),
+        );
+        expect(updateCall?.params).toEqual([1, newId]);
+        // Нові items і matcher не чіпаються.
+        expect(mocks.matchReceiptToMono).not.toHaveBeenCalled();
+        expect(
+          client.calls.some((c) => c.sql.includes("INSERT INTO receipt_items")),
+        ).toBe(false);
+        // Усе всередині тієї самої транзакції.
+        const idxBegin = client.calls.findIndex(
+          (c) => c.sql.trim() === "BEGIN",
+        );
+        const idxUpdate = client.calls.findIndex((c) =>
+          c.sql.includes("UPDATE finyk_tx_receipt_links"),
+        );
+        const idxCommit = client.calls.findIndex(
+          (c) => c.sql.trim() === "COMMIT",
+        );
+        expect(idxBegin).toBeLessThan(idxUpdate);
+        expect(idxUpdate).toBeLessThan(idxCommit);
+      },
+    );
+
+    it("жива витрата: нічого не створюється", async () => {
+      const client = makeFakeClient({
+        insertReceipt: () => ({ rows: [] }),
+        selectReceipt: () => ({ rows: [receiptDbRow()] }),
+        selectItems: () => ({ rows: [itemDbRow] }),
+        selectLink: () => ({
+          rows: [{ tx_kind: "manual", tx_ref: "expense-1" }],
+        }),
+        selectManualExpense: () => ({ rows: [{ deleted_at: null }] }),
+      });
+      mocks.connect.mockResolvedValue(client);
+      const res = makeRes();
+      await saveReceiptHandler(makeReq(baseSaveBody()), res);
+      expect(
+        client.calls.some((c) =>
+          c.sql.includes("INSERT INTO finyk_manual_expenses"),
+        ),
+      ).toBe(false);
+    });
+
+    it("лінк на mono не чіпається", async () => {
+      const client = makeFakeClient({
+        insertReceipt: () => ({ rows: [] }),
+        selectReceipt: () => ({ rows: [receiptDbRow()] }),
+        selectItems: () => ({ rows: [itemDbRow] }),
+        selectLink: () => ({ rows: [{ tx_kind: "mono", tx_ref: "m1" }] }),
+      });
+      mocks.connect.mockResolvedValue(client);
+      const res = makeRes();
+      await saveReceiptHandler(makeReq(baseSaveBody()), res);
+      expect(
+        client.calls.some((c) => c.sql.includes("FROM finyk_manual_expenses")),
+      ).toBe(false);
+    });
   });
 
   it("vision-чек (fiscalNum: null) БЕЗ clientScanId завжди створює новий рядок — задокументована поведінка, без ON CONFLICT-гілки", async () => {

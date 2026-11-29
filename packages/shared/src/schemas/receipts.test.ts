@@ -36,6 +36,31 @@ describe("ReceiptDraftSchema", () => {
     expect(r.success).toBe(true);
   });
 
+  it("відхиляє purchasedAt поза 1970..2100 (як boundedDayKeySchema)", () => {
+    for (const purchasedAt of [
+      "9999-12-31T10:00:00.000Z",
+      "0001-01-01T10:00:00.000Z",
+      "1969-12-31T10:00:00.000Z",
+      "2101-01-01T00:00:00.000Z",
+    ]) {
+      expect(
+        ReceiptDraftSchema.safeParse(validDraft({ purchasedAt })).success,
+      ).toBe(false);
+    }
+  });
+
+  it("приймає purchasedAt на межах діапазону років", () => {
+    for (const purchasedAt of [
+      "1970-01-01T00:00:00.000Z",
+      "2100-12-31T21:59:59.000Z",
+      "2026-01-15T12:00:00+02:00",
+    ]) {
+      expect(
+        ReceiptDraftSchema.safeParse(validDraft({ purchasedAt })).success,
+      ).toBe(true);
+    }
+  });
+
   it("приймає порожню назву магазину (fallback — відповідальність save.ts)", () => {
     const r = ReceiptDraftSchema.safeParse(validDraft({ store: "" }));
     expect(r.success).toBe(true);

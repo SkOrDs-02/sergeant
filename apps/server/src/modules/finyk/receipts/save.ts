@@ -47,6 +47,12 @@ const FALLBACK_STORE_NAME = "Невідомий магазин";
 export const RECEIPT_TOTAL_REQUIRED_CODE = "RECEIPT_TOTAL_REQUIRED";
 const RECEIPT_TOTAL_REQUIRED_MESSAGE = "Підсумку на фото не видно, введи суму.";
 
+/** Чек із майбутнього (дата покупки далі ніж на добу вперед). */
+export const RECEIPT_DATE_IN_FUTURE_CODE = "RECEIPT_DATE_IN_FUTURE";
+const RECEIPT_DATE_IN_FUTURE_MESSAGE =
+  "Дата чека в майбутньому, перевір дату й спробуй ще раз.";
+const RECEIPT_FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
 // Колонки `receipts`, потрібні серіалізатору (`serialize.ts#ReceiptRow`).
 // Виписані буквально в КОЖНОМУ з трьох SQL нижче (а не через спільний
 // template-interpolated constant) навмисно: `no-restricted-syntax`
@@ -287,8 +293,18 @@ export default async function saveReceiptHandler(
     });
   }
 
-  const storeName = body.store.trim() || FALLBACK_STORE_NAME;
   const purchasedAt = new Date(body.purchasedAt);
+  // Чек не може бути з майбутнього: схема тримає лише 1970..2100, а тут
+  // відсікаємо дату вперед більше ніж на добу (запас на пояси й годинник
+  // пристрою), інакше ручна витрата з такою датою реплікувалась би на всі
+  // пристрої.
+  if (purchasedAt.getTime() > Date.now() + RECEIPT_FUTURE_TOLERANCE_MS) {
+    throw new ValidationError(RECEIPT_DATE_IN_FUTURE_MESSAGE, {
+      code: RECEIPT_DATE_IN_FUTURE_CODE,
+    });
+  }
+
+  const storeName = body.store.trim() || FALLBACK_STORE_NAME;
   const rawPayloadWithScanId = withClientScanId(
     body.rawPayload,
     body.clientScanId ?? null,
@@ -489,6 +505,38 @@ export default async function saveReceiptHandler(
       // не створюємо (спека: matcher/expense-створення НЕ повторюється).
       items = await fetchReceiptItems(client, receiptRow.id);
       link = await fetchReceiptLink(client, receiptRow.id);
+
+      // Привʼязана ручна витрата видалена (tombstone через sync) або лінк
+      // осиротів: без цього повторний скан назавжди повертав би лінк на
+      // мертву витрату (UNIQUE(user_id, fiscal_num) не дає створити новий
+      // чек). Створюємо нову витрату з даних збереженого чека й перевʼязуємо
+      // лінк у тій самій транзакції; форма відповіді не змінюється.
+      if (link?.tx_kind === "manual") {
+        const linked = await client.query<{ deleted_at: Date | null }>(
+          `SELECT deleted_at FROM finyk_manual_expenses
+            WHERE id = $1 AND user_id = $2`,
+          [link.tx_ref, userId],
+        );
+        const linkedRow = linked.rows[0];
+        if (!linkedRow || linkedRow.deleted_at !== null) {
+          const expenseId = await insertManualExpenseForReceipt(
+            client,
+            userId,
+            {
+              storeName: receiptRow.store_name,
+              category: body.category,
+              purchasedAt: new Date(receiptRow.purchased_at),
+              amountHryvnia: Number(receiptRow.total_kopiykas) / 100,
+            },
+          );
+          await client.query(
+            `UPDATE finyk_tx_receipt_links SET tx_ref = $2
+              WHERE receipt_id = $1 AND tx_kind = 'manual'`,
+            [receiptRow.id, expenseId],
+          );
+          link = { tx_kind: "manual", tx_ref: expenseId };
+        }
+      }
     }
 
     // Серіалізація + schema.parse ДО COMMIT (review-фікс Trivial): якщо

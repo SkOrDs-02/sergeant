@@ -54,11 +54,14 @@ export function serializeRecentImports(
 
   for (const row of rows) {
     if (!KNOWN_SOURCES.includes(row.source)) continue;
-    const iso =
+    // `toISOString()` на невалідній даті кидає RangeError, тож валідність
+    // перевіряємо ДО виклику.
+    const date =
       row.created_at instanceof Date
-        ? row.created_at.toISOString()
-        : new Date(row.created_at).toISOString();
-    if (iso === "Invalid Date") continue;
+        ? row.created_at
+        : new Date(row.created_at);
+    if (Number.isNaN(date.getTime())) continue;
+    const iso = date.toISOString();
 
     const bucket = bySource.get(row.source);
     if (bucket) bucket.push(iso);
