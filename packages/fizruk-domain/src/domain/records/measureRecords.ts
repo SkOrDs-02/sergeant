@@ -28,6 +28,7 @@ import {
   type ExerciseMeasure,
   type MeasureCountDimension,
 } from "../workouts/measure.js";
+import { ACTIVITY_EXERCISE_ID_PREFIX } from "../../lib/kcalBurned.js";
 import { isWorkingSet } from "../workouts/setCompletion.js";
 import type {
   RecordItemLike,
@@ -102,7 +103,10 @@ function samplesOf(item: RecordItemLike, dim: MeasureCountDimension): Sample[] {
     });
   }
   if (out.length > 0 || dim === "reps") return out;
-  // Старий запис: сума на вправі, підходів із величиною немає.
+  // Запасна сума на вправі — лише для запису без підходів узагалі. Якщо
+  // `sets` є, але нічого не зараховано (лише розминка чи незроблене), сума на
+  // вправі (`withMeasureMirror`) містить і розминку: рекордом вона бути не може.
+  if (sets.length > 0) return out;
   const value =
     dim === "time" ? num(item["durationSec"]) : num(item["distanceM"]);
   if (value > 0) {
@@ -204,6 +208,8 @@ export function collectMeasureRecords(
     for (const it of w?.items ?? []) {
       const id = it?.exerciseId;
       if (!it || !id) continue;
+      // «Заняття й час» (йога 60 хв одним записом) — не вправа, рекорду немає.
+      if (id.startsWith(ACTIVITY_EXERCISE_ID_PREFIX)) continue;
       const g = byEx.get(id) ?? {
         entries: [],
         latestAt: "",

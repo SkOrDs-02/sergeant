@@ -100,6 +100,19 @@ describe("computeMeasureRecord", () => {
     expect(rec).toMatchObject({ value: 60, weightKg: 20, dimension: "time" });
   });
 
+  it("лише розминка: запасна сума на вправі рекордом не стає", () => {
+    const item = {
+      exerciseId: "plank",
+      type: "time",
+      measure: "time",
+      durationSec: 120, // дзеркало суми, з розминкою
+      sets: [{ weightKg: 0, reps: 0, durationSec: 120, setType: "warmup" }],
+    };
+    expect(
+      computeMeasureRecord([entry("2026-11-01", item)], "time"),
+    ).toBeNull();
+  });
+
   it("запис до типу виміру: сума на вправі без підходів", () => {
     const legacy = { exerciseId: "x", type: "time", durationSec: 900 };
     expect(
@@ -221,6 +234,23 @@ describe("collectMeasureRecords", () => {
       measureOf: (id) => (id === "plank" ? "weight_reps" : undefined),
     });
     expect(rows.map((r) => r.exerciseId)).toEqual(["run"]);
+  });
+
+  it("«Заняття й час» (activity:…) не потрапляють на борд", () => {
+    const rows = collectMeasureRecords([
+      {
+        startedAt: "2026-11-01T10:00:00Z",
+        items: [
+          {
+            exerciseId: "activity:yoga",
+            type: "time",
+            durationSec: 3600,
+            nameUk: "Йога",
+          },
+        ],
+      },
+    ]);
+    expect(rows).toEqual([]);
   });
 
   it("порожній ввід — порожній список", () => {

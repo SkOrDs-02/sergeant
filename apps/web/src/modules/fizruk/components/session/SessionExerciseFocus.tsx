@@ -249,6 +249,7 @@ export function SessionExerciseFocus({
             onDeleteSet={onDeleteSet}
             onMeasureChosen={rememberMeasure}
             isRetro={isRetro}
+            hasNextExercise={Boolean(next)}
           />
         </div>
       </section>

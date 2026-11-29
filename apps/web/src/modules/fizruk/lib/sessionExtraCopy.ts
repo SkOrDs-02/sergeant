@@ -42,7 +42,6 @@ export const sessionExtraCopy = {
   /** Перехід до наступної вправи з дока сесії. */
   nextExercise: {
     label: "Далі:",
-    aria: "Далі: перейти до вправи",
   },
 } as const;
 

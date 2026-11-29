@@ -25,6 +25,7 @@ import {
 } from "../../lib/numericBounds";
 import { fmtLoose } from "../../lib/numberFmt";
 import { SetSteppers } from "./SetSteppers";
+import { stepBase, stepPatch, type StepValues } from "../../lib/setStepBase";
 import { RPE_CELL_CLASS, WorkoutSetRpeMenu } from "./WorkoutSetRpeMenu";
 import { isWorkoutSetType, type WorkoutSetType } from "@sergeant/shared";
 import {
@@ -104,7 +105,10 @@ export interface WorkoutSetRowProps {
   weightStepKg?: number | undefined;
   /** Атомарний запис кількох полів: два виклики поспіль перетерли б один одного. */
   onChangeValues?:
-    ((patch: { weightKg?: number; reps?: number }) => void) | undefined;
+    | ((patch: { weightKg?: number; reps?: number; done?: boolean }) => void)
+    | undefined;
+  /** Підказка наступного підходу: база кроку порожнього рядка (замість «було»). */
+  stepHint?: StepValues | null | undefined;
 }
 
 /**
@@ -212,6 +216,7 @@ export function WorkoutSetRow({
   onChangeSetType,
   weightStepKg,
   onChangeValues,
+  stepHint,
 }: WorkoutSetRowProps) {
   const sr = messages.fizruk.setRow;
   const ss = messages.fizruk.session;
@@ -240,9 +245,9 @@ export function WorkoutSetRow({
     { decimalComma: true },
   );
 
-  // Панель кроків: лише активний незарахований рядок «кг × повт» у живій
-  // сесії (✓ є лише там). База кроку — значення рядка, а порожнє поле бере
-  // «було», яке людина й так бачить плейсхолдером.
+  // Панель кроків: лише активний незарахований рядок у живій сесії (✓ є
+  // лише там). Для вправ «лише повтори» (власна вага) — лише кроки повторів.
+  const hasWeight = fields.includes("weight");
   const showSteppers =
     weightStepKg !== undefined &&
     isCurrent &&
@@ -250,27 +255,12 @@ export function WorkoutSetRow({
     !done &&
     showCheck &&
     countBy === "reps" &&
-    fields.includes("weight");
-  const baseWeight = set.weightKg || ghostSet?.weightKg || 0;
-  const baseReps = set.reps || ghostSet?.reps || 0;
-  // Рядок із `done: false` значень не зараховує, тож другу величину можна
-  // зафіксувати разом зі stepped: інакше ✓ «з минулого разу» перетре повтори.
-  // Без прапорця ненульові повтори самі зарахували б підхід.
-  const keepOther = set.done === false;
-  const stepWeight = (weightKg: number) => {
-    if (!onChangeValues) return onChangeWeight(weightKg);
-    onChangeValues({
-      weightKg,
-      ...(keepOther && baseReps > 0 ? { reps: baseReps } : {}),
-    });
-  };
-  const stepReps = (reps: number) => {
-    if (!onChangeValues) return onChangeReps(reps);
-    onChangeValues({
-      reps,
-      ...(keepOther && baseWeight > 0 ? { weightKg: baseWeight } : {}),
-    });
-  };
+    Boolean(onChangeValues);
+  const base = stepBase(set, stepHint, ghostSet);
+  const stepWeight = (weightKg: number) =>
+    onChangeValues?.(stepPatch("weightKg", weightKg, base, hasWeight));
+  const stepReps = (reps: number) =>
+    onChangeValues?.(stepPatch("reps", reps, base, hasWeight));
 
   const ghostLabel = ghostSet ? ghostText(ghostSet, fields) : null;
   // Рядок уже має лічильну величину, але позначений незробленим (план
@@ -499,8 +489,9 @@ export function WorkoutSetRow({
       {showSteppers && weightStepKg !== undefined ? (
         <SetSteppers
           setNumber={setNumber}
-          weightKg={baseWeight}
-          reps={baseReps}
+          weightKg={base.weightKg}
+          reps={base.reps}
+          showWeight={hasWeight}
           stepKg={weightStepKg}
           onStepWeight={stepWeight}
           onStepReps={stepReps}

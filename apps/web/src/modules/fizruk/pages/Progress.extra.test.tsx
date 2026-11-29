@@ -386,6 +386,13 @@ describe("Progress page — група «Час і дистанція»", () => 
     expect(onNavigate).toHaveBeenCalledWith("exercise/plank");
   });
 
+  it("лише рекорди часу: порожньої силової картки немає", () => {
+    setHooks({ workouts: [plankWorkout()], exercises: [plank] });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.queryByText(/Поки немає силових PR/)).toBeNull();
+    expect(screen.queryByText(/Рекорди \(PR\)/)).toBeNull();
+  });
+
   it("без не-силових записів групи немає зовсім", () => {
     setHooks({
       workouts: [

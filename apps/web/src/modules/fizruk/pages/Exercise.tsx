@@ -17,6 +17,7 @@ import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import { useWorkouts } from "../hooks/useWorkouts";
 import { useInjuries } from "../hooks/useInjuries";
 import {
+  ACTIVITY_EXERCISE_ID_PREFIX,
   formatDurShort,
   latestClearedInjuryAtForExercise,
   suggestNextSet,
@@ -176,6 +177,8 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     [history, measure],
   );
   const isStrengthCard = measure === "weight_reps";
+  // «Заняття й час»: запис, а не вправа — картки рекорду немає.
+  const isActivity = exerciseId.startsWith(ACTIVITY_EXERCISE_ID_PREFIX);
   const recordDim = measureCountsBy(measure);
   const recordCopy = messages.fizruk.exerciseRecord;
 
@@ -328,78 +331,81 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         )}
 
         <div className="space-y-7">
-          <Card
-            prominence={history.length > 0 ? "hero" : "panel"}
-            tone="fizruk"
-          >
-            <SectionHeading as="h2" size="lg" variant="fizruk">
-              {isStrengthCard
-                ? recordCopy.strengthTitle
-                : recordDim === "time"
-                  ? recordCopy.timeTitle
-                  : recordDim === "distance"
-                    ? recordCopy.distanceTitle
-                    : recordsCopy.repsTitle}
-            </SectionHeading>
-            {isStrengthCard ? (
-              <>
-                <div className="text-style-headline text-text mt-1 tabular-nums">
-                  {best.best1rm ? (
-                    <Measure value={best.best1rm} unit="кг" />
-                  ) : (
-                    "—"
-                  )}
-                </div>
-                <div className="text-style-caption text-subtle mt-1">
-                  {best.bestSet ? (
-                    <>
-                      <Measure value={best.bestSet.weightKg ?? 0} unit="кг" /> ×{" "}
-                      <Measure value={best.bestSet.reps ?? 0} unit="повт." />
-                    </>
-                  ) : (
-                    recordCopy.strengthEmpty
-                  )}
-                </div>
-                {best.bestSet?.at && (
+          {!isActivity && (
+            <Card
+              prominence={history.length > 0 ? "hero" : "panel"}
+              tone="fizruk"
+            >
+              <SectionHeading as="h2" size="lg" variant="fizruk">
+                {isStrengthCard
+                  ? recordCopy.strengthTitle
+                  : recordDim === "time"
+                    ? recordCopy.timeTitle
+                    : recordDim === "distance"
+                      ? recordCopy.distanceTitle
+                      : recordsCopy.repsTitle}
+              </SectionHeading>
+              {isStrengthCard ? (
+                <>
+                  <div className="text-style-headline text-text mt-1 tabular-nums">
+                    {best.best1rm ? (
+                      <Measure value={best.best1rm} unit="кг" />
+                    ) : (
+                      "—"
+                    )}
+                  </div>
                   <div className="text-style-caption text-subtle mt-1">
-                    {formatShortDate(best.bestSet.at)}
+                    {best.bestSet ? (
+                      <>
+                        <Measure value={best.bestSet.weightKg ?? 0} unit="кг" />{" "}
+                        ×{" "}
+                        <Measure value={best.bestSet.reps ?? 0} unit="повт." />
+                      </>
+                    ) : (
+                      recordCopy.strengthEmpty
+                    )}
                   </div>
-                )}
-              </>
-            ) : (
-              <>
-                <div className="text-style-headline text-text mt-1 tabular-nums">
-                  {nonStrengthRecord
-                    ? formatRecordValue(nonStrengthRecord)
-                    : "—"}
-                </div>
+                  {best.bestSet?.at && (
+                    <div className="text-style-caption text-subtle mt-1">
+                      {formatShortDate(best.bestSet.at)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="text-style-headline text-text mt-1 tabular-nums">
+                    {nonStrengthRecord
+                      ? formatRecordValue(nonStrengthRecord)
+                      : "—"}
+                  </div>
+                  <div className="text-style-caption text-subtle mt-1">
+                    {nonStrengthRecord?.at
+                      ? formatShortDate(nonStrengthRecord.at)
+                      : nonStrengthRecord
+                        ? ""
+                        : recordDim === "time"
+                          ? recordCopy.timeEmpty
+                          : recordDim === "distance"
+                            ? recordCopy.distanceEmpty
+                            : recordsCopy.repsEmpty}
+                  </div>
+                  {nonStrengthRecord?.bestPaceSecPerKm != null && (
+                    <div className="text-style-caption text-text mt-1 tabular-nums">
+                      {recordsCopy.paceTitle}:{" "}
+                      {formatRecordPace(nonStrengthRecord.bestPaceSecPerKm)}
+                      {nonStrengthRecord.bestPaceAt &&
+                        ` · ${formatShortDate(nonStrengthRecord.bestPaceAt)}`}
+                    </div>
+                  )}
+                </>
+              )}
+              {aging.isStale && (
                 <div className="text-style-caption text-subtle mt-1">
-                  {nonStrengthRecord?.at
-                    ? formatShortDate(nonStrengthRecord.at)
-                    : nonStrengthRecord
-                      ? ""
-                      : recordDim === "time"
-                        ? recordCopy.timeEmpty
-                        : recordDim === "distance"
-                          ? recordCopy.distanceEmpty
-                          : recordsCopy.repsEmpty}
+                  {messages.fizruk.prBoard.staleBadge}
                 </div>
-                {nonStrengthRecord?.bestPaceSecPerKm != null && (
-                  <div className="text-style-caption text-text mt-1 tabular-nums">
-                    {recordsCopy.paceTitle}:{" "}
-                    {formatRecordPace(nonStrengthRecord.bestPaceSecPerKm)}
-                    {nonStrengthRecord.bestPaceAt &&
-                      ` · ${formatShortDate(nonStrengthRecord.bestPaceAt)}`}
-                  </div>
-                )}
-              </>
-            )}
-            {aging.isStale && (
-              <div className="text-style-caption text-subtle mt-1">
-                {messages.fizruk.prBoard.staleBadge}
-              </div>
-            )}
-          </Card>
+              )}
+            </Card>
+          )}
           <Card>
             <SectionHeading as="h2" size="lg" variant="fizruk">
               Наступного разу

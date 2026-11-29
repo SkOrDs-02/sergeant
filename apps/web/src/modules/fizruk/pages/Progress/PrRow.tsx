@@ -64,7 +64,7 @@ export function PrRow({
       </div>
       <Icon
         name="chevron-right"
-        size={18}
+        size="md"
         className="shrink-0 text-subtle"
         aria-hidden
       />

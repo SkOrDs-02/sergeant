@@ -524,13 +524,17 @@ export function Progress({ onNavigate }: ProgressProps) {
                   )}
                 </Card>
 
-                <PrBoard
-                  prs={prs}
-                  prFilter={prFilter}
-                  onPrFilterChange={setPrFilter}
-                  primaryGroupsUk={primaryGroupsUk}
-                  onSelect={(id) => onNavigate(`exercise/${id}`)}
-                />
+                {/* Порожню силову картку ховаємо, коли є рекорди часу:
+                    людина, що лише бігає, не має бачити «немає силових PR». */}
+                {(prs.length > 0 || measureRecordRows.length === 0) && (
+                  <PrBoard
+                    prs={prs}
+                    prFilter={prFilter}
+                    onPrFilterChange={setPrFilter}
+                    primaryGroupsUk={primaryGroupsUk}
+                    onSelect={(id) => onNavigate(`exercise/${id}`)}
+                  />
+                )}
 
                 <MeasureRecordsBoard
                   rows={measureRecordRows}

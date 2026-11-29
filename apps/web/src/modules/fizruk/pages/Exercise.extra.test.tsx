@@ -579,3 +579,29 @@ describe("Exercise page — humanised duration in history rows (defect #6)", () 
     expect(screen.getByText(/5000 м за 30 хв 0 с/)).toBeInTheDocument();
   });
 });
+
+describe("Exercise page — заняття без картки рекорду", () => {
+  it("activity:… не показує «Найдовший час»", () => {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({
+      loaded: true,
+      workouts: [
+        {
+          id: "y1",
+          startedAt: "2026-06-10T08:00:00Z",
+          items: [
+            {
+              id: "y1-it",
+              exerciseId: "activity:yoga",
+              type: "time",
+              nameUk: "Йога",
+              durationSec: 3600,
+            },
+          ],
+        },
+      ],
+    });
+    render(<Exercise exerciseId="activity:yoga" onNavigate={onNavigate} />);
+    expect(screen.queryByText("Найдовший час")).toBeNull();
+  });
+});

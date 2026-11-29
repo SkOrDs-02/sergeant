@@ -98,7 +98,7 @@ export function SessionDock({
                     <span className="block text-style-title font-bold leading-tight tracking-tight tabular-nums text-text">
                       {formatRestClock(restTimer.remaining)}
                     </span>
-                    <span className="block truncate text-style-caption font-semibold text-text">
+                    <span className="block truncate text-style-caption text-subtle">
                       {restHint}
                     </span>
                   </span>
