@@ -8,8 +8,10 @@ const {
   recordReadFallbackMock,
   warnMock,
   debugMock,
+  activeUserIdMock,
 } = vi.hoisted(() => ({
   getSqliteDbMock: vi.fn(),
+  activeUserIdMock: vi.fn((): string | null => "u1"),
   migrateMock: vi.fn(),
   refreshCompletionsMock: vi.fn(),
   refreshStateMock: vi.fn(),
@@ -24,7 +26,10 @@ vi.mock("@shared/lib", () => ({
 vi.mock("../../../core/observability/dualWriteTelemetry.js", () => ({
   recordReadFallback: recordReadFallbackMock,
 }));
-vi.mock("../../../core/db/sqlite.js", () => ({ getSqliteDb: getSqliteDbMock }));
+vi.mock("../../../core/db/sqlite.js", () => ({
+  getSqliteDb: getSqliteDbMock,
+  readActiveSqliteUserId: activeUserIdMock,
+}));
 vi.mock("./clientMigrate.js", () => ({ migrateRoutine: migrateMock }));
 vi.mock("./sqliteReader.js", () => ({
   refreshSqliteCompletions: refreshCompletionsMock,
@@ -98,6 +103,25 @@ describe("bootSqliteReadPath", () => {
     getSqliteDbMock.mockClear();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(getSqliteDbMock).not.toHaveBeenCalled();
+  });
+
+  it("скасовує повтори, якщо між збоєм і повтором змінився користувач", async () => {
+    vi.useFakeTimers();
+    // Гість: активна партиція SQLite анонімна (null).
+    activeUserIdMock.mockReturnValue(null);
+    getSqliteDbMock.mockRejectedValueOnce(new Error("transient"));
+    expect(await bootSqliteReadPath("local-anon")).toBe(false);
+    // Гість увійшов в акаунт без reload: партиція вже чужа для цього повтору.
+    activeUserIdMock.mockReturnValue("u2");
+    getSqliteDbMock.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSqliteDbMock).not.toHaveBeenCalled();
+    expect(refreshStateMock).not.toHaveBeenCalled();
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-retry-cancelled-user-changed",
+    );
+    activeUserIdMock.mockReturnValue("u1");
   });
 
   it("повтори обмежені: після вичерпання лишається патч у журналі", async () => {

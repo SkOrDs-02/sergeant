@@ -9,7 +9,6 @@ import {
   heroButton,
   kyivMorning,
   markDone,
-  newHabitButton,
   openDay,
   openDetails,
   prepareRoutinePage,
@@ -332,23 +331,22 @@ test("@routine routine: видалення звички з відмітками 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
 
-// ДЕФЕКТ ПРОДУКТУ (виявлено цим тестом). Гість із наявними звичками після
-// reload бачить «Звичок ще немає» ~2,5 с (поки SQLite-WASM гідрує дані), і
-// лише потім зʼявляється список. Кроки: створити 2 звички → reload `/routine`
-// → порожній стан у DOM до першого рядка «Деталі: …». Очікується: «Завантажую
-// звички…» або нічого. Зняти `fixme`, коли фікс увійде в `main`.
-test.fixme("@routine routine: гість після reload не бачить «Звичок ще немає»", async ({
+// Гість із наявними звичками після reload не бачить «Звичок ще немає» ні в
+// одному кадрі: гейт порожнього стану відпускається лише рендером, у якому вже
+// є прочитані дані (`useSqliteReadBoot`: `flushSync` перед `settle`). Перевіряємо
+// три екрани, бо кожен має власну підписку на стан.
+test("@routine routine: гість після reload не бачить «Звичок ще немає»", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
   await addHabit(page, "Читати", { recurrence: "Щодня" });
   await addHabit(page, "Біг", { recurrence: "Щодня" });
   await markDone(page, "Читати");
 
-  // Спостерігач ставиться до наступного reload: від DOMContentLoaded і до
-  // появи першого рядка звички фіксує, чи бодай раз у DOM був порожній стан.
+  // Спостерігач ставиться до наступного завантаження: від DOMContentLoaded і до
+  // появи назви звички в DOM фіксує, чи бодай раз був порожній стан.
   // Опитування з боку Node пропустило б вікно в кілька кадрів.
   await page.addInitScript(() => {
     const w = window as unknown as { __routineEmptyFlash?: boolean };
@@ -356,12 +354,13 @@ test.fixme("@routine routine: гість після reload не бачить «�
     let settled = false;
     const check = () => {
       if (settled) return;
-      if (document.querySelector('[aria-label^="Деталі: "]')) {
+      const text = document.body?.textContent ?? "";
+      if (text.includes("Читати")) {
         settled = true;
         observer.disconnect();
         return;
       }
-      if ((document.body?.textContent ?? "").includes("Звичок ще немає")) {
+      if (text.includes("Звичок ще немає")) {
         w.__routineEmptyFlash = true;
       }
     };
@@ -373,20 +372,24 @@ test.fixme("@routine routine: гість після reload не бачить «�
     });
   });
 
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(newHabitButton(page)).toBeVisible();
-  await expect(habitRow(page, "Читати")).toBeVisible();
-  await expect(habitRow(page, "Біг")).toBeVisible();
-
-  const flashed = await page.evaluate(
-    () =>
-      (window as unknown as { __routineEmptyFlash?: boolean })
-        .__routineEmptyFlash,
-  );
-  expect(
-    flashed,
-    "порожній стан «Звичок ще немає» мигнув до появи списку",
-  ).toBe(false);
+  for (const path of ["/routine", "/routine/habits", "/routine/stats"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    // innerText ігнорує прихований вміст (sr-only дубль назви на /habits).
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Читати"),
+      null,
+      { timeout: 30_000 },
+    );
+    const flashed = await page.evaluate(
+      () =>
+        (window as unknown as { __routineEmptyFlash?: boolean })
+          .__routineEmptyFlash,
+    );
+    expect(
+      flashed,
+      `${path}: порожній стан «Звичок ще немає» мигнув до появи списку`,
+    ).toBe(false);
+  }
 
   expect(errors, "Uncaught page errors").toEqual([]);
 });

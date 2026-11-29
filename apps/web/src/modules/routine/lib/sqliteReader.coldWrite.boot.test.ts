@@ -11,7 +11,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sqliteMock = vi.hoisted(() => ({ getSqliteDb: vi.fn() }));
+const sqliteMock = vi.hoisted(() => ({
+  getSqliteDb: vi.fn(),
+  readActiveSqliteUserId: vi.fn((): string | null => null),
+}));
 vi.mock("../../../core/db/sqlite.js", () => sqliteMock);
 vi.mock("../../../core/syncEngine/enqueueOutboxUpsert.js", () => ({
   enqueueOutboxUpsert: vi.fn().mockResolvedValue({ id: 1, inserted: true }),

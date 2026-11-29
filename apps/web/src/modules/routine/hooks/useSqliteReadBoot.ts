@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { bootSqliteReadPath } from "../lib/sqliteReadBoot";
 import { emitRoutineStorage } from "../lib/routineStorage";
@@ -47,12 +48,20 @@ export function useSqliteReadBoot(): void {
         if (activated) {
           // Re-emit so any mounted useRoutineState hooks re-read with
           // the SQLite-overlaid completions.
-          emitRoutineStorage();
+          // AI-CONTEXT: `setState` слухачів `ROUTINE_EVENT` поза подією React
+          // має DefaultLane і рендериться пізніше, а `useSyncExternalStore`
+          // гейта (`settleRoutineReadBoot` -> notify) завжди SyncLane, тож без
+          // `flushSync` гейт відпускався на кадр раніше за дані: «Звичок ще
+          // немає» блимало ~15-20 мс. `flushSync` комітить стан із прочитаним
+          // диском синхронно, і лише потім `settle` відпускає гейт.
+          flushSync(() => {
+            emitRoutineStorage();
+          });
         }
       })
       // Рішення є і на збої: читати нема звідки, порожній стан правдивий.
-      // Після `emit`, щоб екран і гейт оновились одним батчем без кадру
-      // «порожньо».
+      // Після синхронно зафіксованого `emit`: гейт ніколи не відпускається
+      // раніше за рендер із прочитаними даними.
       .finally(settleRoutineReadBoot);
   }, [userId]);
 }

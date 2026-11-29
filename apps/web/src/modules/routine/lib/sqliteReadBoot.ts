@@ -32,7 +32,10 @@ import { logger } from "@shared/lib";
 import { ROUTINE_EVENT } from "@sergeant/routine-domain";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { recordReadFallback } from "../../../core/observability/dualWriteTelemetry.js";
-import { getSqliteDb } from "../../../core/db/sqlite.js";
+import {
+  getSqliteDb,
+  readActiveSqliteUserId,
+} from "../../../core/db/sqlite.js";
 import { migrateRoutine } from "./clientMigrate.js";
 import { registerRealEntryCounter } from "../../../core/onboarding/realEntryProbe.js";
 import {
@@ -90,7 +93,11 @@ async function readDiskOnce(userId: string): Promise<void> {
   ]);
 }
 
-function scheduleBootRetry(userId: string, attempt: number): void {
+function scheduleBootRetry(
+  userId: string,
+  attempt: number,
+  partition: string | null = readActiveSqliteUserId(),
+): void {
   const delay = ROUTINE_BOOT_RETRY_DELAYS_MS[attempt];
   if (delay === undefined) {
     recordReadFallback("routine", "boot-retries-exhausted");
@@ -100,6 +107,15 @@ function scheduleBootRetry(userId: string, attempt: number): void {
   retryTimer = setTimeout(() => {
     retryTimer = null;
     if (booted) return;
+    // AI-DANGER: гість входить в акаунт БЕЗ reload (`AuthContext`), тож між
+    // збоєм і повтором активна партиція SQLite могла змінитись. Повтор із
+    // `userId` гостя прочитав би порожні рядки з бази акаунта, і корекція
+    // порядку затерла б справжній порядок (та пішла б в outbox). Партиція
+    // інша: повтори скасовуємо, диск під новим користувачем читає sync-pull.
+    if (readActiveSqliteUserId() !== partition) {
+      recordReadFallback("routine", "boot-retry-cancelled-user-changed");
+      return;
+    }
     void readDiskOnce(userId).then(
       () => {
         booted = true;
@@ -112,7 +128,7 @@ function scheduleBootRetry(userId: string, attempt: number): void {
         }
         emitHubBus("storageUpdated", undefined);
       },
-      () => scheduleBootRetry(userId, attempt + 1),
+      () => scheduleBootRetry(userId, attempt + 1, partition),
     );
   }, delay);
 }

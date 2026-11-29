@@ -59,6 +59,10 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
     () =>
       isEvening &&
       isStreakAtRiskAlertActive(routine.prefs) &&
+      // Без дозволу браузера сповіщення не прийде: тоді інсайт лишається,
+      // інакше людина не отримала б жодного вечірнього сигналу.
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted" &&
       selectStreaksAtRisk(routine, todayKey).length > 0,
     [isEvening, routine, todayKey],
   );

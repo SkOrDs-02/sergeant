@@ -198,8 +198,25 @@ describe("useTodoEveningInsight × серія під загрозою", () => {
     return { ...state, prefs };
   }
 
+  function stubPermission(permission: NotificationPermission): void {
+    vi.stubGlobal("Notification", { permission });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("показує інсайт, коли браузер не дозволив сповіщення", () => {
+    setDeviceHour(21);
+    stubPermission("denied");
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+  });
+
   it("мовчить, коли діє сповіщення про серію (пріоритет за ним)", () => {
     setDeviceHour(21);
+    stubPermission("granted");
     const state = atRiskState({ routineRemindersEnabled: true });
     const { result } = renderHook(() => useTodoEveningInsight(state));
     expect(result.current).toBeNull();
