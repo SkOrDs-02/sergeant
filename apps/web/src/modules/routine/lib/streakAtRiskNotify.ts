@@ -8,25 +8,33 @@
  * збігаються з ключами нагадувань звичок, тож `cleanupStaleRoutineNotifyKeys`
  * прибирає її з тим самим TTL; той самий ключ — `Notification.tag`).
  *
- * Вечірній інсайт `useTodoEveningInsight` мовчить, коли це сповіщення діє,
- * щоб про одне й те саме не було двох вечірніх сигналів.
+ * Вкладка, яку людина зараз БАЧИТЬ, системного сповіщення не шле (мітки не ставить).
+ * Два шляхи одного сповіщення (серверний push о 20:00 і цей) склеює мітка дня:
+ * її ставить вкладка, воркер (повідомлення про push) і клік (`streakAtRiskShown.ts`),
+ * а перед показом ще перевіряється `registration.getNotifications({ tag })`.
+ *
+ * Вечірній інсайт `useTodoEveningInsight` мовчить лише коли мітка дня стоїть,
+ * тобто сповіщення справді показано, щоб не було двох вечірніх сигналів.
  */
 
 import {
   ROUTINE_NOTIFY_PREFIX,
   STREAK_AT_RISK_HM,
+  STREAK_AT_RISK_URL,
   isStreakAtRiskAlertActive,
   selectStreaksAtRisk,
+  streakAtRiskNotificationContent,
+  streakAtRiskNotifyKey,
 } from "@sergeant/routine-domain";
-import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { showReminderNotification } from "@shared/hooks/useModuleReminder";
 import { getRoutineReminderPrivacy } from "./reminderPrivacy";
 import { normalizeReminderTimes } from "./routineDraftUtils";
-import { streakAtRiskNotificationContent } from "./streakAtRiskCopy";
+import {
+  isStreakAtRiskShown,
+  markStreakAtRiskShown,
+} from "./streakAtRiskShown";
 import type { RoutineState } from "./types";
-
-/** Куди веде клік по сповіщенню. */
-export const STREAK_AT_RISK_URL = "/routine/today";
 
 /** Скільки хвилин власне нагадування звички ще вважається «щойно було». */
 export const OWN_REMINDER_RECENT_MIN = 30;
@@ -64,15 +72,41 @@ function ownReminderFiredRecently(
   });
 }
 
-export function streakAtRiskNotifyKey(dayKey: string): string {
-  return `${ROUTINE_NOTIFY_PREFIX}streak_risk_${dayKey}`;
+/**
+ * Сповіщення з цим tag уже висить у системі (серверний push ще не закрито):
+ * друге не потрібне. Браузер без `getNotifications` чи без сервіс-воркера
+ * відповідає «ні», бо тоді вкладка лишається єдиним джерелом.
+ */
+async function alreadyPending(tag: string): Promise<boolean> {
+  try {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker) {
+      return false;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    if (typeof reg.getNotifications !== "function") return false;
+    return (await reg.getNotifications({ tag })).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function deliver(
+  title: string,
+  body: string,
+  storageKey: string,
+): Promise<void> {
+  if (await alreadyPending(storageKey)) return;
+  await showReminderNotification(title, body, storageKey, {
+    module: "routine",
+    url: STREAK_AT_RISK_URL,
+  });
 }
 
 /**
  * @param dueNowHabitIds звички, чиє власне нагадування за часом припадає на
  *   цю саму хвилину: вони вже отримали сповіщення, у зведення не дублюються
  *   (у пізнішу хвилину вікна цього набору вже немає, зведення йде повне).
- * @returns `true`, якщо сповіщення показано.
+ * @returns `true`, якщо сповіщення передано на показ (мітку дня поставлено).
  */
 export function maybeNotifyStreakAtRisk(
   state: RoutineState,
@@ -94,17 +128,26 @@ export function maybeNotifyStreakAtRisk(
   // у межах вікна міг спрацювати.
   if (items.length === 0) return false;
 
+  // Застосунок перед очима: системний банер зайвий, є вбудований вечірній
+  // інсайт. Мітку НЕ ставимо: якщо вкладку сховають, сповіщення ще знадобиться.
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "visible"
+  ) {
+    return false;
+  }
+
   const storageKey = streakAtRiskNotifyKey(dayKey);
-  if (safeReadStringLS(storageKey, null)) return false;
+  if (isStreakAtRiskShown(dayKey)) return false;
 
   const { title, body } = streakAtRiskNotificationContent(
     items,
     getRoutineReminderPrivacy(state.prefs),
   );
-  void showReminderNotification(title, body, storageKey, {
-    module: "routine",
-    url: STREAK_AT_RISK_URL,
-  });
-  safeWriteLS(storageKey, "1");
+  // Мітку ставимо синхронно, до асинхронної перевірки `getNotifications`:
+  // наступний тік не має стартувати другу доставку; і коли сповіщення вже
+  // висить від push, мітка потрібна так само.
+  markStreakAtRiskShown(dayKey);
+  void deliver(title, body, storageKey);
   return true;
 }

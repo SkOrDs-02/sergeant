@@ -27,6 +27,11 @@ import {
   safeNotificationPath,
   type SwPushPayload,
 } from "./sw/pushPayload";
+import {
+  buildStreakRiskShownMessage,
+  streakRiskDayFromTag,
+  withStreakRiskParam,
+} from "./sw/streakRiskPush";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -82,7 +87,13 @@ self.addEventListener("notificationclick", (event) => {
   // до кореня модуля. Сервер шле `url` у кожному payload-і з `PushPayload.url`
   // (`push/send.ts` кладе його саме в `data.url`), і до цієї правки SW його
   // ігнорував — deep-link не працював у жодному пуші.
-  const deepLink = safeNotificationPath(data?.url);
+  const safeLink = safeNotificationPath(data?.url);
+  // Сповіщення про серію: вкладка, що відкриється чи перезавантажиться з цього
+  // кліку, про серверний push не знає — передаємо день параметром URL, вона
+  // ставить мітку дня й знімає параметр (`streakAtRiskShown.ts`).
+  const streakDay = streakRiskDayFromTag(event.notification.tag);
+  const deepLink =
+    safeLink && streakDay ? withStreakRiskParam(safeLink, streakDay) : safeLink;
   const url = deepLink ?? (module ? `/?module=${module}` : "/");
   event.waitUntil(
     self.clients
@@ -102,6 +113,9 @@ self.addEventListener("notificationclick", (event) => {
             }
             if (module) {
               client.postMessage({ type: "OPEN_MODULE", module });
+            }
+            if (streakDay) {
+              client.postMessage(buildStreakRiskShownMessage(streakDay));
             }
             return;
           }
@@ -156,5 +170,23 @@ self.addEventListener("push", (event) => {
     data: { module: push.module, url: push.url },
   };
 
-  event.waitUntil(self.registration.showNotification(push.title, options));
+  event.waitUntil(
+    (async () => {
+      await self.registration.showNotification(push.title, options);
+      // Відкриті вкладки не знають про серверний push: кажемо їм, щоб вони
+      // поставили мітку дня й не показали те саме сповіщення вдруге.
+      const streakDay = streakRiskDayFromTag(push.tag);
+      if (!streakDay) return;
+      try {
+        const clientList = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        const message = buildStreakRiskShownMessage(streakDay);
+        for (const client of clientList) client.postMessage(message);
+      } catch {
+        /* вкладки лишаться без мітки: їх прикриє getNotifications({ tag }) */
+      }
+    })(),
+  );
 });

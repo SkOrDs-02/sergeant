@@ -22,6 +22,7 @@ import {
   reminderNotificationContent,
 } from "../lib/reminderPrivacy";
 import { maybeNotifyStreakAtRisk } from "../lib/streakAtRiskNotify";
+import { installStreakAtRiskShownSync } from "../lib/streakAtRiskShown";
 import type { RoutineState } from "../lib/types";
 
 export const ROUTINE_NOTIFY_PREFIX = "routine_notify_";
@@ -66,6 +67,10 @@ export function useRoutineReminders(routine: RoutineState): void {
   useEffect(() => {
     cleanupStaleRoutineNotifyKeys();
   }, []);
+
+  // Серверний push про серію вкладка бачить лише з повідомлення воркера або з
+  // параметра URL кліку: ставимо мітку дня, щоб не показати те саме вдруге.
+  useEffect(() => installStreakAtRiskShownSync(), []);
 
   // AI-CONTEXT: тут раніше стояв `postMessage("ROUTINE_STATE_UPDATE")`, що
   // живив цикл нагадувань усередині сервіс-воркера. Цикл прибрано — він не

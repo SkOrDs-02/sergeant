@@ -9,6 +9,7 @@ import {
 } from "@sergeant/routine-domain";
 import { pluralHabits } from "@sergeant/shared";
 import { anchoredTodayKey } from "../lib/dayAnchor";
+import { useStreakAtRiskShown } from "../lib/streakAtRiskShown";
 import type { RoutineState } from "../lib/types";
 import type { Insight } from "@shared/lib/insights/types";
 
@@ -52,19 +53,18 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
     return names;
   }, [isEvening, routine.habits, routine.completions, todayKey]);
 
-  // Серія під загрозою має пріоритет: коли вечірнє сповіщення про неї діє
-  // (головний opt-in нагадувань + власний тумблер), інсайт про те саме
-  // мовчить, щоб не було двох вечірніх сигналів про одне.
+  // Серія під загрозою має пріоритет, але лише коли сповіщення про неї
+  // СПРАВДІ показано сьогодні (мітка дня: вкладка, серверний push через
+  // воркер або клік). Самих тумблерів і дозволу замало: видимій вкладці
+  // системне сповіщення не шлеться, і тоді інсайт лишається єдиним сигналом.
+  const streakNotifyShown = useStreakAtRiskShown(todayKey);
   const streakAlertOwnsEvening = useMemo(
     () =>
       isEvening &&
+      streakNotifyShown &&
       isStreakAtRiskAlertActive(routine.prefs) &&
-      // Без дозволу браузера сповіщення не прийде: тоді інсайт лишається,
-      // інакше людина не отримала б жодного вечірнього сигналу.
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted" &&
       selectStreaksAtRisk(routine, todayKey).length > 0,
-    [isEvening, routine, todayKey],
+    [isEvening, streakNotifyShown, routine, todayKey],
   );
 
   return useMemo((): Insight | null => {

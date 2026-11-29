@@ -1,5 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultRoutineState } from "@sergeant/routine-domain";
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  STREAK_AT_RISK_URL,
+  defaultRoutineState,
+  streakAtRiskNotificationContent,
+  streakAtRiskNotifyKey,
+} from "@sergeant/routine-domain";
 import type { RoutineState } from "./types";
 
 const store = new Map<string, string>();
@@ -17,11 +23,8 @@ vi.mock("@shared/hooks/useModuleReminder", () => ({
   showReminderNotification: (...args: unknown[]) => show(...args),
 }));
 
-import {
-  STREAK_AT_RISK_URL,
-  maybeNotifyStreakAtRisk,
-  streakAtRiskNotifyKey,
-} from "./streakAtRiskNotify";
+import { maybeNotifyStreakAtRisk } from "./streakAtRiskNotify";
+import { isStreakAtRiskShown } from "./streakAtRiskShown";
 
 const TODAY = "2026-08-02";
 
@@ -55,14 +58,41 @@ function atRisk(prefs: Record<string, unknown> = {}): RoutineState {
   };
 }
 
+function setVisibility(state: "visible" | "hidden"): void {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+}
+
+function stubServiceWorker(pending: unknown[] | "no-api"): void {
+  const reg =
+    pending === "no-api"
+      ? {}
+      : { getNotifications: vi.fn().mockResolvedValue(pending) };
+  Object.defineProperty(navigator, "serviceWorker", {
+    value: { ready: Promise.resolve(reg) },
+    configurable: true,
+  });
+}
+
+/** Дати асинхронній доставці (`getNotifications` -> показ) завершитись. */
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
 beforeEach(() => {
   store.clear();
   show.mockReset();
+  // Типовий сценарій: вкладка прихована (видимій сповіщення не шлеться).
+  setVisibility("hidden");
+  stubServiceWorker([]);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "serviceWorker");
 });
 
 describe("maybeNotifyStreakAtRisk", () => {
-  it("о 20:00 шле одне сповіщення з міткою дня і веде на /routine/today", () => {
+  it("о 20:00 шле одне сповіщення з міткою дня і веде на /routine/today", async () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
+    await flush();
     expect(show).toHaveBeenCalledWith(
       "Серія під загрозою",
       "Зарядка: 8 днів поспіль. Познач сьогодні, щоб не обірвати.",
@@ -82,8 +112,9 @@ describe("maybeNotifyStreakAtRisk", () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
   });
 
-  it("вікно: вкладка, відкрита о 20:05, отримує сповіщення раз на день", () => {
+  it("вікно: вкладка, відкрита о 20:05, отримує сповіщення раз на день", async () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:05")).toBe(true);
+    await flush();
     expect(show).toHaveBeenCalledTimes(1);
     // Подальші тіки того ж дня не дублюють.
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:06")).toBe(false);
@@ -91,8 +122,9 @@ describe("maybeNotifyStreakAtRisk", () => {
     expect(show).toHaveBeenCalledTimes(1);
   });
 
-  it("вікно: перший тік о 23:59 теж спрацьовує", () => {
+  it("вікно: перший тік о 23:59 теж спрацьовує", async () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "23:59")).toBe(true);
+    await flush();
     expect(show).toHaveBeenCalledTimes(1);
   });
 
@@ -144,7 +176,7 @@ describe("maybeNotifyStreakAtRisk", () => {
     expect(maybeNotifyStreakAtRisk(s, TODAY, "20:31")).toBe(true);
   });
 
-  it("з двох звичок глушить лише ту, чиє нагадування щойно було", () => {
+  it("з двох звичок глушить лише ту, чиє нагадування щойно було", async () => {
     const s = atRisk();
     s.habits = [
       { ...s.habits[0]!, reminderTimes: ["20:00"] },
@@ -153,13 +185,94 @@ describe("maybeNotifyStreakAtRisk", () => {
     s.completions = { h1: keysAgo(2, 9), h2: keysAgo(2, 9) };
     store.set(`routine_notify_h1_20:00_${TODAY}`, "1");
     expect(maybeNotifyStreakAtRisk(s, TODAY, "20:01")).toBe(true);
+    await flush();
     expect(String(show.mock.calls[0]?.[1])).toContain("Читання");
     expect(String(show.mock.calls[0]?.[1])).not.toContain("Зарядка");
   });
 
-  it("приватний режим: без назви звички", () => {
+  it("приватний режим: без назви звички", async () => {
     const s = atRisk({ routineReminderPrivacy: "minimal" });
     maybeNotifyStreakAtRisk(s, TODAY, "20:00");
+    await flush();
     expect(show.mock.calls[0]?.[1]).not.toContain("Зарядка");
+  });
+
+  it("видима вкладка мовчить і мітку дня не ставить", async () => {
+    setVisibility("visible");
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(false);
+    await flush();
+    expect(show).not.toHaveBeenCalled();
+    expect(isStreakAtRiskShown(TODAY)).toBe(false);
+    // Вкладку сховали: сповіщення, якого не було, тепер іде (раз).
+    setVisibility("hidden");
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:01")).toBe(true);
+    await flush();
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("мітка від воркера (серверний push) мовчить до кінця доби", async () => {
+    store.set(streakAtRiskNotifyKey(TODAY), "1");
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(false);
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "23:59")).toBe(false);
+    await flush();
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("сповіщення з цим tag уже висить у системі: не дублює, мітка стоїть", async () => {
+    stubServiceWorker([{ tag: streakAtRiskNotifyKey(TODAY) }]);
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
+    await flush();
+    expect(show).not.toHaveBeenCalled();
+    expect(isStreakAtRiskShown(TODAY)).toBe(true);
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:01")).toBe(false);
+  });
+
+  it("браузер без getNotifications: показує як раніше", async () => {
+    stubServiceWorker("no-api");
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
+    await flush();
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("звичка, чиє нагадування не показалось (мітки немає), лишається у зведенні", async () => {
+    const s = atRisk();
+    s.habits = [{ ...s.habits[0]!, reminderTimes: ["20:00"] }];
+    // Нагадування о 20:00 не спрацювало: ні мітки звички, ні показу.
+    expect(maybeNotifyStreakAtRisk(s, TODAY, "20:10")).toBe(true);
+    await flush();
+    expect(String(show.mock.calls[0]?.[1])).toContain("Зарядка");
+  });
+});
+
+describe("тексти сповіщення (доменна функція)", () => {
+  const item = (streakDays: number) => ({ name: "Х", streakDays });
+
+  it.each([
+    [1, "1 день поспіль"],
+    [3, "3 дні поспіль"],
+    [5, "5 днів поспіль"],
+    [21, "21 день поспіль"],
+  ])("відмінює дні для %i", (n, phrase) => {
+    expect(streakAtRiskNotificationContent([item(n)], "full").body).toContain(
+      phrase,
+    );
+  });
+
+  it("кілька звичок: кількість і найдовша серія", () => {
+    expect(
+      streakAtRiskNotificationContent([item(5), item(21), item(3)], "full")
+        .body,
+    ).toBe(
+      "3 звички із серіями, найдовша 21 день. Познач сьогодні, щоб не обірвати.",
+    );
+  });
+
+  it("приватний режим не показує назву", () => {
+    const { body } = streakAtRiskNotificationContent(
+      [{ name: "Зарядка", streakDays: 5 }],
+      "minimal",
+    );
+    expect(body).not.toContain("Зарядка");
+    expect(body).toContain("5 днів поспіль");
   });
 });

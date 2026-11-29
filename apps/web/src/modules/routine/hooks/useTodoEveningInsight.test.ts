@@ -2,6 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { RoutineState, Habit } from "../lib/types";
+import { act } from "@testing-library/react";
+import { streakAtRiskNotifyKey } from "@sergeant/routine-domain";
+import { markStreakAtRiskShown } from "../lib/streakAtRiskShown";
 import { useTodoEveningInsight } from "./useTodoEveningInsight";
 
 /**
@@ -204,6 +207,7 @@ describe("useTodoEveningInsight × серія під загрозою", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.removeItem(streakAtRiskNotifyKey(TODAY));
   });
 
   it("показує інсайт, коли браузер не дозволив сповіщення", () => {
@@ -214,11 +218,30 @@ describe("useTodoEveningInsight × серія під загрозою", () => {
     expect(result.current?.id).toBe("routine-todo-evening");
   });
 
-  it("мовчить, коли діє сповіщення про серію (пріоритет за ним)", () => {
+  it("показує інсайт, поки сповіщення про серію не показано (мітки дня немає)", () => {
     setDeviceHour(21);
     stubPermission("granted");
     const state = atRiskState({ routineRemindersEnabled: true });
     const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+  });
+
+  it("мовчить, коли сповіщення про серію показано (мітка дня стоїть)", () => {
+    setDeviceHour(21);
+    stubPermission("granted");
+    markStreakAtRiskShown(TODAY);
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current).toBeNull();
+  });
+
+  it("перечитує мітку, коли вона з'являється (серверний push через воркер)", () => {
+    setDeviceHour(21);
+    stubPermission("granted");
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+    act(() => markStreakAtRiskShown(TODAY));
     expect(result.current).toBeNull();
   });
 
