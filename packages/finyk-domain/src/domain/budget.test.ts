@@ -87,26 +87,36 @@ describe("budget: limit periods", () => {
         { period: "one_time", createdAt: "2026-07-10T12:00:00.000Z" },
         now,
       ).startMs,
-    ).toBe(Date.UTC(2026, 6, 9, 21));
+    ).toBe(Date.parse("2026-07-10T12:00:00.000Z"));
   });
 
-  it("one_time: вікно починається з київської доби створення, запис 12:00 UTC того дня лишається в ліміті", () => {
+  it("one_time: вікно від точного createdAt; плейсхолдер дня створення входить, попереднього дня ні", () => {
     const now = new Date("2026-07-16T09:00:00Z");
-    const createdAt = "2026-07-10T15:30:00.000Z"; // 18:30 за Києвом
+    const createdAt = "2026-07-10T13:00:00.000Z"; // 16:00 за Києвом
     const { startMs } = getLimitPeriodRange(
       { period: "one_time", createdAt },
       now,
     );
-    expect(startMs).toBe(Date.UTC(2026, 6, 9, 21));
-    const entry = { time: Date.parse("2026-07-10T12:00:00.000Z") / 1000 };
-    const before = { time: Date.parse("2026-07-09T20:59:00.000Z") / 1000 };
+    expect(startMs).toBe(Date.parse(createdAt));
+    const b = { period: "one_time" as const, createdAt };
+    const sec = (iso: string) => Date.parse(iso) / 1000;
+    const earlyReal = { id: "early", time: sec("2026-07-10T06:00:00.000Z") }; // 09:00 Київ
+    const placeholderSameDay = {
+      id: "ph",
+      time: sec("2026-07-10T12:00:00.000Z"),
+    };
+    const placeholderPrevDay = {
+      id: "ph-prev",
+      time: sec("2026-07-09T12:00:00.000Z"),
+    };
+    const after = { id: "after", time: sec("2026-07-10T14:00:00.000Z") };
     expect(
       filterTransactionsForLimitPeriod(
-        [entry, before],
-        { period: "one_time", createdAt },
+        [earlyReal, placeholderSameDay, placeholderPrevDay, after],
+        b,
         now,
-      ),
-    ).toEqual([entry]);
+      ).map((t) => t.id),
+    ).toEqual(["ph", "after"]);
   });
 
   it("рахує сьогоднішній ручний запис, доданий до 15:00 за Києвом", () => {

@@ -55,6 +55,7 @@ describe("calcBankCommissions", () => {
       totalMinor: 350,
       totalUah: 3.5,
       count: 2,
+      skippedForeign: 0,
     });
   });
 
@@ -69,8 +70,42 @@ describe("calcBankCommissions", () => {
       totalMinor: 0,
       totalUah: 0,
       count: 0,
+      skippedForeign: 0,
     });
     expect(calcBankCommissions(null, period).count).toBe(0);
     expect(commissionOfTx(null)).toBe(0);
+  });
+
+  it("USD-рахунок із amountUah: комісія в центах конвертується за курсом операції, без курсу пропускається", () => {
+    const t = sec("2026-11-12T10:00:00Z");
+    const out = calcBankCommissions(
+      [
+        // 100 центів; курс 41,5 (amount -1000 ц -> -41 500 коп)
+        {
+          id: "f1",
+          time: t,
+          commissionRate: 100,
+          amount: -1_000,
+          accountCurrencyCode: 840,
+          amountUah: -41_500,
+        },
+        // amount уже гривневий (= amountUah): курс невідомий, пропуск
+        {
+          id: "f2",
+          time: t,
+          commissionRate: 100,
+          amount: -41_500,
+          accountCurrencyCode: 840,
+          amountUah: -41_500,
+        },
+      ],
+      period,
+    );
+    expect(out).toEqual({
+      totalMinor: 4_150,
+      totalUah: 41.5,
+      count: 1,
+      skippedForeign: 1,
+    });
   });
 });

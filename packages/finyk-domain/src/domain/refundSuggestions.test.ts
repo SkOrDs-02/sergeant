@@ -47,6 +47,23 @@ describe("suggestRefundLinks", () => {
     expect(out.map((s) => s.refundTxId)).toEqual(["r1", "r2"]);
   });
 
+  it("переказ людині і зворотний переказ від неї (MCC 4829) не пропонується", () => {
+    expect(
+      suggestRefundLinks([
+        tx("d", -100_000, BASE, "Іван Петренко", { mcc: 4829 }),
+        tx("c", 100_000, BASE + DAY, "Іван Петренко", { mcc: 4829 }),
+      ]),
+    ).toEqual([]);
+    expect(
+      suggestRefundLinks([
+        tx("d", -100_000, BASE, "Іван Петренко"),
+        tx("c", 100_000, BASE + DAY, "Іван Петренко", {
+          categoryId: "internal_transfer",
+        }),
+      ]),
+    ).toEqual([]);
+  });
+
   it("межі: більше за витрату, поза 60 днів, раніше за списання, інший мерчант, кешбек", () => {
     expect(
       suggestRefundLinks([

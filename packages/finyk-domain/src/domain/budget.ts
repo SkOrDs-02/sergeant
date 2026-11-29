@@ -214,20 +214,26 @@ export function getLimitPeriodRange(
     return { startMs: kyivMondayStartMs(now), endMs };
   }
   if (period === "one_time") {
-    // Початок вікна - початок КИЇВСЬКОЇ доби створення, а не точний
-    // `createdAt`: запис «за минулий день» штампується о 12:00 UTC (див.
-    // застереження вище про `toExpenseInstant`), тож ліміт, створений о 18:00,
-    // не бачив запис, датований тим самим днем. Кінець вікна не чіпаємо.
+    // Початок вікна - точний `createdAt`: «витрати рахуються від створення».
+    // Запис-плейсхолдер дня (12:00:00 UTC, див. `isDayPlaceholderMs`) має
+    // не справжній час, тож його, датований днем створення, але внесений
+    // заднім числом, `filterTransactionsForLimitPeriod` включає окремо за
+    // київським днем.
     const parsed = budget.createdAt ? Date.parse(budget.createdAt) : NaN;
     return {
-      startMs: kyivDayStartMs(
-        toKyivISODate(Number.isFinite(parsed) ? parsed : now),
-      ),
+      startMs: Number.isFinite(parsed)
+        ? parsed
+        : kyivDayStartMs(toKyivISODate(now)),
       endMs,
     };
   }
   const monthKey = `${toKyivISODate(now).slice(0, 7)}-01`;
   return { startMs: kyivDayStartMs(monthKey), endMs };
+}
+
+/** Ручний запис штампується о 12:00:00.000 UTC свого дня: час не справжній. */
+function isDayPlaceholderMs(ms: number): boolean {
+  return ((ms % 86_400_000) + 86_400_000) % 86_400_000 === 43_200_000;
 }
 
 export function filterTransactionsForLimitPeriod<
@@ -245,7 +251,13 @@ export function filterTransactionsForLimitPeriod<
         : transaction.date
           ? Date.parse(transaction.date)
           : NaN;
-    return Number.isFinite(timeMs) && timeMs >= startMs && timeMs <= endMs;
+    if (!Number.isFinite(timeMs) || timeMs > endMs) return false;
+    if (timeMs >= startMs) return true;
+    // Разовий ліміт: плейсхолдер дня створення (і пізніших) не випадає з вікна.
+    if (budget.period === "one_time" && isDayPlaceholderMs(timeMs)) {
+      return toKyivISODate(timeMs) >= toKyivISODate(startMs);
+    }
+    return false;
   });
 }
 

@@ -27,8 +27,8 @@ const mk = (
 
 describe("detectRareRecurring", () => {
   const yearly = [
-    mk("y1", at(2024, 1, 10), -120_000, "Domain Reg"),
-    mk("y2", at(2025, 1, 12), -125_000, "Domain Reg"),
+    mk("y1", at(2024, 1, 10), -120_000, "Domain Reg", { mcc: 5815 }),
+    mk("y2", at(2025, 1, 12), -121_000, "Domain Reg", { mcc: 5815 }),
   ];
   const nowSec = at(2025, 6, 1);
 
@@ -45,11 +45,42 @@ describe("detectRareRecurring", () => {
       currency: "UAH",
       currencyIso: "UAH",
       currencyCode: 980,
-      avgAmount: 1225,
+      avgAmount: 1205,
+      weakEvidence: true,
+      confidence: "low",
       lastTxTime: at(2025, 1, 12),
     });
     expect(c?.nextExpectedTime).toBe(at(2025, 1, 12) + 368 * DAY);
     expect(c?.sampleTxIds).toEqual(["y2", "y1"]);
+  });
+
+  it("дві випадкові покупки через рік не стають підпискою", () => {
+    const rozetka = [
+      mk("r1", at(2024, 1, 10), -150_000, "Rozetka", { mcc: 5311 }),
+      mk("r2", at(2024, 12, 20), -170_000, "Rozetka", { mcc: 5311 }),
+    ];
+    expect(detectRareRecurring(rozetka, { nowSec: at(2025, 3, 1) })).toEqual(
+      [],
+    );
+    // та сама сума, але роздрібний MCC: усе одно відсікається
+    const same = rozetka.map((t) => ({ ...t, amount: -150_000 }));
+    expect(detectRareRecurring(same, { nowSec: at(2025, 3, 1) })).toEqual([]);
+  });
+
+  it("три річні списання роздрібного мерчанта: кандидат без weakEvidence; два квартальні: ні", () => {
+    const three = [
+      mk("t1", at(2023, 1, 10), -150_000, "Insurance Co"),
+      mk("t2", at(2024, 1, 10), -150_000, "Insurance Co"),
+      mk("t3", at(2025, 1, 10), -150_000, "Insurance Co"),
+    ];
+    const [c] = detectRareRecurring(three, { nowSec: at(2025, 3, 1) });
+    expect(c?.period).toBe("yearly");
+    expect(c?.weakEvidence).toBeUndefined();
+    const twoQ = [
+      mk("q1", at(2025, 1, 5), -50_000, "Svc", { mcc: 5815 }),
+      mk("q2", at(2025, 4, 6), -50_000, "Svc", { mcc: 5815 }),
+    ];
+    expect(detectRareRecurring(twoQ, { nowSec: at(2025, 5, 1) })).toEqual([]);
   });
 
   it("квартальний платіж, якого немає у вікні 120 днів", () => {

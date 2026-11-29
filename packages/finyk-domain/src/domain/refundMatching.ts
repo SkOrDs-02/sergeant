@@ -1,3 +1,8 @@
+import {
+  INTERNAL_TRANSFER_ID,
+  P2P_TRANSFER_ID,
+  P2P_TRANSFER_MCCS,
+} from "../constants.js";
 import { normalizeMerchantKey } from "../lib/recurringDetect.js";
 import { txTimeMs } from "../lib/transactions.js";
 
@@ -93,6 +98,11 @@ export interface RefundTxLike {
   accountId?: string | null | undefined;
   _accountId?: string | null | undefined;
   currencyCode?: number | undefined;
+  /** MCC банку: код card-to-card переказу (`P2P_TRANSFER_MCCS`) виключає пропозицію. */
+  mcc?: number | null | undefined;
+  /** Категорія, вже визначена доменом (переказ людині / внутрішній переказ). */
+  categoryId?: string | null | undefined;
+  type?: string | null | undefined;
 }
 
 export interface CancellationPair<T extends RefundTxLike = RefundTxLike> {
@@ -299,6 +309,19 @@ const REAL_INCOME_RE =
   /(?:кешбек|cashback|відсот|процент|interest|зарплат|salary)/iu;
 
 /**
+ * Переказ між людьми чи власними рахунками: не покупка і не повернення.
+ * Пара «переказ людині −1000, від неї +1000» (MCC 4829) не повернення.
+ */
+function isTransferLike(tx: RefundTxLike): boolean {
+  return (
+    (typeof tx.mcc === "number" && P2P_TRANSFER_MCCS.includes(tx.mcc)) ||
+    tx.categoryId === INTERNAL_TRANSFER_ID ||
+    tx.categoryId === P2P_TRANSFER_ID ||
+    tx.type === "transfer"
+  );
+}
+
+/**
  * Пропозиції повʼязати додатні операції з витратами того самого мерчанта:
  * сума повернення ≤ сумі витрати (часткові повернення, одна витрата може
  * мати кілька, поки їхня сума не перевищить витрату), повернення не раніше
@@ -306,7 +329,8 @@ const REAL_INCOME_RE =
  * {@link REFUND_SUGGESTION_MAX_GAP_DAYS} днів, той самий рахунок і валюта,
  * коли відомі. Ключ мерчанта як у `findCancellationPairs`; префікс
  * «Скасування./Повернення» знімається з опису повернення. Кешбек, відсотки й
- * зарплата не пропонуються. Ноги вже спарованих скасувань (`findCancelledTxIds`)
+ * зарплата не пропонуються; p2p-перекази (MCC 4829, переказ людині/внутрішній)
+ * не беруть участі ні як витрата, ні як повернення. Ноги вже спарованих скасувань (`findCancelledTxIds`)
  * пропускаються, тож нічого не дублюється.
  *
  * Впевненість: `high` - префікс і єдиний кандидат-витрата; `medium` - префікс
@@ -339,7 +363,7 @@ export function suggestRefundLinks<T extends RefundTxLike>(
     if (!tx || !tx.id || typeof tx.amount !== "number" || tx.amount === 0) {
       continue;
     }
-    if (taken.has(tx.id)) continue;
+    if (taken.has(tx.id) || isTransferLike(tx)) continue;
     const timeMs = txTimeMs(
       typeof tx.time === "string" ? Number(tx.time) : tx.time,
     );

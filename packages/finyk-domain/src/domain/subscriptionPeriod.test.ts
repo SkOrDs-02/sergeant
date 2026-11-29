@@ -275,4 +275,24 @@ describe("місячний еквівалент і підсумки", () => {
     expect(totals.excluded.map((s) => s.id)).toEqual(["d", "e"]);
     expect(totals.noAmount.map((s) => s.id)).toEqual(["f"]);
   });
+
+  it("валюта без списань: EUR не гривня; річна без якоря й списань місячна і просить місяць", () => {
+    expect(
+      getSubscriptionMonthlyEquivalent(
+        { currency: "EUR", expectedAmount: 1000 },
+        [],
+      ),
+    ).toBeNull();
+    const yearlyNoAnchor = {
+      id: "y",
+      period: "yearly" as const,
+      expectedAmount: 120_000,
+    };
+    expect(getSubscriptionMonthlyEquivalent(yearlyNoAnchor, [])).toBe(1200);
+    const anchored = { ...yearlyNoAnchor, id: "z", billingMonth: 3 };
+    expect(getSubscriptionMonthlyEquivalent(anchored, [])).toBe(100);
+    const totals = getSubscriptionsTotals([yearlyNoAnchor, anchored], []);
+    expect(totals.perMonth).toBe(1300);
+    expect(totals.needsBillingMonth.map((s) => s.id)).toEqual(["y"]);
+  });
 });

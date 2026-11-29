@@ -105,6 +105,15 @@ export function getLastTxForSubscription(
   return linked ?? byKeyword;
 }
 
+/** Символ валюти підписки без списань: порожня = ₴, невідома → без символу. */
+function subscriptionCurrencySymbol(currency: string | undefined): string {
+  const c = (currency ?? "").trim().toUpperCase();
+  if (c === "" || c === "UAH") return "₴";
+  if (c === "USD") return "$";
+  if (c === "EUR") return "€";
+  return "";
+}
+
 export function getSubscriptionAmountMeta(
   sub: Subscription,
   transactions: Transaction[],
@@ -114,7 +123,7 @@ export function getSubscriptionAmountMeta(
     const expected = Number(sub.expectedAmount);
     return {
       amount: expected > 0 ? expected / 100 : null,
-      currency: sub.currency === "USD" ? "$" : "₴",
+      currency: subscriptionCurrencySymbol(sub.currency),
       lastTx: null,
     };
   }
@@ -211,13 +220,33 @@ export function getSubscriptionMonthlyEquivalent(
 ): number | null {
   const meta = getSubscriptionAmountMeta(sub, transactions);
   if (meta.amount === null) return null;
+  // Без списання валюту каже `sub.currency`: порожня/відсутня = гривня (старі
+  // записи), будь-яка інша (USD, EUR, ...) не гривня.
+  const cur = (sub.currency ?? "").trim().toUpperCase();
   const isUah = meta.lastTx
     ? meta.currencyCode === CURRENCY.UAH
-    : sub.currency !== "USD";
+    : cur === "" || cur === "UAH";
   if (!isUah) return null;
-  const months =
-    SUBSCRIPTION_PERIOD_MONTHS[normalizeSubscriptionPeriod(sub.period)];
+  // Без якірного місяця й без списань розклад (`getSubscriptionDueDate`)
+  // лишає підписку місячною, тож і підсумок рахує її місячною.
+  const months = subscriptionNeedsBillingMonth(sub, transactions)
+    ? 1
+    : SUBSCRIPTION_PERIOD_MONTHS[normalizeSubscriptionPeriod(sub.period)];
   return roundKop(meta.amount / months);
+}
+
+/**
+ * `true` для квартальної/річної підписки без `billingMonth` і без жодного
+ * списання: якір невідомий, розклад і підсумки трактують її як місячну. UI
+ * має попросити місяць списання.
+ */
+export function subscriptionNeedsBillingMonth(
+  sub: Subscription,
+  transactions: Transaction[],
+): boolean {
+  if (normalizeSubscriptionPeriod(sub.period) === "monthly") return false;
+  if (normalizeBillingMonth(sub.billingMonth) !== undefined) return false;
+  return getLastTxForSubscription(sub, transactions) === null;
 }
 
 export interface SubscriptionsTotals<S extends Subscription = Subscription> {
@@ -229,6 +258,11 @@ export interface SubscriptionsTotals<S extends Subscription = Subscription> {
   excluded: S[];
   /** Підписки, суму яких ще невідомо (немає списання й `expectedAmount`). */
   noAmount: S[];
+  /**
+   * Квартальні/річні підписки без `billingMonth` і без списань: у сумі
+   * рахуються як місячні (як у розкладі); UI просить місяць списання.
+   */
+  needsBillingMonth: S[];
 }
 
 /** Підсумок «підписки за місяць / за рік» у гривнях (для Огляду). */
@@ -239,7 +273,11 @@ export function getSubscriptionsTotals<S extends Subscription>(
   let perMonth = 0;
   const excluded: S[] = [];
   const noAmount: S[] = [];
+  const needsBillingMonth: S[] = [];
   for (const sub of subs ?? []) {
+    if (subscriptionNeedsBillingMonth(sub, transactions)) {
+      needsBillingMonth.push(sub);
+    }
     const eq = getSubscriptionMonthlyEquivalent(sub, transactions);
     if (eq !== null) {
       perMonth += eq;
@@ -252,5 +290,11 @@ export function getSubscriptionsTotals<S extends Subscription>(
     }
   }
   perMonth = roundKop(perMonth);
-  return { perMonth, perYear: roundKop(perMonth * 12), excluded, noAmount };
+  return {
+    perMonth,
+    perYear: roundKop(perMonth * 12),
+    excluded,
+    noAmount,
+    needsBillingMonth,
+  };
 }

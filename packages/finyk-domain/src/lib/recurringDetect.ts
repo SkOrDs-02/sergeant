@@ -115,6 +115,12 @@ export interface RecurringCandidate {
    * кандидатів `detectRecurring` поля немає (трактуй як `monthly`).
    */
   period?: SubscriptionPeriod;
+  /**
+   * `true` для рідкого кандидата лише з двох списань (річна підписка з
+   * майже однаковою сумою і сервісним MCC). UI може не показувати такого
+   * кандидата за замовчуванням; `confidence` у нього завжди `low`.
+   */
+  weakEvidence?: boolean;
   /** Київський місяць (1-12) останнього списання; лише для рідких. */
   billingMonth?: number;
   cadence: RecurringCadence;
@@ -477,6 +483,39 @@ export interface DetectRareOptions extends Omit<
   maxAgeDays?: number;
 }
 
+/** MCC цифрових сервісів/підписок (не роздрібний магазин). */
+const SERVICE_MCCS: ReadonlySet<number> = new Set([
+  4899, 5735, 5815, 5816, 5817, 5818, 7372,
+]);
+
+/** Максимальне відхилення суми двох списань для «річної» пари, частка. */
+const TWO_CHARGE_MAX_AMOUNT_SPREAD = 0.02;
+
+/**
+ * Скільки списань потрібно рідкому кандидату. Квартальний: ≥3. Річний: ≥3,
+ * або рівно 2 з майже однаковою сумою (≤2%) і сервісним MCC обох списань;
+ * інакше дві випадкові покупки в одного мерчанта через рік стали б «підпискою».
+ */
+function rareRunQualifies(
+  period: RareBand["period"],
+  run: readonly RecurringTx[],
+  absAmounts: readonly number[],
+): "strong" | "weak" | null {
+  if (run.length >= 3) return "strong";
+  if (period !== "yearly" || run.length !== 2) return null;
+  const hi = Math.max(...absAmounts);
+  const lo = Math.min(...absAmounts);
+  if (
+    hi <= 0 ||
+    (hi - lo) / mean([...absAmounts]) > TWO_CHARGE_MAX_AMOUNT_SPREAD
+  )
+    return null;
+  const service = run.every(
+    (t) => typeof t.mcc === "number" && SERVICE_MCCS.has(t.mcc),
+  );
+  return service ? "weak" : null;
+}
+
 function bandOfGap(gapDays: number): RareBand | null {
   return (
     RARE_BANDS.find((b) => gapDays >= b.minDays && gapDays <= b.maxDays) ?? null
@@ -485,7 +524,8 @@ function bandOfGap(gapDays: number): RareBand | null {
 
 /**
  * Рідкі регулярні платежі (квартальні й річні: страховка, домен, річна
- * підписка) по ВСІЙ наявній історії без вікна 120 днів: ≥2 списання одного
+ * підписка) по ВСІЙ наявній історії без вікна 120 днів: ≥3 (річні: або 2 з
+ * майже однаковою сумою і сервісним MCC, `weakEvidence`) списання одного
  * мерчанта з інтервалом ~91±10 або ~365±20 днів і близькою сумою
  * (CV ≤ 25%, як у місячних).
  *
@@ -550,6 +590,8 @@ export function detectRareRecurring(
 
     const absAmounts = run.map((t) => Math.abs(t.amount));
     if (amountCoefficientOfVariation(absAmounts) > MAX_AMOUNT_CV) continue;
+    const strength = rareRunQualifies(band.period, run, absAmounts);
+    if (!strength) continue;
 
     const lastTx = run[run.length - 1];
     if (!lastTx) continue;
@@ -581,6 +623,7 @@ export function detectRareRecurring(
       billingMonth: Number(kyivDate.slice(5, 7)),
       occurrences: run.length,
       confidence: toConfidence(run.length),
+      ...(strength === "weak" ? { weakEvidence: true } : {}),
       lastTxTime: lastTx.time,
       nextExpectedTime: Math.round(lastTx.time + averageGapDays * DAY_SECONDS),
       sampleTxIds: [...run]
