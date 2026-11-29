@@ -7,6 +7,7 @@ import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategory
 import {
   isGoalArchived,
   limitBudgetCategoryIds,
+  sumGoalContributions,
 } from "@sergeant/finyk-domain/domain/budget";
 import { isDebtArchived } from "@sergeant/finyk-domain/domain/debtEngine";
 import {
@@ -306,10 +307,7 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
 // (contributions). Апгрейд — протягнути jar-баланс сюди, коли знадобиться.
 function goalSavedAmount(goal: BudgetGoal): number {
   if (Array.isArray(goal.contributions) && goal.contributions.length > 0) {
-    return goal.contributions.reduce(
-      (s, c) => s + (Number(c?.amountUah) || 0),
-      0,
-    );
+    return sumGoalContributions(goal.contributions);
   }
   return goal.savedAmount || 0;
 }

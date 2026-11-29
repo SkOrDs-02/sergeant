@@ -534,7 +534,13 @@ export function sumGoalContributions(
   contributions: readonly GoalContribution[] | null | undefined,
 ): number {
   if (!Array.isArray(contributions)) return 0;
-  return contributions.reduce((s, c) => s + (Number(c?.amountUah) || 0), 0);
+  // Сума в цілих копійках: float-сума гривень (400.40 + 200.20 - 100.10)
+  // давала 500.4999… і округлялась у відображенні вниз.
+  const kopiykas = contributions.reduce(
+    (s, c) => s + Math.round((Number(c?.amountUah) || 0) * 100),
+    0,
+  );
+  return kopiykas / 100;
 }
 
 export interface GoalSavedInput {
@@ -550,7 +556,9 @@ export interface GoalSavedInput {
 export function calculateGoalSavedAmount(goal: GoalSavedInput): number {
   const fromJar = Number(goal.linkedJarBalanceUah) || 0;
   const fromContributions = sumGoalContributions(goal.contributions);
-  return fromJar + fromContributions;
+  return (
+    (Math.round(fromJar * 100) + Math.round(fromContributions * 100)) / 100
+  );
 }
 
 // Міграція без втрат (design decision #4): наявний `savedAmount > 0`

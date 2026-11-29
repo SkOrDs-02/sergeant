@@ -427,6 +427,26 @@ describe("budget: goal saved amount (jar + contributions)", () => {
     ).toBe(750.5);
   });
 
+  it("sums in integer kopiykas: 400.40 + 200.20 - 100.10 === 500.50 (withdrawal)", () => {
+    const sum = sumGoalContributions([
+      { id: "1", amountUah: 400.4, date: "2026-01-01" },
+      { id: "2", amountUah: 200.2, date: "2026-01-02" },
+      { id: "3", amountUah: -100.1, date: "2026-01-03" },
+    ]);
+    expect(sum).toBe(500.5);
+    expect(Math.round(sum)).toBe(
+      Math.round(
+        sumGoalContributions([{ id: "x", amountUah: 500.5, date: "d" }]),
+      ),
+    );
+    expect(
+      calculateGoalSavedAmount({
+        linkedJarBalanceUah: 0.1,
+        contributions: [{ id: "1", amountUah: 0.2, date: "d" }],
+      }),
+    ).toBe(0.3);
+  });
+
   it("calculateGoalSavedAmount = jar balance + contributions when a jar is linked", () => {
     const saved = calculateGoalSavedAmount({
       linkedJarBalanceUah: 1000,
