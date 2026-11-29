@@ -16,7 +16,13 @@ import { DateField } from "@shared/components/ui/DateField";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import type { Dispatch, SetStateAction } from "react";
-import { pauseHabitBetween, resumeHabitFrom } from "../lib/routineStorage";
+import {
+  loadRoutineState,
+  pauseHabitBetween,
+  resumeHabitFrom,
+} from "../lib/routineStorage";
+import { dateKeyFromDate, parseDateKey } from "../lib/hubCalendarAggregate";
+import { addDays } from "../lib/weekUtils";
 import type { Habit, RoutineState } from "../lib/types";
 
 export interface HabitPauseSectionProps {
@@ -24,6 +30,29 @@ export interface HabitPauseSectionProps {
   /** Київський день «сьогодні» — межа, від якої пропонуємо паузу. */
   todayKey: string;
   setRoutine: Dispatch<SetStateAction<RoutineState>>;
+  /**
+   * Дні, у які звичку вже виконано. Необовʼязково: без пропа читаємо зі
+   * сховища (див. `useDoneDays`).
+   */
+  completedDays?: readonly string[] | undefined;
+}
+
+// Підказка, а не блокування: людина вправі поставити паузу на день із
+// відміткою, але має знати, що цей день у серію не піде.
+const DONE_IN_PAUSE_HINT =
+  "На цю дату вже є відмітка: виконані дні в межах паузи в серію не йдуть.";
+
+/** Захисне читання зі сховища: збій читання не повинен ламати аркуш. */
+function readDoneDays(habitId: string): readonly string[] {
+  try {
+    return loadRoutineState().completions[habitId] ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function nextDayKey(dateKey: string): string {
+  return dateKeyFromDate(addDays(parseDateKey(dateKey), 1));
 }
 
 function formatUk(dateKey: string): string {
@@ -41,8 +70,15 @@ export function HabitPauseSection({
   habit,
   todayKey,
   setRoutine,
+  completedDays,
 }: HabitPauseSectionProps) {
-  const [from, setFrom] = useState(todayKey);
+  const done = completedDays ?? readDoneDays(habit.id);
+  // AI-CONTEXT: «від сьогодні» викидає з серії вже виконаний сьогоднішній
+  // день (три виконання → серія 2). Якщо сьогодні звичку вже відмічено,
+  // пропонуємо стартувати паузу завтра.
+  const [from, setFrom] = useState(() =>
+    done.includes(todayKey) ? nextDayKey(todayKey) : todayKey,
+  );
   const [to, setTo] = useState("");
   const fromId = useId();
   const toId = useId();
@@ -52,6 +88,7 @@ export function HabitPauseSection({
   const active = intervals.find(
     (iv) => todayKey >= iv.from && (iv.to === null || todayKey <= iv.to),
   );
+  const doneInPause = done.some((d) => d >= from && d <= (to || from));
   const planned = intervals.filter((iv) => iv.from > todayKey);
 
   const declare = () => {
@@ -114,6 +151,11 @@ export function HabitPauseSection({
               className="routine-touch-field"
             />
           </div>
+          {doneInPause && (
+            <p role="status" className="text-style-label text-subtle">
+              {DONE_IN_PAUSE_HINT}
+            </p>
+          )}
           <Button
             type="button"
             size="sm"

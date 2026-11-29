@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { completionNoteKey } from "../lib/completionNoteKey";
-import { setCompletionNote } from "../lib/routineStorage";
+import { loadRoutineState, setCompletionNote } from "../lib/routineStorage";
 import type { RoutineState } from "../lib/types";
 
 /**
@@ -125,15 +125,19 @@ export function useCompletionNoteDrafts(
     return () => {
       // Flush any outstanding drafts synchronously on unmount so nothing is
       // silently dropped when the user navigates away mid-typing.
+      //
+      // AI-CONTEXT: пишемо ПРЯМО через сховище, а не через `setRoutine(updater)`.
+      // На анмаунті React не гарантує виконання updater-а (компонент уже
+      // знімається), і нотатка тихо губилась. `setCompletionNote` персистить
+      // синхронно, тож після нього передаємо в `setRoutine` готовий стан
+      // (а не функцію) лише для синхронізації стану, якщо хост ще живий.
       const drafts = Object.values(noteDraftsRef.current);
       if (drafts.length > 0) {
-        setRoutine((s) => {
-          let next = s;
-          for (const d of drafts) {
-            next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
-          }
-          return next;
-        });
+        let next = loadRoutineState();
+        for (const d of drafts) {
+          next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
+        }
+        setRoutine(next);
       }
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();

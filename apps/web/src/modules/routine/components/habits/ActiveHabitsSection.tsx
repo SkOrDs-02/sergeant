@@ -9,11 +9,8 @@ import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
-import {
-  EmptyState,
-  FirstCloudPullGate,
-  ModuleEmptyState,
-} from "@shared/components/ui/EmptyState";
+import { EmptyState, ModuleEmptyState } from "@shared/components/ui/EmptyState";
+import { RoutineEmptyGate } from "../RoutineEmptyGate";
 import { messages } from "@shared/i18n/uk";
 import { sortHabitsByOrder } from "../../lib/habitOrder";
 import {
@@ -102,9 +99,10 @@ export function ActiveHabitsSection({
         </>
       )}
       {!hasActive && (
-        // data-59/60 (FULL-20261126-ROUTINE-6): поки копія не наздогнала
-        // акаунт, замість порожнього стану «Завантажую з хмари…».
-        <FirstCloudPullGate>
+        // Поки читання локальної бази не дало першого рішення, а далі поки
+        // копія не наздогнала акаунт (data-59/60, FULL-20261126-ROUTINE-6),
+        // замість порожнього стану стан завантаження.
+        <RoutineEmptyGate>
           <ModuleEmptyState
             module="routine"
             title={messages.routine.emptyHabits}
@@ -112,7 +110,7 @@ export function ActiveHabitsSection({
             onAction={onCreateHabit}
             actionLabel={messages.routine.createHabit}
           />
-        </FirstCloudPullGate>
+        </RoutineEmptyGate>
       )}
       {/* Порожній РЕЗУЛЬТАТ ПОШУКУ — не те саме, що порожній список. Вище
           `ModuleEmptyState` ловить лише `!hasActive` («звичок ще немає»), тож при

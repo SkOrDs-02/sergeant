@@ -28,7 +28,7 @@ import type { HabitRangeCellState } from "@sergeant/routine-domain";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { cn } from "@shared/lib/ui/cn";
 import { Card } from "@shared/components/ui/Card";
-import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
+import { RoutineEmptyGate } from "./RoutineEmptyGate";
 import { Measure } from "@shared/components/ui/Measure";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
@@ -148,10 +148,11 @@ export function HabitRangeGrid({
       {rows.length === 0 ? (
         (habits?.length ?? 0) === 0 ? (
           // data-59/60 (FULL-20261126-ROUTINE-6): без цього «Звичок ще немає.»
-          // блимало до «Завантажую з хмари…».
-          <FirstCloudPullGate compact>
+          // блимало до «Завантажую з хмари…», а в гостя ще й ~3 с до першого
+          // читання локальної бази.
+          <RoutineEmptyGate compact>
             <p className="text-style-body text-subtle">{M.emptyNoHabits}</p>
-          </FirstCloudPullGate>
+          </RoutineEmptyGate>
         ) : (
           <p className="text-style-body text-subtle">{M.empty}</p>
         )
@@ -190,7 +191,9 @@ export function HabitRangeGrid({
                 <li key={row.habitId} className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5 text-style-label-lg font-semibold text-text">
-                      <span className="truncate">{name}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {name}
+                      </span>
                     </span>
                     <span className="shrink-0 text-style-label text-muted tabular-nums">
                       {row.completed}/{row.scheduled} ·{" "}

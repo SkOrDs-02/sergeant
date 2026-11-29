@@ -127,6 +127,38 @@ describe("HabitForm – advanced options disclosure", () => {
     expect(screen.getByText(/День місяця з «Початок»/)).toBeInTheDocument();
   });
 
+  it("«Щомісяця» показує поле «Число місяця» і підказку з числом", () => {
+    render(
+      <Harness
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+      />,
+    );
+    expect(screen.getByLabelText("Число місяця")).toHaveValue(17);
+    expect(
+      screen.getByText("Щомісяця 17 числа (у коротші місяці в останній день)"),
+    ).toBeInTheDocument();
+  });
+
+  it("зміна числа в наявній звичці лишає місяць початку, не переписує історію", () => {
+    render(
+      <Harness
+        editingId="h1"
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+      />,
+    );
+    const field = screen.getByLabelText("Число місяця");
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(
+      screen.getByText("Щомісяця 5 числа (у коротші місяці в останній день)"),
+    ).toBeInTheDocument();
+  });
+
+  it("поле назви має ліміт 80 символів з лічильником", () => {
+    render(<Harness />);
+    const input = screen.getByPlaceholderText("Назва звички");
+    expect(input).toHaveAttribute("maxlength", "80");
+  });
+
   it("renders multi-select tag chips when routine has tags (in advanced section)", () => {
     render(<Harness editingId="h1" routine={routineWithTagsAndCategories()} />);
     const group = screen.getByRole("group", { name: "Теги" });

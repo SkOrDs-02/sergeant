@@ -297,4 +297,46 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     expect(saved.reminderTimes).toEqual(["08:00"]);
     expect(saved.endDate).toBe("2026-12-31");
   });
+
+  it("не каже «оновлено», якщо звичку тим часом видалено", async () => {
+    const onClose = vi.fn();
+    function DeletedHarness() {
+      const [routine, setRoutine] = useState<RoutineState>({
+        ...defaultRoutineState(),
+        habits: [makeHabit("h1", "Пошта")],
+      });
+      return (
+        <ToastProvider>
+          <button
+            type="button"
+            onClick={() => setRoutine((s) => ({ ...s, habits: [] }))}
+          >
+            видалити з іншого пристрою
+          </button>
+          <HabitQuickCreateDialog
+            open
+            routine={routine}
+            setRoutine={setRoutine}
+            onClose={onClose}
+            editingId="h1"
+          />
+          <ToastContainer />
+        </ToastProvider>
+      );
+    }
+    render(<DeletedHarness />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "видалити з іншого пристрою",
+        hidden: true,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+
+    expect(
+      await screen.findByText("Цю звичку вже видалено, зміни не збережено."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Звичку оновлено.")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+  });
 });

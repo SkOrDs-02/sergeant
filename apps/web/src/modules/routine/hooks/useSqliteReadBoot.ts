@@ -16,6 +16,16 @@ import { useEffect, useRef } from "react";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { bootSqliteReadPath } from "../lib/sqliteReadBoot";
 import { emitRoutineStorage } from "../lib/routineStorage";
+import {
+  expectRoutineReadBootNow,
+  markRoutineReadBootStarted,
+  settleRoutineReadBoot,
+} from "../lib/readBootState";
+
+// AI-CONTEXT: модуль вантажиться разом із хуком, тож з першого рендера екрани
+// Рутини вже знають, що read-boot очікується, і не малюють «Звичок ще немає»
+// до першого читання бази (див. `lib/readBootState.ts`).
+expectRoutineReadBootNow();
 
 export function useSqliteReadBoot(): void {
   // AI-CONTEXT: demo and anonymous sessions both bypass auth (no user
@@ -31,12 +41,18 @@ export function useSqliteReadBoot(): void {
     if (didBoot.current || !userId) return;
     didBoot.current = true;
 
-    void bootSqliteReadPath(userId).then((activated) => {
-      if (activated) {
-        // Re-emit so any mounted useRoutineState hooks re-read with
-        // the SQLite-overlaid completions.
-        emitRoutineStorage();
-      }
-    });
+    markRoutineReadBootStarted();
+    void bootSqliteReadPath(userId)
+      .then((activated) => {
+        if (activated) {
+          // Re-emit so any mounted useRoutineState hooks re-read with
+          // the SQLite-overlaid completions.
+          emitRoutineStorage();
+        }
+      })
+      // Рішення є і на збої: читати нема звідки, порожній стан правдивий.
+      // Після `emit`, щоб екран і гейт оновились одним батчем без кадру
+      // «порожньо».
+      .finally(settleRoutineReadBoot);
   }, [userId]);
 }

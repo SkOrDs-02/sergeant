@@ -10,10 +10,8 @@ import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
 import { Input } from "@shared/components/ui/Input";
 import { messages } from "@shared/i18n/uk";
-import {
-  EmptyState,
-  FirstCloudPullGate,
-} from "@shared/components/ui/EmptyState";
+import { EmptyState } from "@shared/components/ui/EmptyState";
+import { RoutineEmptyGate } from "./RoutineEmptyGate";
 import { HabitDetailSheet } from "./HabitDetailSheet";
 import { FizrukDayPlanSheet } from "@fizruk/components/planning/FizrukDayPlanSheet";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
@@ -260,10 +258,11 @@ export function RoutineCalendarPanel({
           />
         )}
         {listIsEmpty && !hasListFilter && hasNoHabits && (
-          // data-59/60: поки копія не наздогнала акаунт, тут «Завантажую з хмари…».
-          <FirstCloudPullGate className="py-7">
+          // Поки читання локальної бази не дало першого рішення, а далі поки
+          // копія не наздогнала акаунт (data-59/60), тут стан завантаження.
+          <RoutineEmptyGate className="py-7">
             <EmptyState className="py-7" title={messages.routine.emptyHabits} />
-          </FirstCloudPullGate>
+          </RoutineEmptyGate>
         )}
         {listIsEmpty && !hasListFilter && !hasNoHabits && (
           <EmptyState
@@ -367,7 +366,7 @@ export function RoutineCalendarPanel({
                                 : undefined
                           }
                         >
-                          <p className="font-semibold text-text text-style-label-lg leading-snug">
+                          <p className="font-semibold text-text text-style-label-lg leading-snug [overflow-wrap:anywhere]">
                             {e.title}
                           </p>
                           <p className="text-style-label text-muted mt-0.5">

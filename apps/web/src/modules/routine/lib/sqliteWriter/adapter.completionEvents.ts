@@ -6,7 +6,10 @@ import { webKVStore } from "@shared/lib/storage/storage";
 
 import { fireSyncOutboxUpsert } from "../../../../core/syncEngine/fireSyncOutboxUpsert.js";
 import { ROUTINE_DAY_ANCHOR } from "../dayAnchor.js";
-import { COMPLETION_EVENT_INSERT_SQL } from "./adapter.sql.js";
+import {
+  COMPLETION_EVENT_INSERT_SQL,
+  COMPLETION_EVENT_PAIR_SQL,
+} from "./adapter.sql.js";
 import type { CompletionEventAppendOp } from "./diff.js";
 
 /**
@@ -49,11 +52,27 @@ export async function appendCompletionEvent(
 ): Promise<void> {
   const deviceId = completionEventEnv.deviceId();
   const tzOffsetMin = completionEventEnv.tzOffsetMin();
+  // Журнал цієї пари (звичка, день, пристрій): з нього — і дискримінатор
+  // повторного переходу, і ідемпотентність холодного старту.
+  const prior = await client.all<{ state: string }>(COMPLETION_EVENT_PAIR_SQL, [
+    op.habitId,
+    op.dateKey,
+    deviceId,
+  ]);
+  // Холодний старт дифить порожній стан проти завантаженого й читає кожну
+  // наявну відмітку як свіжий `add`. Якщо остання подія пари вже має цей
+  // стан — нового факту немає, рядок не пишемо (інакше кожен старт плодив би
+  // дубль під новим дискримінатором).
+  if (prior.length > 0 && prior[prior.length - 1]?.state === op.state) return;
   const id = buildCompletionEventId({
     habitId: op.habitId,
     dateKey: op.dateKey,
     state: op.state,
     deviceId,
+    // AI-DANGER: лічильник подій пари, НЕ час (беклог-пастка #1). Перша
+    // подія пари (0) лишає старий 4-частинний id, тож наявні рядки й сервер
+    // не зачеплені; done→undone→done дає три різні id.
+    discriminator: prior.length > 0 ? prior.length : undefined,
   });
 
   await client.run(COMPLETION_EVENT_INSERT_SQL, [

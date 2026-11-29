@@ -1,4 +1,8 @@
-import { ROUTINE_EVENT, type RoutineState } from "@sergeant/routine-domain";
+import {
+  ROUTINE_EVENT,
+  defaultRoutineState,
+  type RoutineState,
+} from "@sergeant/routine-domain";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import type { DualWriteOutcome } from "@sergeant/dualwrite-core";
 import { logger as webLogger } from "@shared/lib";
@@ -26,9 +30,16 @@ import {
   endRoutineLocalWrite,
 } from "../localWriteWindow.js";
 import {
+  getCachedSqliteCompletions,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
+  setRoutineColdRebaseListener,
 } from "../sqliteReader.js";
+import {
+  isRoutineReadBootBlockingWrites,
+  whenRoutineReadBootSettled,
+} from "../readBootState.js";
+import type { ColdRebaseCorrection } from "../sqliteColdMerge.js";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 
 /**
@@ -198,8 +209,17 @@ async function runRoutineOps(
   ops: readonly RoutineDualWriteOp[],
   clientTs: string,
   next: RoutineState | null,
+  deferParity?: (probe: () => Promise<void>) => void,
 ): Promise<DualWriteOutcome> {
   if (ops.length === 0) return { status: "skipped", reason: "no-ops" };
+
+  // Опи не торкаються диска, доки read-boot його не прочитав: запис, складений
+  // поверх порожнього кеша, інакше затирав порядок і prefs наявних звичок
+  // раніше, ніж boot їх побачив. Журнал уже тримає запис (він переживе
+  // перезавантаження), а `readBootState` має стелю, тож вічно це не чекає.
+  // Без boot у польоті не додаємо жодного await: порядок мікротасків шляху
+  // запису лишається таким, яким його знають наявні гейти.
+  if (isRoutineReadBootBlockingWrites()) await whenRoutineReadBootSettled();
 
   const userId = ctx.getUserId();
   if (!userId) {
@@ -235,6 +255,35 @@ async function runRoutineOps(
   // (`recordReadFallback`) so triage can tell `SELECT failing` apart
   // from a real LS↔SQLite divergence (`recordParityCheck("…",
   // "mismatch", …)`).
+  //
+  // Семплінг: проба — це 9 повних SELECT-ів по всіх таблицях, а раніше вона
+  // йшла після КОЖНОГО тапу й сиділа всередині вікна локального запису
+  // (`localWriteWindow`), тож тримала його відкритим і відкидала знімки
+  // читача. Тепер раз на сесію (перший застосований запис) і кожен N-й, а
+  // коли виклик може відкласти, то й після закриття вікна.
+  if (shouldSampleParity()) {
+    const probe = () => runParityProbe(client, userId, next);
+    if (deferParity) deferParity(probe);
+    else await probe();
+  }
+
+  return { status: "applied", result };
+}
+
+/** Проба паритету: перший запис сесії, далі кожен N-й. */
+export const PARITY_SAMPLE_EVERY = 20;
+let appliedRuns = 0;
+
+function shouldSampleParity(): boolean {
+  appliedRuns += 1;
+  return appliedRuns === 1 || appliedRuns % PARITY_SAMPLE_EVERY === 0;
+}
+
+async function runParityProbe(
+  client: SqliteMigrationClient,
+  userId: string,
+  next: RoutineState,
+): Promise<void> {
   try {
     const parity = await probeRoutineParity(client, userId, next);
     recordParityCheck("routine", parity.result, parity.details);
@@ -246,9 +295,25 @@ async function runRoutineOps(
         : "parity-probe-failed",
     );
   }
-
-  return { status: "applied", result };
 }
+
+/** Test-only: скинути лічильник семплінгу паритету. */
+export function __resetRoutineParitySamplingForTests(): void {
+  appliedRuns = 0;
+}
+
+// Після першого читання диска, коли кеш уже був прогрітий записом поверх
+// порожнього стану, whole-blob рядки (порядок, prefs) могли бути записані з
+// порожньої бази: reader віддає пару, диф якої їх виправляє.
+setRoutineColdRebaseListener(({ prev, next }: ColdRebaseCorrection) => {
+  const completions = getCachedSqliteCompletions().completions;
+  const toState = (fields: ColdRebaseCorrection["prev"]): RoutineState => ({
+    ...defaultRoutineState(),
+    ...fields,
+    completions,
+  });
+  triggerRoutineDualWrite(toState(prev), toState(next), { ordered: true });
+});
 
 // Розписка про всі запущені записи. Навмисно `allSettled`, а не
 // послідовна черга як у finyk/nutrition: тут завдання стартує одразу,
@@ -277,8 +342,11 @@ export async function routineDualWriteIdle(): Promise<void> {
  * doesn't pay any latency on the happy path.
  */
 /** Записи, що прийшли до реєстрації контексту — див. AI-DANGER у {@link triggerRoutineDualWrite}. */
-let pendingBeforeRegistration: { prev: RoutineState; next: RoutineState }[] =
-  [];
+let pendingBeforeRegistration: {
+  prev: RoutineState;
+  next: RoutineState;
+  ordered: boolean;
+}[] = [];
 
 /** Скільки записів пішло в буфер до реєстрації контексту. Монотонний. */
 let bufferedRuns = 0;
@@ -291,13 +359,23 @@ function flushPendingBeforeRegistration(): void {
   if (pendingBeforeRegistration.length === 0) return;
   const queued = pendingBeforeRegistration;
   pendingBeforeRegistration = [];
-  for (const { prev, next } of queued) triggerRoutineDualWrite(prev, next);
+  for (const { prev, next, ordered } of queued) {
+    triggerRoutineDualWrite(prev, next, { ordered });
+  }
 }
 
+/**
+ * `ordered` — запуск застосовує опи ПІСЛЯ всіх запусків, що вже в польоті.
+ * Звичайні записи конкурують між собою (див. `inFlight`), а корекція
+ * whole-blob рядків після злиття холодного запису мусить лягти останньою:
+ * інакше її `routine_habit_order` міг би випередити старий запис `["new"]`.
+ */
 export function triggerRoutineDualWrite(
   prev: RoutineState,
   next: RoutineState,
+  opts?: { ordered?: boolean },
 ): void {
+  const ordered = opts?.ordered === true;
   const ctx = registeredContext;
   if (!ctx) {
     // AI-DANGER: контекст реєструється лише після auth-резолву
@@ -311,7 +389,7 @@ export function triggerRoutineDualWrite(
     // сторінки — той самий шаблон, що в Їжі (2026-09-28). Перезавантаження
     // ДО реєстрації буфер не переживе: userId ще невідомий, журналювати нема
     // під чим.
-    pendingBeforeRegistration.push({ prev, next });
+    pendingBeforeRegistration.push({ prev, next, ordered });
     bufferedRuns += 1;
     return;
   }
@@ -327,7 +405,7 @@ export function triggerRoutineDualWrite(
           clientTs,
         })
       : null;
-  startRoutineRun(ctx, ops, clientTs, next, journalId);
+  startRoutineRun(ctx, ops, clientTs, next, journalId, ordered);
 }
 
 interface RoutineJournalPayload {
@@ -363,18 +441,24 @@ function startRoutineRun(
   clientTs: string,
   next: RoutineState | null,
   journalId: string | null,
+  ordered = false,
 ): void {
+  // Бар'єр беремо синхронно, до того як `inFlight` вкаже на цей запуск.
+  const barrier: Promise<unknown> = ordered ? inFlight : Promise.resolve();
   // Вікно відкривається СИНХРОННО, ще до мікротаски: оновлення кеша, яке
   // стартує в цьому ж тіку, має вже бачити запис у польоті. Розбір —
   // `../localWriteWindow.ts`.
   beginRoutineLocalWrite();
   let outcome: DualWriteOutcome | null = null;
+  let parityProbe: (() => Promise<void>) | null = null;
   // Schedule on a microtask so a synchronous LS-side caller gets
   // control back before any async work begins.
-  const task = Promise.resolve()
+  const task = barrier
     .then(async () => {
       const outboxSettled = outboxCheckpoint();
-      outcome = await runRoutineOps(ctx, ops, clientTs, next);
+      outcome = await runRoutineOps(ctx, ops, clientTs, next, (probe) => {
+        parityProbe = probe;
+      });
       recordDualWriteOutcome("routine", outcome);
       // «sqlite недоступна» лишає запис у журналі для наступного буту.
       // Рядок outbox, що ще не ліг, теж лишає запис (див. outboxCheckpoint).
@@ -391,6 +475,11 @@ function startRoutineRun(
     // дійшовши до логу.
     .finally(() => {
       endRoutineLocalWrite();
+    })
+    .then(async () => {
+      // Паритет читає всі таблиці: після закриття вікна, а не всередині нього.
+      const probe = parityProbe as (() => Promise<void>) | null;
+      if (probe) await probe();
     })
     .then(() => {
       // Реплей (`next === null`) — після закриття вікна, інакше гвард

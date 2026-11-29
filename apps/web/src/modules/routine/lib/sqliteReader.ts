@@ -22,24 +22,33 @@
  */
 
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
-import {
-  SKIP_REASONS,
-  isAutoMarkSource,
-  normalizeHabitCounts,
-  parseHabitSkipKey,
-  type Habit,
-  type HabitSkip,
-  type PauseInterval,
-  type Tag,
-  type Category,
-  type RoutinePrefs,
-  type SkipReason,
-  type WeeklyTargetInterval,
+import type {
+  Habit,
+  HabitSkip,
+  Tag,
+  Category,
+  RoutinePrefs,
 } from "@sergeant/routine-domain";
+import {
+  readCategories,
+  readCompletionNotes,
+  readHabitCounts,
+  readHabitOrder,
+  readHabitSkips,
+  readHabits,
+  readPrefs,
+  readTags,
+} from "./sqliteReaderTables.js";
 import {
   markRoutineLocalWrites,
   routineLocalWritesMoved,
 } from "./localWriteWindow.js";
+import {
+  computeColdRebaseCorrection,
+  mergeColdCompletions,
+  mergeColdWriteOverDisk,
+  type ColdRebaseCorrection,
+} from "./sqliteColdMerge.js";
 
 // -----------------------------------------------------------------------
 // Legacy completions cache (unchanged API, still used by loadRoutineState)
@@ -58,6 +67,29 @@ const EMPTY_CACHE: SqliteCompletionsCache = {
 };
 
 let cache: SqliteCompletionsCache = { ...EMPTY_CACHE };
+
+// «Диск уже прочитано»: перша публікація знімка з SQLite (або тестовий сід).
+// Доти кеш міг прогрітись лише write-through-ом поверх порожнього стану
+// (`*ColdWritten`), і знімок диска не відкидають, а зливають зі «своїм»
+// станом (`./sqliteColdMerge.ts`). Без цього запис до read-boot ховав
+// наявні звички на сесію (знахідка ревʼю 2026-11-29, P3/P3b).
+let completionsDiskLoaded = false;
+let completionsColdWritten = false;
+let stateDiskLoaded = false;
+let stateColdWritten = false;
+
+/**
+ * Слухач корекції whole-blob рядків після злиття (порядок і prefs). Реєструє
+ * writer; reader не імпортує writer, щоб не робити цикл.
+ */
+let coldRebaseListener: ((correction: ColdRebaseCorrection) => void) | null =
+  null;
+
+export function setRoutineColdRebaseListener(
+  listener: ((correction: ColdRebaseCorrection) => void) | null,
+): void {
+  coldRebaseListener = listener;
+}
 
 // DCRUD-007b (mirror of finyk/sqliteReader.ts): concurrent refreshes
 // resolve last-writer-wins on the cache; a refresh that started before
@@ -113,6 +145,19 @@ export async function refreshSqliteCompletions(
     list.sort();
   }
 
+  if (completionsColdWritten && !completionsDiskLoaded) {
+    // Кеш прогріто write-through-ом до першого читання диска: знімок не
+    // відкидаємо (ні за seq, ні за вікном запису), а зливаємо зі своїм станом.
+    completionsPublishedSeq = Math.max(completionsPublishedSeq, seq);
+    completionsDiskLoaded = true;
+    completionsColdWritten = false;
+    cache = {
+      completions: mergeColdCompletions(completions, cache.completions),
+      // eslint-disable-next-line no-restricted-syntax -- UTC-мітка прогріву кешу, не доменний день
+      refreshedAt: new Date().toISOString(),
+    };
+    return cache;
+  }
   if (seq <= completionsPublishedSeq) return cache;
   // Той самий причинний гвард, що й у `refreshSqliteRoutineState`: знімок,
   // прочитаний доки dual-write у польоті, старший за write-through-відмітку.
@@ -128,6 +173,7 @@ export async function refreshSqliteCompletions(
     return cache;
   }
   completionsPublishedSeq = seq;
+  completionsDiskLoaded = true;
   // eslint-disable-next-line no-restricted-syntax -- `refreshedAt` — це UTC-мітка «коли кеш прогріли», а не доменний день: вона порівнюється лише сама з собою (warm/cold гейт), тож київська межа доби до неї не застосовна
   cache = { completions, refreshedAt: new Date().toISOString() };
   return cache;
@@ -138,6 +184,8 @@ export function clearSqliteCompletionsCache(): void {
   cache = { ...EMPTY_CACHE };
   completionsRefreshSeq = 0;
   completionsPublishedSeq = 0;
+  completionsDiskLoaded = false;
+  completionsColdWritten = false;
 }
 
 // -----------------------------------------------------------------------
@@ -199,6 +247,18 @@ export async function refreshSqliteRoutineState(
       readHabitCounts(client, userId),
     ]);
 
+  if (stateColdWritten && !stateDiskLoaded) {
+    return publishColdMergedState(seq, {
+      habits,
+      tags,
+      categories,
+      prefs,
+      habitOrder: order,
+      completionNotes: notes,
+      skips,
+      counts,
+    });
+  }
   if (seq <= statePublishedSeq) return stateCache;
   // Знімок, прочитаний доки локальний запис у польоті, причинно старший за
   // оптимістичний стан — публікувати його означає затерти щойно створене
@@ -209,6 +269,7 @@ export async function refreshSqliteRoutineState(
     return stateCache;
   }
   statePublishedSeq = seq;
+  stateDiskLoaded = true;
   stateCache = {
     habits,
     tags,
@@ -224,11 +285,40 @@ export async function refreshSqliteRoutineState(
   return stateCache;
 }
 
+/**
+ * Перше читання диска, коли кеш уже прогрітий write-through-ом поверх
+ * порожнього стану: публікуємо злиття, а не знімок. Корекцію whole-blob рядків
+ * (порядок, prefs) віддаємо слухачу вже ПІСЛЯ публікації.
+ */
+function publishColdMergedState(
+  seq: number,
+  disk: Omit<SqliteRoutineStateCache, "refreshedAt">,
+): SqliteRoutineStateCache {
+  const { refreshedAt: _warmedAt, ...mine } = stateCache;
+  const merged = mergeColdWriteOverDisk(disk, mine);
+  const correction = computeColdRebaseCorrection(merged, mine);
+  statePublishedSeq = Math.max(statePublishedSeq, seq);
+  stateDiskLoaded = true;
+  stateColdWritten = false;
+  // eslint-disable-next-line no-restricted-syntax -- UTC-мітка прогріву кешу, не доменний день
+  stateCache = { ...merged, refreshedAt: new Date().toISOString() };
+  if (correction && coldRebaseListener) {
+    try {
+      coldRebaseListener(correction);
+    } catch {
+      /* корекція best-effort: збій не має ламати публікацію кеша */
+    }
+  }
+  return stateCache;
+}
+
 /** Reset full-state cache — used by tests. */
 export function clearSqliteRoutineStateCache(): void {
   stateCache = { ...EMPTY_STATE_CACHE };
   stateRefreshSeq = 0;
   statePublishedSeq = 0;
+  stateDiskLoaded = false;
+  stateColdWritten = false;
 }
 
 /**
@@ -257,6 +347,7 @@ export function setCachedSqliteRoutineState(
   // Write-through publishes too (DCRUD-007b): an older in-flight
   // refresh must not clobber this just-saved state when it lands.
   statePublishedSeq = ++stateRefreshSeq;
+  if (!stateDiskLoaded) stateColdWritten = true;
   stateCache = {
     habits: state.habits,
     tags: state.tags,
@@ -281,6 +372,7 @@ export function setCachedSqliteCompletions(
 ): void {
   // Write-through publishes too (DCRUD-007b) — see setCachedSqliteRoutineState.
   completionsPublishedSeq = ++completionsRefreshSeq;
+  if (!completionsDiskLoaded) completionsColdWritten = true;
   // eslint-disable-next-line no-restricted-syntax -- `refreshedAt` — це UTC-мітка «коли кеш прогріли», а не доменний день: вона порівнюється лише сама з собою (warm/cold гейт), тож київська межа доби до неї не застосовна
   cache = { completions, refreshedAt: new Date().toISOString() };
 }
@@ -299,6 +391,9 @@ export function setCachedSqliteCompletions(
 export function __setRoutineSqliteStateCacheForTests(
   partial: Partial<SqliteRoutineStateCache>,
 ): void {
+  // Сід імітує прочитаний диск: наступний refresh працює за звичайним шляхом.
+  stateDiskLoaded = true;
+  stateColdWritten = false;
   stateCache = {
     ...EMPTY_STATE_CACHE,
     // eslint-disable-next-line no-restricted-syntax -- див. коментар до `refreshedAt` вище: UTC-мітка прогріву кешу, не доменний день
@@ -316,241 +411,12 @@ export function __setRoutineSqliteStateCacheForTests(
 export function __setRoutineSqliteCompletionsCacheForTests(
   partial: Partial<SqliteCompletionsCache>,
 ): void {
+  completionsDiskLoaded = true;
+  completionsColdWritten = false;
   cache = {
     ...EMPTY_CACHE,
     // eslint-disable-next-line no-restricted-syntax -- див. коментар до `refreshedAt` вище: UTC-мітка прогріву кешу, не доменний день
     refreshedAt: new Date().toISOString(),
     ...partial,
   };
-}
-
-// -----------------------------------------------------------------------
-// Per-table readers
-// -----------------------------------------------------------------------
-
-interface HabitRow extends Record<string, unknown> {
-  id: string;
-  name: string;
-  emoji: string;
-  tag_ids_json: string;
-  category_id: string | null;
-  archived: number;
-  paused: number;
-  recurrence: string;
-  start_date: string | null;
-  end_date: string | null;
-  time_of_day: string;
-  reminder_times_json: string;
-  weekdays_json: string;
-  pause_intervals_json: string;
-  weekly_target_history_json: string;
-  created_at: string;
-  count_target: number | null;
-  count_unit: string | null;
-  auto_mark_source: string | null;
-}
-
-async function readHabits(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Habit[]> {
-  const rows = await client.all<HabitRow>(
-    `SELECT id, name, emoji, tag_ids_json, category_id,
-            archived, paused, recurrence, start_date, end_date,
-            time_of_day, reminder_times_json, weekdays_json,
-            pause_intervals_json, weekly_target_history_json, created_at,
-            count_target, count_unit, auto_mark_source
-       FROM routine_habits
-      WHERE user_id = ? AND deleted_at IS NULL
-      ORDER BY id ASC`,
-    [userId],
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    emoji: r.emoji || undefined,
-    tagIds: safeJsonParse<string[]>(r.tag_ids_json, []),
-    categoryId: r.category_id ?? undefined,
-    archived: r.archived === 1,
-    paused: r.paused === 1,
-    recurrence: r.recurrence,
-    startDate: r.start_date ?? undefined,
-    endDate: r.end_date ?? undefined,
-    timeOfDay: r.time_of_day || undefined,
-    reminderTimes: safeJsonParse<string[]>(r.reminder_times_json, []),
-    weekdays: safeJsonParse<number[]>(r.weekdays_json, []),
-    pauseIntervals: safeJsonParse<PauseInterval[]>(r.pause_intervals_json, []),
-    weeklyTargetHistory: safeJsonParse<WeeklyTargetInterval[]>(
-      r.weekly_target_history_json,
-      [],
-    ),
-    createdAt: r.created_at,
-    // Міграція 170: лише присутні значення, щоб звичка «так/ні» лишалась
-    // без цих ключів (`normalizeHabitCounterFields`).
-    ...(r.count_target != null ? { countTarget: r.count_target } : {}),
-    ...(r.count_unit ? { countUnit: r.count_unit } : {}),
-    ...(isAutoMarkSource(r.auto_mark_source)
-      ? { autoMarkSource: r.auto_mark_source }
-      : {}),
-  }));
-}
-
-interface TagRow extends Record<string, unknown> {
-  id: string;
-  name: string;
-  scope: string;
-}
-
-async function readTags(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Tag[]> {
-  const rows = await client.all<TagRow>(
-    `SELECT id, name, scope FROM routine_tags
-      WHERE user_id = ? AND deleted_at IS NULL ORDER BY id ASC`,
-    [userId],
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    scope: r.scope || undefined,
-  }));
-}
-
-interface CategoryRow extends Record<string, unknown> {
-  id: string;
-  name: string;
-  emoji: string;
-}
-
-async function readCategories(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Category[]> {
-  const rows = await client.all<CategoryRow>(
-    `SELECT id, name, emoji FROM routine_categories
-      WHERE user_id = ? AND deleted_at IS NULL ORDER BY id ASC`,
-    [userId],
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    emoji: r.emoji || undefined,
-  }));
-}
-
-async function readPrefs(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<RoutinePrefs> {
-  const rows = await client.all<
-    { data_json: string } & Record<string, unknown>
-  >(`SELECT data_json FROM routine_prefs WHERE user_id = ?`, [userId]);
-  const first = rows[0];
-  if (!first) return {};
-  return safeJsonParse<RoutinePrefs>(first.data_json, {});
-}
-
-async function readHabitOrder(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<string[]> {
-  const rows = await client.all<
-    { order_json: string } & Record<string, unknown>
-  >(`SELECT order_json FROM routine_habit_order WHERE user_id = ?`, [userId]);
-  const first = rows[0];
-  if (!first) return [];
-  return safeJsonParse<string[]>(first.order_json, []);
-}
-
-async function readCompletionNotes(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Record<string, string>> {
-  const rows = await client.all<
-    { note_key: string; note: string } & Record<string, unknown>
-  >(
-    `SELECT note_key, note FROM routine_completion_notes
-      WHERE user_id = ? AND deleted_at IS NULL`,
-    [userId],
-  );
-  const out: Record<string, string> = {};
-  for (const row of rows) out[row.note_key] = row.note;
-  return out;
-}
-
-interface SkipRow extends Record<string, unknown> {
-  skip_key: string;
-  reason: string;
-  note: string;
-  at: string;
-}
-
-async function readHabitSkips(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Record<string, Record<string, HabitSkip>>> {
-  const rows = await client.all<SkipRow>(
-    `SELECT skip_key, reason, note, at FROM routine_habit_skips
-      WHERE user_id = ? AND deleted_at IS NULL`,
-    [userId],
-  );
-  const out: Record<string, Record<string, HabitSkip>> = {};
-  for (const row of rows) {
-    const parsed = parseHabitSkipKey(row.skip_key);
-    // Битий ключ пропускаємо мовчки: він не адресує жодного дня, тож
-    // «відновити» з нього нічого. Кидати тут означало б завалити весь
-    // boot-читач через один зіпсований рядок.
-    if (!parsed) continue;
-    const forHabit = out[parsed.habitId] ?? {};
-    forHabit[parsed.dateKey] = {
-      reason: normalizeSkipReason(row.reason),
-      at: row.at,
-      ...(row.note ? { note: row.note } : {}),
-    };
-    out[parsed.habitId] = forHabit;
-  }
-  return out;
-}
-
-interface CountRow extends Record<string, unknown> {
-  habit_id: string;
-  date_key: string;
-  count: number;
-}
-
-/** Кроки лічильника (Р-1 (а)); нулі й сміття відкидає нормалізатор домену. */
-async function readHabitCounts(
-  client: SqliteMigrationClient,
-  userId: string,
-): Promise<Record<string, Record<string, number>>> {
-  const rows = await client.all<CountRow>(
-    `SELECT habit_id, date_key, count FROM routine_habit_counts
-      WHERE user_id = ? AND deleted_at IS NULL`,
-    [userId],
-  );
-  const raw: Record<string, Record<string, number>> = {};
-  for (const row of rows) {
-    (raw[row.habit_id] ??= {})[row.date_key] = Number(row.count);
-  }
-  return normalizeHabitCounts(raw);
-}
-
-/** Нерозпізнана причина деградує в `other`, а не валить читання. */
-function normalizeSkipReason(raw: string): SkipReason {
-  return (SKIP_REASONS as readonly string[]).includes(raw)
-    ? (raw as SkipReason)
-    : "other";
-}
-
-// -----------------------------------------------------------------------
-// Helpers
-// -----------------------------------------------------------------------
-
-function safeJsonParse<T>(json: string, fallback: T): T {
-  try {
-    return JSON.parse(json) as T;
-  } catch {
-    return fallback;
-  }
 }

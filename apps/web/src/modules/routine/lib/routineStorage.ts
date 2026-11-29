@@ -14,12 +14,10 @@
  * pre-SQLite LS data to migrate (see git history for the prior
  * implementation).
  *
- * The exported function names are unchanged so call sites across the
- * web app keep working — only the source of truth moved from LS to
- * the SQLite cache.
+ * Exported names are unchanged: only the source of truth moved to SQLite.
  */
 
-import { anchoredCompletionBounds } from "./dayAnchor";
+import { anchoredCompletionBounds, anchoredTodayKey } from "./dayAnchor";
 import { isDualWriteOutcomeClean } from "../../../core/durability/dualWriteJournal.js";
 import {
   ROUTINE_STORAGE_KEY,
@@ -47,7 +45,6 @@ import {
   applyDeleteCategory,
   applyDeleteTag,
   snapshotHabit as snapshotHabitPure,
-  normalizeRoutineState,
   ensureHabitOrder,
   defaultRoutineState,
   ROUTINE_SCHEMA_VERSION,
@@ -73,9 +70,14 @@ import {
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import type { BackupRestoreMode } from "@shared/lib/backup/restoreMode";
 import { mergeRoutineStateAddMissing } from "./routineBackupMerge";
+import {
+  parseRoutineBackupPayload,
+  validateRoutineBackupPayload,
+} from "./routineBackupParse";
 
 // Re-export key constants so web callers can keep their existing imports.
 export { ROUTINE_STORAGE_KEY, ROUTINE_EVENT, ROUTINE_STORAGE_ERROR };
+export { validateRoutineBackupPayload };
 
 export function emitRoutineStorage() {
   try {
@@ -131,14 +133,28 @@ export function loadRoutineState(): RoutineState {
   }
 
   // Idempotent: ensure the order array is canonical before handing
-  // state to React. The dual-write layer mirrors the canonical order
-  // back into SQLite via `saveRoutineState` if a normalization
-  // happens to produce a change.
+  // state to React. Якщо нормалізація щось змінила, канонічний порядок
+  // дзеркалиться в SQLite через `saveRoutineState`, але НЕ тут:
+  // `loadRoutineState` викликається з ініціалізаторів `useState` і з render-
+  // фази, а запис кидає `ROUTINE_EVENT` (setState підписників) і dual-write.
   const { state, changed } = ensureHabitOrder(next);
-  if (changed) {
-    saveRoutineState(state);
-  }
+  if (changed) schedulePersistCanonicalOrder(state);
   return state;
+}
+
+/**
+ * Відкладений запис канонічного порядку (аудит 2026-11-29, п.6): читання не
+ * пише синхронно. Мікротаска виконується до наступного кадру, але поза
+ * render-фазою. Якщо за цей час кеш уже рушив (новіший запис або refresh),
+ * нормалізований знімок застарів і його не пишемо: перший, хто пише, і так
+ * тримає канонічний порядок (reducers викликають `ensureHabitOrder`).
+ */
+function schedulePersistCanonicalOrder(state: RoutineState): void {
+  const seenOrder = getCachedSqliteRoutineState().habitOrder;
+  queueMicrotask(() => {
+    if (getCachedSqliteRoutineState().habitOrder !== seenOrder) return;
+    saveRoutineState(state);
+  });
 }
 
 /**
@@ -424,7 +440,7 @@ export function setHabitOrder(
 /**
  * Позначити день як «не зміг з причиною» (канон §5, третій стан).
  *
- * Взаємно виключно з відміткою виконання — домен сам зніме `completions`-ключ.
+ * Взаємно виключно з відміткою виконання; майбутній день домен відхиляє.
  */
 export function setHabitSkip(
   state: RoutineState,
@@ -433,7 +449,9 @@ export function setHabitSkip(
   reason: SkipReason,
   note?: string,
 ): RoutineState {
-  const next = applySetHabitSkip(state, habitId, dateKey, reason, note);
+  const next = applySetHabitSkip(state, habitId, dateKey, reason, note, {
+    todayKey: anchoredTodayKey(),
+  });
   if (next === state) return state;
   return persist(next);
 }
@@ -494,65 +512,6 @@ export function buildRoutineBackupPayload() {
     exportedAt: new Date().toISOString(),
     data: loadRoutineState(),
   };
-}
-
-/** Елемент списку Рутини має бути обʼєктом з непорожнім рядковим `id`. */
-function hasStringId(v: unknown): boolean {
-  return (
-    v !== null &&
-    typeof v === "object" &&
-    typeof (v as { id?: unknown }).id === "string" &&
-    (v as { id: string }).id !== ""
-  );
-}
-
-/**
- * Чиста фаза «validate all» імпорту (аудит 2026-10-01, data-34): нічого не
- * читає зі сховища й не пише, повертає нормалізований стан із файлу.
- *
- * Звичка, категорія чи тег без `id` (зокрема `null`) не потрапляє в стан:
- * `normalizeHabit(null)` повертає `null`, а `ensureHabitOrder` далі кидав
- * сирий `TypeError`, уже ПІСЛЯ того як Hub записав Фінік.
- */
-function parseRoutineBackupPayload(parsed: unknown): RoutineState {
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    (parsed as { kind?: unknown }).kind !== "hub-routine-backup" ||
-    !(parsed as { data?: unknown }).data ||
-    typeof (parsed as { data?: unknown }).data !== "object"
-  ) {
-    throw new Error("Некоректний файл резервної копії Рутини.");
-  }
-  const d = (parsed as { data: Record<string, unknown> }).data;
-  for (const [field, label] of [
-    ["habits", "звичку"],
-    ["categories", "категорію"],
-    ["tags", "тег"],
-  ] as const) {
-    const list = d[field];
-    if (Array.isArray(list) && !list.every(hasStringId)) {
-      throw new Error(
-        `Пошкоджений файл: розділ Рутини містить ${label} без ідентифікатора. Експортуй копію ще раз.`,
-      );
-    }
-  }
-  const notes = d["completionNotes"];
-  if (
-    notes !== null &&
-    typeof notes === "object" &&
-    !Object.values(notes).every((v) => typeof v === "string")
-  ) {
-    throw new Error(
-      "Пошкоджений файл: розділ Рутини містить нотатку не рядком. Експортуй копію ще раз.",
-    );
-  }
-  return normalizeRoutineState(d);
-}
-
-/** Фаза «validate all» Hub-імпорту: кидає на битому файлі, нічого не пишучи. */
-export function validateRoutineBackupPayload(parsed: unknown): void {
-  parseRoutineBackupPayload(parsed);
 }
 
 /**

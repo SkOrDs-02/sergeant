@@ -18,7 +18,6 @@ import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
 import { Label } from "@shared/components/ui/FormField";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
-import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import {
   classifyDateBound,
   DATE_WARN_MESSAGE,
@@ -29,8 +28,12 @@ import {
 } from "../../lib/routineConstants";
 import { HabitGlyphPicker } from "../HabitGlyphPicker";
 import { HabitCounterFields } from "./HabitCounterFields";
+import { MonthDayField } from "./MonthDayField";
 import { ReminderPresets } from "./ReminderPresets";
 import { WeekdayPicker } from "./WeekdayPicker";
+
+/** Ліміт назви звички: довша назва не вміщається в рядок списку на 393px. */
+export const HABIT_NAME_MAX_LEN = 80;
 import type { HabitDraft, RoutineState } from "../../lib/types";
 
 export interface HabitFormErrors {
@@ -170,8 +173,8 @@ export function HabitForm({
               errors?.name && "border-danger",
             )}
             placeholder="Назва звички"
-            maxLength={NAME_MAX_LEN}
-            showCharCount={false}
+            maxLength={HABIT_NAME_MAX_LEN}
+            showCharCount
             aria-invalid={errors?.name ? true : undefined}
             aria-describedby={errors?.name ? nameErrId : undefined}
             value={habitDraft.name}
@@ -185,7 +188,10 @@ export function HabitForm({
             onResult={(transcript: string) => {
               const t = (transcript || "").trim();
               if (!t) return;
-              setHabitDraft((d) => ({ ...d, name: t }));
+              setHabitDraft((d) => ({
+                ...d,
+                name: t.slice(0, HABIT_NAME_MAX_LEN),
+              }));
             }}
             label="Голосовий ввід назви звички"
             promptHint="Назва звички українською: пити воду, медитувати, ранкова пробіжка, читати книгу."
@@ -251,6 +257,16 @@ export function HabitForm({
             </p>
           )}
         </div>
+      )}
+
+      {/* «Щомісяця»: число місяця видно одразу, а не лише неявно через
+          дату початку в «Більше опцій». */}
+      {habitDraft.recurrence === "monthly" && (
+        <MonthDayField
+          habitDraft={habitDraft}
+          setHabitDraft={setHabitDraft}
+          editing={Boolean(editingId)}
+        />
       )}
 
       {/* «N разів на тиждень» — ціль без прив'язки до конкретних днів.

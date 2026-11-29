@@ -201,6 +201,11 @@ export const COMPLETION_EVENT_INSERT_SQL = `INSERT OR IGNORE INTO routine_comple
             tz_offset_min, day_anchor, source, device_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
+/** Події пари (звичка, день, пристрій) від старої до новішої. */
+export const COMPLETION_EVENT_PAIR_SQL = `SELECT state FROM routine_completion_events
+         WHERE habit_id = ? AND date_key = ? AND device_id IS ?
+         ORDER BY occurred_at ASC, rowid ASC`;
+
 // Routine's soft-delete SQL keeps its own layout (SET on its own line, one
 // `AND` per line) — the generic `buildDelete` emits a single-line WHERE, so
 // this shape is hand-written to stay byte-identical to the snapshot.

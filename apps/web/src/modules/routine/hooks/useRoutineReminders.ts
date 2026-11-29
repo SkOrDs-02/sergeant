@@ -100,6 +100,10 @@ export function useRoutineReminders(routine: RoutineState): void {
           : undefined;
         if (!habitScheduledOnDate(h, dk, { weekDoneCount })) continue;
         if (completions.includes(dk)) continue;
+        // «Не зміг» на сьогодні — свідоме рішення (канон §5): нагадувати
+        // після нього означає сперечатися з людиною. Так само робить сервер
+        // (`apps/server/src/lib/reminders/due.ts`).
+        if (r.skips?.[h.id]?.[dk]) continue;
 
         const storageKey = `${ROUTINE_NOTIFY_PREFIX}${h.id}_${hm}_${dk}`;
         if (safeReadStringLS(storageKey, null)) continue;

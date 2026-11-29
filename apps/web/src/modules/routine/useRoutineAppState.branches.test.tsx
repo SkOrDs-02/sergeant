@@ -67,8 +67,9 @@ vi.mock("@shared/lib/modules/cloudPullRequest", () => ({
   requestCloudPull: routineAppMocks.requestCloudPull,
 }));
 vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({ error: routineAppMocks.toastError }),
+  useToast: () => ({ error: routineAppMocks.toastError, show: vi.fn() }),
 }));
+vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast: vi.fn() }));
 vi.mock("@shared/lib/adapters/haptic", () => ({
   hapticTap: routineAppMocks.hapticTap,
   hapticSuccess: routineAppMocks.hapticSuccess,

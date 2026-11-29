@@ -13,6 +13,7 @@ import {
 } from "../lib/streaks";
 import { dateKeyMinusDays } from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../lib/dayAnchor";
+import { useRoutineReadBootPending } from "../hooks/useRoutineReadBootPending";
 import {
   ROUTINE_STATS_DEFAULT_RANGE,
   ROUTINE_STATS_RANGES,
@@ -41,6 +42,9 @@ export function RoutineStatsPanel({
   // окремий прямий виклик — інакше день тут і в сусідніх картках знову
   // могли б розійтись (unification audit 2026-08-31, finding 2.3).
   const todayKey = anchoredTodayKey();
+  // До кінця читання бази нулі серій неправдиві: показуємо «–», а не 0.
+  const bootPending =
+    useRoutineReadBootPending() && routine.habits.length === 0;
 
   // Вибір зрізу навмисно не переживає перезавантаження: писати його в
   // localStorage означало б новий ключ в allowlist заради стану, який
@@ -167,14 +171,14 @@ export function RoutineStatsPanel({
           <span>Найкраща серія:</span>
           <span>сьогодні</span>
           <span className="font-semibold text-text tabular-nums">
-            {currentStreak}
+            {bootPending ? "–" : currentStreak}
           </span>
           <span aria-hidden className="text-subtle">
             ·
           </span>
           <span>за весь час</span>
           <span className="font-semibold text-text tabular-nums">
-            {summary.maxAllTime}
+            {bootPending ? "–" : summary.maxAllTime}
           </span>
         </p>
       </Card>

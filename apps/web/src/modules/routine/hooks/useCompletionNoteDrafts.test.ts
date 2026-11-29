@@ -150,8 +150,10 @@ describe("useCompletionNoteDrafts", () => {
 
     unmount();
 
-    // setRoutine повинен бути викликаний під час анмаунту
+    // setRoutine отримує готовий стан, а не updater: на анмаунті updater
+    // міг не виконатись, і нотатка губилась (запис іде прямо у сховище).
     expect(setRoutine).toHaveBeenCalled();
+    expect(typeof setRoutine.mock.calls[0]![0]).not.toBe("function");
   });
 
   it("setNoteExpanded та noteExpanded синхронізуються", () => {

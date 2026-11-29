@@ -220,6 +220,13 @@ export function HabitQuickCreateDialog({
             patch,
           )
         : patch;
+      // Звичку могли видалити на іншому пристрої чи вкладці, поки форма була
+      // відкрита: `updateHabit` тоді no-op, а тост «оновлено» збрехав би.
+      if (!routine.habits.some((h) => h.id === editingId)) {
+        toast.warning("Цю звичку вже видалено, зміни не збережено.");
+        onClose();
+        return;
+      }
       setRoutine((s) => updateHabit(s, editingId, changed));
       hapticSuccess();
       toast.success("Звичку оновлено.");

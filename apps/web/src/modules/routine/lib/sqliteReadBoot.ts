@@ -69,10 +69,15 @@ export async function bootSqliteReadPath(
     const client = handle.migrationClient();
     await migrateRoutine(client);
 
-    await refreshSqliteCompletions(client, userId);
-    // Stage 10: also warm the full-state cache (habits, tags,
-    // categories, prefs, habitOrder, completionNotes).
-    await refreshSqliteRoutineState(client, userId);
+    // Stage 10: також прогріваємо full-state кеш (habits, tags, categories,
+    // prefs, habitOrder, completionNotes). Обидва читання йдуть паралельно:
+    // раніше друге стартувало лише після відповіді першого, і це був зайвий
+    // раунд-тріп у воркер (на холодному старті гостя читання входить у ~3 с
+    // до першого кадру зі звичками).
+    await Promise.all([
+      refreshSqliteCompletions(client, userId),
+      refreshSqliteRoutineState(client, userId),
+    ]);
 
     booted = true;
     return true;

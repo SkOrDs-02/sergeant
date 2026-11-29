@@ -8,6 +8,7 @@ const pauseHabitBetween = vi.fn((s: unknown) => s);
 const resumeHabitFrom = vi.fn((s: unknown) => s);
 
 vi.mock("../lib/routineStorage", () => ({
+  loadRoutineState: () => ({ completions: {} }),
   pauseHabitBetween: (...a: unknown[]) => pauseHabitBetween(...(a as [never])),
   resumeHabitFrom: (...a: unknown[]) => resumeHabitFrom(...(a as [never])),
 }));
@@ -140,5 +141,49 @@ describe("HabitPauseSection", () => {
     expect(
       screen.getByRole("button", { name: "Поставити паузу" }),
     ).toBeInTheDocument();
+  });
+
+  it("якщо сьогодні вже відмічено, «З» за замовчуванням завтра", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={[TODAY]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.getByLabelText(/^З/)).toHaveValue("2026-08-03");
+  });
+
+  it("якщо сьогодні не відмічено, «З» за замовчуванням сьогодні", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={[]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.getByLabelText(/^З/)).toHaveValue(TODAY);
+  });
+
+  it("показує підказку, коли обрана дата вже має відмітку, і не блокує", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={["2026-08-10"]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^З/), {
+      target: { value: "2026-08-10" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /виконані дні в межах паузи/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Поставити паузу" }));
+    expect(pauseHabitBetween).toHaveBeenCalled();
   });
 });

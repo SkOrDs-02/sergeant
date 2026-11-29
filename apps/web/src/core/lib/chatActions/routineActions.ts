@@ -7,24 +7,22 @@ import {
 // хибно — для користувача на захід від Києва «завтра» настало б на добу
 // раніше, ніж у нього на екрані. Те саме з 2026-11-18 для вікон
 // `habit_stats` / `habit_trend`: відмітки лежать під ключами пристрою.
-import { anchoredCompletionBounds } from "../../../modules/routine/lib/dayAnchor";
+import {
+  anchoredCompletionBounds,
+  anchoredTodayKey,
+} from "../../../modules/routine/lib/dayAnchor";
 import type { Habit, RoutineState } from "../../../modules/routine/lib/types";
 import { persistRoutineState } from "./routinePersistence";
 import { habitFieldsUndo } from "./routineUndo";
 import {
   applyCreateHabit,
+  applyDeleteHabit,
   applyPauseHabitBetween,
   applyResumeHabitFrom,
   applySetHabitSkip,
   applyToggleHabitCompletion,
-  dateKeyMinusDays,
-  flexibleStreakBreakdown,
-  habitCompletionRate,
-  habitScheduledOnDate,
-  isFlexibleHabit,
-  longestStreakForHabit,
+  normalizeHabit,
   resolveHabitGlyph,
-  streakForHabit,
   upgradeHabitGlyph,
 } from "@sergeant/routine-domain";
 import type {
@@ -51,19 +49,19 @@ import {
   isDateKey,
   normalizeTimeOfDay,
 } from "./routineActions.helpers";
-import { deviceDayKey, formatNumberUk } from "@sergeant/shared";
+import { afterChatCheckIn } from "../../../modules/routine/lib/habitCheckIn";
+import { noteManualCompletionChange } from "../../../modules/routine/lib/routineCounterStorage";
+import { habitStatsAction, reorderHabitsAction } from "./routineOrderStats";
 
 // Undo тримає id (а не повний snapshot), щоб не переписувати інші зміни,
 // які могли статися між створенням і undo (інша звичка, completions).
 function removeCreatedHabit(createdId: string): void {
   const cur = loadRoutineState();
-  const habits = Array.isArray(cur.habits)
-    ? cur.habits.filter((h) => h.id !== createdId)
-    : [];
-  if (habits.length === (cur.habits?.length ?? 0)) return;
-  const completions = { ...cur.completions };
-  delete completions[createdId];
-  saveRoutineState({ ...cur, habits, completions });
+  // Доменний редʼюсер чистить completions, notes і habitOrder (і skips/counts,
+  // коли їх додано в нього), тож власного фільтра тут немає.
+  const next = applyDeleteHabit(cur, createdId);
+  if (next === cur) return;
+  saveRoutineState(next);
 }
 
 // Поля, які пише кожен тул: undo повертає рівно їх (`routineUndo.ts`).
@@ -126,6 +124,7 @@ export function handleRoutineAction(
         return `Звичку "${habitLabel}" не заплановано на ${targetDate}, тому не відмічаю.`;
       }
       const confirm = persistRoutineState(nextState);
+      afterChatCheckIn(routineState, nextState, habitId, targetDate);
       return {
         result,
         confirm,
@@ -147,9 +146,12 @@ export function handleRoutineAction(
                 targetDate,
                 previousSkip.reason,
                 previousSkip.note,
+                { todayKey: anchoredTodayKey() },
               )
             : reverted;
           saveRoutineState(restored);
+          // Undo знімає відмітку: як і рука в UI, глушить автовідмітку (П-13).
+          noteManualCompletionChange(cur, reverted, habitId, targetDate);
         },
       };
     }
@@ -294,6 +296,7 @@ export function handleRoutineAction(
           return `Звичку "${habitLabel}" не заплановано на ${d}, тому не відмічаю.`;
         }
         const confirm = persistRoutineState(nextState);
+        afterChatCheckIn(state, nextState, id, d);
         return {
           result,
           confirm,
@@ -312,18 +315,27 @@ export function handleRoutineAction(
                   d,
                   previousSkip.reason,
                   previousSkip.note,
+                  { todayKey: anchoredTodayKey() },
                 )
               : reverted;
             saveRoutineState(restored);
+            noteManualCompletionChange(cur, reverted, id, d);
           },
         };
       }
       // completed:false — знімаємо відмітку. Toggle прибирає незалежно від
       // розкладу (день уже позначено — самим фактом позначки він був
       // запланований, коли позначку ставили).
-      const confirm = persistRoutineState(
-        applyToggleHabitCompletion(state, id, d, anchoredCompletionBounds()),
+      const unchecked = applyToggleHabitCompletion(
+        state,
+        id,
+        d,
+        anchoredCompletionBounds(),
       );
+      const confirm = persistRoutineState(unchecked);
+      // Знята сьогодні відмітка не повертається автовідміткою до кінця доби
+      // (П-13), як і при знятті рукою в UI (`habitCheckIn.ts`).
+      noteManualCompletionChange(state, unchecked, id, d);
       return {
         result,
         confirm,
@@ -440,19 +452,35 @@ export function handleRoutineAction(
         }
       }
       // Mon-first 0..6 — passthrough без remap (див. create_habit вище).
+      // Валідуємо ДО запису: `[7,8]` раніше проходило перевірку довжини,
+      // фільтр лишав порожній масив і звіт рапортував успіх.
+      let wdNote = "";
       if (Array.isArray(weekdays) && weekdays.length > 0) {
-        updated.weekdays = weekdays.filter(
-          (d) => Number.isInteger(d) && d >= 0 && d <= 6,
-        );
-        changes.push(`дні → [${updated.weekdays.join(",")}]`);
+        const valid = [
+          ...new Set(
+            weekdays
+              .map((d) => Number(d))
+              .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+          ),
+        ].sort((a, b) => a - b);
+        if (valid.length === 0) {
+          return "Дні тижня мають бути числами 0..6 (пн=0 … нд=6), нічого не змінено.";
+        }
+        if (valid.length < new Set(weekdays).size) {
+          wdNote = " Частину днів поза 0..6 проігноровано.";
+        }
+        updated.weekdays = valid;
+        changes.push(`дні → [${valid.join(",")}]`);
       }
       if (changes.length === 0) return `Немає змін для оновлення.${recNote}`;
-      habits[hIdx] = updated;
+      // Доменна нормалізація перед записом, як у решти шляхів запису.
+      const normalized = normalizeHabit(updated);
+      habits[hIdx] = normalized;
       const confirm = persistRoutineState({ ...state, habits });
       return {
-        result: `Звичку "${updated.name || id}" оновлено: ${changes.join(", ")}.${recNote}`,
+        result: `Звичку "${updated.name || id}" оновлено: ${changes.join(", ")}.${wdNote}${recNote}`,
         confirm,
-        undo: habitFieldsUndo(id, habit, updated, EDIT_HABIT_FIELDS),
+        undo: habitFieldsUndo(id, habit, normalized, EDIT_HABIT_FIELDS),
       };
     }
     case "set_habit_schedule": {
@@ -541,94 +569,10 @@ export function handleRoutineAction(
         undo: pauseUndo(id, habit, next),
       };
     }
-    case "reorder_habits": {
-      const { habit_ids } = (action as ReorderHabitsAction).input;
-      if (!Array.isArray(habit_ids) || habit_ids.length === 0)
-        return "Потрібен масив habit_ids.";
-      const state = loadRoutineState();
-      const habits = state.habits.slice();
-      const habitMap = new Map(habits.map((h) => [h.id, h]));
-      const reordered = habit_ids
-        .map((id) => habitMap.get(id))
-        .filter((h): h is (typeof habits)[0] => h != null);
-      const idSet = new Set(habit_ids);
-      const remaining = habits.filter((h) => !idSet.has(h.id));
-      const confirm = persistRoutineState({
-        ...state,
-        habits: [...reordered, ...remaining],
-      });
-      return {
-        result: `Порядок звичок оновлено (${reordered.length} переміщено)`,
-        confirm,
-      };
-    }
-    case "habit_stats": {
-      const { habit_id, period_days } = (action as HabitStatsAction).input;
-      const id = normalizeHabitId(habit_id);
-      if (!id) return "Потрібен habit_id.";
-      const days = Number(period_days) || 30;
-      const state = loadRoutineState();
-      const habit = state.habits.find((h) => h.id === id);
-      if (!habit) return `Звичку не знайдено (id:${id}).`;
-      // LOG-1 (`docs/work/specs/audits/2026-09-01-product-audit/findings.md`)
-      // — той самий гнучкий стрік і той самий per-habit rate, що рахує UI
-      // (`flexStreak.ts`/`streaks.ts`), а не третя жорстка реалізація, яка
-      // обнуляла серію на першому пропущеному дні незалежно від паузи,
-      // пропуску з причиною чи розкладу «3/тиждень».
-      const completionsForHabit = state.completions[id];
-      const skipsForHabit = state.skips?.[id];
-      // ADR-0078: відмітки лежать під ключами пристрою, тож і вікно теж.
-      const todayKey = deviceDayKey();
-      const startKey = dateKeyMinusDays(todayKey, days - 1);
-      // П-18 (А): день «не зміг» поза знаменником, як у картці звички.
-      const { completed, scheduled } = habitCompletionRate(
-        habit,
-        completionsForHabit,
-        startKey,
-        todayKey,
-        { skips: skipsForHabit, pausedFrom: todayKey },
-      );
-      const pct = scheduled > 0 ? Math.round((completed / scheduled) * 100) : 0;
-      // Гнучка звичка («N разів на тиждень») міряється тижнями (доменне
-      // правило картки звички), решта звичок: поденний гнучкий стрік.
-      const isFlex = isFlexibleHabit(habit);
-      const currentStreak = isFlex
-        ? streakForHabit(habit, completionsForHabit, todayKey)
-        : flexibleStreakBreakdown(habit, completionsForHabit, todayKey, {
-            skipsForHabit,
-          }).days;
-      // Одне правило з `currentStreak` вище (FULL-20261126-ROUTINE-1).
-      const maxStreak = longestStreakForHabit(
-        habit,
-        completionsForHabit,
-        todayKey,
-        { skipsForHabit },
-      );
-      const streakUnit = isFlex ? "тижнів поспіль" : "днів";
-      const missedDates: string[] = [];
-      // Для гнучкої звички «пропущеного дня» немає: вона не називає днів.
-      for (let i = 0; !isFlex && i < days && missedDates.length < 5; i++) {
-        const dk = dateKeyMinusDays(todayKey, i);
-        if (!habitScheduledOnDate(habit, dk)) continue;
-        const done =
-          Array.isArray(completionsForHabit) &&
-          completionsForHabit.includes(dk);
-        if (done || skipsForHabit?.[dk]) continue;
-        missedDates.push(dk);
-      }
-      const parts: string[] = [
-        // Без гліфа: у полі лежить icon-slug, і «droplet Пити воду» в
-        // тексті чату виглядало б як помилка рендера.
-        `Статистика "${habit.name || id}" за ${days} днів:`,
-        `Виконано: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
-        `Поточна серія: ${currentStreak} ${streakUnit}`,
-        `Макс. серія: ${maxStreak} ${streakUnit}`,
-      ];
-      if (missedDates.length > 0) {
-        parts.push(`Останні пропуски: ${missedDates.join(", ")}`);
-      }
-      return parts.join("\n");
-    }
+    case "reorder_habits":
+      return reorderHabitsAction((action as ReorderHabitsAction).input);
+    case "habit_stats":
+      return habitStatsAction((action as HabitStatsAction).input);
     // ── Харчування v2 ──────────────────────────────────────────
     case "habit_trend": {
       const { habit_id, period_days } =
