@@ -130,7 +130,7 @@ function TxListItemImpl({
           // canonical on row tap and cannot compete with the page swipe.
           onSwipeRight={undefined}
           rightLabel={isManual ? "Видалити" : "Приховати"}
-          rightColor={isManual ? "bg-danger" : "bg-warning/80"}
+          rightColor={isManual ? "bg-danger-strong" : "bg-warning-strong"}
           // Surface the swipe-affordance peek on the first row of the list
           // for first-time users only — `SwipeToAction` reads/writes a
           // single localStorage flag (`sergeant:swipe_hint_shown`) so the

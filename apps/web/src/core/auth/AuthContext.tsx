@@ -1,4 +1,4 @@
-import { rateLimitCopy } from "./rateLimitCopy";
+import { isNetworkFailureMessage, rateLimitCopy } from "./rateLimitCopy";
 import {
   createContext,
   useContext,
@@ -274,6 +274,7 @@ export function translateAuthError(
 
 function translateByMessage(message: string, fallback: string): string {
   if (!message) return fallback;
+  if (isNetworkFailureMessage(message)) return messages.errors.generic.network;
   // Better Auth повертає невалідний / прострочений reset-link як
   // `code: "INVALID_TOKEN"` + `message: "Invalid token"` (англ.).
   // На випадок, коли code не доїхав, ловимо message-level patern,

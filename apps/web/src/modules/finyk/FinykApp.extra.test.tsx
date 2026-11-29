@@ -97,6 +97,10 @@ vi.mock("./hooks/useFinykRoute", () => ({
   useFinykQueryParam: vi.fn(() => null),
 }));
 
+vi.mock("./useFinykUrlHygiene", () => ({
+  useFinykUrlHygiene: vi.fn(),
+}));
+
 vi.mock("./hooks/useUnifiedFinanceData", () => ({
   useUnifiedFinanceData: vi.fn(() => ({
     mergedMono: { accounts: [], transactions: [], realTx: [], syncState: null },

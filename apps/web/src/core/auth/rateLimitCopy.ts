@@ -11,3 +11,15 @@ export function rateLimitCopy(serverMessage: string): string {
     ? serverMessage
     : messages.auth.rateLimited;
 }
+
+/**
+ * Сирі тексти браузера, коли `fetch` не дістався сервера: Chromium «Failed to
+ * fetch», Safari «Load failed», Firefox «NetworkError when attempting to
+ * fetch resource», RN «Network request failed». Живе тут, а не окремим
+ * файлом, бо `AuthContext.tsx` стоїть на межі `max-lines` (Hard Rule #18).
+ */
+export function isNetworkFailureMessage(message: string): boolean {
+  return /^(failed to fetch|load failed|network ?error|network request failed)/i.test(
+    message.trim(),
+  );
+}

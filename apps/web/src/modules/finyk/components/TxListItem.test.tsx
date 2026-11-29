@@ -105,7 +105,7 @@ describe("TxListItem swipe label", () => {
     expect(screen.getByText("Видалити")).toBeInTheDocument();
     expect(screen.getByTestId("swipe")).toHaveAttribute(
       "data-color",
-      "bg-danger",
+      "bg-danger-strong",
     );
   });
 
@@ -121,7 +121,7 @@ describe("TxListItem swipe label", () => {
     expect(screen.getByText("Приховати")).toBeInTheDocument();
     expect(screen.getByTestId("swipe")).toHaveAttribute(
       "data-color",
-      "bg-warning/80",
+      "bg-warning-strong",
     );
   });
 

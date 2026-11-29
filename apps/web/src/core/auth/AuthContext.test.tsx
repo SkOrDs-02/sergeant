@@ -644,6 +644,18 @@ describe("AuthContext", () => {
 });
 
 describe("translateAuthError", () => {
+  it("мережеві помилки браузера мапляться на людський текст, а не «Failed to fetch»", () => {
+    const human = "Не вдалось підключитися. Перевір зʼєднання.";
+    for (const raw of [
+      "Failed to fetch",
+      "Load failed",
+      "NetworkError when attempting to fetch resource.",
+    ]) {
+      expect(translateAuthError(raw, "x")).toBe(human);
+      expect(translateAuthError({ message: raw, status: 0 }, "x")).toBe(human);
+    }
+  });
+
   it("повертає fallback для null/undefined/порожнього вхідного значення", () => {
     expect(translateAuthError(null, "Помилка входу")).toBe("Помилка входу");
     expect(translateAuthError(undefined, "Помилка входу")).toBe(

@@ -45,6 +45,7 @@ import { FinykLoginScreen } from "./components/FinykLoginScreen";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
+import { useFinykUrlHygiene } from "./useFinykUrlHygiene";
 import { FINYK_FOCUS_TX_PARAM } from "./lib/finykRouter";
 import { useStorageWarmGate } from "./hooks/useStorageWarmGate";
 import { useUnifiedFinanceData } from "./hooks/useUnifiedFinanceData";
@@ -114,6 +115,7 @@ export default function App({
   // ReceiptScanSheet/BulkImportSheet (`FinykScanEntryPoints`).
   const receiptLinks = useFinykReceiptLinks();
   const [page, navigate] = useFinykRoute();
+  useFinykUrlHygiene(page);
   const focusLimitCategoryId = useFinykQueryParam("cat");
   const focusAssetSection = useFinykQueryParam("section");
   const focusTransactionDate = useFinykQueryParam("date");
@@ -326,7 +328,7 @@ export default function App({
       return (
         <SectionErrorBoundary
           key="page-budgets"
-          title="Не вдалось показати «Планування»"
+          title="Не вдалось показати «План»"
         >
           <Budgets
             mono={mergedMono}
@@ -357,7 +359,7 @@ export default function App({
       return (
         <SectionErrorBoundary
           key="page-analytics"
-          title="Не вдалось показати «Аналітику»"
+          title="Не вдалось показати «Аналіз»"
         >
           <Analytics
             mono={mergedMono}
