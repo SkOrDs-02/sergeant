@@ -4,7 +4,7 @@
  */
 import { cn } from "@shared/lib/ui/cn";
 import { fmtLoose } from "../lib/numberFmt";
-import { Measure } from "@shared/components/ui/Measure";
+import { Quantity } from "./exercise/Quantity";
 import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
@@ -68,7 +68,7 @@ export function LoadCalculator({
         </SectionHeading>
         <div className="text-style-caption text-muted">
           {reduced ? t.referenceLabel : t.peakLabel} ={" "}
-          <Measure value={oneRM} unit={t.kgUnit} />
+          <Quantity value={oneRM} unit={t.kgUnit} />
         </div>
       </div>
       <div className="space-y-3">
