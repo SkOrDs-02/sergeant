@@ -122,9 +122,7 @@ describe("AssetsMonoCards", () => {
         onConnectBank={onConnectBank}
       />,
     );
-    expect(
-      screen.getByText("Підключи Monobank, і картки зʼявляться тут"),
-    ).toBeTruthy();
+    expect(screen.getByText("Monobank ще не підключено")).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Підключити Monobank" }),
     );

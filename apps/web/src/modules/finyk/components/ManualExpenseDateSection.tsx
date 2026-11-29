@@ -36,10 +36,7 @@ import {
 import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
 import { toKyivISODate } from "@sergeant/shared";
-import {
-  HARD_MAX_DAY_KEY,
-  HARD_MIN_DAY_KEY,
-} from "@shared/lib/time/dateBounds";
+import { HARD_MIN_DAY_KEY } from "@shared/lib/time/dateBounds";
 import { messages } from "@shared/i18n/uk";
 import type { ExpenseFormValues } from "./manualExpenseForm";
 
@@ -121,7 +118,9 @@ export function ManualExpenseDateSection({
             // нижче) — вбудована звірка меж дублювала б їх.
             bounded={false}
             min={HARD_MIN_DAY_KEY}
-            max={HARD_MAX_DAY_KEY}
+            // Не пізніше сьогодні: запис із майбутньою датою недосяжний у
+            // списку (схема форми теж це перевіряє — для ручного вводу).
+            max={toKyivISODate()}
             error={!!dateError}
             helperText={dateError ?? undefined}
             disabled={isSubmitting}
