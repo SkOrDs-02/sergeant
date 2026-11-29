@@ -8,14 +8,16 @@
  * Кличе планувальник (`./scheduler.ts`) ПІСЛЯ `runReminderSweep` і push
  * Фініка. Порядок важливий для стелі: нагадування звичок цієї хвилини вже
  * застовпили свої слоти `push_daily_cap`, тож зведенню дістається те, що
- * лишилось, а не навпаки (пріоритет рішення власника).
+ * лишилось, а не навпаки (пріоритет рішення власника). З тієї ж причини
+ * ключі їхніх нагадувань у журналі на цей момент уже є (див. «Власні
+ * нагадування»).
  *
  * ── Правило часу ────────────────────────────────────────────────────────
  *
  * 20:00 за годинником ПРИСТРОЮ людини (`user_preferences.time_zone`,
  * ADR-0078), день для вибірки теж її (`clock.dayKey`). Вікно довибору
  * [20:00, 20:15]: якщо хвилину 20:00 пропущено (рестарт, збій), наступна
- * хвилина вікна наздожене. Історію читаємо рівно ОДИН раз на людину за добу:
+ * хвилина вікна наздожене. Історію читаємо один раз на людину за добу:
  * після оцінки ключ дня застовплено в `push_reminder_log`, а наступні
  * хвилини вікна відсіює дешевий пакетний запит ключів до читання історії.
  *
@@ -28,12 +30,42 @@
  * advisory-lock прохід нагадувань не має і тут не потрібен: другу репліку
  * відсікає саме claim.
  *
+ * Збій МІЖ claim ключа і відправкою (кинув `claimBudgetSlot`) не з'їдає
+ * добу: `decide` знімає щойно застовплений ключ (`releaseKey`), і наступна
+ * хвилина вікна пробує знову. Дубля немає: ключ знімає лише той процес, що
+ * його поставив, а наступний claim знову виграє рівно один. Якщо знімання
+ * саме впало, ключ лишається (мовчання дешевше за потік дублів), метрика
+ * `error` і лог це видно.
+ *
  * ── Стеля й тихі години ─────────────────────────────────────────────────
  *
  * Push займає слот спільної стелі (`claimBudgetSlot`). Слота немає: ключ дня
  * лишається зайнятим, push не йде, зведення цього дня не буде (відповідь
- * власника). Тихі години людини глушать push зовсім, без відкладення:
- * 20:00 людини в її тихих годинах означає, що вона сама так обрала.
+ * власника). Тихі години людини перевіряються на ПОТОЧНІЙ хвилині вікна
+ * ДО читання історії і до claim ключа: тихі години, що закінчуються о 20:05,
+ * дають push о 20:05 (довибір у межах вікна корисний, а не «без
+ * відкладення»); тихі години до 20:30 глушать усе вікно, ключ не займається,
+ * але й історія не читається жодної хвилини, бо відсів стоїть раніше.
+ *
+ * ── Власні нагадування звичок ───────────────────────────────────────────
+ *
+ * Звичку виключаємо зі зведення за ФАКТОМ, як клієнт: лише коли її власне
+ * нагадування за останні 30 хв справді надіслано (є ключ
+ * `reminderNotifyKey` у `push_reminder_log`; проход нагадувань стовпить його
+ * тільки після виграного слота стелі). Нагадування, що не пішло через стелю
+ * чи тихі години, звичку не виключає. Ключі читаємо одним запитом на пачку.
+ * Якщо ВСІ під загрозою виключені й виключення скінчиться ще в межах вікна,
+ * ключ дня не займаємо (довибір спробує знову), а історію тієї самої людини
+ * зайвий раз перечитує лише коротке вікно (до 20:15). Якщо чекати нема
+ * чого, це звичайне «нікого».
+ *
+ * ── Навантаження ────────────────────────────────────────────────────────
+ *
+ * Кандидати обробляються пачками по `USER_BATCH_SIZE`: кожна пачка читає
+ * свої звички, відмітки, «не зміг» і дочитування, одразу вирішує й шле, а
+ * історія попередньої пачки не тримається в пам'яті. Тік має бюджет часу
+ * (`TICK_BUDGET_MS`): що не встигло, лишається без ключа дня й дістається
+ * наступній хвилині вікна.
  *
  * Hard Rule #21: у лог і метрики не йдуть назви звичок і тексти; userId лише
  * у попередженні про збій, як у сусідніх логах цього каталогу.
@@ -43,15 +75,11 @@ import type { Pool } from "pg";
 
 import {
   isStreakAtRiskAlertActive,
-  parseHabitSkipKey,
   streakAtRiskNotificationContent,
   streakAtRiskNotifyKey,
   STREAK_AT_RISK_HM,
   STREAK_AT_RISK_URL,
-  type Habit,
-  type HabitSkip,
   type RoutinePrefs,
-  type SkipReason,
   type StreakAtRisk,
 } from "@sergeant/routine-domain";
 
@@ -61,18 +89,22 @@ import { routineStreakRiskPushTotal } from "../../obs/metrics.js";
 import { sendToUserQuietly } from "../../push/send.js";
 import { claimBudgetSlot } from "./budgetSlots.js";
 import {
-  isHabitRowSchedulable,
-  toHabit,
-  warnPoisonedHabitOnce,
-  type RoutineHabitDbRow,
-} from "./sweep.js";
+  claimKey,
+  loadClaimedKeys,
+  loadCompletions,
+  loadHabits,
+  loadSentReminderKeys,
+  loadSkips,
+  releaseKey,
+} from "./streakRiskDb.js";
 import {
   habitIdsNeedingFullHistory,
   inStreakRiskWindow,
   lookbackStartKey,
   notAfter,
+  recentOwnReminderKeys,
   streaksAtRiskFor,
-  withoutRecentOwnReminders,
+  withoutSentOwnReminders,
   type FullHistory,
   type UserStreakHistory,
 } from "./streakRisk.js";
@@ -86,13 +118,29 @@ import {
 /** Скільки людей відправляємо одночасно (як `SEND_CONCURRENCY` проходу). */
 const SEND_CONCURRENCY = 10;
 
+/**
+ * Скільки людей читає й вирішує одна пачка. 100 людей з довгими серіями це
+ * десятки тисяч рядків відміток, а не мільйони: пам'ять тіка обмежена
+ * пачкою, а не кількістю людей у поясі.
+ */
+export const USER_BATCH_SIZE = 100;
+
+/**
+ * Скільки мілісекунд тік може братися за НОВІ пачки. Пачка, що вже
+ * почалась, дороблюється; решта кандидатів (ключа дня в них немає) дістається
+ * наступній хвилині вікна довибору.
+ */
+export const TICK_BUDGET_MS = 20_000;
+
 export type StreakRiskOutcome =
   | "sent"
   | "nobody"
+  | "own_reminder_wait"
   | "cap_exhausted"
   | "quiet_hours"
   | "no_target"
   | "deduped"
+  | "time_budget"
   | "error";
 
 export interface StreakRiskSweepResult {
@@ -100,12 +148,23 @@ export interface StreakRiskSweepResult {
   inWindow: number;
   /** Скільки з них оцінено (історію прочитано). */
   evaluated: number;
+  /** Скільком push справді відправлено (виклик відправки завершився). */
   sent: number;
 }
 
-function count(outcome: StreakRiskOutcome): void {
+export interface StreakRiskSweepOpts {
+  enabled?: boolean;
+  /** Лише для тестів. */
+  batchSize?: number;
+  /** Лише для тестів. */
+  budgetMs?: number;
+  /** Лише для тестів: годинник для бюджету. */
+  nowMs?: () => number;
+}
+
+function count(outcome: StreakRiskOutcome, by = 1): void {
   try {
-    routineStreakRiskPushTotal.inc({ outcome });
+    routineStreakRiskPushTotal.inc({ outcome }, by);
   } catch {
     /* метрика ніколи не ламає прохід */
   }
@@ -154,143 +213,6 @@ async function loadCandidates(pool: Pool): Promise<CandidateRow[]> {
   return rows;
 }
 
-/** Ті з `keys`, що вже застовплені: дешевий пакетний пошук за PK журналу. */
-async function loadClaimedKeys(
-  pool: Pool,
-  candidates: readonly Candidate[],
-): Promise<Set<string>> {
-  const { rows } = await pool.query<{ user_id: string }>(
-    `SELECT user_id
-       FROM push_reminder_log
-      WHERE (user_id, dedup_key) IN (
-        SELECT * FROM unnest($1::text[], $2::text[]))`,
-    [
-      candidates.map((c) => c.userId),
-      candidates.map((c) => streakAtRiskNotifyKey(c.clock.dayKey)),
-    ],
-  );
-  return new Set(rows.map((r) => r.user_id));
-}
-
-/** Активні денні звички людей (не flexible, не once, не архівні). */
-async function loadHabits(
-  pool: Pool,
-  userIds: readonly string[],
-): Promise<Map<string, Habit[]>> {
-  const { rows } = await pool.query<RoutineHabitDbRow>(
-    `SELECT t.user_id, t.id, t.name, t.emoji, t.archived, t.paused,
-            t.pause_intervals, t.recurrence, t.start_date, t.end_date,
-            t.time_of_day, t.reminder_times, t.weekdays,
-            t.weekly_target_history, NULL::text AS privacy
-       FROM routine_habits t
-      WHERE t.user_id = ANY($1)
-        AND t.deleted_at IS NULL
-        AND t.archived = false
-        AND COALESCE(t.recurrence, 'daily') NOT IN ('flexible', 'once')`,
-    [userIds],
-  );
-  const out = new Map<string, Habit[]>();
-  for (const row of rows) {
-    if (!isHabitRowSchedulable(row)) {
-      warnPoisonedHabitOnce(row);
-      continue;
-    }
-    const list = out.get(row.user_id);
-    if (list) list.push(toHabit(row));
-    else out.set(row.user_id, [toHabit(row)]);
-  }
-  return out;
-}
-
-/** Остання подія дня виграє; `undone` знімає відмітку (як у `loadCompleted`). */
-async function loadCompletions(
-  pool: Pool,
-  userIds: readonly string[],
-  habitIds: readonly string[],
-  fromKey: string,
-): Promise<Map<string, Record<string, string[]>>> {
-  const out = new Map<string, Record<string, string[]>>();
-  if (userIds.length === 0 || habitIds.length === 0) return out;
-  const { rows } = await pool.query<{
-    user_id: string;
-    habit_id: string;
-    date_key: string;
-    state: string;
-  }>(
-    `SELECT DISTINCT ON (user_id, habit_id, date_key)
-            user_id, habit_id, date_key, state
-       FROM routine_completion_events
-      WHERE user_id = ANY($1) AND habit_id = ANY($2) AND date_key >= $3
-      ORDER BY user_id, habit_id, date_key, occurred_at DESC`,
-    [userIds, habitIds, fromKey],
-  );
-  for (const row of rows) {
-    if (row.state === "undone") continue;
-    let byHabit = out.get(row.user_id);
-    if (!byHabit) out.set(row.user_id, (byHabit = {}));
-    (byHabit[row.habit_id] ??= []).push(row.date_key);
-  }
-  return out;
-}
-
-const SKIP_REASONS: ReadonlySet<string> = new Set([
-  "sick",
-  "travel",
-  "busy",
-  "rest",
-  "other",
-]);
-
-/**
- * Усі активні «не зміг» людей. Без обмеження за датою: рядків мало (це
- * свідома заява користувача), а повна історія пропусків потрібна точному
- * розрахунку серії (`skip` скидає лічильник мовчазних пропусків).
- */
-async function loadSkips(
-  pool: Pool,
-  userIds: readonly string[],
-): Promise<Map<string, Record<string, Record<string, HabitSkip>>>> {
-  const out = new Map<string, Record<string, Record<string, HabitSkip>>>();
-  const { rows } = await pool.query<{
-    user_id: string;
-    skip_key: string;
-    reason: string;
-    at: Date | string;
-  }>(
-    `SELECT user_id, skip_key, reason, "at"
-       FROM routine_habit_skips
-      WHERE user_id = ANY($1) AND deleted_at IS NULL`,
-    [userIds],
-  );
-  for (const row of rows) {
-    const parsed = parseHabitSkipKey(row.skip_key);
-    if (!parsed) continue;
-    const at = row.at instanceof Date ? row.at.toISOString() : String(row.at);
-    const reason = (
-      SKIP_REASONS.has(row.reason) ? row.reason : "other"
-    ) as SkipReason;
-    let byHabit = out.get(row.user_id);
-    if (!byHabit) out.set(row.user_id, (byHabit = {}));
-    (byHabit[parsed.habitId] ??= {})[parsed.dateKey] = { reason, at };
-  }
-  return out;
-}
-
-/** Застовпити ключ дня. `true`: цей процес виграв. */
-async function claimKey(
-  pool: Pool,
-  userId: string,
-  dayKey: string,
-): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    `INSERT INTO push_reminder_log (user_id, dedup_key, module, day_key)
-          VALUES ($1, $2, 'routine', $3)
-     ON CONFLICT (user_id, dedup_key) DO NOTHING`,
-    [userId, streakAtRiskNotifyKey(dayKey), dayKey],
-  );
-  return (rowCount ?? 0) > 0;
-}
-
 function toCandidate(
   row: CandidateRow,
   now: Date,
@@ -325,13 +247,18 @@ export async function runStreakRiskPushSweep(
   pool: Pool,
   now: Date,
   lastSweepAt: Date | null,
-  opts: { enabled?: boolean } = {},
+  opts: StreakRiskSweepOpts = {},
 ): Promise<StreakRiskSweepResult> {
   const result: StreakRiskSweepResult = { inWindow: 0, evaluated: 0, sent: 0 };
   if (!(opts.enabled ?? env.ROUTINE_STREAK_RISK_PUSH_ENABLED)) return result;
+  const clockMs = opts.nowMs ?? Date.now;
+  const startedAt = clockMs();
+  const budgetMs = opts.budgetMs ?? TICK_BUDGET_MS;
+  const batchSize = Math.max(1, opts.batchSize ?? USER_BATCH_SIZE);
   try {
     const rows = await loadCandidates(pool);
     // Фільтр вікна й тихих годин у JS: годинники різні, SQL їх не знає.
+    // Тихі години стоять ДО читання історії й claim ключа (див. шапку).
     const inWindow: Candidate[] = [];
     for (const row of rows) {
       const c = toCandidate(row, now, lastSweepAt);
@@ -357,29 +284,32 @@ export async function runStreakRiskPushSweep(
     }
     if (inWindow.length === 0) return result;
 
-    const claimed = await loadClaimedKeys(pool, inWindow);
+    const claimed = await loadClaimedKeys(
+      pool,
+      inWindow.map((c) => ({ userId: c.userId, dayKey: c.clock.dayKey })),
+    );
     const fresh = inWindow.filter((c) => !claimed.has(c.userId));
-    if (fresh.length === 0) return result;
 
-    const pending = await evaluate(pool, fresh, result);
-    for (let i = 0; i < pending.length; i += SEND_CONCURRENCY) {
-      await Promise.all(
-        pending.slice(i, i + SEND_CONCURRENCY).map((p) =>
-          sendToUserQuietly(
-            p.userId,
-            {
-              title: p.title,
-              body: p.body,
-              tag: p.tag,
-              url: STREAK_AT_RISK_URL,
-              data: { module: "routine" },
-            },
-            { module: "routine" },
-          ),
-        ),
+    for (let i = 0; i < fresh.length; i += batchSize) {
+      if (i > 0 && clockMs() - startedAt > budgetMs) {
+        // Решта без ключа дня: наступна хвилина вікна їх підбере. Лише
+        // кількість, жодних даних людей.
+        const left = fresh.length - i;
+        count("time_budget", left);
+        logger.warn({
+          msg: "routine_streak_risk_sweep_time_budget",
+          left,
+          budgetMs,
+        });
+        break;
+      }
+      const pending = await evaluate(
+        pool,
+        fresh.slice(i, i + batchSize),
+        result,
       );
+      await sendAll(pending, result);
     }
-    result.sent = pending.length;
     if (result.evaluated > 0) {
       logger.info({
         msg: "routine_streak_risk_sweep",
@@ -399,9 +329,47 @@ export async function runStreakRiskPushSweep(
 }
 
 /**
- * Прочитати історію пакетно (один запит на вид даних на ВЕСЬ прохід, не по
- * людині), порахувати вибірку, застовпити ключ і слот. Повертає готові до
- * відправки сповіщення.
+ * Відправка пачки. `sent` рахуємо ПІСЛЯ успішного виклику: збій відправки
+ * не маскується під успіх. Ключ при цьому не знімаємо: чи дійшло, ми не
+ * знаємо, а дубль гірший за пропуск.
+ */
+async function sendAll(
+  pending: readonly Pending[],
+  result: StreakRiskSweepResult,
+): Promise<void> {
+  for (let i = 0; i < pending.length; i += SEND_CONCURRENCY) {
+    await Promise.all(
+      pending.slice(i, i + SEND_CONCURRENCY).map(async (p) => {
+        try {
+          await sendToUserQuietly(
+            p.userId,
+            {
+              title: p.title,
+              body: p.body,
+              tag: p.tag,
+              url: STREAK_AT_RISK_URL,
+              data: { module: "routine" },
+            },
+            { module: "routine" },
+          );
+          result.sent++;
+          count("sent");
+        } catch (err) {
+          count("error");
+          logger.warn({
+            msg: "routine_streak_risk_send_failed",
+            userId: p.userId,
+            err: serializeError(err, { includeStack: false }),
+          });
+        }
+      }),
+    );
+  }
+}
+
+/**
+ * Прочитати історію пачки (один запит на вид даних на ПАЧКУ), порахувати
+ * вибірку, застовпити ключ і слот. Повертає готові до відправки сповіщення.
  */
 async function evaluate(
   pool: Pool,
@@ -416,8 +384,8 @@ async function evaluate(
   const habitIds = [
     ...new Set([...habitsByUser.values()].flatMap((hs) => hs.map((h) => h.id))),
   ];
-  // Нижня межа одна на всіх: найраніша доба серед людей проходу (різниця
-  // поясів дає зайву добу в когось, що безпечно).
+  // Нижня межа одна на пачку: найраніша доба серед її людей (різниця поясів
+  // дає зайву добу в когось, що безпечно).
   const fromKey = fresh
     .map((c) => lookbackStartKey(c.clock.dayKey))
     .reduce((a, b) => (a < b ? a : b));
@@ -471,17 +439,44 @@ async function evaluate(
     }
   }
 
+  // Які власні нагадування звичок справді надіслано: один запит на пачку.
+  const sentReminders = await loadSentReminderKeys(
+    pool,
+    fresh.flatMap((c) =>
+      recentOwnReminderKeys(
+        histories.get(c.userId)!.habits,
+        c.clock.hm,
+        c.clock.dayKey,
+      ).map((key) => ({ userId: c.userId, key })),
+    ),
+  );
+
   const pending: Pending[] = [];
   for (const c of fresh) {
     try {
-      const items = risksOf(c, histories.get(c.userId)!, fullByUser);
-      const outcome = await decide(pool, c, items.length > 0);
+      const history = histories.get(c.userId)!;
+      const raw = streaksAtRiskFor(history, fullByUser.get(c.userId));
+      const mine = new Set(
+        [...sentReminders]
+          .filter((k) => k.startsWith(`${c.userId}|`))
+          .map((k) => k.slice(c.userId.length + 1)),
+      );
+      const { items, retryable } = withoutSentOwnReminders(
+        raw,
+        history.habits,
+        c.clock.hm,
+        c.clock.dayKey,
+        mine,
+      );
+      const outcome = await decide(pool, c, items.length > 0, retryable);
       result.evaluated++;
       if (outcome === "sent") {
         // Текст складається тут, де відомі назви; у лог він не потрапляє.
+        // Метрику `sent` пише `sendAll` після успішної відправки.
         pending.push(buildPending(c, items));
+      } else {
+        count(outcome);
       }
-      count(outcome);
     } catch (err) {
       count("error");
       logger.warn({
@@ -492,18 +487,6 @@ async function evaluate(
     }
   }
   return pending;
-}
-
-function risksOf(
-  c: Candidate,
-  history: UserStreakHistory,
-  fullByUser: ReadonlyMap<string, FullHistory>,
-): StreakAtRisk[] {
-  return withoutRecentOwnReminders(
-    streaksAtRiskFor(history, fullByUser.get(c.userId)),
-    history.habits,
-    c.clock.hm,
-  );
 }
 
 function buildPending(c: Candidate, items: readonly StreakAtRisk[]): Pending {
@@ -522,21 +505,37 @@ function buildPending(c: Candidate, items: readonly StreakAtRisk[]): Pending {
 /**
  * Рішення для однієї людини: застовпити ключ дня й слот стелі. `sent`
  * означає «слати» (ключ і слот уже за нами).
+ *
+ * Нікого немає, але виключення власним нагадуванням скінчиться ще у вікні:
+ * ключ НЕ займаємо (`own_reminder_wait`), довибір спробує знову.
  */
 async function decide(
   pool: Pool,
   c: Candidate,
   hasItems: boolean,
+  retryable: boolean,
 ): Promise<StreakRiskOutcome> {
+  if (!hasItems && retryable) return "own_reminder_wait";
   // Ключ дня займаємо в усіх підсумках оцінки, і коли нікого, і коли немає
   // слота: так історію читаємо раз на добу, а не кожну хвилину вікна.
   if (!(await claimKey(pool, c.userId, c.clock.dayKey))) return "deduped";
   if (!hasItems) return "nobody";
-  const slot = await claimBudgetSlot(
-    pool,
-    c.userId,
-    c.clock.dayKey,
-    c.clock.cap,
-  );
+  let slot: string | null;
+  try {
+    slot = await claimBudgetSlot(pool, c.userId, c.clock.dayKey, c.clock.cap);
+  } catch (err) {
+    // Збій між claim ключа й відправкою не має з'їсти добу: знімаємо ключ,
+    // який щойно поставили самі, щоб наступна хвилина вікна спробувала знову.
+    try {
+      await releaseKey(pool, c.userId, c.clock.dayKey);
+    } catch (releaseErr) {
+      logger.warn({
+        msg: "routine_streak_risk_release_failed",
+        userId: c.userId,
+        err: serializeError(releaseErr, { includeStack: false }),
+      });
+    }
+    throw err;
+  }
   return slot ? "sent" : "cap_exhausted";
 }

@@ -62,11 +62,19 @@ function fakePool(world: World, preTaken: string[] = []): Fake {
       bump("candidates");
       return { rows: world.candidates ?? [], rowCount: 0 };
     }
+    if (sql.includes("DELETE FROM push_reminder_log")) {
+      const [userId, dedupKey] = params as string[];
+      bump("release");
+      const had = log.delete(`${userId}|${dedupKey}`);
+      return { rows: [], rowCount: had ? 1 : 0 };
+    }
     if (sql.includes("FROM push_reminder_log")) {
       bump("precheck");
       const [users, keys] = params as [string[], string[]];
-      const hit = users.filter((u, i) => log.has(`${u}|${keys[i]}`));
-      return { rows: hit.map((user_id) => ({ user_id })), rowCount: 0 };
+      const rows = users
+        .map((user_id, i) => ({ user_id, dedup_key: keys[i]! }))
+        .filter((r) => log.has(`${r.user_id}|${r.dedup_key}`));
+      return { rows, rowCount: 0 };
     }
     if (sql.includes("FROM routine_habits")) {
       bump("habits");
@@ -282,20 +290,24 @@ describe("runStreakRiskPushSweep", () => {
     expect(await metric("nobody")).toBe(before + 1);
   });
 
-  it("власне нагадування звички цієї хвилини виключає її зі зведення", async () => {
-    const f = fakePool({
-      ...AT_RISK,
-      habits: [habitRow({ reminder_times: ["20:00"] })],
-    });
+  const own = (hm: string, id = "h1") => `u1|routine_notify_${id}_${hm}_${DAY}`;
+
+  it("надіслане власне нагадування цієї хвилини виключає звичку зі зведення", async () => {
+    const f = fakePool(
+      { ...AT_RISK, habits: [habitRow({ reminder_times: ["20:00"] })] },
+      [own("20:00")],
+    );
     await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
     expect(sendToUserQuietly).not.toHaveBeenCalled();
+    // Чекати нема чого (виключення діє до 20:30): ключ дня займано.
+    expect(f.log.has(`u1|${KEY}`)).toBe(true);
   });
 
-  it("власне нагадування, що спрацювало 20 хв тому, теж виключає", async () => {
-    const f = fakePool({
-      ...AT_RISK,
-      habits: [habitRow({ reminder_times: ["19:45"] })],
-    });
+  it("власне нагадування, надіслане 20 хв тому, теж виключає", async () => {
+    const f = fakePool(
+      { ...AT_RISK, habits: [habitRow({ reminder_times: ["19:45"] })] },
+      [own("19:45")],
+    );
     await runStreakRiskPushSweep(
       f.pool,
       new Date("2026-11-29T18:05:00Z"),
@@ -305,15 +317,48 @@ describe("runStreakRiskPushSweep", () => {
     expect(sendToUserQuietly).not.toHaveBeenCalled();
   });
 
-  it("інша звичка лишається у зведенні, коли одну виключено", async () => {
+  it("нагадування о 19:50 не пройшло (стеля): звичка лишається у зведенні", async () => {
+    // Ключа нагадування в журналі немає: проход його не застовпив.
     const f = fakePool({
-      candidates: [candidate()],
-      habits: [
-        habitRow({ reminder_times: ["20:00"] }),
-        habitRow({ id: "h2", name: "Читання" }),
-      ],
-      completions: [...done("u1", "h1", 2, 6), ...done("u1", "h2", 2, 8)],
+      ...AT_RISK,
+      habits: [habitRow({ reminder_times: ["19:50"] })],
     });
+    await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+    expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+  });
+
+  it("усі виключені, але виключення скінчиться у вікні: ключ дня не займано, потім шле", async () => {
+    const f = fakePool(
+      { ...AT_RISK, habits: [habitRow({ reminder_times: ["19:40"] })] },
+      [own("19:40")],
+    );
+    const before = await metric("own_reminder_wait");
+    await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+    expect(sendToUserQuietly).not.toHaveBeenCalled();
+    expect(f.log.has(`u1|${KEY}`)).toBe(false);
+    expect(await metric("own_reminder_wait")).toBe(before + 1);
+    // 20:11: 19:40 уже 31 хв тому, виключення знято.
+    await runStreakRiskPushSweep(
+      f.pool,
+      new Date("2026-11-29T18:11:00Z"),
+      NOW,
+      { enabled: true },
+    );
+    expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+  });
+
+  it("інша звичка лишається у зведенні, коли одну виключено", async () => {
+    const f = fakePool(
+      {
+        candidates: [candidate()],
+        habits: [
+          habitRow({ reminder_times: ["20:00"] }),
+          habitRow({ id: "h2", name: "Читання" }),
+        ],
+        completions: [...done("u1", "h1", 2, 6), ...done("u1", "h2", 2, 8)],
+      },
+      [own("20:00")],
+    );
     await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
     expect(sendToUserQuietly.mock.calls[0]![1].body).toBe(
       "Читання: 7 днів поспіль. Познач сьогодні, щоб не обірвати.",
@@ -504,6 +549,158 @@ describe("runStreakRiskPushSweep", () => {
     expect(warn).toHaveBeenCalled();
     // У лог не потрапляє жодна назва звички.
     expect(JSON.stringify(warn.mock.calls)).not.toContain("Зарядка");
+  });
+
+  describe("збій між claim ключа й відправкою", () => {
+    it("claimBudgetSlot кинув на першій спробі: доба не втрачена, наступна хвилина шле один push", async () => {
+      const f = fakePool(AT_RISK);
+      const q = f.pool.query as unknown as ReturnType<typeof vi.fn>;
+      const impl = q.getMockImplementation()! as (
+        sql: string,
+        params?: unknown[],
+      ) => Promise<unknown>;
+      let failed = false;
+      q.mockImplementation(async (sql: string, params?: unknown[]) => {
+        if (
+          !failed &&
+          sql.includes("INSERT INTO push_reminder_log") &&
+          sql.includes("'budget'")
+        ) {
+          failed = true;
+          throw new Error("db blip");
+        }
+        return impl(sql, params);
+      });
+      const before = await metric("error");
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      // Ключ дня знято, інакше наступна хвилина відсіяла б людину дедупом.
+      expect(f.log.has(`u1|${KEY}`)).toBe(false);
+      expect(f.calls["release"]).toBe(1);
+      expect(await metric("error")).toBe(before + 1);
+
+      const next = new Date("2026-11-29T18:01:00Z");
+      await runStreakRiskPushSweep(f.pool, next, NOW, { enabled: true });
+      await runStreakRiskPushSweep(
+        f.pool,
+        new Date("2026-11-29T18:02:00Z"),
+        next,
+        { enabled: true },
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(f.budget).toHaveLength(1);
+    });
+
+    it("збій відправки не рахується як sent", async () => {
+      const f = fakePool(AT_RISK);
+      sendToUserQuietly.mockRejectedValueOnce(new Error("push down"));
+      const sentBefore = await metric("sent");
+      const res = await runStreakRiskPushSweep(f.pool, NOW, null, {
+        enabled: true,
+      });
+      expect(res.sent).toBe(0);
+      expect(await metric("sent")).toBe(sentBefore);
+    });
+  });
+
+  describe("тихі години й довибір", () => {
+    const quietUntil = (endMin: number) =>
+      fakePool({
+        ...AT_RISK,
+        candidates: [
+          candidate({
+            quiet_hours_enabled: true,
+            quiet_hours_start_min: 19 * 60,
+            quiet_hours_end_min: endMin,
+          }),
+        ],
+      });
+    const at = (m: number) =>
+      new Date(`2026-11-29T18:${String(m).padStart(2, "0")}:00Z`);
+
+    it("тихі години до 20:05: о 20:00-20:04 нічого, о 20:05 один push", async () => {
+      const f = quietUntil(20 * 60 + 5);
+      let last: Date | null = null;
+      for (let m = 0; m <= 4; m++) {
+        await runStreakRiskPushSweep(f.pool, at(m), last, { enabled: true });
+        last = at(m);
+      }
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(f.log.size).toBe(0);
+      expect(f.calls["habits"]).toBeUndefined();
+      await runStreakRiskPushSweep(f.pool, at(5), last, { enabled: true });
+      await runStreakRiskPushSweep(f.pool, at(6), at(5), { enabled: true });
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+    });
+
+    it("тихі години до 20:30: цього дня push нема, ключ вільний, історію не читаємо жодної хвилини", async () => {
+      const f = quietUntil(20 * 60 + 30);
+      let last: Date | null = null;
+      for (let m = 0; m <= 15; m++) {
+        await runStreakRiskPushSweep(f.pool, at(m), last, { enabled: true });
+        last = at(m);
+      }
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(f.log.size).toBe(0);
+      for (const k of ["habits", "completions", "skips", "precheck"]) {
+        expect(f.calls[k]).toBeUndefined();
+      }
+    });
+  });
+
+  describe("пачки й бюджет часу", () => {
+    const many = (n: number): World => {
+      const ids = Array.from({ length: n }, (_, i) => `u${i + 1}`);
+      return {
+        candidates: ids.map((user_id) => candidate({ user_id })),
+        habits: ids.map((user_id) => habitRow({ user_id })),
+        completions: ids.flatMap((u) => done(u, "h1", 2, 6)),
+      };
+    };
+
+    it("кандидати йдуть пачками: кожен запит історії бачить не більше batchSize людей", async () => {
+      const f = fakePool(many(5));
+      const res = await runStreakRiskPushSweep(f.pool, NOW, null, {
+        enabled: true,
+        batchSize: 2,
+      });
+      expect(res.sent).toBe(5);
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(5);
+      expect(f.calls["habits"]).toBe(3);
+      expect(f.calls["skips"]).toBe(3);
+      const q = f.pool.query as unknown as ReturnType<typeof vi.fn>;
+      for (const [sql, params] of q.mock.calls as [string, unknown[]][]) {
+        if (sql.includes("FROM routine_habits t")) {
+          expect((params[0] as string[]).length).toBeLessThanOrEqual(2);
+        }
+      }
+    });
+
+    it("бюджет часу вичерпано: решта без ключа дня й добирається наступною хвилиною", async () => {
+      const f = fakePool(many(5));
+      let calls = 0;
+      // Перший виклик це початок тіка, далі «минуло 100 с».
+      const nowMs = () => (calls++ === 0 ? 0 : 100_000);
+      const before = await metric("time_budget");
+      const res = await runStreakRiskPushSweep(f.pool, NOW, null, {
+        enabled: true,
+        batchSize: 2,
+        budgetMs: 1000,
+        nowMs,
+      });
+      expect(res.sent).toBe(2);
+      expect(await metric("time_budget")).toBe(before + 3);
+      expect(f.log.has(`u3|${KEY}`)).toBe(false);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("Зарядка");
+
+      const next = new Date("2026-11-29T18:01:00Z");
+      const res2 = await runStreakRiskPushSweep(f.pool, next, NOW, {
+        enabled: true,
+        batchSize: 2,
+      });
+      expect(res2.sent).toBe(3);
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(5);
+    });
   });
 
   describe("глибина історії", () => {

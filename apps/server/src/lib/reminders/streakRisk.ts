@@ -38,6 +38,7 @@ import {
   habitScheduledOnDate,
   isFlexibleHabit,
   normalizeReminderTimes,
+  reminderNotifyKey,
   selectStreaksAtRisk,
   type Habit,
   type HabitSkip,
@@ -173,27 +174,80 @@ export function streaksAtRiskFor(
   );
 }
 
+/** Часи власних нагадувань звички, що припали на `[hm - 30 хв, hm]`. */
+function recentReminderTimes(habit: Habit, nowMin: number): string[] {
+  return normalizeReminderTimes(habit).filter((t) => {
+    const ago = nowMin - hmToMinute(t);
+    return ago >= 0 && ago <= OWN_REMINDER_RECENT_MIN;
+  });
+}
+
 /**
- * Прибрати зі зведення звички, чиє власне нагадування за часом припало на
- * цю хвилину або спрацювало за останні `OWN_REMINDER_RECENT_MIN` хвилин
- * сьогодні: людину про них щойно попередили. Нагадування, час яких ще
- * попереду, звичку НЕ виключають.
+ * Ключі журналу `push_reminder_log` власних нагадувань звичок, які могли б
+ * виключити звичку зі зведення на хвилині `hm` доби `dayKey`. Формат той
+ * самий, що в проході нагадувань (`reminderNotifyKey`). Ключ там
+ * застовпується лише після виграного слота стелі, тож його наявність означає
+ * «нагадування справді пішло».
  */
-export function withoutRecentOwnReminders(
+export function recentOwnReminderKeys(
+  habits: readonly Habit[],
+  hm: string,
+  dayKey: string,
+): string[] {
+  const nowMin = hmToMinute(hm);
+  return habits.flatMap((habit) =>
+    recentReminderTimes(habit, nowMin).map((t) =>
+      reminderNotifyKey(habit.id, t, dayKey),
+    ),
+  );
+}
+
+export interface OwnReminderSplit {
+  items: StreakAtRisk[];
+  /**
+   * Чи виключення скінчиться ДО кінця вікна довибору: тоді наступна хвилина
+   * вікна ще може дати зведення, і ключ дня займати не можна. Якщо ні,
+   * чекати нема чого.
+   */
+  retryable: boolean;
+}
+
+/**
+ * Прибрати зі зведення звички, чиє власне нагадування СПРАВДІ надіслано за
+ * останні `OWN_REMINDER_RECENT_MIN` хвилин (як клієнт, що виключає за фактом
+ * показу). Нагадування, яке не пішло (стеля, тихі години), звичку не
+ * виключає; нагадування, час якого ще попереду, теж.
+ *
+ * `sentKeys` це підмножина `recentOwnReminderKeys`, що є в журналі.
+ */
+export function withoutSentOwnReminders(
   items: readonly StreakAtRisk[],
   habits: readonly Habit[],
   hm: string,
-): StreakAtRisk[] {
+  dayKey: string,
+  sentKeys: ReadonlySet<string>,
+): OwnReminderSplit {
   const byId = new Map(habits.map((x) => [x.id, x]));
   const nowMin = hmToMinute(hm);
-  return items.filter((item) => {
+  const endMin = hmToMinute(STREAK_RISK_WINDOW_END_HM);
+  const kept: StreakAtRisk[] = [];
+  let retryable = false;
+  for (const item of items) {
     const habit = byId.get(item.habitId);
-    if (!habit) return true;
-    return !normalizeReminderTimes(habit).some((t) => {
-      const ago = nowMin - hmToMinute(t);
-      return ago >= 0 && ago <= OWN_REMINDER_RECENT_MIN;
-    });
-  });
+    const sent = habit
+      ? recentReminderTimes(habit, nowMin).filter((t) =>
+          sentKeys.has(reminderNotifyKey(habit.id, t, dayKey)),
+        )
+      : [];
+    if (sent.length === 0) {
+      kept.push(item);
+      continue;
+    }
+    // Виключення тримається, поки найпізніше з надісланих не старше 30 хв.
+    const lastMin = Math.max(...sent.map(hmToMinute));
+    if (lastMin + OWN_REMINDER_RECENT_MIN + 1 <= endMin) retryable = true;
+  }
+  return { items: kept, retryable };
 }
 
 /** Чи `dateKey` людини лежить у прочитаному вікні (для фільтра `> today`). */

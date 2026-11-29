@@ -15,8 +15,9 @@ import {
   inStreakRiskWindow,
   lookbackStartKey,
   needsFullHistory,
+  recentOwnReminderKeys,
   streaksAtRiskFor,
-  withoutRecentOwnReminders,
+  withoutSentOwnReminders,
   type UserStreakHistory,
 } from "./streakRisk.js";
 
@@ -67,14 +68,75 @@ describe("withoutRecentOwnReminders", () => {
     habit("c", ["21:00"]), // ще попереду
   ];
 
-  it("прибирає звичку з нагадуванням цієї хвилини і за останні 30 хв", () => {
-    const left = withoutRecentOwnReminders(items, habits, "20:00");
+  const key = (id: string, hm: string) => `routine_notify_${id}_${hm}_${TODAY}`;
+
+  it("ключі кандидатів: лише часи за останні 30 хв, майбутні не беруться", () => {
+    expect(recentOwnReminderKeys(habits, "20:00", TODAY).sort()).toEqual([
+      key("a", "20:00"),
+      key("b", "19:30"),
+    ]);
+    expect(recentOwnReminderKeys(habits, "20:01", TODAY)).toEqual([
+      key("a", "20:00"),
+    ]);
+  });
+
+  it("прибирає лише звички, чиє нагадування справді надіслано", () => {
+    const sent = new Set([key("a", "20:00"), key("b", "19:30")]);
+    const { items: left } = withoutSentOwnReminders(
+      items,
+      habits,
+      "20:00",
+      TODAY,
+      sent,
+    );
     expect(left.map((i) => i.habitId)).toEqual(["c"]);
   });
 
-  it("нагадування старше за 30 хв звичку не виключає", () => {
-    const left = withoutRecentOwnReminders(items, habits, "20:01");
+  it("нагадування не пішло (немає в журналі): звичка лишається", () => {
+    const { items: left } = withoutSentOwnReminders(
+      items,
+      habits,
+      "20:00",
+      TODAY,
+      new Set([key("a", "20:00")]),
+    );
     expect(left.map((i) => i.habitId)).toEqual(["b", "c"]);
+  });
+
+  it("нагадування старше за 30 хв звичку не виключає навіть із ключем", () => {
+    const { items: left } = withoutSentOwnReminders(
+      items,
+      habits,
+      "20:01",
+      TODAY,
+      new Set([key("b", "19:30")]),
+    );
+    // "a" без ключа лишається, "b" (19:30, 31 хв тому) теж.
+    expect(left.map((i) => i.habitId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("retryable: виключення скінчиться до 20:15 лише для ранніх нагадувань", () => {
+    const early = [habit("a", ["19:40"])]; // виключає до 20:10
+    const late = [habit("a", ["19:50"])]; // виключає до 20:20, після вікна
+    const one = [items[0]!];
+    expect(
+      withoutSentOwnReminders(
+        one,
+        early,
+        "20:05",
+        TODAY,
+        new Set([key("a", "19:40")]),
+      ),
+    ).toEqual({ items: [], retryable: true });
+    expect(
+      withoutSentOwnReminders(
+        one,
+        late,
+        "20:05",
+        TODAY,
+        new Set([key("a", "19:50")]),
+      ),
+    ).toEqual({ items: [], retryable: false });
   });
 });
 
