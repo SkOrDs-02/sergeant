@@ -16,7 +16,11 @@ import {
   classifyDateBound,
   DATE_INVALID_MESSAGE,
 } from "@shared/lib/time/dateBounds";
-import { createHabit, updateHabit } from "../lib/routineStorage";
+import {
+  createHabit,
+  loadRoutineState,
+  updateHabit,
+} from "../lib/routineStorage";
 import {
   emptyHabitDraft,
   habitDraftToPatch,
@@ -221,13 +225,15 @@ export function HabitQuickCreateDialog({
         onClose();
         return;
       }
-      setRoutine((s) => updateHabit(s, editingId, changed));
+      // Рахуємо поза updater-ом: `updateHabit` пише у сховище й емітить подію,
+      // а побічний ефект в updater-і викликає setState слухача посеред рендеру.
+      setRoutine(updateHabit(loadRoutineState(), editingId, changed));
       hapticSuccess();
       toast.success("Звичку оновлено.");
     } else {
       // id фіксується на відкриття аркуша — подвійний тап приходить у
       // `applyCreateHabit` з тим самим id і відкидається як дубль.
-      setRoutine((s) => createHabit(s, { ...patch, id: draftId }));
+      setRoutine(createHabit(loadRoutineState(), { ...patch, id: draftId }));
       hapticSuccess();
       toast.success("Звичку створено.");
     }

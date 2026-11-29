@@ -14,6 +14,7 @@ import { RoutineEmptyGate } from "../RoutineEmptyGate";
 import { messages } from "@shared/i18n/uk";
 import { sortHabitsByOrder } from "../../lib/habitOrder";
 import {
+  loadRoutineState,
   moveHabitInOrder,
   setHabitArchived,
   setHabitOrder,
@@ -165,27 +166,31 @@ export function ActiveHabitsSection({
               const fromId = e.dataTransfer.getData("text/plain");
               setDragId(null);
               if (!fromId || fromId === h.id) return;
-              setRoutine((s) => {
-                const ordered = sortHabitsByOrder(
-                  s.habits.filter((x) => !x.archived),
-                  s.habitOrder || [],
-                ).map((x) => x.id);
-                const fi = ordered.indexOf(fromId);
-                const ti = ordered.indexOf(h.id);
-                if (fi < 0 || ti < 0) return s;
-                const next = [...ordered];
-                const [row] = next.splice(fi, 1);
-                if (row === undefined) return s;
-                next.splice(ti, 0, row);
-                return setHabitOrder(s, next);
-              });
+              // Поза updater-ом: `setHabitOrder` пише у сховище й емітить подію.
+              const s = loadRoutineState();
+              const ordered = sortHabitsByOrder(
+                s.habits.filter((x) => !x.archived),
+                s.habitOrder || [],
+              ).map((x) => x.id);
+              const fi = ordered.indexOf(fromId);
+              const ti = ordered.indexOf(h.id);
+              if (fi < 0 || ti < 0) return;
+              const next = [...ordered];
+              const [row] = next.splice(fi, 1);
+              if (row === undefined) return;
+              next.splice(ti, 0, row);
+              setRoutine(setHabitOrder(s, next));
             }}
-            onMoveUp={() => setRoutine((s) => moveHabitInOrder(s, h.id, -1))}
-            onMoveDown={() => setRoutine((s) => moveHabitInOrder(s, h.id, 1))}
+            onMoveUp={() =>
+              setRoutine(moveHabitInOrder(loadRoutineState(), h.id, -1))
+            }
+            onMoveDown={() =>
+              setRoutine(moveHabitInOrder(loadRoutineState(), h.id, 1))
+            }
             onOpenDetails={() => onOpenDetails(h.id)}
             onStartEdit={() => onEdit(h)}
             onArchive={() => {
-              setRoutine((s) => setHabitArchived(s, h.id, true));
+              setRoutine(setHabitArchived(loadRoutineState(), h.id, true));
               onCancelEditIf(h.id);
             }}
             onRequestDelete={() =>

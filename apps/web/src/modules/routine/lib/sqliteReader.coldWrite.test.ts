@@ -25,7 +25,9 @@ import {
   createHabit,
   deleteHabit,
   loadRoutineState,
+  ROUTINE_STORAGE_ERROR,
   saveRoutineStateDurable,
+  setHabitOrder,
   setPref,
 } from "./routineStorage";
 import {
@@ -56,6 +58,15 @@ import {
   markRoutineReadBootStarted,
   settleRoutineReadBoot,
 } from "./readBootState";
+import {
+  __resetActiveSqliteVfsForTests,
+  noteActiveSqliteVfs,
+} from "../../../core/db/storageBackendState";
+import {
+  DUAL_WRITE_JOURNAL_KEY,
+  type DualWriteJournalEntry,
+} from "../../../core/durability/dualWriteJournal";
+import type { RoutineJournalPayload } from "./sqliteWriter/coldWriteGuard";
 import {
   createTestSqlite,
   type TestSqliteHandle,
@@ -149,6 +160,8 @@ async function bootRead() {
     refreshSqliteRoutineState(h.client, U),
   ]);
 }
+const journalEntries = (): DualWriteJournalEntry<RoutineJournalPayload>[] =>
+  JSON.parse(localStorage.getItem(DUAL_WRITE_JOURNAL_KEY) ?? "[]");
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 /** «Вкладка померла»: памʼять модулів скинуто, localStorage і база лишились. */
@@ -408,21 +421,195 @@ describe("запис у холодний кеш до read-boot (справжні
     });
   });
 
-  it("boot упав остаточно: блоби пишуться з того, що є", async () => {
+  it("boot упав (N1): блоби з холодного кеша НЕ пишуться, диск і outbox цілі, патч лишається", async () => {
     register();
     markRoutineReadBootStarted();
     const s1 = createHabit(loadRoutineState(), { name: "Нова", id: "new" });
     setPref(s1, "showFinykSubscriptionsInCalendar", false);
     await tick();
-    // fallback: getSqliteDb() недоступний у jsdom без воркера, boot ловить помилку
+    // jsdom без воркера: getSqliteDb() кидає, boot ловить помилку.
     expect(await bootSqliteReadPath(U)).toBe(false);
     settleRoutineReadBoot();
     await routineDualWriteIdle();
-    expect(isRoutineStateDiskLoaded()).toBe(true);
-    expect(diskOrder()).toEqual(["new"]); // пишемо з того, що є
+    expect(isRoutineStateDiskLoaded()).toBe(false);
+    expect(diskOrder()).toEqual(["c", "b", "a"]);
     expect(diskPrefs()).toMatchObject({
+      routineRemindersEnabled: true,
+      showFizrukInCalendar: false,
+    });
+    expect(outboxTables()).not.toContain("routine_habit_order");
+    expect(outboxTables()).not.toContain("routine_prefs");
+    // Наступний старт накладає патч із журналу на прочитаний диск.
+    restart();
+    markRoutineReadBootStarted();
+    await bootRead();
+    settleRoutineReadBoot();
+    register();
+    await tick(50);
+    await routineDualWriteIdle();
+    expect(diskOrder()).toEqual(["c", "b", "a", "new"]);
+    expect(diskPrefs()).toMatchObject({
+      routineRemindersEnabled: true,
+      showFizrukInCalendar: false,
       showFinykSubscriptionsInCalendar: false,
     });
+  });
+
+  it("N3: патч із журналу (сесія 1) не перекриває новіший вибір сесії 2, зроблений на холодну", async () => {
+    register();
+    markRoutineReadBootStarted();
+    const s1 = createHabit(loadRoutineState(), { name: "Нова", id: "new" });
+    setPref(s1, "showFinykSubscriptionsInCalendar", false);
+    await tick();
+    restart();
+    // Сесія 2: реплей до читання диска, людина повертає pref у true.
+    register();
+    markRoutineReadBootStarted();
+    setPref(loadRoutineState(), "showFinykSubscriptionsInCalendar", true);
+    await tick();
+    await bootRead();
+    settleRoutineReadBoot();
+    await routineDualWriteIdle();
+    await tick(50);
+    await routineDualWriteIdle();
+    expect(loadRoutineState().prefs["showFinykSubscriptionsInCalendar"]).toBe(
+      true,
+    );
+    expect(diskPrefs()["showFinykSubscriptionsInCalendar"]).toBe(true);
+    expect(diskOrder()).toEqual(["c", "b", "a", "new"]);
+  });
+
+  it("N3b: патч із журналу, що доїхав ПІСЛЯ читання диска, не перекриває вибір, зроблений після читання", async () => {
+    register();
+    markRoutineReadBootStarted();
+    const s1 = createHabit(loadRoutineState(), { name: "Нова", id: "new" });
+    setPref(s1, "showFinykSubscriptionsInCalendar", false);
+    await tick();
+    restart();
+    // Сесія 2: диск прочитано, людина обирає true, і лише потім реєструється контекст.
+    markRoutineReadBootStarted();
+    await bootRead();
+    settleRoutineReadBoot();
+    setPref(loadRoutineState(), "showFinykSubscriptionsInCalendar", true);
+    register();
+    await tick(50);
+    await routineDualWriteIdle();
+    await tick(30);
+    expect(loadRoutineState().prefs["showFinykSubscriptionsInCalendar"]).toBe(
+      true,
+    );
+    expect(diskPrefs()["showFinykSubscriptionsInCalendar"]).toBe(true);
+  });
+
+  it("N4: у :memory: патч не реплеїться на кожному буті й не відкочує новіший теплий вибір", async () => {
+    noteActiveSqliteVfs("memory");
+    try {
+      register();
+      markRoutineReadBootStarted();
+      setPref(loadRoutineState(), "showFinykSubscriptionsInCalendar", false);
+      await tick();
+      await bootRead();
+      settleRoutineReadBoot();
+      await routineDualWriteIdle();
+      await tick(30);
+      // Теплий вибір: людина передумала.
+      setPref(loadRoutineState(), "showFinykSubscriptionsInCalendar", true);
+      await routineDualWriteIdle();
+      await tick(30);
+      const patchEntry = journalEntries().find((e) => e.payload.coldPatch);
+      expect(patchEntry?.appliedInMemory).toBe(true);
+      const before = journalEntries().length;
+
+      for (let boot = 0; boot < 2; boot++) {
+        restart();
+        h.close();
+        h = await createTestSqlite(); // `:memory:` порожній на кожному буті
+        register();
+        markRoutineReadBootStarted();
+        await bootRead();
+        settleRoutineReadBoot();
+        await routineDualWriteIdle();
+        await tick(50);
+        await routineDualWriteIdle();
+        await tick(30);
+        expect(
+          loadRoutineState().prefs["showFinykSubscriptionsInCalendar"],
+        ).toBe(true);
+        expect(diskPrefs()["showFinykSubscriptionsInCalendar"]).toBe(true);
+      }
+      // Реплей не додає корекцій у журнал (ризик витіснення MAX_ENTRIES).
+      expect(journalEntries().length).toBe(before);
+    } finally {
+      __resetActiveSqliteVfsForTests();
+    }
+  });
+
+  it("N5: перестановка порядку до читання диска зберігається відносним порядком", async () => {
+    register();
+    markRoutineReadBootStarted();
+    const s1 = createHabit(loadRoutineState(), { name: "X", id: "x" });
+    const s2 = createHabit(s1, { name: "Y", id: "y" });
+    setHabitOrder(s2, ["y", "x"]);
+    await tick();
+    await bootRead();
+    settleRoutineReadBoot();
+    await routineDualWriteIdle();
+    await tick(30);
+    expect(diskOrder()).toEqual(["c", "b", "a", "y", "x"]);
+    expect(loadRoutineState().habitOrder).toEqual(["c", "b", "a", "y", "x"]);
+  });
+
+  it("N5b: перестановка переживає рестарт (патч у журналі несе явну послідовність)", async () => {
+    register();
+    markRoutineReadBootStarted();
+    const s1 = createHabit(loadRoutineState(), { name: "X", id: "x" });
+    const s2 = createHabit(s1, { name: "Y", id: "y" });
+    setHabitOrder(s2, ["y", "x"]);
+    await tick();
+    restart();
+    markRoutineReadBootStarted();
+    await bootRead();
+    settleRoutineReadBoot();
+    register();
+    await tick(50);
+    await routineDualWriteIdle();
+    await tick(30);
+    expect(diskOrder()).toEqual(["c", "b", "a", "y", "x"]);
+  });
+
+  it("ризик 1: патч не ліг у журнал (квота): durable-запис повертає false і дає ту саму помилку сховища", async () => {
+    register();
+    const errors: string[] = [];
+    const onError = (e: Event) =>
+      errors.push((e as CustomEvent<{ message: string }>).detail.message);
+    window.addEventListener(ROUTINE_STORAGE_ERROR, onError);
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+    try {
+      const base = defaultRoutineState();
+      const next = {
+        ...base,
+        prefs: { ...base.prefs, showFinykSubscriptionsInCalendar: false },
+      };
+      expect(await saveRoutineStateDurable(next)).toBe(false);
+      expect(errors).toContain("sqlite write errored");
+    } finally {
+      spy.mockRestore();
+      window.removeEventListener(ROUTINE_STORAGE_ERROR, onError);
+    }
+  });
+
+  it("ризик 1 (контроль): патч ліг у журнал, durable-запис підтверджується", async () => {
+    register();
+    const base = defaultRoutineState();
+    const next = {
+      ...base,
+      prefs: { ...base.prefs, showFinykSubscriptionsInCalendar: false },
+    };
+    expect(await saveRoutineStateDurable(next)).toBe(true);
   });
 
   it("saveRoutineStateDurable (FTUX) не зависає і підтверджує звичайні опи", async () => {

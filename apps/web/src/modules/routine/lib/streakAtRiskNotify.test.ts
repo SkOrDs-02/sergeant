@@ -74,10 +74,26 @@ describe("maybeNotifyStreakAtRisk", () => {
     expect(show).toHaveBeenCalledTimes(1);
   });
 
-  it("поза 20:00 мовчить", () => {
+  it("до 20:00 мовчить, а мітку не ставить", () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "19:59")).toBe(false);
-    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:01")).toBe(false);
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "00:00")).toBe(false);
     expect(show).not.toHaveBeenCalled();
+    // Мітки немає: о 20:00 сповіщення все ще йде.
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
+  });
+
+  it("вікно: вкладка, відкрита о 20:05, отримує сповіщення раз на день", () => {
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:05")).toBe(true);
+    expect(show).toHaveBeenCalledTimes(1);
+    // Подальші тіки того ж дня не дублюють.
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:06")).toBe(false);
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "23:59")).toBe(false);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("вікно: перший тік о 23:59 теж спрацьовує", () => {
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "23:59")).toBe(true);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   it("головний opt-in вимкнено: мовчить", () => {

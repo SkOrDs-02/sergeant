@@ -26,7 +26,7 @@ import {
 import {
   __resetColdWriteGuardForTests,
   ackColdPatchEntries,
-  coldPatchOf,
+  effectiveJournalColdPatch,
   journalColdPatch,
   nextMonotonicClientTs,
   rememberColdPatchEntry,
@@ -34,6 +34,7 @@ import {
   type RoutineJournalPayload,
 } from "./coldWriteGuard.js";
 import {
+  ackDualWrite,
   journalDualWrite,
   pendingDualWrites,
   settleDualWriteEntry,
@@ -216,12 +217,21 @@ export async function dualWriteRoutineState(
     const ops = cold ? stripColdBlobOps(allOps) : allOps;
     const clientTs = nextMonotonicClientTs(ctx.getNow());
     const userId = ctx.getUserId();
-    if (cold && userId) journalColdPatch(userId, prev, next, clientTs);
+    // `false`: намір не ліг у журнал (квота, приватний режим), а крім журналу
+    // його ніде тримати: для durable-виклику це така сама помилка запису.
+    const patchJournaled =
+      cold && userId ? journalColdPatch(userId, prev, next, clientTs) : true;
     outcome =
       cold && allOps.length > 0 && ops.length === 0
         ? // Усе, що змінилось, лише whole-blob: на диск нічого не йде, але це не «no-ops».
           { status: "applied", result: { applied: 0, errored: 0, skipped: 0 } }
         : await runRoutineOps(ctx, ops, clientTs, next);
+    if (!patchJournaled && outcome.status === "applied") {
+      outcome = {
+        ...outcome,
+        result: { ...outcome.result, errored: outcome.result.errored + 1 },
+      };
+    }
   } else {
     outcome = { status: "skipped", reason: "context-unset" };
   }
@@ -377,24 +387,19 @@ export function triggerRoutineDualWrite(
   const ackPatch = opts?.ackPatch === true;
   const ctx = registeredContext;
   if (!ctx) {
-    // AI-DANGER: контекст реєструється лише після auth-резолву
-    // (`useLocalUserId` не віддає навіть анонімний id, доки
-    // `status === "loading"`) і після лінивого чанка boot-кластера. На проді
-    // для гостя це ~8 с після завантаження (повільний `/me` + чанки), і
-    // звичка, створена в цьому вікні, раніше мовчки зникала: ні SQLite, ні
-    // журналу (перевірка проду 2026-11-20, `FULL-20261120-DATA-2`). Локально
-    // `/me` миттєвий, тож вікно не видно. Буферуємо в пам'яті й наздоганяємо
-    // звичайним журнальованим шляхом, щойно контекст з'явиться в межах ЦІЄЇ
-    // сторінки — той самий шаблон, що в Їжі (2026-09-28). Перезавантаження
-    // ДО реєстрації буфер не переживе: userId ще невідомий, журналювати нема
-    // під чим.
+    // AI-DANGER: контекст реєструється лише після auth-резолву і лінивого
+    // чанка boot-кластера (для гостя на проді ~8 с), і звичка, створена в
+    // цьому вікні, раніше мовчки зникала: ні SQLite, ні журналу (прогін
+    // 2026-11-20, `FULL-20261120-DATA-2`). Буферуємо в памʼяті й наздоганяємо
+    // звичайним журнальованим шляхом, щойно контекст зʼявиться в межах ЦІЄЇ
+    // сторінки (так само в Їжі). Перезавантаження ДО реєстрації буфер не
+    // переживе: userId ще невідомий, журналювати нема під чим.
     pendingBeforeRegistration.push({ prev, next, ordered, cold, ackPatch });
     bufferedRuns += 1;
     return;
   }
-  // Diff, мітку часу і журнал беремо синхронно, до мікротаски:
-  // див. `core/durability/dualWriteJournal.ts`.
-  // Холодний запис не несе опів порядку й prefs (див. `./coldWriteGuard.ts`).
+  // Diff, мітку часу і журнал беремо синхронно, до мікротаски
+  // (`core/durability/dualWriteJournal.ts`); холодний запис без whole-blob опів.
   const allOps = diffRoutineDualWriteOps(prev, next);
   const ops = cold ? stripColdBlobOps(allOps) : allOps;
   // Строго зростаючий clientTs: LWW адаптерів строго `>`.
@@ -422,18 +427,26 @@ function replayRoutineJournal(ctx: RoutineDualWriteContext): void {
   const userId = ctx.getUserId();
   if (!userId) return;
   const patches: ColdPatch[] = [];
-  for (const entry of pendingDualWrites<RoutineJournalPayload>(
-    "routine",
-    userId,
-  )) {
-    if (replayedJournalIds.has(entry.id)) continue;
+  const entries = pendingDualWrites<RoutineJournalPayload>("routine", userId);
+  entries.forEach((entry, index) => {
+    if (replayedJournalIds.has(entry.id)) return;
     replayedJournalIds.add(entry.id);
     // Запис-патч: намір людини щодо порядку й prefs з минулого запуску.
-    const patch = coldPatchOf(entry.payload);
-    if (patch) {
+    if (entry.payload.coldPatch) {
+      // Частини, перекриті новішим блоб-записом, і вже застосований у
+      // `:memory:` патч (N4) не відтворюються: блоб несе кінцевий стан.
+      const patch = effectiveJournalColdPatch(entries, index);
+      if (!patch) {
+        if (!entry.appliedInMemory) ackDualWrite(entry.id);
+        return;
+      }
       rememberColdPatchEntry(entry.id);
-      patches.push(patch);
-      continue;
+      // Диск ще не прочитано: засіваємо СИНХРОННО, до реплей-ранів, і ПІД
+      // живий патч (N3): живий намір цієї сесії перекриває журнальний. Інакше
+      // старий намір, засіяний після читання, відкочував би новіший вибір.
+      if (!isRoutineStateDiskLoaded()) seedRoutineColdPatch(patch);
+      else patches.push(patch);
+      return;
     }
     startRoutineRun(
       ctx,
@@ -442,10 +455,11 @@ function replayRoutineJournal(ctx: RoutineDualWriteContext): void {
       null,
       entry.id,
     );
-  }
+  });
   if (patches.length === 0) return;
-  // Патч накладається ПІСЛЯ реплею опів (звички вже в кеші), інакше порядок
-  // посилався б на ще не прочитані звички.
+  // Диск уже прочитано: патч накладається ПІСЛЯ реплею опів (звички вже в
+  // кеші, порядок не посилається на ще не прочитані), без ключів, які людина
+  // змінила після читання (`seedRoutineColdPatch`).
   void inFlight.then(() => {
     let changed = false;
     for (const patch of patches) {

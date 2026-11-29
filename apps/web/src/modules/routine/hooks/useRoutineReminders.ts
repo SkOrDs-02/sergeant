@@ -136,7 +136,7 @@ export function useRoutineReminders(routine: RoutineState): void {
         }
       }
 
-      // Вечірнє попередження про серії (о 20:00 пристрою, раз на день).
+      // Вечірнє попередження про серії (з 20:00 пристрою до кінця доби, раз на день).
       maybeNotifyStreakAtRisk(r, dk, hm, dueNowHabitIds);
     },
     // routineRef is intentionally not a dep — it's a stable ref that always

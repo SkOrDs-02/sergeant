@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { setHabitArchived } from "../../lib/routineStorage";
+import { loadRoutineState, setHabitArchived } from "../../lib/routineStorage";
 import type { PendingHabitDeletion, RoutineState } from "../../lib/types";
 
 export interface ArchivedHabitsSectionProps {
@@ -48,7 +48,7 @@ export function ArchivedHabitsSection({
                 size="sm"
                 className="h-9! px-3! text-style-label"
                 onClick={() =>
-                  setRoutine((s) => setHabitArchived(s, h.id, false))
+                  setRoutine(setHabitArchived(loadRoutineState(), h.id, false))
                 }
               >
                 Відновити

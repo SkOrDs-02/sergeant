@@ -16,6 +16,11 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
 import type { Habit, RoutineState } from "../lib/types";
 import { HabitQuickCreateDialog } from "./HabitQuickCreateDialog";
+import { loadRoutineState } from "../lib/routineStorage";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../lib/sqliteReader";
 
 // Silence routineStorage persistence (localStorage write-through).
 vi.mock("@shared/lib/storage/storage", async () => {
@@ -81,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearSqliteRoutineStateCache();
   vi.clearAllMocks();
 });
 
@@ -283,6 +289,9 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     const states: RoutineState[] = [];
     const setters: Array<Dispatch<SetStateAction<RoutineState>>> = [];
 
+    // Зберігання читає живе сховище (кеш), а не пропс: засіваємо його.
+    __setRoutineSqliteStateCacheForTests({ habits: initial.habits });
+
     function StaleHarness() {
       const [routine, setRoutine] = useState(initial);
       useEffect(() => {
@@ -308,15 +317,15 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     expect(screen.getByDisplayValue("Пошта")).toBeInTheDocument();
 
     // Pull приніс правки іншого пристрою: нагадування і дату кінця.
+    __setRoutineSqliteStateCacheForTests({
+      habits: initial.habits.map((h) =>
+        h.id === "h1"
+          ? { ...h, reminderTimes: ["08:00"], endDate: "2026-12-31" }
+          : h,
+      ),
+    });
     act(() => {
-      setters[0]!((s) => ({
-        ...s,
-        habits: s.habits.map((h) =>
-          h.id === "h1"
-            ? { ...h, reminderTimes: ["08:00"], endDate: "2026-12-31" }
-            : h,
-        ),
-      }));
+      setters[0]!(loadRoutineState());
     });
 
     // Тут людина змінює лише назву і зберігає.

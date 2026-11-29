@@ -102,7 +102,9 @@ export function HabitPauseSection({
 
   const declare = () => {
     if (!from || rangeInvalid) return;
-    setRoutine((s) => pauseHabitBetween(s, habit.id, from, to || null));
+    setRoutine(
+      pauseHabitBetween(loadRoutineState(), habit.id, from, to || null),
+    );
     setTo("");
   };
 
@@ -130,7 +132,9 @@ export function HabitPauseSection({
             variant="outline"
             className="mt-2"
             onClick={() =>
-              setRoutine((s) => resumeHabitFrom(s, habit.id, todayKey))
+              setRoutine(
+                resumeHabitFrom(loadRoutineState(), habit.id, todayKey),
+              )
             }
           >
             {t.resumeToday}

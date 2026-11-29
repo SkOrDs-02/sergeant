@@ -35,6 +35,7 @@ import { isNutritionDualWriteRegistered } from "../../modules/nutrition/lib/sqli
 import {
   getCachedSqliteCompletions,
   getCachedSqliteRoutineState,
+  isRoutineStateDiskLoaded,
 } from "../../modules/routine/lib/sqliteReader";
 import { isRoutineDualWriteRegistered } from "../../modules/routine/lib/sqliteWriter/index";
 
@@ -72,6 +73,10 @@ function isModuleLocallyReady(module: HubRestoreModule): boolean {
     case "routine":
       return (
         isRoutineDualWriteRegistered() &&
+        // Холодний запис гріє кеш і без читання диска (`refreshedAt` ставить
+        // write-through), але replace поверх непрочитаного диска стає адитивним
+        // для порядку й prefs (ревʼю 2026-11-29, ризик 5): чекаємо читання.
+        isRoutineStateDiskLoaded() &&
         getCachedSqliteRoutineState().refreshedAt !== null &&
         getCachedSqliteCompletions().refreshedAt !== null
       );

@@ -1,9 +1,10 @@
 /**
  * Вечірнє сповіщення «Серія під загрозою» для відкритої вкладки.
  *
- * Викликається з хвилинного тіка `useRoutineReminders` (ADR-0067). Рівно о
- * 20:00 за годинником ПРИСТРОЮ (ADR-0078), один раз на день: ідемпотентність
- * тримає мітка `routine_notify_streak_risk_<день>` (префікс і хвіст-дата
+ * Викликається з хвилинного тіка `useRoutineReminders` (ADR-0067). Вікно: будь-який
+ * тік від 20:00 до кінця доби за годинником ПРИСТРОЮ (ADR-0078), один раз на
+ * день. Вкладка, відкрита о 20:05 (або 23:59), теж отримує сповіщення, а не
+ * лише та, що вціліла рівно в хвилину 20:00. Ідемпотентність тримає мітка `routine_notify_streak_risk_<день>` (префікс і хвіст-дата
  * збігаються з ключами нагадувань звичок, тож `cleanupStaleRoutineNotifyKeys`
  * прибирає її з тим самим TTL; той самий ключ — `Notification.tag`).
  *
@@ -32,7 +33,8 @@ export function streakAtRiskNotifyKey(dayKey: string): string {
 
 /**
  * @param dueNowHabitIds звички, чиє власне нагадування за часом припадає на
- *   цю саму хвилину: вони вже отримали сповіщення, у зведення не дублюються.
+ *   цю саму хвилину: вони вже отримали сповіщення, у зведення не дублюються
+ *   (у пізнішу хвилину вікна цього набору вже немає, зведення йде повне).
  * @returns `true`, якщо сповіщення показано.
  */
 export function maybeNotifyStreakAtRisk(
@@ -41,7 +43,8 @@ export function maybeNotifyStreakAtRisk(
   hm: string,
   dueNowHabitIds: ReadonlySet<string> = new Set(),
 ): boolean {
-  if (hm !== STREAK_AT_RISK_HM) return false;
+  // `HH:MM` з нулями порівнюється лексикографічно: «19:59» < «20:00» ≤ «23:59».
+  if (hm < STREAK_AT_RISK_HM) return false;
   if (!isStreakAtRiskAlertActive(state.prefs)) return false;
 
   const items = selectStreaksAtRisk(state, dayKey).filter(

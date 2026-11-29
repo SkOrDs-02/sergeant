@@ -56,7 +56,12 @@ import {
   type ColdPatch,
   type ColdRebaseCorrection,
 } from "./sqliteColdMerge.js";
-import { defaultRoutineState } from "@sergeant/routine-domain";
+import {
+  dropTouchedFromPatch,
+  noteTouchedAfterLoad,
+  noteTouchedPrefAfterLoad,
+  resetColdPatchTouched,
+} from "./coldPatchTouched.js";
 
 // -----------------------------------------------------------------------
 // Legacy completions cache (unchanged API, still used by loadRoutineState)
@@ -109,7 +114,12 @@ let pendingExplicitPrefs: Record<string, unknown> = {};
  * `routineStorage.setPref` повідомляє його прямо.
  */
 export function noteColdPrefChoice(key: string, value: unknown): void {
-  if (stateDiskLoaded) return;
+  if (stateDiskLoaded) {
+    // Після читання диска патч не збирається, але явний вибір треба
+    // запамʼятати: патч із журналу не має його перекрити (N3).
+    noteTouchedPrefAfterLoad(key);
+    return;
+  }
   const choice = { [key]: value };
   coldPatch = mergeColdPatch(coldPatch, { ...emptyColdPatch(), prefs: choice });
   pendingExplicitPrefs = { ...pendingExplicitPrefs, ...choice };
@@ -122,7 +132,7 @@ export function takeColdExplicitPrefs(): Record<string, unknown> {
   return taken;
 }
 
-/** `true`, коли стан диска вже прочитано (або його читання остаточно провалилось). */
+/** `true`, коли стан диска вже прочитано (збій буту НЕ рахується: диск лишається непрочитаним). */
 export function isRoutineStateDiskLoaded(): boolean {
   return stateDiskLoaded;
 }
@@ -369,8 +379,10 @@ function publishColdMergedState(
 
 /**
  * Патч із журналу попереднього запуску (реплей). Диск ще не прочитано: патч
- * чекає читання (старший за живий, тому лягає ПІД нього). Диск уже прочитано:
- * накладається на кеш негайно. Повертає `true`, коли кеш змінився.
+ * чекає читання і лягає ПІД живий (живий намір цієї сесії перекриває
+ * журнальний за тим самим ключем). Диск уже прочитано: накладається на кеш
+ * негайно, але БЕЗ ключів і id, які людина змінила після читання (N3).
+ * Повертає `true`, коли кеш змінився.
  */
 export function seedRoutineColdPatch(patch: ColdPatch): boolean {
   if (isColdPatchEmpty(patch)) return false;
@@ -378,11 +390,13 @@ export function seedRoutineColdPatch(patch: ColdPatch): boolean {
     coldPatch = mergeColdPatch(patch, coldPatch);
     return false;
   }
+  const effective = dropTouchedFromPatch(patch);
+  if (isColdPatchEmpty(effective)) return false;
   const disk = stateFieldsOf(stateCache);
   const merged = {
     ...disk,
-    habitOrder: applyColdPatchToOrder(disk.habitOrder, patch),
-    prefs: applyColdPatchToPrefs(disk.prefs, patch),
+    habitOrder: applyColdPatchToOrder(disk.habitOrder, effective),
+    prefs: applyColdPatchToPrefs(disk.prefs, effective),
   };
   statePublishedSeq = ++stateRefreshSeq;
   // eslint-disable-next-line no-restricted-syntax -- UTC-мітка прогріву кешу, не доменний день
@@ -392,23 +406,16 @@ export function seedRoutineColdPatch(patch: ColdPatch): boolean {
 }
 
 /**
- * Boot упав остаточно: диск прочитати неможливо. Якщо людина вже писала в
- * холодний кеш, whole-blob рядки пишемо з того, що є (інакше порядок і prefs
- * не збереглись би ніколи). Повертає `true`, коли такий запис запущено, щоб
- * викликач залогував фолбек. Патч, засіяний лише реплеєм, не чіпаємо: без
- * диска його нема на що накладати, журнал дочекається наступного буту.
+ * Boot упав: диск прочитати не вдалося (ревʼю 2026-11-29, N1). Блоби НЕ
+ * пишемо взагалі: холодний кеш містить лише те, що людина встигла зробити
+ * поверх порожнього стану (порядок `["new"]`, дефолтні prefs), і запис із нього
+ * затер би справжні рядки на диску й пішов би в outbox на інші пристрої. Стан
+ * лишається «диск не прочитано», патч живе в памʼяті й журналі до наступного
+ * ВДАЛОГО читання (`sqliteReadBoot` повторює його з backoff; інакше патч
+ * накладе наступний старт). Повертає `true`, коли такий патч утримується.
  */
-export function releaseRoutineColdPatchAfterBootFailure(): boolean {
-  if (stateDiskLoaded || !stateColdWritten) return false;
-  const mine = stateFieldsOf(stateCache);
-  stateDiskLoaded = true;
-  stateColdWritten = false;
-  coldPatch = emptyColdPatch();
-  notifyColdRebase({
-    prev: { ...mine, habitOrder: [], prefs: defaultRoutineState().prefs },
-    next: mine,
-  });
-  return true;
+export function holdRoutineColdPatchAfterBootFailure(): boolean {
+  return !stateDiskLoaded && (stateColdWritten || !isColdPatchEmpty(coldPatch));
 }
 
 /** Reset full-state cache — used by tests. */
@@ -420,6 +427,7 @@ export function clearSqliteRoutineStateCache(): void {
   stateColdWritten = false;
   coldPatch = emptyColdPatch();
   pendingExplicitPrefs = {};
+  resetColdPatchTouched();
 }
 
 /**
@@ -452,6 +460,9 @@ export function setCachedSqliteRoutineState(
     stateColdWritten = true;
     // Намір, а не кінцевий стан: порівнюємо з тим, що було в кеші ДО запису.
     coldPatch = mergeColdPatch(coldPatch, diffColdPatch(stateCache, state));
+  } else {
+    // Що саме людина змінила після читання диска: патч із журналу цього не перекриє.
+    noteTouchedAfterLoad(diffColdPatch(stateCache, state));
   }
   stateCache = {
     habits: state.habits,
@@ -500,6 +511,7 @@ export function __setRoutineSqliteStateCacheForTests(
   stateDiskLoaded = true;
   stateColdWritten = false;
   coldPatch = emptyColdPatch();
+  resetColdPatchTouched();
   stateCache = {
     ...EMPTY_STATE_CACHE,
     // eslint-disable-next-line no-restricted-syntax -- див. коментар до `refreshedAt` вище: UTC-мітка прогріву кешу, не доменний день

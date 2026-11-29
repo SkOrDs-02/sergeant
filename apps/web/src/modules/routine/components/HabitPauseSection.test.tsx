@@ -25,10 +25,8 @@ function habit(overrides: Partial<Habit> = {}): Habit {
   };
 }
 
-/** `setRoutine` тут — просто виконавець updater-а: перевіряємо, ЩО викликано. */
-const runUpdater = (fn: unknown) => {
-  (fn as (s: unknown) => unknown)({});
-};
+/** `setRoutine` тут — заглушка: зміна рахується в обробнику, перевіряємо, ЩО викликано. */
+const runUpdater = (_next: unknown) => {};
 
 beforeEach(() => {
   pauseHabitBetween.mockClear();

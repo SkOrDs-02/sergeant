@@ -29,15 +29,17 @@
  */
 
 import { logger } from "@shared/lib";
+import { ROUTINE_EVENT } from "@sergeant/routine-domain";
+import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { recordReadFallback } from "../../../core/observability/dualWriteTelemetry.js";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
 import { migrateRoutine } from "./clientMigrate.js";
 import { registerRealEntryCounter } from "../../../core/onboarding/realEntryProbe.js";
 import {
   getCachedSqliteRoutineState,
+  holdRoutineColdPatchAfterBootFailure,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
-  releaseRoutineColdPatchAfterBootFailure,
 } from "./sqliteReader.js";
 
 // AI-CONTEXT: FTUX-детекція «чи є справжні записи» читає канонічний
@@ -50,7 +52,70 @@ registerRealEntryCounter(
   () => getCachedSqliteRoutineState().habits.length,
 );
 
+/**
+ * Затримки повторів читання диска після збою буту (ревʼю 2026-11-29, N1/N2).
+ * Збій `getSqliteDb` на буті транзієнтний (наступний виклик проходить), тож
+ * диск пробуємо прочитати ще, а не лишаємо сесію «холодною» назавжди. Кількість
+ * спроб обмежена: якщо диск недоступний усю сесію, патч лишається в журналі, і
+ * наступний старт його накладе.
+ */
+export const ROUTINE_BOOT_RETRY_DELAYS_MS: readonly number[] = [
+  2_000, 10_000, 30_000,
+];
+
 let booted = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelBootRetry(): void {
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
+
+/** Одне читання диска: відкрити базу, мігрувати, прогріти обидва кеші. */
+async function readDiskOnce(userId: string): Promise<void> {
+  const handle = await getSqliteDb();
+  const client = handle.migrationClient();
+  await migrateRoutine(client);
+
+  // Stage 10: також прогріваємо full-state кеш (habits, tags, categories,
+  // prefs, habitOrder, completionNotes). Обидва читання йдуть паралельно:
+  // раніше друге стартувало лише після відповіді першого, і це був зайвий
+  // раунд-тріп у воркер (на холодному старті гостя читання входить у ~3 с
+  // до першого кадру зі звичками).
+  await Promise.all([
+    refreshSqliteCompletions(client, userId),
+    refreshSqliteRoutineState(client, userId),
+  ]);
+}
+
+function scheduleBootRetry(userId: string, attempt: number): void {
+  const delay = ROUTINE_BOOT_RETRY_DELAYS_MS[attempt];
+  if (delay === undefined) {
+    recordReadFallback("routine", "boot-retries-exhausted");
+    return;
+  }
+  cancelBootRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (booted) return;
+    void readDiskOnce(userId).then(
+      () => {
+        booted = true;
+        recordReadFallback("routine", "boot-recovered-on-retry");
+        // Кеш прогрітий уже після першого кадру: екран перечитує стан.
+        try {
+          window.dispatchEvent(new CustomEvent(ROUTINE_EVENT));
+        } catch {
+          /* без window (тести, воркер) сповіщати нікого */
+        }
+        emitHubBus("storageUpdated", undefined);
+      },
+      () => scheduleBootRetry(userId, attempt + 1),
+    );
+  }, delay);
+}
 
 /**
  * Initialise the SQLite read path.
@@ -64,22 +129,10 @@ export async function bootSqliteReadPath(
 ): Promise<boolean> {
   if (booted) return false;
   if (!userId) return false;
+  cancelBootRetry();
 
   try {
-    const handle = await getSqliteDb();
-    const client = handle.migrationClient();
-    await migrateRoutine(client);
-
-    // Stage 10: також прогріваємо full-state кеш (habits, tags, categories,
-    // prefs, habitOrder, completionNotes). Обидва читання йдуть паралельно:
-    // раніше друге стартувало лише після відповіді першого, і це був зайвий
-    // раунд-тріп у воркер (на холодному старті гостя читання входить у ~3 с
-    // до першого кадру зі звичками).
-    await Promise.all([
-      refreshSqliteCompletions(client, userId),
-      refreshSqliteRoutineState(client, userId),
-    ]);
-
+    await readDiskOnce(userId);
     booted = true;
     return true;
   } catch (err) {
@@ -91,11 +144,14 @@ export async function bootSqliteReadPath(
       "routine",
       err instanceof Error ? `boot-failed: ${err.message}` : "boot-failed",
     );
-    // Диск прочитати неможливо: порядок і prefs, які людина вже виставила в
-    // холодному кеші, пишемо з того, що є (інакше вони не збережуться ніколи).
-    if (releaseRoutineColdPatchAfterBootFailure()) {
-      recordReadFallback("routine", "boot-failed-cold-blobs-written-unread");
+    // AI-DANGER: на збої буту whole-blob рядки (порядок, prefs) НЕ пишемо: кеш
+    // холодний, і блоб із нього затер би справжні на диску (і пішов би в outbox
+    // на інші пристрої). Намір людини лишається патчем у памʼяті й журналі;
+    // його накладе наступне ВДАЛЕ читання диска (повтор нижче або наступний старт).
+    if (holdRoutineColdPatchAfterBootFailure()) {
+      recordReadFallback("routine", "boot-failed-cold-patch-held");
     }
+    scheduleBootRetry(userId, 0);
     return false;
   }
 }
@@ -103,4 +159,5 @@ export async function bootSqliteReadPath(
 /** Test helper — reset boot state between specs. */
 export function __resetSqliteReadBootForTests(): void {
   booted = false;
+  cancelBootRetry();
 }

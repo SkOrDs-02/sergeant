@@ -31,6 +31,8 @@ import {
   __setRoutineSqliteStateCacheForTests,
   clearSqliteCompletionsCache,
   clearSqliteRoutineStateCache,
+  getCachedSqliteRoutineState,
+  setCachedSqliteRoutineState,
 } from "../../modules/routine/lib/sqliteReader";
 import {
   __setNutritionSqliteCacheForTests,
@@ -135,6 +137,23 @@ describe("isHubRestoreReady", () => {
     cool(m);
     expect(isHubRestoreModuleReady(m)).toBe(false);
     expect(isHubRestoreReady()).toBe(false);
+  });
+
+  it("Рутина: холодний запис гріє кеш, але без прочитаного диска імпорт не готовий (replace лишається replace)", () => {
+    clearSqliteRoutineStateCache();
+    __setRoutineSqliteCompletionsCacheForTests({});
+    // Write-through до першого читання диска: `refreshedAt` уже стоїть.
+    setCachedSqliteRoutineState({
+      habits: [],
+      tags: [],
+      categories: [],
+      prefs: {},
+      habitOrder: [],
+      completionNotes: {},
+      skips: {},
+    });
+    expect(getCachedSqliteRoutineState().refreshedAt).not.toBeNull();
+    expect(isHubRestoreModuleReady("routine")).toBe(false);
   });
 
   it("Рутина потребує обидва кеші: і стану, і відміток", () => {

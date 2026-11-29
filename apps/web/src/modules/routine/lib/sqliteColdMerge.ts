@@ -35,6 +35,14 @@ export interface ColdPatch {
   orderAdded: string[];
   /** id, прибрані з порядку. */
   orderRemoved: string[];
+  /**
+   * Явна перестановка: послідовність id (відомих на мить останнього
+   * перетасування), у якій людина їх виставила. На диск накладається як
+   * ВІДНОСНИЙ порядок відомих id; решта дискових лишається на своїх місцях.
+   * Без неї перестановка до читання диска (`["y","x"]` замість `["x","y"]`)
+   * не лишала сліду: диф бачив лише додані/прибрані id (ревʼю 2026-11-29, N5).
+   */
+  orderSeq?: string[];
 }
 
 export function emptyColdPatch(): ColdPatch {
@@ -45,7 +53,8 @@ export function isColdPatchEmpty(patch: ColdPatch): boolean {
   return (
     Object.keys(patch.prefs).length === 0 &&
     patch.orderAdded.length === 0 &&
-    patch.orderRemoved.length === 0
+    patch.orderRemoved.length === 0 &&
+    (patch.orderSeq?.length ?? 0) === 0
   );
 }
 
@@ -78,10 +87,15 @@ export function diffColdPatch(prev: BlobFields, next: BlobFields): ColdPatch {
   const nextOrder = next.habitOrder ?? [];
   const prevSet = new Set(prevOrder);
   const nextSet = new Set(nextOrder);
+  // Відносний порядок спільних id змінився: це перестановка, а не додавання.
+  const prevCommon = prevOrder.filter((id) => nextSet.has(id));
+  const nextCommon = nextOrder.filter((id) => prevSet.has(id));
+  const reordered = prevCommon.some((id, i) => id !== nextCommon[i]);
   return {
     prefs,
     orderAdded: nextOrder.filter((id) => !prevSet.has(id)),
     orderRemoved: prevOrder.filter((id) => !nextSet.has(id)),
+    ...(reordered ? { orderSeq: [...nextOrder] } : {}),
   };
 }
 
@@ -96,10 +110,12 @@ export function mergeColdPatch(older: ColdPatch, newer: ColdPatch): ColdPatch {
     removed.delete(id);
     if (!added.includes(id)) added.push(id);
   }
+  const orderSeq = newer.orderSeq ?? older.orderSeq;
   return {
     prefs: { ...older.prefs, ...newer.prefs },
     orderAdded: added,
     orderRemoved: [...removed],
+    ...(orderSeq ? { orderSeq } : {}),
   };
 }
 
@@ -110,7 +126,26 @@ export function applyColdPatchToOrder(
   const removed = new Set(patch.orderRemoved);
   const kept = diskOrder.filter((id) => !removed.has(id));
   const seen = new Set(kept);
-  return [...kept, ...patch.orderAdded.filter((id) => !seen.has(id))];
+  const result = [...kept, ...patch.orderAdded.filter((id) => !seen.has(id))];
+  return applyOrderSeq(result, patch.orderSeq);
+}
+
+/**
+ * Відомі id (ті, що є і в результаті, і в `seq`) стають у відносному порядку
+ * `seq` і займають ті самі «слоти», що мали; решта лишається на своїх місцях.
+ */
+function applyOrderSeq(
+  result: string[],
+  seq: readonly string[] | undefined,
+): string[] {
+  if (!seq || seq.length === 0) return result;
+  const present = new Set(result);
+  const known = seq.filter((id, i) => present.has(id) && seq.indexOf(id) === i);
+  const knownSet = new Set(known);
+  let next = 0;
+  return result.map((id) =>
+    knownSet.has(id) ? (known[next++] as string) : id,
+  );
 }
 
 export function applyColdPatchToPrefs(

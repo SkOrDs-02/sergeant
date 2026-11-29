@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getSqliteDbMock,
@@ -29,15 +29,21 @@ vi.mock("./clientMigrate.js", () => ({ migrateRoutine: migrateMock }));
 vi.mock("./sqliteReader.js", () => ({
   refreshSqliteCompletions: refreshCompletionsMock,
   refreshSqliteRoutineState: refreshStateMock,
-  releaseRoutineColdPatchAfterBootFailure: () => false,
+  holdRoutineColdPatchAfterBootFailure: () => false,
 }));
 
 import {
+  ROUTINE_BOOT_RETRY_DELAYS_MS,
   __resetSqliteReadBootForTests,
   bootSqliteReadPath,
 } from "./sqliteReadBoot";
 
 describe("bootSqliteReadPath", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    __resetSqliteReadBootForTests();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     __resetSqliteReadBootForTests();
@@ -74,6 +80,38 @@ describe("bootSqliteReadPath", () => {
     expect(recordReadFallbackMock).toHaveBeenCalledWith(
       "routine",
       "boot-failed: no-wasm",
+    );
+  });
+
+  it("повторює читання диска після транзієнтного збою буту (N2)", async () => {
+    vi.useFakeTimers();
+    getSqliteDbMock.mockRejectedValueOnce(new Error("transient"));
+    expect(await bootSqliteReadPath("u1")).toBe(false);
+    expect(refreshStateMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(ROUTINE_BOOT_RETRY_DELAYS_MS[0] ?? 0);
+    expect(refreshStateMock).toHaveBeenCalledWith({ id: "client" }, "u1");
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-recovered-on-retry",
+    );
+    // Після успіху нових спроб немає.
+    getSqliteDbMock.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSqliteDbMock).not.toHaveBeenCalled();
+  });
+
+  it("повтори обмежені: після вичерпання лишається патч у журналі", async () => {
+    vi.useFakeTimers();
+    getSqliteDbMock.mockRejectedValue(new Error("down"));
+    await bootSqliteReadPath("u1");
+    await vi.advanceTimersByTimeAsync(120_000);
+    // 1 спроба буту + по одній на кожну затримку.
+    expect(getSqliteDbMock).toHaveBeenCalledTimes(
+      1 + ROUTINE_BOOT_RETRY_DELAYS_MS.length,
+    );
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-retries-exhausted",
     );
   });
 });

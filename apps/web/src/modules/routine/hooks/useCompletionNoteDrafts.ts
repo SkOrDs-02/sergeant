@@ -86,8 +86,14 @@ export function useCompletionNoteDrafts(
       const key = completionNoteKey(habitId, dateKey);
       const draft = noteDraftsRef.current[key];
       if (!draft) return;
-      setRoutine((s) =>
-        setCompletionNote(s, draft.habitId, draft.dateKey, draft.value),
+      // Поза updater-ом: `setCompletionNote` пише у сховище й емітить подію.
+      setRoutine(
+        setCompletionNote(
+          loadRoutineState(),
+          draft.habitId,
+          draft.dateKey,
+          draft.value,
+        ),
       );
       setNoteDrafts((prev) => {
         if (!(key in prev)) return prev;
