@@ -184,8 +184,15 @@ function AtHomeSection({ items }: AtHomeSectionProps) {
               key={item.id}
               className="w-full py-2.5 flex items-start gap-3 text-left opacity-60 min-h-[44px]"
             >
-              <span className="min-w-0 flex-1 text-style-body font-semibold text-text">
-                {item.name}
+              <span className="min-w-0 flex-1">
+                <span className="block text-style-body font-semibold text-text">
+                  {item.name}
+                </span>
+                {item.calcNote && (
+                  <span className="block text-style-caption text-subtle">
+                    {item.calcNote}
+                  </span>
+                )}
               </span>
               {item.quantity && (
                 <span className="shrink-0 text-style-body font-medium text-text tabular-nums">

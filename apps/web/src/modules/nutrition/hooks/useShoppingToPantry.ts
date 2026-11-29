@@ -23,6 +23,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
+import {
+  applyPantryToShoppingList,
+  matchPantryItemName,
+} from "@sergeant/nutrition-domain";
+import { safeReadLS } from "@shared/lib/storage/storage";
+import { SHOPPING_PANTRY_MATH_TOGGLE_KEY } from "./useShoppingListPantryMath";
 import type { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
@@ -103,16 +109,53 @@ export function useShoppingToPantry({
   // зняту з позначки чи прибрану, а також ту, що вже має запамʼятану
   // одиницю, воно не заслуговує (інакше при повторній позначці воно
   // вискакувало б само).
+  // Що показує екран: «потреба мінус комора» (L1). У комору лягає саме
+  // показана кількість «купити», а не сира кількість моделі. Той самий
+  // розрахунок і той самий тумблер, що й у списку (`useShoppingListPantryMath`).
+  const displayed = useMemo(() => {
+    const quantities = new Map<string, string>();
+    const covered = new Set<string>();
+    if (safeReadLS<boolean>(SHOPPING_PANTRY_MATH_TOGGLE_KEY) === false)
+      return { quantities, covered };
+    const items = pantry.effectiveItems ?? [];
+    if (items.length === 0) return { quantities, covered };
+    const calc = applyPantryToShoppingList(shopping.shoppingList, items);
+    for (const cat of calc.categories)
+      for (const it of cat.items) quantities.set(it.id, it.quantity);
+    for (const it of calc.athome) covered.add(it.id);
+    return { quantities, covered };
+  }, [shopping.shoppingList, pantry.effectiveItems]);
+
+  /** Позиція списку з показаною кількістю → позиція комори (злита з наявною за назвою). */
+  const toPantryItem = useCallback(
+    (shopItem: { id: string; name: string; quantity: string }): PantryItem => {
+      const shown = displayed.quantities.get(shopItem.id);
+      const base = shoppingItemToPantryItem(
+        shown != null ? { ...shopItem, quantity: shown } : shopItem,
+      );
+      // «Сир 9%» поруч із «сир» не роздвоюємо (L2в): нечіткий збіг з єдиною
+      // наявною позицією комори зливається з нею за її назвою.
+      const matched = base.name
+        ? matchPantryItemName(base.name, pantry.effectiveItems ?? [])
+        : null;
+      return matched &&
+        canonicalFoodKey(matched) !== canonicalFoodKey(base.name)
+        ? { ...base, name: matched }
+        : base;
+    },
+    [displayed, pantry.effectiveItems],
+  );
+
   const live = useMemo<AmbiguousEntry[]>(
     () =>
       shopping.checkedItems
         .filter((i) => asked.has(i.id))
         .map((i) => ({
           shopId: i.id,
-          item: resolveAmbiguousItemWithMemory(shoppingItemToPantryItem(i)),
+          item: resolveAmbiguousItemWithMemory(toPantryItem(i)),
         }))
         .filter((e) => e.item.name && e.item.ambiguousQty),
-    [shopping.checkedItems, asked],
+    [shopping.checkedItems, asked, toPantryItem],
   );
   if (live.length !== asked.size) setAsked(new Set(live.map((e) => e.shopId)));
   const ambiguousShopIds = useMemo(
@@ -175,9 +218,9 @@ export function useShoppingToPantry({
     const asking: AmbiguousEntry[] = [];
     for (const shopItem of shoppingRef.current.checkedItems) {
       if (ambiguousShopIds.has(shopItem.id)) continue;
-      const item = resolveAmbiguousItemWithMemory(
-        shoppingItemToPantryItem(shopItem),
-      );
+      // Уже покрита коморою позиція («Вже вдома») нічого не купує.
+      if (displayed.covered.has(shopItem.id)) continue;
+      const item = resolveAmbiguousItemWithMemory(toPantryItem(shopItem));
       if (!item.name) continue;
       if (item.ambiguousQty) asking.push({ shopId: shopItem.id, item });
       else ready.push({ shopId: shopItem.id, item });
@@ -185,7 +228,7 @@ export function useShoppingToPantry({
     if (asking.length > 0)
       setAsked((cur) => new Set([...cur, ...asking.map((e) => e.shopId)]));
     commit(ready);
-  }, [ambiguousShopIds, commit]);
+  }, [ambiguousShopIds, commit, displayed, toPantryItem]);
 
   const resolveAmbiguous = useCallback(
     (idx: number, unit: AmbiguousPantryUnit) => {
@@ -198,13 +241,13 @@ export function useShoppingToPantry({
         (i) => i.id === entry.shopId,
       );
       if (!current) return;
-      const fresh = shoppingItemToPantryItem(current);
+      const fresh = toPantryItem(current);
       const { ambiguousQty, ...rest } = fresh;
       const item: PantryItem = ambiguousQty ? { ...rest, unit } : fresh;
       setAsked((cur) => new Set([...cur].filter((id) => id !== entry.shopId)));
       commit([{ shopId: entry.shopId, item }]);
     },
-    [live, commit],
+    [live, commit, toPantryItem],
   );
 
   const dismissAmbiguous = useCallback(
@@ -217,7 +260,7 @@ export function useShoppingToPantry({
   );
 
   const readyCount = shopping.checkedItems.filter(
-    (i) => !ambiguousShopIds.has(i.id),
+    (i) => !ambiguousShopIds.has(i.id) && !displayed.covered.has(i.id),
   ).length;
 
   return {

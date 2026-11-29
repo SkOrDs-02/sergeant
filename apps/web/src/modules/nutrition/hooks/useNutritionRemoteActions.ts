@@ -329,12 +329,42 @@ export function useNutritionRemoteActions({
     [guard, weekPlanMutation],
   );
 
+  // Макро замінюваної страви (L4): нова має закрити приблизно те саме.
+  const replaceMealMacros = (
+    index: number | undefined,
+  ): {
+    replaceMeal?: {
+      kcal: number | null;
+      protein_g: number | null;
+      fat_g: number | null;
+      carbs_g: number | null;
+    };
+  } => {
+    if (index == null) return {};
+    const m = (
+      loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined
+    )?.meals?.[index];
+    if (!m) return {};
+    return {
+      replaceMeal: {
+        kcal: m.kcal ?? null,
+        protein_g: m.protein_g ?? null,
+        fat_g: m.fat_g ?? null,
+        carbs_g: m.carbs_g ?? null,
+      },
+    };
+  };
+
   const existingMealNames = (): string[] =>
     (
       (loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined)
         ?.meals ?? []
     )
-      .map((m) => String(m?.name ?? "").trim())
+      .map((m) =>
+        String(m?.name ?? "")
+          .trim()
+          .slice(0, 120),
+      )
       .filter(Boolean)
       .slice(0, 12);
 
@@ -368,6 +398,7 @@ export function useNutritionRemoteActions({
                   regenerateMealType,
                   // Назви решти плану, щоб нова страва не дублювала сусідню (V1).
                   existingMeals: existingMealNames(),
+                  ...replaceMealMacros(regenerateMealIndex),
                 }
               : {}),
             locale: "uk-UA",
@@ -543,6 +574,8 @@ export function useNutritionRemoteActions({
   // ─── Shopping list ──────────────────────────────────────────────────────
   interface ShoppingRequestBody {
     pantryItems: PantryItem[];
+    /** Комору віднімає клієнт (`applyPantryToShoppingList`), не модель. */
+    pantryHandledByClient: true;
     locale: string;
     weekPlan?: UiNutritionWeekPlan;
     recipes?: UiNutritionRecipe[] | ReturnType<typeof toShoppingRecipe>[];
@@ -557,6 +590,7 @@ export function useNutritionRemoteActions({
     }) => {
       const body: ShoppingRequestBody = {
         pantryItems: pantry.effectiveItems.slice(0, 50),
+        pantryHandledByClient: true,
         locale: "uk-UA",
       };
       const weekPlanDays = Array.isArray(weekPlan?.days) ? weekPlan.days : [];

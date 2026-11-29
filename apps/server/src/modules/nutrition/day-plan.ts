@@ -271,6 +271,18 @@ function existingBlock(existing: readonly string[] | undefined): string {
   return `\nУ плані вже є: ${names.map((n) => `«${n}»`).join(", ")}. Нова страва не повторює жодну з них і не схожа на них за основним продуктом.`;
 }
 
+/** Макро замінюваної страви: нова закриває приблизно те саме (L4). */
+function replaceBlock(m: DayPlanInput["replaceMeal"]): string {
+  if (!m) return "";
+  const parts: string[] = [];
+  if (m.kcal != null) parts.push(`${Math.round(m.kcal)} ккал`);
+  if (m.protein_g != null) parts.push(`білки ${Math.round(m.protein_g)} г`);
+  if (m.fat_g != null) parts.push(`жири ${Math.round(m.fat_g)} г`);
+  if (m.carbs_g != null) parts.push(`вуглеводи ${Math.round(m.carbs_g)} г`);
+  if (parts.length === 0) return "";
+  return `\nСтрава, яку замінюють, мала ${parts.join(", ")}. Нова страва має мати приблизно ті самі значення (±10%), щоб решта плану лишилась у балансі.`;
+}
+
 /**
  * Промпт денного плану – рівно той, що йде в прод (винесено заради стенду
  * `scripts/eval/pipelines.nutrition.ts`).
@@ -285,6 +297,7 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
     targets,
     regenerateMealType,
     existingMeals,
+    replaceMeal,
     locale,
   } = input;
   const loc = String(locale || "uk-UA");
@@ -310,7 +323,7 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
       : "Цілі не задані – запропонуй збалансоване харчування.";
 
   const regenStr = regenerateMealType
-    ? `Потрібно перегенерувати ТІЛЬКИ прийом їжі типу: "${regenerateMealType}". Решту не включай.${existingBlock(existingMeals)}`
+    ? `Потрібно перегенерувати ТІЛЬКИ прийом їжі типу: "${regenerateMealType}". Решту не включай.${existingBlock(existingMeals)}${replaceBlock(replaceMeal)}`
     : "Згенеруй повний план на день: сніданок, обід, вечеря, 1-2 перекуси.";
 
   const prompt = `Мова: ${loc}.

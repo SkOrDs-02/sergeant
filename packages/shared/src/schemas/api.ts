@@ -1130,7 +1130,19 @@ export const DayPlanSchema = z.object({
    * Назви страв, які вже є в плані (V1): при заміні однієї страви модель не
    * бачить решти плану й поверта дубль сусідньої. Лише назви, з лімітами.
    */
-  existingMeals: z.array(z.string().max(120)).max(12).optional(),
+  existingMeals: z.array(z.string().max(200)).max(12).optional(),
+  /**
+   * Макро й ккал страви, яку замінюють (L4): нова має закрити приблизно те
+   * саме, інакше заміна ламає баланс решти плану.
+   */
+  replaceMeal: z
+    .object({
+      kcal: z.number().finite().min(0).max(5000).nullable().optional(),
+      protein_g: z.number().finite().min(0).max(1000).nullable().optional(),
+      fat_g: z.number().finite().min(0).max(1000).nullable().optional(),
+      carbs_g: z.number().finite().min(0).max(1000).nullable().optional(),
+    })
+    .optional(),
   locale: Locale,
 });
 
@@ -1173,6 +1185,12 @@ export const ShoppingListSchema = z.object({
   recipes: z.array(ShoppingListRecipe).max(20).optional(),
   weekPlan: ShoppingListWeekPlan.optional(),
   pantryItems: z.array(PantryItem).max(300).optional(),
+  /**
+   * Клієнт сам віднімає комору (`applyPantryToShoppingList`): модель віддає
+   * ПОВНУ потребу без комори. Без прапорця (мобільний, старий бандл) сервер
+   * лишає попередню поведінку, де комору віднімає модель.
+   */
+  pantryHandledByClient: z.boolean().optional(),
   locale: Locale,
 });
 

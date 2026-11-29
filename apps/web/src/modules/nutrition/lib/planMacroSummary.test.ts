@@ -19,6 +19,16 @@ describe("planMacroSummary (D6)", () => {
     expect(macroDeviation(300, 250)).toBe("above");
   });
 
+  it("L5: межа «понад 15%» — виключна: рівно 15% без позначки, понад — з нею", () => {
+    // 250 · 0.85 = 212.5: рівно −15% не позначається; 213–215 (−14…−15%) теж.
+    expect(macroDeviation(212.5, 250)).toBeNull();
+    expect(macroDeviation(213, 250)).toBeNull();
+    expect(macroDeviation(215, 250)).toBeNull();
+    expect(macroDeviation(212, 250)).toBe("below");
+    expect(macroDeviation(287.5, 250)).toBeNull();
+    expect(macroDeviation(288, 250)).toBe("above");
+  });
+
   it("повертає три рядки з округленими сумами", () => {
     const rows = buildMacroSummary(
       { totalProtein_g: 160.4, totalFat_g: 44, totalCarbs_g: 276 },

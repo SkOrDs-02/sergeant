@@ -7206,7 +7206,60 @@
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 120
+              "maxLength": 200
+            }
+          },
+          "replaceMeal": {
+            "type": "object",
+            "properties": {
+              "kcal": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 5000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "protein_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fat_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "carbs_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
             }
           },
           "locale": {
@@ -7506,6 +7559,9 @@
                 }
               ]
             }
+          },
+          "pantryHandledByClient": {
+            "type": "boolean"
           },
           "locale": {
             "type": "string",

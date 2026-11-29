@@ -627,6 +627,41 @@ describe("useNutritionRemoteActions", () => {
       localStorage.clear();
     });
 
+    it("L4 + MAJOR-D: запит несе макро замінюваної страви, довга назва обрізана до 120", async () => {
+      apiFetchDayPlan.mockResolvedValueOnce({
+        plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },
+      });
+      saveDayPlan({
+        meals: [
+          {
+            type: "snack",
+            name: "Д".repeat(180),
+            kcal: 310,
+            protein_g: 12,
+            fat_g: 9,
+            carbs_g: 40,
+          },
+        ],
+      } as never);
+      const { result } = makeHarness();
+      act(() => {
+        result.current.fetchDayPlan("snack", 0, "Д".repeat(180));
+      });
+      await waitFor(() => expect(apiFetchDayPlan).toHaveBeenCalled());
+      const body = apiFetchDayPlan.mock.calls.at(-1)![0] as {
+        existingMeals: string[];
+        replaceMeal: object;
+      };
+      expect(body.replaceMeal).toEqual({
+        kcal: 310,
+        protein_g: 12,
+        fat_g: 9,
+        carbs_g: 40,
+      });
+      expect(body.existingMeals[0]).toHaveLength(120);
+      localStorage.clear();
+    });
+
     it("MINOR-1: план змінився під час запиту — нічого не зливаємо і кажемо про це", async () => {
       apiFetchDayPlan.mockResolvedValueOnce({
         plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },
@@ -846,6 +881,30 @@ describe("useNutritionRemoteActions", () => {
           (apiFetchShoppingList.mock.calls[0]![0] as { recipes: unknown[] })
             .recipes,
         ).toEqual(recipes);
+      });
+    });
+
+    it("MAJOR-B: запит несе pantryHandledByClient: true", async () => {
+      apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
+      const { result } = makeHarness({
+        recipes: [{ id: "r1", name: "Омлет" }],
+      });
+      act(() => result.current.generateShoppingList("recipes"));
+      await waitFor(() => expect(apiFetchShoppingList).toHaveBeenCalled());
+      expect(apiFetchShoppingList.mock.calls.at(-1)![0]).toMatchObject({
+        pantryHandledByClient: true,
+      });
+    });
+
+    it("MAJOR-B: запит несе pantryHandledByClient: true", async () => {
+      apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
+      const { result } = makeHarness({
+        recipes: [{ id: "r1", name: "Омлет" }],
+      });
+      act(() => result.current.generateShoppingList("recipes"));
+      await waitFor(() => expect(apiFetchShoppingList).toHaveBeenCalled());
+      expect(apiFetchShoppingList.mock.calls.at(-1)![0]).toMatchObject({
+        pantryHandledByClient: true,
       });
     });
 

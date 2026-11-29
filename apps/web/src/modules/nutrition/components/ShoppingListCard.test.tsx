@@ -281,6 +281,54 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
     expect(screen.queryByText("2280 г")).not.toBeInTheDocument();
   });
 
+  it("MAJOR-B: комора без кількостей покриває потребу — у «Вже вдома» з приміткою звірити", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "Крупи",
+                items: [
+                  {
+                    id: "g",
+                    name: "Гречка",
+                    quantity: "500 г",
+                    note: "",
+                    checked: false,
+                  },
+                  {
+                    id: "s",
+                    name: "Сіль",
+                    quantity: "за смаком",
+                    note: "",
+                    checked: false,
+                  },
+                  {
+                    id: "t",
+                    name: "Томати",
+                    quantity: "1 кг",
+                    note: "",
+                    checked: false,
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [
+            { name: "гречка", qty: null, unit: null, notes: null },
+            { name: "сіль", qty: null, unit: null, notes: null },
+          ] as never,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("Вже вдома"));
+    expect(
+      screen.getAllByText("є вдома, кількість не вказана: звір сам"),
+    ).toHaveLength(2);
+    expect(screen.getByText("Томати")).toBeInTheDocument();
+  });
+
   it("N2: усе покрито коморою → «усе вже є вдома»", () => {
     render(
       <ShoppingListCard

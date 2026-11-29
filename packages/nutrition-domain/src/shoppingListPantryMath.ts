@@ -26,6 +26,7 @@
 import {
   canonicalFoodKey,
   displayFoodName,
+  matchFoodName,
   normalizeUnit,
 } from "./pantryTextParser.js";
 import { isPantryItemLowStock } from "./pantryLowStock.js";
@@ -87,6 +88,13 @@ export const LOW_STOCK_CATEGORY_NAME = "Закінчується вдома";
 /** Точний текст `calcNote` для довлитих low-stock позицій — реюзиться UI для бейджа. */
 export const LOW_STOCK_CALC_NOTE = "закінчується вдома";
 
+/**
+ * Нотатка для позиції, яка є в коморі без кількості («гречка» без чисел):
+ * потребу вважаємо покритою, але звіряти людині (`calcNote`; текст віддає домен
+ * так само, як `LOW_STOCK_CALC_NOTE`).
+ */
+export const UNQUANTIFIED_CALC_NOTE = "є вдома, кількість не вказана: звір сам";
+
 /** Гасить float-похибку (0.1+0.2=0.30000000000000004) перед округленням до display-точності. */
 function roundTo(value: number, decimals: number): number {
   const factor = 10 ** decimals;
@@ -128,6 +136,8 @@ interface PantryKeySummary {
   totalsByDimension: Partial<Record<UnitDimension, number>>;
   /** Перша позиція з валідними qty+unit "як є" — для «звір сам»-нотатки. */
   representative: { value: number; unit: string } | null;
+  /** У коморі є така позиція без кількості/одиниці — вона є, скільки — невідомо. */
+  unquantified: boolean;
 }
 
 /** Групує позиції комори за `canonicalFoodKey`, підсумовуючи конвертовані виміри. */
@@ -138,9 +148,10 @@ function buildPantrySummaries(
   for (const p of pantryItems) {
     const key = canonicalFoodKey(p.name);
     if (!key) continue;
-    if (p.qty == null || !Number.isFinite(p.qty) || p.qty <= 0) continue;
+    // qty ≤ 0 — прибрана позиція (ADR-0077), а не «є без кількості».
+    if (p.qty != null && Number.isFinite(p.qty) && p.qty <= 0) continue;
     const unit = p.unit == null ? null : normalizeUnit(p.unit);
-    if (!unit) continue;
+    const hasQty = p.qty != null && Number.isFinite(p.qty) && unit != null;
 
     let summary = map.get(key);
     if (!summary) {
@@ -148,19 +159,136 @@ function buildPantrySummaries(
         displayName: displayFoodName(p.name),
         totalsByDimension: {},
         representative: null,
+        unquantified: false,
       };
       map.set(key, summary);
     }
-    if (summary.representative == null) {
-      summary.representative = { value: p.qty, unit };
+    if (!hasQty || !unit) {
+      summary.unquantified = true;
+      continue;
     }
-    const converted = toBase(p.qty, unit);
+    const qtyValue = p.qty as number;
+    if (summary.representative == null) {
+      summary.representative = { value: qtyValue, unit };
+    }
+    const converted = toBase(qtyValue, unit);
     if (converted) {
       summary.totalsByDimension[converted.dimension] =
         (summary.totalsByDimension[converted.dimension] ?? 0) + converted.base;
     }
   }
   return map;
+}
+
+// ── Запасне нечітке зіставлення назв (L2) ───────────────────────────────────
+// Модель називає продукт інакше, ніж комора («Куряче філе» ↔ «курка філе»,
+// «Сир 9%» ↔ «сир»). Віднімаємо лише коли після відкидання уточнень із ЗАКРИТОГО
+// списку множини значущих коренів збігаються; різні множини зі спільним
+// головним словом («молоко» ↔ «молоко згущене») дають лише примітку «звір сам».
+
+/** Уточнення, що не міняють продукт: частина туші, свіжість, походження, жирність. */
+const NAME_QUALIFIERS: ReadonlySet<string> = new Set([
+  "філе",
+  "грудк",
+  "стегн",
+  "гомілк",
+  "свіж",
+  "охолоджен",
+  "домашн",
+  "жирн",
+  "знежирен",
+  "напівжирн",
+  "фермерськ",
+  "натуральн",
+  "відбірн",
+]);
+
+/** Синоніми-похідні, що сходяться до одного кореня: «курка»/«куряче»/«курятина». */
+const HEAD_STEMS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^кур(к|яч|ят)/u, "кур"],
+  [/^свин(ин|яч)/u, "свин"],
+  [/^ялович/u, "ялович"],
+  [/^індич|^індик/u, "індик"],
+];
+
+function nameStem(word: string): string {
+  for (const [re, stem] of HEAD_STEMS) if (re.test(word)) return stem;
+  const stripped = word.replace(
+    /(ого|ому|ами|ах|ів|ій|ий|ої|ом|а|я|у|ю|и|і|е|є|о|ь)$/u,
+    "",
+  );
+  return stripped.length >= 3 ? stripped : word;
+}
+
+/** Значущі корені назви: слова ≥3 літер, без чисел/відсотків/одиниць і без уточнень. */
+function significantRoots(name: unknown): {
+  all: Set<string>;
+  core: Set<string>;
+} {
+  const words = matchFoodName(name).match(/\p{L}{3,}/gu) ?? [];
+  const all = new Set<string>();
+  const core = new Set<string>();
+  for (const w of words) {
+    const u = normalizeUnit(w);
+    if (u != null && unitDimension(u) != null) continue; // «грам», «літр» тощо
+    const stem = nameStem(w);
+    all.add(stem);
+    if (![...NAME_QUALIFIERS].some((q) => stem.startsWith(q))) core.add(stem);
+  }
+  return { all, core };
+}
+
+type FuzzyResult =
+  | { kind: "one"; key: string }
+  | { kind: "similar"; names: string[] }
+  | { kind: "none" };
+
+function sameSet(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((x) => b.has(x));
+}
+
+function isSubset(a: Set<string>, b: Set<string>): boolean {
+  return [...a].every((x) => b.has(x));
+}
+
+function fuzzyMatchPantry(
+  name: unknown,
+  summaries: Map<string, PantryKeySummary>,
+): FuzzyResult {
+  const need = significantRoots(name);
+  if (need.core.size === 0) return { kind: "none" };
+  const equal: string[] = [];
+  const related: string[] = [];
+  for (const [key, summary] of summaries) {
+    const have = significantRoots(summary.displayName);
+    if (have.core.size === 0) continue;
+    if (sameSet(need.core, have.core)) equal.push(key);
+    else if (isSubset(need.core, have.core) || isSubset(have.core, need.core))
+      related.push(key);
+  }
+  if (equal.length === 1 && related.length === 0)
+    return { kind: "one", key: equal[0]! };
+  const names = [...equal, ...related].map(
+    (k) => summaries.get(k)!.displayName,
+  );
+  return names.length > 0 ? { kind: "similar", names } : { kind: "none" };
+}
+
+/**
+ * Назва позиції комори, з якою нечітко збігається `name` (L2в): коли ключ не
+ * збігся точно, але єдиний кандидат має ті самі значущі корені, перенесення з
+ * покупок зливається з ним, а не створює другий рядок («Сир 9%» поруч із
+ * «сир»). `null` — збігу немає або він неоднозначний.
+ */
+export function matchPantryItemName(
+  name: unknown,
+  pantryItems: readonly PantryQtyLike[],
+): string | null {
+  const summaries = buildPantrySummaries(pantryItems);
+  const exact = summaries.get(canonicalFoodKey(name));
+  if (exact) return exact.displayName;
+  const f = fuzzyMatchPantry(name, summaries);
+  return f.kind === "one" ? summaries.get(f.key)!.displayName : null;
 }
 
 type StockPool = Map<string, Partial<Record<UnitDimension, number>>>;
@@ -187,17 +315,41 @@ function resolveItem(
   summaries: Map<string, PantryKeySummary>,
   pools: StockPool,
 ): { item: ShoppingItemWithCalc; covered: boolean } {
-  const key = canonicalFoodKey(item.name);
-  const summary = key ? summaries.get(key) : undefined;
+  let key = canonicalFoodKey(item.name);
+  let summary = key ? summaries.get(key) : undefined;
   const base: ShoppingItemWithCalc = {
     ...item,
     calcNote: "",
     calcSource: "list",
   };
+  if (!summary && key) {
+    const fuzzy = fuzzyMatchPantry(item.name, summaries);
+    if (fuzzy.kind === "one") {
+      key = fuzzy.key;
+      summary = summaries.get(fuzzy.key);
+    } else if (fuzzy.kind === "similar") {
+      // Не віднімаємо: кандидатів кілька або назви лише споріднені.
+      return {
+        item: {
+          ...base,
+          calcNote: `схоже, вдома є: ${fuzzy.names.join(", ")} — звір сам`,
+        },
+        covered: false,
+      };
+    }
+  }
   if (!summary || !key) return { item: base, covered: false };
 
   const needed = parseQuantity(item.quantity);
   const rep = summary.representative;
+  // Позиція комори без кількості («гречка»): вона є, скільки — невідомо.
+  // Потребу вважаємо покритою, але просимо звірити.
+  if (!rep && summary.unquantified) {
+    return {
+      item: { ...base, calcNote: UNQUANTIFIED_CALC_NOTE },
+      covered: true,
+    };
+  }
   // Нотатка «звір сам» показує ЗАЛИШОК запасу після попередніх рядків, а не
   // повний запас: інакше два рядки «Яйця» обидва казали б «в коморі є 12 шт».
   let verify: ShoppingItemWithCalc = base;
@@ -219,8 +371,16 @@ function resolveItem(
     }
   }
 
-  // (в) кількість позиції непарсибельна — не знаємо, скільки треба.
-  if (!needed) return { item: verify, covered: false };
+  // (в) кількість позиції непарсибельна («за смаком», «щіпка») — скільки
+  // треба, невідомо, але продукт удома є: «Вже вдома» з приміткою звірити.
+  if (!needed) {
+    return {
+      item: verify.calcNote
+        ? verify
+        : { ...verify, calcNote: UNQUANTIFIED_CALC_NOTE },
+      covered: true,
+    };
+  }
 
   const dimension = unitDimension(needed.unit);
   // (в) юніти непорівнянні — комора має позицію в іншому вимірі.

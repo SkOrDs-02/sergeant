@@ -70,22 +70,22 @@ const STOP_WORDS = new Set([
 ]);
 
 /**
- * Значущі корені слів рядка: слова від 3 літер без стоп-слів, відрізані на
- * 2 літери від кінця (не коротше 3), щоб «яйця» ≈ «яйце», «ковбаса» ≈ «ковбасі».
+ * Значущі корені слів рядка: слова від 3 літер без стоп-слів, без останньої
+ * голосної («яйця» ≈ «яйце», «молоко» ≈ «молока»), але без обрізання до
+ * префікса: «сирок» не стає «сиром».
  */
-function roots(text: string): Set<string> {
-  const out = new Set<string>();
+function roots(text: string): string[] {
+  const out: string[] = [];
   for (const w of text.toLowerCase().match(WORD_RE) ?? []) {
     if (STOP_WORDS.has(w)) continue;
-    out.add(w.slice(0, Math.max(3, w.length - 2)));
+    const stem = w.replace(/[аяуюиіеєоь]$/u, "");
+    out.push(stem.length >= 3 ? stem : w);
   }
   return out;
 }
 
-function sharesRoot(a: Set<string>, b: Set<string>): boolean {
-  for (const r of a) if (b.has(r)) return true;
-  return false;
-}
+const hasLatin = (t: string) => /\p{Script=Latin}/u.test(t);
+const hasCyrillic = (t: string) => /\p{Script=Cyrillic}/u.test(t);
 
 export interface AiParseCoverage {
   /** Рядки, яких не розібрала модель і яким немає пари у її відповіді. */
@@ -93,65 +93,100 @@ export interface AiParseCoverage {
 }
 
 /**
- * Різниця «введені рядки» ↔ «відповідь моделі» (D3).
+ * Різниця «введені рядки» ↔ «відповідь моделі» (D3), зіставлення ОДИН-ДО-
+ * ОДНОГО: кожна позиція моделі покриває щонайбільше один рядок, жадібно за
+ * найкращим збігом. Нічого не додаємо в превʼю автоматично (дублі й сміття
+ * гірші за явну втрату): рядок без пари іде в «Не розібрав» текстом.
  *
- * Обрано варіант «лише показати»: нічого не додаємо в превʼю автоматично.
- * Локальний добір давав дублі й сміття («сир твердий» поруч із «Сир»,
- * коментар «купив у сільпо вчора» як позиція) і ставив їх із галочкою, тож
- * загублений рядок іде в «Не розібрав» текстом, а людина додає його «По
- * одному».
- *
- * Правила:
- * 1. Рядок без назви, яку розбере локальний парсер («200 г»), завжди
- *    нерозібраний.
- * 2. Рядок покритий, якщо має спільний значущий корінь або однаковий
- *    `canonicalFoodKey` з якоюсь позицією моделі.
- * 3. Пара за кількістю: позицій стільки ж, скільки рядків, один рядок і одна
- *    позиція без пари → це пара (переклад/латиниця: «Гречка» ↔ «Buckwheat»).
- * 4. Позицій моделі не менше, ніж рядків → модель покрила все; непокритими
- *    лишаються лише рядки, що локально розбираються З КІЛЬКІСТЮ.
- * 5. Інакше всі непокриті рядки нерозібрані.
+ * Збіг за спаданням якості: точний `canonicalFoodKey` > те саме головне слово
+ * (перший значущий корінь) > більше спільних коренів. Далі:
+ * - рядок, який модель ПОДІЛИЛА на кілька позицій («курка і рис» → «Курка»,
+ *   «Рис»), покритий, якщо всі його корені є серед вільних позицій;
+ * - переклад: рівно один рядок і одна позиція без пари, записані різними
+ *   абетками («Гречка» ↔ «Buckwheat») — це пара;
+ * - рядок без назви, яку розбере локальний парсер («200 г»), нерозібраний
+ *   завжди.
  */
 export function coverAiParse(
   text: string,
   aiItems: readonly PantryItem[],
 ): AiParseCoverage {
   const lines = pantryInputLines(text);
-  const aiNames = aiItems.map((i) => String(i.name ?? ""));
-  const aiRoots = aiNames.map(roots);
-  const aiKeys = aiNames.map((n) => canonicalFoodKey(n));
-  const unparsed: string[] = [];
-  const uncovered: { line: string; hasQty: boolean }[] = [];
-  const lineRoots: Set<string>[] = [];
-  for (const line of lines) {
+  const ai = aiItems.map((i) => {
+    const name = String(i.name ?? "");
+    return { name, roots: roots(name), key: canonicalFoodKey(name) };
+  });
+  const parsed = lines.map((line) => {
     const local = parseLoosePantryText(line)[0];
-    if (!local) {
-      unparsed.push(line);
-      continue;
+    if (!local)
+      return {
+        line,
+        name: null as string | null,
+        roots: [] as string[],
+        key: "",
+      };
+    const name = String(local.name);
+    return { line, name, roots: roots(name), key: canonicalFoodKey(name) };
+  });
+
+  const pairs: { li: number; ai: number; score: number; shared: number }[] = [];
+  parsed.forEach((l, li) => {
+    if (l.name == null) return;
+    ai.forEach((a, ai_) => {
+      const shared = l.roots.filter((r) => a.roots.includes(r)).length;
+      let score = 0;
+      if (l.key !== "" && l.key === a.key) score = 3;
+      else if (l.roots[0] !== undefined && l.roots[0] === a.roots[0]) score = 2;
+      else if (shared > 0) score = 1;
+      if (score > 0) pairs.push({ li, ai: ai_, score, shared });
+    });
+  });
+  pairs.sort((x, y) => y.score - x.score || y.shared - x.shared);
+  const lineUsed = new Set<number>();
+  const aiUsed = new Set<number>();
+  for (const p of pairs) {
+    if (lineUsed.has(p.li) || aiUsed.has(p.ai)) continue;
+    lineUsed.add(p.li);
+    aiUsed.add(p.ai);
+  }
+
+  // Поділений рядок: усі його корені розподілені між вільними позиціями.
+  parsed.forEach((l, li) => {
+    if (lineUsed.has(li) || l.name == null || l.roots.length < 2) return;
+    const free = ai
+      .map((a, i) => ({ a, i }))
+      .filter(
+        ({ a, i }) =>
+          !aiUsed.has(i) && a.roots.some((r) => l.roots.includes(r)),
+      );
+    const covered = new Set(free.flatMap(({ a }) => a.roots));
+    if (free.length >= 2 && l.roots.every((r) => covered.has(r))) {
+      lineUsed.add(li);
+      for (const { i } of free) aiUsed.add(i);
     }
-    const r = roots(String(local.name));
-    lineRoots.push(r);
-    const key = canonicalFoodKey(local.name);
-    const covered =
-      aiRoots.some((ar) => sharesRoot(r, ar)) ||
-      (key !== "" && aiKeys.includes(key));
-    if (!covered) uncovered.push({ line, hasQty: local.qty != null });
+  });
+
+  // Переклад: рівно один рядок і одна позиція без пари, різні абетки.
+  const freeLines = parsed
+    .map((l, li) => ({ l, li }))
+    .filter(({ l, li }) => l.name != null && !lineUsed.has(li));
+  const freeAi = ai.filter((_, i) => !aiUsed.has(i));
+  const onlyLine = freeLines.length === 1 ? freeLines[0] : undefined;
+  const onlyAi = freeAi.length === 1 ? freeAi[0] : undefined;
+  if (onlyLine && onlyAi) {
+    const ln = onlyLine.l.name ?? "";
+    const an = onlyAi.name;
+    if (
+      (hasCyrillic(ln) && hasLatin(an) && !hasCyrillic(an)) ||
+      (hasLatin(ln) && !hasCyrillic(ln) && hasCyrillic(an))
+    ) {
+      lineUsed.add(onlyLine.li);
+    }
   }
-  // Правило 3: єдина пара без зв'язку.
-  const unusedAi = aiRoots.filter(
-    (ar) => !lineRoots.some((lr) => sharesRoot(lr, ar)),
-  );
-  const nonEmpty = lines.length;
-  if (
-    uncovered.length === 1 &&
-    unusedAi.length === 1 &&
-    aiItems.length === nonEmpty
-  ) {
-    return { unparsed };
-  }
-  const modelCoveredAll = aiItems.length >= nonEmpty;
-  for (const u of uncovered) {
-    if (!modelCoveredAll || u.hasQty) unparsed.push(u.line);
-  }
-  return { unparsed: lines.filter((l) => unparsed.includes(l)) };
+
+  return {
+    unparsed: parsed
+      .filter((l, li) => l.name == null || !lineUsed.has(li))
+      .map((l) => l.line),
+  };
 }

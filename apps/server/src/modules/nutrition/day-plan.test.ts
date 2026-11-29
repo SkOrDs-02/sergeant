@@ -231,6 +231,40 @@ describe("nutrition day-plan handler", () => {
     expect(messages[0]?.content).toContain("не повторює жодну");
   });
 
+  it("L4: заміна несе макро замінюваної страви, промпт просить приблизно те саме", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
+    await handler(
+      makeReq({
+        regenerateMealType: "snack",
+        replaceMeal: { kcal: 210, protein_g: 12, fat_g: 7, carbs_g: 25 },
+        locale: "uk-UA",
+      }),
+      makeRes(),
+    );
+    const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+    const content = (opts["messages"] as Array<{ content: string }>)[0]
+      ?.content;
+    expect(content).toContain("210 ккал");
+    expect(content).toContain("білки 12 г");
+    expect(content).toContain("жири 7 г");
+    expect(content).toContain("вуглеводи 25 г");
+    expect(content).toContain("±10%");
+  });
+
+  it("MAJOR-D: назва страви на 180 символів проходить схему", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        regenerateMealType: "snack",
+        existingMeals: ["Д".repeat(180)],
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+  });
+
   it("throws ExternalServiceError when the provider returns an error result", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: false,

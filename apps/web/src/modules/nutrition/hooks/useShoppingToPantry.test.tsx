@@ -24,10 +24,12 @@ const item = (id: string, name: string, quantity: string) => ({
 function setup(
   checked: ReturnType<typeof item>[],
   pantryItems: { name: string }[] = [],
+  effectiveItems?: { name: string; qty: number | null; unit: string | null }[],
 ) {
   const lines = [{ itemName: "x" }];
   const pantry = {
     pantryItems,
+    ...(effectiveItems ? { effectiveItems } : {}),
     upsertItemForAutoImport: vi.fn(() => lines),
     revertReplenish: vi.fn(),
     removeItem: vi.fn(),
@@ -74,6 +76,52 @@ describe("useShoppingToPantry", () => {
       ["Гречка", 2, "кг"],
     ]);
     expect(shopping.removeItems).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  it("L1: у комору лягає показане «купити» (35 − 10 = 25), а не повна потреба", () => {
+    const { result, pantry } = setup(
+      [item("e", "Яйця", "35 шт")],
+      [{ name: "яйця" }],
+      [{ name: "яйця", qty: 10, unit: "шт" }],
+    );
+    act(() => result.current.addCheckedToPantry());
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as { name: string; qty: number; unit: string }[];
+    expect(sent.map((i) => [i.name, i.qty, i.unit])).toEqual([
+      ["Яйця", 25, "шт"],
+    ]);
+  });
+
+  it("L1: тумблер «Враховувати комору» вимкнено — кладемо сиру кількість", () => {
+    localStorage.setItem(
+      "nutrition_shopping_pantry_math_v1",
+      JSON.stringify(false),
+    );
+    const { result, pantry } = setup(
+      [item("e", "Яйця", "35 шт")],
+      [{ name: "яйця" }],
+      [{ name: "яйця", qty: 10, unit: "шт" }],
+    );
+    act(() => result.current.addCheckedToPantry());
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as { qty: number }[];
+    expect(sent[0]!.qty).toBe(35);
+  });
+
+  it("L2в: «Сир 9%» зливається з наявним «сир», а не створює другий рядок", () => {
+    const { result, pantry } = setup(
+      [item("s", "Сир 9%", "2850 г")],
+      [{ name: "сир" }],
+      [{ name: "сир", qty: 500, unit: "г" }],
+    );
+    act(() => result.current.addCheckedToPantry());
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as { name: string; qty: number }[];
+    expect(sent[0]!.name).toBe("сир");
+    expect(sent[0]!.qty).toBe(2350);
   });
 
   it("«Нутелла 350» лишається в списку і питається тут же; відповідь кладе й прибирає", () => {
