@@ -28,7 +28,10 @@ import { rememberAmbiguousUnitChoice } from "../lib/pantryAmbiguousUnitMemory";
 import type { AmbiguousPantryUnit } from "../lib/pantryAmbiguousUnitMemory";
 import { shoppingItemToPantryItem } from "../lib/shoppingToPantry";
 import { pickShoppingEntries } from "../lib/shoppingListRestore";
-import { pantryNotMergedMessage } from "../lib/pantryNotMerged";
+import {
+  joinToastSentences,
+  pantryNotMergedMessage,
+} from "../lib/pantryNotMerged";
 import type { UseShoppingListResult } from "./useShoppingList";
 import type { useNutritionPantries } from "./useNutritionPantries";
 import { resolveAmbiguousItemWithMemory } from "./usePantryReplenishWrite";
@@ -131,7 +134,7 @@ export function useShoppingToPantry({
       })} у коморі`;
       showUndoToast(toast, {
         msg: separated.length
-          ? `${base}. ${pantryNotMergedMessage(separated)}`
+          ? joinToastSentences([base, pantryNotMergedMessage(separated)])
           : base,
         onUndo: () => {
           pantryRef.current.revertReplenish(lines);

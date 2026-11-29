@@ -363,6 +363,7 @@ export default function NutritionApp({
     setRecipes,
     setRecipesRaw,
     setRecipesTried,
+    recipesTried,
     recipeCacheKey,
     weekPlan,
     setWeekPlan,

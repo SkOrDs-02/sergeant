@@ -137,7 +137,9 @@ describe("useNutritionPantries CRUD", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Пельмені 1 кг"));
+    act(() => {
+      result.current.upsertItem("Пельмені 1 кг");
+    });
     expect(result.current.pantryItems[0]?.pantryId).toBe("freezer");
   });
 
@@ -147,14 +149,18 @@ describe("useNutritionPantries CRUD", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result, unmount } = renderHarness();
 
-    act(() => result.current.upsertItem("Молоко 1 л"));
+    act(() => {
+      result.current.upsertItem("Молоко 1 л");
+    });
     expect(result.current.pantryItems[0]?.pantryId).toBe("fridge");
 
     act(() => result.current.moveItemTo(0, "home"));
     expect(result.current.pantryItems[0]?.pantryId).toBe("home");
 
     // Повторне доливання НЕ тягне позицію назад у холодильник.
-    act(() => result.current.upsertItem("Молоко 500 мл"));
+    act(() => {
+      result.current.upsertItem("Молоко 500 мл");
+    });
     expect(result.current.pantryItems).toHaveLength(1);
     expect(result.current.pantryItems[0]?.pantryId).toBe("home");
 
@@ -170,7 +176,9 @@ describe("useNutritionPantries CRUD", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Молоко 1 л"));
+    act(() => {
+      result.current.upsertItem("Молоко 1 л");
+    });
     act(() => result.current.moveItemTo(0, "home"));
     expect(result.current.redistributePlan).toEqual([
       { name: "Молоко", fromId: "home", toId: "fridge" },
@@ -186,7 +194,9 @@ describe("useNutritionPantries CRUD", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Молоко 1 л"));
+    act(() => {
+      result.current.upsertItem("Молоко 1 л");
+    });
     expect(result.current.pantryItems.some((x) => /молоко/i.test(x.name))).toBe(
       true,
     );
@@ -202,7 +212,9 @@ describe("useNutritionPantries CRUD", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Яготинське молоко 1 л"));
+    act(() => {
+      result.current.upsertItem("Яготинське молоко 1 л");
+    });
     expect(result.current.pantryItems[0]).toMatchObject({
       name: "Яготинське молоко",
       qty: 1,
@@ -210,7 +222,9 @@ describe("useNutritionPantries CRUD", () => {
     });
 
     // сканер штрих-кодів шле бренд одним рядком
-    act(() => result.current.upsertItem("Coca-Cola Zero"));
+    act(() => {
+      result.current.upsertItem("Coca-Cola Zero");
+    });
     expect(result.current.pantryItems.map((x) => x.name)).toContain(
       "Coca-Cola Zero",
     );

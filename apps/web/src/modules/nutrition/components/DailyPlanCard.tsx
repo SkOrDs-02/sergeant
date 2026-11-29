@@ -2,7 +2,12 @@
  * Last validated: 2026-11-29
  * Status: Active
  */
-import { useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { GoalNumberInput } from "./GoalNumberInput";
@@ -67,6 +72,8 @@ interface DailyPlanCardProps {
   /** Unix ms генерації — підпис свіжості. `null` = мітки немає. */
   dayPlanSavedAt?: number | null;
   dayPlanBusy?: boolean;
+  /** Скелетон плану для першої генерації (плану ще немає). */
+  planSkeleton?: ReactNode;
   fetchDayPlan: () => void | Promise<void>;
   regenMeal: (mealType: string) => void | Promise<void>;
   addMealToLog: (meal: PlanMeal) => void | Promise<void>;
@@ -85,6 +92,7 @@ export function DailyPlanCard({
   dayPlan,
   dayPlanSavedAt,
   dayPlanBusy,
+  planSkeleton,
   fetchDayPlan,
   regenMeal,
   addMealToLog,
@@ -392,6 +400,14 @@ export function DailyPlanCard({
               </pre>
             </details>
           )}
+
+        {dayPlanBusy && sortedMeals.length === 0 && planSkeleton && (
+          // Перша генерація: плану ще нема, тож на його місці скелетон, а
+          // «Генерую план…» зі «Скасувати» лишаються вище.
+          <div role="status" aria-label="Генерую план">
+            {planSkeleton}
+          </div>
+        )}
 
         {sortedMeals.length > 0 && (
           <div className="space-y-3">

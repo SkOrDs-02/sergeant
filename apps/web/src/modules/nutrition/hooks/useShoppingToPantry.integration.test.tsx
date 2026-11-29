@@ -179,4 +179,43 @@ describe("покласти в комору і повернути (справжн
     expect(events[0]).toMatchObject({ kind: "adjust", absQty: 0 });
     expect(events[0]!.itemId).toBeTruthy();
   });
+  it("ручні позиції з числом у назві: «Сир 300 г» лягає 300 г, «Нутелла 350» чекає питання, після відповіді лягає", () => {
+    const { result, toast } = setup();
+    act(() => result.current.shopping.addItem({ name: "Сир 300 г" }));
+    act(() => result.current.shopping.addItem({ name: "Нутелла 350" }));
+    act(() => result.current.shopping.addItem({ name: "Йогурт 2" }));
+    const ids = Object.fromEntries(
+      result.current.shopping.shoppingList.categories.flatMap((c) =>
+        c.items.map((i) => [i.name, { cat: c.name, id: i.id }]),
+      ),
+    );
+    for (const n of ["Сир 300 г", "Нутелла 350", "Йогурт 2"]) {
+      act(() => result.current.shopping.toggle(ids[n]!.cat, ids[n]!.id));
+    }
+    act(() => result.current.toPantry.addCheckedToPantry());
+
+    const find = (name: string) =>
+      result.current.pantry.pantryItems.find((x) => x.name === name);
+    expect(find("Сир")).toMatchObject({ qty: 300, unit: "г" });
+    expect(find("Йогурт")).toMatchObject({ qty: 2, unit: "шт" });
+    // Неоднозначна позиція лишилась у списку з питанням, у коморі її ще нема.
+    expect(find("Нутелла")).toBeUndefined();
+    expect(listNames(result)).toContain("Нутелла 350");
+    expect(result.current.toPantry.ambiguousItems).toHaveLength(1);
+
+    act(() => result.current.toPantry.resolveAmbiguous(0, "г"));
+    expect(find("Нутелла")).toMatchObject({ qty: 350, unit: "г" });
+    expect(listNames(result)).not.toContain("Нутелла 350");
+
+    // Відкат останньої дії прибирає «Нутеллу» з комори й вертає її в список.
+    const last = toast.show.mock.calls.at(-1) as unknown as [
+      string,
+      string,
+      number,
+      { onClick: () => void },
+    ];
+    act(() => last[3].onClick());
+    expect(find("Нутелла")?.qty ?? 0).toBe(0);
+    expect(listNames(result)).toContain("Нутелла 350");
+  });
 });

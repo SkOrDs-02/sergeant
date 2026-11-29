@@ -25,3 +25,16 @@ export function pantryNotMergedMessage(items: readonly NotMergedRow[]): string {
   }
   return `Деякі кількості (${items.length}) не злились з наявними: одиниці різні. Додав окремими рядками.`;
 }
+
+/**
+ * Склеює частини зведеного тосту реченнями: «Дім: додано «кава». «кава
+ * 200 г» не злилось…». Без розділювача частини зливались в одну фразу.
+ */
+export function joinToastSentences(
+  parts: ReadonlyArray<string | null | undefined>,
+): string {
+  const nonEmpty = parts.map((p) => (p ?? "").trim()).filter(Boolean);
+  return nonEmpty
+    .map((p, i) => (i < nonEmpty.length - 1 ? p.replace(/[.!?…]+$/u, "") : p))
+    .join(". ");
+}

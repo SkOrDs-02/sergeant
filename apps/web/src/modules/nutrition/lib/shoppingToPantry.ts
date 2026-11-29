@@ -21,7 +21,15 @@ export function shoppingItemToPantryItem(
   const name = displayFoodName(item.name);
   const quantity = (item.quantity ?? "").trim();
   const bare: PantryItem = { name, qty: null, unit: null, notes: null };
-  if (!name || !quantity) return bare;
+  if (!name) return bare;
+  if (!quantity) {
+    // Ручна позиція («Сир 300 г», «Нутелла 350»): кількість лежить у назві,
+    // тож розбираємо її тим самим парсером, що й «По одному» в коморі.
+    const parsed = parseLoosePantryText(name);
+    const only = parsed[0];
+    if (parsed.length === 1 && only?.name) return only;
+    return bare;
+  }
 
   const whole = parseLoosePantryText(`${name} ${quantity}`);
   const first = whole[0];

@@ -183,6 +183,25 @@ describe("useNutritionRemoteActions", () => {
       );
     });
 
+    it("скасування рецептів вертає recipesTried до значення до запиту", async () => {
+      const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
+      apiRecommendRecipes.mockRejectedValueOnce(abort);
+      const { result, spies } = makeHarness({ recipesTried: false });
+
+      act(() => {
+        result.current.recommendRecipes();
+      });
+
+      await waitFor(() => expect(apiRecommendRecipes).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(spies.setRecipesTried).toHaveBeenLastCalledWith(false),
+      );
+      expect(spies.setRecipesTried).toHaveBeenCalledWith(true);
+      expect(spies.setErr).not.toHaveBeenCalledWith(
+        expect.stringMatching(/\S/),
+      );
+    });
+
     it("блокує only, коли комора порожня", async () => {
       const { result, spies } = makeHarness({
         pantry: { effectiveItems: [] },

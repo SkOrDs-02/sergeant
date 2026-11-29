@@ -115,7 +115,9 @@ export function WaterHistorySheet({
               onChange={(e) =>
                 setEditing({
                   ...editing,
-                  value: e.target.value.replace(/\D/g, ""),
+                  // Мінус не вирізаємо: «-5» мусить дати помилку меж, а не
+                  // мовчки стати «5» мл.
+                  value: e.target.value.replace(/[^\d-]/g, ""),
                   err: "",
                 })
               }
@@ -217,7 +219,16 @@ export function WaterHistorySheet({
   return (
     <Sheet open={open} onClose={onClose} title={t.title}>
       {!hasAnyData ? (
-        <EmptyState compact title={t.emptyTitle} />
+        <div className="flex flex-col gap-3">
+          <EmptyState compact title={t.emptyTitle} />
+          {onSetDay && (
+            // Історії ще немає, а внести воду за минулий день ніде: показуємо
+            // останні 7 днів із нулями, кожен можна виправити.
+            <ul className="flex flex-col divide-y divide-line">
+              {week.slice().reverse().map(renderDay)}
+            </ul>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-5">
           <div>

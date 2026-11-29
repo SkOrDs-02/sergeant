@@ -23,6 +23,7 @@ import { nutritionApi } from "@shared/api";
 import type { Pantry } from "@sergeant/nutrition-domain";
 import { formatNutritionError, PARSE_FAILED } from "../lib/nutritionErrors";
 import { parseLoosePantryText, type PantryItem } from "../lib/pantryTextParser";
+import { unparsedPantryLines } from "../lib/pantryUnparsed";
 import {
   normalizeIncomingItems,
   type PantryReplenishLine,
@@ -45,6 +46,8 @@ export interface PantryParsePreview {
    * з якої розбір запускався.
    */
   pantryId: string;
+  /** Рядки введеного тексту, з яких не вийшло жодної позиції. */
+  unparsed?: string[];
 }
 
 export interface UsePantryParseParams {
@@ -81,12 +84,22 @@ export function usePantryParse({
       ? normalizeIncomingItems(aiItems as PantryItem[])
       : [];
     if (fromAi.length > 0) {
-      setParsePreview({ items: fromAi, source: "ai", pantryId });
+      setParsePreview({
+        items: fromAi,
+        source: "ai",
+        pantryId,
+        unparsed: unparsedPantryLines(text),
+      });
       return true;
     }
     const local = parseLoosePantryText(text);
     if (local.length > 0) {
-      setParsePreview({ items: local, source: "local", pantryId });
+      setParsePreview({
+        items: local,
+        source: "local",
+        pantryId,
+        unparsed: unparsedPantryLines(text),
+      });
       return true;
     }
     return false;
@@ -139,16 +152,23 @@ export function usePantryParse({
 
   const dismissParsePreview = () => setParsePreview(null);
 
-  const parsePantry = useCallback(
-    () =>
-      guard("pantry-parse", () =>
-        parsePantryMutation.mutate({
-          pantryId: draftPantryId,
-          text: pantryText.trim(),
-        }),
-      ),
-    [guard, parsePantryMutation, draftPantryId, pantryText],
-  );
+  const parsePantry = useCallback(() => {
+    const pantryId = draftPantryId;
+    const text = pantryText.trim();
+    let ran = false;
+    guard("pantry-parse", () => {
+      ran = true;
+      parsePantryMutation.mutate({ pantryId, text });
+    });
+    // Гейт стоїть лише заради AI-виклику (ручка за сесією). Без акаунта чи
+    // мережі розбір іде на пристрої тим самим локальним парсером, що й
+    // фолбек: гість не впирається в «працює після входу».
+    if (!ran) {
+      setErr("");
+      setParsePreview(null);
+      if (!applyParseResult(pantryId, text, null)) setErr(PARSE_FAILED);
+    }
+  }, [guard, parsePantryMutation, draftPantryId, pantryText, setErr]);
 
   return {
     parsePantry,

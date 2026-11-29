@@ -105,7 +105,9 @@ describe("useNutritionPantries — ledger-подія на кожен з пʼят
   it("upsertItem → 'replenish' з deltaQty = кількість, що додається", () => {
     seedPantries([]);
     const result = renderHarness();
-    act(() => result.current.upsertItem("рис 500 г"));
+    act(() => {
+      result.current.upsertItem("рис 500 г");
+    });
     const ev = lastEvent();
     expect(ev.kind).toBe("replenish");
     expect(ev.deltaQty).toBe(500);
@@ -118,7 +120,9 @@ describe("useNutritionPantries — ledger-подія на кожен з пʼят
   it("upsertItem без qty (гола назва) НЕ емітить подію", () => {
     seedPantries([]);
     const result = renderHarness();
-    act(() => result.current.upsertItem("сіль"));
+    act(() => {
+      result.current.upsertItem("сіль");
+    });
     expect(appendMock).not.toHaveBeenCalled();
   });
 
@@ -411,7 +415,9 @@ describe("useNutritionPantries — журнал не губить подію (AD
     });
     expect(ticket!.receipt!.deducted).toBe(650);
     // Людина знову поклала гречку (позиція вичерпалась і зникла).
-    act(() => result.current.upsertItem("гречка 100 г"));
+    act(() => {
+      result.current.upsertItem("гречка 100 г");
+    });
     act(() => {
       result.current.revertConsume(ticket!.receipt!);
     });
@@ -478,7 +484,9 @@ describe("useNutritionPantries — журнал не губить подію (AD
     seedPantries([{ name: "кава", qty: 2, unit: "уп", notes: null }]);
     const onItemsAdded = vi.fn();
     const result = renderWith({ onItemsAdded });
-    act(() => result.current.upsertItem("кава 200 г"));
+    act(() => {
+      result.current.upsertItem("кава 200 г");
+    });
     const rows = result.current.pantryItems.filter((x) => x.name === "кава");
     expect(rows.map((r) => `${r.qty} ${r.unit}`).sort()).toEqual([
       "2 уп",

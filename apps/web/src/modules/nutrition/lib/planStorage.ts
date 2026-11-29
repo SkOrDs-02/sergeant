@@ -41,6 +41,7 @@ import {
   readNutritionPlanRow,
   writeNutritionPlanRow,
 } from "./nutritionPlanStore";
+import { resolveLsStore } from "@shared/lib/storage/storage";
 import { nutritionStorage } from "./nutritionStorageInstance";
 import type { NutritionPlanKind } from "./sqliteWriter/diff.plans";
 
@@ -265,6 +266,16 @@ export function saveWeekPlan(
 }
 
 /**
+ * Прибирає легасі-слот і з `kv_store`, і з фізичного localStorage: до
+ * bootstrap ключ жив лише в localStorage, а `removeItem` після нього чіпає
+ * тільки `kv_store`, тож сирий ключ лишався б назавжди.
+ */
+function dropLegacySlot(kind: NutritionPlanKind): void {
+  nutritionStorage.removeItem(LEGACY_KEYS[kind]);
+  resolveLsStore()?.remove(LEGACY_KEYS[kind]);
+}
+
+/**
  * Пише документ у синк-сховище; якщо гейт закритий (кеш не прогрітий / новий
  * пристрій чекає першого pull) - у легасі-слот localStorage, звідки його забере
  * `migrateLegacyPlans`. Успішний запис у сховище прибирає легасі-слот.
@@ -279,7 +290,7 @@ function writePlan(
     dataJson: JSON.stringify(doc),
   });
   if (written) {
-    nutritionStorage.removeItem(LEGACY_KEYS[kind]);
+    dropLegacySlot(kind);
     return;
   }
   if (
@@ -289,7 +300,7 @@ function writePlan(
     !readNutritionPlanRow(kind)
   ) {
     // Очищення, а в прогрітому сховищі нічого воскресати: слот просто прибираємо.
-    nutritionStorage.removeItem(LEGACY_KEYS[kind]);
+    dropLegacySlot(kind);
     return;
   }
   // Інакше (зокрема очищення, коли рядок у сховищі вже є) документ лягає в слот:
@@ -332,7 +343,7 @@ export function migrateLegacyPlans(): void {
       }
     }
     if (row && storedSavedAt >= legacySavedAt) {
-      nutritionStorage.removeItem(LEGACY_KEYS[kind]);
+      dropLegacySlot(kind);
       continue;
     }
     // Мітка запису в синк = коли план згенеровано (обрізана до «зараз»), а не
@@ -349,7 +360,7 @@ export function migrateLegacyPlans(): void {
       },
       { clientTs },
     );
-    if (written) nutritionStorage.removeItem(LEGACY_KEYS[kind]);
+    if (written) dropLegacySlot(kind);
   }
 }
 

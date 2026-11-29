@@ -21,5 +21,7 @@ describe("usePantryAddedToast", () => {
     expect(msg).toMatch(/Дім: додано/);
     expect(msg).toMatch(/Кава 200 г/);
     expect(msg).toMatch(/окремим рядком/);
+    // Частини зведеного тосту розділені крапкою, а не склеєні.
+    expect(msg).toMatch(/додано «Кава»\. «Кава 200 г» не злилось/);
   });
 });

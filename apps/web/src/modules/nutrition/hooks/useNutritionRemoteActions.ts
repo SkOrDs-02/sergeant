@@ -110,6 +110,8 @@ export interface UseNutritionRemoteActionsParams {
   setRecipes: (value: UiNutritionRecipe[]) => void;
   setRecipesRaw: (value: string) => void;
   setRecipesTried: (value: boolean) => void;
+  /** Поточне «рецепти вже пробували»: після скасування запиту вертаємо його. */
+  recipesTried?: boolean;
   recipeCacheKey: string;
   weekPlan: UiNutritionWeekPlan | null;
   setWeekPlan: (value: UiNutritionWeekPlan | null) => void;
@@ -154,6 +156,7 @@ export function useNutritionRemoteActions({
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
+  recipesTried = false,
   recipeCacheKey,
   // week plan
   weekPlan,
@@ -217,7 +220,7 @@ export function useNutritionRemoteActions({
       // Попередні рецепти НЕ стираємо до відповіді: невдалий запит лишає їх
       // на місці (раніше `setRecipes([])` тут губив їх назавжди).
       setRecipesTried(true);
-      return { token };
+      return { token, wasTried: recipesTried };
     },
     onSuccess: (data, _vars, ctx) => {
       if (!recipesSlot.isCurrent(ctx?.token)) return;
@@ -234,7 +237,12 @@ export function useNutritionRemoteActions({
     },
     onError: (err, _vars, ctx) => {
       if (!recipesSlot.isCurrent(ctx?.token)) return;
-      if (isAbortError(err)) return;
+      if (isAbortError(err)) {
+        // Скасування — не спроба: без цього екран казав «Рецептів не
+        // повернулося…» про запит, якого не було. Вертаємо стан до запиту.
+        setRecipesTried(ctx?.wasTried ?? false);
+        return;
+      }
       reportQuota(err);
       setErr(formatNutritionError(err, failedCopy("підібрати рецепти")));
     },

@@ -12,7 +12,8 @@
  * плану, прогрів кеша) стан перечитується з нього. Ефекти запису цього не
  * множать: `saveDayPlan`/`saveWeekPlan` не пишуть план, що збігається з
  * наявним, тож гідрація не породжує ні нового `savedAt`, ні синк-оп-а.
- * Легасі-слот localStorage переноситься в сховище при монтуванні й на кожен тік.
+ * Легасі-слот localStorage переноситься в сховище при монтуванні, на кожен тік і
+ * коли завершився перший pull (відкрився гейт запису).
  *
  * **Чому lazy-ініціалізація `useState`, а не гідрація в `useEffect`.**
  * Ефект гідрації відпрацював би ПІСЛЯ першого прогону ефекту запису, і
@@ -22,9 +23,20 @@
  * `useState` читає сховище ще до першого рендера, тож перший запис
  * збігається з тим, що вже лежить у сховищі, і жодного вікна немає.
  */
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
+
+import {
+  getInitialPullVersion,
+  subscribeInitialPull,
+} from "../../../core/syncEngine/initialPullState.js";
 
 import {
   loadDayPlan,
@@ -87,10 +99,17 @@ export function useNutritionPlanState(): UseNutritionPlanStateResult {
   );
 
   // Легасі-слот localStorage -> синк-сховище. Ідемпотентно; без слота нічого
-  // не робить, поки гейт запису закритий - слот лишається до наступного тіку.
+  // не робить, поки гейт запису закритий. Гейт (`isNutritionSingletonWritable`)
+  // відкривається завершенням першого pull, яке може настати ПІСЛЯ останнього
+  // тіку кеша: тому, окрім тіку, перенесення чекає й на цю подію.
+  const pullVersion = useSyncExternalStore(
+    subscribeInitialPull,
+    getInitialPullVersion,
+    getInitialPullVersion,
+  );
   useEffect(() => {
     migrateLegacyPlans();
-  }, [tick]);
+  }, [tick, pullVersion]);
 
   // Перший прогін ефекту пропускається — і це не мікрооптимізація. Стан на
   // маунті вже дорівнює тому, що лежить у сховищі (його звідти й прочитали).

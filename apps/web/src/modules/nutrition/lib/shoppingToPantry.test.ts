@@ -40,4 +40,38 @@ describe("shoppingItemToPantryItem", () => {
       unit: "кг",
     });
   });
+  describe("ручна позиція: кількість у назві, quantity порожнє", () => {
+    it("«Сир 300 г» → Сир, 300 г", () => {
+      expect(
+        shoppingItemToPantryItem({ name: "Сир 300 г", quantity: "" }),
+      ).toMatchObject({
+        name: "Сир",
+        qty: 300,
+        unit: "г",
+      });
+    });
+
+    it("«Нутелла 350» і «Кефір 500» неоднозначні", () => {
+      for (const [raw, name, qty] of [
+        ["Нутелла 350", "Нутелла", 350],
+        ["Кефір 500", "Кефір", 500],
+      ] as const) {
+        expect(
+          shoppingItemToPantryItem({ name: raw, quantity: "" }),
+        ).toMatchObject({ name, qty, ambiguousQty: true });
+      }
+    });
+
+    it("«Йогурт 2» → 2 шт без питання", () => {
+      const item = shoppingItemToPantryItem({ name: "Йогурт 2", quantity: "" });
+      expect(item).toMatchObject({ name: "Йогурт", qty: 2, unit: "шт" });
+      expect(item.ambiguousQty).toBeUndefined();
+    });
+
+    it("назва з комою лишається цілою назвою", () => {
+      expect(
+        shoppingItemToPantryItem({ name: "Борошно, пшеничне", quantity: "" }),
+      ).toMatchObject({ name: "Борошно, пшеничне", qty: null });
+    });
+  });
 });

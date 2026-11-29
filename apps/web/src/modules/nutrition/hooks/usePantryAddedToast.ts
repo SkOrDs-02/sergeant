@@ -10,7 +10,10 @@ import type {
   PantryItemsAddedEntry,
 } from "./useNutritionPantries";
 import { buildPantryAddedToastMessage } from "../lib/pantryAddedToast";
-import { pantryNotMergedMessage } from "../lib/pantryNotMerged";
+import {
+  joinToastSentences,
+  pantryNotMergedMessage,
+} from "../lib/pantryNotMerged";
 
 /**
  * Тост «куди лягло» після додавання в комору. Винесено з `NutritionApp`
@@ -35,7 +38,7 @@ export function usePantryAddedToast(toast: ReturnType<typeof useToast>) {
       // (несумісні одиниці), а не два тости одночасно.
       const base = buildPantryAddedToastMessage(items, p.pantries);
       const extra = separated?.length ? pantryNotMergedMessage(separated) : "";
-      const msg = [base, extra].filter(Boolean).join(" ");
+      const msg = joinToastSentences([base, extra]);
       if (!msg) return;
 
       // Дія «Змінити» — лише для одиночного додавання: список одразу

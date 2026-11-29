@@ -128,8 +128,12 @@ export function NutritionMenuPage({
             // (`DailyPlanCard`), а повна регенерація лишає старий план видимим.
             query={{
               ...dayPlanQuery,
-              isLoading: Boolean(dayPlanQuery.isLoading) && !dayPlan,
-              data: dayPlan ?? dayPlanQuery.data,
+              // Перша генерація теж малює картку: статус «Генерую план…» зі
+              // «Скасувати» і поля цілей живуть у ній, а скелетон плану
+              // стоїть усередині (`planSkeleton`), а не замість неї.
+              isLoading:
+                Boolean(dayPlanQuery.isLoading) && !dayPlan && !dayPlanBusy,
+              data: dayPlan ?? (dayPlanBusy ? null : dayPlanQuery.data),
             }}
             skeleton={dayPlanLoadingSkeleton}
             errorAction={
@@ -154,6 +158,7 @@ export function NutritionMenuPage({
                 dayPlan={dayPlan}
                 dayPlanSavedAt={dayPlanSavedAt}
                 dayPlanBusy={dayPlanBusy}
+                planSkeleton={dayPlanLoadingSkeleton}
                 fetchDayPlan={() => fetchDayPlan(null)}
                 regenMeal={(mealType) => fetchDayPlan(mealType)}
                 addMealToLog={addMealFromPlan}

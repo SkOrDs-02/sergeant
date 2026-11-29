@@ -91,15 +91,18 @@ export interface UseNutritionPantriesParams {
 
 export type { PantryParsePreview, PantryParseSource } from "./usePantryParse";
 
+const ignoreDenial = (): void => {};
+
 export function useNutritionPantries({
   setBusy,
   setErr,
   setStatusText,
-  setDenial,
   onItemsAdded,
   onConsumeShortfall,
 }: UseNutritionPantriesParams) {
-  const guard = useAccessGuard(setDenial);
+  // Гейт лише вирішує, чи йти в AI-розбір; причину відмови не показуємо:
+  // без акаунта чи мережі «Списком» розбирається на пристрої.
+  const guard = useAccessGuard(ignoreDenial);
   // `ensureStoragePlaces` стоїть на КОЖНОМУ вході даних у стан, а не лише
   // на першому: інакше після теплого SQLite-кешу холодильник і морозилка
   // зникали б з екрана до наступного перезавантаження.

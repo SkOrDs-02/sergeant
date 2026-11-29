@@ -288,12 +288,13 @@ export function usePantryReplenishWrite({
     return lines;
   };
 
-  const upsertItem = (raw: string | PantryItem | PantryItem[]) => {
+  /** `false`, коли з введеного не вийшло жодної позиції (голе «200 г»). */
+  const upsertItem = (raw: string | PantryItem | PantryItem[]): boolean => {
     const parsed =
       typeof raw === "string"
         ? parseLoosePantryText(raw)
         : normalizeIncomingItems(raw);
-    if (!parsed.length) return;
+    if (!parsed.length) return false;
 
     // UX-4 - голе хвостове число без одиниці (`ambiguousQty`) не мерджиться
     // мовчки. Продукт, про який людина вже одного разу відповіла «шт» чи
@@ -307,6 +308,7 @@ export function usePantryReplenishWrite({
     if (pending.length > 0) {
       setAmbiguousPantryItems((cur) => [...cur, ...pending]);
     }
+    return true;
   };
 
   /**

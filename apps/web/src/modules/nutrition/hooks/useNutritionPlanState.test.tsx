@@ -186,5 +186,24 @@ describe("useNutritionPlanState", () => {
       expect(trigger).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
     });
+    it("гейт відкрився ПІСЛЯ маунту без жодного тіку кеша: легасі-план переноситься сам", () => {
+      const trigger = vi
+        .spyOn(writer, "triggerNutritionDualWrite")
+        .mockImplementation(() => undefined);
+      localStorage.setItem(
+        NUTRITION_DAY_PLAN_KEY,
+        JSON.stringify({ plan: PLAN, savedAt: 1700000000000 }),
+      );
+      __setNutritionSqliteCacheForTests({}); // прогрітий, pull ще не завершено
+      renderHook(() => useNutritionPlanState());
+      expect(trigger).not.toHaveBeenCalled();
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+
+      act(() => {
+        markInitialPullComplete("user-1", {});
+      });
+      expect(trigger).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    });
   });
 });
