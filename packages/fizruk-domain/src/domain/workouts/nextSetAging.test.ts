@@ -99,6 +99,7 @@ describe("computeNextSetAging — підказка наступного підх
       returnMode: false,
       returnReason: null,
       reductionPct: 0,
+      weightStepAllowed: false,
     });
   });
 });
@@ -111,7 +112,34 @@ describe("computeNextSetAging — зняття позначки травми (E-
     { at: daysAgo(2), best1rm: epley1rm(100, 8) },
   ];
 
-  it("позначку знято 5 днів тому → мʼякий режим «injury», вага не росте", () => {
+  // Остання сесія була ДО зняття позначки: це перший вихід у зал, знижуємо.
+  it("позначку знято 5 днів тому, остання сесія до зняття → мʼякий режим «injury», −10%", () => {
+    const aging = computeNextSetAging({
+      lastBest1rm: epley1rm(100, 7),
+      lastSessionAt: daysAgo(8),
+      sessions: [{ at: daysAgo(8), best1rm: epley1rm(100, 7) }],
+      injuryClearedAt: daysAgo(5),
+      now: NOW,
+    });
+    expect(aging.returnMode).toBe(true);
+    expect(aging.returnReason).toBe("injury");
+    expect(aging.reductionPct).toBe(10);
+
+    const s = suggestNextSet(
+      { weightKg: 100, reps: 7 },
+      {
+        exercise: SQUAT,
+        aging,
+      },
+    );
+    expect(s?.softMode).toBe(true);
+    expect(s?.weightKg).toBeLessThan(100);
+  });
+
+  // Було: тут вимагалось −10% і для сесії ПІСЛЯ зняття, а отже кожна сесія
+  // вікна знижувалась би знову (100 → 90 → 85 → 80). Тепер повторного
+  // зниження немає: режим лишається (вага не росте), але вперед веде підказка.
+  it("остання сесія вже після зняття позначки → режим лишається, повторного зниження немає", () => {
     const aging = computeNextSetAging({
       lastBest1rm: epley1rm(100, 8),
       lastSessionAt: daysAgo(2),
@@ -121,11 +149,13 @@ describe("computeNextSetAging — зняття позначки травми (E-
     });
     expect(aging.returnMode).toBe(true);
     expect(aging.returnReason).toBe("injury");
-    expect(aging.reductionPct).toBe(10);
+    expect(aging.reductionPct).toBe(0);
 
     const s = suggestNextSet(lastSet, { exercise: SQUAT, aging });
     expect(s?.softMode).toBe(true);
-    expect(s?.weightKg).toBeLessThan(100);
+    // Стеля повторів, крок ваги в травмі не дозволено: вага та сама.
+    expect(s?.weightKg).toBe(100);
+    expect(s?.reps).toBe(5);
   });
 
   it("позначку знято понад 21 день тому → звичайна прогресія", () => {

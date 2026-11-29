@@ -23,6 +23,7 @@
 import { deviceDayKey, deviceMondayStart } from "@sergeant/shared";
 import { compareIsoDesc } from "../../lib/workoutStats.js";
 import { isWorkingSet } from "./setCompletion.js";
+import { itemHasVolume } from "./measureItem.js";
 
 import {
   epley1rm,
@@ -240,6 +241,7 @@ export function computeExerciseBest(
     if (item?.type !== "strength") continue;
     const isLatest = workout?.id === lastWorkoutId;
     const sets = Array.isArray(item.sets) ? item.sets : [];
+    const volumeItem = itemHasVolume(item);
     // Історія відсортована новішим-першим, тож перша силова позиція і є
     // остання сесія. Порівнюємо рядки, а не беремо `history[0]`: останнє
     // тренування могло бути кардіо, і тоді 1RM старіє від силового, а не
@@ -253,7 +255,8 @@ export function computeExerciseBest(
     for (const s of sets) {
       // Розминка й незроблене — не рекорд і не верхній підхід (П-Фз3-1).
       if (!isWorkingSet(s)) continue;
-      const est = epley1rm(s.weightKg, s.reps);
+      // «Лише повтори»: вага — залишок, e1RM від неї не рахуємо (як тоннаж).
+      const est = volumeItem ? epley1rm(s.weightKg, s.reps) : 0;
       if (est > best1rm) {
         best1rm = est;
         bestSet = {
@@ -328,10 +331,12 @@ export function computeExerciseWeeklyTrend(
     const weekStart = deviceMondayStart(t);
     const key = deviceDayKey(weekStart);
     const sets = Array.isArray(item.sets) ? item.sets : [];
+    const volumeItem = itemHasVolume(item);
     let maxRm = 0;
     let vol = 0;
     for (const s of sets) {
       if (!isWorkingSet(s)) continue;
+      if (!volumeItem) continue;
       const rm = epley1rm(s.weightKg, s.reps);
       if (rm > maxRm) maxRm = rm;
       vol += toNum(s.weightKg) * toNum(s.reps);

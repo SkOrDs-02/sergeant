@@ -28,7 +28,10 @@ import {
 } from "./oneRmAging.js";
 
 export interface NextSetAgingInput {
-  /** e1RM найкращого підходу ОСТАННЬОЇ сесії — від нього рахує підказка. */
+  /**
+   * e1RM найкращого підходу ОСТАННЬОЇ сесії — від нього рахує підказка. Шкала
+   * `epley1rmClamped` (та сама, що в `sessions`), інакше пік змішує дві шкали.
+   */
   readonly lastBest1rm: number;
   /** ISO останньої сесії з цією вправою. */
   readonly lastSessionAt?: string | null;
@@ -54,6 +57,8 @@ export interface NextSetAging {
   readonly returnReason: ReturnReason | null;
   /** Зниження від ваги ОСТАННЬОГО підходу, у відсотках. */
   readonly reductionPct: number;
+  /** Повернення вже ≥2 сесії: на стелі повторів дозволено крок ваги. */
+  readonly weightStepAllowed: boolean;
 }
 
 export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
@@ -81,9 +86,30 @@ export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
       ? computeOneRmAging({ ...shared, peak1rm, sessions })
       : null;
 
-  const localPct = local.returnMode ? local.reductionPct : 0;
+  // Погляд останньої сесії знижує вагу лише поки ПАУЗА триває (остання сесія
+  // давня). Коли остання сесія вже після паузи чи після зняття травми, вона
+  // сама і є поверненням: друге зниження від неї ж (−10% на кожну сесію
+  // 21-денного вікна травми) дає спіраль униз, а не захист. Без `sessions`
+  // поведінка як раніше.
+  const localPct =
+    local.returnMode && (sessions.length === 0 || local.isStale)
+      ? local.reductionPct
+      : 0;
+  // Зниження від історії теж лише поки повернення НЕ почалось: пауза триває
+  // (остання сесія давня) або остання сесія була ДО зняття позначки травми.
+  // Інакше кожна наступна сесія знижувалась би від орієнтира знову (травма:
+  // 100 → 90 → 85 → 80 у 21-денному вікні).
+  const lastMs = input.lastSessionAt ? Date.parse(input.lastSessionAt) : NaN;
+  const clearedMs = input.injuryClearedAt
+    ? Date.parse(input.injuryClearedAt)
+    : NaN;
+  const lastIsBeforeInjuryClear =
+    Number.isFinite(clearedMs) &&
+    (!Number.isFinite(lastMs) || lastMs <= clearedMs);
+  const returnStillToStart =
+    history !== null && (history.isStale || lastIsBeforeInjuryClear);
   const historyPct =
-    history?.returnMode && lastBest1rm > 0
+    history?.returnMode && lastBest1rm > 0 && returnStillToStart
       ? Math.max(0, Math.round((1 - history.reference1rm / lastBest1rm) * 100))
       : 0;
 
@@ -94,5 +120,7 @@ export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
       ? null
       : (history?.returnReason ?? local.returnReason ?? "layoff"),
     reductionPct: Math.max(localPct, historyPct),
+    weightStepAllowed:
+      history?.returnReason === "layoff" && history.comebackSessions >= 2,
   };
 }

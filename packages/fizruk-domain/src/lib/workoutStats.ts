@@ -1,6 +1,6 @@
-/** Pure helpers for dashboard / analytics (kg, Kyiv-anchored week Mon–Sun). */
+/** Pure helpers for dashboard / analytics (kg, device-local week Mon–Sun, ADR-0078). */
 
-import { kyivCalendarDaysBetween, kyivMondayStartMs } from "@sergeant/shared";
+import { deviceMondayStart } from "@sergeant/shared";
 import { itemHasMeasureRecord } from "../domain/workouts/measureRecords.js";
 import { itemHasVolume } from "../domain/workouts/measureItem.js";
 import { isWorkingSet } from "../domain/workouts/setCompletion.js";
@@ -38,6 +38,9 @@ export function epley1rm(
   const wg = Number(weightKg) || 0;
   const r = Number(reps) || 0;
   if (wg <= 0 || r <= 0 || r > E1RM_REP_CAP) return 0;
+  // Один повтор і є максимум: Епплі дала б w × 1.033 для 1×w, тобто «рекорд»
+  // вище за вагу, яку людина реально підняла (аудит Фізрука 2026-11-29).
+  if (r === 1) return wg;
   return wg * (1 + r / 30);
 }
 
@@ -73,21 +76,42 @@ export function progressionTopSet<T extends ProgressionSet>(
 }
 
 /**
- * Оцінка 1ПМ без кепу, лише щоб режим повернення бачив піку там, де
- * `epley1rm` дає 0 (понад `E1RM_REP_CAP` повторів). Для PR і графіків не
- * годиться: далеко від 1ПМ формула Еплі завищує.
+ * Оцінка 1ПМ для режиму повернення — на ТІЙ САМІЙ шкалі, що й
+ * `collectStrengthSessionPoints` і піки в `computeExerciseBest`, але без
+ * «нуля понад кеп»: повторів понад `E1RM_REP_CAP` рахуються як `E1RM_REP_CAP`
+ * (людина зробила щонайменше стільки повторів із цією вагою, тож це нижня
+ * межа, а не завищення Еплі на 15 повторах).
+ *
+ * AI-CONTEXT (аудит Фізрука 2026-11-29): раніше підказка брала e1RM БЕЗ кепу
+ * (`20×12 → 28`), а сесії в історії — з кепом (`→ 0`). Вихід з режиму
+ * повернення (≥90% зниженого піка) порівнював числа двох різних шкал і для
+ * вправ на 11+ повторів був недосяжний: підказка йшла спіраллю 20→15→12.5→…
  */
-export function uncappedEpley1rm(
+export function epley1rmClamped(
   set: ProgressionSet | null | undefined,
 ): number {
   const w = Number(set?.weightKg) || 0;
   const r = Number(set?.reps) || 0;
-  return w > 0 && r > 0 ? w * (1 + r / 30) : 0;
+  if (w <= 0 || r <= 0) return 0;
+  return epley1rm(w, Math.min(r, E1RM_REP_CAP));
 }
 
 function roundToStep(x: number, step: number): number {
   const s = Number(step) || 1;
   return Math.round(x / s) * s;
+}
+
+/**
+ * Зниження в режимі повернення: округлення ВНИЗ до кроку, але з підлогою
+ * `min(вага, крок)` — ненульова вага ніколи не стає 0, а результат ніколи не
+ * важчий за вихідну вагу. Раніше найближче округлення давало 0 для 1 кг −10%
+ * і лишало 20 кг при −10% з кроком 5 (зниження зникало).
+ */
+function roundDownToStep(weight: number, reduction: number, step: number) {
+  if (!(reduction > 0)) return weight;
+  const s = Number(step) || 1;
+  const floored = Math.floor((weight * (1 - reduction)) / s + 1e-9) * s;
+  return Math.min(weight, Math.max(Math.min(weight, s), floored));
 }
 
 export interface ExercisePRResult {
@@ -109,7 +133,9 @@ export function getExercisePR(
   let bestDate: string | null = null;
   for (const w of workouts || []) {
     for (const it of w.items || []) {
-      if (it.exerciseId !== exerciseId || it.type !== "strength") continue;
+      // Лише «вага × повтори»: у вправи з виміром «лише повтори» вага — залишок
+      // (як і для тоннажу, `itemHasVolume`), PR від неї хибний.
+      if (it.exerciseId !== exerciseId || !itemHasVolume(it)) continue;
       for (const s of it.sets || []) {
         if (!isWorkingSet(s)) continue;
         const est = epley1rm(s.weightKg, s.reps);
@@ -171,6 +197,12 @@ export interface ReturnModeHint {
   returnMode?: boolean | undefined;
   returnReason?: string | null | undefined;
   reductionPct?: number | undefined;
+  /**
+   * Повернення після паузи вже пройшло перші сесії (≥2 після паузи): коли
+   * стелю повторів узято, дозволено крок ваги. Без цього режим не закінчувався
+   * б ніколи (аудит Фізрука 2026-11-29).
+   */
+  weightStepAllowed?: boolean | undefined;
 }
 
 /**
@@ -346,20 +378,39 @@ export function suggestNextSet(
 
   if (aging?.returnMode) {
     const reduction = Math.max(0, Number(aging.reductionPct) || 0) / 100;
-    const softWeight = roundToStep(w * (1 - reduction), step);
-    // Округлення вгору до кроку не має права дати вагу БІЛЬШУ за минулу:
-    // це рівно те підвищення, якого режим повернення уникає.
-    const planned = Math.min(w, softWeight);
-    return {
-      weightKg: planned,
-      reps: targetReps.min,
+    const base = {
       targetReps,
       softMode: true,
       returnReason: aging.returnReason ?? null,
-      // AI-DANGER: у режимі повернення «можна більше» не пропонується
-      // НІКОЛИ, хай яка добра сьогодні готовність. Сенс режиму саме в тому,
-      // щоб не піднімати вагу, і добре самопочуття після паузи чи травми —
-      // не доказ, що тканина відновилась.
+    };
+    if (reduction > 0) {
+      // Орієнтир нижчий за останній підхід: знижуємо вагу, повтори з низу
+      // діапазону. Округлення вниз, ніколи не важче за минулу вагу і не 0.
+      const planned = roundDownToStep(w, reduction, step);
+      return {
+        weightKg: planned,
+        reps: targetReps.min,
+        ...base,
+        // AI-DANGER: у режимі повернення «можна більше» не пропонується
+        // НІКОЛИ, хай яка добра сьогодні готовність. Сенс режиму саме в тому,
+        // щоб не піднімати вагу, і добре самопочуття після паузи чи травми —
+        // не доказ, що тканина відновилась.
+        ...(readiness === "low" ? ease(planned) : {}),
+      };
+    }
+    // Остання сесія вже НА зниженому орієнтирі (або нижче) — друге зниження
+    // не потрібне. Підказка веде людину ВПЕРЕД, інакше режим не закінчується
+    // (аудит Фізрука 2026-11-29): повтори ростуть у межах діапазону, а коли
+    // стелю взято і повернення вже пройшло перші сесії, дозволено крок ваги.
+    // Перша ж сесія після паузи на стелі лишається на тій самій вазі
+    // (канон §6: 60×8 → 60×5, а не 62.5).
+    const atCeiling = r >= targetReps.max;
+    const stepUp = atCeiling && aging.weightStepAllowed === true;
+    const planned = stepUp ? roundToStep(w + step, step) : w;
+    return {
+      weightKg: planned,
+      reps: atCeiling ? targetReps.min : r + 1,
+      ...base,
       ...(readiness === "low" ? ease(planned) : {}),
     };
   }
@@ -543,7 +594,7 @@ export function personalRecordsExerciseCount(
         by[exId] = by[exId] || 1;
         continue;
       }
-      if (it.type !== "strength") continue;
+      if (!itemHasVolume(it)) continue;
       for (const s of it.sets || []) {
         if (!isWorkingSet(s)) continue;
         const est = epley1rm(s.weightKg, s.reps);
@@ -556,12 +607,33 @@ export function personalRecordsExerciseCount(
 }
 
 /**
- * Індекс дня (0=Пн … 6=Нд) усередині тижня, що починається з `week0`
- * (Пн 00:00 Europe/Kyiv). Рахує перетнуті київські півночі, тому
- * 23/25-годинні DST-дні не зсувають бакет.
+ * Тиждень за годинником ПРИСТРОЮ (ADR-0078, рішення власника 2026-09-29), як у
+ * `computeWeeklyTotals`: понеділок 00:00 локального часу. Якір — `endedAt`
+ * (момент зарахування тренування), той самий, що в `computeWeeklyTotals`,
+ * тижневому стріку й `streakDays`: так лічильники одного екрана не
+ * розходяться на сесії через північ понеділка, а сума днів графіка дорівнює
+ * тижневому обʼєму. `startedAt` — лише запасний якір, коли `endedAt` не
+ * розбирається. (День-за-`startedAt` з data-37 стосується «Закрито сьогодні»
+ * й Звітів, не тижневих лічильників.)
  */
-function kyivDayIndexInWeek(t: number, week0: number): number {
-  return kyivCalendarDaysBetween(t, week0);
+function workoutAnchorMs(w: StatsWorkout): number {
+  const ended = w.endedAt ? Date.parse(w.endedAt) : NaN;
+  if (Number.isFinite(ended)) return ended;
+  return w.startedAt ? Date.parse(w.startedAt) : NaN;
+}
+
+/** Індекс дня (0=Пн … 6=Нд) за локальним календарем пристрою. */
+function deviceWeekdayIndex(t: number): number {
+  return (new Date(t).getDay() + 6) % 7;
+}
+
+/** `[понеділок, наступний понеділок)` тижня, що містить `nowMs`. */
+function deviceWeekBounds(nowMs: number): { start: number; end: number } {
+  const start = deviceMondayStart(nowMs);
+  // Не `start + 7×24h`: DST-тиждень триває 167/169 год (середина наступного
+  // понеділка не виходить за межі дня навіть із ±1h люфтом).
+  const end = deviceMondayStart(start + 7 * 86_400_000 + 43_200_000);
+  return { start, end };
 }
 
 export interface WeeklyVolumeSeries {
@@ -574,26 +646,28 @@ export interface WeeklyVolumeSeries {
   todayIndex: number;
 }
 
-/** 7 значень (Пн…Нд) для поточного календарного тижня (Europe/Kyiv), кг×повторення за день. */
+/**
+ * 7 значень (Пн…Нд) для поточного календарного тижня за годинником пристрою,
+ * кг×повторення за день. `nowMs` — тестовий шов, дефолт `Date.now()`.
+ */
 export function weeklyVolumeSeriesNow(
   workouts: readonly StatsWorkout[] | null | undefined,
+  nowMs: number = Date.now(),
 ): WeeklyVolumeSeries {
-  const nowMs = Date.now();
-  const week0 = kyivMondayStartMs(nowMs);
+  const { start: week0, end: weekEnd } = deviceWeekBounds(nowMs);
   const vol = [0, 0, 0, 0, 0, 0, 0];
 
   for (const w of workouts || []) {
     if (!w.endedAt) continue;
-    const t = w.startedAt ? Date.parse(w.startedAt) : NaN;
-    if (!Number.isFinite(t)) continue;
-    const idx = kyivDayIndexInWeek(t, week0);
-    if (idx < 0 || idx > 6) continue;
+    const t = workoutAnchorMs(w);
+    if (!Number.isFinite(t) || t < week0 || t >= weekEnd) continue;
+    const idx = deviceWeekdayIndex(t);
     // Під strict-index `vol[idx]` дає `number | undefined`, хоча
     // інваріант 0..6 гарантує визначеність — narrow-имо явно через
     // `?? 0`, щоб уникнути non-null assertion.
     vol[idx] = (vol[idx] ?? 0) + workoutTonnageKg(w);
   }
-  const todayIndex = Math.min(6, Math.max(0, kyivDayIndexInWeek(nowMs, week0)));
+  const todayIndex = deviceWeekdayIndex(nowMs);
   return { weekStartMs: week0, volumeKg: vol, todayIndex };
 }
 
@@ -610,17 +684,21 @@ export function completedWorkoutsCount(
   return (workouts || []).filter((w) => w.endedAt).length;
 }
 
+/**
+ * Скільки завершених тренувань у поточному тижні пристрою (Пн–Нд, ADR-0078).
+ * Той самий годинник і якір (`startedAt`), що й `weeklyVolumeSeriesNow` і
+ * `computeWeeklyTotals`. `nowMs` — тестовий шов.
+ */
 export function countCompletedInCurrentWeek(
   workouts: readonly StatsWorkout[] | null | undefined,
+  nowMs: number = Date.now(),
 ): number {
-  const week0 = kyivMondayStartMs(Date.now());
+  const { start, end } = deviceWeekBounds(nowMs);
   let n = 0;
   for (const w of workouts || []) {
     if (!w.endedAt) continue;
-    const t = w.startedAt ? Date.parse(w.startedAt) : NaN;
-    if (!Number.isFinite(t)) continue;
-    const idx = kyivDayIndexInWeek(t, week0);
-    if (idx >= 0 && idx <= 6) n += 1;
+    const t = workoutAnchorMs(w);
+    if (Number.isFinite(t) && t >= start && t < end) n += 1;
   }
   return n;
 }
