@@ -214,11 +214,15 @@ export function getLimitPeriodRange(
     return { startMs: kyivMondayStartMs(now), endMs };
   }
   if (period === "one_time") {
+    // Початок вікна - початок КИЇВСЬКОЇ доби створення, а не точний
+    // `createdAt`: запис «за минулий день» штампується о 12:00 UTC (див.
+    // застереження вище про `toExpenseInstant`), тож ліміт, створений о 18:00,
+    // не бачив запис, датований тим самим днем. Кінець вікна не чіпаємо.
     const parsed = budget.createdAt ? Date.parse(budget.createdAt) : NaN;
     return {
-      startMs: Number.isFinite(parsed)
-        ? parsed
-        : kyivDayStartMs(toKyivISODate(now)),
+      startMs: kyivDayStartMs(
+        toKyivISODate(Number.isFinite(parsed) ? parsed : now),
+      ),
       endMs,
     };
   }

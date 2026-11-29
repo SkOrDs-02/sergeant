@@ -67,7 +67,7 @@ const CLOCK_SKEW_MS = REFUND_CLOCK_SKEW_SECONDS * 1000;
  * без регістру й пробілів, і лише якщо в ньому є цифри: збіг лишається
  * точним, правило не ширшає.
  */
-function refundKeyOf(description: string | null | undefined): string {
+export function refundKeyOf(description: string | null | undefined): string {
   const merchant = normalizeMerchantKey(description);
   if (merchant) return merchant;
   if (typeof description !== "string") return "";
@@ -251,4 +251,156 @@ export function findCancelledTxIds(
     out.add(String(credit.id));
   }
   return out;
+}
+
+// ---------- пропозиції для часткових повернень ----------
+
+/** Вікно пропозицій повернення, днів від списання. */
+export const REFUND_SUGGESTION_MAX_GAP_DAYS = 60;
+
+export type RefundLinkConfidence = "high" | "medium" | "low";
+
+/**
+ * Пропозиція «це повернення за ту витрату». Форма як у
+ * `InternalTransferSuggestion` (`transferMatching.ts`): нічого не
+ * застосовується саме, підтвердження робить UI.
+ */
+export interface RefundLinkSuggestion {
+  /** Надходження-повернення. */
+  refundTxId: string;
+  /** Витрата, яку воно (частково) повертає. */
+  originalTxId: string;
+  confidence: RefundLinkConfidence;
+  /** Сума повернення, копійки (додатна). */
+  amountMinor: number;
+  /** Від списання до повернення, секунди (може бути відʼємною в межах допуску годинника). */
+  timeDeltaSeconds: number;
+}
+
+/** «Повернення коштів Uklon» → «Uklon»; `null`, коли префікса немає. */
+const REFUND_WORD_PREFIX_RE =
+  /^(?:повернення(?:\s+(?:коштів|платежу|оплати))?|refund|return)(?=[.:\s])/iu;
+
+function refundMerchantOf(description: string | undefined): {
+  merchant: string;
+  prefixed: boolean;
+} {
+  const text = (description ?? "").trim();
+  const cancelled = cancelledMerchantOf(text);
+  if (cancelled !== null) return { merchant: cancelled, prefixed: true };
+  const prefix = REFUND_WORD_PREFIX_RE.exec(text);
+  if (!prefix) return { merchant: text, prefixed: false };
+  let rest = text.slice(prefix[0].length);
+  if (rest.startsWith(".") || rest.startsWith(":")) rest = rest.slice(1);
+  return { merchant: rest.trim(), prefixed: true };
+}
+
+const REAL_INCOME_RE =
+  /(?:кешбек|cashback|відсот|процент|interest|зарплат|salary)/iu;
+
+/**
+ * Пропозиції повʼязати додатні операції з витратами того самого мерчанта:
+ * сума повернення ≤ сумі витрати (часткові повернення, одна витрата може
+ * мати кілька, поки їхня сума не перевищить витрату), повернення не раніше
+ * списання (допуск годинника {@link REFUND_CLOCK_SKEW_SECONDS}) і не пізніше
+ * {@link REFUND_SUGGESTION_MAX_GAP_DAYS} днів, той самий рахунок і валюта,
+ * коли відомі. Ключ мерчанта як у `findCancellationPairs`; префікс
+ * «Скасування./Повернення» знімається з опису повернення. Кешбек, відсотки й
+ * зарплата не пропонуються. Ноги вже спарованих скасувань (`findCancelledTxIds`)
+ * пропускаються, тож нічого не дублюється.
+ *
+ * Впевненість: `high` - префікс і єдиний кандидат-витрата; `medium` - префікс
+ * із кількома кандидатами або без префікса, але єдиний кандидат; `low` - решта
+ * (без префікса й кілька кандидатів: береться найближча попередня витрата).
+ * Функція нічого не застосовує: UI показує пропозицію й питає.
+ */
+export function suggestRefundLinks<T extends RefundTxLike>(
+  transactions: readonly (T | null | undefined)[] | null | undefined,
+): RefundLinkSuggestion[] {
+  const list = Array.isArray(transactions) ? transactions : [];
+  const taken = findCancelledTxIds(list);
+  const maxGapMs = REFUND_SUGGESTION_MAX_GAP_DAYS * DAY_MS;
+
+  interface Debit {
+    tx: T;
+    timeMs: number;
+    key: string;
+    remaining: number;
+  }
+  const debitsByKey = new Map<string, Debit[]>();
+  const credits: Array<{
+    tx: T;
+    timeMs: number;
+    key: string;
+    prefixed: boolean;
+  }> = [];
+
+  for (const tx of list) {
+    if (!tx || !tx.id || typeof tx.amount !== "number" || tx.amount === 0) {
+      continue;
+    }
+    if (taken.has(tx.id)) continue;
+    const timeMs = txTimeMs(
+      typeof tx.time === "string" ? Number(tx.time) : tx.time,
+    );
+    if (!Number.isFinite(timeMs) || timeMs <= 0) continue;
+    if (tx.amount < 0) {
+      const key = refundKeyOf(tx.description);
+      if (!key) continue;
+      const bucket = debitsByKey.get(key) ?? [];
+      bucket.push({ tx, timeMs, key, remaining: -tx.amount });
+      debitsByKey.set(key, bucket);
+      continue;
+    }
+    if (REAL_INCOME_RE.test(tx.description ?? "")) continue;
+    const { merchant, prefixed } = refundMerchantOf(tx.description);
+    const key = refundKeyOf(merchant);
+    if (key) credits.push({ tx, timeMs, key, prefixed });
+  }
+
+  credits.sort((a, b) => a.timeMs - b.timeMs || a.tx.id.localeCompare(b.tx.id));
+
+  const out: RefundLinkSuggestion[] = [];
+  for (const credit of credits) {
+    const candidates = (debitsByKey.get(credit.key) ?? []).filter((d) => {
+      const gap = credit.timeMs - d.timeMs;
+      return (
+        gap >= -CLOCK_SKEW_MS &&
+        gap <= maxGapMs &&
+        d.remaining >= credit.tx.amount &&
+        sameWhenKnown(accountIdOf(d.tx), accountIdOf(credit.tx)) &&
+        sameWhenKnown(currencyOf(d.tx), currencyOf(credit.tx))
+      );
+    });
+    if (!candidates.length) continue;
+    // Найближче попереднє списання (gap >= 0), інакше найближче за модулем.
+    const rank = (d: Debit) => {
+      const gap = credit.timeMs - d.timeMs;
+      return gap >= 0 ? gap : maxGapMs + 1 - gap;
+    };
+    const best = candidates.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+    best.remaining -= credit.tx.amount;
+    const single = candidates.length === 1;
+    const confidence: RefundLinkConfidence =
+      credit.prefixed && single
+        ? "high"
+        : credit.prefixed || single
+          ? "medium"
+          : "low";
+    out.push({
+      refundTxId: credit.tx.id,
+      originalTxId: best.tx.id,
+      confidence,
+      amountMinor: credit.tx.amount,
+      timeDeltaSeconds: Math.round((credit.timeMs - best.timeMs) / 1000),
+    });
+  }
+  return out;
+}
+
+/** Стабільний ключ пари пропозиції (для «Не пропонувати знову»). */
+export function refundSuggestionPairKey(
+  s: Pick<RefundLinkSuggestion, "refundTxId" | "originalTxId">,
+): string {
+  return `${s.originalTxId}:${s.refundTxId}`;
 }

@@ -87,7 +87,26 @@ describe("budget: limit periods", () => {
         { period: "one_time", createdAt: "2026-07-10T12:00:00.000Z" },
         now,
       ).startMs,
-    ).toBe(Date.parse("2026-07-10T12:00:00.000Z"));
+    ).toBe(Date.UTC(2026, 6, 9, 21));
+  });
+
+  it("one_time: вікно починається з київської доби створення, запис 12:00 UTC того дня лишається в ліміті", () => {
+    const now = new Date("2026-07-16T09:00:00Z");
+    const createdAt = "2026-07-10T15:30:00.000Z"; // 18:30 за Києвом
+    const { startMs } = getLimitPeriodRange(
+      { period: "one_time", createdAt },
+      now,
+    );
+    expect(startMs).toBe(Date.UTC(2026, 6, 9, 21));
+    const entry = { time: Date.parse("2026-07-10T12:00:00.000Z") / 1000 };
+    const before = { time: Date.parse("2026-07-09T20:59:00.000Z") / 1000 };
+    expect(
+      filterTransactionsForLimitPeriod(
+        [entry, before],
+        { period: "one_time", createdAt },
+        now,
+      ),
+    ).toEqual([entry]);
   });
 
   it("рахує сьогоднішній ручний запис, доданий до 15:00 за Києвом", () => {

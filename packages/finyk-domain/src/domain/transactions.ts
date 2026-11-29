@@ -328,6 +328,13 @@ export function normalizeTransaction(
       ? { operationAmount: Math.round(Number(tx.operationAmount)) }
       : {}),
     ...(accountCurrencyCode !== null ? { accountCurrencyCode } : {}),
+    // Комісія банку (Monobank `commissionRate`: копійки валюти рахунку, не
+    // відсоток). Раніше губилась тут; читає `calcBankCommissions`.
+    ...(tx["commissionRate"] != null &&
+    Number.isFinite(Number(tx["commissionRate"])) &&
+    Number(tx["commissionRate"]) > 0
+      ? { commissionRate: Math.round(Number(tx["commissionRate"])) }
+      : {}),
     ...(foreignAccount ? { accountAmount, amountUah, fxRate } : {}),
 
     _source: legacySource,

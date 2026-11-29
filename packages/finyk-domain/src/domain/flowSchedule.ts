@@ -19,7 +19,13 @@
  * `dueDayKey` у `selectFinykChargesDueOn`.
  */
 import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
-import { getSubscriptionAmountMeta } from "./subscriptionUtils.js";
+import {
+  SUBSCRIPTION_PERIOD_MONTHS,
+  getSubscriptionAmountMeta,
+  normalizeBillingMonth,
+  normalizeSubscriptionPeriod,
+  type SubscriptionPeriod,
+} from "./subscriptionUtils.js";
 import {
   calcDebtRemaining,
   calcReceivableRemaining,
@@ -47,21 +53,48 @@ function kyivParts(ms: number): { year: number; month: number; day: number } {
   return { year: y ?? 1970, month: m ?? 1, day: d ?? 1 };
 }
 
+/** Періодичність підписки для розрахунку дат (відсутнє = місячна). */
+export interface SubscriptionCadenceOptions {
+  period?: SubscriptionPeriod | undefined;
+  /** Якірний місяць 1-12 для квартальних і річних. */
+  billingMonth?: number | undefined;
+}
+
 /**
  * Наступна дата списання за днем місяця. Цикл рахується за київським
  * календарем, щоб подорож не зрушила день списання; результат несе
  * київський день у ЛОКАЛЬНИХ полях (`new Date(y, m, d)`). Окреме імʼя від
  * `getNextBillingDate` з `overview.ts` (та сама арифметика старого Огляду),
  * щоб барель `domain/index.ts` не мав двох однойменних експортів.
+ *
+ * Третій параметр (необовʼязковий) вмикає квартальну чи річну підписку:
+ * списання в `billingMonth` і кожні 3 (чи 12) місяців після нього. Квартальна
+ * чи річна без `billingMonth` рахується як місячна (якір невідомий; його
+ * добуває `getSubscriptionDueDate` з останнього списання). Без параметра
+ * поведінка не змінилась.
  */
 export function getSubscriptionNextBillingDate(
   billingDay: number,
   now: Date,
+  cadence?: SubscriptionCadenceOptions,
 ): Date {
   const parts = kyivParts(now.getTime());
   const y = parts.year;
   const m = parts.month - 1;
   const today = parts.day;
+  const step =
+    SUBSCRIPTION_PERIOD_MONTHS[normalizeSubscriptionPeriod(cadence?.period)];
+  const anchor = normalizeBillingMonth(cadence?.billingMonth);
+  if (step > 1 && anchor !== undefined) {
+    const todayDate = new Date(y, m, today);
+    for (let off = 0; off <= 12; off++) {
+      const idx = m + off;
+      if ((((idx - (anchor - 1)) % step) + step) % step !== 0) continue;
+      const dim = new Date(Date.UTC(y, idx + 1, 0)).getUTCDate();
+      const d = new Date(y, idx, Math.min(billingDay, dim));
+      if (d >= todayDate) return d;
+    }
+  }
   const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const daysInNextMonth = new Date(Date.UTC(y, m + 2, 0)).getUTCDate();
   let d = new Date(y, m, Math.min(billingDay, daysInMonth));
@@ -78,19 +111,37 @@ export function getSubscriptionNextBillingDate(
  * списання, ніж до попередньої: сервіс може зняти гроші на день-два
  * раніше, і таке списання закриває цикл, а запізніле списання минулого
  * циклу ні. `lastChargeSec` у секундах, як `Transaction.time`.
+ *
+ * `cadence` (необовʼязково) задає квартальну чи річну підписку. Без
+ * `billingMonth` якірний місяць береться з місяця `lastChargeSec`; без обох
+ * підписка рахується місячною.
  */
 export function getSubscriptionDueDate(
   billingDay: number,
   now: Date,
   lastChargeSec?: number | null,
+  cadence?: SubscriptionCadenceOptions,
 ): Date {
-  const due = getSubscriptionNextBillingDate(billingDay, now);
+  const period = normalizeSubscriptionPeriod(cadence?.period);
+  let resolved: SubscriptionCadenceOptions | undefined;
+  if (period !== "monthly") {
+    const billingMonth =
+      normalizeBillingMonth(cadence?.billingMonth) ??
+      (lastChargeSec != null
+        ? kyivParts(lastChargeSec * 1000).month
+        : undefined);
+    if (billingMonth !== undefined) resolved = { period, billingMonth };
+  }
+  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
   if (lastChargeSec == null) return due;
-  // Перша дата списання не раніше ніж за 31 день до `due` - це і є
-  // попередня: між сусідніми датами завжди 28-31 день.
+  // Перша дата списання не раніше ніж за один період (31 день для місячної,
+  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
+  // сусідніми датами завжди менше. Для місячної це 28-31 день.
+  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
   const prevDue = getSubscriptionNextBillingDate(
     billingDay,
-    new Date(due.getTime() - 31 * 86400000),
+    new Date(due.getTime() - lookbackDays * 86400000),
+    resolved,
   );
   const midpoint = (prevDue.getTime() + due.getTime()) / 2;
   if (lastChargeSec * 1000 < midpoint) return due;
@@ -104,6 +155,7 @@ export function getSubscriptionDueDate(
     new Date(
       Date.UTC(due.getFullYear(), due.getMonth(), due.getDate() + 1, 12),
     ),
+    resolved,
   );
 }
 
@@ -112,6 +164,10 @@ export interface FlowSubscriptionInput {
   id: string;
   name?: string | undefined;
   billingDay?: number | string | undefined;
+  /** Періодичність; відсутнє = місячна. */
+  period?: SubscriptionPeriod | undefined;
+  /** Якірний місяць 1-12 для квартальних і річних. */
+  billingMonth?: number | undefined;
   linkedTxId?: string | undefined;
   keyword?: string | undefined;
   currency?: string | undefined;
@@ -193,6 +249,7 @@ export function buildFinykFlowSchedule({
       Number(sub.billingDay) || 1,
       new Date(Date.UTC(year, month - 1, day, 12)),
       lastTx?.time,
+      { period: sub.period, billingMonth: sub.billingMonth },
     );
     return {
       id: `sub-${sub.id}`,

@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  detectRareRecurring,
+  detectRecurring,
+  type RecurringTx,
+} from "./recurringDetect.js";
+
+const DAY = 86_400;
+const at = (y: number, m: number, d: number) =>
+  Date.UTC(y, m - 1, d, 10) / 1000;
+
+const mk = (
+  id: string,
+  time: number,
+  amount: number,
+  description: string,
+  extra = {},
+): RecurringTx => ({
+  id,
+  time,
+  amount,
+  description,
+  currencyCode: 980,
+  ...extra,
+});
+
+describe("detectRareRecurring", () => {
+  const yearly = [
+    mk("y1", at(2024, 1, 10), -120_000, "Domain Reg"),
+    mk("y2", at(2025, 1, 12), -125_000, "Domain Reg"),
+  ];
+  const nowSec = at(2025, 6, 1);
+
+  it("річний платіж: detectRecurring його не бачить (вікно 120 днів), рідкий прохід бачить", () => {
+    expect(detectRecurring(yearly, { nowSec })).toEqual([]);
+    const [c] = detectRareRecurring(yearly, { nowSec });
+    expect(c).toMatchObject({
+      key: "domain reg",
+      period: "yearly",
+      cadence: "yearly",
+      billingDay: 12,
+      billingMonth: 1,
+      occurrences: 2,
+      currency: "UAH",
+      currencyIso: "UAH",
+      currencyCode: 980,
+      avgAmount: 1225,
+      lastTxTime: at(2025, 1, 12),
+    });
+    expect(c?.nextExpectedTime).toBe(at(2025, 1, 12) + 368 * DAY);
+    expect(c?.sampleTxIds).toEqual(["y2", "y1"]);
+  });
+
+  it("квартальний платіж, якого немає у вікні 120 днів", () => {
+    const quarterly = [
+      mk("q1", at(2025, 1, 5), -50_000, "Insurance Co"),
+      mk("q2", at(2025, 4, 6), -50_000, "Insurance Co"),
+      mk("q3", at(2025, 7, 6), -50_000, "Insurance Co"),
+    ];
+    const now = at(2025, 7, 6) + 70 * DAY;
+    expect(detectRecurring(quarterly, { nowSec: now })).toEqual([]);
+    const [c] = detectRareRecurring(quarterly, { nowSec: now });
+    expect(c).toMatchObject({
+      period: "quarterly",
+      cadence: "quarterly",
+      occurrences: 3,
+      confidence: "medium",
+    });
+  });
+
+  it("мерчант, якого вже знайшов місячний прохід, не дублюється", () => {
+    const quarterly = [
+      mk("q2", at(2025, 4, 6), -50_000, "Insurance Co"),
+      mk("q3", at(2025, 7, 6), -50_000, "Insurance Co"),
+    ];
+    const now = at(2025, 7, 16);
+    expect(detectRecurring(quarterly, { nowSec: now })).toHaveLength(1);
+    expect(detectRareRecurring(quarterly, { nowSec: now })).toEqual([]);
+  });
+
+  it("стара нерегулярна історія хвіст не псує", () => {
+    const list = [
+      mk("a", at(2021, 3, 1), -100_000, "Domain Reg"),
+      mk("b", at(2023, 2, 1), -100_000, "Domain Reg"),
+      ...yearly,
+    ];
+    const [c] = detectRareRecurring(list, { nowSec });
+    expect(c?.occurrences).toBe(2);
+  });
+
+  it("відсікає: стрибок суми, інший інтервал, застарілий, покритий підпискою, схований", () => {
+    expect(
+      detectRareRecurring(
+        [yearly[0]!, mk("y2", at(2025, 1, 12), -500_000, "Domain Reg")],
+        { nowSec },
+      ),
+    ).toEqual([]);
+    expect(
+      detectRareRecurring(
+        [yearly[0]!, mk("y2", at(2024, 8, 1), -120_000, "Domain Reg")],
+        { nowSec },
+      ),
+    ).toEqual([]);
+    expect(detectRareRecurring(yearly, { nowSec: at(2026, 6, 1) })).toEqual([]);
+    expect(
+      detectRareRecurring(yearly, {
+        nowSec,
+        subscriptions: [{ id: "s", keyword: "domain" }],
+      }),
+    ).toEqual([]);
+    expect(
+      detectRareRecurring(yearly, { nowSec, dismissedKeys: ["domain reg"] }),
+    ).toEqual([]);
+    expect(
+      detectRareRecurring(yearly, { nowSec, excludedTxIds: ["y1"] }),
+    ).toEqual([]);
+  });
+
+  it("валюта: currencyIso: EUR лишається EUR, невідома дає порожній рядок (currency лишено вузьким для веба)", () => {
+    const eur = yearly.map((t) => ({ ...t, accountCurrencyCode: 978 }));
+    expect(detectRareRecurring(eur, { nowSec })[0]).toMatchObject({
+      currency: "UAH",
+      currencyIso: "EUR",
+      currencyCode: 978,
+    });
+    const unknown = yearly.map((t) => ({
+      ...t,
+      amount: -999,
+      operationAmount: -41500,
+    }));
+    expect(detectRareRecurring(unknown, { nowSec })[0]).toMatchObject({
+      currency: "UAH",
+      currencyIso: "",
+      currencyCode: null,
+    });
+  });
+
+  it("порожній вхід і витрати/надходження: flow=income шукає надходження", () => {
+    expect(detectRareRecurring([], { nowSec })).toEqual([]);
+    const income = yearly.map((t) => ({ ...t, amount: -t.amount }));
+    expect(detectRareRecurring(income, { nowSec })).toEqual([]);
+    expect(
+      detectRareRecurring(income, { nowSec, flow: "income" }),
+    ).toHaveLength(1);
+  });
+});
+
+describe("detectRecurring: місячні кандидати", () => {
+  it("несуть currencyCode, period не виставляється", () => {
+    const base = at(2025, 1, 10);
+    const list = [0, 1, 2].map((i) =>
+      mk(`m${i}`, base + i * 30 * DAY, -19_900, "Spotify"),
+    );
+    const [c] = detectRecurring(list, { nowSec: base + 70 * DAY });
+    expect(c).toMatchObject({
+      currency: "UAH",
+      currencyCode: 980,
+      cadence: "monthly",
+    });
+    expect(c?.period).toBeUndefined();
+  });
+});

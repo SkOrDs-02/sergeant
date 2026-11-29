@@ -17,7 +17,10 @@
 
 import { toKyivISODate } from "@sergeant/shared";
 import { CURRENCY } from "../constants.js";
-import { txAmountCurrencyCode } from "../domain/subscriptionUtils.js";
+import {
+  txAmountCurrencyCode,
+  type SubscriptionPeriod,
+} from "../domain/subscriptionUtils.js";
 
 const DAY_SECONDS = 86_400;
 
@@ -93,8 +96,27 @@ export interface RecurringCandidate {
   displayName: string;
   /** Середня сума у одиницях (грн/долар), додатня. */
   avgAmount: number;
-  /** "UAH" | "USD" — на основі currencyCode останньої транзакції. */
+  /**
+   * Спрощена валюта для старих споживачів: "USD" лише для 840, інакше "UAH".
+   * Тип лишено вузьким навмисно: веб (`bankHistoryFacts.ts`) присвоює його
+   * у `"UAH" | "USD"`. EUR і невідома валюта тут усе ще "UAH": точну валюту
+   * читай із `currencyIso` / `currencyCode`.
+   */
   currency: "UAH" | "USD";
+  /**
+   * ISO-код валюти РАХУНКУ останньої транзакції ("UAH", "USD", "EUR", …);
+   * порожній рядок, коли валюта невідома (`currencyCode === null`).
+   */
+  currencyIso: string;
+  /** Числовий ISO-4217 код валюти рахунку; `null` — невідомий. */
+  currencyCode: number | null;
+  /**
+   * Періодичність підписки для `detectRareRecurring` (квартал/рік). Для
+   * кандидатів `detectRecurring` поля немає (трактуй як `monthly`).
+   */
+  period?: SubscriptionPeriod;
+  /** Київський місяць (1-12) останнього списання; лише для рідких. */
+  billingMonth?: number;
   cadence: RecurringCadence;
   /** Середній інтервал між транзакціями у днях. */
   averageGapDays: number;
@@ -234,17 +256,29 @@ function pickDisplayName(descriptions: string[]): string {
   return best.trim();
 }
 
-/** Валюта `amount` (рахунку), не валюта операції. */
-function currencyOfTx(tx: RecurringTx): "UAH" | "USD" {
+const ISO_BY_CODE: Readonly<Record<number, string>> = {
+  [CURRENCY.UAH]: "UAH",
+  [CURRENCY.USD]: "USD",
+  [CURRENCY.EUR]: "EUR",
+  985: "PLN",
+  826: "GBP",
+  756: "CHF",
+  203: "CZK",
+};
+
+/** Код валюти `amount` (рахунку), не валюти операції; `null` — невідома. */
+function currencyCodeOfTx(tx: RecurringTx): number | null {
   return txAmountCurrencyCode({
     id: tx.id,
     amount: tx.amount,
     operationAmount: tx.operationAmount ?? undefined,
     currencyCode: tx.currencyCode ?? undefined,
     accountCurrencyCode: tx.accountCurrencyCode,
-  }) === CURRENCY.USD
-    ? "USD"
-    : "UAH";
+  });
+}
+
+function isoOfCode(code: number | null): string {
+  return code === null ? "" : (ISO_BY_CODE[code] ?? String(code));
 }
 
 function subscriptionCoversKey(
@@ -360,7 +394,7 @@ export function detectRecurring(
 
     const avgAmountMinor = mean(absAmounts);
     const avgAmount = Math.round(avgAmountMinor) / 100;
-    const currency = currencyOfTx(lastTx);
+    const currencyCode = currencyCodeOfTx(lastTx);
     const displayName = pickDisplayName(sorted.map((t) => t.description || ""));
     const billingDay = Number(toKyivISODate(lastTxTime * 1000).slice(8, 10));
     const nextExpectedTime = lastTxTime + cadence.averageGapDays * DAY_SECONDS;
@@ -373,7 +407,9 @@ export function detectRecurring(
       key,
       displayName: displayName || key,
       avgAmount,
-      currency,
+      currency: currencyCode === CURRENCY.USD ? "USD" : "UAH",
+      currencyIso: isoOfCode(currencyCode),
+      currencyCode,
       cadence: cadence.cadence,
       averageGapDays: Math.round(cadence.averageGapDays * 10) / 10,
       billingDay,
@@ -398,5 +434,164 @@ export function detectRecurring(
     return b.lastTxTime - a.lastTxTime;
   });
 
+  return candidates;
+}
+
+// ---------- рідкі платежі (квартал / рік) ----------
+
+interface RareBand {
+  period: Exclude<SubscriptionPeriod, "monthly">;
+  cadence: RecurringCadence;
+  minDays: number;
+  maxDays: number;
+  /** Скільки днів після очікуваної дати група ще вважається живою. */
+  graceDays: number;
+}
+
+/** ~91±10 і ~365±20 днів між сусідніми списаннями. */
+const RARE_BANDS: readonly RareBand[] = [
+  {
+    period: "quarterly",
+    cadence: "quarterly",
+    minDays: 81,
+    maxDays: 101,
+    graceDays: 10,
+  },
+  {
+    period: "yearly",
+    cadence: "yearly",
+    minDays: 345,
+    maxDays: 385,
+    graceDays: 20,
+  },
+];
+
+export interface DetectRareOptions extends Omit<
+  DetectOptions,
+  "lookbackDays" | "maxAgeDays"
+> {
+  /**
+   * Максимальний вік найсвіжішого списання, днів. Default: верхня межа
+   * періоду плюс допуск (квартал ≈ 101, рік ≈ 385).
+   */
+  maxAgeDays?: number;
+}
+
+function bandOfGap(gapDays: number): RareBand | null {
+  return (
+    RARE_BANDS.find((b) => gapDays >= b.minDays && gapDays <= b.maxDays) ?? null
+  );
+}
+
+/**
+ * Рідкі регулярні платежі (квартальні й річні: страховка, домен, річна
+ * підписка) по ВСІЙ наявній історії без вікна 120 днів: ≥2 списання одного
+ * мерчанта з інтервалом ~91±10 або ~365±20 днів і близькою сумою
+ * (CV ≤ 25%, як у місячних).
+ *
+ * Береться хвіст історії мерчанта, де всі сусідні інтервали в одній смузі
+ * (старіша нерегулярна історія хвіст не псує). Мерчанти, яких уже знайшов
+ * `detectRecurring` з тими самими опціями, пропускаються, тож обидва списки
+ * можна просто склеїти. Кандидат має `period` і `billingMonth`.
+ */
+export function detectRareRecurring(
+  transactions: readonly RecurringTx[],
+  options: DetectRareOptions = {},
+): RecurringCandidate[] {
+  const {
+    subscriptions = [],
+    dismissedKeys = [],
+    excludedTxIds = [],
+    nowSec = Math.floor(Date.now() / 1000),
+    maxAgeDays,
+    flow = "expense",
+  } = options;
+  if (!transactions || !transactions.length) return [];
+
+  const excluded = new Set(excludedTxIds);
+  const dismissed = new Set(dismissedKeys);
+  const groups = new Map<string, RecurringTx[]>();
+  for (const tx of transactions) {
+    if (!tx || typeof tx.amount !== "number") continue;
+    if (flow === "expense" ? tx.amount >= 0 : tx.amount <= 0) continue;
+    if (!tx.id || excluded.has(tx.id) || !tx.time) continue;
+    const key = normalizeMerchantKey(tx.description);
+    if (!key || dismissed.has(key)) continue;
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(tx);
+    else groups.set(key, [tx]);
+  }
+
+  const alreadyMonthly = new Set(
+    detectRecurring(transactions, {
+      subscriptions,
+      dismissedKeys,
+      excludedTxIds,
+      nowSec,
+      flow,
+    }).map((c) => c.key),
+  );
+  const candidates: RecurringCandidate[] = [];
+
+  for (const [key, txs] of groups) {
+    if (txs.length < MIN_OCCURRENCES || alreadyMonthly.has(key)) continue;
+    const sorted = [...txs].sort((a, b) => a.time - b.time);
+    const gaps = sorted.map((t, i) =>
+      i === 0 ? 0 : (t.time - (sorted[i - 1]?.time ?? 0)) / DAY_SECONDS,
+    );
+    const lastGap = gaps[gaps.length - 1] ?? 0;
+    const band = bandOfGap(lastGap);
+    if (!band) continue;
+    // Хвіст: йдемо назад, поки інтервали в тій самій смузі.
+    let first = sorted.length - 1;
+    while (first > 0 && bandOfGap(gaps[first] ?? 0) === band) first--;
+    const run = sorted.slice(first);
+    if (run.length < MIN_OCCURRENCES) continue;
+
+    const absAmounts = run.map((t) => Math.abs(t.amount));
+    if (amountCoefficientOfVariation(absAmounts) > MAX_AMOUNT_CV) continue;
+
+    const lastTx = run[run.length - 1];
+    if (!lastTx) continue;
+    const ageDays = (nowSec - lastTx.time) / DAY_SECONDS;
+    if (ageDays > (maxAgeDays ?? band.maxDays + band.graceDays)) continue;
+
+    const groupIds = new Set(sorted.map((t) => t.id));
+    if (
+      subscriptions.some((sub) => subscriptionCoversKey(sub, key, groupIds))
+    ) {
+      continue;
+    }
+
+    const runGaps = gaps.slice(first + 1);
+    const averageGapDays = mean(runGaps);
+    const currencyCode = currencyCodeOfTx(lastTx);
+    const kyivDate = toKyivISODate(lastTx.time * 1000);
+    candidates.push({
+      key,
+      displayName: pickDisplayName(run.map((t) => t.description || "")) || key,
+      avgAmount: Math.round(mean(absAmounts)) / 100,
+      currency: currencyCode === CURRENCY.USD ? "USD" : "UAH",
+      currencyIso: isoOfCode(currencyCode),
+      currencyCode,
+      cadence: band.cadence,
+      period: band.period,
+      averageGapDays: Math.round(averageGapDays * 10) / 10,
+      billingDay: Number(kyivDate.slice(8, 10)),
+      billingMonth: Number(kyivDate.slice(5, 7)),
+      occurrences: run.length,
+      confidence: toConfidence(run.length),
+      lastTxTime: lastTx.time,
+      nextExpectedTime: Math.round(lastTx.time + averageGapDays * DAY_SECONDS),
+      sampleTxIds: [...run]
+        .reverse()
+        .slice(0, 5)
+        .map((t) => t.id),
+    });
+  }
+
+  candidates.sort(
+    (a, b) => b.avgAmount - a.avgAmount || b.lastTxTime - a.lastTxTime,
+  );
   return candidates;
 }
