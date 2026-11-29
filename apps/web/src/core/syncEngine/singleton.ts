@@ -80,6 +80,7 @@ function reportTerminalRejection(
   void (async () => {
     try {
       const { logger } = await import("@shared/lib");
+      void import("./outdatedPrompt").then((m) => m.promptRefresh(reason));
       logger.warn("[sync] outbox op rejected terminally", {
         id,
         reason,

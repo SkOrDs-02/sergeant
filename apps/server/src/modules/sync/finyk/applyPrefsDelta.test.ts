@@ -111,21 +111,54 @@ describe("applyFinykPrefs з prefs_delta", () => {
     ).resolves.toEqual({ status: "rejected", reason: "lww_conflict" });
   });
 
-  it("повний знімок над рядком із мітками зливається (без remove) і зберігає _sync", async () => {
+  it("повний знімок без дельти над рядком із мітками відхиляється client_outdated, нічого не пишеться", async () => {
     const fake = new FakeClient({
       prefs_json: { merchantRules: [], _sync: { floor: 0, ts: { "e:a": 5 } } },
       updated_at: new Date("2026-11-29T09:00:00.000Z"),
     });
+    const o = op({ user_id: "u1", prefs_json: { merchantRules: [] } });
     const res = await applyFinykPrefs(
+      fake as unknown as PoolClient,
+      o,
+      "u1",
+      TS,
+    );
+    expect(res).toEqual({ status: "rejected", reason: "client_outdated" });
+    // лише SELECT: жодного INSERT/UPDATE
+    expect(fake.queries.every((q) => /^\s*SELECT\b/i.test(q.sql))).toBe(true);
+  });
+
+  it("повний знімок без дельти, рядок без міток: старий шлях (UPDATE)", async () => {
+    const fake = new FakeClient({
+      prefs_json: { merchantRules: [] },
+      updated_at: new Date("2026-11-29T09:00:00.000Z"),
+    });
+    await applyFinykPrefs(
       fake as unknown as PoolClient,
       op({ user_id: "u1", prefs_json: { merchantRules: [] } }),
       "u1",
       TS,
     );
+    expect(fake.queries[fake.queries.length - 1]!.sql).toContain(
+      "UPDATE finyk_prefs",
+    );
+  });
+
+  it("v2-дельта над рядком із мітками не зачеплена блокуванням", async () => {
+    const fake = new FakeClient({
+      prefs_json: { merchantRules: [], _sync: { floor: 0, ts: {} } },
+      updated_at: new Date("2026-11-29T09:00:00.000Z"),
+    });
+    const res = await applyFinykPrefs(
+      fake as unknown as PoolClient,
+      op({
+        user_id: "u1",
+        prefs_delta: { v: 2, excluded: { add: ["b"], remove: [] } },
+      }),
+      "u1",
+      TS,
+    );
     expect(res).toEqual({ status: "applied" });
-    const upd = fake.queries[fake.queries.length - 1]!;
-    const saved = JSON.parse(upd.params[0] as string);
-    expect(saved._sync.ts["e:a"]).toBe(5);
   });
 
   it("клієнтський `_sync` у знімку без міток на сервері відкидається", async () => {

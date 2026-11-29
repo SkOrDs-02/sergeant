@@ -33,6 +33,9 @@ export const APPLY_REJECT_REASONS = [
   "tombstoned",
   "not_found",
   "delete_not_supported",
+  // finyk_prefs: повний рядок без `prefs_delta` (стара вкладка) над рядком зі
+  // злитими мітками; нова вкладка просить оновити сторінку (рішення 2026-11-29).
+  "client_outdated",
   // Authorization
   "user_id_mismatch",
   "missing_user_id",

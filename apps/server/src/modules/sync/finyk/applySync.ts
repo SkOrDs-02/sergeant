@@ -10,12 +10,10 @@ import { parseOptionalDate, toJsonbParam } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import { applyIfNewer, readJsonbField } from "../applySync-helpers.js";
 import { applyFinykPrefsDelta } from "./applyPrefsDelta.js";
-import { columnsFromRow } from "@sergeant/finyk-domain/domain/prefsDelta";
 import {
   FINYK_PREFS_DELTA_FIELD,
   FINYK_PREFS_META_KEY,
   hasMeta,
-  legacyFullToDelta,
   parseFinykPrefsDelta,
 } from "./prefsMerge.js";
 
@@ -218,6 +216,12 @@ export async function applyFinykPerRowBlob(
   return { status: "applied" };
 }
 
+/**
+ * Причина відмови для повного рядка `finyk_prefs` без `prefs_delta`, коли на
+ * сервері вже є злиті мітки. Нова вкладка бачить її і просить оновити сторінку.
+ */
+export const FINYK_PREFS_CLIENT_OUTDATED = "client_outdated";
+
 export async function applyFinykPrefs(
   client: PoolClient,
   op: SyncV2Op,
@@ -266,21 +270,19 @@ export async function applyFinykPrefs(
 
   // Мітки LWW веде лише сервер: клієнтський `_sync` не приймається ніколи
   // (зламаний клієнт із `floor` = 9e15 заблокував би всі дельти назавжди).
+  //
+  // Рішення власника 2026-11-29 («блокувати запис і просити оновити»): щойно
+  // рядок має мітки (його вже писав клієнт із `prefs_delta`), повний знімок
+  // без дельти (стара вкладка до оновлення) НЕ застосовується. Сервер не знає
+  // бази старого клієнта, тож будь-яке злиття знімка або повертало б старий
+  // стан, або мовчки губило б правки. Відмова термінальна для самого опа
+  // (старий клієнт ставить `rejected` без повторів, див. запис журналу sync),
+  // нічого не пишеться, решта батча не зачеплена. Користувачі без міток
+  // (жоден новий клієнт ще не писав) ідуть старим шляхом нижче: інакше всі
+  // не перезавантажені вкладки зламались би в момент деплою бекенду.
   const existingPrefs = existing.rows[0]?.prefs_json;
   if (hasMeta(existingPrefs)) {
-    // Повний знімок старого клієнта над рядком, де вже є мітки: «додати
-    // наявне + LWW скалярів, без remove». Сервер не знає бази старого
-    // клієнта, тож відсутність елемента не є видаленням; стара відкрита
-    // вкладка не стирає поправки готівки й правила інших пристроїв.
-    return applyFinykPrefsDelta(
-      client,
-      op,
-      userId,
-      clientTs,
-      legacyFullToDelta(columnsFromRow(row)),
-      originDeviceId,
-      { legacy: true },
-    );
+    return { status: "rejected", reason: FINYK_PREFS_CLIENT_OUTDATED };
   }
 
   // Mobile-writer не шле `prefs_json` зовсім. Відсутній ключ лишає серверне
