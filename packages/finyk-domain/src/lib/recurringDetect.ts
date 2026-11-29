@@ -15,6 +15,10 @@
  * Чистий модуль без залежностей від localStorage/DOM.
  */
 
+import { toKyivISODate } from "@sergeant/shared";
+import { CURRENCY } from "../constants.js";
+import { txAmountCurrencyCode } from "../domain/subscriptionUtils.js";
+
 const DAY_SECONDS = 86_400;
 
 export type RecurringCadence =
@@ -68,6 +72,9 @@ export interface RecurringTx {
   amount: number;
   description?: string | null;
   currencyCode?: number | null;
+  /** Сума в валюті операції (Monobank); разом з `amount` видає валюту рахунку. */
+  operationAmount?: number | null;
+  accountCurrencyCode?: unknown;
   mcc?: number | null;
 }
 
@@ -227,8 +234,17 @@ function pickDisplayName(descriptions: string[]): string {
   return best.trim();
 }
 
-function currencyFromCode(code: number | null | undefined): "UAH" | "USD" {
-  return code === 840 ? "USD" : "UAH";
+/** Валюта `amount` (рахунку), не валюта операції. */
+function currencyOfTx(tx: RecurringTx): "UAH" | "USD" {
+  return txAmountCurrencyCode({
+    id: tx.id,
+    amount: tx.amount,
+    operationAmount: tx.operationAmount ?? undefined,
+    currencyCode: tx.currencyCode ?? undefined,
+    accountCurrencyCode: tx.accountCurrencyCode,
+  }) === CURRENCY.USD
+    ? "USD"
+    : "UAH";
 }
 
 function subscriptionCoversKey(
@@ -237,7 +253,9 @@ function subscriptionCoversKey(
   groupTxIds: Set<string>,
 ): boolean {
   if (sub.linkedTxId && groupTxIds.has(sub.linkedTxId)) return true;
-  const kw = (sub.keyword || "").trim().toLowerCase();
+  // Ключ уже нормалізований, тож keyword проходить той самий нормалізатор
+  // («netflix.com» → «netflix com»).
+  const kw = normalizeMerchantKey(sub.keyword);
   if (!kw) return false;
   // key — це нормалізовані, пробілами розділені токени; достатньо
   // перевірити, чи keyword підписки повністю там міститься.
@@ -342,9 +360,9 @@ export function detectRecurring(
 
     const avgAmountMinor = mean(absAmounts);
     const avgAmount = Math.round(avgAmountMinor) / 100;
-    const currency = currencyFromCode(lastTx.currencyCode);
+    const currency = currencyOfTx(lastTx);
     const displayName = pickDisplayName(sorted.map((t) => t.description || ""));
-    const billingDay = new Date(lastTxTime * 1000).getDate();
+    const billingDay = Number(toKyivISODate(lastTxTime * 1000).slice(8, 10));
     const nextExpectedTime = lastTxTime + cadence.averageGapDays * DAY_SECONDS;
     const sampleTxIds = [...sorted]
       .reverse()

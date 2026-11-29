@@ -517,3 +517,39 @@ describe("finyk/recurringDetect", () => {
     });
   });
 });
+
+describe("finyk/recurringDetect D1", () => {
+  const NOW = 1_760_000_000;
+  const mk = (over: Partial<RecurringTx> = {}) =>
+    [62, 31, 1].map((d, i) =>
+      tx({ id: `x${i}`, time: NOW - d * DAY, ...over }),
+    );
+
+  it("валюта береться з рахунку, не з операції", () => {
+    const out = detectRecurring(
+      mk({ amount: -41500, operationAmount: -999, currencyCode: 840 }),
+      { nowSec: NOW },
+    );
+    expect(out[0]?.currency).toBe("UAH");
+    expect(out[0]?.avgAmount).toBe(415);
+  });
+
+  it("підписка з keyword «netflix.com» гасить кандидата", () => {
+    const out = detectRecurring(mk({ description: "Netflix.com" }), {
+      nowSec: NOW,
+      subscriptions: [{ id: "s", keyword: "netflix.com" }],
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("billingDay за Києвом: 23:30 UTC 4-го = 5-те за Києвом", () => {
+    const t = Date.parse("2026-10-04T23:30:00Z") / 1000;
+    const out = detectRecurring(
+      [t - 62 * DAY, t - 31 * DAY, t].map((time, i) =>
+        tx({ id: `b${i}`, time }),
+      ),
+      { nowSec: t + DAY },
+    );
+    expect(out[0]?.billingDay).toBe(5);
+  });
+});

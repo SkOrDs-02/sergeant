@@ -18,11 +18,7 @@
  * людини (коли саме «напередодні») вирішує викликач і передає готовий
  * `dueDayKey` у `selectFinykChargesDueOn`.
  */
-import {
-  deviceDayKey,
-  kyivCalendarDaysBetween,
-  toKyivISODate,
-} from "@sergeant/shared";
+import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
 import { getSubscriptionAmountMeta } from "./subscriptionUtils.js";
 import {
   calcDebtRemaining,
@@ -33,6 +29,17 @@ import {
 
 /** Скільки днів наперед показують «Найближчі платежі». */
 export const PLANNED_FLOWS_HORIZON_DAYS = 10;
+
+/**
+ * Різниця календарних днів між двома датами, що несуть день у ЛОКАЛЬНИХ
+ * полях (`new Date(y, m, d)`): обидві читаються однаково, без повторної
+ * проєкції на Київ (інакше пристрій у UTC+3 без DST губив день).
+ */
+function localCalendarDaysBetween(a: Date, b: Date): number {
+  const au = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const bu = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((au - bu) / 86_400_000);
+}
 
 /** Київські частини дати: рік, 1-based місяць, день. */
 function kyivParts(ms: number): { year: number; month: number; day: number } {
@@ -172,7 +179,7 @@ export function buildFinykFlowSchedule({
   nowMs,
 }: FinykFlowScheduleInput): FinykFlowSchedule {
   const { year, month, day } = kyivParts(nowMs);
-  const todayStartMs = new Date(year, month - 1, day).getTime();
+  const today = new Date(year, month - 1, day);
   const txs = transactions as FlowTxInput[];
   // `dueDate` несе київський день у локальних полях, тож ключ читається з
   // них же (`deviceDayKey` — форматер локальних полів), а не через пояс.
@@ -193,7 +200,7 @@ export function buildFinykFlowSchedule({
       amount,
       sign: "-",
       currency,
-      daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+      daysLeft: localCalendarDaysBetween(dueDate, today),
       dueDate,
       dueDayKey: dayKeyOf(dueDate),
     };
@@ -210,7 +217,7 @@ export function buildFinykFlowSchedule({
         amount: remaining,
         sign: "-",
         currency: "₴",
-        daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+        daysLeft: localCalendarDaysBetween(dueDate, today),
         dueDate,
         dueDayKey: dayKeyOf(dueDate),
       };
@@ -227,7 +234,7 @@ export function buildFinykFlowSchedule({
         amount: remaining,
         sign: "+",
         currency: "₴",
-        daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+        daysLeft: localCalendarDaysBetween(dueDate, today),
         dueDate,
         dueDayKey: dayKeyOf(dueDate),
       };
