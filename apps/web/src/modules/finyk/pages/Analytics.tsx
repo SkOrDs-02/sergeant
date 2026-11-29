@@ -17,6 +17,7 @@ import {
 import { ChartFallback } from "../components/charts/ChartFallback";
 import { AnalyticsSection as Section } from "../components/analytics/AnalyticsSection";
 import { AnalyticsSummary } from "../components/analytics/AnalyticsSummary";
+import { AnalyticsBankNotes } from "../components/analytics/AnalyticsBankNotes";
 import { ComparisonRow } from "../components/analytics/ComparisonRow";
 import { AnalyticsPeriodNav } from "../components/analytics/PeriodNav";
 import { MerchantList } from "../components/analytics/MerchantList";
@@ -62,6 +63,8 @@ export interface AnalyticsProps {
       id?: string | undefined;
       type?: string | undefined;
     }[];
+    /** Історію банку обрізано на межі сторінок завантаження (`useMonobankWebhook`). */
+    historyTruncated?: boolean | undefined;
   };
   storage: {
     excludedTxIds: Set<string> | Iterable<string>;
@@ -376,6 +379,13 @@ export function Analytics({
           plannedSavings={
             period.kind === "month" && isCurrent ? plannedSavings : 0
           }
+          showBalance={showBalance}
+        />
+        <AnalyticsBankNotes
+          transactions={activeTx}
+          fromKey={period.fromKey}
+          toKey={period.toKey}
+          historyTruncated={mono.historyTruncated}
           showBalance={showBalance}
         />
 

@@ -6,6 +6,7 @@
  * вкладка-фільтр чи категорія (`f`), діапазон дрил-дауну з Аналізу
  * (`from`/`to`, дні `YYYY-MM-DD`), «показати приховані» (`hidden=1`) та
  * фільтри аркуша (`min`/`max` у копійках, `acc`, `tag`). Усе за замовчуванням
+ * та `scope=all` («Шукати в усіх місяцях»). Усе за замовчуванням
  * (поточний місяць, «Всі», порожньо) у адресу не пишеться. Чужі параметри
  * (`date`, `tx`) цей кодек не чіпає. Див. `hooks/useUrlStateSync.ts`.
  */
@@ -20,6 +21,8 @@ export interface TransactionsUrlState {
   range: { fromKey: string; toKey: string } | null;
   showHidden: boolean;
   advanced: TxAdvancedFilters;
+  /** `all` — пошук і список по всіх локально наявних операціях, не лише по місяцю. */
+  scope: "month" | "all";
 }
 
 const MONTH_KEY = /^(\d{4})-(\d{2})$/;
@@ -35,6 +38,7 @@ const URL_KEYS = [
   "max",
   "acc",
   "tag",
+  "scope",
 ];
 
 /** Вбудовані вкладки-фільтри; категорії (включно з власними) перевіряє викликач. */
@@ -122,6 +126,7 @@ export function parseTransactionsUrl(
       accountKey: params.get("acc") || null,
       tagKey: params.get("tag") || null,
     },
+    scope: params.get("scope") === "all" ? "all" : "month",
   };
 }
 
@@ -149,6 +154,7 @@ export function applyTransactionsUrl(
   if (advanced.maxKop !== null) params.set("max", String(advanced.maxKop));
   if (advanced.accountKey) params.set("acc", advanced.accountKey);
   if (advanced.tagKey) params.set("tag", advanced.tagKey);
+  if (state.scope === "all") params.set("scope", "all");
 }
 
 export function transactionsUrlStateEqual(
@@ -163,6 +169,7 @@ export function transactionsUrlStateEqual(
     a.range?.fromKey === b.range?.fromKey &&
     a.range?.toKey === b.range?.toKey &&
     a.showHidden === b.showHidden &&
+    a.scope === b.scope &&
     a.advanced.minKop === b.advanced.minKop &&
     a.advanced.maxKop === b.advanced.maxKop &&
     a.advanced.accountKey === b.advanced.accountKey &&
@@ -170,7 +177,7 @@ export function transactionsUrlStateEqual(
   );
 }
 
-/** Місяць і вкладка-фільтр — кроки історії; пошук, приховані, фільтри аркуша — `replace`. */
+/** Місяць, вкладка-фільтр і режим пошуку — кроки історії; пошук, приховані, фільтри аркуша — `replace`. */
 export function transactionsHistoryMode(
   prev: TransactionsUrlState,
   next: TransactionsUrlState,
@@ -178,6 +185,7 @@ export function transactionsHistoryMode(
   return prev.month.year !== next.month.year ||
     prev.month.month !== next.month.month ||
     prev.filter !== next.filter ||
+    prev.scope !== next.scope ||
     prev.range?.fromKey !== next.range?.fromKey ||
     prev.range?.toKey !== next.range?.toKey
     ? "push"

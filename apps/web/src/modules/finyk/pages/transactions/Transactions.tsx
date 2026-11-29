@@ -31,10 +31,17 @@ import { BankTransactionDetailsSheet } from "../../components/BankTransactionDet
 import { useDebtPaymentSplitSync } from "../../hooks/useDebtPaymentSplitSync";
 import { useMerchantRuleActions } from "../../hooks/useMerchantRuleActions";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
-import { TransferSuggestions } from "./TransferSuggestionList";
+import {
+  manualRecordsPhrase,
+  useBatchManualActions,
+} from "./useBatchManualActions";
+import { useTransactionsFilterActions } from "./useTransactionsFilterActions";
+import { useRefundSuggestions } from "../../hooks/useRefundSuggestions";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
+
 import { useTransferSuggestions } from "./useTransferSuggestions";
+import { TransactionsSuggestionStack } from "./TransactionsSuggestionStack";
 import { useAssetLinks } from "./useAssetLinks";
-import { AssetLinkSuggestions } from "./AssetLinkSuggestions";
 import { isCashWithdrawalCandidate } from "@sergeant/finyk-domain/domain/cashOnHand";
 import { formatMoney } from "@sergeant/shared";
 import { messages } from "@shared/i18n/uk";
@@ -83,6 +90,7 @@ export function Transactions({
   receiptLinks,
   focusTxId,
   onFocusTxConsumed,
+  onDuplicateManualExpense,
 }: TransactionsProps) {
   const toast = useToast();
   // Чіп дня («Усі дні») прибирає лише `?date=` і лишає решту параметрів
@@ -269,6 +277,26 @@ export function Transactions({
     toast,
   });
 
+  // Пропозиції «Схоже на повернення» (IW1): пару шукаємо по всій локальній
+  // історії, показуємо ті, чиє повернення в поточному вигляді.
+  const refunds = useRefundSuggestions({
+    storageReady,
+    pool: filters.poolTx,
+    visibleTx: filters.activeTx,
+    hiddenTxIds,
+    excludedTxIds,
+    skipTxIds: transferTxIds,
+    excludedStatTxIds,
+    toggleExcludeFromStats,
+  });
+
+  // Діапазон дат, збережені фільтри й їхня обвʼязка (IW1).
+  const filterActions = useTransactionsFilterActions({
+    filters,
+    fetchRange: mono.fetchRange,
+    toast,
+  });
+
   const selection = useTransactionSelection({
     hiddenTxIds,
     excludedStatTxIds,
@@ -283,6 +311,21 @@ export function Transactions({
     onEditManualExpense,
     toast,
   });
+
+  const batchManual = useBatchManualActions({
+    selectedIds: selection.selectedIds,
+    excludedStatTxIds,
+    toggleExcludeFromStats,
+    manualExpenses,
+    removeManualExpense,
+    addManualExpense,
+    exitSelectMode: selection.exitSelectMode,
+    toast,
+  });
+  const duplicateSource =
+    onDuplicateManualExpense && batchManual.selectedManual.length === 1
+      ? batchManual.selectedManual[0]
+      : undefined;
 
   useFocusTransaction({
     focusTxId,
@@ -343,6 +386,7 @@ export function Transactions({
         flatItems={filters.flatItems}
         collapsedKeys={filters.collapsedKeys}
         daySummaries={filters.daySummaries}
+        monthSummaries={filters.monthSummaries}
         showBalance={showBalance}
         toggleDay={filters.toggleDay}
         selectMode={selection.selectMode}
@@ -376,6 +420,7 @@ export function Transactions({
             <TransactionsSearchEmpty
               query={filters.searchQuery}
               onClear={() => filters.setSearchQuery("")}
+              scope={filterActions.scopeControl}
             />
           ) : undefined
         }
@@ -403,6 +448,7 @@ export function Transactions({
               onQueryChange={filters.setSearchQuery}
               resultCount={filters.filtered.length}
               narrowed={filters.advancedActive}
+              scope={filterActions.scopeControl}
               trailing={
                 <TransactionsFiltersButton
                   value={filters.advancedFilters}
@@ -410,11 +456,14 @@ export function Transactions({
                   monthTx={filters.activeTx}
                   tags={storage.txTags}
                   accounts={txAccountsForLabels}
-                  onApply={filters.setAdvancedFilters}
+                  range={filters.rangeFilter}
+                  tab={filters.filter}
+                  onApply={filterActions.applySheet}
+                  onSaveFilter={filterActions.saveCurrent}
                 />
               }
               periodLabel={
-                filters.rangeFilter
+                filters.rangeFilter || filters.allScope
                   ? null
                   : filters.monthLabel.charAt(0).toLocaleLowerCase("uk") +
                     filters.monthLabel.slice(1)
@@ -450,23 +499,20 @@ export function Transactions({
                 onClear={filters.clearRangeFilter}
               />
             )}
-            <TransferSuggestions
-              suggestions={transfers.suggestions}
+            <TransactionsSuggestionStack
               accounts={accounts}
               showBalance={showBalance}
-              onConfirm={(suggestion) => {
-                transfers.confirm(suggestion);
-                toast.success(messages.finyk.transferSuggestion.confirmed);
+              toast={toast}
+              transfers={transfers}
+              refunds={refunds}
+              assetLinks={assetLinks}
+              savedFilters={{
+                filters: filterActions.savedFilters,
+                current: filterActions.current,
+                onApply: filterActions.applySaved,
+                onRemove: filterActions.removeSaved,
               }}
-              onReject={transfers.reject}
-              onSnooze={transfers.snooze}
-              onConfirmAll={() => {
-                transfers.confirmAll();
-                toast.success(messages.finyk.transferSuggestion.confirmedAll);
-              }}
-              onSnoozeAll={transfers.snoozeAll}
             />
-            <AssetLinkSuggestions {...assetLinks} />
             <TransactionFilters
               filter={filters.filter}
               onChangeFilter={filters.setFilter}
@@ -507,6 +553,27 @@ export function Transactions({
             allSelectedHidden={selection.allSelectedHidden}
             onApplyUnhide={selection.applyBatchUnhide}
             onApplyExclude={selection.applyBatchExclude}
+            allSelectedExcluded={batchManual.allSelectedExcluded}
+            onApplyInclude={batchManual.applyBatchInclude}
+            manualDelete={
+              batchManual.canDeleteManual
+                ? {
+                    count: batchManual.selectedManual.length,
+                    onRequest: () => batchManual.setDeleteConfirm(true),
+                  }
+                : undefined
+            }
+            onDuplicate={
+              duplicateSource && onDuplicateManualExpense
+                ? () => {
+                    onDuplicateManualExpense(
+                      duplicateSource,
+                      storage.txTags?.[`manual_${duplicateSource.id}`] ?? [],
+                    );
+                    selection.exitSelectMode();
+                  }
+                : undefined
+            }
             batchCatPicker={selection.batchCatPicker}
             onCloseCatPicker={() => selection.setBatchCatPicker(false)}
             onApplyCategory={selection.applyBatchCategory}
@@ -514,6 +581,20 @@ export function Transactions({
             tagBatch={{ tagsApi: storage, selection }}
           />
         }
+      />
+
+      <ConfirmDialog
+        open={batchManual.deleteConfirm}
+        title={finykOpsMessages.batch.deleteTitle}
+        description={finykOpsMessages.batch.deleteQuestion.replace(
+          "{records}",
+          manualRecordsPhrase(batchManual.selectedManual.length),
+        )}
+        confirmLabel={finykOpsMessages.batch.deleteConfirm}
+        cancelLabel={finykOpsMessages.batch.deleteCancel}
+        danger
+        onConfirm={batchManual.applyBatchDelete}
+        onCancel={() => batchManual.setDeleteConfirm(false)}
       />
 
       {editingBankTransaction && (

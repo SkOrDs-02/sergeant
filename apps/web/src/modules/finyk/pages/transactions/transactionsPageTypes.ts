@@ -197,4 +197,11 @@ export interface TransactionsProps {
    */
   focusTxId?: string | null;
   onFocusTxConsumed?: () => void;
+  /**
+   * «Дублювати» ручний запис (IW1): власник відкриває форму додавання з тими
+   * самими сумою (гривні), назвою, категорією, рахунком і тегами та датою
+   * «сьогодні». Без колбека кнопки «Дублювати» немає.
+   */
+  onDuplicateManualExpense?:
+    ((expense: ManualExpense, tags: readonly string[]) => void) | undefined;
 }

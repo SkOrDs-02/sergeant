@@ -71,4 +71,25 @@ describe("applyTransactionsUrl", () => {
     const b = parseTransactionsUrl(q("from=2026-01-01&to=2026-12-31"), NOW);
     expect(transactionsHistoryMode(a, b)).toBe("push");
   });
+
+  it("`scope=all` читається й пишеться; за замовчуванням в адресу не йде", () => {
+    expect(parseTransactionsUrl(q(""), NOW).scope).toBe("month");
+    expect(parseTransactionsUrl(q("scope=all"), NOW).scope).toBe("all");
+    expect(parseTransactionsUrl(q("scope=zzz"), NOW).scope).toBe("month");
+    const params = q("q=silpo");
+    applyTransactionsUrl(
+      params,
+      parseTransactionsUrl(q("q=silpo&scope=all"), NOW),
+      NOW,
+    );
+    expect(params.get("scope")).toBe("all");
+    applyTransactionsUrl(params, parseTransactionsUrl(q("q=silpo"), NOW), NOW);
+    expect(params.has("scope")).toBe(false);
+  });
+
+  it("зміна режиму пошуку - крок історії", () => {
+    const a = parseTransactionsUrl(q("q=silpo"), NOW);
+    const b = parseTransactionsUrl(q("q=silpo&scope=all"), NOW);
+    expect(transactionsHistoryMode(a, b)).toBe("push");
+  });
 });

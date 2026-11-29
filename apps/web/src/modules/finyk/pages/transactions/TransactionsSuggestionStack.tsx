@@ -1,0 +1,72 @@
+/**
+ * Last validated: 2026-11-29
+ * Status: Active
+ *
+ * Стос карток над списком «Операцій»: «схоже на переказ», «схоже на
+ * повернення», внески в рахунки-активи і чипи збережених фільтрів. Винесено
+ * з `Transactions.tsx` (Hard Rule #18): сторінка лишається оболонкою, а тут
+ * лише показ і тости відповідей.
+ */
+import type { useToast } from "@shared/hooks/useToast";
+import { messages } from "@shared/i18n/uk";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
+import type { useRefundSuggestions } from "../../hooks/useRefundSuggestions";
+import { AssetLinkSuggestions } from "./AssetLinkSuggestions";
+import { RefundSuggestionList } from "./RefundSuggestionList";
+import { SavedFiltersBar, type SavedFiltersBarProps } from "./SavedFiltersBar";
+import type { TxAccount } from "./Transactions";
+import { TransferSuggestions } from "./TransferSuggestionList";
+import type { useAssetLinks } from "./useAssetLinks";
+import type { useTransferSuggestions } from "./useTransferSuggestions";
+
+export interface TransactionsSuggestionStackProps {
+  accounts: ReadonlyArray<TxAccount> | undefined;
+  showBalance: boolean;
+  toast: ReturnType<typeof useToast>;
+  transfers: ReturnType<typeof useTransferSuggestions>;
+  refunds: ReturnType<typeof useRefundSuggestions>;
+  assetLinks: ReturnType<typeof useAssetLinks>;
+  savedFilters: SavedFiltersBarProps;
+}
+
+export function TransactionsSuggestionStack({
+  accounts,
+  showBalance,
+  toast,
+  transfers,
+  refunds,
+  assetLinks,
+  savedFilters,
+}: TransactionsSuggestionStackProps) {
+  return (
+    <>
+      <TransferSuggestions
+        suggestions={transfers.suggestions}
+        accounts={accounts}
+        showBalance={showBalance}
+        onConfirm={(suggestion) => {
+          transfers.confirm(suggestion);
+          toast.success(messages.finyk.transferSuggestion.confirmed);
+        }}
+        onReject={transfers.reject}
+        onSnooze={transfers.snooze}
+        onConfirmAll={() => {
+          transfers.confirmAll();
+          toast.success(messages.finyk.transferSuggestion.confirmedAll);
+        }}
+        onSnoozeAll={transfers.snoozeAll}
+      />
+      <RefundSuggestionList
+        suggestions={refunds.suggestions}
+        showBalance={showBalance}
+        onConfirm={(suggestion) => {
+          refunds.confirm(suggestion);
+          toast.success(finykOpsMessages.refund.confirmed);
+        }}
+        onReject={refunds.reject}
+      />
+      <AssetLinkSuggestions {...assetLinks} />
+      <SavedFiltersBar {...savedFilters} />
+    </>
+  );
+}

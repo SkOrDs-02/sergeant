@@ -1,0 +1,130 @@
+/**
+ * Last validated: 2026-11-29
+ * Status: Active
+ *
+ * Пропозиції «Схоже на повернення» в «Операціях» (IW1), за зразком
+ * `useTransferSuggestions`. Домен (`suggestRefundLinks`) лише пропонує пару
+ * «повернення ↔ витрата»; тут: черга з урахуванням відповідей і дії.
+ *
+ * «Так» використовує наявний механізм, нової сутності синку немає: повернення
+ * виключається зі статистики (`toggleExcludeFromStats`), тож перестає
+ * рахуватись доходом. Зменшити витрату оригіналу в категорії наявними
+ * механізмами не можна (спліт із часткою, що не рахується, не існує), тому
+ * друга половина правила лишається поза цим кроком, і картка каже про це.
+ * «Ні, не пропонувати» памʼятає ключ пари (`refundSuggestionPairKey`) на
+ * пристрої: нове поле prefs означало б синк, а відмова не варта цього.
+ *
+ * Гонка з bootstrap `kv_store` (`useStorageReady`) та сама, що в переказів:
+ * до прогріву відмов ще не прочитано, тож пропозицій немає.
+ */
+import { useCallback, useMemo, useState } from "react";
+import {
+  refundSuggestionPairKey,
+  suggestRefundLinks,
+  type RefundLinkSuggestion,
+} from "@sergeant/finyk-domain/domain/refundMatching";
+import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { useStorageReady } from "../../../core/db/storageReady";
+
+/** Ключ відмов на пристрої; не в `STORAGE_KEYS`, щоб не потрапити до списку синку. */
+export const REFUND_SUGGESTION_REJECTED_KEY =
+  "finyk_refund_suggestion_rejected_v1";
+
+export interface RefundSuggestionView extends RefundLinkSuggestion {
+  original: Transaction;
+  refund: Transaction;
+}
+
+export interface UseRefundSuggestionsArgs {
+  storageReady: boolean;
+  /** Операції, з яких шукаємо пару (повний локальний набір). */
+  pool: readonly Transaction[];
+  /** Повернення показуємо лише для операцій поточного вигляду. */
+  visibleTx: readonly Transaction[];
+  hiddenTxIds: readonly string[];
+  /** Усі виключені зі статистики (явні, скасовані, перекази): такі не пропонуємо. */
+  excludedTxIds: ReadonlySet<string>;
+  /** Ноги ще не підтверджених пар «схоже на переказ». */
+  skipTxIds: ReadonlySet<string>;
+  excludedStatTxIds: readonly string[] | undefined;
+  toggleExcludeFromStats: (id: string) => void;
+}
+
+function readRejected(): Set<string> {
+  return new Set(
+    safeReadLS<string[]>(REFUND_SUGGESTION_REJECTED_KEY, []) ?? [],
+  );
+}
+
+export function useRefundSuggestions({
+  storageReady,
+  pool,
+  visibleTx,
+  hiddenTxIds,
+  excludedTxIds,
+  skipTxIds,
+  excludedStatTxIds,
+  toggleExcludeFromStats,
+}: UseRefundSuggestionsArgs) {
+  const kvReady = useStorageReady();
+  const [rejected, setRejected] = useState<Set<string>>(readRejected);
+  const [readWithKv, setReadWithKv] = useState(kvReady);
+  if (kvReady && !readWithKv) {
+    setReadWithKv(true);
+    setRejected(readRejected());
+  }
+
+  const suggestions = useMemo<RefundSuggestionView[]>(() => {
+    if (!storageReady || !readWithKv) return [];
+    const hidden = new Set(hiddenTxIds);
+    const visibleIds = new Set(visibleTx.map((t) => t.id));
+    const usable = pool.filter((t) => !hidden.has(t.id));
+    const byId = new Map(usable.map((t) => [t.id, t]));
+    const out: RefundSuggestionView[] = [];
+    for (const s of suggestRefundLinks(usable)) {
+      if (!visibleIds.has(s.refundTxId)) continue;
+      if (
+        excludedTxIds.has(s.refundTxId) ||
+        skipTxIds.has(s.refundTxId) ||
+        skipTxIds.has(s.originalTxId)
+      ) {
+        continue;
+      }
+      if (rejected.has(refundSuggestionPairKey(s))) continue;
+      const refund = byId.get(s.refundTxId);
+      const original = byId.get(s.originalTxId);
+      if (refund && original) out.push({ ...s, refund, original });
+    }
+    return out;
+  }, [
+    storageReady,
+    readWithKv,
+    pool,
+    visibleTx,
+    hiddenTxIds,
+    excludedTxIds,
+    skipTxIds,
+    rejected,
+  ]);
+
+  const confirm = useCallback(
+    (s: RefundLinkSuggestion) => {
+      if (!(excludedStatTxIds ?? []).includes(s.refundTxId)) {
+        toggleExcludeFromStats(s.refundTxId);
+      }
+    },
+    [excludedStatTxIds, toggleExcludeFromStats],
+  );
+
+  const reject = useCallback((s: RefundLinkSuggestion) => {
+    setRejected((current) => {
+      const next = new Set(current);
+      next.add(refundSuggestionPairKey(s));
+      safeWriteLS(REFUND_SUGGESTION_REJECTED_KEY, Array.from(next));
+      return next;
+    });
+  }, []);
+
+  return { suggestions, confirm, reject };
+}

@@ -52,6 +52,11 @@ import {
   filterTransactionsByAdvanced,
   type TxAdvancedFilters,
 } from "./transactionAdvancedFilters";
+import {
+  computeMonthSummaries,
+  earliestBankDayKey,
+  mergeLocalBankTransactions,
+} from "./transactionsAllScope";
 
 /**
  * Current Kyiv-local `{ year, month0 }` (month is 0-indexed to match the
@@ -163,7 +168,14 @@ export function useTransactionFilters({
   // Ф-2 (а): запит живе, поки відкриті «Операції», і переживає зміну місяця:
   // гортати місяці з тим самим «сільпо» і є спосіб знайти давню оплату.
   // Скидається кнопкою очищення або виходом зі сторінки (unmount).
-  const [searchQuery, setSearchQuery] = useState(initialUrl.query);
+  const [searchQuery, setSearchQueryRaw] = useState(initialUrl.query);
+  // IW1: «Шукати в усіх місяцях» (`scope=all`) живе, поки є запит: очищення
+  // поля повертає список до відкритого місяця, а не лишає всю історію.
+  const [scope, setScope] = useState(initialUrl.scope);
+  const setSearchQuery = useCallback((next: string) => {
+    setSearchQueryRaw(next);
+    if (next.trim() === "") setScope("month");
+  }, []);
   // Ф-2 (б): аркуш «Фільтри» (сума, рахунок, тег) живе за тим самим
   // правилом, що й пошук: переживає зміну місяця, скидається явно.
   const [advancedFilters, setAdvancedFilters] = useState<TxAdvancedFilters>(
@@ -186,14 +198,24 @@ export function useTransactionFilters({
       range: rangeFilter,
       showHidden,
       advanced: advancedFilters,
+      scope,
     }),
-    [selMonth, searchQuery, filter, rangeFilter, showHidden, advancedFilters],
+    [
+      selMonth,
+      searchQuery,
+      filter,
+      rangeFilter,
+      showHidden,
+      advancedFilters,
+      scope,
+    ],
   );
   useUrlStateSync<TransactionsUrlState>({
     state: urlState,
     setState: (next) => {
       setSelMonth(next.month);
-      setSearchQuery(next.query);
+      setSearchQueryRaw(next.query);
+      setScope(next.scope);
       setFilter(next.filter);
       setShowHidden(next.showHidden);
       setAdvancedFilters(next.advanced);
@@ -301,14 +323,20 @@ export function useTransactionFilters({
   // місяця — це період, а не доба.
   const monthKey = `${selMonth.year}-${String(selMonth.month + 1).padStart(2, "0")}`;
 
+  // Режим «усі місяці»: без місяця, поки не задано діапазон (діапазон звужує).
+  const allScope = scope === "all" && !rangeFilter;
+
+  const allManualTxs = useMemo(
+    () => (manualExpenses || []).map((e) => manualExpenseToTransaction(e)),
+    [manualExpenses],
+  );
   const manualExpenseTxs = useMemo(() => {
-    const all = (manualExpenses || []).map((e) =>
-      manualExpenseToTransaction(e),
-    );
+    const all = allManualTxs;
+    if (allScope) return all;
     return rangeFilter
       ? filterToKyivDays(all, rangeFilter.fromKey, rangeFilter.toKey)
       : filterToKyivMonth(all, monthKey);
-  }, [manualExpenses, monthKey, rangeFilter]);
+  }, [allManualTxs, monthKey, rangeFilter, allScope]);
 
   // Діапазон може зачепити кілька місяців, а `historyTx` тримає лише
   // останній. Аналітика, з якої прийшов дрил-даун, уже записала кожен
@@ -333,16 +361,42 @@ export function useTransactionFilters({
   // `monthLabel` instead of leaking adjacent-month groups under the header.
   const monthBankTxs = useMemo(
     () =>
-      rangeBankTxs ??
-      filterToKyivMonth(isCurrentMonth ? realTx : historyTx, monthKey),
-    [rangeBankTxs, isCurrentMonth, realTx, historyTx, monthKey],
+      allScope
+        ? mergeLocalBankTransactions(mirrorTx, historyTx, realTx)
+        : (rangeBankTxs ??
+          filterToKyivMonth(isCurrentMonth ? realTx : historyTx, monthKey)),
+    [
+      allScope,
+      mirrorTx,
+      rangeBankTxs,
+      isCurrentMonth,
+      realTx,
+      historyTx,
+      monthKey,
+    ],
   );
 
   const activeTx = useMemo(
     () => [...monthBankTxs, ...manualExpenseTxs],
     [monthBankTxs, manualExpenseTxs],
   );
-  const activeLoading = isCurrentMonth ? loadingTx : loadingHistory;
+  // Усі локальні операції (банк із дзеркала й памʼяті сторінки + ручні): з них
+  // шукаємо пару для пропозицій повернень, бо витрата могла бути торік.
+  const poolTx = useMemo(
+    () =>
+      allScope
+        ? activeTx
+        : [
+            ...mergeLocalBankTransactions(mirrorTx, historyTx, realTx),
+            ...allManualTxs,
+          ],
+    [allScope, activeTx, mirrorTx, historyTx, realTx, allManualTxs],
+  );
+  const activeLoading = allScope
+    ? loadingTx && activeTx.length === 0
+    : isCurrentMonth
+      ? loadingTx
+      : loadingHistory;
 
   // "Місяць порожній, але дані взагалі є" — окремий стан від "даних немає".
   // Без нього перший день нового місяця виглядав як повний втрата даних:
@@ -578,6 +632,19 @@ export function useTransactionFilters({
     return groups;
   }, [filtered]);
 
+  // Режим «усі місяці»: підсумок на місяць і межа локальної історії банку.
+  const monthSummaries = useMemo(
+    () =>
+      allScope
+        ? computeMonthSummaries(groupedByDate, { excludedTxIds, txSplits })
+        : null,
+    [allScope, groupedByDate, excludedTxIds, txSplits],
+  );
+  const loadedFromDayKey = useMemo(
+    () => (allScope ? earliestBankDayKey(activeTx) : null),
+    [allScope, activeTx],
+  );
+
   // Per-day totals (signed amount in cents, item count). Внутрішні
   // перекази та явно виключені з статистики транзакції НЕ йдуть у
   // `total` — інакше header-суми розходяться з «Підсумком місяця» і
@@ -706,7 +773,14 @@ export function useTransactionFilters({
     // Пропи перемикача місяця в `TransactionsHeader` одним обʼєктом.
     monthNav: { monthLabel, isCurrentMonth, goMonth, monthsBack, recentMonths },
     rangeFilter,
+    setRangeFilter,
     clearRangeFilter: () => setRangeFilter(null),
+    scope,
+    allScope,
+    setScope,
+    monthSummaries,
+    loadedFromDayKey,
+    poolTx,
     searchQuery,
     setSearchQuery,
     searchActive,
