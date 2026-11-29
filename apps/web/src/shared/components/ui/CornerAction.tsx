@@ -121,16 +121,24 @@ export interface AddSource {
 export function AddAction({
   sources,
   lead,
+  className,
 }: {
   sources: readonly AddSource[];
   lead?: ((close: () => void) => ReactNode) | undefined;
+  /** Ширина колонки модуля (напр. `max-w-4xl`); без нього кнопка у `max-w-lg`. */
+  className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const title = messages.actions.add;
 
   return (
     <>
-      <CornerAction label={title} plus onClick={() => setOpen(true)} />
+      <CornerAction
+        label={title}
+        plus
+        onClick={() => setOpen(true)}
+        {...(className ? { className } : {})}
+      />
       {/* Тут усе тіло — список дій, а не звичайний контент аркуша. Тост має
           стояти над джерелами навіть без footer, щоб не перекривати вибір. */}
       <Sheet

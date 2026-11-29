@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DebtPaymentSheet } from "./DebtPaymentSheet";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
 function setup(over: Partial<Parameters<typeof DebtPaymentSheet>[0]> = {}) {
   const onSubmit = vi.fn();
@@ -20,6 +21,10 @@ function setup(over: Partial<Parameters<typeof DebtPaymentSheet>[0]> = {}) {
   );
   return onSubmit;
 }
+
+afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
+});
 
 describe("DebtPaymentSheet", () => {
   it("попереджає про переплату, але дозволяє зберегти", () => {

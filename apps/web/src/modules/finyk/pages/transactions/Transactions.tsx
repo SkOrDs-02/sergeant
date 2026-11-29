@@ -43,7 +43,7 @@ import { useTransferSuggestions } from "./useTransferSuggestions";
 import { TransactionsSuggestionStack } from "./TransactionsSuggestionStack";
 import { useAssetLinks } from "./useAssetLinks";
 import { isCashWithdrawalCandidate } from "@sergeant/finyk-domain/domain/cashOnHand";
-import { formatMoney } from "@sergeant/shared";
+import { DebtSplitUnlinkDialog } from "../../components/DebtSplitUnlinkDialog";
 import { messages } from "@shared/i18n/uk";
 import type { Transaction, TxSplit } from "@sergeant/finyk-domain/domain/types";
 import {
@@ -288,6 +288,9 @@ export function Transactions({
     skipTxIds: transferTxIds,
     excludedStatTxIds,
     toggleExcludeFromStats,
+    txCategories,
+    merchantRules: merchantRuleIndex,
+    customCategories,
   });
 
   // Діапазон дат, збережені фільтри й їхня обвʼязка (IW1).
@@ -652,24 +655,12 @@ export function Transactions({
 
       {/* Рівень 3: частки боргу в розподілі не лишилось. Питаємо, а не
           відвʼязуємо самі — людина може бути посеред редагування. */}
-      {splitSync.pendingUnlink && (
-        <ConfirmDialog
-          open
-          title={messages.finyk.debtSplitSync.unlinkTitle}
-          description={messages.finyk.debtSplitSync.unlinkQuestion
-            .replace("{debt}", splitSync.pendingUnlink.debtName)
-            .replace(
-              "{amount}",
-              formatMoney(splitSync.pendingUnlink.previousAmountUAH, {
-                maxFractionDigits: 2,
-              }),
-            )}
-          confirmLabel={messages.finyk.debtSplitSync.unlinkConfirm}
-          cancelLabel={messages.finyk.debtSplitSync.unlinkKeep}
-          onConfirm={splitSync.confirmUnlink}
-          onCancel={splitSync.dismissUnlink}
-        />
-      )}
+      <DebtSplitUnlinkDialog
+        pending={splitSync.pendingUnlink}
+        showBalance={showBalance}
+        onConfirm={splitSync.confirmUnlink}
+        onDismiss={splitSync.dismissUnlink}
+      />
     </>
   );
 }

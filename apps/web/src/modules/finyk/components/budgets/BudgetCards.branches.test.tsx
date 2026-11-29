@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LimitBudgetCard } from "./LimitBudgetCard";
 import { MonthlyPlanCard, type MonthlyPlan } from "./MonthlyPlanCard";
+import { __resetBalanceFirstPaintMirrorForTests } from "../../lib/balanceVisibility";
 
 const baseLimitBudget = {
   id: "limit-food",
@@ -36,6 +37,10 @@ function renderMonthlyPlan(
   );
   return { onChangeMonthlyPlan };
 }
+
+afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
+});
 
 describe("LimitBudgetCard", () => {
   it("renders warning advice, toggles it, and dismisses it", () => {

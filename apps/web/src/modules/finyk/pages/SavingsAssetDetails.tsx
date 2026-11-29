@@ -30,6 +30,8 @@ import type { ManualAsset } from "../hooks/useStorage";
 import { parseDecimal, withCachedAmount } from "../lib/savingsAssetDraft";
 import { fromDomainAsset, toDomainAsset } from "../lib/manualAssetAdapter";
 import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
+import { OvdpCountPrompt } from "./OvdpCountPrompt";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 
@@ -289,7 +291,16 @@ function AssetJournal({
   const isOvdpMove =
     asset.kind === "ovdp" && (type === "contribution" || type === "withdrawal");
   const minor = parseAmountToMinor(amount);
-  const countOk = !isOvdpMove || !count || Number.isInteger(Number(count));
+  // Повернення ОВДП без кількості не зменшує кількість облігацій, тож для
+  // нього кількість обовʼязкова (ціле ≥1, не більше наявних).
+  const withdrawalNeedsCount = isOvdpMove && type === "withdrawal";
+  const available = ovdpLots(asset, date).reduce((s, l) => s + l.count, 0);
+  const countNum = Number(count);
+  const countOk = !isOvdpMove
+    ? true
+    : withdrawalNeedsCount
+      ? /^\d+$/.test(count.trim()) && countNum >= 1 && countNum <= available
+      : !count || Number.isInteger(countNum);
   const canAdd = minor.ok && !!date && countOk;
 
   return (
@@ -307,6 +318,18 @@ function AssetJournal({
                 : HIDDEN_AMOUNT_MASK}
               {e.count ? ` · ${e.count} шт` : ""}
               {e.txId ? ` · ${t.linkedTx}` : ""}
+              <OvdpCountPrompt
+                asset={asset}
+                event={e}
+                onSave={(n) =>
+                  onCommit({
+                    ...asset,
+                    events: (asset.events ?? []).map((x) =>
+                      x.id === e.id ? { ...x, count: n } : x,
+                    ),
+                  })
+                }
+              />
             </span>
             <button
               type="button"
@@ -355,7 +378,12 @@ function AssetJournal({
       {isOvdpMove && (
         <Input
           id={`asset-event-count-${asset.id}`}
-          label={t.eventCount}
+          label={
+            withdrawalNeedsCount
+              ? finykOpsMessages.ovdp.countRequiredLabel
+              : t.eventCount
+          }
+          required={withdrawalNeedsCount}
           inputMode="numeric"
           value={count}
           onChange={(e) => setCount(e.target.value)}

@@ -20,14 +20,13 @@ import {
   trackEvent,
   ANALYTICS_EVENTS,
 } from "../../../core/observability/analytics";
-import {
-  fetchAllMonoTransactions,
-  fetchAllMonoTransactionsWithMeta,
-} from "./monoTransactionsLoader";
 import { kyivMonthRangeIso } from "../lib/monthWindow";
+import {
+  refreshMirrorIfChanged,
+  useFetchMonoTransactions,
+} from "./useMonoMirrorTombstones";
 import { apiQueryKeys } from "@sergeant/api-client/react";
 import type { MeResponse } from "@sergeant/api-client";
-import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { getSqliteDb } from "../../../core/db/sqlite";
 import { migrateFinyk } from "../lib/clientMigrate";
 import { MonoNotConnectedError } from "../lib/monoBankErrors";
@@ -43,11 +42,7 @@ import {
   writeMonoAccounts,
   writeMonoAccountSnapshots,
 } from "../lib/monoMirror";
-import {
-  getCachedFinykMonoMirrorState,
-  refreshFinykMonoMirrorState,
-  type MonoMirrorRefreshHint,
-} from "../lib/monoMirrorReader";
+import { getCachedFinykMonoMirrorState } from "../lib/monoMirrorReader";
 import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import {
   notifyFinykMonoMirrorRefresh,
@@ -62,20 +57,6 @@ import { useMonoRemoteHistoryPurge } from "./useMonoRemoteHistoryPurge";
 const SYNC_STATE_STALE = 30_000;
 const ACCOUNTS_STALE = 5 * 60_000;
 const EMPTY_JARS: MonoJarDto[] = [];
-
-/**
- * Перечитує дзеркало лише коли щойно записаний пакет його змінив; повертає
- * `true`, якщо кеш справді оновлено (тоді варто сповістити споживачів).
- */
-async function refreshMirrorIfChanged(
-  client: SqliteMigrationClient,
-  userId: string,
-  hint: MonoMirrorRefreshHint,
-): Promise<boolean> {
-  const before = getCachedFinykMonoMirrorState();
-  const after = await refreshFinykMonoMirrorState(client, userId, hint);
-  return after !== before;
-}
 
 /**
  * Webhook-backed Monobank hook (Track C).
@@ -242,10 +223,14 @@ export function useMonobankWebhook({
   const { from: fromDate, to: toDate } = kyivMonthRangeIso(kyivYear, kyivMonth);
   const txQueryKey = `${fromDate}|${toDate}`;
 
+  // Надгробки сервера (скасований холд) прибирають операцію з дзеркала.
+  const fetchPage = useFetchMonoTransactions(userId);
+
   const txQuery = useQuery<MonoTransactionDto[]>({
     queryKey: finykKeys.monoWebhookTransactions(txQueryKey),
-    queryFn: ({ signal }) =>
-      fetchAllMonoTransactions({ from: fromDate, to: toDate }, { signal }),
+    queryFn: async ({ signal }) =>
+      (await fetchPage({ from: fromDate, to: toDate }, { signal }))
+        .transactions,
     enabled: enabled && isConnected,
     // A restored query can predate new bank operations even inside 60s.
     // It must revalidate when sync-state enables it, as well as on focus.
@@ -477,8 +462,10 @@ export function useMonobankWebhook({
       const data = await queryClient.fetchQuery({
         queryKey: finykKeys.monoWebhookTransactions(rangeKey),
         queryFn: async ({ signal }) => {
-          const { transactions: rows, truncated } =
-            await fetchAllMonoTransactionsWithMeta({ from, to }, { signal });
+          const { transactions: rows, truncated } = await fetchPage(
+            { from, to },
+            { signal },
+          );
           if (truncated) {
             logger.warn("[finyk.monoHistory] range truncated at page limit", {
               loaded: rows.length,
@@ -499,7 +486,7 @@ export function useMonobankWebhook({
         .map(webhookTxToNormalized)
         .sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
     },
-    [queryClient],
+    [queryClient, fetchPage],
   );
 
   /**

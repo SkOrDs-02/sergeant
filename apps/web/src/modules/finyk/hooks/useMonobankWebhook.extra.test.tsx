@@ -47,6 +47,7 @@ vi.mock("./monoTransactionsLoader", () => ({
   fetchAllMonoTransactionsWithMeta: async (...args: unknown[]) => ({
     transactions: await fetchAllMonoTransactions(...args),
     truncated: Boolean(truncatedFlag.value),
+    deletedIds: [],
   }),
 }));
 

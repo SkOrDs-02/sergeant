@@ -10,6 +10,7 @@ import { fmtDate } from "../utils";
 import { getSubscriptionDueDate } from "../lib/upcomingSchedule";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import { Card } from "@shared/components/ui/Card";
 import { FinanceItemHeading } from "./FinanceItemHeading";
 import { Button } from "@shared/components/ui/Button";
@@ -65,6 +66,8 @@ interface SubCardProps {
   }) => void;
   onLinkTransactions?: () => void;
   showBalance?: boolean;
+  /** Квартальна/річна підписка без місяця: показати рядок-перехід у редагування. */
+  needsBillingMonth?: boolean;
 }
 
 // Картка підписки. Всередині тримає лише локальний стан редагування,
@@ -76,6 +79,7 @@ function SubCardComponent({
   onEdit,
   onLinkTransactions,
   showBalance = true,
+  needsBillingMonth = false,
 }: SubCardProps) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({
@@ -270,6 +274,15 @@ function SubCardComponent({
                 ? `· ${sub.billingDay}-го`
                 : `· ${SUBSCRIPTION_PERIOD_LABEL[cadence.period].toLowerCase()}`}
             </div>
+            {needsBillingMonth && onEdit && (
+              <button
+                type="button"
+                className="mt-0.5 block text-style-caption text-text underline"
+                onClick={() => setEditing(true)}
+              >
+                {finykOpsMessages.recurring.needsMonth}
+              </button>
+            )}
             {sub.linkedTxId && lastTx && (
               <div className="text-style-caption text-text mt-0.5">
                 Привʼязано до операції · оновлює суму та дату

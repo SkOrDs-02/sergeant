@@ -46,6 +46,9 @@ interface Args {
   initialDescription: string | null | undefined;
   initialAmount: number | null | undefined;
   initialDate: string | null | undefined;
+  initialKind: ManualExpenseKind | null | undefined;
+  initialAccount: ManualAccount | undefined;
+  initialTags: readonly string[] | null | undefined;
   frequentCategories: readonly FrequentCategory[];
   customIds: ReadonlySet<string>;
   customIncomeIds: ReadonlySet<string>;
@@ -73,6 +76,9 @@ export function useManualExpenseOpenInit({
   initialDescription,
   initialAmount,
   initialDate,
+  initialKind,
+  initialAccount,
+  initialTags,
   frequentCategories,
   customIds,
   customIncomeIds,
@@ -167,6 +173,10 @@ export function useManualExpenseOpenInit({
           initialDescription,
           initialAmount,
           initialDate,
+          initialKind,
+          initialAccount,
+          initialTags,
+          customIncomeIds,
           frequentCategories,
           customIds,
           cashOnHandExists,
@@ -191,6 +201,9 @@ export function useManualExpenseOpenInit({
     initialDescription,
     initialAmount,
     initialDate,
+    initialKind,
+    initialAccount,
+    initialTags,
     frequentCategories,
     description,
     amount,

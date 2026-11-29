@@ -123,6 +123,64 @@ describe("SubscriptionForm", () => {
     expect(setShowSubForm).toHaveBeenCalledWith(false);
   });
 
+  it("періодичність: квартальна без місяця неактивна, з місяцем зберігає period і billingMonth", () => {
+    const setSubscriptions = vi.fn();
+    const base = {
+      name: "Хостинг",
+      emoji: "\u{1F4F1}",
+      keyword: "",
+      billingDay: 10,
+      currency: "UAH",
+    };
+    const { unmount } = render(
+      <SubscriptionForm
+        newSub={{ ...base, period: "quarterly" }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("Як часто списується")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
+    expect(screen.getByText("Обери місяць списання.")).toBeInTheDocument();
+    unmount();
+
+    render(
+      <SubscriptionForm
+        newSub={{ ...base, period: "yearly", billingMonth: 3 }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    const saved = setSubscriptions.mock.calls[0]?.[0]([]);
+    expect(saved[0]).toMatchObject({ period: "yearly", billingMonth: 3 });
+  });
+
+  it("місячна підписка не пише period у запис", () => {
+    const setSubscriptions = vi.fn();
+    render(
+      <SubscriptionForm
+        newSub={{
+          name: "Netflix",
+          emoji: "x",
+          keyword: "",
+          billingDay: 5,
+          currency: "UAH",
+          period: "monthly",
+        }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    const saved = setSubscriptions.mock.calls[0]?.[0]([]);
+    expect(saved[0]).not.toHaveProperty("period");
+    expect(saved[0]).not.toHaveProperty("billingMonth");
+  });
+
   it("calls setShowSubForm(false) on cancel", () => {
     const onCancel = vi.fn();
     const { container } = render(

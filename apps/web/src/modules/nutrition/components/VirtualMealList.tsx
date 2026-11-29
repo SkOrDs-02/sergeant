@@ -10,6 +10,7 @@ import { type Meal, type MealTypeId } from "@sergeant/nutrition-domain";
 import { MEAL_ORDER, MEAL_META } from "../lib/mealTypes";
 import { Icon } from "@shared/components/ui/Icon";
 import { formatNumberUk } from "@sergeant/shared";
+import { messages } from "@shared/i18n/uk";
 import { MealRow } from "./MealRow";
 
 const MEAL_ROW_HEIGHT = 60;
@@ -108,10 +109,11 @@ export function VirtualMealList({
               rightLabel={
                 <span className="inline-flex items-center gap-1.5">
                   <Icon name="trash" size={18} aria-hidden />
-                  Видалити
+                  {messages.nutrition.mealList.remove}
                 </span>
               }
-              rightColor="bg-danger"
+              rightActionLabel={messages.nutrition.mealList.remove}
+              rightColor="bg-danger-strong"
             >
               <MealRow
                 meal={item.meal}

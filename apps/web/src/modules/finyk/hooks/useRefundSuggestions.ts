@@ -24,6 +24,8 @@ import {
   type RefundLinkSuggestion,
 } from "@sergeant/finyk-domain/domain/refundMatching";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import { getExpenseCategoryForTransaction } from "@sergeant/finyk-domain/lib/categories";
+import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { useStorageReady } from "../../../core/db/storageReady";
 
@@ -49,6 +51,14 @@ export interface UseRefundSuggestionsArgs {
   skipTxIds: ReadonlySet<string>;
   excludedStatTxIds: readonly string[] | undefined;
   toggleExcludeFromStats: (id: string) => void;
+  /**
+   * Ручні категорії, правила магазинів і власні категорії: домен виключає
+   * перекази за ефективною категорією (`categoryId`), тож «переказ людині»,
+   * яку людина або правило так позначили, не пропонується як повернення.
+   */
+  txCategories?: Readonly<Record<string, string | undefined>> | undefined;
+  merchantRules?: MerchantRuleIndex | null | undefined;
+  customCategories?: readonly unknown[] | undefined;
 }
 
 function readRejected(): Set<string> {
@@ -66,6 +76,9 @@ export function useRefundSuggestions({
   skipTxIds,
   excludedStatTxIds,
   toggleExcludeFromStats,
+  txCategories,
+  merchantRules,
+  customCategories,
 }: UseRefundSuggestionsArgs) {
   const kvReady = useStorageReady();
   const [rejected, setRejected] = useState<Set<string>>(readRejected);
@@ -82,7 +95,18 @@ export function useRefundSuggestions({
     const usable = pool.filter((t) => !hidden.has(t.id));
     const byId = new Map(usable.map((t) => [t.id, t]));
     const out: RefundSuggestionView[] = [];
-    for (const s of suggestRefundLinks(usable)) {
+    // Домену потрібні `mcc`, `type` (вони вже в операції) і ефективна
+    // категорія з урахуванням ручного override та правил магазинів.
+    const forDomain = usable.map((t) => ({
+      ...t,
+      categoryId: getExpenseCategoryForTransaction(
+        t,
+        txCategories?.[t.id] ?? null,
+        (customCategories ?? []) as never,
+        merchantRules,
+      ).id,
+    }));
+    for (const s of suggestRefundLinks(forDomain)) {
       if (!visibleIds.has(s.refundTxId)) continue;
       if (
         excludedTxIds.has(s.refundTxId) ||
@@ -106,6 +130,9 @@ export function useRefundSuggestions({
     excludedTxIds,
     skipTxIds,
     rejected,
+    txCategories,
+    merchantRules,
+    customCategories,
   ]);
 
   const confirm = useCallback(

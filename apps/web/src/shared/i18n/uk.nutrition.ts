@@ -152,6 +152,11 @@ export const nutritionPageMessages = {
     remove: "Видалити",
   },
 
+  /** Віртуальний список прийомів їжі (свайп-видалення рядка). */
+  mealList: {
+    remove: "Видалити",
+  },
+
   /** Помʼякшена копія `nutrition-protein-low` при високій частці photoAI. */
   proteinLowEstimated: {
     subtitle: "Білка, схоже, мало, але багато цифр з фото-оцінки.",

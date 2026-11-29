@@ -35,10 +35,7 @@ export function clampSaved(saved: number): number {
   return Math.max(0, saved);
 }
 
-export function isGoalArchived(goal: object): boolean {
-  const at = (goal as { archivedAt?: unknown }).archivedAt;
-  return typeof at === "string" && at !== "";
-}
+export { isGoalArchived } from "@sergeant/finyk-domain/domain/budget";
 
 /** Ціль з виставленою чи знятою `archivedAt`; решта полів без змін. */
 export function withArchivedAt<G extends GoalBudget>(

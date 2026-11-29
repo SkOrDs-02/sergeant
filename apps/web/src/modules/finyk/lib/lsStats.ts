@@ -12,6 +12,7 @@ import {
   buildFinykSpendingUniverse,
 } from "@sergeant/finyk-domain";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
+import { readCashFlowOptions } from "./cashFlowOptions";
 import type { CashOnHandState } from "@sergeant/finyk-domain/domain/cashOnHand";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
 import {
@@ -125,6 +126,7 @@ export function getFinykExcludedTxIdsFromStorage() {
     receivables: prefs.receivables,
     excludedStatTxIds: prefs.excludedStatTxIds,
     cashOnHand: prefs.cashOnHand,
+    cashFlowOptions: readCashFlowOptions(prefs.cashOnHand),
     // Банк із дзеркала: пара «списання ↔ скасування» потребує обох ніг
     // (рішення власника 2026-10-01).
     transactions: getVisibleFinykMonoMirrorState().transactions,
@@ -204,6 +206,7 @@ export function readFinykStatsContext(): FinykStatsContext {
     receivables: prefs.receivables,
     excludedStatTxIds: prefs.excludedStatTxIds,
     cashOnHand: prefs.cashOnHand,
+    cashFlowOptions: readCashFlowOptions(prefs.cashOnHand),
   });
 
   // Правила «Завжди так для цього магазину»: дайджест, коуч і quick-stats

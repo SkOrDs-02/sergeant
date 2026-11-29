@@ -113,6 +113,8 @@ export function FinykScanEntryPoints({
     <>
       {showCorner && (
         <AddAction
+          // Колонки Фініка `max-w-4xl`; без цього кнопка висить посеред списку.
+          className="max-w-4xl"
           sources={[
             { id: "manual", ...src.manual, onSelect: onAddExpense },
             {

@@ -56,6 +56,38 @@ describe("useRefundSuggestions", () => {
     localStorage.clear();
   });
 
+  it("не пропонує повернення для пари «переказ людині і назад» (mcc 4829)", () => {
+    const out = { ...tx("out", -100_000, T0, "Іван П."), mcc: 4829 };
+    const back = { ...tx("back", 100_000, T0 + DAY, "Іван П."), mcc: 4829 };
+    const pool = [out, back] as unknown as Transaction[];
+    const { result } = renderHook(() =>
+      useRefundSuggestions(args({ pool, visibleTx: pool })),
+    );
+    expect(result.current.suggestions).toHaveLength(0);
+  });
+
+  it("враховує ручну категорію «переказ людині» як виключення", () => {
+    const base = [
+      tx("spend2", -50_000, T0, "Rozetka"),
+      tx("refund2", 20_000, T0 + 5 * DAY, "Повернення коштів Rozetka"),
+    ];
+    expect(
+      renderHook(() =>
+        useRefundSuggestions(args({ pool: base, visibleTx: base })),
+      ).result.current.suggestions,
+    ).toHaveLength(1);
+    const { result } = renderHook(() =>
+      useRefundSuggestions(
+        args({
+          pool: base,
+          visibleTx: base,
+          txCategories: { spend2: "p2p_transfer" },
+        }),
+      ),
+    );
+    expect(result.current.suggestions).toHaveLength(0);
+  });
+
   it("пропонує часткове повернення до витрати того ж мерчанта", () => {
     const { result } = renderHook(() => useRefundSuggestions(args()));
     expect(result.current.suggestions).toHaveLength(1);

@@ -174,7 +174,7 @@ export function WorkoutHistoryList({
                 !w.endedAt ? undefined : () => handleSwipeDelete(w.id)
               }
               rightLabel={messages.actions.delete}
-              rightColor="bg-danger"
+              rightColor="bg-danger-strong"
             >
               <WorkoutRow w={w} onOpen={() => onOpenWorkout(w.id)} />
             </SwipeToAction>

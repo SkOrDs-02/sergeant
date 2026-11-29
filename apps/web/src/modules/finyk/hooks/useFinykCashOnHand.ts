@@ -13,6 +13,7 @@ import {
   findCashDepositTxIds,
   findCashFlowExcludedTxIds,
   findCashTransferTxIds,
+  setCashFlowOption as setCashFlowOptionState,
   toggleCashCountAsExpense,
   toggleCashIgnoreDeposit,
   withCashAdjustment,
@@ -139,21 +140,11 @@ export function useFinykCashOnHand(
     [setCashOnHand],
   );
 
-  // Перемикач опції. Поле `flowOptions` у стані готівки ще не вміє зберігати
-  // `sanitizeCashOnHand` (див. `lib/cashFlowOptions.ts`), тож до правки домену
-  // UI за прапорцем не викликає цю дію.
+  // Перемикач опції: `flowOptions` у стані готівки зберігає лише `true`.
   const setCashFlowOption = useCallback(
     (key: CashFlowOptionKey, value: boolean) => {
       setCashOnHand((prev) =>
-        prev
-          ? ({
-              ...prev,
-              flowOptions: {
-                ...((prev as { flowOptions?: object }).flowOptions ?? {}),
-                [key]: value,
-              },
-            } as typeof prev)
-          : prev,
+        prev ? setCashFlowOptionState(prev, key, value) : prev,
       );
     },
     [setCashOnHand],

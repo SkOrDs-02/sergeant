@@ -98,6 +98,9 @@ describe("RecurringSuggestions: рідкі регулярні платежі", (
         defaultOpen
       />,
     );
+    // Два списання: слабкий кандидат ховається за «Ще N можливих».
+    expect(screen.queryByText("Щороку")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ще 1 можливих" }));
     expect(screen.getByText("Щороку")).toBeInTheDocument();
     expect(
       screen.getByText(/наступне списання близько .* 2026/),
@@ -113,6 +116,7 @@ describe("RecurringSuggestions: рідкі регулярні платежі", (
         onAdd={onAdd}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Ще 1 можливих" }));
     fireEvent.click(screen.getByRole("button", { name: "+ Підписка" }));
     expect(onAdd).toHaveBeenCalledWith(
       expect.objectContaining({

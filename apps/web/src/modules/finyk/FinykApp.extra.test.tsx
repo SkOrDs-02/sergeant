@@ -312,12 +312,30 @@ vi.mock("./components/FinykLoginScreen", () => ({
     onContinueWithoutBank,
     onBackToHub,
     onConnect,
+    historyConflict,
+    resolvingHistoryConflict,
+    onResolveHistoryConflict,
+    onDismissHistoryConflict,
   }: {
     onContinueWithoutBank: () => void;
     onBackToHub: () => void;
     onConnect: (token: string) => void;
+    historyConflict?: boolean;
+    resolvingHistoryConflict?: boolean;
+    onResolveHistoryConflict?: () => void;
+    onDismissHistoryConflict?: () => void;
   }) => (
-    <div data-testid="finyk-login-screen">
+    <div
+      data-testid="finyk-login-screen"
+      data-conflict={String(historyConflict)}
+      data-resolving={String(resolvingHistoryConflict)}
+    >
+      <button type="button" onClick={onResolveHistoryConflict}>
+        Resolve conflict
+      </button>
+      <button type="button" onClick={onDismissHistoryConflict}>
+        Dismiss conflict
+      </button>
       <button type="button" onClick={onContinueWithoutBank}>
         Без банку overlay
       </button>
@@ -638,6 +656,36 @@ describe("FinykApp (extra) — first-run navigation", () => {
 // ── Login overlay callbacks ───────────────────────────────────────────────────
 
 describe("FinykApp (extra) — login overlay callbacks", () => {
+  it("прокидає конфлікт чужої історії з хука на екран підключення", async () => {
+    const resolve = vi.fn();
+    const dismiss = vi.fn();
+    const original = vi.mocked(useMonobank).getMockImplementation();
+    vi.mocked(useMonobank).mockReturnValue({
+      clientInfo: null,
+      connecting: false,
+      error: null,
+      authError: null,
+      setAuthError: vi.fn(),
+      connect: vi.fn(),
+      accounts: [],
+      transactions: [],
+      syncState: null,
+      foreignHistoryConflict: true,
+      resolvingForeignHistory: true,
+      resolveForeignHistory: resolve,
+      dismissForeignHistory: dismiss,
+    } as unknown as ReturnType<typeof useMonobank>);
+    render(<FinykApp onOpenAuth={NOOP_AUTH} pwaAction="connect_bank" />);
+    const screenEl = await screen.findByTestId("finyk-login-screen");
+    expect(screenEl.dataset["conflict"]).toBe("true");
+    expect(screenEl.dataset["resolving"]).toBe("true");
+    fireEvent.click(screen.getByText("Resolve conflict"));
+    fireEvent.click(screen.getByText("Dismiss conflict"));
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    if (original) vi.mocked(useMonobank).mockImplementation(original);
+  });
+
   it("'Без банку overlay' calls enableFinykManualOnly and closes overlay", async () => {
     render(<FinykApp onOpenAuth={NOOP_AUTH} pwaAction="connect_bank" />);
     await screen.findByTestId("finyk-login-screen");

@@ -215,6 +215,11 @@ export function initNewEntry(args: {
   initialDescription: string | null | undefined;
   initialAmount: number | null | undefined;
   initialDate: string | null | undefined;
+  /** Prefill «Дублювати»: тип, рахунок і теги оригіналу. */
+  initialKind?: ManualExpenseKind | null | undefined;
+  initialAccount?: ManualAccount | undefined;
+  initialTags?: readonly string[] | null | undefined;
+  customIncomeIds?: ReadonlySet<string> | undefined;
   frequentCategories: readonly FrequentCategory[];
   customIds: ReadonlySet<string>;
   cashOnHandExists: boolean;
@@ -237,7 +242,10 @@ export function initNewEntry(args: {
     !!args.initialCategory ||
     !!args.initialDescription ||
     args.initialAmount != null ||
-    !!args.initialDate;
+    !!args.initialDate ||
+    !!args.initialKind ||
+    !!args.initialAccount ||
+    !!args.initialTags?.length;
   if (args.lockDraftPending) {
     return {
       kind: "expense",
@@ -265,27 +273,42 @@ export function initNewEntry(args: {
       },
     };
   }
+  const kind: ManualExpenseKind =
+    args.initialKind === "income" ? "income" : "expense";
+  const account: ManualAccount =
+    args.initialAccount === "cash" && args.cashOnHandExists
+      ? "cash"
+      : fresh.account;
   const values: ExpenseFormValues = {
     description:
       typeof args.initialDescription === "string"
         ? args.initialDescription
         : "",
     amount: args.initialAmount != null ? String(args.initialAmount) : "",
-    category: resolveStartCategory(
-      args.initialCategory,
-      args.frequentCategories,
-      args.customIds,
-    ),
+    category:
+      kind === "income" && args.initialCategory
+        ? args.customIncomeIds?.has(args.initialCategory)
+          ? args.initialCategory
+          : upgradeIncomeCategory(args.initialCategory)
+        : resolveStartCategory(
+            args.initialCategory,
+            args.frequentCategories,
+            args.customIds,
+          ),
     date: args.initialDate || toKyivISODate(),
   };
+  const tags = args.initialTags?.length ? args.initialTags : null;
   return {
-    kind: "expense",
-    account: fresh.account,
-    tags: null,
+    kind,
+    account,
+    tags,
     restoredKind: null,
-    baseline: makeDraftBaseline(values, fresh.account, {
-      keepWhenClean: hasPrefill,
-    }),
+    // Теги prefill-у входять у базову лінію: форма «Дублювати» без змін не
+    // вважається брудною й не затирає справжню чернетку.
+    baseline: {
+      ...makeDraftBaseline(values, account, { keepWhenClean: hasPrefill }),
+      tags: tags ?? [],
+    },
     values,
   };
 }

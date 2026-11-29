@@ -34,6 +34,7 @@ import { NetworthChart } from "./NetworthChart";
 import { FinykInsightsBlock } from "./FinykInsightsBlock";
 import { RecurringSuggestions } from "./RecurringSuggestions";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
 const NOW = new Date(2026, 5, 20, 12, 0, 0);
 
@@ -61,6 +62,7 @@ const SERIES = [
 ];
 
 afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
   clearFinykSqliteCache();
   vi.useRealTimers();
 });

@@ -16,6 +16,10 @@ import type { AssetKind } from "./AssetKindChoice";
 import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
+import {
+  EMPTY_NEW_SUBSCRIPTION,
+  type NewSubscriptionFields,
+} from "../lib/subscriptionFormSave";
 
 // AI-NOTE: Props mirror the original Assets component signature from FinykApp.
 // The original component was untyped; we use loose structural types here to
@@ -191,19 +195,9 @@ export function useAssetsState({
     note: "",
     dueDate: "",
   });
-  const [newSub, setNewSub] = useState<{
-    name: string;
-    emoji: string;
-    keyword: string;
-    billingDay: string | number;
-    currency: string;
-  }>({
-    name: "",
-    emoji: "\u{1F4F1}",
-    keyword: "",
-    billingDay: "",
-    currency: "UAH",
-  });
+  const [newSub, setNewSub] = useState<NewSubscriptionFields>(
+    EMPTY_NEW_SUBSCRIPTION,
+  );
   type TxPicker =
     | { type: "sub"; subId: string }
     | { type: "recv"; id: string }

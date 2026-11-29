@@ -203,6 +203,8 @@ export interface MonoMirrorRefreshHint {
   accounts?: ReadonlyArray<{ id: string; [k: string]: unknown }>;
   /** Видалені рахунки: без операцій цих рахунків у кеші видалення порожнє. */
   deletedAccountIds?: ReadonlyArray<string>;
+  /** Видалені операції (надгробки): кеш, що ще тримає їх, перечитується. */
+  deletedTransactionIds?: ReadonlyArray<string>;
 }
 
 function jsonSame(a: unknown, b: unknown): boolean {
@@ -219,11 +221,13 @@ function cacheAlreadyHolds(
   if (cacheUserId !== userId) return false;
   // Інше перечитування ще в дорозі: кеш може скоро змінитись, пропуск небезпечний.
   if (refreshSeq !== publishedSeq) return false;
-  const { transactions, accounts, deletedAccountIds } = hint;
+  const { transactions, accounts, deletedAccountIds, deletedTransactionIds } =
+    hint;
   const hasBatch =
     (transactions?.length ?? 0) > 0 ||
     (accounts?.length ?? 0) > 0 ||
-    (deletedAccountIds?.length ?? 0) > 0;
+    (deletedAccountIds?.length ?? 0) > 0 ||
+    (deletedTransactionIds?.length ?? 0) > 0;
   if (!hasBatch) return false;
 
   if (transactions && transactions.length > 0) {
@@ -249,6 +253,12 @@ function cacheAlreadyHolds(
     for (const t of cache.transactions) {
       const accountId = t.accountId ?? "";
       if (gone.has(accountId)) return false;
+    }
+  }
+  if (deletedTransactionIds && deletedTransactionIds.length > 0) {
+    const gone = new Set(deletedTransactionIds);
+    for (const t of cache.transactions) {
+      if (gone.has(t.id)) return false;
     }
   }
   return true;

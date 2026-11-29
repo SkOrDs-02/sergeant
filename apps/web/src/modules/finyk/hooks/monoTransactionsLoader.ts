@@ -20,16 +20,33 @@ export interface MonoTransactionsPage {
    * обрізаний, старіші операції діапазону не завантажені.
    */
   truncated: boolean;
+  /**
+   * Надгробки: id операцій, які сервер позначив видаленими (скасований холд),
+   * зібрані з усіх прочитаних сторінок без дублів. Поле відсутнє на сторінці
+   * = жодного. Дзеркало на пристрої мусить їх видалити.
+   */
+  deletedIds: string[];
+}
+
+/** Id, які сервер водночас віддав у `data`, не надгробок. */
+function dropReturned(
+  deleted: ReadonlySet<string>,
+  rows: readonly MonoTransactionDto[],
+): string[] {
+  if (deleted.size === 0) return [];
+  const live = new Set(rows.map((r) => r.monoTxId));
+  return [...deleted].filter((id) => !live.has(id));
 }
 
 /**
- * Як {@link fetchAllMonoTransactions}, але з сигналом обрізання.
+ * Як {@link fetchAllMonoTransactions}, але з сигналом обрізання й надгробками.
  */
 export async function fetchAllMonoTransactionsWithMeta(
   params: MonoTransactionsRange,
   opts?: { signal?: AbortSignal },
 ): Promise<MonoTransactionsPage> {
   const all: MonoTransactionDto[] = [];
+  const deleted = new Set<string>();
   let cursor: string | undefined;
 
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -46,11 +63,24 @@ export async function fetchAllMonoTransactionsWithMeta(
       { ...(opts?.signal !== undefined ? { signal: opts.signal } : {}) },
     );
     if (result.data.length > 0) all.push(...result.data);
-    if (!result.nextCursor) return { transactions: all, truncated: false };
+    for (const id of result.deletedIds ?? []) deleted.add(id);
+    // Операція, що «воскресла», приходить у `data`: надгробок із сусідньої
+    // сторінки її не перекриває, бо інтервали сторінок не перетинаються.
+    if (!result.nextCursor) {
+      return {
+        transactions: all,
+        truncated: false,
+        deletedIds: dropReturned(deleted, all),
+      };
+    }
     cursor = result.nextCursor;
   }
 
-  return { transactions: all, truncated: true };
+  return {
+    transactions: all,
+    truncated: true,
+    deletedIds: dropReturned(deleted, all),
+  };
 }
 
 /**

@@ -260,6 +260,39 @@ describe("appendFinanceLines", () => {
     expect(out).toContain("Відпустка");
   });
 
+  it("архівна ціль і архівний борг у контекст не потрапляють", () => {
+    const out = joined(
+      baseData({
+        budgets: [
+          {
+            id: "b2",
+            type: "goal",
+            name: "Відпустка",
+            targetAmount: 30000,
+            savedAmount: 10000,
+            archivedAt: "2026-11-01",
+          },
+        ],
+        manualDebts: [
+          {
+            id: "d1",
+            name: "АрхівнийБорг",
+            amount: 500,
+            totalAmount: 500,
+            dueDate: "",
+            emoji: "",
+            linkedTxIds: [],
+            archivedAt: "2026-11-01",
+          },
+        ],
+      }),
+      NOW,
+    );
+    expect(out).not.toContain("[Цілі]");
+    expect(out).not.toContain("Відпустка");
+    expect(out).not.toContain("АрхівнийБорг");
+  });
+
   it("budget limits are windowed to the current month (стадія 2c — хвіст)", () => {
     // `[Ліміти]` лишався єдиним рядком файла, що рахував МІСЯЧНИЙ ліміт по
     // ВСЬОМУ mono-mirror: витрата за травень тягнулась у червневе «спожито»,

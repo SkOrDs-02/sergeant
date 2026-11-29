@@ -46,12 +46,14 @@ vi.mock("../../../core/observability/analytics", () => ({
 
 const fetchAllMonoTransactions = vi.fn();
 const truncatedFlag = vi.hoisted(() => ({ value: false }));
+const deletedIdsFlag = vi.hoisted(() => ({ value: [] as string[] }));
 vi.mock("./monoTransactionsLoader", () => ({
   fetchAllMonoTransactions: (...args: unknown[]) =>
     fetchAllMonoTransactions(...args),
   fetchAllMonoTransactionsWithMeta: async (...args: unknown[]) => ({
     transactions: await fetchAllMonoTransactions(...args),
     truncated: Boolean(truncatedFlag.value),
+    deletedIds: [...deletedIdsFlag.value],
   }),
 }));
 
@@ -76,7 +78,10 @@ const writeMonoTransactions = vi.fn();
 const writeMonoAccounts = vi.fn();
 const writeMonoAccountSnapshots = vi.fn();
 const deleteMonoTransactionsOfAccounts = vi.fn();
+const deleteMonoTransactionsByIds = vi.fn();
 vi.mock("../lib/monoMirror", () => ({
+  deleteMonoTransactionsByIds: (...args: unknown[]) =>
+    deleteMonoTransactionsByIds(...args),
   deleteMonoTransactionsOfAccounts: (...args: unknown[]) =>
     deleteMonoTransactionsOfAccounts(...args),
   writeMonoTransactions: (...args: unknown[]) => writeMonoTransactions(...args),
@@ -161,6 +166,8 @@ beforeEach(() => {
   mockedAccounts.mockResolvedValue([]);
   mockedJars.mockResolvedValue([]);
   deleteMonoTransactionsOfAccounts.mockResolvedValue(undefined);
+  deleteMonoTransactionsByIds.mockResolvedValue(0);
+  deletedIdsFlag.value = [];
 
   // Default: SQLite succeeds
   const migrationClient = makeMigrationClient();
@@ -208,6 +215,33 @@ describe("useMonobankWebhook — mirror tx effect (mirrorEnabled=true, userId se
 
     expect(writeMonoTransactions).toHaveBeenCalledTimes(1);
     expect(refreshFinykMonoMirrorState).toHaveBeenCalled();
+  });
+
+  it("видаляє з дзеркала операції з надгробків сервера (скасований холд)", async () => {
+    const { Wrapper } = makeWrapper(true);
+    mockedSyncState.mockResolvedValue(ACTIVE_STATE);
+    fetchAllMonoTransactions.mockResolvedValue([]);
+    deletedIdsFlag.value = ["hold1", "hold2"];
+
+    const { result } = renderHook(() => useMonobankWebhook(), {
+      wrapper: Wrapper,
+    });
+
+    await waitFor(() => {
+      expect(result.current.syncState.status).toBe("success");
+    });
+    await waitFor(() =>
+      expect(deleteMonoTransactionsByIds).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(String),
+        ["hold1", "hold2"],
+      ),
+    );
+    expect(refreshFinykMonoMirrorState).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      { deletedTransactionIds: ["hold1", "hold2"] },
+    );
   });
 
   it("does NOT write tx to mirror when transactions are empty", async () => {

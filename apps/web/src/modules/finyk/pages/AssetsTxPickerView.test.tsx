@@ -21,6 +21,11 @@ import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 // пропом `transactions`, який хук зливає як базу.
 vi.mock("../hooks/monoTransactionsLoader", () => ({
   fetchAllMonoTransactions: vi.fn(async () => []),
+  fetchAllMonoTransactionsWithMeta: vi.fn(async () => ({
+    transactions: [],
+    truncated: false,
+    deletedIds: [],
+  })),
 }));
 
 function render(ui: ReactElement) {

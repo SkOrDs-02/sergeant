@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { GoalBudgetCard } from "./GoalBudgetCard";
+import { __resetBalanceFirstPaintMirrorForTests } from "../../lib/balanceVisibility";
 
 const budget = {
   id: "g-1",
@@ -30,6 +31,10 @@ function renderCard(
     />,
   );
 }
+
+afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
+});
 
 describe("GoalBudgetCard: зняття, історія, архів", () => {
   beforeEach(() => localStorage.clear());

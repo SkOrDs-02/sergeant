@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
 
 const undo = vi.hoisted(() => ({ last: null as null | (() => void) }));
@@ -78,18 +78,21 @@ describe("AssetsCashOnHand: готівка в мінусі", () => {
     expect(screen.getByLabelText(/Фактична сума/)).toBeInTheDocument();
   });
 
-  it("з плюсом рядка немає; перемикачів руху немає (прапорець вимкнено)", () => {
+  it("з плюсом рядка немає; перемикачі руху є і викликають onToggleOption", () => {
+    const onToggleOption = vi.fn();
     render(
       <AssetsCashOnHand
         balanceMinor={5000}
         onCreate={noop}
         onSetActual={noop}
         showBalance
-        onToggleOption={vi.fn()}
+        onToggleOption={onToggleOption}
       />,
     );
     expect(screen.queryByTestId("finyk-cash-negative")).toBeNull();
-    expect(screen.queryByTestId("finyk-cash-flow")).toBeNull();
+    const flow = screen.getByTestId("finyk-cash-flow");
+    fireEvent.click(within(flow).getAllByRole("switch")[0]!);
+    expect(onToggleOption).toHaveBeenCalledWith("countDeposits", true);
   });
 });
 

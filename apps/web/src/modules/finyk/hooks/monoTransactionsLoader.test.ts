@@ -154,4 +154,32 @@ describe("fetchAllMonoTransactions", () => {
     expect(res.truncated).toBe(false);
     expect(res.transactions).toHaveLength(2);
   });
+
+  it("WithMeta: збирає deletedIds з усіх сторінок без дублів", async () => {
+    mockedTransactions
+      .mockResolvedValueOnce({
+        data: [tx("a")],
+        nextCursor: "c",
+        deletedIds: ["h1", "h2"],
+      })
+      .mockResolvedValueOnce({
+        data: [tx("b")],
+        nextCursor: null,
+        deletedIds: ["h2", "h3"],
+      });
+    const res = await fetchAllMonoTransactionsWithMeta({});
+    expect(res.deletedIds.sort()).toEqual(["h1", "h2", "h3"]);
+  });
+
+  it("WithMeta: відсутнє поле deletedIds = порожній список; воскресла операція не надгробок", async () => {
+    mockedTransactions
+      .mockResolvedValueOnce({ data: [tx("a")], nextCursor: "c" })
+      .mockResolvedValueOnce({
+        data: [tx("b")],
+        nextCursor: null,
+        deletedIds: ["b"],
+      });
+    const res = await fetchAllMonoTransactionsWithMeta({});
+    expect(res.deletedIds).toEqual([]);
+  });
 });

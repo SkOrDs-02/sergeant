@@ -199,16 +199,21 @@ export function useStorage(
   // рахунку стали переказом на готівку і теж виходять зі статистики. Те саме
   // правило `buildFinykExcludedTxIds` застосовує поза модулем.
   const cash = useFinykCashOnHand(slots, bankTxs);
-  const { cashTransferTxIds } = cash;
+  const { cashTransferTxIds, cashFlowExcludedTxIds } = cash;
   const excludedTxIds = useMemo(() => {
-    if (cancelledTxIds.size === 0 && cashTransferTxIds.size === 0) {
+    if (
+      cancelledTxIds.size === 0 &&
+      cashTransferTxIds.size === 0 &&
+      cashFlowExcludedTxIds.size === 0
+    ) {
       return excludedBase;
     }
     const merged = new Set(excludedBase);
     for (const id of cancelledTxIds) merged.add(id);
     for (const id of cashTransferTxIds) merged.add(id);
+    for (const id of cashFlowExcludedTxIds) merged.add(id);
     return merged;
-  }, [excludedBase, cancelledTxIds, cashTransferTxIds]);
+  }, [excludedBase, cancelledTxIds, cashTransferTxIds, cashFlowExcludedTxIds]);
 
   const saveNetworthSnapshot = (networth: number) => {
     const today = toKyivISODate();
@@ -263,6 +268,10 @@ export function useStorage(
     cashOnHand: cash.cashOnHand,
     cashBalanceMinor: cash.cashBalanceMinor,
     cashTransferTxIds,
+    cashFlowOptions: cash.cashFlowOptions,
+    cashDepositTxIds: cash.cashDepositTxIds,
+    toggleCashIgnoreDeposit: cash.toggleCashIgnoreDeposit,
+    setCashFlowOption: cash.setCashFlowOption,
     createCashOnHand: cash.createCashOnHand,
     setCashActualAmount: cash.setCashActualAmount,
     toggleCashCountAsExpense: cash.toggleCashCountAsExpense,

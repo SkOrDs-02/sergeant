@@ -4,7 +4,11 @@ import {
 } from "../../../modules/finyk/constants";
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
-import { limitBudgetCategoryIds } from "@sergeant/finyk-domain/domain/budget";
+import {
+  isGoalArchived,
+  limitBudgetCategoryIds,
+} from "@sergeant/finyk-domain/domain/budget";
+import { isDebtArchived } from "@sergeant/finyk-domain/domain/debtEngine";
 import {
   getExpenseCategoryForTransaction,
   getIncomeCategoryForTransaction,
@@ -80,10 +84,9 @@ function appendBalanceLines(lines: string[], d: AllData): void {
     monoAccounts,
     d.hiddenAccounts,
   );
-  const manualDebtTotal = d.manualDebts.reduce(
-    (s, debt) => s + calcDebtRemaining(debt, d.transactions),
-    0,
-  );
+  const manualDebtTotal = d.manualDebts
+    .filter((debt) => !isDebtArchived(debt))
+    .reduce((s, debt) => s + calcDebtRemaining(debt, d.transactions), 0);
   lines.push(`[Баланс карток] ${fmt(balance)} грн`);
   lines.push(`[Борг кредитки] ${fmt(monoDebt)} грн`);
   if (manualDebtTotal > 0)
@@ -199,7 +202,9 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
 }
 
 function appendDebtLines(lines: string[], d: AllData): void {
-  const active = d.manualDebts.filter((x) => Number(x.totalAmount) > 0);
+  const active = d.manualDebts.filter(
+    (x) => Number(x.totalAmount) > 0 && !isDebtArchived(x),
+  );
   if (active.length === 0) return;
   lines.push(
     `[Деталі боргів] ${active
@@ -213,7 +218,9 @@ function appendDebtLines(lines: string[], d: AllData): void {
 }
 
 function appendReceivableLines(lines: string[], d: AllData): void {
-  const recv = d.receivables.filter((r) => Number(r.amount) > 0);
+  const recv = d.receivables.filter(
+    (r) => Number(r.amount) > 0 && !isDebtArchived(r),
+  );
   if (recv.length === 0) return;
   lines.push(
     `[Мені винні] ${recv
@@ -283,7 +290,10 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
     );
   }
 
-  const goals = d.budgets.filter((b): b is BudgetGoal => b.type === "goal");
+  // Архівні цілі в контекст не потрапляють: чат не має пропонувати їх поповнити.
+  const goals = d.budgets.filter(
+    (b): b is BudgetGoal => b.type === "goal" && !isGoalArchived(b),
+  );
   if (goals.length > 0) {
     lines.push(
       `[Цілі] ${goals.map((b) => `${b.name}: ${fmt(goalSavedAmount(b))}/${fmt(b.targetAmount)} грн`).join(", ")}`,

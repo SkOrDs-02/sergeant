@@ -139,6 +139,12 @@ interface ManualExpenseSheetProps {
   frequentMerchants?: FrequentMerchant[];
   initialCategory?: string | null;
   initialDescription?: string | null;
+  /** Prefill «Дублювати»: тип, рахунок і теги оригіналу (лише створення). */
+  initialKind?: ManualExpenseKind | null | undefined;
+  initialAccount?: ManualAccount | undefined;
+  initialTags?: readonly string[] | null | undefined;
+  /** «Дублювати» запис, що редагується: показується лише в редагуванні. */
+  onDuplicate?: (() => void) | undefined;
   /**
    * Привʼязана сума в гривнях для нового (не edit-mode) запису — напр.
    * «Створити витрату» з чека Сільпо без транзакції. Ігнорується в
@@ -146,10 +152,10 @@ interface ManualExpenseSheetProps {
    * редагування). Число, не рядок: викликач знає суму з БД/API, а не з
    * форми.
    */
-  initialAmount?: number | null;
+  initialAmount?: number | null | undefined;
   /** Дата ("YYYY-MM-DD") для того самого prefill-сценарію, що й
    * `initialAmount`. */
-  initialDate?: string | null;
+  initialDate?: string | null | undefined;
   /**
    * Категорії, які користувач завів сам. Вбудований набір
    * (`CATEGORY_SLUGS`) про них не знає, тож без цього пропа щойно
@@ -214,6 +220,10 @@ export function ManualExpenseSheet({
   initialDescription,
   initialAmount,
   initialDate,
+  initialKind,
+  initialAccount,
+  initialTags,
+  onDuplicate,
   customCategories = [],
   receiptId = null,
   txSplits,
@@ -410,6 +420,9 @@ export function ManualExpenseSheet({
       initialDescription,
       initialAmount,
       initialDate,
+      initialKind,
+      initialAccount,
+      initialTags?.join(","),
     ],
     frequentCategories.map((c) => c.id).join(","),
   );
@@ -424,6 +437,9 @@ export function ManualExpenseSheet({
     initialDescription,
     initialAmount,
     initialDate,
+    initialKind,
+    initialAccount,
+    initialTags,
     frequentCategories,
     customIds,
     customIncomeIds,
@@ -650,6 +666,7 @@ export function ManualExpenseSheet({
           onSubmit={handleSubmit}
           onSubmitKeepOpen={handleSubmitKeepOpen}
           onDelete={handleDelete}
+          onDuplicate={onDuplicate ?? null}
         />
       }
     >

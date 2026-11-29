@@ -4,10 +4,7 @@ import { Money } from "@shared/components/ui/Money";
 import { Switch } from "@shared/components/ui/Switch";
 import { messages } from "@shared/i18n";
 import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
-import {
-  CASH_FLOW_OPTIONS_ENABLED,
-  type CashFlowOptionKey,
-} from "../lib/cashFlowOptions";
+import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
 import { FinanceItemHeading } from "../components/FinanceItemHeading";
 import { CashAmountForm } from "../components/CashAmountForm";
 import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
@@ -130,7 +127,7 @@ export function AssetsCashOnHand({
               onCancel={() => setReconciling(false)}
             />
           )}
-          {CASH_FLOW_OPTIONS_ENABLED && onToggleOption && (
+          {onToggleOption && (
             <div className="mt-3 space-y-2" data-testid="finyk-cash-flow">
               <p className="text-style-label text-text">{d.cashFlowTitle}</p>
               <Switch

@@ -40,6 +40,7 @@ import { requeueFkViolationRejected } from "./requeueFkViolationRejected";
 import { createSyncStreamConsumer } from "./syncStreamConsumer";
 import { readPullSinceCursor } from "./syncOpCursor";
 import { observeSyncSession } from "./syncSessionSignal";
+import { captureManualExpenseConflict } from "./finykManualExpenseConflict";
 import { settleSyncBootPending } from "./initialPullState";
 
 type RuntimeFactory = () => Promise<SyncEngineWriterRuntime>;
@@ -780,12 +781,9 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
         shared.dbSchema.markOutboxRetry(receiptClient(), id, plan),
       markRejected: async (id, reason, meta) => {
         clock.noteOutcome(reason);
-        reportTerminalRejection(
-          id,
-          reason,
-          meta,
-          clock.isSkewed() ? { skewMs: clock.skewMs() } : undefined,
-        );
+        const skew = clock.isSkewed() ? { skewMs: clock.skewMs() } : undefined;
+        reportTerminalRejection(id, reason, meta, skew);
+        await captureManualExpenseConflict(receiptClient(), id, reason, meta);
         return shared.dbSchema.markOutboxRejected(receiptClient(), id, reason);
       },
       // data-51: сервер обрізав мітку пристрою, що поспішає; без цього рядок

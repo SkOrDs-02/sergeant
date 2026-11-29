@@ -116,6 +116,31 @@ export async function deleteMonoTransactionsOfAccounts(
 }
 
 /**
+ * Видаляє з дзеркала операції за id (надгробки сервера: скасований холд).
+ * Оверлеї (категорія, нотатка, теги) живуть в інших таблицях і не чіпаються.
+ * Ідемпотентне.
+ *
+ * @returns кількість id, які передано на видалення.
+ */
+export async function deleteMonoTransactionsByIds(
+  client: SqliteMigrationClient,
+  userId: string,
+  txIds: ReadonlyArray<string>,
+): Promise<number> {
+  const ids = [...new Set(txIds.filter(Boolean))];
+  if (ids.length === 0 || !userId) return 0;
+  for (const chunk of chunked(ids, 400)) {
+    await client.run(
+      `DELETE FROM finyk_mono_transactions
+        WHERE user_id = ?
+          AND tx_id IN (${chunk.map(() => "?").join(", ")})`,
+      [userId, ...chunk],
+    );
+  }
+  return ids.length;
+}
+
+/**
  * Повне очищення дзеркала банку цього користувача: операції, рахунки і знімки
  * балансів. Викликається, коли банківську історію видалено (явна дія людини
  * на цьому пристрої або `hasStoredHistory === false` від сервера після

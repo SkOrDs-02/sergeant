@@ -147,4 +147,20 @@ describe("SubCard: період, невідома валюта, зміна ці�
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/249/);
   });
+
+  it("needsBillingMonth: рядок «Вкажи місяць списання» відкриває редагування", () => {
+    render(
+      <SubCard
+        sub={{ ...baseSub, period: "yearly" }}
+        transactions={[]}
+        onDelete={vi.fn()}
+        onEdit={vi.fn()}
+        needsBillingMonth
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Вкажи місяць списання" }),
+    );
+    expect(screen.getByLabelText("Місяць списання")).toBeInTheDocument();
+  });
 });

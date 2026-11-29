@@ -9,6 +9,7 @@ import {
 } from "../../lib/sqliteReader";
 import { AssetLinkSuggestions } from "./AssetLinkSuggestions";
 import type { AssetLinkSuggestion } from "./useAssetLinks";
+import { __resetBalanceFirstPaintMirrorForTests } from "../../lib/balanceVisibility";
 
 const suggestion = {
   tx: {
@@ -32,7 +33,10 @@ const renderIt = () =>
     />,
   );
 
-afterEach(clearFinykSqliteCache);
+afterEach(() => {
+  clearFinykSqliteCache();
+  __resetBalanceFirstPaintMirrorForTests();
+});
 
 describe("AssetLinkSuggestions: «Приховати суми»", () => {
   it("відкритий режим: сума операції видна", () => {
