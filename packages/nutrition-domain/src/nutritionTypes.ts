@@ -64,6 +64,12 @@ export interface NutritionPrefs {
   /** Щотижневе калібрування цілі за фактичним енергобалансом. */
   adaptiveGoalEnabled: boolean;
   adaptiveGoalIntent: "cutting" | "maintenance" | "bulking";
+  /**
+   * У день із завершеним тренуванням у Фізруку ціль білка вища на денну
+   * надбавку (`trainingDayGoal.ts`). За замовчуванням вимкнено: ціль
+   * людини не міняється без її згоди. Калорії не чіпає.
+   */
+  trainingDayProteinEnabled: boolean;
   /** ISO timestamp останнього успішного автоматичного перерахунку. */
   adaptiveGoalLastUpdatedAt: string | null;
   /**

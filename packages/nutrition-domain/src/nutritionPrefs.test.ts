@@ -28,6 +28,7 @@ describe("defaultNutritionPrefs", () => {
       goalWeightKg: null,
       adaptiveGoalEnabled: true,
       adaptiveGoalIntent: "maintenance",
+      trainingDayProteinEnabled: false,
       adaptiveGoalLastUpdatedAt: null,
       // Додано 2026-09-13 разом зі знімком підстави зміни цілі. Міграції
       // НЕ потребує, і саме це варто зафіксувати: prefs зберігаються як
@@ -220,7 +221,7 @@ describe("normalizeNutritionPrefs", () => {
       const out = normalizeNutritionPrefs({
         mealTemplates: [{ name: "Х", mealType: "lunch" }],
       });
-      expect(out.mealTemplates[0]!.id).toMatch(/^tpl_\d+$/);
+      expect(out.mealTemplates[0]!.id).toMatch(/^tpl_[0-9a-z]+$/);
     });
 
     it("macros нормалізується через @sergeant/shared (negative → null)", () => {
@@ -380,5 +381,73 @@ describe("adaptiveGoalLastReason", () => {
       normalizeNutritionPrefs({ goalWeightKg: 500 }).goalWeightKg,
     ).toBeNull();
     expect(normalizeNutritionPrefs({ goalWeightKg: 75 }).goalWeightKg).toBe(75);
+  });
+});
+
+describe("normalizeNutritionPrefs: регресії", () => {
+  it("шаблони без id отримують різні id", () => {
+    const p = normalizeNutritionPrefs({
+      mealTemplates: [{ name: "a" }, { name: "b" }],
+    });
+    expect(p.mealTemplates[0]!.id).not.toBe(p.mealTemplates[1]!.id);
+  });
+  it("servings: від'ємне → 1", () => {
+    expect(normalizeNutritionPrefs({ servings: -3 }).servings).toBe(1);
+  });
+  it("adaptiveGoalEnabled: рядок «false» → false", () => {
+    expect(
+      normalizeNutritionPrefs({ adaptiveGoalEnabled: "false" })
+        .adaptiveGoalEnabled,
+    ).toBe(false);
+  });
+  it("waterGoalMl і цілі обмежені серверною стелею", () => {
+    const p = normalizeNutritionPrefs({
+      waterGoalMl: 1e9,
+      dailyTargetKcal: 1e9,
+    });
+    expect(p.waterGoalMl).toBe(10_000);
+    expect(p.dailyTargetKcal).toBe(20_000);
+  });
+});
+
+describe("id шаблонів без id: детермінованість", () => {
+  const raw = { mealTemplates: [{ name: "Вівсянка", macros: { kcal: 300 } }] };
+  it("стабільний між нормалізаціями", () => {
+    expect(normalizeNutritionPrefs(raw).mealTemplates[0]!.id).toBe(
+      normalizeNutritionPrefs(raw).mealTemplates[0]!.id,
+    );
+  });
+  it("однакові шаблони отримують суфікс колізії, різні не мають", () => {
+    const p = normalizeNutritionPrefs({
+      mealTemplates: [
+        { name: "A", macros: { kcal: 1 } },
+        { name: "A", macros: { kcal: 1 } },
+        { name: "B", macros: { kcal: 1 } },
+      ],
+    });
+    const ids = p.mealTemplates.map((t) => t.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[1]).toBe(`${ids[0]}_2`);
+  });
+});
+
+describe("trainingDayProteinEnabled", () => {
+  it("за замовчуванням вимкнено, відсутнє поле теж вимкнено", () => {
+    expect(defaultNutritionPrefs().trainingDayProteinEnabled).toBe(false);
+    expect(normalizeNutritionPrefs({}).trainingDayProteinEnabled).toBe(false);
+    expect(
+      normalizeNutritionPrefs({ trainingDayProteinEnabled: null })
+        .trainingDayProteinEnabled,
+    ).toBe(false);
+  });
+  it("зберігає true і розбирає рядки", () => {
+    expect(
+      normalizeNutritionPrefs({ trainingDayProteinEnabled: true })
+        .trainingDayProteinEnabled,
+    ).toBe(true);
+    expect(
+      normalizeNutritionPrefs({ trainingDayProteinEnabled: "false" })
+        .trainingDayProteinEnabled,
+    ).toBe(false);
   });
 });

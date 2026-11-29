@@ -163,10 +163,30 @@ function buildPantrySummaries(
   return map;
 }
 
-function applyPantryToItem(
+type StockPool = Map<string, Partial<Record<UnitDimension, number>>>;
+
+/** Мутабельна копія запасів: кожна позиція списку забирає свою частку. */
+function buildPools(summaries: Map<string, PantryKeySummary>): StockPool {
+  const pools: StockPool = new Map();
+  for (const [key, summary] of summaries) {
+    pools.set(key, { ...summary.totalsByDimension });
+  }
+  return pools;
+}
+
+/**
+ * Розрахунок однієї позиції проти ЗАПАСУ, що лишився (`pools`), і списання
+ * використаного. Два рядки з одним ключем («Яйця 10 шт» і «яйця 8 шт» у
+ * різних категоріях) ділять один запас, а не порівнюються кожен із повним.
+ *
+ * Залишок, що після округлення до точності показу дорівнює нулю
+ * (10 шт − 9.7 шт, 1 кг − 0.996 кг), означає «покрито коморою».
+ */
+function resolveItem(
   item: ShoppingItem,
   summaries: Map<string, PantryKeySummary>,
-): ShoppingItemWithCalc {
+  pools: StockPool,
+): { item: ShoppingItemWithCalc; covered: boolean } {
   const key = canonicalFoodKey(item.name);
   const summary = key ? summaries.get(key) : undefined;
   const base: ShoppingItemWithCalc = {
@@ -174,72 +194,80 @@ function applyPantryToItem(
     calcNote: "",
     calcSource: "list",
   };
-  if (!summary) return base;
+  if (!summary || !key) return { item: base, covered: false };
 
   const needed = parseQuantity(item.quantity);
   const rep = summary.representative;
-
-  // (в) кількість позиції непарсибельна — не знаємо, скільки треба, тож не
-  // чіпаємо кількість, лише повідомляємо, що в коморі щось є.
-  if (!needed) {
-    return rep
-      ? {
-          ...base,
-          calcNote: `в коморі є ${formatQty(rep.value, rep.unit)} — звір сам`,
-        }
-      : base;
+  // Нотатка «звір сам» показує ЗАЛИШОК запасу після попередніх рядків, а не
+  // повний запас: інакше два рядки «Яйця» обидва казали б «в коморі є 12 шт».
+  let verify: ShoppingItemWithCalc = base;
+  if (rep) {
+    const repDim = unitDimension(rep.unit);
+    const poolLeft =
+      repDim != null ? (pools.get(key)?.[repDim] ?? 0) : rep.value;
+    if (repDim != null && poolLeft > 0) {
+      const left = fromBaseNatural(poolLeft, repDim);
+      verify = {
+        ...base,
+        calcNote: `в коморі є ${formatQty(left.value, left.unit)} — звір сам`,
+      };
+    } else if (repDim == null) {
+      verify = {
+        ...base,
+        calcNote: `в коморі є ${formatQty(rep.value, rep.unit)} — звір сам`,
+      };
+    }
   }
+
+  // (в) кількість позиції непарсибельна — не знаємо, скільки треба.
+  if (!needed) return { item: verify, covered: false };
 
   const dimension = unitDimension(needed.unit);
-  const haveBase = dimension ? summary.totalsByDimension[dimension] : undefined;
-
-  // (в) юніти непорівнянні — комора має позицію, але в іншому вимірі
-  // (напр. список хоче "г", комора має тільки "шт").
-  if (haveBase == null) {
-    return rep
-      ? {
-          ...base,
-          calcNote: `в коморі є ${formatQty(rep.value, rep.unit)} — звір сам`,
-        }
-      : base;
+  // (в) юніти непорівнянні — комора має позицію в іншому вимірі.
+  if (!dimension || summary.totalsByDimension[dimension] == null) {
+    return { item: verify, covered: false };
   }
 
-  const neededBase = toBase(needed.value, needed.unit)?.base ?? 0;
+  const pool = pools.get(key) ?? {};
+  const haveBase = pool[dimension] ?? 0;
+  // Запас цього виміру вже розібрано попередніми позиціями.
+  if (haveBase <= 0) return { item: base, covered: false };
 
-  // (а) повне покриття — `applyPantryToShoppingList` перекладе цю позицію у
-  // `athome` окремим проходом (`isFullyCovered`); тут кількість не чіпаємо.
-  if (haveBase >= neededBase) {
-    return base;
+  const neededBase = toBase(needed.value, needed.unit)?.base ?? 0;
+  const remainingBase = neededBase - haveBase;
+  const decimals = displayDecimalsFor(needed.unit);
+  const remainingValue = fromBaseToUnit(
+    Math.max(0, remainingBase),
+    needed.unit,
+  );
+
+  // Половина кроку показу в базових одиницях: залишок, не більший за неї,
+  // округлився б до нуля (або до «0.01 кг» рівно на межі) і означає «покрито».
+  const halfStepBase =
+    0.5 * 10 ** -decimals * (toBase(1, needed.unit)?.base ?? 1);
+
+  // (а) повне покриття, включно із залишком, що округлюється в нуль.
+  if (remainingBase <= halfStepBase + 1e-9) {
+    pool[dimension] = Math.max(0, haveBase - neededBase);
+    pools.set(key, pool);
+    return { item: base, covered: true };
   }
 
   // (б) часткове покриття — зменшуємо кількість на те, що вже є вдома.
-  const remainingBase = neededBase - haveBase;
-  const remainingValue = fromBaseToUnit(remainingBase, needed.unit);
+  pool[dimension] = 0;
+  pools.set(key, pool);
   const haveInNeededUnit = fromBaseToUnit(haveBase, needed.unit);
   return {
-    ...base,
-    quantity: formatQty(remainingValue, needed.unit),
-    calcNote: `${formatQty(needed.value, needed.unit)} − ${formatQty(
-      haveInNeededUnit,
-      needed.unit,
-    )} у коморі`,
+    item: {
+      ...base,
+      quantity: formatQty(remainingValue, needed.unit),
+      calcNote: `${formatQty(needed.value, needed.unit)} − ${formatQty(
+        haveInNeededUnit,
+        needed.unit,
+      )} у коморі`,
+    },
+    covered: false,
   };
-}
-
-function isFullyCovered(
-  item: ShoppingItem,
-  summaries: Map<string, PantryKeySummary>,
-): boolean {
-  const key = canonicalFoodKey(item.name);
-  const summary = key ? summaries.get(key) : undefined;
-  if (!summary) return false;
-  const needed = parseQuantity(item.quantity);
-  if (!needed) return false;
-  const dimension = unitDimension(needed.unit);
-  const haveBase = dimension ? summary.totalsByDimension[dimension] : undefined;
-  if (haveBase == null) return false;
-  const neededBase = toBase(needed.value, needed.unit)?.base ?? 0;
-  return haveBase >= neededBase;
 }
 
 /**
@@ -256,20 +284,19 @@ export function applyPantryToShoppingList(
   pantryItems: readonly PantryQtyLike[],
 ): CalculatedShoppingList {
   const summaries = buildPantrySummaries(pantryItems);
+  const pools = buildPools(summaries);
   const categories: CalculatedShoppingCategory[] = [];
   const athome: AtHomeShoppingItem[] = [];
 
   for (const cat of list.categories) {
     const activeItems: ShoppingItemWithCalc[] = [];
     for (const item of cat.items) {
-      if (isFullyCovered(item, summaries)) {
-        athome.push({
-          ...applyPantryToItem(item, summaries),
-          categoryName: cat.name,
-        });
+      const resolved = resolveItem(item, summaries, pools);
+      if (resolved.covered) {
+        athome.push({ ...resolved.item, categoryName: cat.name });
         continue;
       }
-      activeItems.push(applyPantryToItem(item, summaries));
+      activeItems.push(resolved.item);
     }
     if (activeItems.length > 0)
       categories.push({ name: cat.name, items: activeItems });
@@ -319,11 +346,9 @@ function findRelatedCategoryName(
   return null;
 }
 
-let lowStockIdSeq = 0;
-
+/** Детермінований id: той самий ключ комори дає той самий id на кожен виклик. */
 function makeLowStockItemId(key: string): string {
-  lowStockIdSeq += 1;
-  return `si_lowstock_${key}_${lowStockIdSeq}`;
+  return `si_lowstock_${key}`;
 }
 
 /**

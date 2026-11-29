@@ -399,3 +399,93 @@ describe("mergeLowStockIntoList", () => {
     expect(result.categories.flatMap((c) => c.items)).toHaveLength(0);
   });
 });
+
+describe("applyPantryToShoppingList: округлення і спільний запас", () => {
+  const list = (
+    items: Array<{ cat: string; name: string; quantity: string }>,
+  ) => ({
+    categories: [...new Set(items.map((i) => i.cat))].map((name) => ({
+      name,
+      items: items
+        .filter((i) => i.cat === name)
+        .map((i, n) => ({
+          id: `${name}${n}`,
+          name: i.name,
+          quantity: i.quantity,
+          note: "",
+          checked: false,
+        })),
+    })),
+  });
+
+  it("залишок, що округлюється в нуль, означає «покрито коморою»", () => {
+    const eggs = applyPantryToShoppingList(
+      list([{ cat: "A", name: "Яйця", quantity: "10 шт" }]),
+      [{ name: "Яйця", qty: 9.7, unit: "шт" }],
+    );
+    expect(eggs.categories).toHaveLength(0);
+    expect(eggs.athome).toHaveLength(1);
+    const kg = applyPantryToShoppingList(
+      list([{ cat: "A", name: "Борошно", quantity: "1 кг" }]),
+      [{ name: "Борошно", qty: 0.996, unit: "кг" }],
+    );
+    expect(kg.athome).toHaveLength(1);
+  });
+
+  it("два рядки з одним ключем діляться одним запасом", () => {
+    const r = applyPantryToShoppingList(
+      list([
+        { cat: "A", name: "Яйця", quantity: "10 шт" },
+        { cat: "B", name: "яйця", quantity: "8 шт" },
+      ]),
+      [{ name: "Яйця", qty: 12, unit: "шт" }],
+    );
+    expect(r.athome).toHaveLength(1);
+    expect(r.categories).toHaveLength(1);
+    expect(r.categories[0]!.items[0]!.quantity).toBe("6 шт");
+  });
+
+  it("mergeLowStockIntoList дає стабільні id", () => {
+    const empty = { categories: [], athome: [] };
+    const pantry = [{ name: "Сіль", qty: 10, unit: "г" }];
+    const a = mergeLowStockIntoList(empty, pantry, () => ({ id: "x" }));
+    const b = mergeLowStockIntoList(empty, pantry, () => ({ id: "x" }));
+    expect(a.categories[0]!.items[0]!.id).toBe(b.categories[0]!.items[0]!.id);
+  });
+});
+
+describe("applyPantryToShoppingList: межа округлення і нотатка з пулу", () => {
+  const mk = (items: Array<[string, string, string]>) => ({
+    categories: items.map(([cat, name, quantity], n) => ({
+      name: cat,
+      items: [{ id: `i${n}`, name, quantity, note: "", checked: false }],
+    })),
+  });
+
+  it("1 кг проти 995 г покрито (залишок рівно півкроку показу)", () => {
+    const r = applyPantryToShoppingList(mk([["A", "Борошно", "1 кг"]]), [
+      { name: "Борошно", qty: 995, unit: "г" },
+    ]);
+    expect(r.athome).toHaveLength(1);
+    expect(r.categories).toHaveLength(0);
+  });
+
+  it("1 кг проти 900 г лишає «0.1 кг»", () => {
+    const r = applyPantryToShoppingList(mk([["A", "Борошно", "1 кг"]]), [
+      { name: "Борошно", qty: 900, unit: "г" },
+    ]);
+    expect(r.categories[0]!.items[0]!.quantity).toBe("0.1 кг");
+  });
+
+  it("нотатка «звір сам» показує залишок пулу, а не повний запас", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["A", "Яйця", "10 шт"],
+        ["B", "яйця", "декілька"],
+      ]),
+      [{ name: "Яйця", qty: 12, unit: "шт" }],
+    );
+    const second = r.categories.find((c) => c.name === "B")!.items[0]!;
+    expect(second.calcNote).toBe("в коморі є 2 шт — звір сам");
+  });
+});

@@ -4,6 +4,7 @@
  */
 import { normalizeMacrosNullable, type NullableMacros } from "@sergeant/shared";
 
+import { GOAL_INPUT_MAX } from "./nutritionGoals.js";
 import { isMealTypeId } from "./mealTypes.js";
 import { normalizeFavoriteIds } from "./nutritionFavorites.js";
 import {
@@ -21,6 +22,62 @@ function optionalPositiveNumber(v: unknown): number | null {
   if (v == null || v === "") return null;
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function cappedGoal(v: unknown, max: number): number | null {
+  const n = optionalPositiveNumber(v);
+  return n == null ? null : Math.min(n, max);
+}
+
+/** Стабільний 32-бітний хеш (FNV-1a) вмісту шаблону, base36. */
+function contentHash(t: {
+  name: string;
+  mealType: string;
+  macros: NullableMacros;
+}): string {
+  const m = t.macros;
+  const text = [
+    t.name,
+    t.mealType,
+    m.kcal,
+    m.protein_g,
+    m.fat_g,
+    m.carbs_g,
+  ].join("|");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Булеве з JSON/storage: рядки «false»/«0»/«» — хибні, не truthy. */
+function parseBool(v: unknown): boolean {
+  if (typeof v === "string") {
+    const t = v.trim().toLowerCase();
+    return !(
+      t === "" ||
+      t === "false" ||
+      t === "0" ||
+      t === "no" ||
+      t === "off"
+    );
+  }
+  return Boolean(v);
+}
+
+/** Додатне число в `[min, max]`; усе інше (NaN, ≤0, від'ємне) → `fallback`. */
+function positiveOr(
+  v: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (v == null) return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(max, Math.max(min, n));
 }
 
 function normalizeGoalWeight(v: unknown): number | null {
@@ -50,6 +107,7 @@ export function defaultNutritionPrefs(): NutritionPrefs {
     goalWeightKg: null,
     adaptiveGoalEnabled: true,
     adaptiveGoalIntent: "maintenance",
+    trainingDayProteinEnabled: false,
     adaptiveGoalLastUpdatedAt: null,
     adaptiveGoalLastReason: null,
   };
@@ -102,27 +160,37 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
   try {
     const defaults = defaultNutritionPrefs();
     const raw = p as Record<string, unknown>;
-    const waterGoalMl = optionalPositiveNumber(raw["waterGoalMl"]);
+    const waterGoalMl = cappedGoal(raw["waterGoalMl"], GOAL_INPUT_MAX.waterMl);
+    const usedIds = new Set<string>();
     const mealTemplates: MealTemplate[] = Array.isArray(raw["mealTemplates"])
       ? (raw["mealTemplates"] as unknown[])
           .filter(
             (t): t is Record<string, unknown> => !!t && typeof t === "object",
           )
           .map((t) => ({
-            id: String(t["id"] || `tpl_${Date.now()}`),
+            rawId: String(t["id"] || ""),
             name: String(t["name"] || "").trim(),
             mealType: isMealTypeId(t["mealType"]) ? t["mealType"] : "snack",
             macros: normalizeMacrosNullable(t["macros"]) as NullableMacros,
           }))
           .filter((t) => t.name)
           .slice(0, 40)
+          .map(({ rawId, ...t }) => {
+            // Шаблон без id: id детерміновано з вмісту (назва + тип + макроси),
+            // тож він однаковий на кожну нормалізацію — без churn React-ключів
+            // і зайвих sync-патчів. Суфікс `_<n>` лише при колізії.
+            const base = rawId || `tpl_${contentHash(t)}`;
+            let id = base;
+            for (let n = 2; usedIds.has(id); n += 1) id = `${base}_${n}`;
+            usedIds.add(id);
+            return { id, ...t };
+          })
       : [];
     return {
       ...defaults,
       ...(raw as Partial<NutritionPrefs>),
-      servings: raw["servings"] != null ? Number(raw["servings"]) || 1 : 1,
-      timeMinutes:
-        raw["timeMinutes"] != null ? Number(raw["timeMinutes"]) || 25 : 25,
+      servings: positiveOr(raw["servings"], 1, 1, 50),
+      timeMinutes: positiveOr(raw["timeMinutes"], 25, 1, 1440),
       exclude: raw["exclude"] == null ? "" : String(raw["exclude"]),
       recipeMealType:
         raw["recipeMealType"] === "any" || isMealTypeId(raw["recipeMealType"])
@@ -134,10 +202,19 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
           ? raw["recipePantryMode"]
           : "prefer",
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",
-      dailyTargetKcal: optionalPositiveNumber(raw["dailyTargetKcal"]),
-      dailyTargetProtein_g: optionalPositiveNumber(raw["dailyTargetProtein_g"]),
-      dailyTargetFat_g: optionalPositiveNumber(raw["dailyTargetFat_g"]),
-      dailyTargetCarbs_g: optionalPositiveNumber(raw["dailyTargetCarbs_g"]),
+      dailyTargetKcal: cappedGoal(raw["dailyTargetKcal"], GOAL_INPUT_MAX.kcal),
+      dailyTargetProtein_g: cappedGoal(
+        raw["dailyTargetProtein_g"],
+        GOAL_INPUT_MAX.protein_g,
+      ),
+      dailyTargetFat_g: cappedGoal(
+        raw["dailyTargetFat_g"],
+        GOAL_INPUT_MAX.fat_g,
+      ),
+      dailyTargetCarbs_g: cappedGoal(
+        raw["dailyTargetCarbs_g"],
+        GOAL_INPUT_MAX.carbs_g,
+      ),
       mealTemplates,
       // Ключі лише коли вони є: старі prefs не обростають порожніми
       // списками, і синк не шле зайвого патча.
@@ -147,7 +224,7 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
       ...("favoriteRecipeIds" in raw
         ? { favoriteRecipeIds: normalizeFavoriteIds(raw["favoriteRecipeIds"]) }
         : {}),
-      reminderEnabled: Boolean(raw["reminderEnabled"]),
+      reminderEnabled: parseBool(raw["reminderEnabled"]),
       reminderHour:
         raw["reminderHour"] != null &&
         Number.isFinite(Number(raw["reminderHour"]))
@@ -161,12 +238,16 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
       adaptiveGoalEnabled:
         raw["adaptiveGoalEnabled"] == null
           ? optionalPositiveNumber(raw["dailyTargetKcal"]) == null
-          : Boolean(raw["adaptiveGoalEnabled"]),
+          : parseBool(raw["adaptiveGoalEnabled"]),
       adaptiveGoalIntent:
         raw["adaptiveGoalIntent"] === "cutting" ||
         raw["adaptiveGoalIntent"] === "bulking"
           ? raw["adaptiveGoalIntent"]
           : "maintenance",
+      // Лише явне `true`/«true»: відсутнє чи сміттєве значення = вимкнено.
+      trainingDayProteinEnabled:
+        raw["trainingDayProteinEnabled"] != null &&
+        parseBool(raw["trainingDayProteinEnabled"]),
       adaptiveGoalLastUpdatedAt:
         typeof raw["adaptiveGoalLastUpdatedAt"] === "string"
           ? raw["adaptiveGoalLastUpdatedAt"]

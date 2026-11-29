@@ -34,6 +34,8 @@ export * from "./nutritionGoals.js";
 // Довжина серії днів у нормі калорій (O1 — віхи серії в Їжі).
 export * from "./kcalStreak.js";
 export * from "./adaptiveTdee.js";
+// Денна надбавка до цілі білка в тренувальний день (канон §12).
+export * from "./trainingDayGoal.js";
 export * from "./pantryItemId.js";
 export * from "./mergeItems.js";
 export * from "./recipeIds.js";

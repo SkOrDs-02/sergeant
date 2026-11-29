@@ -124,3 +124,10 @@ describe("deviceWallClockToInstant", () => {
     );
   });
 });
+
+describe("addDeviceDays: невалідний вхід", () => {
+  it("повертає вхід без змін, а не NaN-NaN-NaN", () => {
+    expect(addDeviceDays("garbage", 1)).toBe("garbage");
+    expect(addDeviceDays("2026-05-01", Number.NaN)).toBe("2026-05-01");
+  });
+});
