@@ -1,4 +1,9 @@
-import { Router, type Request, type Response } from "express";
+import {
+  Router,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
 import {
   rateLimitExpress,
   requireFreshSession,
@@ -126,7 +131,39 @@ function webhookUrlValidationHandler(_req: Request, res: Response): void {
   res.status(200).type("text/plain").send("ok");
 }
 
-export function createMonoWebhookRouter(): Router {
+/**
+ * Доменні хендлери, що їх можна підмінити в тестах поведінки лімітерів
+ * (`mono-webhook.rateLimit.test.ts`): ін'єкція замість `vi.mock` кожного
+ * модуля. У проді завжди `defaultHandlers`.
+ */
+export interface MonoRouteHandlers {
+  connectHandler: RequestHandler;
+  disconnectHandler: RequestHandler;
+  syncStateHandler: RequestHandler;
+  accountsHandler: RequestHandler;
+  jarsHandler: RequestHandler;
+  transactionsHandler: RequestHandler;
+  backfillHandler: RequestHandler;
+  backfillProgressHandler: RequestHandler;
+  webhookHandler: RequestHandler;
+}
+
+const defaultHandlers: MonoRouteHandlers = {
+  connectHandler,
+  disconnectHandler,
+  syncStateHandler,
+  accountsHandler,
+  jarsHandler,
+  transactionsHandler,
+  backfillHandler,
+  backfillProgressHandler,
+  webhookHandler,
+};
+
+export function createMonoWebhookRouter(
+  overrides: Partial<MonoRouteHandlers> = {},
+): Router {
+  const h: MonoRouteHandlers = { ...defaultHandlers, ...overrides };
   const r = Router();
 
   r.use("/api/mono/connect", setModule("finyk"));
@@ -144,8 +181,8 @@ export function createMonoWebhookRouter(): Router {
   // Header-only маршрут реєструється першим, щоб `POST /api/mono/webhook` без
   // path-secret (edge-rewrite кейс) потрапляв сюди, а не у 404. Monobank
   // реально бʼє у path-варіант нижче.
-  r.post("/api/mono/webhook", monoWebhookLimiter, webhookHandler);
-  r.post("/api/mono/webhook/:secret", monoWebhookLimiter, webhookHandler);
+  r.post("/api/mono/webhook", monoWebhookLimiter, h.webhookHandler);
+  r.post("/api/mono/webhook/:secret", monoWebhookLimiter, h.webhookHandler);
 
   // GET (і HEAD) — валідація URL самим Monobank, див. обробник вище.
   r.get("/api/mono/webhook", webhookUrlValidationHandler);
@@ -180,13 +217,13 @@ export function createMonoWebhookRouter(): Router {
     requireFreshSession(),
     requireVerifiedEmail(),
     monoLimit("connect", 10),
-    connectHandler,
+    h.connectHandler,
   );
   r.post(
     "/api/mono/disconnect",
     requireFreshSession(),
     monoLimit("disconnect", 10),
-    disconnectHandler,
+    h.disconnectHandler,
   );
   // Видалення збереженої банківської історії: деструктивна явна дія людини.
   // `requireFreshSession` це НЕ «свіжа автентифікація»: він лише обходить
@@ -204,32 +241,37 @@ export function createMonoWebhookRouter(): Router {
     "/api/mono/sync-state",
     requireSession(),
     monoLimit("sync-state", 180),
-    syncStateHandler,
+    h.syncStateHandler,
   );
   r.get(
     "/api/mono/accounts",
     requireSession(),
     monoLimit("accounts", 300),
-    accountsHandler,
+    h.accountsHandler,
   );
-  r.get("/api/mono/jars", requireSession(), monoLimit("jars", 60), jarsHandler);
+  r.get(
+    "/api/mono/jars",
+    requireSession(),
+    monoLimit("jars", 60),
+    h.jarsHandler,
+  );
   r.get(
     "/api/mono/transactions",
     requireSession(),
     monoLimit("transactions", 900),
-    transactionsHandler,
+    h.transactionsHandler,
   );
   r.post(
     "/api/mono/backfill",
     requireSession(),
     monoLimit("backfill", 6),
-    backfillHandler,
+    h.backfillHandler,
   );
   r.get(
     "/api/mono/backfill-progress",
     requireSession(),
     monoLimit("backfill-progress", 120),
-    backfillProgressHandler,
+    h.backfillProgressHandler,
   );
 
   return r;

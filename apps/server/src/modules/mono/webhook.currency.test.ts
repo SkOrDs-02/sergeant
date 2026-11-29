@@ -10,10 +10,6 @@ vi.mock("../../obs/logger.js", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => ({ message: String(e) })),
 }));
-vi.mock("../../obs/metrics.js", () => ({
-  monoWebhookReceivedTotal: { inc: vi.fn() },
-  monoWebhookDurationMs: { observe: vi.fn() },
-}));
 vi.mock("../../push/send.js", () => ({
   sendToUserQuietly: vi.fn().mockResolvedValue(undefined),
 }));

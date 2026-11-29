@@ -603,6 +603,33 @@ const ISOLATION_CASES: IsolationCase[] = [
     act: ({ app }) =>
       asA(request(app).post("/api/mono/disconnect").set(MUTATING)),
   },
+  {
+    route: "DELETE /api/mono/data",
+    // У А немає підключення, тож видалення проходить, але лише для його
+    // власних рядків. Якщо WHERE загубить user_id, зникне історія Б (у Б
+    // підключення активне, тож 409 його не вбереже від дірявого запиту) і
+    // снапшот Б зміниться.
+    act: ({ app }) => asA(request(app).delete("/api/mono/data").set(MUTATING)),
+    statuses: [200],
+    extra: (res) =>
+      expect(res.body).toMatchObject({
+        accountsDeleted: 1,
+        transactionsDeleted: 1,
+        jarsDeleted: 1,
+      }),
+    verify: async ({ pool }) => {
+      const mine = await pool.query(
+        `SELECT 1 FROM mono_transaction WHERE user_id = $1`,
+        [USER_A],
+      );
+      expect(mine.rowCount).toBe(0);
+      const theirs = await pool.query(
+        `SELECT 1 FROM mono_transaction WHERE user_id = $1`,
+        [USER_B],
+      );
+      expect(theirs.rowCount).toBe(1);
+    },
+  },
   // ── Privat ──
   {
     route: "GET /api/privat/status",

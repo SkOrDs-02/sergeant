@@ -13,7 +13,8 @@ import request from "supertest";
  *  - сесія (`requireSession` & co) читає користувача із заголовка
  *    `x-test-user` і дає 401 без нього: так перевіряється порядок «сесія ->
  *    лімітер» без Better Auth;
- *  - доменні хендлери (`modules/mono/*`) відповідають 200 і лічать виклики.
+ *  - доменні хендлери (`modules/mono/*`) підміняються ін'єкцією в
+ *    `createMonoWebhookRouter`, відповідають 200 і лічать виклики.
  */
 
 const { webhookCalls } = vi.hoisted(() => ({ webhookCalls: { n: 0 } }));
@@ -55,44 +56,33 @@ vi.mock("../http/index.js", async () => {
   };
 });
 
-vi.mock("../modules/mono/connection.js", () => {
-  const ok = (_req: Request, res: Response) => {
-    res.status(200).json({ ok: true });
-  };
-  return { connectHandler: ok, disconnectHandler: ok, syncStateHandler: ok };
-});
-vi.mock("../modules/mono/read.js", () => {
-  const ok = (_req: Request, res: Response) => {
-    res.status(200).json({ ok: true });
-  };
-  return { accountsHandler: ok, jarsHandler: ok, transactionsHandler: ok };
-});
-vi.mock("../modules/mono/backfill.js", () => {
-  const ok = (_req: Request, res: Response) => {
-    res.status(200).json({ ok: true });
-  };
-  return { backfillHandler: ok, backfillProgressHandler: ok };
-});
-// Хендлер вебхука - це місце, де йде пошук секрету в БД: якщо лімітер
-// спрацював, до нього запит не доходить.
-vi.mock("../modules/mono/webhook.js", async () => {
-  const actual = await vi.importActual<
-    typeof import("../modules/mono/webhook.js")
-  >("../modules/mono/webhook.js");
-  return {
-    ...actual,
-    webhookHandler: (_req: Request, res: Response) => {
-      webhookCalls.n++;
-      res.status(200).json({ ok: true });
-    },
-  };
-});
-
 import { createMonoWebhookRouter } from "./mono-webhook.js";
+
+const okHandler = (_req: Request, res: Response) => {
+  res.status(200).json({ ok: true });
+};
 
 function makeApp() {
   const app = express();
-  app.use(createMonoWebhookRouter());
+  // Доменні хендлери підміняються ін'єкцією (без vi.mock на кожен модуль).
+  // Вебхук - місце, де йде пошук секрету в БД: якщо лімітер спрацював, до
+  // нього запит не доходить.
+  app.use(
+    createMonoWebhookRouter({
+      connectHandler: okHandler,
+      disconnectHandler: okHandler,
+      syncStateHandler: okHandler,
+      accountsHandler: okHandler,
+      jarsHandler: okHandler,
+      transactionsHandler: okHandler,
+      backfillHandler: okHandler,
+      backfillProgressHandler: okHandler,
+      webhookHandler: (_req: Request, res: Response) => {
+        webhookCalls.n++;
+        res.status(200).json({ ok: true });
+      },
+    }),
+  );
   return app;
 }
 

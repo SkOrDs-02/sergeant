@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { query } from "../../db.js";
 import { bankProxyFetch } from "../../lib/bankProxy.js";
+import { RateLimitError } from "../../obs/errors.js";
 import { logger } from "../../obs/logger.js";
 import {
   MonoBackfillResponseSchema,
@@ -509,16 +510,14 @@ export async function backfillHandler(
   }
 
   if (progressByUser.get(userId)?.status === "running") {
-    res.status(429).json({ error: "Backfill already in progress" });
-    return;
+    throw new RateLimitError("Backfill already in progress");
   }
 
   // Спільне з фоновим бекфілом після `connect` (`historyFetch.ts`)
   // взаємне виключення: один бекфіл на користувача незалежно від шляху.
   const lease = acquireBackfillLease(userId);
   if (!lease) {
-    res.status(429).json({ error: "Backfill already in progress" });
-    return;
+    throw new RateLimitError("Backfill already in progress");
   }
   let handedOver = false;
   try {

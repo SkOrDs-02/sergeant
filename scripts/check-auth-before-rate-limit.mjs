@@ -74,6 +74,18 @@ const ALLOWLIST = new Map([
     // зареєстрований ДО router-level `requireSession()`.
     "OAuth callback — сесії на цьому кроці ще немає за побудовою",
   ],
+  [
+    "apps/server/src/routes/mono-webhook.ts::/api/mono/webhook",
+    // Вебхук Monobank без сесії за побудовою: автентифікація — секрет у
+    // шляху, а бакет `api:mono:webhook` ключується хешем секрету, не IP.
+    "webhook без сесії; ліміт ключується хешем секрету",
+  ],
+  [
+    "apps/server/src/routes/mono-webhook.ts::/api/mono/webhook/:secret",
+    // Той самий вебхук, варіант із секретом у шляху: сесії немає, бакет
+    // ключується хешем секрету.
+    "webhook без сесії; ліміт ключується хешем секрету",
+  ],
 ]);
 
 /**

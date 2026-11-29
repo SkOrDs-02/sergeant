@@ -110,10 +110,11 @@ describe("backfillHandler", () => {
   it("returns 429 if backfill already in progress", async () => {
     __getActiveBackfills().set("user_1", true);
 
-    const res = makeRes();
-    await backfillHandler(makeReq(), res);
-    expect(res.statusCode).toBe(429);
-    expect(res.body).toEqual({ error: "Backfill already in progress" });
+    await expect(backfillHandler(makeReq(), makeRes())).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMIT",
+      message: "Backfill already in progress",
+    });
   });
 
   it("lets the legacy active-backfills view clear a user with set(false)", async () => {
@@ -567,9 +568,10 @@ describe("backfillHandler", () => {
   it("повертає 429, якщо бекфіл користувача вже тримає спільна оренда (фоновий після connect)", async () => {
     const held = acquireBackfillLease("user_1");
     expect(held).not.toBeNull();
-    const res = makeRes();
-    await backfillHandler(makeReq(), res);
-    expect(res.statusCode).toBe(429);
+    await expect(backfillHandler(makeReq(), makeRes())).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMIT",
+    });
     expect(bankProxyFetch).not.toHaveBeenCalled();
   });
 
