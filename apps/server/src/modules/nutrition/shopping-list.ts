@@ -85,9 +85,10 @@ ${CATEGORY_LIST}
 3. Продукт уже є в списку. Той самий продукт із кількох рецептів – ОДИН пункт
    із підсумованою кількістю.
 
-Усе потрібне вже вдома – поверни {"categories": []}. Порожній список це
-правильна відповідь, а не помилка: вигаданий пункт відправить людину в магазин
-по те, що їй не потрібно.
+Усе потрібне вже вдома – поверни {"categories": []}, але ЛИШЕ коли комора
+справді покриває кожен продукт. Порожній список при порожній коморі – це не
+відповідь, а збій: якщо в коморі немає продуктів зі страв, вони мусять бути в
+списку. Вигаданий пункт відправить людину в магазин по те, що їй не потрібно.
 
 Оформлення:
 - quantity: вказуй кількість (напр. "500 г", "1 шт", "2 пачки")
@@ -101,12 +102,40 @@ ${CATEGORY_LIST}
  * інваріант лишається на місці, лише переїхав разом зі своїм єдиним
  * користувачем.
  */
+/**
+ * Правила джерела «тижневий план» (D4): у рядках днів стоять страви, а не
+ * готовий перелік інгредієнтів, і кількостей там може не бути зовсім.
+ */
+const WEEK_PLAN_RULES = `Це ТИЖНЕВИЙ ПЛАН: рядки нижче – страви по днях, а не перелік інгредієнтів.
+- Виведи типові інгредієнти кожної страви (рядок «Продукти вдома» не рахуй як рецепт) і порахуй потребу на ВСІ дні разом: однакові продукти з різних днів – ОДИН пункт із підсумованою кількістю.
+- Кількості бери з рядків, де вони є. Де їх немає – оціни типові порції на одну людину і напиши орієнтовну кількість у quantity з одиницею (г, мл, шт, уп).
+- Від потреби відніми комору. Не повертай порожній список, поки в коморі немає продуктів із цих страв.`;
+
+/**
+ * Чи є у вході хоч якийсь текст страв/інгредієнтів, з якого можна скласти
+ * список. Порожній список на такому вході при порожній коморі – збій моделі
+ * (`AI_BAD_OUTPUT`), а не «усе вже вдома».
+ */
+export function shoppingInputHasContent(input: ShoppingListInput): boolean {
+  const { recipes, weekPlan } = input;
+  if (Array.isArray(recipes) && recipes.length > 0) {
+    return recipes.some(
+      (r) => Array.isArray(r?.ingredients) && r.ingredients.length > 0,
+    );
+  }
+  return (
+    Array.isArray(weekPlan?.days) &&
+    weekPlan.days.some((d) => Array.isArray(d?.meals) && d.meals.length > 0)
+  );
+}
+
 export function buildShoppingListPrompt(input: ShoppingListInput): {
   system: string;
   user: string;
 } {
   const { recipes, weekPlan, pantryItems, locale } = input;
   const loc = String(locale || "uk-UA");
+  let fromWeekPlan = false;
 
   const pantrySec = pantryPromptSection({
     pantry: pantryItems,
@@ -131,6 +160,7 @@ export function buildShoppingListPrompt(input: ShoppingListInput): {
     Array.isArray(weekPlan.days) &&
     weekPlan.days.length > 0
   ) {
+    fromWeekPlan = true;
     ingredientsList = weekPlan.days
       .map((d) => {
         const day = d?.label || "День";
@@ -150,7 +180,7 @@ ${pantrySec}
 
 Страви / рецепти з яких треба скласти список покупок:
 ${ingredientsList}
-
+${fromWeekPlan ? `\n${WEEK_PLAN_RULES}\n` : ""}
 Склади список покупок, виключи все що вже є в коморі, згрупуй за категоріями.`;
 
   return { system: SYSTEM, user: prompt };
@@ -167,7 +197,8 @@ export default async function handler(
   const apiKey = (req as WithAnthropicKey).anthropicKey as string;
   const userId = (req as WithAnthropicKey).user?.id;
 
-  const prompt = buildShoppingListPrompt(parseBody(ShoppingListSchema, req));
+  const input = parseBody(ShoppingListSchema, req);
+  const prompt = buildShoppingListPrompt(input);
 
   const provider = getLLMProvider({
     provider: env.LLM_NUTRITION_PROVIDER,
@@ -194,6 +225,7 @@ export default async function handler(
 
   const out = result.text;
   const jsonParsed = extractJsonFromText(out);
+
   // Обірваний / не-JSON вивід: 502 (квота повертається). Порожній, але
   // валідний список (усе вже в коморі) лишається 200.
   if (!isParsedJson(jsonParsed))
@@ -245,6 +277,17 @@ export default async function handler(
       return { name, items };
     })
     .filter((v): v is ShoppingCategory => Boolean(v));
+
+  // Порожній список при порожній коморі й непорожньому плані/рецептах – збій
+  // моделі, а не «усе вже вдома» (D4): 502 AI_BAD_OUTPUT, квота повертається.
+  // Коли комора непорожня, порожній список лишається законним 200.
+  if (
+    categories.length === 0 &&
+    (input.pantryItems?.length ?? 0) === 0 &&
+    shoppingInputHasContent(input)
+  ) {
+    throw makeAiBadOutputError(res, "shopping-list");
+  }
 
   res.status(200).json({
     categories,

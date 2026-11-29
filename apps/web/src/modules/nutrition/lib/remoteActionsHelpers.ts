@@ -101,6 +101,7 @@ export function mergeDayPlan(
   prev: UiNutritionDayPlan | null,
   plan: ApiNutritionDayPlan,
   regenerateMealType: string | null | undefined,
+  regenerateMealIndex?: number | null,
 ): UiNutritionDayPlan {
   const prevWithMeals = prev as DayPlanWithMeals | null;
   if (
@@ -116,14 +117,46 @@ export function mergeDayPlan(
     // Нової страви немає — план не чіпаємо (мутація кидає помилку раніше,
     // це страховка від застарілого стану).
     if (fresh.length === 0) return prev as UiNutritionDayPlan;
-    let placed = false;
-    const merged: NutritionDayMeal[] = prevWithMeals.meals.flatMap((m) => {
-      if (m.type !== type) return [m];
-      if (placed) return [];
-      placed = true;
-      return fresh;
-    });
-    if (!placed) merged.push(...fresh);
+    const idx = regenerateMealIndex;
+    const targeted =
+      typeof idx === "number" &&
+      Number.isInteger(idx) &&
+      prevWithMeals.meals[idx]?.type === type;
+    let merged: NutritionDayMeal[];
+    if (targeted) {
+      // Заміна одного рядка (D1): інші страви того ж типу лишаються. З
+      // відповіді береться перша страва, що не дублює назву сусідньої.
+      const siblings = new Set(
+        prevWithMeals.meals
+          .filter((m, i) => i !== idx && m.type === type)
+          .map((m) =>
+            String(m.name ?? "")
+              .trim()
+              .toLowerCase(),
+          ),
+      );
+      const pick =
+        fresh.find(
+          (m) =>
+            !siblings.has(
+              String(m.name ?? "")
+                .trim()
+                .toLowerCase(),
+            ),
+        ) ?? fresh[0];
+      merged = prevWithMeals.meals.map((m, i) =>
+        i === idx && pick ? pick : m,
+      );
+    } else {
+      let placed = false;
+      merged = prevWithMeals.meals.flatMap((m) => {
+        if (m.type !== type) return [m];
+        if (placed) return [];
+        placed = true;
+        return fresh;
+      });
+      if (!placed) merged.push(...fresh);
+    }
     interface PlanTotals {
       totalKcal?: number;
       totalProtein_g?: number;

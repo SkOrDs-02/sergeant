@@ -525,7 +525,7 @@ describe("DailyPlanCard — заміна однієї страви і скасу
         name: "Регенерувати",
       }),
     );
-    expect(defaultHandlers.regenMeal).toHaveBeenCalledWith("lunch");
+    expect(defaultHandlers.regenMeal).toHaveBeenCalledWith("lunch", 1);
     rerender(
       <DailyPlanCard
         prefs={EMPTY_PREFS}

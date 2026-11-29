@@ -23,7 +23,7 @@ import { nutritionApi } from "@shared/api";
 import type { Pantry } from "@sergeant/nutrition-domain";
 import { formatNutritionError, PARSE_FAILED } from "../lib/nutritionErrors";
 import { parseLoosePantryText, type PantryItem } from "../lib/pantryTextParser";
-import { unparsedPantryLines } from "../lib/pantryUnparsed";
+import { coverAiParse, unparsedPantryLines } from "../lib/pantryUnparsed";
 import {
   normalizeIncomingItems,
   type PantryReplenishLine,
@@ -48,6 +48,11 @@ export interface PantryParsePreview {
   pantryId: string;
   /** Рядки введеного тексту, з яких не вийшло жодної позиції. */
   unparsed?: string[];
+  /**
+   * Позиції з індексу `deviceParsedFrom` розібрані локальним парсером: модель
+   * їх не повернула (D3). Превʼю позначає їх «на пристрої».
+   */
+  deviceParsedFrom?: number;
 }
 
 export interface UsePantryParseParams {
@@ -84,11 +89,15 @@ export function usePantryParse({
       ? normalizeIncomingItems(aiItems as PantryItem[])
       : [];
     if (fromAi.length > 0) {
+      // Модель могла мовчки загубити рядок: добираємо різницю «введене ↔
+      // відповідь» локальним парсером, решта йде в «Не розібрав» (D3).
+      const { deviceItems, unparsed } = coverAiParse(text, fromAi);
       setParsePreview({
-        items: fromAi,
+        items: [...fromAi, ...deviceItems],
         source: "ai",
         pantryId,
-        unparsed: unparsedPantryLines(text),
+        unparsed,
+        ...(deviceItems.length > 0 ? { deviceParsedFrom: fromAi.length } : {}),
       });
       return true;
     }

@@ -116,7 +116,9 @@ describe("nutrition day-plan handler", () => {
       },
       rawText: null,
     });
-    expect(invokeLLM).toHaveBeenCalledTimes(1);
+    // План (420 ккал) далеко від цілі 1900: є одна повторна спроба (D6), але
+    // мок її не обслуговує, тож віддається перша відповідь.
+    expect(invokeLLM).toHaveBeenCalledTimes(2);
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
     expect(opts["model"]).toBe("claude-sonnet-4-6");
     expect(opts["temperature"]).toBe(0.3);
@@ -244,6 +246,83 @@ describe("nutrition day-plan handler", () => {
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
     const messages = opts["messages"] as Array<{ content: string }>;
     expect(messages[0]?.content).toContain("Цілі не задані");
+  });
+
+  describe("D6: цілі макро", () => {
+    const meal = (kcal: number, p: number, f: number, c: number) => ({
+      type: "lunch",
+      name: "Страва",
+      kcal,
+      protein_g: p,
+      fat_g: f,
+      carbs_g: c,
+    });
+    const targets = { kcal: 2200, protein_g: 140, fat_g: 70, carbs_g: 250 };
+
+    it("system-промпт вимагає ±10% по кожному макро й забороняє оцінну нотатку", async () => {
+      invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
+      await handler(makeReq({ locale: "uk-UA" }), makeRes());
+      const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+      expect(String(opts["system"])).toContain("±10%");
+      expect(String(opts["system"])).toContain("описує план");
+    });
+
+    it("відхилення >25%: одна повторна спроба, береться ближчий до цілей план", async () => {
+      invokeLLM
+        .mockResolvedValueOnce({
+          ok: true,
+          text: JSON.stringify({ meals: [meal(2195, 161, 44, 276)] }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          text: JSON.stringify({ meals: [meal(2190, 142, 68, 252)] }),
+        });
+      const res = makeRes();
+      await handler(makeReq({ targets, locale: "uk-UA" }), res);
+      expect(invokeLLM).toHaveBeenCalledTimes(2);
+      const second = asRecord(invokeLLM.mock.calls[1]?.[1]);
+      const msgs = second["messages"] as Array<{
+        role: string;
+        content: string;
+      }>;
+      expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+      expect(msgs[2]?.content).toContain("жири: у плані 44 г, ціль 70 г");
+      const plan = asRecord(asRecord(res.body)["plan"]);
+      expect(plan["totalFat_g"]).toBe(68);
+    });
+
+    it("повторна відповідь гірша або зламана: віддаємо першу, без третьої спроби", async () => {
+      invokeLLM
+        .mockResolvedValueOnce({
+          ok: true,
+          text: JSON.stringify({ meals: [meal(2195, 161, 44, 276)] }),
+        })
+        .mockRejectedValueOnce(new Error("timeout"));
+      const res = makeRes();
+      await handler(makeReq({ targets, locale: "uk-UA" }), res);
+      expect(invokeLLM).toHaveBeenCalledTimes(2);
+      expect(asRecord(asRecord(res.body)["plan"])["totalFat_g"]).toBe(44);
+    });
+
+    it("план у межах 25% або заміна однієї страви: повторної спроби немає", async () => {
+      invokeLLM.mockResolvedValueOnce({
+        ok: true,
+        text: JSON.stringify({ meals: [meal(2195, 150, 60, 260)] }),
+      });
+      await handler(makeReq({ targets, locale: "uk-UA" }), makeRes());
+      expect(invokeLLM).toHaveBeenCalledTimes(1);
+
+      invokeLLM.mockClear();
+      invokeLLM.mockResolvedValueOnce({
+        ok: true,
+        text: JSON.stringify({ meals: [meal(100, 1, 1, 1)] }),
+      });
+      await handler(
+        makeReq({ targets, regenerateMealType: "lunch", locale: "uk-UA" }),
+        makeRes(),
+      );
+      expect(invokeLLM).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("filters null meal entries from normalization", async () => {

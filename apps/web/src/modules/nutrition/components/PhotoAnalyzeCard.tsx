@@ -2,7 +2,13 @@
  * Last validated: 2026-11-19
  * Status: Active
  */
-import { useId, type Dispatch, type Ref, type SetStateAction } from "react";
+import {
+  useId,
+  useState,
+  type Dispatch,
+  type Ref,
+  type SetStateAction,
+} from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Input, Textarea } from "@shared/components/ui/Input";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -13,7 +19,10 @@ import type { NutritionNotFoodKind } from "@sergeant/api-client";
 import type { NullableMacros } from "@sergeant/shared";
 import type { NutritionPhotoItem } from "@sergeant/api-client";
 import { PHOTO_NOTE_MAX_LENGTH } from "../hooks/usePhotoAnalysis";
-import { splitPhotoQuestions } from "../lib/photoQuestions";
+import {
+  MAX_PHOTO_QUESTIONS,
+  splitPhotoQuestions,
+} from "../lib/photoQuestions";
 import { InlineAiStatus } from "./InlineAiStatus";
 import { NotFoodNotice } from "./NotFoodNotice";
 import { PhotoItemsList } from "./PhotoItemsList";
@@ -129,7 +138,14 @@ export function PhotoAnalyzeCard({
   const questionsSplit = splitPhotoQuestions(
     photoResult?.questions,
     photoResult?.items?.length ?? 0,
+    (photoResult?.items ?? []).map((it) => String(it?.name ?? "")),
   );
+  const [showAllQuestions, setShowAllQuestions] = useState(false);
+  const visibleQuestions = showAllQuestions
+    ? questionsSplit.otherQuestions
+    : questionsSplit.otherQuestions.slice(0, MAX_PHOTO_QUESTIONS);
+  const hiddenQuestionsCount =
+    questionsSplit.otherQuestions.length - visibleQuestions.length;
   return (
     // Раніше — самостійна картка на сторінці «Огляд»; тепер живе кроком
     // усередині AddMealSheet, тож без власного Card-хрому: панель і
@@ -367,7 +383,7 @@ export function PhotoAnalyzeCard({
               </div>
             </div>
 
-            {questionsSplit.otherQuestions.map((q) => (
+            {visibleQuestions.map((q) => (
               <div key={q}>
                 <div className="text-style-caption text-muted mb-1">{q}</div>
                 <Input
@@ -380,6 +396,19 @@ export function PhotoAnalyzeCard({
                 />
               </div>
             ))}
+
+            {hiddenQuestionsCount > 0 && (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                className="self-start"
+                onClick={() => setShowAllQuestions(true)}
+              >
+                Ще {hiddenQuestionsCount}{" "}
+                {hiddenQuestionsCount === 1 ? "питання" : "питань"}
+              </Button>
+            )}
 
             <div>
               <div className="text-style-caption text-muted mb-1">

@@ -99,10 +99,31 @@ describe("week-plan handler", () => {
     );
 
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
-    expect(opts["maxTokens"]).toBe(2000);
+    expect(opts["maxTokens"]).toBe(3000);
     expect(JSON.stringify(opts["messages"])).toContain("Ціль: protein");
     expect(JSON.stringify(opts["messages"])).toContain("яйця");
     expect(JSON.stringify(opts["messages"])).toContain("гречка");
+  });
+
+  it("D4: цілі КБЖВ доходять до промпту, а промпт просить кількості інгредієнтів", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
+    });
+    await handler(
+      makeReq({
+        targets: { kcal: 2200, protein_g: 140, fat_g: 70, carbs_g: 250 },
+        locale: "uk-UA",
+      }),
+      makeRes(),
+    );
+    const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+    const messages = JSON.stringify(opts["messages"]);
+    expect(messages).toContain("2200 ккал");
+    expect(messages).toContain("білки 140 г");
+    expect(String(opts["system"])).toContain("З КІЛЬКОСТЯМИ");
   });
 
   it("pantryMode=ignore прибирає і список комори, і заборону «поза списком»", async () => {

@@ -29,6 +29,8 @@ import {
   MissingMacrosHint,
 } from "./DailyPlanWarnings";
 import { MacroRatioBar } from "./DailyPlanMacros";
+import { DailyPlanMacroSummary } from "./DailyPlanMacroSummary";
+import { buildMacroSummary } from "../lib/planMacroSummary";
 import { WeekPlanButton } from "./WeekPlanButton";
 import {
   DailyPlanMealRow,
@@ -73,7 +75,8 @@ interface DailyPlanCardProps {
   /** Скелетон плану для першої генерації (плану ще немає). */
   planSkeleton?: ReactNode;
   fetchDayPlan: () => void | Promise<void>;
-  regenMeal: (mealType: string) => void | Promise<void>;
+  /** `mealIndex` — позиція страви в `dayPlan.meals` (D1: заміна одного рядка). */
+  regenMeal: (mealType: string, mealIndex?: number) => void | Promise<void>;
   addMealToLog: (meal: PlanMeal) => void | Promise<void>;
   weekPlan?: NutritionWeekPlan | null;
   weekPlanRaw?: string;
@@ -102,27 +105,38 @@ export function DailyPlanCard({
   const hasTargets = prefs.dailyTargetKcal != null;
   // Яку страву замінюють зараз: скелетон малюється лише на її місці, решта
   // плану лишається видимою (раніше весь план підміняв скелетон).
-  const [regenType, setRegenType] = useState<string | null>(null);
-  const regeneratingType = dayPlanBusy ? regenType : null;
-  const handleRegen = (mealType: string) => {
-    setRegenType(mealType);
-    return regenMeal(mealType);
+  // Рядок ідентифікується позицією в `dayPlan.meals`, а не типом: два перекуси
+  // мають один тип, і заміна одного не повинна чіпати другий (D1).
+  const [regenIndex, setRegenIndex] = useState<number | null>(null);
+  const regeneratingIndex = dayPlanBusy ? regenIndex : null;
+  const handleRegen = (mealType: string, mealIndex: number) => {
+    setRegenIndex(mealIndex);
+    return regenMeal(mealType, mealIndex);
   };
   const handleFetchDayPlan = () => {
-    setRegenType(null);
+    setRegenIndex(null);
     return fetchDayPlan();
   };
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
 
-  const sortedMeals: PlanMeal[] = dayPlan?.meals
-    ? [...(dayPlan.meals as PlanMeal[])].sort(
-        (a: PlanMeal, b: PlanMeal) =>
-          MEAL_TYPE_ORDER.indexOf(String(a.type ?? "")) -
-          MEAL_TYPE_ORDER.indexOf(String(b.type ?? "")),
-      )
+  const sortedEntries: { meal: PlanMeal; index: number }[] = dayPlan?.meals
+    ? (dayPlan.meals as PlanMeal[])
+        .map((meal, index) => ({ meal, index }))
+        .sort(
+          (a, b) =>
+            MEAL_TYPE_ORDER.indexOf(String(a.meal.type ?? "")) -
+            MEAL_TYPE_ORDER.indexOf(String(b.meal.type ?? "")),
+        )
     : [];
+  const sortedMeals = sortedEntries;
+  const macroSummary = buildMacroSummary(dayPlan, prefs);
+  // Нотатка моделі часто оцінює макро («білка трохи більше за ціль…») і
+  // розходиться з числами. Коли є підсумок і хоч один макро відхилений,
+  // підсумок говорить сам, а нотатку не показуємо (D6в).
+  const hideNote =
+    macroSummary != null && macroSummary.some((r) => r.deviation != null);
   const weekPlanDays = Array.isArray(weekPlan?.days)
     ? (weekPlan.days as WeekPlanDay[])
     : [];
@@ -431,8 +445,8 @@ export function DailyPlanCard({
             )}
 
             <div className="divide-y divide-line border-y border-line">
-              {sortedMeals.map((meal, i) =>
-                regeneratingType && meal.type === regeneratingType ? (
+              {sortedMeals.map(({ meal, index }, i) =>
+                regeneratingIndex === index ? (
                   <div
                     key={`${meal.type}_${i}`}
                     className="py-3"
@@ -446,14 +460,16 @@ export function DailyPlanCard({
                     key={`${meal.type}_${i}`}
                     meal={meal}
                     onAddToLog={addMealToLog}
-                    onRegen={handleRegen}
+                    onRegen={(type) => handleRegen(type, index)}
                     busy={busy || dayPlanBusy}
                   />
                 ),
               )}
             </div>
 
-            {dayPlan?.note && (
+            {macroSummary && <DailyPlanMacroSummary rows={macroSummary} />}
+
+            {dayPlan?.note && !hideNote && (
               <p className="text-style-caption text-muted">{dayPlan.note}</p>
             )}
           </div>

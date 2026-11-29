@@ -28,7 +28,7 @@ export interface NutritionPhotoIngredient {
  * задає тон відмови на екрані (тваринку пропонуємо погладити, а не «обрати
  * інше фото»). Джерело правди — `resolveNotFoodKind` на сервері.
  */
-export type NutritionNotFoodKind = "animal" | "person" | "other";
+export type NutritionNotFoodKind = "animal" | "person" | "receipt" | "other";
 
 /**
  * Одна позиція на кадрі — страва, як її назве людина, а не інгредієнт.

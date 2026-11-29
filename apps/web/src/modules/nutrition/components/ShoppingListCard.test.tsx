@@ -100,6 +100,22 @@ describe("ShoppingListCard", () => {
     expect(screen.getByText("Згенерувати список покупок")).toBeDisabled();
   });
 
+  it("D4: без рецептів, але з тижневим планом джерело за замовчуванням — тижневий план і кнопка активна", () => {
+    const onGenerate = vi.fn();
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+          onGenerate,
+        })}
+      />,
+    );
+    const btn = screen.getByText("Згенерувати список покупок");
+    expect(btn).not.toBeDisabled();
+    fireEvent.click(btn);
+    expect(onGenerate).toHaveBeenCalledWith("weekplan");
+  });
+
   it("enables generation once a recipe is picked and passes it to onGenerate", () => {
     const onGenerate = vi.fn();
     const borsch = { title: "Борщ", ingredients: ["буряк"] };

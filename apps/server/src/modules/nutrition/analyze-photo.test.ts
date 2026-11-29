@@ -270,3 +270,43 @@ describe("nutrition analyze-photo — правила промпта", () => {
     );
   });
 });
+
+describe("analyze-photo: чек — не їжа (D5)", () => {
+  it("промпт відносить касовий чек, рахунок і меню до не-їжі, а етикетку з харчовою цінністю лишає їжею", async () => {
+    const { SYSTEM } = await import("./analyze-photo.js");
+    expect(SYSTEM).toContain("Касовий чек, рахунок, меню закладу чи прайс");
+    expect(SYSTEM).toContain('"receipt"');
+    expect(SYSTEM).toContain("а не про касовий чек");
+  });
+
+  it("isFood=false з notFoodKind «чек»: результат receipt, квоту повертає middleware (res.locals)", async () => {
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text(
+        JSON.stringify({
+          isFood: false,
+          notFoodKind: "receipt",
+          dishName: "Касовий чек",
+          confidence: 0.9,
+          macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+          ingredients: [],
+          questions: [],
+        }),
+      ),
+    );
+    const res = makeRes();
+    await handler(
+      makeReq({
+        image_base64: PNG_BASE64,
+        mime_type: "image/png",
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    const result = asRecord(asRecord(res.body)["result"]);
+    expect(result["isFood"]).toBe(false);
+    expect(result["notFoodKind"]).toBe("receipt");
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiNotFoodRefund: true,
+    });
+  });
+});

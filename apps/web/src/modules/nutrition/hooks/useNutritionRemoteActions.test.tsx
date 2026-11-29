@@ -310,6 +310,29 @@ describe("useNutritionRemoteActions", () => {
       );
     });
 
+    it("D4: шле цілі КБЖВ, як денний план", async () => {
+      apiFetchWeekPlan.mockResolvedValueOnce({ plan: { days: [] } });
+      const { result } = makeHarness({
+        prefs: {
+          ...BASE_PREFS,
+          dailyTargetKcal: 2200,
+          dailyTargetProtein_g: 140,
+          dailyTargetFat_g: 70,
+          dailyTargetCarbs_g: 250,
+        },
+      });
+      act(() => {
+        result.current.fetchWeekPlan();
+      });
+      await waitFor(() => expect(apiFetchWeekPlan).toHaveBeenCalled());
+      expect(apiFetchWeekPlan).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targets: { kcal: 2200, protein_g: 140, fat_g: 70, carbs_g: 250 },
+        }),
+        expect.anything(),
+      );
+    });
+
     it("відкат повертає і структуру, і сирий текст", async () => {
       // Це два представлення ОДНІЄЇ відповіді LLM. Відкат, що вертає лише
       // структуру, лишає картку з планом одного покоління і текстом іншого.
@@ -553,6 +576,33 @@ describe("useNutritionRemoteActions", () => {
       expect(merged.totalCarbs_g).toBe(10 + 40 + 10);
     });
 
+    it("D1: заміна другого перекусу за індексом не чіпає перший", async () => {
+      apiFetchDayPlan.mockResolvedValueOnce({
+        plan: {
+          meals: [{ type: "snack", name: "Сир", kcal: 200, protein_g: 1 }],
+        },
+      });
+      const { result, spies } = makeHarness();
+      act(() => {
+        result.current.fetchDayPlan("snack", 2);
+      });
+      await waitFor(() => expect(spies.setDayPlan).toHaveBeenCalled());
+      const updater = spies.setDayPlan.mock.calls.at(-1)![0];
+      const merged = updater({
+        meals: [
+          { type: "breakfast", name: "Омлет", kcal: 1000 },
+          { type: "snack", name: "Йогурт", kcal: 310 },
+          { type: "snack", name: "Яблуко", kcal: 210 },
+        ],
+      });
+      expect(merged.meals.map((m: { name: string }) => m.name)).toEqual([
+        "Омлет",
+        "Йогурт",
+        "Сир",
+      ]);
+      expect(merged.totalKcal).toBe(1510);
+    });
+
     it("falls back to plain replace when prev has no meals (first-time generate)", async () => {
       const plan = {
         meals: [{ type: "breakfast", name: "Only meal", kcal: 100 }],
@@ -754,7 +804,24 @@ describe("useNutritionRemoteActions", () => {
       });
     });
 
-    it("shows an actionable error instead of silently accepting an empty list", async () => {
+    it("порожня відповідь при порожній коморі: «не зміг скласти», а не порожній список (D4)", async () => {
+      apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
+      const { result, spies } = makeHarness({
+        pantry: { effectiveItems: [] },
+        recipes: [{ id: "r1", name: "Омлет" }],
+      });
+
+      act(() => result.current.generateShoppingList("recipes"));
+
+      await waitFor(() =>
+        expect(spies.setErr).toHaveBeenCalledWith(
+          expect.stringContaining("Сержант не зміг скласти список"),
+        ),
+      );
+      expect(spies.setGeneratedList).not.toHaveBeenCalled();
+    });
+
+    it("порожня відповідь при непорожній коморі: «усе вже вдома»", async () => {
       apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
       const { result, spies } = makeHarness({
         recipes: [{ id: "r1", name: "Омлет" }],
@@ -764,7 +831,7 @@ describe("useNutritionRemoteActions", () => {
 
       await waitFor(() =>
         expect(spies.setErr).toHaveBeenCalledWith(
-          expect.stringContaining("Сержант не повернув жодної покупки"),
+          expect.stringContaining("усе з цього вже є вдома"),
         ),
       );
       expect(spies.setGeneratedList).not.toHaveBeenCalled();

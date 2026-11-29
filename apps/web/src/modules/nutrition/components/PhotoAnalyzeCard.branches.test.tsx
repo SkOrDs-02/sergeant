@@ -226,6 +226,27 @@ describe("PhotoAnalyzeCard", () => {
     expect(screen.getByText(/На фото тваринка\./)).toBeInTheDocument();
   });
 
+  it("D5: чек — окрема відмова з відсиланням до Фініка, без збереження в журнал", () => {
+    render(
+      <PhotoAnalyzeCard
+        {...baseProps}
+        photoResult={{
+          isFood: false,
+          notFoodKind: "receipt",
+          dishName: "",
+          macros: {},
+          questions: [],
+        }}
+        onSaveToLog={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Це чек, а не їжа")).toBeInTheDocument();
+    expect(screen.getByText(/Чеки розбирає Фінік/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Зберегти в журнал/ }),
+    ).toBeNull();
+  });
+
   it("points a person back at the plate", () => {
     render(
       <PhotoAnalyzeCard

@@ -55,7 +55,7 @@ function normalizeWeekPlan(parsed: unknown): NormalizedWeekPlan {
             .map((x) =>
               String(x || "")
                 .trim()
-                .slice(0, 300),
+                .slice(0, 400),
             )
             .filter(Boolean)
         : [];
@@ -94,10 +94,11 @@ ${JSON_TEXT_STYLE_RULE}
 Формат:
 {
   "days": [
-    { "label": "Пн", "note": "коротко", "meals": ["сніданок – ...", "обід – ..."] }
+    { "label": "Пн", "note": "коротко", "meals": ["сніданок – вівсянка на молоці (вівсянка 60 г, молоко 200 мл, банан 1 шт), ~420 ккал", "обід – ..."] }
   ]
 }
-Максимум 7 днів. ${PANTRY_RULE[mode]}`;
+Кожен прийом у "meals" пиши так: назва страви, у дужках основні інгредієнти З КІЛЬКОСТЯМИ (г, мл або шт), наприкінці орієнтовні ккал. З цього рядка потім складають список покупок, тож без кількостей план марний.
+У "note" опиши, що в плані за день (ккал, склад), а не оцінюй його ("добре", "чудово"). Максимум 7 днів. ${PANTRY_RULE[mode]}`;
 }
 
 /** Дефолтний system-промпт (`prefer`) – сумісність зі старими імпортами. */
@@ -111,7 +112,7 @@ export function buildWeekPlanPrompt(input: WeekPlanInput): {
   system: string;
   user: string;
 } {
-  const { pantry: pantryIn, pantryMode, preferences, locale } = input;
+  const { pantry: pantryIn, pantryMode, preferences, targets, locale } = input;
   const prefs = preferences || {};
   const goal = String(prefs.goal || "balanced");
   const loc = String(locale || "uk-UA");
@@ -125,7 +126,22 @@ export function buildWeekPlanPrompt(input: WeekPlanInput): {
     mode,
   });
 
-  const prompt = `Мова: ${loc}. Ціль: ${goal}.
+  const num = (v: unknown): number | null => {
+    const n = Number(v);
+    return v != null && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const tgt = targets || {};
+  const kcal = num(tgt.kcal ?? tgt.dailyTargetKcal);
+  const protein = num(tgt.protein_g ?? tgt.dailyTargetProtein_g);
+  const fat = num(tgt.fat_g ?? tgt.dailyTargetFat_g);
+  const carbs = num(tgt.carbs_g ?? tgt.dailyTargetCarbs_g);
+  // Ті самі цілі, що йдуть у day-plan: щоденні, а не на тиждень (D4).
+  const targetsStr =
+    kcal != null
+      ? `\nЦілі НА КОЖЕН ДЕНЬ: ${kcal} ккал, білки ${protein ?? "не задано"} г, жири ${fat ?? "не задано"} г, вуглеводи ${carbs ?? "не задано"} г. Кожен день тримай у межах ±10% цілі.`
+      : "";
+
+  const prompt = `Мова: ${loc}. Ціль: ${goal}.${targetsStr}
 ${pantrySec}
 
 Запропонуй приблизний план харчування на 7 днів (коротко, реалістично).
@@ -154,7 +170,7 @@ export default async function handler(
   });
   const result = await invokeLLM(provider, {
     model: env.NUTRITION_MODEL,
-    maxTokens: 2000,
+    maxTokens: 3000,
     temperature: 0.25,
     system: prompt.system,
     messages: [{ role: "user", content: prompt.user }],

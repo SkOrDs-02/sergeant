@@ -12,6 +12,11 @@ export function isAiBadOutput(res: Response): boolean {
   return res.locals?.["aiBadOutput"] === true;
 }
 
+/** Аналіз фото відпрацював, але кадр не їжа: 200, проте квоту повертаємо. */
+export function isAiNotFoodRefund(res: Response): boolean {
+  return res.locals?.["aiNotFoodRefund"] === true;
+}
+
 /**
  * Відповідь, за яку квоту не платять: провал апстріму чи сервера (5xx) або
  * відмова у запиті ще до виклику моделі (400 валідація тіла, 413/415 кадр).
@@ -35,8 +40,9 @@ function refundOnFailedResponse(
   res: Response,
 ): void {
   res.once("finish", () => {
-    if (!isRefundableStatus(res.statusCode)) return;
-    if (isAiBadOutput(res)) {
+    const notFood = res.statusCode === 200 && isAiNotFoodRefund(res);
+    if (!notFood && !isRefundableStatus(res.statusCode)) return;
+    if (notFood || isAiBadOutput(res)) {
       // Модель відпрацювала, а вивід непридатний: повернення лише в межах
       // денної стелі на користувача, інакше «зламай вивід» = безкоштовні
       // виклики. Без квиточка (Pro, founder, квота вимкнена) повертати нічого.

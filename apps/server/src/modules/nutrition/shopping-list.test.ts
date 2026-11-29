@@ -203,6 +203,59 @@ describe("shopping-list handler", () => {
     expect(invokeLLM).not.toHaveBeenCalled();
   });
 
+  it("порожній список при порожній коморі й непорожньому плані: 502 AI_BAD_OUTPUT (D4)", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({ categories: [] }),
+    });
+    const res = makeRes();
+    await expect(
+      handler(
+        makeReq({
+          weekPlan: { days: [{ label: "Пн", meals: ["сніданок – вівсянка"] }] },
+          locale: "uk-UA",
+        }),
+        res,
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
+
+  it("порожній список, коли комора непорожня: законний 200 «усе вдома» (D4)", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({ categories: [] }),
+    });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        weekPlan: { days: [{ label: "Пн", meals: ["сніданок – вівсянка"] }] },
+        pantryItems: [{ name: "вівсянка", qty: 500, unit: "г" }],
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect((res.body as { categories: unknown[] }).categories).toEqual([]);
+  });
+
+  it("джерело «тижневий план»: промпт вимагає кількості, потребу на всі дні й оцінку порцій (D4)", () => {
+    const { user } = buildShoppingListPrompt({
+      weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+      locale: "uk-UA",
+    });
+    expect(user).toContain("ТИЖНЕВИЙ ПЛАН");
+    expect(user).toContain("ВСІ дні");
+    expect(user).toContain("оціни типові порції");
+    const recipes = buildShoppingListPrompt({
+      recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+      locale: "uk-UA",
+    });
+    expect(recipes.user).not.toContain("ТИЖНЕВИЙ ПЛАН");
+  });
+
   it("returns raw text when no shopping items survive normalization", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
@@ -213,6 +266,7 @@ describe("shopping-list handler", () => {
     await handler(
       makeReq({
         recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+        pantryItems: [{ name: "яйця", qty: 6, unit: "шт" }],
         locale: "uk-UA",
       }),
       res,

@@ -514,6 +514,7 @@ export const messages = {
     pantryPreview: {
       parsedCount: "Розібрано",
       localFallback: "Сержант недоступний, розібрано на пристрої",
+      deviceParsedBadge: "на пристрої",
       confirm: "Додати",
       dismiss: "Скасувати",
     },

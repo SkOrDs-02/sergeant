@@ -42,7 +42,10 @@ interface NutritionMenuPageProps {
   dayPlanQuery: DataStateQueryLike<NutritionDayPlan | null>;
   dayPlanSavedAt: number | null;
   dayPlanLoadingSkeleton: ReactNode;
-  fetchDayPlan: (mealType: string | null) => void | Promise<void>;
+  fetchDayPlan: (
+    mealType: string | null,
+    mealIndex?: number,
+  ) => void | Promise<void>;
   addMealFromPlan: (meal: PlanMeal) => void | Promise<void>;
   weekPlan: NutritionWeekPlan | null;
   weekPlanRaw: string;
@@ -160,7 +163,9 @@ export function NutritionMenuPage({
                 dayPlanBusy={dayPlanBusy}
                 planSkeleton={dayPlanLoadingSkeleton}
                 fetchDayPlan={() => fetchDayPlan(null)}
-                regenMeal={(mealType) => fetchDayPlan(mealType)}
+                regenMeal={(mealType, mealIndex) =>
+                  fetchDayPlan(mealType, mealIndex)
+                }
                 addMealToLog={addMealFromPlan}
                 weekPlan={weekPlan}
                 weekPlanRaw={weekPlanRaw}

@@ -245,7 +245,12 @@ export function ShoppingListCard({
   pantryBar,
   awaitingUnitIds,
 }: ShoppingListCardProps) {
-  const [source, setSource] = useState<"recipes" | "weekplan">("recipes");
+  // Джерело, яке людина обрала сама. Доки не обрала, береться те, для якого є
+  // дані (D4): без рецептів, але з тижневим планом кнопка не мусить бути
+  // неактивною на «Рецепти (немає рецептів)».
+  const [pickedSource, setSource] = useState<"recipes" | "weekplan" | null>(
+    null,
+  );
   const sourceLabelId = useId();
   const [manualItemName, setManualItemName] = useState("");
   const trimmedManualName = manualItemName.trim();
@@ -297,6 +302,8 @@ export function ShoppingListCard({
     });
   const hasRecipes = allRecipeOptions.length > 0;
   const hasWeekPlan = (weekPlan?.days?.length ?? 0) > 0;
+  const source: "recipes" | "weekplan" =
+    pickedSource ?? (!hasRecipes && hasWeekPlan ? "weekplan" : "recipes");
 
   const canGenerate =
     (source === "recipes" && selectedRecipes.length > 0) ||

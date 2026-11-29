@@ -188,6 +188,12 @@ export function PantryParsePreview({
                         {qty}
                       </span>
                     )}
+                    {preview.deviceParsedFrom != null &&
+                      i >= preview.deviceParsedFrom && (
+                        <span className="shrink-0 text-style-caption text-subtle">
+                          {PREVIEW.deviceParsedBadge}
+                        </span>
+                      )}
                     {item.ambiguousQty && (
                       <span className="shrink-0 text-style-caption text-muted">
                         {AMBIGUOUS.badge}

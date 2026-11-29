@@ -31,13 +31,80 @@ const WEIGHT_QUESTION_RE =
 const PORTION_SIZE_RE =
   /(^|[^\p{L}])(як[аийо]\p{L}*|розмір\p{L}*)\s+(\p{L}+\s+){0,2}порці/iu;
 
-// Питання саме про всю тарілку, а не про одну з позицій на ній.
+// Питання, що прямо говорить про всю страву / тарілку / порцію цілком.
 const WHOLE_PLATE_RE =
-  /(^|[^\p{L}])(страв|тарілк|тарілц|порці|всього|усього|загалом|разом)/iu;
+  /(^|[^\p{L}])(страв|тарілк|тарілц|всього|усього|загалом|разом|вс[іє]єї|усієї|ціл(ої|ого)|цієї\s+порці)/iu;
+
+// «порції гречки» — після слова «порція» названо конкретний продукт. Слова,
+// що за ним НЕ означають продукт: займенники, прийменники, «всієї».
+const PORTION_THEN_WORD_RE = /порці\p{L}*\s+(\p{L}+)/iu;
+const NOT_A_PRODUCT = new Set([
+  "на",
+  "у",
+  "в",
+  "цієї",
+  "твоєї",
+  "вашої",
+  "моєї",
+  "якої",
+  "яка",
+  "яку",
+  "який",
+  "складає",
+  "складала",
+  "приблизно",
+  "приблизна",
+  "приблизний",
+  "загалом",
+  "всієї",
+  "усієї",
+  "страви",
+  "тарілки",
+  "їжі",
+  "в",
+  "грамах",
+  "грам",
+  "г",
+]);
+
+/** Корінь слова для грубого зіставлення «гречки» ↔ «Гречка варена». */
+function stem(word: string): string {
+  const w = word.toLowerCase();
+  return w.length > 4 ? w.slice(0, w.length - 1).slice(0, 5) : w;
+}
+
+function namesAnItem(question: string, itemNames: readonly string[]): boolean {
+  const qStems = (question.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map(stem);
+  for (const name of itemNames) {
+    for (const w of name.toLowerCase().match(/\p{L}{4,}/gu) ?? []) {
+      if (qStems.includes(stem(w))) return true;
+    }
+  }
+  return false;
+}
 
 /** Питання про вагу чи розмір порції. */
 export function isPortionWeightQuestion(question: string): boolean {
   return WEIGHT_QUESTION_RE.test(question) || PORTION_SIZE_RE.test(question);
+}
+
+/**
+ * Питання про вагу ВСІЄЇ тарілки (підпис поля «Порція (г)»), а не однієї
+ * позиції. «Розмір порції гречки» чи «скільки грамів котлети» — питання про
+ * конкретний продукт: власне поле відповіді й пара в `qna`.
+ */
+function isWholePlateQuestion(
+  question: string,
+  itemsCount: number,
+  itemNames: readonly string[],
+): boolean {
+  if (!isPortionWeightQuestion(question)) return false;
+  if (itemsCount <= 1) return true;
+  if (WHOLE_PLATE_RE.test(question)) return true;
+  if (namesAnItem(question, itemNames)) return false;
+  const named = PORTION_THEN_WORD_RE.exec(question)?.[1];
+  if (named && !NOT_A_PRODUCT.has(named.toLowerCase())) return false;
+  return /порці/iu.test(question);
 }
 
 export interface PhotoQuestionsSplit {
@@ -46,7 +113,11 @@ export interface PhotoQuestionsSplit {
    * `null`, коли модель про порцію не питала: тоді поле має власний підпис.
    */
   portionQuestion: string | null;
-  /** Решта питань — окремі текстові поля, у порядку моделі. */
+  /**
+   * Решта питань — окремі текстові поля, у порядку моделі. Нічого не
+   * відкидається: картка показує перші `MAX_PHOTO_QUESTIONS`, решту ховає під
+   * «Ще N».
+   */
   otherQuestions: string[];
 }
 
@@ -57,11 +128,14 @@ export interface PhotoQuestionsSplit {
  *
  * @param itemsCount скільки позицій на тарілці. На одній позиції будь-яке
  *   питання про вагу — це вага страви; на кількох — лише те, що прямо
- *   говорить про страву, тарілку чи порцію.
+ *   говорить про страву, тарілку чи порцію без назви продукту.
+ * @param itemNames назви позицій результату: питання, що називає одну з них,
+ *   — звичайне уточнення про цю позицію.
  */
 export function splitPhotoQuestions(
   questions: readonly unknown[] | null | undefined,
   itemsCount: number,
+  itemNames: readonly string[] = [],
 ): PhotoQuestionsSplit {
   const all = Array.isArray(questions)
     ? questions.filter(
@@ -71,18 +145,17 @@ export function splitPhotoQuestions(
   let portionQuestion: string | null = null;
   const otherQuestions: string[] = [];
   for (const q of all) {
-    const aboutWholePlate =
-      isPortionWeightQuestion(q) && (itemsCount <= 1 || WHOLE_PLATE_RE.test(q));
-    if (aboutWholePlate) {
-      // Друге питання про вагу всієї страви — той самий дубль, що й був:
-      // поле одне, тож і питання одне.
-      if (portionQuestion === null) portionQuestion = q;
+    if (
+      portionQuestion === null &&
+      isWholePlateQuestion(q, itemsCount, itemNames)
+    ) {
+      portionQuestion = q;
       continue;
     }
+    // Друге питання про вагу ВСІЄЇ страви — той самий дубль, що й був: поле
+    // одне, тож і питання одне. Решта лишається окремими полями.
+    if (isWholePlateQuestion(q, itemsCount, itemNames)) continue;
     otherQuestions.push(q);
   }
-  return {
-    portionQuestion,
-    otherQuestions: otherQuestions.slice(0, MAX_PHOTO_QUESTIONS),
-  };
+  return { portionQuestion, otherQuestions };
 }

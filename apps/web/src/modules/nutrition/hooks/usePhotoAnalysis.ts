@@ -303,6 +303,7 @@ export function usePhotoAnalysis({
       const { portionQuestion, otherQuestions } = splitPhotoQuestions(
         photoResult?.questions,
         photoResult?.items?.length ?? 0,
+        (photoResult?.items ?? []).map((it) => String(it?.name ?? "")),
       );
       const grams = Number(String(portionGrams).replace(",", "."));
       const portionKnown = Number.isFinite(grams) && grams > 0;

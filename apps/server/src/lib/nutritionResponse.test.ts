@@ -178,6 +178,17 @@ describe("nutritionResponse normalizers", () => {
         macros: {},
       }).notFoodKind,
     ).toBe("person");
+    // D5: касовий чек, рахунок, меню — окрема репліка («Чеки розбирає Фінік»).
+    for (const k of ["receipt", "чек", "Рахунок", "меню"]) {
+      expect(
+        normalizePhotoResult({
+          isFood: false,
+          notFoodKind: k,
+          dishName: "Чек",
+          macros: {},
+        }).notFoodKind,
+      ).toBe("receipt");
+    }
   });
 
   it("normalizePhotoResult falls back to 'other' for a missing or unknown category", () => {

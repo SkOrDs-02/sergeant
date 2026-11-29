@@ -114,7 +114,7 @@ export const PHOTO_ITEMS_LIMIT = 5;
  * тарілку, решті (предмет, краєвид, скріншот, порожній кадр) — нейтральне
  * «обери інше фото». Ширша таксономія була б полем, яке жоден екран не читає.
  */
-export type NotFoodKind = "animal" | "person" | "other";
+export type NotFoodKind = "animal" | "person" | "receipt" | "other";
 
 export interface NormalizedPhotoResult {
   /**
@@ -356,6 +356,8 @@ function resolveNotFoodKind(declared: unknown): NotFoodKind {
   const raw = typeof declared === "string" ? declared.trim().toLowerCase() : "";
   if (/^(animal|pet|тварин)/.test(raw)) return "animal";
   if (/^(person|human|people|людин)/.test(raw)) return "person";
+  if (/^(receipt|check|bill|menu|чек|рахун|меню|прайс)/.test(raw))
+    return "receipt";
   return "other";
 }
 

@@ -1139,6 +1139,8 @@ export const WeekPlanSchema = z.object({
     })
     .partial()
     .optional(),
+  /** Цілі КБЖВ на день — та сама форма, що в `day-plan` (D4). */
+  targets: NutritionTargets.optional(),
   locale: Locale,
 });
 

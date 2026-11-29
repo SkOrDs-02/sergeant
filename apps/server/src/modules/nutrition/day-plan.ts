@@ -96,7 +96,8 @@ ${JSON_TEXT_STYLE_RULE}
 Правила:
 - Сніданок (breakfast), обід (lunch), вечеря (dinner), і 1-2 перекуси (snack)
 ${PANTRY_RULE[mode]}
-- Загальні макроси мають максимально відповідати цільовим значенням
+- Загальні макроси мають максимально відповідати цільовим значенням: кожен з білків, жирів і вуглеводів тримай у межах ±10% його цілі. Не добирай калорії одним макро за рахунок іншого
+- "note" описує план (з чого складається день), а не оцінює його: без «добре», «чудово», «хороший бонус» і порівнянь із ціллю
 - description – 1-2 рядки опису страви
 - ingredients – список ключових інгредієнтів з кількостями
 - Якщо цільові макроси не задані – пропонуй збалансоване харчування ~2000 ккал`;
@@ -198,6 +199,59 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
   };
 }
 
+/** Відхилення плану від цілей, понад яке пробуємо ОДНУ повторну спробу. */
+export const MACRO_RETRY_DEVIATION = 0.25;
+/** Повторна спроба лише якщо на неї лишається стільки мс бюджету. */
+const MIN_RETRY_BUDGET_MS = 8_000;
+
+interface ResolvedTargets {
+  kcal: number | null;
+  protein: number | null;
+  fat: number | null;
+  carbs: number | null;
+}
+
+function resolveTargets(targets: DayPlanInput["targets"]): ResolvedTargets {
+  const tgt = targets || {};
+  const n = (v: unknown): number | null => (v != null ? Number(v) : null);
+  return {
+    kcal: n(tgt.kcal),
+    protein: n(tgt.protein_g),
+    fat: n(tgt.fat_g),
+    carbs: n(tgt.carbs_g),
+  };
+}
+
+/**
+ * Найбільше відносне відхилення плану від заданих цілей (ккал і Б/Ж/В).
+ * `null`, коли порівнювати нічого (цілей немає чи в плані немає сум).
+ */
+export function planMacroDeviation(
+  plan: NormalizedDayPlan,
+  t: ResolvedTargets,
+): { worst: number; lines: string[] } | null {
+  const pairs: Array<[string, number | null, number | null, string]> = [
+    ["ккал", plan.totalKcal, t.kcal, ""],
+    ["білки", plan.totalProtein_g, t.protein, " г"],
+    ["жири", plan.totalFat_g, t.fat, " г"],
+    ["вуглеводи", plan.totalCarbs_g, t.carbs, " г"],
+  ];
+  let worst = 0;
+  let compared = false;
+  const lines: string[] = [];
+  for (const [label, total, target, unit] of pairs) {
+    if (total == null || target == null || !(target > 0)) continue;
+    compared = true;
+    const dev = Math.abs(total - target) / target;
+    worst = Math.max(worst, dev);
+    if (dev > 0.1)
+      lines.push(
+        `${label}: у плані ${Math.round(total)}${unit}, ціль ${target}${unit}`,
+      );
+  }
+  return compared ? { worst, lines } : null;
+}
+
 /**
  * Промпт денного плану – рівно той, що йде в прод (винесено заради стенду
  * `scripts/eval/pipelines.nutrition.ts`).
@@ -218,11 +272,7 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
   // `only` із порожньою коморою відсікає pantryPromptSection до виклику LLM.
   const mode: PantryMode = resolvePantryMode(pantryMode);
 
-  const tgt = targets || {};
-  const kcal = tgt.kcal != null ? Number(tgt.kcal) : null;
-  const protein = tgt.protein_g != null ? Number(tgt.protein_g) : null;
-  const fat = tgt.fat_g != null ? Number(tgt.fat_g) : null;
-  const carbs = tgt.carbs_g != null ? Number(tgt.carbs_g) : null;
+  const { kcal, protein, fat, carbs } = resolveTargets(targets);
 
   const pantrySec = pantryPromptSection({
     pantry: pantryIn,
@@ -264,7 +314,9 @@ export default async function handler(
   const apiKey = (req as WithAnthropicKey).anthropicKey as string;
   const userId = (req as WithAnthropicKey).user?.id;
 
-  const prompt = buildDayPlanPrompt(parseBody(DayPlanSchema, req));
+  const input = parseBody(DayPlanSchema, req);
+  const prompt = buildDayPlanPrompt(input);
+  const startedAt = Date.now();
 
   const provider = getLLMProvider({
     provider: env.LLM_NUTRITION_PROVIDER,
@@ -294,8 +346,62 @@ export default async function handler(
   // Обірваний / не-JSON вивід або план без жодного прийому: 502, квота
   // повертається (5xx refundable). Раніше це був 200 з порожнім планом.
   if (!isParsedJson(jsonParsed)) throw makeAiBadOutputError(res, "day-plan");
-  const plan = normalizeDayPlan(jsonParsed);
+  let plan = normalizeDayPlan(jsonParsed);
   if (plan.meals.length === 0) throw makeAiBadOutputError(res, "day-plan");
+
+  // D6: план розійшовся з цілями більш ніж на 25% – ОДНА повторна спроба з
+  // коротким коригуванням. Квота вже списана раз на запит (повторний виклик
+  // її не чіпає), а бюджет таймауту спільний: на спробу йде лише залишок.
+  // Часткова заміна однієї страви (`regenerateMealType`) цілі не порівнює.
+  const targets = resolveTargets(input.targets);
+  // Без цілі ккал промпт цілей не передає (`buildDayPlanPrompt`), тож і
+  // порівнювати нема з чим.
+  const deviation =
+    input.regenerateMealType || targets.kcal == null
+      ? null
+      : planMacroDeviation(plan, targets);
+  const remainingMs =
+    NUTRITION_AI_TIMEOUTS_MS.dayPlan - (Date.now() - startedAt);
+  if (
+    deviation &&
+    deviation.worst > MACRO_RETRY_DEVIATION &&
+    remainingMs >= MIN_RETRY_BUDGET_MS
+  ) {
+    try {
+      const retry = await invokeLLM(provider, {
+        model: env.NUTRITION_MODEL,
+        maxTokens: 1500,
+        temperature: 0.2,
+        system: prompt.system,
+        messages: [
+          { role: "user", content: prompt.user },
+          { role: "assistant", content: out },
+          {
+            role: "user",
+            content: `План розійшовся з цілями: ${deviation.lines.join("; ")}. Перероби план так, щоб кожен макро був у межах ±10% цілі. Поверни той самий JSON.`,
+          },
+        ],
+        timeoutMs: remainingMs,
+        endpoint: "day-plan",
+        signal: abortOnClientClose(res),
+        ...(userId ? { userId } : {}),
+      });
+      if (retry?.ok) {
+        const retried = normalizeDayPlan(extractJsonFromText(retry.text));
+        const retriedDev = planMacroDeviation(retried, targets);
+        // Беремо другу відповідь, лише якщо вона справді ближча до цілей.
+        if (
+          retried.meals.length > 0 &&
+          retriedDev &&
+          retriedDev.worst < deviation.worst
+        ) {
+          plan = retried;
+        }
+      }
+    } catch {
+      // Повторна спроба – best-effort: віддаємо те, що є.
+    }
+  }
 
   res.status(200).json({ plan, rawText: null });
 }

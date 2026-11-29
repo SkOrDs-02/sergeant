@@ -267,6 +267,14 @@ export function useNutritionRemoteActions({
           pantry: pantryPayload(pantry.effectiveItems, mode, 50),
           pantryMode: mode,
           preferences: { goal: prefs.goal },
+          // Ті самі цілі КБЖВ, що й у денному плані: без них тижневий план
+          // приходив без калорій і кількостей, а список покупок — порожнім.
+          targets: {
+            kcal: prefs.dailyTargetKcal,
+            protein_g: prefs.dailyTargetProtein_g,
+            fat_g: prefs.dailyTargetFat_g,
+            carbs_g: prefs.dailyTargetCarbs_g,
+          },
           locale: "uk-UA",
         },
         signal ? { signal } : undefined,
@@ -320,7 +328,13 @@ export function useNutritionRemoteActions({
 
   // ─── Day plan ───────────────────────────────────────────────────────────
   const dayPlanMutation = useMutation({
-    mutationFn: (regenerateMealType: string | null | undefined) => {
+    mutationFn: ({
+      type: regenerateMealType,
+      index: regenerateMealIndex,
+    }: {
+      type: string | null | undefined;
+      index?: number | undefined;
+    }) => {
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
       const signal = dayPlanSlot.signal();
@@ -353,7 +367,7 @@ export function useNutritionRemoteActions({
           ) {
             throw new Error(missingRegeneratedMealMessage(regenerateMealType));
           }
-          return { plan, regenerateMealType };
+          return { plan, regenerateMealType, regenerateMealIndex };
         });
     },
     onMutate: () => {
@@ -365,14 +379,25 @@ export function useNutritionRemoteActions({
       // однієї страви).
       return { token };
     },
-    onSuccess: ({ plan, regenerateMealType }, _vars, ctx) => {
+    onSuccess: (
+      { plan, regenerateMealType, regenerateMealIndex },
+      _vars,
+      ctx,
+    ) => {
       if (!dayPlanSlot.isCurrent(ctx?.token)) return;
       // Спершу сховище: ефект запису живе в змонтованому екрані і не
       // спрацює, якщо людина вийшла з модуля під час запиту.
       saveDayPlan(
-        mergeDayPlan(loadDayPlan()?.plan ?? null, plan, regenerateMealType),
+        mergeDayPlan(
+          loadDayPlan()?.plan ?? null,
+          plan,
+          regenerateMealType,
+          regenerateMealIndex,
+        ),
       );
-      setDayPlan((prev) => mergeDayPlan(prev, plan, regenerateMealType));
+      setDayPlan((prev) =>
+        mergeDayPlan(prev, plan, regenerateMealType, regenerateMealIndex),
+      );
     },
     onError: (err, _vars, ctx) => {
       if (!dayPlanSlot.isCurrent(ctx?.token)) return;
@@ -384,8 +409,13 @@ export function useNutritionRemoteActions({
   });
 
   const fetchDayPlan = useCallback(
-    (regenerateMealType?: string | null) =>
-      guard("day-plan", () => dayPlanMutation.mutate(regenerateMealType)),
+    (regenerateMealType?: string | null, regenerateMealIndex?: number) =>
+      guard("day-plan", () =>
+        dayPlanMutation.mutate({
+          type: regenerateMealType,
+          index: regenerateMealIndex,
+        }),
+      ),
     [guard, dayPlanMutation],
   );
 
@@ -501,8 +531,14 @@ export function useNutritionRemoteActions({
             (category) => category.items.length > 0,
           );
           if (categories.length === 0) {
+            // Порожня відповідь — не «порожній список»: або все вже вдома
+            // (комора непорожня), або модель не впоралась. Сервер при порожній
+            // коморі віддає 502 `AI_BAD_OUTPUT`, тож сюди з порожньою
+            // коморою доходить лише нетипова відповідь.
             throw new Error(
-              "Сержант не повернув жодної покупки. Перевір джерело списку або склад комори й спробуй ще раз.",
+              body.pantryItems.length > 0
+                ? "Схоже, усе з цього вже є вдома, купувати нічого не треба."
+                : "Сержант не зміг скласти список з цього плану. Спробуй ще раз.",
             );
           }
           return categories;

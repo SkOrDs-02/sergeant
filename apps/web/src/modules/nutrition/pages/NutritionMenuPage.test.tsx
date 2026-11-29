@@ -289,7 +289,7 @@ describe("NutritionMenuPage", () => {
     await userEvent.click(
       within(mealRow).getByRole("button", { name: "Замінити" }),
     );
-    expect(fetchDayPlan).toHaveBeenCalledWith("breakfast");
+    expect(fetchDayPlan).toHaveBeenCalledWith("breakfast", 0);
   });
 
   it("real meal row's 'Журнал' button calls addMealFromPlan with the meal", async () => {
