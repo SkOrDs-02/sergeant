@@ -364,7 +364,7 @@ export function validateHabitDraft(draft: HabitDraft): HabitFormErrors {
     isValidDateKey(patch.endDate) &&
     patch.endDate < patch.startDate
   ) {
-    errors.endDate = "Дата завершення раніше за початок.";
+    errors.endDate = "Кінець не може бути раніше за початок.";
   }
   const target = draft.countTarget;
   if (
@@ -372,7 +372,7 @@ export function validateHabitDraft(draft: HabitDraft): HabitFormErrors {
     target !== undefined &&
     (!Number.isInteger(target) || target < 1)
   ) {
-    errors.countTarget = "Ціль лічильника: ціле число від 1.";
+    errors.countTarget = "Ціль: ціле число від 1.";
   }
   return errors;
 }

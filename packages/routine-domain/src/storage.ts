@@ -92,6 +92,11 @@ export function normalizeCompletionList(list: unknown): string[] {
  */
 function fallbackStartDate(createdAt: unknown): string {
   if (typeof createdAt === "string" || typeof createdAt === "number") {
+    // Дата без часу вже є ключем: `new Date("2026-07-20")` це UTC-північ, і
+    // на захід від UTC дав би день раніше.
+    if (typeof createdAt === "string" && isValidDateKey(createdAt.trim())) {
+      return createdAt.trim();
+    }
     const d = new Date(createdAt);
     if (!Number.isNaN(d.getTime())) return dateKeyFromDate(d);
     const head = normalizeDateKey(String(createdAt));
@@ -114,14 +119,24 @@ function normalizeWeekdays(raw: unknown): number[] {
 }
 
 /**
- * Чи сирий елемент `habits` можна читати: обʼєкт із рядковим непорожнім
- * `id` і name-рядком/числом. Решта відкидається, а не ламає читачів.
+ * Сирі елементи `habits` → читабельні записи. Відкидаємо лише не-обʼєкти й
+ * записи без id; числовий id приводиться до рядка, а звичка без `name`
+ * лишається (порожнє імʼя): її відмітки й місце в порядку інакше стали б
+ * сиротами.
  */
-function isUsableRawHabit(h: unknown): boolean {
-  if (!h || typeof h !== "object" || Array.isArray(h)) return false;
-  const src = h as Record<string, unknown>;
-  if (typeof src["id"] !== "string" || !src["id"]) return false;
-  return typeof src["name"] === "string" || typeof src["name"] === "number";
+function usableRawHabits(raw: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (const h of raw) {
+    if (!h || typeof h !== "object" || Array.isArray(h)) continue;
+    const src = h as Record<string, unknown>;
+    const id = src["id"];
+    if (typeof id === "string" && id) {
+      out.push(src);
+    } else if (typeof id === "number" && Number.isFinite(id)) {
+      out.push({ ...src, id: String(id) });
+    }
+  }
+  return out;
 }
 
 /** Coerce the whole completions map into `{ [habitId]: sortedUniqueDateKeys }`. */
@@ -221,7 +236,12 @@ export function normalizeHabit(h: unknown): Habit {
   const created = fallbackStartDate(src.createdAt);
   const out: Habit = {
     ...(src as Habit),
-    name: typeof src["name"] === "string" ? src.name : String(src.name ?? ""),
+    name:
+      typeof src["name"] === "string"
+        ? src.name
+        : typeof src["name"] === "number"
+          ? String(src["name"])
+          : "",
     // Гліф: legacy emoji → канонічний slug на кожному читанні. Див.
     // `glyphs.ts` — батч-міграції в БД немає, наступний запис закріплює.
     emoji: upgradeHabitGlyph(src.emoji) ?? DEFAULT_ROUTINE_GLYPH,
@@ -333,7 +353,7 @@ export function normalizeRoutineState(raw: unknown): RoutineState {
           .map(normalizeCategory)
       : [],
     habits: Array.isArray(p.habits)
-      ? p.habits.filter(isUsableRawHabit).map(normalizeHabit)
+      ? usableRawHabits(p.habits).map(normalizeHabit)
       : [],
     completions: normalizeCompletionsMap(p.completions),
     skips: normalizeSkipsMap(p.skips),

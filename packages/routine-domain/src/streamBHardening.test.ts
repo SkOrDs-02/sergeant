@@ -142,14 +142,32 @@ describe("нормалізація сховища", () => {
         },
       ],
     });
-    expect(s.habits.map((h) => h.id)).toEqual(["b", "c"]);
-    const b = s.habits[0]!;
+    // Звичка без читабельного імені лишається (її відмітки не стають сиротами).
+    expect(s.habits.map((h) => h.id)).toEqual(["a", "b", "c"]);
+    expect(s.habits[0]!.name).toBe("");
+    const b = s.habits[1]!;
     expect(b.startDate).toBe("2026-03-05");
     expect(b.endDate).toBeNull();
     expect(b.weekdays).toEqual([1, 2]);
-    const c = s.habits[1]!;
+    const c = s.habits[2]!;
     expect(c.name).toBe("42");
     expect(c.startDate).toBe("2026-03-01");
+  });
+});
+
+describe("нормалізація: id, createdAt, weekdays", () => {
+  it("числовий id приводиться до рядка, запис без id відкидається", () => {
+    const s = normalizeRoutineState({
+      habits: [{ id: 7, name: "x" }, { name: "без id" }, null, "рядок"],
+    });
+    expect(s.habits.map((h) => h.id)).toEqual(["7"]);
+  });
+
+  it("createdAt без часу береться як є, без зсуву поясом", () => {
+    const s = normalizeRoutineState({
+      habits: [{ id: "a", name: "x", createdAt: "2026-07-20" }],
+    });
+    expect(s.habits[0]!.startDate).toBe("2026-07-20");
   });
 });
 

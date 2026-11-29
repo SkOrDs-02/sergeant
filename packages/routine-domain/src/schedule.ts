@@ -14,6 +14,7 @@
 import {
   dateKeyFromDate,
   isoWeekdayFromDateKey,
+  isValidDateKey,
   parseDateKey,
 } from "./dateKeys.js";
 import type { Habit, PauseInterval } from "./types.js";
@@ -89,6 +90,10 @@ export function habitCountsTowardMetrics(habit: Habit): boolean {
  */
 function startFromCreatedAt(createdAt: unknown, fallback: string): string {
   if (!createdAt) return fallback;
+  // Дата без часу вже є ключем (без `new Date`: UTC-північ зсувала б день).
+  if (typeof createdAt === "string" && isValidDateKey(createdAt.trim())) {
+    return createdAt.trim();
+  }
   const d = new Date(createdAt as string | number);
   if (Number.isNaN(d.getTime())) return String(createdAt).slice(0, 10);
   return dateKeyFromDate(d);

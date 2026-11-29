@@ -316,24 +316,30 @@ export function applySetHabitSkip(
   dateKey: string,
   reason: SkipReason,
   note?: string,
-  opts: { todayKey?: string } = {},
+  opts: { todayKey?: string; restore?: boolean } = {},
 ): RoutineState {
   const habit = state.habits.find((h) => h.id === habitId);
   if (!habit) return state;
-  // «Не зміг» на майбутній день заборонено (як і відмітку): `todayKey` —
-  // день пристрою (ADR-0078). Без нього межа не діє (зворотна сумісність).
-  if (opts.todayKey !== undefined && isFutureDay(dateKey, opts.todayKey)) {
-    return state;
+  // `restore: true` — лише для undo: це повернення раніше наявного стану, а
+  // не нова заява користувача, тож користувацькі гейти (майбутній день,
+  // «зайвий» день гнучкої звички з добраною ціллю) його не стосуються.
+  // Інакше undo чат-відмітки губив «не зміг», який відмітка зняла.
+  if (!opts.restore) {
+    // «Не зміг» на майбутній день заборонено (як і відмітку): `todayKey` —
+    // день пристрою (ADR-0078). Без нього межа не діє (зворотна сумісність).
+    if (opts.todayKey !== undefined && isFutureDay(dateKey, opts.todayKey)) {
+      return state;
+    }
+    // Гнучка звичка з добраною тижневою ціллю: день «зайвий», він не в
+    // знаменнику, тож заявляти на ньому пропуск немає сенсу.
+    const weekDoneCount = isFlexibleHabit(habit)
+      ? weekDoneCountExcludingDate(
+          normalizeCompletionList(state.completions[habitId]),
+          dateKey,
+        )
+      : undefined;
+    if (!habitScheduledOnDate(habit, dateKey, { weekDoneCount })) return state;
   }
-  // Гнучка звичка з добраною тижневою ціллю: день «зайвий», він не в
-  // знаменнику, тож заявляти на ньому пропуск немає сенсу.
-  const weekDoneCount = isFlexibleHabit(habit)
-    ? weekDoneCountExcludingDate(
-        normalizeCompletionList(state.completions[habitId]),
-        dateKey,
-      )
-    : undefined;
-  if (!habitScheduledOnDate(habit, dateKey, { weekDoneCount })) return state;
 
   const trimmed = (note || "").trim();
   const skip: HabitSkip = {
