@@ -98,6 +98,8 @@ interface WorkoutJournalSectionProps {
   onOpenItem: (itemId: string | null) => void;
   /** «+ Вправа» — аркуш каталогу. */
   onAddExercise: () => void;
+  /** «Обрати з каталогу» в заміні вправи (пікер у режимі заміни). */
+  onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
   onOpenExerciseInfo?: ((exerciseId: string) => void) | undefined;
   onOpenExerciseStats?: ((exerciseId: string) => void) | undefined;
   /** Введений у ретро-формі, але ще не записаний кінець — див. `pendingRetroEnd`. */
@@ -138,6 +140,7 @@ export function WorkoutJournalSection({
   focusItemId,
   onOpenItem,
   onAddExercise,
+  onBrowseCatalogForReplace,
   onOpenExerciseInfo,
   onOpenExerciseStats,
   pendingRetroEnd,
@@ -475,6 +478,7 @@ export function WorkoutJournalSection({
           updateWorkout={updateWorkout}
           onOpenItem={onOpenItem}
           onAddExercise={onAddExercise}
+          onBrowseCatalogForReplace={onBrowseCatalogForReplace}
           onOpenExerciseInfo={onOpenExerciseInfo}
           onOpenExerciseStats={onOpenExerciseStats}
           onFinishClick={requestFinish}

@@ -20,6 +20,8 @@ import { QuickStartSheet } from "../components/workouts/QuickStartSheet";
 import { WorkoutsHeader } from "../components/workouts/WorkoutsHeader";
 import { WorkoutsConfirmDialogs } from "../components/workouts/WorkoutsConfirmDialogs";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { ReplaceCatalogSheet } from "../components/session/ReplaceCatalogSheet";
+import { useSessionItemEditing } from "../hooks/useSessionItemEditing";
 import { StrongImportReview } from "../components/StrongImportReview";
 import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
 import { ActiveDurationClock } from "../components/ActiveDurationClock";
@@ -147,6 +149,15 @@ export function Workouts({
   // Каталог у сесії — аркуш із «+ Вправа», а не хвіст сторінки (спека
   // `fizruk-active-session.md`, рішення 4).
   const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);
+  // Вправа сесії, яку замінюємо вибором із каталогу (одиночний вибір).
+  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const { replaceItem } = useSessionItemEditing({
+    workoutId: o.activeWorkout?.id ?? "",
+    items: o.activeWorkout?.items ?? [],
+    recBy: o.rec.by,
+    injurySites: o.rec.injurySites,
+    updateWorkout: o.updateWorkout,
+  });
   const [readinessOpen, setReadinessOpen] = useState(false);
   const sessionCopy = messages.fizruk.session;
   // Годинник тривалості — листовий компонент із власним тіком: корінь
@@ -345,6 +356,7 @@ export function Workouts({
                     }
                   }}
                   onAddExercise={() => setCatalogSheetOpen(true)}
+                  onBrowseCatalogForReplace={setReplaceTargetId}
                   onOpenExerciseInfo={(exerciseId) => {
                     const ex = o.exercises.find((e) => e.id === exerciseId);
                     if (ex) o.setSelected(ex);
@@ -378,6 +390,7 @@ export function Workouts({
             exercises={o.exercises}
             search={o.search}
             templates={o.templateApi.templates}
+            workouts={o.workouts}
             addTemplate={o.templateApi.addTemplate}
             updateTemplate={o.templateApi.updateTemplate}
             removeTemplate={o.templateApi.removeTemplate}
@@ -456,6 +469,38 @@ export function Workouts({
               addedCountByExerciseId={addedCountByExerciseId}
             />
           </Sheet>
+        )}
+
+        {o.view === "log" && (
+          <ReplaceCatalogSheet
+            open={
+              replaceTargetId !== null &&
+              Boolean(o.activeWorkout) &&
+              !o.activeWorkout?.endedAt
+            }
+            onClose={() => setReplaceTargetId(null)}
+            onPick={(ex) => {
+              if (replaceTargetId) replaceItem(replaceTargetId, ex);
+              setReplaceTargetId(null);
+            }}
+            catalog={{
+              q: o.q,
+              setQ: o.setQ,
+              equipmentFilter: o.equipmentFilter,
+              setEquipmentFilter: o.setEquipmentFilter,
+              locationFilter: o.locationFilter,
+              setLocationFilter: o.setLocationFilter,
+              equipmentUk: o.equipmentUk,
+              equipmentCounts: o.equipmentCounts,
+              grouped: o.grouped,
+              open: o.open,
+              setOpen: o.setOpen,
+              setSelected: o.setSelected,
+              recoveryConflictsForExercise: o.recoveryConflictsForExercise,
+              rec: o.rec,
+              musclesUk: o.musclesUk,
+            }}
+          />
         )}
 
         <ExerciseDetailSheet

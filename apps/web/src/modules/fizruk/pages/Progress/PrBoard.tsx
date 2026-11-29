@@ -4,13 +4,13 @@
  */
 import { cn } from "@shared/lib/ui/cn";
 import { Card } from "@shared/components/ui/Card";
-import { Icon } from "@shared/components/ui/Icon";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { deviceDayKey } from "@sergeant/shared";
 import { ReturnScale } from "./ReturnScale";
+import { PrDot, PrRow } from "./PrRow";
 import { fmtLoose } from "../../lib/numberFmt";
 
 export interface PrEntry {
@@ -62,11 +62,6 @@ interface PrBoardProps {
    */
   primaryGroupsUk: Record<string, string> | undefined;
   onSelect: (id: string) => void;
-}
-
-/** Роздільник фактів у рядку рекорду; скрінрідеру не потрібен. */
-function Dot() {
-  return <span aria-hidden>{"· "}</span>;
 }
 
 /**
@@ -165,34 +160,25 @@ export function PrBoard({
           {filtered.map((p) => {
             const reduced = (p.reductionPct ?? 0) > 0;
             return (
-              <button
+              <PrRow
                 key={p.id}
-                type="button"
-                className="focus-ring flex w-full items-center gap-3 text-left rounded-lg p-3 bg-panelHi hover:bg-bg transition-colors"
-                onClick={() => onSelect(p.id)}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="text-style-label font-semibold text-text truncate">
-                      {p.name}
-                    </div>
-                    <div className="shrink-0 text-style-label font-semibold text-text tabular-nums">
-                      {(p.reference1rm ?? p.best1rm).toFixed(0)}{" "}
-                      {messages.fizruk.kgUnit}
-                    </div>
-                  </div>
-                  {/*
-                    П4 — `flex-wrap` + `min-w-0`, щоб усі факти рядка
-                    переносились, а не обрізались на вузькому екрані.
-                  */}
-                  <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 mt-0.5 min-w-0 text-style-caption text-muted">
+                name={p.name}
+                value={`${(p.reference1rm ?? p.best1rm).toFixed(0)} ${messages.fizruk.kgUnit}`}
+                caption={
+                  reduced
+                    ? messages.fizruk.prBoard.referenceCaption
+                    : messages.fizruk.prBoard.oneRepCaption
+                }
+                onSelect={() => onSelect(p.id)}
+                facts={
+                  <>
                     <span className="tabular-nums">
                       {fmtLoose(p.weightKg ?? 0)} {messages.fizruk.kgUnit} ×{" "}
                       {p.reps ?? 0}
                     </span>
                     {p.at && (
                       <span>
-                        <Dot />
+                        <PrDot />
                         {formatDayKeyUk(deviceDayKey(new Date(p.at)), {
                           todayKey: deviceDayKey(),
                           relative: false,
@@ -201,7 +187,7 @@ export function PrBoard({
                     )}
                     {p.muscleGroupLabel && (
                       <span>
-                        <Dot />
+                        <PrDot />
                         {/* Окремий вузол: група — те саме слово, що й у
                             фільтрі над списком, і тест шукає саме його. */}
                         <span>{p.muscleGroupLabel}</span>
@@ -215,32 +201,27 @@ export function PrBoard({
                     */}
                     {p.isStale && (
                       <span>
-                        <Dot />
+                        <PrDot />
                         {messages.fizruk.prBoard.staleBadge}
                       </span>
                     )}
                     {p.isRegression && (
                       <span className="tabular-nums">
-                        <Dot />
+                        <PrDot />
                         {messages.fizruk.prBoard.belowPeakPrefix}{" "}
                         {p.deltaVsPeakPct}%
                       </span>
                     )}
-                    <span className="ml-auto shrink-0 text-subtle">
-                      {reduced
-                        ? messages.fizruk.prBoard.referenceCaption
-                        : messages.fizruk.prBoard.oneRepCaption}
-                    </span>
-                  </div>
-                  {/*
+                  </>
+                }
+                footer={
+                  /*
                     Шкала повернення лише там, де їй є що сказати: орієнтир
-                    просів від піка або рекорд застарів. На свіжій вправі
-                    вона малювала порожню доріжку з «−25% … 0%, свіже · 0 дн.
-                    тому, пік 53» — чотири числа, що не кажуть нічого нового
-                    (фідбек 2026-11-19; переглядає рішення 2026-08-06 «шкала
-                    для всіх»). Повна шкала й калькулятор — на сторінці вправи.
-                  */}
-                  {p.reductionPct != null && (reduced || p.isStale) && (
+                    просів від піка або рекорд застарів (фідбек 2026-11-19;
+                    переглядає рішення 2026-08-06 «шкала для всіх»). Повна
+                    шкала й калькулятор — на сторінці вправи.
+                  */
+                  p.reductionPct != null && (reduced || p.isStale) ? (
                     <ReturnScale
                       peak1rm={p.best1rm}
                       reference1rm={p.reference1rm ?? p.best1rm}
@@ -248,15 +229,9 @@ export function PrBoard({
                       daysSinceLastSession={p.daysSinceLastSession ?? null}
                       isStale={p.isStale === true}
                     />
-                  )}
-                </div>
-                <Icon
-                  name="chevron-right"
-                  size={18}
-                  className="shrink-0 text-subtle"
-                  aria-hidden
-                />
-              </button>
+                  ) : null
+                }
+              />
             );
           })}
         </div>

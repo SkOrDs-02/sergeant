@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { findExerciseById } from "@sergeant/fizruk-domain/data";
+import type { Workout } from "@sergeant/fizruk-domain";
 import { buildTemplateWorkout } from "./buildTemplateWorkout";
 
 const ex = (id: string) =>
@@ -32,5 +34,127 @@ describe("buildTemplateWorkout", () => {
       [ex("a")],
     );
     expect(w.groups).toEqual([]);
+  });
+});
+
+describe("buildTemplateWorkout: план із останнього виконання (F5)", () => {
+  const bench = findExerciseById("bench_press_barbell")!;
+  const plank = findExerciseById("plank")!;
+
+  const past = (
+    exerciseId: string,
+    sets: object[],
+    startedAt: string,
+    extra: object = {},
+  ): Workout =>
+    ({
+      id: `w_${startedAt}`,
+      startedAt,
+      endedAt: new Date(Date.parse(startedAt) + 3_600_000).toISOString(),
+      items: [{ id: "i", exerciseId, nameUk: exerciseId, sets, ...extra }],
+      groups: [],
+      warmup: null,
+      cooldown: null,
+      note: "",
+    }) as unknown as Workout;
+
+  const recent = () => new Date(Date.now() - 3 * 86_400_000).toISOString();
+
+  it("без історії вправа стартує з одним порожнім рядком, як раніше", () => {
+    const w = buildTemplateWorkout(null, [bench]);
+    expect(w.items[0]!.sets).toEqual([{ weightKg: 0, reps: 0 }]);
+    const withEmpty = buildTemplateWorkout(null, [bench], { workouts: [] });
+    expect(withEmpty.items[0]!.sets).toEqual([{ weightKg: 0, reps: 0 }]);
+  });
+
+  it("сіє стільки рядків, скільки було робочих підходів, з вагою минулого разу, повтори 0 і done:false", () => {
+    const history = [
+      past(
+        "bench_press_barbell",
+        [
+          { weightKg: 40, reps: 10, setType: "warmup" },
+          { weightKg: 80, reps: 8 },
+          { weightKg: 80, reps: 8 },
+          { weightKg: 80, reps: 7 },
+        ],
+        recent(),
+        { type: "strength" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [bench], { workouts: history });
+    expect(w.items[0]!.sets).toEqual([
+      { weightKg: 80, reps: 0, done: false },
+      { weightKg: 80, reps: 0, done: false },
+      { weightKg: 80, reps: 0, done: false },
+    ]);
+  });
+
+  it("сіяні рядки не зараховані: ✓ зараховує рядок лише після виконання", () => {
+    const history = [
+      past("bench_press_barbell", [{ weightKg: 80, reps: 8 }], recent(), {
+        type: "strength",
+      }),
+    ];
+    const w = buildTemplateWorkout(null, [bench], { workouts: history });
+    const [row] = w.items[0]!.sets!;
+    expect(row!.reps).toBe(0);
+    expect(row!.done).toBe(false);
+  });
+
+  it("вправа на час: рядки секунд минулого разу, done:false", () => {
+    const history = [
+      past(
+        "plank",
+        [
+          { weightKg: 0, reps: 0, durationSec: 45 },
+          { weightKg: 0, reps: 0, durationSec: 45 },
+        ],
+        recent(),
+        { type: "time", measure: "time" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [plank], { workouts: history });
+    expect(w.items[0]!.sets).toEqual([
+      { weightKg: 0, reps: 0, durationSec: 45, done: false },
+      { weightKg: 0, reps: 0, durationSec: 45, done: false },
+    ]);
+  });
+
+  it("режим повернення (пауза): вага з підказки, не з минулого разу", () => {
+    const history = [
+      past(
+        "bench_press_barbell",
+        [
+          { weightKg: 100, reps: 5 },
+          { weightKg: 100, reps: 5 },
+        ],
+        "2024-01-10T10:00:00.000Z",
+        { type: "strength" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [bench], { workouts: history });
+    const rows = w.items[0]!.sets!;
+    expect(rows).toHaveLength(2);
+    for (const r of rows) {
+      expect(r.reps).toBe(0);
+      expect(r.done).toBe(false);
+      expect(r.weightKg).toBeLessThan(100);
+    }
+  });
+
+  it("вправа, якої не було в історії, лишається з одним порожнім рядком", () => {
+    const history = [
+      past("plank", [{ weightKg: 0, reps: 0, durationSec: 30 }], recent(), {
+        type: "time",
+        measure: "time",
+      }),
+    ];
+    const w = buildTemplateWorkout(null, [bench, plank], { workouts: history });
+    expect(w.items[0]!.sets).toEqual([{ weightKg: 0, reps: 0 }]);
+    expect(w.items[1]!.sets).toHaveLength(1);
+    expect(w.items[1]!.sets![0]).toMatchObject({
+      durationSec: 30,
+      done: false,
+    });
   });
 });

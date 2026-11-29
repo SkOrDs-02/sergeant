@@ -316,7 +316,13 @@ export function useWorkoutsOrchestrator(
         .filter((e): e is RawExerciseDef => Boolean(e));
       // Одним записом (вправи + групи), як `submitPastWorkout`: серія
       // create/addItem/updateWorkout губила суперсети шаблону.
-      const w = buildTemplateWorkout(tpl, picks);
+      // План з історії сіється лише в збережений шаблон; разовий набір з
+      // аркуша «Підібрати вправи» (без id) стартує порожнім.
+      const w = buildTemplateWorkout(
+        tpl,
+        picks,
+        tpl?.id ? { workouts, injuryMarks } : undefined,
+      );
       restoreWorkout(w);
       if (tpl?.id) templateApi.markTemplateUsed(tpl.id);
       setActiveWorkoutId(w.id);
@@ -325,7 +331,14 @@ export function useWorkoutsOrchestrator(
       if (onWorkoutStarted) onWorkoutStarted(w.id);
       else setView("log");
     },
-    [exercises, restoreWorkout, templateApi, onWorkoutStarted],
+    [
+      exercises,
+      restoreWorkout,
+      templateApi,
+      onWorkoutStarted,
+      workouts,
+      injuryMarks,
+    ],
   );
 
   const startWorkoutFromTemplate = useCallback(

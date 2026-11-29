@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { pluralExercises } from "@sergeant/shared";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
+import { templateExercisePlans } from "@sergeant/fizruk-domain/domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Input } from "@shared/components/ui/Input";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
@@ -19,6 +20,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { WorkoutTemplate } from "../hooks/useWorkoutTemplates";
 import { SupersetBadge } from "./workouts/SupersetBadge";
+import { TemplateExercisePlanList } from "./templates/TemplateExercisePlanList";
 
 type GroupType = "superset" | "circuit";
 
@@ -33,6 +35,8 @@ type WorkoutTemplatesSectionProps = {
   exercises: FizrukData.RawExerciseDef[];
   search: (query: string) => FizrukData.RawExerciseDef[];
   templates: WorkoutTemplate[];
+  /** Історія тренувань: з неї виводиться план вправ шаблону (F5). */
+  workouts?: readonly Workout[];
   addTemplate: (
     name: string,
     exerciseIds: string[],
@@ -55,6 +59,7 @@ export function WorkoutTemplatesSection({
   exercises,
   search,
   templates,
+  workouts,
   addTemplate,
   updateTemplate,
   removeTemplate,
@@ -81,6 +86,17 @@ export function WorkoutTemplatesSection({
     }
     return m;
   }, [exercises]);
+
+  const plansByTemplate = useMemo(
+    () =>
+      new Map(
+        (templates || []).map((t) => [
+          t.id,
+          templateExercisePlans(workouts, t.exerciseIds),
+        ]),
+      ),
+    [templates, workouts],
+  );
 
   const exIdToGroup = useMemo(() => {
     const m = new Map();
@@ -441,53 +457,63 @@ export function WorkoutTemplatesSection({
           (templates || []).map((t) => (
             <div
               key={t.id}
-              className="px-4 py-3 border-b border-line last:border-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="px-4 py-3 border-b border-line last:border-0"
             >
-              <div className="min-w-0 flex-1">
-                <div className="text-style-label text-text truncate">
-                  {t.name}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-style-label text-text truncate">
+                    {t.name}
+                  </div>
+                  <div className="text-style-caption text-muted">
+                    {(t.exerciseIds || []).length}{" "}
+                    {pluralExercises((t.exerciseIds || []).length)}
+                    {(t.groups || []).length > 0 && (
+                      <span className="ml-2 text-text">
+                        · {(t.groups || []).length} суперсет
+                        {(t.groups || []).length > 1 ? "и" : ""}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="text-style-caption text-muted">
-                  {(t.exerciseIds || []).length}{" "}
-                  {pluralExercises((t.exerciseIds || []).length)}
-                  {(t.groups || []).length > 0 && (
-                    <span className="ml-2 text-text">
-                      · {(t.groups || []).length} суперсет
-                      {(t.groups || []).length > 1 ? "и" : ""}
-                    </span>
+                <div className="flex flex-wrap gap-1.5 shrink-0 justify-end">
+                  {typeof onStartTemplate === "function" && (
+                    <Button
+                      size="sm"
+                      className="h-10 min-h-[44px] px-3 bg-text text-bg border-line hover:bg-panelHi dark:text-bg dark:hover:bg-panelHi"
+                      onClick={() => onStartTemplate(t)}
+                      disabled={!(t.exerciseIds || []).length}
+                    >
+                      Почати
+                    </Button>
                   )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5 shrink-0 justify-end">
-                {typeof onStartTemplate === "function" && (
                   <Button
                     size="sm"
-                    className="h-10 min-h-[44px] px-3 bg-text text-bg border-line hover:bg-panelHi dark:text-bg dark:hover:bg-panelHi"
-                    onClick={() => onStartTemplate(t)}
-                    disabled={!(t.exerciseIds || []).length}
+                    variant="outline"
+                    className="h-10 min-w-[44px] px-3"
+                    onClick={() => startEdit(t)}
                   >
-                    Почати
+                    Змінити
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-10 min-w-[44px] px-3"
-                  onClick={() => startEdit(t)}
-                >
-                  Змінити
-                </Button>
-                <Button
-                  size="sm"
-                  variant="soft"
-                  tone="danger"
-                  aria-label={`Видалити шаблон ${t.name}`}
-                  className="h-10 min-w-[44px] px-3"
-                  onClick={() => setConfirmDeleteId(t.id)}
-                >
-                  <Icon name="trash" size={15} aria-hidden />
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    tone="danger"
+                    aria-label={`Видалити шаблон ${t.name}`}
+                    className="h-10 min-w-[44px] px-3"
+                    onClick={() => setConfirmDeleteId(t.id)}
+                  >
+                    <Icon name="trash" size={15} aria-hidden />
+                  </Button>
+                </div>
               </div>
+              <TemplateExercisePlanList
+                exerciseIds={t.exerciseIds || []}
+                nameOf={(id) => {
+                  const ex = byId.get(id);
+                  return ex?.name?.uk || ex?.name?.en || id;
+                }}
+                plans={plansByTemplate.get(t.id) ?? new Map()}
+              />
             </div>
           ))
         )}

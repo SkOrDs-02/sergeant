@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
 import { WorkoutTemplatesSection } from "./WorkoutTemplatesSection";
 import type { WorkoutTemplate } from "../hooks/useWorkoutTemplates";
 
@@ -258,5 +258,107 @@ describe("WorkoutTemplatesSection", () => {
     fireEvent.click(screen.getByText("Скасувати"));
 
     expect(props.removeTemplate).not.toHaveBeenCalled();
+  });
+
+  describe("план з останнього виконання (F5)", () => {
+    const tpl = [
+      {
+        id: "t1",
+        name: "Push Day",
+        exerciseIds: ["bench", "squat"],
+        groups: [],
+      },
+    ] as unknown as WorkoutTemplate[];
+
+    const history = [
+      {
+        id: "w1",
+        startedAt: "2026-11-01T10:00:00.000Z",
+        endedAt: "2026-11-01T11:00:00.000Z",
+        items: [
+          {
+            id: "i1",
+            exerciseId: "bench",
+            nameUk: "Жим лежачи",
+            type: "strength",
+            sets: [
+              { weightKg: 40, reps: 10, setType: "warmup" },
+              { weightKg: 80, reps: 8 },
+              { weightKg: 80, reps: 8 },
+              { weightKg: 80, reps: 8 },
+            ],
+          },
+        ],
+        groups: [],
+        warmup: null,
+        cooldown: null,
+        note: "",
+      },
+    ] as unknown as Workout[];
+
+    it("показує план праворуч від вправи й підпис, звідки він", () => {
+      render(
+        wrap(
+          <WorkoutTemplatesSection {...baseProps(tpl)} workouts={history} />,
+        ),
+      );
+      const list = screen.getByRole("list", { name: "Вправи шаблону" });
+      expect(list).toHaveTextContent("Жим лежачи");
+      expect(list).toHaveTextContent("3 × 8 · 80 кг");
+      // Вправа без історії лишається без плану.
+      expect(list).toHaveTextContent("Присідання");
+      expect(screen.getByText("План з останнього виконання")).toBeVisible();
+    });
+
+    it("шаблон без історії лишається як був: ні списку, ні підпису", () => {
+      render(
+        wrap(<WorkoutTemplatesSection {...baseProps(tpl)} workouts={[]} />),
+      );
+      expect(screen.queryByRole("list", { name: "Вправи шаблону" })).toBeNull();
+      expect(screen.queryByText("План з останнього виконання")).toBeNull();
+      expect(screen.getByText("Push Day")).toBeInTheDocument();
+    });
+
+    it("вправа на час: «3 × 45 с»", () => {
+      const timed = [
+        { id: "t2", name: "Core", exerciseIds: ["plank"], groups: [] },
+      ] as unknown as WorkoutTemplate[];
+      const w = [
+        {
+          id: "w2",
+          startedAt: "2026-11-01T10:00:00.000Z",
+          endedAt: "2026-11-01T10:30:00.000Z",
+          items: [
+            {
+              id: "i2",
+              exerciseId: "plank",
+              type: "time",
+              measure: "time",
+              sets: [45, 45, 45].map((durationSec) => ({
+                weightKg: 0,
+                reps: 0,
+                durationSec,
+              })),
+            },
+          ],
+        },
+      ] as unknown as Workout[];
+      const named = [
+        ...EXERCISES,
+        { id: "plank", name: { uk: "Планка" } },
+      ] as unknown as FizrukData.RawExerciseDef[];
+      render(
+        wrap(
+          <WorkoutTemplatesSection
+            {...baseProps(timed)}
+            exercises={named}
+            workouts={w}
+          />,
+        ),
+      );
+      expect(
+        screen.getByRole("list", { name: "Вправи шаблону" }),
+      ).toHaveTextContent("Планка3 × 45 с");
+    });
   });
 });

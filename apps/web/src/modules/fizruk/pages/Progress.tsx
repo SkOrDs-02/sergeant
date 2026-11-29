@@ -37,6 +37,9 @@ import { chartStatusSeries } from "@shared/charts";
 import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { PrBoard } from "./Progress/PrBoard";
+import { MeasureRecordsBoard } from "./Progress/MeasureRecordsBoard";
+import { buildMeasureRecordRows } from "../lib/measureRecordRows";
+import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { MuscleVolumeBlock } from "../components/MuscleWeekMatrix";
 import { buildMuscleWeekMatrix } from "../lib/muscleWeekMatrix";
 import { fmt, fmtLoose } from "../lib/numberFmt";
@@ -235,6 +238,17 @@ export function Progress({ onNavigate }: ProgressProps) {
       })
       .sort((a, b) => b.best1rm - a.best1rm);
   }, [workouts, exercises, primaryGroupsUk]);
+
+  // Не-силові рекорди (час, дистанція, лише повтори) — окрема група борду.
+  const measureRecordRows = useMemo(
+    () =>
+      buildMeasureRecordRows(
+        workouts,
+        exercises,
+        currentExerciseMeasurePrefs(),
+      ),
+    [workouts, exercises],
+  );
 
   const quickStats = useMemo(() => {
     const done = (workouts || []).filter((w) => w.endedAt);
@@ -515,6 +529,11 @@ export function Progress({ onNavigate }: ProgressProps) {
                   prFilter={prFilter}
                   onPrFilterChange={setPrFilter}
                   primaryGroupsUk={primaryGroupsUk}
+                  onSelect={(id) => onNavigate(`exercise/${id}`)}
+                />
+
+                <MeasureRecordsBoard
+                  rows={measureRecordRows}
                   onSelect={(id) => onNavigate(`exercise/${id}`)}
                 />
               </>

@@ -38,6 +38,9 @@ import { SessionDock } from "./SessionDock";
 import { SessionExtrasRow } from "./SessionExtrasRow";
 import { SessionExerciseList } from "./SessionExerciseList";
 import { SessionExerciseFocus } from "./SessionExerciseFocus";
+import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
+import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
+import { hasCountedProgress } from "../../lib/sessionItemOps";
 import {
   exercisesGenitiveWord,
   groupByItemId,
@@ -73,6 +76,8 @@ export interface SessionViewProps {
   /** `null` — назад до списку; id — відкрити вправу. */
   onOpenItem: (itemId: string | null) => void;
   onAddExercise: () => void;
+  /** «Обрати з каталогу» в аркуші заміни: відкрити пікер у режимі заміни. */
+  onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
   onOpenExerciseInfo?: ((exerciseId: string) => void) | undefined;
   onOpenExerciseStats?: ((exerciseId: string) => void) | undefined;
 }
@@ -100,6 +105,7 @@ export function SessionView({
   onCollapse,
   onOpenItem,
   onAddExercise,
+  onBrowseCatalogForReplace,
   onOpenExerciseInfo,
   onOpenExerciseStats,
 }: SessionViewProps) {
@@ -113,6 +119,8 @@ export function SessionView({
     setDefaultForExercise,
     keepScreenOn,
   } = useRestSettings();
+  // Аркуш заміни для екрана вправи; для списку його тримає сам список.
+  const [replaceFocusOpen, setReplaceFocusOpen] = useState(false);
   const [groupSelectMode, setGroupSelectMode] = useState(false);
   const [groupSelected, setGroupSelected] = useState<Set<string>>(
     () => new Set<string>(),
@@ -163,6 +171,21 @@ export function SessionView({
   // рендериться список, і режим вибору там має працювати — так само, як
   // вирішує `canGroup` нижче (знахідки рев'ю 2026-09-11).
   const selectMode = groupSelectMode && !focused;
+  const { moveItem, replaceItem } = useSessionItemEditing({
+    workoutId: activeWorkout.id,
+    items,
+    recBy,
+    injurySites,
+    updateWorkout,
+  });
+  const sessionExerciseIds = useMemo(
+    () => (activeWorkout.items || []).map((x) => x.exerciseId).filter(Boolean),
+    [activeWorkout.items],
+  );
+  const doneExerciseIds = useMemo(
+    () => Object.keys(lastByExerciseId),
+    [lastByExerciseId],
+  );
 
   const handleToggleGroupSelect = useCallback((itemId: string) => {
     setGroupSelected((prev) => {
@@ -325,7 +348,7 @@ export function SessionView({
       <div className="mx-auto mt-3 max-w-xl space-y-3 px-3">
         {focused ? (
           <SessionExerciseFocus
-            key={focused.id}
+            key={`${focused.id}:${focused.exerciseId}`}
             activeWorkout={activeWorkout}
             it={focused}
             items={items}
@@ -349,6 +372,12 @@ export function SessionView({
               const g = groupOf.get(focused.id);
               return g && !isReadOnly ? () => handleUngroup(g.id) : null;
             })()}
+            onReplace={isReadOnly ? null : () => setReplaceFocusOpen(true)}
+            replaceLocked={hasCountedProgress(
+              focused,
+              (st) => isSetDone(st, focused),
+              itemUsesSetRows(focused),
+            )}
             onOpenInfo={
               focused.exerciseId && onOpenExerciseInfo
                 ? () => onOpenExerciseInfo(focused.exerciseId as string)
@@ -399,6 +428,9 @@ export function SessionView({
               selectMode={selectMode}
               selected={groupSelected}
               onToggleSelect={handleToggleGroupSelect}
+              onMoveItem={moveItem}
+              onReplaceItem={replaceItem}
+              onBrowseCatalogForReplace={onBrowseCatalogForReplace}
             />
             {/* Дубля «Завершити тренування» внизу немає: верхня смуга
                 липка, тож «Завершити» видно з будь-якої позиції списку
@@ -406,6 +438,30 @@ export function SessionView({
           </>
         )}
       </div>
+
+      {focused ? (
+        <ReplaceExerciseSheet
+          open={replaceFocusOpen}
+          item={focused}
+          sessionExerciseIds={sessionExerciseIds}
+          doneExerciseIds={doneExerciseIds}
+          recBy={recBy}
+          injurySites={injurySites}
+          onClose={() => setReplaceFocusOpen(false)}
+          onPick={(exercise) => {
+            replaceItem(focused.id, exercise);
+            setReplaceFocusOpen(false);
+          }}
+          onBrowseCatalog={
+            onBrowseCatalogForReplace
+              ? () => {
+                  onBrowseCatalogForReplace(focused.id);
+                  setReplaceFocusOpen(false);
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       <SessionDock
         restTimer={restTimer}

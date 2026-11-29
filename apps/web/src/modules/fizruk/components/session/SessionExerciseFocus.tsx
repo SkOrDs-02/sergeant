@@ -13,6 +13,7 @@ import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
 import { FizrukData } from "@sergeant/fizruk-domain";
 import { Button } from "@shared/components/ui/Button";
+import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import {
   DropdownMenu,
   type DropdownMenuItem,
@@ -58,6 +59,10 @@ export interface SessionExerciseFocusProps {
   onOpenItem: (itemId: string) => void;
   onRemoveItem: () => void;
   onUngroup: (() => void) | null;
+  /** «Замінити вправу» в меню ⋯; `null` — пункту немає (read-only). */
+  onReplace?: (() => void) | null | undefined;
+  /** Є зараховані підходи: пункт показано вимкненим із поясненням. */
+  replaceLocked?: boolean | undefined;
   onOpenInfo: (() => void) | null;
   onOpenStats: (() => void) | null;
   /** Ретро-сесія: без ✓ і відпочинку (див. `WorkoutItemCard.isRetro`). */
@@ -88,6 +93,8 @@ export function SessionExerciseFocus({
   onOpenItem,
   onRemoveItem,
   onUngroup,
+  onReplace = null,
+  replaceLocked = false,
   onOpenInfo,
   onOpenStats,
   isRetro = false,
@@ -137,6 +144,18 @@ export function SessionExerciseFocus({
             id: "ungroup",
             label: ss.ungroup,
             onSelect: onUngroup,
+          },
+        ]
+      : []),
+    ...(onReplace && !isReadOnly
+      ? [
+          {
+            type: "item" as const,
+            id: "replace",
+            label: copy.replace,
+            disabled: replaceLocked,
+            description: replaceLocked ? copy.replaceLockedHint : undefined,
+            onSelect: onReplace,
           },
         ]
       : []),

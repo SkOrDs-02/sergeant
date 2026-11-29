@@ -14,19 +14,24 @@
  * local selection. The empty state may route to the canonical Workouts
  * home; it does not start a session in place.
  */
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { deviceDayKey } from "@sergeant/shared";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { Card } from "@shared/components/ui/Card";
+import { Badge } from "@shared/components/ui/Badge";
 import { useToast } from "@shared/hooks/useToast";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { messages } from "@shared/i18n/uk";
 import { isLightWorkout, type Workout } from "@sergeant/fizruk-domain";
 import { deleteWorkoutWithUndo } from "../../lib/deleteWorkoutWithUndo";
-import { workoutItemsLabel } from "../../lib/workoutItemsLabel";
+import {
+  workoutHistoryMetaParts,
+  workoutHistoryTitle,
+} from "../../lib/workoutHistoryRow";
+import { workoutWeekHeaders } from "../../lib/workoutWeekHeaders";
 
 export interface WorkoutHistoryListProps {
   workouts: readonly Workout[];
@@ -43,19 +48,25 @@ interface WorkoutRowProps {
   onOpen: () => void;
 }
 
-// A row with a `note` grows a second, italic, line-clamp(2) caption line
-// below the date/badge line — see the sibling comment on
-// `JOURNAL_ITEM_NOTE_EXTRA` below. Mirrors the estimate this component
-// used to share with `WorkoutJournalSection` before the 03-A split.
-const JOURNAL_ITEM_HEIGHT = 60;
+// Рядок: назва (до двох рядків), підрядок (на 360px часто теж у два рядки) і
+// відступи. A row with a `note` grows a second, italic, line-clamp(2) caption
+// line below — see `JOURNAL_ITEM_NOTE_EXTRA`. Рядок, що відкриває тиждень,
+// ще й несе підзаголовок над собою (`JOURNAL_WEEK_HEADER_EXTRA`).
+const JOURNAL_ITEM_HEIGHT = 76;
 const JOURNAL_ITEM_NOTE_EXTRA = 36;
+const JOURNAL_WEEK_HEADER_EXTRA = 32;
 const MAX_JOURNAL_HEIGHT = JOURNAL_ITEM_HEIGHT * 10;
 
-function estimateJournalRowHeight(w: Workout | undefined): number {
+function estimateJournalRowHeight(
+  w: Workout | undefined,
+  weekHeaders?: ReadonlyMap<string, string>,
+): number {
   if (!w) return JOURNAL_ITEM_HEIGHT;
-  return w.note
-    ? JOURNAL_ITEM_HEIGHT + JOURNAL_ITEM_NOTE_EXTRA
-    : JOURNAL_ITEM_HEIGHT;
+  return (
+    JOURNAL_ITEM_HEIGHT +
+    (w.note ? JOURNAL_ITEM_NOTE_EXTRA : 0) +
+    (weekHeaders?.has(w.id) ? JOURNAL_WEEK_HEADER_EXTRA : 0)
+  );
 }
 
 function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
@@ -65,40 +76,44 @@ function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
   // dialog), so any non-ended row here unambiguously *is* the active
   // session — no separate "draft" state to disambiguate.
   const isEnded = Boolean(w.endedAt);
+  const dateLabel = formatDayKeyUk(deviceDayKey(new Date(w.startedAt)), {
+    todayKey: deviceDayKey(),
+    relative: false,
+  });
+  const meta = [dateLabel, ...workoutHistoryMetaParts(w)].join(" · ");
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="w-full text-left px-4 py-3 border-b border-line last:border-0 hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-inset"
+      className="w-full min-h-[44px] text-left px-4 py-3 border-b border-line last:border-0 hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-inset"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-style-label text-text">
-          {formatDayKeyUk(deviceDayKey(new Date(w.startedAt)), {
-            todayKey: deviceDayKey(),
-            relative: false,
-          })}
+      <div className="flex items-start justify-between gap-3">
+        {/* Назва переноситься до двох рядків; повний текст лишається в DOM,
+            тож окремого aria-label не треба (line-clamp лише візуальний). */}
+        <div className="min-w-0 flex-1">
+          <div className="text-style-label text-text line-clamp-2 break-words">
+            {workoutHistoryTitle(w)}
+          </div>
+          {/* Обʼєм «кг×повт» стоїть останнім у підрядку, так само приглушений:
+              контекст, не досягнення (канон §2). Число вправ — як плитка
+              підсумку, «1 з 2 вправ» (рішення 2026-11-19). */}
+          <div className="text-style-caption text-subtle mt-0.5 break-words">
+            {meta}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {/* «1 з 2 вправ», як плитка підсумку (рішення 2026-11-19). */}
-          <span className="text-style-caption text-subtle">
-            {workoutItemsLabel(w)}
-          </span>
+        <div className="flex shrink-0 flex-col items-end gap-1">
           {/* «легке» стоїть ПОРУЧ із «Завершене», не замість: запис і
               завершений, і легкий — це два факти, і другий пояснює, чому
               серія на цьому дні не зросла (канон §8, 2026-09-15). */}
           {isEnded && isLightWorkout(w) ? (
-            <span className="text-style-caption px-2 py-0.5 rounded-lg bg-panelHi text-text border border-line">
+            <Badge variant="neutral" tone="outline">
               {copy.lightBadge}
-            </span>
+            </Badge>
           ) : null}
           {isEnded ? (
-            <span className="text-style-caption px-2 py-0.5 rounded-lg bg-panelHi text-subtle border border-line">
-              {copy.endedBadge}
-            </span>
+            <Badge variant="neutral">{copy.endedBadge}</Badge>
           ) : (
-            <span className="text-style-caption px-2 py-0.5 rounded-lg bg-panelHi text-text border border-line">
-              {copy.activeBadge}
-            </span>
+            <Badge variant="fizruk">{copy.activeBadge}</Badge>
           )}
         </div>
       </div>
@@ -120,7 +135,7 @@ export function WorkoutHistoryList({
 }: WorkoutHistoryListProps) {
   const toast = useToast();
   const copy = messages.fizruk.workoutHistory;
-  const workoutList = workouts || [];
+  const workoutList = useMemo(() => workouts || [], [workouts]);
 
   const handleSwipeDelete = useCallback(
     (id: string) => {
@@ -136,8 +151,16 @@ export function WorkoutHistoryList({
     [workouts, deleteWorkout, restoreWorkout, toast],
   );
 
+  const weekHeaders = useMemo(
+    () => workoutWeekHeaders(workoutList),
+    [workoutList],
+  );
+
   const listHeight = Math.min(
-    workoutList.reduce((sum, w) => sum + estimateJournalRowHeight(w), 0),
+    workoutList.reduce(
+      (sum, w) => sum + estimateJournalRowHeight(w, weekHeaders),
+      0,
+    ),
     MAX_JOURNAL_HEIGHT,
   );
 
@@ -165,19 +188,28 @@ export function WorkoutHistoryList({
         <VirtualList
           items={workoutList}
           height={listHeight}
-          estimateSize={(index) => estimateJournalRowHeight(workoutList[index])}
+          estimateSize={(index) =>
+            estimateJournalRowHeight(workoutList[index], weekHeaders)
+          }
           getItemKey={(_, w) => w.id}
         >
           {(w) => (
-            <SwipeToAction
-              onSwipeLeft={
-                !w.endedAt ? undefined : () => handleSwipeDelete(w.id)
-              }
-              rightLabel={messages.actions.delete}
-              rightColor="bg-danger"
-            >
-              <WorkoutRow w={w} onOpen={() => onOpenWorkout(w.id)} />
-            </SwipeToAction>
+            <>
+              {weekHeaders.has(w.id) ? (
+                <div className="px-4 py-2 text-style-caption text-subtle bg-panel border-b border-line">
+                  {weekHeaders.get(w.id)}
+                </div>
+              ) : null}
+              <SwipeToAction
+                onSwipeLeft={
+                  !w.endedAt ? undefined : () => handleSwipeDelete(w.id)
+                }
+                rightLabel={messages.actions.delete}
+                rightColor="bg-danger"
+              >
+                <WorkoutRow w={w} onOpen={() => onOpenWorkout(w.id)} />
+              </SwipeToAction>
+            </>
           )}
         </VirtualList>
       )}

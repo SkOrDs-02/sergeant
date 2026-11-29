@@ -28,7 +28,8 @@ import {
   collectStrengthSessionPoints,
   isWeightStepAllowed,
   computeOneRmAgingForSummary,
-  measureToItemType,
+  computeMeasureRecord,
+  measureCountsBy,
   resolveExerciseMeasure,
 } from "@sergeant/fizruk-domain/domain";
 import { Card } from "@shared/components/ui/Card";
@@ -41,6 +42,11 @@ import {
   type ProgressPoint,
 } from "../components/ExerciseProgressChart";
 import { formatPaceMinKm } from "../lib/paceFormat";
+import {
+  formatRecordPace,
+  formatRecordValue,
+} from "../lib/measureRecordFormat";
+import { recordsCopy } from "../lib/recordsCopy";
 import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { buildStrengthProgressData } from "../lib/exerciseProgress";
 import { formatShortDate } from "../lib/dateFmt";
@@ -161,26 +167,16 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     };
   }, [history]);
 
-  // Тип виміру визначає, що таке «рекорд»: для часу й дистанції 1RM і
-  // «силові підходи» безглузді.
-  const kind = measureToItemType(
-    resolveExerciseMeasure(ex, currentExerciseMeasurePrefs()),
+  // Тип виміру визначає, що таке «рекорд»: для часу, дистанції й «лише
+  // повторів» 1RM і «силові підходи» безглузді. Розрахунок один із PR-бордом
+  // «Прогресу» (`computeMeasureRecord`).
+  const measure = resolveExerciseMeasure(ex, currentExerciseMeasurePrefs());
+  const nonStrengthRecord = useMemo(
+    () => computeMeasureRecord(history, measure),
+    [history, measure],
   );
-  const nonStrengthRecord = useMemo(() => {
-    if (kind === "strength") return null;
-    let top: { value: number; at: string } | null = null;
-    for (const { workout, item } of history) {
-      // Найкращий ОДИН підхід, а не сума по вправі (3 × 40 с — це 40 с).
-      const field = kind === "time" ? "durationSec" : "distanceM";
-      const perSet = (item?.sets || []).map((st) => Number(st?.[field]) || 0);
-      const v = perSet.some((n) => n > 0)
-        ? Math.max(...perSet)
-        : Number(item?.[field]);
-      if (!Number.isFinite(v) || v <= 0 || !workout?.startedAt) continue;
-      if (!top || v > top.value) top = { value: v, at: workout.startedAt };
-    }
-    return top;
-  }, [history, kind]);
+  const isStrengthCard = measure === "weight_reps";
+  const recordDim = measureCountsBy(measure);
   const recordCopy = messages.fizruk.exerciseRecord;
 
   const hasCardio = cardioData.pacePoints.length > 0;
@@ -337,13 +333,15 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
             tone="fizruk"
           >
             <SectionHeading as="h2" size="lg" variant="fizruk">
-              {kind === "strength"
+              {isStrengthCard
                 ? recordCopy.strengthTitle
-                : kind === "time"
+                : recordDim === "time"
                   ? recordCopy.timeTitle
-                  : recordCopy.distanceTitle}
+                  : recordDim === "distance"
+                    ? recordCopy.distanceTitle
+                    : recordsCopy.repsTitle}
             </SectionHeading>
-            {kind === "strength" ? (
+            {isStrengthCard ? (
               <>
                 <div className="text-style-headline text-text mt-1 tabular-nums">
                   {best.best1rm ? (
@@ -372,18 +370,28 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               <>
                 <div className="text-style-headline text-text mt-1 tabular-nums">
                   {nonStrengthRecord
-                    ? kind === "time"
-                      ? formatDurShort(nonStrengthRecord.value)
-                      : `${fmt(nonStrengthRecord.value / 1000, 2)}\u202Fкм`
+                    ? formatRecordValue(nonStrengthRecord)
                     : "—"}
                 </div>
                 <div className="text-style-caption text-subtle mt-1">
-                  {nonStrengthRecord
+                  {nonStrengthRecord?.at
                     ? formatShortDate(nonStrengthRecord.at)
-                    : kind === "time"
-                      ? recordCopy.timeEmpty
-                      : recordCopy.distanceEmpty}
+                    : nonStrengthRecord
+                      ? ""
+                      : recordDim === "time"
+                        ? recordCopy.timeEmpty
+                        : recordDim === "distance"
+                          ? recordCopy.distanceEmpty
+                          : recordsCopy.repsEmpty}
                 </div>
+                {nonStrengthRecord?.bestPaceSecPerKm != null && (
+                  <div className="text-style-caption text-text mt-1 tabular-nums">
+                    {recordsCopy.paceTitle}:{" "}
+                    {formatRecordPace(nonStrengthRecord.bestPaceSecPerKm)}
+                    {nonStrengthRecord.bestPaceAt &&
+                      ` · ${formatShortDate(nonStrengthRecord.bestPaceAt)}`}
+                  </div>
+                )}
               </>
             )}
             {aging.isStale && (
