@@ -3,7 +3,10 @@ import { useMemo } from "react";
 import { Measure } from "@shared/components/ui/Measure";
 import { habitCompletionRate } from "../lib/streaks";
 import { anchoredTodayKey } from "../lib/dayAnchor";
-import { dateKeyMinusDays } from "@sergeant/routine-domain";
+import {
+  dateKeyMinusDays,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Card } from "@shared/components/ui/Card";
 import type { Habit, RoutineState } from "../lib/types";
@@ -50,7 +53,12 @@ export function HabitLeadersBlock({
           endKey,
           { skips: skips?.[h.id], pausedFrom: endKey },
         );
-        return { habit: h, ...r };
+        // Лічильник «N/M» цілий, відсоток — з точних значень (v27).
+        return {
+          habit: h,
+          ...r,
+          counts: roundedCompletionCounts(r.completed, r.scheduled),
+        };
       })
       .filter((r) => r.scheduled > 0);
 
@@ -89,7 +97,7 @@ export function HabitLeadersBlock({
           </p>
           <p className="text-style-label text-muted mt-0.5 tabular-nums">
             <Measure value={Math.round(best.rate * 100)} unit="%" /> ·{" "}
-            {best.completed}/{best.scheduled}
+            {best.counts.completed}/{best.counts.scheduled}
           </p>
         </div>
         {worst && (
@@ -100,7 +108,7 @@ export function HabitLeadersBlock({
             </p>
             <p className="text-style-label text-muted mt-0.5 tabular-nums">
               <Measure value={Math.round(worst.rate * 100)} unit="%" /> ·{" "}
-              {worst.completed}/{worst.scheduled}
+              {worst.counts.completed}/{worst.counts.scheduled}
             </p>
           </div>
         )}

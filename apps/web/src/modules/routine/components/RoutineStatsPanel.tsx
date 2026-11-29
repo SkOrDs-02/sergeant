@@ -11,7 +11,10 @@ import {
   completionRateForRange,
   longestStreakAcrossHabits,
 } from "../lib/streaks";
-import { dateKeyMinusDays } from "@sergeant/routine-domain";
+import {
+  dateKeyMinusDays,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../lib/dayAnchor";
 import { useRoutineReadBootPending } from "../hooks/useRoutineReadBootPending";
 import {
@@ -85,7 +88,11 @@ export function RoutineStatsPanel({
       // знаменник, що в героєві, рядках по звичках, лідерах і картці звички.
       { pausedFrom: todayKey, skips: routine.skips ?? {} },
     );
-    return { maxAllTime, rate };
+    return {
+      maxAllTime,
+      rate,
+      counts: roundedCompletionCounts(rate.completed, rate.scheduled),
+    };
   }, [
     routine.habits,
     routine.completions,
@@ -147,7 +154,7 @@ export function RoutineStatsPanel({
         </p>
         {summary.rate.scheduled > 0 && (
           <p className="mt-2 text-style-label text-muted tabular-nums">
-            {summary.rate.completed}/{summary.rate.scheduled}
+            {summary.counts.completed}/{summary.counts.scheduled}
           </p>
         )}
 

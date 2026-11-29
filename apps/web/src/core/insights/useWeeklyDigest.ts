@@ -43,7 +43,11 @@ import {
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
 import { weekWindowByMondayKey } from "@sergeant/finyk-domain/domain/weekSlices";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
-import { addDays, dateKeyFromDate } from "@sergeant/routine-domain";
+import {
+  addDays,
+  dateKeyFromDate,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
 import {
   averageKcalGoalForDays,
   calcNutritionPeriodAverages,
@@ -388,12 +392,18 @@ export function aggregateRoutine(weekKey: string): RoutineAggregate | null {
     skips: state.skips ?? {},
   });
 
-  const habitStats: HabitStat[] = period.perHabit.map((h) => ({
-    name: h.name,
-    done: h.done,
-    total: h.scheduled,
-    completionRate: h.completionRate,
-  }));
+  // Форма payload незмінна (Hard Rule #3): на сервер їдуть ЦІЛІ done/total
+  // (гнучкі звички дають дробові значення, METRICS_VERSION 27), а
+  // `completionRate` — із точних значень.
+  const habitStats: HabitStat[] = period.perHabit.map((h) => {
+    const counts = roundedCompletionCounts(h.done, h.scheduled);
+    return {
+      name: h.name,
+      done: counts.completed,
+      total: counts.scheduled,
+      completionRate: h.completionRate,
+    };
+  });
 
   return {
     habitCount: habits.length,

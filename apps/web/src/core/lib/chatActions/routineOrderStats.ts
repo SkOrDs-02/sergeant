@@ -17,6 +17,7 @@ import {
   isFlexibleHabit,
   longestStreakForHabit,
   reconcileHabitOrder,
+  roundedCompletionCounts,
   streakForHabit,
 } from "@sergeant/routine-domain";
 import { deviceDayKey, formatNumberUk } from "@sergeant/shared";
@@ -107,14 +108,22 @@ export function habitStatsAction(input: HabitStatsAction["input"]): string {
   const todayKey = deviceDayKey();
   const startKey = dateKeyMinusDays(todayKey, days - 1);
   // П-18 (А): день «не зміг» поза знаменником, як у картці звички.
-  const { completed, scheduled } = habitCompletionRate(
+  const exact = habitCompletionRate(
     habit,
     completionsForHabit,
     startKey,
     todayKey,
     { skips: skipsForHabit, pausedFrom: todayKey },
   );
-  const pct = scheduled > 0 ? Math.round((completed / scheduled) * 100) : 0;
+  const pct =
+    exact.scheduled > 0
+      ? Math.round((exact.completed / exact.scheduled) * 100)
+      : 0;
+  // Лічильник цілий, відсоток із точних значень (v27, гнучкі звички).
+  const { completed, scheduled } = roundedCompletionCounts(
+    exact.completed,
+    exact.scheduled,
+  );
   // Гнучка звичка («N разів на тиждень») міряється тижнями (доменне
   // правило картки звички), решта звичок: поденний гнучкий стрік.
   const isFlex = isFlexibleHabit(habit);

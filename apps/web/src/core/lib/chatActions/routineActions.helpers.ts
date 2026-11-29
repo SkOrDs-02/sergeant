@@ -11,6 +11,7 @@ import {
   calcRoutinePeriodCompletion,
   dateKeyMinusDays,
   habitCompletionRate,
+  roundedCompletionCounts,
   type Habit,
   type HabitSkip,
 } from "@sergeant/routine-domain";
@@ -157,14 +158,22 @@ export function habitTrendText(
     const startKey = dateKeyMinusDays(todayKey, days - 1);
     parts.push("По звичках:");
     for (const h of habits) {
-      const { completed, scheduled } = habitCompletionRate(
+      const exact = habitCompletionRate(
         h,
         completions[h.id],
         startKey,
         todayKey,
         { skips: skips?.[h.id], pausedFrom: todayKey },
       );
-      const pct = scheduled > 0 ? Math.round((completed / scheduled) * 100) : 0;
+      const pct =
+        exact.scheduled > 0
+          ? Math.round((exact.completed / exact.scheduled) * 100)
+          : 0;
+      // Лічильник цілий, відсоток із точних значень (v27, гнучкі звички).
+      const { completed, scheduled } = roundedCompletionCounts(
+        exact.completed,
+        exact.scheduled,
+      );
       parts.push(
         `  ${h.name || h.id}: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
       );

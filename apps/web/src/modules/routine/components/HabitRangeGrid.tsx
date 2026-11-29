@@ -22,6 +22,7 @@ import { useMemo } from "react";
 import {
   buildHabitRangeRows,
   dateKeyInPauseInterval,
+  roundedCompletionCounts,
   WEEKDAY_LABELS,
 } from "@sergeant/routine-domain";
 import type { HabitRangeCellState } from "@sergeant/routine-domain";
@@ -179,11 +180,16 @@ export function HabitRangeGrid({
             {rows.map((row) => {
               const habit = habitsById.get(row.habitId);
               const name = habit?.name || M.unnamedHabit;
+              // Лічильник цілий; відсоток — з точного `row.rate` (v27).
+              const counts = roundedCompletionCounts(
+                row.completed,
+                row.scheduled,
+              );
               const summary =
                 M.rowSummary
                   .replace("{name}", name)
-                  .replace("{done}", String(row.completed))
-                  .replace("{total}", String(row.scheduled)) +
+                  .replace("{done}", String(counts.completed))
+                  .replace("{total}", String(counts.scheduled)) +
                 (row.skipped > 0
                   ? M.rowSkippedSuffix.replace("{skipped}", String(row.skipped))
                   : "");
@@ -196,7 +202,7 @@ export function HabitRangeGrid({
                       </span>
                     </span>
                     <span className="shrink-0 text-style-label text-muted tabular-nums">
-                      {row.completed}/{row.scheduled} ·{" "}
+                      {counts.completed}/{counts.scheduled} ·{" "}
                       {/* Усі заплановані дні заявлені «не зміг»: знаменник
                           порожній, відсотка немає (канон §5), а не «0 %». */}
                       {row.scheduled > 0 ? (

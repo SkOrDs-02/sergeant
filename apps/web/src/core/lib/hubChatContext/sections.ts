@@ -21,6 +21,7 @@ import {
   flexibleMaxActiveStreak,
   habitScheduledOnDate,
   isFlexibleHabit,
+  roundedCompletionCounts,
   weekDoneCountExcludingDate,
 } from "@sergeant/routine-domain";
 import { fmt } from "../hubChatUtils";
@@ -192,8 +193,9 @@ export function appendRoutineLines(lines: string[], now: Date): void {
       todayKey,
       { pausedFrom: todayKey, skips },
     );
+    const weekCounts = roundedCompletionCounts(week.completed, week.scheduled);
     lines.push(
-      `[Рутина тиждень] ${Math.round(week.rate * 100)}% виконання (${week.completed} з ${week.scheduled})`,
+      `[Рутина тиждень] ${Math.round(week.rate * 100)}% виконання (${weekCounts.completed} з ${weekCounts.scheduled})`,
     );
 
     const streak = flexibleMaxActiveStreak(
