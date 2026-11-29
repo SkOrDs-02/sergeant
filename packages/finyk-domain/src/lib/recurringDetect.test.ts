@@ -141,7 +141,13 @@ describe("finyk/recurringDetect", () => {
         key: "netflix",
         cadence: "monthly",
         avgAmount: 199,
-        billingDay: new Date((baseTwo + 30 * DAY) * 1000).getDate(),
+        // День списання рахується за Києвом, не за годинником пристрою.
+        billingDay: Number(
+          new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Europe/Kyiv",
+            day: "2-digit",
+          }).format(new Date((baseTwo + 30 * DAY) * 1000)),
+        ),
       });
     });
 
@@ -543,13 +549,22 @@ describe("finyk/recurringDetect D1", () => {
   });
 
   it("billingDay за Києвом: 23:30 UTC 4-го = 5-те за Києвом", () => {
-    const t = Date.parse("2026-10-04T23:30:00Z") / 1000;
-    const out = detectRecurring(
-      [t - 62 * DAY, t - 31 * DAY, t].map((time, i) =>
-        tx({ id: `b${i}`, time }),
-      ),
-      { nowSec: t + DAY },
-    );
-    expect(out[0]?.billingDay).toBe(5);
+    // Пояс фіксуємо на UTC: у київському поясі старий код на годиннику
+    // пристрою давав ту саму відповідь, і тест регресії не ловив би.
+    const prevTz = process.env["TZ"];
+    process.env["TZ"] = "UTC";
+    try {
+      const t = Date.parse("2026-10-04T23:30:00Z") / 1000;
+      const out = detectRecurring(
+        [t - 62 * DAY, t - 31 * DAY, t].map((time, i) =>
+          tx({ id: `b${i}`, time }),
+        ),
+        { nowSec: t + DAY },
+      );
+      expect(out[0]?.billingDay).toBe(5);
+    } finally {
+      if (prevTz === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = prevTz;
+    }
   });
 });
