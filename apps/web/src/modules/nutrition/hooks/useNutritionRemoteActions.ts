@@ -236,13 +236,15 @@ export function useNutritionRemoteActions({
       writeRecipeCache(recipeCacheKey, { recipes: list, recipesRaw: raw });
     },
     onError: (err, _vars, ctx) => {
-      if (!recipesSlot.isCurrent(ctx?.token)) return;
       if (isAbortError(err)) {
-        // Скасування — не спроба: без цього екран казав «Рецептів не
+        // Скасування - не спроба: без цього екран казав «Рецептів не
         // повернулося…» про запит, якого не було. Вертаємо стан до запиту.
+        // Перевірка стоїть ДО `isCurrent`: `cancel()` знецінює токен, тож
+        // після неї ця гілка була недосяжною.
         setRecipesTried(ctx?.wasTried ?? false);
         return;
       }
+      if (!recipesSlot.isCurrent(ctx?.token)) return;
       reportQuota(err);
       setErr(formatNutritionError(err, failedCopy("підібрати рецепти")));
     },

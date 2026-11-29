@@ -1,3 +1,4 @@
+import { cancelAiRequest } from "../lib/aiRequestControl";
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
@@ -184,8 +185,17 @@ describe("useNutritionRemoteActions", () => {
     });
 
     it("скасування рецептів вертає recipesTried до значення до запиту", async () => {
+      // Справжній шлях кнопки «Скасувати»: `cancelAiRequest` знецінює токен
+      // запиту ДО того, як мережа відхилиться. Тест, що лише відхиляв запит
+      // без скасування, не ловив недосяжну гілку abort.
       const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
-      apiRecommendRecipes.mockRejectedValueOnce(abort);
+      let rejectRequest: (e: unknown) => void = () => {};
+      apiRecommendRecipes.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectRequest = reject;
+          }),
+      );
       const { result, spies } = makeHarness({ recipesTried: false });
 
       act(() => {
@@ -193,6 +203,8 @@ describe("useNutritionRemoteActions", () => {
       });
 
       await waitFor(() => expect(apiRecommendRecipes).toHaveBeenCalled());
+      act(() => cancelAiRequest("recipes"));
+      rejectRequest(abort);
       await waitFor(() =>
         expect(spies.setRecipesTried).toHaveBeenLastCalledWith(false),
       );
