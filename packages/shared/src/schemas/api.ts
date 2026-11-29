@@ -1850,6 +1850,15 @@ export const MonoSyncStateSchema = z.object({
    * Опційне: сервер до 2026-11-18 поля не віддає (фронт їде раніше).
    */
   connectedAt: z.string().nullable().optional(),
+  /**
+   * Чи лишилась у БД збережена банківська історія (рахунки, банки або
+   * операції `mono_*`), незалежно від того, чи підключення активне. Дозволяє
+   * відрізнити «відключено, історія є» (`status: "disconnected"` +
+   * `true`) від «відключено, історії немає» (`false`) і показати кнопку
+   * видалення старої історії. Опційне: старий сервер поля не віддає, клієнт
+   * тоді трактує його як невідоме.
+   */
+  hasStoredHistory: z.boolean().optional(),
 });
 export type MonoSyncState = z.infer<typeof MonoSyncStateSchema>;
 
@@ -1877,6 +1886,24 @@ export const MonoDisconnectResponseSchema = z.object({
 });
 export type MonoDisconnectResponse = z.infer<
   typeof MonoDisconnectResponseSchema
+>;
+
+/**
+ * Response of `DELETE /api/mono/data`: явне видалення збереженої банківської
+ * історії (рішення власника 2026-11-29: при відключенні людину питають,
+ * лишити історію чи видалити). Усі лічильники це `number` (Hard Rule #1).
+ * `accountsDeleted` рахує лише картки/рахунки, які людина бачила (без
+ * заглушок під банки); `jarsDeleted` це рядки `mono_jar`. Помилки:
+ * 409 `MONO_STILL_CONNECTED` (спершу `POST /api/mono/disconnect`).
+ */
+export const MonoDeleteDataResponseSchema = z.object({
+  ok: z.literal(true),
+  accountsDeleted: z.number().int().nonnegative(),
+  transactionsDeleted: z.number().int().nonnegative(),
+  jarsDeleted: z.number().int().nonnegative(),
+});
+export type MonoDeleteDataResponse = z.infer<
+  typeof MonoDeleteDataResponseSchema
 >;
 
 /**

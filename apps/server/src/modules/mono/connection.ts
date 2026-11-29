@@ -39,7 +39,8 @@ import {
  * POST /api/mono/disconnect — unregister webhook + delete the `mono_connection`
  *   row (token and webhook secret hash) and stop a running backfill. The
  *   already-synced `mono_account` / `mono_transaction` / `mono_jar` data is NOT
- *   deleted (product decision pending).
+ *   deleted («лишити історію» типове, рішення власника 2026-11-29); видалення
+ *   це окрема явна дія `DELETE /api/mono/data` (`dataDeletion.ts`).
  * GET  /api/mono/sync-state — lightweight connection status from DB.
  *
  * All three require an authenticated session (`req.user`).
@@ -123,6 +124,32 @@ async function unregisterMonoWebhook(
   }
 }
 
+async function assertNoForeignHistory(
+  userId: string,
+  newIds: string[],
+): Promise<void> {
+  const stored = await query<{ id: string }>(
+    `SELECT mono_account_id AS id FROM mono_account WHERE user_id = $1
+     UNION
+     SELECT mono_jar_id AS id FROM mono_jar WHERE user_id = $1`,
+    [userId],
+    { op: "mono_connect_stored_ids" },
+  );
+  const storedIds = stored.rows.map((r) => r.id);
+  if (storedIds.length === 0) return;
+  const fresh = new Set(newIds);
+  if (storedIds.some((id) => fresh.has(id))) return;
+  logger.info({
+    msg: "mono_connect_foreign_history",
+    storedCount: storedIds.length,
+    newCount: fresh.size,
+  });
+  throw new AppError(
+    "На акаунті лишилась історія іншого підключення Monobank. Видали її або підключи той самий банк.",
+    { status: 409, code: "MONO_HISTORY_FROM_OTHER_CLIENT" },
+  );
+}
+
 export async function connectHandler(
   req: Request,
   res: Response,
@@ -196,6 +223,17 @@ export async function connectHandler(
   const clientInfo: MonoClientInfoResponse =
     (await clientInfoRes.json()) as MonoClientInfoResponse;
   const accounts = clientInfo.accounts ?? [];
+
+  // Історія ІНШОГО клієнта: рахунки й операції двох клієнтів під одним
+  // `user_id` змішались би (баланси, ліміти, дедуп). Якщо збережені рахунки
+  // не перетинаються з рахунками нового токена, відмовляємо до будь-якого
+  // запису й до реєстрації вебхука. Перетин (перевипуск токена того самого
+  // клієнта) проходить як раніше. Порівняння за id рахунків і банок із
+  // client-info (`mono_account.mono_account_id`, `mono_jar.mono_jar_id`).
+  await assertNoForeignHistory(userId, [
+    ...accounts.map((a) => a.id),
+    ...(clientInfo.jars ?? []).map((j) => j.id),
+  ]);
 
   const webhookSecret = crypto.randomBytes(32).toString("hex");
   const webhookUrl = `${env.PUBLIC_API_BASE_URL}/api/mono/webhook/${webhookSecret}`;
@@ -505,6 +543,31 @@ async function recordTokenCheck(
   return null;
 }
 
+/**
+ * Чи лишилась у БД банківська історія користувача (рахунки, банки). Службове
+ * читання для екрана Налаштувань: збій не має валити `sync-state`, тоді поле
+ * просто не віддаємо (`undefined`), і клієнт трактує його як невідоме.
+ */
+async function readStoredHistory(userId: string): Promise<boolean | undefined> {
+  try {
+    const r = await query<{ has_history: boolean }>(
+      `SELECT (EXISTS (SELECT 1 FROM mono_account WHERE user_id = $1)
+               OR EXISTS (SELECT 1 FROM mono_jar WHERE user_id = $1)
+              ) AS has_history`,
+      [userId],
+      { op: "mono_stored_history" },
+    );
+    const v = r?.rows?.[0]?.has_history;
+    return typeof v === "boolean" ? v : undefined;
+  } catch (err) {
+    logger.warn({
+      msg: "mono_stored_history_failed",
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return undefined;
+  }
+}
+
 export async function syncStateHandler(
   req: Request,
   res: Response,
@@ -550,6 +613,11 @@ export async function syncStateHandler(
   );
 
   if (connResult.rows.length === 0) {
+    // Підключення немає, а історія може лишитись (рішення власника
+    // 2026-11-29: «лишити історію» типове). `accountsCount` тут 0 за
+    // контрактом (рахує активне підключення), наявність історії каже
+    // `hasStoredHistory`.
+    const history = await readStoredHistory(userId);
     res.status(200).json(
       MonoSyncStateSchema.parse({
         status: "disconnected",
@@ -558,6 +626,7 @@ export async function syncStateHandler(
         lastBackfillAt: null,
         accountsCount: 0,
         connectedAt: null,
+        ...(history === undefined ? {} : { hasStoredHistory: history }),
       }),
     );
     return;
@@ -587,12 +656,19 @@ export async function syncStateHandler(
   // `is_jar = FALSE` (міграція 119) тримає цей лічильник у згоді з тим,
   // що реально віддає `/api/mono/accounts`. Інакше «підключено N
   // рахунків» рахувало б і заглушки під банки, яких у списку немає.
-  const countResult = await query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM mono_account
-      WHERE user_id = $1 AND is_jar = FALSE`,
+  // `has_history`: будь-який рядок `mono_account` (включно із заглушками під
+  // банки) або `mono_jar`; операції без рахунку неможливі (FK).
+  const countResult = await query<{ count: string; has_history?: boolean }>(
+    `SELECT COUNT(*) FILTER (WHERE is_jar = FALSE)::text AS count,
+            (COUNT(*) > 0
+             OR EXISTS (SELECT 1 FROM mono_jar WHERE user_id = $1)
+            ) AS has_history
+       FROM mono_account
+      WHERE user_id = $1`,
     [userId],
     { op: "mono_accounts_count" },
   );
+  const hasHistory = countResult.rows[0]?.has_history;
 
   const status = probedStatus ?? conn!.status;
 
@@ -616,6 +692,9 @@ export async function syncStateHandler(
         conn!.created_at instanceof Date
           ? conn!.created_at.toISOString()
           : (conn!.created_at ?? null),
+      ...(typeof hasHistory === "boolean"
+        ? { hasStoredHistory: hasHistory }
+        : {}),
     }),
   );
 }

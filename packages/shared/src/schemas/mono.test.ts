@@ -6,6 +6,7 @@ import {
   MonoBackfillResponseSchema,
   MonoConnectResponseSchema,
   MonoConnectionStatusSchema,
+  MonoDeleteDataResponseSchema,
   MonoDisconnectResponseSchema,
   MonoJarDtoSchema,
   MonoJarsResponseSchema,
@@ -318,6 +319,24 @@ describe("MonoSyncStateSchema", () => {
     ).toBeNull();
   });
 
+  it("hasStoredHistory опційний: старий сервер його не віддає", () => {
+    const base = {
+      status: "disconnected" as const,
+      webhookActive: false,
+      lastEventAt: null,
+      lastBackfillAt: null,
+      accountsCount: 0,
+    };
+    expect(MonoSyncStateSchema.parse(base).hasStoredHistory).toBeUndefined();
+    expect(
+      MonoSyncStateSchema.parse({ ...base, hasStoredHistory: true })
+        .hasStoredHistory,
+    ).toBe(true);
+    expect(() =>
+      MonoSyncStateSchema.parse({ ...base, hasStoredHistory: "yes" }),
+    ).toThrow();
+  });
+
   it("rejects a negative accountsCount", () => {
     expect(() =>
       MonoSyncStateSchema.parse({
@@ -326,6 +345,38 @@ describe("MonoSyncStateSchema", () => {
         lastEventAt: null,
         lastBackfillAt: null,
         accountsCount: -1,
+      }),
+    ).toThrow();
+  });
+});
+
+describe("MonoDeleteDataResponseSchema", () => {
+  it("accepts number counters", () => {
+    expect(
+      MonoDeleteDataResponseSchema.parse({
+        ok: true,
+        accountsDeleted: 2,
+        transactionsDeleted: 340,
+        jarsDeleted: 0,
+      }).transactionsDeleted,
+    ).toBe(340);
+  });
+
+  it("rejects string counters (bigint leak, Hard Rule #1) and ok:false", () => {
+    expect(() =>
+      MonoDeleteDataResponseSchema.parse({
+        ok: true,
+        accountsDeleted: 2,
+        transactionsDeleted: "340",
+        jarsDeleted: 0,
+      }),
+    ).toThrow();
+    expect(() =>
+      MonoDeleteDataResponseSchema.parse({
+        ok: false,
+        accountsDeleted: 0,
+        transactionsDeleted: 0,
+        jarsDeleted: 0,
       }),
     ).toThrow();
   });

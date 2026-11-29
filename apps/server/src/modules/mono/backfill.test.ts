@@ -690,3 +690,101 @@ describe("backfillProgressHandler", () => {
     });
   });
 });
+
+describe("backfill: звірка скасованих холдів", () => {
+  function seed() {
+    (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
+      "a".repeat(64);
+    decryptToken.mockReturnValue("test-token");
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: Buffer.from("ct"),
+            token_iv: Buffer.from("iv"),
+            token_tag: Buffer.from("tag"),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ mono_account_id: "acc1" }] })
+      .mockResolvedValue({ rows: [], rowCount: 0 });
+  }
+
+  const softDeletes = () =>
+    queryMock.mock.calls.filter(
+      (c: unknown[]) =>
+        typeof c[0] === "string" &&
+        (c[0] as string).includes("SET deleted_at = NOW()"),
+    );
+
+  it("повні вікна (неповна сторінка): звірка для кожного вікна з id із виписки", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    bankProxyFetch.mockResolvedValue({
+      status: 200,
+      body: JSON.stringify([
+        {
+          id: "tx_seen",
+          time: now - 100,
+          amount: -500,
+          operationAmount: -500,
+          currencyCode: 980,
+        },
+      ]),
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+
+    const calls = softDeletes();
+    expect(calls).toHaveLength(3);
+    const params = calls[0]![1] as unknown[];
+    expect(params[0]).toBe("user_1");
+    expect(params[1]).toBe("acc1");
+    expect(params[5]).toEqual(["tx_seen"]);
+  });
+
+  it("порожня виписка: звірки немає (захист від порожньої відповіді upstream)", async () => {
+    seed();
+    bankProxyFetch.mockResolvedValue({ status: 200, body: "[]" });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("обрізання по MAX_PAGES: вікно неповне, звірки немає", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    // Кожна сторінка повна й просувається назад по часу, тож гортання
+    // впирається в ліміт сторінок, а не в кінець виписки.
+    let call = 0;
+    bankProxyFetch.mockImplementation(async () => {
+      const base = now - call * 1000;
+      call++;
+      return {
+        status: 200,
+        body: JSON.stringify(
+          Array.from({ length: 500 }, (_, i) => ({
+            id: `tx_${call}_${i}`,
+            time: base - 1 - i,
+            amount: -1,
+            operationAmount: -1,
+            currencyCode: 980,
+          })),
+        ),
+      };
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 400));
+    // Перше вікно впирається в MAX_PAGES (звірки немає); решта вікон теж
+    // повні, тож жодне не вважається завантаженим повністю.
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("помилка виписки: звірки немає", async () => {
+    seed();
+    bankProxyFetch.mockResolvedValue({ status: 429, body: "slow down" });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(softDeletes()).toHaveLength(0);
+  });
+});

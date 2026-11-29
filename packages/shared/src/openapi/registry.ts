@@ -293,6 +293,11 @@ const MonoDisconnectResponse = schemas.MonoDisconnectResponseSchema.meta({
   id: "MonoDisconnectResponse",
   description: "Відповідь POST /api/mono/disconnect — `{ ok: true }`.",
 });
+const MonoDeleteDataResponse = schemas.MonoDeleteDataResponseSchema.meta({
+  id: "MonoDeleteDataResponse",
+  description:
+    "Відповідь DELETE /api/mono/data — `{ ok, accountsDeleted, transactionsDeleted, jarsDeleted }` (усі лічильники number).",
+});
 const MonoBackfillResponse = schemas.MonoBackfillResponseSchema.meta({
   id: "MonoBackfillResponse",
   description:
@@ -647,6 +652,7 @@ export const namedSchemas = {
   MonoSyncState,
   MonoConnectResponse,
   MonoDisconnectResponse,
+  MonoDeleteDataResponse,
   MonoBackfillResponse,
   MonoBackfillProgress,
   SilpoSyncState,

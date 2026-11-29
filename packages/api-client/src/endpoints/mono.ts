@@ -7,6 +7,7 @@ import type {
   MonoConnectionStatus as SharedMonoConnectionStatus,
   MonoConnectResponse as SharedMonoConnectResponse,
   MonoDisconnectResponse as SharedMonoDisconnectResponse,
+  MonoDeleteDataResponse as SharedMonoDeleteDataResponse,
   MonoBackfillResponse as SharedMonoBackfillResponse,
   MonoBackfillProgress as SharedMonoBackfillProgress,
 } from "@sergeant/shared/schemas";
@@ -39,6 +40,7 @@ export type MonoSyncState = SharedMonoSyncState;
 export type MonoTransactionsPage = SharedMonoTransactionsPage;
 export type MonoConnectResponse = SharedMonoConnectResponse;
 export type MonoDisconnectResponse = SharedMonoDisconnectResponse;
+export type MonoDeleteDataResponse = SharedMonoDeleteDataResponse;
 export type MonoBackfillResponse = SharedMonoBackfillResponse;
 export type MonoBackfillProgress = SharedMonoBackfillProgress;
 
@@ -86,6 +88,13 @@ export interface MonoWebhookEndpoints {
   disconnect: (opts?: {
     signal?: AbortSignal;
   }) => Promise<MonoDisconnectResponse>;
+  /**
+   * Видаляє збережену банківську історію (`DELETE /api/mono/data`). Лише
+   * після відключення: інакше 409 `MONO_STILL_CONNECTED`.
+   */
+  deleteData: (opts?: {
+    signal?: AbortSignal;
+  }) => Promise<MonoDeleteDataResponse>;
   syncState: (opts?: { signal?: AbortSignal }) => Promise<MonoSyncState>;
   accounts: (opts?: { signal?: AbortSignal }) => Promise<MonoAccountDto[]>;
   jars: (opts?: { signal?: AbortSignal }) => Promise<MonoJarDto[]>;
@@ -117,6 +126,10 @@ export function createMonoWebhookEndpoints(
       ),
     disconnect: (opts) =>
       http.post<MonoDisconnectResponse>("/api/mono/disconnect", undefined, {
+        signal: opts?.signal,
+      }),
+    deleteData: (opts) =>
+      http.del<MonoDeleteDataResponse>("/api/mono/data", undefined, {
         signal: opts?.signal,
       }),
     syncState: (opts) =>

@@ -23,6 +23,7 @@ import {
   monoHistoryWindows,
   nextStatementPageTo,
 } from "./statementWindows.js";
+import { reconcileCancelledHolds } from "./holdReconcile.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -405,6 +406,10 @@ async function backfillAccount(
     // Межа сторінки включна, тож операції на ній приходять двічі: рахуємо
     // кожну один раз, щоб лічильник прогресу не брехав.
     const seen = new Set<string>();
+    // Вікно завантажено повністю лише тоді, коли гортання скінчилось
+    // неповною (або порожньою) сторінкою: обрізання по MAX_PAGES і сторінка,
+    // що не просунулась, звірку холдів вимикають.
+    let windowComplete = false;
     for (let page = 0; page < MAX_PAGES; page++) {
       // Ліміт Monobank: один запит виписки на 60 с на токен. Пауза стоїть
       // перед кожним запитом рахунку, крім першого (між рахунками пауза
@@ -423,7 +428,10 @@ async function backfillAccount(
         window.from,
         pageTo,
       );
-      if (rows.length === 0) break;
+      if (rows.length === 0) {
+        windowComplete = true;
+        break;
+      }
 
       for (const tx of rows) {
         if (seen.has(tx.id)) continue;
@@ -436,7 +444,10 @@ async function backfillAccount(
         if (p) p.transactionsProcessed += 1;
       }
 
-      if (rows.length < MONO_STATEMENT_PAGE_SIZE) break;
+      if (rows.length < MONO_STATEMENT_PAGE_SIZE) {
+        windowComplete = true;
+        break;
+      }
       const nextTo = nextStatementPageTo(
         rows.map((r) => r.time),
         pageTo,
@@ -444,6 +455,27 @@ async function backfillAccount(
       );
       if (nextTo === null) break;
       pageTo = nextTo;
+    }
+
+    // Збій звірки не має валити бекфіл: операції вже збережено.
+    try {
+      await reconcileCancelledHolds(
+        (sql, params) => query(sql, params, { op: "mono_hold_reconcile" }),
+        {
+          userId,
+          accountId,
+          windowFrom: window.from,
+          windowTo: window.to,
+          seenIds: seen,
+          complete: windowComplete,
+        },
+      );
+    } catch (err) {
+      logger.warn({
+        msg: "mono_hold_reconcile_failed",
+        userId,
+        err: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

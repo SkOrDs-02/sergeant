@@ -11,6 +11,7 @@ import {
   disconnectHandler,
   syncStateHandler,
 } from "../modules/mono/connection.js";
+import { deleteDataHandler } from "../modules/mono/dataDeletion.js";
 import {
   accountsHandler,
   jarsHandler,
@@ -130,6 +131,7 @@ export function createMonoWebhookRouter(): Router {
 
   r.use("/api/mono/connect", setModule("finyk"));
   r.use("/api/mono/disconnect", setModule("finyk"));
+  r.use("/api/mono/data", setModule("finyk"));
   r.use("/api/mono/sync-state", setModule("finyk"));
   r.use("/api/mono/accounts", setModule("finyk"));
   r.use("/api/mono/jars", setModule("finyk"));
@@ -185,6 +187,15 @@ export function createMonoWebhookRouter(): Router {
     requireFreshSession(),
     monoLimit("disconnect", 10),
     disconnectHandler,
+  );
+  // Видалення збереженої банківської історії: деструктивна явна дія людини,
+  // тому свіжа сесія; без `requireVerifiedEmail` (видалення своїх даних не
+  // створює прав, як і disconnect).
+  r.delete(
+    "/api/mono/data",
+    requireFreshSession(),
+    monoLimit("data-delete", 5),
+    deleteDataHandler,
   );
   r.get(
     "/api/mono/sync-state",

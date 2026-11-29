@@ -36,6 +36,7 @@ import {
   monoHistoryWindows,
   nextStatementPageTo,
 } from "./statementWindows.js";
+import { reconcileCancelledHolds } from "./holdReconcile.js";
 
 const MONO_API_TIMEOUT_MS = 15_000;
 /** Monobank personal statement rate limit: 1 req / 60 s per token. */
@@ -261,6 +262,11 @@ export async function runMonoHistoryBackfill(
         // Межа сторінки включна (`nextStatementPageTo`): операції на ній
         // приходять двічі, рахуємо кожну один раз.
         const seen = new Set<string>();
+        // Звірка холдів (`holdReconcile.ts`) лише для вікна, завантаженого
+        // повністю: гортання скінчилось неповною сторінкою і жоден рядок
+        // вікна не відкинуто схемою.
+        let windowComplete = false;
+        let windowDropped = 0;
         for (let page = 0; page < MAX_PAGES; page++) {
           await paced();
           const statement = await fetchAccountStatement(
@@ -276,6 +282,7 @@ export async function runMonoHistoryBackfill(
           // там рахується двічі: лічильник це сигнал «щось відкидаємо», а не
           // точний облік унікальних операцій.
           dropped += statement.dropped;
+          windowDropped += statement.dropped;
           inserted += await upsertTransactions(userId, account.id, fresh);
           // Прогрес рахує оброблені операції (як у ручного бекфілу), а не
           // лише нові вставки.
@@ -284,7 +291,10 @@ export async function runMonoHistoryBackfill(
           });
           // Повнота сторінки і межа наступної за СИРИМИ рядками (`data-65`):
           // відкинутий схемою рядок не обриває гортання.
-          if (statement.rawTimes.length < MONO_STATEMENT_PAGE_SIZE) break;
+          if (statement.rawTimes.length < MONO_STATEMENT_PAGE_SIZE) {
+            windowComplete = true;
+            break;
+          }
           const nextTo = nextStatementPageTo(
             statement.rawTimes,
             pageTo,
@@ -292,6 +302,27 @@ export async function runMonoHistoryBackfill(
           );
           if (nextTo === null) break;
           pageTo = nextTo;
+        }
+        // Збій звірки не валить бекфіл: операції вже збережено.
+        try {
+          await reconcileCancelledHolds(
+            (sql, params) => pool.query(sql, params),
+            {
+              userId,
+              accountId: account.id,
+              windowFrom: window.from,
+              windowTo: window.to,
+              seenIds: seen,
+              complete: windowComplete && windowDropped === 0,
+            },
+          );
+        } catch (err) {
+          logger.warn({
+            msg: "mono_hold_reconcile_failed",
+            userId,
+            monoAccountId: account.id,
+            err: err instanceof Error ? err.message : String(err),
+          });
         }
       }
       logger.info({

@@ -790,3 +790,158 @@ describe("scheduleHistoryBackfill", () => {
     expect(p.lastError).toEqual(expect.any(String));
   });
 });
+
+describe("runMonoHistoryBackfill: звірка скасованих холдів", () => {
+  const tokenRow = {
+    token_ciphertext: "cipher",
+    token_iv: "iv",
+    token_tag: "tag",
+    token_key_version: "v1",
+  } as never;
+
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    __setHistoryFetchSleep(async () => {});
+    harness.decryptAndLazyReencrypt.mockResolvedValue("mono-token");
+    harness.pool.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    harness.pool.connect.mockResolvedValue({
+      query: vi.fn().mockResolvedValue({ rows: [{ inserted: true }] }),
+      release: vi.fn(),
+    });
+  });
+
+  const softDeletes = () =>
+    harness.pool.query.mock.calls.filter(
+      (c: unknown[]) =>
+        typeof c[0] === "string" &&
+        (c[0] as string).includes("SET deleted_at = NOW()"),
+    );
+
+  it("повні вікна: звірка на кожне вікно з id, що прийшли у виписці", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: "tx_seen",
+            time: TS,
+            amount: -100,
+            operationAmount: -100,
+            currencyCode: 980,
+          },
+        ],
+      }),
+    );
+    await runMonoHistoryBackfill(
+      "user_1",
+      [{ id: "acc1" }],
+      tokenRow,
+      {} as never,
+    );
+    const calls = softDeletes();
+    expect(calls).toHaveLength(3);
+    expect((calls[0]![1] as unknown[])[5]).toEqual(["tx_seen"]);
+  });
+
+  it("рядок відкинуто схемою: вікно не вважається повним, звірки немає", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: "tx_ok",
+            time: TS,
+            amount: -100,
+            operationAmount: -100,
+            currencyCode: 980,
+          },
+          { id: "", time: TS },
+        ],
+      }),
+    );
+    await runMonoHistoryBackfill(
+      "user_1",
+      [{ id: "acc1" }],
+      tokenRow,
+      {} as never,
+    );
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("повна сторінка, що не просувається: вікно неповне, звірки немає", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () =>
+          Array.from({ length: 500 }, (_, i) => ({
+            id: `tx_${i}`,
+            time: TS,
+            amount: -1,
+            operationAmount: -1,
+            currencyCode: 980,
+          })),
+      }),
+    );
+    await runMonoHistoryBackfill(
+      "user_1",
+      [{ id: "acc1" }],
+      tokenRow,
+      {} as never,
+    );
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("помилка виписки рахунку: звірки немає", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        text: async () => "slow",
+      }),
+    );
+    await runMonoHistoryBackfill(
+      "user_1",
+      [{ id: "acc1" }],
+      tokenRow,
+      {} as never,
+    );
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("збій самої звірки не валить бекфіл: last_backfill_at усе одно ставиться", async () => {
+    harness.pool.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("SET deleted_at")) throw new Error("db hiccup");
+      return { rows: [], rowCount: 0 };
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [
+          {
+            id: "tx1",
+            time: TS,
+            amount: -100,
+            operationAmount: -100,
+            currencyCode: 980,
+          },
+        ],
+      }),
+    );
+    await runMonoHistoryBackfill(
+      "user_1",
+      [{ id: "acc1" }],
+      tokenRow,
+      {} as never,
+    );
+    expect(harness.pool.query).toHaveBeenCalledWith(
+      expect.stringContaining("UPDATE mono_connection"),
+      ["user_1"],
+    );
+  });
+});
