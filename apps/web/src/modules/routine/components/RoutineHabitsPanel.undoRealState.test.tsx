@@ -36,9 +36,6 @@ vi.mock("./habits/ActiveHabitsSection", () => ({
     return <div />;
   },
 }));
-vi.mock("./habits/ArchivedHabitsSection", () => ({
-  ArchivedHabitsSection: () => <div />,
-}));
 vi.mock("./HabitDetailSheet", () => ({ HabitDetailSheet: () => <div /> }));
 vi.mock("./HabitQuickCreateDialog", () => ({
   HabitQuickCreateDialog: () => <div />,

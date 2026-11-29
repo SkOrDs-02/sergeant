@@ -14,7 +14,6 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@shared/hooks/useToast", () => ({ useToast: () => ({}) }));
-vi.mock("@shared/lib/adapters/haptic", () => ({ hapticSuccess: vi.fn() }));
 vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast: h.undoToast }));
 vi.mock("../../../core/observability/analytics", () => ({
   ANALYTICS_EVENTS: { ROUTINE_HABIT_CHECKED: "routine_habit_checked" },
