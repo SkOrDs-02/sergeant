@@ -127,12 +127,19 @@ describe("buildHubBackupPayload — hub / chat branches", () => {
     expect(payload.hub).toBeUndefined();
   });
 
-  it("falls back to {} for finyk when normalize throws", () => {
+  it("експортує сирий Фінік, коли normalize кидає (не губить дані)", () => {
+    readFinykBackupFromStorage.mockReturnValueOnce({
+      subscriptions: [{ id: "s", billingDay: "" }],
+      budgets: [{ id: "b", limit: 5 }],
+    } as never);
     normalizeFinykBackup.mockImplementationOnce(() => {
       throw new Error("boom");
     });
     const payload = buildHubBackupPayload();
-    expect(payload.finyk).toEqual({});
+    expect(payload.finyk).toEqual({
+      subscriptions: [{ id: "s", billingDay: "" }],
+      budgets: [{ id: "b", limit: 5 }],
+    });
   });
 });
 
@@ -348,9 +355,9 @@ describe("applyHubBackupPayload — режими і чесний результ�
       status: "skipped",
       reason: "no-ops",
     });
-    await expect(
-      applyHubBackupPayload(finykPayload()),
-    ).resolves.toBeUndefined();
+    await expect(applyHubBackupPayload(finykPayload())).resolves.toEqual({
+      finyk: undefined,
+    });
   });
 
   it("модуль не готовий: кидає ДО будь-якого запису", async () => {
@@ -373,9 +380,9 @@ describe("applyHubBackupPayload — режими і чесний результ�
 
   it("готовність перевіряється лише для секцій, які є у файлі", async () => {
     isHubRestoreModuleReady.mockImplementation((m) => m === "finyk");
-    await expect(
-      applyHubBackupPayload(finykPayload()),
-    ).resolves.toBeUndefined();
+    await expect(applyHubBackupPayload(finykPayload())).resolves.toEqual({
+      finyk: undefined,
+    });
   });
 });
 
@@ -438,5 +445,56 @@ describe("applyHubBackupPayload — validate-all до першого запис�
       applyHubBackupPayload(withFinyk({ schemaVersion: 2 })),
     ).rejects.toThrow("Файл з новішої версії застосунку, онови сторінку");
     expect(persistFinykNormalizedToSqlite).not.toHaveBeenCalled();
+  });
+});
+
+describe('D3: стара підписка з billingDay "" не губить Фінік', () => {
+  const legacy = {
+    version: 3,
+    subscriptions: [
+      { id: "s1", name: "Netflix", billingDay: "" },
+      { id: "s2", name: "Spotify", billingDay: 5 },
+    ],
+    manualExpenses: [
+      { id: "m1", amount: "150,50" },
+      { id: "m2", amount: null },
+    ],
+    budgets: [{ id: "b1", limit: 700 }],
+  };
+
+  it("експорт містить Фінік з усіма рештою даних", async () => {
+    const real = await import("@sergeant/finyk-domain/backup");
+    readFinykBackupFromStorage.mockReturnValueOnce(legacy as never);
+    normalizeFinykBackup.mockImplementationOnce(
+      real.normalizeFinykBackup as never,
+    );
+    const { finyk } = buildHubBackupPayload() as { finyk: typeof legacy };
+    expect(finyk.subscriptions).toEqual([
+      { id: "s1", name: "Netflix" },
+      { id: "s2", name: "Spotify", billingDay: 5 },
+    ]);
+    expect(finyk.manualExpenses).toEqual([{ id: "m1", amount: 150.5 }]);
+    expect(finyk.budgets).toEqual([{ id: "b1", limit: 700 }]);
+  });
+
+  it("імпорт з одним битим рядком відновлює решту й повертає звіт", async () => {
+    const real = await import("@sergeant/finyk-domain/backup");
+    normalizeFinykBackup.mockImplementationOnce(
+      real.normalizeFinykBackup as never,
+    );
+    const res = await applyHubBackupPayload({
+      kind: HUB_BACKUP_KIND,
+      schemaVersion: HUB_BACKUP_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      finyk: legacy,
+    });
+    const written = persistFinykNormalizedToSqlite.mock.calls[0]?.[0] as {
+      manualExpenses: unknown[];
+      budgets: unknown[];
+    };
+    expect(written.manualExpenses).toEqual([{ id: "m1", amount: 150.5 }]);
+    expect(written.budgets).toHaveLength(1);
+    expect(res.finyk?.dropped["manualExpenses"]).toBe(1);
+    expect(res.finyk?.fixed["subscriptions"]).toBe(1);
   });
 });
