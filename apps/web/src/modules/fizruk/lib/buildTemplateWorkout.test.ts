@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { findExerciseById } from "@sergeant/fizruk-domain/data";
 import type { Workout } from "@sergeant/fizruk-domain";
+import {
+  countUnmarkedFilledSets,
+  isEmptyWorkoutForFinish,
+} from "../components/workouts/finishConfirm";
 import { buildTemplateWorkout } from "./buildTemplateWorkout";
 
 const ex = (id: string) =>
@@ -101,7 +105,7 @@ describe("buildTemplateWorkout: план із останнього викона�
     expect(row!.done).toBe(false);
   });
 
-  it("вправа на час: рядки секунд минулого разу, done:false", () => {
+  it("вправа на час: порожні рядки (секунди не сіються), done:false", () => {
     const history = [
       past(
         "plank",
@@ -115,8 +119,8 @@ describe("buildTemplateWorkout: план із останнього викона�
     ];
     const w = buildTemplateWorkout(null, [plank], { workouts: history });
     expect(w.items[0]!.sets).toEqual([
-      { weightKg: 0, reps: 0, durationSec: 45, done: false },
-      { weightKg: 0, reps: 0, durationSec: 45, done: false },
+      { weightKg: 0, reps: 0, done: false },
+      { weightKg: 0, reps: 0, done: false },
     ]);
   });
 
@@ -152,9 +156,63 @@ describe("buildTemplateWorkout: план із останнього викона�
     const w = buildTemplateWorkout(null, [bench, plank], { workouts: history });
     expect(w.items[0]!.sets).toEqual([{ weightKg: 0, reps: 0 }]);
     expect(w.items[1]!.sets).toHaveLength(1);
-    expect(w.items[1]!.sets![0]).toMatchObject({
-      durationSec: 30,
+    expect(w.items[1]!.sets![0]).toEqual({
+      weightKg: 0,
+      reps: 0,
       done: false,
     });
+  });
+
+  it("піраміда: i-й рядок отримує вагу i-го робочого підходу", () => {
+    const history = [
+      past(
+        "bench_press_barbell",
+        [
+          { weightKg: 40, reps: 10, setType: "warmup" },
+          { weightKg: 60, reps: 8 },
+          { weightKg: 70, reps: 7 },
+          { weightKg: 80, reps: 6 },
+        ],
+        recent(),
+        { type: "strength" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [bench], { workouts: history });
+    expect(w.items[0]!.sets!.map((r) => r.weightKg)).toEqual([60, 70, 80]);
+  });
+
+  it("режим повернення: знижена вага не вища за вагу відповідного підходу", () => {
+    const history = [
+      past(
+        "bench_press_barbell",
+        [
+          { weightKg: 60, reps: 8 },
+          { weightKg: 100, reps: 5 },
+        ],
+        "2024-01-10T10:00:00.000Z",
+        { type: "strength" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [bench], { workouts: history });
+    const [a, b] = w.items[0]!.sets!;
+    expect(a!.weightKg).toBeLessThanOrEqual(60);
+    expect(b!.weightKg).toBeLessThan(100);
+  });
+
+  it("щойно стартований шаблон із планкою порожній для діалогу завершення", () => {
+    const history = [
+      past(
+        "plank",
+        [
+          { weightKg: 0, reps: 0, durationSec: 45 },
+          { weightKg: 0, reps: 0, durationSec: 45 },
+        ],
+        recent(),
+        { type: "time", measure: "time" },
+      ),
+    ];
+    const w = buildTemplateWorkout(null, [plank], { workouts: history });
+    expect(countUnmarkedFilledSets(w)).toBe(0);
+    expect(isEmptyWorkoutForFinish(w, 0)).toBe(true);
   });
 });

@@ -51,6 +51,10 @@ export type TemplateExercisePlan =
       readonly repsMax: number;
       /** Найбільша вага робочих підходів; 0 для вправ із власною вагою. */
       readonly weightKg: number;
+      /** Найменша вага робочих підходів (піраміда: 60 → 80). */
+      readonly weightMinKg: number;
+      /** Вага кожного робочого підходу по порядку (довжина = `sets`). */
+      readonly weightsKg: readonly number[];
       readonly sourceWorkoutId: string | null;
     }
   | {
@@ -59,6 +63,8 @@ export type TemplateExercisePlan =
       readonly secMin: number;
       readonly secMax: number;
       readonly weightKg: number;
+      readonly weightMinKg: number;
+      readonly weightsKg: readonly number[];
       readonly sourceWorkoutId: string | null;
     };
 
@@ -82,7 +88,9 @@ function planFromItem(
     isWorkingSet(s, item),
   );
   if (working.length === 0) return null;
-  const weightKg = Math.max(0, ...working.map((s) => positive(s.weightKg)));
+  const weightsKg = working.map((s) => positive(s.weightKg));
+  const weightKg = Math.max(0, ...weightsKg);
+  const weightMinKg = Math.min(...weightsKg);
   if (dim === "time") {
     const secs = working.map((s) => Math.round(positive(s.durationSec)));
     return {
@@ -91,6 +99,8 @@ function planFromItem(
       secMin: Math.min(...secs),
       secMax: Math.max(...secs),
       weightKg,
+      weightMinKg,
+      weightsKg,
       sourceWorkoutId,
     };
   }
@@ -101,6 +111,8 @@ function planFromItem(
     repsMin: Math.min(...reps),
     repsMax: Math.max(...reps),
     weightKg,
+    weightMinKg,
+    weightsKg,
     sourceWorkoutId,
   };
 }

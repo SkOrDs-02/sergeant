@@ -22,32 +22,24 @@ import { messages } from "@shared/i18n/uk";
 import { fmtVolume } from "./numberFmt";
 import { formatDistanceHuman } from "./measureFormat";
 import { formatPaceMinKm } from "./paceFormat";
-import {
-  QUICK_LOG_EXERCISE_IDS,
-  estimateQuickLogDurationSec,
-} from "./quickLogWorkout";
+import { QUICK_LOG_EXERCISE_IDS } from "./quickLogWorkout";
 import { formatWorkoutItemsCount } from "./workoutItemsLabel";
 
 const QUICK_IDS: readonly string[] = QUICK_LOG_EXERCISE_IDS;
 
 /**
- * Запис зі «Швидкого запису»: одна вправа з переліку чіпів, один підхід без
- * ваги, тривалість рівно як оцінка `estimateQuickLogDurationSec` (її ніхто не
- * міряє, тож збіг із формулою і є ознакою). Окремого поля в `Workout` немає,
- * а схему не чіпаємо. Історичні записи лічильника мають id `pushups:…`.
+ * Запис зі «Швидкого запису»: одна вправа з переліку чіпів, а id вправи
+ * `${id тренування}_i1`, який пише `buildQuickLogWorkout` (решта шляхів дають
+ * `i_<uuid>`). Це стабільний маркер: збіг тривалості з оцінкою ловив і звичайне
+ * 30-секундне тренування. Історичні записи лічильника мають id `pushups:…`.
+ * Окремого поля в `Workout` немає, а схему не чіпаємо.
  */
 export function isQuickLogWorkout(w: Workout): boolean {
   if (typeof w.id === "string" && w.id.startsWith("pushups:")) return true;
   if (!w.endedAt || w.items.length !== 1) return false;
   const item = w.items[0];
   if (!item || !QUICK_IDS.includes(item.exerciseId)) return false;
-  const sets = item.sets ?? [];
-  const only = sets[0];
-  if (sets.length !== 1 || !only || Number(only.weightKg) !== 0) return false;
-  const stats = computeWorkoutHistoryStats(w);
-  return (
-    stats.durationSec === estimateQuickLogDurationSec(Number(only.reps) || 0)
-  );
+  return item.id === `${w.id}_i1`;
 }
 
 export function workoutHistoryTitle(w: Workout): string {
@@ -75,33 +67,49 @@ function setsLabel(n: number): string {
   return `${n} ${pluralUa(n, { one: c.setOne, few: c.setFew, many: c.setMany })}`;
 }
 
+/** Роздільник «·» липне до наступної частини, тож не висить у кінці рядка. */
+export function joinMetaParts(parts: readonly string[]): string {
+  return parts.join(" ·\u00A0");
+}
+
+export interface WorkoutHistoryMetaLines {
+  /** Після дати: тривалість. */
+  readonly primary: string[];
+  /** Другий рядок: вправи · підходи · обʼєм або дистанція · темп. */
+  readonly secondary: string[];
+}
+
 /**
- * Частини підрядка без дати (дату додає компонент: вона залежить від
- * «сьогодні»). Для тренувань без повторень (кардіо, «Заняття й час»):
- * тривалість, дистанція, темп замість вправ і підходів.
+ * Два логічні рядки підрядка без дати (дату додає компонент). Для тренувань
+ * без повторень (кардіо, «Заняття й час»): тривалість, потім дистанція й темп
+ * замість вправ і підходів.
  */
-export function workoutHistoryMetaParts(
+export function workoutHistoryMetaLines(
   w: Workout,
   stats: WorkoutHistoryStats = computeWorkoutHistoryStats(w),
-): string[] {
+): WorkoutHistoryMetaLines {
   const copy = messages.fizruk.workoutHistoryRow;
-  const parts: string[] = [];
+  const primary: string[] = [];
+  const secondary: string[] = [];
   if (stats.durationSec !== null)
-    parts.push(formatHistoryDuration(stats.durationSec));
+    primary.push(formatHistoryDuration(stats.durationSec));
   if (stats.timedOnly) {
-    if (stats.distanceM > 0) parts.push(formatDistanceHuman(stats.distanceM));
+    if (stats.distanceM > 0)
+      secondary.push(formatDistanceHuman(stats.distanceM));
     if (stats.paceMinKm !== null)
-      parts.push(`${formatPaceMinKm(stats.paceMinKm)} ${copy.paceUnit}`);
-    return parts;
+      secondary.push(`${formatPaceMinKm(stats.paceMinKm)} ${copy.paceUnit}`);
+    return { primary, secondary };
   }
   if (stats.itemCount > 0) {
-    parts.push(formatWorkoutItemsCount(stats.doneItemCount, stats.itemCount));
+    secondary.push(
+      formatWorkoutItemsCount(stats.doneItemCount, stats.itemCount),
+    );
   }
-  if (stats.setCount > 0) parts.push(setsLabel(stats.setCount));
+  if (stats.setCount > 0) secondary.push(setsLabel(stats.setCount));
   if (stats.tonnageKg > 0) {
-    parts.push(
+    secondary.push(
       copy.volumeContext.replace("{value}", fmtVolume(stats.tonnageKg)),
     );
   }
-  return parts;
+  return { primary, secondary };
 }

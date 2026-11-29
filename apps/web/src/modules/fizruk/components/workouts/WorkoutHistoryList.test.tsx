@@ -231,8 +231,8 @@ describe("WorkoutHistoryList – badge variants", () => {
     renderWithToast(
       <WorkoutHistoryList {...baseProps({ workouts: [partial, done] })} />,
     );
-    expect(screen.getByText(/ · 1 з 2 вправ/)).toBeTruthy();
-    expect(screen.getByText(/ · 2 вправи/)).toBeTruthy();
+    expect(screen.getByText(/^1 з 2 вправ/)).toBeTruthy();
+    expect(screen.getByText(/^2 вправи/)).toBeTruthy();
   });
 
   it("shows workout note when present", () => {
@@ -276,10 +276,10 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
     });
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
     expect(screen.getByText("Жим лежачи, Тяга блока +1")).toBeTruthy();
-    const meta = screen.getByText(/45 хв/);
-    expect(meta.textContent).toMatch(/^10 бер/);
-    expect(meta.textContent).toContain("3 вправи");
-    expect(meta.textContent).toContain("4 підходи");
+    // Два логічні рядки: дата · тривалість / вправи · підходи.
+    expect(screen.getByText(/^10 бер/).textContent).toContain("45 хв");
+    const second = screen.getByText(/^3 вправи/);
+    expect(second.textContent).toContain("4 підходи");
   });
 
   it("обʼєм «кг×повт» стоїть у підрядку приглушено, без окремого виділення", () => {
@@ -293,6 +293,9 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
     const meta = screen.getByText(/640 кг×повт/);
     expect(meta.className).toContain("text-subtle");
     expect(meta.textContent?.endsWith("640 кг×повт")).toBe(true);
+    // Роздільник липне до наступної частини і не висить у кінці рядка.
+    expect(meta.textContent).not.toMatch(/·\s*$/);
+    expect(meta.textContent).toContain("·\u00A0");
   });
 
   it("кардіо: тривалість, дистанція й темп замість підходів", () => {
@@ -315,10 +318,10 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
       ],
     });
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
-    const meta = screen.getByText(/30 хв/);
-    expect(meta.textContent).toMatch(/5\sкм/);
-    expect(meta.textContent).toContain("5:30 хв/км");
-    expect(meta.textContent).not.toMatch(/підход|вправ/);
+    expect(screen.getByText(/^10 бер/).textContent).toContain("30 хв");
+    const second = screen.getByText(/5\sкм/);
+    expect(second.textContent).toContain("5:30 хв/км");
+    expect(second.textContent).not.toMatch(/підход|вправ/);
   });
 
   it("«Заняття й час» називається назвою заняття, без підходів", () => {
@@ -341,7 +344,8 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
     });
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
     expect(screen.getByText("Йога")).toBeTruthy();
-    expect(screen.getByText(/40 хв/).textContent).not.toMatch(/підход|вправ/);
+    expect(screen.getByText(/^10 бер/).textContent).toContain("40 хв");
+    expect(screen.queryByText(/підход|вправ/)).toBeNull();
   });
 
   it("«Швидкий запис» розпізнається за формою запису", () => {
@@ -352,6 +356,20 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
     })!;
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
     expect(screen.getByText("Швидкий запис")).toBeTruthy();
+  });
+
+  it("звичайне тренування з однією вправою без ваги на 30 с не стає «Швидким записом»", () => {
+    const w = makeWorkout({
+      id: "w-plain",
+      startedAt: started.toISOString(),
+      endedAt: new Date(started.getTime() + 30_000).toISOString(),
+      items: [
+        strengthItem("pushup", "Віджимання", [{ weightKg: 0, reps: 15 }]),
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.queryByText("Швидкий запис")).toBeNull();
+    expect(screen.getByText("Віджимання")).toBeTruthy();
   });
 
   it("програмне тренування несе назву програми й сесії з каталогу", () => {
@@ -438,7 +456,7 @@ describe("WorkoutHistoryList – swipe-to-delete", () => {
 });
 
 describe("WorkoutHistoryList – virtualized row height estimate", () => {
-  it("sizes the container from the flat 76px estimate when no row has a note", () => {
+  it("sizes the container from the flat 92px estimate when no row has a note", () => {
     const workouts = [
       makeWorkout({ id: "w1" }),
       makeWorkout({ id: "w2" }),
@@ -451,11 +469,11 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
       height: number;
       estimateSize: (index: number) => number;
     };
-    // 3 * 76 + 32: усі три в одному тижні, підзаголовок тижня над першим.
-    expect(call.height).toBe(260);
-    expect(call.estimateSize(0)).toBe(108);
-    expect(call.estimateSize(1)).toBe(76);
-    expect(call.estimateSize(2)).toBe(76);
+    // 3 * 92 + 32: усі три в одному тижні, підзаголовок тижня над першим.
+    expect(call.height).toBe(308);
+    expect(call.estimateSize(0)).toBe(124);
+    expect(call.estimateSize(1)).toBe(92);
+    expect(call.estimateSize(2)).toBe(92);
   });
 
   it("grows the container height and the per-row estimate for rows with a note", () => {
@@ -469,11 +487,11 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
       height: number;
       estimateSize: (index: number) => number;
     };
-    // 108 (76 + 32 заголовок тижня) + 112 (76 + 36 note extra) = 220, not the
-    // flat 2*76=152 a uniform-height assumption would have produced.
-    expect(call.height).toBe(220);
-    expect(call.estimateSize(0)).toBe(108);
-    expect(call.estimateSize(1)).toBe(112);
+    // 124 (92 + 32 заголовок тижня) + 128 (92 + 36 note extra) = 252, not the
+    // flat 2*92=184 a uniform-height assumption would have produced.
+    expect(call.height).toBe(252);
+    expect(call.estimateSize(0)).toBe(124);
+    expect(call.estimateSize(1)).toBe(128);
   });
 
   it("caps the container height at 10 flat rows even when notes would push it higher", () => {
@@ -483,6 +501,6 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
 
     const call = virtualListSpy.mock.calls[0]![0] as { height: number };
-    expect(call.height).toBe(760); // MAX_JOURNAL_HEIGHT = 76 * 10
+    expect(call.height).toBe(920); // MAX_JOURNAL_HEIGHT = 92 * 10
   });
 });

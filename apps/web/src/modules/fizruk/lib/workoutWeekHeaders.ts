@@ -7,6 +7,11 @@
  * першим рядком тижня. Межа тижня — понеділок за годинником пристрою
  * (ADR-0078, `deviceMondayStart`), як і в тижневому стріку.
  *
+ * Тиждень визначає `endedAt ?? startedAt` (як серія). Список упорядкований за
+ * `startedAt`, а ключ за завершенням: рядок, що перетнув північ понеділка,
+ * може опинитись «не на своєму місці» лише на межі, і підзаголовок тоді
+ * ставиться при першій зміні ключа.
+ *
  * «Цей тиждень · N з 2» бере `computeWeeklyStreakBreakdown` (лише повноцінні
  * тренування, канон §8), тож легкий запис число не рухає; «2» це інженерний
  * дефолт `DEFAULT_WEEKLY_STREAK_TARGET`, ратифікувати окремо. Для минулих
@@ -20,8 +25,11 @@ import {
 import { messages } from "@shared/i18n/uk";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 
-function weekKeyOf(startedAt: string): string | null {
-  const ms = Date.parse(startedAt);
+// Тиждень за ЗАВЕРШЕННЯМ, як у серії (`computeWeeklyStreakBreakdown` читає
+// `endedAt`): тренування нд 23:30 → пн 00:30 стоїть у понеділковому тижні, а не
+// під минулим. Незавершене (активне) ще не має `endedAt`, тож бере початок.
+function weekKeyOf(w: Pick<Workout, "startedAt" | "endedAt">): string | null {
+  const ms = Date.parse(w.endedAt ?? w.startedAt);
   if (!Number.isFinite(ms)) return null;
   return deviceDayKey(new Date(deviceMondayStart(ms)));
 }
@@ -38,7 +46,7 @@ export function workoutWeekHeaders(
   const streak = computeWeeklyStreakBreakdown(workouts, { now });
   let prev: string | null = null;
   for (const w of workouts) {
-    const key = weekKeyOf(w.startedAt);
+    const key = weekKeyOf(w);
     if (key === null || key === prev) continue;
     prev = key;
     out.set(

@@ -16,21 +16,21 @@
  */
 import { useCallback, useMemo } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
-import { deviceDayKey } from "@sergeant/shared";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { Card } from "@shared/components/ui/Card";
 import { Badge } from "@shared/components/ui/Badge";
 import { useToast } from "@shared/hooks/useToast";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { messages } from "@shared/i18n/uk";
 import { isLightWorkout, type Workout } from "@sergeant/fizruk-domain";
 import { deleteWorkoutWithUndo } from "../../lib/deleteWorkoutWithUndo";
 import {
-  workoutHistoryMetaParts,
+  joinMetaParts,
+  workoutHistoryMetaLines,
   workoutHistoryTitle,
 } from "../../lib/workoutHistoryRow";
+import { formatShortDate } from "../../lib/dateFmt";
 import { workoutWeekHeaders } from "../../lib/workoutWeekHeaders";
 
 export interface WorkoutHistoryListProps {
@@ -52,7 +52,7 @@ interface WorkoutRowProps {
 // відступи. A row with a `note` grows a second, italic, line-clamp(2) caption
 // line below — see `JOURNAL_ITEM_NOTE_EXTRA`. Рядок, що відкриває тиждень,
 // ще й несе підзаголовок над собою (`JOURNAL_WEEK_HEADER_EXTRA`).
-const JOURNAL_ITEM_HEIGHT = 76;
+const JOURNAL_ITEM_HEIGHT = 92;
 const JOURNAL_ITEM_NOTE_EXTRA = 36;
 const JOURNAL_WEEK_HEADER_EXTRA = 32;
 const MAX_JOURNAL_HEIGHT = JOURNAL_ITEM_HEIGHT * 10;
@@ -76,11 +76,11 @@ function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
   // dialog), so any non-ended row here unambiguously *is* the active
   // session — no separate "draft" state to disambiguate.
   const isEnded = Boolean(w.endedAt);
-  const dateLabel = formatDayKeyUk(deviceDayKey(new Date(w.startedAt)), {
-    todayKey: deviceDayKey(),
-    relative: false,
-  });
-  const meta = [dateLabel, ...workoutHistoryMetaParts(w)].join(" · ");
+  const lines = workoutHistoryMetaLines(w);
+  const firstLine = joinMetaParts([
+    formatShortDate(w.startedAt),
+    ...lines.primary,
+  ]);
   return (
     <button
       type="button"
@@ -98,8 +98,13 @@ function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
               контекст, не досягнення (канон §2). Число вправ — як плитка
               підсумку, «1 з 2 вправ» (рішення 2026-11-19). */}
           <div className="text-style-caption text-subtle mt-0.5 break-words">
-            {meta}
+            {firstLine}
           </div>
+          {lines.secondary.length > 0 ? (
+            <div className="text-style-caption text-subtle break-words">
+              {joinMetaParts(lines.secondary)}
+            </div>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {/* «легке» стоїть ПОРУЧ із «Завершене», не замість: запис і

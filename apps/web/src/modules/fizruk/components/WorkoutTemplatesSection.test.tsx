@@ -97,6 +97,16 @@ describe("WorkoutTemplatesSection", () => {
     expect(screen.queryByText("Жим лежачи")).not.toBeInTheDocument();
   });
 
+  it("«Почати» без перефарбовування: звичайна контурна кнопка", () => {
+    const templates = [
+      { id: "t1", name: "A", exerciseIds: ["bench"], groups: [] },
+    ] as unknown as WorkoutTemplate[];
+    render(wrap(<WorkoutTemplatesSection {...baseProps(templates)} />));
+    expect(
+      screen.getByRole("button", { name: "Почати" }).className,
+    ).not.toMatch(/bg-text|text-bg/);
+  });
+
   it("starts a template via the Почати button", () => {
     const templates = [
       { id: "t1", name: "A", exerciseIds: ["bench"], groups: [] },
@@ -189,9 +199,7 @@ describe("WorkoutTemplatesSection", () => {
     // Enter superset select mode.
     fireEvent.click(screen.getByText("Суперсет"));
     // Select both items.
-    const checkboxes = screen
-      .getAllByRole("button")
-      .filter((b) => b.hasAttribute("aria-pressed"));
+    const checkboxes = screen.getAllByRole("checkbox");
     fireEvent.click(checkboxes[0]!);
     fireEvent.click(checkboxes[1]!);
     // Create the superset.
@@ -207,9 +215,7 @@ describe("WorkoutTemplatesSection", () => {
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getByText("Присідання"));
     fireEvent.click(screen.getByText("Суперсет"));
-    const checkboxes = screen
-      .getAllByRole("button")
-      .filter((b) => b.hasAttribute("aria-pressed"));
+    const checkboxes = screen.getAllByRole("checkbox");
     fireEvent.click(checkboxes[0]!);
     fireEvent.click(checkboxes[1]!);
 

@@ -87,14 +87,18 @@ export function deriveWorkoutTitle(
   const done = items.filter((it) =>
     (it.sets ?? []).some((s) => isWorkingSet(s, it)),
   );
+  const named = done.length > 0 ? done : items;
   const names: string[] = [];
-  for (const it of done.length > 0 ? done : items) {
+  for (const it of named) {
     const n = cleanName(it);
     if (n && !names.includes(n)) names.push(n);
   }
   if (names.length === 0) return null;
   const head = names.slice(0, 2).join(", ");
-  const rest = names.length - 2;
+  // «+N» від числа вправ, а не унікальних назв: «3 вправи» не стає «A, B».
+  // Одна повторена назва нічого не додає, тож без «+N».
+  const rest =
+    names.length < 2 ? 0 : named.filter((it) => cleanName(it)).length - 2;
   return {
     source: "exercises",
     title: rest > 0 ? `${head} +${rest}` : head,

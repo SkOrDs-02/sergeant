@@ -22,7 +22,10 @@ export function formatTemplatePlan(plan: TemplateExercisePlan): string {
     plan.kind === "time"
       ? `${plan.sets} × ${range(plan.secMin, plan.secMax)} ${t.sec}`
       : `${plan.sets} × ${range(plan.repsMin, plan.repsMax)}`;
-  return plan.weightKg > 0
-    ? `${core} · ${fmtLoose(plan.weightKg)} ${t.kg}`
-    : core;
+  if (plan.weightKg <= 0) return core;
+  const weight =
+    plan.weightMinKg > 0 && plan.weightMinKg !== plan.weightKg
+      ? `${fmtLoose(plan.weightMinKg)}–${fmtLoose(plan.weightKg)}`
+      : fmtLoose(plan.weightKg);
+  return `${core} · ${weight} ${t.kg}`;
 }

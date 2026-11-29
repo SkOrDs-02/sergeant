@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { pluralExercises } from "@sergeant/shared";
+import { pluralExercises, pluralUa } from "@sergeant/shared";
 import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
 import { templateExercisePlans } from "@sergeant/fizruk-domain/domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -14,6 +14,7 @@ import {
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
 import { Icon } from "@shared/components/ui/Icon";
+import { ChoiceCheckbox } from "@shared/components/ui/Choice";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
@@ -339,28 +340,21 @@ export function WorkoutTemplatesSection({
                       key={`${id}_${idx}`}
                       className={`flex items-center gap-2 rounded-panel border px-2 py-1.5 transition-colors ${isSelected ? "border-line bg-panelHi" : group ? "border-line bg-panelHi" : "border-line bg-bg"}`}
                     >
-                      {groupSelectMode && (
-                        <button
-                          type="button"
-                          className="focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
-                          aria-label={ex?.name?.uk || ex?.name?.en || id}
-                          aria-pressed={isSelected}
-                          onClick={() => handleToggleGroupSelect(id)}
-                        >
-                          <span
-                            aria-hidden
-                            className={`flex h-[22px] w-[22px] items-center justify-center rounded-check border ${isSelected ? "border-text bg-text text-bg" : "border-line bg-bg"}`}
-                          >
-                            {isSelected ? "✓" : null}
-                          </span>
-                        </button>
-                      )}
                       <span className="text-style-caption text-muted w-5 text-center tabular-nums">
                         {idx + 1}
                       </span>
-                      <span className="flex-1 text-style-label truncate min-w-0">
-                        {ex?.name?.uk || ex?.name?.en || id}
-                      </span>
+                      {groupSelectMode ? (
+                        <ChoiceCheckbox
+                          className="min-h-[44px] min-w-0 flex-1 px-1 py-1"
+                          checked={isSelected}
+                          onChange={() => handleToggleGroupSelect(id)}
+                          label={ex?.name?.uk || ex?.name?.en || id}
+                        />
+                      ) : (
+                        <span className="flex-1 text-style-label truncate min-w-0">
+                          {ex?.name?.uk || ex?.name?.en || id}
+                        </span>
+                      )}
                       {group && <SupersetBadge type={group.type} compact />}
                       {group && !groupSelectMode && (
                         <Tooltip
@@ -385,7 +379,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Вище"
                             onClick={() => move(idx, -1)}
                           >
-                            <Icon name="arrow-up" size={15} aria-hidden />
+                            <Icon name="arrow-up" size="sm" aria-hidden />
                           </button>
                           <button
                             type="button"
@@ -393,7 +387,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Нижче"
                             onClick={() => move(idx, 1)}
                           >
-                            <Icon name="arrow-down" size={15} aria-hidden />
+                            <Icon name="arrow-down" size="sm" aria-hidden />
                           </button>
                           <button
                             type="button"
@@ -401,7 +395,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Прибрати з шаблону"
                             onClick={() => removeAt(idx)}
                           >
-                            <Icon name="trash" size={15} aria-hidden />
+                            <Icon name="trash" size="sm" aria-hidden />
                           </button>
                         </>
                       )}
@@ -469,8 +463,12 @@ export function WorkoutTemplatesSection({
                     {pluralExercises((t.exerciseIds || []).length)}
                     {(t.groups || []).length > 0 && (
                       <span className="ml-2 text-text">
-                        · {(t.groups || []).length} суперсет
-                        {(t.groups || []).length > 1 ? "и" : ""}
+                        · {(t.groups || []).length}{" "}
+                        {pluralUa((t.groups || []).length, {
+                          one: messages.fizruk.templateCard.supersetOne,
+                          few: messages.fizruk.templateCard.supersetFew,
+                          many: messages.fizruk.templateCard.supersetMany,
+                        })}
                       </span>
                     )}
                   </div>
@@ -479,11 +477,13 @@ export function WorkoutTemplatesSection({
                   {typeof onStartTemplate === "function" && (
                     <Button
                       size="sm"
-                      className="h-10 min-h-[44px] px-3 bg-text text-bg border-line hover:bg-panelHi dark:text-bg dark:hover:bg-panelHi"
+                      variant="outline"
+                      tone="neutral"
+                      className="h-10 min-h-[44px] px-3"
                       onClick={() => onStartTemplate(t)}
                       disabled={!(t.exerciseIds || []).length}
                     >
-                      Почати
+                      {messages.fizruk.templateCard.start}
                     </Button>
                   )}
                   <Button
@@ -502,7 +502,7 @@ export function WorkoutTemplatesSection({
                     className="h-10 min-w-[44px] px-3"
                     onClick={() => setConfirmDeleteId(t.id)}
                   >
-                    <Icon name="trash" size={15} aria-hidden />
+                    <Icon name="trash" size="sm" aria-hidden />
                   </Button>
                 </div>
               </div>

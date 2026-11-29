@@ -68,6 +68,18 @@ describe("deriveWorkoutTitle", () => {
     expect(t?.title).toBe("Жим");
   });
 
+  it("«+N» рахується від числа вправ, а не унікальних назв", () => {
+    const done = { weightKg: 60, reps: 8 };
+    const t = deriveWorkoutTitle({
+      items: [
+        strength("Жим", [done]),
+        strength("Жим", [done]),
+        strength("Тяга", [done]),
+      ],
+    });
+    expect(t?.title).toBe("Жим, Тяга +1");
+  });
+
   it("порожнє тренування: null", () => {
     expect(deriveWorkoutTitle({ items: [] })).toBeNull();
     expect(deriveWorkoutTitle(null)).toBeNull();

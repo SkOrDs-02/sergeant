@@ -38,7 +38,26 @@ describe("lastExercisePlan", () => {
       repsMin: 8,
       repsMax: 8,
       weightKg: 80,
+      weightMinKg: 80,
+      weightsKg: [80, 80, 80],
       sourceWorkoutId: "w1",
+    });
+  });
+
+  it("піраміда: ваги по підходах і діапазон", () => {
+    const w = workout("w1", "2026-11-01T10:00:00.000Z", [
+      bench([
+        set(40, 10, { setType: "warmup" }),
+        set(60, 8),
+        set(70, 7),
+        set(80, 6),
+      ]),
+    ]);
+    expect(lastExercisePlan([w], "bench")).toMatchObject({
+      sets: 3,
+      weightKg: 80,
+      weightMinKg: 60,
+      weightsKg: [60, 70, 80],
     });
   });
 
@@ -108,6 +127,8 @@ describe("lastExercisePlan", () => {
       secMin: 40,
       secMax: 45,
       weightKg: 0,
+      weightMinKg: 0,
+      weightsKg: [0, 0, 0],
       sourceWorkoutId: "w1",
     });
   });

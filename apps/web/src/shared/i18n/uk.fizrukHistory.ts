@@ -35,6 +35,13 @@ export const fizrukHistoryMessages = {
    * План вправи шаблону виводиться з історії: шаблон його не зберігає, тож
    * підпис каже, звідки числа.
    */
+  /** Картка збереженого шаблону. */
+  templateCard: {
+    start: "Почати",
+    supersetOne: "суперсет",
+    supersetFew: "суперсети",
+    supersetMany: "суперсетів",
+  },
   templatePlan: {
     caption: "План з останнього виконання",
     listAria: "Вправи шаблону",

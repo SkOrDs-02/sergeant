@@ -13,7 +13,7 @@
  * минулого разу (`lastExercisePlan`), з вагою минулого разу, повторами 0 і
  * `done: false`, як це робить старт програми (`buildPlannedSets`). Так
  * лічильник одразу «0 з N», а ✓ зараховує рядок лише після виконання. У
- * режимі повернення вага береться з підказки, не з історії
+ * режимі повернення вага береться з підказки (не вище за минулу)
  * (`returnModeSeedWeightKg`). Без історії вправа стартує з одним порожнім
  * рядком, як і раніше.
  */
@@ -56,6 +56,13 @@ export interface TemplateStartHistory {
 /**
  * Порожні рядки за планом останнього виконання або `null`, коли плану немає
  * чи тип виміру вправи змінився (план повторів не сіється в утримання).
+ *
+ * Вага сіється по рядках: i-й рядок отримує вагу i-го робочого підходу
+ * минулого разу (піраміда 60/70/80 лишається пірамідою). У режимі повернення
+ * одна знижена вага, але не вища за вагу відповідного підходу
+ * (`Math.min`, як `programStartWeightKg`). Час і повтори НЕ сіються: рядок на
+ * час із секундами й `done: false` діалог завершення вважав би заповненим без
+ * позначки, а «Позначити зробленими» зарахував би секунди, яких не було.
  */
 function seedPlannedSets(
   ex: RawExerciseDef,
@@ -65,8 +72,13 @@ function seedPlannedSets(
   const plan = lastExercisePlan(history.workouts, ex.id);
   if (!plan) return null;
   const dim = measureCountsBy(measure);
-  if (dim === "reps" && plan.kind === "reps") {
-    const returnWeight = measureFields(measure).weight
+  const matches =
+    (dim === "reps" && plan.kind === "reps") ||
+    (dim === "time" && plan.kind === "time");
+  if (!matches) return null;
+  const hasWeight = measureFields(measure).weight;
+  const soft =
+    hasWeight && dim === "reps"
       ? returnModeSeedWeightKg(
           ex,
           history.workouts,
@@ -74,19 +86,11 @@ function seedPlannedSets(
           plan.sourceWorkoutId,
         )
       : null;
-    const weight = measureFields(measure).weight
-      ? (returnWeight ?? plan.weightKg)
-      : 0;
-    return buildPlannedSets(plan.sets, weight, {});
-  }
-  if (dim === "time" && plan.kind === "time") {
-    return buildPlannedSets(
-      plan.sets,
-      measureFields(measure).weight ? plan.weightKg : 0,
-      { durationSec: plan.secMin },
-    );
-  }
-  return null;
+  return buildPlannedSets(plan.sets, 0, {}).map((row, i) => {
+    if (!hasWeight) return row;
+    const past = plan.weightsKg[i] ?? plan.weightKg;
+    return { ...row, weightKg: soft === null ? past : Math.min(soft, past) };
+  });
 }
 
 export function buildTemplateWorkout(
