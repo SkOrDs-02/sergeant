@@ -68,6 +68,10 @@ export const fizrukPageMessages = {
     modeLabel: "Як записати",
     modeActivity: "Заняття й час",
     modeManual: "Вправи по підходах",
+    /** Короткі підписи сегментів перемикача: у один рядок на 360 px; повні лишаються в aria-label. */
+    modeActivityShort: "Заняття",
+    modeManualShort: "По підходах",
+    modeQuickShort: "Швидкий",
     /** Третій режим — поля з `quickLog` нижче (рішення власника 2026-09-16). */
     modeQuick: "Швидкий запис",
     activityNew: "+ Своє заняття",
@@ -654,6 +658,8 @@ export const fizrukPageMessages = {
     groupZones: "Суглоби й хребет",
     groupMuscles: "Мʼязи",
     saveCta: "Зберегти позначки",
+    /** Короткі підписи кнопок кроку болю: у два рядки на 360 px не переносяться. */
+    saveShort: "Зберегти",
     musclesToggleHint: "розгорнути",
     markedSuffix: "уже позначено",
     today: "сьогодні",
@@ -667,6 +673,7 @@ export const fizrukPageMessages = {
     finishDescription:
       "Крепатуру позначати не треба: відновлення її враховує. Познач зону, якщо болить різко, у суглобі чи незвично. Вона зникне з порад, поки не знімеш позначку в «Моє тіло». Медичних порад тут немає.",
     skip: "Нічого не позначати",
+    skipShort: "Пропустити",
     clearedToast: "Позначку болю знято.",
     clearFailedToast: "Не вдалося зняти позначку. Спробуй ще раз.",
     savedToast: "Позначку болю збережено.",

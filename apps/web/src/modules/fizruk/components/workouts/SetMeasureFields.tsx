@@ -31,7 +31,7 @@ import { DistanceKmField, kmToText } from "./DistanceKmField";
 
 /** Класи поля рядка: `px-2`, щоб влазили «20–40» і чотиризначне число. */
 export const SET_INPUT_CLASS =
-  "bg-bg px-2 font-semibold tabular-nums placeholder:font-normal read-only:opacity-70 read-only:cursor-not-allowed";
+  "bg-bg px-2 text-center font-semibold tabular-nums placeholder:font-normal read-only:opacity-70 read-only:cursor-not-allowed";
 
 const CLOCK_RE = /^(\d{0,4})(?:[:.,](\d{0,2}))?$/;
 

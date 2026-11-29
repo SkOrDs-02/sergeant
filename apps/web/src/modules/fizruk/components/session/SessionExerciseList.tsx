@@ -229,12 +229,12 @@ export function SessionExerciseList({
             <Button
               variant="solid"
               tone="neutral"
-
               className="h-11 w-full"
               onClick={onAddExercise}
               {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
               aria-label={ss.addExerciseAria}
             >
+              <Icon name="plus" size="sm" aria-hidden />
               {ss.addExercise}
             </Button>
           </div>

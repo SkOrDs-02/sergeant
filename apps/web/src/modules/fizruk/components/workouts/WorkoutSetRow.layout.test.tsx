@@ -79,9 +79,9 @@ describe("WorkoutSetRow · сітка колонок", () => {
         els.forEach((el) => expect(el).not.toBeNull());
         const widths = new Set(els.map((el) => widthOf(el!)));
         expect(widths.size).toBe(1);
-        // RPE і ✓ — `w-11` на обох типах вказівника: порожня клітинка RPE
+        // RPE і ✓ — `w-[44px]` на обох типах вказівника: порожня клітинка RPE
         // несе підпис «RPE» (фідбек власника 2026-11-19, `RPE_CELL_CLASS`).
-        expect([...widths][0]).toBe("w-11");
+        expect([...widths][0]).toBe("w-[44px]");
       }
       // Кількість колонок поля однакова в шапці й рядках.
       const grow = (el: Element | null) =>

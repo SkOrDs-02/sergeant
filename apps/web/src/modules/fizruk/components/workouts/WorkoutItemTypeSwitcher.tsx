@@ -5,7 +5,9 @@
 
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
+import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
+import { CHOICE_EDGE_CLASS } from "../../lib/choiceEdge";
 import type { WorkoutItem } from "@sergeant/fizruk-domain";
 import {
   EXERCISE_MEASURES,
@@ -79,7 +81,7 @@ export function MeasureChoice({
 }: MeasureChoiceProps) {
   return (
     <ChoiceGroup
-      className={className ?? "grid grid-cols-3"}
+      className={cn(className ?? "grid grid-cols-3", CHOICE_EDGE_CLASS)}
       disabled={disabled}
       ariaLabel={ariaLabel}
       value={itemMeasure(item)}

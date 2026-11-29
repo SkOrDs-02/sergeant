@@ -134,7 +134,7 @@ export function isSetDone(
   return isSetCompleted(s, item);
 }
 
-// Колонка RPE має ширину `RPE_CELL_CLASS` (`w-11` на обох типах
+// Колонка RPE має ширину `RPE_CELL_CLASS` (`w-[44px]` на обох типах
 // вказівника: порожня клітинка несе підпис «RPE», фідбек власника
 // 2026-11-19), і шапка бере той самий клас, тож сітка не пливе.
 // Кошика в рядку більше немає (рішення founder-а 2026-11-18): «Видалити
@@ -415,7 +415,7 @@ export function WorkoutSetRow({
             aria-pressed={onSetDone ? done : undefined}
             data-set-slot="check"
             className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors",
+              "flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
               "disabled:cursor-not-allowed",
               done
@@ -424,8 +424,11 @@ export function WorkoutSetRow({
                   // розминки), а не ледь помітний `bg-panelHi` проти `bg-panel`.
                   "border-text bg-text text-bg hover:opacity-90"
                 : ghostSet
-                  ? "border-line bg-panel text-text hover:bg-panelHi"
-                  : "border-line bg-panel text-text opacity-70 hover:opacity-100",
+                  ? "border-control bg-panel text-text hover:bg-panelHi"
+                  : // Межа контролу без `opacity`: прозорість усієї кнопки
+                    // з'їдала край до 1.1:1 у темній. «Порожність» ✓ несе
+                    // приглушена іконка, а не вимкнений вигляд.
+                    "border-control bg-panel text-muted hover:text-text",
             )}
             onClick={handleCheck}
           >
@@ -492,7 +495,12 @@ export function WorkoutSetColumnHeader({
     >
       <span className={SET_NUMBER_CELL_CLASS} />
       {fields.map((k) => (
-        <span key={k} className="flex-1 px-3 text-style-caption text-subtle">
+        // `min-w-0 flex-1 text-center`: підпис стоїть по центру свого поля, як і
+        // значення в ньому (`SET_INPUT_CLASS`), а не зсунутий лівіше.
+        <span
+          key={k}
+          className="min-w-0 flex-1 text-center text-style-caption text-subtle"
+        >
           {caption(k)}
         </span>
       ))}
@@ -500,7 +508,7 @@ export function WorkoutSetColumnHeader({
           ширини ті самі, що в рядку. */}
       {showRpe ? <span data-set-slot="rpe" className={RPE_CELL_CLASS} /> : null}
       {showCheck ? (
-        <span data-set-slot="check" className="w-11 shrink-0" />
+        <span data-set-slot="check" className="w-[44px] shrink-0" />
       ) : null}
     </div>
   );

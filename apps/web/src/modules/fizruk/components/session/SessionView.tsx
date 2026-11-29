@@ -520,6 +520,7 @@ export function SessionView({
                 {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
                 aria-label={ss.addExerciseAria}
               >
+                <Icon name="plus" size="sm" aria-hidden />
                 {ss.addExercise}
               </Button>
               {goNext ? (

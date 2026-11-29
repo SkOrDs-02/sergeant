@@ -124,7 +124,7 @@ export function SessionDock({
               <button
                 key={seconds}
                 type="button"
-                className="focus-ring h-11 w-11 shrink-0 rounded-lg border border-line text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
+                className="focus-ring h-[44px] w-[44px] shrink-0 rounded-lg border border-control text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
                 onClick={() => onAdjustRest(seconds)}
                 aria-label={`${seconds > 0 ? rt.add : rt.subtract} ${Math.abs(seconds)} ${rt.secondsSuffix}`}
               >
