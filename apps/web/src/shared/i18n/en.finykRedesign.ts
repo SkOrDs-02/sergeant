@@ -25,6 +25,7 @@ export const finykRedesignEn = {
   setPlan: "Set plan",
   spentToday: "Spent today",
   dayPlan: "Day plan",
+  dayPlanNoRate: "Foreign-currency subscriptions left out: no exchange rate.",
   monthSpent: "Monthly expenses",
   monthPlan: "Monthly plan",
   today: "Today",

@@ -453,13 +453,15 @@ function buildWeeklyDigestRecs(): Rec[] {
   // його семи дат відносить КИЇВСЬКИЙ день транзакції (рішення власника
   // 2026-10-01): так само рахує тижневий дайджест, тож «витрати N ₴» тут
   // збігається з його підсумком. Для київського пристрою вікно те саме.
-  const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
+  const { txs, excludedTxIds, txSplits, refundCredits } =
+    readFinykStatsContext();
   const lastWeekMoney = weekWindowByMondayKey(localDateKey(monPrev));
   const { totalSpent: spendLastWeek } = calcFinykPeriodAggregate(txs, {
     start: lastWeekMoney.startMs,
     end: lastWeekMoney.endMs,
     excludedTxIds,
     txSplits,
+    refundCredits,
   });
 
   const parts: string[] = [];

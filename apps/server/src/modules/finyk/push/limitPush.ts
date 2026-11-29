@@ -156,6 +156,8 @@ export async function runFinykLimitPush(
     merchantRuleIndex: aux.merchantRuleIndex,
     txSplits: aux.txSplits,
     customCategories: aux.customCategories,
+    excludedStatTxIds: aux.excludedStatTxIds,
+    hiddenTxIds: aux.hiddenTxIds,
     nowMs: now.getTime(),
   });
 

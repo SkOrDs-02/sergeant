@@ -19,6 +19,10 @@
  * обчислювальний код замість дублювання статистики.
  */
 import { calcCategorySpent } from "@sergeant/finyk-domain";
+import {
+  netOfRefund,
+  type RefundCredit,
+} from "@sergeant/finyk-domain/lib/refundCredits";
 import { isWorkingSet } from "@sergeant/fizruk-domain";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import {
@@ -219,9 +223,11 @@ function loadFinykSpending(): {
   splits: Record<string, unknown>;
   txCategories: Record<string, string>;
   customCategories: unknown[];
+  refundCredits: RefundCredit[];
 } {
   const ctx = readFinykStatsContext();
   return {
+    refundCredits: ctx.refundCredits,
     txs: ctx.txs.filter((t) => !ctx.excludedTxIds.has(t.id || "")),
     splits: ctx.txSplits,
     txCategories: ctx.txCategories,
@@ -237,13 +243,24 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
   // були порожні назавжди — жодна курована пара з Фініком не могла
   // заговорити (знахідка F7 репетиції бета-прогону,
   // docs/work/specs/audits/2026-08-07-beta-rehearsal-run.md).
-  const { txs, splits } = loadFinykSpending();
+  const { txs, splits, refundCredits } = loadFinykSpending();
   for (const t of txs) {
     if (!t.time) continue;
     if (sign === "spending" && t.amount < 0) {
       addTo(out, getKyivDayKey(t.time * 1000), getTxStatAmount(t, splits));
     } else if (sign === "income" && t.amount > 0) {
       addTo(out, getKyivDayKey(t.time * 1000), t.amount / 100);
+    }
+  }
+  if (sign === "spending") {
+    // Повернення знімає витрати дня повернення, не нижче нуля (2026-11-29).
+    for (const credit of refundCredits) {
+      const day = getKyivDayKey(credit.timeMs);
+      const spent = out.get(day);
+      if (spent === undefined) continue;
+      const left = netOfRefund(Math.round(spent * 100), credit.amountMinor);
+      if (left.spentMinor > 0) out.set(day, left.spentMinor / 100);
+      else out.delete(day);
     }
   }
   return out;
@@ -267,7 +284,8 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
  */
 function readFinykCategory(categoryId: string): Map<string, number> {
   const out = new Map<string, number>();
-  const { txs, splits, txCategories, customCategories } = loadFinykSpending();
+  const { txs, splits, txCategories, customCategories, refundCredits } =
+    loadFinykSpending();
 
   // Групуємо по днях, а суму за категорією рахує `calcCategorySpent` —
   // їй байдуже, скільки транзакцій у масиві.
@@ -287,6 +305,7 @@ function readFinykCategory(categoryId: string): Map<string, number> {
       txCategories,
       splits,
       customCategories,
+      refundCredits.filter((c) => getKyivDayKey(c.timeMs) === day),
     );
     if (spent > 0) out.set(day, spent);
   }

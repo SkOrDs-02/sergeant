@@ -34,6 +34,7 @@ import { computeMonthlySaved } from "@sergeant/finyk-domain/domain/assets/saving
 import { toDomainAsset } from "../../lib/manualAssetAdapter";
 import { filterToKyivMonth, txEpochMs } from "../../lib/monthWindow";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
+import { useRefundContext } from "../../hooks/useRefundContext";
 import { useBankHistoryTx } from "../../hooks/useBankHistoryTx";
 import { KYIV_TIME_ZONE, formatDayMonth } from "@shared/lib/time/formatDate";
 
@@ -132,6 +133,12 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       ),
     [historyTx, manualExpenses, excludedTxIds],
   );
+  // Підтверджені повернення (2026-11-29) і курси для валютних підписок.
+  const { refundCredits, monthCredits, fxRates } = useRefundContext(
+    historyTx,
+    storage,
+    kyivMonthPrefix,
+  );
   // Правила «Завжди так для цього магазину» (2026-10-01). Бюджетні агрегати
   // й інсайти нижче читають категорію з мапи `txCategories`, тож віддаємо їм
   // ЕФЕКТИВНУ мапу: явні override-и плюс категорії, виведені правилами. Це
@@ -179,12 +186,21 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     [txForStats, excludedTxIds],
   );
   const spent = useMemo(
-    () => calcFinykSpendingTotal(statTx, { txSplits }),
-    [statTx, txSplits],
+    () =>
+      calcFinykSpendingTotal(statTx, {
+        txSplits,
+        refundCredits: monthCredits,
+      }),
+    [statTx, txSplits, monthCredits],
   );
   const monthlySummary = useMemo(
-    () => getMonthlySummary(txForStats, { excludedTxIds, txSplits }),
-    [txForStats, excludedTxIds, txSplits],
+    () =>
+      getMonthlySummary(txForStats, {
+        excludedTxIds,
+        txSplits,
+        refundCredits: monthCredits,
+      }),
+    [txForStats, excludedTxIds, txSplits, monthCredits],
   );
   const income = monthlySummary.income;
   const todaySummary = useMemo(() => {
@@ -319,8 +335,17 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
         txSplits,
         customCategories,
         now: new Date(nowMs),
+        refundCredits,
       }).filter((usage) => isBudgetAlert(usage.spent, usage.limit)),
-    [budgets, insightTx, txCategories, txSplits, customCategories, nowMs],
+    [
+      budgets,
+      insightTx,
+      txCategories,
+      txSplits,
+      customCategories,
+      nowMs,
+      refundCredits,
+    ],
   );
 
   // Підписки / борги / «мені винні» як один розклад — спільний хук із
@@ -418,7 +443,11 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
   // (надлишок рівно `todaySpent / remainingDays`). Тепер `dayBudget` —
   // денна норма на початок дня: вона не смикається протягом доби, і саме
   // тому лишається чесним спільним знаменником стрічки (ADR-0079).
-  const { dayPlan: dayBudget, todaySpent } = getFinykDayPlan({
+  const {
+    dayPlan: dayBudget,
+    todaySpent,
+    unconvertedSubscriptions,
+  } = getFinykDayPlan({
     transactions: txForStats,
     scheduleTransactions: linkableTx,
     subscriptions,
@@ -428,6 +457,8 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     excludedTxIds: new Set(excludedTxIds),
     txSplits,
     nowMs,
+    fxRates,
+    refundCredits,
   });
 
   // `todayRemaining` — «Лишилось на сьогодні» (hero, рішення 2 спеки
@@ -458,9 +489,17 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       dailySpendSeries(
         txForStats,
         { year: kyivYear, month: kyivMonth + 1, daysInMonth },
-        { excludedTxIds, txSplits },
+        { excludedTxIds, txSplits, refundCredits: monthCredits },
       ),
-    [txForStats, kyivYear, kyivMonth, daysInMonth, excludedTxIds, txSplits],
+    [
+      txForStats,
+      kyivYear,
+      kyivMonth,
+      daysInMonth,
+      excludedTxIds,
+      txSplits,
+      monthCredits,
+    ],
   );
   const dailySpend = useMemo(() => {
     const maxMonthlySpend = rawDailySpend.reduce(
@@ -531,6 +570,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     spendPlanRatio,
     dateLabel,
     spent,
+    unconvertedSubscriptions,
     income,
     savedThisMonth,
     todaySpent,

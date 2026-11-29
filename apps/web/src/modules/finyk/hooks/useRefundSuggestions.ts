@@ -6,11 +6,14 @@
  * `useTransferSuggestions`. Домен (`suggestRefundLinks`) лише пропонує пару
  * «повернення ↔ витрата»; тут: черга з урахуванням відповідей і дії.
  *
- * «Так» використовує наявний механізм, нової сутності синку немає: повернення
- * виключається зі статистики (`toggleExcludeFromStats`), тож перестає
- * рахуватись доходом. Зменшити витрату оригіналу в категорії наявними
- * механізмами не можна (спліт із часткою, що не рахується, не існує), тому
- * друга половина правила лишається поза цим кроком, і картка каже про це.
+ * «Так» використовує наявні механізми, нової сутності синку немає (рішення
+ * власника 2026-11-29, закриває OD-29-4): повернення виключається зі
+ * статистики (`toggleExcludeFromStats`), тож перестає рахуватись доходом, і
+ * водночас у `finyk_tx_cats` лягає маркер `refund:<категорія>`
+ * (`encodeRefundCategory`). Разом вони дають кредит (`collectRefundCredits`):
+ * витрата категорії у місяці повернення зменшується на суму повернення.
+ * Категорія - оригінальної витрати (`resolveRefundCategoryId`). «Повернути у
+ * статистику» знімає виключення, і кредит зникає разом з ним.
  * «Ні, не пропонувати» памʼятає ключ пари (`refundSuggestionPairKey`) на
  * пристрої: нове поле prefs означало б синк, а відмова не варта цього.
  *
@@ -25,6 +28,10 @@ import {
 } from "@sergeant/finyk-domain/domain/refundMatching";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { getExpenseCategoryForTransaction } from "@sergeant/finyk-domain/lib/categories";
+import {
+  encodeRefundCategory,
+  resolveRefundCategoryId,
+} from "@sergeant/finyk-domain/lib/refundCredits";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { useStorageReady } from "../../../core/db/storageReady";
@@ -51,6 +58,9 @@ export interface UseRefundSuggestionsArgs {
   skipTxIds: ReadonlySet<string>;
   excludedStatTxIds: readonly string[] | undefined;
   toggleExcludeFromStats: (id: string) => void;
+  /** Пише маркер `refund:<категорія>` у `finyk_tx_cats` для повернення. */
+  overrideCategory?: ((id: string, catId: string | null) => void) | undefined;
+  txSplits?: Readonly<Record<string, unknown>> | undefined;
   /**
    * Ручні категорії, правила магазинів і власні категорії: домен виключає
    * перекази за ефективною категорією (`categoryId`), тож «переказ людині»,
@@ -76,6 +86,8 @@ export function useRefundSuggestions({
   skipTxIds,
   excludedStatTxIds,
   toggleExcludeFromStats,
+  overrideCategory,
+  txSplits,
   txCategories,
   merchantRules,
   customCategories,
@@ -136,12 +148,31 @@ export function useRefundSuggestions({
   ]);
 
   const confirm = useCallback(
-    (s: RefundLinkSuggestion) => {
+    (s: RefundLinkSuggestion & Partial<RefundSuggestionView>) => {
       if (!(excludedStatTxIds ?? []).includes(s.refundTxId)) {
         toggleExcludeFromStats(s.refundTxId);
       }
+      if (overrideCategory && s.refund) {
+        const categoryId = resolveRefundCategoryId({
+          original: s.original,
+          refund: s.refund,
+          txCategories,
+          txSplits: txSplits as Record<string, unknown> | undefined,
+          customCategories,
+          merchantRules,
+        });
+        overrideCategory(s.refundTxId, encodeRefundCategory(categoryId));
+      }
     },
-    [excludedStatTxIds, toggleExcludeFromStats],
+    [
+      excludedStatTxIds,
+      toggleExcludeFromStats,
+      overrideCategory,
+      txCategories,
+      txSplits,
+      customCategories,
+      merchantRules,
+    ],
   );
 
   const reject = useCallback((s: RefundLinkSuggestion) => {

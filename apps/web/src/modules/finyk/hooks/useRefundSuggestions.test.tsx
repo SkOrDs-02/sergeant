@@ -138,6 +138,34 @@ describe("useRefundSuggestions", () => {
     expect(again).not.toHaveBeenCalled();
   });
 
+  it("«Так» ще й кладе маркер категорії оригіналу для кредиту", () => {
+    const override = vi.fn();
+    const { result } = renderHook(() =>
+      useRefundSuggestions(
+        args({ overrideCategory: override, txCategories: { spend: "food" } }),
+      ),
+    );
+    act(() => result.current.confirm(result.current.suggestions[0]!));
+    // Категорія береться з ВИТРАТИ (ручний override `food`), а не з повернення.
+    expect(override).toHaveBeenCalledWith("refund", "refund:food");
+  });
+
+  it("«Так» без override-категорії: маркер за MCC витрати", () => {
+    const override = vi.fn();
+    const shop = {
+      ...tx("spend", -50_000, T0, "Rozetka"),
+      mcc: 5311,
+    } as unknown as Transaction;
+    const pool = [shop, REFUND];
+    const { result } = renderHook(() =>
+      useRefundSuggestions(
+        args({ pool, visibleTx: pool, overrideCategory: override }),
+      ),
+    );
+    act(() => result.current.confirm(result.current.suggestions[0]!));
+    expect(override).toHaveBeenCalledWith("refund", "refund:shopping");
+  });
+
   it("«Ні, не пропонувати» памʼятає пару на пристрої", () => {
     const { result, unmount } = renderHook(() => useRefundSuggestions(args()));
     act(() => result.current.reject(result.current.suggestions[0]!));

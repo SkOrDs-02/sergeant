@@ -10,6 +10,7 @@ import {
 } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { messages } from "@shared/i18n";
+import { latestFxRatesFromTransactions } from "../../lib/fxRates";
 
 const t = messages.finyk.subscriptionPlan;
 
@@ -21,16 +22,26 @@ interface SubscriptionsTotalsLineProps {
 
 /**
  * Рядок над списком підписок: «Підписки: N ₴ на місяць · M ₴ на рік». Суми в
- * цілих гривнях (регістр аналітики). Підписки в іншій чи невідомій валюті й
- * підписки без суми називаються окремо і в суму не входять.
+ * цілих гривнях (регістр аналітики). Валютна підписка рахується в гривні за
+ * відомим курсом; без курсу (чи в невідомій валюті) і підписки без суми
+ * називаються окремо і в суму не входять.
  */
 export function SubscriptionsTotalsLine({
   subscriptions,
   transactions,
   showBalance = true,
 }: SubscriptionsTotalsLineProps) {
+  // Валютна підписка входить у суму за останнім курсом, який уже віддав
+  // сервер разом з операціями (`fxRate`); без курсу лишається поза сумою
+  // (рішення власника 2026-11-29, OD-29-5): та сама арифметика, що в
+  // «Можна сьогодні».
   const totals = useMemo(
-    () => getSubscriptionsTotals(subscriptions, [...transactions]),
+    () =>
+      getSubscriptionsTotals(
+        subscriptions,
+        [...transactions],
+        latestFxRatesFromTransactions(transactions),
+      ),
     [subscriptions, transactions],
   );
   if (subscriptions.length === 0) return null;

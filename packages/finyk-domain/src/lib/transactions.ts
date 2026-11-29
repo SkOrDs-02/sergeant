@@ -1,6 +1,7 @@
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { getExpenseCategoryForTransaction } from "./categories.js";
 import { txSplitsFor } from "../domain/debtLinkKeys.js";
+import { netOfRefund, type RefundCredit } from "./refundNet.js";
 
 /**
  * Мінімальна форма транзакції, достатня для spend-селекторів.
@@ -126,8 +127,9 @@ export function calcCategorySpent(
   txCategories: TxCategoriesLike = {},
   txSplits: TxSplitsLike = {},
   customCategories: readonly unknown[] = [],
+  refundCredits?: readonly RefundCredit[],
 ): number {
-  return Math.round(
+  const spent = Math.round(
     txs
       .filter((t) => t.amount < 0)
       .reduce((sum: number, t) => {
@@ -152,4 +154,11 @@ export function calcCategorySpent(
         return sum;
       }, 0),
   );
+  if (!refundCredits?.length) return spent;
+  // Повернення цієї категорії у вікні (його відрізав викликач) зменшує
+  // суму, не нижче нуля.
+  const creditMinor = refundCredits
+    .filter((c) => c.categoryId === categoryId)
+    .reduce((s, c) => s + c.amountMinor, 0);
+  return Math.round(netOfRefund(spent * 100, creditMinor).spentMinor / 100);
 }

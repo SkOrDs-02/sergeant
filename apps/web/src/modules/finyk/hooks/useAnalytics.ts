@@ -9,6 +9,7 @@ import {
   type MonthlyHistoryEntry,
 } from "@sergeant/finyk-domain/domain/selectors";
 import { getTopMerchantsWithDelta } from "@sergeant/finyk-domain/domain/trends";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import type {
   Category,
   Transaction,
@@ -22,6 +23,8 @@ interface UseAnalyticsArgs {
     txCategories?: Record<string, string | undefined>;
     txSplits?: TxSplitsMap;
     customCategories?: Category[];
+    /** Підтверджені повернення вибраного періоду (кредит зменшує категорію). */
+    refundCredits?: readonly RefundCredit[];
   };
   monthlyHistory?: readonly MonthlyHistoryEntry[];
   /** Попередній місяць для дельти мерчантів (Р17); `null`, доки не завантажений. */
@@ -38,14 +41,26 @@ export function useAnalytics({
   prevTx = null,
 }: UseAnalyticsArgs) {
   const { realTx = [], loadingTx } = mono;
-  const { excludedTxIds, txCategories, txSplits, customCategories } = storage;
+  const {
+    excludedTxIds,
+    txCategories,
+    txSplits,
+    customCategories,
+    refundCredits,
+  } = storage;
 
   // Stable bundle of filter options. Changes only when any filter slice
   // (excluded ids, manual overrides, user splits, custom categories)
   // actually changes by reference.
   const opts = useMemo(
-    () => ({ excludedTxIds, txCategories, txSplits, customCategories }),
-    [excludedTxIds, txCategories, txSplits, customCategories],
+    () => ({
+      excludedTxIds,
+      txCategories,
+      txSplits,
+      customCategories,
+      refundCredits,
+    }),
+    [excludedTxIds, txCategories, txSplits, customCategories, refundCredits],
   );
 
   // Cache: monthly totals (spent / income / balance / tx count) for the
@@ -56,8 +71,9 @@ export function useAnalytics({
       getMonthlySummary(realTx, {
         excludedTxIds: excludedTxIds ?? undefined,
         txSplits,
+        refundCredits,
       }),
-    [realTx, excludedTxIds, txSplits],
+    [realTx, excludedTxIds, txSplits, refundCredits],
   );
 
   // Cache: per-category aggregated spend (the single heaviest computation

@@ -14,6 +14,10 @@ import {
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import { readCashFlowOptions } from "./cashFlowOptions";
 import type { CashOnHandState } from "@sergeant/finyk-domain/domain/cashOnHand";
+import {
+  collectRefundCredits,
+  type RefundCredit,
+} from "@sergeant/finyk-domain/lib/refundCredits";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
 import {
   buildMerchantRuleIndex,
@@ -190,6 +194,12 @@ export interface FinykStatsContext {
   txCategories: Record<string, string>;
   customCategories: CategoryLike[];
   budgets: Budget[];
+  /**
+   * Підтверджені повернення (Журнал рішень finyk 2026-11-29): зменшують
+   * витрати категорії у місяці повернення. Читачі передають їх в агрегатори
+   * (`refundCredits`), а дохід рахується без повернень, бо вони виключені.
+   */
+  refundCredits: RefundCredit[];
 }
 
 export function readFinykStatsContext(): FinykStatsContext {
@@ -232,5 +242,13 @@ export function readFinykStatsContext(): FinykStatsContext {
     txCategories,
     customCategories: prefs.customCategories,
     budgets: prefs.budgets,
+    // Маркер лежить у ЯВНИХ override-ах (`prefs.txCategories`): ефективна
+    // мапа вище лише додає правила магазинів.
+    refundCredits: collectRefundCredits({
+      transactions: universe.transactions,
+      txCategories: prefs.txCategories,
+      excludedStatTxIds: prefs.excludedStatTxIds,
+      hiddenTxIds: prefs.hiddenTxIds,
+    }),
   };
 }

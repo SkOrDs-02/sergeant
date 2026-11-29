@@ -36,6 +36,7 @@ import {
 } from "./manualTaxonomy.js";
 import { getExpenseCategoryForTransaction } from "./categories.js";
 import { txSplitsFor } from "../domain/debtLinkKeys.js";
+import { netOfRefund, type RefundCredit } from "./refundNet.js";
 import {
   getTxStatAmount,
   type SpendingTxLike,
@@ -98,6 +99,7 @@ function accumulateByCategory(
   txCategories: TxCategoriesLike,
   txSplits: TxSplitsLike,
   customCategories: readonly unknown[],
+  refundCredits?: readonly RefundCredit[],
 ): Map<string, number> {
   const totals = new Map<string, number>();
   const buckets = categoryIds.map((id) => [id, categoryBucketIds(id)] as const);
@@ -129,6 +131,24 @@ function accumulateByCategory(
     // рештою екранів.
     add(resolved.id, getTxStatAmount(tx));
   }
+  // Підтверджені повернення (викликач уже відрізав вікно) зменшують кошик
+  // своєї категорії, не нижче нуля; кредит лягає в той самий перший кошик
+  // набору, що й витрата, тож сума по ключах = spent комбо-ліміту.
+  if (refundCredits?.length) {
+    const creditByKey = new Map<string, number>();
+    for (const credit of refundCredits) {
+      for (const [id, bucket] of buckets) {
+        if (bucket.has(credit.categoryId)) {
+          creditByKey.set(id, (creditByKey.get(id) ?? 0) + credit.amountMinor);
+          break;
+        }
+      }
+    }
+    for (const [id, creditMinor] of creditByKey) {
+      const spentMinor = Math.round((totals.get(id) ?? 0) * 100);
+      totals.set(id, netOfRefund(spentMinor, creditMinor).spentMinor / 100);
+    }
+  }
   return totals;
 }
 
@@ -144,6 +164,7 @@ export function calcLimitCategorySpent(
   txCategories: TxCategoriesLike = {},
   txSplits: TxSplitsLike = {},
   customCategories: readonly unknown[] = [],
+  refundCredits?: readonly RefundCredit[],
 ): number {
   const categoryIds = toCategoryIdList(category);
   if (categoryIds.length === 0) return 0;
@@ -154,6 +175,7 @@ export function calcLimitCategorySpent(
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   ).values()) {
     total += value;
   }
@@ -171,6 +193,7 @@ export function calcLimitCategoryBreakdown(
   txCategories: TxCategoriesLike = {},
   txSplits: TxSplitsLike = {},
   customCategories: readonly unknown[] = [],
+  refundCredits?: readonly RefundCredit[],
 ): { categoryId: string; spent: number }[] {
   const ids = toCategoryIdList(categoryIds);
   if (ids.length === 0) return [];
@@ -180,6 +203,7 @@ export function calcLimitCategoryBreakdown(
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   );
   return ids.map((categoryId) => ({
     categoryId,

@@ -13,6 +13,9 @@ import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { getKyivDayKey, parseKyivDate } from "@shared/lib/time/kyivTime";
 
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { useRefundContext } from "./useRefundContext";
 import type { useStorage } from "./useStorage";
 import type { useUnifiedFinanceData } from "./useUnifiedFinanceData";
 
@@ -31,6 +34,9 @@ interface FinykQuickStatsSnapshotInput {
   receivables?: StorageLike["receivables"];
   scheduleTransactions?: Transaction[];
   nowMs?: number;
+  /** Підтверджені повернення (2026-11-29) і курси валютних підписок (OD-29-5). */
+  refundCredits?: RefundCredit[];
+  fxRates?: FxRates;
 }
 
 /**
@@ -68,6 +74,8 @@ export function writeFinykQuickStatsSnapshot({
   manualDebts = [],
   receivables = [],
   nowMs = Date.now(),
+  refundCredits,
+  fxRates,
 }: FinykQuickStatsSnapshotInput): string {
   const { todayStart, todayEnd, monthStart } = kyivWindows(nowMs);
   const stats = computeFinykQuickStats({
@@ -75,6 +83,7 @@ export function writeFinykQuickStatsSnapshot({
     excludedTxIds,
     txSplits,
     planExpense,
+    refundCredits,
     todayStartMs: todayStart,
     todayEndMs: todayEnd,
     monthStartMs: monthStart,
@@ -89,6 +98,8 @@ export function writeFinykQuickStatsSnapshot({
     excludedTxIds,
     txSplits,
     nowMs,
+    refundCredits,
+    fxRates,
   });
   const payload = JSON.stringify({
     ...stats,
@@ -139,6 +150,11 @@ export function useFinykQuickStatsWriter({
     manualDebts,
     receivables,
   } = storage;
+  const { refundCredits, fxRates } = useRefundContext(
+    scheduleBankTx,
+    storage,
+    getKyivDayKey(nowMs).slice(0, 7),
+  );
 
   useEffect(() => {
     const manualTxs = manualExpenses.map((e) => manualExpenseToTransaction(e));
@@ -156,8 +172,12 @@ export function useFinykQuickStatsWriter({
       subscriptions,
       manualDebts,
       receivables,
+      refundCredits,
+      fxRates,
     });
   }, [
+    refundCredits,
+    fxRates,
     realTx,
     scheduleBankTx,
     manualExpenses,

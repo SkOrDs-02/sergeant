@@ -17,6 +17,7 @@ import {
   type TxSplitsLike,
 } from "../utils";
 import { calcLimitCategorySpent } from "../lib/limitCategorySpend.js";
+import type { RefundCredit } from "../lib/refundNet.js";
 import type {
   Budget,
   GoalBudget,
@@ -391,6 +392,11 @@ export interface LimitUsagesOptions {
   txSplits?: TxSplitsLike | undefined;
   customCategories?: readonly unknown[] | undefined;
   now?: Date | undefined;
+  /**
+   * Підтверджені повернення (`collectRefundCredits`): повернення у вікні
+   * періоду ліміту зменшує кошик своєї категорії, не нижче нуля.
+   */
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 /**
@@ -402,6 +408,27 @@ export interface LimitUsagesOptions {
  * зі статистики; вікно періоду накладається тут, тож передавай історію
  * цілком, а не місячний зріз (тижневий і разовий ліміт мають власне вікно).
  */
+/**
+ * Кредити повернень, що потрапляють у вікно періоду ліміту (те саме вікно, що
+ * для витрат, Europe/Kyiv). Для розбивки по категоріях ліміту поза
+ * `calcLimitBudgetSpent`.
+ */
+export function refundCreditsForLimitPeriod(
+  credits: readonly RefundCredit[] | null | undefined,
+  budget: Pick<LimitBudget, "period" | "createdAt">,
+  now: Date = new Date(),
+): RefundCredit[] {
+  if (!credits?.length) return [];
+  const inPeriod = new Set(
+    filterTransactionsForLimitPeriod(
+      credits.map((c) => ({ txId: c.txId, time: c.timeMs / 1000 })),
+      budget,
+      now,
+    ).map((c) => c.txId),
+  );
+  return credits.filter((c) => inPeriod.has(c.txId));
+}
+
 /**
  * Витрачено по одному ліміту за його періодом (гривні, без округлення):
  * вікно періоду + кошики категорій. Одна функція для картки ліміту в
@@ -418,13 +445,23 @@ export function calcLimitBudgetSpent<
   transactions: readonly T[],
   opts: LimitUsagesOptions = {},
 ): number {
-  const { txCategories = {}, txSplits = {}, customCategories = [], now } = opts;
+  const {
+    txCategories = {},
+    txSplits = {},
+    customCategories = [],
+    now,
+    refundCredits,
+  } = opts;
+  const at = now ?? new Date();
+  // Вікно періоду для кредитів те саме, що для витрат (Europe/Kyiv).
+  const credits = refundCreditsForLimitPeriod(refundCredits, budget, at);
   return calcLimitCategorySpent(
-    filterTransactionsForLimitPeriod(transactions, budget, now ?? new Date()),
+    filterTransactionsForLimitPeriod(transactions, budget, at),
     limitBudgetCategoryIds(budget),
     txCategories,
     txSplits,
     customCategories,
+    credits,
   );
 }
 

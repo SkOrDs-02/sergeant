@@ -288,6 +288,8 @@ export function Transactions({
     skipTxIds: transferTxIds,
     excludedStatTxIds,
     toggleExcludeFromStats,
+    overrideCategory,
+    txSplits,
     txCategories,
     merchantRules: merchantRuleIndex,
     customCategories,

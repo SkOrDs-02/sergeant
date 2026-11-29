@@ -227,6 +227,7 @@ export function Overview({
                     dayBudget={d.dayBudget}
                     todayRemaining={d.todayRemaining}
                     todaySpent={d.todaySpent}
+                    unconvertedSubscriptions={d.unconvertedSubscriptions}
                     dailySpend={d.dailySpend}
                     todayKey={d.todayKey}
                     spent={d.spent}

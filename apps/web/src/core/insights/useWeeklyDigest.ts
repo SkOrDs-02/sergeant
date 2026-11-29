@@ -31,7 +31,10 @@ import { recordWeeklyChecks } from "./crossModuleLinkHistory";
 import { coachKeys, digestKeys } from "@shared/lib/api/queryKeys";
 import { formatApiError } from "@shared/lib/api/apiErrorFormat";
 import { trackAdviceFailed } from "../observability/adviceTelemetry";
-import { finykExpenseCategoryLabel } from "./finykCategoryLabel";
+import {
+  finykExpenseCategoryLabel,
+  finykRefundCategoryLabel,
+} from "./finykCategoryLabel";
 import { readFinykStatsContext } from "@finyk/lib/lsStats";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
 import { loadRoutineState } from "@routine/lib/routineStorage";
@@ -131,8 +134,14 @@ export interface FinykAggregate {
 }
 
 export function aggregateFinyk(weekKey: string): FinykAggregate {
-  const { txs, excludedTxIds, txSplits, txCategories, customCategories } =
-    readFinykStatsContext();
+  const {
+    txs,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits,
+  } = readFinykStatsContext();
 
   // Тиждень дайджесту названо ключем-понеділком ПРИСТРОЮ (він спільний зі
   // звичками, їжею й тренуваннями, які пишуться за годинником телефона,
@@ -159,6 +168,9 @@ export function aggregateFinyk(weekKey: string): FinykAggregate {
     // оверрайд → категорія ручного запису → MCC / ключові слова → «Інше».
     categoryKey: (tx) =>
       finykExpenseCategoryLabel(tx, txCategories, customCategories),
+    // Підтверджені повернення тижня зменшують свою категорію (2026-11-29).
+    refundCredits,
+    refundCategoryKey: (id) => finykRefundCategoryLabel(id, customCategories),
   });
 
   const topCategories = Object.entries(aggregate.byCategory)

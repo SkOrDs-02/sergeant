@@ -11,6 +11,8 @@
 export type TransactionType = "expense" | "income" | "transfer";
 
 /** Канонічне джерело транзакції. */
+import type { RefundCredit } from "../lib/refundNet.js";
+
 export type TransactionSource = "manual" | "mono" | "ai" | "import";
 
 /**
@@ -166,6 +168,13 @@ export interface SelectorOptions {
   txCategories?: TxCategoriesMap | undefined;
   customCategories?: Category[] | undefined;
   month?: MonthFilter | undefined;
+  /**
+   * Підтверджені повернення (`collectRefundCredits`): зменшують витрати
+   * місяця повернення, категорію не нижче нуля. Дохід лишається без них.
+   */
+  refundCredits?: readonly RefundCredit[] | undefined;
+  /** Те саме для ПОПЕРЕДНЬОГО періоду в двоперіодних селекторах (дельти). */
+  prevRefundCredits?: readonly RefundCredit[] | undefined;
 }
 
 /**

@@ -163,12 +163,21 @@ export function getCategoryDeltas(
   previousMonthTx: readonly Transaction[] | null | undefined,
   opts: Pick<
     SelectorOptions,
-    "excludedTxIds" | "txSplits" | "txCategories" | "customCategories"
+    | "excludedTxIds"
+    | "txSplits"
+    | "txCategories"
+    | "customCategories"
+    | "refundCredits"
+    | "prevRefundCredits"
   > = {},
 ): CategoryDeltaRow[] {
   const customCategories: Category[] = opts.customCategories ?? [];
-  const curr = computeCategorySpendIndex(currentMonthTx, opts).catSpend;
-  const prev = computeCategorySpendIndex(previousMonthTx, opts).catSpend;
+  const { prevRefundCredits, ...currOpts } = opts;
+  const curr = computeCategorySpendIndex(currentMonthTx, currOpts).catSpend;
+  const prev = computeCategorySpendIndex(previousMonthTx, {
+    ...currOpts,
+    refundCredits: prevRefundCredits,
+  }).catSpend;
   const ids = new Set([...Object.keys(curr), ...Object.keys(prev)]);
   const rows: CategoryDeltaRow[] = [];
   for (const categoryId of ids) {

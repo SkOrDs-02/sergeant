@@ -10,6 +10,8 @@ import {
 } from "../utils";
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { normalizeMerchantKey } from "../lib/recurringDetect";
+import { applyRefundCreditsToUahBuckets } from "../lib/refundCredits";
+import { netOfRefund, type RefundCredit } from "../lib/refundNet";
 import type {
   AmountDelta,
   AnalyticsResult,
@@ -67,6 +69,19 @@ function normalizeOpts(
   return optsOrMonth;
 }
 
+// Кредити повернень, що потрапляють у місяць (та сама календарна логіка, що
+// й у `buildMonthPredicate`); без фільтра місяця беруться всі.
+function refundCreditsInMonth(
+  credits: readonly RefundCredit[] | undefined,
+  inMonth: MonthPredicate | null,
+): RefundCredit[] {
+  if (!credits?.length) return [];
+  if (!inMonth) return [...credits];
+  return credits.filter((c) =>
+    inMonth({ time: c.timeMs / 1000 } as Transaction),
+  );
+}
+
 function toExcludedSet(
   excluded: SelectorOptions["excludedTxIds"],
 ): Set<string> {
@@ -85,6 +100,7 @@ export function getMonthlySummary(
     excludedTxIds = new Set<string>(),
     txSplits = {} as TxSplitsMap,
     month = null,
+    refundCredits,
   } = opts;
   const list = Array.isArray(transactions) ? transactions : [];
   const excluded = toExcludedSet(excludedTxIds);
@@ -99,6 +115,16 @@ export function getMonthlySummary(
     txCount++;
     if (tx.amount < 0) spent += getTxStatAmount(tx, txSplits);
     else income += tx.amount / 100;
+  }
+
+  // Повернення знімають витрати місяця повернення, не нижче нуля; дохід без
+  // змін (саме повернення виключене зі статистики й доходом не стало).
+  const creditMinor = refundCreditsInMonth(refundCredits, inMonth).reduce(
+    (sum, c) => sum + c.amountMinor,
+    0,
+  );
+  if (creditMinor > 0) {
+    spent = netOfRefund(Math.round(spent * 100), creditMinor).spentMinor / 100;
   }
 
   // Точні копійки лишаються поруч із округленими гривнями: відсотки,
@@ -137,6 +163,7 @@ export function computeCategorySpendIndex(
     customCategories = [] as Category[],
     excludedTxIds = new Set<string>(),
     month = null,
+    refundCredits,
   }: SelectorOptions = {},
 ): CategorySpendIndex {
   const list = Array.isArray(transactions) ? transactions : [];
@@ -169,6 +196,17 @@ export function computeCategorySpendIndex(
       catSpend[cat.id] = (catSpend[cat.id] || 0) + amt;
       totalSpent += amt;
     }
+  }
+
+  const credits = refundCreditsInMonth(refundCredits, inMonth);
+  if (credits.length > 0) {
+    // Кредит знімає кошик своєї категорії, не нижче нуля; «усього» падає на
+    // реально знятту суму, тож сума категорій і підсумок місяця сходяться.
+    const net = applyRefundCreditsToUahBuckets(catSpend, credits);
+    return {
+      catSpend: net.buckets,
+      totalSpent: totalSpent - net.appliedMinor / 100,
+    };
   }
 
   return { catSpend, totalSpent };
@@ -319,17 +357,26 @@ function toTrendComparison(
 export function getTrendComparison(
   currentMonthTx: readonly Transaction[] | null | undefined,
   previousMonthTx: readonly Transaction[] | null | undefined,
-  opts: Pick<SelectorOptions, "excludedTxIds" | "txSplits"> = {},
+  opts: Pick<
+    SelectorOptions,
+    "excludedTxIds" | "txSplits" | "refundCredits" | "prevRefundCredits"
+  > = {},
 ): TrendComparison {
-  const { excludedTxIds = new Set<string>(), txSplits = {} as TxSplitsMap } =
-    opts;
+  const {
+    excludedTxIds = new Set<string>(),
+    txSplits = {} as TxSplitsMap,
+    refundCredits,
+    prevRefundCredits,
+  } = opts;
   const curr: AnalyticsResult = getMonthlySummary(currentMonthTx, {
     excludedTxIds,
     txSplits,
+    refundCredits,
   });
   const prev: AnalyticsResult = getMonthlySummary(previousMonthTx, {
     excludedTxIds,
     txSplits,
+    refundCredits: prevRefundCredits,
   });
   return toTrendComparison(curr, prev);
 }

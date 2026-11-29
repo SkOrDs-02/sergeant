@@ -3,6 +3,7 @@ import {
   INTERNAL_TRANSFER_ID,
 } from "../../../modules/finyk/constants";
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
+import { filterRefundCreditsByWindow } from "@sergeant/finyk-domain/lib/refundCredits";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
 import {
   isGoalArchived,
@@ -129,10 +130,17 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
     return Number.isFinite(ms) && ms >= monthStart && ms < monthEnd;
   });
 
+  // Підтверджені повернення місяця (2026-11-29): як у Звітах і лімітах.
+  const monthCredits = filterRefundCreditsByWindow(
+    d.refundCredits,
+    monthStart,
+    monthEnd,
+  );
   const aggregate = calcFinykPeriodAggregate(monthTx, {
     start: monthStart,
     end: monthEnd,
     txSplits: d.txSplits,
+    refundCredits: monthCredits,
   });
   const spent = aggregate.totalSpent;
   const income = aggregate.totalIncome;
@@ -161,6 +169,7 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
         d.txCategories,
         d.txSplits,
         d.customCategories,
+        monthCredits,
       ),
     }))
     .filter((c) => c.spent > 0)
@@ -263,6 +272,11 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
     const { year, month } = getKyivDateParts(now);
     const monthStart = new Date(year, month - 1, 1).getTime();
     const monthEnd = new Date(year, month, 1).getTime();
+    const monthCredits = filterRefundCreditsByWindow(
+      d.refundCredits,
+      monthStart,
+      monthEnd,
+    );
     const monthTx = d.statTx.filter((t) => {
       const ms = txTimeMs(t.time);
       return Number.isFinite(ms) && ms >= monthStart && ms < monthEnd;
@@ -284,6 +298,7 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
             d.txCategories,
             d.txSplits,
             d.customCategories,
+            monthCredits,
           );
           return `${cat?.label || b.categoryId}: ${fmt(spent)}/${fmt(b.limit)} грн`;
         })

@@ -5,6 +5,8 @@ import { EmptyState } from "@shared/components/ui/EmptyState";
 import { Button } from "@shared/components/ui/Button";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { useAnalytics } from "../hooks/useAnalytics";
+import { useRefundCredits } from "../hooks/useRefundCredits";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { useAnalyticsPeriodData } from "../hooks/useAnalyticsPeriodData";
 import { formatHistoryStart } from "../lib/analyticsPeriodLabel";
 import type { AnalyticsPeriod } from "@sergeant/finyk-domain/domain/analyticsPeriod";
@@ -78,6 +80,9 @@ export interface AnalyticsProps {
     monthlyPlan?: { savings?: string | number };
     /** Теги операцій для блоку «За тегами» і фільтра (Р6.4). */
     txTags?: TxTagsMap;
+    /** Повернення, підтверджені «Так»: явне виключення і приховані (кредит категорії). */
+    excludedStatTxIds?: readonly string[] | undefined;
+    hiddenTxIds?: readonly string[] | undefined;
   };
   /**
    * Дрил-даун із кільця категорій у список операцій. Саме він робить
@@ -96,6 +101,16 @@ export interface AnalyticsProps {
 }
 
 const NO_TAGS: TxTagsMap = {};
+const NO_TX_CATEGORIES: Record<string, string> = {};
+
+/** Кредити, чиє повернення є серед операцій періоду (вікно й фільтри вже в них). */
+function creditsOf(
+  credits: readonly RefundCredit[],
+  txs: readonly { id: string }[],
+): RefundCredit[] {
+  const ids = new Set(txs.map((t) => t.id));
+  return credits.filter((c) => ids.has(c.txId));
+}
 
 export function Analytics({
   mono,
@@ -212,6 +227,27 @@ export function Analytics({
     [accountPrevTx, txTags, tagFilter],
   );
 
+  // Підтверджені повернення (2026-11-29). Кредит належить періоду, якщо саме
+  // повернення є серед його (відфільтрованих за рахунком і тегом) операцій:
+  // так період і фільтри діють без окремої арифметики.
+  const periodCredits = useRefundCredits({
+    transactions: useMemo(
+      () => [...allActiveTx, ...allPrevTx],
+      [allActiveTx, allPrevTx],
+    ),
+    txCategories: storage.txCategories ?? NO_TX_CATEGORIES,
+    excludedStatTxIds: storage.excludedStatTxIds,
+    hiddenTxIds: storage.hiddenTxIds,
+  });
+  const refundCredits = useMemo(
+    () => creditsOf(periodCredits, activeTx),
+    [periodCredits, activeTx],
+  );
+  const prevRefundCredits = useMemo(
+    () => creditsOf(periodCredits, prevTx),
+    [periodCredits, prevTx],
+  );
+
   const analyticsMono = useMemo(
     () => ({ ...mono, realTx: activeTx, loadingTx: mono.loadingTx || loading }),
     [mono, activeTx, loading],
@@ -222,6 +258,7 @@ export function Analytics({
   const analyticsStorage = useMemo(
     () => ({
       ...storage,
+      refundCredits,
       txCategories: withMerchantRuleOverrides(
         prevLoaded ? [...activeTx, ...prevTx] : activeTx,
         storage.txCategories ?? {},
@@ -229,7 +266,7 @@ export function Analytics({
         storage.customCategories ?? [],
       ),
     }),
-    [storage, activeTx, prevTx, prevLoaded],
+    [storage, activeTx, prevTx, prevLoaded, refundCredits],
   );
 
   const comparison = useMemo(() => {
@@ -237,6 +274,8 @@ export function Analytics({
     const c = getTrendComparison(activeTx, prevTx, {
       excludedTxIds: storage.excludedTxIds,
       txSplits: storage.txSplits,
+      refundCredits,
+      prevRefundCredits,
     });
     // Обидва місяці порожні: порівнювати нема що і нема з чим. Коли записи
     // є лише в поточному, секція каже «Немає з чим порівняти» (Р4).
@@ -244,7 +283,15 @@ export function Analytics({
       return null;
     }
     return c;
-  }, [activeTx, prevTx, prevLoaded, storage.excludedTxIds, storage.txSplits]);
+  }, [
+    activeTx,
+    prevTx,
+    prevLoaded,
+    storage.excludedTxIds,
+    storage.txSplits,
+    refundCredits,
+    prevRefundCredits,
+  ]);
 
   // Р5.5: база порівняння мусить бути повною. Коли найраніший відомий
   // запис пізніший за початок вікна порівняння, база обрізана, і замість
@@ -277,6 +324,8 @@ export function Analytics({
             txSplits: storage.txSplits,
             txCategories: analyticsStorage.txCategories,
             customCategories: storage.customCategories ?? [],
+            refundCredits,
+            prevRefundCredits,
           })
         : [],
     [
@@ -287,6 +336,8 @@ export function Analytics({
       storage.txSplits,
       analyticsStorage.txCategories,
       storage.customCategories,
+      refundCredits,
+      prevRefundCredits,
     ],
   );
 

@@ -4,6 +4,7 @@
 // kv. Два tombstoned-ключі (finyk_tx_cache / finyk_info_cache) прибрано в
 // Dual-write teardown Phase 3 і замінено mirror-читачем нижче.
 import { buildFinykSpendingUniverse } from "@sergeant/finyk-domain";
+import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
 import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 
@@ -98,5 +99,11 @@ export function readAllData(): AllData {
     monoDebtLinked,
     statTx,
     excludedIds,
+    refundCredits: collectRefundCredits({
+      transactions: universe.transactions,
+      txCategories,
+      excludedStatTxIds: sqlite.excludedStatTxIds ?? [],
+      hiddenTxIds,
+    }),
   };
 }

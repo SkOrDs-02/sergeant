@@ -506,7 +506,7 @@ describe("Transactions: IW1", () => {
     );
     expect(toggle).toHaveBeenCalledWith("tx-rf");
     expect(mockToast.success).toHaveBeenCalledWith(
-      "Повернення не рахується доходом.",
+      "Повернення не дохід, витрати категорії зменшено.",
     );
   });
 

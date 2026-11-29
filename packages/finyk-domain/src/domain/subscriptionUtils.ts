@@ -210,6 +210,71 @@ export function detectSubscriptionPriceChange(
 const roundKop = (n: number) => Math.round(n * 100) / 100;
 
 /**
+ * Курси до гривні: ГРИВЕНЬ за одну одиницю валюти, ключ - числовий ISO-4217
+ * код (840 USD, 978 EUR). Відсутній, нульовий, відʼємний чи нескінченний курс
+ * вважається «курсу немає»: валютна сума тоді в гривневі підсумки не йде.
+ */
+export type FxRates = Readonly<Record<number, number | undefined>>;
+
+/** Придатний курс або `null` (немає, нуль, відʼємний, NaN, Infinity). */
+export function usableFxRate(
+  rates: FxRates | null | undefined,
+  code: number | null | undefined,
+): number | null {
+  if (!rates || code === null || code === undefined) return null;
+  const rate = rates[code];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0
+    ? rate
+    : null;
+}
+
+/** Код валюти підписки без списання з її `currency`: `USD`/`EUR`/`UAH`. */
+function codeFromSubscriptionCurrency(
+  currency: string | undefined,
+): number | null {
+  const c = (currency ?? "").trim().toUpperCase();
+  if (c === "" || c === "UAH") return CURRENCY.UAH;
+  if (c === "USD") return CURRENCY.USD;
+  if (c === "EUR") return CURRENCY.EUR;
+  return null;
+}
+
+/**
+ * Числовий код валюти суми підписки: зі списання (валюта рахунку), а без
+ * нього з `sub.currency`. `null`, коли валюта невідома (не вгадуй ₴).
+ */
+export function getSubscriptionCurrencyCode(
+  sub: Subscription,
+  transactions: Transaction[],
+): number | null {
+  const meta = getSubscriptionAmountMeta(sub, transactions);
+  if (meta.lastTx) return meta.currencyCode ?? null;
+  return codeFromSubscriptionCurrency(sub.currency);
+}
+
+/**
+ * Сума одного списання підписки в КОПІЙКАХ гривні.
+ * - гривнева сума лишається як є (`amount` × 100, округлено);
+ * - валютна множиться на курс: копійки = мінорні одиниці валюти × курс;
+ * - `null`, коли суми немає, валюта невідома або придатного курсу немає.
+ * Округлення одне, наприкінці (`Math.round`, половина вгору): копійка
+ * похибки на списання, без накопичення.
+ */
+export function getSubscriptionChargeUahMinor(
+  sub: Subscription,
+  transactions: Transaction[],
+  rates?: FxRates | null,
+): number | null {
+  const meta = getSubscriptionAmountMeta(sub, transactions);
+  if (meta.amount === null) return null;
+  const code = getSubscriptionCurrencyCode(sub, transactions);
+  const minor = Math.round(meta.amount * 100);
+  if (code === CURRENCY.UAH) return minor;
+  const rate = usableFxRate(rates, code);
+  return rate === null ? null : Math.round(minor * rate);
+}
+
+/**
  * Місячний еквівалент підписки в ГРИВНЯХ (сума / місяців у періоді);
  * `null`, коли суми немає або вона не гривнева (валюта відома не UAH чи
  * невідома).
@@ -217,22 +282,20 @@ const roundKop = (n: number) => Math.round(n * 100) / 100;
 export function getSubscriptionMonthlyEquivalent(
   sub: Subscription,
   transactions: Transaction[],
+  rates?: FxRates | null,
 ): number | null {
-  const meta = getSubscriptionAmountMeta(sub, transactions);
-  if (meta.amount === null) return null;
-  // Без списання валюту каже `sub.currency`: порожня/відсутня = гривня (старі
-  // записи), будь-яка інша (USD, EUR, ...) не гривня.
-  const cur = (sub.currency ?? "").trim().toUpperCase();
-  const isUah = meta.lastTx
-    ? meta.currencyCode === CURRENCY.UAH
-    : cur === "" || cur === "UAH";
-  if (!isUah) return null;
+  // Гривня - як є; валюта - за курсом, а без придатного курсу `null`
+  // (рішення власника 2026-11-29, OD-29-5). Та сама арифметика, що в розкладі
+  // потоків (`getSubscriptionChargeUahMinor`), тож підсумок і «Можна сьогодні»
+  // не розходяться.
+  const chargeMinor = getSubscriptionChargeUahMinor(sub, transactions, rates);
+  if (chargeMinor === null) return null;
   // Без якірного місяця й без списань розклад (`getSubscriptionDueDate`)
   // лишає підписку місячною, тож і підсумок рахує її місячною.
   const months = subscriptionNeedsBillingMonth(sub, transactions)
     ? 1
     : SUBSCRIPTION_PERIOD_MONTHS[normalizeSubscriptionPeriod(sub.period)];
-  return roundKop(meta.amount / months);
+  return roundKop(chargeMinor / 100 / months);
 }
 
 /**
@@ -254,7 +317,10 @@ export interface SubscriptionsTotals<S extends Subscription = Subscription> {
   perMonth: number;
   /** Гривні на рік (`perMonth` × 12, округлено до копійки). */
   perYear: number;
-  /** Підписки в іншій чи невідомій валюті: у суму не входять. */
+  /**
+   * Підписки в іншій чи невідомій валюті БЕЗ придатного курсу: у суму не
+   * входять. З курсом (`rates`) валютна підписка рахується в гривні.
+   */
   excluded: S[];
   /** Підписки, суму яких ще невідомо (немає списання й `expectedAmount`). */
   noAmount: S[];
@@ -269,6 +335,7 @@ export interface SubscriptionsTotals<S extends Subscription = Subscription> {
 export function getSubscriptionsTotals<S extends Subscription>(
   subs: readonly S[],
   transactions: Transaction[],
+  rates?: FxRates | null,
 ): SubscriptionsTotals<S> {
   let perMonth = 0;
   const excluded: S[] = [];
@@ -278,7 +345,7 @@ export function getSubscriptionsTotals<S extends Subscription>(
     if (subscriptionNeedsBillingMonth(sub, transactions)) {
       needsBillingMonth.push(sub);
     }
-    const eq = getSubscriptionMonthlyEquivalent(sub, transactions);
+    const eq = getSubscriptionMonthlyEquivalent(sub, transactions, rates);
     if (eq !== null) {
       perMonth += eq;
       continue;

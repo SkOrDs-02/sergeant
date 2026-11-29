@@ -22,6 +22,8 @@ import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
 import {
   SUBSCRIPTION_PERIOD_MONTHS,
   getSubscriptionAmountMeta,
+  getSubscriptionChargeUahMinor,
+  type FxRates,
   normalizeBillingMonth,
   normalizeSubscriptionPeriod,
   type SubscriptionPeriod,
@@ -191,6 +193,49 @@ export interface FinykFlowScheduleInput {
   transactions: readonly FlowTxInput[];
   /** «Зараз», мс. Київський календар береться з нього. */
   nowMs: number;
+  /**
+   * Курси до гривні для валютних підписок (`FxRates`). Без них (або без
+   * курсу потрібної валюти) такий потік не має гривневої суми.
+   */
+  fxRates?: FxRates | null | undefined;
+}
+
+/**
+ * Сума потоку в копійках гривні для денної норми: поле розкладу, а коли його
+ * немає (потоки поза підписками/боргами) - гривневі `amount`. Валютний потік
+ * без гривневої суми дає `0` (він поза нормою; `fxMissing` каже про це UI).
+ */
+export function flowUahMinor(f: {
+  amount: number | null;
+  currency: string;
+  amountUahMinor?: number | null | undefined;
+}): number {
+  if (f.amountUahMinor !== undefined) return f.amountUahMinor ?? 0;
+  return typeof f.amount === "number" && f.currency === "₴"
+    ? Math.round(f.amount * 100)
+    : 0;
+}
+
+/**
+ * Підсумок потоків для денної норми: сума в копійках гривні і потоки з
+ * відомою валютною сумою, яким бракує курсу (вони НЕ в сумі, UI каже про це).
+ */
+export function summarizeFlowsUahMinor<
+  F extends {
+    id: string;
+    amount: number | null;
+    currency: string;
+    amountUahMinor?: number | null | undefined;
+    fxMissing?: boolean | undefined;
+  },
+>(flows: readonly F[]): { totalMinor: number; unconverted: F[] } {
+  let totalMinor = 0;
+  const unconverted: F[] = [];
+  for (const f of flows) {
+    totalMinor += flowUahMinor(f);
+    if (f.fxMissing) unconverted.push(f);
+  }
+  return { totalMinor, unconverted };
 }
 
 /** Один майбутній потік. Гроші в ГРИВНЯХ (`amount`), як у сховищі боргів. */
@@ -201,6 +246,13 @@ export interface FinykFlow {
   name: string | null;
   /** Гривні; `null`, коли суму підписки ще невідомо. */
   amount: number | null;
+  /**
+   * Сума потоку в КОПІЙКАХ гривні: гривневі як є, валютна підписка за курсом
+   * (`fxRates`, OD-29-5). `null`, коли суми немає чи курсу немає.
+   */
+  amountUahMinor?: number | null;
+  /** `true`: сума відома, але валюта не гривня й придатного курсу немає. */
+  fxMissing?: boolean;
   sign: "-" | "+";
   /** Символ валюти (`₴`, `$`). */
   currency: string;
@@ -233,6 +285,7 @@ export function buildFinykFlowSchedule({
   receivables = [],
   transactions,
   nowMs,
+  fxRates,
 }: FinykFlowScheduleInput): FinykFlowSchedule {
   const { year, month, day } = kyivParts(nowMs);
   const today = new Date(year, month - 1, day);
@@ -251,10 +304,13 @@ export function buildFinykFlowSchedule({
       lastTx?.time,
       { period: sub.period, billingMonth: sub.billingMonth },
     );
+    const amountUahMinor = getSubscriptionChargeUahMinor(sub, txs, fxRates);
     return {
       id: `sub-${sub.id}`,
       name: sub.name || null,
       amount,
+      amountUahMinor,
+      fxMissing: amount !== null && amountUahMinor === null,
       sign: "-",
       currency,
       daysLeft: localCalendarDaysBetween(dueDate, today),
@@ -272,6 +328,8 @@ export function buildFinykFlowSchedule({
         id: `debt-${d.id}`,
         name: d.name || null,
         amount: remaining,
+        amountUahMinor: Math.round(remaining * 100),
+        fxMissing: false,
         sign: "-",
         currency: "₴",
         daysLeft: localCalendarDaysBetween(dueDate, today),
@@ -289,6 +347,8 @@ export function buildFinykFlowSchedule({
         id: `recv-${r.id}`,
         name: r.name || null,
         amount: remaining,
+        amountUahMinor: Math.round(remaining * 100),
+        fxMissing: false,
         sign: "+",
         currency: "₴",
         daysLeft: localCalendarDaysBetween(dueDate, today),

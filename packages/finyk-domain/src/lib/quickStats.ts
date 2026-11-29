@@ -1,4 +1,5 @@
 import { calcFinykPeriodAggregate } from "./spending.js";
+import type { RefundCredit } from "./refundNet.js";
 import {
   getTxStatAmount,
   txTimeMs,
@@ -16,6 +17,8 @@ export interface FinykQuickStatsInput {
   txSplits?: TxSplitsLike;
   /** Planned monthly expense in UAH (`monthlyPlan.expense`). `0`/absent → no `budgetLeft`. */
   planExpense?: number;
+  /** Підтверджені повернення: зменшують витрати дня/місяця повернення. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   /** Epoch ms — start of "today" in Kyiv local time (inclusive). */
   todayStartMs: number;
   /** Epoch ms — start of the next Kyiv day (exclusive upper bound for both windows). */
@@ -82,6 +85,7 @@ export function computeFinykQuickStats({
   excludedTxIds = [],
   txSplits = {},
   planExpense = 0,
+  refundCredits,
   todayStartMs,
   todayEndMs,
   monthStartMs,
@@ -91,6 +95,7 @@ export function computeFinykQuickStats({
     end: todayEndMs,
     excludedTxIds,
     txSplits,
+    refundCredits,
   }).totalSpent;
 
   const budgetLeft =
@@ -102,6 +107,7 @@ export function computeFinykQuickStats({
               end: todayEndMs,
               excludedTxIds,
               txSplits,
+              refundCredits,
             }).totalSpent,
         )
       : null;

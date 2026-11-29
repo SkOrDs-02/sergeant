@@ -1,4 +1,5 @@
 import { getFinykDayPlan } from "../../lib/dayPlan";
+import { useRefundContext } from "../../hooks/useRefundContext";
 import type { UseFlowScheduleParams } from "../../lib/flowSchedule";
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
@@ -25,6 +26,7 @@ import {
   limitBudgetCategoryIds,
   projectMonthEndSpend,
   calcLimitBudgetSpent,
+  refundCreditsForLimitPeriod,
 } from "@sergeant/finyk-domain/domain/budget";
 import { prepareFinykLimitSpendContext } from "@sergeant/finyk-domain/domain/limitPush";
 import {
@@ -119,6 +121,9 @@ export interface BudgetsStorageSlice {
   manualDebts?: readonly unknown[];
   receivables?: readonly unknown[];
   manualExpenses?: ManualExpense[];
+  /** Підтверджені повернення: явне виключення + приховані (кредит повернення). */
+  excludedStatTxIds?: readonly string[] | undefined;
+  hiddenTxIds?: readonly string[] | undefined;
 }
 
 export interface BudgetsProps {
@@ -265,9 +270,20 @@ export function Budgets({
     ],
   );
 
+  // Підтверджені повернення й курси для валютних підписок (2026-11-29).
+  const { refundCredits, monthCredits, fxRates } = useRefundContext(
+    realTx,
+    storage,
+    kyivMonthPrefix,
+  );
   const monthlySummary = useMemo(
-    () => getMonthlySummary(txForStats, { excludedTxIds, txSplits }),
-    [txForStats, excludedTxIds, txSplits],
+    () =>
+      getMonthlySummary(txForStats, {
+        excludedTxIds,
+        txSplits,
+        refundCredits: monthCredits,
+      }),
+    [txForStats, excludedTxIds, txSplits, monthCredits],
   );
   // Похідні числа плану (факт, Δ, накопичення) — з точних копійок, а не з
   // округлених гривень (канон finyk.md § 6.1): 2000,60 − 250,30 = 1750,30 →
@@ -313,8 +329,9 @@ export function Budgets({
             txSplits,
             customCategories,
             now,
+            refundCredits,
           }),
-    [customCategories, now, allStatTx, txCategories, txSplits],
+    [customCategories, now, allStatTx, txCategories, txSplits, refundCredits],
   );
   const limitSpentByBudget = useMemo(
     () => new Map(limitBudgets.map((b) => [b, computeSpent(b)] as const)),
@@ -335,8 +352,9 @@ export function Budgets({
         txCategories,
         txSplits,
         customCategories,
+        refundCreditsForLimitPeriod(refundCredits, budget, now),
       ),
-    [customCategories, now, allStatTx, txCategories, txSplits],
+    [customCategories, now, allStatTx, txCategories, txSplits, refundCredits],
   );
   const planIncome = Number(monthlyPlan?.income || 0);
   const planExpense = Number(monthlyPlan?.expense || 0);
@@ -600,7 +618,7 @@ export function Budgets({
   const receivables = storage.receivables;
   const scheduleSourceTx = mono.transactions ?? networkTx;
   const nowTimestamp = now.getTime();
-  const { dayPlan, remainingDays } = useMemo(
+  const { dayPlan, remainingDays, unconvertedSubscriptions } = useMemo(
     () =>
       getFinykDayPlan({
         transactions: allTx,
@@ -613,6 +631,8 @@ export function Budgets({
         excludedTxIds: new Set(excludedTxIds),
         txSplits,
         nowMs: nowTimestamp,
+        fxRates,
+        refundCredits,
         subscriptions: (subscriptions ??
           EMPTY_LIST) as UseFlowScheduleParams["subscriptions"],
         manualDebts: (manualDebts ??
@@ -631,6 +651,8 @@ export function Budgets({
       subscriptions,
       manualDebts,
       receivables,
+      fxRates,
+      refundCredits,
     ],
   );
 
@@ -669,6 +691,15 @@ export function Budgets({
               forecastExpense={forecastExpense}
               firstRunHint={monthlyPlanFirstRunHint}
             />
+
+            {unconvertedSubscriptions > 0 && (
+              <p
+                data-testid="plan-day-no-rate"
+                className="-mt-4 text-style-caption text-muted"
+              >
+                {messages.finykRedesign.dayPlanNoRate}
+              </p>
+            )}
 
             {planningSlot}
 
