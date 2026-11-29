@@ -26,6 +26,7 @@ import {
   collectExerciseHistory,
   computeExerciseBest,
   collectStrengthSessionPoints,
+  isWeightStepAllowed,
   computeOneRmAgingForSummary,
   measureToItemType,
   resolveExerciseMeasure,
@@ -125,8 +126,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
       aging: {
         ...aging,
         reductionPct,
-        weightStepAllowed:
-          aging.returnReason === "layoff" && aging.comebackSessions >= 2,
+        weightStepAllowed: isWeightStepAllowed(aging),
       },
     });
   }, [best.lastTop, ex, aging]);

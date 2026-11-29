@@ -934,15 +934,31 @@ describe("suggestNextSet: округлення зниження в режимі 
     expect(s?.weightKg).toBe(1);
   });
 
-  it("20 кг −10% з кроком 5 знижується до 15, а не лишається 20", () => {
+  it("40 кг −10% з кроком 5 знижується до 35 (вниз до кроку)", () => {
     const s = suggestNextSet(
-      { weightKg: 20, reps: 8 },
+      { weightKg: 40, reps: 8 },
       {
         exercise: { primaryGroup: "quadriceps", equipment: ["barbell"] },
         aging: soft(10),
       },
     );
-    expect(s?.weightKg).toBe(15);
+    expect(s?.weightKg).toBe(35);
+  });
+
+  it("мале зниження (< половини кроку) вагу не чіпає: 20 кг −4% і 60 кг −1% з кроком 5", () => {
+    const ex = { primaryGroup: "quadriceps", equipment: ["barbell"] };
+    expect(
+      suggestNextSet(
+        { weightKg: 20, reps: 8 },
+        { exercise: ex, aging: soft(4) },
+      )?.weightKg,
+    ).toBe(20);
+    expect(
+      suggestNextSet(
+        { weightKg: 60, reps: 8 },
+        { exercise: ex, aging: soft(1) },
+      )?.weightKg,
+    ).toBe(60);
   });
 
   it("округлення вниз до кроку: 60 кг −10% з кроком 2.5 → 52.5; ніколи не важче за минулу", () => {

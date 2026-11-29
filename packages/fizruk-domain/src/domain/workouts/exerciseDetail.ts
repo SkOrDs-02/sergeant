@@ -267,7 +267,9 @@ export function computeExerciseBest(
       }
       if (isLatest) {
         if (est > lastWorkoutBest1rm) lastWorkoutBest1rm = est;
-        latestSets.push(s);
+        // «Лише повтори»: залишкова вага не робить верхнього підходу, від
+        // якого підказка рахувала б наступний (`lastTop` = null).
+        if (volumeItem) latestSets.push(s);
         latestAt = workout?.startedAt ?? null;
       } else if (est > priorBest1rm) {
         priorBest1rm = est;

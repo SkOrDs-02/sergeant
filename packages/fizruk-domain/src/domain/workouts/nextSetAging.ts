@@ -59,6 +59,8 @@ export interface NextSetAging {
   readonly reductionPct: number;
   /** Повернення вже ≥2 сесії: на стелі повторів дозволено крок ваги. */
   readonly weightStepAllowed: boolean;
+  /** Орієнтир 1ПМ історії в режимі повернення; підказка не веде e1RM вище. */
+  readonly reference1rm?: number;
 }
 
 export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
@@ -95,21 +97,13 @@ export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
     local.returnMode && (sessions.length === 0 || local.isStale)
       ? local.reductionPct
       : 0;
-  // Зниження від історії теж лише поки повернення НЕ почалось: пауза триває
-  // (остання сесія давня) або остання сесія була ДО зняття позначки травми.
-  // Інакше кожна наступна сесія знижувалась би від орієнтира знову (травма:
-  // 100 → 90 → 85 → 80 у 21-денному вікні).
-  const lastMs = input.lastSessionAt ? Date.parse(input.lastSessionAt) : NaN;
-  const clearedMs = input.injuryClearedAt
-    ? Date.parse(input.injuryClearedAt)
-    : NaN;
-  const lastIsBeforeInjuryClear =
-    Number.isFinite(clearedMs) &&
-    (!Number.isFinite(lastMs) || lastMs <= clearedMs);
-  const returnStillToStart =
-    history !== null && (history.isStale || lastIsBeforeInjuryClear);
+  // Зниження від ІСТОРІЇ діє, поки режим триває (вікно травми, незавершене
+  // повернення): орієнтир міряється від піка, і сесія на повній вазі після
+  // зняття травми (120×5 при піку 140) далі знижується до орієнтира. Спіраль
+  // (−10% на кожну сесію) стримує не гейт тут, а гейт `localPct` вище, бо
+  // історичний орієнтир фіксований, а не рахується від останньої сесії.
   const historyPct =
-    history?.returnMode && lastBest1rm > 0 && returnStillToStart
+    history?.returnMode && lastBest1rm > 0
       ? Math.max(0, Math.round((1 - history.reference1rm / lastBest1rm) * 100))
       : 0;
 
@@ -120,7 +114,25 @@ export function computeNextSetAging(input: NextSetAgingInput): NextSetAging {
       ? null
       : (history?.returnReason ?? local.returnReason ?? "layoff"),
     reductionPct: Math.max(localPct, historyPct),
-    weightStepAllowed:
-      history?.returnReason === "layoff" && history.comebackSessions >= 2,
+    weightStepAllowed: history !== null && isWeightStepAllowed(history),
+    ...(history?.returnMode ? { reference1rm: history.reference1rm } : {}),
   };
+}
+
+/**
+ * Крок ваги на стелі повторів у режимі повернення: лише після паузи (не
+ * травма), коли повернення вже ≥2 сесії і нова пауза не триває (інакше крок
+ * угору одразу після 4 тижнів без залу). Одне джерело для підказки в
+ * тренуванні і сторінки вправи.
+ */
+export function isWeightStepAllowed(aging: {
+  readonly returnReason: ReturnReason | null;
+  readonly comebackSessions: number;
+  readonly isStale: boolean;
+}): boolean {
+  return (
+    aging.returnReason === "layoff" &&
+    aging.comebackSessions >= 2 &&
+    !aging.isStale
+  );
 }

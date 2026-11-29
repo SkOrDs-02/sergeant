@@ -21,6 +21,7 @@ import { WeeklyVolumeChart } from "../components/WeeklyVolumeChart";
 import {
   buildBodyWeightSeries,
   epley1rm,
+  epley1rmClamped,
   isWorkingSet,
   selectBodyWeightSamples,
   weeklyVolumeSeriesNow,
@@ -28,6 +29,7 @@ import {
 import {
   REGRESSION_NOTICE_PCT,
   computeOneRmAging,
+  itemHasVolume,
   type OneRmSessionPoint,
 } from "@sergeant/fizruk-domain/domain";
 import { pluralize } from "../../../core/hub/useHubDashboardState";
@@ -143,12 +145,16 @@ export function Progress({ onNavigate }: ProgressProps) {
         const exId = it.exerciseId;
         if (!exId || it.type !== "strength") continue;
         let sessionBest = 0;
+        // «Лише повтори»: вага — залишок, ні PR, ні e1RM від неї (як тоннаж).
+        const hasVolume = itemHasVolume(it);
         for (const s of it.sets || []) {
           // Розминка й незроблене — не рекорд (П-Фз3-1, `isWorkingSet`).
-          if (!isWorkingSet(s)) continue;
+          if (!isWorkingSet(s) || !hasVolume) continue;
+          // Сесійна точка — на шкалі кепу (як `collectStrengthSessionPoints`),
+          // а PR нижче — лише ≤ `E1RM_REP_CAP` повторів.
+          sessionBest = Math.max(sessionBest, epley1rmClamped(s));
           const est = epley1rm(s.weightKg, s.reps);
           if (!est) continue;
-          sessionBest = Math.max(sessionBest, est);
           if (!by[exId] || est > by[exId].best1rm)
             by[exId] = {
               best1rm: est,

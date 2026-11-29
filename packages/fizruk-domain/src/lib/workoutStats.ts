@@ -110,6 +110,9 @@ function roundToStep(x: number, step: number): number {
 function roundDownToStep(weight: number, reduction: number, step: number) {
   if (!(reduction > 0)) return weight;
   const s = Number(step) || 1;
+  // Мале зниження (менше половини кроку) не варте стрибка на ціле крок вниз:
+  // 20 кг −4% з кроком 5 мало б стати 15 (−25%). Лишаємо вагу.
+  if (weight * reduction < s / 2) return weight;
   const floored = Math.floor((weight * (1 - reduction)) / s + 1e-9) * s;
   return Math.min(weight, Math.max(Math.min(weight, s), floored));
 }
@@ -203,6 +206,12 @@ export interface ReturnModeHint {
    * б ніколи (аудит Фізрука 2026-11-29).
    */
   weightStepAllowed?: boolean | undefined;
+  /**
+   * Орієнтир 1ПМ режиму повернення (`reference1rm`). Коли задано, повтори і
+   * вага в підказці не ростуть вище нього: у режимі повернення (особливо після
+   * травми) прогресія не виводить e1RM за орієнтир.
+   */
+  reference1rm?: number | undefined;
 }
 
 /**
@@ -405,11 +414,21 @@ export function suggestNextSet(
     // Перша ж сесія після паузи на стелі лишається на тій самій вазі
     // (канон §6: 60×8 → 60×5, а не 62.5).
     const atCeiling = r >= targetReps.max;
-    const stepUp = atCeiling && aging.weightStepAllowed === true;
+    // Прогресія не виводить e1RM за орієнтир режиму повернення (травма: 120×5
+    // при орієнтирі 126 не має йти 120×6 → ×7 → ×8).
+    const ref = Number(aging.reference1rm) || 0;
+    const withinRef = (weight: number, reps: number) =>
+      ref <= 0 || epley1rm(weight, Math.min(reps, E1RM_REP_CAP)) <= ref + 1e-9;
+    const stepUp =
+      atCeiling &&
+      aging.weightStepAllowed === true &&
+      withinRef(roundToStep(w + step, step), targetReps.min);
     const planned = stepUp ? roundToStep(w + step, step) : w;
+    const nextReps = atCeiling ? targetReps.min : r + 1;
     return {
       weightKg: planned,
-      reps: atCeiling ? targetReps.min : r + 1,
+      reps:
+        !atCeiling && !withinRef(planned, nextReps) ? Math.max(r, 1) : nextReps,
       ...base,
       ...(readiness === "low" ? ease(planned) : {}),
     };
@@ -686,7 +705,7 @@ export function completedWorkoutsCount(
 
 /**
  * Скільки завершених тренувань у поточному тижні пристрою (Пн–Нд, ADR-0078).
- * Той самий годинник і якір (`startedAt`), що й `weeklyVolumeSeriesNow` і
+ * Той самий годинник і якір (`endedAt`, запасний `startedAt`), що й `weeklyVolumeSeriesNow` і
  * `computeWeeklyTotals`. `nowMs` — тестовий шов.
  */
 export function countCompletedInCurrentWeek(
