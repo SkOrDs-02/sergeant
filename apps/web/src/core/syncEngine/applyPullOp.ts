@@ -2,6 +2,7 @@ import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { applyNutritionGoalPeriodsPull } from "./applyPullGoalPeriods.js";
+import { applyFinykPrefsDeltaPull } from "./applyPullFinykPrefs.js";
 import { applyTxNotesPullDelete } from "./applyPullTxNotes.js";
 
 export type ApplyPullOutcome = "applied" | "skipped" | "rejected";
@@ -583,6 +584,13 @@ export async function applyPullOp(
   if (op.table === "finyk_tx_notes") {
     const deleted = await applyTxNotesPullDelete(client, op, userId);
     if (deleted !== null) return deleted;
+  }
+
+  // P1: оп із `prefs_delta` накладається на локальні колонки, а не замінює
+  // рядок; без дельти (старий клієнт) далі генеричний LWW-upsert.
+  if (op.table === "finyk_prefs") {
+    const merged = await applyFinykPrefsDeltaPull(client, op, userId);
+    if (merged !== null) return merged;
   }
 
   const special = SPECIAL_HANDLERS[op.table];

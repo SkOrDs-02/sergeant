@@ -9,6 +9,13 @@ import type { SyncV2Op } from "../../../http/schemas.js";
 import { parseOptionalDate, toJsonbParam } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import { applyIfNewer, readJsonbField } from "../applySync-helpers.js";
+import { applyFinykPrefsDelta } from "./applyPrefsDelta.js";
+import {
+  carryMetaOnFullReplace,
+  FINYK_PREFS_DELTA_FIELD,
+  FINYK_PREFS_META_KEY,
+  parseFinykPrefsDelta,
+} from "./prefsMerge.js";
 
 // data-15: soft-delete-таблиці без UUID-PK живуть в окремому модулі
 // (`max-lines`, Hard Rule #18); реекспорт тримає імпорти реєстру незмінними.
@@ -227,10 +234,19 @@ export async function applyFinykPrefs(
     return { status: "rejected", reason: "user_id_mismatch" };
   }
 
-  const existing = await client.query<{ updated_at: Date }>(
-    `SELECT updated_at FROM finyk_prefs WHERE user_id = $1`,
-    [userId],
-  );
+  // P1 (аудит): оп із `prefs_delta` зливається по полях/елементах, а не
+  // замінює рядок. Без дельти (старі клієнти, mobile) працює шлях нижче.
+  const delta = parseFinykPrefsDelta(row[FINYK_PREFS_DELTA_FIELD]);
+  if (delta) {
+    return applyFinykPrefsDelta(client, op, userId, clientTs, delta);
+  }
+
+  const existing = await client.query<{
+    updated_at: Date;
+    prefs_json?: unknown;
+  }>(`SELECT updated_at, prefs_json FROM finyk_prefs WHERE user_id = $1`, [
+    userId,
+  ]);
   if (existing.rows.length > 0) {
     if (existing!.rows[0]!.updated_at.getTime() >= clientTs.getTime()) {
       return { status: "rejected", reason: "lww_conflict" };
@@ -240,7 +256,32 @@ export async function applyFinykPrefs(
   // Mobile-writer не шле `prefs_json` зовсім. Відсутній ключ лишає серверне
   // значення (як і pull на клієнті: upsert лише з присутніх колонок), інакше
   // пуш prefs із мобайла стирав би правила мерчантів і готівку в PG.
-  const prefsJsonPatch = toJsonbParam(row["prefs_json"]);
+  let prefsJsonPatch = toJsonbParam(row["prefs_json"]);
+  // Повна заміна старим клієнтом зберігає мітки злиття й піднімає `floor`:
+  // дельти новіших клієнтів, старіші за цей знімок, відсікаються (рядковий
+  // LWW, як раніше). Без міток у рядку нічого не змінюється.
+  const existingPrefs = existing.rows[0]?.prefs_json;
+  if (
+    existingPrefs !== null &&
+    typeof existingPrefs === "object" &&
+    FINYK_PREFS_META_KEY in (existingPrefs as Record<string, unknown>)
+  ) {
+    const parsed: unknown =
+      prefsJsonPatch !== null ? JSON.parse(prefsJsonPatch) : existingPrefs;
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed)
+    ) {
+      prefsJsonPatch = JSON.stringify(
+        carryMetaOnFullReplace(
+          existingPrefs,
+          parsed as Record<string, unknown>,
+          clientTs.getTime(),
+        ),
+      );
+    }
+  }
   const prefsJson = prefsJsonPatch ?? "{}";
   const monthlyPlanJson = toJsonbParam(row["monthly_plan_json"]) ?? "{}";
   const showBalance =

@@ -1,0 +1,401 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  carryMetaOnFullReplace,
+  mergeFinykPrefsDelta,
+  parseFinykPrefsDelta,
+  readMeta,
+  stripMeta,
+  type FinykPrefsDelta,
+  type FinykPrefsState,
+} from "./prefsMerge.js";
+
+const T = (hhmm: string): number => Date.parse(`2026-11-29T${hhmm}:00.000Z`);
+
+const rule = (id: string, key: string, cat = "food") => ({
+  id,
+  kind: "expense",
+  merchantKey: key,
+  categoryId: cat,
+  label: key,
+  createdAt: "2026-11-29T09:00:00.000Z",
+  updatedAt: "2026-11-29T09:00:00.000Z",
+});
+
+function baseState(): FinykPrefsState {
+  return {
+    prefs: {
+      merchantRules: [rule("mr_1", "сільпо"), rule("mr_2", "атб")],
+      cashOnHand: {
+        initialAmount: 10000,
+        createdAt: 1,
+        adjustments: [{ id: "adj_0", amount: 500, at: 5 }],
+        countAsExpenseTxIds: [],
+        preferForManual: false,
+      },
+    },
+    monthlyPlanJson: '{"income":50000}',
+    showBalance: true,
+    excluded: [],
+    dismissed: [],
+  };
+}
+
+function apply(
+  state: FinykPrefsState,
+  raw: unknown,
+  ts: number,
+): FinykPrefsState {
+  const delta = parseFinykPrefsDelta(raw);
+  if (!delta) throw new Error("delta must parse");
+  return mergeFinykPrefsDelta(state, delta, ts).state;
+}
+
+const cashAdj = (id: string, amount: number, at: number): FinykPrefsDelta => ({
+  v: 1,
+  cash: { adjustmentsAdd: [{ id, amount, at }] },
+});
+const exclude = (id: string): FinykPrefsDelta => ({
+  v: 1,
+  excluded: { add: [id], remove: [] },
+});
+
+function visible(s: FinykPrefsState) {
+  return {
+    ...s,
+    prefs: stripMeta(s.prefs),
+  };
+}
+
+describe("parseFinykPrefsDelta", () => {
+  it("не дельта (немає v / інша версія / сміття) → null, тобто старий шлях", () => {
+    expect(parseFinykPrefsDelta(undefined)).toBeNull();
+    expect(parseFinykPrefsDelta({ v: 2 })).toBeNull();
+    expect(parseFinykPrefsDelta("not json")).toBeNull();
+    expect(parseFinykPrefsDelta([1])).toBeNull();
+  });
+
+  it("приймає JSON-рядок і відкидає зіпсовані елементи поштучно", () => {
+    const d = parseFinykPrefsDelta(
+      JSON.stringify({
+        v: 1,
+        rules: { upsert: [rule("a", "x"), { id: "" }, 5], remove: ["b", 7] },
+        scalars: { monthlyPlanJson: "[1]", showBalance: "yes" },
+        cash: { adjustmentsAdd: [{ id: "a", amount: 1.5, at: 1 }] },
+      }),
+    );
+    expect(d?.rules?.upsert).toHaveLength(1);
+    expect(d?.rules?.remove).toEqual(["b"]);
+    expect(d?.scalars).toBeUndefined();
+    expect(d?.cash).toBeUndefined();
+  });
+});
+
+describe("сценарій 1: два пристрої, обидва порядки прибуття", () => {
+  // Телефон офлайн о 10:00 додає поправку готівки, ноутбук о 10:05 виключає
+  // операцію. До виправлення старіший оп отримував lww_conflict і поправка
+  // зникала мовчки.
+  const phone = cashAdj("adj_phone", -300, T("10:00"));
+  const laptop = exclude("tx_1");
+
+  it("ноутбук → телефон: обидві зміни вціліли", () => {
+    let s = baseState();
+    s = apply(s, laptop, T("10:05"));
+    s = apply(s, phone, T("10:00"));
+    expect(s.excluded).toEqual(["tx_1"]);
+    const cash = s.prefs["cashOnHand"] as { adjustments: { id: string }[] };
+    expect(cash.adjustments.map((a) => a.id)).toEqual(["adj_0", "adj_phone"]);
+  });
+
+  it("телефон → ноутбук: той самий результат", () => {
+    let a = baseState();
+    a = apply(a, phone, T("10:00"));
+    a = apply(a, laptop, T("10:05"));
+    let b = baseState();
+    b = apply(b, laptop, T("10:05"));
+    b = apply(b, phone, T("10:00"));
+    expect(visible(a)).toEqual(visible(b));
+  });
+
+  it("правило магазину, відхилена регулярка й план теж не губляться", () => {
+    const phoneOps: FinykPrefsDelta[] = [
+      { v: 1, rules: { upsert: [rule("mr_3", "новус")], remove: [] } },
+      { v: 1, dismissed: { add: ["netflix"], remove: [] } },
+    ];
+    const laptopOp: FinykPrefsDelta = {
+      v: 1,
+      scalars: { monthlyPlanJson: '{"income":70000}' },
+    };
+    let s = baseState();
+    s = apply(s, laptopOp, T("10:05"));
+    for (const d of phoneOps) s = apply(s, d, T("10:00"));
+    expect(s.monthlyPlanJson).toBe('{"income":70000}');
+    expect(s.dismissed).toEqual(["netflix"]);
+    expect(
+      (s.prefs["merchantRules"] as { id: string }[]).map((r) => r.id),
+    ).toEqual(["mr_1", "mr_2", "mr_3"]);
+  });
+});
+
+describe("сценарій 2: порожній клієнт до першого pull", () => {
+  it("дельта лише showBalance не чіпає правила, готівку, план, множини", () => {
+    const before = baseState();
+    const after = apply(
+      before,
+      { v: 1, scalars: { showBalance: false } },
+      T("11:00"),
+    );
+    expect(after.showBalance).toBe(false);
+    expect(after.prefs["merchantRules"]).toEqual(before.prefs["merchantRules"]);
+    expect(after.prefs["cashOnHand"]).toEqual(before.prefs["cashOnHand"]);
+    expect(after.monthlyPlanJson).toBe(before.monthlyPlanJson);
+  });
+
+  it("порожня дельта (клієнт без змін полів) нічого не стирає", () => {
+    const before = baseState();
+    const after = apply(before, { v: 1 }, T("11:00"));
+    expect(visible(after)).toEqual(visible(before));
+  });
+});
+
+describe("видалення правила на одному пристрої й додавання іншого на другому", () => {
+  const del = { v: 1, rules: { upsert: [], remove: ["mr_1"] } };
+  const add = { v: 1, rules: { upsert: [rule("mr_9", "аврора")], remove: [] } };
+
+  it.each([
+    ["видалення першим", [del, add]],
+    ["додавання першим", [add, del]],
+  ] as const)("%s: обидві дії застосовані", (_n, order) => {
+    let s = baseState();
+    s = apply(s, order[0], order[0] === del ? T("10:00") : T("10:01"));
+    s = apply(s, order[1], order[1] === del ? T("10:00") : T("10:01"));
+    expect(
+      (s.prefs["merchantRules"] as { id: string }[]).map((r) => r.id).sort(),
+    ).toEqual(["mr_2", "mr_9"]);
+  });
+
+  it("запізніле старіше редагування видаленого правила його не воскрешає", () => {
+    let s = baseState();
+    s = apply(s, del, T("10:05"));
+    s = apply(
+      s,
+      { v: 1, rules: { upsert: [rule("mr_1", "сільпо", "cafe")], remove: [] } },
+      T("10:00"),
+    );
+    expect(
+      (s.prefs["merchantRules"] as { id: string }[]).map((r) => r.id),
+    ).toEqual(["mr_2"]);
+  });
+
+  it("новіше за видалення повторне додавання правила з тим же id працює", () => {
+    let s = baseState();
+    s = apply(s, del, T("10:00"));
+    s = apply(
+      s,
+      { v: 1, rules: { upsert: [rule("mr_1", "сільпо", "cafe")], remove: [] } },
+      T("10:10"),
+    );
+    const r = (
+      s.prefs["merchantRules"] as { id: string; categoryId: string }[]
+    ).filter((x) => x.id === "mr_1");
+    expect(r).toHaveLength(1);
+    expect(r[0]?.categoryId).toBe("cafe");
+  });
+});
+
+describe("журнал поправок готівки", () => {
+  it("дві поправки з двох пристроїв: обидві в журналі, баланс коректний", () => {
+    const a = cashAdj("adj_a", -200, T("10:00"));
+    const b = cashAdj("adj_b", 700, T("10:01"));
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      let s = baseState();
+      s = apply(s, order[0], T("10:02"));
+      s = apply(s, order[1], T("10:00"));
+      const cash = s.prefs["cashOnHand"] as {
+        initialAmount: number;
+        adjustments: { id: string; amount: number }[];
+      };
+      expect(cash.adjustments.map((x) => x.id).sort()).toEqual([
+        "adj_0",
+        "adj_a",
+        "adj_b",
+      ]);
+      const balance =
+        cash.initialAmount + cash.adjustments.reduce((n, x) => n + x.amount, 0);
+      expect(balance).toBe(10000 + 500 - 200 + 700);
+    }
+  });
+
+  it("поправка до видаленого іншим пристроєм рахунку його не воскрешає", () => {
+    let s = baseState();
+    s = apply(s, { v: 1, cash: { clear: true } }, T("10:05"));
+    expect(s.prefs["cashOnHand"]).toBeUndefined();
+    s = apply(s, cashAdj("late", 1, T("10:00")), T("10:00"));
+    expect(s.prefs["cashOnHand"]).toBeUndefined();
+  });
+
+  it("створення рахунку разом із поправкою на порожньому сервері", () => {
+    const empty: FinykPrefsState = {
+      prefs: {},
+      monthlyPlanJson: "{}",
+      showBalance: true,
+      excluded: [],
+      dismissed: [],
+    };
+    const s = apply(
+      empty,
+      {
+        v: 1,
+        cash: {
+          set: { initialAmount: 100, createdAt: 9 },
+          adjustmentsAdd: [{ id: "x", amount: 5, at: 10 }],
+        },
+      },
+      T("10:00"),
+    );
+    expect(s.prefs["cashOnHand"]).toMatchObject({
+      initialAmount: 100,
+      adjustments: [{ id: "x", amount: 5, at: 10 }],
+    });
+  });
+
+  it("перемикач «рахувати як витрату»: add/remove за LWW по елементу", () => {
+    let s = baseState();
+    s = apply(
+      s,
+      { v: 1, cash: { countAsExpense: { add: ["t1"], remove: [] } } },
+      T("10:00"),
+    );
+    s = apply(
+      s,
+      { v: 1, cash: { countAsExpense: { add: [], remove: ["t1"] } } },
+      T("10:05"),
+    );
+    // запізніле старіше додавання не перебиває новіше зняття
+    s = apply(
+      s,
+      { v: 1, cash: { countAsExpense: { add: ["t1"], remove: [] } } },
+      T("10:02"),
+    );
+    expect(
+      (s.prefs["cashOnHand"] as { countAsExpenseTxIds: string[] })
+        .countAsExpenseTxIds,
+    ).toEqual([]);
+  });
+});
+
+describe("LWW скалярів і множин по полю", () => {
+  it("старіша зміна того самого скаляра програє, іншого поля - застосовується", () => {
+    let s = baseState();
+    s = apply(s, { v: 1, scalars: { showBalance: false } }, T("10:05"));
+    s = apply(
+      s,
+      {
+        v: 1,
+        scalars: { showBalance: true, monthlyPlanJson: '{"income":1}' },
+      },
+      T("10:00"),
+    );
+    expect(s.showBalance).toBe(false);
+    expect(s.monthlyPlanJson).toBe('{"income":1}');
+  });
+
+  it("зняття виключення (remove) новіше за додавання перемагає у будь-якому порядку", () => {
+    const add = exclude("tx");
+    const rem: FinykPrefsDelta = {
+      v: 1,
+      excluded: { add: [], remove: ["tx"] },
+    };
+    for (const order of [
+      [
+        [add, T("10:00")],
+        [rem, T("10:05")],
+      ],
+      [
+        [rem, T("10:05")],
+        [add, T("10:00")],
+      ],
+    ] as const) {
+      let s = baseState();
+      for (const [d, ts] of order) s = apply(s, d, ts);
+      expect(s.excluded).toEqual([]);
+    }
+  });
+});
+
+describe("ідемпотентність і ефективна дельта", () => {
+  it("повторне застосування того ж опа не змінює стан", () => {
+    const d: FinykPrefsDelta = {
+      v: 1,
+      excluded: { add: ["a"], remove: [] },
+      cash: { adjustmentsAdd: [{ id: "z", amount: 5, at: 3 }] },
+      rules: { upsert: [rule("mr_7", "лотос")], remove: [] },
+    };
+    const once = apply(baseState(), d, T("10:00"));
+    const twice = apply(once, d, T("10:00"));
+    expect(twice).toEqual(once);
+  });
+
+  it("відсічене за LWW у ефективну дельту (журнал) не потрапляє", () => {
+    let s = baseState();
+    s = apply(s, { v: 1, scalars: { showBalance: false } }, T("10:05"));
+    const res = mergeFinykPrefsDelta(
+      s,
+      {
+        v: 1,
+        scalars: { showBalance: true, monthlyPlanJson: '{"a":1}' },
+      },
+      T("10:00"),
+    );
+    expect(res.effective.scalars).toEqual({ monthlyPlanJson: '{"a":1}' });
+  });
+
+  it("мітки в майбутньому (годинник спішить) перемагають лише до клампу сервера", () => {
+    // Сервер клампить client_ts до server_now (data-51), тож у merge
+    // приходить уже кламплене значення. Тут перевіряємо наслідок для самого
+    // злиття: оп із завищеною міткою справді блокує нормальні старіші.
+    let s = baseState();
+    s = apply(s, { v: 1, scalars: { showBalance: false } }, T("23:59"));
+    s = apply(s, { v: 1, scalars: { showBalance: true } }, T("10:00"));
+    expect(s.showBalance).toBe(false);
+    // а ось ЕЛЕМЕНТ іншого ключа не блокується чужою міткою
+    s = apply(s, exclude("other"), T("10:00"));
+    expect(s.excluded).toEqual(["other"]);
+  });
+});
+
+describe("повна заміна старим клієнтом (floor)", () => {
+  it("зберігає мітки, піднімає floor і відсікає старіші дельти", () => {
+    let s = baseState();
+    s = apply(s, exclude("tx"), T("10:00"));
+    const replaced = carryMetaOnFullReplace(
+      s.prefs,
+      { merchantRules: [] },
+      T("10:30"),
+    );
+    expect(readMeta(replaced).floor).toBe(T("10:30"));
+    const after = apply(
+      { ...s, prefs: replaced },
+      { v: 1, rules: { upsert: [rule("old", "k")], remove: [] } },
+      T("10:10"),
+    );
+    expect(after.prefs["merchantRules"]).toEqual([]);
+  });
+
+  it("без міток у рядку блоб не чіпається (поведінка як раніше)", () => {
+    const next = { merchantRules: [] };
+    expect(carryMetaOnFullReplace({ merchantRules: [1] }, next, 5)).toBe(next);
+  });
+});
+
+describe("межа міток", () => {
+  it("не росте безмежно: лишаються найновіші", () => {
+    let s = baseState();
+    for (let i = 0; i < 2100; i++) s = apply(s, exclude(`t${i}`), 1000 + i);
+    expect(Object.keys(readMeta(s.prefs).ts).length).toBeLessThanOrEqual(2000);
+    expect(readMeta(s.prefs).ts["e:t2099"]).toBe(3099);
+  });
+});

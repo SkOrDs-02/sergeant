@@ -46,7 +46,13 @@
  * setters never touch the read-tick) and keeps triggering as before.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+import {
+  getInitialPullVersion,
+  subscribeInitialPull,
+} from "../../../core/syncEngine/initialPullState";
+import { isFinykPrefsWritable } from "../lib/prefsWriteGate";
 
 import {
   diffFinykDualWriteOps,
@@ -70,6 +76,13 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
   const initialisedRef = useRef(false);
   const sqliteCacheTick = useFinykSqliteReadTick();
   const prevTickRef = useRef(sqliteCacheTick);
+  // Підписка на завершення першого pull: гейт `isFinykPrefsWritable` читає
+  // модульний стан, а ефект мусить перезапуститись, коли він змінився.
+  const initialPullVersion = useSyncExternalStore(
+    subscribeInitialPull,
+    getInitialPullVersion,
+    getInitialPullVersion,
+  );
 
   useEffect(() => {
     if (!isFinykDualWriteRegistered()) {
@@ -133,6 +146,23 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
       prevRef.current = next;
       return;
     }
+    // P1: залогінений користувач, чия копія ще не наздогнала акаунт (немає
+    // завершеного першого pull і локального рядка prefs): prefs-зріз не
+    // відправляємо, інакше повний знімок із порожніми правилами/готівкою/планом
+    // затер би хмарний рядок (старий бекенд) на всіх пристроях. База prefs
+    // НЕ рухається, тож після pull (`initialPullVersion` у залежностях)
+    // зміна, що ще лежить у слотах, піде вже як дельта проти знятої бази.
+    if (!isFinykPrefsWritable()) {
+      const rowsOnly: FinykDualWriteState = {
+        ...next,
+        prefs: prevRef.current.prefs,
+      };
+      if (diffFinykDualWriteOps(prevRef.current, rowsOnly).length > 0) {
+        triggerFinykDualWrite(prevRef.current, rowsOnly);
+      }
+      prevRef.current = rowsOnly;
+      return;
+    }
     // `useFinykStorageSlots` returns a fresh object literal on every
     // render, so this effect fires on every render — including the ones
     // it causes itself: `triggerFinykDualWrite` always ends with
@@ -148,5 +178,5 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     }
     triggerFinykDualWrite(prevRef.current, next);
     prevRef.current = next;
-  }, [slots, showBalance, sqliteCacheTick]);
+  }, [slots, showBalance, sqliteCacheTick, initialPullVersion]);
 }

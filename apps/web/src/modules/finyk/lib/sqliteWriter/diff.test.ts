@@ -762,9 +762,11 @@ describe("diffFinykDualWriteOps — prefs singleton", () => {
       };
       const ops = diffFinykDualWriteOps(prev, next);
       expect(ops).toHaveLength(1);
+      // P1: поряд із повним знімком оп несе дельту `prev → next`.
       expect(ops[0]).toEqual({
         kind: "prefs-upsert",
         prefs: makePrefs({ [field]: nextVal } as Partial<FinykPrefsSnapshot>),
+        delta: expect.objectContaining({ v: 1 }),
       });
     },
   );
@@ -871,6 +873,7 @@ describe("diffFinykDualWriteOps — детермінований порядок 
       {
         kind: "prefs-upsert",
         prefs: makePrefs({ showBalance: false }),
+        delta: { v: 1, scalars: { showBalance: false } },
       },
     ]);
   });

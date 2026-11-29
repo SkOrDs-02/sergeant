@@ -48,6 +48,8 @@
  */
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- keyed Map lookups after membership check; rename-only */
 
+import { computePrefsDelta, type FinykPrefsDelta } from "./prefsDelta.js";
+
 // -----------------------------------------------------------------------
 // Snapshot shapes — loose mirrors of the domain types, kept minimal so
 // the diff layer doesn't pull in the full domain package. The adapter
@@ -285,6 +287,12 @@ export interface NetworthUpsertOp {
 export interface PrefsUpsertOp {
   readonly kind: "prefs-upsert";
   readonly prefs: FinykPrefsSnapshot;
+  /**
+   * Що змінила саме ця правка (`prev → next`); їде в outbox як `prefs_delta`,
+   * сервер зливає по полях. Нема, коли бази `prev` не було: тоді лише повний
+   * знімок, як раніше.
+   */
+  readonly delta?: FinykPrefsDelta;
 }
 
 export type FinykDualWriteOp =
@@ -434,7 +442,15 @@ export function diffFinykDualWriteOps(
 
   // --- Singleton prefs ---
   if (prefsChanged(prev.prefs, next.prefs) && next.prefs) {
-    ops.push({ kind: "prefs-upsert", prefs: next.prefs });
+    ops.push(
+      prev.prefs
+        ? {
+            kind: "prefs-upsert",
+            prefs: next.prefs,
+            delta: computePrefsDelta(prev.prefs, next.prefs),
+          }
+        : { kind: "prefs-upsert", prefs: next.prefs },
+    );
   }
 
   return ops;
