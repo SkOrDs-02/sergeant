@@ -1,4 +1,7 @@
-import { messages } from "@shared/i18n/uk";
+// AI-DANGER: цей файл на критичному шляху (AuthContext). Лише `uk.core`:
+// повний `@shared/i18n/uk` тягне всі каталоги модулів у стартовий бандл
+// (+29 kB eager, спіймано заміром 2026-11-29).
+import { coreMessages as messages } from "@shared/i18n/uk.core";
 
 /**
  * Текст для 429 на формах входу. Сервер каже українською, скільки саме
