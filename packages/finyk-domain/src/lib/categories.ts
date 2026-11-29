@@ -4,6 +4,7 @@ import {
   MCC_CATEGORIES,
   P2P_TRANSFER_ID,
   P2P_TRANSFER_MCCS,
+  SPECIFIC_FIRST_IDS,
 } from "../constants";
 import {
   findMerchantRule,
@@ -156,7 +157,7 @@ export function getIncomeCategory(
   }
   const d = desc.toLowerCase();
   for (const cat of INCOME_CATEGORIES as readonly CategoryLike[]) {
-    if ((cat.keywords ?? []).some((k: string) => d.includes(k)))
+    if ((cat.keywords ?? []).some((k: string) => keywordMatches(d, k)))
       return getIncomeCategory("", cat.id, customCategories);
   }
   return getIncomeCategory("", "in_other", customCategories);
@@ -186,6 +187,79 @@ function keywordHaystack(desc: string): string {
   return JAR_TOP_UP_RE.test(desc) ? "" : desc.toLowerCase();
 }
 
+const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u;
+const LETTER_RUN_RE = /^[\p{L}\p{N}]*/u;
+
+/** Ключове слово до цієї довжини (символів) має закінчуватись на межі слова. */
+const SHORT_KEYWORD_MAX_LENGTH = 3;
+
+/**
+ * Закінчення, які дозволені після короткого кореня («газ» → «газу», «газом»),
+ * але не дають чужих слів («газета», «газон»).
+ */
+const SHORT_KEYWORD_SUFFIXES: ReadonlySet<string> = new Set([
+  "",
+  "а",
+  "у",
+  "и",
+  "і",
+  "е",
+  "є",
+  "ї",
+  "ю",
+  "м",
+  "ом",
+  "ем",
+  "ам",
+  "ах",
+  "ів",
+  "ою",
+  "ові",
+  "s",
+]);
+
+/**
+ * Чи містить `haystack` (уже в нижньому регістрі) ключове слово на межі слова.
+ *
+ * AI-CONTEXT (2026-11-29): `includes` ловив слово всередині чужого: «Газета»
+ * → «газ» (комунальні), «Асоціація» → «соц» (пенсія). Тому ЛІВА межа
+ * обовʼязкова завжди (перед збігом не літера й не цифра), а ПРАВА лише для
+ * коротких коренів (до 3 символів): довші слова-корені навмисно приймають
+ * закінчення («продукт» → «продукти», «комунал» → «комунальні»). `\b` тут
+ * не працює: під прапорцем `u` він бачить кирилицю як не-слово, тож межі
+ * міряються Unicode-класами літер і цифр. Ключове слово, що саме починається
+ * чи закінчується пробілом/пунктуацією («зп », «h&m»), відповідну межу вже
+ * несе в собі.
+ */
+export function keywordMatches(haystack: string, keyword: string): boolean {
+  if (!keyword) return false;
+  const first = keyword.charAt(0);
+  const last = keyword.charAt(keyword.length - 1);
+  const needLeft = LETTER_OR_DIGIT_RE.test(first);
+  const needRight =
+    LETTER_OR_DIGIT_RE.test(last) &&
+    Array.from(keyword).length <= SHORT_KEYWORD_MAX_LENGTH;
+  let from = 0;
+  for (;;) {
+    const at = haystack.indexOf(keyword, from);
+    if (at < 0) return false;
+    from = at + 1;
+    if (
+      needLeft &&
+      at > 0 &&
+      LETTER_OR_DIGIT_RE.test(haystack.charAt(at - 1))
+    ) {
+      continue;
+    }
+    if (needRight) {
+      const rest = haystack.slice(at + keyword.length);
+      const run = LETTER_RUN_RE.exec(rest)?.[0] ?? "";
+      if (!SHORT_KEYWORD_SUFFIXES.has(run)) continue;
+    }
+    return true;
+  }
+}
+
 export function getCategory(
   desc = "",
   mcc = 0,
@@ -199,10 +273,26 @@ export function getCategory(
     if (found) return found;
   }
   const haystack = keywordHaystack(desc);
-  for (const cat of CATEGORY_RESOLUTION_ORDER as readonly CategoryLike[]) {
+  // Два проходи: MCC банку — сильніший доказ за слово в описі, тож спершу
+  // MCC по ВСІХ категоріях, і лише потім слова («Apple Store» з MCC 5732 —
+  // «Покупки», а не «Підписки» за словом «apple»; «Магазин одягу» з MCC 5651
+  // — «Покупки», а не «Продукти» за словом «магазин»). Порядок категорій
+  // `CATEGORY_RESOLUTION_ORDER` лишається тай-брейком усередині кожного проходу.
+  //
+  // Виняток: вужчі категорії (`SPECIFIC_FIRST_IDS`: тварини, дім, подарунки)
+  // несуть докази точніші за широкий MCC супермаркету чи аптеки, тож їхні
+  // ключові слова йдуть ПЕРЕД MCC («Зоомагазин» з MCC 5411 — «Тварини»).
+  const resolutionOrder = CATEGORY_RESOLUTION_ORDER as readonly CategoryLike[];
+  const hasKeyword = (cat: CategoryLike) =>
+    (cat.keywords ?? []).some((k: string) => keywordMatches(haystack, k));
+  for (const cat of resolutionOrder) {
+    if (SPECIFIC_FIRST_IDS.has(cat.id) && hasKeyword(cat)) return cat;
+  }
+  for (const cat of resolutionOrder) {
     if ((cat.mccs ?? []).includes(mcc)) return cat;
-    if ((cat.keywords ?? []).some((k: string) => haystack.includes(k)))
-      return cat;
+  }
+  for (const cat of resolutionOrder) {
+    if (hasKeyword(cat)) return cat;
   }
   // Слабка підказка в самому кінці: код card-to-card переказу без жодного
   // іншого доказу (ні MCC каталогу, ні ключового слова) — це «Перекази

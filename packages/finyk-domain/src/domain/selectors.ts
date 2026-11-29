@@ -105,6 +105,9 @@ export function getMonthlySummary(
   // дельти й середні рахуються з них, а не з того, що показано на екрані.
   const spentMinor = Math.round(spent * 100);
   const incomeMinor = Math.round(income * 100);
+  // Баланс із точних копійок, округлення лише результату (канон § 6.1):
+  // 300,80 − 130,45 = 170,35 → «+170», а не 301 − 130 = «+171».
+  const balance = Math.round((incomeMinor - spentMinor) / 100);
   spent = Math.round(spent);
   income = Math.round(income);
   // `spent`/`income` keep backwards compatibility with existing callers,
@@ -113,7 +116,7 @@ export function getMonthlySummary(
   return {
     spent,
     income,
-    balance: income - spent,
+    balance,
     txCount,
     totalExpense: spent,
     totalIncome: income,
@@ -219,7 +222,13 @@ export function selectCategoryDistributionFromIndex(
       : top.reduce((s, c) => s + c.spent, 0);
   return top.map((c) => ({
     ...c,
-    pct: total > 0 ? Math.round((c.spent / total) * 100) : 0,
+    // Частка з точної суми категорії, а не з уже округленої гривні (§ 6.1).
+    pct:
+      total > 0
+        ? Math.round(
+            ((index?.catSpend?.[c.categoryId] ?? c.spent) / total) * 100,
+          )
+        : 0,
     color: c.color || getCatColor(c.categoryId, customCategories),
   }));
 }

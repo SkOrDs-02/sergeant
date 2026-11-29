@@ -15,7 +15,9 @@
  */
 
 import { INTERNAL_TRANSFER_ID } from "../constants";
+import { isForeignAccountTx } from "../lib/foreignAccountTx.js";
 import { txTimeMs } from "../lib/transactions.js";
+import { findCancelledTxIds } from "./refundMatching.js";
 import {
   resolveManualExpenseKind,
   type ManualExpenseEntry,
@@ -118,6 +120,15 @@ export interface CashBankTxLike {
   time?: number | undefined;
   mcc?: number | undefined;
   manual?: boolean | undefined;
+  /** Для парування «зняття ↔ Скасування. …» (`refundMatching.ts`). */
+  description?: string | undefined;
+  accountId?: string | null | undefined;
+  _accountId?: string | null | undefined;
+  currencyCode?: number | undefined;
+  /** Для відсікання валютних операцій без гривневого еквівалента. */
+  operationAmount?: number | undefined;
+  accountCurrencyCode?: unknown;
+  amountUah?: unknown;
 }
 
 /** Банківська операція, яка за правилом ADR-0076 є зняттям готівки. */
@@ -127,6 +138,10 @@ function isBankCashWithdrawal(
 ): boolean {
   if (tx.manual || tx.amount >= 0) return false;
   if (!CASH_WITHDRAWAL_MCCS.has(Number(tx.mcc))) return false;
+  // Рахунок не в гривні й без гривневого еквівалента: `amount` там у центах,
+  // а готівка на руках гривнева. Додати їх як копійки означало б прибрехати
+  // у 40 разів, тож таку операцію баланс не бачить.
+  if (isForeignAccountTx(tx)) return false;
   const ms = txTimeMs(tx.time);
   return isAtOrAfterCashAnchor(ms, cash);
 }
@@ -143,8 +158,11 @@ export function findCashTransferTxIds(
   const out = new Set<string>();
   if (!cash) return out;
   const overridden = new Set(cash.countAsExpenseTxIds);
+  // Скасоване зняття («Скасування. Банкомат …» тією ж сумою) гроші в руки не
+  // дало: оплату повернено на картку, тож готівку воно не поповнює.
+  const cancelled = findCancelledTxIds(transactions);
   for (const tx of transactions ?? []) {
-    if (!tx?.id || overridden.has(tx.id)) continue;
+    if (!tx?.id || overridden.has(tx.id) || cancelled.has(tx.id)) continue;
     if (isBankCashWithdrawal(tx, cash)) out.add(tx.id);
   }
   return out;

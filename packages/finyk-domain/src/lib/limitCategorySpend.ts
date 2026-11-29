@@ -11,7 +11,8 @@
  * (`mergeExpenseCategoryDefinitions`), а категорію ручної витрати — з
  * ручної таксономії (`MANUAL_EXPENSE_TAXONOMY`). Списки НЕ збігаються:
  * ручна детальніша, і кілька її слагів зводяться до іншого канонічного id —
- * `groceries → food`, `cafe → restaurant`, `tech → shopping`. Саме для цього
+ * `groceries → food`, `cafe → restaurant`, (`tech → shopping` лише за
+ * палітрою: у бюджетах «Техніка» окремий кошик, див. `categoryBucketIds`). Саме для цього
  * в таксономії існує поле `canonicalId`: «канонічна категорія MCC-каталогу,
  * у яку ця ручна категорія агрегується **в бюджетах**, аналітиці й палітрі».
  *
@@ -52,13 +53,21 @@ export type LimitCategoryInput = string | readonly string[];
 
 /**
  * Усі id, які лягають у той самий кошик, що й `categoryId`: сам id, його
- * канонічний id і всі ручні слаги з таким же канонічним id.
+ * канонічний id і всі ручні слаги з таким же кошиком обліку (`aggregateId`,
+ * за відсутності — `canonicalId`).
  */
 export function categoryBucketIds(categoryId: string): Set<string> {
   const canonical = canonicalManualCategoryId(categoryId);
   const ids = new Set<string>([categoryId, canonical]);
   for (const def of MANUAL_EXPENSE_TAXONOMY) {
-    if (def.canonicalId === canonical) ids.add(def.id);
+    // Кошик обліку — `aggregateId` (якщо є), а не палітровий `canonicalId`:
+    // «Техніка» (`tech`, canonicalId `shopping`) окремий кошик, і ліміт
+    // «Покупки» її НЕ приймає, інакше одна операція лягала б у два ліміти, а
+    // Аналітика показувала б їх окремо (рішення власника 2026-09-09).
+    // Охоплення чинних лімітів «Покупки» (з технікою) тримає не кошик, а
+    // набір id ліміту: `limitBudgetCategoryIds` дописує `tech` до ліміту без
+    // `categoryTaxonomyVersion: 2`.
+    if ((def.aggregateId ?? def.canonicalId) === canonical) ids.add(def.id);
   }
   return ids;
 }

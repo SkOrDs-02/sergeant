@@ -102,6 +102,63 @@ describe("cashOnHand — баланс", () => {
   });
 });
 
+describe("cashOnHand — скасоване й валютне зняття", () => {
+  it("скасоване зняття (−2000 і +2000 «Скасування. Банкомат») готівку не поповнює", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const bankTxs = [
+      {
+        ...withdrawal("w", CREATED + 60_000, -200_000),
+        description: "Банкомат Приват, Київ",
+      },
+      {
+        id: "c",
+        amount: 200_000,
+        time: sec(CREATED + 60_000 + 5 * 60_000),
+        description: "Скасування. Банкомат Приват, Київ",
+      },
+    ];
+    expect(computeCashBalanceMinor({ cash, bankTxs })).toBe(100_000);
+    expect(findCashTransferTxIds(bankTxs, cash).size).toBe(0);
+  });
+
+  it("нескасоване зняття поруч із чужим скасуванням лишається переказом", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const bankTxs = [
+      {
+        ...withdrawal("w", CREATED + 60_000, -200_000),
+        description: "Банкомат Приват, Київ",
+      },
+      {
+        id: "c",
+        amount: 150_000,
+        time: sec(CREATED + 120_000),
+        description: "Скасування. Банкомат Приват, Київ",
+      },
+    ];
+    expect(computeCashBalanceMinor({ cash, bankTxs })).toBe(300_000);
+  });
+
+  it("валютне зняття без гривневого еквівалента готівку не чіпає", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const usd = {
+      ...withdrawal("usd", CREATED + 1000, -10_000),
+      accountCurrencyCode: 840,
+    };
+    expect(computeCashBalanceMinor({ cash, bankTxs: [usd] })).toBe(100_000);
+    expect(findCashTransferTxIds([usd], cash).size).toBe(0);
+  });
+
+  it("валютне зняття з гривневим еквівалентом додає саме гривні", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const usd = {
+      ...withdrawal("usd", CREATED + 1000, -41_500),
+      accountCurrencyCode: 840,
+      amountUah: -41_500,
+    };
+    expect(computeCashBalanceMinor({ cash, bankTxs: [usd] })).toBe(141_500);
+  });
+});
+
 describe("cashOnHand — forward-only і перебиття", () => {
   it("зняття до створення рахунку лишається як було, після стає переказом", () => {
     const cash = createCashOnHand(0, CREATED);

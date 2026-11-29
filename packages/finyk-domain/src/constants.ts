@@ -127,8 +127,9 @@ export const MCC_CATEGORIES = [
       "iqos",
       "heet",
       "heets",
-      "стік",
-      "стіки",
+      // «стік»/«стіки» прибрано (2026-11-29): слово зловило «Ковбаски
+      // Салямі Стік» і «Стіки» зі стейкхаусу. Тютюнові стіки впізнаються за
+      // брендом (iqos, heets) і MCC 5993.
       "cig",
       "cigarette",
       "тютюн",
@@ -160,7 +161,18 @@ export const MCC_CATEGORIES = [
     id: "education",
     label: "Навчання",
     mccs: [5942, 8220, 8299],
-    keywords: ["книг", "курс", "udemy", "coursera"],
+    // «курс» самого по собі немає: слово зловило «Курс валют». Навчальні
+    // курси ловляться формами нижче і MCC 8220/8299.
+    keywords: [
+      "книг",
+      "курси",
+      "курсів",
+      "курсу з",
+      "онлайн-курс",
+      "онлайн курс",
+      "udemy",
+      "coursera",
+    ],
   },
   {
     // Комунальні існували ЛИШЕ у `lib/manualTaxonomy.ts` (з `canonicalId`,
@@ -186,6 +198,8 @@ export const MCC_CATEGORIES = [
       "комунал",
       "квартплат",
       "оселя",
+      // Короткий корінь: matcher вимагає кінець слова (+ відмінок), тож
+      // «Газета» більше не комунальні.
       "газ",
       "електро",
       "світло",
@@ -465,7 +479,7 @@ export const P2P_TRANSFER_MCCS: readonly number[] = [4829];
  * у пікерах (бюджети, фільтри, чат-контекст), і «Тварини» не мають стояти
  * вище за «Продукти».
  */
-const SPECIFIC_FIRST_IDS: ReadonlySet<string> = new Set([
+export const SPECIFIC_FIRST_IDS: ReadonlySet<string> = new Set([
   "pets",
   "home",
   "gifts",
