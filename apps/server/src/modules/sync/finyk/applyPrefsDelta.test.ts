@@ -41,7 +41,7 @@ describe("applyFinykPrefs з prefs_delta", () => {
       // повні колонки порожнього клієнта: сервер їх ігнорує
       prefs_json: '{"merchantRules":[]}',
       excluded_stat_tx_ids_json: "[]",
-      prefs_delta: { v: 1, excluded: { add: ["b"], remove: [] } },
+      prefs_delta: { v: 2, excluded: { add: ["b"], remove: [] } },
     });
     const r = await applyFinykPrefs(fake as unknown as PoolClient, o, "u1", TS);
     expect(r).toEqual({ status: "applied" });
@@ -57,7 +57,7 @@ describe("applyFinykPrefs з prefs_delta", () => {
     const row: Record<string, unknown> = {
       user_id: "u1",
       prefs_delta: {
-        v: 1,
+        v: 2,
         scalars: { showBalance: false },
         excluded: { add: ["x"], remove: [] },
       },
@@ -88,7 +88,7 @@ describe("applyFinykPrefs з prefs_delta", () => {
     await expect(
       applyFinykPrefs(
         fake as unknown as PoolClient,
-        op({ user_id: "u2", prefs_delta: { v: 1 } }),
+        op({ user_id: "u2", prefs_delta: { v: 2 } }),
         "u1",
         TS,
       ),

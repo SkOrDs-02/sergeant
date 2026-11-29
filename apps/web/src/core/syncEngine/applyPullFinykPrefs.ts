@@ -23,8 +23,13 @@
  * від знімка (його викликає singleton через `finykPrefsRebuild.ts` після тіка з
  * reject/retry і на старті).
  *
- * Ack не потребує перерахунку: видимий стан уже містить прийнятий оп, а
- * власний рядок знімка з'явиться на найближчому pull.
+ * Ack: видимий стан уже містить прийнятий оп, а власний рядок знімка
+ * з'явиться на найближчому pull. Після цього pull singleton ще раз
+ * перераховує видимий стан від злитого знімка (`requireMerged`): так видимий
+ * стан не лишається застарілим, коли власного рядка в pull не було (вікно
+ * деплою). Без злитого знімка (немає або сирий) прийняті оп-и складаються в
+ * локальну базу (`foldAckedFinykPrefsOps`), і reject/dead-letter перераховує
+ * стан від неї, а не лишає відхилений оп у видимому стані.
  *
  * Рядок БЕЗ маркера (старий сервер замінює рядок повними колонками клієнта і
  * кладе їх у журнал сирими): у порядку журналу це такий самий знімок, тож він
@@ -43,8 +48,12 @@
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import {
+  applyPrefsDeltaToColumns,
   columnsFromRow,
+  emptyPrefsColumns,
+  FINYK_PREFS_DELTA_FIELD,
   FINYK_PREFS_MERGED_FIELD,
+  parsePrefsDelta,
   resolvePulledPrefs,
   type PendingPrefsOp,
   type PrefsColumns,
@@ -329,22 +338,79 @@ function mergeRawRow(
 }
 
 /**
- * Перерахувати видимий стан від збереженого знімка + pending-дельт. Викликається
- * після reject/dead-letter і на старті: оп, що вийшов із
- * `pending`, перестає впливати на видимий стан. `false` - знімка нема або він
- * `dirty` (відстає від видимого стану), нічого не змінено.
+ * Прийнятий сервером (ack) власний оп накопичується в локальній базі, коли
+ * серверного злитого знімка немає (`null`) або він сирий (старий сервер не
+ * повертає власних рядків). Інакше `rebuildFinykPrefsView` не мав би від чого
+ * перераховувати: прийняті оп-и вже вийшли з черги, а знімка, що їх містить,
+ * немає. Для злитого знімка нічого не робимо: його замінить власний рядок
+ * журналу (повторне накладання дельти поверх нього повернуло б те, що сервер
+ * відсік за LWW).
+ */
+export function foldAckedFinykPrefsOps(
+  client: SqliteMigrationClient,
+  userId: string,
+  rows: readonly Record<string, unknown>[],
+): Promise<void> {
+  return exclusive(async () => {
+    const stored = await readFinykPrefsBase(client, userId);
+    if (stored && !stored.raw) return;
+    let cols = stored?.cols ?? emptyPrefsColumns();
+    let changed = false;
+    for (const row of rows) {
+      const delta = parsePrefsDelta(row[FINYK_PREFS_DELTA_FIELD]);
+      if (!delta) continue;
+      cols = applyPrefsDeltaToColumns(cols, delta);
+      changed = true;
+    }
+    if (!changed) return;
+    await writeBase(client, userId, {
+      v: 1,
+      seq: stored?.seq ?? 0,
+      cols,
+      raw: true,
+    });
+  });
+}
+
+/** Чи є в цього користувача видимий рядок `finyk_prefs`. */
+async function hasVisibleRow(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<boolean> {
+  try {
+    const rows = await client.all<{ x: number }>(
+      `SELECT 1 AS x FROM finyk_prefs WHERE user_id = ? LIMIT 1`,
+      [userId],
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Перерахувати видимий стан від бази + pending-дельт. Викликається після
+ * reject/dead-letter, після ack і на старті: оп, що вийшов із `pending`,
+ * перестає впливати на видимий стан. База - збережений знімок (злитий або
+ * сирий, у який `foldAckedFinykPrefsOps` складає прийняті оп-и); без знімка
+ * база порожня, але лише коли видимий рядок уже є (перерахунок не створює
+ * рядка, який пускає запис prefs повз `prefsWriteGate`).
+ *
+ * `requireMerged` - лише для злитого знімка (шлях після ack). `false` -
+ * нічого не змінено.
  */
 export function rebuildFinykPrefsView(
   client: SqliteMigrationClient,
   userId: string,
+  options: { requireMerged?: boolean } = {},
 ): Promise<boolean> {
   return exclusive(async () => {
     const stored = await readFinykPrefsBase(client, userId);
-    // Знімок зі сирого рядка (старий сервер): власних оп-ів у ньому нема й бути
-    // не може, перерахунок від нього відкотив би прийняті оп-и.
-    if (!stored || stored.raw) return false;
+    if (options.requireMerged && (!stored || stored.raw)) return false;
+    if (!stored && !(await hasVisibleRow(client, userId))) return false;
+    const base = stored?.cols ?? emptyPrefsColumns();
     // Епоха як `updated_at`: CASE у upsert лишає наявне, свіжіше значення.
-    await writeVisible(client, userId, stored.cols, "1970-01-01T00:00:00.000Z");
+    await writeVisible(client, userId, base, "1970-01-01T00:00:00.000Z");
     return true;
   });
 }

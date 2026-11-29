@@ -168,6 +168,11 @@ export interface MergeResult {
   state: FinykPrefsState;
   /** Лише те, що справді прийнято (відсічене за LWW сюди не потрапляє). */
   effective: FinykPrefsDelta;
+  /**
+   * Скільки правок елементів мовчки відкинуто, бо мітка опа не новіша за `floor`
+   * (обрізка міток підняла його: старішу правку вирішити вже нічим).
+   */
+  droppedByFloor: number;
 }
 
 /**
@@ -187,8 +192,12 @@ export function mergeFinykPrefsDelta(
   const meta = readMeta(prefs);
   const eff: FinykPrefsDelta = { v: 2 };
 
+  let droppedByFloor = 0;
   const accepts = (key: string): boolean => {
-    if (!(opTsMs > meta.floor)) return false;
+    if (!(opTsMs > meta.floor)) {
+      droppedByFloor += 1;
+      return false;
+    }
     const t = meta.ts[key];
     if (t === undefined) return true;
     if (opTsMs !== t) return opTsMs > t;
@@ -301,7 +310,7 @@ export function mergeFinykPrefsDelta(
   // самою функцією, що й клієнт (див. контракт-тести).
   const merged = applyPrefsDelta({ ...state, prefs }, eff);
   writeMeta(merged.prefs, meta);
-  return { state: merged, effective: eff };
+  return { state: merged, effective: eff, droppedByFloor };
 
   // -------------------------------------------------------------------------
   // Готівка: ідентичність = createdAt
@@ -323,39 +332,23 @@ export function mergeFinykPrefsDelta(
     };
 
     // 1. Видалення: лише рахунок із цією ідентичністю; час не порівнюється
-    // (видалення перемагає запізнілі правки). v1 `clear` без бази = чинний
-    // рахунок, але лише якщо оп новіший за його створення.
+    // (видалення перемагає запізнілі правки). Без `baseCreatedAt` (рукописна
+    // дельта) це чинний рахунок.
     if (d.clear) {
       const target = d.baseCreatedAt ?? cur?.createdAt;
       if (target !== undefined) {
-        const v1Stale =
-          d.baseCreatedAt === undefined && opTsMs <= ctsOf(target).ts;
-        if (!v1Stale) {
-          if (cur && cur.createdAt === target) {
-            c.clear = true;
-            c.baseCreatedAt = target;
-            cur = null;
-          }
-          bury(target);
+        if (cur && cur.createdAt === target) {
+          c.clear = true;
+          c.baseCreatedAt = target;
+          cur = null;
         }
+        bury(target);
       }
     }
 
-    // 2. Створення. v1 `set`: «створити» лише коли рахунку немає і tombstone
-    // старіший за оп; інакше це правка суми чинного.
+    // 2. Створення.
     let create: CashCreateDelta | undefined = d.create;
     let amountEdit: number | undefined = d.amount;
-    if (!create && d.set) {
-      if (cur === null) {
-        if (!tomb(d.set.createdAt) && opTsMs > (meta.ts["cdel"] ?? 0))
-          create = {
-            initialAmount: d.set.initialAmount,
-            createdAt: d.set.createdAt,
-          };
-      } else {
-        amountEdit = d.set.initialAmount;
-      }
-    }
     // Ідентичність, до якої застосовуємо правки.
     let editId: number | undefined = d.create
       ? undefined
@@ -468,7 +461,7 @@ function explodeCreate(
   return out;
 }
 
-/** Початковий стан нового рахунку + правки тієї ж дельти (v1 `set` + поправки). */
+/** Початковий стан нового рахунку + правки тієї ж дельти (`create` + поправки). */
 function foldCreate(
   cr: CashCreateDelta,
   d: NonNullable<FinykPrefsDelta["cash"]>,

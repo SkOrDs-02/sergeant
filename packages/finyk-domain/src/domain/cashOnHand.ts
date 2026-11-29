@@ -148,13 +148,30 @@ export function setCashFlowOption(
   return Object.keys(flow).length ? { ...rest, flowOptions: flow } : rest;
 }
 
+/**
+ * `createdAt` - ідентичність рахунку в `prefs_delta`, тож новий рахунок не
+ * може збігтися з `createdAt` наявного чи щойно видаленого (однаковий мілісекундний
+ * штамп зробив би правку старого рахунку правкою нового). Збіг зсувається
+ * на 1 мс, доки штамп не стане унікальним.
+ */
+export function uniqueCashCreatedAt(
+  nowMs: number,
+  taken: Iterable<number> = [],
+): number {
+  const used = new Set(taken);
+  let at = Math.round(nowMs);
+  while (used.has(at)) at += 1;
+  return at;
+}
+
 export function createCashOnHand(
   amountMinor: number,
   nowMs: number,
+  takenCreatedAt: Iterable<number> = [],
 ): CashOnHandState {
   return {
     initialAmount: Math.round(amountMinor),
-    createdAt: Math.round(nowMs),
+    createdAt: uniqueCashCreatedAt(nowMs, takenCreatedAt),
     adjustments: [],
     countAsExpenseTxIds: [],
     preferForManual: false,

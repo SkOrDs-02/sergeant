@@ -6,7 +6,7 @@
  * рахує з нього похідне: баланс і набір банківських знять, що стали
  * переказом на готівку. Сама арифметика живе в `finyk-domain/domain/cashOnHand`.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   computeCashBalanceMinor,
   createCashOnHand,
@@ -96,10 +96,19 @@ export function useFinykCashOnHand(
     [transferKey],
   );
 
+  // Усі `createdAt`, які бачила ця сесія (у т. ч. видаленого рахунку): новий
+  // рахунок не повторює ідентичність попереднього (див. `uniqueCashCreatedAt`).
+  const seenCreatedAt = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (cashOnHand) seenCreatedAt.current.add(cashOnHand.createdAt);
+  }, [cashOnHand]);
+
   const createCash = useCallback(
     (amountMinor: number) => {
       setCashOnHand(
-        (prev) => prev ?? createCashOnHand(amountMinor, Date.now()),
+        (prev) =>
+          prev ??
+          createCashOnHand(amountMinor, Date.now(), seenCreatedAt.current),
       );
     },
     [setCashOnHand],

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyFinykPrefsDeltaPull,
+  foldAckedFinykPrefsOps,
   rebuildFinykPrefsView,
 } from "./applyPullFinykPrefs.js";
 
@@ -44,6 +45,8 @@ class Disk {
           const v = d.kv.get(String(p[0]));
           return v === undefined ? [] : [{ value: v }];
         }
+        if (/SELECT 1 AS x FROM finyk_prefs/.test(sql))
+          return d.prefs === null ? [] : [{ x: 1 }];
         if (/julianday\(\?\) >= julianday\(updated_at\)/.test(sql))
           return d.prefs === null
             ? []
@@ -172,9 +175,51 @@ describe("applyFinykPrefsDeltaPull: довговічний знімок + pendin
     expect(disk.showBalance).toBe(true);
   });
 
-  it("перерахунок без знімка нічого не робить", async () => {
+  it("перерахунок без знімка і без видимого рядка нічого не робить", async () => {
     const disk = new Disk();
     expect(await rebuildFinykPrefsView(disk.client(), USER)).toBe(false);
+    expect(disk.prefs).toBeNull();
+  });
+
+  it("без знімка: відхилений оп виходить із видимого стану, прийнятий лишається", async () => {
+    const disk = new Disk();
+    disk.prefs = { show_balance: 1 };
+    // k0 прийнято (ack), знімка від сервера немає: оп складається в локальну базу.
+    await foldAckedFinykPrefsOps(disk.client(), USER, [balOp("k0", false).row]);
+    // k1 відхилено сервером, але вже накладений локально.
+    disk.outbox = [balOp("k1", true), balOp("k2", true)];
+    disk.prefs = { ...disk.prefs, show_balance: 1 };
+    disk.outbox[0]!.status = "rejected";
+    expect(await rebuildFinykPrefsView(disk.client(), USER)).toBe(true);
+    // база(k0: false) + pending k2(true)
+    expect(disk.showBalance).toBe(true);
+    disk.outbox[1]!.status = "rejected";
+    expect(await rebuildFinykPrefsView(disk.client(), USER)).toBe(true);
+    // обидва відхилені: лишається прийнятий k0
+    expect(disk.showBalance).toBe(false);
+  });
+
+  it("requireMerged: без злитого знімка перерахунок після ack не чіпає стан", async () => {
+    const disk = new Disk();
+    disk.prefs = { show_balance: 1 };
+    expect(
+      await rebuildFinykPrefsView(disk.client(), USER, { requireMerged: true }),
+    ).toBe(false);
+  });
+
+  it("після ack: злитий знімок + pending перераховуються (застарілий вигляд виправляється)", async () => {
+    const disk = new Disk();
+    await applyFinykPrefsDeltaPull(
+      disk.client(),
+      pullOp(1, snapshotRow("kS", true)),
+      USER,
+    );
+    disk.prefs = { ...disk.prefs, show_balance: 0 }; // застарілий вигляд
+    disk.outbox = [balOp("kP", false)];
+    expect(
+      await rebuildFinykPrefsView(disk.client(), USER, { requireMerged: true }),
+    ).toBe(true);
+    expect(disk.showBalance).toBe(false); // знімок(true) + pending kP(false)
   });
 
   it("чужий user_id відхиляється", async () => {
@@ -236,13 +281,32 @@ describe("applyFinykPrefsDeltaPull: старий сервер (рядок без
     expect(disk.showBalance).toBe(false);
   });
 
-  it("перерахунок після сирого знімка заборонений (не відкочує прийняті оп-и)", async () => {
+  it("сирий знімок: прийнятий оп складається в базу, відхилений виходить із видимого стану", async () => {
     const disk = new Disk();
     await applyFinykPrefsDeltaPull(
       disk.client(),
       pullOp(1, raw(true), "2026-11-29T10:00:00.000Z"),
       USER,
     );
-    expect(await rebuildFinykPrefsView(disk.client(), USER)).toBe(false);
+    await foldAckedFinykPrefsOps(disk.client(), USER, [balOp("kA", false).row]);
+    disk.outbox = [{ ...balOp("kR", true), status: "rejected" }];
+    expect(await rebuildFinykPrefsView(disk.client(), USER)).toBe(true);
+    expect(disk.showBalance).toBe(false); // сирий(true) + прийнятий kA(false)
+    // requireMerged (шлях після ack) сирий знімок не чіпає.
+    expect(
+      await rebuildFinykPrefsView(disk.client(), USER, { requireMerged: true }),
+    ).toBe(false);
+  });
+
+  it("злитий знімок не змінюється ack-ом (повторне накладання відсічене б LWW)", async () => {
+    const disk = new Disk();
+    await applyFinykPrefsDeltaPull(
+      disk.client(),
+      pullOp(1, snapshotRow("kS", true)),
+      USER,
+    );
+    const before = disk.kv.get(`finyk_prefs_base:${USER}`);
+    await foldAckedFinykPrefsOps(disk.client(), USER, [balOp("kA", false).row]);
+    expect(disk.kv.get(`finyk_prefs_base:${USER}`)).toBe(before);
   });
 });

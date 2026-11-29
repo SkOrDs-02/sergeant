@@ -8,6 +8,7 @@ import {
   findCashTransferTxIds,
   sanitizeCashOnHand,
   toggleCashCountAsExpense,
+  uniqueCashCreatedAt,
   withCashAdjustment,
 } from "./cashOnHand.js";
 import {
@@ -29,6 +30,18 @@ const withdrawal = (id: string, ms: number, amount = -50_000) => ({
   amount,
   time: sec(ms),
   mcc: 6011,
+});
+
+describe("cashOnHand — унікальність createdAt (ідентичність рахунку)", () => {
+  it("збіг зі штампом наявного/видаленого рахунку зсувається на 1 мс до унікального", () => {
+    expect(createCashOnHand(0, CREATED, [CREATED]).createdAt).toBe(CREATED + 1);
+    expect(
+      createCashOnHand(0, CREATED, [CREATED, CREATED + 1, CREATED + 2])
+        .createdAt,
+    ).toBe(CREATED + 3);
+    expect(uniqueCashCreatedAt(CREATED, [CREATED + 5])).toBe(CREATED);
+    expect(createCashOnHand(0, CREATED).createdAt).toBe(CREATED);
+  });
 });
 
 describe("cashOnHand — баланс", () => {

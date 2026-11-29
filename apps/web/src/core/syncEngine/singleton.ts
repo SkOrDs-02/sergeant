@@ -755,7 +755,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
   const fpr = createFinykPrefsRebuilder(shared);
   let pushedSincePull = false;
   return createSyncEngineWriterRuntime({
-    pushDeps: {
+    pushDeps: fpr.wrapPushDeps({
       drain: async (options) => {
         const userId = await shared.resolveUserId();
         if (!userId) return [];
@@ -808,7 +808,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
       // яку оживляє лише ручний тап. Контракт і межі довіри до
       // `navigator.onLine` — у докстрінгу `isOnline` (`syncV2.pushLoop.ts`).
       isOnline: () => navigator.onLine,
-    },
+    }),
     setInterval: (handler, ms) => window.setInterval(handler, ms),
     clearInterval: (handle) => window.clearInterval(handle as number),
     eventTarget: window,
@@ -891,7 +891,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
       if (pushedSincePull && (caughtUp || unsettled)) {
         pushedSincePull = false;
         void bootSyncEngineReader().then((reader) => {
-          void reader?.pullOnce().catch(() => {
+          void reader?.pullOnce().then(fpr.afterPull, () => {
             /* reader already reported this; its next tick retries */
           });
         });

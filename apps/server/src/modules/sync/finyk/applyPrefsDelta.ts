@@ -1,12 +1,14 @@
 import type { PoolClient } from "pg";
 
 import type { SyncV2Op } from "../../../http/schemas.js";
+import { logger } from "../../../obs/logger.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import {
   deviceTag,
   FINYK_PREFS_DELTA_FIELD,
   FINYK_PREFS_MERGED_FIELD,
   mergeFinykPrefsDelta,
+  readMeta,
   stripMeta,
   type FinykPrefsDelta,
   type FinykPrefsState,
@@ -101,13 +103,23 @@ export async function applyFinykPrefsDelta(
     [userId],
   );
   const cur = existing.rows[0];
-  const { state, effective } = mergeFinykPrefsDelta(
+  const { state, effective, droppedByFloor } = mergeFinykPrefsDelta(
     stateFromRow(cur),
     delta,
     clientTs.getTime(),
     deviceTag(originDeviceId),
     options,
   );
+
+  if (droppedByFloor > 0) {
+    // Без user id і значень prefs (Hard Rule #21): лише лічильник і мітки часу.
+    logger.info({
+      msg: "finyk_prefs_edit_dropped_by_floor",
+      dropped: droppedByFloor,
+      clientTs: clientTs.getTime(),
+      floor: readMeta(state.prefs).floor,
+    });
+  }
 
   const prefsJson = JSON.stringify(state.prefs);
   const excluded = JSON.stringify(state.excluded);

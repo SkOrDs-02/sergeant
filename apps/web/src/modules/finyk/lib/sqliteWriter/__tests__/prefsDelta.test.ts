@@ -143,11 +143,11 @@ describe("applyPrefsDeltaToColumns: збіжність двох пристрої
     dismissed: [],
   });
   const phone: FinykPrefsDelta = {
-    v: 1,
+    v: 2,
     cash: { adjustmentsAdd: [{ id: "adj_phone", amount: -300, at: 5 }] },
   };
   const laptop: FinykPrefsDelta = {
-    v: 1,
+    v: 2,
     excluded: { add: ["tx_1"], remove: [] },
   };
 
@@ -172,10 +172,10 @@ describe("applyPrefsDeltaToColumns: збіжність двох пристрої
   it("видалення правила й додавання іншого: обидві дії", () => {
     const out = applyPrefsDeltaToColumns(
       applyPrefsDeltaToColumns(base(), {
-        v: 1,
+        v: 2,
         rules: { upsert: [], remove: ["r1"] },
       }),
-      { v: 1, rules: { upsert: [rule("r9", "z")], remove: [] } },
+      { v: 2, rules: { upsert: [rule("r9", "z")], remove: [] } },
     );
     expect(
       JSON.parse(out.prefsJson).merchantRules.map((r: { id: string }) => r.id),
@@ -269,7 +269,7 @@ describe("pull: finyk_prefs, схема «знімок сервера + несп
     show_balance: 1,
     excluded_stat_tx_ids_json: "[]",
     dismissed_recurring_json: "[]",
-    prefs_delta: { v: 1 },
+    prefs_delta: { v: 2 },
     prefs_merged: key,
     ...over,
   });
@@ -300,7 +300,7 @@ describe("pull: finyk_prefs, схема «знімок сервера + несп
 
   it("чужий злитий знімок береться цілком, власна неспушена дельта накладається поверх", async () => {
     await queue("my-1", {
-      v: 1,
+      v: 2,
       scalars: { monthlyPlanJson: '{"income":2000}' },
     });
     const outcome = await applyPullOp(
@@ -324,7 +324,7 @@ describe("pull: finyk_prefs, схема «знімок сервера + несп
 
   it("власний запис повертається і НЕ пропускається; прийнята дельта не накладається вдруге", async () => {
     await queue("my-1", {
-      v: 1,
+      v: 2,
       scalars: { monthlyPlanJson: '{"income":2000}' },
     });
     // Сервер відсіяв нашу правку за LWW: у знімку 3000 (ключ нашого опа my-1).

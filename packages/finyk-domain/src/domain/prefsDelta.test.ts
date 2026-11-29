@@ -7,6 +7,7 @@ import {
   columnsToLike,
   computePrefsDelta,
   emptyPrefsColumns,
+  isPrefsDelta,
   legacyFullToDelta,
   parsePrefsDelta,
   resolvePulledPrefs,
@@ -286,13 +287,11 @@ describe("v2: ідентичність рахунку готівки = createdAt
     expect(cashOf(applyPrefsDeltaToColumns(withCash(A), d))).toBeUndefined();
   });
 
-  it("v1 `set` лишається прийнятним: нова createdAt = новий рахунок", () => {
-    const d = parsePrefsDelta({
-      v: 1,
-      cash: { set: { initialAmount: 7, createdAt: 3000 } },
-    }) ?? { v: 1 };
-    const out = applyPrefsDeltaToColumns(withCash(A), d);
-    expect(cashOf(out)).toMatchObject({ createdAt: 3000, initialAmount: 7 });
+  it("дельта `v: 1` не розбирається (формат не випускався)", () => {
+    expect(
+      parsePrefsDelta({ v: 1, scalars: { showBalance: false } }),
+    ).toBeNull();
+    expect(isPrefsDelta({ v: 1 })).toBe(false);
   });
 });
 

@@ -223,7 +223,7 @@ describe("P1: два пристрої через справжній apply", () =
       idempotency_key: "kx",
       row: {
         user_id: USER,
-        prefs_delta: { v: 1, scalars: { showBalance: true } },
+        prefs_delta: { v: 2, scalars: { showBalance: true } },
       },
     } as unknown as SyncV2Op;
     const db2 = fakeDb();

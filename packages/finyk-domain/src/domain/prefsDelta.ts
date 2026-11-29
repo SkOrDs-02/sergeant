@@ -20,16 +20,12 @@
  *      стани збігаються за побудовою;
  *  (в) кожен ключ `CashOnHandState` переживає цикл.
  *
- * Версії формату. v1 (випущені клієнти): `cash.set {initialAmount, createdAt}`
- * з іншою `createdAt` означало «новий рахунок», а решта полів готівки не
- * знала, до якого саме рахунку належить. Це давало тиху втрату даних
- * (запізніла правка перестворювала видалений рахунок порожньою оболонкою,
- * поправка чіплялась до чужого рахунку). v2: ІДЕНТИЧНІСТЬ рахунку готівки =
- * його `createdAt`. Дельта розводить «створити рахунок» (`cash.create`, повний
- * початковий стан) і «правка чинного» (`baseCreatedAt` + `amount`/поправки/
- * множини/прапорці): застосовується лише коли чинний рахунок має ту саму
- * `createdAt`, інакше відкидається як правка видаленого/заміненого рахунку.
- * Сервер приймає v1 і v2, клієнт шле v2.
+ * Ідентичність рахунку готівки = його `createdAt`. Дельта розводить «створити
+ * рахунок» (`cash.create`, повний початковий стан) і «правка чинного»
+ * (`baseCreatedAt` + `amount`/поправки/множини/прапорці): правка застосовується
+ * лише коли чинний рахунок має ту саму `createdAt`, інакше відкидається як
+ * правка видаленого/заміненого рахунку. Формат має одну версію (`v: 2`); `v: 1`
+ * ніколи не випускався, тож не підтримується ні клієнтом, ні сервером.
  */
 
 export const FINYK_PREFS_DELTA_FIELD = "prefs_delta" as const;
@@ -88,7 +84,7 @@ export interface CashAdjustmentDelta {
   at: number;
 }
 
-/** Повний початковий стан рахунку готівки (`cash.create`, v2). */
+/** Повний початковий стан рахунку готівки (`cash.create`). */
 export interface CashCreateDelta {
   initialAmount: number;
   createdAt: number;
@@ -101,8 +97,8 @@ export interface CashCreateDelta {
 }
 
 export interface FinykPrefsDelta {
-  /** 1 - випущені клієнти (без `baseCreatedAt`), 2 - ідентичність рахунку. */
-  v: 1 | 2;
+  /** Єдина версія формату (ідентичність рахунку готівки = `createdAt`). */
+  v: 2;
   scalars?: { monthlyPlanJson?: string; showBalance?: boolean };
   rules?: { upsert: Json[]; remove: string[] };
   excluded?: IdSetDelta;
@@ -112,15 +108,14 @@ export interface FinykPrefsDelta {
   cash?: {
     /**
      * Ідентичність рахунку (його `createdAt`), до якого зроблені решта полів
-     * цієї дельти. Для `clear` це рахунок, що видаляється. Немає (v1) = «чинний».
+     * цієї дельти. Для `clear` це рахунок, що видаляється. Клієнт завжди його
+     * ставить; відсутній (рукописна дельта) трактується як «чинний рахунок».
      */
     baseCreatedAt?: number;
-    /** v2: створити рахунок з повним початковим станом (замінює чинний). */
+    /** Створити рахунок з повним початковим станом (замінює чинний). */
     create?: CashCreateDelta;
-    /** v2: нова сума чинного рахунку (`baseCreatedAt`). */
+    /** Нова сума чинного рахунку (`baseCreatedAt`). */
     amount?: number;
-    /** v1: нова сума/мить; інша `createdAt`, ніж у чинного, = новий рахунок. */
-    set?: { initialAmount: number; createdAt: number };
     clear?: true;
     adjustmentsAdd?: CashAdjustmentDelta[];
     countAsExpense?: IdSetDelta;
@@ -530,7 +525,7 @@ function parseCashCreate(raw: unknown): CashCreateDelta | undefined {
 }
 
 /**
- * `row.prefs_delta` -> санітизована дельта. `null`, якщо це не дельта v1/v2
+ * `row.prefs_delta` -> санітизована дельта. `null`, якщо це не дельта v2
  * (немає/інша версія). Зіпсовані елементи відкидаються поштучно.
  */
 export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
@@ -542,9 +537,9 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
       return null;
     }
   }
-  if (!isObj(value) || (value["v"] !== 1 && value["v"] !== 2)) return null;
+  if (!isObj(value) || value["v"] !== 2) return null;
 
-  const out: FinykPrefsDelta = { v: value["v"] };
+  const out: FinykPrefsDelta = { v: 2 };
 
   const sc = value["scalars"];
   if (isObj(sc)) {
@@ -580,18 +575,6 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
     const create = parseCashCreate(cash["create"]);
     if (create) c.create = create;
     if (isInt(cash["amount"]) && !c.clear) c.amount = cash["amount"];
-    const set = cash["set"];
-    if (
-      isObj(set) &&
-      isInt(set["initialAmount"]) &&
-      isInt(set["createdAt"]) &&
-      !c.clear
-    ) {
-      c.set = {
-        initialAmount: set["initialAmount"],
-        createdAt: set["createdAt"],
-      };
-    }
     const adjAdd = parseAdjustments(cash["adjustmentsAdd"]);
     if (adjAdd.length) c.adjustmentsAdd = adjAdd;
     const cnt = idSet(cash["countAsExpense"]);
@@ -618,7 +601,7 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
 export function isPrefsDelta(v: unknown): v is FinykPrefsDelta {
   if (v === null || typeof v !== "object") return false;
   const ver = (v as { v?: unknown }).v;
-  return ver === 1 || ver === 2;
+  return ver === 2;
 }
 
 function prefsObj(json: string): Json {
@@ -632,7 +615,7 @@ function rulesOf(prefs: Json): Json[] {
     : [];
 }
 
-/** Що змінилось між `prev` і `next`; `{ v: 1 }`, якщо нічого. */
+/** Що змінилось між `prev` і `next`; `{ v: 2 }`, якщо нічого. */
 export function computePrefsDelta(
   prev: PrefsLike,
   next: PrefsLike,
@@ -737,7 +720,7 @@ export function legacyFullToDelta(cols: PrefsColumns): FinykPrefsDelta {
  * виклику; клієнт накладає дельту, яку сервер уже вирішив (або власну ще не
  * відправлену). Не мутує вхід.
  *
- * Правки готівки (v2) діють лише на рахунок із `baseCreatedAt`; `clear` з
+ * Правки готівки діють лише на рахунок із `baseCreatedAt`; `clear` з
  * `baseCreatedAt` видаляє лише його, а `create` замінює чинний рахунок.
  */
 export function applyPrefsDelta(
@@ -770,19 +753,12 @@ export function applyPrefsDelta(
   if (delta.cash) {
     const d = delta.cash;
     let cash = readCash(prefs["cashOnHand"]);
-    // Видалення: v2 прив'язане до ідентичності (інший чинний рахунок не чіпає).
+    // Видалення прив'язане до ідентичності (інший чинний рахунок не чіпає).
     if (d.clear) {
       if (d.baseCreatedAt === undefined || cash?.createdAt === d.baseCreatedAt)
         cash = null;
     }
     if (d.create) cash = cashFromCreate(d.create);
-    else if (d.set) {
-      // v1: інша `createdAt` = новий рахунок.
-      cash =
-        cash && cash.createdAt === d.set.createdAt
-          ? { ...cash, initialAmount: d.set.initialAmount }
-          : freshCash(d.set);
-    }
     // Правки діють лише на рахунок, до якого зроблені (ідентичність =
     // `createdAt`); час поправки з `createdAt` НЕ порівнюється: годинник
     // пристрою, що відстає, не повинен губити легітимну поправку.
@@ -790,7 +766,6 @@ export function applyPrefsDelta(
       cash !== null &&
       !d.clear &&
       (d.create !== undefined ||
-        d.set !== undefined ||
         d.baseCreatedAt === undefined ||
         cash.createdAt === d.baseCreatedAt);
     if (cash && editable && !d.create) {
