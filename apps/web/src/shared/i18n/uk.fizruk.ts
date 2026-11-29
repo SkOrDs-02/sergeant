@@ -659,7 +659,7 @@ export const fizrukPageMessages = {
     groupMuscles: "Мʼязи",
     saveCta: "Зберегти позначки",
     /** Короткі підписи кнопок кроку болю: у два рядки на 360 px не переносяться. */
-    saveShort: "Зберегти",
+    shortSave: "Зберегти",
     musclesToggleHint: "розгорнути",
     markedSuffix: "уже позначено",
     today: "сьогодні",

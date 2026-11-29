@@ -478,7 +478,7 @@ export function WorkoutFinishSheets({
                   згорнутій групі мʼязів, тож «скільки я позначив» більше
                   не треба рахувати очима по підсвічених чипах.
                 */}
-                  {injuryCopy.saveShort}
+                  {injuryCopy.shortSave}
                   {finishFlash.injurySites.length > 0
                     ? ` (${finishFlash.injurySites.length})`
                     : ""}
