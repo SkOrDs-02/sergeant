@@ -1,4 +1,5 @@
 import type {
+  NutritionNotFoodHint,
   NutritionNotFoodKind,
   NutritionPhotoResult,
 } from "@sergeant/api-client";
@@ -20,13 +21,24 @@ const NOT_FOOD_COPY: Record<
     lead: "Це людина, а не страва",
     action: "Наведи камеру на тарілку або введи КБЖВ вручну.",
   },
+  other: {
+    lead: "Не бачу тут страви",
+    action: "Спробуй інше фото або введи КБЖВ вручну.",
+  },
+};
+
+/** Чек і меню: окрема репліка поверх `notFoodKind: "other"` (D5). */
+const NOT_FOOD_HINT_COPY: Record<
+  NutritionNotFoodHint,
+  { lead: string; action: string }
+> = {
   receipt: {
     lead: "Це схоже на чек, а не на їжу",
     action: "Чеки розбирає Фінік. Для журналу зроби фото страви.",
   },
-  other: {
-    lead: "Не бачу тут страви",
-    action: "Спробуй інше фото або введи КБЖВ вручну.",
+  menu: {
+    lead: "Це схоже на меню, а не на їжу",
+    action: "Для журналу сфотографуй страву, яку ти їси.",
   },
 };
 
@@ -40,12 +52,20 @@ const NOT_FOOD_COPY: Record<
 export function notFoodMessage(
   dishName?: string | null,
   kind?: NutritionNotFoodKind | null,
+  hint?: NutritionNotFoodHint | null,
 ): string {
   const what = (dishName || "").trim();
-  const copy = NOT_FOOD_COPY[kind ?? "other"];
-  return what
-    ? `${copy.lead}: на фото схоже на «${what}». ${copy.action}`
-    : `${copy.lead}. ${copy.action}`;
+  // Запасний варіант на майбутнє: невідоме значення від новішого сервера не
+  // має ронятись на `undefined.lead`.
+  const copy =
+    (hint ? NOT_FOOD_HINT_COPY[hint] : undefined) ??
+    NOT_FOOD_COPY[kind ?? "other"] ??
+    NOT_FOOD_COPY.other;
+  return hint && NOT_FOOD_HINT_COPY[hint]
+    ? `${copy.lead}. ${copy.action}`
+    : what
+      ? `${copy.lead}: на фото схоже на «${what}». ${copy.action}`
+      : `${copy.lead}. ${copy.action}`;
 }
 
 /** Мапінг відповіді analyze-photo → поля кроку «fill» AddMealSheet. */

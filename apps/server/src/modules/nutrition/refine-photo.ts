@@ -62,13 +62,15 @@ null, це означає «минулого разу не порахував»,
 Якщо на фото немає їжі (тварина, людина, предмет, порожній кадр) – жодні
 уточнення цього не міняють: поверни "isFood": false, у "dishName" напиши, що
 насправді на фото, у "notFoodKind" – категорію кадру ("animal" для тварини,
-"person" для людини, "receipt" для чека, рахунку чи меню, "other" для решти), "macros" усі null, "ingredients" і
+"person" для людини, "other" для решти; для чека, рахунку, меню чи прайсу
+"other" плюс "notFoodHint": "receipt" або "menu"), "macros" усі null, "ingredients" і
 "questions" – порожні. Якщо їжа на фото є, "notFoodKind" – null.
 
 Формат JSON:
 {
   "isFood": boolean,
-  "notFoodKind": "animal"|"person"|"receipt"|"other"|null,
+  "notFoodKind": "animal"|"person"|"other"|null,
+  "notFoodHint": "receipt"|"menu"|null,
   "dishName": string,
   "confidence": number, // 0..1
   "portion": { "label": string, "gramsApprox": number|null }|null,
@@ -197,6 +199,12 @@ export default async function handler(
   // списує, а `qna` і `prior_result` ідуть у промпт дослівно, тож rawText
   // перетворював би ендпоінт на безкоштовний LLM-проксі. Клієнти читають
   // лише нормалізований `result`; поле лишається в контракті як null.
+  // «Не їжа»: так само, як в analyze-photo, квоту (якщо refine її списав)
+  // повертає middleware в межах окремої стелі «не їжі».
+  if (!result.isFood) {
+    res.locals ??= {};
+    res.locals["aiNotFoodRefund"] = true;
+  }
   res.status(200).json({ result, rawText: null });
 }
 

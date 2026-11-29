@@ -23,10 +23,33 @@ export const AI_BAD_OUTPUT_REFUND_BUCKET = "tool:bad_output_refund";
 export const AI_BAD_OUTPUT_REFUND_DAILY_CAP = 3;
 const QUOTA_ENDPOINT = "quota";
 
+/**
+ * Окреме відро для повернень за «не їжа» (D5): три фото кота не мають
+ * вичерпувати повернення за справжній `AI_BAD_OUTPUT` у чаті й плані.
+ */
+export const AI_NOT_FOOD_REFUND_BUCKET = "tool:not_food_refund";
+export const AI_NOT_FOOD_REFUND_DAILY_CAP = 2;
+
 /** `true` = ще є місце під стелею (1 повернення зараховано). Збій БД = `false`. */
-export async function tryConsumeBadOutputRefund(
+export function tryConsumeBadOutputRefund(
   userId: string,
   dailyCap: number = AI_BAD_OUTPUT_REFUND_DAILY_CAP,
+): Promise<boolean> {
+  return tryConsumeRefund(userId, AI_BAD_OUTPUT_REFUND_BUCKET, dailyCap);
+}
+
+/** Те саме для відповіді «не їжа»: власне відро і власна стеля. */
+export function tryConsumeNotFoodRefund(
+  userId: string,
+  dailyCap: number = AI_NOT_FOOD_REFUND_DAILY_CAP,
+): Promise<boolean> {
+  return tryConsumeRefund(userId, AI_NOT_FOOD_REFUND_BUCKET, dailyCap);
+}
+
+async function tryConsumeRefund(
+  userId: string,
+  bucket: string,
+  dailyCap: number,
 ): Promise<boolean> {
   if (!isDatabaseConfigured()) return false;
   const subject = `u:${userId}`;
@@ -39,14 +62,7 @@ export async function tryConsumeBadOutputRefund(
          DO UPDATE SET request_count = t.request_count + EXCLUDED.request_count
            WHERE t.request_count + EXCLUDED.request_count <= $6
          RETURNING request_count`,
-        [
-          subject,
-          toKyivISODate(),
-          AI_BAD_OUTPUT_REFUND_BUCKET,
-          QUOTA_ENDPOINT,
-          1,
-          dailyCap,
-        ],
+        [subject, toKyivISODate(), bucket, QUOTA_ENDPOINT, 1, dailyCap],
       ),
     );
     return r.rows.length > 0;

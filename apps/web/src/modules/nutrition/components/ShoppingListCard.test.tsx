@@ -253,6 +253,48 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
     expect(screen.getByText("700 г − 400 г у коморі")).toBeInTheDocument();
   });
 
+  it("N2: повна потреба 2280 г курки при коморі 1,2 кг → у списку лишається ~1,08 кг", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "М'ясо",
+                items: [
+                  {
+                    id: "c1",
+                    name: "Курка",
+                    quantity: "2280 г",
+                    note: "",
+                    checked: false,
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [{ name: "курка", qty: 1.2, unit: "кг", notes: null }],
+        })}
+      />,
+    );
+    expect(screen.getByText(/1[.,]08 кг|1080 г/)).toBeInTheDocument();
+    expect(screen.queryByText("2280 г")).not.toBeInTheDocument();
+  });
+
+  it("N2: усе покрито коморою → «усе вже є вдома»", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listForPantryMath,
+          pantryItems: [{ name: "молоко", qty: 900, unit: "г", notes: null }],
+        })}
+      />,
+    );
+    expect(
+      screen.getByText("Усе з цього вже є вдома, купувати нічого не треба."),
+    ).toBeInTheDocument();
+  });
+
   it("moves a fully-covered item into the collapsed «Вже вдома» section", () => {
     render(
       <ShoppingListCard

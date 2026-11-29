@@ -102,6 +102,7 @@ export function mergeDayPlan(
   plan: ApiNutritionDayPlan,
   regenerateMealType: string | null | undefined,
   regenerateMealIndex?: number | null,
+  regenerateMealName?: string | null,
 ): UiNutritionDayPlan {
   const prevWithMeals = prev as DayPlanWithMeals | null;
   if (
@@ -117,33 +118,32 @@ export function mergeDayPlan(
     // Нової страви немає — план не чіпаємо (мутація кидає помилку раніше,
     // це страховка від застарілого стану).
     if (fresh.length === 0) return prev as UiNutritionDayPlan;
-    const idx = regenerateMealIndex;
-    const targeted =
-      typeof idx === "number" &&
-      Number.isInteger(idx) &&
-      prevWithMeals.meals[idx]?.type === type;
+    const hasIndex =
+      typeof regenerateMealIndex === "number" &&
+      Number.isInteger(regenerateMealIndex);
+    const idx = hasIndex
+      ? findRegenTarget(
+          prevWithMeals.meals,
+          type,
+          regenerateMealIndex as number,
+          regenerateMealName,
+        )
+      : -1;
+    // Рядок відомий (тап на картці), а в плані його вже немає: план змінився
+    // під час запиту (pull із синку). Нічого не зливаємо; старий шлях «усі
+    // страви типу» для заміни одного рядка не спрацьовує ніколи.
+    if (hasIndex && idx < 0) return prev as UiNutritionDayPlan;
     let merged: NutritionDayMeal[];
-    if (targeted) {
+    if (hasIndex) {
       // Заміна одного рядка (D1): інші страви того ж типу лишаються. З
       // відповіді береться перша страва, що не дублює назву сусідньої.
       const siblings = new Set(
         prevWithMeals.meals
           .filter((m, i) => i !== idx && m.type === type)
-          .map((m) =>
-            String(m.name ?? "")
-              .trim()
-              .toLowerCase(),
-          ),
+          .map((m) => mealNameKey(m.name)),
       );
       const pick =
-        fresh.find(
-          (m) =>
-            !siblings.has(
-              String(m.name ?? "")
-                .trim()
-                .toLowerCase(),
-            ),
-        ) ?? fresh[0];
+        fresh.find((m) => !siblings.has(mealNameKey(m.name))) ?? fresh[0];
       merged = prevWithMeals.meals.map((m, i) =>
         i === idx && pick ? pick : m,
       );
@@ -182,6 +182,36 @@ export function mergeDayPlan(
     totalCarbs_g: plan.totalCarbs_g ?? undefined,
   } as UiNutritionDayPlan;
 }
+
+function mealNameKey(name: unknown): string {
+  return String(name ?? "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Де в плані рядок, який замінюють. Перевіряються `type + name` за індексом
+ * із тапу; інакше рядок шукається за `type + name` деінде; без `name`
+ * (виклик без назви) — лише `type` за індексом. `-1`, якщо рядка немає.
+ */
+export function findRegenTarget(
+  meals: readonly NutritionDayMeal[],
+  type: string,
+  index: number,
+  name?: string | null,
+): number {
+  const wantName = name == null ? null : mealNameKey(name);
+  const matches = (m: NutritionDayMeal | undefined): boolean =>
+    m != null &&
+    m.type === type &&
+    (wantName === null || mealNameKey(m.name) === wantName);
+  if (matches(meals[index])) return index;
+  if (wantName === null) return -1;
+  return meals.findIndex((m) => matches(m));
+}
+
+/** Заміна не відбулась, бо план змінився, поки йшов запит (D1). */
+export const STALE_DAY_PLAN_MESSAGE = "План змінився, спробуй ще раз.";
 
 /**
  * The shopping-list API returns categories without per-item `id` /

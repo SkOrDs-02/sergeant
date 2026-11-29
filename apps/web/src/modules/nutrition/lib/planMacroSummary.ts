@@ -61,7 +61,7 @@ export function buildMacroSummary(
       key,
       label,
       total: Math.round(total),
-      target,
+      target: Math.round(target),
       deviation: macroDeviation(total, target),
     });
   }

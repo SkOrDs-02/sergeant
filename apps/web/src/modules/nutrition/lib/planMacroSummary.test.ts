@@ -31,6 +31,18 @@ describe("planMacroSummary (D6)", () => {
     ]);
   });
 
+  it("ціль округлюється до цілого", () => {
+    const rows = buildMacroSummary(
+      { totalProtein_g: 140, totalFat_g: 70, totalCarbs_g: 250 },
+      {
+        dailyTargetProtein_g: 139.6,
+        dailyTargetFat_g: 70.2,
+        dailyTargetCarbs_g: 250.4,
+      },
+    )!;
+    expect(rows.map((r) => r.target)).toEqual([140, 70, 250]);
+  });
+
   it("без однієї з цілей чи суми підсумку немає", () => {
     expect(
       buildMacroSummary({ totalProtein_g: 1, totalFat_g: 1 }, targets),

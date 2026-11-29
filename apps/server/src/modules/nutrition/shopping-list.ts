@@ -7,10 +7,7 @@ import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
 import { ShoppingListSchema } from "../../http/schemas.js";
 import { ValidationError, makeAiProviderError } from "../../obs/errors.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
-import {
-  JSON_TEXT_STYLE_RULE,
-  pantryPromptSection,
-} from "../../lib/prompt-builders.js";
+import { JSON_TEXT_STYLE_RULE } from "../../lib/prompt-builders.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
@@ -76,22 +73,19 @@ ${CATEGORY_LIST}
 - Соуси, кетчуп, майонез, томатна паста → "${L.sauces}"; арахісова чи шоколадна паста → "${L.spreads}"
 - Товар, якому не підходить жодна категорія вище → "${L.other}"
 
-ГОЛОВНЕ ПРАВИЛО – що НЕ потрапляє в список:
-1. Продукт уже є в коморі (блок нижче). Пройдись по коморі ПЕРЕД тим, як
-   писати список, і викресли кожен збіг. Купити вдруге те, що лежить удома, –
-   найдорожча помилка цього екрана.
-2. Продукту немає в жодному рецепті. Ні солі, ні спецій, ні олії, ні «базових»
-   про запас – нічого, чого ти не бачив у списку інгредієнтів вище.
-3. Продукт уже є в списку. Той самий продукт із кількох рецептів – ОДИН пункт
-   із підсумованою кількістю.
-
-Усе потрібне вже вдома – поверни {"categories": []}, але ЛИШЕ коли комора
-справді покриває кожен продукт. Порожній список при порожній коморі – це не
-відповідь, а збій: якщо в коморі немає продуктів зі страв, вони мусять бути в
-списку. Вигаданий пункт відправить людину в магазин по те, що їй не потрібно.
+ГОЛОВНЕ ПРАВИЛО – що потрапляє в список:
+1. Повертай ПОВНУ потребу на весь період за рецептами чи планом, з кількістю
+   й одиницею (г, кг, мл, л, шт) для КОЖНОГО пункту. Комору не враховуй і
+   нічого з неї не віднімай: різницю з наявним удома рахує застосунок сам, а
+   віднімання на твоєму боці дає зайві втрати (продукт, що є вдома лише
+   частково, зникав би зі списку).
+2. Включай лише продукти, що є в рецептах чи плані. Ні солі, ні спецій, ні
+   олії, ні «базових» про запас – нічого, чого ти не бачив у списку страв.
+3. Той самий продукт із кількох страв чи днів – ОДИН пункт із підсумованою
+   кількістю.
 
 Оформлення:
-- quantity: вказуй кількість (напр. "500 г", "1 шт", "2 пачки")
+- quantity: ОБОВʼЯЗКОВА кількість із одиницею (напр. "500 г", "1.2 кг", "6 шт"); без числа й одиниці пункт не приймається
 - note: якщо потрібна порада або уточнення – додай стисло, інакше ""`;
 
 /**
@@ -109,7 +103,7 @@ ${CATEGORY_LIST}
 const WEEK_PLAN_RULES = `Це ТИЖНЕВИЙ ПЛАН: рядки нижче – страви по днях, а не перелік інгредієнтів.
 - Виведи типові інгредієнти кожної страви (рядок «Продукти вдома» не рахуй як рецепт) і порахуй потребу на ВСІ дні разом: однакові продукти з різних днів – ОДИН пункт із підсумованою кількістю.
 - Кількості бери з рядків, де вони є. Де їх немає – оціни типові порції на одну людину і напиши орієнтовну кількість у quantity з одиницею (г, мл, шт, уп).
-- Від потреби відніми комору. Не повертай порожній список, поки в коморі немає продуктів із цих страв.`;
+- Включай лише продукти, що є в плані. Не повертай порожній список.`;
 
 /**
  * Чи є у вході хоч якийсь текст страв/інгредієнтів, з якого можна скласти
@@ -129,19 +123,34 @@ export function shoppingInputHasContent(input: ShoppingListInput): boolean {
   );
 }
 
+// Число + одиниця маси/обʼєму/лічби — те саме, що клієнтський `parseQuantity`
+// (`nutrition-domain`) уміє відняти від комори. «щіпка», «2 пучки», «3» — ні.
+const QUANTITY_RE =
+  /^\d+(?:[.,]\d+)?\s*(?:г|гр|грам\p{L}*|кг|кілограм\p{L}*|мл|л|літр\p{L}*|шт|штук\p{L}*|g|kg|ml|l|pcs)\.?$/iu;
+
+export function hasParsableQuantity(quantity: string): boolean {
+  return QUANTITY_RE.test(quantity.trim());
+}
+
+/** Джерело — тижневий план (немає рецептів, є дні з прийомами). */
+export function isWeekPlanSource(input: ShoppingListInput): boolean {
+  const { recipes, weekPlan } = input;
+  if (Array.isArray(recipes) && recipes.length > 0) return false;
+  return (
+    Array.isArray(weekPlan?.days) &&
+    weekPlan.days.some((d) => Array.isArray(d?.meals) && d.meals.length > 0)
+  );
+}
+
 export function buildShoppingListPrompt(input: ShoppingListInput): {
   system: string;
   user: string;
 } {
-  const { recipes, weekPlan, pantryItems, locale } = input;
+  // `pantryItems` у схемі лишається для сумісності, але в промпт не йде:
+  // комору віднімає клієнт (`applyPantryToShoppingList`), див. SYSTEM.
+  const { recipes, weekPlan, locale } = input;
   const loc = String(locale || "uk-UA");
   let fromWeekPlan = false;
-
-  const pantrySec = pantryPromptSection({
-    pantry: pantryItems,
-    preset: "shoppingList",
-    label: "Що вже є в коморі (НЕ додавай до списку покупок)",
-  });
 
   let ingredientsList = "";
 
@@ -176,12 +185,10 @@ export function buildShoppingListPrompt(input: ShoppingListInput): {
 
   const prompt = `Мова: ${loc}.
 
-${pantrySec}
-
 Страви / рецепти з яких треба скласти список покупок:
 ${ingredientsList}
 ${fromWeekPlan ? `\n${WEEK_PLAN_RULES}\n` : ""}
-Склади список покупок, виключи все що вже є в коморі, згрупуй за категоріями.`;
+Склади повний список покупок на весь період із кількостями, згрупуй за категоріями.`;
 
   return { system: SYSTEM, user: prompt };
 }
@@ -236,6 +243,7 @@ export default async function handler(
       ? (jsonParsed as Record<string, unknown>)
       : {};
 
+  const weekSource = isWeekPlanSource(input);
   const seenNames = new Set<string>();
   const normalize = (s: string): string =>
     s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -261,6 +269,14 @@ export default async function handler(
           const itemRec = item as Record<string, unknown>;
           const itemName = String(itemRec["name"] || "").trim();
           if (!itemName) return null;
+          // План без кількостей не дає списку: для тижневого плану позиція без
+          // кількості чи з такою, що не парситься, — дефект відповіді (D4/N2),
+          // бо клієнтське віднімання комори потребує числа з одиницею.
+          if (
+            weekSource &&
+            !hasParsableQuantity(String(itemRec["quantity"] || ""))
+          )
+            return null;
           const key = normalize(itemName);
           if (seenNames.has(key)) return null;
           seenNames.add(key);
@@ -278,14 +294,10 @@ export default async function handler(
     })
     .filter((v): v is ShoppingCategory => Boolean(v));
 
-  // Порожній список при порожній коморі й непорожньому плані/рецептах – збій
-  // моделі, а не «усе вже вдома» (D4): 502 AI_BAD_OUTPUT, квота повертається.
-  // Коли комора непорожня, порожній список лишається законним 200.
-  if (
-    categories.length === 0 &&
-    (input.pantryItems?.length ?? 0) === 0 &&
-    shoppingInputHasContent(input)
-  ) {
+  // Модель віддає ПОВНУ потребу (комору віднімає клієнт), тож порожня
+  // відповідь при непорожньому плані чи рецептах – завжди збій моделі, а не
+  // «усе вже вдома»: 502 AI_BAD_OUTPUT, квота повертається.
+  if (categories.length === 0 && shoppingInputHasContent(input)) {
     throw makeAiBadOutputError(res, "shopping-list");
   }
 

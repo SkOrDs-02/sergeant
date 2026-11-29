@@ -28,7 +28,14 @@ export interface NutritionPhotoIngredient {
  * задає тон відмови на екрані (тваринку пропонуємо погладити, а не «обрати
  * інше фото»). Джерело правди — `resolveNotFoodKind` на сервері.
  */
-export type NutritionNotFoodKind = "animal" | "person" | "receipt" | "other";
+export type NutritionNotFoodKind = "animal" | "person" | "other";
+
+/**
+ * Уточнення до `notFoodKind: "other"`: чек/рахунок чи меню/прайс. Окреме
+ * опційне поле, а не значення енума, щоб старі клієнти не падали на невідомому
+ * ключі копії. Джерело правди — `resolveNotFoodHint` на сервері.
+ */
+export type NutritionNotFoodHint = "receipt" | "menu";
 
 /**
  * Одна позиція на кадрі — страва, як її назве людина, а не інгредієнт.
@@ -60,6 +67,8 @@ export interface NutritionPhotoResult {
   isFood: boolean;
   /** Непорожнє лише при `isFood: false`; при `true` сервер шле `null`. */
   notFoodKind: NutritionNotFoodKind | null;
+  /** Лише при `isFood: false` для чека/меню; інакше поля немає. */
+  notFoodHint?: NutritionNotFoodHint;
   dishName: string;
   confidence: number;
   portion: NutritionPhotoPortion | null;

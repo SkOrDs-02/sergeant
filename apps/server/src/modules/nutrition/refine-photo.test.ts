@@ -110,6 +110,26 @@ describe("nutrition refine-photo handler — Anthropic invocation", () => {
     });
   });
 
+  it("D5: isFood=false позначає відповідь для повернення квоти «не їжі»", async () => {
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text(
+        JSON.stringify({
+          isFood: false,
+          notFoodKind: "other",
+          notFoodHint: "menu",
+          dishName: "Меню",
+          macros: {},
+        }),
+      ),
+    );
+    const res = makeRes();
+    await handler(makeReq(baseReq()), res);
+    expect(asRecord(asRecord(res.body)["result"])["notFoodHint"]).toBe("menu");
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiNotFoodRefund: true,
+    });
+  });
+
   it("sends the canonical payload with the refine-photo endpoint tag", async () => {
     anthropicMessages.mockResolvedValueOnce(
       anthropicResponses.text('{"dishName":"Плов"}'),

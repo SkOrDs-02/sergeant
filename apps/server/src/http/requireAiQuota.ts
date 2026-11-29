@@ -4,7 +4,10 @@ import {
   type WeeklyMeter,
   type WithAiQuotaRefund,
 } from "../modules/chat/aiQuota.js";
-import { tryConsumeBadOutputRefund } from "./badOutputRefundCap.js";
+import {
+  tryConsumeBadOutputRefund,
+  tryConsumeNotFoodRefund,
+} from "./badOutputRefundCap.js";
 import type { AssertAiQuotaOptions } from "../modules/chat/aiQuotaBudget.js";
 
 /** Хендлер позначив відповідь як «модель відпрацювала, вивід непридатний». */
@@ -49,7 +52,12 @@ function refundOnFailedResponse(
       const userId = (req as { user?: { id?: string } }).user?.id;
       const refund = req.aiQuotaRefund;
       if (!userId || !refund) return;
-      void tryConsumeBadOutputRefund(userId)
+      // «Не їжа» має власне відро й стелю (2/добу), щоб не з'їдати повернення
+      // за справжній `AI_BAD_OUTPUT`.
+      const consume = notFood
+        ? tryConsumeNotFoodRefund
+        : tryConsumeBadOutputRefund;
+      void consume(userId)
         .then((ok) => (ok ? refund() : undefined))
         .catch(() => {
           /* best-effort */

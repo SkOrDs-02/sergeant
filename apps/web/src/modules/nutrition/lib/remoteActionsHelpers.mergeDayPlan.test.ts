@@ -4,7 +4,7 @@
  * D1: заміна одного з двох рядків одного типу не чіпає другий.
  */
 import { describe, expect, it } from "vitest";
-import { mergeDayPlan } from "./remoteActionsHelpers";
+import { findRegenTarget, mergeDayPlan } from "./remoteActionsHelpers";
 
 const prev = {
   meals: [
@@ -49,5 +49,51 @@ describe("mergeDayPlan: заміна конкретного рядка (D1)", ()
       "snack",
     ) as unknown as { meals: { name: string }[] };
     expect(out.meals.map((m) => m.name)).toEqual(["Омлет", "Сир"]);
+  });
+
+  it("MINOR-1: план змінився — рядок шукається за type+name деінде", () => {
+    const shifted = {
+      meals: [
+        { type: "snack", name: "Яблуко", kcal: 210 },
+        { type: "breakfast", name: "Омлет", kcal: 500 },
+        { type: "snack", name: "Йогурт", kcal: 310 },
+      ],
+    } as never;
+    const out = mergeDayPlan(
+      shifted,
+      resp([{ type: "snack", name: "Сир", kcal: 200 }]),
+      "snack",
+      2,
+      "Яблуко",
+    ) as unknown as { meals: { name: string }[] };
+    expect(out.meals.map((m) => m.name)).toEqual(["Сир", "Омлет", "Йогурт"]);
+  });
+
+  it("MINOR-1: рядка немає — нічого не зливається, і ніколи не діє «усі страви типу»", () => {
+    const changed = {
+      meals: [
+        { type: "snack", name: "Банан", kcal: 100 },
+        { type: "snack", name: "Груша", kcal: 100 },
+      ],
+    } as never;
+    const out = mergeDayPlan(
+      changed,
+      resp([{ type: "snack", name: "Сир", kcal: 200 }]),
+      "snack",
+      1,
+      "Яблуко",
+    );
+    expect(out).toBe(changed);
+    // Тип на позиції інший — теж без злиття.
+    expect(
+      mergeDayPlan(
+        prev,
+        resp([{ type: "snack", name: "Сир", kcal: 200 }]),
+        "snack",
+        0,
+        "Омлет",
+      ),
+    ).toBe(prev);
+    expect(findRegenTarget([], "snack", 0, "x")).toBe(-1);
   });
 });

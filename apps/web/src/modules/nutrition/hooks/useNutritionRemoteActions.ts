@@ -7,6 +7,7 @@ import { useAccessGuard } from "../../../core/access/useCanUse";
 import { isQuotaError } from "../../../core/billing/quotaError";
 import { deviceDayKey, deviceTimeOfDay } from "@sergeant/nutrition-domain";
 import type {
+  NutritionDayMeal,
   NutritionRecipe as ApiNutritionRecipe,
   NutritionWeekPlan as ApiNutritionWeekPlan,
 } from "@shared/api";
@@ -18,9 +19,11 @@ import {
   adaptShoppingCategories,
   assertPantryModeAvailable,
   emptyDayPlanErrorMessage,
+  findRegenTarget,
   mergeDayPlan,
   missingRegeneratedMealMessage,
   pantryPayload,
+  STALE_DAY_PLAN_MESSAGE,
   toNumber,
   type PantryMode,
 } from "../lib/remoteActionsHelpers";
@@ -326,14 +329,25 @@ export function useNutritionRemoteActions({
     [guard, weekPlanMutation],
   );
 
+  const existingMealNames = (): string[] =>
+    (
+      (loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined)
+        ?.meals ?? []
+    )
+      .map((m) => String(m?.name ?? "").trim())
+      .filter(Boolean)
+      .slice(0, 12);
+
   // ─── Day plan ───────────────────────────────────────────────────────────
   const dayPlanMutation = useMutation({
     mutationFn: ({
       type: regenerateMealType,
       index: regenerateMealIndex,
+      name: regenerateMealName,
     }: {
       type: string | null | undefined;
       index?: number | undefined;
+      name?: string | undefined;
     }) => {
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
@@ -349,7 +363,13 @@ export function useNutritionRemoteActions({
               fat_g: prefs.dailyTargetFat_g,
               carbs_g: prefs.dailyTargetCarbs_g,
             },
-            ...(regenerateMealType ? { regenerateMealType } : {}),
+            ...(regenerateMealType
+              ? {
+                  regenerateMealType,
+                  // Назви решти плану, щоб нова страва не дублювала сусідню (V1).
+                  existingMeals: existingMealNames(),
+                }
+              : {}),
             locale: "uk-UA",
           },
           signal ? { signal } : undefined,
@@ -367,7 +387,12 @@ export function useNutritionRemoteActions({
           ) {
             throw new Error(missingRegeneratedMealMessage(regenerateMealType));
           }
-          return { plan, regenerateMealType, regenerateMealIndex };
+          return {
+            plan,
+            regenerateMealType,
+            regenerateMealIndex,
+            regenerateMealName,
+          };
         });
     },
     onMutate: () => {
@@ -380,11 +405,29 @@ export function useNutritionRemoteActions({
       return { token };
     },
     onSuccess: (
-      { plan, regenerateMealType, regenerateMealIndex },
+      { plan, regenerateMealType, regenerateMealIndex, regenerateMealName },
       _vars,
       ctx,
     ) => {
       if (!dayPlanSlot.isCurrent(ctx?.token)) return;
+      // Заміна одного рядка: якщо за час запиту план змінився (pull із синку)
+      // і рядка вже немає, нічого не зливаємо, а кажемо про це (D1).
+      const stored = loadDayPlan()?.plan as
+        { meals?: NutritionDayMeal[] } | null | undefined;
+      if (
+        regenerateMealType &&
+        regenerateMealIndex != null &&
+        stored?.meals?.length &&
+        findRegenTarget(
+          stored.meals,
+          regenerateMealType,
+          regenerateMealIndex,
+          regenerateMealName,
+        ) < 0
+      ) {
+        setErr(STALE_DAY_PLAN_MESSAGE);
+        return;
+      }
       // Спершу сховище: ефект запису живе в змонтованому екрані і не
       // спрацює, якщо людина вийшла з модуля під час запиту.
       saveDayPlan(
@@ -393,10 +436,17 @@ export function useNutritionRemoteActions({
           plan,
           regenerateMealType,
           regenerateMealIndex,
+          regenerateMealName,
         ),
       );
       setDayPlan((prev) =>
-        mergeDayPlan(prev, plan, regenerateMealType, regenerateMealIndex),
+        mergeDayPlan(
+          prev,
+          plan,
+          regenerateMealType,
+          regenerateMealIndex,
+          regenerateMealName,
+        ),
       );
     },
     onError: (err, _vars, ctx) => {
@@ -409,11 +459,16 @@ export function useNutritionRemoteActions({
   });
 
   const fetchDayPlan = useCallback(
-    (regenerateMealType?: string | null, regenerateMealIndex?: number) =>
+    (
+      regenerateMealType?: string | null,
+      regenerateMealIndex?: number,
+      regenerateMealName?: string,
+    ) =>
       guard("day-plan", () =>
         dayPlanMutation.mutate({
           type: regenerateMealType,
           index: regenerateMealIndex,
+          name: regenerateMealName,
         }),
       ),
     [guard, dayPlanMutation],
@@ -531,14 +586,10 @@ export function useNutritionRemoteActions({
             (category) => category.items.length > 0,
           );
           if (categories.length === 0) {
-            // Порожня відповідь — не «порожній список»: або все вже вдома
-            // (комора непорожня), або модель не впоралась. Сервер при порожній
-            // коморі віддає 502 `AI_BAD_OUTPUT`, тож сюди з порожньою
-            // коморою доходить лише нетипова відповідь.
+            // Сервер віддає повну потребу, тож порожня відповідь — збій моделі,
+            // а не «усе вдома» (це показує картка після віднімання комори).
             throw new Error(
-              body.pantryItems.length > 0
-                ? "Схоже, усе з цього вже є вдома, купувати нічого не треба."
-                : "Сержант не зміг скласти список з цього плану. Спробуй ще раз.",
+              "Сержант не зміг скласти список з цього плану. Спробуй ще раз.",
             );
           }
           return categories;

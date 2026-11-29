@@ -40,6 +40,7 @@ vi.mock("../lib/recipeCache.js", () => ({
 }));
 
 import { useNutritionRemoteActions } from "./useNutritionRemoteActions";
+import { saveDayPlan } from "../lib/planStorage";
 import { nutritionApi } from "@shared/api";
 type MockFn = ReturnType<typeof vi.fn>;
 const apiRecommendRecipes = nutritionApi.recommendRecipes as unknown as MockFn;
@@ -147,6 +148,7 @@ function makeHarness(overrides: Partial<UseNutritionRemoteActionsParams> = {}) {
 
 describe("useNutritionRemoteActions", () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
   });
 
@@ -584,7 +586,7 @@ describe("useNutritionRemoteActions", () => {
       });
       const { result, spies } = makeHarness();
       act(() => {
-        result.current.fetchDayPlan("snack", 2);
+        result.current.fetchDayPlan("snack", 2, "Яблуко");
       });
       await waitFor(() => expect(spies.setDayPlan).toHaveBeenCalled());
       const updater = spies.setDayPlan.mock.calls.at(-1)![0];
@@ -601,6 +603,49 @@ describe("useNutritionRemoteActions", () => {
         "Сир",
       ]);
       expect(merged.totalKcal).toBe(1510);
+    });
+
+    it("V1: при заміні страви запит несе назви наявних страв", async () => {
+      apiFetchDayPlan.mockResolvedValueOnce({
+        plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },
+      });
+      saveDayPlan({
+        meals: [
+          { type: "snack", name: "Сир з яблуком", kcal: 100 },
+          { type: "snack", name: "Йогурт", kcal: 100 },
+        ],
+      } as never);
+      const { result } = makeHarness();
+      act(() => {
+        result.current.fetchDayPlan("snack", 0, "Сир з яблуком");
+      });
+      await waitFor(() => expect(apiFetchDayPlan).toHaveBeenCalled());
+      expect(apiFetchDayPlan.mock.calls.at(-1)![0]).toMatchObject({
+        regenerateMealType: "snack",
+        existingMeals: ["Сир з яблуком", "Йогурт"],
+      });
+      localStorage.clear();
+    });
+
+    it("MINOR-1: план змінився під час запиту — нічого не зливаємо і кажемо про це", async () => {
+      apiFetchDayPlan.mockResolvedValueOnce({
+        plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },
+      });
+      const { result, spies } = makeHarness();
+      // У сховищі інший план: рядка «Яблуко» там уже немає.
+      saveDayPlan({
+        meals: [{ type: "snack", name: "Банан", kcal: 100 }],
+      } as never);
+      act(() => {
+        result.current.fetchDayPlan("snack", 0, "Яблуко");
+      });
+      await waitFor(() =>
+        expect(spies.setErr).toHaveBeenCalledWith(
+          "План змінився, спробуй ще раз.",
+        ),
+      );
+      expect(spies.setDayPlan).not.toHaveBeenCalled();
+      localStorage.clear();
     });
 
     it("falls back to plain replace when prev has no meals (first-time generate)", async () => {
@@ -804,7 +849,7 @@ describe("useNutritionRemoteActions", () => {
       });
     });
 
-    it("порожня відповідь при порожній коморі: «не зміг скласти», а не порожній список (D4)", async () => {
+    it("порожня відповідь: «не зміг скласти», а не порожній список (D4)", async () => {
       apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
       const { result, spies } = makeHarness({
         pantry: { effectiveItems: [] },
@@ -816,22 +861,6 @@ describe("useNutritionRemoteActions", () => {
       await waitFor(() =>
         expect(spies.setErr).toHaveBeenCalledWith(
           expect.stringContaining("Сержант не зміг скласти список"),
-        ),
-      );
-      expect(spies.setGeneratedList).not.toHaveBeenCalled();
-    });
-
-    it("порожня відповідь при непорожній коморі: «усе вже вдома»", async () => {
-      apiFetchShoppingList.mockResolvedValueOnce({ categories: [] });
-      const { result, spies } = makeHarness({
-        recipes: [{ id: "r1", name: "Омлет" }],
-      });
-
-      act(() => result.current.generateShoppingList("recipes"));
-
-      await waitFor(() =>
-        expect(spies.setErr).toHaveBeenCalledWith(
-          expect.stringContaining("усе з цього вже є вдома"),
         ),
       );
       expect(spies.setGeneratedList).not.toHaveBeenCalled();

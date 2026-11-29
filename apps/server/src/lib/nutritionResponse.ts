@@ -114,7 +114,15 @@ export const PHOTO_ITEMS_LIMIT = 5;
  * тарілку, решті (предмет, краєвид, скріншот, порожній кадр) — нейтральне
  * «обери інше фото». Ширша таксономія була б полем, яке жоден екран не читає.
  */
-export type NotFoodKind = "animal" | "person" | "receipt" | "other";
+export type NotFoodKind = "animal" | "person" | "other";
+
+/**
+ * Уточнення до `notFoodKind: "other"` (D5). Окреме НЕОБОВ'ЯЗКОВЕ поле, а не
+ * нове значення енума: старі клієнти (PWA на старому бандлі живе довго)
+ * індексують копію за `notFoodKind` без запасного варіанту, і невідоме
+ * значення дало б їм TypeError.
+ */
+export type NotFoodHint = "receipt" | "menu";
 
 export interface NormalizedPhotoResult {
   /**
@@ -127,6 +135,8 @@ export interface NormalizedPhotoResult {
    * `null`. Клієнти беруть із нього тон відмови; назву показує `dishName`.
    */
   notFoodKind: NotFoodKind | null;
+  /** Лише при `isFood: false`, коли це чек/рахунок чи меню/прайс (`notFoodKind` тоді `"other"`). */
+  notFoodHint?: NotFoodHint;
   dishName: string;
   confidence: number;
   portion: PhotoPortion | null;
@@ -265,6 +275,10 @@ export function normalizePhotoResult(
     return {
       isFood,
       notFoodKind: resolveNotFoodKind(obj["notFoodKind"]),
+      // Ключ лише коли він є: інші відповіді лишаються тієї самої форми.
+      ...optionalHint(
+        resolveNotFoodHint(obj["notFoodHint"], obj["notFoodKind"]),
+      ),
       dishName,
       confidence,
       portion: finalPortion,
@@ -352,13 +366,25 @@ function unknownMacrosAsNull(
  * `"other"`, і людина бачить нейтральний текст замість порожнечі. Гірший
  * сценарій тут — «кіт» із загальною реплікою, а не зламаний екран.
  */
+function optionalHint(hint: NotFoodHint | null): { notFoodHint?: NotFoodHint } {
+  return hint ? { notFoodHint: hint } : {};
+}
+
 function resolveNotFoodKind(declared: unknown): NotFoodKind {
   const raw = typeof declared === "string" ? declared.trim().toLowerCase() : "";
   if (/^(animal|pet|тварин)/.test(raw)) return "animal";
   if (/^(person|human|people|людин)/.test(raw)) return "person";
-  if (/^(receipt|check|bill|menu|чек|рахун|меню|прайс)/.test(raw))
-    return "receipt";
   return "other";
+}
+
+/** Чек/рахунок → `receipt`, меню/прайс → `menu`; з `notFoodHint` чи (дрейф моделі) з `notFoodKind`. */
+function resolveNotFoodHint(...declared: unknown[]): NotFoodHint | null {
+  for (const d of declared) {
+    const raw = typeof d === "string" ? d.trim().toLowerCase() : "";
+    if (/^(receipt|check|bill|чек|рахун)/.test(raw)) return "receipt";
+    if (/^(menu|price|меню|прайс)/.test(raw)) return "menu";
+  }
+  return null;
 }
 
 /**

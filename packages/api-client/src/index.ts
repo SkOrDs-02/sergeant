@@ -182,6 +182,7 @@ export {
   type NutritionMacros,
   type NutritionMealType,
   type NutritionNotFoodKind,
+  type NutritionNotFoodHint,
   type NutritionPantryItem,
   type NutritionParsePantryResponse,
   type NutritionPhotoIngredient,

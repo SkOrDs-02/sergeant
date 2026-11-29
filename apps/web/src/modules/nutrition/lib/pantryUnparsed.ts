@@ -31,54 +31,127 @@ export function unparsedPantryLines(text: string): string[] {
 
 const WORD_RE = /\p{L}{3,}/gu;
 
-function stems(name: string): string[] {
-  return (name.toLowerCase().match(WORD_RE) ?? []).map((w) => w.slice(0, 5));
-}
+// Службові слова й одиниці: спільне слово «шт»/«купив» не робить рядок
+// покритим.
+const STOP_WORDS = new Set([
+  "для",
+  "при",
+  "про",
+  "над",
+  "під",
+  "або",
+  "але",
+  "купив",
+  "купила",
+  "купили",
+  "вчора",
+  "сьогодні",
+  "магазин",
+  "сільпо",
+  "атб",
+  "пакет",
+  "пачка",
+  "пачки",
+  "упаковка",
+  "упаковки",
+  "штук",
+  "шт",
+  "грам",
+  "грама",
+  "грамів",
+  "кілограм",
+  "літр",
+  "літра",
+  "літрів",
+  "мілілітр",
+  "pcs",
+  "gram",
+  "grams",
+]);
 
 /**
- * Чи покриває якась позиція відповіді моделі цей рядок. Зіставлення за
- * нормалізованою назвою (`canonicalFoodKey`), стійке до переформулювання:
- * однаковий ключ, або кожне значиме слово рядка (за коренем) є в назві
- * позиції. Сумнівне вважається НЕ покритим: краще показати рядок серед
- * нерозібраних, ніж загубити.
+ * Значущі корені слів рядка: слова від 3 літер без стоп-слів, відрізані на
+ * 2 літери від кінця (не коротше 3), щоб «яйця» ≈ «яйце», «ковбаса» ≈ «ковбасі».
  */
-export function lineCoveredByItems(
-  line: string,
-  aiNames: readonly string[],
-): boolean {
-  const local = parseLoosePantryText(line)[0];
-  // Без назви (голе «200 г») зіставляти нічого.
-  if (!local) return false;
-  const key = canonicalFoodKey(local.name);
-  const lineStems = stems(String(local.name));
-  if (!key || lineStems.length === 0) return false;
-  return aiNames.some((n) => {
-    if (canonicalFoodKey(n) === key) return true;
-    const itemStems = stems(n);
-    return lineStems.every((s) => itemStems.includes(s));
-  });
+function roots(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const w of text.toLowerCase().match(WORD_RE) ?? []) {
+    if (STOP_WORDS.has(w)) continue;
+    out.add(w.slice(0, Math.max(3, w.length - 2)));
+  }
+  return out;
+}
+
+function sharesRoot(a: Set<string>, b: Set<string>): boolean {
+  for (const r of a) if (b.has(r)) return true;
+  return false;
 }
 
 export interface AiParseCoverage {
-  /** Рядки, яким не відповідає жодна позиція моделі, але локальний парсер їх розібрав. */
-  deviceItems: PantryItem[];
-  /** Рядки, яких не розібрав ні модель, ні локальний парсер. */
+  /** Рядки, яких не розібрала модель і яким немає пари у її відповіді. */
   unparsed: string[];
 }
 
-/** Різниця «введені рядки» ↔ «відповідь моделі» (D3). */
+/**
+ * Різниця «введені рядки» ↔ «відповідь моделі» (D3).
+ *
+ * Обрано варіант «лише показати»: нічого не додаємо в превʼю автоматично.
+ * Локальний добір давав дублі й сміття («сир твердий» поруч із «Сир»,
+ * коментар «купив у сільпо вчора» як позиція) і ставив їх із галочкою, тож
+ * загублений рядок іде в «Не розібрав» текстом, а людина додає його «По
+ * одному».
+ *
+ * Правила:
+ * 1. Рядок без назви, яку розбере локальний парсер («200 г»), завжди
+ *    нерозібраний.
+ * 2. Рядок покритий, якщо має спільний значущий корінь або однаковий
+ *    `canonicalFoodKey` з якоюсь позицією моделі.
+ * 3. Пара за кількістю: позицій стільки ж, скільки рядків, один рядок і одна
+ *    позиція без пари → це пара (переклад/латиниця: «Гречка» ↔ «Buckwheat»).
+ * 4. Позицій моделі не менше, ніж рядків → модель покрила все; непокритими
+ *    лишаються лише рядки, що локально розбираються З КІЛЬКІСТЮ.
+ * 5. Інакше всі непокриті рядки нерозібрані.
+ */
 export function coverAiParse(
   text: string,
   aiItems: readonly PantryItem[],
 ): AiParseCoverage {
+  const lines = pantryInputLines(text);
   const aiNames = aiItems.map((i) => String(i.name ?? ""));
-  const deviceItems: PantryItem[] = [];
+  const aiRoots = aiNames.map(roots);
+  const aiKeys = aiNames.map((n) => canonicalFoodKey(n));
   const unparsed: string[] = [];
-  for (const line of pantryInputLines(text)) {
-    if (lineCoveredByItems(line, aiNames)) continue;
-    const local = parseLoosePantryText(line);
-    if (local.length > 0) deviceItems.push(...local);
-    else unparsed.push(line);
+  const uncovered: { line: string; hasQty: boolean }[] = [];
+  const lineRoots: Set<string>[] = [];
+  for (const line of lines) {
+    const local = parseLoosePantryText(line)[0];
+    if (!local) {
+      unparsed.push(line);
+      continue;
+    }
+    const r = roots(String(local.name));
+    lineRoots.push(r);
+    const key = canonicalFoodKey(local.name);
+    const covered =
+      aiRoots.some((ar) => sharesRoot(r, ar)) ||
+      (key !== "" && aiKeys.includes(key));
+    if (!covered) uncovered.push({ line, hasQty: local.qty != null });
   }
-  return { deviceItems, unparsed };
+  // Правило 3: єдина пара без зв'язку.
+  const unusedAi = aiRoots.filter(
+    (ar) => !lineRoots.some((lr) => sharesRoot(lr, ar)),
+  );
+  const nonEmpty = lines.length;
+  if (
+    uncovered.length === 1 &&
+    unusedAi.length === 1 &&
+    aiItems.length === nonEmpty
+  ) {
+    return { unparsed };
+  }
+  const modelCoveredAll = aiItems.length >= nonEmpty;
+  for (const u of uncovered) {
+    if (!modelCoveredAll || u.hasQty) unparsed.push(u.line);
+  }
+  return { unparsed: lines.filter((l) => unparsed.includes(l)) };
 }

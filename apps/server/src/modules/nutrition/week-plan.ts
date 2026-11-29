@@ -36,6 +36,48 @@ interface NormalizedWeekPlan {
   shoppingList: string[];
 }
 
+/**
+ * Серверний ліміт документа плану в синку — 48 000 байтів. Тримаємо запас:
+ * план, що не влізе, мовчки не синкався б (D4).
+ */
+const MAX_MEALS_PER_DAY = 6;
+export const WEEK_PLAN_MAX_BYTES = 44_000;
+
+const planBytes = (plan: NormalizedWeekPlan): number =>
+  Buffer.byteLength(JSON.stringify(plan), "utf8");
+
+/**
+ * Обрізає план за сумарним розміром у байтах: спершу з дня з найбільшою
+ * кількістю прийомів знімається останній прийом, потім нотатки. Звичайна
+ * відповідь влазить із запасом, це страховка від найгіршого випадку.
+ */
+export function fitWeekPlanToBytes(
+  plan: NormalizedWeekPlan,
+  maxBytes: number = WEEK_PLAN_MAX_BYTES,
+): NormalizedWeekPlan {
+  while (planBytes(plan) > maxBytes) {
+    const fattest = plan.days.reduce<WeekDay | null>(
+      (best, d) => (!best || d.meals.length > best.meals.length ? d : best),
+      null,
+    );
+    if (fattest && fattest.meals.length > 1) {
+      fattest.meals.pop();
+      continue;
+    }
+    const withNote = plan.days.find((d) => d.note);
+    if (withNote) {
+      withNote.note = "";
+      continue;
+    }
+    if (plan.days.length > 1) {
+      plan.days.pop();
+      continue;
+    }
+    break;
+  }
+  return plan;
+}
+
 function normalizeWeekPlan(parsed: unknown): NormalizedWeekPlan {
   const obj =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -51,7 +93,7 @@ function normalizeWeekPlan(parsed: unknown): NormalizedWeekPlan {
       const note = String(rec["note"] || "").slice(0, 500);
       const meals = Array.isArray(rec["meals"])
         ? (rec["meals"] as unknown[])
-            .slice(0, 8)
+            .slice(0, MAX_MEALS_PER_DAY)
             .map((x) =>
               String(x || "")
                 .trim()
@@ -170,7 +212,7 @@ export default async function handler(
   });
   const result = await invokeLLM(provider, {
     model: env.NUTRITION_MODEL,
-    maxTokens: 3000,
+    maxTokens: 4000,
     temperature: 0.25,
     system: prompt.system,
     messages: [{ role: "user", content: prompt.user }],
@@ -195,7 +237,9 @@ export default async function handler(
   }
   // Не-JSON або план без жодного дня: 502, квота повертається (5xx).
   if (!isParsedJson(jsonParsed)) throw makeAiBadOutputError(res, "week-plan");
-  const plan: NormalizedWeekPlan = normalizeWeekPlan(jsonParsed);
+  const plan: NormalizedWeekPlan = fitWeekPlanToBytes(
+    normalizeWeekPlan(jsonParsed),
+  );
   if (plan.days.length === 0) throw makeAiBadOutputError(res, "week-plan");
   res.status(200).json({ plan, rawText: null });
 }

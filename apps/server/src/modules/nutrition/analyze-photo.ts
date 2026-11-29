@@ -40,8 +40,9 @@ ${JSON_TEXT_STYLE_RULE}
 продукту з назвою, вагою чи харчовою цінністю, а не про касовий чек.
 Якщо їжі немає: "isFood": false, у "dishName" напиши, що насправді на фото
 (наприклад "Кіт", "Касовий чек"), у "notFoodKind" – категорію кадру: "animal"
-для тварини, "person" для людини, "receipt" для чека, рахунку, меню чи
-прайсу, "other" для решти. "macros" – усі null,
+для тварини, "person" для людини, "other" для решти. Для чека чи рахунку став
+"notFoodKind": "other" і "notFoodHint": "receipt"; для меню чи прайсу
+"notFoodKind": "other" і "notFoodHint": "menu". "macros" – усі null,
 "ingredients" і "questions" – порожні масиви. Не вигадуй страву і не питай про
 порцію того, чого не їдять.
 
@@ -88,7 +89,8 @@ ${JSON_TEXT_STYLE_RULE}
 Формат JSON:
 {
   "isFood": boolean,
-  "notFoodKind": "animal"|"person"|"receipt"|"other"|null,
+  "notFoodKind": "animal"|"person"|"other"|null,
+  "notFoodHint": "receipt"|"menu"|null, // лише для чека/меню при isFood=false
   "dishName": string,
   "confidence": number, // 0..1
   "portion": { "label": string, "gramsApprox": number|null }|null,

@@ -45,6 +45,7 @@ interface NutritionMenuPageProps {
   fetchDayPlan: (
     mealType: string | null,
     mealIndex?: number,
+    mealName?: string,
   ) => void | Promise<void>;
   addMealFromPlan: (meal: PlanMeal) => void | Promise<void>;
   weekPlan: NutritionWeekPlan | null;
@@ -163,8 +164,8 @@ export function NutritionMenuPage({
                 dayPlanBusy={dayPlanBusy}
                 planSkeleton={dayPlanLoadingSkeleton}
                 fetchDayPlan={() => fetchDayPlan(null)}
-                regenMeal={(mealType, mealIndex) =>
-                  fetchDayPlan(mealType, mealIndex)
+                regenMeal={(mealType, mealIndex, mealName) =>
+                  fetchDayPlan(mealType, mealIndex, mealName)
                 }
                 addMealToLog={addMealFromPlan}
                 weekPlan={weekPlan}

@@ -5,13 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   assertAiQuota: vi.fn(),
   tryConsume: vi.fn(),
+  tryConsumeBad: vi.fn(),
 }));
 
 vi.mock("../modules/chat/aiQuota.js", () => ({
   assertAiQuota: mocks.assertAiQuota,
 }));
 vi.mock("./badOutputRefundCap.js", () => ({
-  tryConsumeBadOutputRefund: mocks.tryConsume,
+  tryConsumeNotFoodRefund: mocks.tryConsume,
+  tryConsumeBadOutputRefund: mocks.tryConsumeBad,
 }));
 
 import { requireAiQuota } from "./requireAiQuota.js";
@@ -41,6 +43,7 @@ describe("requireAiQuota: «не їжа» повертає квоту (D5)", () 
   beforeEach(() => {
     mocks.assertAiQuota.mockReset();
     mocks.tryConsume.mockReset();
+    mocks.tryConsumeBad.mockReset();
   });
 
   it("200 з aiNotFoodRefund повертає квоту в межах денної стелі", async () => {
@@ -51,6 +54,8 @@ describe("requireAiQuota: «не їжа» повертає квоту (D5)", () 
     await request(app).get("/not-food");
     await vi.waitFor(() => expect(refund).toHaveBeenCalledTimes(1));
     expect(mocks.tryConsume).toHaveBeenCalledTimes(1);
+    // Спільна стеля `AI_BAD_OUTPUT` не зачіпається.
+    expect(mocks.tryConsumeBad).not.toHaveBeenCalled();
   });
 
   it("стеля вичерпана: квота не повертається", async () => {

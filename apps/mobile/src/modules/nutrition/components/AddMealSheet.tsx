@@ -272,7 +272,7 @@ export function AddMealSheet({
         if (r.isFood === false) {
           setForm((s) => ({
             ...s,
-            err: notFoodMessage(r.dishName, r.notFoodKind),
+            err: notFoodMessage(r.dishName, r.notFoodKind, r.notFoodHint),
           }));
           return;
         }
@@ -317,7 +317,7 @@ export function AddMealSheet({
       if (r.isFood === false) {
         setForm((s) => ({
           ...s,
-          err: notFoodMessage(r.dishName, r.notFoodKind),
+          err: notFoodMessage(r.dishName, r.notFoodKind, r.notFoodHint),
         }));
         return;
       }

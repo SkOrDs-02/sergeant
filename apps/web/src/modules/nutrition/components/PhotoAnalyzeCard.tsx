@@ -3,7 +3,9 @@
  * Status: Active
  */
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type Dispatch,
   type Ref,
@@ -15,8 +17,11 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useResetPinchZoomAfterCameraCapture } from "@shared/hooks/useResetPinchZoomOnResume";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
-import type { NutritionNotFoodKind } from "@sergeant/api-client";
-import type { NullableMacros } from "@sergeant/shared";
+import type {
+  NutritionNotFoodHint,
+  NutritionNotFoodKind,
+} from "@sergeant/api-client";
+import { pluralUa, type NullableMacros } from "@sergeant/shared";
 import type { NutritionPhotoItem } from "@sergeant/api-client";
 import { PHOTO_NOTE_MAX_LENGTH } from "../hooks/usePhotoAnalysis";
 import {
@@ -46,6 +51,8 @@ interface PhotoAnalyzeResult {
   isFood?: boolean;
   /** Що в кадрі замість їжі — задає тон відмови. Див. `NotFoodNotice`. */
   notFoodKind?: NutritionNotFoodKind | null;
+  /** Чек чи меню замість їжі (поверх `notFoodKind: "other"`). */
+  notFoodHint?: NutritionNotFoodHint;
   dishName?: string | null;
   macros?: Partial<NullableMacros> | null;
   confidence?: number | null;
@@ -140,12 +147,27 @@ export function PhotoAnalyzeCard({
     photoResult?.items?.length ?? 0,
     (photoResult?.items ?? []).map((it) => String(it?.name ?? "")),
   );
-  const [showAllQuestions, setShowAllQuestions] = useState(false);
+  // «Ще N» розгорнуто для КОНКРЕТНОГО результату: новий аналіз (інший обʼєкт
+  // результату) згортає список сам, без окремого скидання.
+  const [expandedFor, setExpandedFor] = useState<unknown>(null);
+  const showAllQuestions = expandedFor !== null && expandedFor === photoResult;
+  const firstExtraQuestionRef = useRef<HTMLDivElement | null>(null);
+  const focusExtraNext = useRef(false);
+  useEffect(() => {
+    if (!showAllQuestions || !focusExtraNext.current) return;
+    focusExtraNext.current = false;
+    // Кнопка «Ще N» зникла разом із кліком: фокус на перше показане питання.
+    firstExtraQuestionRef.current?.querySelector("input")?.focus();
+  }, [showAllQuestions]);
   const visibleQuestions = showAllQuestions
     ? questionsSplit.otherQuestions
     : questionsSplit.otherQuestions.slice(0, MAX_PHOTO_QUESTIONS);
   const hiddenQuestionsCount =
     questionsSplit.otherQuestions.length - visibleQuestions.length;
+  const morePluralText = pluralUa(
+    hiddenQuestionsCount,
+    messages.nutrition.photoMoreQuestions,
+  ).replace("{count}", String(hiddenQuestionsCount));
   return (
     // Раніше — самостійна картка на сторінці «Огляд»; тепер живе кроком
     // усередині AddMealSheet, тож без власного Card-хрому: панель і
@@ -241,6 +263,7 @@ export function PhotoAnalyzeCard({
         <NotFoodNotice
           dishName={photoResult.dishName}
           kind={photoResult.notFoodKind}
+          hint={photoResult.notFoodHint}
         />
       )}
 
@@ -383,8 +406,13 @@ export function PhotoAnalyzeCard({
               </div>
             </div>
 
-            {visibleQuestions.map((q) => (
-              <div key={q}>
+            {visibleQuestions.map((q, qi) => (
+              <div
+                key={q}
+                ref={
+                  qi === MAX_PHOTO_QUESTIONS ? firstExtraQuestionRef : undefined
+                }
+              >
                 <div className="text-style-caption text-muted mb-1">{q}</div>
                 <Input
                   value={answers[q] || ""}
@@ -403,10 +431,12 @@ export function PhotoAnalyzeCard({
                 variant="text"
                 size="sm"
                 className="self-start"
-                onClick={() => setShowAllQuestions(true)}
+                onClick={() => {
+                  focusExtraNext.current = true;
+                  setExpandedFor(photoResult ?? null);
+                }}
               >
-                Ще {hiddenQuestionsCount}{" "}
-                {hiddenQuestionsCount === 1 ? "питання" : "питань"}
+                {morePluralText}
               </Button>
             )}
 

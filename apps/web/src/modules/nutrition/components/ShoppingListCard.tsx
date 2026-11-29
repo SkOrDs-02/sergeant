@@ -543,6 +543,13 @@ export function ShoppingListCard({
               ))}
             </div>
 
+            {calculated.categories.length === 0 &&
+              calculated.athome.length > 0 && (
+                <p className="text-style-body text-muted" role="status">
+                  {messages.nutrition.shoppingAllAtHome}
+                </p>
+              )}
+
             <AtHomeSection items={calculated.athome} />
           </>
         )}

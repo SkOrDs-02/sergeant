@@ -35,38 +35,25 @@ const PORTION_SIZE_RE =
 const WHOLE_PLATE_RE =
   /(^|[^\p{L}])(страв|тарілк|тарілц|всього|усього|загалом|разом|вс[іє]єї|усієї|ціл(ої|ого)|цієї\s+порці)/iu;
 
-// «порції гречки» — після слова «порція» названо конкретний продукт. Слова,
-// що за ним НЕ означають продукт: займенники, прийменники, «всієї».
-const PORTION_THEN_WORD_RE = /порці\p{L}*\s+(\p{L}+)/iu;
-const NOT_A_PRODUCT = new Set([
-  "на",
-  "у",
-  "в",
-  "цієї",
-  "твоєї",
-  "вашої",
-  "моєї",
-  "якої",
-  "яка",
-  "яку",
-  "який",
-  "складає",
-  "складала",
-  "приблизно",
-  "приблизна",
-  "приблизний",
-  "загалом",
-  "всієї",
-  "усієї",
-  "страви",
-  "тарілки",
-  "їжі",
-  "в",
-  "грамах",
-  "грам",
-  "г",
-]);
+// Слово «вага/грам/порція/штук» і наступне за ним слово: якщо воно не службове,
+// це названий продукт («грамів соусу», «порції гречки», «важить рис»).
+const WEIGHT_THEN_WORD_RE =
+  /(?:порці\p{L}*|ваг\p{L}*|важ\p{L}*|грам\p{L}*|штук\p{L}*|weigh\p{L}*|gram\p{L}*)\s+(\p{L}+)/giu;
 
+// Прийменник + «страві/тарілці»: це місце продукту, а не ознака всієї тарілки.
+const PLACE_PHRASE_RE =
+  /(^|[^\p{L}])(на|в|у|по|in|on)\s+(страв\p{L}*|тарілц\p{L}*|тарілк\p{L}*|the\s+(?:dish|plate))/giu;
+
+const GENERIC_WORD_RE =
+  /^(на|у|в|по|це|є|цієї|твоєї|вашої|моєї|якої|яка|яку|який|складає|складала|приблизно|приблизна|приблизний|орієнтовно|загалом|разом|всього|усього|тут|там|їжі|грамах|грам|г|порці\p{L}*|страв\p{L}*|тарілк\p{L}*|тарілц\p{L}*|вс\p{L}*|ус\p{L}*|ціл\p{L}*|is|are|of|the|a|an|in|on|per|each|this|that|whole|total|approx\p{L}*|about|portion|dish|plate|meal|serving|do|does|was|were|you|your|it)$/iu;
+
+function namesProduct(question: string): boolean {
+  for (const m of question.matchAll(WEIGHT_THEN_WORD_RE)) {
+    const next = m[1] ?? "";
+    if (next && !GENERIC_WORD_RE.test(next)) return true;
+  }
+  return false;
+}
 /** Корінь слова для грубого зіставлення «гречки» ↔ «Гречка варена». */
 function stem(word: string): string {
   const w = word.toLowerCase();
@@ -100,11 +87,14 @@ function isWholePlateQuestion(
 ): boolean {
   if (!isPortionWeightQuestion(question)) return false;
   if (itemsCount <= 1) return true;
-  if (WHOLE_PLATE_RE.test(question)) return true;
+  // Спершу: чи питання називає продукт. Ознаки «всієї тарілки» перевіряються
+  // лише потім, і «на страві / в страві / у тарілці» ознакою не є (D2).
   if (namesAnItem(question, itemNames)) return false;
-  const named = PORTION_THEN_WORD_RE.exec(question)?.[1];
-  if (named && !NOT_A_PRODUCT.has(named.toLowerCase())) return false;
-  return /порці/iu.test(question);
+  if (namesProduct(question)) return false;
+  if (WHOLE_PLATE_RE.test(question.replace(PLACE_PHRASE_RE, " "))) return true;
+  // Питання про вагу без названого продукту на багатопозиційній тарілці —
+  // це вага всієї тарілки («Яка приблизна вага?», «How many grams is the portion?»).
+  return true;
 }
 
 export interface PhotoQuestionsSplit {

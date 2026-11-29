@@ -48,11 +48,6 @@ export interface PantryParsePreview {
   pantryId: string;
   /** Рядки введеного тексту, з яких не вийшло жодної позиції. */
   unparsed?: string[];
-  /**
-   * Позиції з індексу `deviceParsedFrom` розібрані локальним парсером: модель
-   * їх не повернула (D3). Превʼю позначає їх «на пристрої».
-   */
-  deviceParsedFrom?: number;
 }
 
 export interface UsePantryParseParams {
@@ -89,15 +84,13 @@ export function usePantryParse({
       ? normalizeIncomingItems(aiItems as PantryItem[])
       : [];
     if (fromAi.length > 0) {
-      // Модель могла мовчки загубити рядок: добираємо різницю «введене ↔
-      // відповідь» локальним парсером, решта йде в «Не розібрав» (D3).
-      const { deviceItems, unparsed } = coverAiParse(text, fromAi);
+      // Модель могла мовчки загубити рядок: різниця «введене ↔ відповідь»
+      // іде в «Не розібрав» текстом, без автододавання (D3).
       setParsePreview({
-        items: [...fromAi, ...deviceItems],
+        items: fromAi,
         source: "ai",
         pantryId,
-        unparsed,
-        ...(deviceItems.length > 0 ? { deviceParsedFrom: fromAi.length } : {}),
+        unparsed: coverAiParse(text, fromAi).unparsed,
       });
       return true;
     }

@@ -9,7 +9,10 @@ vi.mock("../../lib/llm/provider.js", () => ({
 }));
 
 import { invokeLLM as _invokeLLM } from "../../lib/llm/provider.js";
-import handler from "./week-plan.js";
+import handler, {
+  fitWeekPlanToBytes,
+  WEEK_PLAN_MAX_BYTES,
+} from "./week-plan.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
 
@@ -99,10 +102,52 @@ describe("week-plan handler", () => {
     );
 
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
-    expect(opts["maxTokens"]).toBe(3000);
+    expect(opts["maxTokens"]).toBe(4000);
     expect(JSON.stringify(opts["messages"])).toContain("Ціль: protein");
     expect(JSON.stringify(opts["messages"])).toContain("яйця");
     expect(JSON.stringify(opts["messages"])).toContain("гречка");
+  });
+
+  it("MINOR-3: верхня межа — не більше 6 прийомів на день, серіалізований план влазить у ліміт синку", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: Array.from({ length: 7 }, (_, i) => ({
+          label: `День ${i + 1}`,
+          note: "н".repeat(900),
+          meals: Array.from({ length: 8 }, () => "ж".repeat(900)),
+        })),
+      }),
+    });
+    const res = makeRes();
+    await handler(makeReq({ locale: "uk-UA" }), res);
+    const plan = asRecord(asRecord(res.body)["plan"]);
+    const days = plan["days"] as Array<{ meals: string[] }>;
+    expect(days.every((d) => d.meals.length <= 6)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(plan), "utf8")).toBeLessThanOrEqual(
+      WEEK_PLAN_MAX_BYTES,
+    );
+    expect(Buffer.byteLength(JSON.stringify(plan), "utf8")).toBeLessThan(
+      48_000,
+    );
+  });
+
+  it("MINOR-3: fitWeekPlanToBytes обрізає за байтами навіть для 4-байтових символів", () => {
+    const plan = {
+      days: Array.from({ length: 7 }, (_, i) => ({
+        label: `Д${i}`,
+        note: "😀".repeat(250),
+        meals: Array.from({ length: 6 }, () => "😀".repeat(250)),
+      })),
+      shoppingList: [],
+    };
+    const before = Buffer.byteLength(JSON.stringify(plan), "utf8");
+    expect(before).toBeGreaterThan(WEEK_PLAN_MAX_BYTES);
+    const fitted = fitWeekPlanToBytes(plan);
+    expect(
+      Buffer.byteLength(JSON.stringify(fitted), "utf8"),
+    ).toBeLessThanOrEqual(WEEK_PLAN_MAX_BYTES);
+    expect(fitted.days.length).toBe(7);
   });
 
   it("D4: цілі КБЖВ доходять до промпту, а промпт просить кількості інгредієнтів", async () => {

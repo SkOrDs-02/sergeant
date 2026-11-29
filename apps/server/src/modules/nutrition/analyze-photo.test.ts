@@ -275,7 +275,8 @@ describe("analyze-photo: чек — не їжа (D5)", () => {
   it("промпт відносить касовий чек, рахунок і меню до не-їжі, а етикетку з харчовою цінністю лишає їжею", async () => {
     const { SYSTEM } = await import("./analyze-photo.js");
     expect(SYSTEM).toContain("Касовий чек, рахунок, меню закладу чи прайс");
-    expect(SYSTEM).toContain('"receipt"');
+    expect(SYSTEM).toContain('"notFoodHint": "receipt"');
+    expect(SYSTEM).not.toContain('"person"|"receipt"');
     expect(SYSTEM).toContain("а не про касовий чек");
   });
 
@@ -284,7 +285,8 @@ describe("analyze-photo: чек — не їжа (D5)", () => {
       anthropicResponses.text(
         JSON.stringify({
           isFood: false,
-          notFoodKind: "receipt",
+          notFoodKind: "other",
+          notFoodHint: "receipt",
           dishName: "Касовий чек",
           confidence: 0.9,
           macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
@@ -304,7 +306,9 @@ describe("analyze-photo: чек — не їжа (D5)", () => {
     );
     const result = asRecord(asRecord(res.body)["result"]);
     expect(result["isFood"]).toBe(false);
-    expect(result["notFoodKind"]).toBe("receipt");
+    // Енум не розширено (старі клієнти): чек їде в окремому опційному полі.
+    expect(result["notFoodKind"]).toBe("other");
+    expect(result["notFoodHint"]).toBe("receipt");
     expect((res as unknown as { locals: object }).locals).toMatchObject({
       aiNotFoodRefund: true,
     });

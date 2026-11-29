@@ -148,7 +148,7 @@ describe("useNutritionPantries", () => {
   });
 
   describe("D3: AI-розбір не губить рядки", () => {
-    it("рядок без пари у відповіді моделі добирається локально, голе число іде в «Не розібрав»", async () => {
+    it("рядок без пари у відповіді моделі іде в «Не розібрав», а не в превʼю", async () => {
       seedPantries(
         [
           {
@@ -169,10 +169,9 @@ describe("useNutritionPantries", () => {
       });
       await waitFor(() => expect(result.current.parsePreview).not.toBeNull());
       const preview = result.current.parsePreview!;
-      expect(preview.items).toHaveLength(2);
-      expect(preview.items[1]!.name.toLowerCase()).toContain("омега");
-      expect(preview.deviceParsedFrom).toBe(1);
-      expect(preview.unparsed).toEqual(["200 г"]);
+      // Нічого не додається автоматично: загублений рядок іде в «Не розібрав».
+      expect(preview.items).toHaveLength(1);
+      expect(preview.unparsed).toEqual(["омега 3-6-9 1 уп", "200 г"]);
     });
   });
 

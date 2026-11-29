@@ -8,6 +8,7 @@ vi.mock("../../lib/llm/provider.js", () => ({
 }));
 
 import { invokeLLM as _invokeLLM } from "../../lib/llm/provider.js";
+import { logger } from "../../obs/logger.js";
 import handler from "./day-plan.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
@@ -214,6 +215,22 @@ describe("nutrition day-plan handler", () => {
     expect(messages[0]?.content).toContain('ТІЛЬКИ прийом їжі типу: "dinner"');
   });
 
+  it("V1: при заміні однієї страви в промпт йдуть назви наявних, щоб не було дубля", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
+    await handler(
+      makeReq({
+        regenerateMealType: "snack",
+        existingMeals: ["Сир з яблуком", "Омлет"],
+        locale: "uk-UA",
+      }),
+      makeRes(),
+    );
+    const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+    const messages = opts["messages"] as Array<{ content: string }>;
+    expect(messages[0]?.content).toContain("«Сир з яблуком», «Омлет»");
+    expect(messages[0]?.content).toContain("не повторює жодну");
+  });
+
   it("throws ExternalServiceError when the provider returns an error result", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: false,
@@ -287,8 +304,36 @@ describe("nutrition day-plan handler", () => {
       }>;
       expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
       expect(msgs[2]?.content).toContain("жири: у плані 44 г, ціль 70 г");
+      // V6: дефіцит у грамах і чим його добрати.
+      expect(msgs[2]?.content).toContain("бракує 26 г");
+      expect(msgs[2]?.content).toContain("олією, горіхами");
+      expect(msgs[2]?.content).toContain("9×жири");
       const plan = asRecord(asRecord(res.body)["plan"]);
       expect(plan["totalFat_g"]).toBe(68);
+    });
+
+    it("MINOR-4: повтор залишає слід без вмісту: лише числа й чи взято", async () => {
+      const info = vi.spyOn(logger, "info").mockImplementation(() => logger);
+      invokeLLM
+        .mockResolvedValueOnce({
+          ok: true,
+          text: JSON.stringify({ meals: [meal(2195, 161, 44, 276)] }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          text: JSON.stringify({ meals: [meal(2190, 142, 68, 252)] }),
+        });
+      await handler(makeReq({ targets, locale: "uk-UA" }), makeRes());
+      const call = info.mock.calls.find(
+        (c) => (c[0] as { msg?: string }).msg === "day_plan_macro_retry",
+      );
+      expect(call?.[0]).toEqual({
+        msg: "day_plan_macro_retry",
+        deviationBeforePct: 37,
+        deviationAfterPct: 3,
+        retryTaken: true,
+      });
+      info.mockRestore();
     });
 
     it("повторна відповідь гірша або зламана: віддаємо першу, без третьої спроби", async () => {

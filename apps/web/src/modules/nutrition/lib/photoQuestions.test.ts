@@ -108,6 +108,29 @@ describe("splitPhotoQuestions", () => {
     });
   });
 
+  it.each([
+    "Скільки грамів соусу на страві?",
+    "Скільки грамів рису в страві?",
+    "Скільки важить курка у тарілці?",
+  ])("D2: «%s» — про конкретний продукт, а не про всю тарілку", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: null,
+      otherQuestions: [q],
+    });
+  });
+
+  it.each([
+    "Яка приблизна вага?",
+    "How many grams is the portion?",
+    "Яка вага страви на тарілці?",
+    "Скільки грамів усього?",
+  ])("D2: «%s» на багатопозиційній тарілці — поле порції", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: q,
+      otherQuestions: [],
+    });
+  });
+
   it("D2: питання без назви продукту про порцію всієї тарілки лишається полем порції", () => {
     expect(
       splitPhotoQuestions(

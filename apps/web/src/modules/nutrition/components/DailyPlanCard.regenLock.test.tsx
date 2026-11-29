@@ -68,7 +68,7 @@ describe("DailyPlanCard — блокування заміни під час за
     const { rerender } = render(<DailyPlanCard {...props} />);
     const buttons = screen.getAllByRole("button", { name: "Замінити" });
     fireEvent.click(buttons[2]!);
-    expect(regenMeal).toHaveBeenCalledWith("snack", 2);
+    expect(regenMeal).toHaveBeenCalledWith("snack", 2, "Яблуко");
     rerender(<DailyPlanCard {...props} dayPlanBusy />);
     expect(
       screen.getAllByRole("status", { name: "Підбираю нову страву" }),

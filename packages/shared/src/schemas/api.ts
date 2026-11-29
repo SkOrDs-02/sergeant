@@ -1126,6 +1126,11 @@ export const DayPlanSchema = z.object({
   pantryMode: PantryModeSchema.optional(),
   targets: NutritionTargets.optional(),
   regenerateMealType: MealTypeIdSchema.optional(),
+  /**
+   * Назви страв, які вже є в плані (V1): при заміні однієї страви модель не
+   * бачить решти плану й поверта дубль сусідньої. Лише назви, з лімітами.
+   */
+  existingMeals: z.array(z.string().max(120)).max(12).optional(),
   locale: Locale,
 });
 

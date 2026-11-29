@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import request from "supertest";
+import * as llmProvider from "../lib/llm/provider.js";
 
 /**
  * Route-level contract tests для Premium-гейта nutrition (спека
@@ -187,6 +188,19 @@ describe("nutrition shopping-list HTTP contract", () => {
   });
 
   it("returns the handler response for a valid recipe request", async () => {
+    // Модель віддає повну потребу з кількостями (порожній список при
+    // непорожніх рецептах — 502 AI_BAD_OUTPUT), тож стаб реалістичний.
+    const spy = vi.spyOn(llmProvider, "invokeLLM").mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Молочні продукти та яйця",
+            items: [{ name: "Яйця", quantity: "6 шт", note: "" }],
+          },
+        ],
+      }),
+    } as never);
     const res = await request(createApp())
       .post("/api/nutrition/shopping-list")
       .set("X-Requested-With", "XMLHttpRequest")
@@ -195,12 +209,39 @@ describe("nutrition shopping-list HTTP contract", () => {
         recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
         locale: "uk-UA",
       });
+    spy.mockRestore();
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      categories: [],
-      rawText: '{"ok":true,"stub":true}',
+      categories: [
+        {
+          name: "Молочні продукти та яйця",
+          items: [
+            {
+              id: expect.stringMatching(/^si_/),
+              name: "Яйця",
+              quantity: "6 шт",
+              note: "",
+              checked: false,
+            },
+          ],
+        },
+      ],
+      rawText: null,
     });
+  });
+
+  it("порожній список при непорожніх рецептах: 502 AI_BAD_OUTPUT", async () => {
+    const res = await request(createApp())
+      .post("/api/nutrition/shopping-list")
+      .set("X-Requested-With", "XMLHttpRequest")
+      .set("Authorization", "Bearer test-session")
+      .send({
+        recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+        locale: "uk-UA",
+      });
+    expect(res.status).toBe(502);
+    expect(res.body).toMatchObject({ code: "AI_BAD_OUTPUT" });
   });
 
   it("returns validation details for an invalid recipe body", async () => {

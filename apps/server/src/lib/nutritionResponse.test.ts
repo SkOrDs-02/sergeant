@@ -178,17 +178,44 @@ describe("nutritionResponse normalizers", () => {
         macros: {},
       }).notFoodKind,
     ).toBe("person");
-    // D5: касовий чек, рахунок, меню — окрема репліка («Чеки розбирає Фінік»).
-    for (const k of ["receipt", "чек", "Рахунок", "меню"]) {
-      expect(
+    // D5: чек/меню НЕ розширюють енум: `notFoodKind` лишається «other», а
+    // відмінність їде окремим опційним `notFoodHint` (старі клієнти).
+    for (const [k, hint] of [
+      ["receipt", "receipt"],
+      ["чек", "receipt"],
+      ["Рахунок", "receipt"],
+      ["menu", "menu"],
+      ["меню", "menu"],
+      ["прайс", "menu"],
+    ] as const) {
+      const viaKind = normalizePhotoResult({
+        isFood: false,
+        notFoodKind: k,
+        dishName: "Чек",
+        macros: {},
+      });
+      expect(viaKind.notFoodKind).toBe("other");
+      expect(viaKind.notFoodHint).toBe(hint);
+      const viaHint = normalizePhotoResult({
+        isFood: false,
+        notFoodKind: "other",
+        notFoodHint: k,
+        dishName: "Чек",
+        macros: {},
+      });
+      expect(viaHint.notFoodKind).toBe("other");
+      expect(viaHint.notFoodHint).toBe(hint);
+    }
+    // Без підказки ключа в результаті немає зовсім.
+    expect(
+      "notFoodHint" in
         normalizePhotoResult({
           isFood: false,
-          notFoodKind: k,
-          dishName: "Чек",
+          notFoodKind: "animal",
+          dishName: "Кіт",
           macros: {},
-        }).notFoodKind,
-      ).toBe("receipt");
-    }
+        }),
+    ).toBe(false);
   });
 
   it("normalizePhotoResult falls back to 'other' for a missing or unknown category", () => {

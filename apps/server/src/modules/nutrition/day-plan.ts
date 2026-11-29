@@ -19,6 +19,7 @@ import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
 import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
+import { logger } from "../../obs/logger.js";
 
 export type DayPlanInput = z.infer<typeof DayPlanSchema>;
 
@@ -97,6 +98,7 @@ ${JSON_TEXT_STYLE_RULE}
 - Сніданок (breakfast), обід (lunch), вечеря (dinner), і 1-2 перекуси (snack)
 ${PANTRY_RULE[mode]}
 - Загальні макроси мають максимально відповідати цільовим значенням: кожен з білків, жирів і вуглеводів тримай у межах ±10% його цілі. Не добирай калорії одним макро за рахунок іншого
+- Арифметика: ккал = 4×білки + 9×жири + 4×вуглеводи. Приклад для цілі 2000 ккал, Б 120, Ж 67, В 220: сніданок 450 ккал (Б 25, Ж 15, В 60), обід 650 (Б 45, Ж 22, В 70), вечеря 600 (Б 40, Ж 20, В 55), перекуси 300 (Б 10, Ж 10, В 35): разом Б 120, Ж 67, В 220, 4×120 + 9×67 + 4×220 = 1963 ≈ 2000. Жири найчастіше недобирають: додавай олію, горіхи, жирніший сир, авокадо, жирну рибу
 - "note" описує план (з чого складається день), а не оцінює його: без «добре», «чудово», «хороший бонус» і порівнянь із ціллю
 - description – 1-2 рядки опису страви
 - ingredients – список ключових інгредієнтів з кількостями
@@ -244,12 +246,29 @@ export function planMacroDeviation(
     compared = true;
     const dev = Math.abs(total - target) / target;
     worst = Math.max(worst, dev);
-    if (dev > 0.1)
+    if (dev > 0.1) {
+      const diff = Math.round(Math.abs(total - target));
+      const low = total < target;
+      const hint = !low
+        ? "зменш"
+        : label === "жири"
+          ? "добери олією, горіхами, жирнішим сиром, авокадо, жирною рибою (1 г жиру = 9 ккал)"
+          : label === "ккал"
+            ? "додай порції чи калорійніші продукти"
+            : "добери продуктами з цим макро (1 г = 4 ккал)";
       lines.push(
-        `${label}: у плані ${Math.round(total)}${unit}, ціль ${target}${unit}`,
+        `${label}: у плані ${Math.round(total)}${unit}, ціль ${target}${unit} (${low ? "бракує" : "забагато"} ${diff}${unit || " ккал"}; ${hint})`,
       );
+    }
   }
   return compared ? { worst, lines } : null;
+}
+
+/** Назви наявних страв для заміни однієї: нова не повторює жодну (V1). */
+function existingBlock(existing: readonly string[] | undefined): string {
+  const names = (existing ?? []).map((n) => clipText(n)).filter(Boolean);
+  if (names.length === 0) return "";
+  return `\nУ плані вже є: ${names.map((n) => `«${n}»`).join(", ")}. Нова страва не повторює жодну з них і не схожа на них за основним продуктом.`;
 }
 
 /**
@@ -265,6 +284,7 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
     pantryMode,
     targets,
     regenerateMealType,
+    existingMeals,
     locale,
   } = input;
   const loc = String(locale || "uk-UA");
@@ -290,7 +310,7 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
       : "Цілі не задані – запропонуй збалансоване харчування.";
 
   const regenStr = regenerateMealType
-    ? `Потрібно перегенерувати ТІЛЬКИ прийом їжі типу: "${regenerateMealType}". Решту не включай.`
+    ? `Потрібно перегенерувати ТІЛЬКИ прийом їжі типу: "${regenerateMealType}". Решту не включай.${existingBlock(existingMeals)}`
     : "Згенеруй повний план на день: сніданок, обід, вечеря, 1-2 перекуси.";
 
   const prompt = `Мова: ${loc}.
@@ -354,8 +374,9 @@ export default async function handler(
   // її не чіпає), а бюджет таймауту спільний: на спробу йде лише залишок.
   // Часткова заміна однієї страви (`regenerateMealType`) цілі не порівнює.
   const targets = resolveTargets(input.targets);
-  // Без цілі ккал промпт цілей не передає (`buildDayPlanPrompt`), тож і
-  // порівнювати нема з чим.
+  // Без цілі ккал промпт цілей не передає взагалі (`buildDayPlanPrompt`:
+  // «Цілі не задані», навіть якщо Б/Ж/В є; це закріплено тестом), тож і
+  // тримати модель не до чого: повтор вимагав би цілей, яких вона не бачила.
   const deviation =
     input.regenerateMealType || targets.kcal == null
       ? null
@@ -378,7 +399,7 @@ export default async function handler(
           { role: "assistant", content: out },
           {
             role: "user",
-            content: `План розійшовся з цілями: ${deviation.lines.join("; ")}. Перероби план так, щоб кожен макро був у межах ±10% цілі. Поверни той самий JSON.`,
+            content: `План розійшовся з цілями: ${deviation.lines.join("; ")}. Перероби план так, щоб кожен макро був у межах ±10% цілі; перевір арифметику: ккал = 4×білки + 9×жири + 4×вуглеводи. Поверни той самий JSON.`,
           },
         ],
         timeoutMs: remainingMs,
@@ -390,16 +411,29 @@ export default async function handler(
         const retried = normalizeDayPlan(extractJsonFromText(retry.text));
         const retriedDev = planMacroDeviation(retried, targets);
         // Беремо другу відповідь, лише якщо вона справді ближча до цілей.
-        if (
+        const taken =
           retried.meals.length > 0 &&
-          retriedDev &&
-          retriedDev.worst < deviation.worst
-        ) {
-          plan = retried;
-        }
+          retriedDev != null &&
+          retriedDev.worst < deviation.worst;
+        if (taken) plan = retried;
+        // Лише факт повтору і числа: без промптів і тексту моделі (Hard
+        // Rule #21).
+        logger.info({
+          msg: "day_plan_macro_retry",
+          deviationBeforePct: Math.round(deviation.worst * 100),
+          deviationAfterPct:
+            retriedDev != null ? Math.round(retriedDev.worst * 100) : null,
+          retryTaken: taken,
+        });
       }
     } catch {
       // Повторна спроба – best-effort: віддаємо те, що є.
+      logger.info({
+        msg: "day_plan_macro_retry",
+        deviationBeforePct: Math.round(deviation.worst * 100),
+        deviationAfterPct: null,
+        retryTaken: false,
+      });
     }
   }
 

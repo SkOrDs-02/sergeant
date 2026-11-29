@@ -3,6 +3,19 @@ import {
   notFoodMessage,
 } from "../photoResultToMealForm";
 
+describe("notFoodMessage: чек і меню (D5)", () => {
+  it("hint receipt/menu дає окрему репліку, kind лишається other", () => {
+    expect(notFoodMessage("", "other", "receipt")).toMatch(/чек.*Фінік/);
+    expect(notFoodMessage("", "other", "menu")).toMatch(/меню/);
+  });
+
+  it("невідомий kind від новішого сервера не падає", () => {
+    expect(notFoodMessage("", "future" as unknown as "other")).toMatch(
+      /Не бачу тут страви/,
+    );
+  });
+});
+
 describe("notFoodMessage", () => {
   it("називає те, що модель побачила на фото", () => {
     expect(notFoodMessage("Кіт")).toMatch(/Не бачу тут страви.*«Кіт»/);

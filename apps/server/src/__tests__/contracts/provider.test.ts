@@ -1123,8 +1123,11 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
 
     expect(res.status).toBe(interaction.response.status);
     expect(res.body).toEqual(expected);
-    // Sanity: the LLM stub was actually called (no real upstream).
-    expect(invokeLLM).toHaveBeenCalledTimes(1);
+    // Sanity: the LLM stub was actually called (no real upstream). Фікстура
+    // далеко від цілей макро, тож хендлер робить ще одну (D6) повторну
+    // спробу; стаб її не обслуговує, і віддається перша відповідь.
+    expect(invokeLLM.mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(invokeLLM.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
   // ── AI-flow endpoints — explicit gap markers ───────────────────────────────

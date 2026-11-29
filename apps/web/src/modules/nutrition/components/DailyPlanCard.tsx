@@ -76,7 +76,11 @@ interface DailyPlanCardProps {
   planSkeleton?: ReactNode;
   fetchDayPlan: () => void | Promise<void>;
   /** `mealIndex` — позиція страви в `dayPlan.meals` (D1: заміна одного рядка). */
-  regenMeal: (mealType: string, mealIndex?: number) => void | Promise<void>;
+  regenMeal: (
+    mealType: string,
+    mealIndex?: number,
+    mealName?: string,
+  ) => void | Promise<void>;
   addMealToLog: (meal: PlanMeal) => void | Promise<void>;
   weekPlan?: NutritionWeekPlan | null;
   weekPlanRaw?: string;
@@ -109,9 +113,13 @@ export function DailyPlanCard({
   // мають один тип, і заміна одного не повинна чіпати другий (D1).
   const [regenIndex, setRegenIndex] = useState<number | null>(null);
   const regeneratingIndex = dayPlanBusy ? regenIndex : null;
-  const handleRegen = (mealType: string, mealIndex: number) => {
+  const handleRegen = (
+    mealType: string,
+    mealIndex: number,
+    mealName: string,
+  ) => {
     setRegenIndex(mealIndex);
-    return regenMeal(mealType, mealIndex);
+    return regenMeal(mealType, mealIndex, mealName);
   };
   const handleFetchDayPlan = () => {
     setRegenIndex(null);
@@ -460,7 +468,9 @@ export function DailyPlanCard({
                     key={`${meal.type}_${i}`}
                     meal={meal}
                     onAddToLog={addMealToLog}
-                    onRegen={(type) => handleRegen(type, index)}
+                    onRegen={(type) =>
+                      handleRegen(type, index, String(meal.name ?? ""))
+                    }
                     busy={busy || dayPlanBusy}
                   />
                 ),
