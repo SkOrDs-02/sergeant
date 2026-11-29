@@ -218,11 +218,16 @@ describe("Hub bank freshness without mounting FinykApp", () => {
     );
     expect(screen.getByTestId("bank-rows")).toHaveTextContent("2");
     expect(requests).toBe(1);
-    expect(
-      writes.mock.calls.filter(([sql]) =>
-        sql.includes("INSERT INTO finyk_mono_transactions"),
-      ),
-    ).toHaveLength(2);
+    // Пачка пишеться багаторядковим INSERT: рахуємо рядки за параметрами
+    // (5 на операцію), а не за кількістю викликів.
+    const inserts = writes.mock.calls.filter(([sql]) =>
+      sql.includes("INSERT INTO finyk_mono_transactions"),
+    );
+    const rowCount = inserts.reduce(
+      (n, [, params]) => n + (params?.length ?? 0) / 5,
+      0,
+    );
+    expect(rowCount).toBe(2);
   });
   it("reloads active operations into the canonical mirror without deleting saved bank history or manual records", async () => {
     const manualJson = JSON.stringify({

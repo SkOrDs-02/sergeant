@@ -68,11 +68,21 @@ export interface UseReceiptQrScannerState {
   status: string;
 }
 
+/**
+ * Токен одного запуску камерної сесії. Кожен запуск ефекту має власний
+ * обʼєкт, тож пізній `getUserMedia` застарілого запуску бачить СВІЙ
+ * `cancelled`, а не прапорець, який скинув наступний запуск (інакше потік
+ * першого запуску лишався живим і індикатор камери горів після закриття).
+ */
+interface ScanSession {
+  cancelled: boolean;
+}
+
 async function startZxingQrScanner(
   videoEl: HTMLVideoElement | null,
   stream: MediaStream | null,
   onDetected: (rawText: string) => void,
-  cancelRef: MutableRefObject<boolean>,
+  session: ScanSession,
   zxingStopRef: MutableRefObject<(() => void) | null>,
 ) {
   // Deep import — same "avoid the @zxing/browser root barrel" rationale
@@ -83,19 +93,19 @@ async function startZxingQrScanner(
     await import("@zxing/browser/esm/readers/BrowserQRCodeReader.js");
   // Callers only invoke this once both are attached (camera-session
   // effect below); bail defensively instead of asserting non-null.
-  if (cancelRef.current || !stream || !videoEl) return;
+  if (session.cancelled || !stream || !videoEl) return;
 
   const reader = new BrowserQRCodeReader();
 
   const controls = await reader.decodeFromStream(stream, videoEl, (result) => {
-    if (cancelRef.current) return;
+    if (session.cancelled) return;
     if (result) {
       const raw = result.getText();
       if (raw) onDetected(raw);
     }
   });
 
-  zxingStopRef.current = () => {
+  const stopZxing = () => {
     try {
       controls?.stop?.();
     } catch {
@@ -107,6 +117,13 @@ async function startZxingQrScanner(
       /* ignore */
     }
   };
+  // Запуск застарів, поки чекали `decodeFromStream`: зупиняємо свої controls
+  // одразу, а не кладемо в спільний ref, де їх ніхто не зупинить.
+  if (session.cancelled) {
+    stopZxing();
+    return;
+  }
+  zxingStopRef.current = stopZxing;
 }
 
 /**
@@ -120,13 +137,13 @@ export function useReceiptQrScanner({
 }: UseReceiptQrScannerOptions): UseReceiptQrScannerState {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const cancelRef = useRef(false);
+  const sessionRef = useRef<ScanSession | null>(null);
   const zxingStopRef = useRef<(() => void) | null>(null);
   const rafRef = useRef(0);
   const [status, setStatus] = useState("");
 
   const stopAll = useCallback(() => {
-    cancelRef.current = true;
+    if (sessionRef.current) sessionRef.current.cancelled = true;
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
@@ -163,7 +180,8 @@ export function useReceiptQrScanner({
 
   useEffect(() => {
     if (!active) return;
-    cancelRef.current = false;
+    const session: ScanSession = { cancelled: false };
+    sessionRef.current = session;
 
     const run = async () => {
       if (!navigator?.mediaDevices?.getUserMedia) {
@@ -188,7 +206,7 @@ export function useReceiptQrScanner({
         return;
       }
 
-      if (cancelRef.current) {
+      if (session.cancelled) {
         for (const t of stream.getTracks()) t.stop();
         return;
       }
@@ -200,7 +218,7 @@ export function useReceiptQrScanner({
         await video.play().catch(() => {});
       }
 
-      if (cancelRef.current) return;
+      if (session.cancelled) return;
 
       const BarcodeDetectorCtor = getNativeBarcodeDetectorCtor();
       let detector: NativeBarcodeDetectorInstance | null = null;
@@ -231,7 +249,7 @@ export function useReceiptQrScanner({
         let consecutiveErrors = 0;
         let lastTickTime = 0;
         const tick = async () => {
-          if (cancelRef.current) return;
+          if (session.cancelled) return;
           const now = performance.now();
           if (now - lastTickTime < 150) {
             rafRef.current = requestAnimationFrame(tick);
@@ -243,6 +261,7 @@ export function useReceiptQrScanner({
             if (v && v.readyState >= 2 && v.videoWidth > 0) {
               const codes = await activeDetector.detect(v);
               consecutiveErrors = 0;
+              if (session.cancelled) return;
               const raw = codes?.[0]?.rawValue;
               if (raw) {
                 handleDetected(String(raw));
@@ -252,12 +271,12 @@ export function useReceiptQrScanner({
           } catch {
             consecutiveErrors++;
             if (consecutiveErrors >= 5) {
-              if (!cancelRef.current) {
+              if (!session.cancelled) {
                 startZxingQrScanner(
                   videoRef.current,
                   streamRef.current,
                   handleDetected,
-                  cancelRef,
+                  session,
                   zxingStopRef,
                 ).catch(() =>
                   setStatus(
@@ -268,7 +287,7 @@ export function useReceiptQrScanner({
               return;
             }
           }
-          if (!cancelRef.current) {
+          if (!session.cancelled) {
             rafRef.current = requestAnimationFrame(tick);
           }
         };
@@ -281,7 +300,7 @@ export function useReceiptQrScanner({
           videoRef.current,
           streamRef.current,
           handleDetected,
-          cancelRef,
+          session,
           zxingStopRef,
         );
       } catch {

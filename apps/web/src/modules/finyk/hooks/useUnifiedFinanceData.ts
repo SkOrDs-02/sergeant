@@ -28,13 +28,35 @@ export function useUnifiedFinanceData({
   privat,
   hiddenAccountIds,
 }: UseUnifiedFinanceDataArgs) {
+  // AI-CONTEXT: залежності — лише поля `privat`, які читає мемо, а не весь
+  // обʼєкт: `usePrivatbank` повертає новий літерал на кожен рендер, і з
+  // `[privat]` у залежностях `realTx` змінював ідентичність щоразу.
+  const privatConnected = privat.connected;
+  const privatRefresh = privat.refresh;
+  const privatTransactions = privat.transactions;
+  const privatAccountsRaw = privat.accounts;
+  const privatError = privat.error;
+  const privatSyncState = privat.syncState;
+  const privatLoadingTx = privat.loadingTx;
+  const privatLastUpdated = privat.lastUpdated;
+
+  const monoRefresh = mono.refresh;
   const mergedRefresh = useCallback(async () => {
-    const tasks = [mono.refresh()];
-    if (privat.connected) tasks.push(privat.refresh());
+    const tasks = [monoRefresh()];
+    if (privatConnected) tasks.push(privatRefresh());
     await Promise.allSettled(tasks);
-  }, [mono, privat]);
+  }, [monoRefresh, privatConnected, privatRefresh]);
 
   const mergedMono = useMemo(() => {
+    const privat = {
+      connected: privatConnected,
+      transactions: privatTransactions,
+      accounts: privatAccountsRaw,
+      error: privatError,
+      syncState: privatSyncState,
+      loadingTx: privatLoadingTx,
+      lastUpdated: privatLastUpdated,
+    };
     const privatTxs = privat.transactions || [];
     const monoTxs = mono.realTx || [];
     const hidden = new Set(hiddenAccountIds ?? []);
@@ -129,7 +151,18 @@ export function useUnifiedFinanceData({
                 )
               : mono.lastUpdated || privat.lastUpdated || null,
     };
-  }, [mono, privat, mergedRefresh, hiddenAccountIds]);
+  }, [
+    mono,
+    privatConnected,
+    privatTransactions,
+    privatAccountsRaw,
+    privatError,
+    privatSyncState,
+    privatLoadingTx,
+    privatLastUpdated,
+    mergedRefresh,
+    hiddenAccountIds,
+  ]);
 
   return { mergedMono, mergedRefresh };
 }

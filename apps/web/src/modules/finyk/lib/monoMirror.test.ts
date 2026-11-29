@@ -192,6 +192,99 @@ describe("writeMonoAccountSnapshots", () => {
   });
 });
 
+describe("writeMonoAccountSnapshots retention", () => {
+  const count = async () =>
+    (
+      (await handle.client.all(
+        `SELECT COUNT(*) AS n FROM finyk_mono_account_snapshots WHERE user_id = ?`,
+        [UID],
+      )) as { n: number }[]
+    )[0]!.n;
+
+  it("keeps at most one snapshot per account per day (the newest)", async () => {
+    const accounts = [{ id: "acc-1", balance: 1 }];
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      accounts,
+      "2026-05-01T08:00:00.000Z",
+    );
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      [{ id: "acc-1", balance: 2 }],
+      "2026-05-01T20:00:00.000Z",
+    );
+    expect(await count()).toBe(1);
+    const rows = (await handle.client.all(
+      `SELECT balance FROM finyk_mono_account_snapshots WHERE user_id = ?`,
+      [UID],
+    )) as { balance: number }[];
+    expect(rows[0]!.balance).toBe(2);
+  });
+
+  it("drops snapshots older than 90 days in the same write", async () => {
+    const accounts = [{ id: "acc-1", balance: 1 }];
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      accounts,
+      "2026-01-01T10:00:00.000Z",
+    );
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      accounts,
+      "2026-04-01T10:00:00.000Z", // 90 днів = 2026-01-01T10:00 -> стара ще в межі
+    );
+    expect(await count()).toBe(2);
+    await writeMonoAccountSnapshots(
+      handle.client,
+      UID,
+      accounts,
+      "2026-05-01T10:00:00.000Z",
+    );
+    // 2026-01-01 і 2026-04-01 -> cutoff 2026-01-31: лишається 04-01 і 05-01.
+    expect(await count()).toBe(2);
+  });
+});
+
+describe("batched writes", () => {
+  it("writes more rows than one statement holds", async () => {
+    const many = Array.from({ length: 250 }, (_, i) =>
+      tx({ id: `t${i}`, time: i + 1 }),
+    );
+    expect(await writeMonoTransactions(handle.client, UID, many)).toBe(250);
+    const cache = await refreshFinykMonoMirrorState(handle.client, UID);
+    expect(cache.transactions).toHaveLength(250);
+  });
+});
+
+describe("refreshFinykMonoMirrorState hint", () => {
+  it("skips the re-read when the cache already holds the written batch", async () => {
+    const batch = [tx({ id: "a", time: 1 })];
+    await writeMonoTransactions(handle.client, UID, batch);
+    const first = await refreshFinykMonoMirrorState(handle.client, UID);
+    await writeMonoTransactions(handle.client, UID, batch);
+    const second = await refreshFinykMonoMirrorState(handle.client, UID, {
+      transactions: batch,
+    });
+    expect(second).toBe(first);
+  });
+
+  it("re-reads when the batch changed something", async () => {
+    await writeMonoTransactions(handle.client, UID, [tx({ id: "a", time: 1 })]);
+    const first = await refreshFinykMonoMirrorState(handle.client, UID);
+    const changed = [tx({ id: "a", time: 2, description: "new" })];
+    await writeMonoTransactions(handle.client, UID, changed);
+    const second = await refreshFinykMonoMirrorState(handle.client, UID, {
+      transactions: changed,
+    });
+    expect(second).not.toBe(first);
+    expect(second.transactions[0]!.description).toBe("new");
+  });
+});
+
 describe("refreshFinykMonoMirrorState", () => {
   it("returns empty cache for a fresh DB and stamps refreshedAt", async () => {
     const cache = await refreshFinykMonoMirrorState(handle.client, UID);

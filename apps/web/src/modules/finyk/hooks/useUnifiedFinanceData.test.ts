@@ -185,4 +185,31 @@ describe("useUnifiedFinanceData", () => {
     );
     expect(result.current.mergedMono.syncState.status).toBe("idle");
   });
+
+  // Регресія: `usePrivatbank` повертає новий літерал на кожен рендер, а
+  // `useMonobankWebhook` раніше теж; realTx щоразу мав нову ідентичність.
+  it("keeps realTx/mergedMono identity stable across rerenders without data change", () => {
+    const mono = makeMono({ realTx: [tx("a", 200), tx("b", 100)] });
+    const privatTx = [tx("c", 300)];
+    const privatAccounts: never[] = [];
+    const privatSync = { status: "idle" };
+    const privatRefresh = async () => {};
+    const { result, rerender } = renderHook(() =>
+      useUnifiedFinanceData({
+        mono,
+        // новий обʼєкт-літерал на кожен рендер, як у usePrivatbank
+        privat: makePrivat({
+          connected: true,
+          transactions: privatTx,
+          accounts: privatAccounts,
+          syncState: privatSync,
+          refresh: privatRefresh,
+        }),
+      }),
+    );
+    const first = result.current.mergedMono;
+    rerender();
+    expect(result.current.mergedMono).toBe(first);
+    expect(result.current.mergedMono.realTx).toBe(first.realTx);
+  });
 });

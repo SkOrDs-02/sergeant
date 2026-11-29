@@ -26,6 +26,7 @@ import { fetchAllMonoTransactions } from "./monoTransactionsLoader";
 import { kyivMonthRangeIso } from "../lib/monthWindow";
 import { apiQueryKeys } from "@sergeant/api-client/react";
 import type { MeResponse } from "@sergeant/api-client";
+import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { getSqliteDb } from "../../../core/db/sqlite";
 import { migrateFinyk } from "../lib/clientMigrate";
 import { MonoNotConnectedError } from "../lib/monoBankErrors";
@@ -44,6 +45,7 @@ import {
 import {
   getCachedFinykMonoMirrorState,
   refreshFinykMonoMirrorState,
+  type MonoMirrorRefreshHint,
 } from "../lib/monoMirrorReader";
 import {
   notifyFinykMonoMirrorRefresh,
@@ -52,6 +54,21 @@ import {
 
 const SYNC_STATE_STALE = 30_000;
 const ACCOUNTS_STALE = 5 * 60_000;
+const EMPTY_JARS: MonoJarDto[] = [];
+
+/**
+ * Перечитує дзеркало лише коли щойно записаний пакет його змінив; повертає
+ * `true`, якщо кеш справді оновлено (тоді варто сповістити споживачів).
+ */
+async function refreshMirrorIfChanged(
+  client: SqliteMigrationClient,
+  userId: string,
+  hint: MonoMirrorRefreshHint,
+): Promise<boolean> {
+  const before = getCachedFinykMonoMirrorState();
+  const after = await refreshFinykMonoMirrorState(client, userId, hint);
+  return after !== before;
+}
 
 /**
  * Webhook-backed Monobank hook (Track C).
@@ -138,7 +155,11 @@ export function useMonobankWebhook({
   // «Активи» у `SectionErrorBoundary` з `TypeError: ... .map is not a
   // function`. Ловилось як фейл `tests/mobile/deep-route-viewport.spec.ts`
   // на FINYK_ASSETS (браузерний аудит 2026-08-05).
-  const jars = Array.isArray(jarsQuery.data) ? jarsQuery.data : [];
+  const jarsData = jarsQuery.data;
+  const jars = useMemo<MonoJarDto[]>(
+    () => (Array.isArray(jarsData) ? jarsData : EMPTY_JARS),
+    [jarsData],
+  );
 
   const webhookAccounts = accountsQuery.data;
   const accounts = useMemo(
@@ -241,8 +262,10 @@ export function useMonobankWebhook({
         if (cancelled) return;
         await writeMonoTransactions(client, userId, transactions);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          transactions,
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write transactions failed",
@@ -270,8 +293,10 @@ export function useMonobankWebhook({
         if (cancelled) return;
         await writeMonoAccountSnapshots(client, userId, accounts, snapshotAt);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          accounts: accounts.map((a) => ({ ...a })),
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write accounts failed",
@@ -295,14 +320,13 @@ export function useMonobankWebhook({
         const client = handle.migrationClient();
         await migrateFinyk(client);
         if (cancelled) return;
-        await deleteMonoTransactionsOfAccounts(
-          client,
-          userId,
-          foreignAccountIdsKey.split(","),
-        );
+        const foreignIds = foreignAccountIdsKey.split(",");
+        await deleteMonoTransactionsOfAccounts(client, userId, foreignIds);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          deletedAccountIds: foreignIds,
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] purge foreign-currency transactions failed",
@@ -402,8 +426,10 @@ export function useMonobankWebhook({
         const client = handle.migrationClient();
         await migrateFinyk(client);
         await writeMonoTransactions(client, userId, normalized);
-        await refreshFinykMonoMirrorState(client, userId);
-        notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          transactions: normalized,
+        });
+        if (refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write historical transactions failed",
@@ -645,31 +671,58 @@ export function useMonobankWebhook({
     }
   }, [queryClient]);
 
-  return {
-    // Same shape as legacy useMonobank
-    token: "",
-    clientInfo,
-    accounts,
-    jars,
-    transactions: overlayTransactions,
-    realTx: overlayTransactions,
-    connecting,
-    loadingTx,
-    error,
-    lastUpdated,
-    syncState,
-    authError,
-    setAuthError,
-    connect,
-    refresh,
-    fetchMonth,
-    fetchRange,
-    historyTx,
-    loadingHistory,
-    clearTxCache,
-    disconnect,
-    // Webhook-specific
-    webhookSyncState: syncStateData,
-    backfill,
-  };
+  // Стабільна ідентичність результату: споживачі (`useUnifiedFinanceData`)
+  // залежать від нього в мемо, тож новий літерал на кожен рендер ламав усі
+  // мемо нижче.
+  return useMemo(
+    () => ({
+      // Same shape as legacy useMonobank
+      token: "",
+      clientInfo,
+      accounts,
+      jars,
+      transactions: overlayTransactions,
+      realTx: overlayTransactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      authError,
+      setAuthError,
+      connect,
+      refresh,
+      fetchMonth,
+      fetchRange,
+      historyTx,
+      loadingHistory,
+      clearTxCache,
+      disconnect,
+      // Webhook-specific
+      webhookSyncState: syncStateData,
+      backfill,
+    }),
+    [
+      clientInfo,
+      accounts,
+      jars,
+      overlayTransactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      authError,
+      connect,
+      refresh,
+      fetchMonth,
+      fetchRange,
+      historyTx,
+      loadingHistory,
+      clearTxCache,
+      disconnect,
+      syncStateData,
+      backfill,
+    ],
+  );
 }

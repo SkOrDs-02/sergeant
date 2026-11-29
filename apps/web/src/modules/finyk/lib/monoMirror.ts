@@ -32,6 +32,21 @@ interface MonoAccountInput {
   [k: string]: unknown;
 }
 
+/** Скільки днів тримаємо знімки балансу рахунків. */
+export const SNAPSHOT_RETENTION_DAYS = 90;
+
+/** Рядків на один INSERT: 100 × ≤6 параметрів — далеко під ліміт змінних SQLite. */
+const ROWS_PER_STATEMENT = 100;
+
+function* chunked<T>(
+  items: ReadonlyArray<T>,
+  size = ROWS_PER_STATEMENT,
+): Generator<T[]> {
+  for (let i = 0; i < items.length; i += size) {
+    yield items.slice(i, i + size);
+  }
+}
+
 /**
  * Upsert a batch of Mono transactions for a single user.
  *
@@ -49,28 +64,36 @@ export async function writeMonoTransactions(
 ): Promise<number> {
   if (txs.length === 0 || !userId) return 0;
 
-  let attempted = 0;
+  const rows: unknown[][] = [];
   for (const tx of txs) {
     const txId = tx.id;
     if (!txId) continue;
-    const accountId = tx.accountId ?? "";
-    const monoTime = typeof tx.time === "number" ? tx.time : 0;
-    const json = JSON.stringify(tx);
+    rows.push([
+      userId,
+      txId,
+      tx.accountId ?? "",
+      typeof tx.time === "number" ? tx.time : 0,
+      JSON.stringify(tx),
+    ]);
+  }
+  for (const chunk of chunked(rows)) {
+    // Один багаторядковий INSERT на пачку: атомарний сам по собі й без
+    // `BEGIN` (спільний хендл ділять мігратори й anonymous-перенос, а
+    // вкладений BEGIN у sqlite падає).
     await client.run(
       `INSERT INTO finyk_mono_transactions
          (user_id, tx_id, account_id, mono_time, data_json, imported_at)
-       VALUES (?, ?, ?, ?, ?, datetime('now'))
+       VALUES ${chunk.map(() => "(?, ?, ?, ?, ?, datetime('now'))").join(", ")}
        ON CONFLICT(user_id, tx_id) DO UPDATE SET
          account_id = excluded.account_id,
          mono_time = excluded.mono_time,
          data_json = excluded.data_json,
          imported_at = datetime('now')
        WHERE excluded.mono_time >= finyk_mono_transactions.mono_time`,
-      [userId, txId, accountId, monoTime, json],
+      chunk.flat(),
     );
-    attempted += 1;
   }
-  return attempted;
+  return rows.length;
 }
 
 /**
@@ -107,22 +130,23 @@ export async function writeMonoAccounts(
 ): Promise<number> {
   if (accounts.length === 0 || !userId) return 0;
 
-  let attempted = 0;
+  const rows: unknown[][] = [];
   for (const acc of accounts) {
     if (!acc.id) continue;
-    const json = JSON.stringify(acc);
+    rows.push([userId, acc.id, JSON.stringify(acc)]);
+  }
+  for (const chunk of chunked(rows)) {
     await client.run(
       `INSERT INTO finyk_mono_accounts
          (user_id, account_id, data_json, imported_at)
-       VALUES (?, ?, ?, datetime('now'))
+       VALUES ${chunk.map(() => "(?, ?, ?, datetime('now'))").join(", ")}
        ON CONFLICT(user_id, account_id) DO UPDATE SET
          data_json = excluded.data_json,
          imported_at = datetime('now')`,
-      [userId, acc.id, json],
+      chunk.flat(),
     );
-    attempted += 1;
   }
-  return attempted;
+  return rows.length;
 }
 
 /**
@@ -130,7 +154,8 @@ export async function writeMonoAccounts(
  *
  * Snapshots are immutable per `(user_id, account_id, snapshot_at)` —
  * ON CONFLICT DO NOTHING so re-fetching the same instant does not
- * grow the table. `balance` and `credit_limit` are denormalised
+ * grow the table. Ретеншн: один знімок на рахунок на добу (найновіший),
+ * старші за 90 днів видаляються. `balance` and `credit_limit` are denormalised
  * into typed columns so growth dashboards can SUM/AVG without
  * parsing `data_json`.
  *
@@ -146,21 +171,57 @@ export async function writeMonoAccountSnapshots(
 ): Promise<number> {
   if (accounts.length === 0 || !userId || !snapshotAt) return 0;
 
-  let attempted = 0;
+  const rows: unknown[][] = [];
   for (const acc of accounts) {
     if (!acc.id) continue;
-    const balance = typeof acc.balance === "number" ? acc.balance : 0;
-    const creditLimit =
-      typeof acc.creditLimit === "number" ? acc.creditLimit : null;
-    const json = JSON.stringify(acc);
+    rows.push([
+      userId,
+      acc.id,
+      snapshotAt,
+      typeof acc.balance === "number" ? acc.balance : 0,
+      typeof acc.creditLimit === "number" ? acc.creditLimit : null,
+      JSON.stringify(acc),
+    ]);
+  }
+  for (const chunk of chunked(rows)) {
     await client.run(
       `INSERT INTO finyk_mono_account_snapshots
          (user_id, account_id, snapshot_at, balance, credit_limit, data_json)
-       VALUES (?, ?, ?, ?, ?, ?)
+       VALUES ${chunk.map(() => "(?, ?, ?, ?, ?, ?)").join(", ")}
        ON CONFLICT(user_id, account_id, snapshot_at) DO NOTHING`,
-      [userId, acc.id, snapshotAt, balance, creditLimit, json],
+      chunk.flat(),
     );
-    attempted += 1;
   }
-  return attempted;
+
+  // Ретеншн (той самий запис): читача таблиці немає, тож без обрізання вона
+  // росла б вічно в OPFS. Не більше одного знімка на рахунок на добу
+  // (лишається найновіший) і нічого старішого за SNAPSHOT_RETENTION_DAYS.
+  // Доба тут — UTC-префікс ISO-інстанта (це не межа особистої доби).
+  const day = snapshotAt.slice(0, 10);
+  const ids = rows.map((r) => r[1]);
+  for (const chunk of chunked(
+    ids.map((id) => [id]),
+    400,
+  )) {
+    await client.run(
+      `DELETE FROM finyk_mono_account_snapshots
+        WHERE user_id = ?
+          AND account_id IN (${chunk.map(() => "?").join(", ")})
+          AND substr(snapshot_at, 1, 10) = ?
+          AND snapshot_at <> ?`,
+      [userId, ...chunk.flat(), day, snapshotAt],
+    );
+  }
+  const at = Date.parse(snapshotAt);
+  if (Number.isFinite(at)) {
+    const cutoff = new Date(
+      at - SNAPSHOT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await client.run(
+      `DELETE FROM finyk_mono_account_snapshots
+        WHERE user_id = ? AND snapshot_at < ?`,
+      [userId, cutoff],
+    );
+  }
+  return rows.length;
 }

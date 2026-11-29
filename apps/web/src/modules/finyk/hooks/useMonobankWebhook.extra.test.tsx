@@ -128,6 +128,22 @@ describe("useMonobankWebhook — extra callbacks", () => {
     expect(result.current.error).toBe("");
   });
 
+  it("returns a referentially stable result across rerenders without data change", async () => {
+    mockedSyncState.mockResolvedValue(ACTIVE_STATE);
+    const { result, rerender } = renderHook(() => useMonobankWebhook(), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.syncState.status).toBe("success");
+    });
+    await waitFor(() => expect(result.current.loadingTx).toBe(false));
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+    expect(result.current.realTx).toBe(first.realTx);
+    expect(result.current.jars).toBe(first.jars);
+  });
+
   it("backfill posts to the server on success", async () => {
     mockedSyncState.mockResolvedValue(ACTIVE_STATE);
     mockedBackfill.mockResolvedValue(undefined);

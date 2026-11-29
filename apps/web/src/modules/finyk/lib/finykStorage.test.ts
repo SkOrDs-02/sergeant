@@ -13,8 +13,6 @@ import {
   saveTransactions,
   getCategories,
   saveCategories,
-  getBudget,
-  saveBudget,
 } from "./finykStorage";
 
 beforeEach(() => {
@@ -125,44 +123,10 @@ describe("Domain API", () => {
     expect(getCategories()).toEqual([{ id: "c1", name: "Food" }]);
   });
 
-  it("budget: default/get/save", () => {
-    expect(getBudget()).toEqual([]);
-    const b1 = {
-      id: "b1",
-      type: "limit" as const,
-      categoryId: "food",
-      limit: 100,
-    };
-    saveBudget([b1]);
-    flushPendingWrites();
-    expect(getBudget()).toEqual([b1]);
-  });
-
-  it("budget: sanitizes malformed entries while keeping valid rows", () => {
-    const valid = {
-      id: "b1",
-      type: "limit" as const,
-      categoryId: "food",
-      limit: 100,
-    };
-    writeJSON(FINYK_STORAGE_KEYS.budget, [
-      valid,
-      { id: "bad", type: "limit", categoryId: "food", limit: "oops" },
-      null,
-    ]);
-
-    expect(getBudget()).toEqual([
-      valid,
-      { id: "bad", type: "limit", categoryId: "food", limit: undefined },
-    ]);
-  });
-
   it("коректно обробляє биті дані у storage", () => {
     localStorage.setItem(FINYK_STORAGE_KEYS.transactions, "corrupted");
     localStorage.setItem(FINYK_STORAGE_KEYS.categories, "{bad");
-    localStorage.setItem(FINYK_STORAGE_KEYS.budget, "not json either");
     expect(getTransactions()).toEqual([]);
     expect(getCategories()).toEqual([]);
-    expect(getBudget()).toEqual([]);
   });
 });

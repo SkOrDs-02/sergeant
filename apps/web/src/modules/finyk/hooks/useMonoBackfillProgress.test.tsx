@@ -35,6 +35,7 @@ vi.mock("@shared/api", async () => {
 });
 
 import { monoWebhookApi } from "@shared/api";
+import { finykKeys } from "@shared/lib/api/queryKeys";
 import { useMonoBackfillProgress } from "./useMonoBackfillProgress";
 
 const mockedProgress = monoWebhookApi.backfillProgress as unknown as ReturnType<
@@ -124,6 +125,42 @@ describe("useMonoBackfillProgress", () => {
     await waitFor(() => expect(result.current.isCompleted).toBe(true));
     expect(result.current.isRunning).toBe(false);
     expect(result.current.progress?.transactionsProcessed).toBe(42);
+  });
+
+  it("on completion invalidates real bucketed tx queries (prefix), once per run even with two mounts", async () => {
+    mockedProgress.mockResolvedValue(
+      idleSnapshot({
+        status: "completed",
+        startedAt: "2026-01-15T10:00:00.000Z",
+        completedAt: "2026-01-15T10:05:00.000Z",
+      }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const bucketKey = finykKeys.monoWebhookTransactions(
+      "2026-01-01|2026-02-01",
+    );
+    client.setQueryData(bucketKey, []);
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const first = renderHook(() => useMonoBackfillProgress(), { wrapper });
+    const second = renderHook(() => useMonoBackfillProgress(), { wrapper });
+    await waitFor(() => expect(first.result.current.isCompleted).toBe(true));
+    await waitFor(() => expect(second.result.current.isCompleted).toBe(true));
+
+    await waitFor(() =>
+      expect(client.getQueryState(bucketKey)?.isInvalidated).toBe(true),
+    );
+    const txCalls = spy.mock.calls.filter(
+      ([f]) =>
+        JSON.stringify(f?.queryKey) ===
+        JSON.stringify(finykKeys.monoWebhookTransactionsPrefix),
+    );
+    expect(txCalls).toHaveLength(1);
   });
 
   it("does not fetch when disabled", () => {
