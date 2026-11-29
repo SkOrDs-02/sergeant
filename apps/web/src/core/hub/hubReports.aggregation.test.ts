@@ -342,6 +342,54 @@ describe("aggregateSpending", () => {
 // ── aggregateHabits ──────────────────────────────────────────────────────────
 
 describe("aggregateHabits", () => {
+  it("гнучка звичка: відрізок минулого тижня оцінюється станом на свою точку", () => {
+    // Ціль 3, щотижня Пт-Сб-Нд. Сьогодні середа 2026-11-25: поточний відрізок
+    // Пн-Ср порожній, і той самий відрізок минулого тижня теж був порожній
+    // (відмітки зʼявились у Пт-Нд, ПІСЛЯ точки порівняння). Без `todayKey`
+    // минулий тиждень оцінювався цілком і давав 100% проти 0%.
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+      weekdays: [],
+      startDate: "2026-11-02",
+      weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+      archived: false,
+      paused: false,
+      createdAt: "2026-11-02T08:00:00.000Z",
+    } as unknown as Habit;
+    const state = {
+      habits: [flexible],
+      completions: {
+        f: [
+          "2026-11-06",
+          "2026-11-07",
+          "2026-11-08",
+          "2026-11-13",
+          "2026-11-14",
+          "2026-11-15",
+          "2026-11-20",
+          "2026-11-21",
+          "2026-11-22",
+        ],
+      },
+      skips: {},
+    } as unknown as Parameters<typeof aggregateHabits>[0];
+    const prevDates = ["2026-11-16", "2026-11-17", "2026-11-18"];
+    const curDates = ["2026-11-23", "2026-11-24", "2026-11-25"];
+    const pausedFrom = "2026-11-25";
+
+    const cur = aggregateHabits(state, curDates, { pausedFrom });
+    const prev = aggregateHabits(state, prevDates, {
+      pausedFrom,
+      todayKey: "2026-11-18",
+    });
+    const prevWholeWeek = aggregateHabits(state, prevDates, { pausedFrom });
+
+    expect(prev.pct).toBe(cur.pct);
+    expect(prevWholeWeek.pct).toBeGreaterThan(prev.pct);
+  });
+
   const dates = ["2025-04-07", "2025-04-08", "2025-04-09"];
 
   it("null state → 0/0", () => {

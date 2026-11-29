@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { moduleColors } from "@sergeant/design-tokens/tokens";
+import { roundedCompletionCounts } from "@sergeant/routine-domain";
 
 export interface StatsPillProps {
   streak: number;
@@ -23,6 +24,8 @@ export interface StatsPillProps {
 
 export function StatsPill({ streak, rate, dayProgress }: StatsPillProps) {
   const pct = Math.round(rate.rate * 100);
+  // Гнучкі звички дають дробові значення: на екрані лише цілі «N/M».
+  const counts = roundedCompletionCounts(rate.completed, rate.scheduled);
   return (
     <View className="flex-row gap-2">
       <StatChip
@@ -34,7 +37,7 @@ export function StatsPill({ streak, rate, dayProgress }: StatsPillProps) {
       <StatChip
         icon={CircleCheck}
         label="Виконано"
-        value={`${rate.completed}/${rate.scheduled} · ${pct}%`}
+        value={`${counts.completed}/${counts.scheduled} · ${pct}%`}
         testID="routine-calendar-completion"
       />
       <StatChip

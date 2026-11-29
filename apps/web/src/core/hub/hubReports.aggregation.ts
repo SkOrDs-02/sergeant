@@ -284,6 +284,15 @@ export interface HabitsAggregateOptions {
    * чистий, і на цьому тримаються його snapshot-тести.
    */
   pausedFrom?: string | undefined;
+  /**
+   * Точка оцінки для гнучких звичок («N разів на тиждень»): дні після неї не
+   * рахуються, а тиждень, у якому вона лежить, оцінюється станом на неї.
+   * Потрібна, коли вікно це відрізок МИНУЛОГО тижня «до того самого дня»:
+   * без неї закритий тиждень оцінювався б цілком, включно з відмітками,
+   * зробленими після цієї точки, і дельта проти поточного відрізка
+   * порівнювала б непорівнянне. Не передано → як у домені (`pausedFrom`).
+   */
+  todayKey?: string | undefined;
 }
 
 export function aggregateHabits(
@@ -307,6 +316,7 @@ export function aggregateHabits(
     dates,
     {
       ...(opts.pausedFrom === undefined ? {} : { pausedFrom: opts.pausedFrom }),
+      ...(opts.todayKey === undefined ? {} : { todayKey: opts.todayKey }),
       // «Не зміг» з причиною виходить зі знаменника (канон routine.md §5,
       // рішення власника 2026-11-18, METRICS_VERSION 20; П-18 (А)): як у Статистиці
       // модуля, сітці й календарі.
