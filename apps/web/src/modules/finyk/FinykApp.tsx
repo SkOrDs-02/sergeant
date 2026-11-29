@@ -607,10 +607,10 @@ export default function App({
             handlePostSavePrompt(expense);
           }}
           onDelete={(id) => {
-            // Capture the full expense BEFORE deleting so undo can
-            // re-insert it faithfully. `addManualExpense` preserves the
-            // original id when the snapshot carries one, so the restored
-            // record keeps its id/amount/category/date.
+            // Знімок береться ДО видалення. `restoreManualExpense` повертає
+            // запис під тим самим id (теги, розбивка, нотатка й лінк чека
+            // висять на id і лишаються), а повний запис — з рахунком —
+            // бере зі знімка, який зробив `removeManualExpense`.
             const snapshot = (storage.manualExpenses || []).find(
               (e) => String(e.id) === String(id),
             );

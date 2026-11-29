@@ -896,7 +896,7 @@ events:
             name: source,
             type: string_enum,
             required: true,
-            values: [manual, mono_import, voice, hubchat],
+            values: [manual, mono_import, voice, hubchat, import, receipt],
           },
           { name: amount_kop, type: integer, required: true },
           { name: category, type: string, required: false },

@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
 import { emitFinykExpenseRoutineAutoMark } from "../lib/routineAutoMark";
+import { useManualExpenseRemovalStash } from "./useManualExpenseRemovalStash";
+import type { ManualEntrySource } from "./manualExpenseLifecycle";
 import { hubKeys } from "@shared/lib/api/queryKeys";
 import { generatePrefixedId } from "@sergeant/shared";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
@@ -91,6 +93,34 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     void queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
   };
 
+  // Знімки видалених записів і їхні сироти на вікно undo — окремий хук.
+  const {
+    removalStash,
+    addedThisSession,
+    purgeOrphans,
+    restoreOrphans,
+    stashRemoval,
+  } = useManualExpenseRemovalStash(slots);
+
+  const applyDebtLinks = (
+    links: readonly ManualExpenseLinkSnapshot[],
+    entryId: string,
+  ) => {
+    if (links.length === 0) return;
+    const forDebts = links.filter((l) => l.type === "debt");
+    const forRecv = links.filter((l) => l.type === "receivable");
+    if (forDebts.length > 0) {
+      setManualDebts((items) =>
+        restoreManualExpenseLinks(items, forDebts, entryId),
+      );
+    }
+    if (forRecv.length > 0) {
+      setReceivables((items) =>
+        restoreManualExpenseLinks(items, forRecv, entryId),
+      );
+    }
+  };
+
   const addManualExpense = (
     expense: Partial<ManualExpense> & { id?: unknown },
     /** Привʼязки до боргів, зняті `removeManualExpense` (undo) — `data-24`. */
@@ -99,9 +129,39 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
      * `userAction: true` — запис зробила людина на цьому пристрої (форма,
      * чек зі скану). Лише тоді витрата відмічає звичку в Рутині; імпорт,
      * Сільпо й undo позначку не ставлять (`lib/routineAutoMark.ts`).
+     *
+     * `source` — звідки запис, лише для аналітики (за замовчуванням
+     * `"manual"`). Подія активації «перша витрата» — тільки для `"manual"`:
+     * імпорт виписки й скан чека не є ручним вводом.
      */
-    opts?: { userAction?: boolean },
+    opts?: { userAction?: boolean; source?: ManualEntrySource },
   ) => {
+    // Повернення щойно видаленого запису («Скасувати»): id збігається зі
+    // знімком у стеші, тож беремо ПОВНИЙ запис зі сховища, а не те, що
+    // передав викликач (знімок із рядка списку не має `account`).
+    const stashed =
+      expense?.id != null
+        ? removalStash.current.get(String(expense.id))
+        : undefined;
+    if (stashed) {
+      const entry: ManualExpense = { ...stashed.expense };
+      setManualExpenses((prev) =>
+        prev.some((e) => e.id === entry.id) ? prev : [entry, ...prev],
+      );
+      addedThisSession.current.set(entry.id, entry);
+      restoreOrphans(entry.id, stashed);
+      applyDebtLinks(
+        restoredLinks && restoredLinks.length > 0
+          ? restoredLinks
+          : stashed.links,
+        entry.id,
+      );
+      invalidateFinykPreview();
+      // Це відкат, а не нова витрата: ні події додавання, ні автовідмітки.
+      return entry;
+    }
+
+    const source = opts?.source ?? "manual";
     const isIncome = expense.kind === "income";
     const entry: ManualExpense = {
       id: expense?.id != null ? String(expense.id) : generatePrefixedId("mx"),
@@ -114,24 +174,12 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       ...(expense.account === "cash" ? { account: "cash" as const } : {}),
     };
     setManualExpenses((prev) => [entry, ...prev]);
+    addedThisSession.current.set(entry.id, entry);
     // Після запису: якщо сетер кинув, сигналу немає.
     if (opts?.userAction && !isIncome) {
       emitFinykExpenseRoutineAutoMark(entry.date);
     }
-    if (restoredLinks && restoredLinks.length > 0) {
-      const forDebts = restoredLinks.filter((l) => l.type === "debt");
-      const forRecv = restoredLinks.filter((l) => l.type === "receivable");
-      if (forDebts.length > 0) {
-        setManualDebts((items) =>
-          restoreManualExpenseLinks(items, forDebts, entry.id),
-        );
-      }
-      if (forRecv.length > 0) {
-        setReceivables((items) =>
-          restoreManualExpenseLinks(items, forRecv, entry.id),
-        );
-      }
-    }
+    applyDebtLinks(restoredLinks ?? [], entry.id);
     invalidateFinykPreview();
     // Product analytics: payload intentionally minimal (category + flag
     // whether a custom description was provided) — no amounts, no text.
@@ -145,7 +193,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       {
         category: entry.category,
         hasDescription: Boolean(entry.description),
-        source: "manual",
+        source,
         ...readSignalContext("finyk"),
       },
     );
@@ -153,9 +201,15 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     // EXPENSE (income intentionally excluded — it's a distinct activation
     // hypothesis with no funnel defined yet), keyed by a localStorage flag
     // so seeded demo data doesn't count and re-adds don't re-fire.
+    // Імпорт виписки і скан чека (`source !== "manual"`) воронку не відкривають:
+    // це не ручний ввід, а прапорець «вже бачили» вони не ставлять.
     // `safeReadStringLS`/`safeWriteLS` swallow storage errors (locked-down
     // private modes, quota), so we do not need a wrapping try/catch.
-    if (!isIncome && !safeReadStringLS("finyk_first_expense_seen_v1")) {
+    if (
+      source === "manual" &&
+      !isIncome &&
+      !safeReadStringLS("finyk_first_expense_seen_v1")
+    ) {
       safeWriteLS("finyk_first_expense_seen_v1", "1");
       trackEvent(ANALYTICS_EVENTS.FIRST_EXPENSE_ADDED, {
         category: entry.category,
@@ -167,30 +221,27 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
   /**
    * Повернути щойно видалену витрату після «Скасувати» в тості.
    *
-   * Свідомо НЕ `addManualExpense(snapshot)`: знімок несе старий `id`, і
-   * `addManualExpense` без нього згенерує новий. Так undo доїжджає на
-   * сервер як звичайний новий запис. У Sentry — `SERGEANT-WEB-Q`.
+   * Запис повертається під ТИМ САМИМ id і ПОВНІСТЮ (з рахунком), тож
+   * теги (`manual_<id>`), розбивка, нотатка й лінк чека знову на місці.
+   * Повний запис береться зі знімка, який зробив `removeManualExpense`;
+   * `snapshot` потрібен лише щоб знати id (і як запасний варіант, якщо
+   * знімка вже нема).
    *
-   * AI-CONTEXT: історично це був обхід серверного правила «видалення
-   * остаточне» — операція з тим самим id відхилялась із
-   * `reason: "tombstoned"`, тож запис повертався локально й НЕ повертався
-   * на сервері. Правило знято (див. `guardUuidPkApply` в
-   * `apps/server/src/modules/sync/applySync-helpers.ts`): тепер новіший
-   * запис воскрешає рядок за звичайним LWW, і старий id теж доїхав би.
-   *
-   * Новий id лишаємо навмисно — міняти його назад немає причини: для
-   * користувача нічого не змінюється (та сама сума, назва, дата й місце в
-   * списку), а поведінка не залежить від того, який сервер за проксі —
-   * web і server деплояться окремо, тож старий сервер із чинним правилом
-   * ще може відповідати цьому клієнту.
+   * AI-CONTEXT: історично повернення йшло під НОВИМ id (`SERGEANT-WEB-Q`):
+   * серверне правило «видалення остаточне» відхиляло операцію з тим самим
+   * id як `tombstoned`. Правило знято (`guardUuidPkApply` в
+   * `apps/server/src/modules/sync/applySync-helpers.ts`), новіший запис
+   * воскрешає рядок за звичайним LWW, а клієнтський upsert
+   * (`specs.ts`, strictly-newer) скидає `deleted_at`. Новий id при цьому
+   * губив теги, розбивку, нотатку й лінк чека, бо всі вони висять на id.
+   * Ціна: старий сервер за проксі (web і server деплояться окремо) ще міг би
+   * відхилити воскресіння, тоді запис лишиться лише локально.
    */
   const restoreManualExpense = (
     snapshot: Partial<ManualExpense>,
     removedLinks?: readonly ManualExpenseLinkSnapshot[],
   ) => {
-    const { id: _discardedId, ...withoutId } = snapshot;
-    void _discardedId;
-    addManualExpense(withoutId, removedLinks);
+    addManualExpense(snapshot, removedLinks);
   };
 
   /**
@@ -198,13 +249,26 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
    * дебіторок (обидві форми ключа, `data-24`). Повертає знімок зняттих
    * привʼязок — його передають у `restoreManualExpense` /
    * `addManualExpense` для undo.
+   *
+   * Сироти (теги, розбивка, нотатка, лінк чека) не чистяться одразу: undo
+   * має їх повернути. Їх прибирає таймер після вікна скасування, а
+   * попередні відкладені чистки виконуються при наступному видаленні.
    */
   const removeManualExpense = (id: string): ManualExpenseLinkSnapshot[] => {
-    const removed = manualExpenses.find((e) => e.id === id);
+    // Замикання рендера першим (воно актуальніше після правок), далі записи
+    // цієї сесії, яких рендер ще не бачив.
+    const removed =
+      manualExpenses.find((e) => e.id === id) ??
+      addedThisSession.current.get(id);
     const removedLinks = [
       ...collectManualExpenseLinks(manualDebts, "debt", id),
       ...collectManualExpenseLinks(receivables, "receivable", id),
     ];
+    for (const pendingId of Array.from(removalStash.current.keys())) {
+      if (pendingId !== id) purgeOrphans(pendingId);
+    }
+    if (removed) stashRemoval(id, removed, removedLinks);
+    addedThisSession.current.delete(id);
     setManualExpenses((prev) => prev.filter((e) => e.id !== id));
     setManualDebts((items) => stripManualExpenseLinks(items, id));
     setReceivables((items) => stripManualExpenseLinks(items, id));

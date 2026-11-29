@@ -63,7 +63,18 @@ import {
 // Re-exported under the pre-existing name so nothing else in this same
 // PR-slice needs to change its import — `ManualExpenseWriteThroughStorage`
 // is the canonical name (shared with `useBulkImport.ts`).
-export type ReceiptSaveStorageSlice = ManualExpenseWriteThroughStorage;
+export type ReceiptSaveStorageSlice = Omit<
+  ManualExpenseWriteThroughStorage,
+  "addManualExpense"
+> & {
+  addManualExpense: (
+    expense: Parameters<
+      ManualExpenseWriteThroughStorage["addManualExpense"]
+    >[0],
+    restoredLinks?: undefined,
+    opts?: { userAction?: boolean; source?: "manual" | "import" | "receipt" },
+  ) => unknown;
+};
 
 export interface UseReceiptSaveOptions {
   storage: ReceiptSaveStorageSlice;
@@ -133,7 +144,8 @@ export function useReceiptSave({
         },
         // Чек людина відсканувала сама: це записана витрата для Рутини.
         undefined,
-        { userAction: true },
+        // Скан чека: дія людини (Рутина), але не ручний ввід для аналітики.
+        { userAction: true, source: "receipt" },
       );
     },
   });
