@@ -124,4 +124,23 @@ describe("TransactionDayHeader (branches)", () => {
     expect(container.querySelector(".text-text")).not.toBeNull();
     expect(container.querySelector(".text-success-strong")).toBeNull();
   });
+
+  // WCAG 2.5.3 (axe label-content-name-mismatch): доступна назва починається
+  // з видимого тексту, а дія стоїть після нього.
+  it("accessible name starts with the visible text and ends with the action", () => {
+    render(
+      <TransactionDayHeader
+        dayKey={todayKey()}
+        collapsed
+        summary={{ total: -99050, count: 2, statCount: 2 }}
+        showTotal
+        onToggle={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button");
+    expect(button).not.toHaveAttribute("aria-label");
+    const visible = (button.textContent ?? "").split(",")[0] ?? "";
+    expect(visible).toMatch(/^Сьогодні/);
+    expect(button).toHaveAccessibleName(/^Сьогодні.*2.*990,50.*розгорнути$/i);
+  });
 });

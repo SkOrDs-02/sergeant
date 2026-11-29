@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
+import { useRemoveUrlParam } from "../../hooks/useUrlStateSync";
+import { requestConnectBank } from "../../lib/connectBank";
 import { useToast } from "@shared/hooks/useToast";
 import { useTransactionsPullRefresh } from "./useTransactionsPullRefresh";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
@@ -83,6 +85,12 @@ export function Transactions({
   onFocusTxConsumed,
 }: TransactionsProps) {
   const toast = useToast();
+  // Чіп дня («Усі дні») прибирає лише `?date=` і лишає решту параметрів
+  // (місяць, пошук, фільтри); поза роутером — колбек власника.
+  const removeUrlParam = useRemoveUrlParam();
+  const handleClearDayFilter = useCallback(() => {
+    if (!removeUrlParam("date")) onClearDayFilter?.();
+  }, [removeUrlParam, onClearDayFilter]);
   const [editingBankTransaction, setEditingBankTransaction] =
     useState<Transaction | null>(null);
   const {
@@ -307,6 +315,20 @@ export function Transactions({
     [selection, splitSync, editingBankTransaction],
   );
 
+  // Стабільне посилання: `TxListItem` — `memo`, інлайн-стрілка скидала б її
+  // для кожного рядка на кожен рендер сторінки.
+  const stableOnEditManual = selection.stableOnEditManual;
+  const handleOpenTransaction = useCallback(
+    (transaction: Transaction) => {
+      if (transaction._manual) {
+        stableOnEditManual(transaction._manualId);
+        return;
+      }
+      setEditingBankTransaction(transaction);
+    },
+    [stableOnEditManual],
+  );
+
   return (
     <>
       <TransactionList
@@ -338,13 +360,8 @@ export function Transactions({
         onToggleSelect={selection.toggleSelect}
         onSwipeHideTx={selection.stableSwipeHideTx}
         onSwipeDeleteManual={selection.stableSwipeDeleteManual}
-        onOpenTransaction={(transaction) => {
-          if (transaction._manual) {
-            selection.stableOnEditManual(transaction._manualId);
-            return;
-          }
-          setEditingBankTransaction(transaction);
-        }}
+        onOpenTransaction={handleOpenTransaction}
+        onConnectBank={requestConnectBank}
         onRefresh={handlePullRefresh}
         searchEmpty={
           filters.advancedActive ? (
@@ -419,7 +436,7 @@ export function Transactions({
                 label={dayFilterLabel}
                 clearLabel={messages.finyk.todayFilter.showAll}
                 clearAria={messages.finyk.todayFilter.showAllAria}
-                onClear={onClearDayFilter}
+                onClear={handleClearDayFilter}
               />
             )}
             {filters.rangeFilter && (
@@ -477,7 +494,7 @@ export function Transactions({
         trailing={
           filters.activeLoading && filters.activeTx.length > 0 ? (
             <p className="text-center text-style-caption text-subtle py-2">
-              ⟳ оновлення…
+              Оновлюю…
             </p>
           ) : null
         }

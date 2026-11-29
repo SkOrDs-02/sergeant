@@ -9,7 +9,7 @@ import {
   DebtForm,
   ReceivableForm,
 } from "./AssetsForm";
-import { createRef, type ReactNode } from "react";
+import { createRef, useState, type ReactNode } from "react";
 
 // AssetForm uses `useFeatureGate("multi-currency")` (Phase 7 D2) which calls
 // react-query via usePlan; renders of it need a QueryClientProvider. It also
@@ -380,7 +380,35 @@ describe("ReceivableForm", () => {
     expect(dueDate).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(
-      screen.getByText("Заповни імʼя та вкажи позитивну суму."),
+      screen.getByText("Заповни імʼя та вкажи суму більше нуля."),
+    ).toBeInTheDocument();
+  });
+
+  it("показує «Максимальна сума», коли ввід упирається у стелю (MoneyInput обрізає мовчки)", () => {
+    function Harness() {
+      const [newRecv, setNewRecv] = useState({
+        name: "Alice",
+        emoji: "",
+        amount: "",
+        note: "",
+        dueDate: "",
+      });
+      return (
+        <ReceivableForm
+          newRecv={newRecv}
+          setNewRecv={setNewRecv}
+          setReceivables={vi.fn()}
+          setShowRecvForm={vi.fn()}
+        />
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByLabelText("Сума у гривнях");
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
+    fireEvent.change(field, { target: { value: "99999999999" } });
+    expect(
+      screen.getByText("Максимальна сума: 10 000 000 ₴"),
     ).toBeInTheDocument();
   });
 
@@ -490,7 +518,7 @@ describe("DebtForm", () => {
     expect(dueDate).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(
-      screen.getByText("Заповни назву та вкажи позитивну суму пасиву."),
+      screen.getByText("Заповни назву та вкажи суму пасиву більше нуля."),
     ).toBeInTheDocument();
   });
 

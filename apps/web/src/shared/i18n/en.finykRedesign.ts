@@ -3,6 +3,7 @@ export const finykRedesignEn = {
   transactionsTitle: "Transactions",
   transactionsEmptyTitle: "No transactions yet",
   transactionsEmptyDescription: "Add an expense manually or connect Monobank.",
+  connectMonobank: "Connect Monobank",
   planningTitle: "Plan",
   analyticsTitle: "Analysis",
   creditCard: "credit",

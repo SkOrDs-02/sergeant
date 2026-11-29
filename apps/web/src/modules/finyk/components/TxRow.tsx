@@ -239,7 +239,7 @@ function TxRowImpl({
           </div>
           {foreignCode !== null && (
             <div className="text-style-caption text-muted">
-              Курс ще не підтягнувся
+              Сума у валюті картки: курс ще завантажується
             </div>
           )}
           {converted !== null && (

@@ -3,6 +3,8 @@ export const finykRedesign = {
   transactionsTitle: "Операції",
   transactionsEmptyTitle: "Операцій ще немає",
   transactionsEmptyDescription: "Додай витрату вручну або підключи Monobank.",
+  /** Кнопка підключення в порожніх станах, де текст каже «підключи Monobank». */
+  connectMonobank: "Підключити Monobank",
   planningTitle: "План",
 
   analyticsTitle: "Аналіз",

@@ -142,6 +142,28 @@ describe("SubCard", () => {
     expect(onLink).toHaveBeenCalledTimes(1);
   });
 
+  it("поля форми редагування мають доступні назви, а не лише placeholder", () => {
+    render(
+      <SubCard
+        sub={baseSub}
+        transactions={[]}
+        onDelete={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Редагувати підписку"));
+    expect(
+      screen.getByRole("textbox", { name: "Назва підписки" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Пошук операції за описом" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("spinbutton", { name: "День списання (1-31)" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Валюта" })).toBeTruthy();
+  });
+
   it("enters edit mode and saves a valid patch", () => {
     const onEdit = vi.fn();
     render(

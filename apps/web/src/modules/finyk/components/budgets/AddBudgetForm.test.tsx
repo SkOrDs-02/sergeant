@@ -46,7 +46,7 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
     const submit = screen.getByRole("button", { name: "Додати" });
     expect(submit).toBeDisabled();
     expect(
-      screen.getByText("Обери категорію та вкажи позитивну суму ліміту."),
+      screen.getByText("Обери категорію та вкажи суму ліміту більше нуля."),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
@@ -65,7 +65,7 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
     const submit = screen.getByRole("button", { name: "Додати" });
     expect(submit).toBeDisabled();
     expect(
-      screen.getByText("Заповни назву та вкажи позитивну суму цілі."),
+      screen.getByText("Заповни назву та вкажи суму цілі більше нуля."),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Назва цілі"), {

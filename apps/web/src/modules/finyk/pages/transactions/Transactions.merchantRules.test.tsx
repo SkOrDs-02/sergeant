@@ -196,7 +196,7 @@ function lastToastAction() {
 
 function openSheetFor(description: string) {
   fireEvent.click(
-    screen.getByRole("button", { name: /Розгорнути четвер, 4 червня/i }),
+    screen.getByRole("button", { name: /четвер, 4 червня.*розгорнути/i }),
   );
   fireEvent.click(within(rowOf(description)).getByText(description));
   return screen.getByRole("dialog", { name: "Деталі операції" });
@@ -277,7 +277,7 @@ describe("Операції: «Завжди так для цього магази
     };
     render(<Harness initialRules={[rule]} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /Розгорнути четвер, 4 червня/i }),
+      screen.getByRole("button", { name: /четвер, 4 червня.*розгорнути/i }),
     );
     // Ретроактивно: обидва рядки Сільпо вже в «Транспорт».
     expect(within(rowOf("Сільпо №1")).getByText("Транспорт")).toBeTruthy();

@@ -326,6 +326,12 @@ export const finykPageMessages = {
     save: "Зберегти",
     saveAndAddMore: "Зберегти й додати ще",
     delete: "Видалити",
+    // Дата не пізніше сьогодні: запис із майбутньою датою недосяжний у списку.
+    dateFuture: "Дата в майбутньому. Обери сьогоднішній день або раніше.",
+    // Чернетка незбереженого запису, відновлена при наступному відкритті.
+    restoredExpense: "Відновив незбережену витрату",
+    restoredIncome: "Відновив незбережене надходження",
+    restoredClear: "Очистити",
   },
   debtSplitSync: {
     amountUpdated: "Сплату по «{debt}» оновлено: {from} → {to}",
@@ -389,6 +395,11 @@ export const finykPageMessages = {
   },
   nonUahAssetHint:
     "Збережу, але в загальний капітал не додам: рахую лише гривневі активи.",
+  limitCategoryPicker: {
+    selectedAria: "Обрані категорії",
+    placeholderFirst: "Обери категорію",
+    placeholderMore: "Додай ще категорію",
+  },
   monoCards: {
     sectionTitle: "Картки Monobank",
     fallbackName: "Картка",
@@ -406,6 +417,8 @@ export const finykPageMessages = {
      */
     debtHintPrefix: "борг",
     debtHintSuffix: "(у Пасивах)",
+    /** Порожній список карток (немає банку): один рядок замість порожньої групи. */
+    emptyHint: "Підключи Monobank, і картки зʼявляться тут",
   },
   /** Нова підсекція «Активів» — банки Monobank (goal-progress-auto-sync §3). */
   monoJars: {
@@ -663,6 +676,20 @@ export const finykPageMessages = {
     emptyPeriod:
       "За цей період витрат ще немає. Додай першу або підключи Monobank.",
     emptyPeriodMerchants: "Витрат за цей період ще не записано.",
+    // Три різні порожні стани «Категорій» і «Найбільших продавців»: поточний
+    // період (витрати ще можуть зʼявитись), минулий (їх уже не буде) і
+    // порожньо через фільтр рахунку чи тегу (причина у фільтрі, а не в даних).
+    emptyCurrent: {
+      week: "Цього тижня витрат ще немає.",
+      month: "Цього місяця витрат ще немає.",
+      year: "Цього року витрат ще немає.",
+      range: "За цей період витрат ще немає.",
+    },
+    emptyCurrentHint: "Додай першу або підключи Monobank.",
+    emptyCurrentHintConnected: "Додай першу витрату.",
+    emptyPast: "За цей період витрат немає.",
+    emptyFiltered: "За цим фільтром нічого немає.",
+    resetFilter: "Скинути фільтр",
     // Дрил-даун з Аналітики за тиждень, рік чи діапазон (Р5.6).
     rangeChipAria: "Показати весь місяць",
     rangeChipClear: "Увесь місяць",

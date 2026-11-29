@@ -112,11 +112,13 @@ function SubCardComponent({
     return (
       <Card prominence="panel" padding="md" className="mb-3 space-y-3">
         <Input
+          aria-label="Назва підписки"
           placeholder="Назва"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
         />
         <Input
+          aria-label="Пошук операції за описом"
           placeholder="Ключове слово з операції (якщо без ручної привʼязки)"
           value={form.keyword}
           onChange={(e) => setForm((f) => ({ ...f, keyword: e.target.value }))}
@@ -130,6 +132,7 @@ function SubCardComponent({
         <div className="flex gap-2">
           <div className="flex-1">
             <Input
+              aria-label="День списання (1-31)"
               placeholder="День (1-31)"
               type="number"
               min="1"

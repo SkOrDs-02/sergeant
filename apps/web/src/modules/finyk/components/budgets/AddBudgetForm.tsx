@@ -1,11 +1,11 @@
 import { messages } from "@shared/i18n";
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import { z } from "zod";
+import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
 import {
-  amountStringSchema,
-  amountStringToHryvnia,
-} from "@shared/lib/format/amountSchema";
-import { parseAmountToMinor } from "@shared/lib/format/amount";
+  AMOUNT_ERROR_MESSAGE,
+  parseAmountToMinor,
+} from "@shared/lib/format/amount";
 import { groupIntegerDigits } from "@shared/lib/format/digitGrouping";
 import { useGroupedAmountField } from "@shared/hooks/useGroupedAmountField";
 import { Button } from "@shared/components/ui/Button";
@@ -18,16 +18,15 @@ import { DateField } from "@shared/components/ui/DateField";
 import { useApiForm } from "@shared/forms";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import {
-  findLimitCategoryOverlaps,
   formatLimitBudgetLabel,
   isSameLimitCategorySet,
   limitBudgetCategoryIds,
 } from "@sergeant/finyk-domain/domain/budget";
 import type { MonoJarDto } from "@shared/api";
-import { CategorySelector } from "../CategorySelector";
+import { LimitCategoryPicker } from "./LimitCategoryPicker";
 import { JarSelector } from "../JarSelector";
 import { stripLeadingEmoji } from "../txRowHelpers";
-import { Icon, type IconName } from "@shared/components/ui/Icon";
+import type { IconName } from "@shared/components/ui/Icon";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 
 export type BudgetFormType = "limit" | "goal";
@@ -121,15 +120,38 @@ function goalIconOf(raw: string | undefined): IconName {
 // uniform pattern, ще й RHF-state не зміщується між type-toggle-ами.
 // Межі й нормалізація сум — спільні (спека beta-input-boundaries), тож
 // «1e9» і 20-значний ліміт відсікаються так само, як у формі витрати.
-// `integerOnly` зберігає наявну продуктову вимогу бюджетів: дробовий
-// ліміт читається як помилка вводу, а не як намір.
+// Бюджети лишаються в цілих гривнях: дробовий ліміт читається як помилка
+// вводу, а не як намір. Але повідомлення для «1500,50» окреме: «введи суму
+// більше 0» при додатному числі було б брехнею.
+const WHOLE_HRYVNIA_MESSAGE = "Сума в цілих гривнях, без копійок";
+
 const positiveNumberString = (message: string) =>
-  amountStringSchema(message, { integerOnly: true });
+  z.string().superRefine((value, ctx) => {
+    const parsed = parseAmountToMinor(value);
+    if (!parsed.ok) {
+      const useCustom =
+        parsed.error === "empty" || parsed.error === "too-small";
+      ctx.addIssue({
+        code: "custom",
+        message: useCustom ? message : AMOUNT_ERROR_MESSAGE[parsed.error],
+      });
+      return;
+    }
+    if (parsed.minor % 100 !== 0) {
+      ctx.addIssue({ code: "custom", message: WHOLE_HRYVNIA_MESSAGE });
+    }
+  });
 
 /** Той самий парсер, що й у схемі — для enable/disable кнопки. */
 const isValidAmountString = (value: string) => {
   const parsed = parseAmountToMinor(value);
   return parsed.ok && parsed.minor % 100 === 0;
+};
+
+/** Сума додатна, але з копійками — для окремого підпису замість загального. */
+const hasFractionalAmount = (value: string) => {
+  const parsed = parseAmountToMinor(value);
+  return parsed.ok && parsed.minor % 100 !== 0;
 };
 
 type LimitFormValues = {
@@ -333,13 +355,6 @@ function AddBudgetFormComponent({
     );
   };
 
-  // Перетин з наявними лімітами НЕ блокує (кожен ліміт — незалежний трекер),
-  // але людина має побачити, що витрата рахуватиметься в обох.
-  const limitOverlaps = useMemo(
-    () => findLimitCategoryOverlaps(limitCategoryIds, existingBudgets),
-    [limitCategoryIds, existingBudgets],
-  );
-
   /** Превʼю авто-назви для підказки під опціональним полем «Назва». */
   const limitAutoLabel = useMemo(
     () =>
@@ -408,72 +423,16 @@ function AddBudgetFormComponent({
               <option value="one_time">Одноразово</option>
             </Select>
           </div>
-          <div>
-            {limitCategoryIds.length > 0 && (
-              <ul className="mb-2 space-y-1.5" aria-label="Обрані категорії">
-                {limitCategoryIds.map((id) => (
-                  <li
-                    key={id}
-                    className="flex items-center justify-between gap-2 rounded-panel border border-line bg-bg px-3 py-1.5"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="text-style-label text-text truncate">
-                        {resolveCategoryLabel(id)}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeLimitCategory(id)}
-                      disabled={isSubmitting}
-                      aria-label={`Прибрати категорію ${resolveCategoryLabel(id)}`}
-                      className="touch-target flex items-center justify-center rounded-lg text-muted hover:text-text transition-colors"
-                    >
-                      <Icon name="close" size="md" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <CategorySelector
-              value=""
-              onChange={addLimitCategory}
-              placeholder={
-                limitCategoryIds.length === 0
-                  ? "Обери категорію"
-                  : "Додай ще категорію"
-              }
-              categories={expenseCategoryList.filter(
-                (c) => c.id !== "income" && !limitCategoryIds.includes(c.id),
-              )}
-            />
-            {limitCategoriesError && (
-              <p
-                className="mt-1 text-style-caption text-danger-strong bg-panel rounded-panel px-3 py-2"
-                role="alert"
-              >
-                {limitCategoriesError}
-              </p>
-            )}
-            {limitOverlaps.length > 0 && (
-              <p
-                className="mt-1 text-style-caption text-subtle bg-bg rounded-panel px-3 py-2"
-                role="status"
-              >
-                {limitOverlaps
-                  .map(
-                    (o) =>
-                      `${o.categoryIds
-                        .map((id) => `«${resolveCategoryLabel(id)}»`)
-                        .join(", ")} вже є в ліміті «${formatLimitBudgetLabel(
-                        o.budget,
-                        resolveCategoryLabel,
-                      )}»`,
-                  )
-                  .join("; ")}
-                {": витрати йдуть в обидва ліміти."}
-              </p>
-            )}
-          </div>
+          <LimitCategoryPicker
+            categoryIds={limitCategoryIds}
+            expenseCategoryList={expenseCategoryList}
+            existingBudgets={existingBudgets}
+            resolveLabel={resolveCategoryLabel}
+            onAdd={addLimitCategory}
+            onRemove={removeLimitCategory}
+            disabled={isSubmitting}
+            error={limitCategoriesError}
+          />
           {limitCategoryIds.length > 1 && (
             <div>
               <Label htmlFor={limitNameId}>{"Назва (необовʼязково)"}</Label>
@@ -495,7 +454,7 @@ function AddBudgetFormComponent({
               id={limitAmountId}
               placeholder="Сума"
               type="text"
-              inputMode="decimal"
+              inputMode="numeric"
               autoComplete="off"
               aria-invalid={limitAmountError ? true : undefined}
               disabled={isSubmitting}
@@ -519,7 +478,9 @@ function AddBudgetFormComponent({
           </div>
           {!limitDraftValid ? (
             <p className="text-style-caption text-subtle" role="status">
-              Обери категорію та вкажи позитивну суму ліміту.
+              {hasFractionalAmount(limitAmount)
+                ? `${WHOLE_HRYVNIA_MESSAGE}.`
+                : "Обери категорію та вкажи суму ліміту більше нуля."}
             </p>
           ) : null}
           <div className="flex gap-2">
@@ -593,7 +554,7 @@ function AddBudgetFormComponent({
               id={goalAmountId}
               placeholder="Сума"
               type="text"
-              inputMode="decimal"
+              inputMode="numeric"
               autoComplete="off"
               aria-invalid={goalAmountError ? true : undefined}
               disabled={isSubmitting}
@@ -637,7 +598,9 @@ function AddBudgetFormComponent({
           </div>
           {!goalDraftValid ? (
             <p className="text-style-caption text-subtle" role="status">
-              Заповни назву та вкажи позитивну суму цілі.
+              {hasFractionalAmount(goalTargetAmount)
+                ? `${WHOLE_HRYVNIA_MESSAGE}.`
+                : "Заповни назву та вкажи суму цілі більше нуля."}
             </p>
           ) : null}
           <div className="flex gap-2">

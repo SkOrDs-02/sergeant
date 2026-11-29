@@ -289,6 +289,34 @@ describe("appendFinanceLines", () => {
     expect(limitLine?.replace(/\s/g, "")).not.toContain("9250");
   });
 
+  it("чинний ліміт «Покупки» рахує й «Техніку» (охоплення ліміту, а не сирий categoryId)", () => {
+    const june = Math.floor(NOW.getTime() / 1000) - 100;
+    const data = (extra: Record<string, unknown>) =>
+      baseData({
+        budgets: [
+          {
+            id: "b1",
+            type: "limit",
+            categoryId: "shopping",
+            limit: 50000,
+            ...extra,
+          },
+        ],
+        txCategories: { "t-tech": "tech", "t-shop": "shopping" },
+        statTx: [
+          { id: "t-tech", amount: -100000, time: june, description: "Laptop" },
+          { id: "t-shop", amount: -20000, time: june, description: "Shop" },
+        ],
+      });
+    const line = (extra: Record<string, unknown>) =>
+      joined(data(extra), NOW)
+        .split("\n")
+        .find((l) => l.startsWith("[Ліміти]"))
+        ?.replace(/\s/g, "");
+    // Чинний ліміт без версії таксономії: 1 000 (техніка) + 200 (покупки).
+    expect(line({})).toMatch(/1200\//);
+  });
+
   it("emits monthly plan and subscriptions", () => {
     const out = joined(
       baseData({

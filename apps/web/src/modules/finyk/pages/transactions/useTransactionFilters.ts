@@ -36,6 +36,17 @@ import {
 } from "./transactionsLib";
 import { filterTransactionsBySearch } from "./transactionSearch";
 import {
+  useInitialUrlParams,
+  useUrlStateSync,
+} from "../../hooks/useUrlStateSync";
+import {
+  applyTransactionsUrl,
+  parseTransactionsUrl,
+  transactionsHistoryMode,
+  transactionsUrlStateEqual,
+  type TransactionsUrlState,
+} from "../../lib/transactionsUrlState";
+import {
   EMPTY_TX_ADVANCED_FILTERS,
   countActiveAdvancedFilters,
   filterTransactionsByAdvanced,
@@ -135,22 +146,60 @@ export function useTransactionFilters({
   txNotes,
   txTags,
 }: UseTransactionFiltersParams) {
-  const [filter, setFilter] = useState("all");
+  // Місяць, пошук, вкладка-фільтр, «приховані» і фільтри аркуша переживають
+  // розмонтування сторінки (зміна вкладки, «Назад»): стартують з параметрів
+  // URL і дзеркаляться в них нижче (`useUrlStateSync`). Поза роутером —
+  // порожній URL і поведінка як раніше.
+  const initialParams = useInitialUrlParams();
+  const [initialUrl] = useState(() =>
+    parseTransactionsUrl(initialParams, kyivNowMonth()),
+  );
+  const [filter, setFilter] = useState(initialUrl.filter);
   // Ф-2 (а): запит живе, поки відкриті «Операції», і переживає зміну місяця:
   // гортати місяці з тим самим «сільпо» і є спосіб знайти давню оплату.
   // Скидається кнопкою очищення або виходом зі сторінки (unmount).
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialUrl.query);
   // Ф-2 (б): аркуш «Фільтри» (сума, рахунок, тег) живе за тим самим
   // правилом, що й пошук: переживає зміну місяця, скидається явно.
   const [advancedFilters, setAdvancedFilters] = useState<TxAdvancedFilters>(
-    EMPTY_TX_ADVANCED_FILTERS,
+    initialUrl.advanced,
   );
   const [rangeFilter, setRangeFilter] = useState<{
     fromKey: string;
     toKey: string;
   } | null>(null);
-  const [showHidden, setShowHidden] = useState(false);
-  const [selMonth, setSelMonth] = useState(() => kyivNowMonth());
+  const [showHidden, setShowHidden] = useState(initialUrl.showHidden);
+  const [selMonth, setSelMonth] = useState(initialUrl.month);
+
+  // Який місяць уже запросили `goMonth` чи дрил-даун (ключ `рік-місяць0`).
+  const fetchedMonthRef = useRef<string | null>(null);
+  const urlState = useMemo<TransactionsUrlState>(
+    () => ({
+      month: selMonth,
+      query: searchQuery,
+      filter,
+      showHidden,
+      advanced: advancedFilters,
+    }),
+    [selMonth, searchQuery, filter, showHidden, advancedFilters],
+  );
+  useUrlStateSync<TransactionsUrlState>({
+    state: urlState,
+    setState: (next) => {
+      setSelMonth(next.month);
+      setSearchQuery(next.query);
+      setFilter(next.filter);
+      setShowHidden(next.showHidden);
+      setAdvancedFilters(next.advanced);
+      // Діапазон дрил-дауну живе лише в памʼяті: інший місяць його скасовує.
+      setRangeFilter(null);
+    },
+    parse: (params) => parseTransactionsUrl(params, kyivNowMonth()),
+    apply: (params, state) =>
+      applyTransactionsUrl(params, state, kyivNowMonth()),
+    equal: transactionsUrlStateEqual,
+    historyMode: transactionsHistoryMode,
+  });
 
   /*
     AI-CONTEXT: `categoryFilter` — ОДНОРАЗОВА передача з Аналітики, а не
@@ -202,11 +251,27 @@ export function useTransactionFilters({
         categoryMonth.year === now.year && categoryMonth.month - 1 === now.month
       )) {
         // Fire-and-forget, як у `goMonth`: відмова моно лишає порожній стан.
+        fetchedMonthRef.current = `${categoryMonth.year}-${categoryMonth.month - 1}`;
         fetchMonth(categoryMonth.year, categoryMonth.month - 1).catch(() => {});
       }
     }
     onClearCategoryFilter?.();
   }, [categoryFilter, categoryMonth, fetchMonth, onClearCategoryFilter]);
+
+  // Місяць із URL (відкрили «Операції» на `?m=…`, «Назад» з іншої вкладки):
+  // `goMonth` тут не проходив, тож історію для нього підтягуємо окремо. Ключ
+  // уже завантаженого `goMonth`-ом чи дрил-дауном не вантажимо вдруге.
+  useEffect(() => {
+    const now = kyivNowMonth();
+    if (selMonth.year === now.year && selMonth.month === now.month) {
+      fetchedMonthRef.current = null;
+      return;
+    }
+    const key = `${selMonth.year}-${selMonth.month}`;
+    if (fetchedMonthRef.current === key) return;
+    fetchedMonthRef.current = key;
+    fetchMonth(selMonth.year, selMonth.month).catch(() => {});
+  }, [selMonth.year, selMonth.month, fetchMonth]);
 
   // Єдине джерело правди — власний стан. Після підхоплення вище проп уже
   // нічого не перекриває.
@@ -297,11 +362,14 @@ export function useTransactionFilters({
         }
         const todayKyiv = kyivNowMonth();
         if (!(y === todayKyiv.year && m === todayKyiv.month))
-          // Fire-and-forget: `fetchMonth` may reject (e.g. when monobank
-          // is disconnected). The page degrades gracefully to its empty
-          // state, so we just swallow the rejection here to keep the
-          // unhandled-rejection logs clean.
+        // Fire-and-forget: `fetchMonth` may reject (e.g. when monobank
+        // is disconnected). The page degrades gracefully to its empty
+        // state, so we just swallow the rejection here to keep the
+        // unhandled-rejection logs clean.
+        {
+          fetchedMonthRef.current = `${y}-${m}`;
           fetchMonth(y, m).catch(() => {});
+        }
         return { year: y, month: m };
       });
     },

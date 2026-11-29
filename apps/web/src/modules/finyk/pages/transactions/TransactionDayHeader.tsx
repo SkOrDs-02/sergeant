@@ -47,7 +47,6 @@ export function TransactionDayHeader({
       type="button"
       onClick={() => onToggle(dayKey)}
       aria-expanded={!collapsed}
-      aria-label={`${collapsed ? messages.actions.expand : messages.actions.collapse} ${label}`}
       className={cn(
         "w-full flex items-center justify-between gap-2 px-3 py-2.5",
         "pointer-coarse:min-h-[44px]",
@@ -98,6 +97,11 @@ export function TransactionDayHeader({
           </MaskedAmount>
         </span>
       )}
+      {/* WCAG 2.5.3: доступна назва ПОЧИНАЄТЬСЯ з видимого тексту («Сьогодні ·
+          2 −990,50 ₴»), дія — хвостом; стан додатково дає aria-expanded. */}
+      <span className="sr-only">
+        , {collapsed ? messages.actions.expand : messages.actions.collapse}
+      </span>
     </button>
   );
 }

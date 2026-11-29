@@ -1,10 +1,11 @@
 import { Card } from "@shared/components/ui/Card";
 import { useMemo } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { toKyivISODate } from "@sergeant/shared";
+import { cn } from "@shared/lib/ui/cn";
 import type { MonoJarDto } from "@shared/api";
 import {
   calculateGoalProgress,
@@ -33,6 +34,10 @@ export interface BudgetsGoalsSectionProps {
   toast: ReturnType<typeof useToast>;
   /** Банки Monobank юзера — для розрахунку прогресу і дропдауна привʼязки. */
   jars?: readonly MonoJarDto[];
+  /** Щойно додана ціль: коротка підсвітка (як у лімітів із deep-link). */
+  highlightedGoalId?: string | null;
+  /** id цілі → вузол картки; потрібен сторінці, щоб проскролити до нової. */
+  goalCardRefs?: MutableRefObject<Map<string, HTMLDivElement | null>>;
 }
 
 /**
@@ -63,6 +68,8 @@ export function BudgetsGoalsSection({
   now,
   toast,
   jars = [],
+  highlightedGoalId = null,
+  goalCardRefs,
 }: BudgetsGoalsSectionProps) {
   const migrationDate = toKyivISODate(now);
 
@@ -159,119 +166,116 @@ export function BudgetsGoalsSection({
           const globalIdx = budgets.indexOf(b);
           const isEditing = editIdx === globalIdx;
           return (
-            <GoalBudgetCard
+            <div
               key={b.id || i}
-              budget={cardBudget}
-              showBalance={showBalance}
-              saved={progress.saved}
-              pct={progress.pct}
-              daysLeft={progress.daysLeft}
-              monthlyLabel={monthlyLabel}
-              fromJar={jarBalanceUah ?? 0}
-              fromContributions={fromContributions}
-              contributions={migrated.contributions}
-              linkedJarId={b.linkedJarId ?? ""}
-              linkedJarLabel={linkedJar?.title?.trim() || linkedJar?.monoJarId}
-              jars={jarOptions}
-              isEditing={isEditing}
-              onBeginEdit={() => setEditIdx(globalIdx)}
-              onChangeName={(nextName) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) =>
-                    j === globalIdx && x.type === "goal"
-                      ? { ...x, name: nextName }
-                      : x,
-                  ),
-                )
-              }
-              onChangeTarget={(nextTarget) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) =>
-                    j === globalIdx && x.type === "goal"
-                      ? { ...x, targetAmount: Number(nextTarget) }
-                      : x,
-                  ),
-                )
-              }
-              onChangeDate={(nextDate) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) =>
-                    j === globalIdx && x.type === "goal"
-                      ? nextDate
-                        ? { ...x, targetDate: nextDate }
-                        : (({ targetDate: _removed, ...withoutDate }) =>
-                            withoutDate)(x)
-                      : x,
-                  ),
-                )
-              }
-              onChangeLinkedJar={(nextJarId) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) =>
-                    j === globalIdx && x.type === "goal"
-                      ? { ...x, linkedJarId: nextJarId || undefined }
-                      : x,
-                  ),
-                )
-              }
-              onAddContribution={(amountUah, note) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) => {
-                    if (j !== globalIdx || x.type !== "goal") return x;
-                    const base = migrateGoalSavedAmountToContribution(
-                      x,
-                      migrationDate,
-                    );
-                    return {
-                      ...base,
-                      contributions: [
-                        ...base.contributions,
-                        {
-                          id: crypto.randomUUID(),
-                          amountUah,
-                          // eslint-disable-next-line no-restricted-syntax -- wall-clock instant passed straight into Kyiv-time helper toKyivISODate
-                          date: toKyivISODate(new Date()),
-                          note,
-                        },
-                      ],
-                    };
-                  }),
-                )
-              }
-              onDeleteContribution={(contributionId) =>
-                setBudgets((bs) =>
-                  bs.map((x, j) => {
-                    if (j !== globalIdx || x.type !== "goal") return x;
-                    const base = migrateGoalSavedAmountToContribution(
-                      x,
-                      migrationDate,
-                    );
-                    return {
-                      ...base,
-                      contributions: base.contributions.filter(
-                        (c) => c.id !== contributionId,
-                      ),
-                    };
-                  }),
-                )
-              }
-              onSave={() => setEditIdx(null)}
-              onDelete={() => {
-                const removed = b;
-                const removedIdx = globalIdx;
-                setBudgets((bs) => bs.filter((_, j) => j !== removedIdx));
-                setEditIdx(null);
-                showUndoToast(toast, {
-                  msg: "Видалено ціль",
-                  onUndo: () =>
-                    setBudgets((bs) => {
-                      const next = [...bs];
-                      next.splice(removedIdx, 0, removed);
-                      return next;
-                    }),
-                });
+              ref={(node) => {
+                if (!goalCardRefs || !b.id) return;
+                if (node) goalCardRefs.current.set(b.id, node);
+                else goalCardRefs.current.delete(b.id);
               }}
-            />
+              className={cn(
+                "rounded-panel transition-shadow duration-slow",
+                highlightedGoalId != null &&
+                  highlightedGoalId === b.id &&
+                  "ring-2 ring-finyk/60 ring-offset-2 ring-offset-bg",
+              )}
+            >
+              <GoalBudgetCard
+                budget={cardBudget}
+                showBalance={showBalance}
+                saved={progress.saved}
+                pct={progress.pct}
+                daysLeft={progress.daysLeft}
+                monthlyLabel={monthlyLabel}
+                fromJar={jarBalanceUah ?? 0}
+                fromContributions={fromContributions}
+                contributions={migrated.contributions}
+                linkedJarId={b.linkedJarId ?? ""}
+                linkedJarLabel={
+                  linkedJar?.title?.trim() || linkedJar?.monoJarId
+                }
+                jars={jarOptions}
+                isEditing={isEditing}
+                onBeginEdit={() => setEditIdx(globalIdx)}
+                onAddContribution={(amountUah, note) =>
+                  setBudgets((bs) =>
+                    bs.map((x, j) => {
+                      if (j !== globalIdx || x.type !== "goal") return x;
+                      const base = migrateGoalSavedAmountToContribution(
+                        x,
+                        migrationDate,
+                      );
+                      return {
+                        ...base,
+                        contributions: [
+                          ...base.contributions,
+                          {
+                            id: crypto.randomUUID(),
+                            amountUah,
+                            // eslint-disable-next-line no-restricted-syntax -- wall-clock instant passed straight into Kyiv-time helper toKyivISODate
+                            date: toKyivISODate(new Date()),
+                            note,
+                          },
+                        ],
+                      };
+                    }),
+                  )
+                }
+                onDeleteContribution={(contributionId) =>
+                  setBudgets((bs) =>
+                    bs.map((x, j) => {
+                      if (j !== globalIdx || x.type !== "goal") return x;
+                      const base = migrateGoalSavedAmountToContribution(
+                        x,
+                        migrationDate,
+                      );
+                      return {
+                        ...base,
+                        contributions: base.contributions.filter(
+                          (c) => c.id !== contributionId,
+                        ),
+                      };
+                    }),
+                  )
+                }
+                onCancel={() => setEditIdx(null)}
+                onSave={(draft) => {
+                  setBudgets((bs) =>
+                    bs.map((x, j) => {
+                      if (j !== globalIdx || x.type !== "goal") return x;
+                      const { targetDate: _t, linkedJarId: _l, ...rest } = x;
+                      return {
+                        ...rest,
+                        name: draft.name,
+                        targetAmount: draft.targetAmount,
+                        ...(draft.targetDate
+                          ? { targetDate: draft.targetDate }
+                          : {}),
+                        ...(draft.linkedJarId
+                          ? { linkedJarId: draft.linkedJarId }
+                          : {}),
+                      };
+                    }),
+                  );
+                  setEditIdx(null);
+                }}
+                onDelete={() => {
+                  const removed = b;
+                  const removedIdx = globalIdx;
+                  setBudgets((bs) => bs.filter((_, j) => j !== removedIdx));
+                  setEditIdx(null);
+                  showUndoToast(toast, {
+                    msg: "Видалено ціль",
+                    onUndo: () =>
+                      setBudgets((bs) => {
+                        const next = [...bs];
+                        next.splice(removedIdx, 0, removed);
+                        return next;
+                      }),
+                  });
+                }}
+              />
+            </div>
           );
         })}
     </Card>

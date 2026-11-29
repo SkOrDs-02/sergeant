@@ -20,6 +20,7 @@ import {
   act,
   within,
 } from "@testing-library/react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { Analytics } from "./Analytics";
 import type { AnalyticsProps } from "./Analytics";
@@ -130,9 +131,7 @@ describe("Analytics page", () => {
     expect(screen.getByText("Підсумок місяця")).toBeInTheDocument();
     expect(screen.getByText("Категорії")).toBeInTheDocument();
     // Поточний місяць: дельти продавців теж міряються тими ж днями.
-    expect(
-      screen.getByText("Найбільші витрати: зміна за ті ж дні"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Найбільші продавці")).toBeInTheDocument();
     // empty-state copy for no data
     expect(screen.getByText("Поки немає витрат")).toBeInTheDocument();
     expect(screen.getByText("Поки немає продавців")).toBeInTheDocument();
@@ -858,5 +857,134 @@ describe("Analytics page", () => {
     // 22-31 травня: лише «in» (200 ₴); «before» від 15 травня поза вікном.
     const table = await screen.findByRole("table");
     expect(table).toHaveTextContent(/\+100/);
+  });
+});
+
+describe("Analytics: порожні стани й URL (звіт 2026-11-29)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(KYIV);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  function Probe() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <div>
+        <output data-testid="search">{location.search}</output>
+        <button type="button" onClick={() => navigate(-1)}>
+          probe-back
+        </button>
+      </div>
+    );
+  }
+
+  function renderRouted(
+    entry = "/finyk/analytics",
+    storage: AnalyticsProps["storage"] = buildStorage(),
+  ) {
+    return render(
+      <MemoryRouter initialEntries={[entry]}>
+        <Probe />
+        <Analytics mono={buildMono()} storage={storage} />
+      </MemoryRouter>,
+    );
+  }
+
+  it("поточний місяць без витрат: «Цього місяця…» і кнопка підключення Monobank", async () => {
+    await act(async () => {
+      renderRouted();
+    });
+    expect(
+      screen.getAllByText(
+        "Цього місяця витрат ще немає. Додай першу або підключи Monobank.",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Підключити Monobank" }),
+    ).toBeInTheDocument();
+  });
+
+  it("минулий місяць без витрат: «За цей період витрат немає», без Monobank", async () => {
+    await act(async () => {
+      renderRouted();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Попередній місяць"));
+    });
+    expect(
+      screen.getAllByText("За цей період витрат немає.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/Цього місяця витрат ще немає/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Підключити Monobank" }),
+    ).toBeNull();
+  });
+
+  it("порожньо через фільтр: «За цим фільтром нічого немає» і «Скинути фільтр»", async () => {
+    const manualExpenses = [
+      {
+        id: "a",
+        amount: 200,
+        date: "2026-06-10T10:00:00.000Z",
+        category: "food",
+      },
+    ];
+    await act(async () => {
+      renderRouted(
+        "/finyk/analytics",
+        buildStorage({
+          manualExpenses: manualExpenses as unknown as NonNullable<
+            AnalyticsProps["storage"]["manualExpenses"]
+          >,
+        }),
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^only-vacation/ }));
+    expect(
+      screen.getAllByText("За цим фільтром нічого немає.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/Цього місяця витрат ще немає/)).toBeNull();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Скинути фільтр" })[0]!,
+    );
+    expect(await screen.findByTestId("category-bars")).toBeInTheDocument();
+  });
+
+  it("період і фільтр потрапляють в URL, а «Назад» повертає попередній період", async () => {
+    await act(async () => {
+      renderRouted();
+    });
+    expect(screen.getByTestId("search")).toHaveTextContent("");
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Попередній місяць"));
+    });
+    expect(screen.getByTestId("search")).toHaveTextContent(
+      "?p=month&from=2026-05-01",
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText("probe-back"));
+    });
+    // Назад: адреса чиста, період знову поточний місяць (червень).
+    await waitFor(() =>
+      expect(screen.getByTestId("search")).toHaveTextContent(/^$/),
+    );
+    expect(screen.getByLabelText("Наступний місяць")).toBeDisabled();
+  });
+
+  it("відкритий на ?p=year&from=… Аналіз стартує з того періоду (стан переживає розмонтування)", async () => {
+    await act(async () => {
+      renderRouted("/finyk/analytics?p=year&from=2026-01-01");
+    });
+    expect(screen.getByText("Підсумок року")).toBeInTheDocument();
+    // Параметри лишаються на місці й не переписуються.
+    expect(screen.getByTestId("search")).toHaveTextContent(
+      "?p=year&from=2026-01-01",
+    );
   });
 });

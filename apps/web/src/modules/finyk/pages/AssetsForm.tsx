@@ -2,6 +2,7 @@ import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
+import { MaxAmountHint } from "../components/MaxAmountHint";
 import { Money } from "@shared/components/ui/Money";
 import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
@@ -11,14 +12,12 @@ import {
   parseExpenseSpeech as parseExpenseVoice,
 } from "@sergeant/shared";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
-import type {
-  Debt,
-  Receivable,
-} from "@sergeant/finyk-domain/domain/debtEngine";
 import {
   getDebtOriginated,
   getDebtPaid,
   getDebtSourced,
+  type Debt,
+  type Receivable,
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import type { ManualAsset, Subscription } from "../hooks/useStorage";
 import { getLastTxForSubscription } from "@sergeant/finyk-domain/domain/subscriptionUtils";
@@ -227,6 +226,7 @@ export function ReceivableForm({
           }))
         }
       />
+      <MaxAmountHint value={newRecv.amount} />
       <Input
         aria-label="Нотатка (необовʼязково)"
         placeholder="Нотатка (необовʼязково)"
@@ -252,7 +252,7 @@ export function ReceivableForm({
       </div>
       {(!newRecv.name.trim() || !isPositiveFinite(newRecv.amount)) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни імʼя та вкажи позитивну суму.
+          Заповни імʼя та вкажи суму більше нуля.
         </p>
       )}
       <div className="flex gap-2">
@@ -369,6 +369,7 @@ export function AssetForm({
               }))
             }
           />
+          <MaxAmountHint value={newAsset.amount} />
           <div className="rounded-panel border border-line bg-panel px-4 py-3">
             <div className="text-style-caption text-muted">Валюта активу</div>
             <div className="text-style-label text-text">
@@ -386,7 +387,7 @@ export function AssetForm({
           )}
           {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
             <p className="text-style-caption text-subtle" role="status">
-              Заповни назву та вкажи позитивну суму активу.
+              Заповни назву та вкажи суму активу більше нуля.
             </p>
           )}
           <div className="flex gap-2">
@@ -538,6 +539,7 @@ export function DebtForm({
             }))
           }
         />
+        <MaxAmountHint value={newDebt.totalAmount} />
       </div>
       {editingDebt && (
         <div className="rounded-panel border border-line bg-panel px-3 py-2.5 space-y-1.5">
@@ -590,7 +592,7 @@ export function DebtForm({
       />
       {(!newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни назву та вкажи позитивну суму пасиву.
+          Заповни назву та вкажи суму пасиву більше нуля.
         </p>
       )}
       <div className="flex gap-2">

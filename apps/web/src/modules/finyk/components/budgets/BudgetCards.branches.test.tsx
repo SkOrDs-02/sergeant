@@ -56,6 +56,7 @@ describe("LimitBudgetCard", () => {
         onDismissAdvice={onDismissAdvice}
         onBeginEdit={onBeginEdit}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -75,10 +76,9 @@ describe("LimitBudgetCard", () => {
     expect(onBeginEdit).toHaveBeenCalledTimes(1);
   });
 
-  it("renders the editing form and emits limit/period/save/delete actions", () => {
-    const onChangeLimit = vi.fn();
-    const onChangePeriod = vi.fn();
+  it("edits a limit in a local draft: nothing is written until «Зберегти»", () => {
     const onSave = vi.fn();
+    const onCancel = vi.fn();
     const onDelete = vi.fn();
 
     render(
@@ -91,28 +91,147 @@ describe("LimitBudgetCard", () => {
         remaining={4900}
         isEditing
         showProactiveAdvice={false}
+        expenseCategoryList={[
+          { id: "food", label: "Продукти" },
+          { id: "restaurant", label: "Кафе та ресторани" },
+        ]}
+        existingBudgets={[{ ...baseLimitBudget, period: "week" }]}
         onBeginEdit={vi.fn()}
-        onChangeLimit={onChangeLimit}
-        onChangePeriod={onChangePeriod}
         onSave={onSave}
+        onCancel={onCancel}
         onDelete={onDelete}
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Ліміт"), {
-      target: { value: "7500" },
-    });
-    expect(onChangeLimit).toHaveBeenCalledWith(7500);
+    // Без змін «Зберегти» неактивна.
+    expect(screen.getByText("Зберегти")).toBeDisabled();
 
+    // Набір «7500» проходить через 7, 75, 750 — і жоден стан не пишеться.
+    for (const v of ["7", "75", "750", "7500"]) {
+      fireEvent.change(screen.getByLabelText("Ліміт"), {
+        target: { value: v },
+      });
+    }
     fireEvent.change(screen.getByLabelText("Період"), {
       target: { value: "one_time" },
     });
-    expect(onChangePeriod).toHaveBeenCalledWith("one_time");
+    expect(onSave).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("Зберегти"));
-    fireEvent.click(screen.getByText("Видалити"));
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith({
+      limit: 7500,
+      period: "one_time",
+      categoryIds: ["food"],
+    });
+
+    fireEvent.click(screen.getByText("Видалити"));
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks saving an emptied limit and lets the user cancel", () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <LimitBudgetCard
+        budget={baseLimitBudget}
+        categoryLabel="Продукти"
+        spent={100}
+        pctRaw={2}
+        pctRounded={2}
+        remaining={4900}
+        isEditing
+        showProactiveAdvice={false}
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={onCancel}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Ліміт"), { target: { value: "" } });
+    expect(screen.getByText("Зберегти")).toBeDisabled();
+    expect(screen.getByText("Введи ліміт більше 0")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Скасувати"));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("changes the category set with the same picker and rejects an exact duplicate", () => {
+    const onSave = vi.fn();
+    const other = {
+      id: "limit-cafe",
+      type: "limit" as const,
+      categoryId: "restaurant",
+      limit: 2000,
+      period: "month" as const,
+    };
+    render(
+      <LimitBudgetCard
+        budget={baseLimitBudget}
+        categoryLabel="Продукти"
+        spent={100}
+        pctRaw={2}
+        pctRounded={2}
+        remaining={4900}
+        isEditing
+        showProactiveAdvice={false}
+        expenseCategoryList={[
+          { id: "food", label: "Продукти" },
+          { id: "restaurant", label: "Кафе та ресторани" },
+          { id: "transport", label: "Транспорт" },
+        ]}
+        existingBudgets={[baseLimitBudget, other]}
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    // Замінюємо «Продукти» на «Кафе та ресторани»: точний дублікат чужого ліміту.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Прибрати категорію Продукти" }),
+    );
+    fireEvent.change(screen.getByLabelText("Обери категорію"), {
+      target: { value: "restaurant" },
+    });
+    expect(
+      screen.getByText("Ліміт для цієї категорії вже існує"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Зберегти")).toBeDisabled();
+
+    // Додаємо другу: набір {restaurant, transport} унікальний.
+    fireEvent.change(screen.getByLabelText("Додай ще категорію"), {
+      target: { value: "transport" },
+    });
+    expect(screen.getByText("Зберегти")).toBeEnabled();
+    fireEvent.click(screen.getByText("Зберегти"));
+    expect(onSave).toHaveBeenCalledWith({
+      limit: 5000,
+      period: "month",
+      categoryIds: ["restaurant", "transport"],
+    });
+  });
+
+  it("says «Ліміт вичерпано» without an amount when spent equals the limit", () => {
+    render(
+      <LimitBudgetCard
+        budget={baseLimitBudget}
+        categoryLabel="Продукти"
+        spent={5000}
+        pctRaw={100}
+        pctRounded={100}
+        remaining={0}
+        isEditing={false}
+        showProactiveAdvice={false}
+        onBeginEdit={vi.fn()}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Ліміт вичерпано")).toBeInTheDocument();
+    expect(screen.queryByText("Перевищено на")).not.toBeInTheDocument();
+    expect(screen.queryByText(/0,00/)).not.toBeInTheDocument();
   });
 
   it("renders over-limit and loading-advice states", () => {
@@ -129,6 +248,7 @@ describe("LimitBudgetCard", () => {
         proactiveLoading
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -152,6 +272,7 @@ describe("LimitBudgetCard", () => {
       showProactiveAdvice: false,
       onBeginEdit: vi.fn(),
       onSave: vi.fn(),
+      onCancel: vi.fn(),
       onDelete: vi.fn(),
     };
     const { unmount } = render(
@@ -185,6 +306,7 @@ describe("LimitBudgetCard", () => {
         showBalance={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -214,6 +336,7 @@ describe("LimitBudgetCard", () => {
         showBalance={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -239,6 +362,7 @@ describe("LimitBudgetCard: єдина шкала порогів (PR-F8)", () => 
         showProactiveAdvice={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );

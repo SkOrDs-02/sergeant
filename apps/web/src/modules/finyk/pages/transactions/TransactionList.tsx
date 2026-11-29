@@ -1,7 +1,7 @@
 import { messages } from "@shared/i18n";
 import { txEpochMs } from "../../lib/monthWindow";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { useState, useMemo, type ReactNode } from "react";
+import { useCallback, useState, useMemo, type ReactNode } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { TxListItem } from "../../components/TxListItem";
 import type { TxRowTx } from "../../components/TxRow";
@@ -25,6 +25,9 @@ import type {
 import type { CustomCategoryInput } from "@sergeant/finyk-domain/constants";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { TxAccount } from "./Transactions";
+
+/** Стабільне посилання: `?? []` у пропсі `memo(TxListItem)` ламало б мемоізацію. */
+const NO_ACCOUNTS: readonly TxAccount[] = [];
 
 /** Typical rendered height of one `TxListItem` row, in px. */
 const ROW_HEIGHT_PX = 64;
@@ -183,6 +186,11 @@ export interface TransactionListProps {
   searchEmpty?: ReactNode;
   /** Провал жесту оновлення (хмарний пул відхилено): тост із «Повторити». */
   onRefreshError?: ((err: unknown) => void) | undefined;
+  /**
+   * Відкриває підключення Monobank. Показує кнопку в порожньому стані, де
+   * текст каже «підключи Monobank» (рішення власника 2026-11-29).
+   */
+  onConnectBank?: (() => void) | undefined;
 }
 
 /**
@@ -231,9 +239,21 @@ export function TransactionList({
   onRefresh,
   searchEmpty,
   onRefreshError,
+  onConnectBank,
 }: TransactionListProps) {
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const cloudPullPending = useCloudPullPending();
+  // Колбеки рядка стабільні між рендерами: `TxListItem` — `memo`, а
+  // інлайн-замикання `() => f(t)` робили кожен рядок «новим» на кожен рендер.
+  // Рядок сам передає свою операцію (`tx`) у колбек.
+  const handleOpenDetails = useCallback(
+    (tx: TxRowTx) => onOpenTransaction(tx as Transaction),
+    [onOpenTransaction],
+  );
+  const handleSwipeDeleteManual = useCallback(
+    (tx: TxRowTx) => onSwipeDeleteManual(tx as Transaction),
+    [onSwipeDeleteManual],
+  );
   // Read onboarding goals once per render — stable across the session.
 
   // Build a flat render list of alternating headers + item rows.
@@ -365,6 +385,12 @@ export function TransactionList({
           variant="compact"
           title={messages.finykRedesign.transactionsEmptyTitle}
           description={messages.finykRedesign.transactionsEmptyDescription}
+          {...(onConnectBank
+            ? {
+                onAction: onConnectBank,
+                actionLabel: messages.finykRedesign.connectMonobank,
+              }
+            : {})}
         />
       </div>
     ) : searchEmpty ? (
@@ -406,7 +432,7 @@ export function TransactionList({
               scrollElement={scrollParent}
               overscan={8}
               getItemKey={(_, row) =>
-                row.kind === "header" ? `h-${row.key}` : `i-${row.flatIndex}`
+                row.kind === "header" ? `h-${row.key}` : `i-${row.tx.id}`
               }
             >
               {(row) => {
@@ -466,14 +492,14 @@ export function TransactionList({
                       merchantRules={merchantRules}
                       txSplits={txSplits}
                       note={txNotes[t.id]}
-                      accounts={accounts ?? []}
+                      accounts={accounts ?? NO_ACCOUNTS}
                       hideAmount={!showBalance}
                       customCategories={customCategories}
                       hasReceipt={hasReceipt?.(t.id) ?? false}
                       onToggleSelect={onToggleSelect}
                       onSwipeHideTx={onSwipeHideTx}
-                      onSwipeDeleteManual={() => onSwipeDeleteManual(t)}
-                      onOpenDetails={() => onOpenTransaction(t)}
+                      onSwipeDeleteManual={handleSwipeDeleteManual}
+                      onOpenDetails={handleOpenDetails}
                     />
                   </DayCardShell>
                 );

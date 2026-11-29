@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { pluralUa } from "@sergeant/shared";
 import type { FinykTxTagsSlice } from "../../hooks/useFinykTxTags";
 import type { UseTransactionSelectionResult } from "./useTransactionSelection";
 import { Button } from "@shared/components/ui/Button";
@@ -34,6 +35,13 @@ export interface TransactionsBatchToolbarProps {
 }
 
 const NO_TAGS: readonly string[] = [];
+
+/** «до 1 / 21 операції», «до 2 / 5 операцій» (родовий відмінок). */
+const OPERATIONS_GENITIVE = {
+  one: "операції",
+  few: "операцій",
+  many: "операцій",
+} as const;
 
 /**
  * Floating bottom toolbar that appears while the user is in batch
@@ -177,7 +185,7 @@ export function TransactionsBatchToolbar({
         open={batchCatPicker}
         onClose={onCloseCatPicker}
         title="Вибрати категорію"
-        description={`Застосується до ${selectedSize} операц${selectedSize === 1 ? "ії" : "ій"}`}
+        description={`Застосується до ${selectedSize} ${pluralUa(selectedSize, OPERATIONS_GENITIVE)}`}
         panelClassName="finyk-sheet"
         zIndex={70}
         bodyClassName="px-4 pb-6 flex flex-col gap-1"

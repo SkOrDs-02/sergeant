@@ -25,6 +25,8 @@ import {
 import { Money } from "@shared/components/ui/Money";
 import { useCelebration } from "@shared/components/ui/CelebrationModal";
 import { JarSelector, type JarOption } from "../JarSelector";
+import { messages } from "@shared/i18n";
+import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 
 interface GoalBudgetInput {
   id: string;
@@ -63,14 +65,29 @@ interface GoalBudgetCardProps {
   jars?: readonly JarOption[];
   isEditing: boolean;
   onBeginEdit: () => void;
-  onChangeName?: (next: string) => void;
-  onChangeTarget?: (next: number) => void;
-  onChangeDate?: (next: string) => void;
-  onChangeLinkedJar?: (jarId: string) => void;
   onAddContribution?: (amountUah: number, note?: string) => void;
   onDeleteContribution?: (id: string) => void;
-  onSave: () => void;
+  onSave: (draft: GoalEditDraft) => void;
+  onCancel: () => void;
   onDelete: () => void;
+}
+
+/** Результат редагування цілі: у сховище йде лише по «Зберегти». */
+export interface GoalEditDraft {
+  name: string;
+  targetAmount: number;
+  /** Порожній рядок — без дедлайну. */
+  targetDate: string;
+  /** Порожній рядок — без привʼязаної банки. */
+  linkedJarId: string;
+}
+
+/** Внутрішня чернетка: порожня сума лишається `null`, а не нулем. */
+interface GoalDraftState {
+  name: string;
+  targetAmount: number | null;
+  targetDate: string;
+  linkedJarId: string;
 }
 
 // Картка бюджету-цілі. Прогрес більше не редагується напряму — рахується
@@ -92,13 +109,10 @@ function GoalBudgetCardComponent({
   jars = [],
   isEditing,
   onBeginEdit,
-  onChangeName,
-  onChangeTarget,
-  onChangeDate,
-  onChangeLinkedJar,
   onAddContribution,
   onDeleteContribution,
   onSave,
+  onCancel,
   onDelete,
 }: GoalBudgetCardProps) {
   // W3 — fire goal-completed celebration exactly once per goal id. Persist
@@ -118,29 +132,44 @@ function GoalBudgetCardComponent({
   // Список поповнень згорнутий за замовчуванням (design decision #2).
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Сума цілі редагується в ЛОКАЛЬНІЙ чернетці й потрапляє в стан бюджетів
-  // (а отже і на синхронізацію) лише на «Зберегти». Раніше `onChangeTarget`
-  // летів на кожен символ: після першої цифри «4» з «40 00» pct рахувався
-  // від недописаної суми, спрацьовувало святкування й забирало фокус.
+  // Назва, сума, дата й банка редагуються в ЛОКАЛЬНІЙ чернетці й потрапляють
+  // у стан бюджетів (а отже і на синхронізацію) лише на «Зберегти». Раніше
+  // назва, дата й банка писалися наживо: стерту назву можна було зберегти
+  // (картка без заголовка й без aria-label), а `onChangeTarget` на кожен
+  // символ рахував pct від недописаної суми й спрацьовувало святкування.
   // Чернетка ініціалізується при вході в редагування (патерн «стан із
-  // пропів під час рендера», без ефекту й зайвого кадру зі старою сумою).
-  const [draftTarget, setDraftTarget] = useState<number | null>(
-    budget.targetAmount > 0 ? budget.targetAmount : null,
-  );
+  // пропів під час рендера», без ефекту й зайвого кадру зі старим станом).
+  const initialDraft = (): GoalDraftState => ({
+    name: budget.name ?? "",
+    targetAmount: budget.targetAmount > 0 ? budget.targetAmount : null,
+    targetDate: budget.targetDate ?? "",
+    linkedJarId: linkedJarId ?? "",
+  });
+  const [draft, setDraft] = useState<GoalDraftState>(initialDraft);
   const [wasEditing, setWasEditing] = useState(isEditing);
   if (wasEditing !== isEditing) {
     setWasEditing(isEditing);
-    if (isEditing) {
-      setDraftTarget(budget.targetAmount > 0 ? budget.targetAmount : null);
-    }
+    if (isEditing) setDraft(initialDraft());
   }
+  const draftTarget = draft.targetAmount;
   const draftTargetValid =
     draftTarget !== null && Number.isFinite(draftTarget) && draftTarget > 0;
+  const draftNameValid = draft.name.trim() !== "";
+  const draftChanged =
+    draft.name.trim() !== (budget.name ?? "") ||
+    draftTarget !== budget.targetAmount ||
+    draft.targetDate !== (budget.targetDate ?? "") ||
+    draft.linkedJarId !== (linkedJarId ?? "");
+  const canSave = draftNameValid && draftTargetValid && draftChanged;
 
   const handleSave = () => {
-    if (!draftTargetValid) return;
-    onChangeTarget?.(draftTarget);
-    onSave();
+    if (!canSave || draftTarget === null) return;
+    onSave({
+      name: draft.name.trim(),
+      targetAmount: draftTarget,
+      targetDate: draft.targetDate,
+      linkedJarId: draft.linkedJarId,
+    });
   };
 
   useEffect(() => {
@@ -192,9 +221,21 @@ function GoalBudgetCardComponent({
                 id={nameId}
                 size="sm"
                 placeholder="Назва"
-                value={budget.name || ""}
-                onChange={(e) => onChangeName?.(e.target.value)}
+                maxLength={NAME_MAX_LEN}
+                aria-invalid={draftNameValid ? undefined : true}
+                value={draft.name}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, name: e.target.value }))
+                }
               />
+              {!draftNameValid && (
+                <p
+                  className="mt-1 text-style-caption text-danger-strong"
+                  role="alert"
+                >
+                  {messages.validation.goalNameRequired}
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor={targetId}>Сума цілі</Label>
@@ -203,15 +244,27 @@ function GoalBudgetCardComponent({
                 size="sm"
                 placeholder="Сума"
                 value={draftTarget ?? ""}
-                onValueChange={setDraftTarget}
+                onValueChange={(next) =>
+                  setDraft((d) => ({ ...d, targetAmount: next }))
+                }
               />
+              {!draftTargetValid && (
+                <p
+                  className="mt-1 text-style-caption text-danger-strong"
+                  role="alert"
+                >
+                  {messages.validation.goalAmountRequired}
+                </p>
+              )}
             </div>
             {jars.length > 0 && (
               <div>
                 <Label htmlFor={jarId}>Банка Monobank</Label>
                 <JarSelector
-                  value={linkedJarId}
-                  onChange={(id) => onChangeLinkedJar?.(id)}
+                  value={draft.linkedJarId}
+                  onChange={(id) =>
+                    setDraft((d) => ({ ...d, linkedJarId: id }))
+                  }
                   jars={jars}
                 />
               </div>
@@ -221,15 +274,17 @@ function GoalBudgetCardComponent({
               size="sm"
               label="Дата завершення"
               emptyLabel="Дата"
-              value={budget.targetDate || ""}
-              onChange={(e) => onChangeDate?.(e.target.value)}
+              value={draft.targetDate}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, targetDate: e.target.value }))
+              }
             />
             <div className="flex gap-2">
               <Button
                 className="flex-1"
                 size="sm"
                 onClick={handleSave}
-                disabled={!draftTargetValid}
+                disabled={!canSave}
                 tone="ink"
                 variant="solid"
               >
@@ -238,13 +293,21 @@ function GoalBudgetCardComponent({
               <Button
                 className="flex-1"
                 size="sm"
-                variant="soft"
-                tone="danger"
-                onClick={onDelete}
+                variant="outline"
+                onClick={onCancel}
               >
-                Видалити
+                Скасувати
               </Button>
             </div>
+            <Button
+              className="w-full"
+              size="sm"
+              variant="soft"
+              tone="danger"
+              onClick={onDelete}
+            >
+              Видалити
+            </Button>
           </div>
         ) : (
           <>

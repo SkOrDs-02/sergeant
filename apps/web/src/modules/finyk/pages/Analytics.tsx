@@ -2,14 +2,12 @@ import { messages } from "@shared/i18n";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { EmptyState } from "@shared/components/ui/EmptyState";
+import { Button } from "@shared/components/ui/Button";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { useAnalytics } from "../hooks/useAnalytics";
 import { useAnalyticsPeriodData } from "../hooks/useAnalyticsPeriodData";
 import { formatHistoryStart } from "../lib/analyticsPeriodLabel";
-import {
-  periodOf,
-  type AnalyticsPeriod,
-} from "@sergeant/finyk-domain/domain/analyticsPeriod";
+import type { AnalyticsPeriod } from "@sergeant/finyk-domain/domain/analyticsPeriod";
 import { AccountBars, CategoryBars, TagBars } from "../components/charts/lazy";
 import { filterByAccountKey } from "@sergeant/finyk-domain/domain/accountBreakdown";
 import {
@@ -43,6 +41,15 @@ import {
   ANALYTICS_EVENTS,
 } from "../../../core/observability/analytics";
 import { markFinykAnalyticsViewed } from "../../../core/onboarding/useChecklistSignals";
+import { useInitialUrlParams, useUrlStateSync } from "../hooks/useUrlStateSync";
+import {
+  analyticsHistoryMode,
+  analyticsUrlStateEqual,
+  applyAnalyticsUrl,
+  parseAnalyticsUrl,
+  type AnalyticsUrlState,
+} from "../lib/analyticsUrlState";
+import { requestConnectBank } from "../lib/connectBank";
 
 export interface AnalyticsProps {
   mono: {
@@ -94,9 +101,14 @@ export function Analytics({
 }: AnalyticsProps) {
   // Київський день: «поточний період» живе за межами доби Europe/Kyiv.
   const todayKey = getKyivDayKey();
-  const [period, setPeriod] = useState<AnalyticsPeriod>(() =>
-    periodOf("month", todayKey),
+  // Період і фільтри живуть і в параметрах URL (`p`, `from`, `to`, `acc`,
+  // `tag`): сторінка розмонтовується при зміні вкладки, а «Назад» мусить
+  // повернути Аналіз на той самий період. Хук синхронізації — нижче.
+  const initialParams = useInitialUrlParams();
+  const [initialUrlState] = useState(() =>
+    parseAnalyticsUrl(initialParams, todayKey),
   );
+  const [period, setPeriod] = useState<AnalyticsPeriod>(initialUrlState.period);
   const copy = messages.finyk.analyticsPage;
 
   // Fire-and-forget: record that the analytics view was opened. Intentionally
@@ -145,8 +157,28 @@ export function Analytics({
   // Фільтр «За рахунками» (Р4.2) звужує всі блоки нижче, крім самого
   // розрізу і помісячного тренду (той читає всю історію з дзеркала).
   // Фільтр тегу (Р6.4) діє поверх рахунку.
-  const [accountFilter, setAccountFilter] = useState<string | null>(null);
-  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [accountFilter, setAccountFilter] = useState<string | null>(
+    initialUrlState.accountFilter,
+  );
+  const [tagFilter, setTagFilter] = useState<string | null>(
+    initialUrlState.tagFilter,
+  );
+  const urlState = useMemo<AnalyticsUrlState>(
+    () => ({ period, accountFilter, tagFilter }),
+    [period, accountFilter, tagFilter],
+  );
+  useUrlStateSync<AnalyticsUrlState>({
+    state: urlState,
+    setState: (next) => {
+      setPeriod(next.period);
+      setAccountFilter(next.accountFilter);
+      setTagFilter(next.tagFilter);
+    },
+    parse: (params) => parseAnalyticsUrl(params, todayKey),
+    apply: (params, state) => applyAnalyticsUrl(params, state, todayKey),
+    equal: analyticsUrlStateEqual,
+    historyMode: analyticsHistoryMode,
+  });
   const txTags = storage.txTags ?? NO_TAGS;
   const accountTx = useMemo(
     () => filterByAccountKey(allActiveTx, accountFilter),
@@ -263,6 +295,40 @@ export function Analytics({
   const withSameDays = (title: string) =>
     sameDays ? `${title} ${copy.sameDays}` : title;
 
+  // Три різні причини порожнього блоку: фільтр рахунку/тегу (дані є, але не
+  // під цим фільтром), минулий період (витрат уже не додати) і поточний
+  // (ще можуть зʼявитись, і тут доречна підказка про Monobank).
+  const emptyByFilter =
+    (accountFilter !== null || tagFilter !== null) && allActiveTx.length > 0;
+  const hasBank = (mono.accounts?.length ?? 0) > 0;
+  const emptyCopy = emptyByFilter
+    ? { kind: "filter" as const, text: copy.emptyFiltered }
+    : isCurrent
+      ? {
+          kind: "current" as const,
+          text: `${copy.emptyCurrent[period.kind]} ${
+            hasBank ? copy.emptyCurrentHintConnected : copy.emptyCurrentHint
+          }`,
+        }
+      : { kind: "past" as const, text: copy.emptyPast };
+  const emptyAction =
+    emptyCopy.kind === "filter" ? (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setAccountFilter(null);
+          setTagFilter(null);
+        }}
+      >
+        {copy.resetFilter}
+      </Button>
+    ) : emptyCopy.kind === "current" && !hasBank ? (
+      <Button variant="outline" size="sm" onClick={requestConnectBank}>
+        {messages.finykRedesign.connectMonobank}
+      </Button>
+    ) : undefined;
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
@@ -355,11 +421,8 @@ export function Analytics({
             <EmptyState
               compact
               title="Поки немає витрат"
-              description={
-                period.kind === "month"
-                  ? "Цього місяця витрат ще немає. Додай першу або підключи Monobank."
-                  : copy.emptyPeriod
-              }
+              description={emptyCopy.text}
+              action={emptyAction}
             />
           ) : (
             <Suspense fallback={<ChartFallback className="h-40" />}>
@@ -434,13 +497,8 @@ export function Analytics({
         {/* Merchants */}
         {/* Дельти продавців рахуються з того ж `prevTx`, що й порівняння
             вище, тож у незавершеному періоді це теж «ті ж дні». */}
-        <Section
-          title={
-            sameDays
-              ? "Найбільші витрати: зміна за ті ж дні"
-              : "Найбільші витрати"
-          }
-        >
+        {/* Заголовок описує вміст: це список продавців, а не витрат. */}
+        <Section title="Найбільші продавці">
           {pageLoading ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => (
@@ -452,10 +510,11 @@ export function Analytics({
               compact
               title="Поки немає продавців"
               description={
-                period.kind === "month"
-                  ? "Витрат за цей місяць ще не записано."
-                  : copy.emptyPeriodMerchants
+                emptyCopy.kind === "current"
+                  ? copy.emptyPeriodMerchants
+                  : emptyCopy.text
               }
+              action={emptyCopy.kind === "filter" ? emptyAction : undefined}
             />
           ) : (
             <MerchantList

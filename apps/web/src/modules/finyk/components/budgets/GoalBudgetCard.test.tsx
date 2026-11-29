@@ -28,6 +28,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -46,6 +47,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -62,6 +64,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -79,6 +82,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -98,6 +102,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -115,6 +120,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -141,6 +147,7 @@ describe("GoalBudgetCard", () => {
         showBalance={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -162,6 +169,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={onBeginEdit}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -172,7 +180,6 @@ describe("GoalBudgetCard", () => {
   it("renders the edit form (no more editable saved-amount field) and fires save / delete", () => {
     const onSave = vi.fn();
     const onDelete = vi.fn();
-    const onChangeTarget = vi.fn();
     render(
       <GoalBudgetCard
         budget={baseBudget}
@@ -181,8 +188,8 @@ describe("GoalBudgetCard", () => {
         daysLeft={120}
         isEditing
         onBeginEdit={vi.fn()}
-        onChangeTarget={onChangeTarget}
         onSave={onSave}
+        onCancel={vi.fn()}
         onDelete={onDelete}
       />,
     );
@@ -190,17 +197,18 @@ describe("GoalBudgetCard", () => {
     const target = screen.getByLabelText("Сума цілі");
     fireEvent.change(target, { target: { value: "12000" } });
     // Сума живе в локальній чернетці й іде нагору лише на «Зберегти».
-    expect(onChangeTarget).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Зберегти"));
-    expect(onChangeTarget).toHaveBeenCalledTimes(1);
-    expect(onChangeTarget).toHaveBeenCalledWith(12000);
     expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ targetAmount: 12000, name: baseBudget.name }),
+    );
     fireEvent.click(screen.getByText("Видалити"));
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
   it("shows a jar dropdown in edit mode only when jars are available", () => {
-    const onChangeLinkedJar = vi.fn();
+    const onSave = vi.fn();
     render(
       <GoalBudgetCard
         budget={baseBudget}
@@ -211,14 +219,18 @@ describe("GoalBudgetCard", () => {
         jars={[{ id: "jar-1", label: "На відпустку" }]}
         linkedJarId=""
         onBeginEdit={vi.fn()}
-        onChangeLinkedJar={onChangeLinkedJar}
-        onSave={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
     const select = screen.getByLabelText("Банка Monobank");
     fireEvent.change(select, { target: { value: "jar-1" } });
-    expect(onChangeLinkedJar).toHaveBeenCalledWith("jar-1");
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Зберегти"));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ linkedJarId: "jar-1" }),
+    );
   });
 
   it("adds a contribution via the + Поповнити inline form", () => {
@@ -233,6 +245,7 @@ describe("GoalBudgetCard", () => {
         onBeginEdit={vi.fn()}
         onAddContribution={onAddContribution}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -259,6 +272,7 @@ describe("GoalBudgetCard", () => {
         onBeginEdit={vi.fn()}
         onAddContribution={onAddContribution}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -283,6 +297,7 @@ describe("GoalBudgetCard", () => {
         onBeginEdit={vi.fn()}
         onDeleteContribution={onDeleteContribution}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -306,6 +321,7 @@ describe("GoalBudgetCard", () => {
         isEditing={false}
         onBeginEdit={vi.fn()}
         onSave={vi.fn()}
+        onCancel={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -322,6 +338,7 @@ describe("GoalBudgetCard", () => {
       isEditing: false,
       onBeginEdit: vi.fn(),
       onSave: vi.fn(),
+      onCancel: vi.fn(),
       onDelete: vi.fn(),
     };
     const firstRender = render(<GoalBudgetCard {...props} />);
@@ -358,14 +375,13 @@ describe("GoalBudgetCard", () => {
           daysLeft={null}
           isEditing={editing}
           onBeginEdit={() => setEditing(true)}
-          onChangeTarget={(n) => {
-            onChangeTarget(n);
-            setTarget(n);
-          }}
-          onSave={() => {
+          onSave={(draft) => {
+            onChangeTarget(draft.targetAmount);
+            setTarget(draft.targetAmount);
             onSave();
             setEditing(false);
           }}
+          onCancel={() => setEditing(false)}
           onDelete={vi.fn()}
         />
       );
@@ -406,6 +422,36 @@ describe("GoalBudgetCard", () => {
       expect(onSave).not.toHaveBeenCalled();
     });
 
+    it("порожню назву зберегти не можна, «Скасувати» повертає без запису", () => {
+      const onSave = vi.fn();
+      const onCancel = vi.fn();
+      render(
+        <GoalBudgetCard
+          budget={baseBudget}
+          saved={1000}
+          pct={10}
+          daysLeft={null}
+          isEditing
+          onBeginEdit={vi.fn()}
+          onSave={onSave}
+          onCancel={onCancel}
+          onDelete={vi.fn()}
+        />,
+      );
+      fireEvent.change(screen.getByLabelText("Назва цілі"), {
+        target: { value: "   " },
+      });
+      expect(screen.getByText("Введи назву цілі")).toBeInTheDocument();
+      expect(screen.getByText("Зберегти")).toBeDisabled();
+      // Зі стертою сумою єдина дорога не «Видалити»: є «Скасувати».
+      fireEvent.change(screen.getByLabelText("Сума цілі"), {
+        target: { value: "" },
+      });
+      fireEvent.click(screen.getByText("Скасувати"));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
     it("не святкує, поки картка в режимі редагування, навіть якщо pct уже 100", () => {
       render(
         <GoalBudgetCard
@@ -416,6 +462,7 @@ describe("GoalBudgetCard", () => {
           isEditing
           onBeginEdit={vi.fn()}
           onSave={vi.fn()}
+          onCancel={vi.fn()}
           onDelete={vi.fn()}
         />,
       );

@@ -1,5 +1,7 @@
 import { memo } from "react";
 import { cn } from "@shared/lib/ui/cn";
+import { formatMoneyFromKopecks } from "@sergeant/shared";
+import { useInertWhileCollapsed } from "@shared/hooks/useInertWhileCollapsed";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 
 import { TxRow, type TxRowTx } from "./TxRow";
@@ -7,6 +9,14 @@ import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 import type { TxSplitsMap } from "@sergeant/finyk-domain/domain/types";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain/constants";
+
+/** Назва операції для доступної назви кнопки вибору (як у видимому рядку). */
+function selectionName(tx: TxRowTx): string {
+  const description = tx.description?.trim();
+  if (description) return description;
+  if (!tx._manual) return "Операція";
+  return tx.amount > 0 ? "Ручне надходження" : "Ручна витрата";
+}
 
 interface TxListItemProps {
   tx: TxRowTx;
@@ -58,6 +68,15 @@ function TxListItemImpl({
   onOpenDetails,
 }: TxListItemProps) {
   const isManual = !!tx._manual;
+  // У режимі вибору рядок під оверлеєм-кнопкою не повинен ловити Tab/Enter:
+  // Enter мусить вибирати операцію, а не відкривати деталі.
+  const rowInertRef = useInertWhileCollapsed(!selectMode);
+  const selectLabel = hideAmount
+    ? `Вибрати: ${selectionName(tx)}`
+    : `Вибрати: ${selectionName(tx)}, ${formatMoneyFromKopecks(tx.amount, {
+        signed: true,
+        minFractionDigits: 2,
+      })}`;
   const canSwipeLeft = isManual
     ? typeof onSwipeDeleteManual === "function"
     : !hidden && typeof onSwipeHideTx === "function";
@@ -72,7 +91,8 @@ function TxListItemImpl({
       {selectMode && (
         <button
           type="button"
-          aria-label={selected ? "Зняти вибір" : "Вибрати"}
+          aria-label={selectLabel}
+          aria-pressed={selected}
           onClick={() => onToggleSelect(tx.id)}
           className="absolute inset-0 z-10 w-full h-full cursor-pointer"
         />
@@ -86,7 +106,7 @@ function TxListItemImpl({
           aria-hidden
         ></span>
       )}
-      <div className={cn(selectMode && "pl-8", "relative")}>
+      <div ref={rowInertRef} className={cn(selectMode && "pl-8", "relative")}>
         <SwipeToAction
           disabled={selectMode}
           onSwipeLeft={
@@ -113,7 +133,13 @@ function TxListItemImpl({
         >
           <TxRow
             tx={tx}
-            onClick={onOpenDetails ? () => onOpenDetails(tx) : undefined}
+            onClick={
+              selectMode
+                ? () => onToggleSelect(tx.id)
+                : onOpenDetails
+                  ? () => onOpenDetails(tx)
+                  : undefined
+            }
             hidden={hidden}
             isExcludedFromStats={isExcludedFromStats}
             isCancelled={isCancelled}

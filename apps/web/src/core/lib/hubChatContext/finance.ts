@@ -4,6 +4,7 @@ import {
 } from "../../../modules/finyk/constants";
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
+import { limitBudgetCategoryIds } from "@sergeant/finyk-domain/domain/budget";
 import {
   getExpenseCategoryForTransaction,
   getIncomeCategoryForTransaction,
@@ -225,8 +226,19 @@ function appendReceivableLines(lines: string[], d: AllData): void {
   );
 }
 
+/**
+ * Збережений ліміт несе й поля комбо-ліміту та версії таксономії; вужчий
+ * `BudgetLimit` чат-контексту їх не оголошує, але в рантаймі вони є.
+ */
+type StoredBudgetLimit = BudgetLimit & {
+  categoryIds?: string[];
+  categoryTaxonomyVersion?: 2;
+};
+
 function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
-  const limits = d.budgets.filter((b): b is BudgetLimit => b.type === "limit");
+  const limits = d.budgets.filter(
+    (b): b is StoredBudgetLimit => b.type === "limit",
+  );
   if (limits.length > 0) {
     // AI-CONTEXT (W1-CANON-AGG, стадія 2c — хвіст): `[Ліміти]` лишався
     // єдиним рядком цього файла, що сумував ВЕСЬ mono-mirror проти
@@ -255,9 +267,12 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
             b.categoryId,
             d.customCategories,
           );
+          // Охоплення ліміту, а не сирий `categoryId`: чинний ліміт
+          // «Покупки» зберігає «Техніку» (`limitBudgetCategoryIds`), як і
+          // на сторінці Бюджетів.
           const spent = calcLimitCategorySpent(
             monthTx,
-            b.categoryId,
+            limitBudgetCategoryIds(b),
             d.txCategories,
             d.txSplits,
             d.customCategories,

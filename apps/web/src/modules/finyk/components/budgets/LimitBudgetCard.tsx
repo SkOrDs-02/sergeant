@@ -2,7 +2,7 @@
  * Last validated: 2026-09-24
  * Status: Active
  */
-import { memo, useId, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { Icon } from "@shared/components/ui/Icon";
@@ -21,6 +21,32 @@ import {
 } from "@sergeant/finyk-domain/domain/budget";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { CategorySwatch } from "../CategorySwatch";
+import type { Budget } from "@sergeant/finyk-domain/domain/types";
+import {
+  isSameLimitCategorySet,
+  limitBudgetCategoryIds,
+} from "@sergeant/finyk-domain/domain/budget";
+import { stripLeadingEmoji } from "../txRowHelpers";
+import {
+  LimitCategoryPicker,
+  type LimitCategoryOption,
+} from "./LimitCategoryPicker";
+
+type LimitPeriodValue = "month" | "week" | "one_time";
+
+/** Результат редагування ліміту: у сховище йде лише по «Зберегти». */
+export interface LimitEditDraft {
+  limit: number;
+  period: LimitPeriodValue;
+  categoryIds: string[];
+}
+
+/** Внутрішня чернетка: порожнє поле суми лишається `null`, а не нулем. */
+interface LimitDraftState {
+  limit: number | null;
+  period: LimitPeriodValue;
+  categoryIds: string[];
+}
 
 interface LimitBudgetInput {
   id: string;
@@ -76,9 +102,12 @@ interface LimitBudgetCardProps {
   proactiveLoading?: boolean | undefined;
   onDismissAdvice?: ((() => void) | null) | undefined;
   onBeginEdit: () => void;
-  onChangeLimit?: ((next: number) => void) | undefined;
-  onChangePeriod?: ((next: "month" | "week" | "one_time") => void) | undefined;
-  onSave: () => void;
+  /** Усі категорії витрат для пікера набору в режимі редагування. */
+  expenseCategoryList?: readonly LimitCategoryOption[] | undefined;
+  /** Усі бюджети: перевірка точного дубліката набору й підказка про перекриття. */
+  existingBudgets?: readonly Budget[] | undefined;
+  onSave: (draft: LimitEditDraft) => void;
+  onCancel: () => void;
   onDelete: () => void;
 }
 
@@ -102,9 +131,10 @@ function LimitBudgetCardComponent({
   proactiveLoading,
   onDismissAdvice,
   onBeginEdit,
-  onChangeLimit,
-  onChangePeriod,
+  expenseCategoryList = [],
+  existingBudgets = [],
   onSave,
+  onCancel,
   onDelete,
 }: LimitBudgetCardProps) {
   // Шкала порогів одна на всіх поверхнях (`limitSignal`, PR-F8,
@@ -115,10 +145,73 @@ function LimitBudgetCardComponent({
   const singleCategoryId =
     categoryIds.length > 1 ? null : (categoryIds[0] ?? budget.categoryId);
   const warnLimit = signal === "warn";
+  // «Перевищено» починається зі 100% включно (журнал 2026-11-18), але рівно
+  // на межі перевищення нульове: «Перевищено на 0,00 ₴» читалось як помилка.
+  // Сума показується лише коли вона більша за нуль (рахунок у копійках).
+  const overAmountKopecks = Math.round((spent - budget.limit) * 100);
+  const exhaustedExactly = overLimit && overAmountKopecks <= 0;
   const [adviceOpen, setAdviceOpen] = useState(true);
   const fieldId = useId();
   const limitId = `${fieldId}-limit`;
   const periodId = `${fieldId}-period`;
+  // Редагування йде в ЛОКАЛЬНІЙ чернетці: у сховище (а отже і в sync) запис
+  // летить один раз, на «Зберегти». Раніше кожен символ суми писався наживо:
+  // стерте поле зберігало ліміт 0, а «5000» проходило через 5, 50, 500.
+  // Чернетка ініціалізується при вході в редагування (патерн «стан із
+  // пропів під час рендера», без ефекту й зайвого кадру зі старим станом).
+  const savedCategoryIds =
+    categoryIds.length > 0
+      ? categoryIds
+      : budget.categoryId
+        ? [budget.categoryId]
+        : [];
+  const initialDraft = (): LimitDraftState => ({
+    limit: budget.limit > 0 ? budget.limit : null,
+    period: budget.period ?? "month",
+    categoryIds: [...savedCategoryIds],
+  });
+  const [draft, setDraft] = useState<LimitDraftState>(initialDraft);
+  const [wasEditing, setWasEditing] = useState(isEditing);
+  if (wasEditing !== isEditing) {
+    setWasEditing(isEditing);
+    if (isEditing) setDraft(initialDraft());
+  }
+  const categoryLabelById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of expenseCategoryList) {
+      m.set(c.id, c.label ? stripLeadingEmoji(c.label) : c.id);
+    }
+    return m;
+  }, [expenseCategoryList]);
+  const resolveLabel = (id: string) => categoryLabelById.get(id) ?? id;
+  const draftLimit = draft.limit;
+  const draftLimitValid =
+    draftLimit !== null && Number.isFinite(draftLimit) && draftLimit > 0;
+  const duplicateOfOther =
+    draft.categoryIds.length > 0 &&
+    existingBudgets.some(
+      (b) =>
+        b?.type === "limit" &&
+        b.id !== budget.id &&
+        isSameLimitCategorySet(limitBudgetCategoryIds(b), draft.categoryIds),
+    );
+  const draftCategoriesError =
+    draft.categoryIds.length === 0
+      ? "Обери категорію"
+      : duplicateOfOther
+        ? draft.categoryIds.length > 1
+          ? "Ліміт для цього набору категорій вже існує"
+          : "Ліміт для цієї категорії вже існує"
+        : undefined;
+  const draftChanged =
+    draftLimit !== budget.limit ||
+    draft.period !== (budget.period ?? "month") ||
+    !isSameLimitCategorySet(draft.categoryIds, savedCategoryIds);
+  const canSave = draftLimitValid && !draftCategoriesError && draftChanged;
+  const handleSave = () => {
+    if (!canSave || draftLimit === null) return;
+    onSave({ ...draft, limit: draftLimit });
+  };
   const periodLabel =
     budget.period === "week"
       ? "Щотижня"
@@ -155,14 +248,7 @@ function LimitBudgetCardComponent({
       {isEditing ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 pb-1">
-            <div>
-              <p className="text-style-caption text-muted">
-                Редагування ліміту
-              </p>
-              <p className="text-style-label text-text">
-                {categoryLabel || "Без категорії"}
-              </p>
-            </div>
+            <p className="text-style-caption text-muted">Редагування ліміту</p>
           </div>
           <div>
             <Label htmlFor={limitId}>Ліміт</Label>
@@ -170,29 +256,60 @@ function LimitBudgetCardComponent({
               id={limitId}
               size="sm"
               placeholder="Сума"
-              value={budget.limit}
-              onValueChange={(next) => onChangeLimit?.(next ?? 0)}
+              value={draft.limit ?? ""}
+              onValueChange={(next) => setDraft((d) => ({ ...d, limit: next }))}
             />
+            {!draftLimitValid && (
+              <p
+                className="mt-1 text-style-caption text-danger-strong"
+                role="alert"
+              >
+                Введи ліміт більше 0
+              </p>
+            )}
           </div>
           <Label htmlFor={periodId}>Період</Label>
           <Select
             id={periodId}
-            value={budget.period ?? "month"}
+            value={draft.period}
             onChange={(event) =>
-              onChangePeriod?.(
-                event.target.value as "month" | "week" | "one_time",
-              )
+              setDraft((d) => ({
+                ...d,
+                period: event.target.value as LimitPeriodValue,
+              }))
             }
           >
             <option value="month">Щомісяця</option>
             <option value="week">Щотижня</option>
             <option value="one_time">Одноразово</option>
           </Select>
+          <LimitCategoryPicker
+            categoryIds={draft.categoryIds}
+            expenseCategoryList={expenseCategoryList}
+            existingBudgets={existingBudgets}
+            excludeBudgetId={budget.id}
+            resolveLabel={resolveLabel}
+            onAdd={(id) =>
+              setDraft((d) =>
+                !id || d.categoryIds.includes(id)
+                  ? d
+                  : { ...d, categoryIds: [...d.categoryIds, id] },
+              )
+            }
+            onRemove={(id) =>
+              setDraft((d) => ({
+                ...d,
+                categoryIds: d.categoryIds.filter((x) => x !== id),
+              }))
+            }
+            error={draftCategoriesError}
+          />
           <div className="flex gap-2">
             <Button
               className="flex-1"
               size="sm"
-              onClick={onSave}
+              onClick={handleSave}
+              disabled={!canSave}
               tone="ink"
               variant="solid"
             >
@@ -201,13 +318,21 @@ function LimitBudgetCardComponent({
             <Button
               className="flex-1"
               size="sm"
-              variant="soft"
-              tone="danger"
-              onClick={onDelete}
+              variant="outline"
+              onClick={onCancel}
             >
-              Видалити
+              Скасувати
             </Button>
           </div>
+          <Button
+            className="w-full"
+            size="sm"
+            variant="soft"
+            tone="danger"
+            onClick={onDelete}
+          >
+            Видалити
+          </Button>
         </div>
       ) : (
         <>
@@ -251,13 +376,17 @@ function LimitBudgetCardComponent({
               >
                 {showBalance && (
                   <span className="text-style-caption font-medium">
-                    {overLimit ? "Перевищено на" : "Залишок"}
+                    {exhaustedExactly
+                      ? "Ліміт вичерпано"
+                      : overLimit
+                        ? "Перевищено на"
+                        : "Залишок"}
                   </span>
                 )}
                 <span>
                   {!showBalance ? (
                     "••••"
-                  ) : overLimit ? (
+                  ) : exhaustedExactly ? null : overLimit ? (
                     <Money
                       amount={spent - budget.limit}
                       kopecks
