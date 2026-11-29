@@ -10,6 +10,7 @@ import { logger } from "../../obs/logger.js";
 import { SYNC_V2_SUPPORTED_TABLES } from "./syncV2.js";
 import { pullByteBudget } from "./syncV2Pull.js";
 import { SYNC_OP_LOG_FLOOR_SQL } from "./syncOpLogFloor.js";
+import { stripPrefsRowMeta } from "./finyk/prefsMerge.js";
 
 /**
  * `GET /api/v2/sync/snapshot` (ADR-0105 §3.3, аудит 2026-10-01 `rel-06`).
@@ -289,7 +290,10 @@ export async function readSnapshotPage(
       opts.budget,
     );
     for (const r of rows) {
-      const row = decryptOpRowForPull(table, r.row);
+      const decrypted = decryptOpRowForPull(table, r.row);
+      // `_sync` (мітки LWW `finyk_prefs`) - внутрішній стан сервера.
+      const row =
+        table === "finyk_prefs" ? stripPrefsRowMeta(decrypted) : decrypted;
       ops.push({
         id: asOfOpId,
         table,

@@ -1,93 +1,107 @@
+/**
+ * Last validated: 2026-11-29
+ * Status: Active
+ *
+ * Pull `finyk_prefs` (P1, злиття по полях).
+ *
+ * AI-CONTEXT: схема збіжності. Стан клієнта завжди = серверний злитий стан +
+ * ще не відправлені локальні дельти. Сервер повертає КОЖЕН запис `finyk_prefs`
+ * (і автору теж, див. `selectPullPage`), а в рядку, переписаному сервером зі
+ * злиттям (маркер `prefs_merged`), лежить повний злитий знімок станом на цей
+ * запис журналу. Тому на pull клієнт НЕ накладає чужу дельту, а бере знімок і
+ * кладе поверх нього власні дельти з `sync_op_outbox` (у порядку черги). Записи
+ * приходять у порядку журналу сервера, тож останній знімок = стан сервера;
+ * годинники клієнтів у порівнянні не беруть участі.
+ *
+ * Рядок без маркера (старий сервер поклав сиру дельту/повний знімок клієнта)
+ * -> `null`: далі генеричний LWW-upsert, як раніше.
+ *
+ * AI-DANGER: цей файл вантажиться ДИНАМІЧНО з `applyPullOp.ts` (лише для
+ * `finyk_prefs`). Статичний імпорт повертає формат дельти в eager-бандл
+ * (бюджет 262 kB). Імпортуй лише легкий `@sergeant/finyk-domain/domain/prefsDelta`.
+ */
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
-
 import {
-  applyPrefsDeltaToColumns,
-  FINYK_PREFS_DELTA_FIELD,
-  isPrefsDelta,
-  type PrefsColumns,
-} from "../../modules/finyk/lib/sqliteWriter/prefsDelta.js";
-// Type-only import: рантайм-циклу з `applyPullOp.ts` немає.
+  columnsFromRow,
+  FINYK_PREFS_MERGED_FIELD,
+  resolvePulledPrefs,
+  type PendingPrefsOp,
+} from "@sergeant/finyk-domain/domain/prefsDelta";
+
 import type { ApplyPullOutcome } from "./applyPullOp.js";
 
-type LocalPrefsRow = {
-  prefs_json: string | null;
-  monthly_plan_json: string | null;
-  show_balance: number | null;
-  excluded_stat_tx_ids_json: string | null;
-  dismissed_recurring_json: string | null;
-};
+/**
+ * Ключі власних оп-ів, які сервер уже прийняв і повернув знімком. Знімок їх
+ * вже містить, тож накладати їх з черги (поки ack ще не обробили) не можна:
+ * інакше старіша дельта перекрила б новіший знімок. Лише памʼять процесу.
+ */
+const ACCEPTED_KEYS_MAX = 500;
+const acceptedKeys = new Set<string>();
 
-function list(json: string | null | undefined): string[] {
-  try {
-    const v: unknown = JSON.parse(json || "[]");
-    return Array.isArray(v)
-      ? v.filter((x): x is string => typeof x === "string")
-      : [];
-  } catch {
-    return [];
+function rememberAccepted(key: string): void {
+  acceptedKeys.add(key);
+  if (acceptedKeys.size > ACCEPTED_KEYS_MAX) {
+    const oldest = acceptedKeys.values().next().value;
+    if (oldest !== undefined) acceptedKeys.delete(oldest);
   }
 }
 
-/** Колонка рядка журналу: рядок як є, обʼєкт/масив серіалізується. */
-function text(v: unknown, fallback: string): string {
-  if (typeof v === "string") return v;
-  if (v !== null && v !== undefined && typeof v === "object")
-    return JSON.stringify(v);
-  return fallback;
+/** Test-only. */
+export function __resetAcceptedPrefsKeysForTests(): void {
+  acceptedKeys.clear();
 }
 
-/**
- * Pull `finyk_prefs` із `prefs_delta` (P1, злиття по полях).
- *
- * Генеричний шлях замінює локальний рядок цілком, якщо оп новіший за
- * локальний `updated_at`. Для рядка, що містить чужу правку одного поля, це
- * стирало б локальні зміни ІНШИХ полів, які сервер уже злив (власні оп-и
- * пристрою на pull пропускаються за origin, тож їхній результат сюди не
- * повертається). Тому дельту, яку сервер уже вирішив (ефективну), ми
- * накладаємо на локальні колонки, а не замінюємо ними рядок.
- *
- * Без локального рядка базою береться повний злитий знімок із самого опа.
- * Повертає `null`, коли дельти в опі нема (старий клієнт): далі генеричний
- * LWW-upsert, як раніше.
- */
+/** Ще не відправлені оп-и `finyk_prefs` цього користувача, у порядку черги. */
+export async function readPendingPrefsOps(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<PendingPrefsOp[]> {
+  let rows: { idempotency_key: string; row: string }[];
+  try {
+    rows = await client.all<{ idempotency_key: string; row: string }>(
+      `SELECT idempotency_key, row FROM sync_op_outbox
+        WHERE user_id = ? AND table_name = 'finyk_prefs' AND status = 'pending'
+        ORDER BY id ASC`,
+      [userId],
+    );
+  } catch {
+    // Таблиці черги ще немає (свіжа партиція): нічого не відправлено.
+    return [];
+  }
+  const out: PendingPrefsOp[] = [];
+  for (const r of rows) {
+    try {
+      const parsed: unknown = JSON.parse(r.row);
+      if (parsed !== null && typeof parsed === "object")
+        out.push({
+          key: r.idempotency_key,
+          row: parsed as Record<string, unknown>,
+        });
+    } catch {
+      /* зіпсований рядок черги не накладається */
+    }
+  }
+  return out;
+}
+
 export async function applyFinykPrefsDeltaPull(
   client: SqliteMigrationClient,
   op: SyncV2PullOp,
   userId: string,
 ): Promise<ApplyPullOutcome | null> {
   if (op.op === "delete") return null;
-  const delta = op.row[FINYK_PREFS_DELTA_FIELD];
-  if (!isPrefsDelta(delta)) return null;
+  const marker = op.row[FINYK_PREFS_MERGED_FIELD];
+  if (typeof marker !== "string" || marker === "") return null;
   if (op.row["user_id"] !== userId) return "rejected";
 
-  const local = (
-    await client.all<LocalPrefsRow>(
-      `SELECT prefs_json, monthly_plan_json, show_balance,
-              excluded_stat_tx_ids_json, dismissed_recurring_json
-         FROM finyk_prefs WHERE user_id = ?`,
-      [userId],
-    )
-  )[0];
-
-  const row = op.row;
-  const base: PrefsColumns = local
-    ? {
-        prefsJson: local.prefs_json ?? "{}",
-        monthlyPlanJson: local.monthly_plan_json ?? "{}",
-        showBalance: local.show_balance !== 0,
-        excluded: list(local.excluded_stat_tx_ids_json),
-        dismissed: list(local.dismissed_recurring_json),
-      }
-    : {
-        prefsJson: text(row["prefs_json"], "{}"),
-        monthlyPlanJson: text(row["monthly_plan_json"], "{}"),
-        showBalance: row["show_balance"] !== 0 && row["show_balance"] !== false,
-        excluded: list(text(row["excluded_stat_tx_ids_json"], "[]")),
-        dismissed: list(text(row["dismissed_recurring_json"], "[]")),
-      };
-  // Без локального рядка база вже містить ефект опа (злитий знімок).
-  const next = local ? applyPrefsDeltaToColumns(base, delta) : base;
+  rememberAccepted(marker);
+  const pending = await readPendingPrefsOps(client, userId);
+  const next = resolvePulledPrefs(
+    columnsFromRow(op.row),
+    pending,
+    acceptedKeys,
+  );
 
   await client.run(
     `INSERT INTO finyk_prefs

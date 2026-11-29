@@ -1,7 +1,7 @@
 // P1 (аудит): finyk_prefs зливається по полях. Клієнтська половина: діф дає
 // дельту `prev → next`, адаптер кладе її в outbox ПОРЯД із повним знімком
-// (сумісність зі старим сервером), pull накладає вирішену сервером дельту на
-// локальні колонки, а не замінює рядок. Серверна половина (мітки, LWW,
+// (сумісність зі старим сервером), pull бере злитий знімок сервера й кладе
+// поверх нього власні неспушені дельти. Серверна половина (мітки, LWW,
 // порядок прибуття) має власні тести в `apps/server/.../finyk/prefsMerge.test.ts`.
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,8 @@ vi.mock("../../../../../core/syncEngine/enqueueOutboxUpsert.js", () => ({
 import { enqueueOutboxUpsert } from "../../../../../core/syncEngine/enqueueOutboxUpsert.js";
 
 import { applyPullOp } from "../../../../../core/syncEngine/applyPullOp.js";
+import { __resetAcceptedPrefsKeysForTests } from "../../../../../core/syncEngine/applyPullFinykPrefs.js";
+import { ensureOutboxSchema } from "../../../../../core/syncEngine/outboxSchema.js";
 import { applyFinykDualWriteOps } from "../adapter.js";
 import {
   diffFinykDualWriteOps,
@@ -105,7 +107,7 @@ describe("computePrefsDelta", () => {
     });
     const d = computePrefsDelta(a, b);
     expect(d.rules?.remove).toEqual(["r1"]);
-    expect(d.rules?.upsert.map((r) => r.id)).toEqual(["r2", "r3"]);
+    expect(d.rules?.upsert.map((r) => r["id"])).toEqual(["r2", "r3"]);
     expect(d.excluded).toEqual({ add: ["t2"], remove: ["t1"] });
     expect(d.dismissed).toBeUndefined();
   });
@@ -229,98 +231,125 @@ describe("диф → outbox (сумісність зі старим сервер
   });
 });
 
-describe("pull: finyk_prefs із prefs_delta", () => {
+describe("pull: finyk_prefs, схема «знімок сервера + неспушені дельти»", () => {
   let handle: TestSqliteHandle;
   beforeEach(async () => {
     handle = await createTestSqlite();
     vi.mocked(enqueueOutboxUpsert).mockClear();
+    __resetAcceptedPrefsKeysForTests();
   });
   afterEach(() => handle.close());
 
-  const pull = (row: Record<string, unknown>, ts: string): SyncV2PullOp =>
+  let opId = 0;
+  const pull = (
+    row: Record<string, unknown>,
+    ts: string,
+    origin = "device-b",
+  ): SyncV2PullOp =>
     ({
-      id: 1,
+      id: ++opId,
       table: "finyk_prefs",
       op: "update",
       row: { user_id: USER, ...row },
       client_ts: ts,
-      origin_device_id: "device-b",
+      origin_device_id: origin,
     }) as unknown as SyncV2PullOp;
+
+  /** Рядок журналу, переписаний новим сервером (злитий знімок + маркер). */
+  const merged = (
+    over: Record<string, unknown> = {},
+    key = "srv-key",
+  ): Record<string, unknown> => ({
+    prefs_json: JSON.stringify({ merchantRules: [] }),
+    monthly_plan_json: "{}",
+    show_balance: 1,
+    excluded_stat_tx_ids_json: "[]",
+    dismissed_recurring_json: "[]",
+    prefs_delta: { v: 1 },
+    prefs_merged: key,
+    ...over,
+  });
+
+  const queue = async (key: string, delta: FinykPrefsDelta) => {
+    await ensureOutboxSchema(handle.client);
+    await handle.client.run(
+      `INSERT INTO sync_op_outbox
+         (user_id, table_name, op, row, client_ts, idempotency_key)
+       VALUES (?, 'finyk_prefs', 'insert', ?, ?, ?)`,
+      [USER, JSON.stringify({ user_id: USER, prefs_delta: delta }), T0, key],
+    );
+  };
 
   const local = async () =>
     (
       await handle.client.all<{
         prefs_json: string;
+        monthly_plan_json: string;
         show_balance: number;
         excluded_stat_tx_ids_json: string;
-        updated_at: string;
       }>(
-        `SELECT prefs_json, show_balance, excluded_stat_tx_ids_json, updated_at
-           FROM finyk_prefs WHERE user_id = ?`,
+        `SELECT prefs_json, monthly_plan_json, show_balance,
+                excluded_stat_tx_ids_json FROM finyk_prefs WHERE user_id = ?`,
         [USER],
       )
     )[0]!;
 
-  it("чужа дельта НЕ стирає локальну готівку, а повний рядок старого шляху стирає (регресія до фіксу)", async () => {
-    await applyFinykDualWriteOps(
-      handle.client,
-      [
-        {
-          kind: "prefs-upsert",
-          prefs: prefs({ cash: cash([{ id: "phone", amount: -300, at: 5 }]) }),
-        },
-      ],
-      { userId: USER, clientTs: "2026-11-29T10:00:00.000Z" },
-    );
-
-    // Ноутбук о 10:05 виключив операцію. Його ЗЛИТИЙ знімок без нашої
-    // готівки (сервер ще не бачив нашого опа) + вирішена дельта.
-    const laptopRow = {
-      prefs_json: JSON.stringify({ merchantRules: [] }),
-      monthly_plan_json: "{}",
-      show_balance: 1,
-      excluded_stat_tx_ids_json: '["tx_1"]',
-      dismissed_recurring_json: "[]",
-      prefs_delta: { v: 1, excluded: { add: ["tx_1"], remove: [] } },
-    };
+  it("чужий злитий знімок береться цілком, власна неспушена дельта накладається поверх", async () => {
+    await queue("my-1", {
+      v: 1,
+      scalars: { monthlyPlanJson: '{"income":2000}' },
+    });
     const outcome = await applyPullOp(
       handle.client,
-      pull(laptopRow, "2026-11-29T10:05:00.000Z"),
+      pull(
+        merged({
+          monthly_plan_json: '{"income":1000}',
+          excluded_stat_tx_ids_json: '["tx_1"]',
+        }),
+        "2026-11-29T10:05:00.000Z",
+      ),
       USER,
       "device-a",
     );
     expect(outcome).toBe("applied");
     const row = await local();
+    // знімок A (1000) + неспушена дельта B (2000) = 2000: не «1000 назавжди»
+    expect(JSON.parse(row.monthly_plan_json)).toEqual({ income: 2000 });
     expect(JSON.parse(row.excluded_stat_tx_ids_json)).toEqual(["tx_1"]);
-    expect(JSON.parse(row.prefs_json).cashOnHand.adjustments).toEqual([
-      { id: "phone", amount: -300, at: 5 },
-    ]);
-    expect(row.updated_at).toBe("2026-11-29T10:05:00.000Z");
+  });
 
-    // Той самий рядок БЕЗ дельти (старий клієнт) - рядкова заміна, як раніше.
-    const { prefs_delta: _drop, ...legacy } = laptopRow;
-    void _drop;
-    await applyPullOp(
+  it("власний запис повертається і НЕ пропускається; прийнята дельта не накладається вдруге", async () => {
+    await queue("my-1", {
+      v: 1,
+      scalars: { monthlyPlanJson: '{"income":2000}' },
+    });
+    // Сервер відсіяв нашу правку за LWW: у знімку 3000 (ключ нашого опа my-1).
+    const outcome = await applyPullOp(
       handle.client,
-      pull(legacy, "2026-11-29T10:06:00.000Z"),
+      pull(
+        merged({ monthly_plan_json: '{"income":3000}' }, "my-1"),
+        T0,
+        "device-a",
+      ),
       USER,
       "device-a",
     );
-    expect(JSON.parse((await local()).prefs_json).cashOnHand).toBeUndefined();
+    expect(outcome).toBe("applied");
+    expect(JSON.parse((await local()).monthly_plan_json)).toEqual({
+      income: 3000,
+    });
   });
 
   it("без локального рядка базою береться злитий знімок із опа", async () => {
     const outcome = await applyPullOp(
       handle.client,
       pull(
-        {
+        merged({
           prefs_json: JSON.stringify({ merchantRules: [rule("r1", "a")] }),
           monthly_plan_json: '{"income":1}',
           show_balance: 0,
           excluded_stat_tx_ids_json: '["x"]',
-          dismissed_recurring_json: "[]",
-          prefs_delta: { v: 1, excluded: { add: ["x"], remove: [] } },
-        },
+        }),
         T0,
       ),
       USER,
@@ -333,17 +362,35 @@ describe("pull: finyk_prefs із prefs_delta", () => {
     expect(JSON.parse(row.prefs_json).merchantRules).toHaveLength(1);
   });
 
-  it("власний оп пристрою пропускається, повторний pull ідемпотентний", async () => {
-    const op = pull(
-      {
-        prefs_json: "{}",
-        prefs_delta: { v: 1, excluded: { add: ["x"], remove: [] } },
-      },
-      T0,
+  it("запис старого сервера (без маркера, сира дельта) йде старим шляхом: рядок цілком", async () => {
+    await applyFinykDualWriteOps(
+      handle.client,
+      [
+        {
+          kind: "prefs-upsert",
+          prefs: prefs({ cash: cash([{ id: "phone", amount: -300, at: 5 }]) }),
+        },
+      ],
+      { userId: USER, clientTs: "2026-11-29T10:00:00.000Z" },
     );
-    expect(await applyPullOp(handle.client, op, USER, "device-b")).toBe(
-      "skipped",
+    const { prefs_merged: _m, ...raw } = merged({
+      prefs_delta: { v: 1, excluded: { add: ["tx_1"], remove: [] } },
+      excluded_stat_tx_ids_json: '["tx_1"]',
+    });
+    void _m;
+    await applyPullOp(
+      handle.client,
+      pull(raw, "2026-11-29T10:05:00.000Z"),
+      USER,
+      "device-a",
     );
+    const row = await local();
+    expect(JSON.parse(row.excluded_stat_tx_ids_json)).toEqual(["tx_1"]);
+    expect(JSON.parse(row.prefs_json).cashOnHand).toBeUndefined();
+  });
+
+  it("повторний pull того самого запису ідемпотентний", async () => {
+    const op = pull(merged({ excluded_stat_tx_ids_json: '["x"]' }), T0);
     await applyPullOp(handle.client, op, USER, "device-a");
     await applyPullOp(handle.client, op, USER, "device-a");
     expect(JSON.parse((await local()).excluded_stat_tx_ids_json)).toEqual([

@@ -33,6 +33,8 @@ import {
   createTestSqlite,
   type TestSqliteHandle,
 } from "../lib/sqliteWriter/__tests__/testSqlite.js";
+import { mirrorFinykChatMonthlyPlan } from "../lib/sqliteWriter/chatBridge.js";
+import { __resetDeferredFinykPrefsForTests } from "../lib/prefsWriteGate";
 import { useFinykDualWriteSync } from "./useFinykDualWriteSync";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
 
@@ -77,6 +79,7 @@ beforeEach(async () => {
   clearFinykSqliteCache();
   __resetFinykSqliteReadGateForTests();
   __resetInitialPullStateForTests();
+  __resetDeferredFinykPrefsForTests();
   vi.mocked(enqueueOutboxUpsert).mockClear();
   activeUser.id = USER_ID;
   registerFinykDualWriteContext({
@@ -114,6 +117,28 @@ describe("useFinykDualWriteSync: гейт першого pull для prefs", () 
     expect((row["prefs_delta"] as Record<string, unknown>)["rules"]).toBe(
       undefined,
     );
+  });
+
+  it("зміна плану з чату ДО першого pull не губиться: відкладається й іде дельтою після pull", async () => {
+    await expect(
+      mirrorFinykChatMonthlyPlan('{"income":"7000"}', "{}"),
+    ).resolves.toBe(true);
+    expect(prefsOps()).toHaveLength(0);
+
+    act(() => {
+      markInitialPullComplete(USER_ID, {});
+    });
+    await vi.waitFor(() => expect(prefsOps()).toHaveLength(1));
+    expect(prefsOps()[0]![1].row).toMatchObject({
+      prefs_delta: {
+        v: 1,
+        scalars: { monthlyPlanJson: '{"income":"7000"}' },
+      },
+    });
+    const rows = await handle.client.all<{ monthly_plan_json: string }>(
+      "SELECT monthly_plan_json FROM finyk_prefs",
+    );
+    expect(JSON.parse(rows[0]!.monthly_plan_json)).toEqual({ income: "7000" });
   });
 
   it("анонімний режим не блокується", async () => {

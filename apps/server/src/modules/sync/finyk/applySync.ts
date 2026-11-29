@@ -10,10 +10,12 @@ import { parseOptionalDate, toJsonbParam } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import { applyIfNewer, readJsonbField } from "../applySync-helpers.js";
 import { applyFinykPrefsDelta } from "./applyPrefsDelta.js";
+import { columnsFromRow } from "@sergeant/finyk-domain/domain/prefsDelta";
 import {
-  carryMetaOnFullReplace,
   FINYK_PREFS_DELTA_FIELD,
   FINYK_PREFS_META_KEY,
+  hasMeta,
+  legacyFullToDelta,
   parseFinykPrefsDelta,
 } from "./prefsMerge.js";
 
@@ -221,6 +223,7 @@ export async function applyFinykPrefs(
   op: SyncV2Op,
   userId: string,
   clientTs: Date,
+  ctx?: { originDeviceId: string | null },
 ): Promise<AppliedStatus> {
   if (op.op === "delete") {
     return { status: "rejected", reason: "delete_not_supported" };
@@ -233,12 +236,20 @@ export async function applyFinykPrefs(
   if (row["user_id"] !== userId) {
     return { status: "rejected", reason: "user_id_mismatch" };
   }
+  const originDeviceId = ctx?.originDeviceId ?? null;
 
   // P1 (аудит): оп із `prefs_delta` зливається по полях/елементах, а не
   // замінює рядок. Без дельти (старі клієнти, mobile) працює шлях нижче.
   const delta = parseFinykPrefsDelta(row[FINYK_PREFS_DELTA_FIELD]);
   if (delta) {
-    return applyFinykPrefsDelta(client, op, userId, clientTs, delta);
+    return applyFinykPrefsDelta(
+      client,
+      op,
+      userId,
+      clientTs,
+      delta,
+      originDeviceId,
+    );
   }
 
   const existing = await client.query<{
@@ -253,33 +264,44 @@ export async function applyFinykPrefs(
     }
   }
 
+  // Мітки LWW веде лише сервер: клієнтський `_sync` не приймається ніколи
+  // (зламаний клієнт із `floor` = 9e15 заблокував би всі дельти назавжди).
+  const existingPrefs = existing.rows[0]?.prefs_json;
+  if (hasMeta(existingPrefs)) {
+    // Повний знімок старого клієнта над рядком, де вже є мітки: «додати
+    // наявне + LWW скалярів, без remove». Сервер не знає бази старого
+    // клієнта, тож відсутність елемента не є видаленням; стара відкрита
+    // вкладка не стирає поправки готівки й правила інших пристроїв.
+    return applyFinykPrefsDelta(
+      client,
+      op,
+      userId,
+      clientTs,
+      legacyFullToDelta(columnsFromRow(row)),
+      originDeviceId,
+    );
+  }
+
   // Mobile-writer не шле `prefs_json` зовсім. Відсутній ключ лишає серверне
   // значення (як і pull на клієнті: upsert лише з присутніх колонок), інакше
   // пуш prefs із мобайла стирав би правила мерчантів і готівку в PG.
   let prefsJsonPatch = toJsonbParam(row["prefs_json"]);
-  // Повна заміна старим клієнтом зберігає мітки злиття й піднімає `floor`:
-  // дельти новіших клієнтів, старіші за цей знімок, відсікаються (рядковий
-  // LWW, як раніше). Без міток у рядку нічого не змінюється.
-  const existingPrefs = existing.rows[0]?.prefs_json;
-  if (
-    existingPrefs !== null &&
-    typeof existingPrefs === "object" &&
-    FINYK_PREFS_META_KEY in (existingPrefs as Record<string, unknown>)
-  ) {
-    const parsed: unknown =
-      prefsJsonPatch !== null ? JSON.parse(prefsJsonPatch) : existingPrefs;
+  if (prefsJsonPatch !== null) {
+    const parsed: unknown = JSON.parse(prefsJsonPatch);
     if (
       parsed !== null &&
       typeof parsed === "object" &&
-      !Array.isArray(parsed)
+      !Array.isArray(parsed) &&
+      FINYK_PREFS_META_KEY in (parsed as Record<string, unknown>)
     ) {
-      prefsJsonPatch = JSON.stringify(
-        carryMetaOnFullReplace(
-          existingPrefs,
-          parsed as Record<string, unknown>,
-          clientTs.getTime(),
-        ),
-      );
+      const { [FINYK_PREFS_META_KEY]: _omit, ...rest } = parsed as Record<
+        string,
+        unknown
+      >;
+      void _omit;
+      prefsJsonPatch = JSON.stringify(rest);
+      // У журнал теж не йде чужий `_sync`.
+      row["prefs_json"] = prefsJsonPatch;
     }
   }
   const prefsJson = prefsJsonPatch ?? "{}";

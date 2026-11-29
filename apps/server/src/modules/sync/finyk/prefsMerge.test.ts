@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  carryMetaOnFullReplace,
+  deviceTag,
+  legacyFullToDelta,
+  hasMeta,
+  stripPrefsRowMeta,
   mergeFinykPrefsDelta,
   parseFinykPrefsDelta,
   readMeta,
@@ -367,27 +370,149 @@ describe("ідемпотентність і ефективна дельта", ()
   });
 });
 
-describe("повна заміна старим клієнтом (floor)", () => {
-  it("зберігає мітки, піднімає floor і відсікає старіші дельти", () => {
-    let s = baseState();
-    s = apply(s, exclude("tx"), T("10:00"));
-    const replaced = carryMetaOnFullReplace(
-      s.prefs,
-      { merchantRules: [] },
-      T("10:30"),
-    );
-    expect(readMeta(replaced).floor).toBe(T("10:30"));
-    const after = apply(
-      { ...s, prefs: replaced },
-      { v: 1, rules: { upsert: [rule("old", "k")], remove: [] } },
-      T("10:10"),
-    );
-    expect(after.prefs["merchantRules"]).toEqual([]);
+describe("повний знімок старого клієнта над рядком із мітками", () => {
+  const snap = (rules: unknown[], cash?: unknown) => ({
+    prefsJson: JSON.stringify({
+      merchantRules: rules,
+      ...(cash ? { cashOnHand: cash } : {}),
+    }),
+    monthlyPlanJson: "{}",
+    showBalance: true,
+    excluded: [] as string[],
+    dismissed: [] as string[],
   });
 
-  it("без міток у рядку блоб не чіпається (поведінка як раніше)", () => {
-    const next = { merchantRules: [] };
-    expect(carryMetaOnFullReplace({ merchantRules: [1] }, next, 5)).toBe(next);
+  it("додає наявне й НЕ видаляє те, чого в знімку немає", () => {
+    let s = baseState();
+    s = apply(s, exclude("tx"), T("10:00"));
+    expect(hasMeta(s.prefs)).toBe(true);
+    // Стара вкладка не знає mr_2, поправки adj_0 і виключення tx.
+    const d = legacyFullToDelta(snap([rule("mr_1", "сільпо", "cafe")]));
+    expect(d.rules?.remove).toEqual([]);
+    s = mergeFinykPrefsDelta(s, d, T("10:30")).state;
+    const ids = (s.prefs["merchantRules"] as { id: string }[]).map((r) => r.id);
+    expect(ids.sort()).toEqual(["mr_1", "mr_2"]);
+    expect(s.excluded).toEqual(["tx"]);
+    expect(
+      (s.prefs["cashOnHand"] as { adjustments: unknown[] }).adjustments,
+    ).toHaveLength(1);
+  });
+
+  it("клієнтський `_sync` у знімку не приймається", () => {
+    const row = stripPrefsRowMeta({
+      prefs_json: JSON.stringify({ merchantRules: [], _sync: { floor: 9e15 } }),
+    });
+    expect(String(row.prefs_json)).not.toContain("_sync");
+  });
+});
+
+describe("детермінований тайбрейк рівних міток", () => {
+  const planA = { v: 1, scalars: { monthlyPlanJson: '{"income":1}' } } as const;
+  const planB = { v: 1, scalars: { monthlyPlanJson: '{"income":2}' } } as const;
+  const tagA = deviceTag("device-A");
+  const tagB = deviceTag("device-B");
+
+  it("порядок прибуття не впливає на переможця", () => {
+    const run = (first: "A" | "B") => {
+      const order =
+        first === "A"
+          ? ([
+              [planA, tagA],
+              [planB, tagB],
+            ] as const)
+          : ([
+              [planB, tagB],
+              [planA, tagA],
+            ] as const);
+      let s = baseState();
+      for (const [d, tag] of order)
+        s = mergeFinykPrefsDelta(s, d, T("10:00"), tag).state;
+      return s.monthlyPlanJson;
+    };
+    expect(tagA).not.toBe(tagB);
+    expect(run("A")).toBe(run("B"));
+  });
+});
+
+describe("поправка готівки старша за createdAt рахунку", () => {
+  it("відкидається: рахунок перестворено, поправка належала старому", () => {
+    let s = baseState();
+    s = apply(
+      s,
+      {
+        v: 1,
+        cash: { clear: true },
+      },
+      T("10:00"),
+    );
+    s = apply(
+      s,
+      { v: 1, cash: { set: { initialAmount: 500, createdAt: 6000 } } },
+      T("10:01"),
+    );
+    // Запізніла поправка B до СТАРОГО рахунку (at < 6000).
+    const res = mergeFinykPrefsDelta(s, cashAdj("old", 999, 5000), T("10:02"));
+    const cash = res.state.prefs["cashOnHand"] as {
+      adjustments: unknown[];
+    };
+    expect(cash.adjustments).toEqual([]);
+    expect(res.effective.cash?.adjustmentsAdd).toBeUndefined();
+  });
+});
+
+describe("невідомі й нові поля готівки та prefs_json", () => {
+  it("ignoredDepositTxIds зливається як множина add/remove", () => {
+    let s = baseState();
+    s = apply(
+      s,
+      { v: 1, cash: { ignoredDeposits: { add: ["d1", "d2"], remove: [] } } },
+      T("10:00"),
+    );
+    s = apply(
+      s,
+      { v: 1, cash: { ignoredDeposits: { add: [], remove: ["d1"] } } },
+      T("10:05"),
+    );
+    expect(
+      (s.prefs["cashOnHand"] as { ignoredDepositTxIds: string[] })
+        .ignoredDepositTxIds,
+    ).toEqual(["d2"]);
+  });
+
+  it("невідомі ключі cashOnHand і prefs_json зберігаються, LWW на ключ", () => {
+    const state = baseState();
+    (state.prefs["cashOnHand"] as Record<string, unknown>)["futureCash"] = 7;
+    state.prefs["futureTop"] = { a: 1 };
+    let s = apply(state, { v: 1, cash: { preferForManual: true } }, T("10:00"));
+    s = apply(
+      s,
+      { v: 1, extra: { set: { futureTop: { a: 2 } }, remove: [] } },
+      T("10:01"),
+    );
+    s = apply(
+      s,
+      { v: 1, cash: { extra: { set: { futureCash: 8 }, remove: [] } } },
+      T("10:02"),
+    );
+    // Старіша запізніла правка того ж ключа програє.
+    s = apply(
+      s,
+      { v: 1, cash: { extra: { set: { futureCash: 1 }, remove: [] } } },
+      T("10:00"),
+    );
+    expect(s.prefs["futureTop"]).toEqual({ a: 2 });
+    expect(
+      (s.prefs["cashOnHand"] as Record<string, unknown>)["futureCash"],
+    ).toBe(8);
+    // Невідоме не затирається дельтою готівки без цього ключа.
+    s = apply(
+      s,
+      { v: 1, cash: { countAsExpense: { add: ["x"], remove: [] } } },
+      T("10:03"),
+    );
+    expect(
+      (s.prefs["cashOnHand"] as Record<string, unknown>)["futureCash"],
+    ).toBe(8);
   });
 });
 
@@ -397,5 +522,22 @@ describe("межа міток", () => {
     for (let i = 0; i < 2100; i++) s = apply(s, exclude(`t${i}`), 1000 + i);
     expect(Object.keys(readMeta(s.prefs).ts).length).toBeLessThanOrEqual(2000);
     expect(readMeta(s.prefs).ts["e:t2099"]).toBe(3099);
+  });
+
+  it("обрізка піднімає floor: видалене правило не воскресає запізнілим upsert", () => {
+    // Видалення r1 (ts=1000), 2000 виключень (ts=2000), запізнілий upsert r1 (ts=900).
+    let s = baseState();
+    s = apply(s, { v: 1, rules: { upsert: [], remove: ["mr_1"] } }, 1000);
+    const ids = Array.from({ length: 2000 }, (_, i) => `tx${i}`);
+    s = apply(s, { v: 1, excluded: { add: ids, remove: [] } }, 2000);
+    expect(readMeta(s.prefs).floor).toBeGreaterThanOrEqual(1000);
+    s = apply(
+      s,
+      { v: 1, rules: { upsert: [rule("mr_1", "сільпо", "cafe")], remove: [] } },
+      900,
+    );
+    expect(
+      (s.prefs["merchantRules"] as { id: string }[]).map((r) => r.id),
+    ).toEqual(["mr_2"]);
   });
 });

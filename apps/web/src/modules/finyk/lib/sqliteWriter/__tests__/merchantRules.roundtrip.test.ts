@@ -249,14 +249,14 @@ describe("sync: pull з іншого пристрою", () => {
     ).toEqual({ income: "1" });
   });
 
-  it("власний запис пристрою (origin збігається) pull пропускає — ехо не дублюється", async () => {
+  it("власний finyk_prefs НЕ пропускається: сервер повертає автору злитий знімок (P1)", async () => {
     const outcome = await applyPullOp(
       handle.client,
       { ...prefsOp(T1, { prefs_json: "{}" }), origin_device_id: MINE },
       USER_ID,
       MINE,
     );
-    expect(outcome).toBe("skipped");
+    expect(outcome).toBe("applied");
   });
 });
 

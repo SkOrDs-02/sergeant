@@ -111,19 +111,34 @@ describe("applyFinykPrefs з prefs_delta", () => {
     ).resolves.toEqual({ status: "rejected", reason: "lww_conflict" });
   });
 
-  it("повний знімок над рядком із мітками піднімає floor і не губить _sync", async () => {
+  it("повний знімок над рядком із мітками зливається (без remove) і зберігає _sync", async () => {
     const fake = new FakeClient({
       prefs_json: { merchantRules: [], _sync: { floor: 0, ts: { "e:a": 5 } } },
       updated_at: new Date("2026-11-29T09:00:00.000Z"),
     });
-    await applyFinykPrefs(
+    const res = await applyFinykPrefs(
       fake as unknown as PoolClient,
       op({ user_id: "u1", prefs_json: { merchantRules: [] } }),
       "u1",
       TS,
     );
+    expect(res).toEqual({ status: "applied" });
     const upd = fake.queries[fake.queries.length - 1]!;
     const saved = JSON.parse(upd.params[0] as string);
-    expect(saved._sync).toEqual({ floor: TS.getTime(), ts: { "e:a": 5 } });
+    expect(saved._sync.ts["e:a"]).toBe(5);
+  });
+
+  it("клієнтський `_sync` у знімку без міток на сервері відкидається", async () => {
+    const fake = new FakeClient(null);
+    const o = op({
+      user_id: "u1",
+      prefs_json: { merchantRules: [], _sync: { floor: 9e15, ts: {} } },
+    });
+    await applyFinykPrefs(fake as unknown as PoolClient, o, "u1", TS);
+    const ins = fake.queries[fake.queries.length - 1]!;
+    expect(String(ins.params[0] ?? ins.params[1])).not.toContain(
+      "9000000000000000",
+    );
+    expect(JSON.stringify(o.row["prefs_json"])).not.toContain("_sync");
   });
 });

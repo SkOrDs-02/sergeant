@@ -120,6 +120,8 @@ type ApplyFn = (
   op: SyncV2Op,
   userId: string,
   clientTs: Date,
+  /** Контекст запиту; більшість apply-функцій його не читає (finyk_prefs: тайбрейк LWW). */
+  ctx?: { originDeviceId: string | null },
 ) => Promise<AppliedStatus>;
 
 interface SyncOpLogInsertRow {
@@ -457,7 +459,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
         try {
           // data-18: 23505 від гонки першого INSERT повторюється один раз.
           const applied = await applyWithUniqueViolationRetry(client, () =>
-            applyFn(client, op, user.id, clientTs),
+            applyFn(client, op, user.id, clientTs, { originDeviceId }),
           );
           if (applied.status === "retry") {
             await client.query("ROLLBACK TO SAVEPOINT op_apply");

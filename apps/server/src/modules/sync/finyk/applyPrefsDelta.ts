@@ -3,7 +3,9 @@ import type { PoolClient } from "pg";
 import type { SyncV2Op } from "../../../http/schemas.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import {
+  deviceTag,
   FINYK_PREFS_DELTA_FIELD,
+  FINYK_PREFS_MERGED_FIELD,
   mergeFinykPrefsDelta,
   stripMeta,
   type FinykPrefsDelta,
@@ -75,7 +77,7 @@ function stateFromRow(row: PrefsRowDb | undefined): FinykPrefsState {
  * (`GREATEST`), тож повні знімки старих клієнтів і далі програють новішому.
  *
  * AI-DANGER: `op.row` ПЕРЕПИСУЄТЬСЯ на злитий повний знімок (колонки без
- * службового `_sync`) і ВИРІШЕНУ дельту. `syncV2.ts` кладе `op.row` у
+ * службового `_sync`), ВИРІШЕНУ дельту і маркер `prefs_merged`. `syncV2.ts` кладе `op.row` у
  * `sync_op_log` після apply: старі клієнти реплеять повний знімок, нові —
  * дельту; голу вхідну дельту в журнал класти не можна (вона містить і те, що
  * відсічено за LWW).
@@ -86,6 +88,7 @@ export async function applyFinykPrefsDelta(
   userId: string,
   clientTs: Date,
   delta: FinykPrefsDelta,
+  originDeviceId: string | null = null,
 ): Promise<AppliedStatus> {
   const existing = await client.query<PrefsRowDb>(
     `SELECT prefs_json, monthly_plan_json, show_balance,
@@ -100,6 +103,7 @@ export async function applyFinykPrefsDelta(
     stateFromRow(cur),
     delta,
     clientTs.getTime(),
+    deviceTag(originDeviceId),
   );
 
   const prefsJson = JSON.stringify(state.prefs);
@@ -158,5 +162,8 @@ export async function applyFinykPrefsDelta(
   row["excluded_stat_tx_ids_json"] = excluded;
   row["dismissed_recurring_json"] = dismissed;
   row[FINYK_PREFS_DELTA_FIELD] = effective;
+  // Маркер «рядок переписано сервером, що вміє злиття»: клієнт бере з нього
+  // повний злитий знімок. Старий сервер маркера не ставить (кладе сиру дельту).
+  row[FINYK_PREFS_MERGED_FIELD] = op.idempotency_key;
   return { status: "applied" };
 }

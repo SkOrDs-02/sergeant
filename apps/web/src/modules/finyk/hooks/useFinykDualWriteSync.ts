@@ -52,7 +52,12 @@ import {
   getInitialPullVersion,
   subscribeInitialPull,
 } from "../../../core/syncEngine/initialPullState";
-import { isFinykPrefsWritable } from "../lib/prefsWriteGate";
+import {
+  deferFinykPrefsChange,
+  hasDeferredFinykPrefs,
+  isFinykPrefsWritable,
+} from "../lib/prefsWriteGate";
+import { flushDeferredFinykPrefs } from "../lib/sqliteWriter/chatBridge.js";
 
 import {
   diffFinykDualWriteOps,
@@ -83,6 +88,13 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     getInitialPullVersion,
     getInitialPullVersion,
   );
+
+  // Після першого pull відкладена зміна prefs накладається на свіжий рядок.
+  useEffect(() => {
+    if (hasDeferredFinykPrefs() && isFinykPrefsWritable()) {
+      void flushDeferredFinykPrefs();
+    }
+  }, [initialPullVersion, sqliteCacheTick]);
 
   useEffect(() => {
     if (!isFinykDualWriteRegistered()) {
@@ -150,9 +162,12 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     // завершеного першого pull і локального рядка prefs): prefs-зріз не
     // відправляємо, інакше повний знімок із порожніми правилами/готівкою/планом
     // затер би хмарний рядок (старий бекенд) на всіх пристроях. База prefs
-    // НЕ рухається, тож після pull (`initialPullVersion` у залежностях)
-    // зміна, що ще лежить у слотах, піде вже як дельта проти знятої бази.
+    // НЕ рухається, а сама зміна відкладається (`deferFinykPrefsChange`) і
+    // після pull накладається дельтою `база -> нове значення`.
     if (!isFinykPrefsWritable()) {
+      // Зміну не губимо: тримаємо `база -> нове значення` і накладаємо після
+      // першого pull (див. `prefsWriteGate.ts`).
+      if (next.prefs) deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
       const rowsOnly: FinykDualWriteState = {
         ...next,
         prefs: prevRef.current.prefs,
@@ -160,7 +175,9 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
       if (diffFinykDualWriteOps(prevRef.current, rowsOnly).length > 0) {
         triggerFinykDualWrite(prevRef.current, rowsOnly);
       }
-      prevRef.current = rowsOnly;
+      // База сдвигається разом зі слотом: зміну тримає відкладена дельта, і
+      // після pull вона йде ОДИН раз (не повторним діфом проти старої бази).
+      prevRef.current = next;
       return;
     }
     // `useFinykStorageSlots` returns a fresh object literal on every

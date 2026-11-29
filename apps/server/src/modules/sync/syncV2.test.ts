@@ -409,6 +409,7 @@ describe("syncV2Push · new-op apply path", () => {
       expect.objectContaining({ idempotency_key: "new-applied" }),
       "u_1",
       new Date("2026-01-01T00:00:00.000Z"),
+      { originDeviceId: "device-A" },
     );
     expect(res.body).toEqual({
       accepted: 1,
