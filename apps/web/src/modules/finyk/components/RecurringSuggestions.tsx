@@ -9,6 +9,7 @@ import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 
 import { Money } from "@shared/components/ui/Money";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
 import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
 
 type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
@@ -78,6 +79,9 @@ function AmountValue({
   amount: number;
   currency: string | undefined;
 }) {
+  // Листовий компонент без `showBalance` у пропсах: читає режим сам.
+  const hidden = useBalanceHidden();
+  if (hidden) return <>{HIDDEN_AMOUNT_MASK}</>;
   return (
     <Money
       amount={Math.round(amount * 100) / 100}

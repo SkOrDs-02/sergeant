@@ -17,12 +17,14 @@ import { Spinner } from "@shared/components/ui/Spinner";
 import { Badge } from "@shared/components/ui/Badge";
 import { Card } from "@shared/components/ui/Card";
 import { Money } from "@shared/components/ui/Money";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
 
 export interface ReceiptItemsSectionProps {
   receiptId: number;
 }
 
 export function ReceiptItemsSection({ receiptId }: ReceiptItemsSectionProps) {
+  const hidden = useBalanceHidden();
   const query = useQuery({
     queryKey: finykKeys.receipt(receiptId),
     queryFn: ({ signal }) => apiClient.finyk.getReceipt(receiptId, { signal }),
@@ -85,11 +87,19 @@ export function ReceiptItemsSection({ receiptId }: ReceiptItemsSectionProps) {
                 </p>
                 <p className="text-style-caption text-subtle tabular-nums">
                   {formatQty(item.qty)} ×{" "}
-                  <Money amount={item.priceKopiykas / 100} kopecks />
+                  {hidden ? (
+                    HIDDEN_AMOUNT_MASK
+                  ) : (
+                    <Money amount={item.priceKopiykas / 100} kopecks />
+                  )}
                 </p>
               </div>
               <p className="shrink-0 text-style-body tabular-nums text-text">
-                <Money amount={item.sumKopiykas / 100} kopecks />
+                {hidden ? (
+                  HIDDEN_AMOUNT_MASK
+                ) : (
+                  <Money amount={item.sumKopiykas / 100} kopecks />
+                )}
               </p>
             </li>
           ))}

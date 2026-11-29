@@ -14,6 +14,10 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { formatNumberUk } from "@sergeant/shared";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import type { ManualAsset } from "../../hooks/useStorage";
+import {
+  HIDDEN_AMOUNT_MASK,
+  useBalanceHidden,
+} from "../../lib/balanceVisibility";
 import { SavingsAssetForm } from "../SavingsAssetForm";
 import type {
   SavingsAssetDraft,
@@ -74,6 +78,7 @@ export function AssetLinkSuggestions({
   createFrom: (s: AssetLinkSuggestion, asset: ManualAsset) => void;
 }) {
   const [creating, setCreating] = useState<AssetLinkSuggestion | null>(null);
+  const hidden = useBalanceHidden();
   if (suggestions.length === 0 && !creating) return null;
   return (
     <div className="space-y-2" data-testid="finyk-asset-link-suggestions">
@@ -86,11 +91,12 @@ export function AssetLinkSuggestions({
             <p className="text-style-label text-text">{titleOf(s)}</p>
             <p className="text-style-caption text-muted">
               {desc} ·{" "}
-              {formatNumberUk(Math.abs(Number(s.tx.amount)) / 100, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{" "}
-              ₴
+              {hidden
+                ? HIDDEN_AMOUNT_MASK
+                : `${formatNumberUk(Math.abs(Number(s.tx.amount)) / 100, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })} ₴`}
             </p>
             {s.assets.length > 1 && (
               <div className="flex flex-wrap gap-2">

@@ -29,6 +29,7 @@ import {
 import type { ManualAsset } from "../hooks/useStorage";
 import { parseDecimal, withCachedAmount } from "../lib/savingsAssetDraft";
 import { fromDomainAsset, toDomainAsset } from "../lib/manualAssetAdapter";
+import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
 
 const t = messages.finyk.savingsAssets;
 const EVENT_TYPES: readonly AssetEventType[] = [
@@ -69,7 +70,7 @@ export function SavingsAssetDetails({
   );
   const commit = (next: DomainAsset) =>
     onChange(fromDomainAsset(withCachedAmount(next, today), asset));
-  const hide = (s: string) => (showBalance ? s : "••••");
+  const hide = (s: string) => (showBalance ? s : HIDDEN_AMOUNT_MASK);
 
   const lines: string[] = [];
   if (kind === "deposit" && a.deposit) {
@@ -191,6 +192,7 @@ export function SavingsAssetDetails({
               events={events}
               today={today}
               currency={currency}
+              showBalance={showBalance}
               onCommit={commit}
             />
           )}
@@ -205,12 +207,14 @@ function AssetJournal({
   events,
   today,
   currency,
+  showBalance,
   onCommit,
 }: {
   asset: DomainAsset;
   events: AssetEvent[];
   today: string;
   currency: string;
+  showBalance: boolean;
   onCommit: (next: DomainAsset) => void;
 }) {
   const [type, setType] = useState<AssetEventType>("contribution");
@@ -233,7 +237,9 @@ function AssetJournal({
           <li key={e.id} className="flex items-center gap-2">
             <span className="flex-1 text-style-caption text-text">
               {fmtDate(e.date)} · {t.eventTypes[e.type]} ·{" "}
-              {fmtMoney(e.amountMinor, currency)}
+              {showBalance
+                ? fmtMoney(e.amountMinor, currency)
+                : HIDDEN_AMOUNT_MASK}
               {e.count ? ` · ${e.count} шт` : ""}
               {e.txId ? ` · ${t.linkedTx}` : ""}
             </span>

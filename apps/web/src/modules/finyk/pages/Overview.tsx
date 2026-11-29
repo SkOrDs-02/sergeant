@@ -265,7 +265,10 @@ export function Overview({
                     excludedTxIds={storage.excludedTxIds}
                   />
 
-                  <NetworthSection networthHistory={d.networthHistory} />
+                  <NetworthSection
+                    networthHistory={d.networthHistory}
+                    showBalance={showBalance}
+                  />
 
                   {d.nonUahManualAssetCount > 0 && (
                     <div className="rounded-panel px-4 py-3 border bg-panel border-warning/20">

@@ -15,6 +15,8 @@ import { useChartScrub, useTweenedValues } from "@shared/hooks";
 import { ChartScrubOverlay } from "@shared/components/charts";
 import { ChartGoalLine } from "@shared/components/charts";
 import { cn } from "@shared/lib/ui/cn";
+import { formatMoney, formatNumberUk } from "@sergeant/shared";
+import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
 
 interface NetworthPoint {
   month: string;
@@ -24,6 +26,11 @@ interface NetworthPoint {
 interface NetworthChartProps {
   data?: readonly NetworthPoint[];
   /**
+   * Режим «Приховати суми»: підписи значень, скраб і sr-only список
+   * замінюються маскою, форма лінії лишається. За замовчуванням суми видно.
+   */
+  showBalance?: boolean;
+  /**
    * #2 — optional reference line (e.g. savings target, zero-net threshold).
    * Rendered as a dashed goal line with a "Ціль" label.
    */
@@ -32,15 +39,57 @@ interface NetworthChartProps {
 
 // SVG-графік нетворсу повністю детермінований вхідним `data`.
 // `memo` запобігає перерендеру при незвʼязаних оновленнях стану Overview.
-function NetworthChartComponent({ data, goalValue }: NetworthChartProps) {
+function NetworthChartComponent({
+  data,
+  goalValue,
+  showBalance = true,
+}: NetworthChartProps) {
   if (!data || data.length < 2) return null;
-  return <NetworthChartInner data={data} goalValue={goalValue} />;
+  return (
+    <NetworthChartInner
+      data={data}
+      goalValue={goalValue}
+      showBalance={showBalance}
+    />
+  );
 }
 
 // Геометрія viewBox — константи модуля (стабільні, тож не потрапляють у deps).
 const W = 300;
-const H = 80;
-const PAD = { left: 4, right: 4, top: 10, bottom: 20 };
+const H = 88;
+const PAD = { left: 4, right: 4, top: 18, bottom: 22 };
+// Підписи в одиницях viewBox. Картка ~288px завширшки при 300 одиницях
+// (масштаб ≈0.96), тож 13 одиниць ≈ 12.5px на екрані 360px: не менше 12px.
+// Задано через `style`, бо клас `text-style-caption` (0.75rem) перебиває
+// атрибут `fontSize`, і колишні «8» насправді ніколи не діяли.
+const LABEL_FONT = 13;
+const NBSP = " ";
+const MINUS = "−";
+
+/** «1,5 тис. ₴», «1,25 млн ₴», «−300 ₴»: скорочення для країв графіка. */
+function formatCompact(v: number): string {
+  const abs = Math.abs(v);
+  const sign = v < 0 && Math.round(abs) > 0 ? MINUS : "";
+  let body: string;
+  if (abs < 1000) {
+    body = formatNumberUk(Math.round(abs));
+  } else {
+    const thousands = Math.round((abs / 1000) * 10) / 10;
+    if (thousands < 1000) {
+      body = `${formatNumberUk(thousands, { maximumFractionDigits: 1 })}${NBSP}тис.`;
+    } else {
+      body = `${formatNumberUk(Math.round((abs / 1e6) * 100) / 100, {
+        maximumFractionDigits: 2,
+      })}${NBSP}млн`;
+    }
+  }
+  return `${sign}${body}${NBSP}₴`;
+}
+
+/** Точна сума в цілих гривнях з типографським мінусом. */
+function formatExact(v: number): string {
+  return formatMoney(Math.round(v)).replace(/^-/, MINUS);
+}
 
 // Inner render body: `data` is guaranteed non-empty (length >= 2) here, so
 // every hook below runs unconditionally on every render of this component —
@@ -49,9 +98,11 @@ const PAD = { left: 4, right: 4, top: 10, bottom: 20 };
 function NetworthChartInner({
   data,
   goalValue,
+  showBalance,
 }: {
   data: readonly NetworthPoint[];
   goalValue?: number | undefined;
+  showBalance: boolean;
 }) {
   const values = data.map((d) => d.networth);
   const { min, max, range } = seriesExtent(values);
@@ -69,7 +120,7 @@ function NetworthChartInner({
   // rendered on every tick. Keep spacing at ~24 viewBox units by only
   // labelling every Nth point, but always keep the first and last so the
   // series bounds stay legible.
-  const MIN_LABEL_SPACING = 30;
+  const MIN_LABEL_SPACING = 38;
   const pointSpacing = chartW / Math.max(1, data.length - 1);
   const labelStep = Math.max(
     1,
@@ -85,13 +136,13 @@ function NetworthChartInner({
   // Value-label placement for the first/last point: anchor above the point
   // by default, but clamp inside the viewBox and flip below the point when
   // it sits near the top edge so the label never overlaps the card header.
-  const VALUE_LABEL_MIN_Y = 8;
-  const NEAR_TOP_THRESHOLD = PAD.top + 12;
+  const VALUE_LABEL_MIN_Y = 13;
+  const NEAR_TOP_THRESHOLD = PAD.top + 8;
   const valueLabelPlacement = (i: number) => {
     const y = py(vAt(i));
     const nearTop = y < NEAR_TOP_THRESHOLD;
     return nearTop
-      ? { y: y + 12, dominantBaseline: "hanging" as const }
+      ? { y: y + 8, dominantBaseline: "hanging" as const }
       : { y: Math.max(y - 5, VALUE_LABEL_MIN_Y), dominantBaseline: undefined };
   };
 
@@ -112,10 +163,9 @@ function NetworthChartInner({
   const isPositive = lastValue >= firstValue;
   const color = isPositive ? statusColors.success : statusColors.danger;
 
-  const fmt = (v: number) => {
-    if (Math.abs(v) >= 1000) return `${Math.round(v / 1000)}к`;
-    return `${Math.round(v)}`;
-  };
+  // Підпис на графіку: скорочення або маска. Точна сума — `formatExact`.
+  const fmt = (v: number) =>
+    showBalance ? formatCompact(v) : HIDDEN_AMOUNT_MASK;
 
   const MONTH_UK = [
     "Січ",
@@ -240,7 +290,7 @@ function NetworthChartInner({
                 x={px(i)}
                 y={H - 4}
                 textAnchor={chartTick.textAnchor}
-                fontSize="8"
+                style={{ fontSize: LABEL_FONT }}
                 className={chartTick.className}
               >
                 {monthLabel(d.month)}
@@ -257,7 +307,7 @@ function NetworthChartInner({
                     y={y}
                     dominantBaseline={dominantBaseline}
                     textAnchor={i === 0 ? "start" : "end"}
-                    fontSize="8"
+                    style={{ fontSize: LABEL_FONT }}
                     fontWeight="600"
                     strokeWidth="3"
                     strokeLinejoin="round"
@@ -265,7 +315,7 @@ function NetworthChartInner({
                     className={cn(chartAxis.label.className, "stroke-panel")}
                     fill={color}
                   >
-                    {fmt(d.networth)}₴
+                    {fmt(d.networth)}
                   </text>
                 );
               })()}
@@ -280,7 +330,11 @@ function NetworthChartInner({
             bottom={H - PAD.bottom}
             dotY={activeDotY}
             dotColor={color}
-            label={`${fmt(activePoint.networth)}₴`}
+            label={
+              showBalance
+                ? formatExact(activePoint.networth)
+                : HIDDEN_AMOUNT_MASK
+            }
             subLabel={monthLabel(activePoint.month)}
             viewBoxWidth={W}
             flipNearEdge={true}
@@ -288,18 +342,24 @@ function NetworthChartInner({
         )}
       </svg>
       <div id={summaryId} className="sr-only">
-        <p>
-          Динаміка капіталу. Поточне значення: {fmt(lastValue)}₴. Зміна від
-          першого місяця: {lastValue - firstValue >= 0 ? "+" : ""}
-          {fmt(lastValue - firstValue)}₴.
-        </p>
-        <ul>
-          {data.map((d) => (
-            <li key={d.month}>
-              {monthLabel(d.month)}: {fmt(d.networth)}₴
-            </li>
-          ))}
-        </ul>
+        {showBalance ? (
+          <>
+            <p>
+              Динаміка капіталу. Поточне значення: {formatExact(lastValue)}.
+              Зміна від першого місяця: {lastValue - firstValue > 0 ? "+" : ""}
+              {formatExact(lastValue - firstValue)}.
+            </p>
+            <ul>
+              {data.map((d) => (
+                <li key={d.month}>
+                  {monthLabel(d.month)}: {formatExact(d.networth)}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>Динаміка капіталу. Суми приховано.</p>
+        )}
       </div>
       {/* eslint-enable sergeant-design/no-cyrillic-jsx-literal */}
     </div>
