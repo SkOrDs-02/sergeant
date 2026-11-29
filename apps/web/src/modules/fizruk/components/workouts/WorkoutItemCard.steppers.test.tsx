@@ -10,7 +10,7 @@ import { WorkoutItemCard } from "./WorkoutItemCard";
 import type { LastByExerciseEntry } from "./WorkoutItemLastTimeHint";
 import { computeNextSetSuggestion } from "./WorkoutItemNextSetHint";
 import { stepValue } from "./SetSteppers";
-import { kilogramsPhrase } from "../../lib/sessionExtraCopy";
+import { kilogramsPhrase } from "../../lib/kilogramsPhrase";
 
 const updateItem = vi.fn();
 

@@ -23,7 +23,7 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 import { messages } from "@shared/i18n/uk";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { formatShortDayKey } from "./dateFmt";
 
 // Тиждень за ЗАВЕРШЕННЯМ, як у серії (`computeWeeklyStreakBreakdown` читає
 // `endedAt`): тренування нд 23:30 → пн 00:30 стоїть у понеділковому тижні, а не
@@ -55,10 +55,7 @@ export function workoutWeekHeaders(
         ? copy.weekCurrent
             .replace("{n}", String(streak.currentWeekWorkouts))
             .replace("{target}", String(streak.targetPerWeek))
-        : copy.weekFrom.replace(
-            "{date}",
-            formatDayKeyUk(key, { todayKey, relative: false }),
-          ),
+        : copy.weekFrom.replace("{date}", formatShortDayKey(key, todayKey)),
     );
   }
   return out;

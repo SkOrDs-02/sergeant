@@ -47,7 +47,6 @@ import {
   formatRecordPace,
   formatRecordValue,
 } from "../lib/measureRecordFormat";
-import { recordsCopy } from "../lib/recordsCopy";
 import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { buildStrengthProgressData } from "../lib/exerciseProgress";
 import { formatShortDate } from "../lib/dateFmt";
@@ -343,7 +342,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                     ? recordCopy.timeTitle
                     : recordDim === "distance"
                       ? recordCopy.distanceTitle
-                      : recordsCopy.repsTitle}
+                      : messages.fizruk.records.repsTitle}
               </SectionHeading>
               {isStrengthCard ? (
                 <>
@@ -387,11 +386,11 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                           ? recordCopy.timeEmpty
                           : recordDim === "distance"
                             ? recordCopy.distanceEmpty
-                            : recordsCopy.repsEmpty}
+                            : messages.fizruk.records.repsEmpty}
                   </div>
                   {nonStrengthRecord?.bestPaceSecPerKm != null && (
                     <div className="text-style-caption text-text mt-1 tabular-nums">
-                      {recordsCopy.paceTitle}:{" "}
+                      {messages.fizruk.records.paceTitle}:{" "}
                       {formatRecordPace(nonStrengthRecord.bestPaceSecPerKm)}
                       {nonStrengthRecord.bestPaceAt &&
                         ` · ${formatShortDate(nonStrengthRecord.bestPaceAt)}`}

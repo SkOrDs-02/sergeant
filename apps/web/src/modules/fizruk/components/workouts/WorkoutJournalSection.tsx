@@ -31,7 +31,6 @@ import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { messages } from "@shared/i18n/uk";
 import { UNDO_TOAST_DEFAULT_ERROR_MSG, pluralUa } from "@sergeant/shared";
-import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 import {
   ANALYTICS_EVENTS,
   trackEvent,
@@ -452,7 +451,7 @@ export function WorkoutJournalSection({
     : countUnmarkedFilledSets(activeWorkout);
   const finishIsEmpty =
     !pendingRetroEnd && isEmptyWorkoutForFinish(activeWorkout, finishDoneItems);
-  const uc = sessionExtraCopy.unmarked;
+  const uc = messages.fizruk.sessionExtra.unmarked;
 
   return (
     <>
@@ -531,13 +530,18 @@ export function WorkoutJournalSection({
             ) : null}
             {finishIsEmpty ? (
               <span className="mt-2 flex flex-col items-start gap-1">
-                <span>{sessionExtraCopy.emptyFinish.hint}</span>
+                <span>
+                  {messages.fizruk.sessionExtra.nothingLoggedFinish.hint}
+                </span>
                 <Button
                   variant="text"
                   className="h-11 min-h-[44px]"
                   onClick={() => handleFinish({ acknowledged: true })}
                 >
-                  {sessionExtraCopy.emptyFinish.finishAnyway}
+                  {
+                    messages.fizruk.sessionExtra.nothingLoggedFinish
+                      .finishAnyway
+                  }
                 </Button>
               </span>
             ) : null}
@@ -548,7 +552,7 @@ export function WorkoutJournalSection({
         danger={false}
         confirmLabel={
           finishIsEmpty
-            ? sessionExtraCopy.emptyFinish.delete
+            ? messages.fizruk.sessionExtra.nothingLoggedFinish.delete
             : finishCopy.confirm
         }
         cancelLabel={finishCopy.cancel}

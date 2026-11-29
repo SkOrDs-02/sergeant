@@ -48,7 +48,7 @@ describe.each(["Europe/Kyiv", "UTC", "America/Los_Angeles"])(
       const earlier = workout("earlier", new Date(2025, 2, 5, 9, 0, 0), 45);
       const headers = workoutWeekHeaders([crossing, earlier]);
       expect(headers.get("cross")).toBe("Цей тиждень · 1 з 2");
-      expect(headers.get("earlier")).toBe("Тиждень з 3 бер");
+      expect(headers.get("earlier")).toBe("Тиждень з 3 бер.");
     });
 
     it("підзаголовок один на тиждень", () => {

@@ -13,9 +13,11 @@ import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { cn } from "@shared/lib/ui/cn";
 import { useExerciseCatalog } from "../../hooks/useExerciseCatalog";
-import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import type { ReplacementExercise } from "../../lib/sessionItemOps";
 import { summarizeRecoveryChip } from "../workouts/WorkoutItemRecoveryChip";
+import { messages } from "@shared/i18n/uk";
+
+const copy = messages.fizruk.sessionReorder;
 
 export interface ReplaceExerciseSheetProps {
   open: boolean;

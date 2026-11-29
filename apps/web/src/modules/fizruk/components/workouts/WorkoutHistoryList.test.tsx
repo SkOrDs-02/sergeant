@@ -30,11 +30,16 @@ const virtualListSpy = vi.fn();
 vi.mock("@shared/components/ui/VirtualList", () => ({
   VirtualList: (props: {
     items: unknown[];
-    height: number;
+    height?: number;
+    style?: { maxHeight?: number };
     estimateSize: number | ((index: number) => number);
     children: (item: unknown, index: number) => React.ReactNode;
   }) => {
-    virtualListSpy({ height: props.height, estimateSize: props.estimateSize });
+    virtualListSpy({
+      height: props.height,
+      maxHeight: props.style?.maxHeight,
+      estimateSize: props.estimateSize,
+    });
     return (
       <div data-testid="virtual-list">
         {props.items.map((item, i) => (
@@ -425,7 +430,7 @@ describe("WorkoutHistoryList – тижні (F3)", () => {
       />,
     );
     expect(screen.getByText("Цей тиждень · 2 з 2")).toBeTruthy();
-    expect(screen.getByText("Тиждень з 3 бер")).toBeTruthy();
+    expect(screen.getByText("Тиждень з 3 бер.")).toBeTruthy();
     // Підзаголовок один на тиждень, а не на кожен рядок.
     expect(screen.getAllByText(/^Цей тиждень/)).toHaveLength(1);
   });
@@ -456,7 +461,7 @@ describe("WorkoutHistoryList – swipe-to-delete", () => {
 });
 
 describe("WorkoutHistoryList – virtualized row height estimate", () => {
-  it("sizes the container from the flat 92px estimate when no row has a note", () => {
+  it("не резервує висоту за оцінкою: контейнер росте за вмістом до стелі", () => {
     const workouts = [
       makeWorkout({ id: "w1" }),
       makeWorkout({ id: "w2" }),
@@ -466,17 +471,20 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
 
     expect(virtualListSpy).toHaveBeenCalledTimes(1);
     const call = virtualListSpy.mock.calls[0]![0] as {
-      height: number;
+      height: number | undefined;
+      maxHeight: number;
       estimateSize: (index: number) => number;
     };
-    // 3 * 92 + 32: усі три в одному тижні, підзаголовок тижня над першим.
-    expect(call.height).toBe(308);
+    // Висота не задається сумою оцінок (порожній відступ під списком):
+    // контейнер росте за вмістом до стелі в 10 рядків.
+    expect(call.height).toBeUndefined();
+    expect(call.maxHeight).toBe(920);
     expect(call.estimateSize(0)).toBe(124);
     expect(call.estimateSize(1)).toBe(92);
     expect(call.estimateSize(2)).toBe(92);
   });
 
-  it("grows the container height and the per-row estimate for rows with a note", () => {
+  it("збільшує оцінку рядка з нотаткою й тижневим заголовком", () => {
     const workouts = [
       makeWorkout({ id: "w1" }), // no note → 76
       makeWorkout({ id: "w2", note: "Важке тренування, боліли плечі" }), // noted → 112
@@ -484,23 +492,20 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
 
     const call = virtualListSpy.mock.calls[0]![0] as {
-      height: number;
       estimateSize: (index: number) => number;
     };
-    // 124 (92 + 32 заголовок тижня) + 128 (92 + 36 note extra) = 252, not the
-    // flat 2*92=184 a uniform-height assumption would have produced.
-    expect(call.height).toBe(252);
+    // 124 = 92 + 32 заголовок тижня; 128 = 92 + 36 note extra.
     expect(call.estimateSize(0)).toBe(124);
     expect(call.estimateSize(1)).toBe(128);
   });
 
-  it("caps the container height at 10 flat rows even when notes would push it higher", () => {
+  it("стеля контейнера лишається 10 пласких рядків, хоч би що казали нотатки", () => {
     const workouts = Array.from({ length: 12 }, (_, i) =>
       makeWorkout({ id: `w${i}`, note: "Нотатка" }),
     );
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
 
-    const call = virtualListSpy.mock.calls[0]![0] as { height: number };
-    expect(call.height).toBe(920); // MAX_JOURNAL_HEIGHT = 92 * 10
+    const call = virtualListSpy.mock.calls[0]![0] as { maxHeight: number };
+    expect(call.maxHeight).toBe(920); // MAX_JOURNAL_HEIGHT = 92 * 10
   });
 });

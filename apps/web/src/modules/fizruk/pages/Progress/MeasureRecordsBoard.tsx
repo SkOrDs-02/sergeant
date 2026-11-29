@@ -13,7 +13,6 @@ import {
 } from "../../lib/measureRecordFormat";
 import type { MeasureRecordRow } from "../../lib/measureRecordRows";
 import { fmtLoose } from "../../lib/numberFmt";
-import { recordsCopy } from "../../lib/recordsCopy";
 import { PrDot, PrRow } from "./PrRow";
 
 interface MeasureRecordsBoardProps {
@@ -35,7 +34,7 @@ export function MeasureRecordsBoard({
   return (
     <Card padding="lg">
       <SectionHeading size="xs" variant="fizruk" className="mb-3">
-        {recordsCopy.boardHeading} · {rows.length}
+        {messages.fizruk.records.boardHeading} · {rows.length}
       </SectionHeading>
       <div className="space-y-2">
         {rows.map(({ id, name, record }) => (
@@ -51,7 +50,7 @@ export function MeasureRecordsBoard({
                 {record.bestPaceSecPerKm != null && (
                   <span className="tabular-nums">
                     {record.at && <PrDot />}
-                    {recordsCopy.paceFact}{" "}
+                    {messages.fizruk.records.paceFact}{" "}
                     {formatRecordPace(record.bestPaceSecPerKm)}
                   </span>
                 )}

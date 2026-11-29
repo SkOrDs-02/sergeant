@@ -100,6 +100,22 @@ describe("SessionExerciseList: порядок і заміна", () => {
     expect(onMoveItem).toHaveBeenCalledWith("a", 1, []);
   });
 
+  it("назва вправи в пункті меню лише для скрінрідера (sr-only), видимий текст без неї", () => {
+    renderList();
+    openMenu("Жим лежачи");
+    const item = screen.getByRole("menuitem", {
+      name: "Перемістити нижче: Жим лежачи",
+    });
+    const hidden = item.querySelector(".sr-only");
+    expect(hidden?.textContent).toBe(": Жим лежачи");
+    expect(item.textContent?.replace(hidden?.textContent ?? "", "")).toContain(
+      "Перемістити нижче",
+    );
+    expect(
+      item.textContent?.replace(hidden?.textContent ?? "", ""),
+    ).not.toContain("Жим лежачи");
+  });
+
   it("«Нижче» на останній вправі вимкнене", () => {
     renderList();
     openMenu("Тяга");

@@ -27,6 +27,7 @@ import { finykRedesign } from "./uk.finykRedesign";
 import { fizrukPageMessages } from "./uk.fizruk";
 import { fizrukSessionMessages } from "./uk.fizrukSession";
 import { fizrukHistoryMessages } from "./uk.fizrukHistory";
+import { fizrukRecordsMessages } from "./uk.fizrukRecords";
 import { finykPageMessages } from "./uk.finyk";
 import { routinePageMessages } from "./uk.routine";
 import { dataDisclosureMessages } from "./uk.dataDisclosure";
@@ -469,6 +470,7 @@ export const messages = {
     ...fizrukPageMessages,
     ...fizrukSessionMessages,
     ...fizrukHistoryMessages,
+    ...fizrukRecordsMessages,
   },
 
   nutrition: {

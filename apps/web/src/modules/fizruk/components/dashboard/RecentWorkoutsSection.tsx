@@ -18,9 +18,8 @@
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { formatShortDate } from "../../lib/dateFmt";
 import type { DashboardRecentWorkout } from "@sergeant/fizruk-domain/domain";
-import { deviceDayKey } from "@sergeant/shared";
 import { fmtVolume } from "../../lib/numberFmt";
 
 export interface RecentWorkoutsSectionProps {
@@ -32,10 +31,7 @@ function formatDateShort(iso: string | null): string {
   if (!iso) return "";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "";
-  return formatDayKeyUk(deviceDayKey(ms), {
-    todayKey: deviceDayKey(),
-    relative: false,
-  });
+  return formatShortDate(ms);
 }
 
 function formatDuration(sec: number): string {

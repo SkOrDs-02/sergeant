@@ -13,7 +13,6 @@ import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
 import { FizrukData } from "@sergeant/fizruk-domain";
 import { Button } from "@shared/components/ui/Button";
-import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import {
   DropdownMenu,
   type DropdownMenuItem,
@@ -29,6 +28,8 @@ import {
   neighbourItems,
   setsProgressLabel,
 } from "./sessionLib";
+
+const copy = messages.fizruk.sessionReorder;
 
 export interface SessionExerciseFocusProps {
   activeWorkout: Workout;

@@ -170,7 +170,9 @@ export function seedSetForAdd(
 ): WorkoutSet {
   if (!isRetro) return seedLiveSet(sets, measure, lastSessionSets);
   const src =
-    findDoneSetBefore(sets, sets.length, item) ?? lastSessionSets[sets.length];
+    findDoneSetBefore(sets, sets.length, item) ??
+    matchLastSessionSet(sets, sets.length, lastSessionSets) ??
+    undefined;
   if (!src) return { weightKg: 0, reps: 0 };
   return setValuesFor(src, measure);
 }

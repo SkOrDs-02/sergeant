@@ -20,7 +20,9 @@ import {
   replaceSessionItem,
   type ReplacementExercise,
 } from "../lib/sessionItemOps";
-import { sessionReorderCopy as copy } from "../lib/sessionReorderCopy";
+import { messages } from "@shared/i18n/uk";
+
+const copy = messages.fizruk.sessionReorder;
 
 export interface UseSessionItemEditingArgs {
   workoutId: string;

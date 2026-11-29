@@ -14,7 +14,6 @@ import { clampNumericInput } from "@shared/lib/format/numberInput";
 import { messages } from "@shared/i18n/uk";
 import { MAX_DISTANCE_M, MAX_DURATION_SEC } from "../../lib/numericBounds";
 import { joinDuration, splitDuration } from "../../lib/measureFormat";
-import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 import { calcCardioMetrics } from "./activeWorkoutLib";
 
 export interface WorkoutItemCardioFieldsProps {
@@ -45,7 +44,7 @@ function DurationFields({
   readOnly: boolean;
   onChange: (sec: number) => void;
 }) {
-  const c = sessionExtraCopy.cardio;
+  const c = messages.fizruk.sessionExtra.cardio;
   const { min, sec } = splitDuration(value ?? 0);
   const commit = (m: number, s: number) =>
     onChange(Math.min(joinDuration(m, s), MAX_DURATION_SEC));
@@ -107,7 +106,7 @@ function DistanceKmField({
   readOnly: boolean;
   onChange: (m: number) => void;
 }) {
-  const c = sessionExtraCopy.cardio;
+  const c = messages.fizruk.sessionExtra.cardio;
   const [text, setText] = useState(() => kmToText(meters));
   const [lastMeters, setLastMeters] = useState(meters);
   if (lastMeters !== meters) {

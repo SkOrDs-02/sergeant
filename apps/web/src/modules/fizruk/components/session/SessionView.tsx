@@ -28,7 +28,6 @@ import {
 } from "../../hooks/useWorkouts";
 import { trackFizrukRestTimerDone } from "../../lib/workoutTelemetry";
 import { adjustRestTimerState } from "../../lib/restTimer";
-import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 import { Icon } from "@shared/components/ui/Icon";
 import { uid } from "../workouts/activeWorkoutLib";
 import { isSetDone } from "../workouts/WorkoutSetRow";
@@ -110,7 +109,7 @@ export function SessionView({
   onOpenExerciseStats,
 }: SessionViewProps) {
   const ss = messages.fizruk.session;
-  const nx = sessionExtraCopy.nextExercise;
+  const nx = messages.fizruk.sessionExtra.nextExercise;
   const toast = useToast();
   const { restTimer, setRestTimer } = useRestTimer();
   const {

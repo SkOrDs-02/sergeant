@@ -5,8 +5,10 @@
 import type { ComponentProps } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
-import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import { WorkoutCatalogSection } from "../workouts/WorkoutCatalogSection";
+import { messages } from "@shared/i18n/uk";
+
+const copy = messages.fizruk.sessionReorder;
 
 type CatalogProps = ComponentProps<typeof WorkoutCatalogSection>;
 

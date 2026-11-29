@@ -7,8 +7,7 @@ import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { deviceDayKey } from "@sergeant/shared";
+import { formatShortDate } from "../../lib/dateFmt";
 import { ReturnScale } from "./ReturnScale";
 import { PrDot, PrRow } from "./PrRow";
 import { fmtLoose } from "../../lib/numberFmt";
@@ -179,10 +178,7 @@ export function PrBoard({
                     {p.at && (
                       <span>
                         <PrDot />
-                        {formatDayKeyUk(deviceDayKey(new Date(p.at)), {
-                          todayKey: deviceDayKey(),
-                          relative: false,
-                        })}
+                        {formatShortDate(p.at)}
                       </span>
                     )}
                     {p.muscleGroupLabel && (

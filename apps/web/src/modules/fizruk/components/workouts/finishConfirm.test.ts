@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
+import { messages } from "@shared/i18n/uk";
 import {
   FINISH_UNDO_WINDOW_MS,
   buildFinishConfirmSummary,
@@ -115,6 +115,6 @@ describe("рядки без ✓ у діалозі завершення", () => {
 
 describe("копія попередження", () => {
   it("форма one несе {n}: для 21 не вийде «1 підхід»", () => {
-    expect(sessionExtraCopy.unmarked.one).toContain("{n}");
+    expect(messages.fizruk.sessionExtra.unmarked.one).toContain("{n}");
   });
 });

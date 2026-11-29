@@ -7,8 +7,7 @@ import {
 } from "@sergeant/fizruk-domain";
 import { itemHasVolume } from "@sergeant/fizruk-domain/domain";
 import { dateKeyFromDate } from "@sergeant/fizruk-domain/domain/plan/calendar";
-import { deviceDayKey } from "@sergeant/shared";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { formatShortDate } from "./dateFmt";
 
 export interface ExerciseProgressPoint {
   value: number;
@@ -81,8 +80,5 @@ export function startOfLocalIsoWeek(d: Date): Date {
 }
 
 function formatProgressDate(d: Date): string {
-  return formatDayKeyUk(deviceDayKey(d), {
-    todayKey: deviceDayKey(),
-    relative: false,
-  });
+  return formatShortDate(d);
 }

@@ -7,7 +7,7 @@ import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { messages } from "@shared/i18n/uk";
 import { fmtLoose } from "../../lib/numberFmt";
 import { MAX_REPS, MAX_WEIGHT_KG } from "../../lib/numericBounds";
-import { kilogramsPhrase, sessionExtraCopy } from "../../lib/sessionExtraCopy";
+import { kilogramsPhrase } from "../../lib/kilogramsPhrase";
 
 export interface SetSteppersProps {
   setNumber: number;
@@ -30,7 +30,11 @@ export function stepValue(current: number, delta: number, max: number) {
 }
 
 // Фіксована ширина: група 4×44 + 3×4 = 188 px, повтори 2×44 + 4 = 92 px.
-const STEP_BTN = "w-11 shrink-0 px-0 tabular-nums";
+// Розмір у px, не в rem: на мобільному `html` має 15px (`styles/mobile.css`),
+// тож `w-11 h-11` давали 41px, а активну кнопку до 44 дотягувала глобальна
+// сітка `min-*: 44px`, яка на `:disabled` не діє. Вимкнена була меншою.
+const STEP_BTN =
+  "h-[44px] w-[44px] min-h-[44px] min-w-[44px] shrink-0 px-0 tabular-nums";
 
 /** Підпис групи над кнопками: з шести кнопок інакше не видно межі кг/повт. */
 function GroupCaption({ children }: { children: string }) {
@@ -61,7 +65,7 @@ export function SetSteppers({
   onStepWeight,
   onStepReps,
 }: SetSteppersProps) {
-  const c = sessionExtraCopy.steppers;
+  const c = messages.fizruk.sessionExtra.steppers;
   const ss = messages.fizruk.session;
   const weightDeltas = [-2 * stepKg, -stepKg, stepKg, 2 * stepKg];
 

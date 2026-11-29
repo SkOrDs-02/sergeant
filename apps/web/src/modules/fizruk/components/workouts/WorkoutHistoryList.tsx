@@ -55,6 +55,9 @@ interface WorkoutRowProps {
 const JOURNAL_ITEM_HEIGHT = 92;
 const JOURNAL_ITEM_NOTE_EXTRA = 36;
 const JOURNAL_WEEK_HEADER_EXTRA = 32;
+// Висоту контейнера НЕ задаємо сумою оцінок: оцінка 92 більша за фактичний
+// рядок на 360px, і під списком лишався порожній відступ у висоту рядка.
+// Контейнер росте за виміряним вмістом і впирається в цю стелю (10 рядків).
 const MAX_JOURNAL_HEIGHT = JOURNAL_ITEM_HEIGHT * 10;
 
 function estimateJournalRowHeight(
@@ -161,14 +164,6 @@ export function WorkoutHistoryList({
     [workoutList],
   );
 
-  const listHeight = Math.min(
-    workoutList.reduce(
-      (sum, w) => sum + estimateJournalRowHeight(w, weekHeaders),
-      0,
-    ),
-    MAX_JOURNAL_HEIGHT,
-  );
-
   return (
     <Card padding="none" className="overflow-hidden">
       <div className="px-4 py-3 bg-panelHi border-b border-line">
@@ -192,7 +187,7 @@ export function WorkoutHistoryList({
       {workoutList.length > 0 && (
         <VirtualList
           items={workoutList}
-          height={listHeight}
+          style={{ maxHeight: MAX_JOURNAL_HEIGHT }}
           estimateSize={(index) =>
             estimateJournalRowHeight(workoutList[index], weekHeaders)
           }

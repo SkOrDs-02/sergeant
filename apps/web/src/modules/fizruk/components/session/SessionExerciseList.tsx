@@ -15,7 +15,6 @@ import {
 import { Icon } from "@shared/components/ui/Icon";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
-import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import {
   hasCountedProgress,
   moveBlockedReason,
@@ -39,6 +38,8 @@ import {
   setsProgressLabel,
   type SessionItemState,
 } from "./sessionLib";
+
+const copy = messages.fizruk.sessionReorder;
 
 export interface SessionExerciseListProps {
   items: WorkoutItem[];

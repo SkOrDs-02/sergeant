@@ -12,7 +12,6 @@ import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
 import { startRestTimerState } from "../../lib/restTimer";
-import { sessionExtraCopy } from "../../lib/sessionExtraCopy";
 
 export interface WorkoutItemRestPresetsProps {
   catLabel: string;
@@ -65,7 +64,7 @@ export function WorkoutItemRestPresets({
           {
             type: "label",
             id: "save-default-hint",
-            label: sessionExtraCopy.restPresetSaves,
+            label: messages.fizruk.sessionExtra.restPresetSaves,
           },
           ...menuItems,
         ]
