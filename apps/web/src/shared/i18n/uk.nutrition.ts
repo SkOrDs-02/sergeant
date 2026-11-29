@@ -35,6 +35,8 @@ export const nutritionPageMessages = {
   // Правка води за день в історії (`WaterHistorySheet`).
   waterDayEdit: {
     unit: "мл",
+    // Порожній журнал, але дні редагуються: підпис над рядками 7 днів.
+    emptyEditable: "Води ще не записано. Можна внести за минулі дні.",
     edit: "Змінити",
     save: "Зберегти",
     cancel: "Скасувати",
@@ -154,14 +156,6 @@ export const nutritionPageMessages = {
     srKcal: "Калорії",
     srEstimated: "З них оцінка з фото",
   },
-  /** Діалог пароля бекапу (`BackupPasswordDialog.tsx`). */
-  backupDialog: {
-    placeholder: "Пароль",
-    decrypt: "Розшифрувати",
-    encrypt: "Зашифрувати",
-    next: "Далі",
-  },
-
   /**
    * Hero-стрічка дня (`MealStrip.tsx`, спека
    * `docs/work/specs/nutrition-hero-day-strip.md`) — заміна
@@ -629,6 +623,21 @@ export const nutritionPageMessages = {
     save: "Зберегти",
   },
 
+  // Пропозиція решти макро, коли ціль задано не всіма макро
+  // (`DailyPlanMacroSuggestion.tsx`, рішення власника 2026-11-29).
+  macroSuggest: {
+    proposal: "Пропоную решту: {parts}",
+    kcalPart: "{kcal} ккал",
+    proteinPart: "білки {g} г",
+    fatPart: "жири {g} г",
+    carbsPart: "вуглеводи {g} г",
+    apply: "Підставити",
+    exceeds:
+      "Введені макро дають {macroKcal} ккал, а це більше за ціль {kcal} ккал.",
+    needNorm:
+      "Щоб підказати решту макро, потрібні ккал. Впиши їх або порахуй свою норму.",
+    openNorm: "Моя норма",
+  },
   // Аркуш «Моя норма»: працює без входу, пише в локальне сховище.
   // Плейсхолдери `{...}` підставляє `MyNormSheet`.
   myNorm: {

@@ -98,7 +98,15 @@ async function finalizeRow(
                 GREATEST(updated_at + interval '1 millisecond', $3::timestamptz))
         WHERE user_id = $1 AND date_key = $2
         RETURNING volume_ml, updated_at`,
-      [userId, followUp.pk["date_key"], new Date(targetMs), now],
+      // Стеля `now + 1 мс`, а не `now`: мітку клієнта з годинником, що
+      // поспішає, сервер обрізає до `now`, і follow-up з тією самою міткою
+      // автор пропустив би (клієнтський LWW строгий `>`).
+      [
+        userId,
+        followUp.pk["date_key"],
+        new Date(targetMs),
+        new Date(now.getTime() + 1),
+      ],
     );
     const r = res.rows[0];
     if (!r) return null;

@@ -223,7 +223,7 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
     expect(screen.getByLabelText("Вуглеводи (г)")).toBeInTheDocument();
   });
 
-  it("changing protein input auto-recalculates kcal when kcal is null", () => {
+  it("changing protein input alone does NOT derive kcal (only all three macros do)", () => {
     const setPrefs = vi.fn();
     render(
       <DailyPlanCard
@@ -243,7 +243,7 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
     // Значення завершене лише на blur (FULL-20261126-UX-1, п. 2).
     fireEvent.blur(screen.getByLabelText("Білки (г)"));
     expect(setPrefs).toHaveBeenCalled();
-    // Invoke the setter callback to verify kcal recalc: 100g protein = 400 kcal
+    // Рішення власника 2026-11-29: один макро не породжує ккал (раніше 400).
     const updater = setPrefs.mock.calls[0]![0] as (
       p: NutritionPrefs,
     ) => NutritionPrefs;
@@ -255,7 +255,8 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
         dailyTargetCarbs_g: 0,
       }),
     );
-    expect(result.dailyTargetKcal).toBe(400);
+    expect(result.dailyTargetProtein_g).toBe(100);
+    expect(result.dailyTargetKcal).toBeNull();
   });
 
   it("changing protein to empty string sets value to null", () => {

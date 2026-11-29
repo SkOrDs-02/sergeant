@@ -72,3 +72,5 @@ export * from "./shoppingCategories.js";
 export * from "./pantryLowStock.js";
 export * from "./shoppingListPantryMath.js";
 export * from "./dailyPlanValidation.js";
+// Пропозиція решти макро, коли задано не всі (рішення власника 2026-11-29).
+export * from "./macroSuggestion.js";

@@ -6,7 +6,10 @@
  */
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useShoppingToPantry } from "./useShoppingToPantry";
+import {
+  resetAskedShoppingUnits,
+  useShoppingToPantry,
+} from "./useShoppingToPantry";
 import { nutritionStorage } from "../lib/nutritionStorageInstance";
 import { NUTRITION_PANTRY_AMBIGUOUS_UNIT_MEMORY_KEY } from "../lib/pantryAmbiguousUnitMemory";
 
@@ -49,6 +52,7 @@ function setup(
 
 beforeEach(() => {
   localStorage.clear();
+  resetAskedShoppingUnits();
 });
 
 describe("useShoppingToPantry", () => {
@@ -217,5 +221,40 @@ describe("useShoppingToPantry", () => {
       unit: string;
     }[];
     expect(sent[0]).toMatchObject({ qty: 400, unit: "г" });
+  });
+
+  it("питання повертається після виходу з вкладки (розмонтування) без повторного «Покласти»", () => {
+    const n = item("n", "Нутелла", "350");
+    const pantry = {
+      pantryItems: [],
+      upsertItemForAutoImport: vi.fn(() => []),
+      revertReplenish: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    const shopping = {
+      shoppingList: { categories: [{ name: "Інше", items: [n] }] },
+      checkedItems: [n],
+      removeItems: vi.fn(),
+      restoreItems: vi.fn(),
+    };
+    const mount = () =>
+      renderHook(() =>
+        useShoppingToPantry({
+          shopping: shopping as never,
+          pantry: pantry as never,
+          toast: { show: vi.fn(() => 1) } as never,
+        }),
+      );
+    const first = mount();
+    act(() => first.result.current.addCheckedToPantry());
+    expect(first.result.current.ambiguousItems).toHaveLength(1);
+    first.unmount();
+
+    const second = mount();
+    expect(second.result.current.ambiguousItems.map((i) => i.name)).toEqual([
+      "Нутелла",
+    ]);
+    expect(second.result.current.ambiguousShopIds.has("n")).toBe(true);
+    expect(pantry.upsertItemForAutoImport).not.toHaveBeenCalled();
   });
 });

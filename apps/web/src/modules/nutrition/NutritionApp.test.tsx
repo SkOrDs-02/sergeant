@@ -44,7 +44,7 @@ vi.mock("./hooks/useNutritionSqliteReadBoot", () => ({
 // відповів би «немає акаунта» — і сюїта нижче перевіряла б уже не те,
 // про що вона: банер помилки після ЗДІЙСНЕНОГО запиту, а не замість
 // нього. Гейт — передумова, і покритий він окремо
-// (`core/access/featureAccess.test.ts`, `hooks/nutritionAccessGate.test.tsx`).
+// (`core/access/featureAccess.test.ts`).
 vi.mock("../../core/access/useCanUse", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../core/access/useCanUse")>()),
   useCanUse: () => () => null,

@@ -23,21 +23,6 @@ export type NutritionDayPlan = {
   [key: string]: unknown;
 };
 
-export interface BackupPasswordDialogState {
-  mode: "upload" | "download";
-  title?: string;
-  description?: string;
-  /**
-   * Другий крок створення бекапу («Повтори пароль»): тут лежить пароль з
-   * першого кроку, з яким треба звірити повтор.
-   */
-  firstPassword?: string;
-}
-
-export interface RestoreConfirmState {
-  payload: unknown;
-}
-
 export interface EditingMealState {
   id?: string;
   date?: string;
@@ -72,15 +57,6 @@ export interface UseNutritionUiStateResult {
   shoppingBusy: boolean;
   setShoppingBusy: Dispatch<SetStateAction<boolean>>;
 
-  cloudBackupBusy: boolean;
-  setCloudBackupBusy: Dispatch<SetStateAction<boolean>>;
-  backupPasswordDialog: BackupPasswordDialogState | null;
-  setBackupPasswordDialog: Dispatch<
-    SetStateAction<BackupPasswordDialogState | null>
-  >;
-  restoreConfirm: RestoreConfirmState | null;
-  setRestoreConfirm: Dispatch<SetStateAction<RestoreConfirmState | null>>;
-
   pantryScannerOpen: boolean;
   setPantryScannerOpen: Dispatch<SetStateAction<boolean>>;
   pantryScanStatus: string;
@@ -112,12 +88,6 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
 
   const [shoppingBusy, setShoppingBusy] = useState(false);
 
-  const [cloudBackupBusy, setCloudBackupBusy] = useState(false);
-  const [backupPasswordDialog, setBackupPasswordDialog] =
-    useState<BackupPasswordDialogState | null>(null);
-  const [restoreConfirm, setRestoreConfirm] =
-    useState<RestoreConfirmState | null>(null);
-
   const [pantryScannerOpen, setPantryScannerOpen] = useState(false);
   const [pantryScanStatus, setPantryScanStatus] = useState("");
 
@@ -143,12 +113,6 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
     setDayPlanBusy,
     shoppingBusy,
     setShoppingBusy,
-    cloudBackupBusy,
-    setCloudBackupBusy,
-    backupPasswordDialog,
-    setBackupPasswordDialog,
-    restoreConfirm,
-    setRestoreConfirm,
     pantryScannerOpen,
     setPantryScannerOpen,
     pantryScanStatus,

@@ -99,27 +99,6 @@ vi.mock("./AddMealSheet", () => ({
     ) : null,
 }));
 
-vi.mock("@shared/components/ui/InputDialog", () => ({
-  InputDialog: ({
-    open,
-    onCancel,
-    title,
-  }: {
-    open: boolean;
-    title: string;
-    onCancel: () => void;
-    onConfirm: (v: string) => void;
-    description?: string;
-    type?: string;
-    placeholder?: string;
-  }) =>
-    open ? (
-      <div data-testid="input-dialog" data-title={title}>
-        <button onClick={onCancel}>cancel-input</button>
-      </div>
-    ) : null,
-}));
-
 vi.mock("@shared/components/ui/ConfirmDialog", () => ({
   ConfirmDialog: ({
     open,
@@ -200,12 +179,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     wrappedSaveMeal: vi.fn(),
     prefs: { mealTemplates: [] } as never,
     setPrefs: vi.fn(),
-    backupPasswordDialog: null,
-    setBackupPasswordDialog: vi.fn(),
-    handleBackupPasswordConfirm: vi.fn(),
-    restoreConfirm: null,
-    setRestoreConfirm: vi.fn(),
-    applyRestorePayload: vi.fn(),
     // Аркуш прийому (`MealTypeSheet`) робить undo після видалення свайпом.
     toast: { show: vi.fn(), dismiss: vi.fn() } as never,
     ...overrides,
@@ -358,103 +331,6 @@ describe("NutritionOverlays", () => {
       open: false,
       item: { name: "Рис" },
     });
-  });
-
-  it("shows InputDialog when backupPasswordDialog is set", () => {
-    render(
-      <NutritionOverlays
-        {...baseProps({
-          backupPasswordDialog: {
-            title: "Введіть пароль",
-            description: "для бекапу",
-          },
-        })}
-      />,
-    );
-    expect(screen.getByTestId("input-dialog")).toBeInTheDocument();
-    expect(screen.getByTestId("input-dialog")).toHaveAttribute(
-      "data-title",
-      "Введіть пароль",
-    );
-  });
-
-  it("calls setBackupPasswordDialog(null) when InputDialog is cancelled", () => {
-    const setBackupPasswordDialog = vi.fn();
-    render(
-      <NutritionOverlays
-        {...baseProps({
-          backupPasswordDialog: {
-            title: "Пароль",
-            description: "…",
-          },
-          setBackupPasswordDialog,
-        })}
-      />,
-    );
-    fireEvent.click(screen.getByText("cancel-input"));
-    expect(setBackupPasswordDialog).toHaveBeenCalledWith(null);
-  });
-
-  it("shows restore ConfirmDialog when restoreConfirm is set", () => {
-    render(
-      <NutritionOverlays
-        {...baseProps({
-          restoreConfirm: { payload: { version: 1 } },
-        })}
-      />,
-    );
-    const dialogs = screen.getAllByTestId("confirm-dialog");
-    const restoreDialog = dialogs.find(
-      (el) => el.getAttribute("data-title") === "Відновити бекап?",
-    );
-    expect(restoreDialog).toBeTruthy();
-  });
-
-  it("closes restore confirmation when cancelled", () => {
-    const setRestoreConfirm = vi.fn();
-    render(
-      <NutritionOverlays
-        {...baseProps({
-          restoreConfirm: { payload: { version: 1 } },
-          setRestoreConfirm,
-        })}
-      />,
-    );
-    const restoreDialog = screen
-      .getAllByTestId("confirm-dialog")
-      .find((el) => el.getAttribute("data-title") === "Відновити бекап?")!;
-    fireEvent.click(
-      Array.from(restoreDialog.querySelectorAll("button")).find(
-        (button) => button.textContent === "cancel",
-      )!,
-    );
-
-    expect(setRestoreConfirm).toHaveBeenCalledWith(null);
-  });
-
-  it("calls applyRestorePayload and setRestoreConfirm(null) on restore confirm", () => {
-    const applyRestorePayload = vi.fn();
-    const setRestoreConfirm = vi.fn();
-    render(
-      <NutritionOverlays
-        {...baseProps({
-          restoreConfirm: { payload: { version: 2 } },
-          applyRestorePayload,
-          setRestoreConfirm,
-        })}
-      />,
-    );
-    // The restore confirm dialog confirm button
-    const dialogs = screen.getAllByTestId("confirm-dialog");
-    const restoreDialog = dialogs.find(
-      (el) => el.getAttribute("data-title") === "Відновити бекап?",
-    )!;
-    fireEvent.click(
-      (restoreDialog.querySelector("button[onClick]") as HTMLElement) ||
-        restoreDialog.querySelector("button")!,
-    );
-    expect(applyRestorePayload).toHaveBeenCalledWith({ version: 2 });
-    expect(setRestoreConfirm).toHaveBeenCalledWith(null);
   });
 
   it("shows delete ConfirmDialog when pantry.confirmDeleteOpen is true", () => {

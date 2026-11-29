@@ -220,7 +220,10 @@ export function WaterHistorySheet({
     <Sheet open={open} onClose={onClose} title={t.title}>
       {!hasAnyData ? (
         <div className="flex flex-col gap-3">
-          <EmptyState compact title={t.emptyTitle} />
+          <EmptyState
+            compact
+            title={onSetDay ? te.emptyEditable : t.emptyTitle}
+          />
           {onSetDay && (
             // Історії ще немає, а внести воду за минулий день ніде: показуємо
             // останні 7 днів із нулями, кожен можна виправити.

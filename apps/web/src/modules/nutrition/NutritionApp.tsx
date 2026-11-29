@@ -52,7 +52,6 @@ import type {
 } from "./lib/nutritionRouter";
 import { useNutritionReminders } from "./hooks/useNutritionReminders";
 import { usePantryBarcodeScan } from "./hooks/usePantryBarcodeScan";
-import { useNutritionCloudBackup } from "./hooks/useNutritionCloudBackup";
 import { useNutritionRemoteActions } from "./hooks/useNutritionRemoteActions";
 import { useNutritionPwaAction } from "./hooks/useNutritionPwaAction";
 import { useNutritionRecipeCache } from "./hooks/useNutritionRecipeCache";
@@ -213,12 +212,6 @@ export default function NutritionApp({
     setDayPlanBusy,
     shoppingBusy,
     setShoppingBusy,
-    cloudBackupBusy,
-    setCloudBackupBusy,
-    backupPasswordDialog,
-    setBackupPasswordDialog,
-    restoreConfirm,
-    setRestoreConfirm,
     pantryScannerOpen,
     setPantryScannerOpen,
     pantryScanStatus,
@@ -379,18 +372,6 @@ export default function NutritionApp({
 
   // «Покласти куплене в комору»: структурно, лише те, що лягло, з відкатом.
   const shoppingToPantry = useShoppingToPantry({ shopping, pantry, toast });
-
-  const { handleBackupPasswordConfirm, applyRestorePayload } =
-    useNutritionCloudBackup({
-      toast,
-      setErr,
-      setDenial,
-      cloudBackupBusy,
-      setCloudBackupBusy,
-      backupPasswordDialog,
-      setBackupPasswordDialog,
-      setRestoreConfirm,
-    });
 
   const recipeCacheEntry = useMemo(
     () => readRecipeCache(recipeCacheKey),
@@ -705,12 +686,6 @@ export default function NutritionApp({
           wrappedSaveMeal={wrappedSaveMeal}
           prefs={prefs}
           setPrefs={setPrefs}
-          backupPasswordDialog={backupPasswordDialog}
-          setBackupPasswordDialog={setBackupPasswordDialog}
-          handleBackupPasswordConfirm={handleBackupPasswordConfirm}
-          restoreConfirm={restoreConfirm}
-          setRestoreConfirm={setRestoreConfirm}
-          applyRestorePayload={applyRestorePayload}
           addMealInitialStep={addMealInitialStep}
           addMealInitialSourceTab={addMealInitialSourceTab}
           addMealInitialMealType={addMealInitialMealType}

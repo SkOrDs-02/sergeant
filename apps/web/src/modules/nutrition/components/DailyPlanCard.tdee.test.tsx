@@ -24,6 +24,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { formatNumberUk, STORAGE_KEYS } from "@sergeant/shared";
 import {
@@ -190,5 +191,80 @@ describe("DailyPlanCard «Підказати з пресету»", () => {
     // Maintenance keeps protein at 1.6 g/kg of bodyweight (80 kg).
     expect(next.dailyTargetProtein_g).toBe(128);
     expect(next.dailyTargetFat_g).toBe(80);
+  });
+});
+
+// Рішення власника 2026-11-29: ціль з одного макро не породжує ккал сама.
+describe("DailyPlanCard: ккал з макро лише коли задано всі три", () => {
+  function StatefulCard() {
+    const [prefs, setPrefs] = useState<NutritionPrefs>(defaultNutritionPrefs());
+    return (
+      <MemoryRouter>
+        <ToastProvider>
+          <DailyPlanCard
+            prefs={prefs}
+            setPrefs={setPrefs}
+            pantryItems={[]}
+            busy={false}
+            dayPlan={null}
+            dayPlanBusy={false}
+            fetchDayPlan={() => {}}
+            regenMeal={() => {}}
+            addMealToLog={() => {}}
+            weekPlan={null}
+            weekPlanBusy={false}
+            fetchWeekPlan={() => {}}
+          />
+        </ToastProvider>
+      </MemoryRouter>
+    );
+  }
+  const commit = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.blur(screen.getByLabelText(label));
+  };
+
+  it("один макро не пише ккал і не викликає попередження про <800", () => {
+    render(<StatefulCard />);
+    commit("Білки (г)", "100");
+    expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);
+    expect(screen.queryByTestId("goal-range-warning")).toBeNull();
+    // Біометрії немає: замість числа підказка, що веде в «Мою норму».
+    expect(
+      screen.getByTestId("macro-suggestion-needs-norm"),
+    ).toBeInTheDocument();
+  });
+
+  it("з біометрією показує пропозицію, «Підставити» заповнює порожні поля", () => {
+    localStorage.setItem(
+      STORAGE_KEYS.HUB_BIOMETRICS,
+      JSON.stringify(completeBiometrics),
+    );
+    render(<StatefulCard />);
+    commit("Білки (г)", "100");
+    expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);
+    expect(screen.getByTestId("macro-suggestion")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Підставити" }));
+    expect(screen.getByLabelText("Білки (г)")).toHaveValue(100);
+    expect(
+      Number((screen.getByLabelText("Жири (г)") as HTMLInputElement).value),
+    ).toBeGreaterThan(0);
+    expect(
+      Number(
+        (screen.getByLabelText("Вуглеводи (г)") as HTMLInputElement).value,
+      ),
+    ).toBeGreaterThan(0);
+    expect(
+      Number((screen.getByLabelText("Ккал/день") as HTMLInputElement).value),
+    ).toBeGreaterThan(0);
+  });
+
+  it("три макро дають ккал як суму, як раніше", () => {
+    render(<StatefulCard />);
+    commit("Білки (г)", "100");
+    commit("Жири (г)", "50");
+    expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);
+    commit("Вуглеводи (г)", "200");
+    expect(screen.getByLabelText("Ккал/день")).toHaveValue(1650);
   });
 });

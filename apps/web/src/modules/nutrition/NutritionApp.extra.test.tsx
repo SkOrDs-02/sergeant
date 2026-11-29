@@ -141,12 +141,6 @@ vi.mock("./hooks/useNutritionUiState", () => ({
     setDayPlanBusy: vi.fn(),
     shoppingBusy: false,
     setShoppingBusy: vi.fn(),
-    cloudBackupBusy: false,
-    setCloudBackupBusy: vi.fn(),
-    backupPasswordDialog: null,
-    setBackupPasswordDialog: vi.fn(),
-    restoreConfirm: null,
-    setRestoreConfirm: vi.fn(),
     pantryScannerOpen: false,
     setPantryScannerOpen: vi.fn(),
     pantryScanStatus: "",
@@ -199,13 +193,6 @@ vi.mock("./hooks/usePantryBarcodeScan", () => ({
     notice: null,
     retry: vi.fn(),
     dismissNotice: vi.fn(),
-  })),
-}));
-
-vi.mock("./hooks/useNutritionCloudBackup", () => ({
-  useNutritionCloudBackup: vi.fn(() => ({
-    handleBackupPasswordConfirm: vi.fn(),
-    applyRestorePayload: vi.fn(),
   })),
 }));
 

@@ -16,11 +16,9 @@ import { Measure } from "@shared/components/ui/Measure";
 import { SkeletonMealCard } from "@shared/components/ui/Skeleton";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { openHubSettingsSection } from "@shared/lib/modules/hubNav";
-import {
-  kcalFromMacros,
-  type NutritionPrefs,
-  type PantryItem,
-} from "@sergeant/nutrition-domain";
+import type { NutritionPrefs, PantryItem } from "@sergeant/nutrition-domain";
+import { applyGoalCommit } from "../lib/goalCommit";
+import { DailyPlanMacroSuggestion } from "./DailyPlanMacroSuggestion";
 import type {
   NutritionDayPlan,
   NutritionWeekPlan,
@@ -180,50 +178,7 @@ export function DailyPlanCard({
                 <GoalNumberInput
                   value={prefs[key] ?? null}
                   field={GOAL_FIELD[key]}
-                  onCommit={(v) =>
-                    setPrefs((p) => {
-                      const next = {
-                        ...p,
-                        [key]: v,
-                        adaptiveGoalEnabled: false,
-                      };
-                      // Авто-перерахунок Ккал лише коли користувач явно не
-                      // задав ціль (kcal === null) або коли вона дорівнює
-                      // попередньому авто-значенню. Інакше тиха перезапис
-                      // зʼїдала кастомні значення (M7 з аудиту).
-                      if (key !== "dailyTargetKcal") {
-                        const prevProt = p.dailyTargetProtein_g ?? 0;
-                        const prevFat = p.dailyTargetFat_g ?? 0;
-                        const prevCarb = p.dailyTargetCarbs_g ?? 0;
-                        const prevCalc = Math.round(
-                          kcalFromMacros({
-                            protein_g: prevProt,
-                            fat_g: prevFat,
-                            carbs_g: prevCarb,
-                          }),
-                        );
-                        const isAutoKcal =
-                          p.dailyTargetKcal == null ||
-                          p.dailyTargetKcal === prevCalc;
-                        if (isAutoKcal) {
-                          const prot =
-                            key === "dailyTargetProtein_g" ? v : prevProt;
-                          const fat = key === "dailyTargetFat_g" ? v : prevFat;
-                          const carb =
-                            key === "dailyTargetCarbs_g" ? v : prevCarb;
-                          const calc = Math.round(
-                            kcalFromMacros({
-                              protein_g: prot,
-                              fat_g: fat,
-                              carbs_g: carb,
-                            }),
-                          );
-                          next.dailyTargetKcal = calc > 0 ? calc : null;
-                        }
-                      }
-                      return next;
-                    })
-                  }
+                  onCommit={(v) => setPrefs((p) => applyGoalCommit(p, key, v))}
                   aria-label={unit ? `${label} (${unit})` : label}
                   disabled={busy || dayPlanBusy || firstPullLoading}
                 />
@@ -234,6 +189,12 @@ export function DailyPlanCard({
           <MacroRatioBar prefs={prefs} />
 
           <MissingMacrosHint prefs={prefs} setPrefs={setPrefs} busy={busy} />
+
+          <DailyPlanMacroSuggestion
+            prefs={prefs}
+            setPrefs={setPrefs}
+            busy={busy}
+          />
 
           <MacroKcalWarning prefs={prefs} setPrefs={setPrefs} busy={busy} />
 

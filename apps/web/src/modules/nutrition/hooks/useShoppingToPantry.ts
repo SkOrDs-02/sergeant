@@ -11,6 +11,12 @@
  * памʼяті на вкладці «Комора», а позиція зі списку зникала). Після дії тост
  * «N позицій у коморі» з «Повернути».
  *
+ * AI-CONTEXT: питання не зберігає копію позиції, а ВИВОДИТЬСЯ з позначених
+ * позицій списку: у стані лежать лише id тих, кого вже спитали. Тому воно
+ * повертається, коли людина пішла з вкладки (чи з модуля) і повернулась, а
+ * позиції лишились позначеними, і показує свіжу кількість. Id переживають
+ * розмонтування модуля в `ASKED_SHOP_IDS` (памʼять сесії, не сховище).
+ *
  * AI-CONTEXT: кожна зміна кількості пише подію `replenish` (ADR-0077) -
  * це робить `upsertItemForAutoImport`; відкат іде через `revertReplenish`
  * (чекпойнт `adjust`), журнал не мутується.
@@ -44,6 +50,14 @@ interface ReadyEntry {
   item: PantryItem;
 }
 
+/** Id позицій списку, про які вже питали; живе довше за розмонтований модуль. */
+const ASKED_SHOP_IDS = new Set<string>();
+
+/** Лише для тестів: скинути памʼять питань між кейсами. */
+export function resetAskedShoppingUnits(): void {
+  ASKED_SHOP_IDS.clear();
+}
+
 interface AmbiguousEntry {
   shopId: string;
   item: PantryItem;
@@ -70,7 +84,13 @@ export function useShoppingToPantry({
   pantry: PantryController;
   toast: Toast;
 }): ShoppingToPantry {
-  const [pending, setPending] = useState<AmbiguousEntry[]>([]);
+  const [asked, setAsked] = useState<ReadonlySet<string>>(
+    () => new Set(ASKED_SHOP_IDS),
+  );
+  useEffect(() => {
+    ASKED_SHOP_IDS.clear();
+    for (const id of asked) ASKED_SHOP_IDS.add(id);
+  }, [asked]);
   // Тост-відкат читає свіжий стан у мить тапу, а не знімок моменту дії.
   const shoppingRef = useRef(shopping);
   const pantryRef = useRef(pantry);
@@ -79,18 +99,22 @@ export function useShoppingToPantry({
     pantryRef.current = pantry;
   });
 
-  // Позиція, яку зняли з позначки чи прибрали, питання не заслуговує.
-  const checkedIds = useMemo(
-    () => new Set(shopping.checkedItems.map((i) => i.id)),
-    [shopping.checkedItems],
+  // Питання стосується лише позначеної позиції з досі неясною одиницею:
+  // зняту з позначки чи прибрану, а також ту, що вже має запамʼятану
+  // одиницю, воно не заслуговує (інакше при повторній позначці воно
+  // вискакувало б само).
+  const live = useMemo<AmbiguousEntry[]>(
+    () =>
+      shopping.checkedItems
+        .filter((i) => asked.has(i.id))
+        .map((i) => ({
+          shopId: i.id,
+          item: resolveAmbiguousItemWithMemory(shoppingItemToPantryItem(i)),
+        }))
+        .filter((e) => e.item.name && e.item.ambiguousQty),
+    [shopping.checkedItems, asked],
   );
-  const live = useMemo(
-    () => pending.filter((e) => checkedIds.has(e.shopId)),
-    [pending, checkedIds],
-  );
-  // Зняту з позначки позицію питання більше не стосується: інакше при
-  // повторній позначці воно вискакувало б само, зі старою кількістю.
-  if (live.length !== pending.length) setPending(live);
+  if (live.length !== asked.size) setAsked(new Set(live.map((e) => e.shopId)));
   const ambiguousShopIds = useMemo(
     () => new Set(live.map((e) => e.shopId)),
     [live],
@@ -158,7 +182,8 @@ export function useShoppingToPantry({
       if (item.ambiguousQty) asking.push({ shopId: shopItem.id, item });
       else ready.push({ shopId: shopItem.id, item });
     }
-    if (asking.length > 0) setPending((cur) => [...cur, ...asking]);
+    if (asking.length > 0)
+      setAsked((cur) => new Set([...cur, ...asking.map((e) => e.shopId)]));
     commit(ready);
   }, [ambiguousShopIds, commit]);
 
@@ -176,7 +201,7 @@ export function useShoppingToPantry({
       const fresh = shoppingItemToPantryItem(current);
       const { ambiguousQty, ...rest } = fresh;
       const item: PantryItem = ambiguousQty ? { ...rest, unit } : fresh;
-      setPending((cur) => cur.filter((e) => e.shopId !== entry.shopId));
+      setAsked((cur) => new Set([...cur].filter((id) => id !== entry.shopId)));
       commit([{ shopId: entry.shopId, item }]);
     },
     [live, commit],
@@ -186,7 +211,7 @@ export function useShoppingToPantry({
     (idx: number) => {
       const entry = live[idx];
       if (!entry) return;
-      setPending((cur) => cur.filter((e) => e.shopId !== entry.shopId));
+      setAsked((cur) => new Set([...cur].filter((id) => id !== entry.shopId)));
     },
     [live],
   );

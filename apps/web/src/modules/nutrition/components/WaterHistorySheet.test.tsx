@@ -175,7 +175,10 @@ describe("WaterHistorySheet", () => {
           onSetDay={onSetDay}
         />,
       );
-      expect(screen.getByText("Поки немає історії")).toBeInTheDocument();
+      expect(
+        screen.getByText("Води ще не записано. Можна внести за минулі дні."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Поки немає історії")).not.toBeInTheDocument();
       expect(
         screen.getAllByRole("button", { name: /Змінити воду за/ }),
       ).toHaveLength(7);
