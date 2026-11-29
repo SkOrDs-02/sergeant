@@ -188,12 +188,12 @@ describe("FinykSection extra branches", () => {
   it("cancels the disconnect confirm modal without disconnecting", async () => {
     mockedSyncState.mockResolvedValue(ACTIVE);
     renderSection();
-    fireEvent.click(await screen.findByText("Відʼєднати"));
+    fireEvent.click(await screen.findByText("Відключити Monobank"));
 
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByText("Скасувати"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
 
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mockedDisconnect).not.toHaveBeenCalled();
   });
 
@@ -245,14 +245,16 @@ describe("FinykSection extra branches", () => {
     mockedSyncState.mockResolvedValue(ACTIVE);
     mockedDisconnect.mockRejectedValue(new Error("disconnect failed"));
     renderSection();
-    fireEvent.click(await screen.findByText("Відʼєднати"));
+    fireEvent.click(await screen.findByText("Відключити Monobank"));
 
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByText("Вийти"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Лишити історію" }),
+    );
 
     await waitFor(() => expect(mockedDisconnect).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "disconnect failed",
+      "Не вдалося відключити Monobank. Спробуй ще раз.",
     );
     expect(screen.getByText("Синхронізація активна")).toBeInTheDocument();
   });

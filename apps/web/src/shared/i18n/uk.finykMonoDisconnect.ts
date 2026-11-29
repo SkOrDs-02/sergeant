@@ -46,6 +46,8 @@ export const finykMonoDisconnectMessages = {
 
     errors: {
       disconnectFailed: "Не вдалося відключити Monobank. Спробуй ще раз.",
+      /** Банк уже відключено, видалення не вдалося з іншої причини. */
+      bankDisconnectedNote: "Банк відключено, операції лишились.",
       /** Банк уже відключено, а видалення не вдалося. */
       deleteFailedAfterDisconnect:
         "Банк відключено, але операції не видалено. Спробуй ще раз.",

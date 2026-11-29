@@ -116,6 +116,27 @@ export async function deleteMonoTransactionsOfAccounts(
 }
 
 /**
+ * Повне очищення дзеркала банку цього користувача: операції, рахунки і знімки
+ * балансів. Викликається, коли банківську історію видалено (явна дія людини
+ * на цьому пристрої або `hasStoredHistory === false` від сервера після
+ * видалення з іншого пристрою). Ручні записи, категорії й бюджети живуть в
+ * інших таблицях і не зачіпаються. Ідемпотентне.
+ */
+export async function clearMonoMirror(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<void> {
+  if (!userId) return;
+  for (const table of [
+    "finyk_mono_transactions",
+    "finyk_mono_accounts",
+    "finyk_mono_account_snapshots",
+  ]) {
+    await client.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+  }
+}
+
+/**
  * Upsert the user's Mono account list. Each account is keyed by
  * `(user_id, account_id)` and `data_json` carries the full DTO so
  * surfaces that need cashback type / IBAN / sendId can read them

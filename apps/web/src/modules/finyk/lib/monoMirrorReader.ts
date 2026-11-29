@@ -130,6 +130,22 @@ export function getVisibleFinykMonoMirrorStateWithLastGood(): SqliteMonoMirrorCa
   return transactions === raw.transactions ? raw : { ...raw, transactions };
 }
 
+/**
+ * Скидає памʼятний кеш дзеркала після того, як рядки з SQLite видалено
+ * (`clearMonoMirror`). На відміну від `clearFinykMonoMirrorCache` (тільки для
+ * тестів) це продакшн-шлях: також скидає `lastGoodTransactions` (інакше
+ * `...WithLastGood` повертав би видалені операції) і «закриває» усі
+ * перечитування, що вже летять, щоб їхній запізнілий результат не
+ * повернув видалене.
+ */
+export function dropFinykMonoMirrorCache(): void {
+  cache = EMPTY_CACHE;
+  cacheUserId = null;
+  lastGoodTransactions = [];
+  refreshSeq += 1;
+  publishedSeq = refreshSeq;
+}
+
 /** Test-only escape hatch: clears the cache between specs. */
 export function clearFinykMonoMirrorCache(): void {
   cache = EMPTY_CACHE;
@@ -286,11 +302,12 @@ export async function refreshFinykMonoMirrorState(
     if (acc && typeof acc.id === "string") accounts.push(acc);
   }
 
+  if (seq <= publishedSeq) return cache;
+  // Після перевірки черги: запізнілий refresh (напр. запущений до видалення
+  // історії) не має воскрешати `lastGoodTransactions`.
   if (transactions.length > 0) {
     lastGoodTransactions = transactions;
   }
-
-  if (seq <= publishedSeq) return cache;
   publishedSeq = seq;
   cacheUserId = userId;
   cache = {

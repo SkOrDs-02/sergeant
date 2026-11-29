@@ -18,12 +18,22 @@ import { cn } from "@shared/lib/ui/cn";
 import { BackfillProgressPill } from "@finyk/components/BackfillProgressPill";
 import { useMonoBackfillProgress } from "@finyk/hooks/useMonoBackfillProgress";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
+import { formatDateFull } from "@shared/lib/time/formatDate";
+import { messages } from "@shared/i18n/uk";
+import { useMonoDisconnectFlow } from "@finyk/hooks/useMonoDisconnectFlow";
+import { useMonoHistoryStatus } from "@finyk/hooks/useMonoHistoryStatus";
+import {
+  deleteMonoBankHistory,
+  isForeignHistoryConflict,
+  monoFlowErrorMessage,
+} from "@finyk/lib/monoDisconnectFlow";
+import { MonoDisconnectDialog } from "./MonoDisconnectDialog";
 import { SettingsSubGroup } from "./SettingsPrimitives";
 import { MonoTokenInlineForm } from "./MonoTokenInlineForm";
 import { failedCopy } from "@shared/i18n/failedCopy";
 import { useSessionReady } from "../auth/useSessionReady";
 
-type ConfirmKind = "cache" | "disconnect" | null;
+type ConfirmKind = "cache" | null;
 
 interface FinykWebhookServiceSectionProps {
   inView: boolean;
@@ -31,15 +41,10 @@ interface FinykWebhookServiceSectionProps {
 
 const COPY = {
   clearCacheTitle: "Перезавантажити операції?",
-  disconnectTitle: "Вийти з Monobank?",
   clearCacheBody:
     "Списки операцій завантажаться із сервера заново. Історія, ручні записи й категорії залишаться.",
-  disconnectBody:
-    "Операції з Monobank перестануть надходити. Щоб повернути, введи токен заново.",
   clear: "Перезавантажити",
-  exit: "Вийти",
   accounts: "рахунків",
-  disconnect: "Відʼєднати",
   tokenHelp:
     "Токен зберігається на сервері, не в браузері. Mono → Налаштування → Інші → API.",
   connect: "Підключити Monobank",
@@ -97,6 +102,12 @@ export function FinykWebhookServiceSection({
   const [webhookError, setWebhookError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [reloading, setReloading] = useState(false);
+  // 409 `MONO_HISTORY_FROM_OTHER_CLIENT` при підключенні: токен лишається в
+  // полі, тож повторний connect після видалення старої історії йде без вводу.
+  const [historyConflict, setHistoryConflict] = useState(false);
+  const [resolvingConflict, setResolvingConflict] = useState(false);
+  const disconnectFlow = useMonoDisconnectFlow();
+  const monoCopy = messages.finyk.monoDisconnect;
 
   const syncStateQuery = useQuery<MonoSyncState>({
     queryKey: finykKeys.monoSyncState,
@@ -140,6 +151,19 @@ export function FinykWebhookServiceSection({
     enabled: inView && webhookConnected,
   });
 
+  const historyStatus = useMonoHistoryStatus(webhookSyncState);
+  const hasStoredServerHistory =
+    webhookSyncState?.status === "disconnected" &&
+    webhookSyncState.hasStoredHistory === true;
+  const historyLine = historyStatus.historyAsOf
+    ? monoCopy.disconnectedWithHistory.replace(
+        "{date}",
+        formatDateFull(historyStatus.historyAsOf, {
+          timeZone: KYIV_TIME_ZONE,
+        }),
+      )
+    : monoCopy.disconnectedWithHistoryNoDate;
+
   const connectWebhook = async () => {
     const clean = webhookTokenInput.trim();
     if (!clean) {
@@ -148,6 +172,7 @@ export function FinykWebhookServiceSection({
     }
     setWebhookConnecting(true);
     setWebhookError("");
+    setHistoryConflict(false);
     try {
       await monoWebhookApi.connect(clean, {
         signal: AbortSignal.timeout(30_000),
@@ -161,7 +186,9 @@ export function FinykWebhookServiceSection({
       });
       queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
     } catch (error) {
-      if (isApiError(error) && error.kind === "http" && error.isAuth) {
+      if (isForeignHistoryConflict(error)) {
+        setHistoryConflict(true);
+      } else if (isApiError(error) && error.kind === "http" && error.isAuth) {
         setWebhookError(
           error.serverMessage ||
             "Токен Monobank недійсний або прострочений. Встав новий.",
@@ -176,22 +203,22 @@ export function FinykWebhookServiceSection({
     }
   };
 
-  const disconnectWebhook = async () => {
+  const resolveHistoryConflict = async () => {
+    if (resolvingConflict) return;
+    setResolvingConflict(true);
     setWebhookError("");
     try {
-      await monoWebhookApi.disconnect();
+      await deleteMonoBankHistory(queryClient);
     } catch (error) {
       setWebhookError(
-        error instanceof Error && error.message
-          ? error.message
-          : "Не вдалося відʼєднати Monobank",
+        monoFlowErrorMessage(error, { fallback: monoCopy.conflict.failed }),
       );
+      setResolvingConflict(false);
       return;
     }
-    queryClient.removeQueries({ queryKey: finykKeys.mono });
-    queryClient.removeQueries({ queryKey: finykKeys.monoSyncState });
-    queryClient.removeQueries({ queryKey: finykKeys.monoWebhookAccounts });
-    queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
+    setHistoryConflict(false);
+    setResolvingConflict(false);
+    await connectWebhook();
   };
 
   const triggerBackfill = async () => {
@@ -248,21 +275,17 @@ export function FinykWebhookServiceSection({
     <>
       <ConfirmDialog
         open={confirmKind !== null}
-        title={
-          confirmKind === "cache" ? COPY.clearCacheTitle : COPY.disconnectTitle
-        }
-        description={
-          confirmKind === "cache" ? COPY.clearCacheBody : COPY.disconnectBody
-        }
-        confirmLabel={confirmKind === "cache" ? COPY.clear : COPY.exit}
-        danger={confirmKind === "disconnect"}
+        title={COPY.clearCacheTitle}
+        description={COPY.clearCacheBody}
+        confirmLabel={COPY.clear}
+        danger={false}
         onCancel={() => setConfirmKind(null)}
         onConfirm={() => {
           if (confirmKind === "cache") void clearTxCache();
-          if (confirmKind === "disconnect") disconnectWebhook();
           setConfirmKind(null);
         }}
       />
+      <MonoDisconnectDialog flow={disconnectFlow} />
 
       <SettingsSubGroup title={COPY.integrationTitle}>
         <ContentGroup
@@ -328,9 +351,9 @@ export function FinykWebhookServiceSection({
                     variant="outline"
                     tone="danger"
                     className="flex-1 h-11"
-                    onClick={() => setConfirmKind("disconnect")}
+                    onClick={() => disconnectFlow.begin("disconnect")}
                   >
-                    {COPY.disconnect}
+                    {monoCopy.button}
                   </Button>
                 </ContentRow>
               </ContentGroup>
@@ -356,9 +379,9 @@ export function FinykWebhookServiceSection({
                 variant="outline"
                 tone="danger"
                 className="w-full h-11"
-                onClick={() => setConfirmKind("disconnect")}
+                onClick={() => disconnectFlow.begin("disconnect")}
               >
-                {COPY.disconnect}
+                {monoCopy.button}
               </Button>
             </div>
           ) : webhookCheckFailed ? (
@@ -379,14 +402,77 @@ export function FinykWebhookServiceSection({
               </Button>
             </div>
           ) : (
-            <MonoTokenInlineForm
-              value={webhookTokenInput}
-              onChange={setWebhookTokenInput}
-              onSubmit={connectWebhook}
-              submitting={webhookConnecting}
-              submitLabel={COPY.connect}
-              help={COPY.tokenHelp}
-            />
+            <div className="space-y-3">
+              {historyStatus.bankDisconnectedWithHistory && (
+                <ContentGroup>
+                  <ContentRow className="space-y-2">
+                    <div>
+                      <div className="text-style-label">
+                        {hasStoredServerHistory
+                          ? monoCopy.storedHistoryRow
+                          : historyLine}
+                      </div>
+                      {hasStoredServerHistory && (
+                        <div className="text-style-caption text-subtle mt-0.5">
+                          {historyLine}
+                        </div>
+                      )}
+                    </div>
+                    {hasStoredServerHistory && (
+                      <Button
+                        variant="outline"
+                        tone="danger"
+                        className="w-full h-11"
+                        onClick={() => disconnectFlow.begin("deleteOnly")}
+                      >
+                        {monoCopy.storedHistoryDelete}
+                      </Button>
+                    )}
+                  </ContentRow>
+                </ContentGroup>
+              )}
+              <MonoTokenInlineForm
+                value={webhookTokenInput}
+                onChange={setWebhookTokenInput}
+                onSubmit={connectWebhook}
+                submitting={webhookConnecting}
+                submitLabel={COPY.connect}
+                help={COPY.tokenHelp}
+              />
+            </div>
+          )}
+          {historyConflict && (
+            <div
+              className="mt-3 space-y-2 rounded-panel border border-warning/40 bg-panel px-3 py-2.5"
+              role="alert"
+            >
+              <p className="text-style-label text-text">
+                {monoCopy.conflict.title}
+              </p>
+              <p className="text-style-caption text-muted">
+                {monoCopy.conflict.body}
+              </p>
+              <Button
+                variant="solid"
+                tone="danger"
+                className="w-full h-11"
+                disabled={resolvingConflict}
+                loading={resolvingConflict}
+                onClick={() => void resolveHistoryConflict()}
+              >
+                {resolvingConflict
+                  ? monoCopy.conflict.working
+                  : monoCopy.conflict.deleteAndConnect}
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full h-11"
+                disabled={resolvingConflict}
+                onClick={() => setHistoryConflict(false)}
+              >
+                {monoCopy.conflict.cancel}
+              </Button>
+            </div>
           )}
           {webhookError && (
             <p

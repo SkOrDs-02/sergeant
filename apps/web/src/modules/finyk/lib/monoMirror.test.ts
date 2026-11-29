@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import {
+  clearMonoMirror,
   deleteMonoTransactionsOfAccounts,
   writeMonoTransactions,
   writeMonoAccounts,
@@ -17,6 +18,7 @@ import {
 } from "./monoMirror";
 import {
   clearFinykMonoMirrorCache,
+  dropFinykMonoMirrorCache,
   getCachedFinykMonoMirrorState,
   getCachedFinykMonoMirrorStateWithLastGood,
   refreshFinykMonoMirrorState,
@@ -449,5 +451,80 @@ describe("getCachedFinykMonoMirrorStateWithLastGood (last-good fallback)", () =>
     const result = getCachedFinykMonoMirrorStateWithLastGood();
     // lastGood should reflect the second (most recent) non-empty snapshot
     expect(result.transactions.map((t) => t.id).sort()).toContain("second");
+  });
+});
+
+describe("clearMonoMirror", () => {
+  async function count(table: string, userId: string): Promise<number> {
+    const rows = await handle.client.all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`,
+      [userId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async function seed(userId: string) {
+    await writeMonoTransactions(handle.client, userId, [
+      tx({ id: "a", time: 1 }),
+      tx({ id: "b", time: 2 }),
+    ]);
+    await writeMonoAccounts(handle.client, userId, [{ id: "acc-1" }]);
+    await writeMonoAccountSnapshots(
+      handle.client,
+      userId,
+      [{ id: "acc-1", balance: 100 }],
+      "2026-06-01T10:00:00.000Z",
+    );
+  }
+
+  it("прибирає операції, рахунки і знімки балансів користувача", async () => {
+    await seed(UID);
+    expect(await count("finyk_mono_transactions", UID)).toBe(2);
+
+    await clearMonoMirror(handle.client, UID);
+
+    expect(await count("finyk_mono_transactions", UID)).toBe(0);
+    expect(await count("finyk_mono_accounts", UID)).toBe(0);
+    expect(await count("finyk_mono_account_snapshots", UID)).toBe(0);
+  });
+
+  it("не чіпає дані іншого користувача", async () => {
+    await seed(UID);
+    await seed("user-2");
+
+    await clearMonoMirror(handle.client, UID);
+
+    expect(await count("finyk_mono_transactions", "user-2")).toBe(2);
+    expect(await count("finyk_mono_accounts", "user-2")).toBe(1);
+    expect(await count("finyk_mono_account_snapshots", "user-2")).toBe(1);
+  });
+
+  it("порожній userId і повторний виклик нічого не ламають", async () => {
+    await seed(UID);
+    await clearMonoMirror(handle.client, "");
+    expect(await count("finyk_mono_transactions", UID)).toBe(2);
+    await clearMonoMirror(handle.client, UID);
+    await clearMonoMirror(handle.client, UID);
+    expect(await count("finyk_mono_transactions", UID)).toBe(0);
+  });
+
+  it("після очищення refresh віддає порожній кеш, а dropFinykMonoMirrorCache скидає last-good", async () => {
+    await seed(UID);
+    await refreshFinykMonoMirrorState(handle.client, UID);
+    expect(getCachedFinykMonoMirrorState().transactions).toHaveLength(2);
+
+    await clearMonoMirror(handle.client, UID);
+    // last-good ще тримає видалені операції, доки кеш не скинуто.
+    expect(
+      getCachedFinykMonoMirrorStateWithLastGood().transactions,
+    ).toHaveLength(2);
+
+    dropFinykMonoMirrorCache();
+
+    expect(getCachedFinykMonoMirrorState().transactions).toEqual([]);
+    expect(getCachedFinykMonoMirrorState().accounts).toEqual([]);
+    expect(getCachedFinykMonoMirrorStateWithLastGood().transactions).toEqual(
+      [],
+    );
   });
 });
