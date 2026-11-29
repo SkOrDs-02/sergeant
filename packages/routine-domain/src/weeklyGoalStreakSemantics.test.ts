@@ -139,3 +139,29 @@ describe("тижнева серія: пауза, межі звички, «не �
     ).toBe(3);
   });
 });
+
+describe("майбутні відмітки в поточній тижневій серії", () => {
+  it("поточна не обганяє найдовшу, коли в історії є відмітка після сьогодні", async () => {
+    const { weeklyGoalStreakBreakdown } = await import("./weeklyGoalStreak");
+    const { longestStreakForHabit } = await import("./flexStreak");
+    const habit = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+      weeklyTarget: 3,
+      weekdays: [],
+      startDate: "2026-11-02",
+      archived: false,
+      paused: false,
+      createdAt: "2026-11-02T08:00:00.000Z",
+    } as unknown as Parameters<typeof weeklyGoalStreakBreakdown>[0];
+    const marks = ["2026-11-23", "2026-11-24", "2026-11-27"];
+    const today = "2026-11-25";
+    const current = weeklyGoalStreakBreakdown(habit, marks, today);
+    expect(current.weeks).toBe(0);
+    expect(current.currentWeekWorkouts).toBe(2);
+    expect(longestStreakForHabit(habit, marks, today)).toBeGreaterThanOrEqual(
+      current.weeks,
+    );
+  });
+});

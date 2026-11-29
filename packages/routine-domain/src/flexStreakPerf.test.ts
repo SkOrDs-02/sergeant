@@ -147,7 +147,13 @@ describe("еквівалентність нових проходів стари�
         oldWeeklyMax(habit, done),
       );
       expect(weeklyGoalStreakWeeks(habit, done, today), `cur case ${c}`).toBe(
-        oldWeeklyWeeks(habit, done, today),
+        // Еталон рахував і майбутні відмітки; нова поточна серія їх відсікає
+        // (як «найдовша»), тож еталону даємо історію до сьогодні включно.
+        oldWeeklyWeeks(
+          habit,
+          done.filter((k) => k <= today),
+          today,
+        ),
       );
     }
   }, 120_000);

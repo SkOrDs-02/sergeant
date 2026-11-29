@@ -32,6 +32,7 @@ export * from "./habitRangeRows.js";
 // grace-бюджет. Старий `streakForHabit` лишається поруч, доки всі
 // споживачі не перемкнені.
 export * from "./flexStreak.js";
+export * from "./streakAtRisk.js";
 export * from "./weeklyGoalStreak.js";
 export * from "./quickStats.js";
 export * from "./dayProgress.js";

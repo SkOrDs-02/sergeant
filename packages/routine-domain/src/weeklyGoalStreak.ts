@@ -133,7 +133,9 @@ export function weeklyGoalStreakBreakdown(
   todayKey: string,
   opts: WeeklyGoalStreakOptions = {},
 ): WeeklyGoalStreakBreakdown {
-  const doneDays = collectDoneDays(completionsForHabit);
+  // Майбутні відмітки (> сьогодні) не рахуємо, як і в «найдовшій»
+  // (`longestStreakForHabit`): інакше поточна серія обганяла б найдовшу.
+  const doneDays = collectDoneDays(completionsForHabit, todayKey);
   const weekInfo = createWeekEvaluator(habit, doneDays, opts.skipsForHabit);
   const currentMonday = mondayDayNumber(dayNumberFromKey(todayKey));
   const cur = weekInfo(currentMonday);
