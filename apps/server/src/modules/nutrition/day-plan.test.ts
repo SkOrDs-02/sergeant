@@ -12,6 +12,10 @@ import handler from "./day-plan.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
 
+/** Мінімальна валідна відповідь моделі: порожній план тепер 502 AI_BAD_OUTPUT. */
+const OK_PLAN_TEXT =
+  '{"meals":[{"type":"lunch","name":"Суп","label":"Обід","kcal":300,"protein_g":10,"fat_g":10,"carbs_g":40}]}';
+
 interface TestRes {
   statusCode: number;
   body: unknown;
@@ -152,11 +156,13 @@ describe("nutrition day-plan handler", () => {
       rawText: null,
     });
 
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: "{}" });
-    const emptyRes = makeRes();
-    await handler(makeReq({ pantry: [], locale: "uk-UA" }), emptyRes);
-
-    expect(asRecord(emptyRes.body)["rawText"]).toBe("{}");
+    // Порожній план і не-JSON: 502 AI_BAD_OUTPUT (квота повертається).
+    for (const text of ["{}", '{"meals":[]}', 'обірвано {"meals": [{']) {
+      invokeLLM.mockResolvedValueOnce({ ok: true, text });
+      await expect(
+        handler(makeReq({ pantry: [], locale: "uk-UA" }), makeRes()),
+      ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    }
   });
 
   it("limits normalized meals to six entries", async () => {
@@ -191,7 +197,7 @@ describe("nutrition day-plan handler", () => {
   });
 
   it("passes regenerateMealType into the prompt", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       makeReq({
@@ -224,7 +230,7 @@ describe("nutrition day-plan handler", () => {
   });
 
   it("uses default targets prompt when kcal target is absent", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       makeReq({
@@ -260,7 +266,7 @@ describe("nutrition day-plan handler", () => {
     // одно спирався на комору. Причина була двошарова — параметр не доїжджав
     // до сервера ВЗАГАЛІ, а system-промпт беззастережно просив
     // «використовувати продукти з наявного списку».
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       makeReq({
@@ -282,7 +288,7 @@ describe("nutrition day-plan handler", () => {
   });
 
   it("pantryMode=only просить рівно наявне", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       makeReq({
@@ -322,7 +328,7 @@ describe("nutrition day-plan handler", () => {
   );
 
   it("без pantryMode поведінка лишається історичною (prefer)", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       makeReq({
@@ -403,7 +409,7 @@ describe("nutrition day-plan handler", () => {
       expect(plan["totalCarbs_g"]).toBe(120);
     });
 
-    it("дірка в макросі лишає число моделі — занижена сума гірша", async () => {
+    it("дірка в макросі дає null, а не число моделі (воно включає обрізані прийоми)", async () => {
       invokeLLM.mockResolvedValueOnce({
         ok: true,
         text: JSON.stringify({
@@ -423,13 +429,41 @@ describe("nutrition day-plan handler", () => {
       await handler(makeReq({ pantry: [], locale: "uk-UA" }), res);
 
       const plan = asRecord(asRecord(res.body)["plan"]);
-      expect(plan["totalProtein_g"]).toBe(85);
+      expect(plan["totalProtein_g"]).toBeNull();
       expect(plan["totalKcal"]).toBe(1000);
+    });
+
+    it("числа поза межами → null, від'ємні й порожній рядок не стають числами", async () => {
+      invokeLLM.mockResolvedValueOnce({
+        ok: true,
+        text: JSON.stringify({
+          meals: [
+            {
+              type: "lunch",
+              name: "x".repeat(500),
+              kcal: 99999,
+              protein_g: -5,
+              fat_g: "",
+              carbs_g: 1001,
+            },
+          ],
+        }),
+      });
+      const res = makeRes();
+      await handler(makeReq({ pantry: [], locale: "uk-UA" }), res);
+      const plan = asRecord(asRecord(res.body)["plan"]);
+      const meal = asRecord((plan["meals"] as unknown[])[0]);
+      expect(meal["kcal"]).toBeNull();
+      expect(meal["protein_g"]).toBeNull();
+      expect(meal["fat_g"]).toBeNull();
+      expect(meal["carbs_g"]).toBeNull();
+      expect((meal["name"] as string).length).toBe(200);
+      expect(plan["totalKcal"]).toBeNull();
     });
   });
 
   it("passes userId to the provider when session user is present", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"meals":[]}' });
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
 
     await handler(
       {

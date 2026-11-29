@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import type { Request, RequestHandler } from "express";
 import { withBypassContext, withUserContext } from "../../db.js";
 import { requireAiQuota } from "../../http/index.js";
+import {
+  isAiBadOutput,
+  isRefundableStatus,
+} from "../../http/requireAiQuota.js";
 import { logger } from "../../obs/logger.js";
 
 /**
@@ -26,6 +30,13 @@ import { logger } from "../../obs/logger.js";
 
 /** Скільки refine того самого кадру лишається «продовженням» після analyze. */
 export const REFINE_GRANT_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Скільки БЕЗКОШТОВНИХ refine-ів дає один грант (один платний analyze кадру).
+ * Далі refine того ж кадру йде у звичайну квоту `week:photo`. Лічильник живе в
+ * `ai_photo_refine_grants.refines_used` (міграція 179).
+ */
+export const REFINE_GRANT_MAX_FREE_REFINES = 5;
 
 /** Глобальне підчищення прострочених грантів не частіше, ніж раз на стільки. */
 const GLOBAL_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
@@ -73,7 +84,7 @@ export async function recordPhotoRefineGrant(
         `INSERT INTO ai_photo_refine_grants (user_id, image_sha256, created_at)
          VALUES ($1, $2, $3)
          ON CONFLICT (user_id, image_sha256)
-         DO UPDATE SET created_at = EXCLUDED.created_at`,
+         DO UPDATE SET created_at = EXCLUDED.created_at, refines_used = 0`,
         [userId, photoSha256(imageBase64), new Date(now)],
       );
       await db.query(
@@ -106,8 +117,16 @@ async function sweepExpiredGrants(expiredBefore: Date): Promise<void> {
   );
 }
 
-/** Чи має користувач свіжий грант на цей кадр. Помилка БД = «гранту немає». */
-async function hasFreshGrant(
+/**
+ * Атомарно бере одну безкоштовну спробу refine під свіжим грантом. `true` =
+ * спробу списано з гранту (квоту не чіпаємо); `false` = гранту немає, він
+ * прострочений, ліміт `REFINE_GRANT_MAX_FREE_REFINES` вичерпано або збій БД
+ * (тоді безпечна сторона: звичайне списання квоти).
+ *
+ * Один `UPDATE … WHERE refines_used < N RETURNING` без попереднього SELECT:
+ * паралельні refine-и одного кадру не можуть разом перестрибнути стелю.
+ */
+async function tryConsumeFreeRefine(
   userId: string,
   imageBase64: string,
 ): Promise<boolean> {
@@ -116,9 +135,17 @@ async function hasFreshGrant(
     const freshAfter = new Date(Date.now() - REFINE_GRANT_TTL_MS);
     const r = await withUserContext(userId, (db) =>
       db.query(
-        `SELECT 1 FROM ai_photo_refine_grants
-          WHERE user_id = $1 AND image_sha256 = $2 AND created_at > $3`,
-        [userId, photoSha256(imageBase64), freshAfter],
+        `UPDATE ai_photo_refine_grants
+            SET refines_used = refines_used + 1
+          WHERE user_id = $1 AND image_sha256 = $2 AND created_at > $3
+            AND refines_used < $4
+        RETURNING refines_used`,
+        [
+          userId,
+          photoSha256(imageBase64),
+          freshAfter,
+          REFINE_GRANT_MAX_FREE_REFINES,
+        ],
       ),
     );
     return r.rows.length > 0;
@@ -128,8 +155,28 @@ async function hasFreshGrant(
   }
 }
 
+/** Повертає спробу гранту (best-effort), коли refine завершився збоєм. */
+async function refundFreeRefine(
+  userId: string,
+  imageBase64: string,
+): Promise<void> {
+  try {
+    await withUserContext(userId, (db) =>
+      db.query(
+        `UPDATE ai_photo_refine_grants
+            SET refines_used = GREATEST(refines_used - 1, 0)
+          WHERE user_id = $1 AND image_sha256 = $2`,
+        [userId, photoSha256(imageBase64)],
+      ),
+    );
+  } catch (e: unknown) {
+    warnGrantFailure("photo_refine_grant_refund_failed", e);
+  }
+}
+
 /**
- * Middleware refine-photo: грант на цей кадр -> квоту не списуємо; інакше ті
+ * Middleware refine-photo: свіжий грант з вільними спробами -> квоту не
+ * списуємо (спроба йде з гранту, стеля `REFINE_GRANT_MAX_FREE_REFINES`); інакше ті
  * самі правила, що й на analyze (`requireAiQuota("photo")`: списує
  * `week:photo`, при вичерпаному 429 `AI_PHOTO_QUOTA`; Pro, founder і
  * `AI_QUOTA_DISABLED` проходять без списання).
@@ -147,7 +194,16 @@ export function requireRefineGrantOrQuota(): RequestHandler {
       next();
       return;
     }
-    if (userId && (await hasFreshGrant(userId, image))) {
+    if (userId && (await tryConsumeFreeRefine(userId, image))) {
+      // Збій refine (5xx / відмова до виклику моделі) не з'їдає спробу гранту:
+      // та сама семантика, що у refund квоти в `requireAiQuota`.
+      res.once("finish", () => {
+        // AI_BAD_OUTPUT: модель відпрацювала, спробу гранту НЕ повертаємо
+        // (інакше ліміт 5 обходиться «зламаним» виводом).
+        if (isRefundableStatus(res.statusCode) && !isAiBadOutput(res)) {
+          void refundFreeRefine(userId, image);
+        }
+      });
       next();
       return;
     }

@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "tables": [
     "finyk_assets",
     "finyk_budgets",
@@ -37,6 +37,7 @@
     "nutrition_pantries",
     "nutrition_pantry_events",
     "nutrition_pantry_items",
+    "nutrition_plans",
     "nutrition_prefs",
     "nutrition_recipes",
     "nutrition_shopping_list",

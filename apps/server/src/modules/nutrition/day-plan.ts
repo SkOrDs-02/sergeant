@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import type { z } from "zod";
 import type { PantryMode } from "@sergeant/shared";
+import { LLM_MACRO_LIMITS } from "@sergeant/shared";
+import { LLM_BOUNDS, clipText } from "../../lib/nutritionResponse.js";
 import { env } from "../../env/env.js";
 import { extractJsonFromText } from "../../http/jsonSafe.js";
 import { parseBody } from "../../http/validate.js";
@@ -15,6 +17,7 @@ import {
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type DayPlanInput = z.infer<typeof DayPlanSchema>;
@@ -102,9 +105,18 @@ ${PANTRY_RULE[mode]}
 /** Дефолтний system-промпт (`prefer`) – сумісність зі старими імпортами. */
 export const SYSTEM = buildDayPlanSystem("prefer");
 
-function numOrNull(v: unknown): number | null {
-  return v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+/**
+ * Число від моделі в [0, max], інакше `null`: від'ємні й завеликі значення
+ * відкидаються (не обрізаються), `""` і `null` теж `null` (а не 0).
+ */
+function numOrNull(v: unknown, max: number): number | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
 }
+
+const kcalOrNull = (v: unknown) => numOrNull(v, LLM_MACRO_LIMITS.kcalMax);
+const gramsOrNull = (v: unknown) => numOrNull(v, LLM_MACRO_LIMITS.gramsMax);
 
 /**
  * Підсумок по прийомах, які РЕАЛЬНО лишились у плані.
@@ -117,8 +129,8 @@ function numOrNull(v: unknown): number | null {
  * показував би калорії, яких у ньому немає.
  *
  * Рахуємо самі лише коли КОЖЕН прийом несе це число: одна дірка в
- * макросі зробила б суму заниженою, а занижена сума гірша за чесно
- * взяту від моделі.
+ * макросі зробила б суму заниженою, тож тоді `null` (число моделі
+ * більше не підставляємо: воно включає обрізані прийоми).
  */
 function sumMeals(meals: PlanMeal[], key: keyof PlanMeal): number | null {
   if (meals.length === 0) return null;
@@ -153,18 +165,19 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
         : "snack";
       return {
         type,
-        label: String(rec["label"] || typeLabels[type]),
-        name: String(rec["name"] || "").trim(),
-        description: String(rec["description"] || "").trim(),
+        label: clipText(rec["label"]) || typeLabels[type],
+        name: clipText(rec["name"]),
+        description: clipText(rec["description"], LLM_BOUNDS.longText),
         ingredients: Array.isArray(rec["ingredients"])
           ? (rec["ingredients"] as unknown[])
-              .map((x) => String(x).trim())
+              .map((x) => clipText(x))
               .filter(Boolean)
+              .slice(0, 40)
           : [],
-        kcal: numOrNull(rec["kcal"]),
-        protein_g: numOrNull(rec["protein_g"]),
-        fat_g: numOrNull(rec["fat_g"]),
-        carbs_g: numOrNull(rec["carbs_g"]),
+        kcal: kcalOrNull(rec["kcal"]),
+        protein_g: gramsOrNull(rec["protein_g"]),
+        fat_g: gramsOrNull(rec["fat_g"]),
+        carbs_g: gramsOrNull(rec["carbs_g"]),
       };
     })
     .filter((v): v is PlanMeal => Boolean(v))
@@ -172,15 +185,16 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
 
   return {
     meals: normalizedMeals,
-    totalKcal: sumMeals(normalizedMeals, "kcal") ?? numOrNull(obj["totalKcal"]),
-    totalProtein_g:
-      sumMeals(normalizedMeals, "protein_g") ??
-      numOrNull(obj["totalProtein_g"]),
-    totalFat_g:
-      sumMeals(normalizedMeals, "fat_g") ?? numOrNull(obj["totalFat_g"]),
-    totalCarbs_g:
-      sumMeals(normalizedMeals, "carbs_g") ?? numOrNull(obj["totalCarbs_g"]),
-    note: String(obj["note"] || "").trim(),
+    // Тотали лише з прийомів, які реально лишились у плані. Окремі
+    // `totalKcal`/… від моделі не беремо навіть як запасний варіант: вони
+    // рахуються по ВСІХ прийомах, включно з обрізаними (`slice(0, 6)`), і
+    // давали б калорії, яких у плані немає. Немає повного набору чисел у
+    // прийомах -> `null`, а не вигадана сума.
+    totalKcal: sumMeals(normalizedMeals, "kcal"),
+    totalProtein_g: sumMeals(normalizedMeals, "protein_g"),
+    totalFat_g: sumMeals(normalizedMeals, "fat_g"),
+    totalCarbs_g: sumMeals(normalizedMeals, "carbs_g"),
+    note: clipText(obj["note"], LLM_BOUNDS.longText),
   };
 }
 
@@ -277,10 +291,11 @@ export default async function handler(
 
   const out = result.text;
   const jsonParsed = extractJsonFromText(out);
+  // Обірваний / не-JSON вивід або план без жодного прийому: 502, квота
+  // повертається (5xx refundable). Раніше це був 200 з порожнім планом.
+  if (!isParsedJson(jsonParsed)) throw makeAiBadOutputError(res, "day-plan");
   const plan = normalizeDayPlan(jsonParsed);
+  if (plan.meals.length === 0) throw makeAiBadOutputError(res, "day-plan");
 
-  res.status(200).json({
-    plan,
-    rawText: plan.meals.length === 0 ? out || null : null,
-  });
+  res.status(200).json({ plan, rawText: null });
 }

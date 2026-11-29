@@ -16,6 +16,7 @@ import { normalizeRecipes } from "../../lib/nutritionResponse.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type RecommendRecipesInput = z.infer<typeof RecommendRecipesSchema>;
@@ -171,6 +172,10 @@ export default async function handler(
   const out = result.text;
 
   const jsonParsed = extractJsonFromText(out);
+  // Обірваний / не-JSON вивід: 502. Валідний, але порожній `recipes` лишається
+  // 200: у режимі `only` модель має право повернути порожній список.
+  if (!isParsedJson(jsonParsed))
+    throw makeAiBadOutputError(res, "recommend-recipes");
   const recipes = normalizeRecipes(jsonParsed);
   res.status(200).json({
     recipes,

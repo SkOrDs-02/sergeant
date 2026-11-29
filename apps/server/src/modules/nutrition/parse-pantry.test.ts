@@ -157,6 +157,25 @@ describe("nutrition parse-pantry handler", () => {
     });
   });
 
+  it("не-JSON вивід: 502 AI_BAD_OUTPUT з маркером для refund-логіки", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: 'обірвано {"items": [' });
+    const res = makeRes();
+
+    await expect(
+      handler(makeReq({ text: "яблука", locale: "uk-UA" }), res),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
+
+  it("валідний порожній items лишається 200", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"items":[]}' });
+    const res = makeRes();
+    await handler(makeReq({ text: "привіт", locale: "uk-UA" }), res);
+    expect(res.statusCode).toBe(200);
+  });
+
   it("passes userId to the provider when session user is present", async () => {
     invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"items":[]}' });
 

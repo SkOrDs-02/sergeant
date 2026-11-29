@@ -190,6 +190,7 @@ export {
   type NutritionPhotoItem,
   type NutritionPhotoResult,
   type NutritionRecipe,
+  type NutritionRequestOptions,
   type NutritionRecipesResponse,
   type NutritionShoppingCategory,
   type NutritionShoppingItem,

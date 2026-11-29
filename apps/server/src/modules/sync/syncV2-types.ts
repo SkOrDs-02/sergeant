@@ -233,8 +233,27 @@ export type RejectReason = ApplyRejectReason | EngineRejectReason;
  * apply нічого не записав, у журнал оп не йде, клієнт повторить його згодом
  * (той самий шлях, що й транзієнтні SQLSTATE).
  */
+export interface AppliedFollowUp {
+  table: string;
+  row: Record<string, unknown>;
+}
+
 export type AppliedStatus =
-  | { status: "applied" }
+  | {
+      status: "applied";
+      /**
+       * Рядок, який піде в `sync_op_log` ЗАМІСТЬ `op.row` (і в SSE). Для оп-ів,
+       * чий результат залежить від стану сервера (дельта води): pull інших
+       * пристроїв читає журнал, і їм потрібен підсумок, а не вхідна дельта.
+       */
+      logRow?: Record<string, unknown>;
+      /**
+       * Додатковий серверний оп у тому самому журналі (origin NULL,
+       * `client_ts = now`, ключ `srv:<ключ оп-а>`). Доставляє результат ВСІМ
+       * пристроям, зокрема автору: його власний оп pull відсікає за origin.
+       */
+      followUp?: AppliedFollowUp;
+    }
   | { status: "rejected"; reason: ApplyRejectReason }
   | { status: "retry"; reason: "prefs_patch_without_base" };
 

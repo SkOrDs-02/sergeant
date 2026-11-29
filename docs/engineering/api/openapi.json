@@ -2001,6 +2001,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2051,6 +2061,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2115,6 +2135,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2165,6 +2195,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2229,6 +2269,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2286,6 +2336,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2336,6 +2396,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6461,6 +6531,18 @@
                           },
                           "daysLogged": {
                             "type": ["number", "null"]
+                          },
+                          "completeDays": {
+                            "type": ["number", "null"]
+                          },
+                          "incompleteDays": {
+                            "type": ["number", "null"]
+                          },
+                          "avgKcalCompleteDays": {
+                            "type": ["number", "null"]
+                          },
+                          "daysWithMeals": {
+                            "type": ["number", "null"]
                           }
                         }
                       },
@@ -6687,6 +6769,18 @@
                   },
                   "daysLogged": {
                     "type": ["number", "null"]
+                  },
+                  "completeDays": {
+                    "type": ["number", "null"]
+                  },
+                  "incompleteDays": {
+                    "type": ["number", "null"]
+                  },
+                  "avgKcalCompleteDays": {
+                    "type": ["number", "null"]
+                  },
+                  "daysWithMeals": {
+                    "type": ["number", "null"]
                   }
                 }
               },
@@ -6779,7 +6873,8 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0
+                "exclusiveMinimum": 0,
+                "maximum": 100000
               },
               {
                 "type": "null"
@@ -7323,10 +7418,34 @@
         "properties": {
           "blob": {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
+            "properties": {
+              "v": {
+                "type": "number",
+                "const": 1
+              },
+              "alg": {
+                "type": "string",
+                "const": "PBKDF2-SHA256/AES-256-GCM"
+              },
+              "salt_b64": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              },
+              "iv_b64": {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              },
+              "data_b64": {
+                "type": "string",
+                "minLength": 24,
+                "maxLength": 2500000,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              }
             },
-            "additionalProperties": {}
+            "required": ["v", "alg", "salt_b64", "iv_b64", "data_b64"],
+            "additionalProperties": false
           }
         },
         "required": ["blob"],

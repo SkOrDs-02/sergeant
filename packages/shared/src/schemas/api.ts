@@ -979,7 +979,13 @@ export const RefinePhotoSchema = z.object({
       },
     )
     .optional(),
-  portion_grams: z.number().finite().positive().optional().nullable(),
+  portion_grams: z
+    .number()
+    .finite()
+    .positive()
+    .max(100_000)
+    .optional()
+    .nullable(),
   qna: z
     .array(
       z.object({
@@ -1002,12 +1008,37 @@ export const ParsePantrySchema = z.object({
   locale: Locale,
 });
 
+/**
+ * Межа розміру `data_b64` у БАЙТАХ (base64 - чистий ASCII, тож довжина
+ * рядка = байти). Разом із рештою конверта вкладається в поріг хендлера
+ * `backup-upload` (2,5 МБ на серіалізований JSON, перевіряється там у байтах).
+ */
+export const NUTRITION_BACKUP_DATA_B64_MAX = 2_500_000;
+
+const Base64Chunk = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64");
+
+/**
+ * Зашифрований конверт бекапу Харчування - рівно те, що шле клієнт
+ * (`encryptJsonToBlob` у `apps/web/.../nutritionCloudBackup.ts`): PBKDF2-SHA256
+ * + AES-256-GCM, 16-байтова сіль (24 символи base64), 12-байтовий iv (16
+ * символів). `data_b64` не коротший за тег GCM (16 байт, 24 символи).
+ * `.strict()`: зайві поля відхиляються, тож plaintext не пролізе поруч із
+ * шифротекстом. Download схему не застосовує, наявні бекапи читаються як і
+ * раніше.
+ */
+export const NutritionBackupBlobSchema = z
+  .object({
+    v: z.literal(1),
+    alg: z.literal("PBKDF2-SHA256/AES-256-GCM"),
+    salt_b64: Base64Chunk.max(64),
+    iv_b64: Base64Chunk.max(32),
+    data_b64: Base64Chunk.min(24).max(NUTRITION_BACKUP_DATA_B64_MAX),
+  })
+  .strict();
+
 /** /api/nutrition/backup-upload */
 export const BackupUploadSchema = z.object({
-  // Зашифровано на клієнті; сервер не заглядає всередину структуру. Обмежуємо
-  // лише тип і загальний розмір (останнє — у handler-і, бо z.object не
-  // міряє JSON.stringify-байти).
-  blob: z.record(z.string(), z.unknown()),
+  blob: NutritionBackupBlobSchema,
 });
 
 /** Спільний формат елемента комори для nutrition-ендпойнтів. */
@@ -1177,6 +1208,16 @@ const NutritionDigestSchema = z
     avgFat: Num,
     avgCarbs: Num,
     daysLogged: Num,
+    // Канон nutrition §5.2 (повні/неповні дні). Усі поля необовʼязкові: старі
+    // клієнти їх не шлють, і тоді дайджест працює як раніше.
+    /** Дні із ≥ 2 типами прийомів: лише з них оцінюється дефіцит/профіцит. */
+    completeDays: Num,
+    /** Залоговані дні, що не дотягли до повних (наприклад, один перекус). */
+    incompleteDays: Num,
+    /** Середні ккал лише за повні дні; `null`, коли повних днів нема. */
+    avgKcalCompleteDays: Num,
+    /** Дні з ≥ 1 прийомом (підпис «записано N днів»). */
+    daysWithMeals: Num,
   })
   .partial();
 

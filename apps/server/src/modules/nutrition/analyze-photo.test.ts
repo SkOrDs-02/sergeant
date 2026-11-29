@@ -165,7 +165,9 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
   });
 
   it("defaults to uk-UA locale in the prompt when locale is omitted", async () => {
-    anthropicMessages.mockResolvedValueOnce(anthropicResponses.text("{}"));
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text('{"dishName":"Плов"}'),
+    );
 
     await handler(
       makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
@@ -180,27 +182,20 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
     expect(textBlock?.text).toContain("Мова: uk-UA.");
   });
 
-  it("falls back to a safe default result when the model returns no JSON", async () => {
-    anthropicMessages.mockResolvedValueOnce(
-      anthropicResponses.text("Вибач, не можу розпізнати."),
-    );
-
-    const res = makeRes();
-    await handler(
-      makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    const result = asRecord(asRecord(res.body)["result"]);
-    expect(result["dishName"]).toBe("Результат");
-    expect(result["macros"]).toEqual({
-      kcal: null,
-      protein_g: null,
-      fat_g: null,
-      carbs_g: null,
-    });
-    expect(result["ingredients"]).toEqual([]);
+  it("не-JSON і порожній вивід моделі: 502 AI_BAD_OUTPUT, грант не пишеться", async () => {
+    for (const text of [
+      "Вибач, не можу розпізнати.",
+      "{}",
+      '{"dishName":"Бор',
+    ]) {
+      anthropicMessages.mockResolvedValueOnce(anthropicResponses.text(text));
+      await expect(
+        handler(
+          makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
+          makeRes(),
+        ),
+      ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    }
   });
 
   it("rejects invalid input via schema and never calls Anthropic", async () => {

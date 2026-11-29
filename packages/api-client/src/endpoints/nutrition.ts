@@ -75,7 +75,11 @@ export interface NutritionPhotoResult {
 }
 
 export interface NutritionPhotoResponse {
-  result: NutritionPhotoResult | null;
+  /**
+   * Завжди обʼєкт: не-JSON / порожній вивід моделі сервер віддає як 502
+   * `AI_BAD_OUTPUT`, а не як 200 з порожнім результатом.
+   */
+  result: NutritionPhotoResult;
   rawText: string | null;
 }
 
@@ -140,14 +144,19 @@ export interface NutritionDayPlan {
 
 export interface NutritionDayPlanResponse {
   plan: NutritionDayPlan;
-  rawText?: string | null;
+  /** Сервер шле завжди; `null`, бо порожній план тепер 502 `AI_BAD_OUTPUT`. */
+  rawText: string | null;
 }
 
 // shopping-list
 export interface NutritionShoppingItem {
+  /** `si_<ts>_<uuid>`, генерує сервер у кожній відповіді. */
+  id: string;
   name: string;
   quantity: string;
   note: string;
+  /** Сервер завжди шле `false`: позначка «куплено» живе на клієнті. */
+  checked: boolean;
 }
 
 export interface NutritionShoppingCategory {
@@ -184,14 +193,44 @@ export interface NutritionBackupDownloadResponse {
   blob: unknown;
 }
 
+/**
+ * Необов'язкові параметри AI-запитів Їжі. Поки це лише `signal`: «Скасувати» в
+ * картках плану, рецептів і фото справді обриває мережевий запит. Обрив дає
+ * `ApiError` з `kind: "aborted"`.
+ */
+export interface NutritionRequestOptions {
+  signal?: AbortSignal;
+}
+
 export interface NutritionEndpoints {
-  analyzePhoto: (body: unknown) => Promise<NutritionPhotoResponse>;
-  refinePhoto: (body: unknown) => Promise<NutritionPhotoResponse>;
-  recommendRecipes: (body: unknown) => Promise<NutritionRecipesResponse>;
-  weekPlan: (body: unknown) => Promise<NutritionWeekPlanResponse>;
-  dayPlan: (body: unknown) => Promise<NutritionDayPlanResponse>;
-  shoppingList: (body: unknown) => Promise<NutritionShoppingListResponse>;
-  parsePantry: (body: unknown) => Promise<NutritionParsePantryResponse>;
+  analyzePhoto: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionPhotoResponse>;
+  refinePhoto: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionPhotoResponse>;
+  recommendRecipes: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionRecipesResponse>;
+  weekPlan: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionWeekPlanResponse>;
+  dayPlan: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionDayPlanResponse>;
+  shoppingList: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionShoppingListResponse>;
+  parsePantry: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionParsePantryResponse>;
   backupUpload: (body: {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
@@ -199,42 +238,60 @@ export interface NutritionEndpoints {
 }
 
 export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
-  function postNutrition<T>(path: string, body: unknown): Promise<T> {
-    return http.post<T>(path, body ?? {});
+  function postNutrition<T>(
+    path: string,
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ): Promise<T> {
+    // `opts` передаємо лише коли він є: виклики без нього лишаються
+    // байт-у-байт такими, як були (`http.post(path, body)`).
+    return opts
+      ? http.post<T>(path, body ?? {}, opts)
+      : http.post<T>(path, body ?? {});
   }
 
   return {
-    analyzePhoto: (body) =>
+    analyzePhoto: (body, opts) =>
       postNutrition<NutritionPhotoResponse>(
         "/api/nutrition/analyze-photo",
         body,
+        opts,
       ),
-    refinePhoto: (body) =>
+    refinePhoto: (body, opts) =>
       postNutrition<NutritionPhotoResponse>(
         "/api/nutrition/refine-photo",
         body,
+        opts,
       ),
-    recommendRecipes: (body) =>
+    recommendRecipes: (body, opts) =>
       postNutrition<NutritionRecipesResponse>(
         "/api/nutrition/recommend-recipes",
         body,
+        opts,
       ),
-    weekPlan: (body) =>
+    weekPlan: (body, opts) =>
       postNutrition<NutritionWeekPlanResponse>(
         "/api/nutrition/week-plan",
         body,
+        opts,
       ),
-    dayPlan: (body) =>
-      postNutrition<NutritionDayPlanResponse>("/api/nutrition/day-plan", body),
-    shoppingList: (body) =>
+    dayPlan: (body, opts) =>
+      postNutrition<NutritionDayPlanResponse>(
+        "/api/nutrition/day-plan",
+        body,
+        opts,
+      ),
+    shoppingList: (body, opts) =>
       postNutrition<NutritionShoppingListResponse>(
         "/api/nutrition/shopping-list",
         body,
+        opts,
       ),
-    parsePantry: (body) =>
+    parsePantry: (body, opts) =>
       postNutrition<NutritionParsePantryResponse>(
         "/api/nutrition/parse-pantry",
         body,
+        opts,
       ),
     backupUpload: (body) =>
       postNutrition<NutritionBackupUploadResponse>(

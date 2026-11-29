@@ -21,6 +21,9 @@ import type { WeeklyDigestRequest } from "../../http/schemas.js";
  * Кидає `ValidationError`, коли жодної секції немає — інваріант лишається на
  * місці, лише переїхав разом зі своїм єдиним користувачем.
  */
+/** Менше повних днів: тиждень замалий, щоб казати про дефіцит чи профіцит. */
+export const MIN_COMPLETE_DAYS_FOR_BALANCE = 3;
+
 export function buildWeeklyDigestPrompt(data: WeeklyDigestRequest): {
   system: string;
   user: string;
@@ -76,21 +79,44 @@ ${exercises}`);
 
   if (nutrition) {
     const targetKcal = nutrition.targetKcal ?? 0;
-    const deficit = targetKcal - (nutrition.avgKcal ?? 0);
-    const balance =
-      targetKcal <= 0
-        ? "без вердикту: історична ціль невідома"
-        : deficit > 50
+    const targetLabel =
+      targetKcal > 0 ? `ціль ${targetKcal} ккал` : "ціль невідома";
+    // Канон nutrition §5.2: «пропуск = недоїв» заборонений. Нові клієнти шлють
+    // `completeDays`; дефіцит/профіцит тоді рахується лише за повні дні й лише
+    // коли їх щонайменше MIN_COMPLETE_DAYS_FOR_BALANCE. Старий клієнт без
+    // `completeDays` лишається на `avgKcal`, як було.
+    const hasCompleteness = typeof nutrition.completeDays === "number";
+    const completeDays = nutrition.completeDays ?? 0;
+    const balanceKcal = hasCompleteness
+      ? completeDays >= MIN_COMPLETE_DAYS_FOR_BALANCE
+        ? (nutrition.avgKcalCompleteDays ?? null)
+        : null
+      : (nutrition.avgKcal ?? 0);
+    let balance: string;
+    if (targetKcal <= 0) {
+      balance = "без вердикту: історична ціль невідома";
+    } else if (balanceKcal === null) {
+      balance = "дані неповні, дефіцит не оцінюємо";
+    } else {
+      const deficit = targetKcal - balanceKcal;
+      balance =
+        deficit > 50
           ? `дефіцит ${Math.round(deficit)} ккал`
           : deficit < -50
             ? `профіцит ${Math.round(Math.abs(deficit))} ккал`
             : "баланс";
-    const targetLabel =
-      targetKcal > 0 ? `ціль ${targetKcal} ккал` : "ціль невідома";
+    }
+    const incompleteLine =
+      hasCompleteness && (nutrition.incompleteDays ?? 0) > 0
+        ? `\nНеповні дні: ${nutrition.incompleteDays} (записано мало прийомів, у дефіцит/профіцит не входять)`
+        : "";
+    const completeLine = hasCompleteness
+      ? `\nПовних днів: ${completeDays} з 7`
+      : "";
     sections.push(`[ХАРЧУВАННЯ (${weekRange || "тиждень"})]
 Середньодобово: ${nutrition.avgKcal ?? 0} ккал (${targetLabel}, ${balance})
 Середній БЖВ: Б ${nutrition.avgProtein ?? 0}г / Ж ${nutrition.avgFat ?? 0}г / В ${nutrition.avgCarbs ?? 0}г
-Днів із записами: ${nutrition.daysLogged ?? 0} з 7`);
+Днів із записами: ${nutrition.daysWithMeals ?? nutrition.daysLogged ?? 0} з 7${completeLine}${incompleteLine}`);
   }
 
   if (routine) {

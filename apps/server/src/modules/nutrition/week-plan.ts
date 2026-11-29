@@ -15,6 +15,7 @@ import {
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type WeekPlanInput = z.infer<typeof WeekPlanSchema>;
@@ -51,7 +52,11 @@ function normalizeWeekPlan(parsed: unknown): NormalizedWeekPlan {
       const meals = Array.isArray(rec["meals"])
         ? (rec["meals"] as unknown[])
             .slice(0, 8)
-            .map((x) => String(x || "").trim())
+            .map((x) =>
+              String(x || "")
+                .trim()
+                .slice(0, 300),
+            )
             .filter(Boolean)
         : [];
       return { label, note, meals };
@@ -166,12 +171,15 @@ export default async function handler(
   }
 
   const out = result.text;
-  let plan: NormalizedWeekPlan = { days: [], shoppingList: [] };
+  let jsonParsed: unknown = null;
   try {
-    const jsonParsed = extractJsonFromText(out);
-    plan = normalizeWeekPlan(jsonParsed);
+    jsonParsed = extractJsonFromText(out);
   } catch {
-    plan = { days: [], shoppingList: [] };
+    jsonParsed = null;
   }
-  res.status(200).json({ plan, rawText: plan.days.length === 0 ? out : null });
+  // Не-JSON або план без жодного дня: 502, квота повертається (5xx).
+  if (!isParsedJson(jsonParsed)) throw makeAiBadOutputError(res, "week-plan");
+  const plan: NormalizedWeekPlan = normalizeWeekPlan(jsonParsed);
+  if (plan.days.length === 0) throw makeAiBadOutputError(res, "week-plan");
+  res.status(200).json({ plan, rawText: null });
 }

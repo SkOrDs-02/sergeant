@@ -689,6 +689,8 @@ describe("food-search handler", () => {
     expect(res.statusCode).toBe(504);
     expect(res.body).toMatchObject({
       error: expect.stringMatching(/таймаут/i),
+      message: expect.stringMatching(/таймаут/i),
+      code: "FOOD_SEARCH_TIMEOUT",
     });
   });
 

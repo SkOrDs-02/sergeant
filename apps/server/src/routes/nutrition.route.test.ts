@@ -260,24 +260,28 @@ describe("remaining nutrition text AI HTTP contracts", () => {
       path: "/api/nutrition/day-plan",
       valid: { pantry: [], targets: { kcal: 1800 }, locale: "uk-UA" },
       invalid: { targets: { kcal: -1 }, locale: "uk-UA" },
-      expected: { plan: { meals: [] }, rawText: '{"ok":true,"stub":true}' },
+      // Стаб віддає `{"ok":true,"stub":true}`: плану без прийомів немає, тож
+      // це 502 `AI_BAD_OUTPUT` у спільному конверті `errorHandler`.
+      expected: { code: "AI_BAD_OUTPUT", error: expect.any(String) },
+      status: 502,
     },
     {
       path: "/api/nutrition/week-plan",
       valid: { pantry: [], preferences: { goal: "balanced" }, locale: "uk-UA" },
       invalid: { pantryMode: "unknown", locale: "uk-UA" },
-      expected: {
-        plan: { days: [], shoppingList: [] },
-        rawText: '{"ok":true,"stub":true}',
-      },
+      expected: { code: "AI_BAD_OUTPUT", error: expect.any(String) },
+      status: 502,
       pro: true,
     },
   ] as const;
 
-  for (const { path, valid, invalid, expected, pro } of cases.map((entry) => ({
-    ...entry,
-    pro: "pro" in entry && entry.pro,
-  }))) {
+  for (const { path, valid, invalid, expected, pro, status } of cases.map(
+    (entry) => ({
+      ...entry,
+      pro: "pro" in entry && entry.pro,
+      status: "status" in entry ? entry.status : 200,
+    }),
+  )) {
     it(`${path} returns the handler response for valid input`, async () => {
       if (pro) proPlanRows();
       if (path.endsWith("/day-plan")) {
@@ -293,7 +297,7 @@ describe("remaining nutrition text AI HTTP contracts", () => {
         .set("Authorization", "Bearer test-session")
         .send(valid);
 
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.status, JSON.stringify(res.body)).toBe(status);
       expect(res.body).toMatchObject(expected);
     });
 

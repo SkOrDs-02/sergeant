@@ -7,6 +7,7 @@ import { makeAiProviderError } from "../../obs/errors.js";
 import { JSON_TEXT_STYLE_RULE } from "../../lib/prompt-builders.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
 import { normalizePantryItems } from "../../lib/nutritionResponse.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 type WithAnthropicKey = Request & {
@@ -103,6 +104,10 @@ export default async function handler(
   const out = result.text;
 
   const jsonParsed = extractJsonFromText(out);
+  // Обірваний / не-JSON вивід: 502 (квота повертається). Валідний порожній
+  // `items` (у тексті немає продуктів) лишається 200.
+  if (!isParsedJson(jsonParsed))
+    throw makeAiBadOutputError(res, "parse-pantry");
   const items = normalizePantryItems(jsonParsed);
   res.status(200).json({ items, rawText: out || null });
 }

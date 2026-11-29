@@ -52,3 +52,17 @@ export function isIncrementPastReplayWindow(
   const oldestSafe = nowMs - retentionDays * DAY_MS + STALE_INCREMENT_MARGIN_MS;
   return clientTs.getTime() < oldestSafe;
 }
+
+/**
+ * Оп, чий повтор подвоїв би значення, хоч це не `op='increment'`: дельта води
+ * (`nutrition_water_log` із `delta_ml`, `applyNutritionWaterLog`). Для нього
+ * діє те саме вікно повтору, що й для `increment`.
+ */
+export function isReplayUnsafeDeltaOp(op: {
+  table: string;
+  op: string;
+  row: Record<string, unknown>;
+}): boolean {
+  if (op.op === "increment") return true;
+  return op.table === "nutrition_water_log" && op.row["delta_ml"] != null;
+}

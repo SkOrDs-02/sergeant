@@ -341,7 +341,12 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // НОВОМУ маршруті `/silpo/pantry-skips` (GET і POST, росте
     // `expectedRoutes`) і `pantry-release` з порожнім `itemIds` на вже
     // покритому маршруті.
-    expect(pact.interactions).toHaveLength(101);
+    // 105, не 101: +4 інтеракції на НОВИХ маршрутах AI-ендпоінтів Харчування
+    // (`refine-photo`, `recommend-recipes`, `week-plan`, `shopping-list`),
+    // які раніше не мали пакту; росте й `expectedRoutes`. На провайдері не
+    // реплеяться (Anthropic/vision-стаби): поведінку тримають
+    // `modules/nutrition/*.test.ts`.
+    expect(pact.interactions).toHaveLength(105);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -364,6 +369,11 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       // ADR-0105 §3.3: знімок стану (1 маршрут, 2 інтеракції).
       "GET /api/v2/sync/snapshot",
       "POST /api/v1/nutrition/parse-pantry",
+      // решта AI-ендпоінтів Харчування (4 інтеракції / 4 маршрути)
+      "POST /api/v1/nutrition/refine-photo",
+      "POST /api/v1/nutrition/recommend-recipes",
+      "POST /api/v1/nutrition/week-plan",
+      "POST /api/v1/nutrition/shopping-list",
       // billing + privat + finyk consumer expansion (10)
       "GET /api/v1/billing/providers",
       "GET /api/v1/billing/status",

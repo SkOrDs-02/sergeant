@@ -26,6 +26,7 @@ import {
   APPLY_REJECT_REASONS,
   ENGINE_REJECT_REASONS,
   type ApplyRejectReason,
+  type AppliedFollowUp,
   type AppliedStatus,
   type EngineRejectReason,
   type RejectReason,
@@ -80,6 +81,7 @@ import {
 } from "./nutrition/applySync.js";
 import { applyNutritionPantryEvents } from "./nutrition/applyPantryEvents.js";
 import { applyNutritionGoalPeriods } from "./nutrition/applySyncGoals.js";
+import { applyNutritionPlans } from "./nutrition/applyPlans.js";
 import {
   applyNutritionShoppingList,
   applyNutritionWaterLog,
@@ -98,7 +100,9 @@ import { applyFinykTxTags } from "./finyk/applyTxTags.js";
 import {
   appliedRetentionDays,
   isIncrementPastReplayWindow,
+  isReplayUnsafeDeltaOp,
 } from "./staleIncrementGuard.js";
+import { insertFollowUpOp } from "./syncV2-followUp.js";
 
 export { APPLY_REJECT_REASONS, ENGINE_REJECT_REASONS };
 export type { ApplyRejectReason, EngineRejectReason, RejectReason };
@@ -212,6 +216,8 @@ const OP_LOG_TABLE_REGISTRY: Record<string, ApplyFn> = {
   nutrition_recipes: applyNutritionRecipes,
   nutrition_water_log: applyNutritionWaterLog,
   nutrition_shopping_list: applyNutritionShoppingList,
+  // Міграція 180: AI-плани харчування (day/week), один JSONB-документ на рядок.
+  nutrition_plans: applyNutritionPlans,
   finyk_hidden_accounts: applyFinykHiddenAccounts,
   finyk_hidden_transactions: applyFinykHiddenTransactions,
   // Нотатки до операцій (data-27, міграція 155): composite-PK tombstone з `note`.
@@ -429,7 +435,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
       // могла видалити, і повтор подвоїв би лічильник (`staleIncrementGuard`).
       if (
         status === "applied" &&
-        op.op === "increment" &&
+        isReplayUnsafeDeltaOp(op) &&
         isIncrementPastReplayWindow(
           clientTs,
           Date.now(),
@@ -451,6 +457,8 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
       // покаже, що цей ключ уже записав паралельний пуш, або сам запис у
       // журнал упаде, apply відкочується (apply і журнал атомарні).
       let applySavepointOpen = false;
+      let appliedLogRow: Record<string, unknown> | undefined;
+      let appliedFollowUp: AppliedFollowUp | undefined;
       if (status === "applied") {
         await client.query("SAVEPOINT op_apply");
         applySavepointOpen = true;
@@ -469,6 +477,9 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
           if (applied.status === "rejected") {
             status = "rejected";
             reason = applied.reason;
+          } else if (applied.status === "applied") {
+            appliedLogRow = applied.logRow;
+            appliedFollowUp = applied.followUp;
           }
         } catch (err: unknown) {
           status = "rejected";
@@ -532,7 +543,9 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
             // `applied`), тож payload не зберігаємо: для анти-реплею досить
             // idempotency_key + reason. Колонка `row` NOT NULL, тому `{}`.
             status === "applied"
-              ? JSON.stringify(encryptOpRowForStorage(op.table, op.row))
+              ? JSON.stringify(
+                  encryptOpRowForStorage(op.table, appliedLogRow ?? op.row),
+                )
               : "{}",
             clientTs,
             originDeviceId,
@@ -636,11 +649,23 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
           id: insertedId,
           table: op.table,
           op: op.op,
-          row: op.row,
+          row: appliedLogRow ?? op.row,
           client_ts: clientTs.toISOString(),
           server_ts: insertedRow.server_ts.toISOString(),
           origin_device_id: originDeviceId,
         });
+        if (appliedFollowUp) {
+          const followUpOp = await insertFollowUpOp(
+            client,
+            user.id,
+            op.idempotency_key,
+            appliedFollowUp,
+          );
+          if (followUpOp) {
+            if (followUpOp.id > lastOpId) lastOpId = followUpOp.id;
+            newlyAppliedForStream.push(followUpOp);
+          }
+        }
       } else {
         rejectedCount++;
         results.push({

@@ -12,6 +12,7 @@ import {
   pantryPromptSection,
 } from "../../lib/prompt-builders.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type ShoppingListInput = z.infer<typeof ShoppingListSchema>;
@@ -193,6 +194,10 @@ export default async function handler(
 
   const out = result.text;
   const jsonParsed = extractJsonFromText(out);
+  // Обірваний / не-JSON вивід: 502 (квота повертається). Порожній, але
+  // валідний список (усе вже в коморі) лишається 200.
+  if (!isParsedJson(jsonParsed))
+    throw makeAiBadOutputError(res, "shopping-list");
 
   const obj: Record<string, unknown> =
     jsonParsed && typeof jsonParsed === "object" && !Array.isArray(jsonParsed)

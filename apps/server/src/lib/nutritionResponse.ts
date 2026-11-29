@@ -1,7 +1,62 @@
-import { normalizeMacrosNullable, sumMacrosNullable } from "@sergeant/shared";
+import {
+  LLM_MACRO_LIMITS,
+  normalizeLlmMacrosNullable,
+  sumMacrosNullable,
+} from "@sergeant/shared";
 
-function safeString(x: unknown, fallback = ""): string {
-  return x == null ? fallback : String(x);
+/**
+ * Межі чисел і рядків, що приходять від LLM. Значення поза межами → `null`
+ * (НЕ обрізання до межі: «обрізане» число грамів чи кількості було б
+ * вигаданим), рядки обрізаються до ліміту довжини.
+ */
+export const LLM_BOUNDS = {
+  /** грами порції / кількість у коморі: (0, 100000] */
+  quantityMax: 100_000,
+  servingsMin: 1,
+  servingsMax: 50,
+  timeMinutesMax: 1_440,
+  /** назви, label, notes, питання */
+  shortText: 200,
+  /** кроки, поради, описи */
+  longText: 1_000,
+} as const;
+
+/** Рядок від моделі, обрізаний до `max` символів (після trim). */
+export function clipText(
+  x: unknown,
+  max: number = LLM_BOUNDS.shortText,
+): string {
+  const str = x == null ? "" : String(x);
+  return str.trim().slice(0, max);
+}
+
+/**
+ * Число в (0, max] (або [0, max], якщо `allowZero`); усе інше (від'ємне, NaN,
+ * більше за max) → `null`. Грами порції: 0 не має сенсу (`allowZero: false`).
+ * Кількість у коморі: 0 = «закінчилось» і раніше зберігався, тож лишається.
+ */
+export function positiveBoundedOrNull(
+  x: unknown,
+  max: number = LLM_BOUNDS.quantityMax,
+  allowZero = false,
+): number | null {
+  if (x == null || x === "") return null;
+  const n = Number(x);
+  if (!Number.isFinite(n) || n > max) return null;
+  return n > 0 || (allowZero && n === 0) ? n : null;
+}
+
+/** Число в [min, max]; усе інше → `null`. */
+function rangeOrNull(x: unknown, min: number, max: number): number | null {
+  if (x == null || x === "") return null;
+  const n = Number(x);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+/** Макрос від моделі: невід'ємний і не більший за `max`, інакше `null`. */
+function macroOrNull(x: unknown, max: number): number | null {
+  const n = safeNonNegNumberOrNull(x);
+  return n != null && n <= max ? n : null;
 }
 
 function safeNumberOrNull(x: unknown): number | null {
@@ -120,8 +175,7 @@ export function normalizePhotoResult(
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : ({} as Record<string, unknown>);
-  const dishName =
-    safeString(obj["dishName"], "Результат").trim() || "Результат";
+  const dishName = clipText(obj["dishName"]) || "Результат";
   const confidence = clamp01(obj["confidence"]);
 
   const portionRaw = obj["portion"];
@@ -129,16 +183,10 @@ export function normalizePhotoResult(
     portionRaw && typeof portionRaw === "object" && !Array.isArray(portionRaw)
       ? {
           label:
-            safeString(
-              (portionRaw as Record<string, unknown>)["label"],
-              "",
-            ).trim() || null,
-          gramsApprox:
-            (portionRaw as Record<string, unknown>)["gramsApprox"] == null
-              ? null
-              : safeNumberOrNull(
-                  (portionRaw as Record<string, unknown>)["gramsApprox"],
-                ),
+            clipText((portionRaw as Record<string, unknown>)["label"]) || null,
+          gramsApprox: positiveBoundedOrNull(
+            (portionRaw as Record<string, unknown>)["gramsApprox"],
+          ),
         }
       : null;
 
@@ -148,12 +196,12 @@ export function normalizePhotoResult(
         .map((x): PhotoIngredient | null => {
           if (!x || typeof x !== "object") return null;
           const rec = x as Record<string, unknown>;
-          const name = safeString(rec["name"], "").trim();
+          const name = clipText(rec["name"]);
           if (!name) return null;
           const notes =
             rec["notes"] == null || rec["notes"] === ""
               ? null
-              : safeString(rec["notes"], "").trim();
+              : clipText(rec["notes"]);
           return { name, notes };
         })
         .filter((v): v is PhotoIngredient => Boolean(v))
@@ -165,20 +213,17 @@ export function normalizePhotoResult(
         .map((x): PhotoItem | null => {
           if (!x || typeof x !== "object") return null;
           const rec = x as Record<string, unknown>;
-          const name = safeString(rec["name"], "").trim();
+          const name = clipText(rec["name"]);
           if (!name) return null;
-          // `normalizeMacrosNullable`, а не локальний `safeNonNegNumberOrNull`:
+          // `normalizeLlmMacrosNullable`, а не локальний `safeNonNegNumberOrNull`:
           // останній жене `null` через `Number()`, а `Number(null)` — це `0`,
           // тож невідомий макрос позиції став би нулем ще до підсумовування.
           // Верхньорівневі `macros` живуть зі старою поведінкою під наглядом
           // `unknownMacrosAsNull`; у позицій такої страхувальної сітки немає.
           return {
             name,
-            macros: normalizeMacrosNullable(rec["macros"]),
-            gramsApprox:
-              rec["gramsApprox"] == null
-                ? null
-                : safeNonNegNumberOrNull(rec["gramsApprox"]),
+            macros: normalizeLlmMacrosNullable(rec["macros"]),
+            gramsApprox: positiveBoundedOrNull(rec["gramsApprox"]),
             confidence: clamp01(rec["confidence"]),
           };
         })
@@ -191,15 +236,15 @@ export function normalizePhotoResult(
       ? (macrosRaw as Record<string, unknown>)
       : ({} as Record<string, unknown>);
   const outMacros: PhotoMacros = {
-    kcal: safeNonNegNumberOrNull(macros["kcal"]),
-    protein_g: safeNonNegNumberOrNull(macros["protein_g"]),
-    fat_g: safeNonNegNumberOrNull(macros["fat_g"]),
-    carbs_g: safeNonNegNumberOrNull(macros["carbs_g"]),
+    kcal: macroOrNull(macros["kcal"], LLM_MACRO_LIMITS.kcalMax),
+    protein_g: macroOrNull(macros["protein_g"], LLM_MACRO_LIMITS.gramsMax),
+    fat_g: macroOrNull(macros["fat_g"], LLM_MACRO_LIMITS.gramsMax),
+    carbs_g: macroOrNull(macros["carbs_g"], LLM_MACRO_LIMITS.gramsMax),
   };
 
   const questions: string[] = Array.isArray(obj["questions"])
     ? (obj["questions"] as unknown[])
-        .map((q) => safeString(q, "").trim())
+        .map((q) => clipText(q))
         .filter((v): v is string => Boolean(v))
         .slice(0, 6)
     : [];
@@ -363,21 +408,22 @@ export function normalizePantryItems(parsed: unknown): PantryItem[] {
     .map((x): PantryItem | null => {
       if (!x || typeof x !== "object") return null;
       const rec = x as Record<string, unknown>;
-      const name = safeString(rec["name"], "").trim();
+      const name = clipText(rec["name"]);
       if (!name) return null;
-      const qty =
-        rec["qty"] == null || rec["qty"] === ""
-          ? null
-          : safeNumberOrNull(rec["qty"]);
+      const qty = positiveBoundedOrNull(
+        rec["qty"],
+        LLM_BOUNDS.quantityMax,
+        true,
+      );
       let unit: string | null =
         rec["unit"] == null || rec["unit"] === ""
           ? null
-          : safeString(rec["unit"], "").trim();
+          : clipText(rec["unit"], 32) || null;
       if (qty != null && unit == null) unit = "шт";
       const notes =
         rec["notes"] == null || rec["notes"] === ""
           ? null
-          : safeString(rec["notes"], "").trim();
+          : clipText(rec["notes"]) || null;
       return { name, qty, unit, notes };
     })
     .filter((v): v is PantryItem => Boolean(v))
@@ -426,28 +472,32 @@ export function normalizeRecipes(parsed: unknown): NormalizedRecipe[] {
     .map((r): NormalizedRecipe | null => {
       if (!r || typeof r !== "object") return null;
       const rec = r as Record<string, unknown>;
-      const title = safeString(rec["title"], "").trim();
-      const timeMinutes =
-        rec["timeMinutes"] == null
-          ? null
-          : safeNumberOrNull(rec["timeMinutes"]);
-      const servings =
-        rec["servings"] == null ? null : safeNumberOrNull(rec["servings"]);
+      const title = clipText(rec["title"]);
+      const timeMinutes = rangeOrNull(
+        rec["timeMinutes"],
+        0,
+        LLM_BOUNDS.timeMinutesMax,
+      );
+      const servings = rangeOrNull(
+        rec["servings"],
+        LLM_BOUNDS.servingsMin,
+        LLM_BOUNDS.servingsMax,
+      );
       const ingredients: string[] = Array.isArray(rec["ingredients"])
         ? (rec["ingredients"] as unknown[])
-            .map((x) => safeString(x, "").trim())
+            .map((x) => clipText(x))
             .filter((v): v is string => Boolean(v))
             .slice(0, 30)
         : [];
       const steps: string[] = Array.isArray(rec["steps"])
         ? (rec["steps"] as unknown[])
-            .map((x) => safeString(x, "").trim())
+            .map((x) => clipText(x, LLM_BOUNDS.longText))
             .filter((v): v is string => Boolean(v))
             .slice(0, 10)
         : [];
       const tips: string[] = Array.isArray(rec["tips"])
         ? (rec["tips"] as unknown[])
-            .map((x) => safeString(x, "").trim())
+            .map((x) => clipText(x, LLM_BOUNDS.longText))
             .filter((v): v is string => Boolean(v))
             .slice(0, 8)
         : [];
@@ -457,10 +507,10 @@ export function normalizeRecipes(parsed: unknown): NormalizedRecipe[] {
           ? (mRaw as Record<string, unknown>)
           : ({} as Record<string, unknown>);
       const macros: RecipeMacros = {
-        kcal: safeNonNegNumberOrNull(m["kcal"]),
-        protein_g: safeNonNegNumberOrNull(m["protein_g"]),
-        fat_g: safeNonNegNumberOrNull(m["fat_g"]),
-        carbs_g: safeNonNegNumberOrNull(m["carbs_g"]),
+        kcal: macroOrNull(m["kcal"], LLM_MACRO_LIMITS.kcalMax),
+        protein_g: macroOrNull(m["protein_g"], LLM_MACRO_LIMITS.gramsMax),
+        fat_g: macroOrNull(m["fat_g"], LLM_MACRO_LIMITS.gramsMax),
+        carbs_g: macroOrNull(m["carbs_g"], LLM_MACRO_LIMITS.gramsMax),
       };
       return {
         title: title || "Рецепт",

@@ -13,6 +13,11 @@ import {
 import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
 import { validateImageBase64 } from "../../lib/imageMagic.js";
 import { nutritionPhotoRejectedTotal } from "../../obs/metrics.js";
+import {
+  isNonEmptyObject,
+  makeAiBadOutputError,
+  sendPhotoRejection,
+} from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 type AnthropicErrorPayload = { error?: { message?: string } };
@@ -133,17 +138,7 @@ export default async function handler(
       endpoint: "refine-photo",
       reason: validation.code,
     });
-    const status = validation.code === "TOO_LARGE" ? 413 : 415;
-    res.status(status).json({
-      code: validation.code,
-      detail: validation.detail,
-      ...(validation.code === "MAGIC_MISMATCH"
-        ? {
-            declared_mime: validation.declaredMime,
-            detected_mime: validation.detectedMime,
-          }
-        : {}),
-    });
+    sendPhotoRejection(req, res, validation);
     return;
   }
   const mediaType = validation.mimeType;
@@ -193,6 +188,9 @@ export default async function handler(
   const text = extractAnthropicText(data);
 
   const jsonParsed = extractJsonFromText(text);
+  // Обірваний / не-JSON вивід: 502 (квота повертається, грант не пишемо).
+  if (!isNonEmptyObject(jsonParsed))
+    throw makeAiBadOutputError(res, "refine-photo");
   const result = normalizePhotoResult(jsonParsed, { fallbackGrams: grams });
 
   // Сирий текст моделі не віддаємо: refine того самого кадру квоту не

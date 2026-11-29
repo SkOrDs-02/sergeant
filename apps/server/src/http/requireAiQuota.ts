@@ -4,14 +4,20 @@ import {
   type WeeklyMeter,
   type WithAiQuotaRefund,
 } from "../modules/chat/aiQuota.js";
+import { tryConsumeBadOutputRefund } from "./badOutputRefundCap.js";
 import type { AssertAiQuotaOptions } from "../modules/chat/aiQuotaBudget.js";
+
+/** Хендлер позначив відповідь як «модель відпрацювала, вивід непридатний». */
+export function isAiBadOutput(res: Response): boolean {
+  return res.locals?.["aiBadOutput"] === true;
+}
 
 /**
  * Відповідь, за яку квоту не платять: провал апстріму чи сервера (5xx) або
  * відмова у запиті ще до виклику моделі (400 валідація тіла, 413/415 кадр).
  * 422 сюди свідомо не входить: чат віддає його вже після відповіді моделі.
  */
-function isRefundableStatus(status: number): boolean {
+export function isRefundableStatus(status: number): boolean {
   return status >= 500 || status === 400 || status === 413 || status === 415;
 }
 
@@ -24,9 +30,26 @@ function isRefundableStatus(status: number): boolean {
  * Обрив зʼєднання клієнтом квоту НЕ повертає: 'finish' на знищеному сокеті не
  * настає. Інакше розрив за мить до кінця генерації давав би безкоштовний виклик.
  */
-function refundOnFailedResponse(req: WithAiQuotaRefund, res: Response): void {
+function refundOnFailedResponse(
+  req: WithAiQuotaRefund & { user?: { id?: string } },
+  res: Response,
+): void {
   res.once("finish", () => {
     if (!isRefundableStatus(res.statusCode)) return;
+    if (isAiBadOutput(res)) {
+      // Модель відпрацювала, а вивід непридатний: повернення лише в межах
+      // денної стелі на користувача, інакше «зламай вивід» = безкоштовні
+      // виклики. Без квиточка (Pro, founder, квота вимкнена) повертати нічого.
+      const userId = (req as { user?: { id?: string } }).user?.id;
+      const refund = req.aiQuotaRefund;
+      if (!userId || !refund) return;
+      void tryConsumeBadOutputRefund(userId)
+        .then((ok) => (ok ? refund() : undefined))
+        .catch(() => {
+          /* best-effort */
+        });
+      return;
+    }
     req.aiQuotaRefund?.().catch(() => {
       /* refund best-effort, відповідь уже відправлена */
     });

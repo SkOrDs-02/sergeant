@@ -1270,7 +1270,9 @@ describe("POST /api/silpo/sync — причина в тексті помилки
       .set("x-test-user-id", "user-1");
 
     expect(res.status).toBe(502);
-    expect(res.body.error).toContain("Діагностика впала: boom");
+    expect(res.body.error).toContain("Діагностика впала");
+    // Текст внутрішньої помилки діагностики клієнту не йде (лише в лог).
+    expect(res.body.error).not.toContain("boom");
   });
 
   it("стан без підключення теж має власний текст", async () => {

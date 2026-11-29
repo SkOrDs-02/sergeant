@@ -3570,6 +3570,279 @@
       }
     },
     {
+      "description": "a POST /api/v1/nutrition/recommend-recipes request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 within AI quota; Anthropic stub returns one deterministic recipe"
+        }
+      ],
+      "request": {
+        "body": {
+          "locale": "uk-UA",
+          "pantry": [
+            {
+              "name": "яйця",
+              "qty": 6,
+              "unit": "шт"
+            }
+          ],
+          "preferences": {
+            "goal": "balanced",
+            "servings": 2
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/recommend-recipes"
+      },
+      "response": {
+        "body": {
+          "rawText": null,
+          "recipes": [
+            {
+              "ingredients": [
+                "яйця 4 шт",
+                "молоко 100 мл"
+              ],
+              "macros": {
+                "carbs_g": 3,
+                "fat_g": 23,
+                "kcal": 310,
+                "protein_g": 21
+              },
+              "servings": 2,
+              "steps": [
+                "Збити",
+                "Посмажити"
+              ],
+              "timeMinutes": 10,
+              "tips": [
+                "Не пересушуй"
+              ],
+              "title": "Омлет"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/nutrition/refine-photo request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 within nutrition quota; Anthropic stub returns the deterministic refined borscht fixture"
+        }
+      ],
+      "request": {
+        "body": {
+          "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAAD-pact-fixture",
+          "locale": "uk-UA",
+          "mime_type": "image/png",
+          "portion_grams": 350
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/refine-photo"
+      },
+      "response": {
+        "body": {
+          "rawText": null,
+          "result": {
+            "confidence": 0.9,
+            "dishName": "Борщ із сметаною",
+            "ingredients": [
+              {
+                "name": "буряк",
+                "notes": null
+              }
+            ],
+            "isFood": true,
+            "items": [
+              {
+                "confidence": 0.9,
+                "gramsApprox": 350,
+                "macros": {
+                  "carbs_g": 24,
+                  "fat_g": 10,
+                  "kcal": 260,
+                  "protein_g": 16
+                },
+                "name": "Борщ"
+              }
+            ],
+            "macros": {
+              "carbs_g": 24,
+              "fat_g": 10,
+              "kcal": 260,
+              "protein_g": 16
+            },
+            "notFoodKind": null,
+            "portion": {
+              "gramsApprox": 350,
+              "label": "350 г"
+            },
+            "questions": []
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/nutrition/shopping-list request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 within AI quota; Anthropic stub returns a deterministic shopping list"
+        }
+      ],
+      "request": {
+        "body": {
+          "locale": "uk-UA",
+          "pantry": [],
+          "recipes": [
+            {
+              "ingredients": [
+                "яйця 4 шт",
+                "молоко 100 мл"
+              ],
+              "title": "Омлет"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/shopping-list"
+      },
+      "response": {
+        "body": {
+          "categories": [
+            {
+              "items": [
+                {
+                  "checked": false,
+                  "id": "si_1767225600000_pact-0001",
+                  "name": "Яйця",
+                  "note": "",
+                  "quantity": "4 шт"
+                },
+                {
+                  "checked": false,
+                  "id": "si_1767225600000_pact-0002",
+                  "name": "Молоко",
+                  "note": "будь-яке",
+                  "quantity": "100 мл"
+                }
+              ],
+              "name": "Молочні та яйця"
+            }
+          ],
+          "rawText": null
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.categories[0].items[0].id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^si_\\d+_[\\w-]+$"
+                }
+              ]
+            },
+            "$.categories[0].items[1].id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^si_\\d+_[\\w-]+$"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/nutrition/week-plan request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 within AI quota; Anthropic stub returns a deterministic two-day week plan"
+        }
+      ],
+      "request": {
+        "body": {
+          "locale": "uk-UA",
+          "pantry": [
+            "гречка"
+          ],
+          "preferences": {
+            "goal": "balanced"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/week-plan"
+      },
+      "response": {
+        "body": {
+          "plan": {
+            "days": [
+              {
+                "label": "Пн",
+                "meals": [
+                  "сніданок - вівсянка",
+                  "обід - гречка з куркою"
+                ],
+                "note": "Легкий день"
+              },
+              {
+                "label": "Вт",
+                "meals": [
+                  "сніданок - омлет"
+                ],
+                "note": ""
+              }
+            ],
+            "shoppingList": []
+          },
+          "rawText": null
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/v1/privat/connect request",
       "providerStates": [
         {
@@ -4054,7 +4327,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "3"
+            "4"
           ]
         }
       },
@@ -4119,7 +4392,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "3"
+            "4"
           ]
         }
       },
@@ -4179,7 +4452,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "3"
+            "4"
           ]
         }
       },
@@ -4248,7 +4521,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "3"
+            "4"
           ]
         }
       },

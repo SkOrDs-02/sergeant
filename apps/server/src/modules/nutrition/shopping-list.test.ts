@@ -143,6 +143,21 @@ describe("shopping-list handler", () => {
     expect(JSON.stringify(opts["messages"])).toContain("яйця");
   });
 
+  it("не-JSON вивід: 502 AI_BAD_OUTPUT з маркером для refund-логіки", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: "не json відповідь" });
+    const res = makeRes();
+
+    await expect(
+      handler(
+        makeReq({ recipes: [{ title: "Омлет", ingredients: ["яйця"] }] }),
+        res,
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
+
   it("builds ingredient prompt from weekPlan when recipes are absent", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
