@@ -75,9 +75,9 @@ export const SilpoSyncStateSchema = z.object({
   receiptsCount: z.number().int().nonnegative(),
   /**
    * `silpo_connection.pantry_auto_import_since` - момент увімкнення
-   * тумблера «Додавати продукти з чеків у комору автоматично»
-   * (`PUT /api/silpo/settings`, migration 151). `null` = тумблер
-   * вимкнений. `.default(null)` з тієї ж деплой-причини, що й
+   * тумблера «Пропонувати нові чеки для комори» (`PUT /api/silpo/settings`,
+   * migration 151): чеки, куплені після нього, пропонуються в картці
+   * огляду Харчування. `null` = тумблер вимкнений. `.default(null)` з тієї ж деплой-причини, що й
    * `lastFailedAt` вище - старий сервер це поле ще не надсилає.
    */
   pantryAutoImportSince: z.string().nullable().default(null),
