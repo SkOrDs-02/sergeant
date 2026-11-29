@@ -111,7 +111,7 @@ describe("useFinykDualWriteSync: гейт першого pull для prefs", () 
     await vi.waitFor(() => expect(prefsOps()).toHaveLength(1));
     const row = prefsOps()[0]![1].row;
     expect(row).toMatchObject({
-      prefs_delta: { v: 1, scalars: { showBalance: false } },
+      prefs_delta: { v: 2, scalars: { showBalance: false } },
     });
     // Правил/готівки/плану в дельті немає: їх серверне злиття не торкнеться.
     expect((row["prefs_delta"] as Record<string, unknown>)["rules"]).toBe(
@@ -131,7 +131,7 @@ describe("useFinykDualWriteSync: гейт першого pull для prefs", () 
     await vi.waitFor(() => expect(prefsOps()).toHaveLength(1));
     expect(prefsOps()[0]![1].row).toMatchObject({
       prefs_delta: {
-        v: 1,
+        v: 2,
         scalars: { monthlyPlanJson: '{"income":"7000"}' },
       },
     });

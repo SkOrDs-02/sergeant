@@ -75,7 +75,7 @@ describe("computePrefsDelta", () => {
     const empty = prefs({});
     const toggled = prefs({ showBalance: false });
     expect(computePrefsDelta(empty, toggled)).toEqual({
-      v: 1,
+      v: 2,
       scalars: { showBalance: false },
     });
   });
@@ -89,8 +89,11 @@ describe("computePrefsDelta", () => {
       ]),
     });
     expect(computePrefsDelta(a, b)).toEqual({
-      v: 1,
-      cash: { adjustmentsAdd: [{ id: "a1", amount: -300, at: 2 }] },
+      v: 2,
+      cash: {
+        baseCreatedAt: 1,
+        adjustmentsAdd: [{ id: "a1", amount: -300, at: 2 }],
+      },
     });
   });
 
@@ -112,18 +115,19 @@ describe("computePrefsDelta", () => {
     expect(d.dismissed).toBeUndefined();
   });
 
-  it("видалення рахунку готівки = clear; створення = set + поправки", () => {
+  it("видалення рахунку готівки = clear з ідентичністю; створення = create з повним станом", () => {
     const withCash = prefs({ cash: cash([]) });
     expect(computePrefsDelta(withCash, prefs({})).cash).toEqual({
       clear: true,
+      baseCreatedAt: 1,
     });
     expect(computePrefsDelta(prefs({}), withCash).cash).toEqual({
-      set: { initialAmount: 10000, createdAt: 1 },
+      create: { initialAmount: 10000, createdAt: 1 },
     });
   });
 
   it("нічого не змінилось → порожня дельта", () => {
-    expect(computePrefsDelta(prefs({}), prefs({}))).toEqual({ v: 1 });
+    expect(computePrefsDelta(prefs({}), prefs({}))).toEqual({ v: 2 });
   });
 });
 
@@ -215,7 +219,7 @@ describe("диф → outbox (сумісність зі старим сервер
     expect(row).toMatchObject({
       user_id: USER,
       show_balance: 0,
-      prefs_delta: { v: 1, scalars: { showBalance: false } },
+      prefs_delta: { v: 2, scalars: { showBalance: false } },
     });
     // Повний знімок лишається: старий сервер ігнорує невідомий ключ.
     expect(JSON.parse(String(row["prefs_json"])).merchantRules).toHaveLength(1);
@@ -374,7 +378,7 @@ describe("pull: finyk_prefs, схема «знімок сервера + несп
       { userId: USER, clientTs: "2026-11-29T10:00:00.000Z" },
     );
     const { prefs_merged: _m, ...raw } = merged({
-      prefs_delta: { v: 1, excluded: { add: ["tx_1"], remove: [] } },
+      prefs_delta: { v: 2, excluded: { add: ["tx_1"], remove: [] } },
       excluded_stat_tx_ids_json: '["tx_1"]',
     });
     void _m;

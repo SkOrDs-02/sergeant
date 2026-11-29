@@ -19,6 +19,17 @@
  *      накладає нею ефективну дельту, клієнт накладає нею ту саму дельту, тож
  *      стани збігаються за побудовою;
  *  (в) кожен ключ `CashOnHandState` переживає цикл.
+ *
+ * Версії формату. v1 (випущені клієнти): `cash.set {initialAmount, createdAt}`
+ * з іншою `createdAt` означало «новий рахунок», а решта полів готівки не
+ * знала, до якого саме рахунку належить. Це давало тиху втрату даних
+ * (запізніла правка перестворювала видалений рахунок порожньою оболонкою,
+ * поправка чіплялась до чужого рахунку). v2: ІДЕНТИЧНІСТЬ рахунку готівки =
+ * його `createdAt`. Дельта розводить «створити рахунок» (`cash.create`, повний
+ * початковий стан) і «правка чинного» (`baseCreatedAt` + `amount`/поправки/
+ * множини/прапорці): застосовується лише коли чинний рахунок має ту саму
+ * `createdAt`, інакше відкидається як правка видаленого/заміненого рахунку.
+ * Сервер приймає v1 і v2, клієнт шле v2.
  */
 
 export const FINYK_PREFS_DELTA_FIELD = "prefs_delta" as const;
@@ -77,8 +88,21 @@ export interface CashAdjustmentDelta {
   at: number;
 }
 
+/** Повний початковий стан рахунку готівки (`cash.create`, v2). */
+export interface CashCreateDelta {
+  initialAmount: number;
+  createdAt: number;
+  adjustments?: CashAdjustmentDelta[];
+  countAsExpenseTxIds?: string[];
+  ignoredDepositTxIds?: string[];
+  preferForManual?: boolean;
+  flowOptions?: Partial<Record<CashFlowOptionKey, boolean>>;
+  extra?: Json;
+}
+
 export interface FinykPrefsDelta {
-  v: 1;
+  /** 1 - випущені клієнти (без `baseCreatedAt`), 2 - ідентичність рахунку. */
+  v: 1 | 2;
   scalars?: { monthlyPlanJson?: string; showBalance?: boolean };
   rules?: { upsert: Json[]; remove: string[] };
   excluded?: IdSetDelta;
@@ -86,7 +110,16 @@ export interface FinykPrefsDelta {
   /** Невідомі ключі верхнього рівня `prefs_json`. */
   extra?: ExtraDelta;
   cash?: {
-    /** Нова сума/мить. Інша `createdAt`, ніж у чинного рахунку, = новий рахунок. */
+    /**
+     * Ідентичність рахунку (його `createdAt`), до якого зроблені решта полів
+     * цієї дельти. Для `clear` це рахунок, що видаляється. Немає (v1) = «чинний».
+     */
+    baseCreatedAt?: number;
+    /** v2: створити рахунок з повним початковим станом (замінює чинний). */
+    create?: CashCreateDelta;
+    /** v2: нова сума чинного рахунку (`baseCreatedAt`). */
+    amount?: number;
+    /** v1: нова сума/мить; інша `createdAt`, ніж у чинного, = новий рахунок. */
     set?: { initialAmount: number; createdAt: number };
     clear?: true;
     adjustmentsAdd?: CashAdjustmentDelta[];
@@ -353,51 +386,151 @@ function freshCash(set: {
   };
 }
 
+/** Рахунок із повного початкового стану `cash.create`. */
+function cashFromCreate(c: CashCreateDelta): CashState {
+  const base = freshCash(c);
+  const adj: CashAdjustmentDelta[] = [];
+  const seen = new Set<string>();
+  for (const a of c.adjustments ?? []) {
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    adj.push(a);
+  }
+  return {
+    ...base,
+    adjustments: sortAdjustments(adj),
+    countAsExpenseTxIds: strList(c.countAsExpenseTxIds),
+    ignoredDepositTxIds: strList(c.ignoredDepositTxIds),
+    preferForManual: c.preferForManual === true,
+    flowOptions: readFlowOptions(c.flowOptions),
+    extra: { ...(c.extra ?? {}) },
+  };
+}
+
+/** Повний стан рахунку як `cash.create` (порожні поля опускаються). */
+export function cashStateToCreate(c: {
+  initialAmount: number;
+  createdAt: number;
+  adjustments: CashAdjustmentDelta[];
+  countAsExpenseTxIds: string[];
+  ignoredDepositTxIds: string[];
+  preferForManual: boolean;
+  flowOptions: Record<CashFlowOptionKey, boolean>;
+  extra: Json;
+}): CashCreateDelta {
+  const out: CashCreateDelta = {
+    initialAmount: c.initialAmount,
+    createdAt: c.createdAt,
+  };
+  if (c.adjustments.length) out.adjustments = c.adjustments;
+  if (c.countAsExpenseTxIds.length)
+    out.countAsExpenseTxIds = c.countAsExpenseTxIds;
+  if (c.ignoredDepositTxIds.length)
+    out.ignoredDepositTxIds = c.ignoredDepositTxIds;
+  if (c.preferForManual) out.preferForManual = true;
+  const flow: Partial<Record<CashFlowOptionKey, boolean>> = {};
+  for (const k of CASH_FLOW_OPTION_KEYS) if (c.flowOptions[k]) flow[k] = true;
+  if (Object.keys(flow).length) out.flowOptions = flow;
+  if (Object.keys(c.extra).length) out.extra = c.extra;
+  return out;
+}
+
 function cashDelta(
   prev: CashState | null,
   next: CashState | null,
 ): FinykPrefsDelta["cash"] | undefined {
   if (!prev && !next) return undefined;
-  if (prev && !next) return { clear: true };
+  if (prev && !next) return { clear: true, baseCreatedAt: prev.createdAt };
   if (!next) return undefined;
-  const out: NonNullable<FinykPrefsDelta["cash"]> = {};
-  // Інша `createdAt` = інший рахунок: база порожня, у дельту йде все.
-  const base = prev && prev.createdAt === next.createdAt ? prev : null;
-  if (!base || base.initialAmount !== next.initialAmount) {
-    out.set = { initialAmount: next.initialAmount, createdAt: next.createdAt };
+  // Інша `createdAt` = інший рахунок: видалити старий (якщо був) і створити
+  // новий з повним станом, а не «правити» чужий журнал.
+  if (!prev || prev.createdAt !== next.createdAt) {
+    return {
+      ...(prev ? { clear: true as const, baseCreatedAt: prev.createdAt } : {}),
+      create: cashStateToCreate(next),
+    };
   }
-  const have = new Set((base?.adjustments ?? []).map((a) => a.id));
+  const base = prev;
+  const out: NonNullable<FinykPrefsDelta["cash"]> = {
+    baseCreatedAt: next.createdAt,
+  };
+  if (base.initialAmount !== next.initialAmount)
+    out.amount = next.initialAmount;
+  const have = new Set(base.adjustments.map((a) => a.id));
   const added = next.adjustments.filter((a) => !have.has(a.id));
   if (added.length) out.adjustmentsAdd = added;
-  const cnt = setDelta(
-    base?.countAsExpenseTxIds ?? [],
-    next.countAsExpenseTxIds,
-  );
+  const cnt = setDelta(base.countAsExpenseTxIds, next.countAsExpenseTxIds);
   if (cnt) out.countAsExpense = cnt;
-  const ign = setDelta(
-    base?.ignoredDepositTxIds ?? [],
-    next.ignoredDepositTxIds,
-  );
+  const ign = setDelta(base.ignoredDepositTxIds, next.ignoredDepositTxIds);
   if (ign) out.ignoredDeposits = ign;
-  if ((base?.preferForManual ?? false) !== next.preferForManual)
+  if (base.preferForManual !== next.preferForManual)
     out.preferForManual = next.preferForManual;
   const flow: NonNullable<FinykPrefsDelta["cash"]>["flowOptions"] = {};
   for (const k of CASH_FLOW_OPTION_KEYS) {
-    const was = base?.flowOptions[k] ?? false;
-    if (was !== next.flowOptions[k]) flow[k] = next.flowOptions[k];
+    if (base.flowOptions[k] !== next.flowOptions[k])
+      flow[k] = next.flowOptions[k];
   }
   if (Object.keys(flow).length) out.flowOptions = flow;
-  const ex = extraDelta(base?.extra ?? {}, next.extra, []);
+  const ex = extraDelta(base.extra, next.extra, []);
   if (ex) out.extra = ex;
-  return Object.keys(out).length ? out : undefined;
+  return Object.keys(out).length > 1 ? out : undefined;
 }
 
 // ---------------------------------------------------------------------------
 // Розбір / обчислення дельти
 // ---------------------------------------------------------------------------
 
+function parseAdjustments(raw: unknown): CashAdjustmentDelta[] {
+  const adj: CashAdjustmentDelta[] = [];
+  if (!Array.isArray(raw)) return adj;
+  for (const a of raw as unknown[]) {
+    if (
+      isObj(a) &&
+      typeof a["id"] === "string" &&
+      a["id"] !== "" &&
+      isInt(a["amount"]) &&
+      isInt(a["at"])
+    ) {
+      adj.push({ id: a["id"], amount: a["amount"], at: a["at"] });
+    }
+  }
+  return adj;
+}
+
+function parseCashCreate(raw: unknown): CashCreateDelta | undefined {
+  if (!isObj(raw) || !isInt(raw["initialAmount"]) || !isInt(raw["createdAt"]))
+    return undefined;
+  const out: CashCreateDelta = {
+    initialAmount: raw["initialAmount"],
+    createdAt: raw["createdAt"],
+  };
+  const adj = parseAdjustments(raw["adjustments"]);
+  if (adj.length) out.adjustments = adj;
+  const cnt = strList(raw["countAsExpenseTxIds"]);
+  if (cnt.length) out.countAsExpenseTxIds = cnt;
+  const ign = strList(raw["ignoredDepositTxIds"]);
+  if (ign.length) out.ignoredDepositTxIds = ign;
+  if (raw["preferForManual"] === true) out.preferForManual = true;
+  const fo = raw["flowOptions"];
+  if (isObj(fo)) {
+    const flow: Partial<Record<CashFlowOptionKey, boolean>> = {};
+    for (const k of CASH_FLOW_OPTION_KEYS) if (fo[k] === true) flow[k] = true;
+    if (Object.keys(flow).length) out.flowOptions = flow;
+  }
+  if (isObj(raw["extra"])) {
+    const extra: Json = {};
+    for (const [k, v] of Object.entries(raw["extra"])) {
+      if (CASH_KNOWN_KEYS.includes(k) || v === undefined) continue;
+      if (Object.keys(extra).length >= EXTRA_KEYS_MAX) break;
+      extra[k] = v;
+    }
+    if (Object.keys(extra).length) out.extra = extra;
+  }
+  return out;
+}
+
 /**
- * `row.prefs_delta` -> санітизована дельта. `null`, якщо це не дельта v1
+ * `row.prefs_delta` -> санітизована дельта. `null`, якщо це не дельта v1/v2
  * (немає/інша версія). Зіпсовані елементи відкидаються поштучно.
  */
 export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
@@ -409,9 +542,9 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
       return null;
     }
   }
-  if (!isObj(value) || value["v"] !== 1) return null;
+  if (!isObj(value) || (value["v"] !== 1 && value["v"] !== 2)) return null;
 
-  const out: FinykPrefsDelta = { v: 1 };
+  const out: FinykPrefsDelta = { v: value["v"] };
 
   const sc = value["scalars"];
   if (isObj(sc)) {
@@ -443,6 +576,10 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
   if (isObj(cash)) {
     const c: NonNullable<FinykPrefsDelta["cash"]> = {};
     if (cash["clear"] === true) c.clear = true;
+    if (isInt(cash["baseCreatedAt"])) c.baseCreatedAt = cash["baseCreatedAt"];
+    const create = parseCashCreate(cash["create"]);
+    if (create) c.create = create;
+    if (isInt(cash["amount"]) && !c.clear) c.amount = cash["amount"];
     const set = cash["set"];
     if (
       isObj(set) &&
@@ -455,21 +592,8 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
         createdAt: set["createdAt"],
       };
     }
-    if (Array.isArray(cash["adjustmentsAdd"])) {
-      const adj: CashAdjustmentDelta[] = [];
-      for (const a of cash["adjustmentsAdd"] as unknown[]) {
-        if (
-          isObj(a) &&
-          typeof a["id"] === "string" &&
-          a["id"] !== "" &&
-          isInt(a["amount"]) &&
-          isInt(a["at"])
-        ) {
-          adj.push({ id: a["id"], amount: a["amount"], at: a["at"] });
-        }
-      }
-      if (adj.length) c.adjustmentsAdd = adj;
-    }
+    const adjAdd = parseAdjustments(cash["adjustmentsAdd"]);
+    if (adjAdd.length) c.adjustmentsAdd = adjAdd;
     const cnt = idSet(cash["countAsExpense"]);
     if (cnt) c.countAsExpense = cnt;
     const ign = idSet(cash["ignoredDeposits"]);
@@ -492,7 +616,9 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
 }
 
 export function isPrefsDelta(v: unknown): v is FinykPrefsDelta {
-  return v !== null && typeof v === "object" && (v as { v?: unknown }).v === 1;
+  if (v === null || typeof v !== "object") return false;
+  const ver = (v as { v?: unknown }).v;
+  return ver === 1 || ver === 2;
 }
 
 function prefsObj(json: string): Json {
@@ -511,7 +637,7 @@ export function computePrefsDelta(
   prev: PrefsLike,
   next: PrefsLike,
 ): FinykPrefsDelta {
-  const out: FinykPrefsDelta = { v: 1 };
+  const out: FinykPrefsDelta = { v: 2 };
 
   const scalars: NonNullable<FinykPrefsDelta["scalars"]> = {};
   if (prev.monthlyPlanJson !== next.monthlyPlanJson)
@@ -575,29 +701,30 @@ export function columnsToLike(c: PrefsColumns): PrefsLike {
 
 /**
  * Повний знімок (старий клієнт, або оп без дельти) як дельта від порожнього
- * стану: «upsert/add усього, що є в знімку, LWW скалярів, БЕЗ remove». Сервер
- * не знає бази старого клієнта, тож відсутність елемента не є видаленням.
+ * стану: «upsert/add усього, що є в знімку, БЕЗ remove». Сервер не знає бази
+ * старого клієнта, тож відсутність елемента не є видаленням.
+ *
+ * Скаляри знімка (`monthlyPlanJson`, `showBalance`) утверджуються ЯВНО, навіть
+ * коли збігаються зі значеннями за замовчуванням: інакше дельта від порожнього
+ * стану їх не несла б, і старий клієнт не міг би скинути план чи знову
+ * показати баланс. Рахунок готівки знімка йде як `cash.create`; сервер у
+ * режимі `legacy` не воскрешає за його допомогою видалене й не перетирає
+ * чинний рахунок з іншою ідентичністю.
  */
 export function legacyFullToDelta(cols: PrefsColumns): FinykPrefsDelta {
   const d = computePrefsDelta(
     columnsToLike(emptyPrefsColumns()),
     columnsToLike(cols),
   );
+  d.scalars = {
+    monthlyPlanJson: cols.monthlyPlanJson,
+    showBalance: cols.showBalance,
+  };
   // Жодних remove/clear: відсутнє в знімку не вважається видаленим.
   if (d.rules) d.rules.remove = [];
   if (d.excluded) d.excluded.remove = [];
   if (d.dismissed) d.dismissed.remove = [];
   if (d.extra) d.extra.remove = [];
-  delete d.cash?.clear;
-  if (d.cash?.countAsExpense) d.cash.countAsExpense.remove = [];
-  if (d.cash?.ignoredDeposits) d.cash.ignoredDeposits.remove = [];
-  if (d.cash?.extra) d.cash.extra.remove = [];
-  // Знімок без прапорця не означає «вимкнено»: лише додаємо наявні true.
-  if (d.cash?.flowOptions) {
-    for (const k of CASH_FLOW_OPTION_KEYS)
-      if (d.cash.flowOptions[k] === false) delete d.cash.flowOptions[k];
-    if (!Object.keys(d.cash.flowOptions).length) delete d.cash.flowOptions;
-  }
   return d;
 }
 
@@ -610,8 +737,8 @@ export function legacyFullToDelta(cols: PrefsColumns): FinykPrefsDelta {
  * виклику; клієнт накладає дельту, яку сервер уже вирішив (або власну ще не
  * відправлену). Не мутує вхід.
  *
- * Поправка готівки старша за `createdAt` чинного рахунку відкидається: її
- * зроблено до видалення/перестворення рахунку, і вона не належить новому.
+ * Правки готівки (v2) діють лише на рахунок із `baseCreatedAt`; `clear` з
+ * `baseCreatedAt` видаляє лише його, а `create` замінює чинний рахунок.
  */
 export function applyPrefsDelta(
   state: PrefsState,
@@ -643,18 +770,36 @@ export function applyPrefsDelta(
   if (delta.cash) {
     const d = delta.cash;
     let cash = readCash(prefs["cashOnHand"]);
-    if (d.clear) cash = null;
+    // Видалення: v2 прив'язане до ідентичності (інший чинний рахунок не чіпає).
+    if (d.clear) {
+      if (d.baseCreatedAt === undefined || cash?.createdAt === d.baseCreatedAt)
+        cash = null;
+    }
+    if (d.create) cash = cashFromCreate(d.create);
     else if (d.set) {
+      // v1: інша `createdAt` = новий рахунок.
       cash =
         cash && cash.createdAt === d.set.createdAt
           ? { ...cash, initialAmount: d.set.initialAmount }
           : freshCash(d.set);
     }
-    if (cash) {
+    // Правки діють лише на рахунок, до якого зроблені (ідентичність =
+    // `createdAt`); час поправки з `createdAt` НЕ порівнюється: годинник
+    // пристрою, що відстає, не повинен губити легітимну поправку.
+    const editable =
+      cash !== null &&
+      !d.clear &&
+      (d.create !== undefined ||
+        d.set !== undefined ||
+        d.baseCreatedAt === undefined ||
+        cash.createdAt === d.baseCreatedAt);
+    if (cash && editable && !d.create) {
+      if (typeof d.amount === "number")
+        cash = { ...cash, initialAmount: d.amount };
       const have = new Set(cash.adjustments.map((a) => a.id));
       const added: CashAdjustmentDelta[] = [];
       for (const a of d.adjustmentsAdd ?? []) {
-        if (have.has(a.id) || a.at < cash.createdAt) continue;
+        if (have.has(a.id)) continue;
         have.add(a.id);
         added.push(a);
       }
@@ -680,10 +825,9 @@ export function applyPrefsDelta(
         flowOptions: { ...cash.flowOptions, ...(d.flowOptions ?? {}) },
         extra,
       };
-      prefs["cashOnHand"] = writeCash(cash);
-    } else {
-      delete prefs["cashOnHand"];
     }
+    if (cash) prefs["cashOnHand"] = writeCash(cash);
+    else delete prefs["cashOnHand"];
   }
 
   return {
@@ -768,19 +912,29 @@ export function deltaOfRow(row: Record<string, unknown>): FinykPrefsDelta {
 }
 
 /**
- * Локальний стан після pull запису журналу: серверний злитий знімок плюс
- * власні дельти, що ще в черзі (у порядку черги). Дельти, чий ключ уже
- * повернувся від сервера (`accepted`), знімок містить сам, їх не накладаємо.
+ * Видимий локальний стан = збережений серверний злитий знімок (`base`) плюс
+ * власні дельти, що ще в черзі (у порядку черги). Дельти, які сервер уже
+ * прийняв, з черги прибирає клієнт (за маркером `prefs_merged` власного
+ * рядка), тож тут нічого не відфільтровується.
+ *
+ * Оп без дельти (повний знімок, поставлений до оновлення клієнта) не
+ * накладається: як «додати все наявне» він перекрив би новіший знімок
+ * (перестворив би рахунок готівки зі старими полями). Сервер прийме його через
+ * `legacyFullToDelta`, а його слід повернеться знімком.
  */
 export function resolvePulledPrefs(
-  snapshot: PrefsColumns,
+  base: PrefsColumns,
   pending: readonly PendingPrefsOp[],
-  accepted: ReadonlySet<string> = new Set(),
 ): PrefsColumns {
-  let cols = snapshot;
+  let cols = base;
   for (const p of pending) {
-    if (accepted.has(p.key)) continue;
-    cols = applyPrefsDeltaToColumns(cols, deltaOfRow(p.row));
+    const delta = parsePrefsDelta(p.row[FINYK_PREFS_DELTA_FIELD]);
+    if (delta) cols = applyPrefsDeltaToColumns(cols, delta);
   }
   return cols;
+}
+
+/** Стан без змін (дельта без жодного поля). */
+export function isEmptyPrefsDelta(d: FinykPrefsDelta): boolean {
+  return Object.keys(d).length <= 1;
 }

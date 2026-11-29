@@ -42,6 +42,7 @@ import { readPullSinceCursor } from "./syncOpCursor";
 import { observeSyncSession } from "./syncSessionSignal";
 import { captureManualExpenseConflict } from "./finykManualExpenseConflict";
 import { settleSyncBootPending } from "./initialPullState";
+import { createFinykPrefsRebuilder } from "./finykPrefsRebuild";
 
 type RuntimeFactory = () => Promise<SyncEngineWriterRuntime>;
 type ReaderRuntimeFactory = () => Promise<SyncEngineReaderRuntime>;
@@ -751,6 +752,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
     return drainedClient;
   };
 
+  const fpr = createFinykPrefsRebuilder(shared);
   let pushedSincePull = false;
   return createSyncEngineWriterRuntime({
     pushDeps: {
@@ -885,7 +887,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
       if (result.pushed > 0) pushedSincePull = true;
       const caughtUp =
         result.drained < SYNC_V2_MAX_OPS_PER_PUSH && !result.hasMore;
-      const unsettled = result.retried > 0 || result.rejected > 0;
+      const unsettled = fpr.onTick(result.retried + result.rejected > 0);
       if (pushedSincePull && (caughtUp || unsettled)) {
         pushedSincePull = false;
         void bootSyncEngineReader().then((reader) => {

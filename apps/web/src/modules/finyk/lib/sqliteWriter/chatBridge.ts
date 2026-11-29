@@ -65,7 +65,7 @@ import {
   columnsFromRow,
 } from "@sergeant/finyk-domain/domain/prefsDelta";
 import {
-  deferFinykPrefsChange,
+  deferFinykPrefsPatch,
   hasDeferredFinykPrefs,
   isFinykPrefsWritable,
   takeDeferredFinykPrefs,
@@ -220,7 +220,8 @@ export async function mirrorFinykChatMonthlyPlan(
   // До першого pull prefs не відправляємо (правило `prefsWriteGate`), але й не
   // губимо: зміна відкладається і накладається дельтою після pull.
   if (!isFinykPrefsWritable()) {
-    deferFinykPrefsChange(base, { ...base, monthlyPlanJson });
+    // Патч лише плану накладається на вже відкладену зміну, а не замінює її.
+    deferFinykPrefsPatch(base, { monthlyPlanJson });
     watchInitialPullForDeferred();
     return true;
   }

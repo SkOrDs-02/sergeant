@@ -61,6 +61,26 @@ export function deferFinykPrefsChange(
   };
 }
 
+/**
+ * Відкладення ТОЧКОВОЇ зміни (чат-дія знає лише одне поле, наприклад план):
+ * якщо вже є відкладена зміна людини, патч накладається НА неї (`latest`),
+ * а не на базу з кешу, інакше він затер би попередню відкладену правку (тумблер
+ * чи правило), зроблену до першого pull.
+ */
+export function deferFinykPrefsPatch(
+  base: PrefsLike,
+  patch: Partial<PrefsLike>,
+): void {
+  if (deferred) {
+    deferred = {
+      base: deferred.base,
+      latest: { ...deferred.latest, ...patch },
+    };
+    return;
+  }
+  deferred = { base, latest: { ...base, ...patch } };
+}
+
 export function hasDeferredFinykPrefs(): boolean {
   return deferred !== null;
 }

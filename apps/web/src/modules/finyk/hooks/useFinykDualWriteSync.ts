@@ -180,6 +180,23 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
       prevRef.current = next;
       return;
     }
+    // Відкладена зміна ще не злита (prefs уже доступні, але ефект вище не
+    // встиг її скинути): нова правка додається до неї, а не обганяє її. Інакше
+    // правка рахунку готівки пішла б у чергу РАНІШЕ за його створення, і сервер
+    // відкинув би її як правку неіснуючого рахунку.
+    if (hasDeferredFinykPrefs()) {
+      if (next.prefs) deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
+      const rowsOnly: FinykDualWriteState = {
+        ...next,
+        prefs: prevRef.current.prefs,
+      };
+      if (diffFinykDualWriteOps(prevRef.current, rowsOnly).length > 0) {
+        triggerFinykDualWrite(prevRef.current, rowsOnly);
+      }
+      prevRef.current = next;
+      void flushDeferredFinykPrefs();
+      return;
+    }
     // `useFinykStorageSlots` returns a fresh object literal on every
     // render, so this effect fires on every render — including the ones
     // it causes itself: `triggerFinykDualWrite` always ends with

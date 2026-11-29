@@ -69,7 +69,7 @@ describe("applyFinykPrefs з prefs_delta", () => {
     expect(row["show_balance"]).toBe(0);
     expect(row["excluded_stat_tx_ids_json"]).toBe('["x"]');
     expect(row["prefs_delta"]).toEqual({
-      v: 1,
+      v: 2,
       scalars: { showBalance: false },
       excluded: { add: ["x"], remove: [] },
     });

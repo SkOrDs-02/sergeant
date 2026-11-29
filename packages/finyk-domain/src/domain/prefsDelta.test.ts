@@ -105,7 +105,7 @@ describe("формат дельти: контракт", () => {
       columnsToLike(target),
     );
     expect(d.extra?.set).toEqual({ futureTop: "x" });
-    expect(d.cash?.extra?.set).toEqual({ futureCash: [1, 2] });
+    expect(d.cash?.create?.extra).toEqual({ futureCash: [1, 2] });
     const back = applyPrefsDeltaToColumns(emptyPrefsColumns(), d);
     expect(JSON.parse(back.prefsJson)).toMatchObject({
       futureTop: "x",
@@ -165,22 +165,134 @@ describe("legacyFullToDelta і resolvePulledPrefs", () => {
     expect(d.cash?.clear).toBeUndefined();
   });
 
-  it("знімок + неспушені дельти; прийняті ключі не накладаються вдруге", () => {
+  it("знімок + неспушені дельти; оп без дельти (повний знімок) не накладається", () => {
     const snap = cols(
       { merchantRules: [] },
       { monthlyPlanJson: '{"income":2000}' },
     );
     const pendingDelta = {
-      v: 1,
+      v: 2,
       scalars: { monthlyPlanJson: '{"income":1000}' },
     };
-    const pending = [{ key: "k1", row: { prefs_delta: pendingDelta } }];
+    const pending = [
+      { key: "k1", row: { prefs_delta: pendingDelta } },
+      { key: "k0", row: { monthly_plan_json: '{"income":7}' } },
+    ];
     expect(resolvePulledPrefs(snap, pending).monthlyPlanJson).toBe(
       '{"income":1000}',
     );
-    expect(
-      resolvePulledPrefs(snap, pending, new Set(["k1"])).monthlyPlanJson,
-    ).toBe('{"income":2000}');
+    expect(resolvePulledPrefs(snap, []).monthlyPlanJson).toBe(
+      '{"income":2000}',
+    );
+  });
+
+  it("скаляри знімка старого клієнта утверджуються явно (showBalance=true, порожній план)", () => {
+    const d = legacyFullToDelta(cols({ merchantRules: [] }));
+    expect(d.scalars).toEqual({ monthlyPlanJson: "{}", showBalance: true });
+  });
+
+  it("рахунок готівки знімка старого клієнта йде як create без clear", () => {
+    const d = legacyFullToDelta(
+      cols({ merchantRules: [], cashOnHand: FULL_CASH }),
+    );
+    expect(d.cash?.create?.createdAt).toBe(1000);
+    expect(d.cash?.clear).toBeUndefined();
+  });
+});
+
+describe("v2: ідентичність рахунку готівки = createdAt", () => {
+  const A = { ...FULL_CASH, createdAt: 1000 };
+  const B = {
+    initialAmount: 5,
+    createdAt: 2000,
+    adjustments: [],
+    countAsExpenseTxIds: [],
+    preferForManual: false,
+  };
+  const withCash = (c: object | null) =>
+    cols(c ? { merchantRules: [], cashOnHand: c } : { merchantRules: [] });
+  const cashOf = (c: PrefsColumns) => JSON.parse(c.prefsJson).cashOnHand;
+
+  it("дельта v2: create / clear+create / правка з baseCreatedAt", () => {
+    const none = withCash(null);
+    const a = withCash(A);
+    const b = withCash(B);
+    const dCreate = computePrefsDelta(columnsToLike(none), columnsToLike(a));
+    expect(dCreate.v).toBe(2);
+    expect(dCreate.cash?.create?.createdAt).toBe(1000);
+    const dClear = computePrefsDelta(columnsToLike(a), columnsToLike(none));
+    expect(dClear.cash).toEqual({ clear: true, baseCreatedAt: 1000 });
+    const dReplace = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    expect(dReplace.cash?.clear).toBe(true);
+    expect(dReplace.cash?.baseCreatedAt).toBe(1000);
+    expect(dReplace.cash?.create?.createdAt).toBe(2000);
+    const edit = computePrefsDelta(
+      columnsToLike(a),
+      columnsToLike(withCash({ ...A, initialAmount: 1 })),
+    );
+    expect(edit.cash).toEqual({ baseCreatedAt: 1000, amount: 1 });
+  });
+
+  it("Б1b: правка суми видаленого рахунку НЕ воскрешає його", () => {
+    const edit = computePrefsDelta(
+      columnsToLike(withCash(A)),
+      columnsToLike(withCash({ ...A, initialAmount: 1 })),
+    );
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(null), edit))).toBe(
+      undefined,
+    );
+  });
+
+  it("Б1c: поправка до старого рахунку не чіпляється до перествореного", () => {
+    const adj = computePrefsDelta(
+      columnsToLike(withCash(A)),
+      columnsToLike(
+        withCash({
+          ...A,
+          adjustments: [...A.adjustments, { id: "x", amount: 1, at: 5 }],
+        }),
+      ),
+    );
+    const out = applyPrefsDeltaToColumns(withCash(B), adj);
+    expect(cashOf(out).createdAt).toBe(2000);
+    expect(cashOf(out).adjustments).toEqual([]);
+  });
+
+  it("поправка з at < createdAt (годинник пристрою відстає) приймається (В3)", () => {
+    const adj = {
+      v: 2,
+      cash: {
+        baseCreatedAt: 1000,
+        adjustmentsAdd: [{ id: "late", amount: 3, at: 1 }],
+      },
+    };
+    const out = applyPrefsDeltaToColumns(
+      withCash(A),
+      parsePrefsDelta(adj) ?? { v: 2 },
+    );
+    expect(cashOf(out).adjustments.map((x: { id: string }) => x.id)).toContain(
+      "late",
+    );
+  });
+
+  it("clear з baseCreatedAt не видаляє рахунок з іншою ідентичністю", () => {
+    const d = parsePrefsDelta({
+      v: 2,
+      cash: { clear: true, baseCreatedAt: 1000 },
+    }) ?? { v: 2 };
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(B), d)).createdAt).toBe(
+      2000,
+    );
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(A), d))).toBeUndefined();
+  });
+
+  it("v1 `set` лишається прийнятним: нова createdAt = новий рахунок", () => {
+    const d = parsePrefsDelta({
+      v: 1,
+      cash: { set: { initialAmount: 7, createdAt: 3000 } },
+    }) ?? { v: 1 };
+    const out = applyPrefsDeltaToColumns(withCash(A), d);
+    expect(cashOf(out)).toMatchObject({ createdAt: 3000, initialAmount: 7 });
   });
 });
 

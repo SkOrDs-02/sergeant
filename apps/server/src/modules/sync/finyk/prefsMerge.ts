@@ -18,8 +18,16 @@
  *    `ignoredDepositTxIds`): add/remove по елементу, конфлікт вирішує мітка;
  *  - скаляри (`monthlyPlanJson`, `showBalance`, `preferForManual`, невідомі
  *    ключі, сам рахунок готівки): LWW на поле;
- *  - журнал поправок готівки: додавання за id, видалень немає; поправка, старша
- *    за `createdAt` чинного рахунку, відкидається (рахунок перестворено);
+ *  - рахунок готівки: ІДЕНТИЧНІСТЬ = `createdAt`. Правки (сума, поправки,
+ *    множини, прапорці) несуть `baseCreatedAt` і діють лише на чинний рахунок з
+ *    тією самою ідентичністю (запізніла правка видаленого/заміненого рахунку
+ *    відкидається, видалення перемагає). Мітки правок скоуплені ідентичністю
+ *    (`c:<createdAt>:<id>`), тож перестворений рахунок не успадковує чужих міток.
+ *    `clear` видаляє лише рахунок із `baseCreatedAt` і лишає tombstone
+ *    `cd:<createdAt>`; конкурентне «створити» двох пристроїв вирішує LWW за
+ *    міткою `ca:<createdAt>` (+ тег пристрою), програвший рахунок tombstone-иться
+ *    разом зі своїми поправками. Журнал поправок: додавання за id, без часових
+ *    відсікань (годинник пристрою не губить поправку);
  *  - рівні мітки (`client_ts`) вирішує тег пристрою: результат не залежить від
  *    порядку прибуття;
  *  - обрізка міток до `FINYK_PREFS_META_MAX` піднімає `floor` до найбільшої
@@ -32,9 +40,12 @@
  */
 import {
   applyPrefsDelta,
+  CASH_FLOW_OPTION_KEYS,
   FINYK_PREFS_META_KEY,
   isObj,
   readCash,
+  type CashCreateDelta,
+  type CashFlowOptionKey,
   type FinykPrefsDelta,
   type IdSetDelta,
   type Json,
@@ -49,6 +60,18 @@ export {
   parsePrefsDelta as parseFinykPrefsDelta,
   type FinykPrefsDelta,
 } from "@sergeant/finyk-domain/domain/prefsDelta";
+
+/** Режими злиття. */
+export interface MergeOptions {
+  /**
+   * Повний знімок старого клієнта (`legacyFullToDelta`): елементи, що мають
+   * tombstone (мітка є, у стані немає), НЕ воскресають, рахунок готівки зі
+   * знімка не воскрешає видалений і не замінює чинний з іншою ідентичністю.
+   * Причина: мітка знімка (час останньої правки старої вкладки) новіша за
+   * видалення, хоча вміст знімка старіший за нього.
+   */
+  legacy?: boolean;
+}
 
 /** Стеля міток: найстаріші відкидаються, `floor` піднімається. */
 export const FINYK_PREFS_META_MAX = 2000;
@@ -157,10 +180,12 @@ export function mergeFinykPrefsDelta(
   delta: FinykPrefsDelta,
   opTsMs: number,
   tag = "",
+  options: MergeOptions = {},
 ): MergeResult {
+  const legacy = options.legacy === true;
   const prefs: Json = { ...state.prefs };
   const meta = readMeta(prefs);
-  const eff: FinykPrefsDelta = { v: 1 };
+  const eff: FinykPrefsDelta = { v: 2 };
 
   const accepts = (key: string): boolean => {
     if (!(opTsMs > meta.floor)) return false;
@@ -177,10 +202,19 @@ export function mergeFinykPrefsDelta(
   const pickSet = (
     d: IdSetDelta | undefined,
     prefix: string,
+    present?: readonly string[],
   ): IdSetDelta | undefined => {
     if (!d) return undefined;
     const out: IdSetDelta = { add: [], remove: [] };
     for (const id of d.add) {
+      // Legacy: tombstone (мітка є, елемента немає) не воскрешає.
+      if (
+        legacy &&
+        present &&
+        meta.ts[`${prefix}${id}`] !== undefined &&
+        !present.includes(id)
+      )
+        continue;
       if (!accepts(`${prefix}${id}`)) continue;
       stamp(`${prefix}${id}`);
       out.add.push(id);
@@ -224,17 +258,28 @@ export function mergeFinykPrefsDelta(
     }
     if (Object.keys(s).length) eff.scalars = s;
   }
-  const ex = pickSet(delta.excluded, "e:");
+  const ex = pickSet(delta.excluded, "e:", state.excluded);
   if (ex) eff.excluded = ex;
-  const dm = pickSet(delta.dismissed, "d:");
+  const dm = pickSet(delta.dismissed, "d:", state.dismissed);
   if (dm) eff.dismissed = dm;
   const topExtra = pickExtra(delta.extra, "x:");
   if (topExtra) eff.extra = topExtra;
 
   if (delta.rules) {
+    const presentRules = Array.isArray(prefs["merchantRules"])
+      ? (prefs["merchantRules"] as unknown[]).flatMap((r) =>
+          isObj(r) && typeof r["id"] === "string" ? [r["id"]] : [],
+        )
+      : [];
     const r = { upsert: [] as Json[], remove: [] as string[] };
     for (const rule of delta.rules.upsert) {
       const id = rule["id"] as string;
+      if (
+        legacy &&
+        meta.ts[`r:${id}`] !== undefined &&
+        !presentRules.includes(id)
+      )
+        continue;
       if (!accepts(`r:${id}`)) continue;
       stamp(`r:${id}`);
       r.upsert.push(rule);
@@ -247,66 +292,9 @@ export function mergeFinykPrefsDelta(
     if (r.upsert.length || r.remove.length) eff.rules = r;
   }
 
-  // Фаза 1 (рахунок готівки: clear/set) накладається окремо, щоб решту
-  // готівки відбирати вже проти стану рахунку, який справді вийшов.
-  let working = applyPrefsDelta(
-    { ...state, prefs },
-    {
-      v: 1,
-      ...(eff.scalars ? { scalars: eff.scalars } : {}),
-      ...(eff.rules ? { rules: eff.rules } : {}),
-      ...(eff.excluded ? { excluded: eff.excluded } : {}),
-      ...(eff.dismissed ? { dismissed: eff.dismissed } : {}),
-      ...(eff.extra ? { extra: eff.extra } : {}),
-    },
-  );
-
   if (delta.cash) {
-    const d = delta.cash;
-    const c: NonNullable<FinykPrefsDelta["cash"]> = {};
-    if (d.clear && accepts("cash")) {
-      stamp("cash");
-      c.clear = true;
-    } else if (d.set && accepts("cash")) {
-      stamp("cash");
-      c.set = d.set;
-    }
-    if (c.clear || c.set) {
-      working = applyPrefsDelta(working, { v: 1, cash: c });
-    }
-    // Решта живе лише в існуючому рахунку: після видалення рахунку іншим
-    // пристроєм запізніла поправка не воскрешає його.
-    const cash = readCash(working.prefs["cashOnHand"]);
-    if (cash) {
-      const have = new Set(cash.adjustments.map((a) => a.id));
-      const added: NonNullable<FinykPrefsDelta["cash"]>["adjustmentsAdd"] = [];
-      for (const a of d.adjustmentsAdd ?? []) {
-        if (have.has(a.id) || a.at < cash.createdAt) continue;
-        have.add(a.id);
-        added.push(a);
-      }
-      if (added.length) c.adjustmentsAdd = added;
-      const cnt = pickSet(d.countAsExpense, "c:");
-      if (cnt) c.countAsExpense = cnt;
-      const ign = pickSet(d.ignoredDeposits, "i:");
-      if (ign) c.ignoredDeposits = ign;
-      if (d.preferForManual !== undefined && accepts("s:prefer")) {
-        stamp("s:prefer");
-        c.preferForManual = d.preferForManual;
-      }
-      if (d.flowOptions) {
-        const fo: NonNullable<typeof c.flowOptions> = {};
-        for (const [k, v] of Object.entries(d.flowOptions)) {
-          if (typeof v !== "boolean" || !accepts(`s:flow:${k}`)) continue;
-          stamp(`s:flow:${k}`);
-          fo[k as keyof typeof fo] = v;
-        }
-        if (Object.keys(fo).length) c.flowOptions = fo;
-      }
-      const cex = pickExtra(d.extra, "cx:");
-      if (cex) c.extra = cex;
-    }
-    if (Object.keys(c).length) eff.cash = c;
+    const cashEff = mergeCash(delta.cash);
+    if (cashEff) eff.cash = cashEff;
   }
 
   // Єдина дельта, що справді прийнята: накладаємо її на ВИХІДНИЙ стан тією
@@ -314,4 +302,203 @@ export function mergeFinykPrefsDelta(
   const merged = applyPrefsDelta({ ...state, prefs }, eff);
   writeMeta(merged.prefs, meta);
   return { state: merged, effective: eff };
+
+  // -------------------------------------------------------------------------
+  // Готівка: ідентичність = createdAt
+  // -------------------------------------------------------------------------
+  function mergeCash(d: NonNullable<FinykPrefsDelta["cash"]>) {
+    type CashEff = NonNullable<FinykPrefsDelta["cash"]>;
+    const c: CashEff = {};
+    let cur = readCash(prefs["cashOnHand"]);
+    const tomb = (id: number): boolean => meta.ts[`cd:${id}`] !== undefined;
+    const ctsOf = (id: number): { ts: number; dv: string } => ({
+      ts: meta.ts[`ca:${id}`] ?? id,
+      dv: meta.dv[`ca:${id}`] ?? "",
+    });
+    const bury = (id: number): void => {
+      const prev = meta.ts[`cd:${id}`];
+      if (prev === undefined || opTsMs > prev) meta.ts[`cd:${id}`] = opTsMs;
+      const last = meta.ts["cdel"];
+      if (last === undefined || opTsMs > last) meta.ts["cdel"] = opTsMs;
+    };
+
+    // 1. Видалення: лише рахунок із цією ідентичністю; час не порівнюється
+    // (видалення перемагає запізнілі правки). v1 `clear` без бази = чинний
+    // рахунок, але лише якщо оп новіший за його створення.
+    if (d.clear) {
+      const target = d.baseCreatedAt ?? cur?.createdAt;
+      if (target !== undefined) {
+        const v1Stale =
+          d.baseCreatedAt === undefined && opTsMs <= ctsOf(target).ts;
+        if (!v1Stale) {
+          if (cur && cur.createdAt === target) {
+            c.clear = true;
+            c.baseCreatedAt = target;
+            cur = null;
+          }
+          bury(target);
+        }
+      }
+    }
+
+    // 2. Створення. v1 `set`: «створити» лише коли рахунку немає і tombstone
+    // старіший за оп; інакше це правка суми чинного.
+    let create: CashCreateDelta | undefined = d.create;
+    let amountEdit: number | undefined = d.amount;
+    if (!create && d.set) {
+      if (cur === null) {
+        if (!tomb(d.set.createdAt) && opTsMs > (meta.ts["cdel"] ?? 0))
+          create = {
+            initialAmount: d.set.initialAmount,
+            createdAt: d.set.createdAt,
+          };
+      } else {
+        amountEdit = d.set.initialAmount;
+      }
+    }
+    // Ідентичність, до якої застосовуємо правки.
+    let editId: number | undefined = d.create
+      ? undefined
+      : (d.baseCreatedAt ?? cur?.createdAt);
+
+    if (create) {
+      const id = create.createdAt;
+      if (tomb(id)) {
+        create = undefined;
+      } else if (cur && cur.createdAt === id) {
+        // Той самий рахунок: `create` розкладається на правки (ідемпотентно).
+        amountEdit = create.initialAmount;
+        editId = id;
+      } else if (cur) {
+        const c0 = ctsOf(cur.createdAt);
+        const wins = opTsMs > c0.ts || (opTsMs === c0.ts && tag >= c0.dv);
+        if (!legacy && wins && accepts(`ca:${id}`)) {
+          bury(cur.createdAt);
+          stamp(`ca:${id}`);
+          c.create = foldCreate(create, d);
+          cur = readCash({
+            ...c.create,
+            adjustments: c.create.adjustments ?? [],
+          });
+          editId = undefined;
+        }
+        create = undefined;
+      } else if (
+        accepts(`ca:${id}`) &&
+        !(legacy && opTsMs <= (meta.ts["cdel"] ?? 0))
+      ) {
+        stamp(`ca:${id}`);
+        c.create = foldCreate(create, d);
+        cur = readCash({
+          ...c.create,
+          adjustments: c.create.adjustments ?? [],
+        });
+        editId = undefined;
+        create = undefined;
+      } else {
+        create = undefined;
+      }
+    }
+    if (c.create) return c;
+
+    // 3. Правки чинного рахунку (лише з тією самою ідентичністю).
+    if (!cur || editId === undefined || cur.createdAt !== editId || d.clear)
+      return Object.keys(c).length ? c : undefined;
+    const id = editId;
+    const src = d.create ? explodeCreate(d.create) : d;
+    if (typeof amountEdit === "number" && accepts(`cm:${id}`)) {
+      stamp(`cm:${id}`);
+      c.amount = amountEdit;
+    }
+    const have = new Set(cur.adjustments.map((a) => a.id));
+    const added: NonNullable<CashEff["adjustmentsAdd"]> = [];
+    for (const a of src.adjustmentsAdd ?? []) {
+      if (have.has(a.id)) continue;
+      have.add(a.id);
+      added.push(a);
+    }
+    if (added.length) c.adjustmentsAdd = added;
+    const cnt = pickSet(
+      src.countAsExpense,
+      `c:${id}:`,
+      cur.countAsExpenseTxIds,
+    );
+    if (cnt) c.countAsExpense = cnt;
+    const ign = pickSet(
+      src.ignoredDeposits,
+      `i:${id}:`,
+      cur.ignoredDepositTxIds,
+    );
+    if (ign) c.ignoredDeposits = ign;
+    if (src.preferForManual !== undefined && accepts(`sp:${id}`)) {
+      stamp(`sp:${id}`);
+      c.preferForManual = src.preferForManual;
+    }
+    if (src.flowOptions) {
+      const fo: NonNullable<CashEff["flowOptions"]> = {};
+      for (const k of CASH_FLOW_OPTION_KEYS) {
+        const v = src.flowOptions[k];
+        if (typeof v !== "boolean" || !accepts(`sf:${id}:${k}`)) continue;
+        stamp(`sf:${id}:${k}`);
+        fo[k as CashFlowOptionKey] = v;
+      }
+      if (Object.keys(fo).length) c.flowOptions = fo;
+    }
+    const cex = pickExtra(src.extra, `cx:${id}:`);
+    if (cex) c.extra = cex;
+    if (Object.keys(c).length) c.baseCreatedAt = id;
+    return Object.keys(c).length ? c : undefined;
+  }
+}
+
+/** `create` як набір правок (для того самого рахунку: злиття без заміни). */
+function explodeCreate(
+  cr: CashCreateDelta,
+): NonNullable<FinykPrefsDelta["cash"]> {
+  const out: NonNullable<FinykPrefsDelta["cash"]> = {};
+  if (cr.adjustments?.length) out.adjustmentsAdd = cr.adjustments;
+  if (cr.countAsExpenseTxIds?.length)
+    out.countAsExpense = { add: cr.countAsExpenseTxIds, remove: [] };
+  if (cr.ignoredDepositTxIds?.length)
+    out.ignoredDeposits = { add: cr.ignoredDepositTxIds, remove: [] };
+  if (cr.preferForManual === true) out.preferForManual = true;
+  if (cr.flowOptions) out.flowOptions = cr.flowOptions;
+  if (cr.extra && Object.keys(cr.extra).length)
+    out.extra = { set: cr.extra, remove: [] };
+  return out;
+}
+
+/** Початковий стан нового рахунку + правки тієї ж дельти (v1 `set` + поправки). */
+function foldCreate(
+  cr: CashCreateDelta,
+  d: NonNullable<FinykPrefsDelta["cash"]>,
+): CashCreateDelta {
+  const out: CashCreateDelta = { ...cr };
+  const applicable =
+    d.baseCreatedAt === undefined || d.baseCreatedAt === cr.createdAt;
+  if (!applicable || d.create) return out;
+  if (d.adjustmentsAdd?.length)
+    out.adjustments = [...(out.adjustments ?? []), ...d.adjustmentsAdd];
+  if (d.countAsExpense?.add.length)
+    out.countAsExpenseTxIds = [
+      ...(out.countAsExpenseTxIds ?? []),
+      ...d.countAsExpense.add,
+    ];
+  if (d.ignoredDeposits?.add.length)
+    out.ignoredDepositTxIds = [
+      ...(out.ignoredDepositTxIds ?? []),
+      ...d.ignoredDeposits.add,
+    ];
+  if (d.preferForManual === true) out.preferForManual = true;
+  if (d.flowOptions) {
+    const flow: Partial<Record<CashFlowOptionKey, boolean>> = {
+      ...(out.flowOptions ?? {}),
+    };
+    for (const k of CASH_FLOW_OPTION_KEYS)
+      if (d.flowOptions[k] === true) flow[k] = true;
+    out.flowOptions = flow;
+  }
+  if (d.extra?.set && Object.keys(d.extra.set).length)
+    out.extra = { ...(out.extra ?? {}), ...d.extra.set };
+  return out;
 }

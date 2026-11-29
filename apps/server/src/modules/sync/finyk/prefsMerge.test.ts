@@ -1,3 +1,4 @@
+import { emptyPrefsColumns } from "@sergeant/finyk-domain/domain/prefsDelta";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,6 +45,16 @@ function baseState(): FinykPrefsState {
   };
 }
 
+function blank(): FinykPrefsState {
+  return {
+    prefs: {},
+    monthlyPlanJson: "{}",
+    showBalance: true,
+    excluded: [],
+    dismissed: [],
+  };
+}
+
 function apply(
   state: FinykPrefsState,
   raw: unknown,
@@ -73,7 +84,7 @@ function visible(s: FinykPrefsState) {
 describe("parseFinykPrefsDelta", () => {
   it("не дельта (немає v / інша версія / сміття) → null, тобто старий шлях", () => {
     expect(parseFinykPrefsDelta(undefined)).toBeNull();
-    expect(parseFinykPrefsDelta({ v: 2 })).toBeNull();
+    expect(parseFinykPrefsDelta({ v: 3 })).toBeNull();
     expect(parseFinykPrefsDelta("not json")).toBeNull();
     expect(parseFinykPrefsDelta([1])).toBeNull();
   });
@@ -434,31 +445,250 @@ describe("детермінований тайбрейк рівних міток"
   });
 });
 
-describe("поправка готівки старша за createdAt рахунку", () => {
-  it("відкидається: рахунок перестворено, поправка належала старому", () => {
-    let s = baseState();
+describe("v2: ідентичність рахунку готівки (baseCreatedAt)", () => {
+  const create = (createdAt: number, amount = 100) => ({
+    v: 2,
+    cash: { create: { initialAmount: amount, createdAt } },
+  });
+  const adj = (base: number, id: string, at = 1) => ({
+    v: 2,
+    cash: { baseCreatedAt: base, adjustmentsAdd: [{ id, amount: 10, at }] },
+  });
+  const cashOf = (s: FinykPrefsState) =>
+    s.prefs["cashOnHand"] as
+      | {
+          createdAt: number;
+          initialAmount: number;
+          adjustments: { id: string }[];
+        }
+      | undefined;
+
+  it("Б1a: A видалено, створено B; запізнілі поправка й сума до A не чіпають B і не перестворюють A", () => {
+    let s = apply(blank(), create(1000), T("10:00"));
+    s = apply(s, adj(1000, "a1"), T("10:01"));
+    s = apply(
+      s,
+      { v: 2, cash: { clear: true, baseCreatedAt: 1000 } },
+      T("10:02"),
+    );
+    s = apply(s, create(2000), T("10:03"));
+    // D0 не бачив видалення: поправка й зміна суми з ідентичністю A.
+    s = apply(s, adj(1000, "late", 5), T("10:04"));
+    s = apply(
+      s,
+      { v: 2, cash: { baseCreatedAt: 1000, amount: 999 } },
+      T("10:05"),
+    );
+    expect(cashOf(s)?.createdAt).toBe(2000);
+    expect(cashOf(s)?.initialAmount).toBe(100);
+    expect(cashOf(s)?.adjustments).toEqual([]);
+  });
+
+  it("Б1b: правка суми видаленого рахунку не воскрешає його", () => {
+    let s = apply(blank(), create(1000), T("10:00"));
+    s = apply(
+      s,
+      { v: 2, cash: { clear: true, baseCreatedAt: 1000 } },
+      T("10:01"),
+    );
+    s = apply(
+      s,
+      { v: 2, cash: { baseCreatedAt: 1000, amount: 5 } },
+      T("10:02"),
+    );
+    expect(cashOf(s)).toBeUndefined();
+  });
+
+  it("Б1c: поправка до старого рахунку не чіпляється до перествореного", () => {
+    let s = apply(blank(), create(1000), T("10:00"));
+    s = apply(
+      s,
+      { v: 2, cash: { clear: true, baseCreatedAt: 1000 } },
+      T("10:01"),
+    );
+    s = apply(s, create(2000), T("10:02"));
+    const res = mergeFinykPrefsDelta(
+      s,
+      parseFinykPrefsDelta(adj(1000, "x"))!,
+      T("10:03"),
+    );
+    expect(cashOf(res.state)?.adjustments).toEqual([]);
+    expect(res.effective.cash).toBeUndefined();
+  });
+
+  it("В3: поправка з at < createdAt (відстаючий годинник) приймається для того самого рахунку", () => {
+    let s = apply(blank(), create(1_000_000), T("10:00"));
+    s = apply(s, adj(1_000_000, "late", 5), T("10:01"));
+    expect(cashOf(s)?.adjustments.map((a) => a.id)).toEqual(["late"]);
+  });
+
+  it("конкурентне створення: переможець за міткою, поправки переможеного відкидаються; порядок прибуття не важливий", () => {
+    const run = (order: "ab" | "ba") => {
+      let s = blank();
+      const A = () => apply(s, create(1000), T("10:00"));
+      const B = () => apply(s, create(2000), T("10:05"));
+      s = order === "ab" ? A() : B();
+      s =
+        order === "ab"
+          ? apply(s, create(2000), T("10:05"))
+          : apply(s, create(1000), T("10:00"));
+      s = apply(s, adj(1000, "ofLoser"), T("10:06"));
+      return cashOf(s);
+    };
+    expect(run("ab")?.createdAt).toBe(2000);
+    expect(run("ba")?.createdAt).toBe(2000);
+    expect(run("ab")?.adjustments).toEqual([]);
+  });
+
+  it("заміна clear+create: поправки старого відкидаються, нового приймаються", () => {
+    let s = apply(blank(), create(1000), T("10:00"));
     s = apply(
       s,
       {
-        v: 1,
-        cash: { clear: true },
+        v: 2,
+        cash: {
+          clear: true,
+          baseCreatedAt: 1000,
+          create: { initialAmount: 7, createdAt: 2000 },
+        },
+      },
+      T("10:01"),
+    );
+    s = apply(s, adj(2000, "n"), T("10:02"));
+    s = apply(s, adj(1000, "o"), T("10:03"));
+    expect(cashOf(s)?.createdAt).toBe(2000);
+    expect(cashOf(s)?.adjustments.map((a) => a.id)).toEqual(["n"]);
+  });
+
+  it("v1 `set`: створює лише коли рахунку нема й tombstone старіший; інакше правка чинного", () => {
+    let s = apply(
+      blank(),
+      { v: 1, cash: { set: { initialAmount: 1, createdAt: 1000 } } },
+      T("10:00"),
+    );
+    expect(cashOf(s)?.createdAt).toBe(1000);
+    // Інша createdAt при чинному рахунку: правка суми чинного, не заміна.
+    s = apply(
+      s,
+      { v: 1, cash: { set: { initialAmount: 50, createdAt: 3000 } } },
+      T("10:01"),
+    );
+    expect(cashOf(s)?.createdAt).toBe(1000);
+    expect(cashOf(s)?.initialAmount).toBe(50);
+    // Видалили (v1 clear): запізнілий v1 set зі старішою міткою не воскрешає.
+    s = apply(s, { v: 1, cash: { clear: true } }, T("10:05"));
+    s = apply(
+      s,
+      { v: 1, cash: { set: { initialAmount: 9, createdAt: 1000 } } },
+      T("10:06"),
+    );
+    expect(cashOf(s)).toBeUndefined();
+  });
+});
+
+describe("legacy-знімок старого клієнта над рядком з мітками", () => {
+  const leg = (
+    s: FinykPrefsState,
+    cols: Parameters<typeof legacyFullToDelta>[0],
+    ts: number,
+  ) =>
+    mergeFinykPrefsDelta(s, legacyFullToDelta(cols), ts, "", { legacy: true })
+      .state;
+  const cols = (prefs: unknown, over = {}) => ({
+    ...emptyPrefsColumns(),
+    prefsJson: JSON.stringify(prefs),
+    ...over,
+  });
+
+  it("не воскрешає видалений рахунок готівки й видалене правило", () => {
+    let s = apply(
+      blank(),
+      {
+        v: 2,
+        cash: { create: { initialAmount: 1, createdAt: 1000 } },
+        rules: { upsert: [rule("r1", "m")], remove: [] },
       },
       T("10:00"),
     );
     s = apply(
       s,
-      { v: 1, cash: { set: { initialAmount: 500, createdAt: 6000 } } },
+      {
+        v: 2,
+        cash: { clear: true, baseCreatedAt: 1000 },
+        rules: { upsert: [], remove: ["r1"] },
+      },
       T("10:01"),
     );
-    // Запізніла поправка B до СТАРОГО рахунку (at < 6000).
-    const res = mergeFinykPrefsDelta(s, cashAdj("old", 999, 5000), T("10:02"));
-    const cash = res.state.prefs["cashOnHand"] as {
-      adjustments: unknown[];
-    };
-    expect(cash.adjustments).toEqual([]);
-    expect(res.effective.cash?.adjustmentsAdd).toBeUndefined();
+    // Стара вкладка (знімок ще з рахунком і правилом), мітка знімка новіша за видалення.
+    s = leg(
+      s,
+      cols({
+        merchantRules: [rule("r1", "m")],
+        cashOnHand: {
+          initialAmount: 1,
+          createdAt: 1000,
+          adjustments: [{ id: "old", amount: 1, at: 2 }],
+          countAsExpenseTxIds: [],
+          preferForManual: false,
+        },
+      }),
+      T("10:30"),
+    );
+    expect(cashOf2(s)).toBeUndefined();
+    expect((s.prefs["merchantRules"] as unknown[]).length).toBe(0);
+  });
+
+  it("не перетирає чинний рахунок з іншою ідентичністю", () => {
+    let s = apply(
+      blank(),
+      { v: 2, cash: { create: { initialAmount: 1, createdAt: 2000 } } },
+      T("10:00"),
+    );
+    s = leg(
+      s,
+      cols({
+        merchantRules: [],
+        cashOnHand: {
+          initialAmount: 9,
+          createdAt: 1000,
+          adjustments: [],
+          countAsExpenseTxIds: [],
+          preferForManual: false,
+        },
+      }),
+      T("10:30"),
+    );
+    expect(cashOf2(s)?.createdAt).toBe(2000);
+    expect(cashOf2(s)?.initialAmount).toBe(1);
+  });
+
+  it("скаляри знімка утверджуються за LWW (showBalance=true, очищений план)", () => {
+    let s = apply(
+      blank(),
+      {
+        v: 2,
+        scalars: { showBalance: false, monthlyPlanJson: '{"income":5}' },
+      },
+      T("10:00"),
+    );
+    s = leg(s, cols({ merchantRules: [] }), T("10:30"));
+    expect(s.showBalance).toBe(true);
+    expect(s.monthlyPlanJson).toBe("{}");
+    // Старіший за мітку знімок програє.
+    let s2 = apply(
+      blank(),
+      { v: 2, scalars: { showBalance: false } },
+      T("11:00"),
+    );
+    s2 = leg(s2, cols({ merchantRules: [] }), T("10:30"));
+    expect(s2.showBalance).toBe(false);
   });
 });
+
+function cashOf2(s: FinykPrefsState) {
+  return s.prefs["cashOnHand"] as
+    { createdAt: number; initialAmount: number } | undefined;
+}
 
 describe("невідомі й нові поля готівки та prefs_json", () => {
   it("ignoredDepositTxIds зливається як множина add/remove", () => {

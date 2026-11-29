@@ -279,6 +279,7 @@ export async function applyFinykPrefs(
       clientTs,
       legacyFullToDelta(columnsFromRow(row)),
       originDeviceId,
+      { legacy: true },
     );
   }
 

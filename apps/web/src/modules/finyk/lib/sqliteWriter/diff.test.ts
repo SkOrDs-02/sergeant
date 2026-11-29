@@ -766,7 +766,7 @@ describe("diffFinykDualWriteOps — prefs singleton", () => {
       expect(ops[0]).toEqual({
         kind: "prefs-upsert",
         prefs: makePrefs({ [field]: nextVal } as Partial<FinykPrefsSnapshot>),
-        delta: expect.objectContaining({ v: 1 }),
+        delta: expect.objectContaining({ v: 2 }),
       });
     },
   );
@@ -873,7 +873,7 @@ describe("diffFinykDualWriteOps — детермінований порядок 
       {
         kind: "prefs-upsert",
         prefs: makePrefs({ showBalance: false }),
-        delta: { v: 1, scalars: { showBalance: false } },
+        delta: { v: 2, scalars: { showBalance: false } },
       },
     ]);
   });

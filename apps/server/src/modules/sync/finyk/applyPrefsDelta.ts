@@ -10,6 +10,7 @@ import {
   stripMeta,
   type FinykPrefsDelta,
   type FinykPrefsState,
+  type MergeOptions,
 } from "./prefsMerge.js";
 
 interface PrefsRowDb {
@@ -89,6 +90,7 @@ export async function applyFinykPrefsDelta(
   clientTs: Date,
   delta: FinykPrefsDelta,
   originDeviceId: string | null = null,
+  options: MergeOptions = {},
 ): Promise<AppliedStatus> {
   const existing = await client.query<PrefsRowDb>(
     `SELECT prefs_json, monthly_plan_json, show_balance,
@@ -104,6 +106,7 @@ export async function applyFinykPrefsDelta(
     delta,
     clientTs.getTime(),
     deviceTag(originDeviceId),
+    options,
   );
 
   const prefsJson = JSON.stringify(state.prefs);
