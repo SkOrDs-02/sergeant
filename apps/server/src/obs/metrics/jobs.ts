@@ -201,3 +201,38 @@ export const reminderSweepRunsTotal = new client.Counter({
 // експортує обидві серії зі старту процесу.
 reminderSweepRunsTotal.inc({ outcome: "ok" }, 0);
 reminderSweepRunsTotal.inc({ outcome: "failed" }, 0);
+
+/**
+ * Push «Серія під загрозою» (крок після проходу нагадувань, `lib/reminders/
+ * streakRiskSweep.ts`) за підсумком оцінки однієї людини:
+ *   - `sent`: надіслано;
+ *   - `nobody`: серій під загрозою немає (або всі мають власне нагадування
+ *     поруч), ключ дня застовплено, повторної оцінки не буде;
+ *   - `cap_exhausted`: слота денної стелі `push_daily_cap` немає, ключ дня
+ *     зайнято, push не йде;
+ *   - `quiet_hours`: 20:00 людини лежить у її тихих годинах, push не йде;
+ *   - `no_target`: немає ні web-підписки, ні native-пристрою;
+ *   - `deduped`: інший процес уже застовпив ключ дня;
+ *   - `error`: збій оцінки або claim-у (наступна хвилина вікна спробує знову).
+ *
+ * Лейбл лише `outcome`: userId і дані звичок у метрику не кладемо
+ * (кардинальність, Hard Rule #21).
+ */
+export const routineStreakRiskPushTotal = new client.Counter({
+  name: "routine_streak_risk_push_total",
+  help: "Streak-at-risk push evaluations by outcome",
+  labelNames: ["outcome"],
+  registers: [register],
+});
+
+for (const outcome of [
+  "sent",
+  "nobody",
+  "cap_exhausted",
+  "quiet_hours",
+  "no_target",
+  "deduped",
+  "error",
+]) {
+  routineStreakRiskPushTotal.inc({ outcome }, 0);
+}

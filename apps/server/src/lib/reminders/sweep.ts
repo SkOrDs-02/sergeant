@@ -109,7 +109,7 @@ export interface ReminderSweepResult {
 // заточений лінт-гейт M11, і виняток заради трьох рядків economії робить
 // решту SQL у файлі візуально невідрізненною від небезпечної.
 
-interface RoutineHabitDbRow {
+export interface RoutineHabitDbRow {
   user_id: string;
   id: string;
   name: string;
@@ -139,7 +139,7 @@ function asNumberArray(raw: unknown): number[] {
     : [];
 }
 
-function toHabit(row: RoutineHabitDbRow): Habit {
+export function toHabit(row: RoutineHabitDbRow): Habit {
   return {
     id: row.id,
     name: row.name,
@@ -173,7 +173,7 @@ function toHabit(row: RoutineHabitDbRow): Habit {
  * (аудит 2026-10-01, rel-01). Такі звички пропускаємо, а не вгадуємо розклад:
  * `monthly` без валідної дати-якоря нагадував би щодня.
  */
-function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
+export function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
   return (
     isValidRecurrence(row.recurrence) &&
     parseOptionalDayKey(row.start_date) !== "invalid" &&
@@ -188,7 +188,7 @@ function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
 const POISONED_LOGGED_MAX = 1000;
 const poisonedLogged = new Set<string>();
 
-function warnPoisonedHabitOnce(row: RoutineHabitDbRow): void {
+export function warnPoisonedHabitOnce(row: RoutineHabitDbRow): void {
   if (poisonedLogged.has(row.id)) return;
   if (poisonedLogged.size >= POISONED_LOGGED_MAX) poisonedLogged.clear();
   poisonedLogged.add(row.id);

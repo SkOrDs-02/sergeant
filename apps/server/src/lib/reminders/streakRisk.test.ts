@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  dateKeyMinusDays,
+  habitScheduledOnDate,
+  selectStreaksAtRisk,
+  type Habit,
+  type HabitSkip,
+} from "@sergeant/routine-domain";
+
+import {
+  EDGE_SLACK_DAYS,
+  STREAK_RISK_LOOKBACK_DAYS,
+  habitIdsNeedingFullHistory,
+  inStreakRiskWindow,
+  lookbackStartKey,
+  needsFullHistory,
+  streaksAtRiskFor,
+  withoutRecentOwnReminders,
+  type UserStreakHistory,
+} from "./streakRisk.js";
+
+const TODAY = "2026-11-29";
+
+/** Детермінований ГПСЧ: тест відтворюваний, а не «випадково зелений». */
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const skip: HabitSkip = { reason: "sick", at: "2026-01-01T00:00:00.000Z" };
+
+describe("inStreakRiskWindow", () => {
+  it.each([
+    ["19:59", false],
+    ["20:00", true],
+    ["20:07", true],
+    ["20:15", true],
+    ["20:16", false],
+    ["23:59", false],
+  ])("%s -> %s", (hm, expected) => {
+    expect(inStreakRiskWindow(hm)).toBe(expected);
+  });
+});
+
+describe("withoutRecentOwnReminders", () => {
+  const habit = (id: string, reminderTimes: string[]): Habit => ({
+    id,
+    name: id,
+    recurrence: "daily",
+    startDate: "2026-01-01",
+    reminderTimes,
+  });
+  const items = [
+    { habitId: "a", name: "a", streakDays: 9 },
+    { habitId: "b", name: "b", streakDays: 5 },
+    { habitId: "c", name: "c", streakDays: 4 },
+  ];
+  const habits = [
+    habit("a", ["20:00"]), // саме зараз
+    habit("b", ["19:30"]), // рівно 30 хв тому
+    habit("c", ["21:00"]), // ще попереду
+  ];
+
+  it("прибирає звичку з нагадуванням цієї хвилини і за останні 30 хв", () => {
+    const left = withoutRecentOwnReminders(items, habits, "20:00");
+    expect(left.map((i) => i.habitId)).toEqual(["c"]);
+  });
+
+  it("нагадування старше за 30 хв звичку не виключає", () => {
+    const left = withoutRecentOwnReminders(items, habits, "20:01");
+    expect(left.map((i) => i.habitId)).toEqual(["b", "c"]);
+  });
+});
+
+describe("рішення на обрізаній історії збігається з повною", () => {
+  const recurrences: Habit[] = [
+    { id: "h", name: "h", recurrence: "daily", startDate: "2024-01-01" },
+    { id: "h", name: "h", recurrence: "weekdays", startDate: "2024-01-01" },
+    {
+      id: "h",
+      name: "h",
+      recurrence: "weekly",
+      startDate: "2024-01-01",
+      weekdays: [0, 2, 4],
+    },
+    {
+      id: "h",
+      name: "h",
+      recurrence: "weekly",
+      startDate: "2024-01-01",
+      weekdays: [3],
+    },
+    { id: "h", name: "h", recurrence: "monthly", startDate: "2024-01-05" },
+    {
+      id: "h",
+      name: "h",
+      recurrence: "daily",
+      startDate: "2024-01-01",
+      pauseIntervals: [{ from: "2026-08-10", to: "2026-09-01" }],
+    },
+  ];
+
+  /** Сегменти щільності: «щільно / рідко / мертво» довільної довжини. */
+  function build(
+    habit: Habit,
+    rand: () => number,
+    today: string,
+    withSkips: boolean,
+  ) {
+    const done: string[] = [];
+    const skips: Record<string, HabitSkip> = {};
+    let offset = 1;
+    while (offset < 700) {
+      const len = 3 + Math.floor(rand() * 90);
+      const mode = rand();
+      const p = mode < 0.5 ? 0.97 : mode < 0.8 ? 0.55 : 0;
+      for (let i = 0; i < len && offset < 700; i++, offset++) {
+        const key = dateKeyMinusDays(today, offset);
+        if (!habitScheduledOnDate(habit, key)) continue;
+        const r = rand();
+        if (r < p) done.push(key);
+        else if (withSkips && r > 0.97) skips[key] = skip;
+      }
+    }
+    return { done, skips };
+  }
+
+  it.each(recurrences.map((h, i) => [i, h] as const))(
+    "варіант розкладу #%i: 600 випадкових історій",
+    (_i, habit) => {
+      let escalated = 0;
+      let atRisk = 0;
+      let naiveWrong = 0;
+      for (let seed = 1; seed <= 600; seed++) {
+        const rand = mulberry32(seed * 7919);
+        // Різна «сьогодні»: інакше weekdays/weekly/monthly ніколи не
+        // запланують день і вибірка порожня.
+        const today =
+          habit.recurrence === "monthly"
+            ? `2026-${String(1 + (seed % 11)).padStart(2, "0")}-05`
+            : dateKeyMinusDays(TODAY, seed % 40);
+        const { done, skips } = build(habit, rand, today, seed % 3 === 0);
+        const truth = selectStreaksAtRisk(
+          {
+            habits: [habit],
+            completions: { [habit.id]: done },
+            skips: { [habit.id]: skips },
+          },
+          today,
+        );
+
+        const windowStart = lookbackStartKey(today);
+        const truncated: UserStreakHistory = {
+          todayKey: today,
+          habits: [habit],
+          completions: { [habit.id]: done.filter((k) => k >= windowStart) },
+          skips: { [habit.id]: skips },
+        };
+        const ids = habitIdsNeedingFullHistory(truncated);
+        if (ids.length > 0) escalated++;
+        const naive = streaksAtRiskFor(truncated);
+        if (JSON.stringify(naive) !== JSON.stringify(truth)) {
+          naiveWrong++;
+          // Захист: де обрізана історія бреше, звичку мусило бути позначено.
+          expect(ids, `seed ${seed}: розбіжність без дочитування`).toEqual([
+            habit.id,
+          ]);
+        }
+        const got = streaksAtRiskFor(
+          truncated,
+          ids.length > 0
+            ? { completions: { [habit.id]: done }, skips: {} }
+            : undefined,
+        );
+        if (truth.length > 0) atRisk++;
+        expect(got, `seed ${seed}`).toEqual(truth);
+      }
+      // Тест нічого не доводить, якщо жоден випадок не дійшов до «під
+      // загрозою».
+      expect(atRisk).toBeGreaterThan(10);
+      // Для щоденної звички обрізання справді бреше, тож захист потрібен.
+      if (habit.recurrence === "daily" && !habit.pauseIntervals) {
+        expect(naiveWrong).toBeGreaterThan(0);
+        expect(escalated).toBeGreaterThan(10);
+      }
+    },
+  );
+});
+
+describe("needsFullHistory", () => {
+  const habit: Habit = {
+    id: "h",
+    name: "h",
+    recurrence: "daily",
+    startDate: "2024-01-01",
+  };
+  const near = (n: number) => dateKeyMinusDays(TODAY, n);
+
+  it("звичка, що почалась усередині вікна: усе прочитано", () => {
+    const young: Habit = { ...habit, startDate: near(30) };
+    expect(
+      needsFullHistory(young, [near(1), near(2), near(29)], undefined, TODAY),
+    ).toBe(false);
+  });
+
+  it("активність лише ближче до сьогодні: обрив у вікні, дочитувати нічого", () => {
+    expect(
+      needsFullHistory(habit, [near(1), near(2), near(3)], undefined, TODAY),
+    ).toBe(false);
+  });
+
+  it("активність лише на старому краї: серія мертва", () => {
+    expect(
+      needsFullHistory(
+        habit,
+        [near(STREAK_RISK_LOOKBACK_DAYS - 2)],
+        undefined,
+        TODAY,
+      ),
+    ).toBe(false);
+  });
+
+  it("активність на обох краях: дочитуємо", () => {
+    expect(
+      needsFullHistory(
+        habit,
+        [near(1), near(STREAK_RISK_LOOKBACK_DAYS - 2)],
+        undefined,
+        TODAY,
+      ),
+    ).toBe(true);
+    expect(EDGE_SLACK_DAYS).toBeLessThan(STREAK_RISK_LOOKBACK_DAYS);
+  });
+
+  it("сьогодні вже відмічено: звичка не кандидат", () => {
+    expect(
+      needsFullHistory(
+        habit,
+        [TODAY, near(1), near(STREAK_RISK_LOOKBACK_DAYS - 2)],
+        undefined,
+        TODAY,
+      ),
+    ).toBe(false);
+  });
+});
