@@ -30,6 +30,11 @@ export interface UpsertJarsOptions {
    * порожнім списком НЕ є: викликач передає `false`.
    */
   authoritative?: boolean;
+  /**
+   * Виділений клієнт відкритої транзакції (`connect` пише все під advisory-
+   * локом, `userLock.ts`). Без нього йде через пул, як раніше.
+   */
+  client?: { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 }
 
 /**
@@ -47,6 +52,15 @@ export async function upsertJars(
   options: UpsertJarsOptions = {},
 ): Promise<void> {
   const authoritative = options.authoritative === true;
+  const txClient = options.client;
+  const run = async (
+    sql: string,
+    params: unknown[],
+    meta: { op: string },
+  ): Promise<void> => {
+    if (txClient) await txClient.query(sql, params);
+    else await query(sql, params, meta);
+  };
 
   // Порожній неавторитетний `jars[]` — «невідомо, що там у Mono»: поле
   // відсутнє у відповіді, а не явно порожнє. Видаляти за такого нічого, а
@@ -56,7 +70,7 @@ export async function upsertJars(
   if (jars.length === 0 && !authoritative) return;
 
   for (const jar of jars) {
-    await query(
+    await run(
       `INSERT INTO mono_jar
          (user_id, mono_jar_id, send_id, title, description, currency_code,
           balance, goal, last_seen_at)
@@ -89,7 +103,7 @@ export async function upsertJars(
   // капітал вдруге. Цілі, привʼязані до такої банки, клієнт уже переживає
   // (`jarsById.get` дає undefined). Працює й для явно порожнього `jars[]`.
   if (authoritative) {
-    await query(
+    await run(
       `DELETE FROM mono_jar
         WHERE user_id = $1
           AND NOT (mono_jar_id = ANY($2::text[]))`,
@@ -117,7 +131,7 @@ export async function upsertJars(
   //
   // `is_jar = FALSE` у WHERE робить UPDATE no-op-ом у сталому стані —
   // жодного запису, коли реконсилювати нічого.
-  await query(
+  await run(
     `UPDATE mono_account a
         SET is_jar = TRUE
        FROM mono_jar j

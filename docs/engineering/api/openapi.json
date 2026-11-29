@@ -9976,6 +9976,12 @@
           },
           "nextCursor": {
             "type": ["string", "null"]
+          },
+          "deletedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": ["data", "nextCursor"],

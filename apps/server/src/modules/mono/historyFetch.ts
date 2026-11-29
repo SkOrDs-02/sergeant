@@ -131,7 +131,12 @@ async function upsertTransactions(
             cashback_amount, commission_rate, balance, receipt_id, invoice_id,
             counter_edrpou, counter_iban, counter_name, raw, source, category_slug)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'backfill',$22)
-         ON CONFLICT (user_id, mono_tx_id) DO NOTHING
+         -- Наявний рядок не оновлюємо, але якщо його було позначено скасованим
+         -- (holdReconcile.ts), а виписка його віддала, воскрешаємо. Тоді
+         -- RETURNING дає inserted=false, лічильник вставок не зростає.
+         ON CONFLICT (user_id, mono_tx_id) DO UPDATE
+           SET deleted_at = NULL
+           WHERE mono_transaction.deleted_at IS NOT NULL
          RETURNING (xmax = 0) AS inserted`,
         [
           userId,
@@ -202,7 +207,15 @@ export async function fetchAccountStatement(
     throw new Error(`Monobank statement ${res.status}: ${body.slice(0, 200)}`);
   }
   const raw: unknown = await res.json();
-  if (!Array.isArray(raw)) return { items: [], rawTimes: [], dropped: 0 };
+  if (!Array.isArray(raw)) {
+    // 2xx без масиву: невідома форма, не «порожня виписка». `dropped: 1`
+    // робить вікно НЕповним (звірка холдів пропускається).
+    logger.warn({
+      msg: "mono_backfill_statement_not_array",
+      monoAccountId,
+    });
+    return { items: [], rawTimes: [], dropped: 1 };
+  }
   const items: BackfillItem[] = [];
   const rawTimes: number[] = [];
   for (const row of raw as unknown[]) {

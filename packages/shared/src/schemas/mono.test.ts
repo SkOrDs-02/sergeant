@@ -265,6 +265,30 @@ describe("MonoTransactionsPageSchema", () => {
     expect(parsed.nextCursor).toBe("2025-01-15T12:00:00.000Z:tx1");
   });
 
+  it("accepts optional deletedIds (надгробки soft-deleted операцій сторінки)", () => {
+    const parsed = MonoTransactionsPageSchema.parse({
+      data: [],
+      nextCursor: null,
+      deletedIds: ["tx_cancelled_hold"],
+    });
+    expect(parsed.deletedIds).toEqual(["tx_cancelled_hold"]);
+    // Стара форма без поля лишається валідною.
+    expect(
+      MonoTransactionsPageSchema.parse({ data: [], nextCursor: null })
+        .deletedIds,
+    ).toBeUndefined();
+  });
+
+  it("rejects non-string deletedIds", () => {
+    expect(() =>
+      MonoTransactionsPageSchema.parse({
+        data: [],
+        nextCursor: null,
+        deletedIds: [1],
+      }),
+    ).toThrow();
+  });
+
   it("rejects a page where nextCursor is undefined (must be string|null)", () => {
     // The server explicitly emits `null` (not omits the key) so the
     // discriminator is unambiguous; client code keys on `=== null`.

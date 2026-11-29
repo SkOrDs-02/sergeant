@@ -73,6 +73,17 @@ describe("createMonoWebhookEndpoints", () => {
     expect(result).toEqual(accounts);
   });
 
+  it("transactions віддає deletedIds (надгробки) без змін", async () => {
+    const fetchMock: FetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [], nextCursor: null, deletedIds: ["tx_hold_1"] }),
+    );
+    const endpoints = createMonoWebhookEndpoints(createHttpClient());
+    const page = await endpoints.transactions({});
+    expect(page.deletedIds).toEqual(["tx_hold_1"]);
+  });
+
   it("transactions calls GET /api/mono/transactions with params", async () => {
     const fetchMock: FetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;

@@ -322,6 +322,8 @@ describe("backfillHandler", () => {
         typeof c[0] === "string" && (c[0] as string).includes("ON CONFLICT"),
     );
     expect(upsertCalls.length).toBeGreaterThan(0);
+    // Рядок виписки воскрешає позначену скасованою операцію.
+    expect(String(upsertCalls[0]![0])).toMatch(/deleted_at = NULL/);
     // Пізній hold-знімок не затирає проведену операцію (hold FALSE або NULL).
     expect(String(upsertCalls[0]![0])).toMatch(
       /WHERE NOT \(EXCLUDED\.hold IS TRUE AND mono_transaction\.hold IS NOT TRUE\)/,
@@ -777,6 +779,31 @@ describe("backfill: звірка скасованих холдів", () => {
     await new Promise((r) => setTimeout(r, 400));
     // Перше вікно впирається в MAX_PAGES (звірки немає); решта вікон теж
     // повні, тож жодне не вважається завантаженим повністю.
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("2xx-тіло не масив посеред вікна: вікно неповне, звірки немає", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    let call = 0;
+    bankProxyFetch.mockImplementation(async () => {
+      call++;
+      if (call > 1) return { status: 200, body: JSON.stringify({}) };
+      return {
+        status: 200,
+        body: JSON.stringify(
+          Array.from({ length: 500 }, (_, i) => ({
+            id: `tx_${i}`,
+            time: now - 1 - i,
+            amount: -1,
+            operationAmount: -1,
+            currencyCode: 980,
+          })),
+        ),
+      };
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 200));
     expect(softDeletes()).toHaveLength(0);
   });
 

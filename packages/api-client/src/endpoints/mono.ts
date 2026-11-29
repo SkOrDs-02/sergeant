@@ -98,6 +98,13 @@ export interface MonoWebhookEndpoints {
   syncState: (opts?: { signal?: AbortSignal }) => Promise<MonoSyncState>;
   accounts: (opts?: { signal?: AbortSignal }) => Promise<MonoAccountDto[]>;
   jars: (opts?: { signal?: AbortSignal }) => Promise<MonoJarDto[]>;
+  /**
+   * `GET /api/mono/transactions`. Відповідь може нести `deletedIds?: string[]`:
+   * `monoTxId` операцій, soft-deleted сервером (скасований холд) у ключовому
+   * інтервалі САМЕ ЦІЄЇ сторінки. Клієнт, що тримає локальне дзеркало, видаляє
+   * ці id; інтервали сторінок не перетинаються, тож повний набір дає
+   * догортування до `nextCursor === null`. Відсутнє поле = немає надгробків.
+   */
   transactions: (
     params: {
       from?: string;

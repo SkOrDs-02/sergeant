@@ -865,6 +865,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // без гривневої суми немає.
     queryMock.mockResolvedValueOnce({ rows: [] });
     queryMock.mockResolvedValueOnce({ rows: sqlRows });
+    queryMock.mockResolvedValueOnce({ rows: [] }); // надгробки deletedIds
 
     const app = createApp();
     const res = await request(app)
@@ -914,6 +915,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     }));
     queryMock.mockResolvedValueOnce({ rows: [] });
     queryMock.mockResolvedValueOnce({ rows: sqlRows });
+    queryMock.mockResolvedValueOnce({ rows: [] }); // надгробки deletedIds
 
     const app = createApp();
     const res = await request(app)

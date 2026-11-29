@@ -188,9 +188,12 @@ export function createMonoWebhookRouter(): Router {
     monoLimit("disconnect", 10),
     disconnectHandler,
   );
-  // Видалення збереженої банківської історії: деструктивна явна дія людини,
-  // тому свіжа сесія; без `requireVerifiedEmail` (видалення своїх даних не
-  // створює прав, як і disconnect).
+  // Видалення збереженої банківської історії: деструктивна явна дія людини.
+  // `requireFreshSession` це НЕ «свіжа автентифікація»: він лише обходить
+  // 5-хвилинний cookie-кеш (`getFreshSessionUser`, auth.ts), тож відкликана
+  // сесія відсікається одразу. Давність входу чи пароль він не перевіряє: з
+  // живою вкраденою сесією видалення пройде. Без `requireVerifiedEmail`
+  // (видалення своїх даних не створює прав, як і disconnect).
   r.delete(
     "/api/mono/data",
     requireFreshSession(),

@@ -104,9 +104,12 @@ describe("deleteDataHandler", () => {
     const log = sqlLog();
     expect(log[0]).toBe("BEGIN");
     expect(log[log.length - 1]).toBe("COMMIT");
+    // Advisory-лок користувача береться першим кроком транзакції.
+    expect(log[1]).toMatch(/pg_advisory_xact_lock\(hashtext\('mono_user'\)/);
     const joined = log.join("\n");
     for (const t of [
       "silpo_tx_receipt_links",
+      "silpo_tx_receipt_link_rejections",
       "finyk_tx_receipt_links",
       "mono_ai_enrichment_queue",
       "mono_transaction",

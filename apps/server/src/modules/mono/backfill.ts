@@ -300,7 +300,7 @@ async function fetchStatementPage(
   accountId: string,
   from: number,
   to: number,
-): Promise<MonoStatementRaw[]> {
+): Promise<MonoStatementRaw[] | null> {
   const path = `/personal/statement/${accountId}/${from}/${to}`;
   const result = await bankProxyFetch({
     upstream: "monobank",
@@ -319,7 +319,13 @@ async function fetchStatementPage(
 
   const data: unknown =
     typeof result.body === "string" ? JSON.parse(result.body) : result.body;
-  if (!Array.isArray(data)) return [];
+  if (!Array.isArray(data)) {
+    // 2xx без масиву: невідома форма, а не «порожня виписка». Вікно тоді
+    // НЕповне (звірка холдів не виконується), інакше часткове `seen` стерло б
+    // живі холди.
+    logger.warn({ msg: "mono_backfill_statement_not_array", accountId });
+    return null;
+  }
   return data as MonoStatementRaw[];
 }
 
@@ -357,7 +363,10 @@ async function upsertTransaction(
        received_at = CASE
          WHEN mono_transaction.source = 'backfill' THEN EXCLUDED.received_at
          ELSE mono_transaction.received_at
-       END
+       END,
+       -- Рядок виписки = операція Є в банку: воскресити позначену скасованою
+       -- (holdReconcile.ts).
+       deleted_at = NULL
      -- Пізній hold-знімок виписки не затирає проведену операцію (hold FALSE
      -- або NULL: писачі пишуть hold ?? null, тож IS FALSE не підходить).
      WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS NOT TRUE)`,
@@ -428,6 +437,8 @@ async function backfillAccount(
         window.from,
         pageTo,
       );
+      // Тіло 2xx не масив: вікно лишається НЕповним (звірка холдів пропускається).
+      if (rows === null) break;
       if (rows.length === 0) {
         windowComplete = true;
         break;

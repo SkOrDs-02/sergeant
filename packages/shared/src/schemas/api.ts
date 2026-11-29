@@ -1823,10 +1823,17 @@ export type MonoTransactionDto = z.infer<typeof MonoTransactionDtoSchema>;
  * returns up to `limit` items (default 50, max 200) ordered by
  * `(time DESC, monoTxId DESC)`; `nextCursor` is non-null when more rows
  * are available and is consumed by `fetchAllMonoTransactions`.
+ *
+ * `deletedIds` (опційне, надгробки): `monoTxId` операцій, soft-deleted
+ * (скасований холд) у ключовому інтервалі ЦІЄЇ сторінки (див. `read.ts`
+ * `loadDeletedIds`). Відсутнє поле = немає надгробків. Інтервали сторінок не
+ * перетинаються, тож клієнт, що догорнув до `nextCursor = null`, збирає повний
+ * набір. Клієнт видаляє ці id зі свого дзеркала. Старі клієнти поле ігнорують.
  */
 export const MonoTransactionsPageSchema = z.object({
   data: z.array(MonoTransactionDtoSchema),
   nextCursor: z.string().nullable(),
+  deletedIds: z.array(z.string()).optional(),
 });
 export type MonoTransactionsPage = z.infer<typeof MonoTransactionsPageSchema>;
 

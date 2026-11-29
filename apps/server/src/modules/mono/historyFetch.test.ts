@@ -218,13 +218,13 @@ describe("fetchAccountStatement", () => {
     );
   });
 
-  it("returns an empty array when the upstream body is not an array", async () => {
+  it("не-масив у 2xx: порожній результат, але вікно НЕповне (dropped = 1, звірка холдів не виконується)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }),
     );
     const out = await fetchAccountStatement("token", "acc1", 0, TS);
-    expect(out).toEqual({ items: [], rawTimes: [], dropped: 0 });
+    expect(out).toEqual({ items: [], rawTimes: [], dropped: 1 });
   });
 });
 
@@ -279,6 +279,12 @@ describe("runMonoHistoryBackfill", () => {
       {} as never,
     );
 
+    // Виписка воскрешає позначену скасованою операцію (DO UPDATE замість DO NOTHING).
+    const insertSql = client.query.mock.calls
+      .map((c) => String(c[0]))
+      .find((q) => q.includes("INSERT INTO mono_transaction"));
+    expect(insertSql).toMatch(/DO UPDATE\s+SET deleted_at = NULL/);
+    expect(insertSql).not.toMatch(/DO NOTHING/);
     expect(harness.decryptAndLazyReencrypt).toHaveBeenCalledTimes(1);
     expect(client.query).toHaveBeenCalledWith("BEGIN");
     expect(client.query).toHaveBeenCalledWith("COMMIT");

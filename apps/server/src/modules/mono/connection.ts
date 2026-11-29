@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import crypto from "node:crypto";
 import { env } from "../../env/env.js";
-import { query } from "../../db.js";
+import { pool, query } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 import {
   AppError,
@@ -25,6 +25,7 @@ import {
   decryptAndLazyReencrypt,
   type MonoTokenRow,
 } from "./tokenStore.js";
+import { lockMonoUser } from "./userLock.js";
 import { scheduleHistoryBackfill } from "./historyFetch.js";
 import { abortBackfill } from "./backfillGuard.js";
 import { clearBackfillProgress } from "./backfill.js";
@@ -127,16 +128,30 @@ async function unregisterMonoWebhook(
 async function assertNoForeignHistory(
   userId: string,
   newIds: string[],
+  client?: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+  },
 ): Promise<void> {
-  const stored = await query<{ id: string }>(
-    `SELECT mono_account_id AS id FROM mono_account WHERE user_id = $1
+  const storedSql = `SELECT mono_account_id AS id FROM mono_account WHERE user_id = $1
      UNION
-     SELECT mono_jar_id AS id FROM mono_jar WHERE user_id = $1`,
-    [userId],
-    { op: "mono_connect_stored_ids" },
-  );
-  const storedIds = stored.rows.map((r) => r.id);
+     SELECT mono_jar_id AS id FROM mono_jar WHERE user_id = $1`;
+  const stored = client
+    ? await client.query(storedSql, [userId])
+    : await query<{ id: string }>(storedSql, [userId], {
+        op: "mono_connect_stored_ids",
+      });
+  const storedIds = (stored.rows as { id: string }[]).map((r) => r.id);
   if (storedIds.length === 0) return;
+  // Порожні рахунки І банки в client-info: збій чи деградація банку, а не
+  // «чужа історія». 409 з порадою «видали історію» змусив би людину стерти
+  // власні дані через збій апстріму: віддаємо 502, нічого не записуючи.
+  if (newIds.length === 0) {
+    logger.warn({ msg: "mono_connect_client_info_empty" });
+    throw new AppError("Monobank не повернув рахунки. Спробуй трохи пізніше.", {
+      status: 502,
+      code: "MONO_UPSTREAM_EMPTY",
+    });
+  }
   const fresh = new Set(newIds);
   if (storedIds.some((id) => fresh.has(id))) return;
   logger.info({
@@ -291,8 +306,24 @@ export async function connectHandler(
   // перезаписаним токен і хеш секрету вже чинного підключення. Тому
   // компенсація: не вдався запис, знімаємо вебхук, щоб URL із секретом,
   // якого ми не знаємо, не лишився в банку.
+  //
+  // Увесь запис (підключення, рахунки, банки) іде однією транзакцією під
+  // advisory-локом користувача (`userLock.ts`): `DELETE /api/mono/data` і
+  // вебхук не вклинюються посередині. Перевірку «чужої історії» повторюємо
+  // під локом: між першою перевіркою й записом історію могли змінити.
+  const persistClient = await pool.connect();
   try {
-    await query(
+    await persistClient.query("BEGIN");
+    await lockMonoUser(persistClient, userId);
+    await assertNoForeignHistory(
+      userId,
+      [
+        ...accounts.map((a) => a.id),
+        ...(clientInfo.jars ?? []).map((j) => j.id),
+      ],
+      persistClient,
+    );
+    await persistClient.query(
       `INSERT INTO mono_connection
        (user_id, token_ciphertext, token_iv, token_tag, token_key_version,
         token_fingerprint, webhook_secret_hash,
@@ -317,25 +348,11 @@ export async function connectHandler(
         fingerprint,
         webhookSecretHashHex,
       ],
-      { op: "mono_connection_upsert" },
     );
-  } catch (err) {
-    const compensated = await unregisterMonoWebhook(
-      token,
-      "mono_connect_compensation_unregister_failed",
-    );
-    logger.error({
-      msg: "mono_connect_persist_failed",
-      fingerprint,
-      webhookUnregistered: compensated,
-      err: err instanceof Error ? err.message : String(err),
-    });
-    throw err;
-  }
 
-  for (const acc of accounts) {
-    await query(
-      `INSERT INTO mono_account
+    for (const acc of accounts) {
+      await persistClient.query(
+        `INSERT INTO mono_account
          (user_id, mono_account_id, send_id, type, currency_code, cashback_type,
           masked_pan, iban, balance, credit_limit, last_seen_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
@@ -349,33 +366,54 @@ export async function connectHandler(
          balance = EXCLUDED.balance,
          credit_limit = EXCLUDED.credit_limit,
          last_seen_at = NOW()`,
-      [
-        userId,
-        acc.id,
-        acc.sendId ?? null,
-        acc.type ?? null,
-        acc.currencyCode ?? 0,
-        acc.cashbackType ?? null,
-        acc.maskedPan ?? [],
-        acc.iban ?? null,
-        acc.balance ?? null,
-        acc.creditLimit ?? null,
-      ],
-      { op: "mono_account_upsert" },
-    );
-  }
+        [
+          userId,
+          acc.id,
+          acc.sendId ?? null,
+          acc.type ?? null,
+          acc.currencyCode ?? 0,
+          acc.cashbackType ?? null,
+          acc.maskedPan ?? [],
+          acc.iban ?? null,
+          acc.balance ?? null,
+          acc.creditLimit ?? null,
+        ],
+      );
+    }
 
-  // Jars ("банки") come back on the same client-info call as accounts —
-  // persist them now instead of dropping `clientInfo.jars` on the floor, so
-  // goal-progress auto-sync (docs/work/specs/goal-progress-auto.md)
-  // has a linkable balance from the moment of connect.
-  //
-  // `clientInfoRes.ok` перевірено вище (інакше ми кинули AppError), тож
-  // список авторитетний, якщо `jars` є масивом: закриті банки прибираються.
-  // Відсутнє поле `jars` порожнім списком не вважаємо.
-  await upsertJars(userId, clientInfo.jars ?? [], {
-    authoritative: Array.isArray(clientInfo.jars),
-  });
+    // Jars ("банки") come back on the same client-info call as accounts —
+    // persist them now instead of dropping `clientInfo.jars` on the floor, so
+    // goal-progress auto-sync (docs/work/specs/goal-progress-auto.md)
+    // has a linkable balance from the moment of connect.
+    //
+    // `clientInfoRes.ok` перевірено вище (інакше ми кинули AppError), тож
+    // список авторитетний, якщо `jars` є масивом: закриті банки прибираються.
+    // Відсутнє поле `jars` порожнім списком не вважаємо.
+    await upsertJars(userId, clientInfo.jars ?? [], {
+      authoritative: Array.isArray(clientInfo.jars),
+      client: persistClient,
+    });
+    await persistClient.query("COMMIT");
+  } catch (err) {
+    try {
+      await persistClient.query("ROLLBACK");
+    } catch {
+      /* первинна помилка важливіша за збій відкату */
+    }
+    const compensated = await unregisterMonoWebhook(
+      token,
+      "mono_connect_compensation_unregister_failed",
+    );
+    logger.error({
+      msg: "mono_connect_persist_failed",
+      fingerprint,
+      webhookUnregistered: compensated,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  } finally {
+    persistClient.release();
+  }
 
   logger.info({
     msg: "mono_connected",

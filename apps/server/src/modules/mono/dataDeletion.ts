@@ -5,6 +5,7 @@ import { AppError, UnauthorizedError } from "../../obs/errors.js";
 import { MonoDeleteDataResponseSchema } from "../../http/schemas.js";
 import { abortBackfill } from "./backfillGuard.js";
 import { clearBackfillProgress } from "./backfill.js";
+import { lockMonoUser } from "./userLock.js";
 
 /**
  * DELETE /api/mono/data: явне видалення збереженої банківської історії.
@@ -23,7 +24,7 @@ import { clearBackfillProgress } from "./backfill.js";
  *    `mono_account` (включно із заглушками під банки, `is_jar`), `mono_jar`,
  *    черга збагачення `mono_ai_enrichment_queue` і серверні зв'язки, що
  *    посилаються на операції банку без FK (`silpo_tx_receipt_links`,
- *    `finyk_tx_receipt_links` з `tx_kind = 'mono'`). Самі чеки (Сільпо, скани)
+ *    `silpo_tx_receipt_link_rejections`, `finyk_tx_receipt_links` з `tx_kind = 'mono'`). Самі чеки (Сільпо, скани)
  *    лишаються, у них просто зникає привʼязка до операції;
  *  - НЕ чіпаємо ручні витрати й усе клієнтське, що синкається оп-логом
  *    (`finyk_tx_categories|splits|notes|tags`, `finyk_mono_debt_links`,
@@ -62,6 +63,9 @@ export async function deleteDataHandler(
   };
   try {
     await client.query("BEGIN");
+    // `FOR SHARE` на відсутньому рядку нічого не блокує, тож серіалізуємо з
+    // вебхуком і `connect` advisory-локом (`userLock.ts`).
+    await lockMonoUser(client, userId);
 
     const conn = await client.query(
       "SELECT 1 FROM mono_connection WHERE user_id = $1 FOR SHARE",
@@ -91,6 +95,16 @@ export async function deleteDataHandler(
           AND r.user_id = $1
           AND l.tx_kind = 'mono'
           AND l.tx_ref IN (
+            SELECT mono_tx_id FROM mono_transaction WHERE user_id = $1
+          )`,
+      [userId],
+    );
+
+    // Відхилені пари чек-операція (Сільпо): ключ за id операцій банку, без FK.
+    await client.query(
+      `DELETE FROM silpo_tx_receipt_link_rejections r
+        WHERE r.user_id = $1
+          AND r.transaction_id IN (
             SELECT mono_tx_id FROM mono_transaction WHERE user_id = $1
           )`,
       [userId],

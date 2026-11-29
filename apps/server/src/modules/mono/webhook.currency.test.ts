@@ -115,6 +115,7 @@ function clientWith(upsertRows: unknown[]) {
     if (/INSERT INTO mono_transaction/.test(sql)) {
       return { rows: upsertRows, rowCount: upsertRows.length };
     }
+    if (/FROM mono_connection/.test(sql)) return { rows: [{}], rowCount: 1 };
     return {};
   });
   return client;
