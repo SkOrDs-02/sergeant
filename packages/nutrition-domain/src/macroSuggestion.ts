@@ -115,7 +115,8 @@ export function suggestRemainingMacros(
     remaining -= g * KCAL_PER_G[key];
   };
   const takeRemainder = (key: SuggestedMacroKey) => {
-    const g = Math.max(0, roundToStep(remaining / KCAL_PER_G[key]));
+    // Вниз, а не до найближчого: остача не має виводити суму понад ціль.
+    const g = Math.max(0, floorToStep(remaining / KCAL_PER_G[key]));
     out[key] = g;
     remaining = Math.max(0, remaining - g * KCAL_PER_G[key]);
   };
@@ -149,6 +150,10 @@ export function suggestRemainingMacros(
     }
   }
 
+  // «Жири 0 г» - не пропозиція: нуль далі читається як порожнє поле.
+  for (const k of MACRO_KEYS) {
+    if (out[k] !== undefined && !((out[k] ?? 0) > 0)) delete out[k];
+  }
   if (!MACRO_KEYS.some((k) => (out[k] ?? 0) > 0)) return { status: "none" };
   return { status: "ready", kcal, macros: out };
 }

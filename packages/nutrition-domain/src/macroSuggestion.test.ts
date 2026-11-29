@@ -55,7 +55,7 @@ describe("suggestRemainingMacros", () => {
     ).toEqual({ status: "exceeds", kcal: 1000, macroKcal: 1200 });
   });
 
-  it("gives a single empty field the whole remainder, rounded to 5 g", () => {
+  it("gives a single empty field the whole remainder, floored to 5 g", () => {
     expect(
       suggestRemainingMacros({
         kcal: 2300,
@@ -63,7 +63,7 @@ describe("suggestRemainingMacros", () => {
         fat_g: 70,
         carbs_g: null,
       }),
-    ).toEqual({ status: "ready", kcal: 2300, macros: { carbs_g: 270 } });
+    ).toEqual({ status: "ready", kcal: 2300, macros: { carbs_g: 265 } });
   });
 
   it("fat 30% of kcal and carbs the rest when fat and carbs are empty", () => {
@@ -94,7 +94,7 @@ describe("suggestRemainingMacros", () => {
     ).toEqual({
       status: "ready",
       kcal: 2000,
-      macros: { fat_g: 90, carbs_g: 200 },
+      macros: { fat_g: 90, carbs_g: 195 },
     });
   });
 
@@ -141,7 +141,7 @@ describe("suggestRemainingMacros", () => {
     ).toEqual({
       status: "ready",
       kcal: 2000,
-      macros: { protein_g: 130, fat_g: 65, carbs_g: 225 },
+      macros: { protein_g: 130, fat_g: 65, carbs_g: 220 },
     });
   });
 
@@ -157,7 +157,7 @@ describe("suggestRemainingMacros", () => {
     ).toEqual({
       status: "ready",
       kcal: 1000,
-      macros: { protein_g: 25, carbs_g: 0 },
+      macros: { protein_g: 25 },
     });
   });
 
@@ -178,5 +178,38 @@ describe("suggestRemainingMacros", () => {
         carbs_g: 100,
       }),
     ).toEqual({ status: "ready", kcal: 1000, macros: { fat_g: 20 } });
+  });
+
+  it("the remainder never pushes the total above the kcal target", () => {
+    // 2200 ккал, білок 140, жири 70: остача 1010 ккал = 252,5 г вуглеводів.
+    // Округлення до найближчих 5 г дало б 255 г і суму 2210 ккал.
+    const res = suggestRemainingMacros({
+      kcal: 2200,
+      protein_g: 140,
+      fat_g: 70,
+      carbs_g: null,
+      weightKg: 80,
+    });
+    expect(res).toEqual({
+      status: "ready",
+      kcal: 2200,
+      macros: { carbs_g: 250 },
+    });
+  });
+
+  it("never offers a 0 g field", () => {
+    // 1500 ккал, вуглеводи 200, вага 150: білок забирає всю остачу.
+    const res = suggestRemainingMacros({
+      kcal: 1500,
+      protein_g: null,
+      fat_g: null,
+      carbs_g: 200,
+      weightKg: 150,
+    });
+    expect(res.status).toBe("ready");
+    if (res.status === "ready") {
+      expect(res.macros.fat_g).toBeUndefined();
+      expect(res.macros.protein_g).toBeGreaterThan(0);
+    }
   });
 });
