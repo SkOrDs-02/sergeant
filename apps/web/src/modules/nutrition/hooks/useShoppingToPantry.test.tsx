@@ -10,6 +10,7 @@ import {
   resetAskedShoppingUnits,
   useShoppingToPantry,
 } from "./useShoppingToPantry";
+import { setShoppingPantryMathEnabled } from "../lib/shoppingPantryMathToggle";
 import { nutritionStorage } from "../lib/nutritionStorageInstance";
 import { NUTRITION_PANTRY_AMBIGUOUS_UNIT_MEMORY_KEY } from "../lib/pantryAmbiguousUnitMemory";
 
@@ -108,6 +109,21 @@ describe("useShoppingToPantry", () => {
       pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
     )[0] as { qty: number }[];
     expect(sent[0]!.qty).toBe(35);
+  });
+
+  it("R1: тумблер вимкнено ПІСЛЯ позначення (реактивно) — кладемо ту кількість, що показує екран", () => {
+    const { result, pantry } = setup(
+      [item("e", "Яйця", "35 шт")],
+      [{ name: "яйця" }],
+      [{ name: "яйця", qty: 10, unit: "шт" }],
+    );
+    act(() => setShoppingPantryMathEnabled(false));
+    act(() => result.current.addCheckedToPantry());
+    const sent = (
+      pantry.upsertItemForAutoImport.mock.calls[0] as unknown[]
+    )[0] as { qty: number }[];
+    expect(sent[0]!.qty).toBe(35);
+    act(() => setShoppingPantryMathEnabled(true));
   });
 
   it("L2в: «Сир 9%» зливається з наявним «сир», а не створює другий рядок", () => {

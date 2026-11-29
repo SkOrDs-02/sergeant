@@ -69,13 +69,22 @@ const LIST = [
   },
 ];
 
-function setup() {
+function setup(
+  pantryItems: {
+    id?: string;
+    name: string;
+    qty: number;
+    unit: string;
+    notes: null;
+  }[] = [{ name: "кава", qty: 2, unit: "уп", notes: null }],
+  list = LIST,
+) {
   __setNutritionSqliteCacheForTests({
     pantries: [
       {
         id: "home",
         name: "Дім",
-        items: [{ name: "кава", qty: 2, unit: "уп", notes: null }],
+        items: pantryItems,
         text: "",
       },
     ],
@@ -101,7 +110,7 @@ function setup() {
     },
     { wrapper: wrapper() },
   );
-  act(() => hook.result.current.shopping.setGeneratedList(LIST));
+  act(() => hook.result.current.shopping.setGeneratedList(list));
   return { ...hook, toast };
 }
 
@@ -179,6 +188,112 @@ describe("покласти в комору і повернути (справжн
     expect(events[0]).toMatchObject({ kind: "adjust", absQty: 0 });
     expect(events[0]!.itemId).toBeTruthy();
   });
+  it("N1: «помідор 2100 г» поверх «помідор 4 шт»: подія й відкат на НОВОМУ рядку, «4 шт» не чіпається", () => {
+    const { result, toast } = setup(
+      [{ id: "old-tom", name: "помідор", qty: 4, unit: "шт", notes: null }],
+      [
+        {
+          name: "Овочі",
+          items: [
+            {
+              id: "tom",
+              name: "Помідор",
+              quantity: "2100 г",
+              note: "",
+              checked: false,
+            },
+          ],
+        },
+      ],
+    );
+    const rows = () =>
+      result.current.pantry.pantryItems
+        .filter((x) => x.name.toLowerCase() === "помідор")
+        .map((x) => ({ id: x.id, text: `${x.qty} ${x.unit}` }));
+    const oldRow = rows().find((r) => r.text === "4 шт")!;
+    expect(oldRow.id).toBeTruthy();
+
+    act(() => result.current.shopping.toggle("Овочі", "tom"));
+    appendMock.mockClear();
+    act(() => result.current.toPantry.addCheckedToPantry());
+
+    const newRow = rows().find((r) => r.text === "2100 г")!;
+    expect(newRow.id).toBeTruthy();
+    expect(newRow.id).not.toBe(oldRow.id);
+    // Подія поповнення несе id САМЕ нового рядка.
+    const replenish = appendMock.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e.kind === "replenish");
+    expect(replenish).toHaveLength(1);
+    expect(replenish[0]!.itemId).toBe(newRow.id);
+
+    const action = (
+      toast.show.mock.calls[0] as unknown as [
+        string,
+        string,
+        number,
+        { onClick: () => void },
+      ]
+    )[3];
+    appendMock.mockClear();
+    act(() => action.onClick());
+    // Комора знову рівно «помідор 4 шт», нового рядка немає.
+    expect(rows().map((r) => r.text)).toEqual(["4 шт"]);
+    expect(rows()[0]!.id).toBe(oldRow.id);
+    // Жодної події на старому рядку; компенсація лише на новому.
+    const events = appendMock.mock.calls.map((c) => c[0]);
+    expect(events.every((e) => e.itemId !== oldRow.id)).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: "adjust",
+      absQty: 0,
+      itemId: newRow.id,
+    });
+  });
+
+  it("N1: ручне доливання «помідор 2100 г» і автоімпорт (чек) з відкатом теж пишуть id НОВОГО рядка", () => {
+    const { result } = setup(
+      [{ id: "old-tom", name: "помідор", qty: 4, unit: "шт", notes: null }],
+      [],
+    );
+    const rows = () =>
+      result.current.pantry.pantryItems.filter(
+        (x) => x.name.toLowerCase() === "помідор",
+      );
+    appendMock.mockClear();
+    act(() => {
+      result.current.pantry.upsertItem("помідор 2100 г");
+    });
+    const manualRow = rows().find((x) => x.unit === "г")!;
+    expect(manualRow.id).not.toBe("old-tom");
+    const manual = appendMock.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e.kind === "replenish");
+    expect(manual).toHaveLength(1);
+    expect(manual[0]!.itemId).toBe(manualRow.id);
+
+    // Автоімпорт чека: несумісний обʼєм/маса, відкат прибирає лише новий рядок.
+    let lines: ReturnType<
+      typeof result.current.pantry.upsertItemForAutoImport
+    > = [];
+    appendMock.mockClear();
+    act(() => {
+      lines = result.current.pantry.upsertItemForAutoImport([
+        { name: "Помідор", qty: 1.5, unit: "кг", notes: null },
+      ]);
+    });
+    expect(lines.every((l) => l.rowId == null || l.rowId !== "old-tom")).toBe(
+      true,
+    );
+    appendMock.mockClear();
+    act(() => result.current.pantry.revertReplenish(lines));
+    const old = rows().find((x) => x.id === "old-tom");
+    expect(old).toMatchObject({ qty: 4, unit: "шт" });
+    expect(appendMock.mock.calls.every((c) => c[0].itemId !== "old-tom")).toBe(
+      true,
+    );
+  });
+
   it("ручні позиції з числом у назві: «Сир 300 г» лягає 300 г, «Нутелла 350» чекає питання, після відповіді лягає", () => {
     const { result, toast } = setup();
     act(() => result.current.shopping.addItem({ name: "Сир 300 г" }));

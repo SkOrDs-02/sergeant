@@ -662,6 +662,25 @@ describe("useNutritionRemoteActions", () => {
       localStorage.clear();
     });
 
+    it("R3: значення страви поза межами схеми йдуть як null (заміна не дає 400)", async () => {
+      apiFetchDayPlan.mockResolvedValueOnce({
+        plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },
+      });
+      saveDayPlan({
+        meals: [{ type: "snack", name: "Дивна", kcal: 9000, protein_g: 5000 }],
+      } as never);
+      const { result } = makeHarness();
+      act(() => {
+        result.current.fetchDayPlan("snack", 0, "Дивна");
+      });
+      await waitFor(() => expect(apiFetchDayPlan).toHaveBeenCalled());
+      expect(
+        (apiFetchDayPlan.mock.calls.at(-1)![0] as { replaceMeal: object })
+          .replaceMeal,
+      ).toEqual({ kcal: 9000, protein_g: null, fat_g: null, carbs_g: null });
+      localStorage.clear();
+    });
+
     it("MINOR-1: план змінився під час запиту — нічого не зливаємо і кажемо про це", async () => {
       apiFetchDayPlan.mockResolvedValueOnce({
         plan: { meals: [{ type: "snack", name: "Сир", kcal: 200 }] },

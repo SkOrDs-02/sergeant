@@ -21,14 +21,23 @@
  * це робить `upsertItemForAutoImport`; відкат іде через `revertReplenish`
  * (чекпойнт `adjust`), журнал не мутується.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { pluralUa } from "@sergeant/shared";
 import {
   applyPantryToShoppingList,
   matchPantryItemName,
 } from "@sergeant/nutrition-domain";
-import { safeReadLS } from "@shared/lib/storage/storage";
-import { SHOPPING_PANTRY_MATH_TOGGLE_KEY } from "./useShoppingListPantryMath";
+import {
+  getShoppingPantryMathEnabled,
+  subscribeShoppingPantryMath,
+} from "../lib/shoppingPantryMathToggle";
 import type { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
@@ -112,11 +121,16 @@ export function useShoppingToPantry({
   // Що показує екран: «потреба мінус комора» (L1). У комору лягає саме
   // показана кількість «купити», а не сира кількість моделі. Той самий
   // розрахунок і той самий тумблер, що й у списку (`useShoppingListPantryMath`).
+  // Тумблер — те саме джерело, що й у картці (R1), і він у залежностях.
+  const mathEnabled = useSyncExternalStore(
+    subscribeShoppingPantryMath,
+    getShoppingPantryMathEnabled,
+    getShoppingPantryMathEnabled,
+  );
   const displayed = useMemo(() => {
     const quantities = new Map<string, string>();
     const covered = new Set<string>();
-    if (safeReadLS<boolean>(SHOPPING_PANTRY_MATH_TOGGLE_KEY) === false)
-      return { quantities, covered };
+    if (!mathEnabled) return { quantities, covered };
     const items = pantry.effectiveItems ?? [];
     if (items.length === 0) return { quantities, covered };
     const calc = applyPantryToShoppingList(shopping.shoppingList, items);
@@ -124,7 +138,7 @@ export function useShoppingToPantry({
       for (const it of cat.items) quantities.set(it.id, it.quantity);
     for (const it of calc.athome) covered.add(it.id);
     return { quantities, covered };
-  }, [shopping.shoppingList, pantry.effectiveItems]);
+  }, [shopping.shoppingList, pantry.effectiveItems, mathEnabled]);
 
   /** Позиція списку з показаною кількістю → позиція комори (злита з наявною за назвою). */
   const toPantryItem = useCallback(

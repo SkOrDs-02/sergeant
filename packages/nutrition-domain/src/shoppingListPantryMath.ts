@@ -195,9 +195,6 @@ const NAME_QUALIFIERS: ReadonlySet<string> = new Set([
   "свіж",
   "охолоджен",
   "домашн",
-  "жирн",
-  "знежирен",
-  "напівжирн",
   "фермерськ",
   "натуральн",
   "відбірн",
@@ -247,10 +244,6 @@ function sameSet(a: Set<string>, b: Set<string>): boolean {
   return a.size === b.size && [...a].every((x) => b.has(x));
 }
 
-function isSubset(a: Set<string>, b: Set<string>): boolean {
-  return [...a].every((x) => b.has(x));
-}
-
 function fuzzyMatchPantry(
   name: unknown,
   summaries: Map<string, PantryKeySummary>,
@@ -263,8 +256,7 @@ function fuzzyMatchPantry(
     const have = significantRoots(summary.displayName);
     if (have.core.size === 0) continue;
     if (sameSet(need.core, have.core)) equal.push(key);
-    else if (isSubset(need.core, have.core) || isSubset(have.core, need.core))
-      related.push(key);
+    else if ([...need.core].some((r) => have.core.has(r))) related.push(key);
   }
   if (equal.length === 1 && related.length === 0)
     return { kind: "one", key: equal[0]! };
@@ -322,11 +314,13 @@ function resolveItem(
     calcNote: "",
     calcSource: "list",
   };
+  let fuzzyName: string | null = null;
   if (!summary && key) {
     const fuzzy = fuzzyMatchPantry(item.name, summaries);
     if (fuzzy.kind === "one") {
       key = fuzzy.key;
       summary = summaries.get(fuzzy.key);
+      fuzzyName = summary?.displayName ?? null;
     } else if (fuzzy.kind === "similar") {
       // Не віднімаємо: кандидатів кілька або назви лише споріднені.
       return {
@@ -339,7 +333,35 @@ function resolveItem(
     }
   }
   if (!summary || !key) return { item: base, covered: false };
+  const resolved = resolveWithSummary(
+    item,
+    base,
+    key,
+    summary,
+    summaries,
+    pools,
+  );
+  // Збіг нечіткий (назви різні): людина мусить бачити, з чим саме зіставлено.
+  if (fuzzyName) {
+    const tag = `вдома: ${fuzzyName}`;
+    resolved.item = {
+      ...resolved.item,
+      calcNote: resolved.item.calcNote
+        ? `${resolved.item.calcNote} (${tag})`
+        : tag,
+    };
+  }
+  return resolved;
+}
 
+function resolveWithSummary(
+  item: ShoppingItem,
+  base: ShoppingItemWithCalc,
+  key: string,
+  summary: PantryKeySummary,
+  _summaries: Map<string, PantryKeySummary>,
+  pools: StockPool,
+): { item: ShoppingItemWithCalc; covered: boolean } {
   const needed = parseQuantity(item.quantity);
   const rep = summary.representative;
   // Позиція комори без кількості («гречка»): вона є, скільки — невідомо.

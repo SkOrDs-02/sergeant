@@ -7217,7 +7217,7 @@
                   {
                     "type": "number",
                     "minimum": 0,
-                    "maximum": 5000
+                    "maximum": 10000
                   },
                   {
                     "type": "null"

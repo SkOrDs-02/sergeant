@@ -345,12 +345,16 @@ export function useNutritionRemoteActions({
       loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined
     )?.meals?.[index];
     if (!m) return {};
+    // Межі схеми (kcal ≤ 10 000, макро ≤ 1000): значення поза ними йдуть як
+    // `null`, щоб заміна не могла дати 400 (R3).
+    const within = (v: number | null | undefined, max: number) =>
+      v != null && Number.isFinite(v) && v >= 0 && v <= max ? v : null;
     return {
       replaceMeal: {
-        kcal: m.kcal ?? null,
-        protein_g: m.protein_g ?? null,
-        fat_g: m.fat_g ?? null,
-        carbs_g: m.carbs_g ?? null,
+        kcal: within(m.kcal, 10_000),
+        protein_g: within(m.protein_g, 1000),
+        fat_g: within(m.fat_g, 1000),
+        carbs_g: within(m.carbs_g, 1000),
       },
     };
   };

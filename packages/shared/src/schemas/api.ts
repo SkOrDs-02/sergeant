@@ -1137,7 +1137,7 @@ export const DayPlanSchema = z.object({
    */
   replaceMeal: z
     .object({
-      kcal: z.number().finite().min(0).max(5000).nullable().optional(),
+      kcal: z.number().finite().min(0).max(10_000).nullable().optional(),
       protein_g: z.number().finite().min(0).max(1000).nullable().optional(),
       fat_g: z.number().finite().min(0).max(1000).nullable().optional(),
       carbs_g: z.number().finite().min(0).max(1000).nullable().optional(),

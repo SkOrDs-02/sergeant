@@ -251,6 +251,20 @@ describe("nutrition day-plan handler", () => {
     expect(content).toContain("±10%");
   });
 
+  it("R3: replaceMeal.kcal до 10 000 (як межа нормалізатора) проходить схему", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        regenerateMealType: "snack",
+        replaceMeal: { kcal: 9000 },
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+  });
+
   it("MAJOR-D: назва страви на 180 символів проходить схему", async () => {
     invokeLLM.mockResolvedValueOnce({ ok: true, text: OK_PLAN_TEXT });
     const res = makeRes();

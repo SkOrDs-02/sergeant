@@ -553,6 +553,19 @@ describe("L2: запасне нечітке зіставлення назв", ()
     expect(r.categories[0]!.items[0]!.calcNote).toContain("у коморі");
   });
 
+  it("R2: нечіткий збіг показує, з чим зіставлено («вдома: …»); жирний ≠ знежирений", () => {
+    const r = applyPantryToShoppingList(one("Куряче філе", "2760 г"), [
+      { name: "курка філе", qty: 1.2, unit: "кг" },
+    ]);
+    expect(r.categories[0]!.items[0]!.calcNote).toContain("вдома: курка філе");
+    const fat = applyPantryToShoppingList(one("Сир жирний", "500 г"), [
+      { name: "сир знежирений", qty: 500, unit: "г" },
+    ]);
+    expect(fat.athome).toHaveLength(0);
+    expect(fat.categories[0]!.items[0]!.quantity).toBe("500 г");
+    expect(fat.categories[0]!.items[0]!.calcNote).toContain("схоже, вдома є");
+  });
+
   it("«Сир 9% 2850 г» віднімає «сир 500 г»", () => {
     const r = applyPantryToShoppingList(one("Сир 9%", "2850 г"), [
       { name: "сир", qty: 500, unit: "г" },

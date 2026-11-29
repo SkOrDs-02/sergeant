@@ -57,6 +57,12 @@ export interface PantryReplenishLine {
    * прибирає саме його за id, а не віднімає від іншого рядка тієї ж назви.
    */
   rowId?: string | null;
+  /**
+   * Id наявного рядка, у який ЗЛИЛОСЬ це поповнення (коли в коморі кілька рядків
+   * тієї ж назви в різних вимірах). «Повернути» віднімає від нього, а не від
+   * першого рядка за назвою.
+   */
+  targetId?: string | null;
 }
 
 export interface UsePantryReplenishWriteParams {
@@ -137,10 +143,19 @@ export function usePantryReplenishWrite({
   // прямим шляхом (немає неоднозначних чисел), і з дозволу підказки
   // «шт чи г?» нижче - обидва мають записати рівно те саме.
   const mergeParsedItems = (
-    items: PantryItem[],
+    rawItems: PantryItem[],
     options: { silent?: boolean } = {},
   ): PantryReplenishLine[] => {
-    if (!items.length) return [];
+    if (!rawItems.length) return [];
+    // Id призначаємо ДО злиття: і розрахунок зі знімка, і updater `setPantries`
+    // бачать одні й ті самі id, тож подія й лінія відкату можуть послатись на
+    // рядок, який злиття створить окремо (різні виміри: «помідор 4 шт» +
+    // «помідор 2100 г»). Інакше `mergeItems` видавав би випадковий id, невідомий
+    // викликачу, а подія йшла б з id НАЯВНОГО рядка (N1).
+    const items = rawItems.map((it) => ({
+      ...it,
+      id: it.id || newPantryItemId(),
+    }));
     // Місце фіксується ДО `setPantries`: і подія, і колбек нижче мають
     // читати те саме місце, яке щойно вирішило злиття, а не перерахунок
     // над уже зміненим станом. `existsBefore` - теж ДО злиття: після
@@ -161,7 +176,47 @@ export function usePantryReplenishWrite({
     // може виконати відкладено). Таку кількість не губимо мовчки: вона лягає
     // окремим рядком, а людина чує про це в тості. Окремий рядок простіший і
     // чесніший за питання: перерахунок «200 г кави» в «уп» був би вигадкою.
-    const { dropped } = mergeItemsIntoPlacesDetailed(pantries, items, placeOf);
+    const { dropped, pantries: afterMerge } = mergeItemsIntoPlacesDetailed(
+      pantries,
+      items,
+      placeOf,
+    );
+    // Окремий рядок, який `mergeItems` створив сам (маса проти обʼєму чи штук
+    // проти грамів), коли така назва вже лежала в коморі: id рядка = id вхідної
+    // позиції, і саме на нього мусить іти подія та лінія відкату.
+    // Рядок, у який злилась кількість: той із наявних тієї ж назви, що змінився.
+    const mergedIntoId = (
+      item: PantryItem,
+      pantryId: string,
+    ): string | null => {
+      const key = canonicalFoodKey(item.name);
+      const before = pantries.find((p) => p.id === pantryId)?.items ?? [];
+      const after = afterMerge.find((p) => p.id === pantryId)?.items ?? [];
+      for (const row of after) {
+        if (canonicalFoodKey(row?.name) !== key || !row?.id) continue;
+        const was = before.find((x) => x?.id === row.id);
+        if (
+          was &&
+          (was.qty !== row.qty ||
+            was.unit !== row.unit ||
+            was.sources?.length !== row.sources?.length)
+        )
+          return row.id;
+      }
+      return null;
+    };
+    const freshSeparate = items.map((item, i) => {
+      if (!existsBefore[i]) return null;
+      if (pantries.some((q) => q.items?.some((x) => x?.id === item.id)))
+        return null;
+      for (const p of afterMerge) {
+        const row = (Array.isArray(p.items) ? p.items : []).find(
+          (x) => x?.id === item.id,
+        );
+        if (row) return { rowId: item.id as string, pantryId: p.id };
+      }
+      return null;
+    });
     const pending = [...dropped];
     const separate: PantryItem[] = [];
     // Місце окремого рядка: бажане, а якщо його вже немає - дефолтне.
@@ -205,6 +260,31 @@ export function usePantryReplenishWrite({
     const lines: PantryReplenishLine[] = [];
     items.forEach((item, i) => {
       if (item.qty == null || !Number.isFinite(item.qty)) return;
+      const fresh = freshSeparate[i];
+      if (!droppedFlags[i] && fresh) {
+        appendNutritionPantryEvent({
+          id: null,
+          pantryId: fresh.pantryId,
+          itemId: fresh.rowId,
+          itemKey: canonicalFoodKey(item.name),
+          kind: "replenish",
+          deltaQty: item.qty,
+          absQty: null,
+          unit: item.unit,
+          source: "manual",
+          mealId: null,
+        });
+        lines.push({
+          pantryId: fresh.pantryId,
+          itemName: item.name,
+          addedQty: item.qty,
+          unit: item.unit,
+          isNewPosition: true,
+          source: null,
+          rowId: fresh.rowId,
+        });
+        return;
+      }
       if (droppedFlags[i]) {
         // Окремий рядок: подія пишеться з id нової позиції, а лінія для
         // відкату несе `rowId`: `revertReplenish` шукає за назвою й відняв би
@@ -249,9 +329,12 @@ export function usePantryReplenishWrite({
       // бути не повинно, інакше споживання розійдеться з qty.
       const source = item.sources?.[0] ?? null;
       const key = canonicalFoodKey(item.name);
-      const existing = pantryItems.find(
-        (x) => x.pantryId === pantryId && canonicalFoodKey(x.name) === key,
-      );
+      const targetId = mergedIntoId(item, pantryId);
+      const existing =
+        (targetId ? pantryItems.find((x) => x.id === targetId) : undefined) ??
+        pantryItems.find(
+          (x) => x.pantryId === pantryId && canonicalFoodKey(x.name) === key,
+        );
       if (
         source &&
         existing?.sources?.some((s) => isSamePurchaseSource(s, source))
@@ -279,6 +362,7 @@ export function usePantryReplenishWrite({
         unit: item.unit,
         isNewPosition: !(existsBefore[i] ?? false),
         source,
+        targetId: existing?.id ?? null,
       });
     });
     if (!options.silent) {
@@ -386,7 +470,7 @@ export function usePantryReplenishWrite({
       if (line.rowId) continue;
       const key = matchFoodName(line.itemName);
       if (!key) continue;
-      const groupKey = `${line.pantryId}\0${key}`;
+      const groupKey = `${line.pantryId}\0${line.targetId ?? key}`;
       const group = groups.get(groupKey) ?? { line, addedQty: 0, sources: [] };
       group.addedQty += line.addedQty;
       if (line.source) group.sources.push(line.source);
@@ -398,9 +482,13 @@ export function usePantryReplenishWrite({
     }
     for (const { line, addedQty, sources } of groups.values()) {
       const key = matchFoodName(line.itemName);
-      const current = pantryItems.find(
-        (x) => x.pantryId === line.pantryId && matchFoodName(x.name) === key,
-      );
+      const current =
+        (line.targetId
+          ? pantryItems.find((x) => x.id === line.targetId)
+          : undefined) ??
+        pantryItems.find(
+          (x) => x.pantryId === line.pantryId && matchFoodName(x.name) === key,
+        );
       if (!current) continue;
       // Позиція з варіантами рахує кількість з них, тож прибрати треба сам
       // варіант: інакше наступне злиття перерахує qty і повернута покупка
@@ -422,7 +510,9 @@ export function usePantryReplenishWrite({
       setPantries((cur) =>
         updatePantry(cur, line.pantryId, (p) => {
           const items = Array.isArray(p.items) ? [...p.items] : [];
-          const idx = items.findIndex((x) => matchFoodName(x?.name) === key);
+          const idx = items.findIndex((x) =>
+            current.id ? x?.id === current.id : matchFoodName(x?.name) === key,
+          );
           const item = items[idx];
           if (idx < 0 || !item) return p;
           if (removed) items.splice(idx, 1);
@@ -438,7 +528,7 @@ export function usePantryReplenishWrite({
         kind: "adjust",
         deltaQty: null,
         absQty: nextQty,
-        unit: line.unit,
+        unit: current.unit ?? line.unit,
         source: "manual",
         mealId: null,
       });
