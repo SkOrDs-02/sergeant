@@ -13,6 +13,7 @@ export const sessionReorderCopy = {
   replaceLockedHint: "Є зараховані підходи: додай нову вправу",
   replaceSheetTitle: "Замінити вправу",
   cancel: "Скасувати",
+  groupEdgeHint: "Вправа в суперсеті: спершу розпусти групу",
   replaceSheetHint: "Схожі за мʼязами. Позиція й суперсет збережуться.",
   replaceEmptyTitle: "Схожих вправ не знайшов",
   replaceEmptyBody: "Обери іншу з каталогу.",

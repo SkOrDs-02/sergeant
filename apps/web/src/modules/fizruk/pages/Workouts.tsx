@@ -157,7 +157,12 @@ export function Workouts({
     recBy: o.rec.by,
     injurySites: o.rec.injurySites,
     updateWorkout: o.updateWorkout,
+    endedAt: o.activeWorkout?.endedAt,
   });
+  // Пікер заміни живе лише в журналі; з виду пішли чи тренування змінилось —
+  // ціль заміни скидається (інакше при поверненні каталог відкрився б сам).
+  const replaceViewOk = o.view === "log" && Boolean(o.activeWorkout);
+  if (replaceTargetId !== null && !replaceViewOk) setReplaceTargetId(null);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const sessionCopy = messages.fizruk.session;
   // Годинник тривалості — листовий компонент із власним тіком: корінь

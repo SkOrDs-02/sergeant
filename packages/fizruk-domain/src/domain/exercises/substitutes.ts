@@ -30,6 +30,11 @@ export interface SubstituteOptions {
   excludeIds?: Iterable<string> | undefined;
   /** `exerciseId` вправ, які людина вже виконувала (історія). */
   doneExerciseIds?: Iterable<string> | undefined;
+  /**
+   * Небажані зараз (біль у зоні, червоне відновлення): йдуть у кінець
+   * списку, але лишаються в ньому, щоб людина бачила причину.
+   */
+  deprioritizeIds?: Iterable<string> | undefined;
   /** Скільки вправ повернути щонайбільше. За замовчуванням 12. */
   limit?: number | undefined;
 }
@@ -68,6 +73,7 @@ export function findSubstituteExercises<T extends SubstituteExercise>(
   const skip = new Set<string>(options.excludeIds ?? []);
   if (target.exerciseId) skip.add(target.exerciseId);
   const done = new Set<string>(options.doneExerciseIds ?? []);
+  const unwanted = new Set<string>(options.deprioritizeIds ?? []);
   const limit = Math.max(0, options.limit ?? DEFAULT_LIMIT);
 
   const matches: SubstituteMatch<T>[] = [];
@@ -100,6 +106,8 @@ export function findSubstituteExercises<T extends SubstituteExercise>(
 
   matches.sort(
     (a, b) =>
+      Number(unwanted.has(a.exercise.id)) -
+        Number(unwanted.has(b.exercise.id)) ||
       b.score - a.score ||
       Number(b.doneBefore) - Number(a.doneBefore) ||
       nameKey(a.exercise).localeCompare(nameKey(b.exercise), "uk"),

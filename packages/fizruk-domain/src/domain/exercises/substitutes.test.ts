@@ -51,6 +51,15 @@ describe("findSubstituteExercises", () => {
     ]);
   });
 
+  it("небажані (біль, червоне відновлення) опускаються в кінець, але лишаються", () => {
+    const res = findSubstituteExercises(
+      target,
+      [ex("press", ["pec"], ["tri"]), ex("fly", ["pec"])],
+      { deprioritizeIds: ["press"] },
+    );
+    expect(res.map((r) => r.exercise.id)).toEqual(["fly", "press"]);
+  });
+
   it("не пропонує вправи, що вже є в сесії, і поважає limit", () => {
     const catalog = [ex("a", ["pec"]), ex("b", ["pec"]), ex("c", ["pec"])];
     const res = findSubstituteExercises(target, catalog, {

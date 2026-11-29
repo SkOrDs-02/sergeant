@@ -9,9 +9,12 @@
  */
 import {
   type ExerciseMeasurePrefs,
+  type WorkoutGroup,
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
 import { exerciseItemSeed } from "./exerciseItemSeed";
+
+const MAX_KEPT_ROWS = 20;
 
 /** Мінімальний зріз вправи каталогу для побудови рядка сесії. */
 export interface ReplacementExercise {
@@ -24,19 +27,86 @@ export interface ReplacementExercise {
   measure?: string | undefined;
 }
 
-/** Новий масив із вправою на одну позицію вгору (-1) чи вниз (+1). */
-export function moveSessionItem(
+export type MoveBlockedReason = "edge" | "group";
+
+export interface SessionOrder {
+  items: WorkoutItem[];
+  groups: WorkoutGroup[];
+}
+
+function groupContaining(
+  groups: readonly WorkoutGroup[],
+  itemId: string,
+): WorkoutGroup | undefined {
+  return groups.find((g) => g.itemIds.includes(itemId));
+}
+
+/** `itemIds` кожної групи в порядку `items`: A1/A2 і відпочинок рахуються за ним. */
+function sortGroupsByItems(
   items: readonly WorkoutItem[],
+  groups: readonly WorkoutGroup[],
+): WorkoutGroup[] {
+  const pos = new Map(items.map((x, i) => [x.id, i]));
+  return groups.map((g) => ({
+    ...g,
+    itemIds: [...g.itemIds].sort(
+      (a, b) =>
+        (pos.get(a) ?? Number.MAX_SAFE_INTEGER) -
+        (pos.get(b) ?? Number.MAX_SAFE_INTEGER),
+    ),
+  }));
+}
+
+/**
+ * Чому вправу не можна пересунути: `edge` — краї списку; `group` — вправа
+ * в групі впирається в край свого блоку (члени групи завжди суміжні, тож
+ * вийти з блоку можна лише розпустивши групу).
+ */
+export function moveBlockedReason(
+  items: readonly WorkoutItem[],
+  groups: readonly WorkoutGroup[],
   itemId: string,
   direction: -1 | 1,
-): WorkoutItem[] {
+): MoveBlockedReason | null {
   const from = items.findIndex((x) => x.id === itemId);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= items.length) return [...items];
-  const next = [...items];
-  const [moved] = next.splice(from, 1);
-  if (moved) next.splice(to, 0, moved);
-  return next;
+  const neighbour = items[from + direction];
+  if (from < 0 || !neighbour) return "edge";
+  const g = groupContaining(groups, itemId);
+  if (g && !g.itemIds.includes(neighbour.id)) return "group";
+  return null;
+}
+
+/**
+ * Пересуває вправу на одну позицію. Вправа в групі рухається лише в межах
+ * свого блоку; вправа поза групою, йдучи повз групу, перестрибує блок
+ * цілком. Після руху `groups[].itemIds` пересортовано за порядком `items`.
+ * На краю повертає вхід без змін.
+ */
+export function moveSessionItem(
+  items: readonly WorkoutItem[],
+  groups: readonly WorkoutGroup[],
+  itemId: string,
+  direction: -1 | 1,
+): SessionOrder {
+  if (moveBlockedReason(items, groups, itemId, direction)) {
+    return { items: [...items], groups: [...groups] };
+  }
+  const from = items.findIndex((x) => x.id === itemId);
+  const moved = items[from] as WorkoutItem;
+  const neighbour = items[from + direction] as WorkoutItem;
+  const next = items.filter((x) => x.id !== itemId);
+  const neighbourGroup = groupContaining(groups, neighbour.id);
+  let at: number;
+  if (neighbourGroup && !neighbourGroup.itemIds.includes(itemId)) {
+    const idxs = next
+      .map((x, i) => (neighbourGroup.itemIds.includes(x.id) ? i : -1))
+      .filter((i) => i >= 0);
+    at = direction < 0 ? Math.min(...idxs) : Math.max(...idxs) + 1;
+  } else {
+    at = next.findIndex((x) => x.id === neighbour.id) + (direction > 0 ? 1 : 0);
+  }
+  next.splice(at, 0, moved);
+  return { items: next, groups: sortGroupsByItems(next, groups) };
 }
 
 /** У вправи є хоч один зарахований підхід: замінювати її не можна. */
@@ -60,17 +130,24 @@ export function replaceSessionItem(
   prefs?: ExerciseMeasurePrefs | null,
 ): WorkoutItem[] {
   const seed = exerciseItemSeed(exercise, prefs);
-  return items.map((it) =>
-    it.id === itemId
-      ? ({
-          id: it.id,
-          exerciseId: exercise.id,
-          nameUk: exercise.name?.uk || exercise.name?.en || exercise.id,
-          primaryGroup: exercise.primaryGroup ?? "",
-          musclesPrimary: exercise.muscles?.primary ?? [],
-          musclesSecondary: exercise.muscles?.secondary ?? [],
-          ...seed,
-        } as WorkoutItem)
-      : it,
-  );
+  return items.map((it) => {
+    if (it.id !== itemId) return it;
+    // Кількість рядків плану (3×8 → 3 порожні) зберігається, значення ні:
+    // вправа інша. Усі рядки незараховані (`done: false`).
+    const rows = Math.min(Math.max(it.sets?.length ?? 0, 1), MAX_KEPT_ROWS);
+    return {
+      id: it.id,
+      exerciseId: exercise.id,
+      nameUk: exercise.name?.uk || exercise.name?.en || exercise.id,
+      primaryGroup: exercise.primaryGroup ?? "",
+      musclesPrimary: exercise.muscles?.primary ?? [],
+      musclesSecondary: exercise.muscles?.secondary ?? [],
+      ...seed,
+      sets: Array.from({ length: rows }, () => ({
+        weightKg: 0,
+        reps: 0,
+        done: false,
+      })),
+    } as WorkoutItem;
+  });
 }

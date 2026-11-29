@@ -2,17 +2,20 @@
  * Last validated: 2026-11-29
  * Status: Active
  */
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   recoveryConflictsForExercise,
   type Workout,
+  type WorkoutGroup,
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { useToast } from "@shared/hooks/useToast";
+import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { useAnnounce } from "@shared/components/ui/ScreenReaderAnnouncer";
 import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import {
+  moveBlockedReason,
   moveSessionItem,
   replaceSessionItem,
   type ReplacementExercise,
@@ -25,12 +28,14 @@ export interface UseSessionItemEditingArgs {
   recBy: Record<string, unknown>;
   injurySites: ReadonlySet<InjurySiteId>;
   updateWorkout: (id: string, patch: Partial<Workout>) => void;
+  /** Тренування завершено: «Повернути» після заміни вже не діє. */
+  endedAt?: string | null | undefined;
 }
 
 /**
  * Порядок і заміна вправи в живій сесії. Обидві дії пишуть тренування ОДНИМ
- * записом (`updateWorkout(id, { items })`), `groups` і `programRef` не
- * чіпають: групи тримають `item.id`, а він при переміщенні й заміні той самий.
+ * записом (`updateWorkout`); порядок пише `items` разом із `groups`
+ * (ті пересортовані за порядком), заміна лише `items`, `programRef` не чіпаємо.
  */
 export function useSessionItemEditing({
   workoutId,
@@ -38,18 +43,32 @@ export function useSessionItemEditing({
   recBy,
   injurySites,
   updateWorkout,
+  endedAt,
 }: UseSessionItemEditingArgs) {
+  const endedRef = useRef(endedAt);
+  useEffect(() => {
+    endedRef.current = endedAt;
+  }, [endedAt]);
   const toast = useToast();
   const { announce } = useAnnounce();
 
   const moveItem = useCallback(
-    (itemId: string, direction: -1 | 1) => {
+    (
+      itemId: string,
+      direction: -1 | 1,
+      groups: readonly WorkoutGroup[] = [],
+    ) => {
+      if (moveBlockedReason(items, groups, itemId, direction)) return;
       const from = items.findIndex((x) => x.id === itemId);
-      const to = from + direction;
-      if (from < 0 || to < 0 || to >= items.length) return;
-      updateWorkout(workoutId, {
-        items: moveSessionItem(items, itemId, direction),
-      });
+      const next = moveSessionItem(items, groups, itemId, direction);
+      const to = next.items.findIndex((x) => x.id === itemId);
+      // Один запис: порядок і `groups[].itemIds` (за порядком `items`) разом.
+      updateWorkout(
+        workoutId,
+        groups.length > 0
+          ? { items: next.items, groups: next.groups }
+          : { items: next.items },
+      );
       announce(
         `${items[from]?.nameUk}: ${copy.position} ${to + 1} ${copy.of} ${items.length}`,
       );
@@ -81,7 +100,14 @@ export function useSessionItemEditing({
         ),
       });
       if (cf.injury.blocked) toast.warning(copy.injuryReplaceWarning);
-      else toast.success(copy.replacedToast);
+      const snapshot = [...items];
+      showUndoToast(toast, {
+        msg: copy.replacedToast,
+        onUndo: () => {
+          if (endedRef.current) return;
+          updateWorkout(workoutId, { items: snapshot });
+        },
+      });
     },
     [injurySites, items, recBy, toast, updateWorkout, workoutId],
   );

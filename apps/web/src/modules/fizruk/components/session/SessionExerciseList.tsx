@@ -18,6 +18,7 @@ import { messages } from "@shared/i18n/uk";
 import { sessionReorderCopy as copy } from "../../lib/sessionReorderCopy";
 import {
   hasCountedProgress,
+  moveBlockedReason,
   type ReplacementExercise,
 } from "../../lib/sessionItemOps";
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
@@ -54,7 +55,13 @@ export interface SessionExerciseListProps {
   selected: Set<string>;
   onToggleSelect: (itemId: string) => void;
   /** Порядок: -1 вище, +1 нижче. Без пропа меню порядку не показується. */
-  onMoveItem?: ((itemId: string, direction: -1 | 1) => void) | undefined;
+  onMoveItem?:
+    | ((
+        itemId: string,
+        direction: -1 | 1,
+        groups: readonly WorkoutGroup[],
+      ) => void)
+    | undefined;
   /** Заміна вправи на місці (див. `useSessionItemEditing`). */
   onReplaceItem?:
     ((itemId: string, exercise: ReplacementExercise) => void) | undefined;
@@ -162,10 +169,12 @@ export function SessionExerciseList({
     () => Object.keys(lastByExerciseId),
     [lastByExerciseId],
   );
+  // Усі групи сесії (унікальні) для правил порядку: члени групи суміжні.
+  const groups = useMemo(() => [...new Set(groupOf.values())], [groupOf]);
   const canEditRows =
     !isReadOnly && !selectMode && Boolean(onMoveItem || onReplaceItem);
 
-  const rowMenu = (it: WorkoutItem, idx: number): DropdownMenuItem[] => {
+  const rowMenu = (it: WorkoutItem): DropdownMenuItem[] => {
     const entries: DropdownMenuItem[] = [];
     const sr = (label: string) => (
       <>
@@ -173,25 +182,20 @@ export function SessionExerciseList({
         <span className="sr-only">: {it.nameUk}</span>
       </>
     );
-    if (onMoveItem) {
-      entries.push(
-        {
-          type: "item",
-          id: "up",
-          label: sr(copy.moveUp),
-          textValue: copy.moveUp,
-          disabled: idx === 0,
-          onSelect: () => onMoveItem(it.id, -1),
-        },
-        {
-          type: "item",
-          id: "down",
-          label: sr(copy.moveDown),
-          textValue: copy.moveDown,
-          disabled: idx === items.length - 1,
-          onSelect: () => onMoveItem(it.id, 1),
-        },
-      );
+    if (onMoveItem && items.length > 1) {
+      const move = (direction: -1 | 1, id: string, label: string) => {
+        const blocked = moveBlockedReason(items, groups, it.id, direction);
+        return {
+          type: "item" as const,
+          id,
+          label: sr(label),
+          textValue: label,
+          disabled: blocked !== null,
+          description: blocked === "group" ? copy.groupEdgeHint : undefined,
+          onSelect: () => onMoveItem(it.id, direction, groups),
+        };
+      };
+      entries.push(move(-1, "up", copy.moveUp), move(1, "down", copy.moveDown));
     }
     if (onReplaceItem) {
       const locked = hasCountedProgress(
@@ -337,7 +341,7 @@ export function SessionExerciseList({
                 <div className="shrink-0 pr-2">
                   <DropdownMenu
                     ariaLabel={`${copy.rowMenu}: ${it.nameUk}`}
-                    items={rowMenu(it, idx)}
+                    items={rowMenu(it)}
                     placement="bottom-end"
                     trigger={
                       <Button

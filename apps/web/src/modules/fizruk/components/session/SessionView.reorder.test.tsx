@@ -100,7 +100,23 @@ afterEach(() => {
 });
 
 describe("SessionView — порядок і заміна", () => {
-  it("«Перемістити нижче» міняє порядок одним updateWorkout, групи не чіпає", () => {
+  it("«Перемістити нижче» поза групою перестрибує блок суперсету одним записом items+groups", () => {
+    renderView();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ще дії з вправою: Жим лежачи" }),
+    );
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Перемістити нижче: Жим лежачи" }),
+    );
+    expect(updateWorkout).toHaveBeenCalledTimes(1);
+    const [id, patch] = updateWorkout.mock.calls[0]!;
+    expect(id).toBe("w1");
+    expect(Object.keys(patch).sort()).toEqual(["groups", "items"]);
+    expect(patch.items.map((x: WorkoutItem) => x.id)).toEqual(["b", "c", "a"]);
+    expect(patch.groups[0].itemIds).toEqual(["b", "c"]);
+  });
+
+  it("усередині групи порядок і itemIds міняються разом", () => {
     renderView();
     fireEvent.click(
       screen.getByRole("button", { name: "Ще дії з вправою: Жим гантелей" }),
@@ -108,11 +124,9 @@ describe("SessionView — порядок і заміна", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Перемістити нижче: Жим гантелей" }),
     );
-    expect(updateWorkout).toHaveBeenCalledTimes(1);
-    const [id, patch] = updateWorkout.mock.calls[0]!;
-    expect(id).toBe("w1");
-    expect(Object.keys(patch)).toEqual(["items"]);
+    const patch = updateWorkout.mock.calls[0]![1];
     expect(patch.items.map((x: WorkoutItem) => x.id)).toEqual(["a", "c", "b"]);
+    expect(patch.groups[0].itemIds).toEqual(["c", "b"]);
   });
 
   it("заміна зі списку: та сама позиція й id, нова вправа з каталогу", () => {
@@ -131,6 +145,7 @@ describe("SessionView — порядок і заміна", () => {
     expect(items.map((x) => x.id)).toEqual(["a", "b", "c"]);
     expect(items[1]).toMatchObject({ id: "b", exerciseId: "fly" });
     expect(updateWorkout.mock.calls[0]![1].groups).toBeUndefined();
+    expect(Object.keys(updateWorkout.mock.calls[0]![1])).toEqual(["items"]);
   });
 
   it("вправа із зарахованим підходом: «Замінити» вимкнено з поясненням", () => {

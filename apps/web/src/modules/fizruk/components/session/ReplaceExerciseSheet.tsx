@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import {
   findSubstituteExercises,
+  recoveryConflictsForExercise,
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
@@ -49,8 +50,19 @@ function SubstituteList({
       findSubstituteExercises(item, exercises, {
         excludeIds: sessionExerciseIds,
         doneExerciseIds,
+        // Біль у зоні й червоне відновлення: не першими (чип лишається).
+        deprioritizeIds: exercises
+          .filter(
+            (e) =>
+              recoveryConflictsForExercise(
+                e,
+                recBy as Parameters<typeof recoveryConflictsForExercise>[1],
+                injurySites,
+              ).hasHardBlock,
+          )
+          .map((e) => e.id),
       }),
-    [item, exercises, sessionExerciseIds, doneExerciseIds],
+    [item, exercises, sessionExerciseIds, doneExerciseIds, recBy, injurySites],
   );
 
   if (matches.length === 0) {

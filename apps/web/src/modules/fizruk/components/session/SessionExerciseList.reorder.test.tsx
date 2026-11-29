@@ -59,7 +59,7 @@ function renderList(
           item("c", "Тяга"),
         ]
       }
-      groupOf={new Map()}
+      groupOf={props.groupOf ?? new Map()}
       isReadOnly={props.isReadOnly ?? false}
       lastByExerciseId={props.lastByExerciseId ?? { dip: {} }}
       recBy={props.recBy ?? {}}
@@ -97,7 +97,7 @@ describe("SessionExerciseList: порядок і заміна", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Перемістити нижче: Жим лежачи" }),
     );
-    expect(onMoveItem).toHaveBeenCalledWith("a", 1);
+    expect(onMoveItem).toHaveBeenCalledWith("a", 1, []);
   });
 
   it("«Нижче» на останній вправі вимкнене", () => {
@@ -106,6 +106,41 @@ describe("SessionExerciseList: порядок і заміна", () => {
     expect(
       screen.getByRole("menuitem", { name: "Перемістити нижче: Тяга" }),
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("єдина вправа: пунктів порядку немає, лишається лише заміна", () => {
+    renderList({ items: [item("a", "Жим лежачи")] });
+    openMenu("Жим лежачи");
+    expect(screen.queryByRole("menuitem", { name: /Перемістити/ })).toBeNull();
+    expect(
+      screen.getByRole("menuitem", { name: /Замінити вправу/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("край блоку суперсету: пункт вимкнений із поясненням", () => {
+    const g = {
+      id: "g",
+      type: "superset" as const,
+      itemIds: ["b", "c"],
+      restSec: 60,
+    };
+    renderList({
+      groupOf: new Map([
+        ["b", g],
+        ["c", g],
+      ]),
+    });
+    openMenu("Жим гантелей");
+    expect(
+      screen.getByRole("menuitem", { name: /Перемістити вище: Жим гантелей/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText("Вправа в суперсеті: спершу розпусти групу"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Перемістити нижче: Жим гантелей" }),
+    );
+    expect(onMoveItem).toHaveBeenCalledWith("b", 1, [g]);
   });
 
   it("заміна заблокована з поясненням, коли є зараховані підходи", () => {
