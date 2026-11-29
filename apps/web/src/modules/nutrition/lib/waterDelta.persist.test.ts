@@ -77,14 +77,32 @@ describe("persistNutritionWaterLog: дельти", () => {
     expect(nextOf().waterDeltas).toBeUndefined();
   });
 
-  it("запис, відкинутий гейтом (кеш не прогрітий), скидає підказку, а не віддає її чужому запису", () => {
+  it("склянка, яку відкинув гейт, лишає підказку: наступний запис несе обидві дії", () => {
     clearNutritionSqliteCache();
     noteNutritionWaterDelta(DAY, 250);
     expect(persistNutritionWaterLog({ [DAY]: 250 })).toBe(false);
     expect(triggerSpy).not.toHaveBeenCalled();
 
     __setNutritionSqliteCacheForTests({});
-    persistNutritionWaterLog({ [DAY]: 900 });
-    expect(nextOf().waterDeltas).toBeUndefined();
+    noteNutritionWaterDelta(DAY, 250);
+    persistNutritionWaterLog({ [DAY]: 500 });
+    // підказка = сума обох склянок = абсолютний підсумок - кеш (0)
+    expect(nextOf().waterDeltas).toEqual({ [DAY]: 500 });
+  });
+
+  it("друга швидка склянка до оновлення кеша бачить попередній запис як prev (дельта збігається з диффом)", async () => {
+    const { diffNutritionDualWriteOps } = await import("./sqliteWriter/diff");
+    noteNutritionWaterDelta(DAY, 250);
+    persistNutritionWaterLog({ [DAY]: 250 });
+    noteNutritionWaterDelta(DAY, 250);
+    persistNutritionWaterLog({ [DAY]: 500 });
+    const [prev, next] = triggerSpy.mock.calls.at(-1)! as [
+      NutritionDualWriteState,
+      NutritionDualWriteState,
+    ];
+    expect(prev.waterLog).toEqual({ [DAY]: 250 });
+    expect(diffNutritionDualWriteOps(prev, next)).toEqual([
+      { kind: "water-log-set", dateKey: DAY, volumeMl: 500, deltaMl: 250 },
+    ]);
   });
 });

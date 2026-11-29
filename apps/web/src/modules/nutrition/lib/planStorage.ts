@@ -41,6 +41,7 @@ import {
   readNutritionPlanRow,
   writeNutritionPlanRow,
 } from "./nutritionPlanStore";
+import { hasBackfilledTables } from "../../../core/syncEngine/initialPullState";
 import { nutritionStorage } from "./nutritionStorageInstance";
 import type { NutritionPlanKind } from "./sqliteWriter/diff.plans";
 
@@ -175,18 +176,35 @@ export function loadDayPlan(): StoredDayPlan | null {
  * збігається з наявним, нічого не пише й не «омолоджує» `savedAt` (перемонтування
  * не має створювати синк-оп; мітка часу не бреше).
  */
-export function saveDayPlan(plan: NutritionDayPlan | null): number | null {
+export function saveDayPlan(
+  plan: NutritionDayPlan | null,
+  opts: SavePlanOptions = {},
+): number | null {
   const current = loadDayPlan();
   if (!dayDocValid(plan)) {
-    if (current) writePlan("day", { plan: null, savedAt: Date.now() }, null);
+    // Кеш не прогрітий: рядок плану в SQLite міг уже бути, але ще не
+    // прочитаний (`current` порожній) - очищення мусить стати міткою, інакше
+    // план «воскресне», щойно кеш прогріється.
+    if (current || !isNutritionPlanCacheWarm()) {
+      writePlan("day", { plan: null, savedAt: Date.now() }, null);
+    }
     return null;
   }
   if (current && JSON.stringify(current.plan) === JSON.stringify(plan)) {
     return current.savedAt;
   }
-  const savedAt = Date.now();
+  const savedAt = opts.savedAt ?? Date.now();
   writePlan("day", { plan, savedAt }, deviceDayKey());
   return savedAt;
+}
+
+export interface SavePlanOptions {
+  /**
+   * Мітка генерації з файлу бекапу: лягає в документ як `savedAt` (підпис «згенеровано
+   * тоді-то» не бреше). Мітка запису в синк (`clientTs`) лишається «зараз»: явне
+   * відновлення з файлу має перемагати.
+   */
+  savedAt?: number | undefined;
 }
 
 export function loadWeekPlan(): StoredWeekPlan | null {
@@ -219,12 +237,16 @@ export function loadWeekPlan(): StoredWeekPlan | null {
 
 export function saveWeekPlan(
   plan: NutritionWeekPlan | null,
-  raw: string,
+  rawText: string,
+  opts: SavePlanOptions = {},
 ): void {
   const current = loadWeekPlan();
   const hasDays = Array.isArray(plan?.days) && plan.days.length > 0;
+  // Сирий текст LLM - лише запасний носій, коли структури немає. Разом зі
+  // структурою він подвоював би документ (ліміт сервера) без користі для UI.
+  const raw = hasDays ? "" : rawText;
   if (!hasDays && !raw) {
-    if (current) {
+    if (current || !isNutritionPlanCacheWarm()) {
       writePlan("week", { plan: null, raw: "", savedAt: Date.now() }, null);
     }
     return;
@@ -238,7 +260,7 @@ export function saveWeekPlan(
   }
   writePlan(
     "week",
-    { plan, raw, savedAt: Date.now() },
+    { plan, raw, savedAt: opts.savedAt ?? Date.now() },
     deviceDayKey(deviceMondayStart()),
   );
 }
@@ -261,11 +283,19 @@ function writePlan(
     nutritionStorage.removeItem(LEGACY_KEYS[kind]);
     return;
   }
-  if (doc["plan"] == null && !doc["raw"]) {
-    // Очищення, яке не вдалось записати у сховище: слот просто прибираємо.
+  if (
+    doc["plan"] == null &&
+    !doc["raw"] &&
+    isNutritionPlanCacheWarm() &&
+    !readNutritionPlanRow(kind)
+  ) {
+    // Очищення, а в прогрітому сховищі нічого воскресати: слот просто прибираємо.
     nutritionStorage.removeItem(LEGACY_KEYS[kind]);
     return;
   }
+  // Інакше (зокрема очищення, коли рядок у сховищі вже є) документ лягає в слот:
+  // порожній документ новіший за рядок, тож читання його поважає, а
+  // `migrateLegacyPlans` застосує очищення в сховищі, щойно гейт відкриється.
   nutritionStorage.writeJSON(LEGACY_KEYS[kind], doc);
 }
 
@@ -288,6 +318,10 @@ function derivePlanKey(
  */
 export function migrateLegacyPlans(): void {
   if (!isNutritionPlanCacheWarm()) return;
+  // Лише після проходу, який бачив таблицю `nutrition_plans` (примусовий
+  // повтор версії 2 або перше відновлення): до того чужий новіший план міг ще
+  // не приїхати, і перенесення «зараз» перемогло б його.
+  if (!hasBackfilledTables()) return;
   for (const kind of ["day", "week"] as const) {
     const legacy = readLegacyDoc(kind);
     if (!legacy) continue;
@@ -306,10 +340,20 @@ export function migrateLegacyPlans(): void {
       nutritionStorage.removeItem(LEGACY_KEYS[kind]);
       continue;
     }
-    const written = writeNutritionPlanRow(kind, {
-      planKey: derivePlanKey(kind, legacySavedAt),
-      dataJson: JSON.stringify(legacy),
-    });
+    // Мітка запису в синк = коли план згенеровано (обрізана до «зараз»), а не
+    // момент перенесення: серверний LWW віддає перемогу пізніше згенерованому.
+    const now = Date.now();
+    const clientTs = new Date(
+      legacySavedAt > 0 ? Math.min(legacySavedAt, now) : 0,
+    ).toISOString();
+    const written = writeNutritionPlanRow(
+      kind,
+      {
+        planKey: derivePlanKey(kind, legacySavedAt),
+        dataJson: JSON.stringify(legacy),
+      },
+      { clientTs },
+    );
     if (written) nutritionStorage.removeItem(LEGACY_KEYS[kind]);
   }
 }

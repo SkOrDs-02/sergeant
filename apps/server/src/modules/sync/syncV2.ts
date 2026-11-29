@@ -100,9 +100,13 @@ import { applyFinykTxTags } from "./finyk/applyTxTags.js";
 import {
   appliedRetentionDays,
   isIncrementPastReplayWindow,
-  isReplayUnsafeDeltaOp,
+  dropDeltaPastReplayWindow,
 } from "./staleIncrementGuard.js";
-import { insertFollowUpOp } from "./syncV2-followUp.js";
+import {
+  finalizeFollowUps,
+  followUpMapKey,
+  type PendingFollowUp,
+} from "./syncV2-followUp.js";
 
 export { APPLY_REJECT_REASONS, ENGINE_REJECT_REASONS };
 export type { ApplyRejectReason, EngineRejectReason, RejectReason };
@@ -323,6 +327,7 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
   let appliedCount = 0;
   let rejectedCount = 0;
   const newlyAppliedForStream: SyncV2StreamOp[] = [];
+  const pendingFollowUps = new Map<string, PendingFollowUp>();
   // data-51: `updated_at = min(client_ts, server_now)`, монотонно в межах пуша.
   const clampClientTs = createClientTsClamp();
 
@@ -433,9 +438,13 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
 
       // ADR-0105 §2: ключ ідемпотентності старшого `increment` чистка вже
       // могла видалити, і повтор подвоїв би лічильник (`staleIncrementGuard`).
+      // Дельта води за вікном відкочується до `set` з `volume_ml` (не відмова).
+      if (status === "applied" && op.op !== "increment") {
+        dropDeltaPastReplayWindow(op, clientTs);
+      }
       if (
         status === "applied" &&
-        isReplayUnsafeDeltaOp(op) &&
+        op.op === "increment" &&
         isIncrementPastReplayWindow(
           clientTs,
           Date.now(),
@@ -655,16 +664,11 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
           origin_device_id: originDeviceId,
         });
         if (appliedFollowUp) {
-          const followUpOp = await insertFollowUpOp(
-            client,
-            user.id,
-            op.idempotency_key,
-            appliedFollowUp,
-          );
-          if (followUpOp) {
-            if (followUpOp.id > lastOpId) lastOpId = followUpOp.id;
-            newlyAppliedForStream.push(followUpOp);
-          }
+          // Один на PK, з ФІНАЛЬНОГО стану, наприкінці батча (див. нижче).
+          pendingFollowUps.set(followUpMapKey(appliedFollowUp), {
+            followUp: appliedFollowUp,
+            sourceKey: op.idempotency_key,
+          });
         }
       } else {
         rejectedCount++;
@@ -692,6 +696,15 @@ export async function syncV2Push(req: Request, res: Response): Promise<void> {
       }
     }
 
+    // Серверні оп-и-наслідки (дельта води) - один на PK з фінального стану.
+    for (const fu of await finalizeFollowUps(
+      client,
+      user.id,
+      pendingFollowUps,
+    )) {
+      if (fu.id > lastOpId) lastOpId = fu.id;
+      newlyAppliedForStream.push(fu);
+    }
     await client.query("COMMIT");
   } catch (err: unknown) {
     try {

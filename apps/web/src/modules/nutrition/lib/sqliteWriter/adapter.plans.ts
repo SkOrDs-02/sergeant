@@ -37,19 +37,13 @@ export async function setPlan(
   { userId, clientTs }: DualWriteRuntime,
 ): Promise<void> {
   const { kind, planKey, dataJson } = op.plan;
-  await client.run(PLAN_UPSERT_SQL, [
-    userId,
-    kind,
-    planKey,
-    dataJson,
-    clientTs,
-    clientTs,
-  ]);
+  const ts = op.plan.clientTs ?? clientTs;
+  await client.run(PLAN_UPSERT_SQL, [userId, kind, planKey, dataJson, ts, ts]);
   fireSyncOutboxUpsert(client, {
     userId,
     table: "nutrition_plans",
     op: "insert",
-    clientTs,
+    clientTs: ts,
     row: { user_id: userId, kind, plan_key: planKey, data_json: dataJson },
   });
 }

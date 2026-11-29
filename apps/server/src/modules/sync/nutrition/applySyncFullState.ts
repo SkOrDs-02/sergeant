@@ -38,8 +38,9 @@ export const WATER_DAY_MAX_ML = 10_000;
  *
  * Результат дельти розходиться іншим пристроям як абсолютне значення (див.
  * `logRow` / `followUp`): оп у журналі переписано на `volume_ml = підсумок`
- * без `delta_ml`, а окремий серверний оп (origin NULL, `client_ts = now`)
- * доставляє підсумок і самому автору, чий власний оп pull відфільтровує.
+ * без `delta_ml`, а наприкінці батча один серверний оп на день (origin NULL,
+ * `client_ts = now`, серверний `updated_at` піднято до тієї ж мітки) доставляє
+ * ФІНАЛЬНИЙ підсумок усім, зокрема автору, чий власний оп pull відфільтровує.
  */
 export async function applyNutritionWaterLog(
   client: PoolClient,
@@ -105,7 +106,11 @@ async function applyWaterDelta(
   return {
     status: "applied",
     logRow: merged,
-    followUp: { table: "nutrition_water_log", row: merged },
+    followUp: {
+      table: "nutrition_water_log",
+      pk: { user_id: userId, date_key: dateKey },
+      row: merged,
+    },
   };
 }
 

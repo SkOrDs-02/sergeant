@@ -441,6 +441,28 @@ export function noteNutritionWaterDelta(dayKey: string, ml: number): void {
   else pendingWaterDeltas[dayKey] = sum;
 }
 
+/**
+ * «Останній записаний журнал води»: кеш оновлюється лише після асинхронного
+ * apply -> refresh, тож друга швидка склянка бачила б застарілий кеш як `prev`,
+ * і її дельта не збігалась би з диффом. Діє, доки кеш не оновився (інший
+ * обʼєкт) і в черзі немає незавершених записів (той самий прийом, що
+ * `prefsOverlay`).
+ */
+let waterOverlay: {
+  log: Record<string, number>;
+  cacheRef: SqliteNutritionCache;
+} | null = null;
+
+function getWaterOverlay(): Record<string, number> | null {
+  if (waterOverlay === null) return null;
+  const cache = getCachedNutritionSqliteState();
+  if (waterOverlay.cacheRef === cache || hasPendingNutritionDualWrites()) {
+    return waterOverlay.log;
+  }
+  waterOverlay = null;
+  return null;
+}
+
 function takePendingWaterDeltas(): Record<string, number> | undefined {
   const taken = pendingWaterDeltas;
   pendingWaterDeltas = {};
@@ -450,6 +472,7 @@ function takePendingWaterDeltas(): Record<string, number> | undefined {
 /** Test-only: скинути накопичені підказки між кейсами. */
 export function __resetNutritionWaterDeltasForTests(): void {
   pendingWaterDeltas = {};
+  waterOverlay = null;
 }
 
 /**
@@ -462,9 +485,6 @@ export function __resetNutritionWaterDeltasForTests(): void {
 export function persistNutritionWaterLog(
   waterLog: Record<string, number> | null | undefined,
 ): boolean {
-  // Підказки діють лише на цей запис: якщо його відкинуто гейтом нижче, дія не
-  // збереглась, і підказка не має «доїхати» до чужого пізнішого запису.
-  const waterDeltas = takePendingWaterDeltas();
   // data-03/04: whole-blob запис з непрогрітого кешу затирає воду на сервері.
   if (
     !isNutritionSingletonWritable(
@@ -473,8 +493,17 @@ export function persistNutritionWaterLog(
   ) {
     return false;
   }
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  // Підказки споживаються лише записом, який пройшов гейт. Відкинута гейтом
+  // склянка лишає підказку: хук тримає абсолютний підсумок з нею, і наступний
+  // запис несе обидві дії, тож підказка (сума) збігається з диффом кешу. Якщо
+  // не збігається, diff шле звичайний `set` без `delta_ml`.
+  const waterDeltas = takePendingWaterDeltas();
+  const peeked = peekNutritionDualWriteState();
+  if (peeked === null) return true;
+  const overlayLog = getWaterOverlay();
+  const prev: NutritionDualWriteState = overlayLog
+    ? { ...peeked, waterLog: overlayLog }
+    : peeked;
   const safe: Record<string, number> = {};
   if (waterLog && typeof waterLog === "object") {
     for (const [k, v] of Object.entries(waterLog)) {
@@ -487,6 +516,7 @@ export function persistNutritionWaterLog(
     waterLog: safe,
     ...(waterDeltas ? { waterDeltas } : {}),
   };
+  waterOverlay = { log: safe, cacheRef: getCachedNutritionSqliteState() };
   triggerNutritionDualWrite(prev, next);
   return true;
 }

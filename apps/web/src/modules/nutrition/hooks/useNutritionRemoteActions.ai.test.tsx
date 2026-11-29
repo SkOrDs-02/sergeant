@@ -234,7 +234,9 @@ describe("тижневий план і рецепти", () => {
     const { result, unmount } = harness();
     act(() => result.current.fetchWeekPlan());
     unmount();
-    await waitFor(() => expect(loadWeekPlan()?.raw).toBe("r"));
+    // `raw` поруч зі структурою не зберігається (плани в синку, ліміт документа).
+    await waitFor(() => expect(loadWeekPlan()?.plan?.days).toHaveLength(1));
+    expect(loadWeekPlan()?.raw).toBe("");
   });
 
   it("нова генерація рецептів не стирає попередні до відповіді", async () => {

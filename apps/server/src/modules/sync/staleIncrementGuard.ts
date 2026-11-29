@@ -66,3 +66,23 @@ export function isReplayUnsafeDeltaOp(op: {
   if (op.op === "increment") return true;
   return op.table === "nutrition_water_log" && op.row["delta_ml"] != null;
 }
+
+/**
+ * Дельта води (не `increment`), старша за вікно журналу, не відхиляється як
+ * `stale_increment`: рядок несе й абсолютний `volume_ml`, тож дельту знімаємо, і
+ * оп іде звичайним LWW-`set` (повтор такого опа ідемпотентний). Мутує `op.row`.
+ */
+export function dropDeltaPastReplayWindow(
+  op: { table: string; op: string; row: Record<string, unknown> },
+  clientTs: Date,
+): void {
+  if (
+    !isReplayUnsafeDeltaOp(op) ||
+    !isIncrementPastReplayWindow(clientTs, Date.now(), appliedRetentionDays())
+  ) {
+    return;
+  }
+  const { delta_ml: _dropped, ...rest } = op.row;
+  void _dropped;
+  op.row = rest;
+}

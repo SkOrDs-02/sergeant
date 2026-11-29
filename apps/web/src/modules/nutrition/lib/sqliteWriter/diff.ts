@@ -491,8 +491,14 @@ function diffWaterLogOps(
     const nextVal = nextLog[dateKey] ?? 0;
     if (prevVal === nextVal) continue;
     const delta = next.waterDeltas?.[dateKey];
+    // Дельта лише коли підказка збігається з диффом кешу: інакше (гейт
+    // відкинув попередню дію, кеш відстав) дельта розійшлась би з абсолютним
+    // підсумком, і сервер додав би не те, що бачить людина. Тоді - явний `set`.
     setOps.push(
-      typeof delta === "number" && Number.isInteger(delta) && delta !== 0
+      typeof delta === "number" &&
+        Number.isInteger(delta) &&
+        delta !== 0 &&
+        delta === nextVal - prevVal
         ? { kind: "water-log-set", dateKey, volumeMl: nextVal, deltaMl: delta }
         : { kind: "water-log-set", dateKey, volumeMl: nextVal },
     );

@@ -131,6 +131,21 @@ describe("diff: water-log-set з дельтою", () => {
     ]);
   });
 
+  it("підказка, що не збігається з диффом кешу, дає явний set без deltaMl", () => {
+    // гейт відкинув попередню склянку / кеш відстав: Δ(250) ≠ 500 - 0
+    const ops = diffNutritionDualWriteOps(
+      { ...base, waterLog: {} },
+      {
+        ...base,
+        waterLog: { "2026-11-29": 500 },
+        waterDeltas: { "2026-11-29": 250 },
+      },
+    );
+    expect(ops).toEqual([
+      { kind: "water-log-set", dateKey: "2026-11-29", volumeMl: 500 },
+    ]);
+  });
+
   it("без підказки - явний set без deltaMl; день без зміни підказку ігнорує", () => {
     const ops = diffNutritionDualWriteOps(
       { ...base, waterLog: { "2026-11-29": 500, "2026-11-28": 100 } },
@@ -181,6 +196,34 @@ describe("адаптер: plan-set", () => {
       plan_key: "2026-11-29",
       data_json: dayDoc,
     });
+  });
+
+  it("clientTs плану (перенесення з легасі) іде в SQLite і outbox замість «зараз»", async () => {
+    await applyNutritionDualWriteOps(
+      handle.client,
+      [
+        {
+          kind: "plan-set",
+          plan: {
+            kind: "day",
+            planKey: "2026-10-01",
+            dataJson: dayDoc,
+            clientTs: "2026-10-01T09:00:00.000Z",
+          },
+        },
+      ],
+      { userId: UID, clientTs: T2 },
+    );
+    await flush();
+    const rows = await handle.client.all<{ updated_at: string }>(
+      "SELECT updated_at FROM nutrition_plans WHERE user_id = ?",
+      [UID],
+    );
+    expect(rows[0]?.updated_at).toBe("2026-10-01T09:00:00.000Z");
+    const call = enqueueMock.mock.calls.find(
+      ([, i]) => i.table === "nutrition_plans",
+    );
+    expect(call?.[1].clientTs).toBe("2026-10-01T09:00:00.000Z");
   });
 
   it("локальний LWW: старіша мітка не перезаписує новіший план", async () => {
@@ -386,5 +429,38 @@ describe("pull-apply: чужий план і серверний підсумок
       [UID],
     );
     expect(rows[0]?.volume_ml).toBe(500);
+  });
+
+  it("(а) оп автора 250, його ж явний set 0 і серверний підсумок 0 з новою міткою: фінал 0", async () => {
+    const day = "2026-11-29";
+    const run = async (ops: SyncV2PullOp[]) => {
+      for (const op of ops) {
+        await applyPullOp(handle.client, op, UID, "this-device");
+      }
+    };
+    // Інший пристрій (C) отримує журнал у порядку id.
+    await run([
+      pullOp(
+        "nutrition_water_log",
+        { user_id: UID, date_key: day, volume_ml: 250 },
+        "2026-11-29T10:00:00.000Z",
+      ),
+      pullOp(
+        "nutrition_water_log",
+        { user_id: UID, date_key: day, volume_ml: 0 },
+        "2026-11-29T10:00:01.000Z",
+      ),
+      pullOp(
+        "nutrition_water_log",
+        { user_id: UID, date_key: day, volume_ml: 0 },
+        "2026-11-29T10:05:00.000Z",
+        null,
+      ),
+    ]);
+    const rows = await handle.client.all<{ volume_ml: number }>(
+      "SELECT volume_ml FROM nutrition_water_log WHERE user_id = ?",
+      [UID],
+    );
+    expect(rows[0]?.volume_ml).toBe(0);
   });
 });

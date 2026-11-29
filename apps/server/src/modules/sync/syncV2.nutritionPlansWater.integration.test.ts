@@ -268,7 +268,7 @@ describe("nutrition_plans через syncV2Push/Pull", () => {
   it("відхиляє чужий kind, погану форму, завеликий документ і чужого user_id", async (ctx) => {
     if (!ready) return ctx.skip();
     const ts = new Date(Date.now() - 1000).toISOString();
-    const big = JSON.stringify({ plan: null, raw: "x".repeat(41_000) });
+    const big = JSON.stringify({ plan: null, raw: "x".repeat(61_000) });
     const results = await push("npw-plan", "dev-1", [
       planOp({ kind: "month", data_json: dayDoc }, ts, "bad-kind"),
       planOp({ kind: "day", data_json: "[1,2]" }, ts, "bad-shape"),
@@ -290,6 +290,16 @@ describe("nutrition_plans через syncV2Push/Pull", () => {
       "text_too_long",
       "user_id_mismatch",
     ]);
+  });
+
+  it("документ майже на межі (59 КБ) приймається і проходить CHECK бази", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const ts = new Date(Date.now() - 1000).toISOString();
+    const doc = JSON.stringify({ plan: null, raw: "x".repeat(59_000) });
+    const [r] = await push("npw-plan", "dev-1", [
+      planOp({ kind: "week", data_json: doc }, ts, "near-limit"),
+    ]);
+    expect(r?.status).toBe("applied");
   });
 
   it("очищений план (plan: null) їде тим самим LWW і зберігається", async (ctx) => {
@@ -411,7 +421,9 @@ describe("nutrition_water_log: дельти", () => {
   it("старий set ПІСЛЯ дельт: новіший за часом set перемагає, старіший - ні", async (ctx) => {
     if (!ready) return ctx.skip();
     const tDelta = new Date(Date.now() - 6000).toISOString();
-    const tSetNewer = new Date(Date.now() - 3000).toISOString();
+    // Мітка «зараз» (піднятий серверний `updated_at` дельти - це момент її пушу,
+    // тож set, зроблений ПІСЛЯ пушу, перемагає, а зроблений до нього - ні).
+    let tSetNewer = "";
     const tSetOlder = new Date(Date.now() - 9000).toISOString();
     await push("npw-a", "dev-A", [
       waterOp(
@@ -426,6 +438,8 @@ describe("nutrition_water_log: дельти", () => {
     ]);
     expect(older?.reason).toBe("lww_conflict");
     expect(await waterMl("npw-a", "2026-11-24")).toBe(500);
+    await new Promise((r) => setTimeout(r, 15));
+    tSetNewer = new Date().toISOString();
     const [newer] = await push("npw-a", "dev-old", [
       waterOp("npw-a", "2026-11-24", { volume_ml: 100 }, { ts: tSetNewer }),
     ]);
@@ -446,7 +460,6 @@ describe("nutrition_water_log: дельти", () => {
     await push("npw-b", "dev-B", [
       waterOp("npw-b", "2026-11-23", { volume_ml: 250, delta_ml: 250 }),
     ]);
-    // Автор B: власний оп відфільтровано, але серверний follow-up приходить.
     const forB = (await pull("npw-b", "dev-B")).filter(
       (o) => o.table === "nutrition_water_log",
     );
@@ -458,16 +471,124 @@ describe("nutrition_water_log: дельти", () => {
       volume_ml: 500,
     });
     expect(last.origin_device_id).toBeNull();
-    // Новий клієнт A теж бачить підсумок останнім і без delta_ml.
     const forA = (await pull("npw-b", "dev-A")).filter(
       (o) => o.table === "nutrition_water_log",
     );
     for (const o of forA) expect(o.row["delta_ml"]).toBeUndefined();
     expect(forA[forA.length - 1]!.row["volume_ml"]).toBe(500);
-    // Мітка серверного оп-а не раніше за мітки авторів: застосується LWW.
-    const serverTs = Date.parse(last.client_ts);
-    for (const o of forA) {
-      expect(serverTs).toBeGreaterThanOrEqual(Date.parse(o.client_ts));
+  });
+
+  // Модель клієнта: застосувати pull-оп, лише якщо його мітка СТРОГО новіша за
+  // локальний `updated_at` (`isStaleLocal` у `applyPullOp.ts`).
+  interface Local {
+    ml: number;
+    ts: number;
+  }
+  const applyPulled = (local: Local, ops: PulledOp[]): Local => {
+    let cur = local;
+    for (const o of ops) {
+      if (o.table !== "nutrition_water_log") continue;
+      const ts = Date.parse(o.client_ts);
+      if (cur.ts >= ts) continue;
+      cur = { ml: Number(o.row["volume_ml"]), ts };
+    }
+    return cur;
+  };
+  const serverTs = async (userId: string, day: string): Promise<number> => {
+    const r = await testPool!.query<{ t: Date }>(
+      `SELECT updated_at AS t FROM nutrition_water_log WHERE user_id=$1 AND date_key=$2`,
+      [userId, day],
+    );
+    return r.rows[0]!.t.getTime();
+  };
+
+  it("(а) дельта + явний set 0 в одному батчі: сервер, автор і інший пристрій сходяться на 0", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const day = "2026-11-22";
+    const t1 = new Date(Date.now() - 4000).toISOString();
+    const t2 = new Date(Date.now() - 3000).toISOString();
+    await push("npw-a", "dev-A", [
+      waterOp("npw-a", day, { volume_ml: 250, delta_ml: 250 }, { ts: t1 }),
+      waterOp("npw-a", day, { volume_ml: 0 }, { ts: t2 }),
+    ]);
+    expect(await waterMl("npw-a", day)).toBe(0);
+    // A: власні оп-и локально (0 з міткою t2) + серверні оп-и з pull.
+    const a = applyPulled(
+      { ml: 0, ts: Date.parse(t2) },
+      await pull("npw-a", "dev-A"),
+    );
+    const c = applyPulled({ ml: 0, ts: 0 }, await pull("npw-a", "dev-C"));
+    expect(a.ml).toBe(0);
+    expect(c.ml).toBe(0);
+    // Одна мітка на сервері й у follow-up-і.
+    const ops = (await pull("npw-a", "dev-C")).filter(
+      (o) => o.table === "nutrition_water_log",
+    );
+    expect(Date.parse(ops[ops.length - 1]!.client_ts)).toBe(
+      await serverTs("npw-a", day),
+    );
+    // Один follow-up на день, а не по одному на кожен оп батча.
+    expect(ops.filter((o) => o.origin_device_id === null)).toHaveLength(1);
+  });
+
+  it("(б) явний set B з міткою між дельтою A і її пушем: lww_conflict, B сходиться з рештою", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const day = "2026-11-21";
+    const tDelta = new Date(Date.now() - 6000).toISOString();
+    const tSetB = new Date(Date.now() - 3000).toISOString();
+    await push("npw-a", "dev-A", [
+      waterOp("npw-a", day, { volume_ml: 250, delta_ml: 250 }, { ts: tDelta }),
+    ]);
+    const [b] = await push("npw-a", "dev-B", [
+      waterOp("npw-a", day, { volume_ml: 1000 }, { ts: tSetB }),
+    ]);
+    expect(b).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect(await waterMl("npw-a", day)).toBe(250);
+    const aState = applyPulled(
+      { ml: 250, ts: Date.parse(tDelta) },
+      await pull("npw-a", "dev-A"),
+    );
+    const bState = applyPulled(
+      { ml: 1000, ts: Date.parse(tSetB) },
+      await pull("npw-a", "dev-B"),
+    );
+    const cState = applyPulled({ ml: 0, ts: 0 }, await pull("npw-a", "dev-C"));
+    expect([aState.ml, bState.ml, cState.ml]).toEqual([250, 250, 250]);
+  });
+
+  it("дельта, старіша за вікно ретеншну, відкочується до set з volume_ml, а не відхиляється", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const { env } = await import("../../env/env.js");
+    const prev = env.SYNC_OP_LOG_APPLIED_RETENTION_DAYS;
+    (
+      env as { SYNC_OP_LOG_APPLIED_RETENTION_DAYS: number }
+    ).SYNC_OP_LOG_APPLIED_RETENTION_DAYS = 1;
+    try {
+      const old = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+      const [r] = await push("npw-a", "dev-A", [
+        waterOp(
+          "npw-a",
+          "2026-11-20",
+          { volume_ml: 300, delta_ml: 300 },
+          { ts: old },
+        ),
+      ]);
+      expect(r?.status).toBe("applied");
+      expect(await waterMl("npw-a", "2026-11-20")).toBe(300);
+      // повтор того ж оп-а не подвоює (абсолютне значення)
+      await push("npw-a", "dev-A", [
+        waterOp(
+          "npw-a",
+          "2026-11-20",
+          { volume_ml: 300, delta_ml: 300 },
+          { ts: old },
+        ),
+      ]);
+      expect(await waterMl("npw-a", "2026-11-20")).toBe(300);
+    } finally {
+      (
+        env as { SYNC_OP_LOG_APPLIED_RETENTION_DAYS: number }
+      ).SYNC_OP_LOG_APPLIED_RETENTION_DAYS = prev;
     }
   });
 });

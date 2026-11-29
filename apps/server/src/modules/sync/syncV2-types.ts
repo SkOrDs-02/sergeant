@@ -235,6 +235,9 @@ export type RejectReason = ApplyRejectReason | EngineRejectReason;
  */
 export interface AppliedFollowUp {
   table: string;
+  /** PK рядка без `user_id`-незалежності: ключ збірки follow-up-ів у батчі. */
+  pk: Record<string, string>;
+  /** Підсумок на момент apply оп-а; ФІНАЛЬНИЙ стан читає `finalizeFollowUps`. */
   row: Record<string, unknown>;
 }
 
@@ -248,9 +251,11 @@ export type AppliedStatus =
        */
       logRow?: Record<string, unknown>;
       /**
-       * Додатковий серверний оп у тому самому журналі (origin NULL,
-       * `client_ts = now`, ключ `srv:<ключ оп-а>`). Доставляє результат ВСІМ
-       * пристроям, зокрема автору: його власний оп pull відсікає за origin.
+       * Серверний оп-наслідок (origin NULL, ключ `srv:<ключ оп-а>`). Пишеться
+       * ОДИН на PK наприкінці батча з ФІНАЛЬНОГО стану рядка, а серверний
+       * `updated_at` піднімається до тієї самої мітки (`finalizeFollowUps`):
+       * інакше клієнтський і серверний LWW порівнюють різні мітки й розходяться.
+       * Доставляє результат ВСІМ пристроям, зокрема автору.
        */
       followUp?: AppliedFollowUp;
     }

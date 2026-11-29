@@ -36,6 +36,7 @@ import {
 import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
+  markTablesBackfilled,
 } from "../../../core/syncEngine/initialPullState";
 import type { NutritionDualWriteState } from "./sqliteWriter/diff";
 
@@ -89,14 +90,17 @@ describe("плани в синк-сховищі: гейт відкритий", (
     saveWeekPlan({ days: [{ day: "Пн" }] }, "сирий");
     const week = lastNext().plans?.find((p) => p.kind === "week");
     expect(week?.planKey).toBe("2026-11-23");
+    // `raw` поруч зі структурою не зберігається (подвоював би документ).
     expect(JSON.parse(week!.dataJson)).toMatchObject({
       plan: { days: [{ day: "Пн" }] },
-      raw: "сирий",
+      raw: "",
     });
-    expect(loadWeekPlan()).toMatchObject({
-      raw: "сирий",
-      weekKey: "2026-11-23",
-    });
+    expect(loadWeekPlan()).toMatchObject({ raw: "", weekKey: "2026-11-23" });
+    saveWeekPlan(null, "лише текст");
+    expect(
+      JSON.parse(lastNext().plans!.find((p) => p.kind === "week")!.dataJson)
+        .raw,
+    ).toBe("лише текст");
   });
 
   it("повторний запис такого самого плану нічого не пише і не омолоджує savedAt", () => {
@@ -193,10 +197,18 @@ describe("плани: гейт закритий і легасі-слот", () =>
 
     markInitialPullComplete("user-1", {});
     migrateLegacyPlans();
+    // pull завершено, але прохід, що бачив таблицю планів, ще ні
+    expect(triggerSpy).not.toHaveBeenCalled();
+    markTablesBackfilled("user-1", {});
+    migrateLegacyPlans();
     // Кеш у тесті не оновлюється (dual-write - шпигун), тож кожен виклик несе
     // лише свій план: збираємо їх з усіх викликів.
     const plans = triggerSpy.mock.calls.flatMap(
       (c) => (c[1] as NutritionDualWriteState).plans ?? [],
+    );
+    // мітка запису в синк = коли план згенеровано, а не момент перенесення
+    expect(plans.find((p) => p.kind === "day")?.clientTs).toBe(
+      new Date(2026, 10, 27, 9, 0, 0).toISOString(),
     );
     // ключі виводяться з savedAt годинником пристрою
     expect(plans.find((p) => p.kind === "day")?.planKey).toBe("2026-11-27");
@@ -207,6 +219,7 @@ describe("плани: гейт закритий і легасі-слот", () =>
 
   it("легасі, старіший за серверний план, не перезаписує його і просто прибирається", () => {
     markInitialPullComplete("user-1", {});
+    markTablesBackfilled("user-1", {});
     __setNutritionSqliteCacheForTests({
       plans: {
         day: {
@@ -242,5 +255,66 @@ describe("плани: гейт закритий і легасі-слот", () =>
       JSON.stringify({ plan: newer, savedAt: 2000 }),
     );
     expect(loadDayPlan()?.plan).toEqual(newer);
+  });
+});
+
+describe("плани: очищення при закритому гейті не воскресає", () => {
+  it("кеш не прогрітий: очищення лягає в слот міткою, а коли рядок зʼявився - застосовується в сховищі", () => {
+    saveDayPlan(null); // кеш холодний, плану в слоті немає
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)!).plan).toBe(
+      null,
+    );
+    // кеш прогрівся і приніс СТАРИЙ рядок плану: очищення новіше, план прихований
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-01",
+          dataJson: JSON.stringify({ plan: PLAN, savedAt: 1000 }),
+        },
+        week: null,
+      },
+    });
+    markInitialPullComplete("user-1", {});
+    expect(loadDayPlan()).toBeNull();
+    // ще не бачили таблицю - мітка в слоті лишається
+    migrateLegacyPlans();
+    expect(triggerSpy).not.toHaveBeenCalled();
+    markTablesBackfilled("user-1", {});
+    migrateLegacyPlans();
+    const written = triggerSpy.mock.calls.flatMap(
+      (c) => (c[1] as NutritionDualWriteState).plans ?? [],
+    );
+    expect(JSON.parse(written[0]!.dataJson).plan).toBeNull();
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+  });
+
+  it("очищення в прогрітому кеші без рядка просто прибирає слот", () => {
+    __setNutritionSqliteCacheForTests({}); // прогрітий, рядка немає, pull не завершено
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: PLAN, savedAt: 1 }),
+    );
+    saveDayPlan(null);
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+  });
+});
+
+describe("плани: відновлення з бекапу і розмір документа", () => {
+  beforeEach(() => {
+    __setNutritionSqliteCacheForTests({});
+    markInitialPullComplete("user-1", {});
+  });
+
+  it("savedAt з файлу лягає в документ", () => {
+    const fileSavedAt = new Date(2026, 9, 1, 8, 0, 0).getTime();
+    expect(saveDayPlan(PLAN, { savedAt: fileSavedAt })).toBe(fileSavedAt);
+    expect(loadDayPlan()?.savedAt).toBe(fileSavedAt);
+  });
+
+  it("тижневий документ не несе raw, коли є структура", () => {
+    saveWeekPlan({ days: [{ day: "Пн" }] }, "x".repeat(50_000));
+    const doc = lastNext().plans!.find((p) => p.kind === "week")!.dataJson;
+    expect(doc.length).toBeLessThan(1000);
   });
 });

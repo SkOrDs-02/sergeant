@@ -27,10 +27,17 @@ vi.mock("./refreshCachesAfterPull.js", () => ({
 }));
 
 import { __resetApplyPullOpCachesForTests } from "./applyPullOp.js";
-import { __resetInitialPullStateForTests } from "./initialPullState.js";
+import {
+  __resetInitialPullStateForTests,
+  hasBackfilledTables,
+} from "./initialPullState.js";
 import { REPLICA_BOOTSTRAP_ORIGIN } from "./replicaBootstrap.js";
 import { createSyncEngineReaderRuntime } from "./syncEngineReader.js";
-import { readPullSinceCursor, writePullSinceCursor } from "./syncOpCursor.js";
+import {
+  readPullSinceCursor,
+  writeCursorValue,
+  writePullSinceCursor,
+} from "./syncOpCursor.js";
 
 const USER_ID = "user-replica";
 const OWN_DEVICE = "device-phone";
@@ -253,6 +260,51 @@ describe("replicaBootstrap — свіжа копія отримує і влас�
       originDeviceId: REPLICA_BOOTSTRAP_ORIGIN,
     });
     expect(await habitIds()).toContain("h-own-1");
+  });
+
+  it("копія, «готова» за версією 1 (до nutrition_plans), один раз дотягує нові таблиці від нуля", async () => {
+    // Позначка «готово» і версія 1: так виглядає копія до протоколу 4.
+    await writeCursorValue(client, `replica_bootstrap:${USER_ID}`, 2);
+    await writeCursorValue(client, `sync_repull:${USER_ID}`, 1);
+    await writePullSinceCursor(client, USER_ID, 4);
+    expect(hasBackfilledTables()).toBe(false);
+    const pull = makeServer(LOG);
+    const runtime = makeRuntime(pull);
+
+    await runtime.pullOnce();
+    expect(pull).toHaveBeenCalledWith(0, {
+      limit: 100,
+      originDeviceId: REPLICA_BOOTSTRAP_ORIGIN,
+    });
+    expect(hasBackfilledTables(USER_ID)).toBe(true);
+
+    // Другий прохід уже звичайний (від курсора, з фільтром власних).
+    pull.mockClear();
+    await runtime.pullOnce();
+    expect(pull).toHaveBeenLastCalledWith(4, {
+      limit: 100,
+      originDeviceId: OWN_DEVICE,
+    });
+    expect(hasBackfilledTables(USER_ID)).toBe(true);
+  });
+
+  it("повтор відкладено через неспушену чергу: pull завершився, але нові таблиці ще НЕ підтягнуто", async () => {
+    await writeCursorValue(client, `replica_bootstrap:${USER_ID}`, 2);
+    await writeCursorValue(client, `sync_repull:${USER_ID}`, 1);
+    await writePullSinceCursor(client, USER_ID, 4);
+    db.prepare(
+      `INSERT INTO sync_op_outbox
+         (table_name, op, row, client_ts, idempotency_key, status, user_id)
+       VALUES ('routine_habits', 'delete', '{}', ?, 'k-2', 'pending', ?)`,
+    ).run("2026-11-29T10:00:00.000Z", USER_ID);
+    const runtime = makeRuntime(makeServer(LOG));
+
+    await runtime.pullOnce();
+    expect(hasBackfilledTables()).toBe(false);
+
+    db.exec(`DELETE FROM sync_op_outbox`);
+    await runtime.pullOnce();
+    expect(hasBackfilledTables(USER_ID)).toBe(true);
   });
 
   it("власний increment не повторюється (лічильник не подвоюється), чужий застосовується", async () => {

@@ -19,6 +19,7 @@ import * as writer from "../lib/sqliteWriter/index";
 import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
+  markTablesBackfilled,
 } from "../../../core/syncEngine/initialPullState";
 
 const PLAN = {
@@ -52,7 +53,7 @@ describe("useNutritionPlanState", () => {
     expect(second.result.current.dayPlan).toEqual(PLAN);
   });
 
-  it("повертає тижневий план разом із сирим текстом", () => {
+  it("повертає тижневий план; сирий текст не зберігається поруч зі структурою", () => {
     const weekPlan = { days: [{ day: "Пн", meals: [] }] };
     const first = renderHook(() => useNutritionPlanState());
     act(() => {
@@ -63,7 +64,7 @@ describe("useNutritionPlanState", () => {
 
     const second = renderHook(() => useNutritionPlanState());
     expect(second.result.current.weekPlan).toEqual(weekPlan);
-    expect(second.result.current.weekPlanRaw).toBe("сирий текст");
+    expect(second.result.current.weekPlanRaw).toBe("");
   });
 
   it("НЕ затирає збережений план на першому рендері", () => {
@@ -182,6 +183,10 @@ describe("useNutritionPlanState", () => {
       );
       __setNutritionSqliteCacheForTests({});
       markInitialPullComplete("user-1", {});
+      // Без проходу, що бачив таблицю планів, слот не переноситься.
+      renderHook(() => useNutritionPlanState()).unmount();
+      expect(trigger).not.toHaveBeenCalled();
+      markTablesBackfilled("user-1", {});
       renderHook(() => useNutritionPlanState());
       expect(trigger).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();

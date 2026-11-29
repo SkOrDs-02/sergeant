@@ -79,7 +79,7 @@ describe("applyNutritionBackupSections: плани", () => {
       { dayPlan: { plan: PLAN, savedAt: 5 } },
       "replace",
     );
-    expect(saveDay).toHaveBeenCalledWith(PLAN);
+    expect(saveDay).toHaveBeenCalledWith(PLAN, { savedAt: 5 });
     expect(planStorage.loadDayPlan()?.plan).toEqual(PLAN);
   });
 });

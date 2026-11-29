@@ -27,6 +27,7 @@ import {
   markFirstPullPending,
   markFirstPullSettled,
   markInitialPullComplete,
+  markTablesBackfilled,
   noteFirstPullFailure,
   reconcileInitialPull,
   resetInitialPull,
@@ -558,6 +559,11 @@ export function createSyncEngineReaderRuntime(
       // помилка вилітає вище). Ставимо ПІСЛЯ оновлення кешів, щоб споживач,
       // який побачив прапор, уже читав прогрітий кеш.
       markInitialPullComplete(userId, client);
+      // Прохід поточної версії дійшов до кінця (щойно відновлення або копія вже
+      // «готова» за версією): нові таблиці (`nutrition_plans`) підтягнуто.
+      if (bootstrap || resolved.repullCurrent) {
+        markTablesBackfilled(userId, client);
+      }
 
       return {
         pulled,

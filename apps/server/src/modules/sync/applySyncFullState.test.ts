@@ -564,7 +564,11 @@ describe("nutrition full-state appliers", () => {
     expect(result).toEqual({
       status: "applied",
       logRow: merged,
-      followUp: { table: "nutrition_water_log", row: merged },
+      followUp: {
+        table: "nutrition_water_log",
+        pk: { user_id: USER_ID, date_key: "2026-07-10" },
+        row: merged,
+      },
     });
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
     expect(sql).toMatch(/nutrition_water_log\.volume_ml \+ \$3::int/);

@@ -104,7 +104,11 @@ const STATE_REPULL_IN_PROGRESS = 3;
  * Версія примусового повного проходу. Позначка «готово» без цієї версії
  * (копія до 2026-11-21) означає ще один прохід від нуля (див. шапку).
  */
-export const REPLICA_REPULL_VERSION = 1;
+export const REPLICA_REPULL_VERSION = 2;
+// 2 - `nutrition_plans` (міграція 180, протокол 4, 2026-11-29): пристрій, який
+// оновився, один раз дотягує рядки нової таблиці незалежно від курсора (старий
+// клієнт пропускав такі оп-и повз allowlist, і курсор уже за ними). Той самий
+// механізм, що й версія 1 (`sync-lost-ops-repull`): без нового коду в читачі.
 
 function stateKey(userId: string): string {
   return `replica_bootstrap:${userId}`;
@@ -141,7 +145,16 @@ export async function resolvePullMode(
   client: SqliteMigrationClient,
   userId: string,
   since: number,
-): Promise<{ mode: PullMode; since: number; firstReplica: boolean }> {
+): Promise<{
+  mode: PullMode;
+  since: number;
+  firstReplica: boolean;
+  /**
+   * Копія вже пройшла повний прохід поточної версії (`REPLICA_REPULL_VERSION`):
+   * успішний pull до кінця означає, що вона бачила й нові таблиці.
+   */
+  repullCurrent: boolean;
+}> {
   const state = await readCursorValue(client, stateKey(userId));
   // Копія вже колись пройшла повне відновлення (зараз лише примусовий
   // повтор за версією): дані на пристрої є, порожній стан не загрожує.
@@ -153,14 +166,14 @@ export async function resolvePullMode(
     (await readCursorValue(client, repullKey(userId))) >=
     REPLICA_REPULL_VERSION;
   if (current && state === STATE_DONE)
-    return { mode: "normal", since, firstReplica };
+    return { mode: "normal", since, firstReplica, repullCurrent: true };
   if (
     current &&
     (state === STATE_IN_PROGRESS || state === STATE_REPULL_IN_PROGRESS)
   )
-    return { mode: "bootstrap", since, firstReplica };
+    return { mode: "bootstrap", since, firstReplica, repullCurrent: false };
   if (await hasPendingOutbox(client, userId))
-    return { mode: "normal", since, firstReplica };
+    return { mode: "normal", since, firstReplica, repullCurrent: false };
   // Позначка спершу, курсор потім: обірваний між ними старт лишає «триває»
   // зі старим курсором, і наступний тік бере відновлення з нього, а не
   // мовчки повертається до звичайного pull.
@@ -171,7 +184,7 @@ export async function resolvePullMode(
   );
   await writeCursorValue(client, repullKey(userId), REPLICA_REPULL_VERSION);
   if (since !== 0) await writePullSinceCursor(client, userId, 0);
-  return { mode: "bootstrap", since: 0, firstReplica };
+  return { mode: "bootstrap", since: 0, firstReplica, repullCurrent: false };
 }
 
 /**

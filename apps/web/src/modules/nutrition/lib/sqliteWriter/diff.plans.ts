@@ -23,6 +23,12 @@ export interface NutritionPlanSnapshot {
   readonly planKey: string | null;
   /** Документ плану, серіалізований у JSON для `data_json`. */
   readonly dataJson: string;
+  /**
+   * Мітка LWW цього запису (ISO) замість «зараз» прогону dual-write. Лише для
+   * перенесення зі старого localStorage: мітка = коли план згенеровано, тож
+   * сервер не віддає перемогу застарілому плану над новішим з іншого пристрою.
+   */
+  readonly clientTs?: string;
 }
 
 export interface PlanSetOp {

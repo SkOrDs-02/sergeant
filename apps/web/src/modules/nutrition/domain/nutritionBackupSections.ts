@@ -390,10 +390,16 @@ export async function applyNutritionBackupSections(
   // Запис, який гейт синку відкинув, лишається в легасі-слоті й переїде пізніше
   // (`migrateLegacyPlans`), тож це не відмова.
   if (sections.dayPlan && (replace || !loadDayPlan())) {
-    saveDayPlan(sections.dayPlan.plan);
+    saveDayPlan(sections.dayPlan.plan, {
+      savedAt:
+        sections.dayPlan.savedAt > 0 ? sections.dayPlan.savedAt : undefined,
+    });
   }
   if (sections.weekPlan && (replace || !loadWeekPlan())) {
-    saveWeekPlan(sections.weekPlan.plan, sections.weekPlan.raw);
+    saveWeekPlan(sections.weekPlan.plan, sections.weekPlan.raw, {
+      savedAt:
+        sections.weekPlan.savedAt > 0 ? sections.weekPlan.savedAt : undefined,
+    });
   }
 
   await idbMirror;

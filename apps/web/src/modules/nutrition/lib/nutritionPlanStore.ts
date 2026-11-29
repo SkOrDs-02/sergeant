@@ -71,6 +71,7 @@ export function readNutritionPlanRow(
 export function writeNutritionPlanRow(
   kind: NutritionPlanKind,
   row: NutritionPlanRowSnapshot,
+  opts: { clientTs?: string } = {},
 ): boolean {
   const cache = getCachedNutritionSqliteState();
   if (!isNutritionSingletonWritable(cache.plans?.[kind] != null)) return false;
@@ -79,7 +80,15 @@ export function writeNutritionPlanRow(
   const others = (prev.plans ?? []).filter((p) => p.kind !== kind);
   const next: NutritionDualWriteState = {
     ...prev,
-    plans: [...others, { kind, planKey: row.planKey, dataJson: row.dataJson }],
+    plans: [
+      ...others,
+      {
+        kind,
+        planKey: row.planKey,
+        dataJson: row.dataJson,
+        ...(opts.clientTs ? { clientTs: opts.clientTs } : {}),
+      },
+    ],
   };
   overlays[kind] = { row, cacheRef: cache };
   triggerNutritionDualWrite(prev, next);
