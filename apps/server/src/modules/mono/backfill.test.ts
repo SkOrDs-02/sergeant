@@ -50,6 +50,11 @@ import {
   __getActiveBackfills,
   __setBackfillProgress,
 } from "./backfill.js";
+import {
+  abortBackfill,
+  acquireBackfillLease,
+  __resetBackfillLeases,
+} from "./backfillGuard.js";
 
 const queryMock = _query as unknown as Mock;
 const bankProxyFetch = _bankProxyFetch as unknown as Mock;
@@ -90,6 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   __setBackfillSleep(async () => {});
   __getActiveBackfills().clear();
+  __resetBackfillLeases();
   (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
     undefined;
 });
@@ -509,7 +515,56 @@ describe("backfillHandler", () => {
     const snapshot = progressRes.body as Record<string, unknown>;
     expect(snapshot["status"]).toBe("failed");
     expect(typeof snapshot["lastError"]).toBe("string");
-    expect(snapshot["lastError"] as string).toMatch(/Monobank API error/);
+    // Клієнту йде узагальнений текст без тіла відповіді банку.
+    expect(snapshot["lastError"] as string).not.toMatch(/rate limited/);
+    expect(snapshot["lastError"] as string).not.toMatch(/Monobank API error/);
+    expect(snapshot["lastError"] as string).toMatch(/Monobank/);
+  });
+
+  it("disconnect (abortBackfill) зупиняє бекфіл перед наступним запитом до банку", async () => {
+    (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
+      "a".repeat(64);
+    decryptToken.mockReturnValue("test-token");
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: Buffer.from("ct"),
+            token_iv: Buffer.from("iv"),
+            token_tag: Buffer.from("tag"),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ mono_account_id: "a1" }, { mono_account_id: "a2" }],
+      })
+      .mockResolvedValue({ rows: [] });
+    bankProxyFetch.mockResolvedValue({ status: 200, body: [] });
+    // Пауза між рахунками: на ній «відключаємо».
+    __setBackfillSleep(async () => {
+      abortBackfill("user_1");
+    });
+
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Рахунок a1 відпрацював (1 запит), на a2 цикл зупинився до походу в банк.
+    expect(bankProxyFetch.mock.calls.length).toBeLessThanOrEqual(3);
+    const callsAfter = bankProxyFetch.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bankProxyFetch.mock.calls.length).toBe(callsAfter);
+    // Місце вільне для нового бекфілу.
+    const lease = acquireBackfillLease("user_1");
+    expect(lease).not.toBeNull();
+  });
+
+  it("повертає 429, якщо бекфіл користувача вже тримає спільна оренда (фоновий після connect)", async () => {
+    const held = acquireBackfillLease("user_1");
+    expect(held).not.toBeNull();
+    const res = makeRes();
+    await backfillHandler(makeReq(), res);
+    expect(res.statusCode).toBe(429);
+    expect(bankProxyFetch).not.toHaveBeenCalled();
   });
 
   describe("три місяці історії (OD-26 Ф-3 (а), П-3 (А))", () => {

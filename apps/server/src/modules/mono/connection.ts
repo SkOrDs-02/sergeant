@@ -26,11 +26,16 @@ import {
   type MonoTokenRow,
 } from "./tokenStore.js";
 import { scheduleHistoryBackfill } from "./historyFetch.js";
+import { abortBackfill } from "./backfillGuard.js";
+import { clearBackfillProgress } from "./backfill.js";
 import { upsertJars, type MonoClientInfoJar } from "./jars.js";
 
 /**
  * POST /api/mono/connect  — register Monobank webhook + persist connection.
- * POST /api/mono/disconnect — unregister webhook + wipe connection data.
+ * POST /api/mono/disconnect — unregister webhook + delete the `mono_connection`
+ *   row (token and webhook secret hash) and stop a running backfill. The
+ *   already-synced `mono_account` / `mono_transaction` / `mono_jar` data is NOT
+ *   deleted (product decision pending).
  * GET  /api/mono/sync-state — lightweight connection status from DB.
  *
  * All three require an authenticated session (`req.user`).
@@ -76,6 +81,44 @@ interface MonoClientInfoResponse {
   [key: string]: unknown;
 }
 
+/**
+ * Знімає вебхук у Monobank (`webHookUrl: ""`). Повертає `true` лише на 2xx.
+ * Лог без токена, секрету й тіла відповіді банку (Hard Rule #21): статус і
+ * відбиток токена.
+ */
+async function unregisterMonoWebhook(
+  token: string,
+  msg: string,
+): Promise<boolean> {
+  try {
+    const res = await fetch("https://api.monobank.ua/personal/webhook", {
+      method: "POST",
+      headers: {
+        "X-Token": token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ webHookUrl: "" }),
+      signal: AbortSignal.timeout(MONO_API_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      logger.warn({
+        msg,
+        status: res.status,
+        fingerprint: tokenFingerprint(token),
+      });
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.warn({
+      msg,
+      fingerprint: tokenFingerprint(token),
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
 export async function connectHandler(
   req: Request,
   res: Response,
@@ -83,7 +126,8 @@ export async function connectHandler(
   assertWebhookEnabled();
   const userId = getUserId(req as AuthedRequest);
 
-  const { token } = req.body as { token?: string };
+  // `req.body` може бути `undefined` (немає JSON-тіла): це 400, не 500.
+  const { token } = (req.body ?? {}) as { token?: string };
   if (!token || typeof token !== "string" || token.length < 10) {
     throw new ValidationError("Invalid or missing token");
   }
@@ -200,8 +244,14 @@ export async function connectHandler(
   // we register with Monobank, never at rest in our DB.
   const webhookSecretHashHex = webhookSecretHash(webhookSecret);
 
-  await query(
-    `INSERT INTO mono_connection
+  // Вебхук у банку вже зареєстровано, а секрет знаємо лише ми. Поміняти
+  // порядок (спершу запис) безпечно не можна: збій реєстрації лишив би
+  // перезаписаним токен і хеш секрету вже чинного підключення. Тому
+  // компенсація: не вдався запис, знімаємо вебхук, щоб URL із секретом,
+  // якого ми не знаємо, не лишився в банку.
+  try {
+    await query(
+      `INSERT INTO mono_connection
        (user_id, token_ciphertext, token_iv, token_tag, token_key_version,
         token_fingerprint, webhook_secret_hash,
         webhook_registered_at, status, updated_at)
@@ -216,17 +266,30 @@ export async function connectHandler(
        webhook_registered_at = NOW(),
        status = 'active',
        updated_at = NOW()`,
-    [
-      userId,
-      encrypted.ciphertext,
-      encrypted.iv,
-      encrypted.tag,
-      encrypted.keyVersion,
+      [
+        userId,
+        encrypted.ciphertext,
+        encrypted.iv,
+        encrypted.tag,
+        encrypted.keyVersion,
+        fingerprint,
+        webhookSecretHashHex,
+      ],
+      { op: "mono_connection_upsert" },
+    );
+  } catch (err) {
+    const compensated = await unregisterMonoWebhook(
+      token,
+      "mono_connect_compensation_unregister_failed",
+    );
+    logger.error({
+      msg: "mono_connect_persist_failed",
       fingerprint,
-      webhookSecretHashHex,
-    ],
-    { op: "mono_connection_upsert" },
-  );
+      webhookUnregistered: compensated,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
 
   for (const acc of accounts) {
     await query(
@@ -305,6 +368,11 @@ export async function disconnectHandler(
   assertWebhookEnabled();
   const userId = getUserId(req as AuthedRequest);
 
+  // Зупиняємо запущений бекфіл ДО видалення підключення: його цикл більше не
+  // піде в Monobank з токеном із замикання.
+  abortBackfill(userId);
+  clearBackfillProgress(userId);
+
   const ring = monoKeyRing();
 
   const connResult = await query<MonoTokenRow>(
@@ -317,17 +385,18 @@ export async function disconnectHandler(
     try {
       const row = connResult.rows[0]!;
       const decryptedToken = await decryptAndLazyReencrypt(row, userId, ring);
-      await fetch("https://api.monobank.ua/personal/webhook", {
-        method: "POST",
-        headers: {
-          "X-Token": decryptedToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ webHookUrl: "" }),
-        signal: AbortSignal.timeout(MONO_API_TIMEOUT_MS),
-      });
+      // Не-2xx (або збій мережі) не блокує відключення, але вебхук у банку
+      // тоді лишається: логуємо попередження без токена й секретів.
+      await unregisterMonoWebhook(
+        decryptedToken,
+        "mono_webhook_unregister_failed",
+      );
     } catch (err) {
-      logger.warn({ msg: "mono_webhook_unregister_failed", err });
+      // Не вдалося розшифрувати токен.
+      logger.warn({
+        msg: "mono_webhook_unregister_failed",
+        err: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

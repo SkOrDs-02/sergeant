@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import {
+  rateLimitExpress,
   requireFreshSession,
   requireSession,
   requireVerifiedEmail,
@@ -19,7 +20,38 @@ import {
   backfillHandler,
   backfillProgressHandler,
 } from "../modules/mono/backfill.js";
-import { webhookHandler } from "../modules/mono/webhook.js";
+import {
+  extractWebhookSecret,
+  webhookHandler,
+} from "../modules/mono/webhook.js";
+import { webhookSecretHash } from "../modules/mono/crypto.js";
+
+/**
+ * Ключ rate-limit бакета вебхука: хеш секрету, а не сам секрет (Hard Rule #21:
+ * секрет не потрапляє ні в Redis-ключі, ні в метрики, ні в логи). Без секрету
+ * повертаємо `undefined`: лімітер тоді падає на per-IP subject.
+ */
+function webhookRateLimitSubject(req: Request): string | undefined {
+  const { secret } = extractWebhookSecret(req);
+  if (!secret) return undefined;
+  return `wh:${webhookSecretHash(secret).slice(0, 32)}`;
+}
+
+/**
+ * Monobank шле події поштучно (і ретраїть через 60 і 600 с), тож 120/хв на
+ * один секрет це на порядок вище реального потоку одного користувача.
+ * Перевищення дає 429, і Monobank повторить доставку сам.
+ */
+const monoWebhookLimiter = rateLimitExpress({
+  key: "api:mono:webhook",
+  limit: 120,
+  windowMs: 60_000,
+  subject: webhookRateLimitSubject,
+});
+
+/** Сесійні роути: `requireSession()` стоїть ДО лімітера (per-user бакет). */
+const monoLimit = (name: string, limit: number) =>
+  rateLimitExpress({ key: `api:mono:${name}`, limit, windowMs: 60_000 });
 
 /**
  * Роутер для webhook-based Monobank інтеграції (Track A).
@@ -82,8 +114,8 @@ export function createMonoWebhookRouter(): Router {
   // Header-only маршрут реєструється першим, щоб `POST /api/mono/webhook` без
   // path-secret (edge-rewrite кейс) потрапляв сюди, а не у 404. Monobank
   // реально бʼє у path-варіант нижче.
-  r.post("/api/mono/webhook", webhookHandler);
-  r.post("/api/mono/webhook/:secret", webhookHandler);
+  r.post("/api/mono/webhook", monoWebhookLimiter, webhookHandler);
+  r.post("/api/mono/webhook/:secret", monoWebhookLimiter, webhookHandler);
 
   // GET (і HEAD) — валідація URL самим Monobank, див. обробник вище.
   r.get("/api/mono/webhook", webhookUrlValidationHandler);
@@ -117,17 +149,44 @@ export function createMonoWebhookRouter(): Router {
     "/api/mono/connect",
     requireFreshSession(),
     requireVerifiedEmail(),
+    monoLimit("connect", 10),
     connectHandler,
   );
-  r.post("/api/mono/disconnect", requireFreshSession(), disconnectHandler);
-  r.get("/api/mono/sync-state", requireSession(), syncStateHandler);
-  r.get("/api/mono/accounts", requireSession(), accountsHandler);
-  r.get("/api/mono/jars", requireSession(), jarsHandler);
-  r.get("/api/mono/transactions", requireSession(), transactionsHandler);
-  r.post("/api/mono/backfill", requireSession(), backfillHandler);
+  r.post(
+    "/api/mono/disconnect",
+    requireFreshSession(),
+    monoLimit("disconnect", 10),
+    disconnectHandler,
+  );
+  r.get(
+    "/api/mono/sync-state",
+    requireSession(),
+    monoLimit("sync-state", 60),
+    syncStateHandler,
+  );
+  r.get(
+    "/api/mono/accounts",
+    requireSession(),
+    monoLimit("accounts", 120),
+    accountsHandler,
+  );
+  r.get("/api/mono/jars", requireSession(), monoLimit("jars", 60), jarsHandler);
+  r.get(
+    "/api/mono/transactions",
+    requireSession(),
+    monoLimit("transactions", 120),
+    transactionsHandler,
+  );
+  r.post(
+    "/api/mono/backfill",
+    requireSession(),
+    monoLimit("backfill", 6),
+    backfillHandler,
+  );
   r.get(
     "/api/mono/backfill-progress",
     requireSession(),
+    monoLimit("backfill-progress", 120),
     backfillProgressHandler,
   );
 

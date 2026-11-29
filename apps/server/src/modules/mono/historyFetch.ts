@@ -18,6 +18,13 @@ import { logger } from "../../obs/logger.js";
 import { categorizeMcc } from "./mccCategories.js";
 import type { KeyRing } from "../../lib/keyRing.js";
 import { decryptAndLazyReencrypt, type MonoTokenRow } from "./tokenStore.js";
+import {
+  acquireBackfillLease,
+  BackfillAbortedError,
+  releaseBackfillLease,
+  throwIfAborted,
+  type BackfillLease,
+} from "./backfillGuard.js";
 import { formatNumberUk, toKyivISODate } from "@sergeant/shared";
 import {
   MONO_STATEMENT_PAGE_SIZE,
@@ -215,6 +222,7 @@ export async function runMonoHistoryBackfill(
   accounts: BackfillAccount[],
   encryptedToken: BackfillConnectionRow,
   ring: KeyRing,
+  lease?: BackfillLease,
 ): Promise<void> {
   // Decrypt under the row's recorded key version + lazily re-encrypt if it's
   // a legacy/stale-version row (best-effort; never throws on the write).
@@ -227,6 +235,8 @@ export async function runMonoHistoryBackfill(
   const paced = async () => {
     if (requests > 0) await _sleep(BETWEEN_REQUESTS_DELAY_MS);
     requests++;
+    // Підключення могли відключити під час паузи: токен більше не чинний.
+    throwIfAborted(lease);
   };
 
   for (const account of accounts) {
@@ -278,6 +288,11 @@ export async function runMonoHistoryBackfill(
         dropped,
       });
     } catch (err) {
+      // Відключення зупиняє весь бекфіл, а не лише поточний рахунок.
+      if (err instanceof BackfillAbortedError) {
+        logger.info({ msg: "mono_backfill_aborted", userId });
+        return;
+      }
       logger.warn({
         msg: "mono_backfill_account_error",
         userId,
@@ -327,6 +342,15 @@ export function scheduleHistoryBackfill(
 ): void {
   if (accountIds.length === 0) return;
 
+  // Один бекфіл на користувача: ручний `POST /api/mono/backfill` або вже
+  // запущений фоновий (повторний `connect`) тримає оренду, тож другий не
+  // стартує і не з'їдає ліміт виписки Monobank.
+  const lease = acquireBackfillLease(userId);
+  if (!lease) {
+    logger.info({ msg: "mono_backfill_schedule_skipped_busy", userId });
+    return;
+  }
+
   setImmediate(() => {
     pool
       .query<BackfillConnectionRow>(
@@ -342,6 +366,7 @@ export function scheduleHistoryBackfill(
           accountIds.map((id) => ({ id })),
           row,
           ring,
+          lease,
         );
       })
       .catch((err: unknown) => {
@@ -350,6 +375,7 @@ export function scheduleHistoryBackfill(
           userId,
           err: err instanceof Error ? err.message : String(err),
         });
-      });
+      })
+      .finally(() => releaseBackfillLease(userId, lease));
   });
 }

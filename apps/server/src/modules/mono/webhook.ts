@@ -115,6 +115,12 @@ const WebhookPayloadSchema = z.object({
 
 type StatementItem = z.infer<typeof StatementItemSchema>;
 
+interface UpsertRow {
+  inserted: boolean;
+  /** Валюта рахунку з `mono_account` (0 / null = невідома). */
+  account_currency_code?: number | string | null;
+}
+
 /**
  * Currency symbols for the most common ISO-4217 codes Monobank issues.
  * Falls back to an empty prefix for unknown codes — the user will still see
@@ -154,15 +160,28 @@ function formatMonoMoney(amountMinor: number, currencyCode: number): string {
  * balance. Only called on first INSERT — see `inserted` flag in
  * `webhookHandler`.
  */
-function buildMonoPushPayload(
+/**
+ * `item.amount` і `item.balance` лежать у валюті РАХУНКУ, а `item.currencyCode`
+ * це валюта ОПЕРАЦІЇ (див. `stubAccountCurrencyCode`), тож символ береться з
+ * `accountCurrencyCode`. Для валютної операції (`currencyCode` інший, суми
+ * різні) сума операції в її валюті додається в дужках.
+ */
+export function buildMonoPushPayload(
   item: StatementItem,
   monoAccountId: string,
+  accountCurrencyCode: number = stubAccountCurrencyCode(item),
 ): PushPayload {
-  const amountStr = formatMonoMoney(item.amount, item.currencyCode);
+  const baseAmountStr = formatMonoMoney(item.amount, accountCurrencyCode);
+  const foreignOperation =
+    item.currencyCode !== accountCurrencyCode &&
+    item.operationAmount !== item.amount;
+  const amountStr = foreignOperation
+    ? `${baseAmountStr} (${formatMonoMoney(item.operationAmount, item.currencyCode)})`
+    : baseAmountStr;
   const description = (item.description || "Операція").trim().slice(0, 80);
   const balanceStr =
     typeof item.balance === "number"
-      ? formatMonoMoney(item.balance, item.currencyCode).replace(/^[+−]/, "")
+      ? formatMonoMoney(item.balance, accountCurrencyCode).replace(/^[+−]/, "")
       : null;
   const holdMarker = item.hold ? "(резерв) " : "";
   const body = balanceStr
@@ -191,7 +210,7 @@ function buildMonoPushPayload(
  * counter and we can watch the legacy-path traffic drain to zero before we
  * remove the path route entirely.
  */
-function extractWebhookSecret(req: Request): {
+export function extractWebhookSecret(req: Request): {
   secret: string | null;
   transport: "header" | "legacy_path" | "missing";
 } {
@@ -326,7 +345,13 @@ export async function webhookHandler(
          ELSE EXCLUDED.category_slug
        END,
        received_at = NOW()
-     RETURNING (xmax = 0) AS inserted`;
+     -- Пізній ретрай старої hold-події після settle не має повертати стару
+     -- суму і hold=true: settled-рядок (hold = FALSE) hold-подією не
+     -- перезаписується (як data-66 для балансу). Тоді RETURNING порожній.
+     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS FALSE)
+     RETURNING (xmax = 0) AS inserted,
+       (SELECT a.currency_code FROM mono_account a
+         WHERE a.user_id = $1 AND a.mono_account_id = $2) AS account_currency_code`;
   const txUpsertParams = [
     userId,
     monoAccountId,
@@ -361,6 +386,7 @@ export async function webhookHandler(
   // `account_autocreated` емітяться ЛИШЕ після успішного COMMIT.
   const client = await pool.connect();
   let inserted = false;
+  let upsertAccountCurrency: number | string | null | undefined;
   let autocreated = false;
   try {
     await client.query("BEGIN");
@@ -370,12 +396,9 @@ export async function webhookHandler(
     // savepoint Postgres абортить усю транзакцію при першій помилці і
     // подальші client.query() кидають "current transaction is aborted".
     await client.query("SAVEPOINT mono_tx_upsert_attempt");
-    let upsertResult: QueryResult<{ inserted: boolean }>;
+    let upsertResult: QueryResult<UpsertRow>;
     try {
-      upsertResult = await client.query<{ inserted: boolean }>(
-        txUpsertSql,
-        txUpsertParams,
-      );
+      upsertResult = await client.query<UpsertRow>(txUpsertSql, txUpsertParams);
       await client.query("RELEASE SAVEPOINT mono_tx_upsert_attempt");
     } catch (err) {
       // Postgres SQLSTATE 23503 = foreign_key_violation. На цьому FK тільки
@@ -427,10 +450,7 @@ export async function webhookHandler(
           item.balance ?? null,
         ],
       );
-      upsertResult = await client.query<{ inserted: boolean }>(
-        txUpsertSql,
-        txUpsertParams,
-      );
+      upsertResult = await client.query<UpsertRow>(txUpsertSql, txUpsertParams);
       autocreated = true;
     }
 
@@ -442,7 +462,11 @@ export async function webhookHandler(
     // `mono_transaction.time` інших подій цього рахунку (індекс
     // `mono_tx_user_account_time_idx`); рівний час не блокує оновлення.
     // `last_seen_at` бампається завжди: подія по рахунку таки була.
-    if (item.balance != null) {
+    // Upsert, який відсікла умова `WHERE` (застаріла hold-подія), не повертає
+    // рядка: баланс такої події теж застарілий.
+    const staleHoldSkipped =
+      Array.isArray(upsertResult.rows) && upsertResult.rows.length === 0;
+    if (item.balance != null && !staleHoldSkipped) {
       await client.query(
         `UPDATE mono_account
          SET balance = CASE
@@ -475,6 +499,7 @@ export async function webhookHandler(
     );
 
     inserted = upsertResult.rows[0]?.inserted === true;
+    upsertAccountCurrency = upsertResult.rows[0]?.account_currency_code;
 
     if (inserted) {
       await client.query(
@@ -538,7 +563,15 @@ export async function webhookHandler(
   // витрата може перетнути поріг; надходження чи повтор доставки ні.
   // Окремий тумблер, стеля й тихі години (`finyk/push/limitPush.ts`),
   // незалежно від вердикту push про саму операцію.
-  if (item.amount < 0 && item.currencyCode === 980) {
+  // Валюта РАХУНКУ, не операції: валютна покупка гривневою карткою це
+  // гривнева витрата (`amount` уже в гривні), а гривнева покупка доларовою
+  // карткою ні.
+  const dbAccountCurrency = Number(upsertAccountCurrency);
+  const accountCurrencyCode =
+    Number.isInteger(dbAccountCurrency) && dbAccountCurrency > 0
+      ? dbAccountCurrency
+      : stubAccountCurrencyCode(item);
+  if (item.amount < 0 && accountCurrencyCode === CURRENCY.UAH) {
     void runFinykLimitPushQuietly(
       finykPushDbFromQuery(query),
       userId,
@@ -555,7 +588,9 @@ export async function webhookHandler(
     });
     return;
   }
-  void sendToUserQuietly(userId, buildMonoPushPayload(item, monoAccountId), {
-    module: "mono",
-  });
+  void sendToUserQuietly(
+    userId,
+    buildMonoPushPayload(item, monoAccountId, accountCurrencyCode),
+    { module: "mono" },
+  );
 }

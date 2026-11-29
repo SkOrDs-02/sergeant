@@ -167,6 +167,40 @@ describe("connectHandler", () => {
     });
   });
 
+  it("undefined body: 400 ValidationError, не 500", async () => {
+    const req = {
+      method: "POST",
+      user: { id: "user_1" },
+    } as unknown as Request;
+    await expect(connectHandler(req, makeRes())).rejects.toMatchObject({
+      name: "ValidationError",
+      status: 400,
+    });
+  });
+
+  it("збій запису підключення після реєстрації вебхука: вебхук знімається, помилка летить далі", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ accounts: [] }),
+      }) // client-info
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => "" }) // register
+      .mockResolvedValueOnce({ ok: true, status: 200 }); // compensation
+    dbQuery.mockRejectedValueOnce(new Error("db down"));
+
+    await expect(
+      connectHandler(makeReq({ token: "valid_token_123" }), makeRes()),
+    ).rejects.toThrow("db down");
+
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    const [url, init] = mockFetch.mock.calls[2]!;
+    expect(url).toBe("https://api.monobank.ua/personal/webhook");
+    expect(JSON.parse((init as { body: string }).body)).toEqual({
+      webHookUrl: "",
+    });
+  });
+
   it("throws AppError(401) when Monobank client-info returns 401", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
@@ -423,6 +457,44 @@ describe("disconnectHandler", () => {
       status: 401,
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("не-2xx на зняття вебхука: попередження без токена і тіла, підключення все одно видаляється", async () => {
+    const { encryptToken } = await import("./crypto.js");
+    const { logger } = await import("../../obs/logger.js");
+    const enc = encryptToken(
+      "secret_token_value_xyz",
+      mockEnv.MONO_TOKEN_ENC_KEY,
+    );
+    dbQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          token_ciphertext: enc.ciphertext,
+          token_iv: enc.iv,
+          token_tag: enc.tag,
+        },
+      ],
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: async () => "bank internal body",
+    });
+    dbQuery.mockResolvedValueOnce({ rows: [] });
+
+    const res = makeRes();
+    await disconnectHandler(makeReq(), res);
+
+    expect(res.statusCode).toBe(200);
+    const warns = (logger.warn as unknown as Mock).mock.calls.map((c) =>
+      JSON.stringify(c[0]),
+    );
+    const w = warns.find((x) => x.includes("mono_webhook_unregister_failed"));
+    expect(w).toBeDefined();
+    expect(w).toContain("500");
+    expect(w).not.toContain("secret_token_value_xyz");
+    expect(w).not.toContain("bank internal body");
+    expect(dbQuery).toHaveBeenCalledTimes(2);
   });
 
   it("disconnects: decrypts token, unregisters webhook, deletes connection", async () => {

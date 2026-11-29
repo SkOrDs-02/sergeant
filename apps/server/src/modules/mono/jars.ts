@@ -146,9 +146,37 @@ export async function upsertJars(
  * a 500; the handler falls back to whatever `mono_jar` already has from the
  * last successful refresh.
  */
+/**
+ * Троттл оновлення банок: client-info у Monobank має ліміт 1 запит / 60 с на
+ * токен, а `GET /api/mono/jars` міг ходити туди на кожне читання (до 15 с
+ * очікування). Мітка (in-memory) ставиться синхронно на спробі, також
+ * невдалій, щоб паралельні читання не множили запити. Запас 5 с до ліміту.
+ */
+export const MONO_JARS_REFRESH_MIN_INTERVAL_MS = 65_000;
+const jarsRefreshedAt = new Map<string, number>();
+
+/** Test-only. */
+export function __resetJarsRefreshThrottle(): void {
+  jarsRefreshedAt.clear();
+}
+
 export async function refreshJarsFromMono(userId: string): Promise<void> {
   const ring = monoKeyRing();
   if (!ring) return;
+
+  const now = Date.now();
+  const last = jarsRefreshedAt.get(userId);
+  if (last !== undefined && now - last < MONO_JARS_REFRESH_MIN_INTERVAL_MS) {
+    return;
+  }
+  if (jarsRefreshedAt.size > 5_000) {
+    for (const [id, at] of jarsRefreshedAt) {
+      if (now - at >= MONO_JARS_REFRESH_MIN_INTERVAL_MS) {
+        jarsRefreshedAt.delete(id);
+      }
+    }
+  }
+  jarsRefreshedAt.set(userId, now);
 
   try {
     const connResult = await query<MonoTokenRow>(
