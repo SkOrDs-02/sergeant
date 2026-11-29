@@ -11,27 +11,35 @@
  * першого pull (`initialPullState`, журнал 2026-11-26 п.4), але вона стартує
  * лише з сесією. Цей стан — те саме для всіх, зокрема гостя: `pending` від
  * моменту, коли модуль очікує read-boot, до його першого рішення (успіх АБО
- * збій: на збої порожній стан правдивий, бо читати нема звідки). Стеля
- * `CEILING_MS` не дає застрягти, коли boot так і не стартує (повільний `/me`,
- * зависла база).
+ * збій: на збої порожній стан правдивий, бо читати нема звідки).
  *
- * Те саме вікно використовує шлях ЗАПИСУ: dual-write не застосовує опи, доки
- * boot не прочитав диск (`whenRoutineReadBootSettled`), інакше запис у
- * холодний кеш затирав порядок і prefs наявних звичок (див.
- * `sqliteReader.ts` → `rebaseColdWrite`).
+ * ДВІ стелі, і вони різні (ревʼю 2026-11-29, D2). `GATE_CEILING_MS` відраховується
+ * від очікування (імпорт модуля) і відпускає ЛИШЕ гейт порожнього стану, коли
+ * boot так і не стартує (повільний `/me`). `BOOT_CEILING_MS` відраховується від
+ * СТАРТУ буту й дає рішення (`settled`) для шляху запису. Раніше одна стеля від
+ * імпорту «вирішувала» boot до його старту: опи лягали на диск раніше за SELECT.
+ *
+ * Шлях ЗАПИСУ використовує лише рішення буту (`whenRoutineReadBootSettled`):
+ * dual-write не торкається диска, доки boot не відкрив і не мігрував базу.
+ * Захист whole-blob рядків (порядок, prefs) від запису з холодного стану
+ * від цього вікна НЕ залежить: він прив'язаний до `isRoutineStateDiskLoaded`.
  *
  * AI-DANGER: файл без runtime-імпортів навмисно. Його читають компоненти
  * Огляду / Звичок / Статистики й writer; будь-яке зайве ребро перекроює чанки.
  */
 
-/** Скільки максимум тримаємо «завантажую», якщо boot так і не дав рішення. */
+/** Скільки максимум тримаємо «завантажую», якщо boot так і не стартував. */
 export const ROUTINE_READ_BOOT_CEILING_MS = 8_000;
+/** Скільки максимум чекаємо рішення буту ПІСЛЯ його старту. */
+export const ROUTINE_READ_BOOT_RUN_CEILING_MS = 8_000;
 
 let expected = false;
 let started = false;
 let settled = false;
+let gateReleased = false;
 let version = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let runTimer: ReturnType<typeof setTimeout> | null = null;
 let waiters: Array<() => void> = [];
 const listeners = new Set<() => void>();
 
@@ -46,11 +54,13 @@ function notify(): void {
   }
 }
 
+/** Стеля гейта від очікування: відпускає лише порожній стан, не шлях запису. */
 function armCeiling(): void {
-  if (timer !== null || settled || !expected) return;
+  if (timer !== null || settled || gateReleased || !expected) return;
   timer = setTimeout(() => {
     timer = null;
-    settleRoutineReadBoot();
+    gateReleased = true;
+    notify();
   }, ROUTINE_READ_BOOT_CEILING_MS);
 }
 
@@ -67,8 +77,15 @@ export function expectRoutineReadBootNow(): void {
 
 /** `bootSqliteReadPath` фактично стартував (userId відомий). */
 export function markRoutineReadBootStarted(): void {
+  if (started) return;
   started = true;
   expectRoutineReadBootNow();
+  if (!settled && runTimer === null) {
+    runTimer = setTimeout(() => {
+      runTimer = null;
+      settleRoutineReadBoot();
+    }, ROUTINE_READ_BOOT_RUN_CEILING_MS);
+  }
 }
 
 /** Перше рішення boot-у: дані прочитано або читати не вдалося. */
@@ -79,6 +96,10 @@ export function settleRoutineReadBoot(): void {
     clearTimeout(timer);
     timer = null;
   }
+  if (runTimer !== null) {
+    clearTimeout(runTimer);
+    runTimer = null;
+  }
   const release = waiters;
   waiters = [];
   for (const resolve of release) resolve();
@@ -87,7 +108,7 @@ export function settleRoutineReadBoot(): void {
 
 /** `true`, доки порожній стан показувати рано. */
 export function isRoutineReadBootPending(): boolean {
-  return expected && !settled;
+  return expected && !settled && !gateReleased;
 }
 
 /**
@@ -124,11 +145,19 @@ export function __resetRoutineReadBootStateForTests(): void {
   expected = false;
   started = false;
   settled = false;
+  gateReleased = false;
   version = 0;
   if (timer !== null) {
     clearTimeout(timer);
     timer = null;
   }
+  if (runTimer !== null) {
+    clearTimeout(runTimer);
+    runTimer = null;
+  }
+  // Завислі очікувачі відпускаємо: інакше їхні записи тримали б наступний тест.
+  const release = waiters;
   waiters = [];
+  for (const resolve of release) resolve();
   listeners.clear();
 }

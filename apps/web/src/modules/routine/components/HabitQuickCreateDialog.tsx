@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   normalizeWeeklyTargetHistory,
+  validateHabitDraft,
   resolveHabitGlyph,
   routineUid,
   weeklyTargetForDate,
@@ -103,6 +104,7 @@ export function HabitQuickCreateDialog({
   const [draft, setDraft] = useState<HabitDraft>(() => emptyHabitDraft());
   const [internalFocusTick, setInternalFocusTick] = useState(0);
   const [errors, setErrors] = useState<HabitFormErrors>({});
+  const [monthDayInvalid, setMonthDayInvalid] = useState(false);
 
   const [draftId, setDraftId] = useState("");
   // Значення, з якими форма редагування відкрилась: на сабміті пишемо лише
@@ -169,37 +171,29 @@ export function HabitQuickCreateDialog({
 
   const handleSave = () => {
     const patch = habitDraftToPatch(draft, { editing: Boolean(editingId) });
-    const nextErrors: HabitFormErrors = {};
-    if (!patch.name) {
-      nextErrors.name = "Додай назву звички.";
+    // Правила чернетки живуть в одному місці: домен (`validateHabitDraft`).
+    // Тут лише те, що знає тільки веб: межі дат (`classifyDateBound`) і
+    // стан поля «Число місяця».
+    const domainErrors = validateHabitDraft(draft);
+    const nextErrors: HabitFormErrors = {
+      name: domainErrors.name,
+      weekdays: domainErrors.weekdays,
+      countTarget: domainErrors.countTarget,
+      endDate: domainErrors.endDate,
+    };
+    if (domainErrors.weeklyTarget) {
+      // Ціль обирається з готових варіантів, тож сюди не дійти з UI; блокуємо
+      // збереження, а не пишемо сміття.
+      nextErrors.weeklyTarget = domainErrors.weeklyTarget;
     }
-    if (
-      patch.recurrence === "weekly" &&
-      (!patch.weekdays || patch.weekdays.length === 0)
-    ) {
-      nextErrors.weekdays = "Обери хоча б один день тижня.";
-    }
-    // Лічильник (Р-1 (а)): ціль — ціле ≥ 1; порожньо = звичка «так/ні».
-    if (
-      draft.countTarget !== null &&
-      draft.countTarget !== undefined &&
-      (!Number.isInteger(draft.countTarget) || draft.countTarget < 1)
-    ) {
-      nextErrors.countTarget = messages.routine.counter.targetError;
+    if (patch.recurrence === "monthly" && monthDayInvalid) {
+      nextErrors.monthDay = "Вкажи число від 1 до 31.";
     }
     if (draft.startDate && classifyDateBound(draft.startDate) === "invalid") {
       nextErrors.startDate = DATE_INVALID_MESSAGE;
     }
     if (draft.endDate && classifyDateBound(draft.endDate) === "invalid") {
       nextErrors.endDate = DATE_INVALID_MESSAGE;
-    }
-    if (
-      draft.startDate &&
-      draft.endDate &&
-      draft.endDate < draft.startDate &&
-      !nextErrors.endDate
-    ) {
-      nextErrors.endDate = "Кінець не може бути раніше за початок.";
     }
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
@@ -288,6 +282,7 @@ export function HabitQuickCreateDialog({
         editingId={editingId ?? null}
         focusTick={internalFocusTick}
         errors={errors}
+        onMonthDayInvalidChange={setMonthDayInvalid}
       />
     </Sheet>
   );

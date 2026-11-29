@@ -29,6 +29,7 @@ vi.mock("./clientMigrate.js", () => ({ migrateRoutine: migrateMock }));
 vi.mock("./sqliteReader.js", () => ({
   refreshSqliteCompletions: refreshCompletionsMock,
   refreshSqliteRoutineState: refreshStateMock,
+  releaseRoutineColdPatchAfterBootFailure: () => false,
 }));
 
 import {

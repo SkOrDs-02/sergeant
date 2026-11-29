@@ -59,7 +59,9 @@ function Harness({
   errors,
   initialDraft,
   routine = emptyRoutine,
+  onMonthDayInvalidChange,
 }: {
+  onMonthDayInvalidChange?: (invalid: boolean) => void;
   editingId?: string | null;
   errors?: { name?: string; weekdays?: string };
   initialDraft?: Partial<HabitDraft>;
@@ -78,6 +80,7 @@ function Harness({
       setHabitDraft={setDraft}
       editingId={editingId}
       {...errorsProps}
+      {...(onMonthDayInvalidChange ? { onMonthDayInvalidChange } : {})}
     />
   );
 }
@@ -139,24 +142,75 @@ describe("HabitForm – advanced options disclosure", () => {
     ).toBeInTheDocument();
   });
 
-  it("зміна числа в наявній звичці лишає місяць початку, не переписує історію", () => {
+  it("зміна числа в наявній звичці не зсуває дату початку назад і чесно попереджає", () => {
     render(
       <Harness
         editingId="h1"
+        routine={
+          {
+            ...emptyRoutine,
+            habits: [
+              {
+                id: "h1",
+                name: "x",
+                recurrence: "monthly",
+                startDate: "2026-03-17",
+              },
+            ],
+          } as unknown as RoutineState
+        }
         initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
       />,
     );
     const field = screen.getByLabelText("Число місяця");
     fireEvent.change(field, { target: { value: "5" } });
     expect(
-      screen.getByText("Щомісяця 5 числа (у коротші місяці в останній день)"),
+      screen.getByText(/Зміна числа діє від нової дати: попередні відмітки/),
     ).toBeInTheDocument();
+    // Дата початку не раніше за 2026-03-17: найближче 5 число це 2026-04-05.
+    expect(screen.getByText(/Щомісяця 5 числа/)).toBeInTheDocument();
   });
 
-  it("поле назви має ліміт 80 символів з лічильником", () => {
+  it("невалідне число: помилка, закрита дією, і введене не скидається на blur", () => {
+    const onInvalid = vi.fn();
+    render(
+      <Harness
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+        onMonthDayInvalidChange={onInvalid}
+      />,
+    );
+    const field = screen.getByLabelText("Число місяця");
+    fireEvent.change(field, { target: { value: "32" } });
+    expect(screen.getByText("Вкажи число від 1 до 31.")).toBeInTheDocument();
+    expect(onInvalid).toHaveBeenLastCalledWith(true);
+    fireEvent.blur(field);
+    expect(field).toHaveValue(32);
+  });
+
+  it("поле назви: maxLength 80 без лічильника; наявна довша назва не блокує набір", () => {
     render(<Harness />);
     const input = screen.getByPlaceholderText("Назва звички");
     expect(input).toHaveAttribute("maxlength", "80");
+    expect(screen.queryByText(/\/\s*80/)).toBeNull();
+  });
+
+  it("наявна назва 120 символів: maxLength не менший за її довжину", () => {
+    render(
+      <Harness
+        editingId="h1"
+        routine={
+          {
+            ...emptyRoutine,
+            habits: [{ id: "h1", name: "я".repeat(120) }],
+          } as unknown as RoutineState
+        }
+        initialDraft={{ name: "я".repeat(120) }}
+      />,
+    );
+    expect(screen.getByPlaceholderText("Назва звички")).toHaveAttribute(
+      "maxlength",
+      "120",
+    );
   });
 
   it("renders multi-select tag chips when routine has tags (in advanced section)", () => {

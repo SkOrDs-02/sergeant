@@ -63,7 +63,13 @@ export function reorderHabitsAction(
     return `Жодного id не знайдено серед активних звичок, порядок не змінено.${unknownNote}`;
   }
   const before = reconcileHabitOrder(activeIds, state.habitOrder || []);
-  const next = applySetHabitOrder(state, requested);
+  // Решта звичок іде після названих у ПОПЕРЕДНЬОМУ порядку (`habitOrder`), а
+  // не в порядку масиву `habits`: інакше неповний список мовчки перемішував
+  // решту.
+  const next = applySetHabitOrder(state, [
+    ...requested,
+    ...before.filter((id) => !requested.includes(id)),
+  ]);
   const after = next.habitOrder || [];
   const moved = after.filter((id, i) => before[i] !== id).length;
   if (moved === 0) {

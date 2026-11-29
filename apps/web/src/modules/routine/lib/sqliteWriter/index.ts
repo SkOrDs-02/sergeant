@@ -9,7 +9,6 @@ import { logger as webLogger } from "@shared/lib";
 
 import {
   recordDualWriteOutcome,
-  recordParityCheck,
   recordReadFallback,
 } from "../../../../core/observability/dualWriteTelemetry.js";
 import {
@@ -18,7 +17,22 @@ import {
   type DualWriteLogger,
 } from "./adapter.js";
 import { diffRoutineDualWriteOps, type RoutineDualWriteOp } from "./diff.js";
-import { probeRoutineParity } from "./parity.js";
+import {
+  PARITY_SAMPLE_EVERY,
+  __resetRoutineParitySamplingForTests,
+  runParityProbe,
+  shouldSampleParity,
+} from "./paritySampling.js";
+import {
+  __resetColdWriteGuardForTests,
+  ackColdPatchEntries,
+  coldPatchOf,
+  journalColdPatch,
+  nextMonotonicClientTs,
+  rememberColdPatchEntry,
+  stripColdBlobOps,
+  type RoutineJournalPayload,
+} from "./coldWriteGuard.js";
 import {
   journalDualWrite,
   pendingDualWrites,
@@ -31,15 +45,17 @@ import {
 } from "../localWriteWindow.js";
 import {
   getCachedSqliteCompletions,
+  isRoutineStateDiskLoaded,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
+  seedRoutineColdPatch,
   setRoutineColdRebaseListener,
 } from "../sqliteReader.js";
 import {
   isRoutineReadBootBlockingWrites,
   whenRoutineReadBootSettled,
 } from "../readBootState.js";
-import type { ColdRebaseCorrection } from "../sqliteColdMerge.js";
+import type { ColdPatch, ColdRebaseCorrection } from "../sqliteColdMerge.js";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 
 /**
@@ -156,6 +172,9 @@ export function __clearRoutineDualWriteContextForTests(): void {
   liveContexts.length = 0;
   replayedJournalIds.clear();
   pendingBeforeRegistration.length = 0;
+  // Запуски «померлої» сторінки не мають тримати наступні (`routineDualWriteIdle`).
+  inFlight = Promise.resolve();
+  __resetColdWriteGuardForTests();
 }
 
 /**
@@ -188,14 +207,24 @@ export async function dualWriteRoutineState(
   next: RoutineState,
 ): Promise<DualWriteOutcome> {
   const ctx = registeredContext;
-  const outcome = ctx
-    ? await runRoutineOps(
-        ctx,
-        diffRoutineDualWriteOps(prev, next),
-        ctx.getNow(),
-        next,
-      )
-    : ({ status: "skipped", reason: "context-unset" } as const);
+  let outcome: DualWriteOutcome;
+  if (ctx) {
+    // Холодний запис (диск не прочитано): без опів порядку й prefs, а намір
+    // людини лягає в журнал патчем (див. `./coldWriteGuard.ts`).
+    const cold = !isRoutineStateDiskLoaded();
+    const allOps = diffRoutineDualWriteOps(prev, next);
+    const ops = cold ? stripColdBlobOps(allOps) : allOps;
+    const clientTs = nextMonotonicClientTs(ctx.getNow());
+    const userId = ctx.getUserId();
+    if (cold && userId) journalColdPatch(userId, prev, next, clientTs);
+    outcome =
+      cold && allOps.length > 0 && ops.length === 0
+        ? // Усе, що змінилось, лише whole-blob: на диск нічого не йде, але це не «no-ops».
+          { status: "applied", result: { applied: 0, errored: 0, skipped: 0 } }
+        : await runRoutineOps(ctx, ops, clientTs, next);
+  } else {
+    outcome = { status: "skipped", reason: "context-unset" };
+  }
   recordDualWriteOutcome("routine", outcome);
   return outcome;
 }
@@ -250,19 +279,11 @@ async function runRoutineOps(
   });
   if (!next) return { status: "applied", result };
 
-  // Stage 8 parity probe — best-effort: never throws, never disturbs
-  // the dual-write outcome. A failed probe-read is tagged distinctly
-  // (`recordReadFallback`) so triage can tell `SELECT failing` apart
-  // from a real LS↔SQLite divergence (`recordParityCheck("…",
-  // "mismatch", …)`).
-  //
-  // Семплінг: проба — це 9 повних SELECT-ів по всіх таблицях, а раніше вона
-  // йшла після КОЖНОГО тапу й сиділа всередині вікна локального запису
-  // (`localWriteWindow`), тож тримала його відкритим і відкидала знімки
-  // читача. Тепер раз на сесію (перший застосований запис) і кожен N-й, а
-  // коли виклик може відкласти, то й після закриття вікна.
+  // Stage 8 parity probe — best-effort (`./paritySampling.ts`): семплінг, лише
+  // після читання диска, звірка з актуальним станом кешу. Збій читання
+  // позначається окремо (`recordReadFallback`), а не як mismatch.
   if (shouldSampleParity()) {
-    const probe = () => runParityProbe(client, userId, next);
+    const probe = () => runParityProbe(client, userId);
     if (deferParity) deferParity(probe);
     else await probe();
   }
@@ -270,41 +291,10 @@ async function runRoutineOps(
   return { status: "applied", result };
 }
 
-/** Проба паритету: перший запис сесії, далі кожен N-й. */
-export const PARITY_SAMPLE_EVERY = 20;
-let appliedRuns = 0;
-
-function shouldSampleParity(): boolean {
-  appliedRuns += 1;
-  return appliedRuns === 1 || appliedRuns % PARITY_SAMPLE_EVERY === 0;
-}
-
-async function runParityProbe(
-  client: SqliteMigrationClient,
-  userId: string,
-  next: RoutineState,
-): Promise<void> {
-  try {
-    const parity = await probeRoutineParity(client, userId, next);
-    recordParityCheck("routine", parity.result, parity.details);
-  } catch (err) {
-    recordReadFallback(
-      "routine",
-      err instanceof Error
-        ? `parity-probe-failed: ${err.message}`
-        : "parity-probe-failed",
-    );
-  }
-}
-
-/** Test-only: скинути лічильник семплінгу паритету. */
-export function __resetRoutineParitySamplingForTests(): void {
-  appliedRuns = 0;
-}
-
-// Після першого читання диска, коли кеш уже був прогрітий записом поверх
-// порожнього стану, whole-blob рядки (порядок, prefs) могли бути записані з
-// порожньої бази: reader віддає пару, диф якої їх виправляє.
+// Перше читання диска після холодного запису (або патчу з журналу): reader
+// віддає пару, диф якої дає ЛИШЕ порядок і prefs, уже з накладеним патчем
+// людини. Це один звичайний журнальований запис зі свіжим clientTs, а не
+// «виправлення» раніше записаного: з холодного стану ці рядки не писались.
 setRoutineColdRebaseListener(({ prev, next }: ColdRebaseCorrection) => {
   const completions = getCachedSqliteCompletions().completions;
   const toState = (fields: ColdRebaseCorrection["prev"]): RoutineState => ({
@@ -312,7 +302,11 @@ setRoutineColdRebaseListener(({ prev, next }: ColdRebaseCorrection) => {
     ...fields,
     completions,
   });
-  triggerRoutineDualWrite(toState(prev), toState(next), { ordered: true });
+  triggerRoutineDualWrite(toState(prev), toState(next), {
+    ordered: true,
+    cold: false,
+    ackPatch: true,
+  });
 });
 
 // Розписка про всі запущені записи. Навмисно `allSettled`, а не
@@ -346,6 +340,9 @@ let pendingBeforeRegistration: {
   prev: RoutineState;
   next: RoutineState;
   ordered: boolean;
+  /** Холодність фіксується В МОМЕНТ запису: на флаші диск уже може бути прочитано. */
+  cold: boolean;
+  ackPatch: boolean;
 }[] = [];
 
 /** Скільки записів пішло в буфер до реєстрації контексту. Монотонний. */
@@ -359,8 +356,8 @@ function flushPendingBeforeRegistration(): void {
   if (pendingBeforeRegistration.length === 0) return;
   const queued = pendingBeforeRegistration;
   pendingBeforeRegistration = [];
-  for (const { prev, next, ordered } of queued) {
-    triggerRoutineDualWrite(prev, next, { ordered });
+  for (const { prev, next, ordered, cold, ackPatch } of queued) {
+    triggerRoutineDualWrite(prev, next, { ordered, cold, ackPatch });
   }
 }
 
@@ -373,9 +370,11 @@ function flushPendingBeforeRegistration(): void {
 export function triggerRoutineDualWrite(
   prev: RoutineState,
   next: RoutineState,
-  opts?: { ordered?: boolean },
+  opts?: { ordered?: boolean; cold?: boolean; ackPatch?: boolean },
 ): void {
   const ordered = opts?.ordered === true;
+  const cold = opts?.cold ?? !isRoutineStateDiskLoaded();
+  const ackPatch = opts?.ackPatch === true;
   const ctx = registeredContext;
   if (!ctx) {
     // AI-DANGER: контекст реєструється лише після auth-резолву
@@ -389,15 +388,19 @@ export function triggerRoutineDualWrite(
     // сторінки — той самий шаблон, що в Їжі (2026-09-28). Перезавантаження
     // ДО реєстрації буфер не переживе: userId ще невідомий, журналювати нема
     // під чим.
-    pendingBeforeRegistration.push({ prev, next, ordered });
+    pendingBeforeRegistration.push({ prev, next, ordered, cold, ackPatch });
     bufferedRuns += 1;
     return;
   }
   // Diff, мітку часу і журнал беремо синхронно, до мікротаски:
   // див. `core/durability/dualWriteJournal.ts`.
-  const ops = diffRoutineDualWriteOps(prev, next);
-  const clientTs = ctx.getNow();
+  // Холодний запис не несе опів порядку й prefs (див. `./coldWriteGuard.ts`).
+  const allOps = diffRoutineDualWriteOps(prev, next);
+  const ops = cold ? stripColdBlobOps(allOps) : allOps;
+  // Строго зростаючий clientTs: LWW адаптерів строго `>`.
+  const clientTs = nextMonotonicClientTs(ctx.getNow());
   const userId = ctx.getUserId();
+  if (cold && userId) journalColdPatch(userId, prev, next, clientTs);
   const journalId =
     ops.length > 0 && userId
       ? journalDualWrite<RoutineJournalPayload>("routine", userId, {
@@ -405,12 +408,11 @@ export function triggerRoutineDualWrite(
           clientTs,
         })
       : null;
+  // Патч людини ліг у звичайний журнальований запис (або нічого не змінює).
+  if (ackPatch && (ops.length === 0 || journalId !== null)) {
+    ackColdPatchEntries();
+  }
   startRoutineRun(ctx, ops, clientTs, next, journalId, ordered);
-}
-
-interface RoutineJournalPayload {
-  readonly ops: readonly RoutineDualWriteOp[];
-  readonly clientTs: string;
 }
 
 /** Реплей відбувається раз на запис, хоч реєстрантів контексту кілька. */
@@ -419,12 +421,20 @@ const replayedJournalIds = new Set<string>();
 function replayRoutineJournal(ctx: RoutineDualWriteContext): void {
   const userId = ctx.getUserId();
   if (!userId) return;
+  const patches: ColdPatch[] = [];
   for (const entry of pendingDualWrites<RoutineJournalPayload>(
     "routine",
     userId,
   )) {
     if (replayedJournalIds.has(entry.id)) continue;
     replayedJournalIds.add(entry.id);
+    // Запис-патч: намір людини щодо порядку й prefs з минулого запуску.
+    const patch = coldPatchOf(entry.payload);
+    if (patch) {
+      rememberColdPatchEntry(entry.id);
+      patches.push(patch);
+      continue;
+    }
     startRoutineRun(
       ctx,
       entry.payload.ops,
@@ -433,6 +443,22 @@ function replayRoutineJournal(ctx: RoutineDualWriteContext): void {
       entry.id,
     );
   }
+  if (patches.length === 0) return;
+  // Патч накладається ПІСЛЯ реплею опів (звички вже в кеші), інакше порядок
+  // посилався б на ще не прочитані звички.
+  void inFlight.then(() => {
+    let changed = false;
+    for (const patch of patches) {
+      changed = seedRoutineColdPatch(patch) || changed;
+    }
+    if (!changed) return;
+    try {
+      window.dispatchEvent(new CustomEvent(ROUTINE_EVENT));
+    } catch {
+      /* без window (тести, воркер) сповіщати нікого */
+    }
+    emitHubBus("storageUpdated", undefined);
+  });
 }
 
 function startRoutineRun(
@@ -550,6 +576,8 @@ function logSafe(
 
 // Re-exports for callers that need the lower-level pieces (mostly tests).
 export {
+  PARITY_SAMPLE_EVERY,
+  __resetRoutineParitySamplingForTests,
   applyRoutineDualWriteOps,
   diffRoutineDualWriteOps,
   type ApplyDualWriteResult,

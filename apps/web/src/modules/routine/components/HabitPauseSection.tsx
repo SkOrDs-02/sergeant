@@ -39,8 +39,9 @@ export interface HabitPauseSectionProps {
 
 // Підказка, а не блокування: людина вправі поставити паузу на день із
 // відміткою, але має знати, що цей день у серію не піде.
+const RANGE_ERROR = "Дата «По» має бути не раніше за «З».";
 const DONE_IN_PAUSE_HINT =
-  "На цю дату вже є відмітка: виконані дні в межах паузи в серію не йдуть.";
+  "У цих днях уже є відмітки: виконані дні в межах паузи в серію не йдуть.";
 
 /** Захисне читання зі сховища: збій читання не повинен ламати аркуш. */
 function readDoneDays(habitId: string): readonly string[] {
@@ -76,9 +77,12 @@ export function HabitPauseSection({
   // AI-CONTEXT: «від сьогодні» викидає з серії вже виконаний сьогоднішній
   // день (три виконання → серія 2). Якщо сьогодні звичку вже відмічено,
   // пропонуємо стартувати паузу завтра.
-  const [from, setFrom] = useState(() =>
-    done.includes(todayKey) ? nextDayKey(todayKey) : todayKey,
-  );
+  // Завтра, що виходить за кінець звички, не пропонуємо: лишаємо «сьогодні».
+  const [from, setFrom] = useState(() => {
+    if (!done.includes(todayKey)) return todayKey;
+    const tomorrow = nextDayKey(todayKey);
+    return habit.endDate && tomorrow > habit.endDate ? todayKey : tomorrow;
+  });
   const [to, setTo] = useState("");
   const fromId = useId();
   const toId = useId();
@@ -88,11 +92,16 @@ export function HabitPauseSection({
   const active = intervals.find(
     (iv) => todayKey >= iv.from && (iv.to === null || todayKey <= iv.to),
   );
-  const doneInPause = done.some((d) => d >= from && d <= (to || from));
+  const rangeInvalid = Boolean(from && to && to < from);
+  // Відкрита пауза (без «По») накриває всі дні від «З» (відмітки з майбутнього
+  // не бувають, тож фактично це «від З до сьогодні»).
+  const pauseEnd = to || (from > todayKey ? from : todayKey);
+  const doneInPause =
+    !rangeInvalid && done.some((d) => d >= from && d <= pauseEnd);
   const planned = intervals.filter((iv) => iv.from > todayKey);
 
   const declare = () => {
-    if (!from) return;
+    if (!from || rangeInvalid) return;
     setRoutine((s) => pauseHabitBetween(s, habit.id, from, to || null));
     setTo("");
   };
@@ -151,6 +160,11 @@ export function HabitPauseSection({
               className="routine-touch-field"
             />
           </div>
+          {rangeInvalid && (
+            <p role="alert" className="text-style-label text-danger-strong">
+              {RANGE_ERROR}
+            </p>
+          )}
           {doneInPause && (
             <p role="status" className="text-style-label text-subtle">
               {DONE_IN_PAUSE_HINT}

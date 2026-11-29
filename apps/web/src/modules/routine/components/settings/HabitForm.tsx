@@ -1,3 +1,4 @@
+import { HABIT_NAME_MAX_LEN } from "@sergeant/routine-domain";
 import { pluralTimes } from "@sergeant/shared";
 import {
   useEffect,
@@ -28,12 +29,11 @@ import {
 } from "../../lib/routineConstants";
 import { HabitGlyphPicker } from "../HabitGlyphPicker";
 import { HabitCounterFields } from "./HabitCounterFields";
+import { monthlyDayOf } from "../../lib/monthlyDay";
 import { MonthDayField } from "./MonthDayField";
 import { ReminderPresets } from "./ReminderPresets";
 import { WeekdayPicker } from "./WeekdayPicker";
 
-/** Ліміт назви звички: довша назва не вміщається в рядок списку на 393px. */
-export const HABIT_NAME_MAX_LEN = 80;
 import type { HabitDraft, RoutineState } from "../../lib/types";
 
 export interface HabitFormErrors {
@@ -43,6 +43,9 @@ export interface HabitFormErrors {
   countTarget?: string | undefined;
   startDate?: string | undefined;
   endDate?: string | undefined;
+  weeklyTarget?: string | undefined;
+  /** «Число місяця» поза 1–31 (текст помилки показує саме поле). */
+  monthDay?: string | undefined;
 }
 
 export interface HabitFormProps {
@@ -65,6 +68,8 @@ export interface HabitFormProps {
    * back up.
    */
   errors?: HabitFormErrors;
+  /** Поле «Число місяця» невалідне: хост блокує «Зберегти». */
+  onMonthDayInvalidChange?: ((invalid: boolean) => void) | undefined;
 }
 
 /**
@@ -91,6 +96,7 @@ export function HabitForm({
   editingId,
   focusTick,
   errors,
+  onMonthDayInvalidChange,
 }: HabitFormProps) {
   const fieldIds = useId();
   const startId = `${fieldIds}-start`;
@@ -101,6 +107,16 @@ export function HabitForm({
   const weekdaysErrId = `${fieldIds}-weekdays-err`;
   const tagsLabelId = `${fieldIds}-tags`;
   const recurrenceLabelId = `${fieldIds}-recurrence`;
+  // Ліміт стосується нового введення: наявна довша назва (81–200) не
+  // блокує набір і зберігається без змін.
+  const savedNameLen = editingId
+    ? (routine.habits.find((h) => h.id === editingId)?.name?.length ?? 0)
+    : 0;
+  const savedStartDate = editingId
+    ? routine.habits.find((h) => h.id === editingId)?.startDate
+    : undefined;
+  const nameMaxLen = Math.max(HABIT_NAME_MAX_LEN, savedNameLen);
+  const [voiceTrimmed, setVoiceTrimmed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const weekdaysRef = useRef<HTMLDivElement | null>(null);
@@ -173,14 +189,15 @@ export function HabitForm({
               errors?.name && "border-danger",
             )}
             placeholder="Назва звички"
-            maxLength={HABIT_NAME_MAX_LEN}
-            showCharCount
+            maxLength={nameMaxLen}
+            showCharCount={false}
             aria-invalid={errors?.name ? true : undefined}
             aria-describedby={errors?.name ? nameErrId : undefined}
             value={habitDraft.name}
-            onChange={(e) =>
-              setHabitDraft((d) => ({ ...d, name: e.target.value }))
-            }
+            onChange={(e) => {
+              setVoiceTrimmed(false);
+              setHabitDraft((d) => ({ ...d, name: e.target.value }));
+            }}
           />
           <VoiceMicButton
             module="routine"
@@ -188,9 +205,11 @@ export function HabitForm({
             onResult={(transcript: string) => {
               const t = (transcript || "").trim();
               if (!t) return;
+              // Голос не обрізає мовчки: про обрізання кажемо під полем.
+              setVoiceTrimmed(t.length > nameMaxLen);
               setHabitDraft((d) => ({
                 ...d,
-                name: t.slice(0, HABIT_NAME_MAX_LEN),
+                name: t.slice(0, nameMaxLen),
               }));
             }}
             label="Голосовий ввід назви звички"
@@ -198,6 +217,11 @@ export function HabitForm({
             className="shrink-0"
           />
         </div>
+        {voiceTrimmed && !errors?.name && (
+          <p className="text-style-label text-muted mt-1" role="status">
+            {`Назву скоротив до ${nameMaxLen} символів: перевір, чи вона така.`}
+          </p>
+        )}
         {errors?.name && (
           <p
             id={nameErrId}
@@ -266,6 +290,8 @@ export function HabitForm({
           habitDraft={habitDraft}
           setHabitDraft={setHabitDraft}
           editing={Boolean(editingId)}
+          savedDay={savedStartDate ? monthlyDayOf(savedStartDate) : undefined}
+          onInvalidChange={onMonthDayInvalidChange}
         />
       )}
 

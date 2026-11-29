@@ -301,7 +301,7 @@ export function HabitDetailSheet({
             habit={habit}
             todayKey={tk}
             setRoutine={setRoutine}
-            completedDays={routine.completions[habit.id]}
+            completedDays={routine.completions[habit.id] ?? []}
           />
         )}
 

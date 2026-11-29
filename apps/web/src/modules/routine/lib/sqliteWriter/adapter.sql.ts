@@ -195,16 +195,37 @@ export const HABIT_SKIP_UPSERT_SQL = buildLwwUpsert(HABIT_SKIP_UPSERT_SPEC);
  *
  * AI-DANGER: не «уніфікуй» це з рештою upsert-ів. UPDATE-гілка тут
  * означала б редагування історії.
+ *
+ * AI-CONTEXT: ОДИН вираз замість «SELECT пари, потім INSERT». Лічильник
+ * подій пари (дискримінатор id) і умова «остання подія пари має ІНШИЙ
+ * стан» рахуються в тому самому statement, що й вставка, тож паралельні
+ * записи (done→undone→done без await) не бачать однакового знімка й не
+ * дають двох однакових id. Умова відсікає і повторний холодний старт
+ * (останній стан пари вже такий самий). Перша подія пари (n = 0) лишає
+ * старий 4-частинний id, далі дописується `|n`. `RETURNING id` віддає
+ * фактичний id, з яким викликач пише outbox, тож розбіжності id між
+ * SQLite і outbox бути не може. Усі підзапити фільтрують `user_id` і йдуть
+ * по індексу `(user_id, habit_id, date_key, occurred_at)` (SEARCH, не SCAN).
+ *
+ * Параметри: id-префікс (4 частини), 10 полів рядка, 4 ключі пари для
+ * `last_state`, 4 для лічильника, новий стан.
  */
 export const COMPLETION_EVENT_INSERT_SQL = `INSERT OR IGNORE INTO routine_completion_events
            (id, user_id, habit_id, date_key, state, occurred_at,
             tz_offset_min, day_anchor, source, device_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-
-/** Події пари (звичка, день, пристрій) від старої до новішої. */
-export const COMPLETION_EVENT_PAIR_SQL = `SELECT state FROM routine_completion_events
-         WHERE habit_id = ? AND date_key = ? AND device_id IS ?
-         ORDER BY occurred_at ASC, rowid ASC`;
+         SELECT ? || CASE WHEN p.n > 0 THEN '|' || p.n ELSE '' END,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           FROM (SELECT COUNT(*) AS n,
+                        (SELECT e2.state FROM routine_completion_events e2
+                          WHERE e2.user_id = ? AND e2.habit_id = ?
+                            AND e2.date_key = ? AND e2.device_id IS ?
+                          ORDER BY e2.occurred_at DESC, e2.rowid DESC
+                          LIMIT 1) AS last_state
+                   FROM routine_completion_events e
+                  WHERE e.user_id = ? AND e.habit_id = ?
+                    AND e.date_key = ? AND e.device_id IS ?) p
+          WHERE p.last_state IS NOT ?
+         RETURNING id`;
 
 // Routine's soft-delete SQL keeps its own layout (SET on its own line, one
 // `AND` per line) — the generic `buildDelete` emits a single-line WHERE, so

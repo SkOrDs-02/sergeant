@@ -7,12 +7,8 @@
  * dual-write pipeline (the same one Stage 10 PR #070r-dualwrite uses
  * to mirror habits / tags / categories / prefs / habitOrder /
  * completionNotes / completions to the 7 routine_* SQLite tables).
- * Residual LS data used to be drained on boot once via
- * `importRoutineResidualFromLs` (`./residualImport.ts`) before the
- * legacy `STORAGE_KEYS.ROUTINE` key was deleted — that one-time
- * pre-beta drain was removed 2026-08 once no testers were left with
- * pre-SQLite LS data to migrate (see git history for the prior
- * implementation).
+ * Residual LS drain (`importRoutineResidualFromLs`) removed 2026-08, see git
+ * history.
  *
  * Exported names are unchanged: only the source of truth moved to SQLite.
  */
@@ -64,6 +60,7 @@ import {
 import {
   getCachedSqliteCompletions,
   getCachedSqliteRoutineState,
+  noteColdPrefChoice,
   setCachedSqliteCompletions,
   setCachedSqliteRoutineState,
 } from "./sqliteReader.js";
@@ -346,6 +343,7 @@ export function setPref<K extends string>(
   key: K,
   value: unknown,
 ): RoutineState {
+  noteColdPrefChoice(key, value); // явний вибір до читання диска, навіть рівний дефолту
   return persist(applySetPref(state, key, value));
 }
 

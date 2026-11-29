@@ -7,19 +7,16 @@ import {
 // хибно — для користувача на захід від Києва «завтра» настало б на добу
 // раніше, ніж у нього на екрані. Те саме з 2026-11-18 для вікон
 // `habit_stats` / `habit_trend`: відмітки лежать під ключами пристрою.
-import {
-  anchoredCompletionBounds,
-  anchoredTodayKey,
-} from "../../../modules/routine/lib/dayAnchor";
+import { anchoredCompletionBounds } from "../../../modules/routine/lib/dayAnchor";
 import type { Habit, RoutineState } from "../../../modules/routine/lib/types";
 import { persistRoutineState } from "./routinePersistence";
 import { habitFieldsUndo } from "./routineUndo";
 import {
   applyCreateHabit,
+  HABIT_NAME_MAX_LEN,
   applyDeleteHabit,
   applyPauseHabitBetween,
   applyResumeHabitFrom,
-  applySetHabitSkip,
   applyToggleHabitCompletion,
   normalizeHabit,
   resolveHabitGlyph,
@@ -51,6 +48,7 @@ import {
 } from "./routineActions.helpers";
 import { afterChatCheckIn } from "../../../modules/routine/lib/habitCheckIn";
 import { noteManualCompletionChange } from "../../../modules/routine/lib/routineCounterStorage";
+import { undoChatCheckIn, undoChatUncheck } from "./routineCheckInUndo";
 import { habitStatsAction, reorderHabitsAction } from "./routineOrderStats";
 
 // Undo тримає id (а не повний snapshot), щоб не переписувати інші зміни,
@@ -128,31 +126,7 @@ export function handleRoutineAction(
       return {
         result,
         confirm,
-        undo: () => {
-          const cur = loadRoutineState();
-          // Toggle назад знімає саме цю відмітку (idempotent: якщо стан
-          // тим часом змінили ще раз, `applyToggleHabitCompletion` все одно
-          // діє коректно на актуальному знімку).
-          const reverted = applyToggleHabitCompletion(
-            cur,
-            habitId,
-            targetDate,
-            anchoredCompletionBounds(),
-          );
-          const restored = previousSkip
-            ? applySetHabitSkip(
-                reverted,
-                habitId,
-                targetDate,
-                previousSkip.reason,
-                previousSkip.note,
-                { todayKey: anchoredTodayKey() },
-              )
-            : reverted;
-          saveRoutineState(restored);
-          // Undo знімає відмітку: як і рука в UI, глушить автовідмітку (П-13).
-          noteManualCompletionChange(cur, reverted, habitId, targetDate);
-        },
+        undo: () => undoChatCheckIn(habitId, targetDate, previousSkip),
       };
     }
     case "create_habit": {
@@ -165,6 +139,9 @@ export function handleRoutineAction(
       } = (action as CreateHabitAction).input;
       const trimmed = (name || "").trim();
       if (!trimmed) return "Не можу створити звичку без назви.";
+      if (trimmed.length > HABIT_NAME_MAX_LEN) {
+        return `Назва задовга: до ${HABIT_NAME_MAX_LEN} символів, а тут ${trimmed.length}. Скороти її й повтори.`;
+      }
       const allowedRec = new Set([
         "daily",
         "weekdays",
@@ -300,27 +277,7 @@ export function handleRoutineAction(
         return {
           result,
           confirm,
-          undo: () => {
-            const cur = loadRoutineState();
-            const reverted = applyToggleHabitCompletion(
-              cur,
-              id,
-              d,
-              anchoredCompletionBounds(),
-            );
-            const restored = previousSkip
-              ? applySetHabitSkip(
-                  reverted,
-                  id,
-                  d,
-                  previousSkip.reason,
-                  previousSkip.note,
-                  { todayKey: anchoredTodayKey() },
-                )
-              : reverted;
-            saveRoutineState(restored);
-            noteManualCompletionChange(cur, reverted, id, d);
-          },
+          undo: () => undoChatCheckIn(id, d, previousSkip),
         };
       }
       // completed:false — знімаємо відмітку. Toggle прибирає незалежно від
@@ -336,15 +293,12 @@ export function handleRoutineAction(
       // Знята сьогодні відмітка не повертається автовідміткою до кінця доби
       // (П-13), як і при знятті рукою в UI (`habitCheckIn.ts`).
       noteManualCompletionChange(state, unchecked, id, d);
+      // Подія `undone` — як і при знятті в UI (спільний шлях без події на no-op).
+      afterChatCheckIn(state, unchecked, id, d);
       return {
         result,
         confirm,
-        undo: () => {
-          const cur = loadRoutineState();
-          saveRoutineState(
-            applyToggleHabitCompletion(cur, id, d, anchoredCompletionBounds()),
-          );
-        },
+        undo: () => undoChatUncheck(id, d),
       };
     }
     case "archive_habit": {
@@ -422,6 +376,9 @@ export function handleRoutineAction(
       if (!habit) return `Звичку не знайдено (id:${id}).`;
       const updated = { ...habit };
       const changes: string[] = [];
+      if (name && name.trim().length > HABIT_NAME_MAX_LEN) {
+        return `Назва задовга: до ${HABIT_NAME_MAX_LEN} символів. Скороти її й повтори, нічого не змінено.`;
+      }
       if (name && name.trim()) {
         updated.name = name.trim();
         changes.push(`назва → "${name.trim()}"`);

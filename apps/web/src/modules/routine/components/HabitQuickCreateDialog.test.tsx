@@ -196,6 +196,41 @@ describe("HabitQuickCreateDialog", () => {
     expect(screen.getByText("Звичку створено.")).toBeInTheDocument();
   });
 
+  it("«Щомісяця» з невалідним числом блокує збереження і не зберігає старе мовчки", async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText("Назва звички"), {
+      target: { value: "Звіт" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Щомісяця" }));
+    fireEvent.change(screen.getByLabelText("Число місяця"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати звичку" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("Вкажи число від 1 до 31.")).toBeInTheDocument();
+  });
+
+  it("правило endDate < startDate береться з доменної валідації", async () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Назва звички"), {
+      target: { value: "Тест" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Більше опцій/ }));
+    fireEvent.change(screen.getByLabelText(/Початок/), {
+      target: { value: "2026-05-10" },
+    });
+    fireEvent.change(screen.getByLabelText(/Кінець/), {
+      target: { value: "2026-05-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати звичку" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Кінець не може бути раніше за початок."),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("close button (✕) calls onClose", () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);

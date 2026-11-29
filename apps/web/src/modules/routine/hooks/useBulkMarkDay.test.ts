@@ -114,4 +114,20 @@ describe("useBulkMarkDay", () => {
     act(() => result.current());
     expect(h.undoToast).not.toHaveBeenCalled();
   });
+
+  it("порожній відкат (день уже знято) нічого не пише", () => {
+    const setRoutine = vi.fn();
+    const { result } = renderHook(() =>
+      useBulkMarkDay({ startKey: DK, endKey: DK }, setRoutine),
+    );
+    act(() => result.current());
+    const { onUndo } = h.undoToast.mock.calls[0]![1];
+    // Хтось уже зняв відмітку «b» (інша вкладка): знімати нічого.
+    h.store.current = stateWith({ a: [DK], b: [] });
+    h.save.mockClear();
+    setRoutine.mockClear();
+    onUndo();
+    expect(h.save).not.toHaveBeenCalled();
+    expect(setRoutine).not.toHaveBeenCalled();
+  });
 });

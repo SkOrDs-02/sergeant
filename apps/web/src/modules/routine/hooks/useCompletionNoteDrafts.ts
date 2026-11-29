@@ -131,14 +131,19 @@ export function useCompletionNoteDrafts(
       // знімається), і нотатка тихо губилась. `setCompletionNote` персистить
       // синхронно, тож після нього передаємо в `setRoutine` готовий стан
       // (а не функцію) лише для синхронізації стану, якщо хост ще живий.
-      const drafts = Object.values(noteDraftsRef.current);
-      if (drafts.length > 0) {
-        let next = loadRoutineState();
-        for (const d of drafts) {
-          next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
-        }
-        setRoutine(next);
+      //
+      // Пишемо лише чернетки, що відрізняються від збереженого тексту: blur
+      // і анмаунт в одному тику інакше писали б ту саму нотатку двічі, а
+      // `setRoutine(значення)` міг перекрити updater-и в черзі.
+      const base = loadRoutineState();
+      let next = base;
+      for (const d of Object.values(noteDraftsRef.current)) {
+        const saved =
+          base.completionNotes?.[completionNoteKey(d.habitId, d.dateKey)] ?? "";
+        if (saved === d.value.trim().slice(0, 500)) continue;
+        next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
       }
+      if (next !== base) setRoutine(next);
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     };

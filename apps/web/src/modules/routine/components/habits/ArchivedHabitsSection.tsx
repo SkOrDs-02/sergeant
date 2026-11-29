@@ -38,7 +38,7 @@ export function ArchivedHabitsSection({
             className="flex flex-col gap-2 border-b border-line/40 pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
           >
             <span className="flex items-center gap-1.5 text-style-label-lg font-semibold text-text">
-              <span className="truncate">{h.name}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{h.name}</span>
             </span>
             <div className="flex flex-wrap gap-1.5">
               <Button

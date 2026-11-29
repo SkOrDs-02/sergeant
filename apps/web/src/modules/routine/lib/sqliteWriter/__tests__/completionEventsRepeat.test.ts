@@ -7,6 +7,7 @@ import {
 
 import { applyRoutineDualWriteOps } from "../adapter.js";
 import { completionEventEnv } from "../adapter.completionEvents.js";
+import { COMPLETION_EVENT_INSERT_SQL } from "../adapter.sql.js";
 import { createTestSqlite } from "./testSqlite.js";
 
 type Row = {
@@ -109,5 +110,74 @@ describe("журнал відміток: повторні переходи й х
       "h1|2026-06-20|done|dev-1",
       "h1|2026-06-20|done|dev-2",
     ]);
+  });
+
+  it("три паралельні записи done→undone→done лишають 3 рядки з різними id", async () => {
+    // Без await між викликами: SELECT-потім-INSERT бачив би однаковий знімок.
+    await Promise.all(
+      (["done", "undone", "done"] as const).map((state, i) =>
+        applyRoutineDualWriteOps(client, [op(state)], {
+          userId: USER,
+          clientTs: `2026-06-20T10:00:0${i + 1}.000+00:00`,
+        }),
+      ),
+    );
+    const all = await rows();
+    expect(all.map((r) => r.state)).toEqual(["done", "undone", "done"]);
+    expect(all.map((r) => r.id)).toEqual([
+      "h1|2026-06-20|done|dev-1",
+      "h1|2026-06-20|undone|dev-1|1",
+      "h1|2026-06-20|done|dev-1|2",
+    ]);
+  });
+
+  it("id в outbox збігається з id у SQLite", async () => {
+    await apply("done");
+    await apply("undone");
+    await apply("done");
+    // fire-and-forget: дочекатись мікрозадач enqueue.
+    await new Promise((r) => setTimeout(r, 20));
+    const ids = (await rows()).map((r) => r.id).sort();
+    const outbox = (await client.all<{ payload: string }>(
+      `SELECT row AS payload FROM sync_op_outbox WHERE table_name = 'routine_completion_events'`,
+      [],
+    )) as { payload: string }[];
+    const outIds = outbox.map((o) => JSON.parse(o.payload).id).sort();
+    expect(outIds).toEqual(ids);
+  });
+
+  it("запит пари іде по індексу (SEARCH), а не повним проходом", async () => {
+    const plan = (await client.all<{ detail: string }>(
+      `EXPLAIN QUERY PLAN ${COMPLETION_EVENT_INSERT_SQL}`,
+      [
+        "p",
+        USER,
+        "h1",
+        "2026-06-20",
+        "done",
+        "t",
+        0,
+        "device-local",
+        "ui",
+        "dev-1",
+        "t",
+        USER,
+        "h1",
+        "2026-06-20",
+        "dev-1",
+        USER,
+        "h1",
+        "2026-06-20",
+        "dev-1",
+        "done",
+      ],
+    )) as { detail: string }[];
+    const text = plan.map((r) => r.detail).join("\n");
+    expect(text).toContain(
+      "routine_completion_events_user_habit_date_idx_lite",
+    );
+    expect(text).not.toMatch(
+      /SCAN (e|e2|routine_completion_events)\b(?! USING)/,
+    );
   });
 });

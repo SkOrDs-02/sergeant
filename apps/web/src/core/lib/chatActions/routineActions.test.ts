@@ -682,6 +682,15 @@ describe("reorder_habits", () => {
     expect(loadRoutineState().habitOrder).toEqual(["h1", "h2", "h3"]);
   });
 
+  it("неповний список: решта йде в порядку habitOrder, а не масиву habits", () => {
+    seedHabit("A", "A");
+    seedHabit("B", "B");
+    seedHabit("C", "C");
+    saveRoutineState({ ...loadRoutineState(), habitOrder: ["C", "B", "A"] });
+    act(["B"]);
+    expect(loadRoutineState().habitOrder).toEqual(["B", "C", "A"]);
+  });
+
   it("невідомі id ігноруються і згадуються у відповіді", () => {
     seedHabit("h1", "A");
     seedHabit("h2", "B");
@@ -721,6 +730,28 @@ describe("reorder_habits", () => {
 // ---------------------------------------------------------------------------
 // edit_habit · weekdays (валідація до запису)
 // ---------------------------------------------------------------------------
+describe("назва звички: ліміт 80 у чат-тулах", () => {
+  it("create_habit відхиляє задовгу назву чесною відповіддю", () => {
+    const out = call({
+      name: "create_habit",
+      input: { name: "а".repeat(81) },
+    });
+    expect(typeof out).toBe("string");
+    expect(out).toContain("задовга");
+    expect(loadRoutineState().habits).toHaveLength(0);
+  });
+
+  it("edit_habit відхиляє задовгу нову назву, стару довгу не чіпає", () => {
+    seedHabit("h1", "б".repeat(120));
+    const out = call({
+      name: "edit_habit",
+      input: { habit_id: "h1", name: "в".repeat(81) },
+    });
+    expect(out).toContain("задовга");
+    expect(loadRoutineState().habits[0]?.name).toBe("б".repeat(120));
+  });
+});
+
 describe("edit_habit · weekdays", () => {
   it("weekdays [7,8] — помилка без запису", () => {
     seedHabit("h1", "A", { weekdays: [1, 2] });

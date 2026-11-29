@@ -29,6 +29,7 @@ import {
   markAllScheduledHabitsComplete,
   saveRoutineState,
 } from "../lib/routineStorage";
+import { noteManualCompletionChange } from "../lib/routineCounterStorage";
 import type { RoutineState } from "../lib/types";
 
 const BULK_DONE_MSG = "Відмічено звичок:";
@@ -88,10 +89,16 @@ export function useBulkMarkDay(
       msg: `${BULK_DONE_MSG} ${markedIds.length}`,
       undoLabel: BULK_UNDO_LABEL,
       onUndo: () => {
-        const reverted = revertBulkMark(loadRoutineState(), markedIds, dk);
-        if (reverted === loadRoutineState()) return;
+        const base = loadRoutineState();
+        const reverted = revertBulkMark(base, markedIds, dk);
+        if (reverted === base) return;
         saveRoutineState(reverted);
         setRoutine(reverted);
+        // Знята сьогодні відмітка не повертається автовідміткою до кінця доби
+        // (П-13), як і при знятті рукою в UI.
+        for (const id of markedIds) {
+          noteManualCompletionChange(base, reverted, id, dk);
+        }
       },
     });
     // Масова відмітка — «закрити день одним тапом», а не мотивований чекін.

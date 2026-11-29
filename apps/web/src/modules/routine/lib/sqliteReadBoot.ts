@@ -37,6 +37,7 @@ import {
   getCachedSqliteRoutineState,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
+  releaseRoutineColdPatchAfterBootFailure,
 } from "./sqliteReader.js";
 
 // AI-CONTEXT: FTUX-детекція «чи є справжні записи» читає канонічний
@@ -90,6 +91,11 @@ export async function bootSqliteReadPath(
       "routine",
       err instanceof Error ? `boot-failed: ${err.message}` : "boot-failed",
     );
+    // Диск прочитати неможливо: порядок і prefs, які людина вже виставила в
+    // холодному кеші, пишемо з того, що є (інакше вони не збережуться ніколи).
+    if (releaseRoutineColdPatchAfterBootFailure()) {
+      recordReadFallback("routine", "boot-failed-cold-blobs-written-unread");
+    }
     return false;
   }
 }

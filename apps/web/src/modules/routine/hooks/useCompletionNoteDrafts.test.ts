@@ -21,7 +21,22 @@ import {
 } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useCompletionNoteDrafts } from "./useCompletionNoteDrafts";
+import {
+  loadRoutineState,
+  saveRoutineState,
+  setCompletionNote,
+} from "../lib/routineStorage";
 import type { RoutineState } from "../lib/types";
+
+function seedHabits(): void {
+  saveRoutineState({
+    ...loadRoutineState(),
+    habits: [
+      { id: "h1", name: "a" },
+      { id: "h2", name: "b" },
+    ] as never,
+  });
+}
 
 // Мінімальний stub для defaultRoutineState — completionNotes достатньо
 function stubState(): RoutineState {
@@ -136,7 +151,25 @@ describe("useCompletionNoteDrafts", () => {
     expect(setRoutine).not.toHaveBeenCalled();
   });
 
+  it("анмаунт після blur не пише ту саму нотатку вдруге", () => {
+    seedHabits();
+    const { result, unmount } = renderHook(() =>
+      useCompletionNoteDrafts(setRoutine),
+    );
+    act(() => {
+      result.current.scheduleNoteFlush("h1", "2025-06-04", "Same");
+    });
+    // «blur»: нотатка вже у сховищі, але ref чернеток ще не оновився.
+    saveRoutineState(
+      setCompletionNote(loadRoutineState(), "h1", "2025-06-04", "Same"),
+    );
+    setRoutine.mockClear();
+    unmount();
+    expect(setRoutine).not.toHaveBeenCalled();
+  });
+
   it("анмаунт флашить усі незбережені чернетки синхронно", () => {
+    seedHabits();
     const { result, unmount } = renderHook(() =>
       useCompletionNoteDrafts(setRoutine),
     );

@@ -19,6 +19,10 @@ vi.mock("../adapter.js", () => ({
 }));
 
 import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../../sqliteReader.js";
+import {
   PARITY_SAMPLE_EVERY,
   __clearRoutineDualWriteContextForTests,
   __resetRoutineParitySamplingForTests,
@@ -36,6 +40,8 @@ beforeEach(() => {
   probeMock.mockReset().mockResolvedValue({ result: "match", details: {} });
   __clearRoutineDualWriteContextForTests();
   __resetRoutineParitySamplingForTests();
+  // Проба біжить лише після читання диска.
+  __setRoutineSqliteStateCacheForTests({});
   registerRoutineDualWriteContext({
     getUserId: () => "u1",
     getMigrationClient: async () => CLIENT,
@@ -59,5 +65,11 @@ describe("семплінг проби паритету", () => {
     }
     // 1-й, N-й, 2N-й
     expect(probeMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("поки диск не прочитано, проба не біжить (кеш неповний, mismatch хибний)", async () => {
+    clearSqliteRoutineStateCache();
+    await dualWriteRoutineState(stateWith(0), stateWith(1));
+    expect(probeMock).not.toHaveBeenCalled();
   });
 });

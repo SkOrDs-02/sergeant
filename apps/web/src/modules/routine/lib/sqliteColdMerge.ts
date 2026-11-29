@@ -7,25 +7,118 @@
  * AI-CONTEXT: write-through (`routineStorage.writeThroughRoutineCaches`)
  * «гріє» кеш новим станом, навіть коли read-boot ще не прочитав диск. Тоді
  * «стан» складено поверх порожнього: у ньому лише нова звичка, порядок
- * `["new"]` і дефолтні prefs. Старий reader відкидав знімок диска (запис у
- * польоті) або затирав ним новий запис (boot встиг раніше), і людина втрачала
- * видимість наявних звичок на сесію, а dual-write записував порядок `["new"]`
- * і дефолтний блоб prefs поверх справжніх (знахідка ревʼю 2026-11-29, P3/P3b).
+ * `["new"]` і дефолтні prefs. Записати whole-blob рядки (`routine_habit_order`,
+ * `routine_prefs`) з такого стану означає затерти справжні, а «виправляти» їх
+ * потім не вийде надійно (LWW з однаковим мс, корекція лише в памʼяті, стан
+ * виводиться з кінцевого значення, а не з історії; ревʼю 2026-11-29, D1-D4).
  *
- * Правило: до першого читання диска «мій» стан, це ЗМІНА щодо порожнього
- * (`defaultRoutineState`), бо людина не бачила нічого, а отже нічого не
- * видаляла й не переставляла. Тому злиття адитивне: сутності обʼєднуються за
- * id (моє перемагає), нотатки/пропуски/лічильники зливаються по ключах, порядок
- * = диск + мої нові id, prefs = диск + ключі, що відрізняються від дефолту.
+ * Тому ці два рядки до першого читання диска НЕ пишуться взагалі (writer
+ * відрізає їхні опи, див. `sqliteWriter/coldWriteGuard.ts`), а наміри людини
+ * лишаються ПАТЧЕМ (`ColdPatch`): які ключі prefs вона явно виставила (і в що,
+ * навіть у значення, рівне дефолту) та які id додала/прибрала з порядку.
+ * Після першого успішного читання патч накладається на ДИСК, і порядок разом
+ * із prefs пишеться одним звичайним журнальованим записом.
  *
- * Whole-blob рядки (`routine_habit_order`, `routine_prefs`) dual-write уже міг
- * записати з порожньої бази; для них `computeColdRebaseCorrection` дає пару
- * `prev → next`, диф якої виправляє лише ці два рядки.
+ * Решта (звички, теги, відмітки) пишеться як і раніше: це додавання за id,
+ * воно безпечне, а у стані злиття адитивне (моє перемагає за id).
  */
 import { defaultRoutineState, type Habit } from "@sergeant/routine-domain";
 import type { SqliteRoutineStateCache } from "./sqliteReader.js";
 
 type StateFields = Omit<SqliteRoutineStateCache, "refreshedAt">;
+
+/** Наміри людини щодо whole-blob рядків, зроблені до першого читання диска. */
+export interface ColdPatch {
+  /** Ключі prefs, виставлені явно, з ОСТАННІМ обраним значенням (навіть дефолтним). */
+  prefs: Record<string, unknown>;
+  /** id, додані до порядку (у порядку появи). */
+  orderAdded: string[];
+  /** id, прибрані з порядку. */
+  orderRemoved: string[];
+}
+
+export function emptyColdPatch(): ColdPatch {
+  return { prefs: {}, orderAdded: [], orderRemoved: [] };
+}
+
+export function isColdPatchEmpty(patch: ColdPatch): boolean {
+  return (
+    Object.keys(patch.prefs).length === 0 &&
+    patch.orderAdded.length === 0 &&
+    patch.orderRemoved.length === 0
+  );
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+interface BlobFields {
+  readonly prefs: StateFields["prefs"];
+  readonly habitOrder?: readonly string[] | undefined;
+}
+
+/**
+ * Що змінив перехід `prev → next` у whole-blob полях. Prefs порівнюються
+ * по ключах проти `дефолти + prev`, тож явний вибір, рівний дефолту, теж
+ * потрапляє в патч (на відміну від виведення з кінцевого стану).
+ */
+export function diffColdPatch(prev: BlobFields, next: BlobFields): ColdPatch {
+  const base = {
+    ...(defaultRoutineState().prefs as Record<string, unknown>),
+    ...(prev.prefs as Record<string, unknown>),
+  };
+  const prefs: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(
+    next.prefs as Record<string, unknown>,
+  )) {
+    if (!sameJson(value, base[key])) prefs[key] = value;
+  }
+  const prevOrder = prev.habitOrder ?? [];
+  const nextOrder = next.habitOrder ?? [];
+  const prevSet = new Set(prevOrder);
+  const nextSet = new Set(nextOrder);
+  return {
+    prefs,
+    orderAdded: nextOrder.filter((id) => !prevSet.has(id)),
+    orderRemoved: prevOrder.filter((id) => !nextSet.has(id)),
+  };
+}
+
+/** Накладає новіший патч на старіший (останній вибір виграє). */
+export function mergeColdPatch(older: ColdPatch, newer: ColdPatch): ColdPatch {
+  const removed = new Set(older.orderRemoved);
+  const added = older.orderAdded.filter(
+    (id) => !newer.orderRemoved.includes(id),
+  );
+  for (const id of newer.orderRemoved) removed.add(id);
+  for (const id of newer.orderAdded) {
+    removed.delete(id);
+    if (!added.includes(id)) added.push(id);
+  }
+  return {
+    prefs: { ...older.prefs, ...newer.prefs },
+    orderAdded: added,
+    orderRemoved: [...removed],
+  };
+}
+
+export function applyColdPatchToOrder(
+  diskOrder: readonly string[],
+  patch: ColdPatch,
+): string[] {
+  const removed = new Set(patch.orderRemoved);
+  const kept = diskOrder.filter((id) => !removed.has(id));
+  const seen = new Set(kept);
+  return [...kept, ...patch.orderAdded.filter((id) => !seen.has(id))];
+}
+
+export function applyColdPatchToPrefs(
+  diskPrefs: StateFields["prefs"],
+  patch: ColdPatch,
+): StateFields["prefs"] {
+  return { ...diskPrefs, ...patch.prefs } as StateFields["prefs"];
+}
 
 function mergeById<T extends { id: string }>(disk: T[], mine: T[]): T[] {
   if (mine.length === 0) return disk;
@@ -44,37 +137,17 @@ function mergeNested<V>(
   return out;
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/** Ключі prefs, які людина змінила щодо дефолту (решту бере диск). */
-function changedPrefs(mine: StateFields["prefs"]): StateFields["prefs"] {
-  const defaults = defaultRoutineState().prefs as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(mine as Record<string, unknown>)) {
-    if (!(key in defaults) || !sameJson(value, defaults[key])) {
-      out[key] = value;
-    }
-  }
-  return out as StateFields["prefs"];
-}
-
 export function mergeColdWriteOverDisk(
   disk: StateFields,
   mine: StateFields,
+  patch: ColdPatch,
 ): StateFields {
-  const diskOrder = disk.habitOrder;
-  const seen = new Set(diskOrder);
   return {
     habits: mergeById<Habit>(disk.habits, mine.habits),
     tags: mergeById(disk.tags, mine.tags),
     categories: mergeById(disk.categories, mine.categories),
-    prefs: { ...disk.prefs, ...changedPrefs(mine.prefs) },
-    habitOrder: [
-      ...diskOrder,
-      ...mine.habitOrder.filter((id) => !seen.has(id)),
-    ],
+    prefs: applyColdPatchToPrefs(disk.prefs, patch),
+    habitOrder: applyColdPatchToOrder(disk.habitOrder, patch),
     completionNotes: { ...disk.completionNotes, ...mine.completionNotes },
     skips: mergeNested(disk.skips, mine.skips),
     counts: mergeNested(disk.counts, mine.counts),
@@ -100,25 +173,17 @@ export interface ColdRebaseCorrection {
 }
 
 /**
- * Пара станів, диф якої виправляє лише whole-blob рядки, які холодний запис міг
- * затерти. «Що вже лежить у SQLite» = моє значення, якщо воно відрізнялось від
- * порожнього стану (тоді dual-write його записав), інакше диск. Сутності в
- * `prev` беремо зі злитого стану: вони або вже на диску, або дійшли своїми
- * опами, тож їм корекція не потрібна.
+ * Пара станів, диф якої дає ЛИШЕ whole-blob рядки: `prev` = злитий стан із
+ * блобами ДИСКА, `next` = злитий стан. Сутності однакові за посиланням, тож
+ * решти опів диф не дає. Якщо патч нічого не змінює щодо диска, пара рівна, і
+ * опів не буде (writer усе одно знімає журнал патча).
  */
-export function computeColdRebaseCorrection(
+export function buildColdRebaseCorrection(
   merged: StateFields,
-  mine: StateFields,
-): ColdRebaseCorrection | null {
-  const empty = defaultRoutineState();
-  const orderWritten = !sameJson(mine.habitOrder, empty.habitOrder ?? []);
-  const prefsWritten = !sameJson(mine.prefs, empty.prefs);
-  const prev: StateFields = {
-    ...merged,
-    habitOrder: orderWritten ? mine.habitOrder : merged.habitOrder,
-    prefs: prefsWritten ? mine.prefs : merged.prefs,
+  disk: StateFields,
+): ColdRebaseCorrection {
+  return {
+    prev: { ...merged, habitOrder: disk.habitOrder, prefs: disk.prefs },
+    next: merged,
   };
-  const orderDiffers = !sameJson(prev.habitOrder, merged.habitOrder);
-  const prefsDiffers = !sameJson(prev.prefs, merged.prefs);
-  return orderDiffers || prefsDiffers ? { prev, next: merged } : null;
 }

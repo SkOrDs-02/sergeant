@@ -438,7 +438,7 @@ export function RoutineCalendarPanel({
                         routine.completionNotes?.[
                           completionNoteKey(habitId, e.date)
                         ] && (
-                          <p className="truncate text-style-label text-muted">
+                          <p className="text-style-label text-muted [overflow-wrap:anywhere]">
                             {
                               routine.completionNotes[
                                 completionNoteKey(habitId, e.date)
