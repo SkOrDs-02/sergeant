@@ -21,8 +21,14 @@ export const NUTRITION_LOG_KEY = "nutrition_log_v1";
 export const NUTRITION_RECIPES_CACHE_KEY = "nutrition_recipes_cache_v1";
 
 export type NutritionGoal = string;
+/**
+ * `chatAI` — КБЖВ оцінив Сержант у чаті (`log_meal`, з 2026-11-30). До того
+ * такі записи йшли як `manual` і були невідрізнимі від набраних руками, тож
+ * поле ваги з пропорційним перерахунком їм не можна було дати, не давши
+ * його й ручним підсумкам (канон nutrition, 2026-09-11).
+ */
 export type MealMacroSource =
-  "manual" | "productDb" | "photoAI" | "recipeAI" | "recipe";
+  "manual" | "productDb" | "photoAI" | "recipeAI" | "recipe" | "chatAI";
 export type MealSource = "manual" | "photo";
 
 export interface MealTemplate {

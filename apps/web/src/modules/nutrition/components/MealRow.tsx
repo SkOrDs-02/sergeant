@@ -60,7 +60,7 @@ export function MealRow({ meal, onRemove, onEdit }: MealRowProps) {
   };
   const macroSource = String(meal?.macroSource || "manual");
   const sourceLabel =
-    macroSource === "photoAI"
+    macroSource === "photoAI" || macroSource === "chatAI"
       ? "Сержант"
       : macroSource === "recipeAI"
         ? "рецепт Сержанта"

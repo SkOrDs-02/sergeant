@@ -114,6 +114,20 @@ export const NUTRITION_CASES: ToolCase[] = [
     expectArgs: { log_meal: { amount_g: 150, kcal: 195 } },
   },
   {
+    // Фідбек власника 2026-11-30: «написав, що поснідав» — запис став
+    // «Перекусом», бо тул не мав параметра прийому.
+    name: "записати сніданок",
+    user: "Поснідав сирником з вівсянкою, 130 г, десь 320 ккал",
+    accept: ["log_meal"],
+    expectArgs: { log_meal: { meal_type: "breakfast", amount_g: 130 } },
+  },
+  {
+    name: "записати їжу з часом",
+    user: "Запиши: о 8:30 зʼїв два яйця, десь 160 ккал",
+    accept: ["log_meal"],
+    expectArgs: { log_meal: { time: ["08:30", "8:30"], kcal: 160 } },
+  },
+  {
     name: "згода списати з комори після запису",
     history: PANTRY_OFFER_HISTORY,
     dataExtra: PANTRY_OFFER_REFS,

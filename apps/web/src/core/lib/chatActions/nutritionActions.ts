@@ -8,7 +8,11 @@ import {
 import {
   buildPlacedItems,
   canonicalFoodKey,
+  deviceTimeOfDay,
+  isMealTypeId,
   matchFoodName,
+  mealTypeByHour,
+  mealTypeByNow,
   todayISODate,
 } from "@sergeant/nutrition-domain";
 import { mealGramsFromInput, pantryOfferHint } from "./nutritionPantryOffer";
@@ -71,15 +75,50 @@ const PANTRY_ITEM_FORMS: UaPluralForms = {
   many: "позицій",
 };
 
+/**
+ * «8:30» / «08:30» / «8.30» → «08:30»; усе інше (порожньо, «вранці», 25:00)
+ * → null, і запис отримує поточний час.
+ */
+function normalizeMealTime(raw: unknown): string | null {
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(String(raw ?? "").trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return `${String(hours).padStart(2, "0")}:${match[2]}`;
+}
+
 export function handleNutritionAction(
   action: ChatAction,
 ): ChatActionResult | undefined {
   switch (action.name) {
     case "log_meal": {
-      const { name, kcal, protein_g, fat_g, carbs_g, amount_g } = (
-        action as LogMealAction
-      ).input;
+      const {
+        name,
+        kcal,
+        protein_g,
+        fat_g,
+        carbs_g,
+        amount_g,
+        meal_type,
+        time,
+      } = (action as LogMealAction).input;
       const grams = mealGramsFromInput(amount_g);
+      // Без явного прийому й часу запис ставав «Перекусом о 00:00»:
+      // `normalizeMeal` бере `snack` і порожній час за замовчуванням
+      // (фідбек власника 2026-11-30, «написав, що поснідав»). Названі
+      // людиною прийом і час — від моделі (`meal_type`, `time`); інакше той
+      // самий дефолт, що й у ручному додаванні: прийом за годиною, час
+      // пристрою. Прийом за годиною береться з НАЗВАНОГО часу, якщо він є:
+      // «їв о 8:30» без слова «сніданок» — це сніданок, а не обід.
+      const now = new Date();
+      const named = normalizeMealTime(time);
+      const mealTime = named ?? deviceTimeOfDay(now);
+      const mealType = isMealTypeId(meal_type)
+        ? meal_type
+        : named
+          ? mealTypeByHour(Number(named.slice(0, 2)))
+          : mealTypeByNow(now);
       const todayKey = todayISODate();
       const mealId = generatePrefixedId("m");
       // `addLogEntry` runs the entry through `normalizeMeal`, filling the
@@ -91,6 +130,11 @@ export function handleNutritionAction(
           id: mealId,
           name: name || "Без назви",
           amount_g: grams,
+          mealType,
+          time: mealTime,
+          // Оцінка Сержанта, не ручний підсумок: аркуш редагування дає
+          // такому запису поле ваги з пропорційним перерахунком.
+          macroSource: "chatAI",
           macros: {
             kcal: Number(kcal) || 0,
             protein_g: Number(protein_g) || 0,
