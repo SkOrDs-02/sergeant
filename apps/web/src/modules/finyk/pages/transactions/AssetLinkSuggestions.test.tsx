@@ -84,4 +84,22 @@ describe("AssetLinkSuggestions", () => {
     );
     expect(reject).toHaveBeenCalledWith(suggestion);
   });
+
+  it("показує дату операції і відкриває саму операцію по тапу", () => {
+    const onOpenTransaction = vi.fn();
+    render(
+      <AssetLinkSuggestions
+        suggestions={[suggestion]}
+        accept={vi.fn()}
+        reject={vi.fn()}
+        createFrom={vi.fn()}
+        onOpenTransaction={onOpenTransaction}
+      />,
+    );
+    const open = screen.getByRole("button", {
+      name: /^Відкрити операцію «Купівля облігацій», 1[23] лист\./,
+    });
+    fireEvent.click(open);
+    expect(onOpenTransaction).toHaveBeenCalledWith(suggestion);
+  });
 });
