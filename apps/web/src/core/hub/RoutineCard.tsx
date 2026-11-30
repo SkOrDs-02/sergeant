@@ -151,12 +151,14 @@ export default function RoutineCard({ period, offset }: RoutineCardProps) {
     const pausedFrom = localDateKey(new Date());
     return {
       cur: aggregateHabits(routineState, w.cur, { pausedFrom }),
-      // Попередній відрізок оцінюємо станом на його останній день: інакше
-      // гнучка звичка брала б весь закритий тиждень (і відмітки після цієї
-      // точки), а поточний відрізок лише дні до сьогодні.
+      // Поточний період іде (`w.partial`): попередній оцінюємо станом на його
+      // останній (обрізаний) день, інакше гнучка звичка брала б весь закритий
+      // тиждень і відмітки після цієї точки. Закритий період (offset < 0):
+      // обидва відрізки міряються справжнім «сьогодні» (як `cur`), тож усі
+      // їхні тижні завершені й оцінюються однаково, чи це cur, чи prev.
       prev: aggregateHabits(routineState, w.prev, {
         pausedFrom,
-        todayKey: w.prev[w.prev.length - 1],
+        ...(w.partial ? { todayKey: w.prev[w.prev.length - 1] } : {}),
       }),
       dates: w.dates,
       partial: w.partial,

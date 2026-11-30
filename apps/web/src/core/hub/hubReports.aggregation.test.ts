@@ -1093,3 +1093,71 @@ describe("reportWindows — дельта незавершеного період
     expect(report.workouts.prev.count).toBe(2);
   });
 });
+
+// ── Закритий період: prev оцінюється так само, як cur ────────────────────────
+
+describe("aggregateReport — habits: закритий період", () => {
+  const flexible = {
+    id: "f",
+    name: "Біг",
+    recurrence: "flexible",
+    weekdays: [],
+    startDate: "2026-09-01",
+    weeklyTargetHistory: [{ from: "2026-09-01", target: 3 }],
+    archived: false,
+    paused: false,
+    createdAt: "2026-09-01T08:00:00.000Z",
+  } as unknown as Habit;
+  const inputsWith = (completions: string[]) => ({
+    rawFizrukWorkouts: null,
+    finyk: {} as Parameters<typeof aggregateReport>[2]["finyk"],
+    routineState: {
+      habits: [flexible],
+      completions: { f: completions },
+      skips: {},
+    } as unknown as Parameters<typeof aggregateReport>[2]["routineState"],
+    nutritionLog: {},
+  });
+
+  it("тиждень offset −1: закритий минулий тиждень дає ті самі числа, що й як cur", () => {
+    // Пн 2026-11-30. Ціль 3, відмітки Пн+Вт в обох тижнях.
+    const now = new Date(2026, 10, 30, 12, 0, 0);
+    const inputs = inputsWith([
+      "2026-11-16",
+      "2026-11-17",
+      "2026-11-23",
+      "2026-11-24",
+    ]);
+    const report = aggregateReport("week", -1, inputs, now);
+    // Той самий тиждень 16-22.11 як cur (offset −2).
+    const asCur = aggregateReport("week", -2, inputs, now).habits.cur;
+
+    expect(report.habits.cur.pct).toBe(67);
+    expect(report.habits.prev.scheduled).toBe(asCur.scheduled);
+    expect(report.habits.prev.pct).toBe(asCur.pct);
+    expect(report.habits.prev.pct).toBe(67);
+    expect(report.habits.prev.scheduled).not.toBe(0);
+  });
+
+  it("місяць offset −1: prev = жовтень (закінчується Сб 31.10) дорівнює жовтню як cur", () => {
+    // 2026-12-15: cur = листопад, prev = жовтень. Відмітка лише Пн 26.10;
+    // тиждень 26.10-01.11 закритий, ціль 3 недосяжна лише по факту → 1/3.
+    const now = new Date(2026, 11, 15, 12, 0, 0);
+    const inputs = inputsWith(["2026-10-26"]);
+    const report = aggregateReport("month", -1, inputs, now);
+    const asCur = aggregateReport("month", -2, inputs, now).habits.cur;
+
+    expect(report.habits.prev.scheduled).toBe(asCur.scheduled);
+    expect(report.habits.prev.pct).toBe(asCur.pct);
+    expect(report.habits.prev.scheduled).not.toBe(0);
+  });
+
+  it("поточний період іде: prev лишається станом на свою точку", () => {
+    // Ср 2026-11-25, тиждень 23-29.11: prev = 16-18.11. Відмітка 16.11 у
+    // минулому тижні; тиждень «ще досяжний» на точку 18.11 → знаменник 0.
+    const now = new Date(2026, 10, 25, 12, 0, 0);
+    const inputs = inputsWith(["2026-11-16"]);
+    const report = aggregateReport("week", 0, inputs, now);
+    expect(report.habits.prev.scheduled).toBe(0);
+  });
+});

@@ -442,12 +442,14 @@ export function aggregateReport(
     habits: {
       // «Сьогодні» для правила досяжності: справжній день пристрою, а не
       // останній день вікна (минулий місяць не мусить вважати свій хвіст
-      // тижня «ще досяжним»); попередній відрізок — станом на свою точку.
+      // тижня «ще досяжним»). Попередній відрізок — станом на свою точку лише
+      // поки поточний період іде (`w.partial`); закритий період міряється
+      // справжнім «сьогодні», як cur.
       cur: aggregateHabits(inputs.routineState, w.cur, {
         todayKey: localDateKey(now),
       }),
       prev: aggregateHabits(inputs.routineState, w.prev, {
-        todayKey: w.prev[w.prev.length - 1],
+        todayKey: w.partial ? w.prev[w.prev.length - 1] : localDateKey(now),
       }),
     },
     kcal: {
