@@ -236,6 +236,127 @@ describe("computePrefsPatch (data-04)", () => {
     });
   });
 
+  describe("сирий prev: порівняння з показаним (normalize(prev)), не з дефолтами", () => {
+    const rawPrev = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(o),
+    });
+    const normNext = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(o)),
+    });
+
+    it("блокер: ручна ціль без adaptiveGoalEnabled, вмикання автокалібрування -> ключ їде", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const shown = normalizeNutritionPrefs(prevObj);
+      expect(shown.adaptiveGoalEnabled).toBe(false);
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            adaptiveGoalEnabled: true,
+            adaptiveGoalLastUpdatedAt: null,
+          }),
+        )?.keys ?? {};
+      expect(keys["adaptiveGoalEnabled"]).toBe(true);
+      // `adaptiveGoalLastUpdatedAt: null` збігається з показаним: не їде.
+      expect("adaptiveGoalLastUpdatedAt" in keys).toBe(false);
+    });
+
+    it("вимкнений-за-замовчуванням тумблер + зміна adaptiveGoalLastUpdatedAt -> обидва", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            adaptiveGoalEnabled: true,
+            adaptiveGoalLastUpdatedAt: "2026-11-30T10:00:00.000Z",
+          }),
+        )?.keys ?? {};
+      expect(keys).toEqual({
+        adaptiveGoalEnabled: true,
+        adaptiveGoalLastUpdatedAt: "2026-11-30T10:00:00.000Z",
+      });
+    });
+
+    it("вмикання автокалібрування разом зі зміною цілі -> обидва ключі", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            dailyTargetKcal: 2300,
+            adaptiveGoalEnabled: true,
+          }),
+        )?.keys ?? {};
+      expect(keys).toEqual({
+        dailyTargetKcal: 2300,
+        adaptiveGoalEnabled: true,
+      });
+    });
+
+    it("prev без dailyTargetKcal, зміна іншого ключа -> adaptiveGoalEnabled немає", () => {
+      const prevObj = { goal: "balanced" };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, waterGoalMl: 2500 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ waterGoalMl: 2500 });
+      expect("adaptiveGoalEnabled" in keys).toBe(false);
+    });
+
+    it("property: патч = змінений відносно показаного/сирого, 200 пар", () => {
+      const pool: Record<string, unknown[]> = {
+        dailyTargetKcal: [1800, 2100],
+        waterGoalMl: [1500, 2000, 2500],
+        servings: [1, 2, 3],
+        reminderHour: [8, 12, 20],
+        adaptiveGoalEnabled: [true, false],
+        goal: ["balanced", "cut"],
+        timeMinutes: [25, 40],
+      };
+      const names = Object.keys(pool);
+      let seed = 12345;
+      const rnd = (n: number) => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return Math.floor((seed / 4294967296) * n);
+      };
+      const eq = (a: unknown, b: unknown) =>
+        JSON.stringify(a) === JSON.stringify(b);
+      for (let i = 0; i < 200; i += 1) {
+        const prevObj: Record<string, unknown> = {};
+        for (const nm of names) {
+          if (rnd(2) === 1) {
+            const vals = pool[nm]!;
+            prevObj[nm] = vals[rnd(vals.length)];
+          }
+        }
+        const k = names[rnd(names.length)]!;
+        const vals = pool[k]!;
+        const changed = vals[rnd(vals.length)];
+        const nextRaw = { ...prevObj, [k]: changed };
+        const shown = normalizeNutritionPrefs(prevObj) as unknown as Record<
+          string,
+          unknown
+        >;
+        const nextN = normalizeNutritionPrefs(nextRaw) as unknown as Record<
+          string,
+          unknown
+        >;
+        const patch = computePrefsPatch(rawPrev(prevObj), normNext(nextRaw));
+        const pk = patch?.keys ?? {};
+        if (!eq(shown[k], nextN[k])) expect(k in pk).toBe(true);
+        for (const j of Object.keys(nextN)) {
+          const ref = j in prevObj ? prevObj[j] : shown[j];
+          expect(j in pk, `i=${i} key=${j}`).toBe(!eq(ref, nextN[j]));
+        }
+      }
+    });
+  });
+
   it("без prev (перше створення) -> повна заміна", () => {
     expect(computePrefsPatch(null, base)).toBeUndefined();
   });
