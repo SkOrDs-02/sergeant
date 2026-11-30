@@ -116,12 +116,20 @@ function normalizePrefs(x: unknown): NutritionPrefs {
       p.recipePantryMode === "only" || p.recipePantryMode === "ignore"
         ? p.recipePantryMode
         : "prefer",
-    kitchenEquipment: normalizeNutritionPrefs({
-      kitchenEquipment: p.kitchenEquipment,
-    }).kitchenEquipment,
-    kitchenEquipmentCustom: normalizeNutritionPrefs({
-      kitchenEquipmentCustom: p.kitchenEquipmentCustom,
-    }).kitchenEquipmentCustom,
+    // Обидва ключі одним викликом: свій прилад «Духовка» стає `oven`.
+    ...(p.kitchenEquipment !== undefined ||
+    p.kitchenEquipmentCustom !== undefined
+      ? (() => {
+          const eq = normalizeNutritionPrefs({
+            kitchenEquipment: p.kitchenEquipment,
+            kitchenEquipmentCustom: p.kitchenEquipmentCustom,
+          });
+          return {
+            kitchenEquipment: eq.kitchenEquipment,
+            kitchenEquipmentCustom: eq.kitchenEquipmentCustom,
+          };
+        })()
+      : {}),
     dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
     dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
     dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),

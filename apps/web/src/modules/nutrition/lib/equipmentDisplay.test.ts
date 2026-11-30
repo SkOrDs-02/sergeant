@@ -128,3 +128,47 @@ describe("страви планів", () => {
     expect(weekMealEquipment({ mealEquipment: [] }, 0)).toBeNull();
   });
 });
+
+describe("readEquipment: missing за поточною технікою", () => {
+  const stale = { id: "oven", missing: true };
+  it("збережене missing перераховується: духовку з'явилась -> без попередження", () => {
+    expect(readEquipment(stale, { kitchenEquipment: ["oven"] })?.missing).toBe(
+      false,
+    );
+  });
+  it("збережене false, а духовку зняли -> попередження", () => {
+    expect(
+      readEquipment(
+        { id: "oven", missing: false },
+        { kitchenEquipment: ["stove"] },
+      )?.missing,
+    ).toBe(true);
+  });
+  it("порожня поточна техніка: попереджень немає", () => {
+    expect(readEquipment(stale, {})?.missing).toBe(false);
+    expect(
+      readEquipment(stale, { kitchenEquipment: [], kitchenEquipmentCustom: [] })
+        ?.missing,
+    ).toBe(false);
+  });
+  it("свій прилад: порівняння за назвою без регістру", () => {
+    const raw = { id: "other", label: "Казан", missing: true };
+    expect(
+      readEquipment(raw, { kitchenEquipmentCustom: ["казан"] })?.missing,
+    ).toBe(false);
+    expect(readEquipment(raw, { kitchenEquipment: ["stove"] })?.missing).toBe(
+      true,
+    );
+  });
+  it("без current береться збережене поле", () => {
+    expect(readEquipment(stale)?.missing).toBe(true);
+  });
+  it("day/week читачі передають поточну техніку", () => {
+    const cur = { kitchenEquipment: ["oven"] };
+    expect(dayMealEquipment({ equipment: stale }, cur)?.missing).toBe(false);
+    expect(
+      weekMealEquipment({ meals: ["a"], mealEquipment: [stale] }, 0, cur)
+        ?.missing,
+    ).toBe(false);
+  });
+});

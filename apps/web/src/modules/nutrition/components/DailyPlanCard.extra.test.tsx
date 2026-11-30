@@ -361,7 +361,7 @@ describe("DailyPlanCard — weekPlan section", () => {
     } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
     render(
       <DailyPlanCard
-        prefs={EMPTY_PREFS}
+        prefs={{ ...EMPTY_PREFS, kitchenEquipment: ["stove"] }}
         {...defaultHandlers}
         weekPlan={plan}
       />,
@@ -371,6 +371,34 @@ describe("DailyPlanCard — weekPlan section", () => {
     expect(within(chicken).getByText("Потрібна духовка")).toBeInTheDocument();
     const oats = screen.getByText("Вівсянка").closest("li")!;
     expect(within(oats).queryByText("Духовка")).toBeNull();
+  });
+
+  it("тижневий план: missing перераховується за поточною технікою", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Курка"],
+          mealEquipment: [{ id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={{ ...EMPTY_PREFS, kitchenEquipment: ["oven"] }}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
+    rerender(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
   });
 
   it("тижневий план: довжини meals і mealEquipment розійшлись, чипів немає", () => {

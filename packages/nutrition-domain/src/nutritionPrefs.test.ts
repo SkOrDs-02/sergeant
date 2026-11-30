@@ -16,8 +16,6 @@ describe("defaultNutritionPrefs", () => {
       exclude: "",
       recipeMealType: "any",
       recipePantryMode: "prefer",
-      kitchenEquipment: [],
-      kitchenEquipmentCustom: [],
       dailyTargetKcal: null,
       dailyTargetProtein_g: null,
       dailyTargetFat_g: null,
@@ -455,8 +453,13 @@ describe("trainingDayProteinEnabled", () => {
 });
 
 describe("normalizeNutritionPrefs: кухонна техніка", () => {
-  it("старі prefs без ключів дають []", () => {
+  it("старі prefs без ключів лишаються без ключів (синк не шле [])", () => {
     const r = normalizeNutritionPrefs({ goal: "balanced" });
+    expect("kitchenEquipment" in r).toBe(false);
+    expect("kitchenEquipmentCustom" in r).toBe(false);
+  });
+  it("явний [] зберігається (зняття останнього приладу)", () => {
+    const r = normalizeNutritionPrefs({ kitchenEquipment: [] });
     expect(r.kitchenEquipment).toEqual([]);
     expect(r.kitchenEquipmentCustom).toEqual([]);
   });

@@ -280,7 +280,7 @@ export function GeneratorCard({
         {recipes.length > 0 && (
           <div className="divide-y divide-line border-y border-line">
             {recipes.map((r, idx) => {
-              const equipment = readEquipment(r.equipment);
+              const equipment = readEquipment(r.equipment, prefs);
               const equipmentText = equipment ? equipmentLine(equipment) : null;
               return (
                 <div key={r.id || idx} className="overflow-hidden py-4">

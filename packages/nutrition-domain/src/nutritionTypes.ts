@@ -45,9 +45,9 @@ export interface NutritionPrefs {
   recipeMealType: MealTypeId | "any";
   recipePantryMode: "prefer" | "only" | "ignore";
   /** Кухонна техніка зі списку; `[]` = не вказано (без обмежень). */
-  kitchenEquipment: KitchenEquipmentId[];
-  /** Свої прилади (до 5, кожен до 40 символів). */
-  kitchenEquipmentCustom: string[];
+  kitchenEquipment?: KitchenEquipmentId[] | undefined;
+  /** Свої прилади (до 5, кожен до 40 символів). Відсутній ключ = `[]`. */
+  kitchenEquipmentCustom?: string[] | undefined;
   dailyTargetKcal: number | null;
   dailyTargetProtein_g: number | null;
   dailyTargetFat_g: number | null;

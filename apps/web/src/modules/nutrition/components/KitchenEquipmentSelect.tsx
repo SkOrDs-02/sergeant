@@ -41,6 +41,7 @@ import {
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 
 const copy = messages.nutrition.kitchenEquipment;
 
@@ -82,6 +83,13 @@ export function KitchenEquipmentSelect({
   const owned = prefs.kitchenEquipment ?? [];
   const custom = prefs.kitchenEquipmentCustom ?? [];
   const count = owned.length + custom.length;
+  // Плиту могли зняти в іншому екземплярі блоку чи синком: пояснення лише
+  // поки вона справді є в поточних prefs.
+  const showStoveNote = stoveAuto && owned.includes("stove");
+  // Поле цілей у DailyPlanCard так само вимкнене до першого pull (data-59/60):
+  // зміна на порожній копії затерла б список з іншого пристрою.
+  const firstPullLoading = useFirstCloudPullPhase() === "loading";
+  const locked = Boolean(disabled) || firstPullLoading;
 
   const toggle = (id: KitchenEquipmentId) => {
     const nextOwned = (list: readonly KitchenEquipmentId[]) =>
@@ -206,7 +214,7 @@ export function KitchenEquipmentSelect({
                 key={id}
                 type="button"
                 aria-pressed={owned.includes(id)}
-                disabled={disabled}
+                disabled={locked}
                 className={chipClass(owned.includes(id))}
                 onClick={() => toggle(id)}
               >
@@ -222,7 +230,7 @@ export function KitchenEquipmentSelect({
                   else customRefs.current.delete(name);
                 }}
                 aria-label={copy.customRemoveAria.replace("{name}", name)}
-                disabled={disabled}
+                disabled={locked}
                 className={chipClass(true)}
                 onClick={() => removeCustom(name)}
               >
@@ -246,7 +254,7 @@ export function KitchenEquipmentSelect({
                 aria-label={copy.customAriaLabel}
                 maxLength={KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX}
                 showCharCount={false}
-                disabled={disabled}
+                disabled={locked}
               />
             </div>
             <Button
@@ -254,24 +262,28 @@ export function KitchenEquipmentSelect({
               variant="outline"
               size="sm"
               onClick={addCustom}
-              disabled={disabled || !draft.trim()}
+              disabled={locked || !draft.trim()}
             >
               {copy.customAdd}
             </Button>
           </div>
-          <span
-            aria-live="polite"
-            className="block text-style-caption text-muted empty:hidden"
-          >
-            {stoveAuto ? copy.stoveAutoAdded : null}
-          </span>
-          {limitHit && (
-            <span role="status" className="block text-style-caption text-muted">
-              {copy.customLimit}
-            </span>
-          )}
         </div>
       )}
+      {/* Живі регіони змонтовані завжди (без display:none): скрінрідер
+          озвучує лише зміну тексту в регіоні, що вже був у DOM. Порожні
+          вони не мають висоти. */}
+      <div
+        aria-live="polite"
+        className={cn("text-style-caption text-muted", showStoveNote && "mt-2")}
+      >
+        {showStoveNote ? copy.stoveAutoAdded : null}
+      </div>
+      <div
+        role="status"
+        className={cn("text-style-caption text-muted", limitHit && "mt-2")}
+      >
+        {limitHit ? copy.customLimit : null}
+      </div>
     </div>
   );
 }

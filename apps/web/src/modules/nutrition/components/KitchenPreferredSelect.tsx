@@ -16,6 +16,7 @@ import {
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { resolvePreferredEquipment } from "../lib/equipmentRequest";
 
 const copy = messages.nutrition.kitchenEquipment;
@@ -36,6 +37,8 @@ export function KitchenPreferredSelect({
   onChange,
   disabled,
 }: KitchenPreferredSelectProps) {
+  // Як і поля цілей: до першого pull вибір не приймаємо (data-59/60).
+  const firstPullLoading = useFirstCloudPullPhase() === "loading";
   const { owned, custom } = canonicalizeEquipment(
     prefs.kitchenEquipment,
     prefs.kitchenEquipmentCustom,
@@ -63,7 +66,7 @@ export function KitchenPreferredSelect({
         items={items}
         value={current}
         onChange={(v) => onChange(v === ANY ? null : v)}
-        disabled={disabled}
+        disabled={disabled || firstPullLoading}
       />
     </div>
   );

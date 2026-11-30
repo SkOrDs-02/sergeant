@@ -87,8 +87,8 @@ describe("nutrition backup", () => {
 
   it("кухонна техніка: ключі prefs проходять експорт і відновлення нормалізованими", () => {
     const exportedKeys = buildNutritionBackupPayload().data.prefs;
-    expect(exportedKeys.kitchenEquipment).toEqual([]);
-    expect(exportedKeys.kitchenEquipmentCustom).toEqual([]);
+    expect(exportedKeys.kitchenEquipment ?? []).toEqual([]);
+    expect(exportedKeys.kitchenEquipmentCustom ?? []).toEqual([]);
 
     void applyNutritionBackupPayload({
       kind: NUTRITION_BACKUP_KIND,
@@ -114,6 +114,31 @@ describe("nutrition backup", () => {
       | undefined;
     expect(persisted?.kitchenEquipment).toEqual(["airfryer"]);
     expect(persisted?.kitchenEquipmentCustom).toEqual(["Казан", "Тандир"]);
+  });
+
+  it("кухонна техніка: свій прилад зі збігом підпису переходить в owned", () => {
+    void applyNutritionBackupPayload({
+      kind: NUTRITION_BACKUP_KIND,
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        stateSchemaVersion: 1,
+        pantries: [],
+        activePantryId: "home",
+        prefs: {
+          kitchenEquipment: [],
+          kitchenEquipmentCustom: ["Духовка", "Казан"],
+        },
+      },
+    });
+    const persisted = triggerSpy.mock.calls
+      .map((c) => (c[1] as NutritionDualWriteState | undefined)?.prefs)
+      .filter((p) => p != null)
+      .map((p) => JSON.parse(p.prefsJson) as Record<string, unknown>)
+      .filter((p) => "kitchenEquipment" in p)
+      .at(-1);
+    expect(persisted?.["kitchenEquipment"]).toEqual(["oven"]);
+    expect(persisted?.["kitchenEquipmentCustom"]).toEqual(["Казан"]);
   });
 
   it("apply also persists log when a valid object is supplied", () => {

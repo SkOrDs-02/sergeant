@@ -96,8 +96,9 @@ export function defaultNutritionPrefs(): NutritionPrefs {
     exclude: "",
     recipeMealType: "any",
     recipePantryMode: "prefer",
-    kitchenEquipment: [],
-    kitchenEquipmentCustom: [],
+    // Ключі техніки навмисно відсутні: «не вказано» читачі трактують як `[]`
+    // (`?? []`), а рядок prefs, старший за фічу, не обростає порожніми
+    // списками й не шле їх патчем у синк.
     dailyTargetKcal: null,
     dailyTargetProtein_g: null,
     dailyTargetFat_g: null,
@@ -209,8 +210,15 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
         raw["recipePantryMode"] === "ignore"
           ? raw["recipePantryMode"]
           : "prefer",
-      kitchenEquipment: equipment.owned,
-      kitchenEquipmentCustom: equipment.custom,
+      // Ключі техніки лише коли вони були у вході: інакше `computePrefsPatch`
+      // на старому рядку надіслав би `[]` і міг затерти список з іншого
+      // пристрою. Явне зняття останнього приладу лишає ключ зі значенням `[]`.
+      ...("kitchenEquipment" in raw || "kitchenEquipmentCustom" in raw
+        ? {
+            kitchenEquipment: equipment.owned,
+            kitchenEquipmentCustom: equipment.custom,
+          }
+        : {}),
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",
       dailyTargetKcal: cappedGoal(raw["dailyTargetKcal"], GOAL_INPUT_MAX.kcal),
       dailyTargetProtein_g: cappedGoal(

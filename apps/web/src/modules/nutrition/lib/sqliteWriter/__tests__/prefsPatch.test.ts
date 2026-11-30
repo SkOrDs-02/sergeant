@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { normalizeNutritionPrefs } from "@sergeant/nutrition-domain";
 
 import {
   buildPrefsOutboxRow,
@@ -58,6 +59,36 @@ describe("computePrefsPatch (data-04)", () => {
     expect(computePrefsPatch(base, next)?.keys).toEqual({
       mealTemplates: [{ id: "t1" }, { id: "t2" }],
     });
+  });
+
+  it("техніка: зміна води на старому рядку не шле ключів техніки", () => {
+    const old = { ...base, prefsJson: JSON.stringify({ waterGoalMl: 2000 }) };
+    const nextRaw = { ...JSON.parse(old.prefsJson), waterGoalMl: 2500 };
+    const next = {
+      ...old,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(nextRaw)),
+    };
+    const prev = {
+      ...old,
+      prefsJson: JSON.stringify(
+        normalizeNutritionPrefs(JSON.parse(old.prefsJson)),
+      ),
+    };
+    const keys = computePrefsPatch(prev, next)?.keys ?? {};
+    expect(keys["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in keys).toBe(false);
+    expect("kitchenEquipmentCustom" in keys).toBe(false);
+  });
+
+  it("техніка: зняття останнього приладу шле []", () => {
+    const mk = (eq: string[]) => ({
+      ...base,
+      prefsJson: JSON.stringify(
+        normalizeNutritionPrefs({ kitchenEquipment: eq }),
+      ),
+    });
+    const keys = computePrefsPatch(mk(["oven"]), mk([]))?.keys ?? {};
+    expect(keys["kitchenEquipment"]).toEqual([]);
   });
 
   it("без prev (перше створення) -> повна заміна", () => {

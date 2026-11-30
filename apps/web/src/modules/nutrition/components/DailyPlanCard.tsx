@@ -366,7 +366,7 @@ export function DailyPlanCard({
                         <li key={j}>
                           {line}
                           <EquipmentBadges
-                            equipment={weekMealEquipment(d, j)}
+                            equipment={weekMealEquipment(d, j, prefs)}
                             className="ml-1.5 align-middle"
                           />
                         </li>
@@ -489,6 +489,7 @@ export function DailyPlanCard({
                       handleRegen(type, index, String(meal.name ?? ""))
                     }
                     busy={busy || dayPlanBusy}
+                    equipmentContext={prefs}
                   />
                 ),
               )}

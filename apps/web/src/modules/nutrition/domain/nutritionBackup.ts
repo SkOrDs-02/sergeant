@@ -3,6 +3,7 @@
  * Status: Active
  */
 import {
+  canonicalizeEquipment,
   normalizeNutritionPrefs,
   normalizeWaterLog,
   type WaterLog,
@@ -193,12 +194,21 @@ function normalizePrefs(x: unknown): NutritionPrefs {
     exclude: p.exclude == null ? "" : String(p.exclude),
     recipeMealType: p.recipeMealType,
     recipePantryMode: p.recipePantryMode,
-    kitchenEquipment: normalizeNutritionPrefs({
-      kitchenEquipment: p.kitchenEquipment,
-    }).kitchenEquipment,
-    kitchenEquipmentCustom: normalizeNutritionPrefs({
-      kitchenEquipmentCustom: p.kitchenEquipmentCustom,
-    }).kitchenEquipmentCustom,
+    // Один виклик на обидва ключі: свій прилад «Духовка» стає `oven`.
+    // Ключі лише коли були у вході (старий бекап не шле `[]` у синк).
+    ...(p.kitchenEquipment !== undefined ||
+    p.kitchenEquipmentCustom !== undefined
+      ? (() => {
+          const eq = canonicalizeEquipment(
+            p.kitchenEquipment,
+            p.kitchenEquipmentCustom,
+          );
+          return {
+            kitchenEquipment: eq.owned,
+            kitchenEquipmentCustom: eq.custom,
+          };
+        })()
+      : {}),
     dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
     dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
     dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),
