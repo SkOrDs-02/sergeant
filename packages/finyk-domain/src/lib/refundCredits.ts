@@ -27,7 +27,11 @@ import { INTERNAL_TRANSFER_ID } from "../constants";
 import { txSplitsFor } from "../domain/debtLinkKeys.js";
 import { isForeignAccountTx } from "./foreignAccountTx.js";
 import { getExpenseCategoryForTransaction } from "./categories.js";
-import { netOfRefund, type RefundCredit } from "./refundNet.js";
+import {
+  netOfRefund,
+  REFUND_CATEGORY_PREFIX,
+  type RefundCredit,
+} from "./refundNet.js";
 import type { MerchantRuleIndex } from "./merchantRules.js";
 import {
   sanitizeTxSplitList,
@@ -35,10 +39,7 @@ import {
   type TxSplitsLike,
 } from "./transactions.js";
 
-export { netOfRefund, type RefundCredit };
-
-/** Префікс маркера в `finyk_tx_cats`; справжні id категорій його не мають. */
-export const REFUND_CATEGORY_PREFIX = "refund:";
+export { netOfRefund, REFUND_CATEGORY_PREFIX, type RefundCredit };
 
 /** Категорія, коли в оригіналу немає ні сплітів, ні відомої категорії. */
 export const REFUND_FALLBACK_CATEGORY_ID = "other";

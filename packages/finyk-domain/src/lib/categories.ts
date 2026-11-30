@@ -15,6 +15,7 @@ import {
   type MerchantRuleKind,
   type MerchantRuleTxLike,
 } from "./merchantRules.js";
+import { REFUND_CATEGORY_PREFIX } from "./refundNet.js";
 import {
   legacyManualCategoryId,
   MANUAL_EXPENSE_TAXONOMY,
@@ -452,6 +453,18 @@ export function getExpenseCategoryForTransaction(
   );
 }
 
+/**
+ * Мітка підтвердженого повернення. Не категорія зі списку вибору: маркер
+ * `refund:<кат>` у `finyk_tx_cats` позначає надходження, яке не дохід, і без
+ * цієї гілки його опис («повернення») матчився б на «Кешбек».
+ */
+const REFUND_INCOME_CATEGORY: CategoryLike = MANUAL_INCOME_CATEGORIES.find(
+  (c) => c.id === "refund",
+) ?? {
+  id: "refund",
+  label: "Повернення",
+};
+
 /** Категорія НАДХОДЖЕННЯ; порядок джерел той самий, що у витрати. */
 export function getIncomeCategoryForTransaction(
   transaction: CategorizedTransactionLike,
@@ -459,6 +472,9 @@ export function getIncomeCategoryForTransaction(
   customCategories: CategoryLikeInput = [],
   merchantRules?: MerchantRuleIndex | null,
 ): CategoryLike {
+  if (overrideId?.startsWith(REFUND_CATEGORY_PREFIX)) {
+    return REFUND_INCOME_CATEGORY;
+  }
   const ruleId = overrideId
     ? null
     : getMerchantRuleCategoryId(

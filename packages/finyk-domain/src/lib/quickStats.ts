@@ -40,6 +40,7 @@ export interface FinykQuickStats {
    * Today's spends for the hub's cumulative day line: `[minutes since the
    * Kyiv day start, UAH]`, in time order. Same exclusion and split rules
    * as `todaySpent`, so the line ends exactly at it.
+   * Повернення сьогодні додають від'ємні кроки (накопичене не нижче нуля).
    */
   todayPoints: Array<[number, number]>;
 }
@@ -50,6 +51,8 @@ function todaySpendPoints(
   txSplits: TxSplitsLike,
   start: number,
   end: number,
+  refundCredits: readonly RefundCredit[] | undefined,
+  todaySpent: number,
 ): Array<[number, number]> {
   const excluded = new Set(excludedTxIds);
   const raw: Array<[number, number]> = [];
@@ -74,6 +77,37 @@ function todaySpendPoints(
     const rounded = Math.round(exact);
     points.push([minute, rounded - prevRounded]);
     prevRounded = rounded;
+  }
+  // Повернення сьогодні: від'ємні кроки на хвилину повернення, щоб лінія
+  // закінчувалась на `todaySpent`. Знімаємо рівно різницю «усього − нетто»
+  // (так само, як її застосував агрегат), не більше за накопичене на цей
+  // момент: накопичене значення не стає від'ємним. Залишок (повернення
+  // раніше за витрату) лягає на останню точку.
+  let remaining = prevRounded - todaySpent;
+  if (remaining > 0 && refundCredits?.length) {
+    const credits = refundCredits
+      .filter((c) => c.timeMs >= start && c.timeMs < end)
+      .map((c) => ({
+        minute: Math.floor((c.timeMs - start) / 60_000),
+        amount: Math.round(c.amountMinor / 100),
+      }))
+      .sort((a, b) => a.minute - b.minute);
+    const steps: Array<[number, number]> = [...points];
+    for (const credit of credits) {
+      if (remaining <= 0) break;
+      const spentBefore = steps
+        .filter(([m]) => m <= credit.minute)
+        .reduce((sum, [, a]) => sum + a, 0);
+      const take = Math.min(credit.amount, remaining, spentBefore);
+      if (take <= 0) continue;
+      steps.push([credit.minute, -take]);
+      remaining -= take;
+    }
+    if (remaining > 0 && steps.length > 0) {
+      const lastMinute = Math.max(...steps.map(([m]) => m));
+      steps.push([lastMinute, -remaining]);
+    }
+    return steps.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   }
   return points;
 }
@@ -128,6 +162,8 @@ export function computeFinykQuickStats({
     txSplits,
     todayStartMs,
     todayEndMs,
+    refundCredits,
+    todaySpent,
   );
 
   return { todaySpent, budgetLeft, todayPoints };

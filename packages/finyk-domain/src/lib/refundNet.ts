@@ -29,3 +29,6 @@ export function netOfRefund(
   const applied = Math.min(spent, Math.max(0, Math.round(creditMinor)));
   return { spentMinor: spent - applied, appliedMinor: applied };
 }
+
+/** Префікс маркера повернення в `finyk_tx_cats`; справжні id категорій його не мають. */
+export const REFUND_CATEGORY_PREFIX = "refund:";

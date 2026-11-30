@@ -3,6 +3,7 @@ import {
   getCategory,
   getExpenseCategoryForTransaction,
   getIncomeCategory,
+  getIncomeCategoryForTransaction,
   keywordMatches,
 } from "./categories";
 
@@ -188,5 +189,23 @@ describe("getIncomeCategory — соціальні виплати та хибн�
     ["Соцький Іван", "other-income"],
   ])("«%s» → %s", (desc, expected) => {
     expect(getIncomeCategory(desc).id).toBe(expected);
+  });
+});
+
+describe("getIncomeCategoryForTransaction — маркер повернення", () => {
+  const tx = { id: "r1", amount: 40_000, description: "Повернення коштів" };
+
+  it("маркер refund:<кат> дає мітку «Повернення», а не «Кешбек»", () => {
+    expect(getIncomeCategoryForTransaction(tx, null).id).toBe("cashback");
+    for (const marker of ["refund:food", "refund:shopping|prev:in_salary"]) {
+      expect(getIncomeCategoryForTransaction(tx, marker)).toMatchObject({
+        id: "refund",
+        label: "Повернення",
+      });
+    }
+  });
+
+  it("звичайна явна категорія не зачеплена", () => {
+    expect(getIncomeCategoryForTransaction(tx, "in_salary").id).toBe("salary");
   });
 });
