@@ -8,6 +8,10 @@ import { GOAL_INPUT_MAX } from "./nutritionGoals.js";
 import { isMealTypeId } from "./mealTypes.js";
 import { normalizeFavoriteIds } from "./nutritionFavorites.js";
 import {
+  normalizeCustomEquipment,
+  normalizeKitchenEquipment,
+} from "./kitchenEquipment.js";
+import {
   DEFAULT_WEEKLY_RATE_KG,
   WEEKLY_RATES_KG,
   type MealTemplate,
@@ -95,6 +99,8 @@ export function defaultNutritionPrefs(): NutritionPrefs {
     exclude: "",
     recipeMealType: "any",
     recipePantryMode: "prefer",
+    kitchenEquipment: [],
+    kitchenEquipmentCustom: [],
     dailyTargetKcal: null,
     dailyTargetProtein_g: null,
     dailyTargetFat_g: null,
@@ -201,6 +207,10 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
         raw["recipePantryMode"] === "ignore"
           ? raw["recipePantryMode"]
           : "prefer",
+      kitchenEquipment: normalizeKitchenEquipment(raw["kitchenEquipment"]),
+      kitchenEquipmentCustom: normalizeCustomEquipment(
+        raw["kitchenEquipmentCustom"],
+      ),
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",
       dailyTargetKcal: cappedGoal(raw["dailyTargetKcal"], GOAL_INPUT_MAX.kcal),
       dailyTargetProtein_g: cappedGoal(

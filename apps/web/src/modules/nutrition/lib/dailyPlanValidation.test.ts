@@ -26,6 +26,8 @@ function makePrefs(
     exclude: "",
     recipeMealType: "any",
     recipePantryMode: "prefer",
+    kitchenEquipment: [],
+    kitchenEquipmentCustom: [],
     dailyTargetKcal: null,
     dailyTargetProtein_g: null,
     dailyTargetFat_g: null,

@@ -193,6 +193,12 @@ function normalizePrefs(x: unknown): NutritionPrefs {
     exclude: p.exclude == null ? "" : String(p.exclude),
     recipeMealType: p.recipeMealType,
     recipePantryMode: p.recipePantryMode,
+    kitchenEquipment: normalizeNutritionPrefs({
+      kitchenEquipment: p.kitchenEquipment,
+    }).kitchenEquipment,
+    kitchenEquipmentCustom: normalizeNutritionPrefs({
+      kitchenEquipmentCustom: p.kitchenEquipmentCustom,
+    }).kitchenEquipmentCustom,
     dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
     dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
     dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),

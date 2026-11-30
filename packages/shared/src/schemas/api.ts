@@ -1077,6 +1077,62 @@ export const MealTypeIdSchema = z.enum([
 ]);
 export type MealTypeId = z.infer<typeof MealTypeIdSchema>;
 
+/**
+ * Кухонна техніка (спека nutrition-kitchen-equipment). ЄДИНЕ джерело списку
+ * ідентифікаторів: `nutrition-domain` залежить від `shared`, не навпаки, тож
+ * домен реекспортує цей список, а не оголошує свій.
+ */
+export const KitchenEquipmentIdSchema = z.enum([
+  "stove",
+  "oven",
+  "microwave",
+  "multicooker",
+  "airfryer",
+  "blender",
+  "grill",
+  "steamer",
+  "toaster",
+  "sandwich_maker",
+  "bread_maker",
+  "sous_vide",
+  "food_processor",
+]);
+export type KitchenEquipmentId = z.infer<typeof KitchenEquipmentIdSchema>;
+export const KITCHEN_EQUIPMENT_IDS: readonly KitchenEquipmentId[] =
+  KitchenEquipmentIdSchema.options;
+
+/** Скільки своїх приладів і яка довжина назви (нормалізація в домені). */
+export const KITCHEN_EQUIPMENT_CUSTOM_MAX = 5;
+export const KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX = 40;
+
+/**
+ * Техніка користувача для денного й тижневого плану: `owned` зі списку,
+ * `custom` свої назви. Порожні обидва списки = «техніку не вказано».
+ */
+export const EquipmentInputSchema = z.object({
+  owned: z
+    .array(KitchenEquipmentIdSchema)
+    .max(KITCHEN_EQUIPMENT_IDS.length)
+    .refine((a) => new Set(a).size === a.length, {
+      message: "duplicate equipment id",
+    }),
+  custom: z
+    .array(z.string().max(KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX))
+    .max(KITCHEN_EQUIPMENT_CUSTOM_MAX),
+});
+export type EquipmentInput = z.infer<typeof EquipmentInputSchema>;
+
+/**
+ * Те саме для рецептів + разовий вибір «сьогодні готую в…». `preferred`,
+ * якого немає в `owned`/`custom`, сервер ігнорує (не 400).
+ */
+export const RecipeEquipmentInputSchema = z.object({
+  owned: EquipmentInputSchema.shape.owned,
+  custom: EquipmentInputSchema.shape.custom,
+  preferred: z.string().max(KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX).optional(),
+});
+export type RecipeEquipmentInput = z.infer<typeof RecipeEquipmentInputSchema>;
+
 /** /api/nutrition/recommend-recipes */
 export const RecommendRecipesSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
@@ -1090,6 +1146,7 @@ export const RecommendRecipesSchema = z.object({
         .enum(["any", "breakfast", "lunch", "dinner", "snack"])
         .optional(),
       pantryMode: PantryModeSchema.optional(),
+      equipment: RecipeEquipmentInputSchema.optional(),
       locale: Locale,
     })
     .partial()
@@ -1125,6 +1182,7 @@ export const DayPlanSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
   /** Дефолт — `prefer` (історична поведінка ендпоінта до появи поля). */
   pantryMode: PantryModeSchema.optional(),
+  equipment: EquipmentInputSchema.optional(),
   targets: NutritionTargets.optional(),
   regenerateMealType: MealTypeIdSchema.optional(),
   /**
@@ -1151,6 +1209,7 @@ export const WeekPlanSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
   /** Дефолт — `prefer` (історична поведінка ендпоінта до появи поля). */
   pantryMode: PantryModeSchema.optional(),
+  equipment: EquipmentInputSchema.optional(),
   preferences: z
     .object({
       goal: z.string().max(40).optional(),

@@ -7015,6 +7015,46 @@
                 "type": "string",
                 "enum": ["prefer", "only", "ignore"]
               },
+              "equipment": {
+                "type": "object",
+                "properties": {
+                  "owned": {
+                    "maxItems": 13,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "stove",
+                        "oven",
+                        "microwave",
+                        "multicooker",
+                        "airfryer",
+                        "blender",
+                        "grill",
+                        "steamer",
+                        "toaster",
+                        "sandwich_maker",
+                        "bread_maker",
+                        "sous_vide",
+                        "food_processor"
+                      ]
+                    }
+                  },
+                  "custom": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  },
+                  "preferred": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": ["owned", "custom"]
+              },
               "locale": {
                 "type": "string",
                 "minLength": 2,
@@ -7102,6 +7142,42 @@
           "pantryMode": {
             "type": "string",
             "enum": ["prefer", "only", "ignore"]
+          },
+          "equipment": {
+            "type": "object",
+            "properties": {
+              "owned": {
+                "maxItems": 13,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "stove",
+                    "oven",
+                    "microwave",
+                    "multicooker",
+                    "airfryer",
+                    "blender",
+                    "grill",
+                    "steamer",
+                    "toaster",
+                    "sandwich_maker",
+                    "bread_maker",
+                    "sous_vide",
+                    "food_processor"
+                  ]
+                }
+              },
+              "custom": {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            },
+            "required": ["owned", "custom"]
           },
           "targets": {
             "type": "object",
@@ -7337,6 +7413,42 @@
           "pantryMode": {
             "type": "string",
             "enum": ["prefer", "only", "ignore"]
+          },
+          "equipment": {
+            "type": "object",
+            "properties": {
+              "owned": {
+                "maxItems": 13,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "stove",
+                    "oven",
+                    "microwave",
+                    "multicooker",
+                    "airfryer",
+                    "blender",
+                    "grill",
+                    "steamer",
+                    "toaster",
+                    "sandwich_maker",
+                    "bread_maker",
+                    "sous_vide",
+                    "food_processor"
+                  ]
+                }
+              },
+              "custom": {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            },
+            "required": ["owned", "custom"]
           },
           "preferences": {
             "type": "object",

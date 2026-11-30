@@ -47,6 +47,9 @@ export * from "./deviceDayKey.js";
 
 export * from "./nutritionTypes.js";
 export * from "./nutritionPrefs.js";
+// Кухонна техніка: список id (джерело в @sergeant/shared), підписи,
+// нормалізація, правило «чужого» приладу, підпис для кешу.
+export * from "./kitchenEquipment.js";
 export * from "./nutritionFavorites.js";
 export * from "./nutritionPantries.js";
 // Місця зберігання: плаский погляд на всі комори разом + правила, за

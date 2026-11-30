@@ -16,6 +16,8 @@ describe("defaultNutritionPrefs", () => {
       exclude: "",
       recipeMealType: "any",
       recipePantryMode: "prefer",
+      kitchenEquipment: [],
+      kitchenEquipmentCustom: [],
       dailyTargetKcal: null,
       dailyTargetProtein_g: null,
       dailyTargetFat_g: null,
@@ -449,5 +451,29 @@ describe("trainingDayProteinEnabled", () => {
       normalizeNutritionPrefs({ trainingDayProteinEnabled: "false" })
         .trainingDayProteinEnabled,
     ).toBe(false);
+  });
+});
+
+describe("normalizeNutritionPrefs: кухонна техніка", () => {
+  it("старі prefs без ключів дають []", () => {
+    const r = normalizeNutritionPrefs({ goal: "balanced" });
+    expect(r.kitchenEquipment).toEqual([]);
+    expect(r.kitchenEquipmentCustom).toEqual([]);
+  });
+  it("сміттєвий ввід відкидається, валідне лишається", () => {
+    const r = normalizeNutritionPrefs({
+      kitchenEquipment: ["oven", "oven", "nope", 7],
+      kitchenEquipmentCustom: ["  Казан ", "казан", "", 5],
+    });
+    expect(r.kitchenEquipment).toEqual(["oven"]);
+    expect(r.kitchenEquipmentCustom).toEqual(["Казан"]);
+  });
+  it("не-масиви дають []", () => {
+    const r = normalizeNutritionPrefs({
+      kitchenEquipment: "oven",
+      kitchenEquipmentCustom: { a: 1 },
+    });
+    expect(r.kitchenEquipment).toEqual([]);
+    expect(r.kitchenEquipmentCustom).toEqual([]);
   });
 });
