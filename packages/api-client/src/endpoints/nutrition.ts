@@ -1,5 +1,11 @@
 import type { HttpClient } from "../httpClient";
-import type { MealTypeId, NullableMacros } from "@sergeant/shared";
+import type {
+  EquipmentInput,
+  KitchenEquipmentId,
+  MealTypeId,
+  NullableMacros,
+  RecipeEquipmentInput,
+} from "@sergeant/shared";
 
 // ---------------------------------------------------------------------------
 // Response shapes returned by `apps/server/src/modules/nutrition/*`.
@@ -92,6 +98,27 @@ export interface NutritionPhotoResponse {
   rawText: string | null;
 }
 
+// kitchen equipment (спека nutrition-kitchen-equipment)
+/** Поле запиту `equipment` для day-plan / week-plan (верхній рівень тіла). */
+export type NutritionEquipmentInput = EquipmentInput;
+/** Поле запиту `preferences.equipment` для recommend-recipes (+ `preferred`). */
+export type NutritionRecipeEquipmentInput = RecipeEquipmentInput;
+
+/** Прилад страви плану. `missing` рахує сервер за списком із запиту. */
+export interface NutritionPlanMealEquipment {
+  id: KitchenEquipmentId | "other";
+  /** Назва приладу для `"other"`, інакше `null`. */
+  label: string | null;
+  missing: boolean;
+}
+
+/** Прилад рецепта: плюс режим, температура (30..300) і час (1..600). */
+export interface NutritionRecipeEquipment extends NutritionPlanMealEquipment {
+  mode: string | null;
+  temperatureC: number | null;
+  minutes: number | null;
+}
+
 // recommend-recipes
 export interface NutritionRecipe {
   title: string;
@@ -101,6 +128,8 @@ export interface NutritionRecipe {
   steps: string[];
   tips: string[];
   macros: NutritionMacros;
+  /** Лише коли запит ніс непорожню техніку; `null` для страви без приладу. */
+  equipment?: NutritionRecipeEquipment | null;
 }
 
 export interface NutritionRecipesResponse {
@@ -113,6 +142,11 @@ export interface NutritionWeekDay {
   label: string;
   note: string;
   meals: string[];
+  /**
+   * Прилад страви `meals[i]` (та сама довжина). Лише коли запит ніс
+   * непорожню техніку. Паралельний масив: `meals` лишається рядками.
+   */
+  mealEquipment?: (NutritionPlanMealEquipment | null)[];
 }
 
 export interface NutritionWeekPlan {
@@ -140,6 +174,8 @@ export interface NutritionDayMeal {
   protein_g: number | null;
   fat_g: number | null;
   carbs_g: number | null;
+  /** Лише коли запит ніс непорожню техніку. */
+  equipment?: NutritionPlanMealEquipment | null;
 }
 
 export interface NutritionDayPlan {

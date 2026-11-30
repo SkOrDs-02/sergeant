@@ -12,9 +12,17 @@ import { makeAiProviderError } from "../../obs/errors.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
 import {
   JSON_TEXT_STYLE_RULE,
+  dayPlanEquipmentPrompt,
+  equipmentPromptSection,
   pantryPromptSection,
+  resolveEquipment,
   resolvePantryMode,
+  type ResolvedEquipment,
 } from "../../lib/prompt-builders.js";
+import {
+  normalizeMealEquipment,
+  type PlanMealEquipment,
+} from "../../lib/equipmentNormalize.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
@@ -41,6 +49,8 @@ interface PlanMeal {
   protein_g: number | null;
   fat_g: number | null;
   carbs_g: number | null;
+  /** Лише коли запит ніс техніку. */
+  equipment?: PlanMealEquipment | null;
 }
 
 interface NormalizedDayPlan {
@@ -66,7 +76,11 @@ const PANTRY_RULE: Record<PantryMode, string> = {
     "- Комору НЕ враховуй: складай план вільно, з будь-яких доступних у магазині продуктів. Списку наявного тобі не передано – не вигадуй його вміст",
 };
 
-export function buildDayPlanSystem(mode: PantryMode = "prefer"): string {
+export function buildDayPlanSystem(
+  mode: PantryMode = "prefer",
+  equipment: ResolvedEquipment | null = null,
+): string {
+  const eq = dayPlanEquipmentPrompt(equipment);
   return `Ти нутріціолог і шеф-кухар. Відповідай ТІЛЬКИ українською. Пиши лише українською: яйця, а не яйца.
 
 ${ADVICE_BOUNDARY_RULE}
@@ -85,7 +99,7 @@ ${JSON_TEXT_STYLE_RULE}
       "kcal": number|null,
       "protein_g": number|null,
       "fat_g": number|null,
-      "carbs_g": number|null
+      "carbs_g": number|null${eq.jsonField}
     }
   ],
   "totalKcal": number|null,
@@ -97,7 +111,7 @@ ${JSON_TEXT_STYLE_RULE}
 
 Правила:
 - Сніданок (breakfast), обід (lunch), вечеря (dinner), і 1-2 перекуси (snack)
-${PANTRY_RULE[mode]}
+${PANTRY_RULE[mode]}${eq.rule}
 - Загальні макроси мають максимально відповідати цільовим значенням: кожен з білків, жирів і вуглеводів тримай у межах ±10% його цілі. Не добирай калорії одним макро за рахунок іншого
 - Арифметика: ккал = 4×білки + 9×жири + 4×вуглеводи. Приклад для цілі 2000 ккал, Б 120, Ж 67, В 220: сніданок 450 ккал (Б 25, Ж 15, В 60), обід 650 (Б 45, Ж 22, В 70), вечеря 600 (Б 40, Ж 20, В 55), перекуси 300 (Б 10, Ж 10, В 35): разом Б 120, Ж 67, В 220, 4×120 + 9×67 + 4×220 = 1963 ≈ 2000. Жири найчастіше недобирають: додавай олію, горіхи, жирніший сир, авокадо, жирну рибу
 - "note" описує план (з чого складається день), а не оцінює його: без «добре», «чудово», «хороший бонус» і порівнянь із ціллю
@@ -147,7 +161,10 @@ function sumMeals(meals: PlanMeal[], key: keyof PlanMeal): number | null {
   return Math.round(total * 10) / 10;
 }
 
-function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
+function normalizeDayPlan(
+  parsed: unknown,
+  equipment: ResolvedEquipment | null = null,
+): NormalizedDayPlan {
   const obj =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -182,6 +199,9 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
         protein_g: gramsOrNull(rec["protein_g"]),
         fat_g: gramsOrNull(rec["fat_g"]),
         carbs_g: gramsOrNull(rec["carbs_g"]),
+        ...(equipment
+          ? { equipment: normalizeMealEquipment(rec["equipment"], equipment) }
+          : {}),
       };
     })
     .filter((v): v is PlanMeal => Boolean(v))
@@ -301,6 +321,8 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
     replaceMeal,
     locale,
   } = input;
+  const equipment = resolveEquipment(input.equipment);
+  const equipmentSec = equipmentPromptSection(equipment);
   const loc = String(locale || "uk-UA");
   // Один режим на весь запит – і в секцію комори, і в system-промпт.
   // `only` із порожньою коморою відсікає pantryPromptSection до виклику LLM.
@@ -331,10 +353,10 @@ export function buildDayPlanPrompt(input: DayPlanInput): {
 ${targetsStr}
 
 ${pantrySec}
-
+${equipmentSec ? `\n${equipmentSec}\n` : ""}
 ${regenStr}`;
 
-  return { system: buildDayPlanSystem(mode), user: prompt };
+  return { system: buildDayPlanSystem(mode, equipment), user: prompt };
 }
 
 /**
@@ -380,7 +402,8 @@ export default async function handler(
   // Обірваний / не-JSON вивід або план без жодного прийому: 502, квота
   // повертається (5xx refundable). Раніше це був 200 з порожнім планом.
   if (!isParsedJson(jsonParsed)) throw makeAiBadOutputError(res, "day-plan");
-  let plan = normalizeDayPlan(jsonParsed);
+  const equipment = resolveEquipment(input.equipment);
+  let plan = normalizeDayPlan(jsonParsed, equipment);
   if (plan.meals.length === 0) throw makeAiBadOutputError(res, "day-plan");
 
   // D6: план розійшовся з цілями більш ніж на 25% – ОДНА повторна спроба з
@@ -422,7 +445,10 @@ export default async function handler(
         ...(userId ? { userId } : {}),
       });
       if (retry?.ok) {
-        const retried = normalizeDayPlan(extractJsonFromText(retry.text));
+        const retried = normalizeDayPlan(
+          extractJsonFromText(retry.text),
+          equipment,
+        );
         const retriedDev = planMacroDeviation(retried, targets);
         // Беремо другу відповідь, лише якщо вона справді ближча до цілей.
         const taken =

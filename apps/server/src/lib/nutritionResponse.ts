@@ -3,6 +3,11 @@ import {
   normalizeLlmMacrosNullable,
   sumMacrosNullable,
 } from "@sergeant/shared";
+import {
+  normalizeRecipeEquipment,
+  type RecipeEquipment,
+} from "./equipmentNormalize.js";
+import type { ResolvedEquipment } from "./prompt-builders.js";
 
 /**
  * Межі чисел і рядків, що приходять від LLM. Значення поза межами → `null`
@@ -175,6 +180,8 @@ export interface NormalizedRecipe {
   steps: string[];
   tips: string[];
   macros: RecipeMacros;
+  /** Лише коли запит ніс техніку. */
+  equipment?: RecipeEquipment | null;
 }
 
 export function normalizePhotoResult(
@@ -489,7 +496,10 @@ function mergeDuplicatePantryItem(
   return acc;
 }
 
-export function normalizeRecipes(parsed: unknown): NormalizedRecipe[] {
+export function normalizeRecipes(
+  parsed: unknown,
+  equipment: ResolvedEquipment | null = null,
+): NormalizedRecipe[] {
   const rawRecipes =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as { recipes?: unknown }).recipes
@@ -548,6 +558,10 @@ export function normalizeRecipes(parsed: unknown): NormalizedRecipe[] {
         steps,
         tips,
         macros,
+        // Поле лише коли запит ніс техніку: без неї відповідь не змінюється.
+        ...(equipment
+          ? { equipment: normalizeRecipeEquipment(rec["equipment"], equipment) }
+          : {}),
       };
     })
     .filter((v): v is NormalizedRecipe => Boolean(v));
