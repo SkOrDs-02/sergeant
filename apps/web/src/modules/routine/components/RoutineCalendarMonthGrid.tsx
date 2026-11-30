@@ -207,7 +207,7 @@ export function RoutineCalendarMonthGrid({
                       e.completed && "opacity-40",
                     )}
                   />
-                  <span className="text-style-label flex-1 min-w-0 text-text truncate">
+                  <span className="text-style-label flex-1 min-w-0 text-text [overflow-wrap:anywhere]">
                     {e.title}
                   </span>
                   <span className="text-style-caption text-subtle shrink-0">
@@ -220,9 +220,7 @@ export function RoutineCalendarMonthGrid({
                       onClick={() => {
                         if (e.habitId) onToggleHabit(e.habitId, e.date);
                       }}
-                      aria-label={
-                        e.completed ? "Скасувати виконання" : "Виконано"
-                      }
+                      aria-label={`Виконано: ${e.title}`}
                     />
                   )}
                 </div>

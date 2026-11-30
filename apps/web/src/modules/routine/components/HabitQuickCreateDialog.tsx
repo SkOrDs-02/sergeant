@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   normalizeWeeklyTargetHistory,
+  validateHabitDraft,
   resolveHabitGlyph,
   routineUid,
+  nextWeekStartKey,
   weeklyTargetForDate,
 } from "@sergeant/routine-domain";
 import { useToast } from "@shared/hooks/useToast";
@@ -15,7 +17,11 @@ import {
   classifyDateBound,
   DATE_INVALID_MESSAGE,
 } from "@shared/lib/time/dateBounds";
-import { createHabit, updateHabit } from "../lib/routineStorage";
+import {
+  createHabit,
+  loadRoutineState,
+  updateHabit,
+} from "../lib/routineStorage";
 import {
   emptyHabitDraft,
   habitDraftToPatch,
@@ -71,9 +77,11 @@ function habitToDraft(habit: Habit): HabitDraft {
         ? habit.weekdays
         : [0, 1, 2, 3, 4, 5, 6],
     paused: habit.paused === true,
+    // Ціль, що діятиме з наступного понеділка: відкладену зміну не губимо
+    // при редагуванні інших полів (рішення власника 2026-11-29).
     weeklyTarget: weeklyTargetForDate(
       habit,
-      dateKeyFromDate(routineTodayDate()),
+      nextWeekStartKey(dateKeyFromDate(routineTodayDate())),
     ),
     weeklyTargetHistory: normalizeWeeklyTargetHistory(
       habit.weeklyTargetHistory,
@@ -103,6 +111,7 @@ export function HabitQuickCreateDialog({
   const [draft, setDraft] = useState<HabitDraft>(() => emptyHabitDraft());
   const [internalFocusTick, setInternalFocusTick] = useState(0);
   const [errors, setErrors] = useState<HabitFormErrors>({});
+  const [monthDayInvalid, setMonthDayInvalid] = useState(false);
 
   const [draftId, setDraftId] = useState("");
   // Значення, з якими форма редагування відкрилась: на сабміті пишемо лише
@@ -169,37 +178,29 @@ export function HabitQuickCreateDialog({
 
   const handleSave = () => {
     const patch = habitDraftToPatch(draft, { editing: Boolean(editingId) });
-    const nextErrors: HabitFormErrors = {};
-    if (!patch.name) {
-      nextErrors.name = "Додай назву звички.";
+    // Правила чернетки живуть в одному місці: домен (`validateHabitDraft`).
+    // Тут лише те, що знає тільки веб: межі дат (`classifyDateBound`) і
+    // стан поля «Число місяця».
+    const domainErrors = validateHabitDraft(draft);
+    const nextErrors: HabitFormErrors = {
+      name: domainErrors.name,
+      weekdays: domainErrors.weekdays,
+      countTarget: domainErrors.countTarget,
+      endDate: domainErrors.endDate,
+    };
+    if (domainErrors.weeklyTarget) {
+      // Ціль обирається з готових варіантів, тож сюди не дійти з UI; блокуємо
+      // збереження, а не пишемо сміття.
+      nextErrors.weeklyTarget = domainErrors.weeklyTarget;
     }
-    if (
-      patch.recurrence === "weekly" &&
-      (!patch.weekdays || patch.weekdays.length === 0)
-    ) {
-      nextErrors.weekdays = "Обери хоча б один день тижня.";
-    }
-    // Лічильник (Р-1 (а)): ціль — ціле ≥ 1; порожньо = звичка «так/ні».
-    if (
-      draft.countTarget !== null &&
-      draft.countTarget !== undefined &&
-      (!Number.isInteger(draft.countTarget) || draft.countTarget < 1)
-    ) {
-      nextErrors.countTarget = messages.routine.counter.targetError;
+    if (patch.recurrence === "monthly" && monthDayInvalid) {
+      nextErrors.monthDay = "Вкажи число від 1 до 31.";
     }
     if (draft.startDate && classifyDateBound(draft.startDate) === "invalid") {
       nextErrors.startDate = DATE_INVALID_MESSAGE;
     }
     if (draft.endDate && classifyDateBound(draft.endDate) === "invalid") {
       nextErrors.endDate = DATE_INVALID_MESSAGE;
-    }
-    if (
-      draft.startDate &&
-      draft.endDate &&
-      draft.endDate < draft.startDate &&
-      !nextErrors.endDate
-    ) {
-      nextErrors.endDate = "Кінець не може бути раніше за початок.";
     }
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
@@ -220,13 +221,25 @@ export function HabitQuickCreateDialog({
             patch,
           )
         : patch;
-      setRoutine((s) => updateHabit(s, editingId, changed));
+      // Звичку могли видалити на іншому пристрої чи вкладці, поки форма була
+      // відкрита: `updateHabit` тоді no-op, а тост «оновлено» збрехав би.
+      // Звіряємо з тим самим станом сховища, у який пише `updateHabit`, а не з
+      // React-станом: видалення могло дійти в кеш раніше, ніж перерендерилась форма.
+      const fresh = loadRoutineState();
+      if (!fresh.habits.some((h) => h.id === editingId)) {
+        toast.warning("Цю звичку вже видалено, зміни не збережено.");
+        onClose();
+        return;
+      }
+      // Рахуємо поза updater-ом: `updateHabit` пише у сховище й емітить подію,
+      // а побічний ефект в updater-і викликає setState слухача посеред рендеру.
+      setRoutine(updateHabit(fresh, editingId, changed));
       hapticSuccess();
       toast.success("Звичку оновлено.");
     } else {
       // id фіксується на відкриття аркуша — подвійний тап приходить у
       // `applyCreateHabit` з тим самим id і відкидається як дубль.
-      setRoutine((s) => createHabit(s, { ...patch, id: draftId }));
+      setRoutine(createHabit(loadRoutineState(), { ...patch, id: draftId }));
       hapticSuccess();
       toast.success("Звичку створено.");
     }
@@ -281,6 +294,7 @@ export function HabitQuickCreateDialog({
         editingId={editingId ?? null}
         focusTick={internalFocusTick}
         errors={errors}
+        onMonthDayInvalidChange={setMonthDayInvalid}
       />
     </Sheet>
   );

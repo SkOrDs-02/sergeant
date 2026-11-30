@@ -126,6 +126,31 @@ export function ackDualWrite(id: string): void {
 }
 
 /**
+ * Фізично зняти запис журналу, навіть у базі `:memory:` (на відміну від
+ * {@link ackDualWrite}, який там лише ставить прапор). Лише для записів,
+ * чий вміст НЕ є незастосованою операцією, тож їх зняття нічого не губить:
+ * `isRemovable` бачить payload і мусить підтвердити це явно (Рутина: запис-
+ * патч порядку/prefs, чий намір уже ліг у звичайний блоб-запис, див.
+ * `routine/lib/sqliteWriter/coldWriteGuard.ts`). Без цього замінені патчі
+ * копичились би в спільних 200 слотах усіх модулів. Повертає `true`, коли зняв.
+ */
+export function removeDualWriteEntry<P = unknown>(
+  id: string,
+  isRemovable: (payload: P) => boolean,
+): boolean {
+  try {
+    const entries = readAll();
+    const target = entries.find((e) => e.id === id);
+    if (!target || !isRemovable(target.payload as P)) return false;
+    writeAll(entries.filter((e) => e.id !== id));
+    return true;
+  } catch {
+    /* див. journalDualWrite */
+    return false;
+  }
+}
+
+/**
  * data-10: позначити запис як застосований у memory-базі. Лишається в журналі
  * (див. AI-DANGER вище), але реплей на справжній базі бачить прапор.
  */

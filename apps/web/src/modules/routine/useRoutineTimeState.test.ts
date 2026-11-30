@@ -75,6 +75,7 @@ describe("timeReducer", () => {
       timeMode: "month" as const,
       monthCursor: { y: 2024, m: 0 },
       selectedDay: "2024-01-15",
+      todayKey: "2025-06-04",
     };
     const next = timeReducer(drift, { type: "goToToday" });
     expect(next.monthCursor).toEqual({ y: 2025, m: 5 });
@@ -86,6 +87,7 @@ describe("timeReducer", () => {
       timeMode: "week" as const,
       monthCursor: { y: 2025, m: 5 },
       selectedDay: "2025-06-04",
+      todayKey: "2025-06-04",
     };
     const fwd = timeReducer(start, { type: "shiftWeekStrip", deltaWeeks: 1 });
     expect(fwd.timeMode).toBe("day");
@@ -100,6 +102,7 @@ describe("timeReducer", () => {
       timeMode: "month" as const,
       monthCursor: { y: 2025, m: 5 }, // June 2025 → 06-01..06-30
       selectedDay: "2025-04-15", // outside the visible month
+      todayKey: "2025-06-04",
     };
     const next = timeReducer(drift, { type: "syncMonthRange" });
     expect(next.selectedDay).toBe("2025-06-01");
@@ -110,6 +113,7 @@ describe("timeReducer", () => {
       timeMode: "month" as const,
       monthCursor: { y: 2025, m: 5 },
       selectedDay: "2025-06-15",
+      todayKey: "2025-06-04",
     };
     const next = timeReducer(ok, { type: "syncMonthRange" });
     expect(next).toBe(ok);
@@ -195,7 +199,51 @@ describe("timeReducer", () => {
         type: "dayRollover",
         prevTodayKey: "2026-08-17",
       });
-      expect(next).toBe(start);
+      // Вибір не рухаємо, але `todayKey` мусить змінитись (інакше React не
+      // ререндерить і обраний наперед день, що став сьогоднішнім, лишається
+      // «майбутнім» із заблокованими кружками).
+      expect(next).not.toBe(start);
+      expect(next.selectedDay).toBe("2026-08-21");
+      expect(next.todayKey).toBe("2026-08-18");
+    });
+
+    it("у режимі day оновлює todayKey, коли обраний день став сьогоднішнім", () => {
+      vi.setSystemTime(new Date(DEVICE_2359));
+      const start = timeReducer(initialTimeState(), {
+        type: "deepLinkDay",
+        selectedDay: "2026-08-18",
+      });
+      expect(start.todayKey).toBe("2026-08-17");
+
+      vi.setSystemTime(new Date(DEVICE_0007));
+      const next = timeReducer(start, {
+        type: "dayRollover",
+        prevTodayKey: "2026-08-17",
+      });
+      expect(next.timeMode).toBe("day");
+      expect(next.selectedDay).toBe("2026-08-18");
+      expect(next.todayKey).toBe("2026-08-18");
+    });
+
+    it("у режимі month, коли гортають інший місяць, лише оновлює todayKey", () => {
+      vi.setSystemTime(new Date(DEVICE_2359));
+      const start = timeReducer(
+        timeReducer(
+          timeReducer(initialTimeState(), { type: "applyMode", mode: "month" }),
+          { type: "goMonth", delta: 2 },
+        ),
+        // Як ефект хука: вибраний день підтягується в новий місяць.
+        { type: "syncMonthRange" },
+      );
+
+      vi.setSystemTime(new Date(DEVICE_0007));
+      const next = timeReducer(start, {
+        type: "dayRollover",
+        prevTodayKey: "2026-08-17",
+      });
+      expect(next.monthCursor).toEqual(start.monthCursor);
+      expect(next.selectedDay).toBe(start.selectedDay);
+      expect(next.todayKey).toBe("2026-08-18");
     });
 
     it("у режимі month рухає і selectedDay, і monthCursor через межу місяця", () => {

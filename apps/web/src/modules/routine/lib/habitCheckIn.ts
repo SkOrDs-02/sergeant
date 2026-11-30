@@ -47,7 +47,7 @@ import { readStreakExposure } from "./streakExposure";
 import type { RoutineState } from "./types";
 
 /** Звідки прийшов тап: значення поля `source` події `routine_habit_checked`. */
-export type HabitCheckInSource = "ui" | "hub";
+export type HabitCheckInSource = "ui" | "hub" | "chat";
 
 export interface HabitCheckInOutcome {
   /** Чи відмітка справді змінилась (тап по незапланованій звичці — no-op). */
@@ -127,6 +127,26 @@ export function afterHabitCheckIn(
     ...readStreakExposure(),
     ...readSignalContext("routine"),
   });
+}
+
+/**
+ * Чат-виконавець уже записав стан сам: тут лише спільна половина (2) — рядок
+ * моменту й подія `routine_habit_checked` із `source: "chat"` (не мотивований
+ * чекін, виключається зі знаменника петлі на боці дашборда).
+ */
+export function afterChatCheckIn(
+  prev: RoutineState,
+  next: RoutineState,
+  habitId: string,
+  dateKey: string,
+): void {
+  const done = (next.completions[habitId] ?? []).includes(dateKey);
+  afterHabitCheckIn(
+    { changed: next !== prev, done, prev, next },
+    habitId,
+    dateKey,
+    "chat",
+  );
 }
 
 /**

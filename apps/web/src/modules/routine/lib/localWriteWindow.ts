@@ -60,6 +60,7 @@
 
 let pending = 0;
 let epoch = 0;
+let idleWaiters: Array<() => void> = [];
 
 /** Викликається, коли dual-write стає в чергу. */
 export function beginRoutineLocalWrite(): void {
@@ -70,6 +71,35 @@ export function beginRoutineLocalWrite(): void {
 export function endRoutineLocalWrite(): void {
   pending = Math.max(0, pending - 1);
   epoch += 1;
+  if (pending === 0 && idleWaiters.length > 0) {
+    const release = idleWaiters;
+    idleWaiters = [];
+    for (const resolve of release) resolve();
+  }
+}
+
+/**
+ * Резолвиться, коли жодного локального запису в польоті (`pending === 0`), або
+ * через `ceilingMs`, якщо запис завис (завислий запис не має тримати того, хто
+ * чекає). Для перечитування кеша після реплею журналу: читання, зроблене доки
+ * інший запис у польоті, гвард вище відкидає (див. `./sqliteWriter/replayRefresh.ts`).
+ * Повертає `true`, коли дочекались тиші, і `false` по стелі.
+ */
+export function whenRoutineLocalWritesIdle(
+  ceilingMs: number,
+): Promise<boolean> {
+  if (pending === 0) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      idleWaiters = idleWaiters.filter((w) => w !== onIdle);
+      resolve(false);
+    }, ceilingMs);
+    const onIdle = (): void => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    idleWaiters.push(onIdle);
+  });
 }
 
 /**
@@ -95,4 +125,7 @@ export function routineLocalWritesMoved(mark: RoutineLocalWriteMark): boolean {
 export function __resetRoutineLocalWriteWindowForTests(): void {
   pending = 0;
   epoch = 0;
+  const release = idleWaiters;
+  idleWaiters = [];
+  for (const resolve of release) resolve();
 }

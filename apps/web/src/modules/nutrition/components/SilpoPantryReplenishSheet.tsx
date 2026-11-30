@@ -30,7 +30,6 @@ import { failedCopy } from "@shared/i18n/failedCopy";
 import { useToast } from "@shared/hooks/useToast";
 import { cn } from "@shared/lib/ui/cn";
 import { formatReceiptQty } from "@shared/lib/format/receiptQty";
-import { formatDateNumeric, KYIV_TIME_ZONE } from "@shared/lib/time/formatDate";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { pluralUa } from "@sergeant/shared";
 import { useSilpoSyncState } from "@finyk/hooks/useSilpoSyncState";
@@ -39,7 +38,7 @@ import {
   type SilpoReplenishSection,
 } from "../hooks/useSilpoPantryReplenish";
 import type { SilpoPantryOffer } from "../hooks/useSilpoPantryOffers";
-import type { SilpoReplenishRow } from "../lib/silpoReplenish";
+import { receiptDate, type SilpoReplenishRow } from "../lib/silpoReplenish";
 import type { PantryItem } from "../lib/pantryTextParser";
 
 export interface SilpoPantryReplenishSheetProps {
@@ -53,12 +52,6 @@ export interface SilpoPantryReplenishSheetProps {
 }
 
 const COPY = messages.nutrition.pantryReplenish;
-
-function receiptDate(purchasedAt: string): string {
-  // Фінансовий запис → Kyiv-час (domain invariants): день чека не має
-  // плавати за TZ пристрою.
-  return formatDateNumeric(new Date(purchasedAt), { timeZone: KYIV_TIME_ZONE });
-}
 
 /**
  * Рядок згортання: під якою назвою позиція ляже в комору і як це скасувати.

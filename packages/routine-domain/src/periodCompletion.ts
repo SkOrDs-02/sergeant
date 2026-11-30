@@ -22,22 +22,18 @@
  * визначення як зміну поведінки (ADR-0079 §4).
  */
 
+import { flexibleCompletionForDays } from "./flexibleWindowShare.js";
 import { habitCountsTowardMetrics, habitScheduledOnDate } from "./schedule.js";
 import type { Habit, HabitSkip } from "./types.js";
-import {
-  isFlexibleHabit,
-  weekEndKeyForDateKey,
-  weekStartKeyForDateKey,
-  weeklyTargetForDate,
-} from "./weeklyTarget.js";
+import { isFlexibleHabit } from "./weeklyTarget.js";
 
 /** Зріз по одній звичці за період. */
 export interface HabitPeriodCompletion {
   id: string;
   name: string;
-  /** Скільки запланованих днів відмічено виконаними. */
+  /** Скільки запланованих днів відмічено виконаними (гнучка: дробове). */
   done: number;
-  /** Скільки днів періоду звичка була запланована. */
+  /** Скільки днів періоду звичка була запланована (гнучка: дробове). */
   scheduled: number;
   /** `done / scheduled`, округлено до цілих відсотків; 0 при `scheduled === 0`. */
   completionRate: number;
@@ -76,6 +72,19 @@ export interface RoutinePeriodCompletionOptions {
    * поведінку: пропуск = провал.
    */
   skips?: Record<string, Record<string, HabitSkip>> | undefined;
+  /**
+   * «Сьогодні» (`YYYY-MM-DD`) для гнучких звичок: дні після нього не
+   * рахуються, а тиждень, що триває, не карає за дні, які ще не настали.
+   * Не передано → `pausedFrom`, інакше останній день діапазону.
+   */
+  todayKey?: string | undefined;
+  /**
+   * Оцінка гнучкої звички в тижні, що триває (див. `FlexibleShareOptions`).
+   * `as-closed` — для звітів про тиждень (дайджест, порівняння тижнів);
+   * дефолт `by-attainability` — правило досяжності (недосяжний тиждень за
+   * фактичним результатом) для ковзних вікон Статистики і картки хабу.
+   */
+  weekInProgress?: "by-attainability" | "as-closed" | undefined;
 }
 
 export function calcRoutinePeriodCompletion(
@@ -114,31 +123,21 @@ export function calcRoutinePeriodCompletion(
     let habitScheduled = 0;
 
     if (isFlexibleHabit(habit)) {
-      const byWeek = new Map<string, { done: number; days: number }>();
-      for (const dk of keys) {
-        if (
-          !habitScheduledOnDate(habit, dk, {
-            ...scheduleOpts,
-            weekDoneCount: 0,
-          })
-        ) {
-          continue;
-        }
-        if (habitSkips?.[dk] && !doneSet.has(dk)) continue;
-        const weekStart = weekStartKeyForDateKey(dk);
-        const row = byWeek.get(weekStart) ?? { done: 0, days: 0 };
-        row.days += 1;
-        if (doneSet.has(dk)) row.done += 1;
-        byWeek.set(weekStart, row);
-      }
-      for (const [weekStart, row] of byWeek) {
-        const target = Math.min(
-          row.days,
-          weeklyTargetForDate(habit, weekEndKeyForDateKey(weekStart)),
-        );
-        habitScheduled += target;
-        habitDone += Math.min(row.done, target);
-      }
+      // Пропорційно дням тижня у вікні (METRICS_VERSION 27) — одна
+      // арифметика з `completionRateForRange` (`./flexibleWindowShare.ts`).
+      const flex = flexibleCompletionForDays(
+        habit,
+        doneSet,
+        keys,
+        {
+          ...scheduleOpts,
+          todayKey: opts.todayKey,
+          weekInProgress: opts.weekInProgress,
+        },
+        habitSkips,
+      );
+      habitDone = flex.completed;
+      habitScheduled = flex.scheduled;
       completed += habitDone;
       scheduled += habitScheduled;
       perHabit.push({

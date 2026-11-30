@@ -70,6 +70,91 @@ describe("RoutineCard", () => {
     expect(screen.queryByText(/29\s?%/)).toBeNull();
   });
 
+  describe("scheduled === 0 (усі гнучкі, ціль тижня ще досяжна)", () => {
+    // Ср 2026-12-02: ціль 3 без відміток досяжна й у поточному відрізку,
+    // й у відрізку минулого тижня «за ті ж дні» → знаменник 0 в обох.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
+      loadRoutineState.mockReturnValue({
+        habits: [
+          {
+            id: "f",
+            name: "Біг",
+            recurrence: "flexible",
+            weekdays: [],
+            startDate: "2026-11-02",
+            weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+            archived: false,
+            paused: false,
+            createdAt: "2026-11-02T08:00:00.000Z",
+          },
+        ],
+        completions: {},
+        skips: {},
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("згорнута картка: значення «–», дельти нема", () => {
+      render(<RoutineCard period="week" offset={0} />);
+      const toggle = screen.getByRole("button", { name: /Звички/i });
+      expect(toggle).toHaveTextContent("–");
+      expect(toggle).not.toHaveTextContent("%");
+      expect(toggle).not.toHaveTextContent("—");
+    });
+
+    it("розгорнута: головне «–», дельта прихована, рядок «Минулий» теж «–»", () => {
+      render(<RoutineCard period="week" offset={0} />);
+      fireEvent.click(screen.getByRole("button", { name: /Звички/i }));
+      expect(screen.queryByText(/%/)).toBeNull();
+      expect(screen.queryByText("—")).toBeNull();
+      expect(
+        screen.getByText(`${messages.hub.reportPreviousToDate} –`),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("–", { selector: ".text-style-headline" }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("закритий минулий тиждень (offset -1): prev рахується як завершений, не «–»", () => {
+    // Пн 2026-11-30, ціль 3, Пн+Вт відмічені в обох тижнях: і тиждень
+    // 23..29, і тиждень 16..22 закриті → 2/3 = 67% в обох.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 30, 12, 0, 0));
+    try {
+      loadRoutineState.mockReturnValue({
+        habits: [
+          {
+            id: "f",
+            name: "Біг",
+            recurrence: "flexible",
+            weekdays: [],
+            startDate: "2026-11-02",
+            weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+            archived: false,
+            paused: false,
+            createdAt: "2026-11-02T08:00:00.000Z",
+          },
+        ],
+        completions: {
+          f: ["2026-11-16", "2026-11-17", "2026-11-23", "2026-11-24"],
+        },
+        skips: {},
+      });
+      render(<RoutineCard period="week" offset={-1} />);
+      fireEvent.click(screen.getByRole("button", { name: /Звички/i }));
+      expect(
+        screen.getByText(
+          new RegExp(`${messages.hub.reportPrevious}\\s*67\\s?%`),
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders the no-data placeholder with no completions", () => {
     loadRoutineState.mockReturnValue({ habits: [], completions: {} });
     render(<RoutineCard period="week" offset={0} />);

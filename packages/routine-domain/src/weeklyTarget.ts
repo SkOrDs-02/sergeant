@@ -57,7 +57,10 @@ export function weeklyTargetForDate(
   dateKey: string,
 ): number {
   const history = normalizeWeeklyTargetHistory(habit.weeklyTargetHistory);
-  let target = DEFAULT_WEEKLY_TARGET;
+  // Дата раніше за перший запис (звичка ще не стартувала): береться ціль
+  // ПЕРШОГО запису, а не дефолт. Минулі тижні до startDate недоступні, тож
+  // оцінку це не міняє. Порожня історія → дефолт.
+  let target = history[0]?.target ?? DEFAULT_WEEKLY_TARGET;
   for (const row of history) {
     if (row.from > dateKey) break;
     target = row.target;
@@ -86,6 +89,11 @@ export function weekStartKeyForDateKey(dateKey: string): string {
 
 export function weekEndKeyForDateKey(dateKey: string): string {
   return dateKeyFromDate(addDays(startOfIsoWeek(parseDateKey(dateKey)), 6));
+}
+
+/** Понеділок наступного тижня (для понеділка теж наступний). */
+export function nextWeekStartKey(dateKey: string): string {
+  return dateKeyFromDate(addDays(startOfIsoWeek(parseDateKey(dateKey)), 7));
 }
 
 export function dateKeyWithinHabitBounds(

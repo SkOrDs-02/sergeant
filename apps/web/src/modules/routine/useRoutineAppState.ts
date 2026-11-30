@@ -44,7 +44,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { STORAGE_KEYS } from "@sergeant/shared";
 import { requestCloudPull } from "@shared/lib/modules/cloudPullRequest";
 import { usePullRefreshErrorToast } from "@shared/hooks/usePullRefreshErrorToast";
-import { hapticTap, hapticSuccess } from "@shared/lib/adapters/haptic";
+import { hapticTap } from "@shared/lib/adapters/haptic";
 import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { parseKyivDate } from "@shared/lib/time/kyivTime";
 import { useRoutineRoute } from "./hooks/useRoutineRoute";
@@ -53,17 +53,11 @@ import { useFinykHubPreview } from "../../core/hub/useFinykHubPreview";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
 import {
   loadRoutineState,
-  markAllScheduledHabitsComplete,
   setHabitSkip,
   clearHabitSkip,
   ROUTINE_EVENT,
   ROUTINE_STORAGE_ERROR,
 } from "./lib/routineStorage";
-import {
-  ANALYTICS_EVENTS,
-  trackEvent,
-} from "../../core/observability/analytics";
-import { readSignalContext } from "../../core/observability/valueSignalAttribution";
 import {
   afterHabitCheckIn,
   applyHabitCheckIn,
@@ -72,6 +66,7 @@ import {
 } from "./lib/habitCheckIn";
 import { useSqliteReadBoot } from "./hooks/useSqliteReadBoot";
 import { useRoutineReminders } from "./hooks/useRoutineReminders";
+import { useBulkMarkDay } from "./hooks/useBulkMarkDay";
 import { HUB_FINYK_ROUTINE_SYNC_EVENT } from "../finyk/hubRoutineSync";
 import type {
   RoutineCalendarActions,
@@ -339,8 +334,9 @@ export function useRoutineAppState({
       timeMode: time.timeMode,
       monthCursor: time.monthCursor,
       selectedDay: time.selectedDay,
+      todayKey: time.todayKey,
     }),
-    [time.timeMode, time.monthCursor, time.selectedDay],
+    [time.timeMode, time.monthCursor, time.selectedDay, time.todayKey],
   );
 
   const derived = useRoutineDerivedData({
@@ -402,38 +398,7 @@ export function useRoutineAppState({
     [setRoutine, startHabitTransition],
   );
 
-  const onBulkMarkDay = useCallback(() => {
-    const dk = derived.range.startKey;
-    if (derived.range.startKey !== derived.range.endKey) return;
-    // Eager compute + persist outside the updater — see `onToggleHabit`
-    // for why `markAllScheduledHabitsComplete` (which persists + emits
-    // `ROUTINE_EVENT`) must not run as a render-phase state-updater.
-    const prev = loadRoutineState();
-    const next = markAllScheduledHabitsComplete(prev, dk);
-    setRoutine(next);
-    // Гаптика ПІСЛЯ no-op-гейта: тап по «відмітити все», коли все вже
-    // відмічено, не змінює стану — вібрація «успіх» на нього була б хибним
-    // підтвердженням. Гейт заведено разом із телеметрією нижче; гаптика
-    // мусить жити за тим самим правилом, інакше UI і подія розходяться.
-    if (next === prev) return;
-    hapticSuccess();
-    // Масова відмітка — це «закрити день одним тапом», а не мотивований
-    // чекін. Подія та сама (інакше знаменник розʼїхався б по двох іменах),
-    // але `source: "bulk"` дозволяє виключити її зі знаменника петлі на
-    // боці дашборда. Стрік-поля свідомо null: приписати експозицію полумʼя
-    // одному тапу по «відмітити все» означало б рахувати N чекінів як
-    // мотивовані одним показом.
-    trackEvent(ANALYTICS_EVENTS.ROUTINE_HABIT_CHECKED, {
-      state: "done",
-      source: "bulk",
-      day_key: dk,
-      scope: "max_across_habits",
-      saw_streak_surface: null,
-      streak_days_at_checkin: null,
-      ms_since_streak_shown: null,
-      ...readSignalContext("routine"),
-    });
-  }, [derived.range.startKey, derived.range.endKey, setRoutine]);
+  const onBulkMarkDay = useBulkMarkDay(derived.range, setRoutine);
 
   // Routine is local-first (localStorage) and the visible state is
   // recomputed from `routine` on each render, so PTR's only job is to
@@ -445,40 +410,103 @@ export function useRoutineAppState({
   // всі жести з 2026-11-18, PR-X3 хвилі 8).
   const handlePullRefreshError = usePullRefreshErrorToast(handlePullRefresh);
 
+  // AI-CONTEXT: `derived` і `time` — нові обʼєкти щорендера, тож залежність
+  // від них робила memo безглуздим. Деструктуруємо поля: самі вони стабільні
+  // (useMemo/useCallback/примітиви), і memo нарешті влучає.
+  const {
+    rangeLabel,
+    headlineDate,
+    filtered,
+    streakMax,
+    completionRateVal,
+    dayProgress,
+    progressDayKey,
+    todayKey: derivedTodayKey,
+    tagChips,
+    monthTitle,
+    cells,
+    dayCounts,
+    listIsEmpty,
+    hasListFilter,
+    hasNoHabits,
+    grouped,
+    canBulkMark,
+  } = derived;
+  const {
+    timeMode,
+    selectedDay,
+    shiftWeekStrip,
+    setSelectedDay,
+    setTimeMode,
+    monthCursor,
+    goMonth,
+    goToToday,
+  } = time;
   const calendarData = useMemo<RoutineCalendarData>(
     () => ({
-      rangeLabel: derived.rangeLabel,
-      headlineDate: derived.headlineDate,
-      filtered: derived.filtered,
+      rangeLabel,
+      headlineDate,
+      filtered,
       routine,
-      currentStreak: derived.streakMax,
-      completionRate: derived.completionRateVal,
-      dayProgress: derived.dayProgress,
-      progressDayKey: derived.progressDayKey,
-      timeMode: time.timeMode,
-      selectedDay: time.selectedDay,
-      todayKey: derived.todayKey,
-      shiftWeekStrip: time.shiftWeekStrip,
-      setSelectedDay: time.setSelectedDay,
-      setTimeMode: time.setTimeMode,
+      currentStreak: streakMax,
+      completionRate: completionRateVal,
+      dayProgress,
+      progressDayKey,
+      timeMode,
+      selectedDay,
+      todayKey: derivedTodayKey,
+      shiftWeekStrip,
+      setSelectedDay,
+      setTimeMode,
       listQuery,
       setListQuery,
       tagFilter,
       setTagFilter,
-      tagChips: derived.tagChips,
-      monthCursor: time.monthCursor,
-      monthTitle: derived.monthTitle,
-      goMonth: time.goMonth,
-      goToToday: time.goToToday,
-      cells: derived.cells,
-      dayCounts: derived.dayCounts,
-      listIsEmpty: derived.listIsEmpty,
-      hasListFilter: derived.hasListFilter,
-      hasNoHabits: derived.hasNoHabits,
-      grouped: derived.grouped,
-      canBulkMark: derived.canBulkMark,
+      tagChips,
+      monthCursor,
+      monthTitle,
+      goMonth,
+      goToToday,
+      cells,
+      dayCounts,
+      listIsEmpty,
+      hasListFilter,
+      hasNoHabits,
+      grouped,
+      canBulkMark,
     }),
-    [derived, routine, time, listQuery, tagFilter],
+    [
+      rangeLabel,
+      headlineDate,
+      filtered,
+      routine,
+      streakMax,
+      completionRateVal,
+      dayProgress,
+      progressDayKey,
+      timeMode,
+      selectedDay,
+      derivedTodayKey,
+      shiftWeekStrip,
+      setSelectedDay,
+      setTimeMode,
+      listQuery,
+      setListQuery,
+      tagFilter,
+      setTagFilter,
+      tagChips,
+      monthCursor,
+      monthTitle,
+      goMonth,
+      goToToday,
+      cells,
+      dayCounts,
+      listIsEmpty,
+      hasListFilter,
+      hasNoHabits,
+      grouped,
+      canBulkMark,
+    ],
   );
 
   // Третій стан дня (канон §5). Eager-compute + persist поза updater-ом — та

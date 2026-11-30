@@ -14,6 +14,10 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
 import type { CategoryDraft, RoutineState } from "../../lib/types";
 import { CategoriesSection } from "./CategoriesSection";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../../lib/sqliteReader";
 
 // `routineStorage` writes through localStorage on every mutation. Silence
 // the storage layer so the tests stay deterministic and only exercise the
@@ -43,7 +47,13 @@ function render(...args: Parameters<typeof renderBase>) {
 }
 
 function Harness({ initial }: { initial: RoutineState }) {
-  const [routine, setRoutine] = useState(initial);
+  // Обробники читають живе сховище (кеш), а не пропс: засіваємо його.
+  const [routine, setRoutine] = useState(() => {
+    __setRoutineSqliteStateCacheForTests(
+      initial as Parameters<typeof __setRoutineSqliteStateCacheForTests>[0],
+    );
+    return initial;
+  });
   const [catDraft, setCatDraft] = useState<CategoryDraft>({
     name: "",
     emoji: "",
@@ -67,6 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearSqliteRoutineStateCache();
   vi.clearAllMocks();
 });
 

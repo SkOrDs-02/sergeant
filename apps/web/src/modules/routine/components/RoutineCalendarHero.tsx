@@ -13,6 +13,7 @@ import { DayProgress } from "./DayProgress";
 import { RoutineMomentLine } from "./RoutineMomentLine";
 import { DAY_TARGET } from "../../../core/insights/moments/moments";
 import type { RoutineTimeMode } from "../context/RoutineCalendarContext";
+import { useRoutineReadBootPending } from "../hooks/useRoutineReadBootPending";
 import { useStreakFlame } from "../hooks/useStreakFlame";
 import { claimStreakShownOnce, markStreakSeen } from "../lib/streakExposure";
 
@@ -92,6 +93,8 @@ export function RoutineCalendarHero({
     .filter(Boolean)
     .join(" · ");
   const flame = useStreakFlame(currentStreak);
+  // Читання бази ще йде і звичок немає: «–» нейтральний, а не остаточний.
+  const bootPending = useRoutineReadBootPending() && activeHabitsCount === 0;
 
   // Експозиція стріку (Хвиля 2, `routine_streak_shown`).
   //
@@ -140,6 +143,7 @@ export function RoutineCalendarHero({
         completed={dayProgress.completed}
         scheduled={dayProgress.scheduled}
         onClick={onOpenDayReport}
+        pending={bootPending}
       />
       <p className="mt-3 text-style-label text-muted">{headlineDate}</p>
       {metaText && (

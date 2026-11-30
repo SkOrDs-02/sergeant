@@ -8,6 +8,7 @@ const pauseHabitBetween = vi.fn((s: unknown) => s);
 const resumeHabitFrom = vi.fn((s: unknown) => s);
 
 vi.mock("../lib/routineStorage", () => ({
+  loadRoutineState: () => ({ completions: {} }),
   pauseHabitBetween: (...a: unknown[]) => pauseHabitBetween(...(a as [never])),
   resumeHabitFrom: (...a: unknown[]) => resumeHabitFrom(...(a as [never])),
 }));
@@ -24,10 +25,8 @@ function habit(overrides: Partial<Habit> = {}): Habit {
   };
 }
 
-/** `setRoutine` тут — просто виконавець updater-а: перевіряємо, ЩО викликано. */
-const runUpdater = (fn: unknown) => {
-  (fn as (s: unknown) => unknown)({});
-};
+/** `setRoutine` тут — заглушка: зміна рахується в обробнику, перевіряємо, ЩО викликано. */
+const runUpdater = (_next: unknown) => {};
 
 beforeEach(() => {
   pauseHabitBetween.mockClear();
@@ -140,5 +139,87 @@ describe("HabitPauseSection", () => {
     expect(
       screen.getByRole("button", { name: "Поставити паузу" }),
     ).toBeInTheDocument();
+  });
+
+  it("якщо сьогодні вже відмічено, «З» за замовчуванням завтра", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={[TODAY]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.getByLabelText(/^З/)).toHaveValue("2026-08-03");
+  });
+
+  it("якщо сьогодні не відмічено, «З» за замовчуванням сьогодні", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={[]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.getByLabelText(/^З/)).toHaveValue(TODAY);
+  });
+
+  it("показує підказку, коли обрана дата вже має відмітку, і не блокує", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={["2026-08-10"]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^З/), {
+      target: { value: "2026-08-10" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /виконані дні в межах паузи/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Поставити паузу" }));
+    expect(pauseHabitBetween).toHaveBeenCalled();
+  });
+
+  it("відкрита пауза (без «По») теж підказує про відмітки від «З» до сьогодні", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={["2026-08-02"]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/^З/), {
+      target: { value: "2026-08-01" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "У цих днях уже є відмітки",
+    );
+  });
+
+  it("«По» раніше за «З»: інлайн-помилка, поле не очищається, пауза не ставиться", () => {
+    render(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        completedDays={[]}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/^По/), {
+      target: { value: "2026-07-01" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Дата «По» має бути не раніше за «З».",
+    );
+    expect(screen.getByLabelText(/^По/)).toHaveValue("2026-07-01");
+    pauseHabitBetween.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Поставити паузу" }));
+    expect(pauseHabitBetween).not.toHaveBeenCalled();
   });
 });

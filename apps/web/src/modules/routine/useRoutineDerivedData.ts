@@ -100,11 +100,12 @@ export function useRoutineDerivedData({
   listQuery,
   finykCalendarTick,
 }: UseRoutineDerivedDataParams): RoutineDerivedData {
-  const { timeMode, monthCursor, selectedDay } = timeState;
+  const { timeMode, monthCursor, selectedDay, todayKey } = timeState;
 
   const range = useMemo<DateRange>(() => {
     const t = todayDate();
-    const tk = dateKeyFromDate(t);
+    // `todayKey` зі стану: перерахунок на новій добі гарантований залежністю.
+    const tk = todayKey;
     if (timeMode === "today") return { startKey: tk, endKey: tk };
     if (timeMode === "tomorrow") {
       const d = addDays(t, 1);
@@ -121,7 +122,7 @@ export function useRoutineDerivedData({
       return { startKey: dateKeyFromDate(s), endKey: dateKeyFromDate(e) };
     }
     return monthBounds(monthCursor.y, monthCursor.m);
-  }, [timeMode, monthCursor.y, monthCursor.m, selectedDay]);
+  }, [timeMode, monthCursor.y, monthCursor.m, selectedDay, todayKey]);
 
   // План/шаблони Фізрука й підписки Фініка живуть у SQLite-кешах, які
   // прогріваються асинхронно: без цих тіків події не зʼявились би після
@@ -200,7 +201,7 @@ export function useRoutineDerivedData({
 
   const headlineDate = useMemo(() => {
     const t0 = todayDate();
-    const tk = dateKeyFromDate(t0);
+    const tk = todayKey;
     if (timeMode === "day") return fmtUk(selectedDay);
     if (timeMode === "today") return fmtUk(tk);
     if (timeMode === "tomorrow") return fmtUk(dateKeyFromDate(addDays(t0, 1)));
@@ -215,9 +216,7 @@ export function useRoutineDerivedData({
       return range.startKey === range.endKey ? a : `${a} – ${b}`;
     }
     return fmtUk(tk);
-  }, [timeMode, selectedDay, range.startKey, range.endKey]);
-
-  const todayKey = dateKeyFromDate(todayDate());
+  }, [timeMode, selectedDay, range.startKey, range.endKey, todayKey]);
 
   // AI-CONTEXT: гнучкий стрік (Хвиля 4, канон §4). Жорсткий `maxActiveStreak`
   // ламався на першому порожньому дні — включно з СЬОГОДНІШНІМ, тож щоранку

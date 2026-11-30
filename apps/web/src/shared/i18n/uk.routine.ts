@@ -32,10 +32,15 @@ export const routinePageMessages = {
   progressAria: "Прогрес дня: {done} з {total}. Тапни для денного звіту",
   progressOf: "з {total}",
   weeklyTarget: "{n} {times} на тиждень",
+  weeklyTargetFromMonday:
+    "Нова ціль діятиме з понеділка, {date}. Цей тиждень дораховую за старою.",
   addTag: "Додати",
   addTime: "Додати час",
   noReminder: "Без",
   completionHeading: "Виконано",
+  // Пояснення до лічильника «N/M» у «Зведенні», коли серед звичок є гнучкі.
+  completionCountNote:
+    "Лічильник без звичок „N разів на тиждень“: у них рахую лише відсоток.",
   settingsTagsHint: "Теги й категорії призначаються у формі звички.",
   // Моменти петлі винагороди (ADR-0096): один рядок у самому елементі, лише
   // коли запис справді щось змінив. Тон без свят: факт і наслідок, без
@@ -208,6 +213,10 @@ export const routinePageMessages = {
     // Підсумок рядка для скрінрідера; плейсхолдери склеюються на місці
     // виклику (`MessageCatalog` тримає лише plain-strings).
     rowSummary: "{name}: {done} з {total} виконано",
+    // Гнучка звичка: лише відсоток (дробовий знаменник).
+    rowSummaryPercent: "{name}: виконано {percent} %",
+    // Нічого не заплановано (або все заявлено «не зміг»): знаменник порожній.
+    rowSummaryNone: "{name}: у цьому періоді ще нічого не заплановано",
     rowSkippedSuffix: ", {skipped} – не зміг",
     legendLabel: "Легенда станів",
     stateDone: "виконано",

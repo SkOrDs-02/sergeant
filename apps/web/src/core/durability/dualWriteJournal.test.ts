@@ -13,6 +13,7 @@ import {
   MAX_DUAL_WRITE_FAILED_ATTEMPTS,
   pendingDualWrites,
   recordDualWriteFailure,
+  removeDualWriteEntry,
   settleDualWriteEntry,
 } from "./dualWriteJournal";
 
@@ -52,6 +53,36 @@ describe("ackDualWrite", () => {
     const id = journalDualWrite("nutrition", "u1", { n: 1 });
     ackDualWrite(id);
     expect(pendingDualWrites("nutrition", "u1")).toEqual([]);
+  });
+});
+
+describe("removeDualWriteEntry: фізичне зняття запису-патча (Д4)", () => {
+  beforeEach(() => {
+    installMemoryLocalStorage();
+    __resetActiveSqliteVfsForTests();
+  });
+  afterEach(() => __resetActiveSqliteVfsForTests());
+
+  it("знімає запис і в базі :memory:, де ack лише ставить прапор", () => {
+    noteActiveSqliteVfs("memory");
+    const id = journalDualWrite("routine", "u1", { patch: true });
+    expect(
+      removeDualWriteEntry<{ patch?: boolean }>(id, (p) => !!p.patch),
+    ).toBe(true);
+    expect(pendingDualWrites("routine", "u1")).toEqual([]);
+  });
+
+  it("не знімає опи: предикат payload-а мусить явно дозволити", () => {
+    noteActiveSqliteVfs("memory");
+    const op = journalDualWrite("routine", "u1", { ops: [1] });
+    const other = journalDualWrite("finyk", "u1", { ops: [2] });
+    expect(
+      removeDualWriteEntry<{ patch?: boolean }>(op, (p) => !!p.patch),
+    ).toBe(false);
+    expect(pendingDualWrites("routine", "u1")).toHaveLength(1);
+    expect(pendingDualWrites("finyk", "u1")).toHaveLength(1);
+    expect(removeDualWriteEntry("немає-такого", () => true)).toBe(false);
+    expect(other).toBeTruthy();
   });
 });
 

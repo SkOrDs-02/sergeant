@@ -207,15 +207,19 @@ export function detectRoutineMoment({
   // Поденний `flexibleStreakBreakdown` вважав би пропуском кожен невідмічений
   // день, а заморозки (grace) до неї не застосовні.
   if (isFlexibleHabit(habit)) {
+    // Пропуски «не зміг» виходять із цілі тижня (канон §5), тож і віха
+    // рахується з ними, як на картці звички.
     const weeksBefore = streakForHabit(
       habit,
       prev.completions[habitId],
       todayKey,
+      { skipsForHabit: prev.skips?.[habitId] },
     );
     const weeksAfter = streakForHabit(
       habit,
       next.completions[habitId],
       todayKey,
+      { skipsForHabit: next.skips?.[habitId] },
     );
     const weekMilestone = WEEKLY_STREAK_MILESTONES.find(
       (m) => weeksBefore < m && weeksAfter >= m,

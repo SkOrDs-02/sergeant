@@ -23,6 +23,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
   deleteHabit,
+  loadRoutineState,
   restoreHabit,
   snapshotHabit,
 } from "../lib/routineStorage";
@@ -128,18 +129,22 @@ export function RoutineHabitsPanel({
         onConfirm={() => {
           if (deleteHabitPending) {
             const pending = deleteHabitPending;
-            let snapshot: ReturnType<typeof snapshotHabit> = null;
-            setRoutine((s) => {
-              snapshot = snapshotHabit(s, pending.id);
-              return deleteHabit(s, pending.id);
-            });
+            // Знімок і видалення беремо з живого сховища в обробнику, а не
+            // всередині updater-а `setRoutine`: updater React може відкласти
+            // (подія `ROUTINE_EVENT` під час діалогу), і `snapshot` читався б
+            // порожнім — тост «Повернути» не зʼявлявся (ревʼю 2026-11-29, P7).
+            // Updater також не має писати в сховище (побічний ефект у render).
+            const base = loadRoutineState();
+            const snapshot = snapshotHabit(base, pending.id);
+            setRoutine(deleteHabit(base, pending.id));
             if (!pending.archived && editingId === pending.id) {
               closeHabitDialog();
             }
             if (snapshot) {
               showUndoToast(toast, {
                 msg: fillName(COPY.deleted, pending.name),
-                onUndo: () => setRoutine((s) => restoreHabit(s, snapshot)),
+                onUndo: () =>
+                  setRoutine(restoreHabit(loadRoutineState(), snapshot)),
               });
             }
           }

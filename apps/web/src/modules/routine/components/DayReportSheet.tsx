@@ -85,10 +85,10 @@ export function DayReportSheet({
                 <HabitStateButton
                   completed
                   onClick={() => onToggleHabit(h.id, dateKey)}
-                  aria-label="Скасувати виконання"
+                  aria-label={`Виконано: ${h.name}`}
                 />
-                <span className="text-style-label-lg font-semibold text-text flex items-center gap-1.5 truncate">
-                  <span className="truncate">{h.name}</span>
+                <span className="min-w-0 flex-1 text-style-label-lg font-semibold text-text [overflow-wrap:anywhere]">
+                  {h.name}
                 </span>
               </li>
             ))}
@@ -109,10 +109,10 @@ export function DayReportSheet({
                     completed={false}
                     futureDay={futureDay}
                     onClick={() => onToggleHabit(h.id, dateKey)}
-                    aria-label="Відмітити як виконано"
+                    aria-label={`Виконано: ${h.name}`}
                   />
-                  <span className="text-style-label-lg font-semibold text-text flex items-center gap-1.5 truncate">
-                    <span className="truncate">{h.name}</span>
+                  <span className="min-w-0 flex-1 text-style-label-lg font-semibold text-text [overflow-wrap:anywhere]">
+                    {h.name}
                   </span>
                   {onSetSkip && (
                     <button
@@ -173,8 +173,8 @@ export function DayReportSheet({
                 key={h.id}
                 className="flex flex-wrap min-h-14 items-center gap-3 border-b border-line py-2"
               >
-                <span className="text-style-label-lg font-semibold text-text flex items-center gap-1.5 truncate">
-                  <span className="truncate">{h.name}</span>
+                <span className="min-w-0 max-w-full text-style-label-lg font-semibold text-text [overflow-wrap:anywhere]">
+                  {h.name}
                 </span>
                 <span className="text-style-label text-muted">
                   {SKIP_REASON_LABELS[skips[h.id]?.reason ?? "other"]}

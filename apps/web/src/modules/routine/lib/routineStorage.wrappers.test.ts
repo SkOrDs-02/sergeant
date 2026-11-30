@@ -35,6 +35,7 @@ vi.mock("./sqliteReader.js", () => ({
   getCachedSqliteCompletions: () => cachedCompletions,
   setCachedSqliteRoutineState: setStateMock,
   setCachedSqliteCompletions: setComplMock,
+  noteColdPrefChoice: () => {},
 }));
 
 import * as RS from "./routineStorage";

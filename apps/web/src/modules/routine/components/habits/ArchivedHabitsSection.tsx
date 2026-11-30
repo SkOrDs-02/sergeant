@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { setHabitArchived } from "../../lib/routineStorage";
+import { loadRoutineState, setHabitArchived } from "../../lib/routineStorage";
 import type { PendingHabitDeletion, RoutineState } from "../../lib/types";
 
 export interface ArchivedHabitsSectionProps {
@@ -38,7 +38,7 @@ export function ArchivedHabitsSection({
             className="flex flex-col gap-2 border-b border-line/40 pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
           >
             <span className="flex items-center gap-1.5 text-style-label-lg font-semibold text-text">
-              <span className="truncate">{h.name}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{h.name}</span>
             </span>
             <div className="flex flex-wrap gap-1.5">
               <Button
@@ -48,7 +48,7 @@ export function ArchivedHabitsSection({
                 size="sm"
                 className="h-9! px-3! text-style-label"
                 onClick={() =>
-                  setRoutine((s) => setHabitArchived(s, h.id, false))
+                  setRoutine(setHabitArchived(loadRoutineState(), h.id, false))
                 }
               >
                 Відновити

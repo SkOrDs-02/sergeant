@@ -50,7 +50,9 @@ vi.mock("./hubBackup", () => ({
 
 // Готовність і акаунт керуються тестом. Реальний хук тягнув би storage-модулі
 // чотирьох доменів, яких решта моків цього файлу свідомо уникає.
-const readyState: { value: "loading" | "sync" | null } = { value: null };
+const readyState: { value: "loading" | "failed" | "sync" | null } = {
+  value: null,
+};
 vi.mock("./useHubRestoreReady", () => ({
   useHubRestoreBlock: () => readyState.value,
 }));
@@ -672,6 +674,18 @@ describe("HubBackupPanel", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Дані ще завантажуються",
     );
+  });
+
+  it("читання диска Рутини не вдалося: кнопка неактивна, текст чесний і з дією, без «скоро»", () => {
+    readyState.value = "failed";
+    render(<HubBackupPanel />);
+
+    const importButton = screen.getByRole("button", { name: "Імпорт…" });
+    expect((importButton as HTMLButtonElement).disabled).toBe(true);
+    const text = screen.getByRole("alert").textContent ?? "";
+    expect(text).toContain("Не вдалося прочитати локальні дані Рутини");
+    expect(text).toContain("Перезавантаж сторінку");
+    expect(document.body.textContent).not.toContain("скоро стане доступним");
   });
 
   it("кнопка імпорту заблокована, доки не відбувся перший pull з акаунта, і пояснює чому", () => {

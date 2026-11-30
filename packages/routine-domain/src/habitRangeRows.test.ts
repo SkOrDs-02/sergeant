@@ -167,8 +167,11 @@ describe("routine-domain/habitRangeRows", () => {
     // лишається запланованим (і мовчки пропущеним, бо відмітки нема).
     expect(byKey.get("2026-01-04")).toBe("missed");
 
-    expect(row?.scheduled).toBe(4);
-    expect(row?.completed).toBe(3);
+    // Пропорційно дням (METRICS_VERSION 27): тиждень 29.12–04.01 доступний з
+    // 01.01 (4 дні), у вікні 1 з них → 3 × 1/4 = 0.75, відміток 0; поточний
+    // тиждень у вікні 6 з 7 днів → 3 × 6/7, 3 відмітки = «в графіку».
+    expect(row?.scheduled).toBeCloseTo(0.75 + 18 / 7, 9);
+    expect(row?.completed).toBeCloseTo(18 / 7, 9);
   });
 
   it("marks weekday index Monday-first for axis labels", () => {

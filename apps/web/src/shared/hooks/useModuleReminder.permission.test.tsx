@@ -119,6 +119,24 @@ describe("showReminderNotification", () => {
     );
   });
 
+  it("passes deep-link data to the notification when given", async () => {
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { ready: Promise.resolve({ showNotification }) },
+    });
+    await showReminderNotification("T", "B", "tag", {
+      module: "routine",
+      url: "/routine/today",
+    });
+    expect(showNotification).toHaveBeenCalledWith(
+      "T",
+      expect.objectContaining({
+        data: { module: "routine", url: "/routine/today" },
+      }),
+    );
+  });
+
   it("falls back to the Notification ctor when SW is unavailable", async () => {
     // remove serviceWorker so the SW branch is skipped
     Object.defineProperty(navigator, "serviceWorker", {

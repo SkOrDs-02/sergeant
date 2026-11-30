@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
 import { downloadJson } from "@sergeant/shared";
-import type { BackupRestoreMode } from "@shared/lib/backup/restoreMode";
+import {
+  BACKUP_RESTORE_READ_FAILED_MESSAGE,
+  type BackupRestoreMode,
+} from "@shared/lib/backup/restoreMode";
 import { useAuthOptional } from "../auth/AuthContext";
 import { outboxCheckpoint } from "../syncEngine/outboxCheckpoint";
 import { Notice } from "@shared/components/ui/Notice";
@@ -270,6 +273,11 @@ export function HubBackupPanel({ className }: HubBackupPanelProps) {
       {restoreBlock === "loading" && (
         <p className="text-style-body text-muted" role="status">
           Дані ще завантажуються, імпорт скоро стане доступним.
+        </p>
+      )}
+      {restoreBlock === "failed" && (
+        <p className="text-style-body text-danger-strong" role="alert">
+          {BACKUP_RESTORE_READ_FAILED_MESSAGE}
         </p>
       )}
       {restoreBlock === "sync" && (

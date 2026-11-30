@@ -168,7 +168,7 @@ export const ConfirmDialog = memo(function ConfirmDialog({
       >
         <h2
           id={titleId}
-          className="text-style-title text-text mb-2 leading-snug"
+          className="text-style-title text-text mb-2 leading-snug [overflow-wrap:anywhere]"
         >
           {title}
         </h2>

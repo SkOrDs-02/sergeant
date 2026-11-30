@@ -2,6 +2,7 @@ import type { DualWriteOutcome } from "@sergeant/dualwrite-core";
 import {
   BACKUP_NEWER_VERSION_MESSAGE,
   BACKUP_RESTORE_NOT_READY_MESSAGE,
+  BACKUP_RESTORE_READ_FAILED_MESSAGE,
   BACKUP_RESTORE_SYNC_PENDING_MESSAGE,
   type BackupRestoreMode,
 } from "@shared/lib/backup/restoreMode";
@@ -230,7 +231,9 @@ function assertModuleReady(module: HubRestoreModule): void {
   throw new Error(
     block === "sync"
       ? BACKUP_RESTORE_SYNC_PENDING_MESSAGE
-      : BACKUP_RESTORE_NOT_READY_MESSAGE,
+      : block === "failed"
+        ? BACKUP_RESTORE_READ_FAILED_MESSAGE
+        : BACKUP_RESTORE_NOT_READY_MESSAGE,
   );
 }
 
