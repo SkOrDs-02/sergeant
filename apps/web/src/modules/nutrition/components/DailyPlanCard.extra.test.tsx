@@ -367,7 +367,7 @@ describe("DailyPlanCard — weekPlan section", () => {
       />,
     );
     const chicken = screen.getByText("Курка").closest("li")!;
-    expect(within(chicken).getByText("Духовка")).toBeInTheDocument();
+    expect(within(chicken).queryByText("Духовка")).toBeNull();
     expect(within(chicken).getByText("Потрібна духовка")).toBeInTheDocument();
     const oats = screen.getByText("Вівсянка").closest("li")!;
     expect(within(oats).queryByText("Духовка")).toBeNull();

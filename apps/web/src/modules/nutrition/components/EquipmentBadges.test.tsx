@@ -30,7 +30,8 @@ describe("EquipmentBadges", () => {
         equipment={readEquipment({ id: "oven", missing: true })}
       />,
     );
-    expect(screen.getByText("Духовка")).toBeInTheDocument();
+    // Лише чип-попередження, без подвійного чипа приладу.
+    expect(screen.queryByText("Духовка")).toBeNull();
     expect(screen.getByText("Потрібна духовка")).toBeInTheDocument();
     rerender(
       <EquipmentBadges

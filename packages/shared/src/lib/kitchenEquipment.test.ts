@@ -20,9 +20,30 @@ describe("normalizeCustomEquipment: безпека промпту", () => {
   });
 
   it("чистить усі види лапок і бектик", () => {
+    // Одинарні лапки між літерами стають апострофом ʼ, решта зникає.
     expect(normalizeCustomEquipment(["«a»„b“”c‘d’e'f`g\"h"])).toEqual([
-      "abcdefgh",
+      "abcʼdʼeʼfgh",
     ]);
+  });
+
+  it("апостроф між літерами зводиться до ʼ, в інших позиціях зникає", () => {
+    expect(normalizeCustomEquipment(["М'ясорубка"])).toEqual(["Мʼясорубка"]);
+    expect(normalizeCustomEquipment(["М’ясорубка"])).toEqual(["Мʼясорубка"]);
+    expect(normalizeCustomEquipment(["Мʼясорубка"])).toEqual(["Мʼясорубка"]);
+    expect(normalizeCustomEquipment(["'Казан' 'піч"])).toEqual(["Казан піч"]);
+    expect(normalizeCustomEquipment(["Казан ʼ"])).toEqual(["Казан"]);
+  });
+
+  it("«Сім'я» і «Сімʼя» зливаються як дублікати", () => {
+    expect(normalizeCustomEquipment(["Сім'я", "Сімʼя", "СІМ’Я"])).toEqual([
+      "Сімʼя",
+    ]);
+  });
+
+  it("NFD і NFC зливаються", () => {
+    const nfd = "Чайник".normalize("NFD");
+    expect(nfd).not.toBe("Чайник");
+    expect(normalizeCustomEquipment([nfd, "Чайник"])).toEqual(["Чайник"]);
   });
 
   it("прибирає невидимі Cf-символи, тож дедуплікація їх не обходить", () => {
@@ -65,6 +86,33 @@ describe("matchKitchenEquipment", () => {
     expect(matchKitchenEquipment("Казан")).toBeNull();
     expect(matchKitchenEquipment(5)).toBeNull();
   });
+
+  it("чистить лапки, подвійні пробіли, NFC і кінцеву пунктуацію", () => {
+    expect(matchKitchenEquipment("«Духовка»")).toBe("oven");
+    expect(matchKitchenEquipment("Кухонний  комбайн")).toBe("food_processor");
+    expect(matchKitchenEquipment("Духовка.")).toBe("oven");
+    expect(matchKitchenEquipment("Духовка;!")).toBe("oven");
+    expect(matchKitchenEquipment("Кухонний комбайн".normalize("NFD"))).toBe(
+      "food_processor",
+    );
+    expect(matchKitchenEquipment("other")).toBeNull();
+  });
+
+  it("частини підпису «А або Б» є псевдонімами", () => {
+    for (const raw of [
+      "Сендвічниця",
+      "вафельниця",
+      "ВАФЕЛЬНИЦЯ.",
+      "«Сендвічниця»",
+    ]) {
+      expect(matchKitchenEquipment(raw)).toBe("sandwich_maker");
+    }
+    expect(canonicalizeEquipment([], ["Вафельниця"])).toEqual({
+      owned: ["sandwich_maker"],
+      custom: [],
+    });
+    expect(canonicalizePreferred("Сендвічниця")).toBe("sandwich_maker");
+  });
 });
 
 describe("canonicalizeEquipment (правило A)", () => {
@@ -101,5 +149,60 @@ describe("canonicalizePreferred", () => {
     expect(canonicalizePreferred("  Казан ")).toBe("Казан");
     expect(canonicalizePreferred("")).toBeNull();
     expect(canonicalizePreferred(undefined)).toBeNull();
+  });
+
+  it("чистить так само, як матч: «Духовка.» -> oven", () => {
+    expect(canonicalizePreferred("«Духовка.»")).toBe("oven");
+    expect(canonicalizePreferred("М'ясорубка")).toBe("Мʼясорубка");
+  });
+
+  it("ідемпотентна: p(p(x)) === p(x) на згенерованих рядках", () => {
+    const alphabet = [
+      "а",
+      "Б",
+      "и",
+      "й",
+      "Я",
+      "a",
+      "Z",
+      "'",
+      "’",
+      "‘",
+      "ʼ",
+      "«",
+      "»",
+      '"',
+      "`",
+      " ",
+      "  ",
+      "\t",
+      ".",
+      ";",
+      "!",
+      "-",
+      "​",
+      "́",
+      "😀",
+      "\uD83D",
+      "Духовка",
+      "oven",
+      "або",
+    ];
+    let seed = 12345;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    for (let i = 0; i < 600; i++) {
+      const len = 1 + Math.floor(rnd() * 25);
+      let s = "";
+      for (let j = 0; j < len; j++) {
+        s += alphabet[Math.floor(rnd() * alphabet.length)];
+      }
+      if (rnd() < 0.2) s = s.normalize("NFD");
+      const once = canonicalizePreferred(s);
+      const twice = canonicalizePreferred(once);
+      expect(twice, JSON.stringify(s)).toBe(once);
+    }
   });
 });

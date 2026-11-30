@@ -1,4 +1,5 @@
 import {
+  equipmentNameKey,
   isEquipmentMissing,
   matchKitchenEquipment,
   normalizeCustomEquipment,
@@ -27,9 +28,30 @@ function inRangeOrNull(x: unknown, min: number, max: number): number | null {
 
 /** Свій прилад користувача за назвою (без регістру); його написання зі списку. */
 function ownCustom(raw: string, eq: ResolvedEquipment): string | null {
-  const t = normalizeCustomEquipment([raw])[0]?.toLowerCase();
+  const t = equipmentNameKey(raw);
   if (!t) return null;
-  return eq.custom.find((c) => c.toLowerCase() === t) ?? null;
+  return eq.custom.find((c) => equipmentNameKey(c) === t) ?? null;
+}
+
+/** Чистка тексту режиму: керівні символи й переноси в пробіл, ≤ max кодових точок. */
+function cleanMode(raw: unknown, max: number): string | null {
+  if (typeof raw !== "string") return null;
+  const flat = raw.replace(
+    // eslint-disable-next-line no-control-regex -- свідомо чистимо керівні символи
+    /[\u0000-\u001f\u007f-\u009f\u{2028}\u{2029}]/gu,
+    " ",
+  );
+  const text = flat
+    .replace(/\p{Cf}/gu, "")
+    .replace(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+      "",
+    )
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim();
+  const clipped = Array.from(text).slice(0, max).join("").trim();
+  return clipped || null;
 }
 
 /**
@@ -44,6 +66,7 @@ export function normalizePlanEquipment(
   eq: ResolvedEquipment,
 ): PlanMealEquipment | null {
   const idText = typeof rawId === "string" ? rawId.trim() : "";
+  const idIsOther = equipmentNameKey(idText) === "other";
   let id: KitchenEquipmentId | "other";
   let label: string | null = null;
   // Назва свого приладу користувача важливіша за збіг зі списком: модель
@@ -59,7 +82,7 @@ export function normalizePlanEquipment(
     id = known;
   } else {
     id = "other";
-    const fallback = idText === "other" ? "" : idText;
+    const fallback = idIsOther ? "" : idText;
     const named =
       typeof rawLabel === "string" && rawLabel.trim() ? rawLabel : fallback;
     label = normalizeCustomEquipment([named])[0] ?? null;
@@ -91,10 +114,9 @@ export function normalizeRecipeEquipment(
   const rec = raw as Record<string, unknown>;
   const base = normalizePlanEquipment(rec["id"], rec["label"], eq);
   if (!base) return null;
-  const modeRaw = typeof rec["mode"] === "string" ? rec["mode"].trim() : "";
   return {
     ...base,
-    mode: modeRaw.slice(0, EQUIPMENT_BOUNDS.modeMax).trim() || null,
+    mode: cleanMode(rec["mode"], EQUIPMENT_BOUNDS.modeMax),
     temperatureC: inRangeOrNull(
       rec["temperatureC"],
       EQUIPMENT_BOUNDS.temperatureMin,

@@ -67,8 +67,47 @@ export function normalizeKitchenEquipment(
 // eslint-disable-next-line no-control-regex -- свідомо чистимо керівні символи
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 // Лапки всіх видів і бектик: назва йде в промпт у блоці «…», тож вона не
-// має вміти його закрити. Подвійні `"`, одинарні, кутові й «ялинки», `„“”‘’`.
-const PROMPT_UNSAFE_CHARS = /[{}[\]<>"'`\\«»„“”‘’]/g;
+// має вміти його закрити. Подвійні `"`, кутові й «ялинки», `„“”`. Одинарні
+// лапки й апострофи (`'’‘ʼ`) обробляє `foldApostrophes`: між двома літерами
+// вони стають `ʼ` (U+02BC), в інших позиціях зникають. `ʼ` не закриває «…».
+const PROMPT_UNSAFE_CHARS = /[{}[\]<>"`\\«»„“”]/g;
+const APOSTROPHE_RUN = /['’‘ʼ]+/g;
+
+function foldApostrophes(text: string): string {
+  return text.replace(APOSTROPHE_RUN, (run, offset: number) => {
+    const before = text.slice(0, offset);
+    const after = text.slice(offset + run.length);
+    return /[\p{L}\p{M}]$/u.test(before) && /^\p{L}/u.test(after) ? "ʼ" : "";
+  });
+}
+
+/**
+ * Спільна чистка назви (без обрізання): NFC, непарні сурогати, невидимі й
+ * керівні символи, небезпечні для промпту лапки, апострофи, стиснуті пробіли.
+ */
+function sanitizeName(v: string): string {
+  const stripped = v
+    .normalize("NFC")
+    .replace(LONE_SURROGATES, "")
+    .replace(INVISIBLE_CHARS, "")
+    .replace(CONTROL_CHARS, " ")
+    .replace(PROMPT_UNSAFE_CHARS, "");
+  return foldApostrophes(stripped.normalize("NFC"))
+    .replace(/\s+/g, " ")
+    .trim()
+    .normalize("NFC");
+}
+
+const TRAILING_PUNCT = /[.,;:!\s]+$/;
+
+/**
+ * Ключ порівняння назв приладу: чистка, без кінцевої пунктуації `.,;:!`,
+ * нижній регістр. Однаковий ключ означає «той самий прилад».
+ */
+export function equipmentNameKey(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return sanitizeName(raw).replace(TRAILING_PUNCT, "").toLowerCase();
+}
 // Невидимі керівні символи (Cf: ZWSP, bidi-керування, BOM тощо) обходили б
 // дедуплікацію й ховали текст від людини.
 const INVISIBLE_CHARS = /\p{Cf}/gu;
@@ -84,19 +123,32 @@ function clipCodePoints(text: string, max: number): string {
 }
 
 /**
- * Id зі списку за id або за підписом з `KITCHEN_EQUIPMENT_LABELS` (без
- * урахування регістру й крайніх пробілів); інакше `null`.
+ * Підпис, склеєний через « або » («Сендвічниця або вафельниця»), дає
+ * псевдоніми з частин: кожна частина окремо вказує на той самий прилад.
+ */
+const LABEL_ALIASES: ReadonlyMap<string, KitchenEquipmentId> = (() => {
+  const m = new Map<string, KitchenEquipmentId>();
+  for (const id of KITCHEN_EQUIPMENT_IDS) {
+    const label = equipmentNameKey(KITCHEN_EQUIPMENT_LABELS[id]);
+    m.set(label, id);
+    const parts = label.split(" або ");
+    if (parts.length > 1) {
+      for (const part of parts) if (part && !m.has(part)) m.set(part, id);
+    }
+  }
+  return m;
+})();
+
+/**
+ * Id зі списку за id, підписом з `KITCHEN_EQUIPMENT_LABELS` або псевдонімом
+ * частини підпису. Ввід чистимо як назву (лапки, пробіли, NFC), без кінцевої
+ * пунктуації, регістр не важливий; інакше `null`.
  */
 export function matchKitchenEquipment(raw: unknown): KitchenEquipmentId | null {
-  if (typeof raw !== "string") return null;
-  const t = raw.trim().toLowerCase();
+  const t = equipmentNameKey(raw);
   if (!t) return null;
   if (isKitchenEquipmentId(t)) return t;
-  return (
-    KITCHEN_EQUIPMENT_IDS.find(
-      (id) => KITCHEN_EQUIPMENT_LABELS[id].toLowerCase() === t,
-    ) ?? null
-  );
+  return LABEL_ALIASES.get(t) ?? null;
 }
 
 /** Стеля сирого входу для канонізації: далі й так нічого не читаємо. */
@@ -118,17 +170,14 @@ function cleanCustomNames(input: unknown, limit: number): string[] {
   const seen = new Set<string>();
   for (const v of input) {
     if (typeof v !== "string") continue;
-    const cleaned = v
-      .replace(LONE_SURROGATES, "")
-      .replace(INVISIBLE_CHARS, "")
-      .replace(CONTROL_CHARS, " ")
-      .replace(PROMPT_UNSAFE_CHARS, "")
-      .replace(/\s+/g, " ")
-      .trim();
+    // Обрізання може лишити `ʼ` в кінці: він має сенс лише між літерами.
     const name = clipCodePoints(
-      cleaned,
+      sanitizeName(v),
       KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
-    ).trim();
+    )
+      .trim()
+      .replace(/ʼ+$/, "")
+      .trim();
     if (!name) continue;
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
@@ -193,6 +242,6 @@ export function isEquipmentMissing(
   if (!equipment) return false;
   if (owned.length === 0 && custom.length === 0) return false;
   if (equipment.id !== "other") return !owned.includes(equipment.id);
-  const label = (equipment.label ?? "").trim().toLowerCase();
-  return !custom.some((c) => c.trim().toLowerCase() === label);
+  const label = equipmentNameKey(equipment.label ?? "");
+  return !custom.some((c) => equipmentNameKey(c) === label);
 }

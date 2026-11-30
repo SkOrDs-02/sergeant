@@ -24,12 +24,15 @@ export function EquipmentBadges({
   if (!equipment) return null;
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>
-      <Badge variant="nutrition" size="xs">
-        {equipment.label}
-      </Badge>
-      {equipment.missing && (
+      {equipment.missing ? (
+        // Прилад поза списком: лише чип-попередження, подвійний чип («Плита»
+        // і «Потрібна плита») шумить.
         <Badge variant="warning" size="xs">
           {equipment.missingLabel}
+        </Badge>
+      ) : (
+        <Badge variant="nutrition" size="xs">
+          {equipment.label}
         </Badge>
       )}
     </span>

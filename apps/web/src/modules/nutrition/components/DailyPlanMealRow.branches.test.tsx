@@ -66,7 +66,7 @@ describe("DailyPlanMealRow", () => {
         onRegen={vi.fn()}
       />,
     );
-    expect(screen.getByText("Духовка")).toBeInTheDocument();
+    expect(screen.queryByText("Духовка")).toBeNull();
     expect(screen.getByText("Потрібна духовка")).toBeInTheDocument();
   });
 

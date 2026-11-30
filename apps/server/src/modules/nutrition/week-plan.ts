@@ -16,7 +16,10 @@ import {
   weekPlanEquipmentPrompt,
   type ResolvedEquipment,
 } from "../../lib/prompt-builders.js";
-import { normalizePlanEquipment } from "../../lib/equipmentNormalize.js";
+import {
+  normalizeMealEquipment,
+  normalizePlanEquipment,
+} from "../../lib/equipmentNormalize.js";
 import { fixMixedScript } from "../../lib/planText.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
@@ -126,11 +129,16 @@ function normalizeWeekPlan(
         meals.push(text);
         // Прилад іде за індексом страви: порожню страву знімаємо разом із ним.
         const ref = rawEquipment[idx];
-        mealEquipment.push(
-          equipment && typeof ref === "string"
-            ? normalizePlanEquipment(ref, null, equipment)
-            : null,
-        );
+        // Елемент: рядок (id чи підпис) або об'єкт `{id, label}` як у денному плані.
+        let item: PlanMealEquipment | null = null;
+        if (equipment) {
+          if (typeof ref === "string") {
+            item = normalizePlanEquipment(ref, null, equipment);
+          } else if (ref && typeof ref === "object" && !Array.isArray(ref)) {
+            item = normalizeMealEquipment(ref, equipment);
+          }
+        }
+        mealEquipment.push(item);
       });
       return equipment
         ? { label, note, meals, mealEquipment }
