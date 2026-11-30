@@ -32,6 +32,11 @@ interface Options {
     setKind: (v: ManualExpenseKind) => void;
     setAccount: (v: ManualAccount) => void;
     setDraftTags: Dispatch<SetStateAction<readonly string[]>>;
+    /**
+     * Форму заповнила чернетка замку. Дістає відновлені значення, щоб сесійна
+     * чернетка не писала їх назад без нового вводу людини.
+     */
+    onRestored?: (restored: ManualExpenseLockDraft) => void;
   };
 }
 
@@ -83,6 +88,7 @@ export function useManualExpenseLockDraft(
         category: restored.category,
         date: restored.date,
       });
+      restore.onRestored?.(restored);
     });
     // Відновлення рівно раз на відкриття; сеттери стабільні.
     // eslint-disable-next-line react-hooks/exhaustive-deps

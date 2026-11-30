@@ -9,7 +9,6 @@
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { LOCAL_ANON_USER_ID } from "../auth/localIdentity.js";
-import { enqueueAnonymousRow } from "./anonymousFinykPrefs.js";
 import {
   applyPullOp,
   CLIENT_PULL_SUPPORTED_TABLES,
@@ -868,6 +867,9 @@ async function runMigration(
   await reader.pullOnce();
 
   tracker.step = "apply-local";
+  // AI-CONTEXT: лінивий імпорт — модуль тягне `prefsDelta` із finyk-domain, а
+  // цей файл на eager-шляху (бюджет eager 262 kB). Статичного ребра бути не має.
+  const { enqueueAnonymousRow } = await import("./anonymousFinykPrefs.js");
   const pushedKeys: string[] = [];
   for (const item of snapshot) {
     const row = {

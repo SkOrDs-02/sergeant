@@ -80,6 +80,7 @@ import { useManualExpenseOpenInit } from "./useManualExpenseOpenInit";
 import { useManualExpenseLockDraft } from "./useManualExpenseLockDraft";
 import {
   clearManualExpenseSessionDraft,
+  manualExpenseDraftContentKey,
   useManualExpenseSessionDraft,
   type ManualExpenseDraftBaseline,
 } from "./useManualExpenseSessionDraft";
@@ -481,7 +482,18 @@ export function ManualExpenseSheet({
       account,
       tags: draftTags,
     },
-    restore: { reset, setKind, setAccount, setDraftTags },
+    restore: {
+      reset,
+      setKind,
+      setAccount,
+      setDraftTags,
+      onRestored: (restored) =>
+        setBaseline((b) =>
+          b?.restoredRev === undefined
+            ? b
+            : { ...b, restoredKey: manualExpenseDraftContentKey(restored) },
+        ),
+    },
   });
 
   const sortedCategories = useMemo(

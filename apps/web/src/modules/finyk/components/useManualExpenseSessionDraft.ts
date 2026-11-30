@@ -131,7 +131,7 @@ function revOf(e: Partial<DraftEnvelope>): string | null {
 
 /** Зміст чернетки без службових полів: для «людина щось змінила після відновлення». */
 export function manualExpenseDraftContentKey(
-  d: ManualExpenseSessionDraft,
+  d: Omit<ManualExpenseSessionDraft, "dateIsToday">,
 ): string {
   return JSON.stringify([
     d.description,

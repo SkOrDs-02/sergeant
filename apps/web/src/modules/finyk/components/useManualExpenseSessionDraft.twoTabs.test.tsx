@@ -11,6 +11,7 @@ import {
   MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS,
   MANUAL_EXPENSE_DRAFT_KEY,
   clearManualExpenseSessionDraft,
+  manualExpenseDraftContentKey,
   peekManualExpenseSessionDraft,
   useManualExpenseSessionDraft,
   type ManualExpenseSessionDraftInput,
@@ -149,5 +150,78 @@ describe("чернетка ручної витрати: дві вкладки", 
     a.edit({ amount: "78" });
     a.close();
     expect(peekManualExpenseSessionDraft()?.amount).toBe("78");
+  });
+
+  describe("форма, відновлена з чернетки замку", () => {
+    const lockValues = {
+      description: "Кава",
+      amount: "77",
+      category: "food",
+      date: "2026-03-05",
+      kind: "expense" as const,
+      account: null,
+      tags: [] as string[],
+    };
+
+    /** Вкладка повернулась з замку: чернетку сесії не знято, форму заповнив замок. */
+    function openLockTab(amount = lockValues.amount) {
+      const init = initNewEntry({
+        initialCategory: null,
+        initialDescription: null,
+        initialAmount: null,
+        initialDate: null,
+        frequentCategories: [],
+        customIds: new Set(),
+        cashOnHandExists: false,
+        defaultAccount: null,
+        lockDraftPending: true,
+      });
+      const input: ManualExpenseSessionDraftInput = {
+        ...lockValues,
+        amount,
+        draftTags: lockValues.tags,
+        pendingTag: "",
+        knownTags: [],
+        baseline: {
+          ...init.baseline,
+          ...(init.baseline.restoredRev === undefined
+            ? {}
+            : { restoredKey: manualExpenseDraftContentKey(lockValues) }),
+        },
+      };
+      const view = renderHook(
+        (p: Props) => useManualExpenseSessionDraft(p.open, false, p.input),
+        { initialProps: { open: true, input } as Props },
+      );
+      return () => view.rerender({ open: false, input });
+    }
+
+    it("після збереження в іншій вкладці не воскрешає витрату ні за debounce, ні при закритті", async () => {
+      seed("77", "rev-1");
+      const closeB = openLockTab();
+      // Інша вкладка зберегла витрату: чернетки сесії більше нема.
+      clearManualExpenseSessionDraft();
+      await new Promise((r) =>
+        setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
+      );
+      expect(rawDraft()).toBeNull();
+      closeB();
+      expect(rawDraft()).toBeNull();
+      expect(peekManualExpenseSessionDraft()).toBeNull();
+    });
+
+    it("без втручання іншої вкладки закриття фіксує форму як раніше", () => {
+      seed("77", "rev-1");
+      openLockTab()();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("77");
+    });
+
+    it("людина змінила форму після замку: чернетку пишемо навіть коли сховище очищене", () => {
+      seed("77", "rev-1");
+      const closeB = openLockTab("80");
+      clearManualExpenseSessionDraft();
+      closeB();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("80");
+    });
   });
 });

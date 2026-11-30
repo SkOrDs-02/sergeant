@@ -32,7 +32,6 @@ import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import type { ExpenseFormValues } from "./manualExpenseForm";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
 import {
-  clearManualExpenseSessionDraft,
   manualExpenseDraftContentKey,
   peekManualExpenseSessionDraftWithRev,
   type ManualExpenseDraftBaseline,
@@ -249,16 +248,20 @@ export function initNewEntry(args: {
     !!args.initialAccount ||
     !!args.initialTags?.length;
   if (args.lockDraftPending) {
-    // Чернетка замку перекриє форму, тож старіша чернетка сесії більше не
-    // актуальна. Знімаємо її тут і беремо звичайну базову лінію: закриття
-    // після розблокування зберігає чи стирає ПОТОЧНУ форму, а не лишає D.
-    clearManualExpenseSessionDraft();
+    // Чернетка замку перекриє форму. Чернетку сесії НЕ знімаємо, а лише
+    // запамʼятовуємо її ревізію: якщо поки форма жила, інша вкладка зберегла
+    // чи скасувала цю витрату, форма (без нового вводу) не має її воскресити.
+    // `restoredKey` дописує відновлення з замку (`useManualExpenseLockDraft`).
+    const rev = peekManualExpenseSessionDraftWithRev()?.rev;
     return {
       kind: "expense",
       account: fresh.account,
       tags: null,
       restoredKind: null,
-      baseline: fresh.baseline,
+      baseline:
+        rev === undefined
+          ? fresh.baseline
+          : { ...fresh.baseline, restoredRev: rev },
       values: fresh.values,
     };
   }

@@ -38,13 +38,20 @@ beforeEach(() => {
   setFormDraftUser(null);
   clearFormDraft(FORM_DRAFT_IDS.finykManualExpense);
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const noop = () => {};
 const amountField = () => screen.getByLabelText("Сума ₴") as HTMLInputElement;
 
 describe("«Дублювати»: prefill форми додавання", () => {
   it("заповнює суму, назву, тип, рахунок і теги; дата «сьогодні»; зберігає їх", async () => {
+    // 00:30 за Києвом: UTC-рядок моменту несе попередню календарну дату, тож
+    // порівнюємо київські дати, а не підрядок ISO.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-29T22:30:00Z"));
     const onSave = vi.fn();
     render(
       <ManualExpenseSheet
@@ -74,8 +81,11 @@ describe("«Дублювати»: prefill форми додавання", () => 
       kind: "income",
       account: "cash",
       tags: ["робота"],
-      date: expect.stringContaining(toKyivISODate()),
+      date: expect.any(String),
     });
+    const saved = onSave.mock.calls[0]?.[0] as { date: string };
+    expect(toKyivISODate(saved.date)).toBe(toKyivISODate());
+    expect(toKyivISODate()).toBe("2026-11-30");
   });
 
   it("prefill-сесія не затирає справжню чернетку", async () => {
