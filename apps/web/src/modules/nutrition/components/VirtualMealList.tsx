@@ -14,11 +14,11 @@ import { MealRow } from "./MealRow";
 
 const MEAL_ROW_HEIGHT = 60;
 const MEAL_HEADER_HEIGHT = 44;
+/** Стеля висоти списку; нижче неї список росте за ВИМІРЯНИМИ рядками. */
 const MAX_MEAL_LIST_HEIGHT = MEAL_ROW_HEIGHT * 8;
 
 interface VirtualMealListProps {
   groups: Record<MealTypeId, Meal[]>;
-  meals: Meal[];
   selectedDate: string;
   onRemoveMeal?: ((date: string, meal: Meal) => void) | undefined;
   onEditMeal?: ((date: string, meal: Meal) => void) | undefined;
@@ -31,7 +31,6 @@ type MealListItem =
 
 export function VirtualMealList({
   groups,
-  meals,
   selectedDate,
   onRemoveMeal,
   onEditMeal,
@@ -53,15 +52,10 @@ export function VirtualMealList({
     return items;
   }, [groups, activeTypes]);
 
-  const listHeight = Math.min(
-    meals.length * MEAL_ROW_HEIGHT + activeTypes.length * MEAL_HEADER_HEIGHT,
-    MAX_MEAL_LIST_HEIGHT,
-  );
-
   return (
     <VirtualList
       items={flatItems}
-      height={listHeight}
+      maxHeight={MAX_MEAL_LIST_HEIGHT}
       estimateSize={(index) =>
         flatItems[index]?.kind === "header"
           ? MEAL_HEADER_HEIGHT

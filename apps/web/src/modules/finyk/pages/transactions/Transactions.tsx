@@ -449,7 +449,10 @@ export function Transactions({
               }}
               onSnoozeAll={transfers.snoozeAll}
             />
-            <AssetLinkSuggestions {...assetLinks} />
+            <AssetLinkSuggestions
+              {...assetLinks}
+              onOpenTransaction={(s) => setEditingBankTransaction(s.tx)}
+            />
             <TransactionFilters
               filter={filters.filter}
               onChangeFilter={filters.setFilter}
