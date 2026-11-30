@@ -6,7 +6,10 @@
 import { useMemo, useState } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Measure } from "@shared/components/ui/Measure";
-import { EmptyState } from "@shared/components/ui/EmptyState";
+import {
+  EmptyState,
+  FirstCloudPullGate,
+} from "@shared/components/ui/EmptyState";
 import { Stat } from "@shared/components/ui/Stat";
 import { Segmented } from "@shared/components/ui/Segmented";
 import {
@@ -93,7 +96,9 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
         // (docs/design/design/empty-states.md). Без окремого CTA-
         // ґудзика: прийом їжі додає кутова кнопка сторінки — дублювати дію в компактній картці означало
         // б саме той анти-патерн, який документ empty-states забороняє.
-        <EmptyState compact title="Ще немає трендів" />
+        <FirstCloudPullGate compact>
+          <EmptyState compact title="Ще немає трендів" />
+        </FirstCloudPullGate>
       ) : (
         <>
           {/* F1 (анти-слоп аудит 2026-09-01): 2×2 плитки «підпис → число →

@@ -5,6 +5,10 @@
  * Unit tests for `ShoppingListCard`.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const openHubModule = vi.fn();
@@ -556,5 +560,16 @@ describe("ShoppingListCard — вибір рецептів (збережені +
     );
     fireEvent.click(screen.getByText("Тижневий план"));
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("ShoppingListCard під час першого pull (prod-2026-11-30)", () => {
+  afterEach(() => markFirstPullSettled());
+
+  it("порожній список не показує «порожній», поки список їде з хмари", () => {
+    markFirstPullPending();
+    render(<ShoppingListCard {...baseProps()} />);
+    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.queryByText(/Список покупок порожній/)).toBeNull();
   });
 });

@@ -5,6 +5,10 @@
  * Unit tests for `WaterTrackerCard` rendering + interactions.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const add = vi.fn();
@@ -171,5 +175,22 @@ describe("WaterTrackerCard", () => {
     expect(screen.queryByText("Історія води")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Історія води/ }));
     expect(screen.getByText("Історія води")).toBeInTheDocument();
+  });
+});
+
+describe("WaterTrackerCard під час першого pull (prod-2026-11-30)", () => {
+  afterEach(() => markFirstPullSettled());
+
+  it("показує тире замість «0 мл», поки вода їде з хмари", () => {
+    markFirstPullPending();
+    render(<WaterTrackerCard goalMl={2000} />);
+    expect(screen.getByText(/^— \/ 2 л$/)).toBeInTheDocument();
+    expect(screen.queryByText(/0 мл/)).toBeNull();
+  });
+
+  it("після pull нуль знову показується як факт", () => {
+    markFirstPullSettled();
+    render(<WaterTrackerCard goalMl={2000} />);
+    expect(screen.getByText(/^0 мл \/ 2 л$/)).toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@ import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { WaterHistorySheet } from "./WaterHistorySheet";
 import { messages } from "@shared/i18n/uk";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { formatNumberUk } from "@sergeant/shared";
 
 const QUICK_ML = [200, 300, 500, 750];
@@ -47,6 +48,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
   const [lastAction, setLastAction] = useState<LastAction>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const firstPullLoading = useFirstCloudPullPhase() === "loading";
 
   useEffect(() => {
     const open = () => setAddOpen(true);
@@ -76,6 +78,10 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
     setAddOpen(false);
   };
 
+  // Перший pull свіжого пристрою: «0 мл» читалось би як факт, хоча вода за
+  // сьогодні ще їде з хмари (prod-2026-11-30). Тире, доки нічого немає.
+  const todayText = firstPullLoading && todayMl === 0 ? "—" : fmt(todayMl);
+
   const pct = goalMl > 0 ? Math.min(100, (todayMl / goalMl) * 100) : 0;
   const done = todayMl >= goalMl && goalMl > 0;
 
@@ -96,7 +102,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
         size="lg"
         meta={
           <span className="tabular-nums">
-            {fmt(todayMl)}
+            {todayText}
             {goalMl > 0 && ` / ${fmt(goalMl)}`}
           </span>
         }
@@ -108,7 +114,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             type="button"
             onClick={() => setHistoryOpen(true)}
             className="touch-target rounded-lg text-style-label font-semibold text-text focus-ring"
-            aria-label={`${messages.nutrition.waterHistory.openLabel}: ${fmt(todayMl)}${goalMl > 0 ? ` / ${fmt(goalMl)}` : ""}`}
+            aria-label={`${messages.nutrition.waterHistory.openLabel}: ${todayText}${goalMl > 0 ? ` / ${fmt(goalMl)}` : ""}`}
           >
             Історія
           </button>

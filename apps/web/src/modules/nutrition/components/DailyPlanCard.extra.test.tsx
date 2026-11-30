@@ -23,6 +23,10 @@ vi.mock("../../../core/billing", () => ({
 }));
 import { flatMatch } from "@shared/testing/numberText";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 
 // ─── Stub heavy sub-components ────────────────────────────────────────────
@@ -491,5 +495,26 @@ describe("DailyPlanCard — холодний старт (data-59/60)", () => {
     } finally {
       markFirstPullSettled();
     }
+  });
+});
+
+describe("DailyPlanCard під час першого pull (prod-2026-11-30)", () => {
+  afterEach(() => markFirstPullSettled());
+
+  it("біля заблокованих полів цілей стоїть підпис завантаження", () => {
+    markFirstPullPending();
+    render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
+    expect(screen.getByText("Завантажую з хмари…")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(screen.getByTestId("input-Білки (г)")).toBeDisabled();
+  });
+
+  it("після pull підпису немає, поля доступні", () => {
+    markFirstPullSettled();
+    render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
+    expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
+    expect(screen.getByTestId("input-Білки (г)")).not.toBeDisabled();
   });
 });
