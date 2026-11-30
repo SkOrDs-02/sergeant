@@ -5100,7 +5100,7 @@
       "canonical_owner": "docs/work/specs/nutrition-household-portions.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/nutrition-kitchen-equipment.md",
       "new_path": "docs/work/specs/nutrition-kitchen-equipment.md",
       "action": "keep",
       "genre": "active-work",
