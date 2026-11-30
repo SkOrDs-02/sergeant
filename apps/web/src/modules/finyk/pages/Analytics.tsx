@@ -274,6 +274,8 @@ export function Analytics({
     const c = getTrendComparison(activeTx, prevTx, {
       excludedTxIds: storage.excludedTxIds,
       txSplits: storage.txSplits,
+      txCategories: analyticsStorage.txCategories,
+      customCategories: storage.customCategories ?? [],
       refundCredits,
       prevRefundCredits,
     });
@@ -289,6 +291,8 @@ export function Analytics({
     prevLoaded,
     storage.excludedTxIds,
     storage.txSplits,
+    storage.customCategories,
+    analyticsStorage.txCategories,
     refundCredits,
     prevRefundCredits,
   ]);

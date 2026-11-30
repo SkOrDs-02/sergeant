@@ -189,18 +189,29 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     () =>
       calcFinykSpendingTotal(statTx, {
         txSplits,
+        txCategories,
+        customCategories,
         refundCredits: monthCredits,
       }),
-    [statTx, txSplits, monthCredits],
+    [statTx, txSplits, txCategories, customCategories, monthCredits],
   );
   const monthlySummary = useMemo(
     () =>
       getMonthlySummary(txForStats, {
         excludedTxIds,
         txSplits,
+        txCategories,
+        customCategories,
         refundCredits: monthCredits,
       }),
-    [txForStats, excludedTxIds, txSplits, monthCredits],
+    [
+      txForStats,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      monthCredits,
+    ],
   );
   const income = monthlySummary.income;
   const todaySummary = useMemo(() => {
@@ -456,6 +467,8 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     planExpense,
     excludedTxIds: new Set(excludedTxIds),
     txSplits,
+    txCategories,
+    customCategories,
     nowMs,
     fxRates,
     refundCredits,
@@ -489,7 +502,13 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       dailySpendSeries(
         txForStats,
         { year: kyivYear, month: kyivMonth + 1, daysInMonth },
-        { excludedTxIds, txSplits, refundCredits: monthCredits },
+        {
+          excludedTxIds,
+          txSplits,
+          txCategories,
+          customCategories,
+          refundCredits: monthCredits,
+        },
       ),
     [
       txForStats,
@@ -498,6 +517,8 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       daysInMonth,
       excludedTxIds,
       txSplits,
+      txCategories,
+      customCategories,
       monthCredits,
     ],
   );
@@ -592,6 +613,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
     plannedFlows,
     // First-insight banner
     hasAnyData,

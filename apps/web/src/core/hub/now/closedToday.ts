@@ -197,13 +197,22 @@ function finykClosed(now: Date, recs: readonly Rec[]): ClosedTodayItem | null {
   // збігається з «Сьогодні N ₴» там. Решта рядків купи (звички, їжа,
   // тренування) лишаються на добі телефона — `todayKey` у `computeClosedToday`.
   const todayKey = toKyivISODate(now);
-  const { txs, excludedTxIds, txSplits, budgets, refundCredits } =
-    readFinykStatsContext();
+  const {
+    txs,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    budgets,
+    refundCredits,
+  } = readFinykStatsContext();
   const { totalSpent } = calcFinykPeriodAggregate(txs, {
     start: kyivDayStartMs(todayKey),
     end: kyivDayStartMs(shiftDayKey(todayKey, 1)),
     excludedTxIds,
     txSplits,
+    txCategories,
+    customCategories,
     refundCredits,
   });
   if (!(totalSpent > 0)) return null;

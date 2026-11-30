@@ -1,5 +1,6 @@
 import { getFinykDayPlan } from "../../lib/dayPlan";
 import { useRefundContext } from "../../hooks/useRefundContext";
+import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithRefunds";
 import type { UseFlowScheduleParams } from "../../lib/flowSchedule";
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
@@ -33,7 +34,6 @@ import {
   manualExpenseToTransaction,
   withManualExpenses,
 } from "@sergeant/finyk-domain/domain/transactions";
-import { getMonthlySummary } from "@sergeant/finyk-domain/domain/selectors";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import { MonthlyPlanCard } from "../../components/budgets/MonthlyPlanCard";
@@ -276,15 +276,14 @@ export function Budgets({
     storage,
     kyivMonthPrefix,
   );
-  const monthlySummary = useMemo(
-    () =>
-      getMonthlySummary(txForStats, {
-        excludedTxIds,
-        txSplits,
-        refundCredits: monthCredits,
-      }),
-    [txForStats, excludedTxIds, txSplits, monthCredits],
-  );
+  const monthlySummary = useMonthlySummaryWithRefunds({
+    transactions: txForStats,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits: monthCredits,
+  });
   // Похідні числа плану (факт, Δ, накопичення) — з точних копійок, а не з
   // округлених гривень (канон finyk.md § 6.1): 2000,60 − 250,30 = 1750,30 →
   // «−1 750», а не «−1 751». Округлює лише показ (`Money`).
@@ -630,6 +629,8 @@ export function Budgets({
         planExpense,
         excludedTxIds: new Set(excludedTxIds),
         txSplits,
+        txCategories,
+        customCategories,
         nowMs: nowTimestamp,
         fxRates,
         refundCredits,
@@ -647,6 +648,8 @@ export function Budgets({
       planExpense,
       excludedTxIds,
       txSplits,
+      txCategories,
+      customCategories,
       nowTimestamp,
       subscriptions,
       manualDebts,

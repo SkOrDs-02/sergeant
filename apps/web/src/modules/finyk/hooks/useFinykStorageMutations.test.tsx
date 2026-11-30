@@ -81,6 +81,7 @@ function makeSlots(initial: Partial<Record<string, unknown>> = {}) {
     setCustomCategories: makeSetter("customCategories"),
     manualExpenses: state["manualExpenses"],
     setManualExpenses: makeSetter("manualExpenses"),
+    excludedStatTxIds: state["excludedStatTxIds"],
     setExcludedStatTxIds: makeSetter("excludedStatTxIds"),
     setDismissedRecurring: makeSetter("dismissedRecurring"),
   } as unknown as FinykStorageSlots;
@@ -571,6 +572,29 @@ describe("toggle helpers", () => {
     expect(state["excludedStatTxIds"]).toEqual(["t1"]);
     result.current.toggleExcludeFromStats("t1");
     expect(state["excludedStatTxIds"]).toEqual([]);
+  });
+
+  it("«Повернути у статистику» знімає маркер повернення й повертає попередню категорію", () => {
+    const { slots, state } = makeSlots({
+      excludedStatTxIds: ["r1", "r2"],
+      txCategories: {
+        r1: "refund:shopping|prev:salary",
+        r2: "refund:food",
+        keep: "food",
+      },
+    });
+    const { result } = renderMutations(slots);
+    result.current.toggleExcludeFromStats("r1");
+    result.current.toggleExcludeFromStats("r2");
+    expect(state["excludedStatTxIds"]).toEqual([]);
+    expect(state["txCategories"]).toEqual({ r1: "salary", keep: "food" });
+  });
+
+  it("звичайне «Не враховувати» не чіпає категорії", () => {
+    const { slots, state } = makeSlots({ txCategories: { t1: "food" } });
+    const { result } = renderMutations(slots);
+    result.current.toggleExcludeFromStats("t1");
+    expect(state["txCategories"]).toEqual({ t1: "food" });
   });
 
   it("toggleMonoDebtTx toggles a tx under an account", () => {

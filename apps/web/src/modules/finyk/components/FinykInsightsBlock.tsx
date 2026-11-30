@@ -18,6 +18,7 @@
  * condition `useAllInsights` uses, instead of routing through that hook.
  */
 
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { useNavigate } from "react-router-dom";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
@@ -60,6 +61,8 @@ interface FinykInsightsBlockProps {
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
   excludedTxIds?: ReadonlySet<string> | undefined;
+  /** Підтверджені повернення: ліміти й «кава» рахуються як на Плануванні. */
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 export function FinykInsightsBlock({
@@ -72,6 +75,7 @@ export function FinykInsightsBlock({
   txSplits,
   customCategories = [],
   excludedTxIds,
+  refundCredits,
 }: FinykInsightsBlockProps) {
   const navigate = useNavigate();
   const askAiDisabled = useAskAiQuotaExhausted();
@@ -83,6 +87,7 @@ export function FinykInsightsBlock({
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   });
 
   const coffeeInsight = useCoffeeLimitInsight({
@@ -90,6 +95,7 @@ export function FinykInsightsBlock({
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   });
 
   const recurringInsight = useRecurringDetectedInsight({

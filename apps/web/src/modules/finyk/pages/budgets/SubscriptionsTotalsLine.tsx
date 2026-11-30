@@ -8,6 +8,7 @@ import {
   getSubscriptionsTotals,
   type Subscription,
 } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { messages } from "@shared/i18n";
 import { latestFxRatesFromTransactions } from "../../lib/fxRates";
@@ -17,6 +18,12 @@ const t = messages.finyk.subscriptionPlan;
 interface SubscriptionsTotalsLineProps {
   subscriptions: readonly Subscription[];
   transactions: readonly Transaction[];
+  /**
+   * Курси з того самого джерела, що й «Можна сьогодні» (історія банку з
+   * дзеркалом, без місячного обрізання): одна підписка має давати одну суму
+   * в гривні на обох екранах. Без пропа курси беруться з `transactions`.
+   */
+  fxRates?: FxRates | undefined;
   showBalance?: boolean;
 }
 
@@ -29,6 +36,7 @@ interface SubscriptionsTotalsLineProps {
 export function SubscriptionsTotalsLine({
   subscriptions,
   transactions,
+  fxRates,
   showBalance = true,
 }: SubscriptionsTotalsLineProps) {
   // Валютна підписка входить у суму за останнім курсом, який уже віддав
@@ -40,9 +48,9 @@ export function SubscriptionsTotalsLine({
       getSubscriptionsTotals(
         subscriptions,
         [...transactions],
-        latestFxRatesFromTransactions(transactions),
+        fxRates ?? latestFxRatesFromTransactions(transactions),
       ),
-    [subscriptions, transactions],
+    [subscriptions, transactions, fxRates],
   );
   if (subscriptions.length === 0) return null;
 

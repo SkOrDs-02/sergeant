@@ -71,9 +71,18 @@ export function useAnalytics({
       getMonthlySummary(realTx, {
         excludedTxIds: excludedTxIds ?? undefined,
         txSplits,
+        txCategories,
+        customCategories,
         refundCredits,
       }),
-    [realTx, excludedTxIds, txSplits, refundCredits],
+    [
+      realTx,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits,
+    ],
   );
 
   // Cache: per-category aggregated spend (the single heaviest computation

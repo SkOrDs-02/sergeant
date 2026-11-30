@@ -11,7 +11,9 @@ import {
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { normalizeMerchantKey } from "../lib/recurringDetect";
 import { applyRefundCreditsToUahBuckets } from "../lib/refundCredits";
-import { netOfRefund, type RefundCredit } from "../lib/refundNet";
+import { type RefundCredit } from "../lib/refundNet";
+import { netSpendWithRefunds } from "../lib/refundNetSpend";
+import type { SpendingTxLike } from "../lib/transactions";
 import type {
   AmountDelta,
   AnalyticsResult,
@@ -101,6 +103,8 @@ export function getMonthlySummary(
     txSplits = {} as TxSplitsMap,
     month = null,
     refundCredits,
+    txCategories = {},
+    customCategories = [] as Category[],
   } = opts;
   const list = Array.isArray(transactions) ? transactions : [];
   const excluded = toExcludedSet(excludedTxIds);
@@ -117,14 +121,22 @@ export function getMonthlySummary(
     else income += tx.amount / 100;
   }
 
-  // Повернення знімають витрати місяця повернення, не нижче нуля; дохід без
-  // змін (саме повернення виключене зі статистики й доходом не стало).
-  const creditMinor = refundCreditsInMonth(refundCredits, inMonth).reduce(
-    (sum, c) => sum + c.amountMinor,
-    0,
-  );
-  if (creditMinor > 0) {
-    spent = netOfRefund(Math.round(spent * 100), creditMinor).spentMinor / 100;
+  // Повернення знімають витрати СВОЄЇ категорії в місяці повернення, не
+  // нижче нуля (`netSpendWithRefunds`); дохід без змін (саме повернення
+  // виключене зі статистики й доходом не стало).
+  const monthCredits = refundCreditsInMonth(refundCredits, inMonth);
+  if (monthCredits.length > 0) {
+    spent = netSpendWithRefunds({
+      transactions: list as readonly SpendingTxLike[],
+      excludedTxIds: excluded,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: monthCredits,
+      inWindow: inMonth
+        ? (tx) => inMonth(tx as unknown as Transaction)
+        : undefined,
+    }).netTotal;
   }
 
   // Точні копійки лишаються поруч із округленими гривнями: відсотки,
@@ -359,23 +371,34 @@ export function getTrendComparison(
   previousMonthTx: readonly Transaction[] | null | undefined,
   opts: Pick<
     SelectorOptions,
-    "excludedTxIds" | "txSplits" | "refundCredits" | "prevRefundCredits"
+    | "excludedTxIds"
+    | "txSplits"
+    | "txCategories"
+    | "customCategories"
+    | "refundCredits"
+    | "prevRefundCredits"
   > = {},
 ): TrendComparison {
   const {
     excludedTxIds = new Set<string>(),
     txSplits = {} as TxSplitsMap,
+    txCategories,
+    customCategories,
     refundCredits,
     prevRefundCredits,
   } = opts;
   const curr: AnalyticsResult = getMonthlySummary(currentMonthTx, {
     excludedTxIds,
     txSplits,
+    txCategories,
+    customCategories,
     refundCredits,
   });
   const prev: AnalyticsResult = getMonthlySummary(previousMonthTx, {
     excludedTxIds,
     txSplits,
+    txCategories,
+    customCategories,
     refundCredits: prevRefundCredits,
   });
   return toTrendComparison(curr, prev);

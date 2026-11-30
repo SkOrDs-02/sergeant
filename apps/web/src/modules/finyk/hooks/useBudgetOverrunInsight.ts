@@ -21,6 +21,7 @@
  */
 
 import { useMemo } from "react";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import {
   calcLimitUsages,
   getCurrentMonthContext,
@@ -71,6 +72,8 @@ interface UseBudgetOverrunInsightArgs {
   transactions: readonly Transaction[];
   txCategories: Record<string, string | undefined>;
   txSplits: TxSplitsMap;
+  /** Підтверджені повернення: ліміт рахується так само, як на сторінці Планування. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
 }
@@ -80,6 +83,7 @@ export function useBudgetOverrunInsight({
   transactions,
   txCategories,
   txSplits,
+  refundCredits,
   customCategories = [],
 }: UseBudgetOverrunInsightArgs): Insight | null {
   // Дні до кінця періоду залежать від дня: без денного ключа в залежностях
@@ -95,6 +99,7 @@ export function useBudgetOverrunInsight({
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     })) {
       if (!usage.overLimit) continue;
       if (!worst || usage.pctRaw > worst.pctRaw) worst = usage;
@@ -138,5 +143,13 @@ export function useBudgetOverrunInsight({
       // where it's the only budget signal.
       showOn: "hub",
     };
-  }, [budgets, transactions, txCategories, txSplits, customCategories, dayKey]);
+  }, [
+    budgets,
+    transactions,
+    txCategories,
+    txSplits,
+    customCategories,
+    refundCredits,
+    dayKey,
+  ]);
 }

@@ -129,36 +129,38 @@ export function calcCategorySpent(
   customCategories: readonly unknown[] = [],
   refundCredits?: readonly RefundCredit[],
 ): number {
-  const spent = Math.round(
-    txs
-      .filter((t) => t.amount < 0)
-      .reduce((sum: number, t) => {
-        const splits = readSplits(txSplits, t.id);
-        if (splits.length > 0) {
-          return (
-            sum +
-            splits
-              .filter((s) => s.categoryId === categoryId)
-              .reduce((s, p) => s + (p.amount || 0), 0)
-          );
-        }
-        if (
-          getExpenseCategoryForTransaction(
-            t,
-            txCategories[t.id] ?? null,
-            customCategories,
-          ).id === categoryId
-        ) {
-          return sum + Math.abs(t.amount / 100);
-        }
-        return sum;
-      }, 0),
-  );
-  if (!refundCredits?.length) return spent;
+  const spentExact = txs
+    .filter((t) => t.amount < 0)
+    .reduce((sum: number, t) => {
+      const splits = readSplits(txSplits, t.id);
+      if (splits.length > 0) {
+        return (
+          sum +
+          splits
+            .filter((s) => s.categoryId === categoryId)
+            .reduce((s, p) => s + (p.amount || 0), 0)
+        );
+      }
+      if (
+        getExpenseCategoryForTransaction(
+          t,
+          txCategories[t.id] ?? null,
+          customCategories,
+        ).id === categoryId
+      ) {
+        return sum + Math.abs(t.amount / 100);
+      }
+      return sum;
+    }, 0);
+  if (!refundCredits?.length) return Math.round(spentExact);
   // Повернення цієї категорії у вікні (його відрізав викликач) зменшує
   // суму, не нижче нуля.
   const creditMinor = refundCredits
     .filter((c) => c.categoryId === categoryId)
     .reduce((s, c) => s + c.amountMinor, 0);
-  return Math.round(netOfRefund(spent * 100, creditMinor).spentMinor / 100);
+  // Копійки до кінця: віднімаємо точну суму, гривню округляємо один раз
+  // (100,50 − 0,50 = 100, а не 101 − 0,50).
+  return Math.round(
+    netOfRefund(Math.round(spentExact * 100), creditMinor).spentMinor / 100,
+  );
 }

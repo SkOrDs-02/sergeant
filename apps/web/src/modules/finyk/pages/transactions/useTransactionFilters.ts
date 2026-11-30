@@ -11,6 +11,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { TxAccount } from "./Transactions";
 import { perfMark, perfEnd } from "@shared/lib/ui/perf";
@@ -84,6 +85,8 @@ export interface UseTransactionFiltersParams {
   excludedTxIds: Set<string>;
   txSplits: TxSplitsMap;
   txCategories: TxCategoriesMap;
+  /** Явно виключені зі статистики: разом із маркером дають кредит повернення. */
+  excludedStatTxIds?: readonly string[] | undefined;
   /**
    * Правила «Завжди так для цього магазину» (2026-10-01). Діють на категорію
    * банківських операцій без явного override-а — у фільтрі, підсумках по
@@ -138,6 +141,7 @@ export function useTransactionFilters({
   accounts,
   hiddenTxIds,
   excludedTxIds,
+  excludedStatTxIds,
   txSplits,
   txCategories,
   merchantRules,
@@ -509,6 +513,18 @@ export function useTransactionFilters({
     () => activeTx.filter((t) => !excludedTxIds.has(t.id)),
     [activeTx, excludedTxIds],
   );
+  // Підтверджені повернення, чиї операції є в цьому вигляді: чип категорії
+  // показує те саме нетто, що кільце й герой (2026-11-29).
+  const refundCredits = useMemo(
+    () =>
+      collectRefundCredits({
+        transactions: activeTx,
+        txCategories,
+        excludedStatTxIds,
+        hiddenTxIds,
+      }),
+    [activeTx, txCategories, excludedStatTxIds, hiddenTxIds],
+  );
   const catSpends = useMemo(
     () =>
       mergeExpenseCategoryDefinitions(customCategories)
@@ -521,11 +537,12 @@ export function useTransactionFilters({
             effectiveTxCategories,
             txSplits,
             customCategories,
+            refundCredits,
           ),
         }))
         .filter((c) => c.spent > 0)
         .sort((a, b) => b.spent - a.spent),
-    [statTx, txSplits, effectiveTxCategories, customCategories],
+    [statTx, txSplits, effectiveTxCategories, customCategories, refundCredits],
   );
 
   /**

@@ -5,6 +5,8 @@ import {
   encodeRefundCategory,
   filterRefundCreditsByWindow,
   parseRefundCategory,
+  parseRefundPreviousCategory,
+  stripRefundMarker,
   resolveRefundCategoryId,
   type RefundCredit,
 } from "./refundCredits";
@@ -174,7 +176,11 @@ describe("applyRefundCreditsToUahBuckets", () => {
   });
   it("кредит категорії без кошика нічого не знімає", () => {
     const r = applyRefundCreditsToUahBuckets({ food: 100 }, [credit()]);
-    expect(r).toEqual({ buckets: { food: 100 }, appliedMinor: 0 });
+    expect(r).toEqual({
+      buckets: { food: 100 },
+      appliedMinor: 0,
+      appliedMinorByKey: {},
+    });
   });
   it("без float-дрейфу: 0.1 + 0.2 грн у копійках", () => {
     const r = applyRefundCreditsToUahBuckets({ shopping: 0.3 }, [
@@ -316,5 +322,24 @@ describe("ліміти й категорії з поверненням", () => {
       500,
     );
     expect(calcCategorySpent([shop], "food", {}, {}, [], [credit()])).toBe(0);
+  });
+});
+
+describe("маркер повернення з попередньою категорією", () => {
+  it("encode/parse: хвіст |prev: не ламає id категорії", () => {
+    const m = encodeRefundCategory("shopping", "salary");
+    expect(m).toBe("refund:shopping|prev:salary");
+    expect(parseRefundCategory(m)).toBe("shopping");
+    expect(parseRefundPreviousCategory(m)).toBe("salary");
+  });
+  it("без попередньої категорії маркер як раніше", () => {
+    expect(encodeRefundCategory("food")).toBe("refund:food");
+    expect(parseRefundPreviousCategory("refund:food")).toBeNull();
+  });
+  it("stripRefundMarker: маркер ніколи не виходить назовні як категорія", () => {
+    expect(stripRefundMarker("refund:shopping")).toBe("");
+    expect(stripRefundMarker("refund:shopping|prev:salary")).toBe("salary");
+    expect(stripRefundMarker("food")).toBe("food");
+    expect(stripRefundMarker(undefined)).toBe("");
   });
 });

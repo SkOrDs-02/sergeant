@@ -19,10 +19,8 @@
  * обчислювальний код замість дублювання статистики.
  */
 import { calcCategorySpent } from "@sergeant/finyk-domain";
-import {
-  netOfRefund,
-  type RefundCredit,
-} from "@sergeant/finyk-domain/lib/refundCredits";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
+import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { isWorkingSet } from "@sergeant/fizruk-domain";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import {
@@ -31,6 +29,7 @@ import {
   formatNumberUk,
 } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
@@ -252,16 +251,29 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
       addTo(out, getKyivDayKey(t.time * 1000), t.amount / 100);
     }
   }
-  if (sign === "spending") {
-    // Повернення знімає витрати дня повернення, не нижче нуля (2026-11-29).
-    for (const credit of refundCredits) {
-      const day = getKyivDayKey(credit.timeMs);
-      const spent = out.get(day);
-      if (spent === undefined) continue;
-      const left = netOfRefund(Math.round(spent * 100), credit.amountMinor);
-      if (left.spentMinor > 0) out.set(day, left.spentMinor / 100);
-      else out.delete(day);
-    }
+  if (sign === "spending" && refundCredits.length > 0) {
+    // Повернення рахується на рівні МІСЯЦЯ й категорії (2026-11-29), а знятість
+    // розкладається по днях місяця: ряд сумується в ту саму суму, що в Огляді.
+    const {
+      txs: all,
+      splits: allSplits,
+      txCategories,
+      customCategories,
+    } = loadFinykSpending();
+    netMonthlyRefunds(
+      out,
+      refundCredits,
+      (monthKey, credits) =>
+        netSpendWithRefunds({
+          transactions: all.filter(
+            (t) => !!t.time && dayMonth(t.time * 1000) === monthKey,
+          ),
+          txSplits: allSplits,
+          txCategories,
+          customCategories,
+          refundCredits: credits,
+        }).appliedTotalMinor,
+    );
   }
   return out;
 }
@@ -305,9 +317,28 @@ function readFinykCategory(categoryId: string): Map<string, number> {
       txCategories,
       splits,
       customCategories,
-      refundCredits.filter((c) => getKyivDayKey(c.timeMs) === day),
     );
     if (spent > 0) out.set(day, spent);
+  }
+  // Повернення цієї категорії: місяць і категорія, не день (2026-11-29).
+  const catCredits = refundCredits.filter((c) => c.categoryId === categoryId);
+  if (catCredits.length > 0) {
+    netMonthlyRefunds(out, catCredits, (monthKey, credits) => {
+      const monthTxs = txs.filter(
+        (t) => !!t.time && t.amount < 0 && dayMonth(t.time * 1000) === monthKey,
+      );
+      const spentMinor = Math.round(
+        calcCategorySpent(
+          monthTxs as never,
+          categoryId,
+          txCategories,
+          splits,
+          customCategories,
+        ) * 100,
+      );
+      const creditMinor = credits.reduce((n, c) => n + c.amountMinor, 0);
+      return Math.min(spentMinor, creditMinor);
+    });
   }
   return out;
 }

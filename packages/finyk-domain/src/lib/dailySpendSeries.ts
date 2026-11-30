@@ -1,9 +1,14 @@
 import { toKyivISODate } from "@sergeant/shared";
-import { netOfRefund, type RefundCredit } from "./refundNet.js";
+import type { RefundCredit } from "./refundNet.js";
+import {
+  distributeRefundAcrossDays,
+  netSpendWithRefunds,
+} from "./refundNetSpend.js";
 import {
   getTxStatAmount,
   txTimeMs,
   type SpendingTxLike,
+  type TxCategoriesLike,
   type TxSplitsLike,
 } from "./transactions.js";
 
@@ -29,9 +34,14 @@ export interface DailySpendSeriesOptions {
    */
   excludedTxIds?: Set<string> | string[];
   txSplits?: TxSplitsLike;
+  /** Ефективна мапа категорій і власні категорії: потрібні для кредитів. */
+  txCategories?: TxCategoriesLike | undefined;
+  customCategories?: readonly unknown[] | undefined;
   /**
-   * Підтверджені повернення: знімають витрати дня повернення (Europe/Kyiv),
-   * не нижче нуля; надлишок відкидається.
+   * Підтверджені повернення: рахуються на рівні МІСЯЦЯ й категорії
+   * (`netSpendWithRefunds`), а знятість розкладається по днях (день
+   * повернення, далі найпізніші), щоб сума стовпчиків = чисті витрати
+   * місяця = число в Огляді.
    */
   refundCredits?: readonly RefundCredit[] | undefined;
 }
@@ -62,7 +72,13 @@ export interface DailySpendDay {
 export function dailySpendSeries(
   transactions: readonly Tx[] | null | undefined,
   { year, month, daysInMonth }: DailySpendSeriesWindow,
-  { excludedTxIds, txSplits = {}, refundCredits }: DailySpendSeriesOptions = {},
+  {
+    excludedTxIds,
+    txSplits = {},
+    txCategories,
+    customCategories,
+    refundCredits,
+  }: DailySpendSeriesOptions = {},
 ): DailySpendDay[] {
   const list = Array.isArray(transactions) ? transactions : [];
   const excluded =
@@ -82,17 +98,44 @@ export function dailySpendSeries(
     byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + amt);
   }
 
-  for (const credit of refundCredits ?? []) {
-    const dayKey = toKyivISODate(credit.timeMs);
-    const spent = byDay.get(dayKey);
-    if (spent === undefined) continue;
-    byDay.set(
-      dayKey,
-      netOfRefund(Math.round(spent * 100), credit.amountMinor).spentMinor / 100,
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
+  const monthCredits = (refundCredits ?? []).filter((c) =>
+    toKyivISODate(c.timeMs).startsWith(monthPrefix),
+  );
+  if (monthCredits.length > 0) {
+    const net = netSpendWithRefunds({
+      transactions: list,
+      excludedTxIds: excluded,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: monthCredits,
+      inWindow: (t) => {
+        const ms = txTimeMs((t as Tx).time);
+        return (
+          Number.isFinite(ms) &&
+          ms > 0 &&
+          toKyivISODate(ms).startsWith(monthPrefix)
+        );
+      },
+    });
+    const creditByDay: Record<string, number> = {};
+    for (const c of monthCredits) {
+      const dk = toKyivISODate(c.timeMs);
+      creditByDay[dk] = (creditByDay[dk] ?? 0) + c.amountMinor;
+    }
+    const monthDays: Record<string, number> = {};
+    for (const [k, v] of byDay) {
+      if (k.startsWith(monthPrefix)) monthDays[k] = v;
+    }
+    const spread = distributeRefundAcrossDays(
+      monthDays,
+      creditByDay,
+      net.appliedTotalMinor,
     );
+    for (const k of Object.keys(spread)) byDay.set(k, spread[k] ?? 0);
   }
 
-  const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
   const days: DailySpendDay[] = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const dayKey = `${monthPrefix}-${String(d).padStart(2, "0")}`;

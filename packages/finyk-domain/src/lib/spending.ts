@@ -1,11 +1,13 @@
+import { filterRefundCreditsByWindow } from "./refundCredits.js";
 import {
-  applyRefundCreditsToUahBuckets,
-  filterRefundCreditsByWindow,
-} from "./refundCredits.js";
-import { netOfRefund, type RefundCredit } from "./refundNet.js";
+  distributeRefundAcrossDays,
+  netSpendWithRefunds,
+} from "./refundNetSpend.js";
+import type { RefundCredit } from "./refundNet.js";
 import {
   getTxStatAmount,
   txTimeMs,
+  type TxCategoriesLike,
   type TxSplitsLike,
   type SpendingTxLike,
 } from "./transactions.js";
@@ -17,11 +19,13 @@ interface Tx extends SpendingTxLike {
 interface SpendingOptions {
   excludedTxIds?: Set<string> | string[];
   txSplits?: TxSplitsLike;
+  txCategories?: TxCategoriesLike | undefined;
+  customCategories?: readonly unknown[] | undefined;
   /**
-   * Підтверджені повернення (`collectRefundCredits`): зменшують витрати у
-   * вікні повернення. У `calcFinykSpendingTotal` / `calcFinykSpendingByDate`
-   * категорій немає, тож кредит знімає суму цілком, не нижче нуля; точне
-   * клемпування по категорії робить `calcFinykPeriodAggregate`.
+   * Підтверджені повернення (`collectRefundCredits`). Правило єдине скрізь
+   * (`netSpendWithRefunds`): кредит знімає лише суму СВОЄЇ категорії за
+   * період, не нижче нуля; підсумок падає на реально знятту суму. Для
+   * категорій потрібні `txCategories` (ефективна мапа) і `customCategories`.
    */
   refundCredits?: readonly RefundCredit[] | undefined;
   /** Вікно `[start, end)` (мс) для `refundCredits` у `calcFinykSpendingTotal`. */
@@ -44,6 +48,8 @@ export function calcFinykSpendingTotal(
   {
     excludedTxIds,
     txSplits = {},
+    txCategories,
+    customCategories,
     refundCredits,
     refundWindow,
   }: SpendingOptions = {},
@@ -68,9 +74,15 @@ export function calcFinykSpendingTotal(
           refundWindow.end,
         )
       : refundCredits;
-    const creditMinor = inWindow.reduce((s, c) => s + c.amountMinor, 0);
-    if (creditMinor > 0) {
-      return netOfRefund(Math.round(total * 100), creditMinor).spentMinor / 100;
+    if (inWindow.length > 0) {
+      return netSpendWithRefunds({
+        transactions: list,
+        excludedTxIds: excluded,
+        txSplits,
+        txCategories,
+        customCategories,
+        refundCredits: inWindow,
+      }).netTotal;
     }
   }
   return total;
@@ -88,6 +100,8 @@ export function calcFinykSpendingByDate(
     txSplits = {},
     dateSet,
     localDateKeyFn,
+    txCategories,
+    customCategories,
     refundCredits,
   }: SpendingByDateOptions,
 ): { total: number; daily: Record<string, number> } {
@@ -108,14 +122,35 @@ export function calcFinykSpendingByDate(
     daily[dk] = (daily[dk] || 0) + amt;
   }
 
-  // Повернення знімає суму дня повернення (не нижче нуля, надлишок
-  // відкидається): день без витрат не стає «мінусовим».
-  for (const credit of refundCredits ?? []) {
-    const dk = localDateKeyFn(new Date(credit.timeMs));
-    if (!dateSet.has(dk) || daily[dk] === undefined) continue;
-    daily[dk] =
-      netOfRefund(Math.round(daily[dk] * 100), credit.amountMinor).spentMinor /
-      100;
+  // Повернення рахується на рівні ПЕРІОДУ й категорії (`netSpendWithRefunds`),
+  // а не проти суми дня повернення: день без витрат не губить кредит.
+  // Знятість розкладається по днях детерміновано (день повернення, далі
+  // найпізніші), тож стовпчики сумуються в той самий підсумок, що й картка.
+  const dayOf = (tx: Tx) => localDateKeyFn(new Date(txTimeMs(tx.time)));
+  const periodCredits = (refundCredits ?? []).filter((c) =>
+    dateSet.has(localDateKeyFn(new Date(c.timeMs))),
+  );
+  if (periodCredits.length > 0) {
+    const net = netSpendWithRefunds({
+      transactions: list,
+      excludedTxIds: excluded,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: periodCredits,
+      inWindow: (tx) => dateSet.has(dayOf(tx as Tx)),
+    });
+    const creditByDay: Record<string, number> = {};
+    for (const c of periodCredits) {
+      const dk = localDateKeyFn(new Date(c.timeMs));
+      creditByDay[dk] = (creditByDay[dk] ?? 0) + c.amountMinor;
+    }
+    const spread = distributeRefundAcrossDays(
+      daily,
+      creditByDay,
+      net.appliedTotalMinor,
+    );
+    for (const k of Object.keys(spread)) daily[k] = spread[k] ?? 0;
   }
 
   const dailyRounded: Record<string, number> = {};
@@ -182,6 +217,8 @@ export function calcFinykPeriodAggregate(
     excludedTxIds,
     txSplits = {},
     categoryKey,
+    txCategories,
+    customCategories,
     refundCredits,
     refundCategoryKey,
   } = options;
@@ -215,17 +252,35 @@ export function calcFinykPeriodAggregate(
     }
   }
 
-  // Підтверджені повернення цього вікна зменшують кошик своєї категорії
+  // Підтверджені повернення цього вікна: кредит знімає кошик своєї категорії
   // (не нижче нуля), «усього» падає на ту саму знятість, дохід без змін.
+  // Без `categoryKey` кошик канонічний (як в Аналітиці), а не «other».
   let categories = byCategory;
-  if (refundCredits?.length) {
-    const net = applyRefundCreditsToUahBuckets(
-      byCategory,
-      filterRefundCreditsByWindow(refundCredits, start, end),
+  const windowed = refundCredits?.length
+    ? filterRefundCreditsByWindow(refundCredits, start, end)
+    : [];
+  if (windowed.length > 0) {
+    const net = netSpendWithRefunds({
+      transactions: list,
+      excludedTxIds: excluded,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: windowed,
+      inWindow: (tx) => {
+        const ms = txTimeMs((tx as Tx).time);
+        return Number.isFinite(ms) && ms >= start && ms < end;
+      },
+      categoryKey: categoryKey as ((tx: SpendingTxLike) => string) | undefined,
       refundCategoryKey,
-    );
-    categories = net.buckets;
-    totalSpent -= net.appliedMinor / 100;
+    });
+    totalSpent = net.netTotal;
+    // Без `categoryKey` форма `byCategory` лишається старою (єдиний «other»).
+    categories = categoryKey
+      ? net.netByCategory
+      : Object.keys(byCategory).length > 0
+        ? { other: net.netTotal }
+        : byCategory;
   }
 
   const byCategoryRounded: Record<string, number> = {};

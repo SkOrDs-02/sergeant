@@ -1,4 +1,5 @@
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { useMemo } from "react";
 import {
   getSubscriptionAmountMeta,
@@ -19,7 +20,14 @@ import type { useAssetsState } from "./useAssetsState";
 
 type State = ReturnType<typeof useAssetsState>;
 
-export function AssetsSubscriptionsSection({ state }: { state: State }) {
+export function AssetsSubscriptionsSection({
+  state,
+  fxRates,
+}: {
+  state: State;
+  /** Курси «Можна сьогодні»: те саме джерело для рядка сум підписок. */
+  fxRates?: FxRates | undefined;
+}) {
   const nowMs = useKyivDayNow();
   const {
     subscriptions,
@@ -93,6 +101,7 @@ export function AssetsSubscriptionsSection({ state }: { state: State }) {
       <SubscriptionsTotalsLine
         subscriptions={subscriptions}
         transactions={transactions}
+        fxRates={fxRates}
         showBalance={showBalance}
       />
       {subscriptions.length > 0 && (

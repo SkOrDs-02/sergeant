@@ -154,6 +154,7 @@ export function Transactions({
     excludedTxIds,
     txSplits,
     txCategories,
+    excludedStatTxIds,
     merchantRules: merchantRuleIndex,
     customCategories,
     fetchMonth,

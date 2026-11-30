@@ -161,7 +161,13 @@ export function useRefundSuggestions({
           customCategories,
           merchantRules,
         });
-        overrideCategory(s.refundTxId, encodeRefundCategory(categoryId));
+        // Явну категорію, яку людина вже поставила на надходження, маркер
+        // перекриває: тримаємо її в маркері, «Повернути у статистику»
+        // віддасть її назад.
+        overrideCategory(
+          s.refundTxId,
+          encodeRefundCategory(categoryId, txCategories?.[s.refundTxId]),
+        );
       }
     },
     [

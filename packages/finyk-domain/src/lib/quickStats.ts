@@ -4,6 +4,7 @@ import {
   getTxStatAmount,
   txTimeMs,
   type SpendingTxLike,
+  type TxCategoriesLike,
   type TxSplitsLike,
 } from "./transactions.js";
 
@@ -15,6 +16,9 @@ export interface FinykQuickStatsInput {
   transactions: QuickStatsTx[] | null | undefined;
   excludedTxIds?: Set<string> | string[];
   txSplits?: TxSplitsLike;
+  /** Ефективна мапа категорій і власні категорії: потрібні, щоб кредит знайшов свою категорію. */
+  txCategories?: TxCategoriesLike | undefined;
+  customCategories?: readonly unknown[] | undefined;
   /** Planned monthly expense in UAH (`monthlyPlan.expense`). `0`/absent → no `budgetLeft`. */
   planExpense?: number;
   /** Підтверджені повернення: зменшують витрати дня/місяця повернення. */
@@ -84,6 +88,8 @@ export function computeFinykQuickStats({
   transactions,
   excludedTxIds = [],
   txSplits = {},
+  txCategories,
+  customCategories,
   planExpense = 0,
   refundCredits,
   todayStartMs,
@@ -95,6 +101,8 @@ export function computeFinykQuickStats({
     end: todayEndMs,
     excludedTxIds,
     txSplits,
+    txCategories,
+    customCategories,
     refundCredits,
   }).totalSpent;
 
@@ -107,6 +115,8 @@ export function computeFinykQuickStats({
               end: todayEndMs,
               excludedTxIds,
               txSplits,
+              txCategories,
+              customCategories,
               refundCredits,
             }).totalSpent,
         )

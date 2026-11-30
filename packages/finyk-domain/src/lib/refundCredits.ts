@@ -43,19 +43,63 @@ export const REFUND_CATEGORY_PREFIX = "refund:";
 /** Категорія, коли в оригіналу немає ні сплітів, ні відомої категорії. */
 export const REFUND_FALLBACK_CATEGORY_ID = "other";
 
-export function encodeRefundCategory(categoryId: string): string {
-  return `${REFUND_CATEGORY_PREFIX}${categoryId}`;
+/**
+ * Роздільник «попередня явна категорія» всередині маркера:
+ * `refund:<cat>|prev:<id>`. Читачі маркера лише тут (`parseRefundCategory`),
+ * решта коду бачить рядок як невідомий id, тож додатковий хвіст безпечний.
+ */
+export const REFUND_PREVIOUS_SEPARATOR = "|prev:";
+
+/**
+ * Маркер для `finyk_tx_cats`. `previousCategoryId` - явна категорія, яку
+ * людина вже поставила на надходження до підтвердження: маркер її
+ * перекриває, тож без запам'ятовування «Повернути у статистику» втратило б її.
+ */
+export function encodeRefundCategory(
+  categoryId: string,
+  previousCategoryId?: string | null,
+): string {
+  const prev =
+    previousCategoryId && parseRefundCategory(previousCategoryId) === null
+      ? `${REFUND_PREVIOUS_SEPARATOR}${previousCategoryId}`
+      : "";
+  return `${REFUND_CATEGORY_PREFIX}${categoryId}${prev}`;
 }
 
-/** `refund:shopping` → `shopping`; не маркер або порожній id → `null`. */
+/** `refund:shopping` (або `refund:shopping|prev:x`) → `shopping`; не маркер → `null`. */
 export function parseRefundCategory(
   value: string | null | undefined,
 ): string | null {
   if (typeof value !== "string" || !value.startsWith(REFUND_CATEGORY_PREFIX)) {
     return null;
   }
-  const id = value.slice(REFUND_CATEGORY_PREFIX.length);
+  const rest = value.slice(REFUND_CATEGORY_PREFIX.length);
+  const id = rest.split(REFUND_PREVIOUS_SEPARATOR)[0] ?? "";
   return id ? id : null;
+}
+
+/** Попередня явна категорія з маркера (`|prev:<id>`), якщо була. */
+export function parseRefundPreviousCategory(
+  value: string | null | undefined,
+): string | null {
+  if (parseRefundCategory(value) === null || typeof value !== "string") {
+    return null;
+  }
+  const at = value.indexOf(REFUND_PREVIOUS_SEPARATOR);
+  if (at < 0) return null;
+  const prev = value.slice(at + REFUND_PREVIOUS_SEPARATOR.length);
+  return prev ? prev : null;
+}
+
+/**
+ * Значення для показу/передачі назовні: маркер не категорія і не має
+ * потрапляти в UI чи до моделі. Маркер → попередня явна категорія (або
+ * порожньо), будь-що інше без змін.
+ */
+export function stripRefundMarker(value: string | null | undefined): string {
+  if (typeof value !== "string") return "";
+  if (parseRefundCategory(value) === null) return value;
+  return parseRefundPreviousCategory(value) ?? "";
 }
 
 export interface RefundCreditTxLike {
@@ -140,8 +184,14 @@ export function applyRefundCreditsToUahBuckets(
   buckets: Readonly<Record<string, number>>,
   credits: readonly RefundCredit[] | null | undefined,
   keyOf: (categoryId: string) => string = (id) => id,
-): { buckets: Record<string, number>; appliedMinor: number } {
+): {
+  buckets: Record<string, number>;
+  appliedMinor: number;
+  /** Скільки реально знято з кожного кошика, копійки (лише ненульові). */
+  appliedMinorByKey: Record<string, number>;
+} {
   const next: Record<string, number> = { ...buckets };
+  const appliedMinorByKey: Record<string, number> = {};
   let appliedMinor = 0;
   for (const [key, creditMinor] of sumRefundCreditsByKey(credits, keyOf)) {
     const current = next[key];
@@ -149,8 +199,9 @@ export function applyRefundCreditsToUahBuckets(
     const net = netOfRefund(Math.round(current * 100), creditMinor);
     next[key] = net.spentMinor / 100;
     appliedMinor += net.appliedMinor;
+    if (net.appliedMinor > 0) appliedMinorByKey[key] = net.appliedMinor;
   }
-  return { buckets: next, appliedMinor };
+  return { buckets: next, appliedMinor, appliedMinorByKey };
 }
 
 interface RefundCategoryTxLike {

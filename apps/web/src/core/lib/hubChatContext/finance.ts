@@ -140,6 +140,10 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
     start: monthStart,
     end: monthEnd,
     txSplits: d.txSplits,
+    // Категорії потрібні кредиту: канонічний кошик (ті самі, що в
+    // `[Категорії витрат]` нижче), інакше [Витрати місяця] розійшлись би.
+    txCategories: d.txCategories,
+    customCategories: d.customCategories,
     refundCredits: monthCredits,
   });
   const spent = aggregate.totalSpent;

@@ -38,6 +38,11 @@ import type {
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import { linkKeyAliases } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import {
+  encodeRefundCategory,
+  parseRefundCategory,
+  parseRefundPreviousCategory,
+} from "@sergeant/finyk-domain/lib/refundCredits";
+import {
   planCustomCategoryRemoval,
   restoreBudgetList,
   restoreCategoryList,
@@ -83,6 +88,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     receivables,
     setManualExpenses,
     setExcludedStatTxIds,
+    excludedStatTxIds,
     setDismissedRecurring,
   } = slots;
 
@@ -412,10 +418,23 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
     );
 
-  const toggleExcludeFromStats = (id: string) =>
+  const toggleExcludeFromStats = (id: string) => {
+    const wasExcluded = (excludedStatTxIds ?? []).includes(id);
     setExcludedStatTxIds((ids) =>
       ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
     );
+    // «Повернути у статистику» знімає і маркер повернення (`refund:<кат>`):
+    // інакше пізніше ручне «Не враховувати» тієї ж операції тихо воскресило б
+    // кредит. Явна категорія, перекрита маркером, повертається на місце.
+    if (!wasExcluded) return;
+    setTxCategories((prev: TxCategoriesMap) => {
+      const marker = prev[id];
+      if (parseRefundCategory(marker) === null) return prev;
+      const previous = parseRefundPreviousCategory(marker);
+      if (previous) return { ...prev, [id]: previous };
+      return Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id));
+    });
+  };
 
   const setSplitTx = (txId: string, splits: TxSplit[] | null | undefined) => {
     setTxSplits((prev: TxSplitsMap) =>
@@ -583,6 +602,13 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       const next = { ...prev };
       for (const k of Object.keys(next)) {
         if (next[k] === id) next[k] = target;
+        // Повернення за видаленою категорією переходить туди ж, куди пішли її витрати.
+        else if (parseRefundCategory(next[k]) === id) {
+          next[k] = encodeRefundCategory(
+            target,
+            parseRefundPreviousCategory(next[k]),
+          );
+        }
       }
       return next;
     });
@@ -633,6 +659,14 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     setTxCategories((prev: TxCategoriesMap) => {
       const next = { ...prev };
       for (const k of r.txCategoryIds) if (next[k] === target) next[k] = id;
+      for (const k of r.refundMarkerTxIds ?? []) {
+        if (parseRefundCategory(next[k]) === target) {
+          next[k] = encodeRefundCategory(
+            id,
+            parseRefundPreviousCategory(next[k]),
+          );
+        }
+      }
       return next;
     });
     setTxSplits((prev: TxSplitsMap) => ({ ...prev, ...r.splits }));

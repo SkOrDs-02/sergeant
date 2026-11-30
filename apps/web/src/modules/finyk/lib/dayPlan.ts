@@ -20,6 +20,9 @@ type DayPlanInput = Pick<
   planExpense: number;
   excludedTxIds?: Set<string> | string[];
   txSplits?: TxSplitsMap;
+  /** Ефективна мапа категорій і власні категорії: кредит знаходить свою категорію. */
+  txCategories?: Record<string, string | undefined> | undefined;
+  customCategories?: readonly unknown[] | undefined;
   nowMs: number;
   /**
    * Курси до гривні для валютних підписок (OD-29-5, рішення власника
@@ -47,6 +50,8 @@ export function getFinykDayPlan({
   planExpense,
   excludedTxIds = [],
   txSplits = {},
+  txCategories,
+  customCategories,
   nowMs,
   fxRates,
   refundCredits,
@@ -69,6 +74,8 @@ export function getFinykDayPlan({
   const todaySpent = calcFinykSpendingTotal(monthTx.filter(isToday), {
     excludedTxIds,
     txSplits,
+    txCategories,
+    customCategories,
     refundCredits: monthCredits.filter(
       (c) => getKyivDayKey(c.timeMs) === dayKey,
     ),
@@ -78,6 +85,8 @@ export function getFinykDayPlan({
     {
       excludedTxIds,
       txSplits,
+      txCategories,
+      customCategories,
       refundCredits: monthCredits.filter(
         (c) => getKyivDayKey(c.timeMs) < dayKey,
       ),

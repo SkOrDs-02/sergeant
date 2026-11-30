@@ -229,7 +229,10 @@ export interface SpendingInputs {
   txList: FinykTx[];
   excludedTxIds: string[] | Set<string>;
   txSplits: Record<string, unknown[]>;
-  /** Підтверджені повернення (`readFinykStatsContext`): знімають день повернення. */
+  /** Ефективна мапа категорій і власні категорії: кредит знаходить свою категорію. */
+  txCategories?: Record<string, string> | undefined;
+  customCategories?: readonly unknown[] | undefined;
+  /** Підтверджені повернення (`readFinykStatsContext`): знімають свою категорію за період. */
   refundCredits?: readonly RefundCredit[] | undefined;
 }
 
@@ -247,6 +250,8 @@ export function aggregateSpending(
   return calcFinykSpendingByDate(inputs.txList, {
     excludedTxIds: inputs.excludedTxIds,
     txSplits: inputs.txSplits,
+    txCategories: inputs.txCategories,
+    customCategories: inputs.customCategories,
     refundCredits: inputs.refundCredits,
     dateSet: new Set(dates),
     localDateKeyFn: toKyivISODate,

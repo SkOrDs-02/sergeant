@@ -5,6 +5,8 @@ import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { getLimitBudgets } from "@sergeant/finyk-domain/domain/budget";
 import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
+import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
+import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
 import { latestFxRatesFromTransactions } from "../lib/fxRates";
 import { useFinykMonoMirrorTick } from "../lib/monoMirrorGate";
 import { getVisibleFinykMonoMirrorState } from "../lib/monoMirrorReader";
@@ -68,6 +70,13 @@ export function useFinykQuickStatsBoot(): void {
       fxRates: latestFxRatesFromTransactions(allTx),
       excludedTxIds,
       txSplits: storage.txSplits,
+      txCategories: withMerchantRuleOverrides(
+        allTx,
+        storage.txCategories,
+        buildMerchantRuleIndex(storage.merchantRules),
+        storage.customCategories,
+      ),
+      customCategories: storage.customCategories,
       planExpense: Number(storage.monthlyPlan?.expense || 0),
       limitsCount: getLimitBudgets(storage.budgets).length,
       subscriptions: storage.subscriptions,

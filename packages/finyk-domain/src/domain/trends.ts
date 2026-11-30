@@ -37,7 +37,11 @@ export interface MonthlyTrendPoint {
 
 export interface MonthlyTrendOptions extends Pick<
   SelectorOptions,
-  "excludedTxIds" | "txSplits" | "txCategories" | "customCategories"
+  | "excludedTxIds"
+  | "txSplits"
+  | "txCategories"
+  | "customCategories"
+  | "refundCredits"
 > {
   now?: Date;
   months?: number;
@@ -75,6 +79,7 @@ export function buildMonthlyTrend(
     txSplits = {},
     txCategories = {},
     customCategories = [],
+    refundCredits,
   } = opts;
   const excluded =
     excludedTxIds instanceof Set ? excludedTxIds : new Set(excludedTxIds ?? []);
@@ -100,15 +105,26 @@ export function buildMonthlyTrend(
   for (let key = startKey; key <= currentKey; key = shiftMonth(key, 1)) {
     const list = buckets.get(key) ?? [];
     let spentMinor: number;
+    // Повернення рахується в місяці ПОВЕРНЕННЯ (Київ): тренд збігається з
+    // кільцем і героєм того самого місяця.
+    const monthCredits = (refundCredits ?? []).filter(
+      (c) => toKyivISODate(c.timeMs).slice(0, 7) === key,
+    );
     if (categoryId) {
       const { catSpend } = computeCategorySpendIndex(list, {
         txSplits,
         txCategories,
         customCategories,
+        refundCredits: monthCredits,
       });
       spentMinor = Math.round((catSpend[categoryId] ?? 0) * 100);
     } else {
-      spentMinor = getMonthlySummary(list, { txSplits }).spentMinor;
+      spentMinor = getMonthlySummary(list, {
+        txSplits,
+        txCategories,
+        customCategories,
+        refundCredits: monthCredits,
+      }).spentMinor;
     }
     out.push({
       month: key,

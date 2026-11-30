@@ -277,6 +277,7 @@ export function Overview({
                     txCategories={d.txCategories}
                     txSplits={d.txSplits}
                     customCategories={d.customCategories}
+                    refundCredits={d.refundCredits}
                     excludedTxIds={storage.excludedTxIds}
                   />
 
