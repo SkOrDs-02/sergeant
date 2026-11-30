@@ -222,6 +222,7 @@ vi.mock("./hooks/useNutritionRemoteActions", () => ({
 
 vi.mock("./lib/recipeCache", () => ({
   buildRecipeCacheKey: vi.fn(() => "cache-key-test"),
+  buildRecipeEquipmentKey: vi.fn(() => ""),
   readRecipeCache: vi.fn(() => null),
 }));
 

@@ -2,7 +2,7 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Meal, MealTypeId } from "@sergeant/nutrition-domain";
 import { todayISODate } from "@sergeant/nutrition-domain";
 import { mealsByTypeForDay } from "./lib/nutritionStats";
@@ -57,7 +57,7 @@ import { useNutritionPwaAction } from "./hooks/useNutritionPwaAction";
 import { useNutritionRecipeCache } from "./hooks/useNutritionRecipeCache";
 import { useNutritionPrefsState } from "./hooks/useNutritionPrefsState";
 import { useNutritionQuickStatsWriter } from "./hooks/useNutritionQuickStatsWriter";
-import { buildRecipeCacheKey, readRecipeCache } from "./lib/recipeCache";
+import { useRecipeCacheState } from "./hooks/useRecipeCacheState";
 import { resolvePreferredEquipment } from "./lib/equipmentRequest";
 import { fileToThumbnailBlob, saveMealThumbnail } from "./lib/mealPhotoStorage";
 import { useToast } from "@shared/hooks/useToast";
@@ -228,33 +228,22 @@ export default function NutritionApp({
     prefs,
     preferredEquipment,
   );
-  const recipeCacheKey = useMemo(
-    () =>
-      buildRecipeCacheKey("all", pantry.effectiveItems, {
-        goal: prefs.goal,
-        servings: prefs.servings,
-        timeMinutes: prefs.timeMinutes,
-        exclude: prefs.exclude,
-        kitchenEquipment: prefs.kitchenEquipment,
-        kitchenEquipmentCustom: prefs.kitchenEquipmentCustom,
-        preferredEquipment: effectivePreferred,
-      }),
-    [
-      pantry.effectiveItems,
-      prefs.goal,
-      prefs.servings,
-      prefs.timeMinutes,
-      prefs.exclude,
-      prefs.kitchenEquipment,
-      prefs.kitchenEquipmentCustom,
-      effectivePreferred,
-    ],
-  );
+  const {
+    recipeCacheKey,
+    equipmentKey,
+    recipeCacheEntry,
+    notifyRecipeCacheWritten,
+  } = useRecipeCacheState({
+    pantryItems: pantry.effectiveItems,
+    prefs,
+    preferredEquipment: effectivePreferred,
+  });
 
   useNutritionRecipeCache({
     activePage,
     menuSubTab,
     recipeCacheKey,
+    equipmentKey,
     setRecipes,
     setRecipesRaw,
     setRecipesTried,
@@ -373,6 +362,7 @@ export default function NutritionApp({
     setRecipesTried,
     recipesTried,
     recipeCacheKey,
+    onRecipeCacheWritten: notifyRecipeCacheWritten,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -387,11 +377,6 @@ export default function NutritionApp({
 
   // «Покласти куплене в комору»: структурно, лише те, що лягло, з відкатом.
   const shoppingToPantry = useShoppingToPantry({ shopping, pantry, toast });
-
-  const recipeCacheEntry = useMemo(
-    () => readRecipeCache(recipeCacheKey),
-    [recipeCacheKey],
-  );
 
   // OD-27 Х-4 а: «Списати … із комори?» другим тостом після запису.
   const pantryOffer = useMealPantryOffer(toast, {

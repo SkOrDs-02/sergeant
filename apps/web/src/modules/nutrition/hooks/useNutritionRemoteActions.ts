@@ -1,4 +1,10 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useMutation } from "@tanstack/react-query";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { nutritionApi } from "@shared/api";
@@ -125,6 +131,8 @@ export interface UseNutritionRemoteActionsParams {
   /** Поточне «рецепти вже пробували»: після скасування запиту вертаємо його. */
   recipesTried?: boolean;
   recipeCacheKey: string;
+  /** Викликається після запису відповіді в кеш рецептів (будь-який ключ). */
+  onRecipeCacheWritten?: () => void;
   weekPlan: UiNutritionWeekPlan | null;
   setWeekPlan: (value: UiNutritionWeekPlan | null) => void;
   /** Потрібен для відкату: структура і сирий текст мають вертатись разом. */
@@ -171,6 +179,7 @@ export function useNutritionRemoteActions({
   setRecipesTried,
   recipesTried = false,
   recipeCacheKey,
+  onRecipeCacheWritten,
   // week plan
   weekPlan,
   setWeekPlan,
@@ -189,6 +198,13 @@ export function useNutritionRemoteActions({
   // них гейта не мала: анонім доходив до запиту й отримував 401 уже
   // після того, як вклав у дію роботу.
   const guard = useAccessGuard(setDenial);
+
+  // Актуальний ключ екрана на момент відповіді (не з замикання запиту):
+  // відповідь під інший ключ у видимий стан не потрапляє, лише в кеш.
+  const recipeCacheKeyRef = useRef(recipeCacheKey);
+  useEffect(() => {
+    recipeCacheKeyRef.current = recipeCacheKey;
+  }, [recipeCacheKey]);
 
   // Кожен тип запиту має лічильник живих запитів і токен покоління: `busy`
   // гасне, лише коли жодного не лишилось (раніше `onSettled` першого знімав
@@ -250,12 +266,15 @@ export function useNutritionRemoteActions({
           }))
         : [];
       const raw = typeof data?.rawText === "string" ? data.rawText : "";
-      setRecipes(list);
-      setRecipesRaw(raw);
-      writeRecipeCache(ctx?.cacheKey ?? recipeCacheKey, {
-        recipes: list,
-        recipesRaw: raw,
-      });
+      const requestKey = ctx?.cacheKey ?? recipeCacheKey;
+      writeRecipeCache(requestKey, { recipes: list, recipesRaw: raw });
+      onRecipeCacheWritten?.();
+      // Людина могла змінити техніку чи разовий вибір, поки йшов запит:
+      // тоді добірка лягає лише в кеш, а екран лишається під поточний ключ.
+      if (requestKey === recipeCacheKeyRef.current) {
+        setRecipes(list);
+        setRecipesRaw(raw);
+      }
     },
     onError: (err, _vars, ctx) => {
       if (isAbortError(err)) {

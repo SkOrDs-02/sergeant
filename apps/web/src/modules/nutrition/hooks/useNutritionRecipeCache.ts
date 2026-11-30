@@ -2,7 +2,7 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { NutritionPage, MenuSubTab } from "../lib/nutritionRouter";
 import type { NutritionRecipe } from "./useNutritionUiState";
 import { readRecipeCache } from "../lib/recipeCache";
@@ -12,6 +12,11 @@ interface UseNutritionRecipeCacheArgs {
   activePage: NutritionPage;
   menuSubTab: MenuSubTab;
   recipeCacheKey: string;
+  /**
+   * Технічна частина ключа (підпис техніки й разового вибору). Коли вона
+   * змінилась, а запису під новим ключем немає, показана добірка очищається.
+   */
+  equipmentKey?: string;
   setRecipes: Dispatch<SetStateAction<NutritionRecipe[]>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
@@ -31,10 +36,15 @@ export function useNutritionRecipeCache({
   activePage,
   menuSubTab,
   recipeCacheKey,
+  equipmentKey = "",
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
 }: UseNutritionRecipeCacheArgs): void {
+  // Техніка, під яку показана поточна добірка. Оновлюється лише тоді, коли
+  // кеш справді синхронізується (екран рецептів або комора), тож зміна техніки
+  // на іншій сторінці теж помічається при поверненні.
+  const shownEquipmentRef = useRef(equipmentKey);
   useEffect(() => {
     const onRecipesTab = activePage === "menu" && menuSubTab === "recipes";
     if (!onRecipesTab && activePage !== "pantry") return;
@@ -51,8 +61,16 @@ export function useNutritionRecipeCache({
       );
       setRecipesRaw(c.recipesRaw || "");
       setRecipesTried(true);
+    } else if (shownEquipmentRef.current !== equipmentKey) {
+      // Інша техніка й порожній кеш: добірка під попередню техніку на екрані
+      // не лишається. Інші налаштування цього не роблять (поведінка як була).
+      setRecipes([]);
+      setRecipesRaw("");
+      setRecipesTried(false);
     }
+    shownEquipmentRef.current = equipmentKey;
   }, [
+    equipmentKey,
     activePage,
     menuSubTab,
     recipeCacheKey,

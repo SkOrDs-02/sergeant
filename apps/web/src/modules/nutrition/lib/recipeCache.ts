@@ -57,6 +57,25 @@ export interface RecipeCacheEntry<TRecipe = unknown> {
   savedAt?: number | undefined;
 }
 
+/**
+ * Технічна частина ключа: підпис списку техніки й разового вибору. Порожня
+ * техніка без разового вибору дає "". Окремо від повного ключа, щоб екран міг
+ * відрізнити зміну техніки від зміни решти налаштувань.
+ */
+export function buildRecipeEquipmentKey(
+  prefs: RecipeCachePrefs | null | undefined,
+): string {
+  const { owned, custom } = canonicalizeEquipment(
+    prefs?.kitchenEquipment,
+    prefs?.kitchenEquipmentCustom,
+  );
+  return equipmentSignature(
+    owned,
+    custom,
+    canonicalizePreferred(prefs?.preferredEquipment),
+  );
+}
+
 export function buildRecipeCacheKey(
   activePantryId: string,
   effectiveItems: ReadonlyArray<{ name?: unknown }>,
@@ -78,15 +97,7 @@ export function buildRecipeCacheKey(
   ].join("|");
   // Порожня техніка без разового вибору не додає нічого: ключі лишаються
   // такими, як до фічі, і кеш поточного сеансу переживає оновлення.
-  const { owned, custom } = canonicalizeEquipment(
-    prefs?.kitchenEquipment,
-    prefs?.kitchenEquipmentCustom,
-  );
-  const eq = equipmentSignature(
-    owned,
-    custom,
-    canonicalizePreferred(prefs?.preferredEquipment),
-  );
+  const eq = buildRecipeEquipmentKey(prefs);
   const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}${eq ? `\neq:${eq}` : ""}`;
   return shortHash(raw);
 }

@@ -92,4 +92,56 @@ describe("useNutritionRecipeCache", () => {
     expect(setters.setRecipesRaw).toHaveBeenCalledWith("RAW");
     expect(setters.setRecipesTried).toHaveBeenCalledWith(true);
   });
+
+  describe("зміна техніки", () => {
+    function renderWithEquipment(initial: { key: string; eq: string }) {
+      const setters = {
+        setRecipes: vi.fn(),
+        setRecipesRaw: vi.fn(),
+        setRecipesTried: vi.fn(),
+      };
+      const { rerender } = renderHook(
+        (p: { key: string; eq: string }) =>
+          useNutritionRecipeCache({
+            activePage: "menu" as NutritionPage,
+            menuSubTab: "recipes" as MenuSubTab,
+            recipeCacheKey: p.key,
+            equipmentKey: p.eq,
+            ...setters,
+          }),
+        { initialProps: initial },
+      );
+      return { setters, rerender };
+    }
+
+    it("очищає добірку, коли техніка змінилась і запису під новим ключем немає", () => {
+      readMock.mockReturnValue(null);
+      const { setters, rerender } = renderWithEquipment({ key: "a", eq: "" });
+      expect(setters.setRecipes).not.toHaveBeenCalled();
+      rerender({ key: "b", eq: "airfryer" });
+      expect(setters.setRecipes).toHaveBeenCalledWith([]);
+      expect(setters.setRecipesRaw).toHaveBeenCalledWith("");
+      expect(setters.setRecipesTried).toHaveBeenCalledWith(false);
+    });
+
+    it("підставляє запис кешу, коли він є під новим ключем техніки", () => {
+      readMock.mockReturnValue(null);
+      const { setters, rerender } = renderWithEquipment({ key: "a", eq: "" });
+      readMock.mockReturnValue({
+        recipes: [{ id: "x", title: "Курка" }],
+        recipesRaw: "",
+      });
+      rerender({ key: "b", eq: "airfryer" });
+      expect(setters.setRecipes).toHaveBeenCalledTimes(1);
+      expect(setters.setRecipes.mock.calls[0]![0]).toHaveLength(1);
+    });
+
+    it("не чіпає добірку, коли змінилась лише решта налаштувань", () => {
+      readMock.mockReturnValue(null);
+      const { setters, rerender } = renderWithEquipment({ key: "a", eq: "e" });
+      rerender({ key: "b", eq: "e" });
+      expect(setters.setRecipes).not.toHaveBeenCalled();
+      expect(setters.setRecipesTried).not.toHaveBeenCalled();
+    });
+  });
 });

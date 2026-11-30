@@ -181,6 +181,38 @@ describe("useNutritionRemoteActions", () => {
       );
     });
 
+    it("відповідь під неактивний ключ лягає лише в кеш, не на екран", async () => {
+      let resolve: (v: unknown) => void = () => {};
+      apiRecommendRecipes.mockReturnValueOnce(
+        new Promise((r) => {
+          resolve = r;
+        }),
+      );
+      const { result, rerender, base, spies } = makeHarness({
+        recipeCacheKey: "k-airfryer",
+      });
+      act(() => result.current.recommendRecipes());
+      rerender({ ...base, recipeCacheKey: "k-any" });
+      await act(async () => {
+        resolve({ recipes: [{ id: "r1", title: "Курка" }], rawText: "" });
+      });
+      await waitFor(() => expect(writeRecipeCache).toHaveBeenCalled());
+      expect(spies.setRecipes).not.toHaveBeenCalled();
+      expect(spies.setRecipesRaw).not.toHaveBeenCalled();
+    });
+
+    it("відповідь під активний ключ іде на екран і сповіщає про запис кешу", async () => {
+      apiRecommendRecipes.mockResolvedValueOnce({
+        recipes: [{ id: "r1", title: "Курка" }],
+        rawText: "",
+      });
+      const onRecipeCacheWritten = vi.fn();
+      const { result, spies } = makeHarness({ onRecipeCacheWritten });
+      act(() => result.current.recommendRecipes());
+      await waitFor(() => expect(spies.setRecipes).toHaveBeenCalled());
+      expect(onRecipeCacheWritten).toHaveBeenCalledTimes(1);
+    });
+
     it("posts items + preferences and feeds result through setters", async () => {
       apiRecommendRecipes.mockResolvedValueOnce({
         recipes: [
