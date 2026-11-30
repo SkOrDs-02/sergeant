@@ -268,7 +268,7 @@ export function useManualExpenseSessionDraft(
   open: boolean,
   isEditing: boolean,
   input: ManualExpenseSessionDraftInput,
-): { markSaved: () => void } {
+): { markSaved: () => void; getGuardRev: () => string | null } {
   const {
     description,
     amount,
@@ -421,5 +421,17 @@ export function useManualExpenseSessionDraft(
     clearManualExpenseSessionDraft();
   }, []);
 
-  return { markSaved };
+  /**
+   * Ревізія, за якою охороняється ця форма: власний останній запис або та, що
+   * форму відновила. `null` — чернетки сесії форма ніколи не мала. Її кладе в
+   * чернетку замку `useManualExpenseLockDraft`, щоб форма, повернута з замку
+   * вже після того, як інша вкладка зберегла витрату, не воскресила чернетку.
+   */
+  const getGuardRev = useCallback(
+    (): string | null =>
+      ownRevRef.current ?? latest.current.baseline?.restoredRev ?? null,
+    [latest],
+  );
+
+  return { markSaved, getGuardRev };
 }

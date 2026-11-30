@@ -43,6 +43,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import type { TxSplit, TxSplitsMap } from "@sergeant/finyk-domain/domain/types";
 import {
+  baselineAfterLockRestore,
   buildCategoryView,
   emptyExpenseValues,
   freshEntryState,
@@ -80,7 +81,6 @@ import { useManualExpenseOpenInit } from "./useManualExpenseOpenInit";
 import { useManualExpenseLockDraft } from "./useManualExpenseLockDraft";
 import {
   clearManualExpenseSessionDraft,
-  manualExpenseDraftContentKey,
   useManualExpenseSessionDraft,
   type ManualExpenseDraftBaseline,
 } from "./useManualExpenseSessionDraft";
@@ -459,18 +459,22 @@ export function ManualExpenseSheet({
     setAiAppliedCategory,
   });
 
-  const { markSaved } = useManualExpenseSessionDraft(open, isEditing, {
-    description,
-    amount,
-    category,
-    date,
-    kind,
-    account,
-    draftTags,
-    pendingTag,
-    knownTags,
-    baseline,
-  });
+  const { markSaved, getGuardRev } = useManualExpenseSessionDraft(
+    open,
+    isEditing,
+    {
+      description,
+      amount,
+      category,
+      date,
+      kind,
+      account,
+      draftTags,
+      pendingTag,
+      knownTags,
+      baseline,
+    },
+  );
 
   useManualExpenseLockDraft(keepDraftUnderLock, open, isEditing, {
     values: {
@@ -488,12 +492,9 @@ export function ManualExpenseSheet({
       setAccount,
       setDraftTags,
       onRestored: (restored) =>
-        setBaseline((b) =>
-          b?.restoredRev === undefined
-            ? b
-            : { ...b, restoredKey: manualExpenseDraftContentKey(restored) },
-        ),
+        setBaseline((b) => baselineAfterLockRestore(b, restored)),
     },
+    getSessionRev: getGuardRev,
   });
 
   const sortedCategories = useMemo(

@@ -16,7 +16,10 @@ import {
   useManualExpenseSessionDraft,
   type ManualExpenseSessionDraftInput,
 } from "./useManualExpenseSessionDraft";
-import { initNewEntry } from "./manualExpenseSheetHelpers";
+import {
+  baselineAfterLockRestore,
+  initNewEntry,
+} from "./manualExpenseSheetHelpers";
 
 beforeEach(() => {
   setFormDraftUser(null);
@@ -208,6 +211,72 @@ describe("чернетка ручної витрати: дві вкладки", 
       closeB();
       expect(rawDraft()).toBeNull();
       expect(peekManualExpenseSessionDraft()).toBeNull();
+    });
+
+    /** Вкладка повернулась з замку ПІСЛЯ того, як сховище вже оновила інша. */
+    function openLockTabRestored(sessionRev: string | null, amount = "77") {
+      const init = initNewEntry({
+        initialCategory: null,
+        initialDescription: null,
+        initialAmount: null,
+        initialDate: null,
+        frequentCategories: [],
+        customIds: new Set(),
+        cashOnHandExists: false,
+        defaultAccount: null,
+        lockDraftPending: true,
+      });
+      const restored = { ...lockValues, amount, sessionRev };
+      const input: ManualExpenseSessionDraftInput = {
+        ...lockValues,
+        amount,
+        draftTags: lockValues.tags,
+        pendingTag: "",
+        knownTags: [],
+        baseline: baselineAfterLockRestore(init.baseline, restored),
+      };
+      const view = renderHook(
+        (p: Props) => useManualExpenseSessionDraft(p.open, false, p.input),
+        { initialProps: { open: true, input } as Props },
+      );
+      return {
+        close: () => view.rerender({ open: false, input }),
+        getGuardRev: () => view.result.current.getGuardRev(),
+      };
+    }
+
+    it("A зберегла (сховище null), потім B повертається з замку й скасовує: сховище лишається null", async () => {
+      seed("77", "rev-1");
+      const a = openTab();
+      const b = openTab();
+      // B відновила ту саму чернетку й пішла під замок; A зберегла витрату.
+      expect(b.input.amount).toBe("77");
+      a.markSaved();
+      a.close();
+      expect(rawDraft()).toBeNull();
+
+      // B розблокувалась з чернетки замку, що несе ревізію сесійної чернетки.
+      const tabB = openLockTabRestored("rev-1");
+      await new Promise((r) =>
+        setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
+      );
+      expect(rawDraft()).toBeNull();
+      tabB.close();
+      expect(rawDraft()).toBeNull();
+      expect(peekManualExpenseSessionDraft()).toBeNull();
+    });
+
+    it("чернетка замку без сесійної ревізії (форма не писала), порожнє сховище: закриття зберігає форму", () => {
+      const tab = openLockTabRestored(null);
+      expect(tab.getGuardRev()).toBeNull();
+      tab.close();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("77");
+    });
+
+    it("старий запис замку без поля sessionRev не падає", () => {
+      seed("77", "rev-1");
+      openLockTab()();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("77");
     });
 
     it("без втручання іншої вкладки закриття фіксує форму як раніше", () => {

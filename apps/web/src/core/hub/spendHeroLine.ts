@@ -38,10 +38,16 @@ export function buildSpendLine(
   nowMinute: number,
   dayPlan: number | null,
 ): SpendLine {
-  const total = points.reduce((s, [, a]) => s + a, 0);
-  // ponytail: масштаб від більшого з плану й факту, щоб перевищення не
-  // вилітало за верх; без обох лінія лежить на дні.
-  const max = Math.max(dayPlan ?? 0, total) * 1.05 || 1;
+  // Пік накопиченої суми, а не підсумок: з поверненнями (від'ємні точки) пік
+  // більший за підсумок, і лінія інакше вилітала б за viewBox.
+  let running = 0;
+  let peak = 0;
+  for (const [, a] of points) {
+    running += a;
+    if (running > peak) peak = running;
+  }
+  // Масштаб від більшого з плану й піку, щоб перевищення не вилітало за верх.
+  const max = Math.max(Math.max(dayPlan ?? 0, peak) * 1.05, 1);
   const y = (v: number) => BOTTOM - (v / max) * (BOTTOM - TOP);
 
   let sum = 0;

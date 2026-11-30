@@ -30,12 +30,36 @@ import {
 } from "./manualIncomeCategories";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import type { ExpenseFormValues } from "./manualExpenseForm";
+import type { ManualExpenseLockDraft } from "./useManualExpenseLockDraft";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
 import {
   manualExpenseDraftContentKey,
   peekManualExpenseSessionDraftWithRev,
   type ManualExpenseDraftBaseline,
 } from "./useManualExpenseSessionDraft";
+
+/**
+ * Baseline після відновлення форми з чернетки замку. Охоронна ревізія береться
+ * з самої чернетки замку (`sessionRev`), а не зі сховища зараз: інша вкладка
+ * могла зберегти чи скасувати витрату, поки форма була під замком, і тоді
+ * сховище порожнє. `null`/відсутнє поле лишає те, що дав `initNewEntry`.
+ */
+export function baselineAfterLockRestore(
+  b: ManualExpenseDraftBaseline | null,
+  restored: ManualExpenseLockDraft,
+): ManualExpenseDraftBaseline | null {
+  if (!b) return b;
+  const rev =
+    typeof restored.sessionRev === "string"
+      ? restored.sessionRev
+      : b.restoredRev;
+  if (rev === undefined) return b;
+  return {
+    ...b,
+    restoredRev: rev,
+    restoredKey: manualExpenseDraftContentKey(restored),
+  };
+}
 
 /** Порожня форма: дефолтна категорія й сьогоднішній день. */
 export function emptyExpenseValues(): ExpenseFormValues {

@@ -18,10 +18,17 @@ export interface ManualExpenseLockDraft {
   kind: ManualExpenseKind;
   account: ManualAccount;
   tags: readonly string[];
+  /**
+   * Ревізія сесійної чернетки, за якою охоронялась форма в момент блокування:
+   * рядок, або `null` — чернетки сесії форма не мала. Відсутнє в старих записах.
+   */
+  sessionRev?: string | null | undefined;
 }
 
 interface Options {
-  values: ManualExpenseLockDraft;
+  values: Omit<ManualExpenseLockDraft, "sessionRev">;
+  /** Поточна охоронна ревізія форми (читається в момент знімка). */
+  getSessionRev?: () => string | null;
   restore: {
     reset: (v: {
       description: string;
@@ -44,16 +51,30 @@ export function useManualExpenseLockDraft(
   enabled: boolean,
   open: boolean,
   isEditing: boolean,
-  { values, restore }: Options,
+  { values, restore, getSessionRev }: Options,
 ): void {
   const { description, amount, category, date, kind, account, tags } = values;
   const dirty = description.trim() !== "" || amount !== "";
-  const snapshot = useMemo(
+  const snapshot = useMemo<ManualExpenseLockDraft | null>(
     () =>
       open && !isEditing && dirty
-        ? { description, amount, category, date, kind, account, tags }
+        ? {
+            description,
+            amount,
+            category,
+            date,
+            kind,
+            account,
+            tags,
+            // Лінивий геттер: знімок читається у момент віддачі бази іншій
+            // вкладці чи розмонтування, а ревізія змінюється без рендеру.
+            get sessionRev() {
+              return getSessionRev ? getSessionRev() : undefined;
+            },
+          }
         : null,
     [
+      getSessionRev,
       open,
       isEditing,
       dirty,
