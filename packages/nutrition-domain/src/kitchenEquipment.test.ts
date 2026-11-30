@@ -4,6 +4,7 @@ import {
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
   KITCHEN_EQUIPMENT_MISSING_LABELS,
+  applyDefaultStove,
   equipmentSignature,
   isEquipmentMissing,
   normalizeCustomEquipment,
@@ -121,5 +122,81 @@ describe("normalizeNutritionPrefs: свій прилад зі списку (пр
     });
     expect(p.kitchenEquipment).toEqual(["stove", "oven"]);
     expect(p.kitchenEquipmentCustom).toEqual(["Казан"]);
+  });
+});
+
+describe("applyDefaultStove", () => {
+  it("empty -> filled via list item adds stove first", () => {
+    expect(
+      applyDefaultStove(
+        { owned: [], custom: [] },
+        { owned: ["airfryer"], custom: [] },
+      ),
+    ).toEqual({ owned: ["stove", "airfryer"], custom: [], added: true });
+  });
+
+  it("empty -> filled via custom item adds stove", () => {
+    expect(
+      applyDefaultStove(
+        { owned: [], custom: [] },
+        { owned: [], custom: ["Казан"] },
+      ),
+    ).toEqual({ owned: ["stove"], custom: ["Казан"], added: true });
+  });
+
+  it("first item is stove itself: nothing extra", () => {
+    expect(
+      applyDefaultStove(
+        { owned: [], custom: [] },
+        { owned: ["stove"], custom: [] },
+      ),
+    ).toEqual({ owned: ["stove"], custom: [], added: false });
+  });
+
+  it("non-empty -> non-empty never adds stove", () => {
+    expect(
+      applyDefaultStove(
+        { owned: ["oven"], custom: [] },
+        { owned: ["oven", "airfryer"], custom: [] },
+      ),
+    ).toEqual({ owned: ["oven", "airfryer"], custom: [], added: false });
+    expect(
+      applyDefaultStove(
+        { owned: [], custom: ["Казан"] },
+        { owned: ["oven"], custom: ["Казан"] },
+      ).added,
+    ).toBe(false);
+  });
+
+  it("stays removed after being unticked from a non-empty list", () => {
+    expect(
+      applyDefaultStove(
+        { owned: ["stove", "airfryer"], custom: [] },
+        { owned: ["airfryer"], custom: [] },
+      ),
+    ).toEqual({ owned: ["airfryer"], custom: [], added: false });
+  });
+
+  it("filled -> empty stays empty; empty -> empty is a no-op", () => {
+    expect(
+      applyDefaultStove(
+        { owned: ["oven"], custom: [] },
+        { owned: [], custom: [] },
+      ),
+    ).toEqual({ owned: [], custom: [], added: false });
+    expect(
+      applyDefaultStove({ owned: [], custom: [] }, { owned: [], custom: [] })
+        .added,
+    ).toBe(false);
+  });
+
+  it("rule fires again after clearing everything and starting over", () => {
+    const cleared = applyDefaultStove(
+      { owned: ["oven"], custom: [] },
+      { owned: [], custom: [] },
+    );
+    expect(
+      applyDefaultStove(cleared, { owned: ["blender"], custom: [] }).owned,
+    ).toEqual(["stove", "blender"]);
   });
 });

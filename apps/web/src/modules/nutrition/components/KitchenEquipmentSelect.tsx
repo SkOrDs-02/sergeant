@@ -32,6 +32,7 @@ import {
   KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
+  applyDefaultStove,
   canonicalizeEquipment,
   matchKitchenEquipment,
   normalizeCustomEquipment,
@@ -68,6 +69,9 @@ export function KitchenEquipmentSelect({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [limitHit, setLimitHit] = useState(false);
+  // Плиту ввімкнено автоматично разом із першим приладом: пояснення живе до
+  // згортання блоку або наступної зміни списку.
+  const [stoveAuto, setStoveAuto] = useState(false);
   // Куди повернути фокус після видалення свого приладу: назва сусіднього
   // чипа або `null` для поля «Свій прилад». Реф, а не стан: фокус це ефект.
   const focusAfter = useRef<{ name: string | null } | null>(null);
@@ -79,13 +83,25 @@ export function KitchenEquipmentSelect({
   const custom = prefs.kitchenEquipmentCustom ?? [];
   const count = owned.length + custom.length;
 
-  const toggle = (id: KitchenEquipmentId) =>
-    setPrefs((p) => ({
-      ...p,
-      kitchenEquipment: (p.kitchenEquipment ?? []).includes(id)
-        ? (p.kitchenEquipment ?? []).filter((x) => x !== id)
-        : normalizeKitchenEquipment([...(p.kitchenEquipment ?? []), id]),
-    }));
+  const toggle = (id: KitchenEquipmentId) => {
+    const nextOwned = (list: readonly KitchenEquipmentId[]) =>
+      list.includes(id)
+        ? list.filter((x) => x !== id)
+        : normalizeKitchenEquipment([...list, id]);
+    setStoveAuto(
+      applyDefaultStove({ owned, custom }, { owned: nextOwned(owned), custom })
+        .added,
+    );
+    setPrefs((p) => {
+      const prevOwned = p.kitchenEquipment ?? [];
+      const prevCustom = p.kitchenEquipmentCustom ?? [];
+      const next = applyDefaultStove(
+        { owned: prevOwned, custom: prevCustom },
+        { owned: nextOwned(prevOwned), custom: prevCustom },
+      );
+      return { ...p, kitchenEquipment: next.owned };
+    });
+  };
 
   useEffect(() => {
     const want = focusAfter.current;
@@ -99,6 +115,7 @@ export function KitchenEquipmentSelect({
 
   const removeCustom = (name: string) => {
     setLimitHit(false);
+    setStoveAuto(false);
     // Кнопка зникає разом із фокусом: передаємо його сусідові, інакше
     // клавіатурний користувач вилітає на початок сторінки.
     const idx = custom.indexOf(name);
@@ -128,12 +145,19 @@ export function KitchenEquipmentSelect({
       return;
     }
     setLimitHit(false);
+    const canon = (o: readonly KitchenEquipmentId[], c: readonly string[]) =>
+      canonicalizeEquipment(o, [...c, name]);
+    setStoveAuto(
+      applyDefaultStove({ owned, custom }, canon(owned, custom)).added,
+    );
     // Та сама канонізація, що в prefs і на сервері.
     setPrefs((p) => {
-      const next = canonicalizeEquipment(p.kitchenEquipment, [
-        ...(p.kitchenEquipmentCustom ?? []),
-        name,
-      ]);
+      const prevOwned = p.kitchenEquipment ?? [];
+      const prevCustom = p.kitchenEquipmentCustom ?? [];
+      const next = applyDefaultStove(
+        { owned: prevOwned, custom: prevCustom },
+        canon(prevOwned, prevCustom),
+      );
       return {
         ...p,
         kitchenEquipment: next.owned,
@@ -159,7 +183,10 @@ export function KitchenEquipmentSelect({
         className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left text-style-label font-semibold text-text focus-ring"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+          setStoveAuto(false);
+        }}
       >
         {summary}
         <MorphChevron open={open} className="text-subtle" />
@@ -232,6 +259,12 @@ export function KitchenEquipmentSelect({
               {copy.customAdd}
             </Button>
           </div>
+          <span
+            aria-live="polite"
+            className="block text-style-caption text-muted empty:hidden"
+          >
+            {stoveAuto ? copy.stoveAutoAdded : null}
+          </span>
           {limitHit && (
             <span role="status" className="block text-style-caption text-muted">
               {copy.customLimit}

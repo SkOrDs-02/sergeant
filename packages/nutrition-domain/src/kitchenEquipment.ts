@@ -82,3 +82,31 @@ export function equipmentSignature(
   if (o.length === 0 && c.length === 0 && !p) return "";
   return JSON.stringify([o, c, p]);
 }
+
+export interface EquipmentLists {
+  owned: readonly KitchenEquipmentId[];
+  custom: readonly string[];
+}
+
+/**
+ * «Плита є за замовчуванням» (рішення власника 2026-11-30): коли список
+ * техніки переходить із порожнього в непорожній, разом із першим приладом
+ * вмикається `stove`. Спрацьовує лише на цьому переході: далі людина може
+ * зняти плиту, і вона лишається знятою. Це правило дії в UI, а не
+ * нормалізації prefs: наявні prefs і синк з іншого пристрою не переписуємо.
+ * `stove` ставиться першим (порядок списку); `added` каже, чи плиту додано
+ * автоматично (для рядка-пояснення).
+ */
+export function applyDefaultStove(
+  prev: EquipmentLists,
+  next: EquipmentLists,
+): { owned: KitchenEquipmentId[]; custom: string[]; added: boolean } {
+  const owned = [...next.owned];
+  const custom = [...next.custom];
+  const wasEmpty = prev.owned.length === 0 && prev.custom.length === 0;
+  const nowFilled = owned.length > 0 || custom.length > 0;
+  if (wasEmpty && nowFilled && !owned.includes("stove")) {
+    return { owned: ["stove", ...owned], custom, added: true };
+  }
+  return { owned, custom, added: false };
+}

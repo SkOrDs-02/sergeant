@@ -70,13 +70,13 @@ describe("KitchenEquipmentSelect", () => {
     open();
     const chip = screen.getByRole("button", { name: "Аерогриль" });
     fireEvent.click(chip);
-    expect(latest.kitchenEquipment).toEqual(["airfryer"]);
+    expect(latest.kitchenEquipment).toEqual(["stove", "airfryer"]);
     expect(chip).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByRole("button", { name: "Моя техніка: 1" }),
+      screen.getByRole("button", { name: "Моя техніка: 2" }),
     ).toBeInTheDocument();
     fireEvent.click(chip);
-    expect(latest.kitchenEquipment).toEqual([]);
+    expect(latest.kitchenEquipment).toEqual(["stove"]);
     expect(chip).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -141,7 +141,7 @@ describe("KitchenEquipmentSelect", () => {
     const input = screen.getByRole("textbox", { name: "Назва свого приладу" });
     fireEvent.change(input, { target: { value: "духовка" } });
     fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(latest.kitchenEquipment).toEqual(["oven"]);
+    expect(latest.kitchenEquipment).toEqual(["stove", "oven"]);
     expect(latest.kitchenEquipmentCustom).toEqual([]);
     expect(input).toHaveValue("");
     expect(screen.getByRole("button", { name: "Духовка" })).toHaveAttribute(
@@ -191,5 +191,79 @@ describe("KitchenEquipmentSelect", () => {
     const id = toggle.getAttribute("aria-controls");
     expect(id).toBeTruthy();
     expect(document.getElementById(id!)).not.toBeNull();
+  });
+
+  it("перший вибір «Аерогриль» вмикає й плиту, з поясненням", () => {
+    render(<Harness />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    expect(latest.kitchenEquipment).toEqual(["stove", "airfryer"]);
+    expect(screen.getByRole("button", { name: "Плита" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      screen.getByText("Плиту додав теж. Зніми, якщо її немає."),
+    ).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("плита знята вручну лишається знятою після наступного вибору", () => {
+    render(<Harness />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    fireEvent.click(screen.getByRole("button", { name: "Плита" }));
+    expect(latest.kitchenEquipment).toEqual(["airfryer"]);
+    fireEvent.click(screen.getByRole("button", { name: "Мікрохвильовка" }));
+    expect(latest.kitchenEquipment).toEqual(["airfryer", "microwave"]);
+  });
+
+  it("перший вибір «Плита» нічого не додає й без пояснення", () => {
+    render(<Harness />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Плита" }));
+    expect(latest.kitchenEquipment).toEqual(["stove"]);
+    expect(screen.queryByText(/Плиту додав теж/)).toBeNull();
+  });
+
+  it("перший свій прилад теж додає плиту", () => {
+    render(<Harness />);
+    open();
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Назва свого приладу" }),
+      { target: { value: "Казан" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(latest.kitchenEquipment).toEqual(["stove"]);
+    expect(latest.kitchenEquipmentCustom).toEqual(["Казан"]);
+    expect(screen.getByText(/Плиту додав теж/)).toBeInTheDocument();
+  });
+
+  it("пояснення зникає при наступній зміні й при згортанні", () => {
+    render(<Harness />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    expect(screen.getByText(/Плиту додав теж/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Мікрохвильовка" }));
+    expect(screen.queryByText(/Плиту додав теж/)).toBeNull();
+    // знову порожньо -> перший вибір -> пояснення; згортання його гасить
+    fireEvent.click(screen.getByRole("button", { name: "Мікрохвильовка" }));
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    fireEvent.click(screen.getByRole("button", { name: "Плита" }));
+    fireEvent.click(screen.getByRole("button", { name: "Блендер" }));
+    expect(screen.getByText(/Плиту додав теж/)).toBeInTheDocument();
+    open();
+    open();
+    expect(screen.queryByText(/Плиту додав теж/)).toBeNull();
+  });
+
+  it("зняли все й почали знову: плита додається знову", () => {
+    render(<Harness />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    fireEvent.click(screen.getByRole("button", { name: "Плита" }));
+    expect(latest.kitchenEquipment).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Блендер" }));
+    expect(latest.kitchenEquipment).toEqual(["stove", "blender"]);
   });
 });
