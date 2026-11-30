@@ -76,7 +76,6 @@ export function DayLogSheet({
 
       <VirtualMealList
         groups={groups}
-        meals={meals}
         selectedDate={selectedDate}
         onRemoveMeal={onRemoveMeal}
         onEditMeal={onEditMeal}

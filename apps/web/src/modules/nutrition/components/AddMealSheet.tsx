@@ -375,7 +375,9 @@ export function AddMealSheet({
         macros,
         ...mealSaveOrigin({
           initialMeal,
-          foodId: pickedFood?.id,
+          // Синтетичний «продукт» з порції запису не є продуктом: запис
+          // лишається оцінкою Сержанта, без `foodId`.
+          foodId: pickedFood?.fromPortion ? undefined : pickedFood?.id,
           photo: Boolean(appliedPhoto),
           sourceReplaced,
           manualMacros,

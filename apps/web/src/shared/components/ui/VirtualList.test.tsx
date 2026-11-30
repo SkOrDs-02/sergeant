@@ -100,4 +100,67 @@ describe("VirtualList", () => {
     expect(screen.getByText("Alpha")).toBeInTheDocument();
     expect(container.querySelector('[data-index="99"]')).toBeNull();
   });
+
+  it("із зовнішнім скролом враховує висоту контенту над списком (scrollMargin)", () => {
+    // Фідбек 2026-11-30: під високим блоком карток рядки зверху екрана не
+    // рендерились, бо віртуалізатор вважав, що список стоїть на scrollTop 0.
+    const scroller = document.createElement("div");
+    document.body.appendChild(scroller);
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+    } as DOMRect);
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ top: 1200 } as DOMRect);
+    useVirtualizer.mockReturnValue({
+      getVirtualItems: () => [{ index: 0, key: "a", start: 1200 }],
+      getTotalSize: () => 64,
+      measureElement: vi.fn(),
+    });
+
+    const { container } = render(
+      <VirtualList items={["alpha"]} estimateSize={64} scrollElement={scroller}>
+        {(item) => <span>{item}</span>}
+      </VirtualList>,
+      { container: scroller.appendChild(document.createElement("div")) },
+    );
+
+    const last = useVirtualizer.mock.calls.at(-1)?.[0] as {
+      scrollMargin: number;
+    };
+    expect(last.scrollMargin).toBe(1200);
+    // `start` віртуалізатора включає scrollMargin; рядок стоїть у списку з 0.
+    expect(container.querySelector('[data-index="0"]')).toHaveStyle({
+      transform: "translateY(0px)",
+    });
+    rectSpy.mockRestore();
+    scroller.remove();
+  });
+
+  it("maxHeight: висота за виміряним вмістом, а не за оцінкою", () => {
+    useVirtualizer.mockReturnValue({
+      getVirtualItems: () => [{ index: 0, key: "a", start: 0 }],
+      getTotalSize: () => 132,
+      measureElement: vi.fn(),
+    });
+    const { container, rerender } = render(
+      <VirtualList items={["alpha"]} estimateSize={60} maxHeight={480}>
+        {(item) => <span>{item}</span>}
+      </VirtualList>,
+    );
+    const scroller = container.firstElementChild as HTMLElement;
+    expect(scroller.style.height).toBe("132px");
+
+    useVirtualizer.mockReturnValue({
+      getVirtualItems: () => [{ index: 0, key: "a", start: 0 }],
+      getTotalSize: () => 900,
+      measureElement: vi.fn(),
+    });
+    rerender(
+      <VirtualList items={["alpha"]} estimateSize={60} maxHeight={480}>
+        {(item) => <span>{item}</span>}
+      </VirtualList>,
+    );
+    expect(scroller.style.height).toBe("480px");
+  });
 });

@@ -5,6 +5,9 @@
  * Нічого не привʼязується без підтвердження; «Ні» більше не пропонує
  * операцію. Без активу потрібного типу картка відкриває форму активу з
  * підставленими з операції типом, валютою, датою й сумою.
+ *
+ * Рядок з описом, сумою й датою операції — кнопка: відкриває саму операцію
+ * (`onOpenTransaction`), щоб перевірити, чи це вона, до «Так» або «Ні».
  */
 import { useState } from "react";
 import { messages } from "@shared/i18n";
@@ -12,6 +15,12 @@ import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { formatNumberUk } from "@sergeant/shared";
+import {
+  formatDateTimeShort,
+  KYIV_TIME_ZONE,
+} from "@shared/lib/time/formatDate";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+import { cn } from "@shared/lib/ui/cn";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import type { ManualAsset } from "../../hooks/useStorage";
 import { SavingsAssetForm } from "../SavingsAssetForm";
@@ -35,6 +44,17 @@ function acceptLabel(s: AssetLinkSuggestion): string {
   if (s.type === "withdrawal") return t.acceptWithdrawal;
   if (s.type === "income") return t.acceptIncome;
   return t.accept;
+}
+
+/** Дата й час операції; рік лише тоді, коли він не поточний. */
+function txWhen(s: AssetLinkSuggestion): string {
+  const ms = Number(s.tx.time) * 1000;
+  if (!Number.isFinite(ms) || ms <= 0) return String(s.tx.date ?? "");
+  const year = getKyivDayKey(ms).slice(0, 4);
+  return formatDateTimeShort(new Date(ms), {
+    timeZone: KYIV_TIME_ZONE,
+    withYear: year !== getKyivDayKey().slice(0, 4),
+  });
 }
 
 /** Чернетка активу з операції: валюта рахунку, курс НБУ, сума, дата, назва. */
@@ -67,11 +87,14 @@ export function AssetLinkSuggestions({
   accept,
   reject,
   createFrom,
+  onOpenTransaction,
 }: {
   suggestions: readonly AssetLinkSuggestion[];
   accept: (s: AssetLinkSuggestion, assetId?: string) => void;
   reject: (s: AssetLinkSuggestion) => void;
   createFrom: (s: AssetLinkSuggestion, asset: ManualAsset) => void;
+  /** Відкрити операцію (аркуш деталей), щоб звірити, чи це вона. */
+  onOpenTransaction?: (s: AssetLinkSuggestion) => void;
 }) {
   const [creating, setCreating] = useState<AssetLinkSuggestion | null>(null);
   if (suggestions.length === 0 && !creating) return null;
@@ -84,14 +107,49 @@ export function AssetLinkSuggestions({
         return (
           <Card key={s.tx.id} className="space-y-2">
             <p className="text-style-label text-text">{titleOf(s)}</p>
-            <p className="text-style-caption text-muted">
-              {desc} ·{" "}
-              {formatNumberUk(Math.abs(Number(s.tx.amount)) / 100, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{" "}
-              ₴
-            </p>
+            {(() => {
+              const amount = `${formatNumberUk(
+                Math.abs(Number(s.tx.amount)) / 100,
+                { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+              )} ₴`;
+              const when = txWhen(s);
+              const body = (
+                <span className="min-w-0 flex-1">
+                  <span className="block text-style-caption text-muted">
+                    {desc} · {amount}
+                  </span>
+                  {when && (
+                    <span className="block text-style-caption text-subtle">
+                      {when}
+                    </span>
+                  )}
+                </span>
+              );
+              if (!onOpenTransaction) {
+                return <div className="flex">{body}</div>;
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => onOpenTransaction(s)}
+                  aria-label={t.openTxAria
+                    .replace("{tx}", desc)
+                    .replace("{when}", when)}
+                  className={cn(
+                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 py-1 text-left",
+                    "focus-ring pointer-coarse:min-h-[44px] hover:bg-panel",
+                  )}
+                >
+                  {body}
+                  <span
+                    aria-hidden
+                    className="shrink-0 text-style-caption text-muted"
+                  >
+                    {t.openTx} ›
+                  </span>
+                </button>
+              );
+            })()}
             {s.assets.length > 1 && (
               <div className="flex flex-wrap gap-2">
                 {s.assets.map((a) => (
