@@ -67,7 +67,8 @@ export function normalizeMeal(m: unknown, idx: number): Meal {
     rawMacroSource === "productDb" ||
     rawMacroSource === "photoAI" ||
     rawMacroSource === "recipeAI" ||
-    rawMacroSource === "recipe"
+    rawMacroSource === "recipe" ||
+    rawMacroSource === "chatAI"
       ? (rawMacroSource as MealMacroSource)
       : source === "photo"
         ? "photoAI"

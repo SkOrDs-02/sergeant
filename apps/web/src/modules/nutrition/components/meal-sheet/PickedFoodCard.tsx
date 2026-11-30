@@ -238,15 +238,23 @@ export function PickedFoodCard({
             />{" "}
             <span className="opacity-60">/ 100 г</span>
           </div>
+          {pickedFood.fromPortion && (
+            <div className="text-style-caption text-subtle mt-0.5">
+              Оцінка Сержанта з цього запису
+            </div>
+          )}
         </div>
         {/* Продукт «З упаковки» ще не в базі: позначати поки нічого. */}
-        {favorites && foodId && !pickedFood.unsaved && (
-          <FavoriteToggle
-            name={pickedFood.name ?? ""}
-            favorite={favorites.foodIds.has(foodId)}
-            onToggle={() => favorites.toggleFood(foodId)}
-          />
-        )}
+        {favorites &&
+          foodId &&
+          !pickedFood.unsaved &&
+          !pickedFood.fromPortion && (
+            <FavoriteToggle
+              name={pickedFood.name ?? ""}
+              favorite={favorites.foodIds.has(foodId)}
+              onToggle={() => favorites.toggleFood(foodId)}
+            />
+          )}
         <button
           type="button"
           onClick={onChangeProduct}
