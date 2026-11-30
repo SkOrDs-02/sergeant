@@ -19,6 +19,8 @@ import {
   DEFAULT_WEEKLY_TARGET,
   appendWeeklyTargetInterval,
   normalizeWeeklyTarget,
+  nextWeekStartKey,
+  weekEndKeyForDateKey,
   weeklyTargetForDate,
 } from "./weeklyTarget.js";
 
@@ -178,10 +180,37 @@ export interface HabitDraftToPatchOptions {
 }
 
 /**
+ * Понеділок, з якого діятиме змінена тижнева ціль при РЕДАГУВАННІ звички, або
+ * `null`, якщо цілі не змінено (чи звичка ще не стартувала / не мала історії).
+ * Той самий розрахунок, що в `habitDraftToPatch`: форма показує за ним підпис.
+ */
+export function weeklyTargetChangeStart(
+  draft: HabitDraft,
+  todayKey: string = dateKeyFromDate(routineTodayDate()),
+): string | null {
+  if (draft.recurrence !== "flexible") return null;
+  if (draft.weeklyTargetHistory.length === 0) return null;
+  if (draft.startDate && draft.startDate > todayKey) return null;
+  const nextMonday = nextWeekStartKey(todayKey);
+  const base = draft.weeklyTargetHistory.filter((r) => r.from !== nextMonday);
+  const current = weeklyTargetForDate(
+    { weeklyTargetHistory: base },
+    weekEndKeyForDateKey(todayKey),
+  );
+  return current === normalizeWeeklyTarget(draft.weeklyTarget)
+    ? null
+    : nextMonday;
+}
+
+/**
  * Історія тижневої цілі для патча гнучкої звички.
- * Створення: ціль діє з `startDate`. Редагування: без зміни цілі історію
- * не чіпаємо, зі зміною — дописуємо інтервал від сьогодні (або від
- * `startDate`, якщо звичка ще не стартувала).
+ * Створення: ціль діє з `startDate`. Редагування (рішення власника
+ * 2026-11-29, METRICS_VERSION 28): зміна цілі діє з ПОНЕДІЛКА НАСТУПНОГО
+ * тижня (і в понеділок теж наступного), поточний тиждень дораховується за
+ * старою ціллю. Запис із тим самим понеділком замінюємо (дві зміни за
+ * тиждень), повернення старої цілі прибирає майбутній запис. Легасі-записи
+ * з `from` посеред тижня не чіпаємо. Звичка, що ще не стартувала, береться
+ * від `startDate`.
  */
 function weeklyTargetHistoryForPatch(
   draft: HabitDraft,
@@ -189,7 +218,8 @@ function weeklyTargetHistoryForPatch(
   weeklyTarget: number,
   editing: boolean,
 ): HabitDraft["weeklyTargetHistory"] {
-  if (!editing) {
+  // Порожня історія (звичка щойно стала гнучкою) = створення: ціль від старту.
+  if (!editing || draft.weeklyTargetHistory.length === 0) {
     return appendWeeklyTargetInterval(
       draft.weeklyTargetHistory,
       startDate,
@@ -197,17 +227,30 @@ function weeklyTargetHistoryForPatch(
     );
   }
   const today = dateKeyFromDate(routineTodayDate());
-  const from = startDate > today ? startDate : today;
-  const effective = weeklyTargetForDate(
-    { weeklyTargetHistory: draft.weeklyTargetHistory },
-    from,
+  if (startDate > today) {
+    const effective = weeklyTargetForDate(
+      { weeklyTargetHistory: draft.weeklyTargetHistory },
+      startDate,
+    );
+    if (effective === weeklyTarget) return draft.weeklyTargetHistory;
+    return appendWeeklyTargetInterval(
+      draft.weeklyTargetHistory,
+      startDate,
+      weeklyTarget,
+    );
+  }
+  const nextMonday = nextWeekStartKey(today);
+  const base = draft.weeklyTargetHistory.filter((r) => r.from !== nextMonday);
+  const current = weeklyTargetForDate(
+    { weeklyTargetHistory: base },
+    weekEndKeyForDateKey(today),
   );
-  if (effective === weeklyTarget) return draft.weeklyTargetHistory;
-  return appendWeeklyTargetInterval(
-    draft.weeklyTargetHistory,
-    from,
-    weeklyTarget,
-  );
+  if (current === weeklyTarget) {
+    return base.length === draft.weeklyTargetHistory.length
+      ? draft.weeklyTargetHistory
+      : base;
+  }
+  return appendWeeklyTargetInterval(base, nextMonday, weeklyTarget);
 }
 
 export function habitDraftToPatch(
@@ -313,7 +356,12 @@ export function habitToDraft(h: Habit): HabitDraft {
     reminderTimes,
     weekdays,
     paused: h.paused === true,
-    weeklyTarget: weeklyTargetForDate(h, dateKeyFromDate(routineTodayDate())),
+    // Форма показує ціль, що діятиме з наступного понеділка (відкладену зміну
+    // не губимо при редагуванні інших полів).
+    weeklyTarget: weeklyTargetForDate(
+      h,
+      nextWeekStartKey(dateKeyFromDate(routineTodayDate())),
+    ),
     weeklyTargetHistory: Array.isArray(h.weeklyTargetHistory)
       ? [...h.weeklyTargetHistory]
       : [],

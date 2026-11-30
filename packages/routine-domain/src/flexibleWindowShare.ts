@@ -1,6 +1,6 @@
 /**
  * Відсоток виконання гнучкої звички («N разів на тиждень») у довільному вікні
- * днів — ПРОПОРЦІЙНО ДНЯМ (METRICS_VERSION 27, рішення власника 2026-11-29;
+ * днів — ПРОПОРЦІЙНО ДНЯМ (METRICS_VERSION 27 → 28, рішення власника 2026-11-29;
  * замінює рішення №5 спеки `routine-flexible-weekly-frequency.md`).
  *
  * AI-CONTEXT: стара формула брала для частини тижня у вікні знаменник
@@ -16,16 +16,21 @@
  *   effTarget     — `min(ціль тижня, availWeek)`;
  *   share         — доступні дні тижня у вікні (≤ сьогодні) / availWeek;
  *   scheduled     — `effTarget × share` (дробове);
- *   ratio         — `min(1, weekDone / expected)`, де `weekDone` — відмітки
- *                   ВСЬОГО тижня в доступних днях (≤ сьогодні), а `expected` —
- *                   `effTarget` для завершеного тижня і
- *                   `effTarget × (доступні дні до сьогодні / availWeek)` для
- *                   поточного: людина «в графіку» не карається за дні, що ще
- *                   не настали (рішення 2026-10-19);
- *   completed     — `scheduled × ratio`.
+ *   weekDone      — відмітки ВСЬОГО тижня в доступних днях (≤ сьогодні);
+ *   remaining     — доступні дні після сьогодні плюс сьогодні, якщо він
+ *                   доступний і ще не відмічений;
+ *   завершений тиждень (неділя < сьогодні): `completed = scheduled ×
+ *                   min(1, weekDone / effTarget)`;
+ *   тиждень, що триває (METRICS_VERSION 28, рішення 2026-11-29):
+ *     weekDone ≥ effTarget               → completed = scheduled;
+ *     weekDone + remaining ≥ effTarget   → тиждень НЕ входить (ціль ще
+ *                                          досяжна: Пт-Сб-Нд у четвер не 43%);
+ *     інакше                             → completed = scheduled ×
+ *                   (weekDone + remaining) / effTarget (найкращий можливий).
  *
  * Повний календарний тиждень дає `min(done, ціль)` / `ціль`, як і раніше.
- * Тиждень без доступних днів у знаменник не входить.
+ * Тиждень без доступних днів у знаменник не входить. Вікно лише з досяжного
+ * поточного тижня дає `scheduled = 0` («—», не 0%).
  *
  * Результат дробовий. Відсоток рахуй із точних значень; для лічильників
  * «N/M» на екрані — `roundedCompletionCounts`.
@@ -87,8 +92,10 @@ export function flexibleCompletionForDays(
   let scheduled = 0;
   for (const monday of [...mondays].sort((a, b) => a - b)) {
     let availWeek = 0;
-    let availToToday = 0;
     let availInWindow = 0;
+    // Дні, що ще можуть дати відмітку: після сьогодні + сьогодні, якщо
+    // він доступний і ще не відмічений.
+    let remaining = 0;
     let weekDone = 0;
     for (let d = monday; d < monday + 7; d++) {
       const key = keyFromDayNumber(d);
@@ -97,8 +104,11 @@ export function flexibleCompletionForDays(
       // «Не зміг з причиною» виходить зі знаменника (канон §5).
       if (habitSkips?.[key] && !done) continue;
       availWeek += 1;
-      if (d > today) continue;
-      availToToday += 1;
+      if (d > today) {
+        remaining += 1;
+        continue;
+      }
+      if (d === today && !done) remaining += 1;
       if (done) weekDone += 1;
       if (inWindow.has(d)) availInWindow += 1;
     }
@@ -109,12 +119,23 @@ export function flexibleCompletionForDays(
       availWeek,
     );
     const share = availInWindow / availWeek;
-    const expected =
-      monday + 6 <= today ? effTarget : (effTarget * availToToday) / availWeek;
-    const ratio = expected > 0 ? Math.min(1, weekDone / expected) : 1;
     const weekScheduled = effTarget * share;
-    scheduled += weekScheduled;
-    completed += weekScheduled * ratio;
+    if (monday + 6 < today) {
+      // Завершений тиждень: частка виконаної цілі.
+      scheduled += weekScheduled;
+      completed += weekScheduled * Math.min(1, weekDone / effTarget);
+    } else if (weekDone >= effTarget) {
+      // Тиждень, що триває: ціль добрано — входить як виконаний.
+      scheduled += weekScheduled;
+      completed += weekScheduled;
+    } else if (weekDone + remaining >= effTarget) {
+      // Ціль ще досяжна: тиждень у відсоток не входить.
+      continue;
+    } else {
+      // Недосяжно: найкращий ще можливий результат.
+      scheduled += weekScheduled;
+      completed += (weekScheduled * (weekDone + remaining)) / effTarget;
+    }
   }
   return { completed, scheduled };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   REMINDER_PRESETS,
@@ -11,8 +11,10 @@ import {
   routineTodayDate,
   validateHabitDraft,
 } from "./drafts.js";
-import { dateKeyFromDate } from "./dateKeys.js";
+import { habitScheduledOnDate } from "./schedule.js";
+import { habitCompletionRate } from "./streaks.js";
 import type { Habit } from "./types.js";
+import { weeklyTargetForDate } from "./weeklyTarget.js";
 
 describe("routine-domain/drafts", () => {
   it("normalizeReminderTimes uses reminderTimes if valid", () => {
@@ -234,8 +236,13 @@ describe("habitDraftToPatch — історія тижневої цілі (R2)", 
     expect(p.weeklyTargetHistory).toEqual([{ from: "2026-01-05", target: 5 }]);
   });
 
-  it("редагування зі зміною цілі дописує інтервал із сьогодні, не переписуючи минуле", () => {
-    const today = dateKeyFromDate(routineTodayDate());
+  afterEach(() => vi.useRealTimers());
+
+  // Середа 2026-11-25; наступний понеділок 2026-11-30.
+  const WED = new Date(2026, 10, 25, 10, 0, 0);
+
+  it("редагування зі зміною цілі пише from = понеділок наступного тижня", () => {
+    vi.useFakeTimers({ now: WED });
     const p = habitDraftToPatch(
       {
         ...base,
@@ -246,8 +253,122 @@ describe("habitDraftToPatch — історія тижневої цілі (R2)", 
     );
     expect(p.weeklyTargetHistory).toEqual([
       { from: "2026-01-05", target: 3 },
-      { from: today, target: 5 },
+      { from: "2026-11-30", target: 5 },
     ]);
+  });
+
+  it("у понеділок зміна теж діє з наступного понеділка", () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 30, 10, 0, 0) });
+    const p = habitDraftToPatch(
+      {
+        ...base,
+        weeklyTarget: 2,
+        weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+      },
+      { editing: true },
+    );
+    expect(p.weeklyTargetHistory).toEqual([
+      { from: "2026-01-05", target: 3 },
+      { from: "2026-12-07", target: 2 },
+    ]);
+  });
+
+  it("друга зміна за тиждень замінює запис, не плодить дублікат", () => {
+    vi.useFakeTimers({ now: WED });
+    const p = habitDraftToPatch(
+      {
+        ...base,
+        weeklyTarget: 6,
+        weeklyTargetHistory: [
+          { from: "2026-01-05", target: 3 },
+          { from: "2026-11-30", target: 5 },
+        ],
+      },
+      { editing: true },
+    );
+    expect(p.weeklyTargetHistory).toEqual([
+      { from: "2026-01-05", target: 3 },
+      { from: "2026-11-30", target: 6 },
+    ]);
+  });
+
+  it("повернення старої цілі до понеділка прибирає майбутній запис", () => {
+    vi.useFakeTimers({ now: WED });
+    const p = habitDraftToPatch(
+      {
+        ...base,
+        weeklyTarget: 3,
+        weeklyTargetHistory: [
+          { from: "2026-01-05", target: 3 },
+          { from: "2026-11-30", target: 5 },
+        ],
+      },
+      { editing: true },
+    );
+    expect(p.weeklyTargetHistory).toEqual([{ from: "2026-01-05", target: 3 }]);
+  });
+
+  it("відкладена зміна переживає редагування інших полів", () => {
+    vi.useFakeTimers({ now: WED });
+    const hist = [
+      { from: "2026-01-05", target: 3 },
+      { from: "2026-11-30", target: 5 },
+    ];
+    const draft = habitToDraft({
+      id: "h",
+      name: "Біг",
+      recurrence: "flexible",
+      startDate: "2026-01-05",
+      weeklyTargetHistory: hist,
+    } as Habit);
+    expect(draft.weeklyTarget).toBe(5);
+    const p = habitDraftToPatch(draft, { editing: true });
+    expect(p.weeklyTargetHistory).toEqual(hist);
+  });
+
+  it("поточний тиждень дораховується за старою ціллю: предикат дня, відсоток", () => {
+    vi.useFakeTimers({ now: WED });
+    const p = habitDraftToPatch(
+      {
+        ...base,
+        weeklyTarget: 5,
+        weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+      },
+      { editing: true },
+    );
+    const habit = { id: "h", name: "Біг", ...p } as unknown as Habit;
+    expect(weeklyTargetForDate(habit, "2026-11-29")).toBe(3);
+    expect(weeklyTargetForDate(habit, "2026-11-30")).toBe(5);
+    // Тиждень 23-29.11, ціль 3: після трьох відміток день ховається.
+    expect(
+      habitScheduledOnDate(habit, "2026-11-28", { weekDoneCount: 3 }),
+    ).toBe(false);
+    expect(
+      habitScheduledOnDate(habit, "2026-11-28", { weekDoneCount: 2 }),
+    ).toBe(true);
+    // Тиждень 23-29.11 закритий з трьох відміток: 100%, а не 3/5.
+    const r = habitCompletionRate(
+      habit,
+      ["2026-11-23", "2026-11-24", "2026-11-25"],
+      "2026-11-23",
+      "2026-11-29",
+      { pausedFrom: "2026-11-30", todayKey: "2026-11-30" },
+    );
+    expect(r.completed).toBeCloseTo(r.scheduled, 9);
+    expect(r.scheduled).toBeCloseTo(3, 9);
+  });
+
+  it("легасі-запис із from посеред тижня лишається як є", () => {
+    vi.useFakeTimers({ now: WED });
+    const hist = [
+      { from: "2026-01-05", target: 3 },
+      { from: "2026-11-25", target: 4 },
+    ];
+    const p = habitDraftToPatch(
+      { ...base, weeklyTarget: 4, weeklyTargetHistory: hist },
+      { editing: true },
+    );
+    expect(p.weeklyTargetHistory).toEqual(hist);
   });
 
   it("редагування без зміни цілі не чіпає історію", () => {

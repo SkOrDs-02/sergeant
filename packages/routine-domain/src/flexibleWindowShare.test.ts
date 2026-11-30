@@ -1,5 +1,5 @@
 /**
- * METRICS_VERSION 27 (рішення власника 2026-11-29): відсоток гнучкої звички у
+ * METRICS_VERSION 27 → 28 (рішення власника 2026-11-29): відсоток гнучкої звички у
  * вікні, що ріже тиждень, рахується ПРОПОРЦІЙНО ДНЯМ. Тут — приклади зі
  * спостереженої проблеми й property-тест єдиної реалізації на всіх конвеєрах.
  */
@@ -92,24 +92,103 @@ describe("гнучка звичка: пропорційно дням", () => {
     }
   });
 
-  it("середа без жодної відмітки цього тижня, минулий тиждень 3/3: між 0 і 100%", () => {
+  it("минулий тиждень 3/3, цього нуль: досяжно — лише хвіст минулого, далі найкращий можливий", () => {
     const habit = flex();
-    const today = k(MON0 + 5 * 7 + 2);
-    const done = marks([0, 1, 2], 5, today);
-    const r = rateOver(habit, done, 7, today);
-    expect(r.rate).toBeGreaterThan(0);
-    expect(r.rate).toBeLessThan(1);
-    expect(r.rate).toBeCloseTo(12 / 21, 9);
+    const prev = marks([0, 1, 2], 5, k(MON0 + 5 * 7 - 1));
+    const rates: number[] = [];
+    for (let wd = 0; wd < 7; wd++) {
+      const today = k(MON0 + 5 * 7 + wd);
+      const r = rateOver(habit, prev, 7, today);
+      rates.push(r.rate);
+    }
+    // Пн-Пт: поточний тиждень досяжний (залишок ≥ 3) і не входить.
+    for (let wd = 0; wd <= 4; wd++) expect(rates[wd]).toBeCloseTo(1, 9);
+    // Сб: лишились сб і нд → найкращий 2/3 (недосяжно).
+    const sat = rateOver(habit, prev, 7, k(MON0 + 5 * 7 + 5));
+    expect(sat.completed / sat.scheduled).toBeLessThan(1);
+    const monToSat = flexibleCompletionForDays(
+      habit,
+      new Set(prev),
+      range(k(MON0 + 5 * 7), k(MON0 + 5 * 7 + 5)),
+      { todayKey: k(MON0 + 5 * 7 + 5) },
+    );
+    expect(monToSat.completed / monToSat.scheduled).toBeCloseTo(2 / 3, 9);
+    const monToSun = flexibleCompletionForDays(
+      habit,
+      new Set(prev),
+      range(k(MON0 + 5 * 7), k(MON0 + 5 * 7 + 6)),
+      { todayKey: k(MON0 + 5 * 7 + 6) },
+    );
+    expect(monToSun.completed / monToSun.scheduled).toBeCloseTo(1 / 3, 9);
   });
 
-  it("1 відмітка у вівторок: «в графіку», ratio = 1", () => {
+  it("завжди Пт-Сб-Нд / Пн-Вт-Ср: 100% у кожен день тижня (поточний тиждень не карає)", () => {
     const habit = flex();
-    const today = k(MON0 + 2 * 7 + 1);
-    const done = [today];
-    const r = habitCompletionRate(habit, done, k(MON0 + 2 * 7), today, {
+    for (const wds of [
+      [4, 5, 6],
+      [0, 1, 2],
+    ]) {
+      for (let wd = 0; wd < 7; wd++) {
+        const today = k(MON0 + 20 * 7 + wd);
+        const done = marks(wds, 30, today);
+        for (const len of [7, 30]) {
+          expect(rateOver(habit, done, len, today).rate).toBeCloseTo(1, 9);
+        }
+      }
+    }
+  });
+
+  it("ціль 1, понеділок без відмітки: лише минулий тиждень, не «0 з 1»", () => {
+    const habit = flex({}, 1);
+    const today = k(MON0 + 4 * 7);
+    const done = [k(MON0 + 4 * 7 - 3)];
+    const r = rateOver(habit, done, 7, today);
+    expect(r.scheduled).toBeGreaterThan(0);
+    expect(r.rate).toBeCloseTo(1, 9);
+  });
+
+  it("вікно лише з досяжного поточного тижня: scheduled = 0 («—»)", () => {
+    const habit = flex({ startDate: k(MON0 + 2 * 7 + 2) });
+    const today = k(MON0 + 2 * 7 + 2);
+    const r = habitCompletionRate(habit, [], today, today, {
       pausedFrom: today,
     });
-    expect(r.scheduled).toBeCloseTo((3 * 2) / 7, 9);
+    expect(r.scheduled).toBe(0);
+  });
+
+  it("сьогодні остання доступна дата, ціль не добрано: найкращий можливий результат", () => {
+    const habit = flex();
+    const sun = k(MON0 + 2 * 7 + 6);
+    const r = flexibleCompletionForDays(
+      habit,
+      new Set([k(MON0 + 2 * 7)]),
+      range(k(MON0 + 2 * 7), sun),
+      { todayKey: sun },
+    );
+    // 1 відмітка + неділя (не відмічена) = 2 з 3.
+    expect(r.completed / r.scheduled).toBeCloseTo(2 / 3, 9);
+  });
+
+  it("1 відмітка у вівторок: ціль досяжна, тиждень не входить", () => {
+    const habit = flex();
+    const today = k(MON0 + 2 * 7 + 1);
+    const r = habitCompletionRate(habit, [today], k(MON0 + 2 * 7), today, {
+      pausedFrom: today,
+    });
+    expect(r.scheduled).toBe(0);
+  });
+
+  it("ціль добрано посеред тижня: тиждень входить як виконаний", () => {
+    const habit = flex();
+    const today = k(MON0 + 2 * 7 + 3);
+    const r = habitCompletionRate(
+      habit,
+      [k(MON0 + 2 * 7), k(MON0 + 2 * 7 + 1), k(MON0 + 2 * 7 + 2)],
+      k(MON0 + 2 * 7),
+      today,
+      { pausedFrom: today },
+    );
+    expect(r.scheduled).toBeCloseTo((3 * 4) / 7, 9);
     expect(r.completed).toBeCloseTo(r.scheduled, 9);
   });
 
@@ -291,7 +370,12 @@ describe("property: одна реалізація на всіх конвеєра
         pausedFrom: today,
         skips: noSkip,
       });
-      const free = days.filter((d) => !done.includes(d));
+      // «Звичайна» відмітка: сьогодні або день завершеного тижня (заднє число
+      // в тижні, що триває, може зробити ціль досяжною й прибрати тиждень).
+      const curMonday = k(mondayDayNumber(todayN));
+      const free = days.filter(
+        (d) => !done.includes(d) && (d === today || d < curMonday),
+      );
       const extra = free[int(Math.max(1, free.length))];
       if (extra) {
         const more = completionRateForRange(

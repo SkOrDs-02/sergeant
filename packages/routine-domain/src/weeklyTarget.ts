@@ -88,6 +88,11 @@ export function weekEndKeyForDateKey(dateKey: string): string {
   return dateKeyFromDate(addDays(startOfIsoWeek(parseDateKey(dateKey)), 6));
 }
 
+/** Понеділок наступного тижня (для понеділка теж наступний). */
+export function nextWeekStartKey(dateKey: string): string {
+  return dateKeyFromDate(addDays(startOfIsoWeek(parseDateKey(dateKey)), 7));
+}
+
 export function dateKeyWithinHabitBounds(
   habit: Pick<Habit, "archived" | "createdAt" | "startDate" | "endDate">,
   dateKey: string,
