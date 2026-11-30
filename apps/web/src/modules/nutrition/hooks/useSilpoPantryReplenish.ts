@@ -20,7 +20,7 @@
  * `../lib/silpoReplenish.ts`. `confirm()` спершу БРОНЮЄ обрані позиції
  * (`pantry-claim`, `mode: "manual"`), і лише заброньовані сервером пише.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildPantryIndex } from "@sergeant/nutrition-domain";
 import {
   useSilpoReceipts,
@@ -82,6 +82,21 @@ export function useSilpoPantryReplenish({
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(
     null,
   );
+  // «Повторити» після часткового збою лишає в роботі тільки те, що не
+  // пройшло: позиції чеків, які відповіли з першого разу, вже заброньовані й
+  // записані в комору, і повторний прохід писав би їх удруге. Трекаємо
+  // позиції, а не чеки цілком: нова галочка в уже пройденому чеку
+  // обробляється, а не мовчки губиться. `addedRef` - скільки додано за
+  // всі спроби.
+  const doneRef = useRef(new Set<number>());
+  const addedRef = useRef(0);
+  // Тост «Повторити» тримає замикання старого рендеру: беремо найсвіжіший
+  // `upsertItem`. Сам запис іде через `pantriesRef` у `usePantryReplenishWrite`
+  // (останній відомий стан комор), а не через замикання цього рендеру.
+  const upsertRef = useRef(upsertItem);
+  useEffect(() => {
+    upsertRef.current = upsertItem;
+  });
 
   // Дефолт — найсвіжіший чек (сервер уже сортує `purchasedAt DESC` —
   // `silpo.ts` endpoint doc). Render-phase adjustment, не `useEffect` +
@@ -229,11 +244,14 @@ export function useSilpoPantryReplenish({
    * летить викликачу для «Повторити».
    */
   async function confirm(): Promise<number> {
+    const doneBefore = new Set(doneRef.current);
     const work = sections.map((s) => ({
       section: s,
-      checked: s.rows.filter((r) => r.checked),
+      checked: s.rows.filter(
+        (r) => r.checked && !doneRef.current.has(r.item.id),
+      ),
     }));
-    if (!work.some((w) => w.checked.length > 0)) return 0;
+    if (!work.some((w) => w.checked.length > 0)) return addedRef.current;
 
     // Паралельно: кожне бронювання інвалідує чеки, і послідовні виклики
     // перезапускали б перечитування списку пропозицій стільки ж разів.
@@ -251,15 +269,30 @@ export function useSilpoPantryReplenish({
     const claimedIds = new Set(
       results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
     );
-    const toAdd = work.flatMap(({ section, checked }) =>
+    const perSection = work.map(({ section, checked }) =>
       rowsToPantryItems(
         checked.filter((r) => claimedIds.has(r.item.id)),
         section.purchasedAt ?? new Date(),
       ),
     );
+    const toAdd = perSection.flat();
+    // Позиції секції, чий запит бронювання пройшов, більше не повторюються,
+    // навіть якщо сервер віддав лише частину (решта заброньована деінде).
+    work.forEach(({ checked }, i) => {
+      if (results[i]?.status !== "fulfilled") return;
+      for (const r of checked) doneRef.current.add(r.item.id);
+    });
+    addedRef.current += toAdd.length;
     if (toAdd.length > 0) {
-      upsertItem(toAdd);
-      const update = buildPantrySkipUpdate(rows, claimedIds);
+      upsertRef.current(toAdd);
+      // Лічильники рахуємо лише по секціях, що відповіли: впала секція не
+      // «пропущена людиною».
+      const answeredRows = work.flatMap(({ section }, i) =>
+        results[i]?.status === "fulfilled"
+          ? section.rows.filter((r) => !doneBefore.has(r.item.id))
+          : [],
+      );
+      const update = buildPantrySkipUpdate(answeredRows, claimedIds);
       if (update.skipped.length > 0 || update.added.length > 0) {
         // Лічильник - підказка, а не запис: його збій не має повертати
         // людину до «Повторити», комора вже поповнена.
@@ -275,7 +308,7 @@ export function useSilpoPantryReplenish({
     }
     const failed = results.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;
-    return toAdd.length;
+    return addedRef.current;
   }
 
   function toggleKeepFull(itemId: number) {
@@ -284,6 +317,8 @@ export function useSilpoPantryReplenish({
 
   /** Скидає локальний вибір чека/чекбоксів — виклик при закритті sheet-а. */
   function reset() {
+    doneRef.current = new Set();
+    addedRef.current = 0;
     setSelectedReceiptId(null);
     setSeededReceiptId(null);
     setCheckedState({});

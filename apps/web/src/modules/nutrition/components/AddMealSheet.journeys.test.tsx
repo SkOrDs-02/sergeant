@@ -275,6 +275,35 @@ describe("AddMealSheet — complete edit and photo journeys", () => {
     });
   });
 
+  // Рішення власника 2026-11-30: запис Сержанта з чату редагується за вагою.
+  it("rescales a chat-logged meal by weight and keeps it a Sergeant estimate", async () => {
+    const chatMeal: Meal = {
+      ...original,
+      id: "chat-meal",
+      name: "Сирний коржик",
+      macros: { kcal: 320, protein_g: 22, fat_g: 15, carbs_g: 24 },
+      macroSource: "chatAI",
+      foodId: null,
+      amount_g: 130,
+    };
+    const { onSave } = renderJourney({ initialMeal: chatMeal });
+    await screen.findByText("Оцінка Сержанта з цього запису");
+    expect(
+      screen.queryByText(/Значення не залежать від ваги/),
+    ).not.toBeInTheDocument();
+    const grams = screen.getAllByRole("textbox", { name: "Грами" })[0]!;
+    fireEvent.change(grams, { target: { value: "200" } });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      id: "chat-meal",
+      amount_g: 200,
+      macroSource: "chatAI",
+      foodId: null,
+      macros: { kcal: 492 },
+    });
+  });
+
   it("preserves fractional grams and existing macros on an untouched edit", async () => {
     const { onSave } = renderJourney({ initialMeal: original });
     await screen.findByRole("button", { name: "Обрати інший продукт" });

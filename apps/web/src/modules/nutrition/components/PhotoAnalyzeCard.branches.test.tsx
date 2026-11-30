@@ -226,6 +226,90 @@ describe("PhotoAnalyzeCard", () => {
     expect(screen.getByText(/На фото тваринка\./)).toBeInTheDocument();
   });
 
+  it("D5: чек — окрема відмова з відсиланням до Фініка, без збереження в журнал", () => {
+    render(
+      <PhotoAnalyzeCard
+        {...baseProps}
+        photoResult={{
+          isFood: false,
+          notFoodKind: "other",
+          notFoodHint: "receipt",
+          dishName: "",
+          macros: {},
+          questions: [],
+        }}
+        onSaveToLog={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Це чек, а не їжа")).toBeInTheDocument();
+    expect(screen.getByText(/Чеки розбирає Фінік/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Зберегти в журнал/ }),
+    ).toBeNull();
+  });
+
+  it("D5: меню — своя відмова; невідомий kind від новішого сервера не падає", () => {
+    const { rerender } = render(
+      <PhotoAnalyzeCard
+        {...baseProps}
+        photoResult={{
+          isFood: false,
+          notFoodKind: "other",
+          notFoodHint: "menu",
+          dishName: "",
+          macros: {},
+          questions: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("Це меню, а не їжа")).toBeInTheDocument();
+    rerender(
+      <PhotoAnalyzeCard
+        {...baseProps}
+        photoResult={{
+          isFood: false,
+          notFoodKind: "future-kind" as unknown as "other",
+          dishName: "",
+          macros: {},
+          questions: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("Не бачу тут страви")).toBeInTheDocument();
+  });
+
+  describe("MINOR-5: «Ще N» питань", () => {
+    const resultWith = (n: number) => ({
+      dishName: "Борщ",
+      macros: {},
+      questions: Array.from({ length: n }, (_, i) => `Соус ${i}?`),
+    });
+
+    it("правильна множина, фокус на перше показане питання, новий результат згортає", () => {
+      const { rerender } = render(
+        <PhotoAnalyzeCard {...baseProps} photoResult={resultWith(8)} />,
+      );
+      expect(screen.queryByText("Соус 6?")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Ще 2 питання" }));
+      expect(screen.getByText("Соус 6?")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Ще \d+/ })).toBeNull();
+      const extra = screen.getByText("Соус 6?").parentElement!;
+      expect(extra.querySelector("input")).toBe(document.activeElement);
+
+      rerender(<PhotoAnalyzeCard {...baseProps} photoResult={resultWith(8)} />);
+      expect(
+        screen.getByRole("button", { name: "Ще 2 питання" }),
+      ).toBeInTheDocument();
+    });
+
+    it("5 і більше: «питань»", () => {
+      render(<PhotoAnalyzeCard {...baseProps} photoResult={resultWith(11)} />);
+      expect(
+        screen.getByRole("button", { name: "Ще 5 питань" }),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("points a person back at the plate", () => {
     render(
       <PhotoAnalyzeCard

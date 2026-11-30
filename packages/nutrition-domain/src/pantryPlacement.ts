@@ -12,10 +12,14 @@
  * коморі ще немає. Без цього доливання «молока» щоразу тягло б позицію
  * назад у холодильник, хоч людина й перенесла її на балкон.
  */
-import { mergeItems } from "./mergeItems.js";
+import { mergeItemsDetailed, type MergeItemResult } from "./mergeItems.js";
 import { placeForFood } from "./foodCategories.js";
 import { DEFAULT_PLACE_ID } from "./nutritionPantries.js";
-import { matchFoodName, type PantryItem } from "./pantryTextParser.js";
+import {
+  canonicalFoodKey,
+  matchFoodName,
+  type PantryItem,
+} from "./pantryTextParser.js";
 import type { Pantry } from "./nutritionTypes.js";
 
 export interface PlacedPantryItem extends PantryItem {
@@ -81,30 +85,78 @@ export function mergeItemsIntoPlaces(
   items: readonly PantryItem[],
   placeOf: (name: unknown) => string,
 ): Pantry[] {
-  const byPlace = new Map<string, PantryItem[]>();
-  for (const item of items) {
+  return mergeItemsIntoPlacesDetailed(pantries, items, placeOf).pantries;
+}
+
+/**
+ * Те саме, що {@link mergeItemsIntoPlaces}, плюс `dropped` — вхідні позиції,
+ * кількість яких не злилась із наявною через несумісні одиниці
+ * (див. `MergeItemsResult`).
+ */
+export function mergeItemsIntoPlacesDetailed(
+  pantries: readonly Pantry[],
+  items: readonly PantryItem[],
+  placeOf: (name: unknown) => string,
+): {
+  pantries: Pantry[];
+  dropped: PantryItem[];
+  /** По одному запису на вхідну позицію, у порядку `items` (з `pantryId`). */
+  results: MergeItemResult[];
+} {
+  const byPlace = new Map<string, { item: PantryItem; index: number }[]>();
+  items.forEach((item, index) => {
     const id = placeOf(item?.name) || DEFAULT_PLACE_ID;
     const bucket = byPlace.get(id);
-    if (bucket) bucket.push(item);
-    else byPlace.set(id, [item]);
-  }
-  if (byPlace.size === 0) return [...pantries];
+    if (bucket) bucket.push({ item, index });
+    else byPlace.set(id, [{ item, index }]);
+  });
+  if (byPlace.size === 0)
+    return { pantries: [...pantries], dropped: [], results: [] };
 
+  const dropped: PantryItem[] = [];
+  const results: MergeItemResult[] = new Array(items.length);
+  const collect = (
+    placeId: string,
+    bucket: { item: PantryItem; index: number }[],
+    res: ReturnType<typeof mergeItemsDetailed>,
+  ): void => {
+    res.results.forEach((r, k) => {
+      const origin = bucket[k];
+      if (!origin) return;
+      results[origin.index] = {
+        ...r,
+        inputIndex: origin.index,
+        pantryId: placeId,
+      };
+    });
+  };
   const out = pantries.map((p) => {
     const incoming = byPlace.get(p.id);
     if (!incoming) return p;
     byPlace.delete(p.id);
-    return withItems(p, mergeItems(p.items, incoming));
+    const res = mergeItemsDetailed(
+      p.items,
+      incoming.map((x) => x.item),
+    );
+    dropped.push(...res.dropped);
+    collect(p.id, incoming, res);
+    return withItems(p, res.items);
   });
   // Місце, якого немає (людина видалила власне) — позиції не губимо,
   // вони їдуть у дефолтне місце, а не в неіснуючий id.
   const orphans = [...byPlace.values()].flat();
-  if (orphans.length === 0) return out;
+  if (orphans.length === 0) return { pantries: out, dropped, results };
   const fallbackIdx = out.findIndex((p) => p.id === DEFAULT_PLACE_ID);
-  if (fallbackIdx < 0) return out;
+  if (fallbackIdx < 0) return { pantries: out, dropped, results };
   const fallback = out[fallbackIdx]!;
-  out[fallbackIdx] = withItems(fallback, mergeItems(fallback.items, orphans));
-  return out;
+  const res = mergeItemsDetailed(
+    fallback.items,
+    orphans.map((x) => x.item),
+  );
+  dropped.push(...res.dropped);
+  collect(fallback.id, orphans, res);
+  out[fallbackIdx] = withItems(fallback, res.items);
+  return { pantries: out, dropped, results };
 }
 
 /** Переносить одну позицію в інше місце. Порожній результат = no-op. */
@@ -126,9 +178,30 @@ export function movePantryItem(
   const target = stripped.find((p) => p.id === targetId);
   if (!target) return { pantries: [...pantries], moved: null };
   return {
-    pantries: stripped.map((p) =>
-      p.id === targetId ? withItems(p, mergeItems(p.items, [moved!])) : p,
-    ),
+    pantries: stripped.map((p) => {
+      if (p.id !== targetId) return p;
+      const item = moved!;
+      const qty = item.qty == null ? NaN : Number(item.qty);
+      if (!Number.isFinite(qty)) {
+        // «Не знаю скільки» не перетворюємо на +1 (`mergeItems` додав би
+        // штуку до «огірок 4 шт»). Якщо така позиція в цілі вже є —
+        // зливаємо без зміни її кількості (єдиний випадок, де рядок
+        // зникає коректно: втрачати нічого). Якщо ні — їде як є.
+        const key = canonicalFoodKey(item.name);
+        if (p.items.some((x) => canonicalFoodKey(x?.name) === key)) {
+          return p;
+        }
+        return withItems(p, [...p.items, item]);
+      }
+      const res = mergeItemsDetailed(p.items, [item]);
+      // Кількість не додалась до цілі (несумісні одиниці, кількість без
+      // одиниці): зливати не можна, але й губити теж — позиція їде
+      // окремим рядком, зі своїм id.
+      return withItems(
+        p,
+        res.dropped.length > 0 ? [...res.items, item] : res.items,
+      );
+    }),
     moved,
   };
 }

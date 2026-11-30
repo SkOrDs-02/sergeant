@@ -163,6 +163,45 @@ describe("useKeyboardAwareOverlay", () => {
     expect(overlay.style.transform).toBe("");
   });
 
+  // Фідбек власника 2026-11-30: «✓» над клавіатурою знімає фокус, а WebKit
+  // інколи лишає viewport запанованим — чат їхав угору на величину пану.
+  it("компенсує пан, що залип після закриття клавіатури, і просить його скинути", () => {
+    const { overlay, input } = mountOverlay();
+    const vv = installVisualViewport(500);
+    input.focus();
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    renderHook(() => useKeyboardAwareOverlay(true, { current: overlay }));
+
+    act(() => {
+      vv.offsetTop = 300;
+      vv._fire("scroll");
+    });
+    expect(overlay.style.transform).toBe("translate3d(0, 300px, 0)");
+
+    // «✓»: фокус зник, клавіатура закрилась, а пан лишився.
+    act(() => {
+      input.blur();
+      vv.height = 800;
+      vv.offsetTop = 120;
+      vv._fire("resize");
+    });
+    expect(overlay.style.transform).toBe("translate3d(0, 120px, 0)");
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+
+    act(() => {
+      vv.offsetTop = 0;
+      vv._fire("scroll");
+    });
+    expect(overlay.style.transform).toBe("");
+
+    // Після повернення в нуль пан без клавіатури знову не наш (chrome).
+    act(() => {
+      vv.offsetTop = 40;
+      vv._fire("scroll");
+    });
+    expect(overlay.style.transform).toBe("");
+  });
+
   it("не чіпає пан від pinch-zoom — це свідома дія людини", () => {
     const { overlay, input } = mountOverlay();
     const vv = installVisualViewport(500);
@@ -379,6 +418,9 @@ describe("useKeyboardAwareOverlay", () => {
 
     act(() => {
       vv.height = 800; // гап 0 — клавіатура зникла
+      // Пан повернувся разом із нею, але `scroll` не прийшов. Пан, що
+      // ЛИШИВСЯ після клавіатури, — окремий випадок (тест «залип»).
+      vv.offsetTop = 0;
       vv._fire("resize");
     });
     expect(overlay.style.transform).toBe("");

@@ -7,6 +7,7 @@ import {
   normalizeUnit,
   parseLoosePantryText,
   PANTRY_AMBIGUOUS_QTY_THRESHOLD,
+  type PantryItem,
 } from "./pantryTextParser.js";
 
 describe("normalizeFoodName", () => {
@@ -266,5 +267,118 @@ describe("canonicalFoodKey", () => {
       canonicalFoodKey("яготинське молоко"),
     );
     expect(canonicalFoodKey("Огірки")).toBe("огірок");
+  });
+});
+
+describe("parseLoosePantryText: закритий словник одиниць і «людські» записи", () => {
+  const one = (raw: string) => parseLoosePantryText(raw)[0];
+  const item = (
+    name: string,
+    qty: number | null,
+    unit: string | null,
+  ): PantryItem => ({ name, qty, unit, notes: null });
+
+  it.each([
+    ["2 великі яблука", item("великі яблука", 2, "шт")],
+    ["3 курячі грудки", item("курячі грудки", 3, "шт")],
+    ["2x500г молоко", item("молоко", 1000, "г")],
+    ["2х500 г молоко", item("молоко", 1000, "г")],
+    ["2 л. молока", item("молока", 2, "л")],
+    ["1 000 г цукру", item("цукру", 1000, "г")],
+    ["5-6 яблук", item("яблук", 5, "шт")],
+    ["1/2 кг сиру", item("сиру", 0.5, "кг")],
+    ["1 1/2 кг сиру", item("сиру", 1.5, "кг")],
+    ["хліб 1шт.", item("хліб", 1, "шт")],
+    ["молоко: 1 л", item("молоко", 1, "л")],
+    ["Rice 1 kg", item("Rice", 1, "кг")],
+    ["Вода 1.5 L", item("Вода", 1.5, "л")],
+    ["3 банки консервів", item("консервів", 3, "банка")],
+    ["2 десятки яєць", item("яєць", 20, "шт")],
+    ["молоко 2x500 мл", item("молоко", 1000, "мл")],
+  ])("«%s»", (raw, expected) => {
+    expect(parseLoosePantryText(raw)).toEqual([expected]);
+  });
+
+  it("голе «200 г» без назви відхиляється (товару «г» немає)", () => {
+    expect(parseLoosePantryText("200 г")).toEqual([]);
+    expect(parseLoosePantryText("2 шт")).toEqual([]);
+  });
+
+  it("слово не зі словника лишається в назві, а не стає одиницею", () => {
+    expect(one("Coca-Cola 2 Zero")).toEqual(
+      item("Coca-Cola 2 Zero", null, null),
+    );
+  });
+
+  it("список через кому не ламається разом із новими правилами", () => {
+    expect(parseLoosePantryText("2 великі яблука, молоко 1,5 л")).toEqual([
+      item("великі яблука", 2, "шт"),
+      item("молоко", 1.5, "л"),
+    ]);
+  });
+});
+
+describe("normalizeUnit: латиниця й форми слів", () => {
+  it.each([
+    ["g", "г"],
+    ["KG", "кг"],
+    ["ml", "мл"],
+    ["L", "л"],
+    ["л.", "л"],
+    ["шт.", "шт"],
+    ["пляшки", "пляшка"],
+    ["банок", "банка"],
+  ])("«%s» → «%s»", (raw, expected) => {
+    expect(normalizeUnit(raw)).toBe(expected);
+  });
+});
+
+describe("parseLoosePantryText: канонізація лише в позиції кількості", () => {
+  const p = (raw: string) => parseLoosePantryText(raw);
+  const row = (name: string, qty: number | null, unit: string | null) => ({
+    name,
+    qty,
+    unit,
+    notes: null,
+  });
+
+  it.each([
+    ["Омега 3-6-9 1 уп", row("Омега 3-6-9", 1, "уп")],
+    ["суміш 0-6 міс 400 г", row("суміш 0-6 міс", 400, "г")],
+    ["молоко 2024-11-05 1 л", row("молоко 2024-11-05", 1, "л")],
+    ["сир 45/50% 200 г", row("сир 45/50%", 200, "г")],
+    ["кефір 12/05 1 л", row("кефір 12/05", 1, "л")],
+    ["вода 24/7 2 л", row("вода 24/7", 2, "л")],
+    ["кава 1:1 200 г", row("кава 1:1", 200, "г")],
+  ])("назва лишається дослівною: «%s»", (raw, expected) => {
+    expect(p(raw)).toEqual([expected]);
+  });
+
+  it("двокрапка прибирається лише як роздільник «назва: кількість»", () => {
+    expect(p("молоко: 1 л")).toEqual([row("молоко", 1, "л")]);
+  });
+
+  it("«хліб 1 буханка» і «Сир 1/4 головки» мають кількість", () => {
+    expect(p("хліб 1 буханка")).toEqual([row("хліб", 1, "буханка")]);
+    expect(p("Сир 1/4 головки")).toEqual([row("Сир", 0.25, "головка")]);
+  });
+
+  it("«МО» не одиниця: назва лишається повною, кількості немає", () => {
+    expect(p("вітамін D3 2000 МО")).toEqual([
+      row("вітамін D3 2000 МО", null, null),
+    ]);
+  });
+
+  it("свідомо: «2 200 мл» — це тисячі (2200), бо хвіст рівно 3 цифри й одиниця", () => {
+    expect(p("сік 2 200 мл")).toEqual([row("сік", 2200, "мл")]);
+  });
+
+  it("«12/24 кава» — не дріб (знаменник > 16)", () => {
+    expect(p("12/24 кава")).toEqual([row("12/24 кава", null, null)]);
+  });
+
+  it("дефісні назви не ріжуться: «7-up 2 л», «5 L-карнітин»", () => {
+    expect(p("7-up 2 л")).toEqual([row("7-up", 2, "л")]);
+    expect(p("5 L-карнітин")).toEqual([row("L-карнітин", 5, "шт")]);
   });
 });

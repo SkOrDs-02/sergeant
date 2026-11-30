@@ -512,6 +512,9 @@ export function Transactions({
               transfers={transfers}
               refunds={refunds}
               assetLinks={assetLinks}
+              onOpenAssetLinkTransaction={(s) =>
+                setEditingBankTransaction(s.tx)
+              }
               savedFilters={{
                 filters: filterActions.savedFilters,
                 current: filterActions.current,

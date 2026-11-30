@@ -48,6 +48,13 @@ function rewriteRowAsFullSnapshot(
  * прапорця. `syncV2.ts` кладе `op.row` у `sync_op_log` ПІСЛЯ apply, а pull
  * реплеїть журнал на інші пристрої як повну заміну prefs. Якби там лежав
  * голий патч, кожен інший пристрій затер би свої prefs патчем.
+ *
+ * AI-DANGER: гілка ЗЛИТТЯ з наявним рядком повертає ще й `followUp`
+ * (`srv:`-оп із повним злитим рядком, origin NULL). Без нього автор патча лишався
+ * без чужих ключів: власний оп pull відсікає за `origin_device_id`, а раніший оп
+ * іншого пристрою клієнт пропускає як застарілий (локальний `updated_at`
+ * новіший), і автор згодом затирав чужі ключі. Вставка (патч без рядка) і повна
+ * заміна follow-up-а не мають: стан рядка там дорівнює тому, що прислав автор.
  */
 export async function applyNutritionPrefs(
   client: PoolClient,
@@ -127,7 +134,10 @@ export async function applyNutritionPrefs(
   // (як у `applyIfNewer`). Не-обʼєктний серверний знімок (не повинно бути, але
   // колонка jsonb) замінюється патчем замість того, щоб `||` склеїв масив.
   // `active_pantry_id` теж патчиться: відсутній ключ лишає серверне значення.
-  const merged = await client.query<{ prefs_json: unknown }>(
+  const merged = await client.query<{
+    prefs_json: unknown;
+    active_pantry_id?: string | null;
+  }>(
     `UPDATE nutrition_prefs
         SET prefs_json       = CASE
                                  WHEN jsonb_typeof(prefs_json) = 'object'
@@ -138,11 +148,26 @@ export async function applyNutritionPrefs(
                                     ELSE active_pantry_id END,
             updated_at       = $3
       WHERE user_id = $4 AND updated_at < $3
-      RETURNING prefs_json`,
+      RETURNING prefs_json, active_pantry_id`,
     [prefsJson, activePantryId, clientTs, userId, "active_pantry_id" in row],
   );
   const mergedRow = merged.rows[0];
   if (!mergedRow) return { status: "rejected", reason: "lww_conflict" };
-  rewriteRowAsFullSnapshot(row, JSON.stringify(mergedRow.prefs_json));
-  return { status: "applied" };
+  const fullPrefsJson = JSON.stringify(mergedRow.prefs_json);
+  rewriteRowAsFullSnapshot(row, fullPrefsJson);
+  // Follow-up лише для злиття: результат залежить від стану сервера, а автор
+  // патча його ніколи не бачить (власний оп pull відсікає за origin, а раніший
+  // оп іншого пристрою клієнт пропускає як застарілий). Див. `syncV2-followUp.ts`.
+  return {
+    status: "applied",
+    followUp: {
+      table: "nutrition_prefs",
+      pk: { user_id: userId },
+      row: {
+        user_id: userId,
+        prefs_json: fullPrefsJson,
+        active_pantry_id: mergedRow.active_pantry_id ?? null,
+      },
+    },
+  };
 }

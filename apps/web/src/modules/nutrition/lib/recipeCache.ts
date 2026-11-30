@@ -4,6 +4,9 @@
  */
 import {
   NUTRITION_RECIPES_CACHE_KEY,
+  canonicalizeEquipment,
+  canonicalizePreferred,
+  equipmentSignature,
   shortHash,
 } from "@sergeant/nutrition-domain";
 
@@ -41,12 +44,36 @@ export interface RecipeCachePrefs {
   exclude?: unknown;
   recipeMealType?: unknown;
   recipePantryMode?: unknown;
+  /** Техніка з налаштувань: інша техніка дає інші рецепти, тож іде в ключ. */
+  kitchenEquipment?: unknown;
+  kitchenEquipmentCustom?: unknown;
+  /** Разовий вибір «сьогодні готую в…» (не з prefs, див. `NutritionApp`). */
+  preferredEquipment?: string | null | undefined;
 }
 
 export interface RecipeCacheEntry<TRecipe = unknown> {
   recipes: TRecipe[];
   recipesRaw: string;
   savedAt?: number | undefined;
+}
+
+/**
+ * Технічна частина ключа: підпис списку техніки й разового вибору. Порожня
+ * техніка без разового вибору дає "". Окремо від повного ключа, щоб екран міг
+ * відрізнити зміну техніки від зміни решти налаштувань.
+ */
+export function buildRecipeEquipmentKey(
+  prefs: RecipeCachePrefs | null | undefined,
+): string {
+  const { owned, custom } = canonicalizeEquipment(
+    prefs?.kitchenEquipment,
+    prefs?.kitchenEquipmentCustom,
+  );
+  return equipmentSignature(
+    owned,
+    custom,
+    canonicalizePreferred(prefs?.preferredEquipment),
+  );
 }
 
 export function buildRecipeCacheKey(
@@ -68,7 +95,10 @@ export function buildRecipeCacheKey(
     prefs?.recipeMealType,
     prefs?.recipePantryMode,
   ].join("|");
-  const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}`;
+  // Порожня техніка без разового вибору не додає нічого: ключі лишаються
+  // такими, як до фічі, і кеш поточного сеансу переживає оновлення.
+  const eq = buildRecipeEquipmentKey(prefs);
+  const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}${eq ? `\neq:${eq}` : ""}`;
   return shortHash(raw);
 }
 

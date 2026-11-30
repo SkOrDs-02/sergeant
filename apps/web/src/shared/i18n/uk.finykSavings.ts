@@ -122,6 +122,8 @@ export const finykSavingsMessages = {
     reject: "Ні",
     rejectAria: "Ні, «{tx}» не повʼязана з «{name}»",
     rejectNewAria: "Ні, «{tx}» не відкладення",
+    openTx: "Операція",
+    openTxAria: "Відкрити операцію «{tx}», {when}",
   },
   monthlySaved: {
     label: "Відкладено",

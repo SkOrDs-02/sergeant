@@ -85,6 +85,63 @@ describe("nutrition backup", () => {
     expect(triggerSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("кухонна техніка: ключі prefs проходять експорт і відновлення нормалізованими", () => {
+    const exportedKeys = buildNutritionBackupPayload().data.prefs;
+    expect(exportedKeys.kitchenEquipment ?? []).toEqual([]);
+    expect(exportedKeys.kitchenEquipmentCustom ?? []).toEqual([]);
+
+    void applyNutritionBackupPayload({
+      kind: NUTRITION_BACKUP_KIND,
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        stateSchemaVersion: 1,
+        pantries: [],
+        activePantryId: "home",
+        prefs: {
+          kitchenEquipment: ["airfryer", "toaster_oven", "airfryer", 7],
+          kitchenEquipmentCustom: ["  Казан ", "казан", "{Тандир}", "", 5],
+        },
+      },
+    });
+    const persisted = triggerSpy.mock.calls
+      .map((c) => (c[1] as NutritionDualWriteState | undefined)?.prefs)
+      .filter((p) => p != null)
+      .map((p) => JSON.parse(p.prefsJson) as Record<string, unknown>)
+      .filter((p) => "kitchenEquipment" in p)
+      .at(-1) as
+      | { kitchenEquipment: string[]; kitchenEquipmentCustom: string[] }
+      | undefined;
+    // Невідомий рядковий id (новіший клієнт) лишається; не-рядок відкинуто.
+    expect(persisted?.kitchenEquipment).toEqual(["airfryer", "toaster_oven"]);
+    expect(persisted?.kitchenEquipmentCustom).toEqual(["Казан", "Тандир"]);
+  });
+
+  it("кухонна техніка: свій прилад зі збігом підпису переходить в owned", () => {
+    void applyNutritionBackupPayload({
+      kind: NUTRITION_BACKUP_KIND,
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        stateSchemaVersion: 1,
+        pantries: [],
+        activePantryId: "home",
+        prefs: {
+          kitchenEquipment: [],
+          kitchenEquipmentCustom: ["Духовка", "Казан"],
+        },
+      },
+    });
+    const persisted = triggerSpy.mock.calls
+      .map((c) => (c[1] as NutritionDualWriteState | undefined)?.prefs)
+      .filter((p) => p != null)
+      .map((p) => JSON.parse(p.prefsJson) as Record<string, unknown>)
+      .filter((p) => "kitchenEquipment" in p)
+      .at(-1);
+    expect(persisted?.["kitchenEquipment"]).toEqual(["oven"]);
+    expect(persisted?.["kitchenEquipmentCustom"]).toEqual(["Казан"]);
+  });
+
   it("apply also persists log when a valid object is supplied", () => {
     void applyNutritionBackupPayload({
       kind: NUTRITION_BACKUP_KIND,
@@ -236,6 +293,8 @@ const SOURCES = [
     addedAt: "2026-09-30",
     packCount: null,
     packGrams: 930,
+    // Початкова покупка запамʼятана при першому списанні: ключ дедупу чека.
+    originalQty: 1000,
   },
   {
     name: "Молоко Галичина 300мл",
@@ -408,8 +467,25 @@ describe("nutrition backup — повнота (data-35)", () => {
 
     const restored = getCachedNutritionSqliteState().pantries[0]!.items[0]!;
     expect(JSON.stringify(restored.sources)).toBe(JSON.stringify(SOURCES));
-    // До dual-write пішла позиція з історією покупок, а не з `sources: null`.
+    // Той самий пристрій: стан після імпорту value-рівний поточному, тож
+    // `pantry-upsert` не емітиться (анти-резурекція DCRUD-007, no-op upsert
+    // годував би петлю overlay → persist → refresh).
+    expect(allOpKinds()).not.toContain("pantry-upsert");
+  });
+
+  it("round-trip на порожній пристрій: у dual-write іде позиція з історією покупок, а не з sources: null", async () => {
+    __setNutritionSqliteCacheForTests({ pantries: MILK_PANTRY as never });
+    const file = await exportNutritionFile();
+
+    // Пристрій B: прогрітий, комора порожня.
+    __setNutritionSqliteCacheForTests({ pantries: [] });
+    triggerSpy.mockClear();
+    await applyNutritionBackupPayload(file, "replace");
+
+    const restored = getCachedNutritionSqliteState().pantries[0]!.items[0]!;
+    expect(JSON.stringify(restored.sources)).toBe(JSON.stringify(SOURCES));
     const pantryUpsert = allOps().find((op) => op.kind === "pantry-upsert");
+    expect(pantryUpsert).toBeDefined();
     expect(JSON.stringify(pantryUpsert)).toContain("Яготинське");
   });
 

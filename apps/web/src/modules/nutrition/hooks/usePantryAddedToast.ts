@@ -3,13 +3,17 @@
  * Status: Active
  */
 import { useCallback, useRef } from "react";
-import { matchFoodName } from "@sergeant/nutrition-domain";
+import { matchFoodName, type PantryItem } from "@sergeant/nutrition-domain";
 import type { useToast } from "@shared/hooks/useToast";
 import type {
   useNutritionPantries,
   PantryItemsAddedEntry,
 } from "./useNutritionPantries";
 import { buildPantryAddedToastMessage } from "../lib/pantryAddedToast";
+import {
+  joinToastSentences,
+  pantryNotMergedMessage,
+} from "../lib/pantryNotMerged";
 
 /**
  * Тост «куди лягло» після додавання в комору. Винесено з `NutritionApp`
@@ -27,10 +31,14 @@ export function usePantryAddedToast(toast: ReturnType<typeof useToast>) {
     null,
   );
   const onPantryItemsAdded = useCallback(
-    (items: PantryItemsAddedEntry[]) => {
+    (items: PantryItemsAddedEntry[], separated?: PantryItem[]) => {
       const p = pantryRef.current;
       if (!p) return;
-      const msg = buildPantryAddedToastMessage(items, p.pantries);
+      // Один зведений тост: «куди лягло» + що лягло окремим рядком
+      // (несумісні одиниці), а не два тости одночасно.
+      const base = buildPantryAddedToastMessage(items, p.pantries);
+      const extra = separated?.length ? pantryNotMergedMessage(separated) : "";
+      const msg = joinToastSentences([base, extra]);
       if (!msg) return;
 
       // Дія «Змінити» — лише для одиночного додавання: список одразу

@@ -2001,6 +2001,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2051,6 +2061,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2115,6 +2135,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2165,6 +2195,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2229,6 +2269,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2286,6 +2336,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -2336,6 +2396,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6628,6 +6698,18 @@
                           },
                           "daysLogged": {
                             "type": ["number", "null"]
+                          },
+                          "completeDays": {
+                            "type": ["number", "null"]
+                          },
+                          "incompleteDays": {
+                            "type": ["number", "null"]
+                          },
+                          "avgKcalCompleteDays": {
+                            "type": ["number", "null"]
+                          },
+                          "daysWithMeals": {
+                            "type": ["number", "null"]
                           }
                         }
                       },
@@ -6854,6 +6936,18 @@
                   },
                   "daysLogged": {
                     "type": ["number", "null"]
+                  },
+                  "completeDays": {
+                    "type": ["number", "null"]
+                  },
+                  "incompleteDays": {
+                    "type": ["number", "null"]
+                  },
+                  "avgKcalCompleteDays": {
+                    "type": ["number", "null"]
+                  },
+                  "daysWithMeals": {
+                    "type": ["number", "null"]
                   }
                 }
               },
@@ -6946,7 +7040,8 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0
+                "exclusiveMinimum": 0,
+                "maximum": 100000
               },
               {
                 "type": "null"
@@ -7087,6 +7182,51 @@
                 "type": "string",
                 "enum": ["prefer", "only", "ignore"]
               },
+              "equipment": {
+                "type": "object",
+                "properties": {
+                  "owned": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stove",
+                            "oven",
+                            "microwave",
+                            "multicooker",
+                            "airfryer",
+                            "blender",
+                            "grill",
+                            "steamer",
+                            "toaster",
+                            "sandwich_maker",
+                            "bread_maker",
+                            "sous_vide",
+                            "food_processor"
+                          ]
+                        },
+                        {}
+                      ]
+                    }
+                  },
+                  "custom": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "preferred": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": ["owned", "custom"]
+              },
               "locale": {
                 "type": "string",
                 "minLength": 2,
@@ -7174,6 +7314,47 @@
           "pantryMode": {
             "type": "string",
             "enum": ["prefer", "only", "ignore"]
+          },
+          "equipment": {
+            "type": "object",
+            "properties": {
+              "owned": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "stove",
+                        "oven",
+                        "microwave",
+                        "multicooker",
+                        "airfryer",
+                        "blender",
+                        "grill",
+                        "steamer",
+                        "toaster",
+                        "sandwich_maker",
+                        "bread_maker",
+                        "sous_vide",
+                        "food_processor"
+                      ]
+                    },
+                    {}
+                  ]
+                }
+              },
+              "custom": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            },
+            "required": ["owned", "custom"]
           },
           "targets": {
             "type": "object",
@@ -7273,6 +7454,67 @@
             "type": "string",
             "enum": ["breakfast", "lunch", "dinner", "snack"]
           },
+          "existingMeals": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "replaceMeal": {
+            "type": "object",
+            "properties": {
+              "kcal": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "protein_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fat_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "carbs_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
           "locale": {
             "type": "string",
             "minLength": 2,
@@ -7349,6 +7591,47 @@
             "type": "string",
             "enum": ["prefer", "only", "ignore"]
           },
+          "equipment": {
+            "type": "object",
+            "properties": {
+              "owned": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "stove",
+                        "oven",
+                        "microwave",
+                        "multicooker",
+                        "airfryer",
+                        "blender",
+                        "grill",
+                        "steamer",
+                        "toaster",
+                        "sandwich_maker",
+                        "bread_maker",
+                        "sous_vide",
+                        "food_processor"
+                      ]
+                    },
+                    {}
+                  ]
+                }
+              },
+              "custom": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            },
+            "required": ["owned", "custom"]
+          },
           "preferences": {
             "type": "object",
             "properties": {
@@ -7357,6 +7640,100 @@
                 "maxLength": 40
               }
             }
+          },
+          "targets": {
+            "type": "object",
+            "properties": {
+              "kcal": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "protein_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fat_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "carbs_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dailyTargetKcal": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dailyTargetProtein_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dailyTargetFat_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dailyTargetCarbs_g": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": {}
           },
           "locale": {
             "type": "string",
@@ -7477,6 +7854,9 @@
               ]
             }
           },
+          "pantryHandledByClient": {
+            "type": "boolean"
+          },
           "locale": {
             "type": "string",
             "minLength": 2,
@@ -7490,10 +7870,34 @@
         "properties": {
           "blob": {
             "type": "object",
-            "propertyNames": {
-              "type": "string"
+            "properties": {
+              "v": {
+                "type": "number",
+                "const": 1
+              },
+              "alg": {
+                "type": "string",
+                "const": "PBKDF2-SHA256/AES-256-GCM"
+              },
+              "salt_b64": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              },
+              "iv_b64": {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              },
+              "data_b64": {
+                "type": "string",
+                "minLength": 24,
+                "maxLength": 2500000,
+                "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+              }
             },
-            "additionalProperties": {}
+            "required": ["v", "alg", "salt_b64", "iv_b64", "data_b64"],
+            "additionalProperties": false
           }
         },
         "required": ["blob"],

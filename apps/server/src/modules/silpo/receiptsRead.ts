@@ -48,6 +48,17 @@ function encodeCursor(purchasedAtIso: string, receiptId: string): string {
   ).toString("base64url");
 }
 
+const ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Перший елемент курсора йде в SQL як `timestamptz`: підроблене значення
+ * (`"abc"`) давало pg 22007 і 500 замість 400, тож валідуємо ISO-8601 тут.
+ */
+function isIsoTimestamp(value: string): boolean {
+  return ISO_TIMESTAMP_RE.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 function decodeCursor(cursor: string): {
   purchasedAt: string;
   receiptId: string;
@@ -63,8 +74,8 @@ function decodeCursor(cursor: string): {
     parsed.length !== 2 ||
     typeof parsed[0] !== "string" ||
     typeof parsed[1] !== "string" ||
-    parsed[0].length === 0 ||
-    parsed[1].length === 0
+    parsed[1].length === 0 ||
+    !isIsoTimestamp(parsed[0])
   ) {
     throw new AppError("Invalid cursor format", {
       status: 400,

@@ -10,7 +10,11 @@ vi.mock("../../lib/llm/provider.js", () => ({
 import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
 
 import { invokeLLM as _invokeLLM } from "../../lib/llm/provider.js";
-import handler, { SYSTEM, buildShoppingListPrompt } from "./shopping-list.js";
+import handler, {
+  SYSTEM,
+  SYSTEM_CLIENT_PANTRY,
+  buildShoppingListPrompt,
+} from "./shopping-list.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
 
@@ -143,6 +147,21 @@ describe("shopping-list handler", () => {
     expect(JSON.stringify(opts["messages"])).toContain("яйця");
   });
 
+  it("не-JSON вивід: 502 AI_BAD_OUTPUT з маркером для refund-логіки", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: "не json відповідь" });
+    const res = makeRes();
+
+    await expect(
+      handler(
+        makeReq({ recipes: [{ title: "Омлет", ingredients: ["яйця"] }] }),
+        res,
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
+
   it("builds ingredient prompt from weekPlan when recipes are absent", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
@@ -175,7 +194,9 @@ describe("shopping-list handler", () => {
     expect(JSON.stringify(opts["messages"])).toContain(
       "• Пн: сніданок — омлет; обід — рис",
     );
-    expect(JSON.stringify(opts["messages"])).toContain("нічого");
+    expect(JSON.stringify(opts["messages"])).toContain(
+      "Включай лише продукти, що є в плані",
+    );
   });
 
   it("throws ValidationError when neither recipes nor weekPlan are useful", async () => {
@@ -188,26 +209,257 @@ describe("shopping-list handler", () => {
     expect(invokeLLM).not.toHaveBeenCalled();
   });
 
-  it("returns raw text when no shopping items survive normalization", async () => {
+  it("порожній список при непорожньому плані: 502 AI_BAD_OUTPUT (D4)", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
-      text: JSON.stringify({ categories: [{ items: [] }] }),
+      text: JSON.stringify({ categories: [] }),
     });
+    const res = makeRes();
+    await expect(
+      handler(
+        makeReq({
+          weekPlan: { days: [{ label: "Пн", meals: ["сніданок – вівсянка"] }] },
+          locale: "uk-UA",
+        }),
+        res,
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
 
+  it("з прапорцем pantryHandledByClient порожній список при НЕпорожній коморі теж 502 (повна потреба)", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({ categories: [] }),
+    });
+    await expect(
+      handler(
+        makeReq({
+          weekPlan: { days: [{ label: "Пн", meals: ["сніданок – вівсянка"] }] },
+          pantryItems: [{ name: "вівсянка", qty: 500, unit: "г" }],
+          pantryHandledByClient: true,
+          locale: "uk-UA",
+        }),
+        makeRes(),
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+  });
+
+  it("без прапорця (мобільний, старий бандл): порожній список при непорожній коморі — законний 200 «усе вдома»", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({ categories: [] }),
+    });
     const res = makeRes();
     await handler(
       makeReq({
-        recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+        weekPlan: { days: [{ label: "Пн", meals: ["сніданок – вівсянка"] }] },
+        pantryItems: [{ name: "вівсянка", qty: 500, unit: "г" }],
         locale: "uk-UA",
       }),
       res,
     );
-
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({
-      categories: [],
-      rawText: '{"categories":[{"items":[]}]}',
+  });
+
+  it("без прапорця: комору в промпті віднімає модель — кількість, а не викреслення за наявністю", () => {
+    const { system, user } = buildShoppingListPrompt({
+      weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+      pantryItems: [{ name: "курка", qty: 1.2, unit: "кг" }],
+      locale: "uk-UA",
     });
+    expect(system).toBe(SYSTEM);
+    expect(system).toContain("ВІДНІМАЙ кількість");
+    expect(system).toContain("Якщо кількість у коморі не вказана");
+    expect(system).not.toContain("викресли кожен збіг");
+    expect(user).toContain("курка");
+  });
+
+  it("з прапорцем: повна потреба, комора лише назвами без кількостей (L2а), точна сума без запасу (L3)", () => {
+    const { system, user } = buildShoppingListPrompt({
+      weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+      pantryItems: [
+        { name: "куряче філе", qty: 1.2, unit: "кг" },
+        { name: "сир", qty: 500, unit: "г" },
+      ],
+      pantryHandledByClient: true,
+      locale: "uk-UA",
+    });
+    expect(system).toBe(SYSTEM_CLIENT_PANTRY);
+    expect(system).toContain("ПОВНУ потребу");
+    expect(system).not.toContain("викресли кожен збіг");
+    expect(user).toContain("куряче філе; сир");
+    expect(user).toContain("назви його точно так, як у переліку");
+    expect(user).toContain("не вигадуй уточнень");
+    // Кількості комори моделі не показуємо.
+    expect(user).not.toContain("1.2");
+    expect(user).not.toContain("500 г");
+    expect(user).not.toContain("відніми");
+    expect(user).toContain("ТОЧНУ суму");
+    expect(user).toContain("не додавай запас");
+  });
+
+  it("L3: розбіжність >1,5× з явними грамами плану лише логується (без вмісту), не 502", async () => {
+    const { logger } = await import("../../obs/logger.js");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => logger);
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Мʼясо",
+            items: [{ name: "Курка", quantity: "2760 г", note: "" }],
+          },
+        ],
+      }),
+    });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        weekPlan: {
+          days: [
+            { label: "Пн", meals: ["обід – плов (курка 500 г, рис 100 г)"] },
+            { label: "Вт", meals: ["вечеря – суп (курка 440 г)"] },
+          ],
+        },
+        pantryHandledByClient: true,
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    const call = info.mock.calls.find(
+      (c) => (c[0] as { msg?: string }).msg === "shopping_list_overestimate",
+    );
+    expect(call?.[0]).toEqual({
+      msg: "shopping_list_overestimate",
+      overestimatedItems: 1,
+    });
+    info.mockRestore();
+  });
+
+  it("MAJOR-C: легітимні форми кількості не відкидаються, діапазон і «~»/дужки нормалізуються; порожня відкидається", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Інше",
+            items: [
+              { name: "Борошно", quantity: "пів кіло", note: "" },
+              { name: "Дріжджі", quantity: "1 упаковка", note: "" },
+              { name: "Масло", quantity: "1 уп", note: "" },
+              { name: "Яйця", quantity: "3-4 шт", note: "" },
+              { name: "Курка", quantity: "~500 г", note: "" },
+              { name: "Рис", quantity: "500 г (на 7 днів)", note: "" },
+              { name: "Кріп", quantity: "2 пучки", note: "" },
+              { name: "Сіль", quantity: "за смаком", note: "" },
+              { name: "Пусте", quantity: "", note: "" },
+            ],
+          },
+        ],
+      }),
+    });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+        pantryHandledByClient: true,
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    const items = (
+      res.body as {
+        categories: { items: { name: string; quantity: string }[] }[];
+      }
+    ).categories.flatMap((c) => c.items);
+    expect(items.map((i) => [i.name, i.quantity])).toEqual([
+      ["Борошно", "пів кіло"],
+      ["Дріжджі", "1 упаковка"],
+      ["Масло", "1 уп"],
+      ["Яйця", "4 шт"],
+      ["Курка", "500 г"],
+      ["Рис", "500 г"],
+      ["Кріп", "2 пучки"],
+      ["Сіль", "за смаком"],
+    ]);
+  });
+
+  it("N2: після відкидання всіх позицій без кількості список порожній → 502", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Інше",
+            items: [{ name: "Макарони", quantity: "", note: "" }],
+          },
+        ],
+      }),
+    });
+    await expect(
+      handler(
+        makeReq({
+          weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+          locale: "uk-UA",
+        }),
+        makeRes(),
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+  });
+
+  it("N2: для рецептів позиція без кількості лишається (відкидання лише для плану)", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          { name: "Інше", items: [{ name: "Сіль", quantity: "", note: "" }] },
+        ],
+      }),
+    });
+    const res = makeRes();
+    await handler(
+      makeReq({
+        recipes: [{ title: "Омлет", ingredients: ["яйця", "сіль"] }],
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+  });
+
+  it("джерело «тижневий план»: промпт вимагає кількості, потребу на всі дні й оцінку порцій (D4)", () => {
+    const { user } = buildShoppingListPrompt({
+      weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+      locale: "uk-UA",
+    });
+    expect(user).toContain("ТИЖНЕВИЙ ПЛАН");
+    expect(user).toContain("ВСІ дні");
+    expect(user).toContain("оціни ОДНУ типову порцію");
+    const recipes = buildShoppingListPrompt({
+      recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+      locale: "uk-UA",
+    });
+    expect(recipes.user).not.toContain("ТИЖНЕВИЙ ПЛАН");
+  });
+
+  it("no shopping items survive normalization: 502 AI_BAD_OUTPUT, а не порожній 200", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({ categories: [{ items: [] }] }),
+    });
+    await expect(
+      handler(
+        makeReq({
+          recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+          locale: "uk-UA",
+        }),
+        makeRes(),
+      ),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
   });
 
   it("throws ValidationError for invalid oversized recipe payload", async () => {

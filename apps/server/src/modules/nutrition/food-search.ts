@@ -451,9 +451,14 @@ export default async function handler(
     // Очікувані operational-помилки (503 «бази лежать») віддає errorHandler.
     if (e instanceof AppError) throw e;
     if (hasErrorName(e, "TimeoutError") || hasErrorName(e, "AbortError")) {
-      res
-        .status(504)
-        .json({ error: "Сервіс недоступний (таймаут). Спробуй пізніше." });
+      // Спільний конверт `errorHandler`: `{error, message, code, requestId}`.
+      const message = "Сервіс недоступний (таймаут). Спробуй пізніше.";
+      res.status(504).json({
+        error: message,
+        message,
+        code: "FOOD_SEARCH_TIMEOUT",
+        requestId: (req as Request & { requestId?: string }).requestId,
+      });
       return;
     }
     // Решту віддає errorHandler: стабільний 500 з requestId і подією в

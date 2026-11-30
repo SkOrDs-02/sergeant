@@ -3,6 +3,7 @@
  */
 import type { Pantry } from "./nutritionTypes.js";
 import type { PantryItem, PantryItemSource } from "./pantryTextParser.js";
+import { sourcesTotal } from "./pantrySources.js";
 
 export interface StoragePlace {
   readonly id: string;
@@ -70,6 +71,26 @@ export function ensureStoragePlaces(
  * відкидається: він зламав би інваріант «сума варіантів = кількість
  * позиції», а мовчазний нуль у списку виглядав би як вичерпана покупка.
  */
+function positiveNumberOrNull(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/**
+ * Кількість позиції: число або рядок з десятковою крапкою/комою. Порожній
+ * рядок, сміття і відʼємне число — `null` («не знаю»), а не нуль: нуль
+ * означав би «закінчилось».
+ */
+function parsePantryQty(v: unknown): number | null {
+  let n: number;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string") {
+    const t = v.trim().replace(",", ".");
+    if (!t) return null;
+    n = Number(t);
+  } else return null;
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 function sanitizePantrySources(raw: unknown): PantryItemSource[] | null {
   if (!Array.isArray(raw)) return null;
   const out: PantryItemSource[] = [];
@@ -81,6 +102,8 @@ function sanitizePantrySources(raw: unknown): PantryItemSource[] | null {
     const unit = r["unit"] == null ? "" : String(r["unit"]).trim();
     if (!name || !unit || !Number.isFinite(qty) || qty <= 0) continue;
     const packCount = Number(r["packCount"]);
+    const packGrams = positiveNumberOrNull(r["packGrams"]);
+    const originalQty = positiveNumberOrNull(r["originalQty"]);
     out.push({
       name,
       qty,
@@ -88,6 +111,11 @@ function sanitizePantrySources(raw: unknown): PantryItemSource[] | null {
       addedAt: r["addedAt"] == null ? null : String(r["addedAt"]),
       packCount:
         Number.isInteger(packCount) && packCount > 1 ? packCount : null,
+      // Підказки показу й дедупу: без них вага фасування (`packGrams`) і
+      // ключ повторного імпорту (`originalQty`) мовчки втрачались би при
+      // кожній нормалізації.
+      ...(packGrams != null ? { packGrams } : {}),
+      ...(originalQty != null ? { originalQty } : {}),
     });
   }
   return out.length > 0 ? out : null;
@@ -98,17 +126,26 @@ function sanitizePantryItem(raw: unknown): PantryItem | null {
   const r = raw as Record<string, unknown>;
   const name = String(r["name"] || "").trim();
   if (!name) return null;
-  const qtyNum = Number(r["qty"]);
-  const qty = r["qty"] == null || !Number.isFinite(qtyNum) ? null : qtyNum;
+  let qty = parsePantryQty(r["qty"]);
+  let unit = r["unit"] == null ? null : String(r["unit"]);
+  const sources = sanitizePantrySources(r["sources"]);
+  // Битий варіант відкинуто → сума варіантів змінилась, а позиція має її
+  // показувати (інваріант «сума варіантів = qty»). Перераховуємо в базовій
+  // одиниці варіантів. Якщо відкинуто ВСЕ — перераховувати нема з чого.
+  const rawSourceCount = Array.isArray(r["sources"]) ? r["sources"].length : 0;
+  if (sources && sources.length < rawSourceCount) {
+    qty = sourcesTotal(sources);
+    unit = sources[0]!.unit;
+  }
   const rawId = typeof r["id"] === "string" ? r["id"].trim() : "";
   return {
     // Стабільний id (data-40) переживає нормалізацію; відсутній — не вигадуємо.
     ...(rawId ? { id: rawId } : {}),
     name,
     qty,
-    unit: r["unit"] == null ? null : String(r["unit"]),
+    unit,
     notes: r["notes"] == null ? null : String(r["notes"]),
-    sources: sanitizePantrySources(r["sources"]),
+    sources,
   };
 }
 

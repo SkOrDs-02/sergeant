@@ -58,6 +58,17 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
+/** Зашифрований конверт у форматі клієнта (`encryptJsonToBlob`). */
+function envelope(dataB64 = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="): object {
+  return {
+    v: 1,
+    alg: "PBKDF2-SHA256/AES-256-GCM",
+    salt_b64: "AAECAwQFBgcICQoLDA0ODw==",
+    iv_b64: "AAECAwQFBgcICQoL",
+    data_b64: dataB64,
+  };
+}
+
 const ORIGINAL_SECRET = env.NUTRITION_BACKUP_KEY_SECRET;
 const TEST_SECRET = "test-secret-for-backup-upload-unit-tests-32bytes!";
 
@@ -76,7 +87,7 @@ afterEach(() => {
 
 describe("nutrition backup-upload handler", () => {
   it("happy path: upsert-ить blob у nutrition_backups і повертає { ok: true, savedAt }", async () => {
-    const blob = { version: 2, entries: [{ id: "e1", kcal: 500 }] };
+    const blob = envelope();
     const nowBefore = Date.now();
 
     const res = makeRes();
@@ -98,7 +109,7 @@ describe("nutrition backup-upload handler", () => {
   });
 
   it("тим самим запитом лишає не більше 3 бекапів на користувача", async () => {
-    await handler(makeReq("user_99", { blob: { v: 1 } }, "tok-1"), makeRes());
+    await handler(makeReq("user_99", { blob: envelope() }, "tok-1"), makeRes());
 
     expect(queryMock).toHaveBeenCalledTimes(1);
     const [sql, params] = queryMock.mock.calls[0]!;
@@ -109,7 +120,7 @@ describe("nutrition backup-upload handler", () => {
 
   it("кидає UnauthorizedError коли user відсутній у запиті", async () => {
     await expect(
-      handler(makeReq(undefined, { blob: { v: 1 } }), makeRes()),
+      handler(makeReq(undefined, { blob: envelope() }), makeRes()),
     ).rejects.toMatchObject({
       name: "UnauthorizedError",
       status: 401,
@@ -121,7 +132,7 @@ describe("nutrition backup-upload handler", () => {
     (env as Record<string, unknown>)["NUTRITION_BACKUP_KEY_SECRET"] = undefined;
 
     await expect(
-      handler(makeReq("user_1", { blob: { v: 1 } }), makeRes()),
+      handler(makeReq("user_1", { blob: envelope() }), makeRes()),
     ).rejects.toMatchObject({
       name: "AppError",
       status: 503,
@@ -141,18 +152,49 @@ describe("nutrition backup-upload handler", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("кидає AppError(413) коли JSON blob перевищує 2.5 МБ", async () => {
-    // Створюємо blob із ключем, чий JSON-рядок перевищує 2_500_000 байт.
-    const hugeBlobValue = "x".repeat(2_500_001);
-    const bigBlob = { data: hugeBlobValue };
-
+  it("кидає AppError(413) коли data_b64 перевищує 2.5 МБ", async () => {
     await expect(
-      handler(makeReq("user_1", { blob: bigBlob }), makeRes()),
+      handler(
+        makeReq("user_1", { blob: envelope("A".repeat(2_500_004)) }),
+        makeRes(),
+      ),
     ).rejects.toMatchObject({
       name: "AppError",
       status: 413,
       code: "PAYLOAD_TOO_LARGE",
     });
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["plaintext-обʼєкт", { version: 2, entries: [{ id: "e1", kcal: 500 }] }],
+    ["порожній обʼєкт", {}],
+    ["рядок", "plain text"],
+    ["інша версія", { ...envelope(), v: 2 }],
+    ["інший алгоритм", { ...envelope(), alg: "none" }],
+    ["зайве поле поруч із шифротекстом", { ...envelope(), note: "секрет" }],
+    ["data_b64 не base64", envelope("це не base64!!")],
+    ["data_b64 коротший за тег GCM", envelope("QUJD")],
+    ["завелика сіль", { ...envelope(), salt_b64: "A".repeat(65) }],
+  ])("відхиляє blob, що не є шифрованим конвертом: %s", async (_l, blob) => {
+    await expect(
+      handler(makeReq("user_1", { blob }), makeRes()),
+    ).rejects.toMatchObject({ name: "ValidationError", status: 400 });
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("розмір рахується в байтах: кирилиця в зайвому полі не обходить ліміт", async () => {
+    // 1 300 000 кириличних символів = 2 600 000 байт у UTF-8, але лише
+    // 1 300 000 UTF-16 одиниць. Зайве поле відсікає `.strict()`, а байтовий
+    // поріг у хендлері лишається страховкою для самого конверта.
+    await expect(
+      handler(
+        makeReq("user_1", {
+          blob: { ...envelope(), note: "ж".repeat(1_300_000) },
+        }),
+        makeRes(),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
     expect(queryMock).not.toHaveBeenCalled();
   });
 
@@ -163,12 +205,12 @@ describe("nutrition backup-upload handler", () => {
     queryMock.mockRejectedValueOnce(ioErr);
 
     await expect(
-      handler(makeReq("user_1", { blob: { v: 1 } }), makeRes()),
+      handler(makeReq("user_1", { blob: envelope() }), makeRes()),
     ).rejects.toThrow("ECONNRESET");
   });
 
   it("різні userId дають різні HMAC-ключі (ізоляція між юзерами)", async () => {
-    const blob = { v: 1 };
+    const blob = envelope();
 
     await handler(makeReq("alice", { blob }, "same-token"), makeRes());
     await handler(makeReq("bob", { blob }, "same-token"), makeRes());

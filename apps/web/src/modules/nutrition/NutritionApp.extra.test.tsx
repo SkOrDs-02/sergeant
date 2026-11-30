@@ -13,7 +13,7 @@
  *   • handlePullRefresh + handlePullRefreshError  (PTR callbacks)
  *   • wrappedSaveMeal – add path and edit path  (via NutritionOverlays)
  *   • statusText / err banners  (via captured setters from hook args)
- *   • addCheckedItemsToPantry  (via NutritionPantryPage)
+ *   • shoppingToPantry.addCheckedToPantry  (via NutritionPantryPage)
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
@@ -30,7 +30,12 @@ vi.mock("@shared/lib/storage/storage", () => ({
   safeReadLSValidated: vi.fn(() => null),
   safeRemoveLS: vi.fn(() => true),
   safeListLSKeys: vi.fn(() => []),
-  webKVStore: { get: vi.fn(() => null), set: vi.fn(), remove: vi.fn() },
+  webKVStore: {
+    get: vi.fn(() => null),
+    set: vi.fn(),
+    remove: vi.fn(),
+    onChange: vi.fn(() => () => undefined),
+  },
 }));
 
 // ─── Captured callback refs ─────────────────────────────────────────────────
@@ -80,7 +85,10 @@ vi.mock("./hooks/useNutritionPantries", () => ({
     activePantryId: "default",
     effectiveItems: [],
     pantryStorageErr: "",
+    pantryItems: [],
     upsertItem: vi.fn(),
+    upsertItemForAutoImport: vi.fn(() => []),
+    revertReplenish: vi.fn(),
     removeItem: vi.fn(),
     consumeItem: vi.fn(),
     addPantry: vi.fn(),
@@ -138,12 +146,6 @@ vi.mock("./hooks/useNutritionUiState", () => ({
     setDayPlanBusy: vi.fn(),
     shoppingBusy: false,
     setShoppingBusy: vi.fn(),
-    cloudBackupBusy: false,
-    setCloudBackupBusy: vi.fn(),
-    backupPasswordDialog: null,
-    setBackupPasswordDialog: vi.fn(),
-    restoreConfirm: null,
-    setRestoreConfirm: vi.fn(),
     pantryScannerOpen: false,
     setPantryScannerOpen: vi.fn(),
     pantryScanStatus: "",
@@ -152,8 +154,14 @@ vi.mock("./hooks/useNutritionUiState", () => ({
 }));
 
 const mockShopping = {
-  shoppingList: [],
-  checkedItems: [{ name: "Молоко" }, { name: "Яйця" }],
+  shoppingList: { categories: [] },
+  checkedItems: [
+    { id: "s1", name: "Молоко" },
+    { id: "s2", name: "Яйця" },
+  ],
+  // Справжній `useShoppingToPantry` прибирає зі списку те, що лягло в комору.
+  removeItems: vi.fn(),
+  restoreItems: vi.fn(),
   addItems: vi.fn(),
   toggleItem: vi.fn(),
   clearChecked: vi.fn(),
@@ -173,7 +181,7 @@ vi.mock("./hooks/useNutritionPwaAction", () => ({
 }));
 
 vi.mock("./hooks/useNutritionRecipeCache", () => ({
-  useNutritionRecipeCache: vi.fn(),
+  useNutritionRecipeCache: vi.fn(() => ({ equipmentChanged: false })),
 }));
 
 vi.mock("./hooks/useNutritionPrefsState", () => ({
@@ -190,13 +198,6 @@ vi.mock("./hooks/usePantryBarcodeScan", () => ({
     notice: null,
     retry: vi.fn(),
     dismissNotice: vi.fn(),
-  })),
-}));
-
-vi.mock("./hooks/useNutritionCloudBackup", () => ({
-  useNutritionCloudBackup: vi.fn(() => ({
-    handleBackupPasswordConfirm: vi.fn(),
-    applyRestorePayload: vi.fn(),
   })),
 }));
 
@@ -221,6 +222,7 @@ vi.mock("./hooks/useNutritionRemoteActions", () => ({
 
 vi.mock("./lib/recipeCache", () => ({
   buildRecipeCacheKey: vi.fn(() => "cache-key-test"),
+  buildRecipeEquipmentKey: vi.fn(() => ""),
   readRecipeCache: vi.fn(() => null),
 }));
 
@@ -245,7 +247,12 @@ vi.mock("@shared/hooks/useCloudPullPending", () => ({
   useCloudPullPending: vi.fn(() => false),
 }));
 
-const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+const mockToast = {
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  show: vi.fn(),
+};
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: vi.fn(() => mockToast),
 }));
@@ -401,7 +408,7 @@ vi.mock("./pages/NutritionPantryPage", () => ({
     onRetryPantryBarcode: () => void;
     onDismissPantryBarcodeNotice: () => void;
     generateShoppingList: () => void;
-    addCheckedItemsToPantry: () => void;
+    shoppingToPantry: { addCheckedToPantry: () => void };
   }) => (
     <div data-testid="nutrition-pantry-page">
       <button onClick={() => props.setPantrySubTab("shopping")}>subtab</button>
@@ -420,7 +427,7 @@ vi.mock("./pages/NutritionPantryPage", () => ({
       <button onClick={() => props.generateShoppingList()}>
         generate-list
       </button>
-      <button onClick={() => props.addCheckedItemsToPantry()}>
+      <button onClick={() => props.shoppingToPantry.addCheckedToPantry()}>
         add-checked
       </button>
     </div>
@@ -729,6 +736,7 @@ describe("NutritionApp — page shells", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
     }
     expect(screen.getByTestId("nutrition-pantry-page")).toBeInTheDocument();
+    expect(mockShopping.removeItems).toHaveBeenCalledWith(["s1", "s2"]);
   });
 
   it("opens the populated meal segment and closes its detail sheet", () => {

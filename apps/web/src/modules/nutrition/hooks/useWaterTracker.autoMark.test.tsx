@@ -15,6 +15,11 @@ import {
   type HubBusEvents,
 } from "@shared/lib/modules/hubBus";
 import { WATER_LOG_KEY } from "@sergeant/nutrition-domain";
+// Гейт «до першого pull» не предмет цього файлу (покритий у
+// `useWaterTracker.setDay.test.tsx`): тут журнал працює як після pull.
+vi.mock("./usePantryFirstPullPending", () => ({
+  usePantryFirstPullPending: () => false,
+}));
 import { useWaterTracker } from "./useWaterTracker";
 
 type AutoMark = HubBusEvents["routineAutoMark"];

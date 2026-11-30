@@ -23,16 +23,6 @@ export type NutritionDayPlan = {
   [key: string]: unknown;
 };
 
-export interface BackupPasswordDialogState {
-  mode: "upload" | "download";
-  title?: string;
-  description?: string;
-}
-
-export interface RestoreConfirmState {
-  payload: unknown;
-}
-
 export interface EditingMealState {
   id?: string;
   date?: string;
@@ -48,6 +38,12 @@ export interface UseNutritionUiStateResult {
   recipesTried: boolean;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
   recipesRaw: string;
+  /**
+   * Разовий вибір «сьогодні готую в…» (id приладу або назва свого). Не в
+   * prefs і не в сховищі: живе, поки відкритий екран рецептів.
+   */
+  preferredEquipment: string | null;
+  setPreferredEquipment: Dispatch<SetStateAction<string | null>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
 
   weekPlan: NutritionWeekPlan | null;
@@ -67,15 +63,6 @@ export interface UseNutritionUiStateResult {
   shoppingBusy: boolean;
   setShoppingBusy: Dispatch<SetStateAction<boolean>>;
 
-  cloudBackupBusy: boolean;
-  setCloudBackupBusy: Dispatch<SetStateAction<boolean>>;
-  backupPasswordDialog: BackupPasswordDialogState | null;
-  setBackupPasswordDialog: Dispatch<
-    SetStateAction<BackupPasswordDialogState | null>
-  >;
-  restoreConfirm: RestoreConfirmState | null;
-  setRestoreConfirm: Dispatch<SetStateAction<RestoreConfirmState | null>>;
-
   pantryScannerOpen: boolean;
   setPantryScannerOpen: Dispatch<SetStateAction<boolean>>;
   pantryScanStatus: string;
@@ -88,6 +75,9 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
   const [recipes, setRecipes] = useState<NutritionRecipe[]>([]);
   const [recipesTried, setRecipesTried] = useState(false);
   const [recipesRaw, setRecipesRaw] = useState("");
+  const [preferredEquipment, setPreferredEquipment] = useState<string | null>(
+    null,
+  );
 
   // Самі плани переживають розмонтування модуля і закриття застосунку —
   // сховище й обґрунтування живуть у `useNutritionPlanState`. Busy-прапорці
@@ -107,12 +97,6 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
 
   const [shoppingBusy, setShoppingBusy] = useState(false);
 
-  const [cloudBackupBusy, setCloudBackupBusy] = useState(false);
-  const [backupPasswordDialog, setBackupPasswordDialog] =
-    useState<BackupPasswordDialogState | null>(null);
-  const [restoreConfirm, setRestoreConfirm] =
-    useState<RestoreConfirmState | null>(null);
-
   const [pantryScannerOpen, setPantryScannerOpen] = useState(false);
   const [pantryScanStatus, setPantryScanStatus] = useState("");
 
@@ -125,6 +109,8 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
     setRecipesTried,
     recipesRaw,
     setRecipesRaw,
+    preferredEquipment,
+    setPreferredEquipment,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -138,12 +124,6 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
     setDayPlanBusy,
     shoppingBusy,
     setShoppingBusy,
-    cloudBackupBusy,
-    setCloudBackupBusy,
-    backupPasswordDialog,
-    setBackupPasswordDialog,
-    restoreConfirm,
-    setRestoreConfirm,
     pantryScannerOpen,
     setPantryScannerOpen,
     pantryScanStatus,

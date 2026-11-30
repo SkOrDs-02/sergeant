@@ -234,6 +234,7 @@ describe("usePhotoAnalysis", () => {
           mime_type: "image/jpeg",
           locale: "uk-UA",
         }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
       expect(result.current.lastPhotoPayload).toEqual(
         expect.objectContaining({ image_base64: "BASE64" }),
@@ -493,6 +494,7 @@ describe("usePhotoAnalysis", () => {
           ],
           locale: "uk-UA",
         }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
@@ -539,6 +541,7 @@ describe("usePhotoAnalysis", () => {
             { question: "Зі сметаною?", answer: "так" },
           ],
         }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
@@ -569,6 +572,7 @@ describe("usePhotoAnalysis", () => {
 
       expect(apiRefinePhoto).toHaveBeenCalledWith(
         expect.objectContaining({ qna: [] }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
@@ -644,5 +648,128 @@ describe("usePhotoAnalysis", () => {
         expect(vi.mocked(fileToBase64)).toHaveBeenCalledWith(small),
       );
     });
+
+    it("відхилений файл чистить прев'ю й input попереднього кадру", async () => {
+      const createUrl = vi.fn(() => "blob:prev");
+      vi.stubGlobal("URL", {
+        ...URL,
+        createObjectURL: createUrl,
+        revokeObjectURL: vi.fn(),
+      });
+      const { result } = renderUsePhotoAnalysis();
+      const input = { files: [fakeImageFile()], value: "meal.jpg" };
+      (result.current.fileRef as { current: unknown }).current = input;
+      await act(async () => {
+        await result.current.onPickPhoto(fakeImageFile());
+      });
+      await waitFor(() =>
+        expect(result.current.photoPreviewUrl).toBe("blob:prev"),
+      );
+
+      const txt = new File(["hello"], "note.txt", { type: "text/plain" });
+      await act(async () => {
+        await result.current.onPickPhoto(txt);
+      });
+      expect(result.current.photoPreviewUrl).toBe("");
+      expect(input.value).toBe("");
+      vi.unstubAllGlobals();
+    });
+
+    it("пізнє стиснення першого файлу не перезаписує другий", async () => {
+      const slow = new File([new Uint8Array(10)], "first.jpg", {
+        type: "image/jpeg",
+      });
+      let resolveSlow: (f: File | null) => void = () => {};
+      compressImageFileMock.mockImplementationOnce(
+        () =>
+          new Promise<File | null>((resolve) => {
+            resolveSlow = resolve;
+          }),
+      );
+      const fastCompressed = new File([new Uint8Array(20)], "second-c.jpg", {
+        type: "image/jpeg",
+      });
+      compressImageFileMock.mockResolvedValueOnce(fastCompressed);
+      const createUrl = vi.fn((f: Blob) => `blob:${(f as File).name}`);
+      vi.stubGlobal("URL", {
+        ...URL,
+        createObjectURL: createUrl,
+        revokeObjectURL: vi.fn(),
+      });
+      const { result } = renderUsePhotoAnalysis();
+      let firstPick!: Promise<void>;
+      act(() => {
+        firstPick = result.current.onPickPhoto(slow);
+      });
+      await act(async () => {
+        await result.current.onPickPhoto(fakeImageFile());
+      });
+      await act(async () => {
+        resolveSlow(
+          new File([new Uint8Array(5)], "first-c.jpg", { type: "image/jpeg" }),
+        );
+        await firstPick;
+      });
+      expect(createUrl).toHaveBeenCalledTimes(1);
+      expect(result.current.photoPreviewUrl).toBe("blob:second-c.jpg");
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe("busy і скасування", () => {
+    it("скасування гасить busy/статус, а пізня відповідь нічого не пише", async () => {
+      let resolveApi: (v: unknown) => void = () => {};
+      apiAnalyzePhoto.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveApi = resolve;
+        }),
+      );
+      const { result, setBusy, setErr, setStatusText } =
+        renderUsePhotoAnalysis();
+      attachFile(result, fakeImageFile());
+      act(() => {
+        result.current.analyzePhoto();
+      });
+      await waitFor(() => expect(result.current.isAnalyzing).toBe(true));
+
+      act(() => {
+        result.current.cancel();
+      });
+      expect(result.current.isAnalyzing).toBe(false);
+      expect(setBusy).toHaveBeenLastCalledWith(false);
+      expect(setStatusText).toHaveBeenLastCalledWith("");
+
+      await act(async () => {
+        resolveApi({ result: { isFood: true, dishName: "Борщ", items: [] } });
+        await Promise.resolve();
+      });
+      expect(result.current.photoResult).toBeNull();
+      expect(setErr).not.toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    });
+  });
+});
+
+describe("usePhotoAnalysis — скасування нового аналізу", () => {
+  it("«Скасувати» під час повторного аналізу лишає попередній результат", async () => {
+    apiAnalyzePhoto.mockResolvedValueOnce({
+      result: { isFood: true, dishName: "Борщ", items: [], questions: [] },
+    });
+    const { result } = renderUsePhotoAnalysis();
+    attachFile(result, fakeImageFile());
+    act(() => {
+      result.current.analyzePhoto();
+    });
+    await waitFor(() => expect(result.current.photoResult).not.toBeNull());
+
+    apiAnalyzePhoto.mockReturnValueOnce(new Promise(() => {}));
+    act(() => {
+      result.current.analyzePhoto();
+    });
+    await waitFor(() => expect(result.current.isAnalyzing).toBe(true));
+    expect(result.current.photoResult).not.toBeNull();
+    act(() => {
+      result.current.cancel();
+    });
+    expect(result.current.photoResult?.dishName).toBe("Борщ");
   });
 });

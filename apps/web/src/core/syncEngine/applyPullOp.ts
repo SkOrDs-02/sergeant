@@ -3,6 +3,7 @@ import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { applyNutritionGoalPeriodsPull } from "./applyPullGoalPeriods.js";
 import { applyTxNotesPullDelete } from "./applyPullTxNotes.js";
+import { mergeNutritionPrefsJson } from "./nutritionPrefsMerge.js";
 
 export type ApplyPullOutcome = "applied" | "skipped" | "rejected";
 
@@ -55,6 +56,9 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "nutrition_recipes",
   "nutrition_water_log",
   "nutrition_shopping_list",
+  // Міграція 180: AI-плани харчування (kind = day | week). Generic-гілка:
+  // PK `(user_id, kind)`, LWW по `updated_at`.
+  "nutrition_plans",
   "finyk_hidden_accounts",
   "finyk_hidden_transactions",
   "finyk_budgets",
@@ -415,6 +419,18 @@ async function applyGenericRegistryRow(
   }
 
   const payload: Record<string, unknown> = { ...row, updated_at: op.client_ts };
+  if (table === "nutrition_prefs" && "prefs_json" in row) {
+    // Злитий рядок сервера не стирає локальні ключі, яких у ньому немає.
+    const [cur] = await client.all<{ prefs_json: string | null }>(
+      `SELECT prefs_json FROM nutrition_prefs WHERE user_id = ?`,
+      [userId],
+    );
+    if (cur?.prefs_json != null)
+      payload["prefs_json"] = mergeNutritionPrefsJson(
+        cur.prefs_json,
+        row["prefs_json"],
+      );
+  }
   // Не-delete оп = «рядок живий», якщо рядок сам не несе tombstone. Без
   // явного `deleted_at` у payload колонка випадала з `ON CONFLICT DO UPDATE`
   // і локальний tombstone не скидався (див. AI-DANGER вище).

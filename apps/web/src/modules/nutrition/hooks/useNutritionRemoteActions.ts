@@ -1,28 +1,43 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useMutation } from "@tanstack/react-query";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { nutritionApi } from "@shared/api";
 import type { AccessDenial } from "@shared/lib/api/accessDenial";
 import { useAccessGuard } from "../../../core/access/useCanUse";
-import {
-  generatePrefixedId,
-  pantryModeAvailabilityError,
-} from "@sergeant/shared";
-import {
-  deviceDayKey,
-  deviceTimeOfDay,
-  stripPlacement,
-} from "@sergeant/nutrition-domain";
+import { isQuotaError } from "../../../core/billing/quotaError";
+import { deviceDayKey, deviceTimeOfDay } from "@sergeant/nutrition-domain";
 import type {
   NutritionDayMeal,
-  NutritionDayPlan as ApiNutritionDayPlan,
-  NutritionMealType,
   NutritionRecipe as ApiNutritionRecipe,
-  NutritionShoppingCategory,
   NutritionWeekPlan as ApiNutritionWeekPlan,
 } from "@shared/api";
 import { formatNutritionError } from "../lib/nutritionErrors";
+import { setAiRequestActive } from "../lib/aiRequestActivity";
+import { notifyAiQuotaExceeded } from "../lib/aiRequestControl";
+import { loadDayPlan, saveDayPlan, saveWeekPlan } from "../lib/planStorage";
+import {
+  adaptShoppingCategories,
+  assertPantryModeAvailable,
+  emptyDayPlanErrorMessage,
+  findRegenTarget,
+  mergeDayPlan,
+  missingRegeneratedMealMessage,
+  pantryPayload,
+  STALE_DAY_PLAN_MESSAGE,
+  toNumber,
+  type PantryMode,
+} from "../lib/remoteActionsHelpers";
 import { writeRecipeCache } from "../lib/recipeCache";
+import {
+  equipmentRequest,
+  recipeEquipmentRequest,
+} from "../lib/equipmentRequest";
 import { stableRecipeId } from "../lib/recipeIds";
 import { SHOPPING_RECIPES_MAX, toShoppingRecipe } from "../lib/shoppingRecipes";
 import { newMealId } from "../lib/mealId";
@@ -33,65 +48,18 @@ import type {
   NutritionRecipe as UiNutritionRecipe,
   NutritionWeekPlan as UiNutritionWeekPlan,
 } from "./useNutritionUiState";
-import {
-  migrateShoppingListCategories,
-  type ShoppingCategory,
-} from "../lib/shoppingListStorage";
+import type { ShoppingCategory } from "../lib/shoppingListStorage";
 import { failedCopy } from "@shared/i18n/failedCopy";
+import { isAbortError, useAiRequestSlot } from "./useAiRequestSlot";
 
 type AnySetter<T = unknown> =
   Dispatch<SetStateAction<T>> | ((value: T) => void);
 
-interface BuildMutationHandlersParams<TData> {
-  setBusy?: AnySetter<boolean>;
-  setErr?: AnySetter<string>;
-  setStatusText?: AnySetter<string>;
-  fallbackError: string;
-  onSuccessSideEffects?: (data: TData) => void;
-  onMutateSideEffects?: {
-    statusText?: string;
-    run?: () => void;
-  };
-}
+const AI_QUOTA_CODE = "AI_QUOTA";
 
-/**
- * React Query mutation factory — wraps a `postJson` call and wires the
- * shared `setBusy` / `setErr` / `setStatusText` lifecycle so the hook's
- * public surface stays identical to the pre-RQ version.
- *
- * `statusText` is set on mutate and cleared on settle; `busy` flags (per
- * action) and error banner mirror the previous try/catch/finally shape.
- */
-function buildMutationHandlers<TData>({
-  setBusy,
-  setErr,
-  setStatusText,
-  fallbackError,
-  onSuccessSideEffects,
-  onMutateSideEffects,
-}: BuildMutationHandlersParams<TData>) {
-  return {
-    onMutate: () => {
-      setBusy?.(true);
-      setErr?.("");
-      if (setStatusText && onMutateSideEffects?.statusText) {
-        setStatusText(onMutateSideEffects.statusText);
-      }
-      onMutateSideEffects?.run?.();
-    },
-    onSuccess: (data: TData) => {
-      onSuccessSideEffects?.(data);
-    },
-    onError: (err: unknown) => {
-      setErr?.(formatNutritionError(err, fallbackError));
-    },
-    onSettled: () => {
-      setBusy?.(false);
-      if (setStatusText && onMutateSideEffects?.statusText) {
-        setStatusText("");
-      }
-    },
-  };
+/** 429 вичерпаного тижневого ліміту: відкриваємо paywall, як для фото. */
+function reportQuota(err: unknown): void {
+  if (isQuotaError(err, AI_QUOTA_CODE)) notifyAiQuotaExceeded();
 }
 
 /**
@@ -115,6 +83,9 @@ export interface RemoteActionsPrefs {
   exclude?: string | null;
   recipeMealType?: "any" | "breakfast" | "lunch" | "dinner" | "snack";
   recipePantryMode?: "prefer" | "only" | "ignore";
+  /** Кухонна техніка; порожні списки означають «не вказано». */
+  kitchenEquipment?: readonly string[] | undefined;
+  kitchenEquipmentCustom?: readonly string[] | undefined;
   dailyTargetKcal: number | null;
   dailyTargetProtein_g: number | null;
   dailyTargetFat_g: number | null;
@@ -139,15 +110,6 @@ export interface RemoteActionsShopping {
   setGeneratedList: (categories: ShoppingCategory[] | null | undefined) => void;
 }
 
-/**
- * Payload the `setDayPlan` updater receives on a partial regeneration —
- * we fold the new plan into the previous one per meal type, so typing
- * `prev` strictly keeps the reducer honest about which fields exist.
- */
-type DayPlanWithMeals = Omit<UiNutritionDayPlan, "meals"> & {
-  meals?: NutritionDayMeal[];
-};
-
 export interface UseNutritionRemoteActionsParams {
   setBusy: AnySetter<boolean>;
   setErr: AnySetter<string>;
@@ -160,11 +122,23 @@ export interface UseNutritionRemoteActionsParams {
   setDenial: (denial: AccessDenial) => void;
   pantry: RemoteActionsPantry;
   prefs: RemoteActionsPrefs;
+  /** Разовий вибір «сьогодні готую в…» лише для рецептів. */
+  preferredEquipment?: string | null | undefined;
   recipes: UiNutritionRecipe[];
   setRecipes: (value: UiNutritionRecipe[]) => void;
   setRecipesRaw: (value: string) => void;
   setRecipesTried: (value: boolean) => void;
+  /** Поточне «рецепти вже пробували»: після скасування запиту вертаємо його. */
+  recipesTried?: boolean;
   recipeCacheKey: string;
+  /**
+   * Технічна частина ключа кешу (підпис техніки й разового вибору). Відповідь
+   * рецептів іде на екран, лише коли вона збігається з тією, що була на старті
+   * запиту; решта налаштувань (комора, ціль, порції) відповідь не відкидає.
+   */
+  equipmentKey?: string;
+  /** Викликається після запису відповіді в кеш рецептів (будь-який ключ). */
+  onRecipeCacheWritten?: () => void;
   weekPlan: UiNutritionWeekPlan | null;
   setWeekPlan: (value: UiNutritionWeekPlan | null) => void;
   /** Потрібен для відкату: структура і сирий текст мають вертатись разом. */
@@ -190,74 +164,8 @@ type RecipeFromApi = ApiNutritionRecipe & { id?: unknown };
  * Режим комори з prefs. Один вибір користувача («Як враховувати комору» в
  * «Меню») керує ВСІМА трьома генераторами: рецепти, денний план, тижневий.
  */
-function pantryModeOf(prefs: RemoteActionsPrefs): "prefer" | "only" | "ignore" {
+function pantryModeOf(prefs: RemoteActionsPrefs): PantryMode {
   return prefs.recipePantryMode ?? "prefer";
-}
-
-/**
- * Комора для тіла запиту. При `ignore` шлемо порожній список навмисно:
- * інструкція «не враховуй комору» поруч зі списком продуктів — слабкий
- * важіль, модель усе одно тягне страви зі списку. Не показати списку —
- * надійніше, ніж попросити його не використовувати.
- */
-function pantryPayload(
-  items: PantryItem[],
-  mode: "prefer" | "only" | "ignore",
-  limit: number,
-): PantryItem[] {
-  return mode === "ignore" ? [] : stripPlacement(items.slice(0, limit));
-}
-
-function assertPantryModeAvailable(
-  items: PantryItem[],
-  mode: "prefer" | "only" | "ignore",
-): void {
-  const error = pantryModeAvailabilityError(items, mode);
-  if (error) throw new Error(error);
-}
-
-/**
- * UX-1 (аудит 2026-09-01): `dayPlan` повертав голе «Не вдалося отримати
- * план харчування» без причини й дії — той самий клас, що
- * `pantryModeAvailabilityError` вище вже лагодить для суміжної гілки
- * («тільки з наявного»). Причина відома в момент кидання (режим комори),
- * тож повідомлення несе її прямо, а не узагальнює до одного тексту на всі
- * випадки — за структурою style guide `[Що сталося.] [Що зроби.]`.
- */
-function emptyDayPlanErrorMessage(mode: "prefer" | "only" | "ignore"): string {
-  return mode === "only"
-    ? "Сержант не зміг скласти план тільки з наявних продуктів. Додай ще позицій у комору або зміни режим комори."
-    : "Сержант повернув порожній план харчування. Спробуй згенерувати ще раз.";
-}
-
-/** Coerce a possibly-numeric pref value to a number with a fallback. */
-function toNumber(value: unknown, fallback: number): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-/**
- * The shopping-list API returns categories without per-item `id` /
- * `checked` (those live only in LS state). We mint them here so the
- * downstream `ShoppingList` state stays well-formed.
- */
-function adaptShoppingCategories(
-  categories: readonly NutritionShoppingCategory[],
-): ShoppingCategory[] {
-  const minted = categories.map((cat, catIdx) => ({
-    name: String(cat.name ?? ""),
-    items: (Array.isArray(cat.items) ? cat.items : []).map((it, itIdx) => ({
-      id: `sl_${catIdx}_${itIdx}_${generatePrefixedId("sl")}`,
-      name: String(it.name ?? ""),
-      quantity: String(it.quantity ?? ""),
-      note: String(it.note ?? ""),
-      checked: false,
-    })),
-  }));
-  // Одна таксономія з коморою (рішення власника 2026-10-01): модель просить
-  // категорії комори, але стара чи вигадана назва («Мʼясо та риба») зводиться
-  // до них за назвою позиції, а не потрапляє в список як є.
-  return migrateShoppingListCategories({ categories: minted }).categories;
 }
 
 export function useNutritionRemoteActions({
@@ -269,12 +177,16 @@ export function useNutritionRemoteActions({
   // pantry + prefs
   pantry,
   prefs,
+  preferredEquipment,
   // recipes
   recipes,
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
+  recipesTried = false,
   recipeCacheKey,
+  equipmentKey = "",
+  onRecipeCacheWritten,
   // week plan
   weekPlan,
   setWeekPlan,
@@ -294,53 +206,113 @@ export function useNutritionRemoteActions({
   // після того, як вклав у дію роботу.
   const guard = useAccessGuard(setDenial);
 
+  // Актуальна техніка екрана на момент відповіді (не з замикання запиту):
+  // відповідь під іншу техніку у видимий стан не потрапляє, лише в кеш.
+  // Решта ключа (комора, ціль, порції) відповідь не відкидає: синк комори
+  // під час генерації не має губити результат.
+  const equipmentKeyRef = useRef(equipmentKey);
+  const recipesRef = useRef(recipes);
+  useEffect(() => {
+    equipmentKeyRef.current = equipmentKey;
+    recipesRef.current = recipes;
+  }, [equipmentKey, recipes]);
+
+  // Кожен тип запиту має лічильник живих запитів і токен покоління: `busy`
+  // гасне, лише коли жодного не лишилось (раніше `onSettled` першого знімав
+  // його, поки другий ще йшов), а скасований запит не пише результат і не
+  // показує помилку.
+  const recipesSlot = useAiRequestSlot("recipes", (isBusy) => {
+    setAiRequestActive("recipes", isBusy);
+    setBusy(isBusy);
+    if (!isBusy) setStatusText("");
+  });
+  const weekPlanSlot = useAiRequestSlot("weekPlan", setWeekPlanBusy);
+  const dayPlanSlot = useAiRequestSlot("dayPlan", setDayPlanBusy);
+  const shoppingSlot = useAiRequestSlot("shopping", setShoppingBusy);
+
   // ─── Recipes ────────────────────────────────────────────────────────────
   const recipesMutation = useMutation({
     mutationFn: () => {
       const items = pantry.effectiveItems;
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(items, mode);
-      return nutritionApi.recommendRecipes({
-        pantry: pantryPayload(items, mode, 40),
-        preferences: {
-          goal: prefs.goal,
-          servings: toNumber(prefs.servings, 1),
-          timeMinutes: toNumber(prefs.timeMinutes, 25),
-          exclude: String(prefs.exclude || ""),
-          mealType: prefs.recipeMealType ?? "any",
-          pantryMode: mode,
-          locale: "uk-UA",
+      const signal = recipesSlot.signal();
+      // Порожня техніка: поля в запиті немає (відповідь як до фічі).
+      const equipment = recipeEquipmentRequest(prefs, preferredEquipment);
+      return nutritionApi.recommendRecipes(
+        {
+          pantry: pantryPayload(items, mode, 40),
+          preferences: {
+            goal: prefs.goal,
+            servings: toNumber(prefs.servings, 1),
+            timeMinutes: toNumber(prefs.timeMinutes, 25),
+            exclude: String(prefs.exclude || ""),
+            mealType: prefs.recipeMealType ?? "any",
+            pantryMode: mode,
+            ...(equipment ? { equipment } : {}),
+            locale: "uk-UA",
+          },
         },
-      });
+        signal ? { signal } : undefined,
+      );
     },
-    ...buildMutationHandlers<
-      Awaited<ReturnType<typeof nutritionApi.recommendRecipes>>
-    >({
-      setBusy,
-      setErr,
-      setStatusText,
-      fallbackError: failedCopy("підібрати рецепти"),
-      onMutateSideEffects: {
-        statusText: "Генерую рецепти…",
-        run: () => {
-          setRecipes([]);
-          setRecipesRaw("");
-          setRecipesTried(true);
-        },
-      },
-      onSuccessSideEffects: (data) => {
-        const list: UiNutritionRecipe[] = Array.isArray(data?.recipes)
-          ? (data.recipes as RecipeFromApi[]).map((r) => ({
-              ...r,
-              id: r?.id ? String(r.id) : stableRecipeId(r),
-            }))
-          : [];
-        const raw = typeof data?.rawText === "string" ? data.rawText : "";
+    onMutate: () => {
+      const token = recipesSlot.begin();
+      setStatusText("Генерую рецепти…");
+      setErr("");
+      // Попередні рецепти НЕ стираємо до відповіді: невдалий запит лишає їх
+      // на місці (раніше `setRecipes([])` тут губив їх назавжди).
+      setRecipesTried(true);
+      // Ключ кешу фіксуємо на старті: якщо людина піде з екрана під час
+      // генерації, разовий вибір приладу скинеться, і ключ останнього
+      // рендера вже інший: добірка під аерогриль лягла б під «Будь-чим».
+      return {
+        token,
+        wasTried: recipesTried,
+        cacheKey: recipeCacheKey,
+        equipmentKey,
+      };
+    },
+    onSuccess: (data, _vars, ctx) => {
+      if (!recipesSlot.isCurrent(ctx?.token)) return;
+      const list: UiNutritionRecipe[] = Array.isArray(data?.recipes)
+        ? (data.recipes as RecipeFromApi[]).map((r) => ({
+            ...r,
+            id: r?.id ? String(r.id) : stableRecipeId(r),
+          }))
+        : [];
+      const raw = typeof data?.rawText === "string" ? data.rawText : "";
+      const requestKey = ctx?.cacheKey ?? recipeCacheKey;
+      writeRecipeCache(requestKey, { recipes: list, recipesRaw: raw });
+      onRecipeCacheWritten?.();
+      // Людина могла змінити техніку чи разовий вибір, поки йшов запит:
+      // тоді добірка лягає лише в кеш, а екран лишається під поточну техніку.
+      if ((ctx?.equipmentKey ?? equipmentKey) === equipmentKeyRef.current) {
         setRecipes(list);
         setRecipesRaw(raw);
-        writeRecipeCache(recipeCacheKey, { recipes: list, recipesRaw: raw });
-      },
-    }),
+      } else {
+        // Відкинута відповідь не є спробою: без цього екран казав би
+        // «Рецептів не повернулося…» про добірку, якої не показано. Якщо
+        // екран уже очищено зміною техніки, прапорець лишається скинутим.
+        setRecipesTried(
+          recipesRef.current.length > 0 ? (ctx?.wasTried ?? false) : false,
+        );
+      }
+    },
+    onError: (err, _vars, ctx) => {
+      if (isAbortError(err)) {
+        // Скасування - не спроба: без цього екран казав «Рецептів не
+        // повернулося…» про запит, якого не було. Вертаємо стан до запиту.
+        // Перевірка стоїть ДО `isCurrent`: `cancel()` знецінює токен, тож
+        // після неї ця гілка була недосяжною.
+        setRecipesTried(ctx?.wasTried ?? false);
+        return;
+      }
+      if (!recipesSlot.isCurrent(ctx?.token)) return;
+      reportQuota(err);
+      setErr(formatNutritionError(err, failedCopy("підібрати рецепти")));
+    },
+    onSettled: (_data, _err, _vars, ctx) => recipesSlot.release(ctx?.token),
   });
 
   const recommendRecipes = useCallback(
@@ -353,15 +325,29 @@ export function useNutritionRemoteActions({
     mutationFn: () => {
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
-      return nutritionApi.weekPlan({
-        pantry: pantryPayload(pantry.effectiveItems, mode, 50),
-        pantryMode: mode,
-        preferences: { goal: prefs.goal },
-        locale: "uk-UA",
-      });
+      const signal = weekPlanSlot.signal();
+      const equipment = equipmentRequest(prefs);
+      return nutritionApi.weekPlan(
+        {
+          pantry: pantryPayload(pantry.effectiveItems, mode, 50),
+          pantryMode: mode,
+          ...(equipment ? { equipment } : {}),
+          preferences: { goal: prefs.goal },
+          // Ті самі цілі КБЖВ, що й у денному плані: без них тижневий план
+          // приходив без калорій і кількостей, а список покупок — порожнім.
+          targets: {
+            kcal: prefs.dailyTargetKcal,
+            protein_g: prefs.dailyTargetProtein_g,
+            fat_g: prefs.dailyTargetFat_g,
+            carbs_g: prefs.dailyTargetCarbs_g,
+          },
+          locale: "uk-UA",
+        },
+        signal ? { signal } : undefined,
+      );
     },
     onMutate: () => {
-      setWeekPlanBusy(true);
+      const token = weekPlanSlot.begin();
       setErr("");
       // Знімок для відкату. `plan` і `raw` — два представлення ОДНІЄЇ
       // відповіді LLM, тож і зберігаються, і вертаються разом. Раніше тут
@@ -369,26 +355,36 @@ export function useNutritionRemoteActions({
       // покоління поряд із сирим текстом нового. Доки стан жив у памʼяті,
       // розбіжність помирала на розмонтуванні; відколи план пишеться у
       // сховище — вона переживає перезапуск.
-      return { prevWeekPlan: weekPlan, prevWeekPlanRaw: weekPlanRaw };
+      return {
+        token,
+        prevWeekPlan: weekPlan,
+        prevWeekPlanRaw: weekPlanRaw,
+      };
     },
-    onSuccess: (data) => {
+    onSuccess: (data, _vars, ctx) => {
+      if (!weekPlanSlot.isCurrent(ctx?.token)) return;
       const plan = (data?.plan ?? null) as
         (ApiNutritionWeekPlan & Record<string, unknown>) | null;
+      const raw = typeof data?.rawText === "string" ? data.rawText : "";
+      // Пишемо у сховище прямо тут, а не лише ефектом змонтованого екрана:
+      // відповідь, що прийшла після виходу з модуля, інакше пропадала б
+      // (ефект живе в `useNutritionPlanState` розмонтованого `NutritionApp`).
+      saveWeekPlan(plan, raw);
       setWeekPlan(plan);
-      setWeekPlanRaw(typeof data?.rawText === "string" ? data.rawText : "");
+      setWeekPlanRaw(raw);
       hapticSuccess();
     },
     onError: (err, _vars, ctx) => {
+      if (!weekPlanSlot.isCurrent(ctx?.token)) return;
       // Rollback to previous week plan on failure
       if (ctx) {
         setWeekPlan(ctx.prevWeekPlan);
         setWeekPlanRaw(ctx.prevWeekPlanRaw);
       }
+      reportQuota(err);
       setErr(formatNutritionError(err, failedCopy("скласти план на тиждень")));
     },
-    onSettled: () => {
-      setWeekPlanBusy(false);
-    },
+    onSettled: (_data, _err, _vars, ctx) => weekPlanSlot.release(ctx?.token),
   });
 
   const fetchWeekPlan = useCallback(
@@ -396,107 +392,185 @@ export function useNutritionRemoteActions({
     [guard, weekPlanMutation],
   );
 
+  // Макро замінюваної страви (L4): нова має закрити приблизно те саме.
+  const replaceMealMacros = (
+    index: number | undefined,
+  ): {
+    replaceMeal?: {
+      kcal: number | null;
+      protein_g: number | null;
+      fat_g: number | null;
+      carbs_g: number | null;
+    };
+  } => {
+    if (index == null) return {};
+    const m = (
+      loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined
+    )?.meals?.[index];
+    if (!m) return {};
+    // Межі схеми (kcal ≤ 10 000, макро ≤ 1000): значення поза ними йдуть як
+    // `null`, щоб заміна не могла дати 400 (R3).
+    const within = (v: number | null | undefined, max: number) =>
+      v != null && Number.isFinite(v) && v >= 0 && v <= max ? v : null;
+    return {
+      replaceMeal: {
+        kcal: within(m.kcal, 10_000),
+        protein_g: within(m.protein_g, 1000),
+        fat_g: within(m.fat_g, 1000),
+        carbs_g: within(m.carbs_g, 1000),
+      },
+    };
+  };
+
+  const existingMealNames = (): string[] =>
+    (
+      (loadDayPlan()?.plan as { meals?: NutritionDayMeal[] } | null | undefined)
+        ?.meals ?? []
+    )
+      .map((m) =>
+        String(m?.name ?? "")
+          .trim()
+          .slice(0, 120),
+      )
+      .filter(Boolean)
+      .slice(0, 12);
+
   // ─── Day plan ───────────────────────────────────────────────────────────
   const dayPlanMutation = useMutation({
-    mutationFn: (regenerateMealType: string | null | undefined) => {
+    mutationFn: ({
+      type: regenerateMealType,
+      index: regenerateMealIndex,
+      name: regenerateMealName,
+    }: {
+      type: string | null | undefined;
+      index?: number | undefined;
+      name?: string | undefined;
+    }) => {
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
+      const signal = dayPlanSlot.signal();
+      const equipment = equipmentRequest(prefs);
       return nutritionApi
-        .dayPlan({
-          pantry: pantryPayload(pantry.effectiveItems, mode, 50),
-          pantryMode: mode,
-          targets: {
-            kcal: prefs.dailyTargetKcal,
-            protein_g: prefs.dailyTargetProtein_g,
-            fat_g: prefs.dailyTargetFat_g,
-            carbs_g: prefs.dailyTargetCarbs_g,
+        .dayPlan(
+          {
+            pantry: pantryPayload(pantry.effectiveItems, mode, 50),
+            pantryMode: mode,
+            ...(equipment ? { equipment } : {}),
+            targets: {
+              kcal: prefs.dailyTargetKcal,
+              protein_g: prefs.dailyTargetProtein_g,
+              fat_g: prefs.dailyTargetFat_g,
+              carbs_g: prefs.dailyTargetCarbs_g,
+            },
+            ...(regenerateMealType
+              ? {
+                  regenerateMealType,
+                  // Назви решти плану, щоб нова страва не дублювала сусідню (V1).
+                  existingMeals: existingMealNames(),
+                  ...replaceMealMacros(regenerateMealIndex),
+                }
+              : {}),
+            locale: "uk-UA",
           },
-          ...(regenerateMealType ? { regenerateMealType } : {}),
-          locale: "uk-UA",
-        })
+          signal ? { signal } : undefined,
+        )
         .then((data) => {
           const plan = data?.plan;
           if (!plan || !Array.isArray(plan.meals) || plan.meals.length === 0) {
             throw new Error(emptyDayPlanErrorMessage(mode));
           }
-          return { plan, regenerateMealType };
+          // Часткова перегенерація без страви потрібного типу — це збій, а не
+          // «видали страву»: попередня лишається, людина бачить причину.
+          if (
+            regenerateMealType &&
+            !plan.meals.some((m) => m.type === regenerateMealType)
+          ) {
+            throw new Error(missingRegeneratedMealMessage(regenerateMealType));
+          }
+          return {
+            plan,
+            regenerateMealType,
+            regenerateMealIndex,
+            regenerateMealName,
+          };
         });
     },
-    onMutate: (regenerateMealType) => {
-      setDayPlanBusy(true);
+    onMutate: () => {
+      const token = dayPlanSlot.begin();
       setErr("");
-      // Capture current day plan for rollback — only when regenerating a
-      // specific meal type (full regen intentionally clears the old plan).
-      return regenerateMealType
-        ? { prevDayPlan: null as UiNutritionDayPlan | null }
-        : {};
+      // Поточний план у стані НЕ чіпаємо ні тут, ні в `onError`: до відповіді
+      // він лишається видимим, а збій нічого відкочувати не змушує (раніше
+      // `onError` ставив `null` і стирав увесь день після невдалої заміни
+      // однієї страви).
+      return { token };
     },
-    onSuccess: ({
-      plan,
-      regenerateMealType,
-    }: {
-      plan: ApiNutritionDayPlan;
-      regenerateMealType: string | null | undefined;
-    }) => {
-      setDayPlan((prev) => {
-        const prevWithMeals = prev as DayPlanWithMeals | null;
-        if (
-          regenerateMealType &&
-          prevWithMeals?.meals &&
-          prevWithMeals.meals.length > 0
-        ) {
-          const newMeals: NutritionDayMeal[] = Array.isArray(plan.meals)
-            ? (plan.meals as NutritionDayMeal[])
-            : [];
-          const merged: NutritionDayMeal[] = [
-            ...prevWithMeals.meals.filter(
-              (m) => m.type !== (regenerateMealType as NutritionMealType),
-            ),
-            ...newMeals.filter(
-              (m) => m.type === (regenerateMealType as NutritionMealType),
-            ),
-          ];
-          interface PlanTotals {
-            totalKcal?: number;
-            totalProtein_g?: number;
-            totalFat_g?: number;
-            totalCarbs_g?: number;
-          }
-          const totals = merged.reduce<PlanTotals>(
-            (acc, m) => ({
-              totalKcal: (acc.totalKcal ?? 0) + (m.kcal ?? 0),
-              totalProtein_g: (acc.totalProtein_g ?? 0) + (m.protein_g ?? 0),
-              totalFat_g: (acc.totalFat_g ?? 0) + (m.fat_g ?? 0),
-              totalCarbs_g: (acc.totalCarbs_g ?? 0) + (m.carbs_g ?? 0),
-            }),
-            {},
-          );
-          return { ...prevWithMeals, meals: merged, ...totals };
-        }
-        return {
-          ...plan,
-          totalKcal: plan.totalKcal ?? undefined,
-          totalProtein_g: plan.totalProtein_g ?? undefined,
-          totalFat_g: plan.totalFat_g ?? undefined,
-          totalCarbs_g: plan.totalCarbs_g ?? undefined,
-        };
-      });
+    onSuccess: (
+      { plan, regenerateMealType, regenerateMealIndex, regenerateMealName },
+      _vars,
+      ctx,
+    ) => {
+      if (!dayPlanSlot.isCurrent(ctx?.token)) return;
+      // Заміна одного рядка: якщо за час запиту план змінився (pull із синку)
+      // і рядка вже немає, нічого не зливаємо, а кажемо про це (D1).
+      const stored = loadDayPlan()?.plan as
+        { meals?: NutritionDayMeal[] } | null | undefined;
+      if (
+        regenerateMealType &&
+        regenerateMealIndex != null &&
+        stored?.meals?.length &&
+        findRegenTarget(
+          stored.meals,
+          regenerateMealType,
+          regenerateMealIndex,
+          regenerateMealName,
+        ) < 0
+      ) {
+        setErr(STALE_DAY_PLAN_MESSAGE);
+        return;
+      }
+      // Спершу сховище: ефект запису живе в змонтованому екрані і не
+      // спрацює, якщо людина вийшла з модуля під час запиту.
+      saveDayPlan(
+        mergeDayPlan(
+          loadDayPlan()?.plan ?? null,
+          plan,
+          regenerateMealType,
+          regenerateMealIndex,
+          regenerateMealName,
+        ),
+      );
+      setDayPlan((prev) =>
+        mergeDayPlan(
+          prev,
+          plan,
+          regenerateMealType,
+          regenerateMealIndex,
+          regenerateMealName,
+        ),
+      );
     },
     onError: (err, _vars, ctx) => {
-      // Rollback partial regen on failure so the previous plan stays visible
-      if (ctx && "prevDayPlan" in ctx && ctx.prevDayPlan !== undefined) {
-        setDayPlan(ctx.prevDayPlan);
-      }
+      if (!dayPlanSlot.isCurrent(ctx?.token)) return;
+      if (isAbortError(err)) return;
+      reportQuota(err);
       setErr(formatNutritionError(err, failedCopy("скласти план на день")));
     },
-    onSettled: () => {
-      setDayPlanBusy(false);
-    },
+    onSettled: (_data, _err, _vars, ctx) => dayPlanSlot.release(ctx?.token),
   });
 
   const fetchDayPlan = useCallback(
-    (regenerateMealType?: string | null) =>
-      guard("day-plan", () => dayPlanMutation.mutate(regenerateMealType)),
+    (
+      regenerateMealType?: string | null,
+      regenerateMealIndex?: number,
+      regenerateMealName?: string,
+    ) =>
+      guard("day-plan", () =>
+        dayPlanMutation.mutate({
+          type: regenerateMealType,
+          index: regenerateMealIndex,
+          name: regenerateMealName,
+        }),
+      ),
     [guard, dayPlanMutation],
   );
 
@@ -569,6 +643,8 @@ export function useNutritionRemoteActions({
   // ─── Shopping list ──────────────────────────────────────────────────────
   interface ShoppingRequestBody {
     pantryItems: PantryItem[];
+    /** Комору віднімає клієнт (`applyPantryToShoppingList`), не модель. */
+    pantryHandledByClient: true;
     locale: string;
     weekPlan?: UiNutritionWeekPlan;
     recipes?: UiNutritionRecipe[] | ReturnType<typeof toShoppingRecipe>[];
@@ -583,6 +659,7 @@ export function useNutritionRemoteActions({
     }) => {
       const body: ShoppingRequestBody = {
         pantryItems: pantry.effectiveItems.slice(0, 50),
+        pantryHandledByClient: true,
         locale: "uk-UA",
       };
       const weekPlanDays = Array.isArray(weekPlan?.days) ? weekPlan.days : [];
@@ -602,34 +679,42 @@ export function useNutritionRemoteActions({
       } else {
         throw new Error("Немає рецептів чи тижневого плану для генерації.");
       }
-      return nutritionApi.shoppingList(body).then((data) => {
-        if (!Array.isArray(data?.categories))
-          throw new Error("Не вдалося згенерувати список покупок.");
-        const categories = adaptShoppingCategories(data.categories).filter(
-          (category) => category.items.length > 0,
-        );
-        if (categories.length === 0) {
-          throw new Error(
-            "Сержант не повернув жодної покупки. Перевір джерело списку або склад комори й спробуй ще раз.",
+      const signal = shoppingSlot.signal();
+      return nutritionApi
+        .shoppingList(body, signal ? { signal } : undefined)
+        .then((data) => {
+          if (!Array.isArray(data?.categories))
+            throw new Error("Не вдалося згенерувати список покупок.");
+          const categories = adaptShoppingCategories(data.categories).filter(
+            (category) => category.items.length > 0,
           );
-        }
-        return categories;
-      });
+          if (categories.length === 0) {
+            // Сервер віддає повну потребу, тож порожня відповідь — збій моделі,
+            // а не «усе вдома» (це показує картка після віднімання комори).
+            throw new Error(
+              "Сержант не зміг скласти список з цього плану. Спробуй ще раз.",
+            );
+          }
+          return categories;
+        });
     },
     onMutate: () => {
-      setShoppingBusy(true);
+      const token = shoppingSlot.begin();
       setErr("");
+      return { token };
     },
-    onSuccess: (categories) => {
+    onSuccess: (categories, _vars, ctx) => {
+      if (!shoppingSlot.isCurrent(ctx?.token)) return;
       shopping.setGeneratedList(categories);
       hapticSuccess();
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      if (!shoppingSlot.isCurrent(ctx?.token)) return;
+      if (isAbortError(err)) return;
+      reportQuota(err);
       setErr(formatNutritionError(err, failedCopy("скласти список покупок")));
     },
-    onSettled: () => {
-      setShoppingBusy(false);
-    },
+    onSettled: (_data, _err, _vars, ctx) => shoppingSlot.release(ctx?.token),
   });
 
   const generateShoppingList = useCallback(

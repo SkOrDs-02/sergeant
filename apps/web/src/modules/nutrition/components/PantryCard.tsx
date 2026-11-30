@@ -348,7 +348,7 @@ interface PantryCardProps {
   parsePantry: () => void;
   newItemName: string;
   setNewItemName: (v: string) => void;
-  upsertItem: (raw: string | PantryItem | PantryItem[]) => void;
+  upsertItem: (raw: string | PantryItem | PantryItem[]) => boolean | void;
   pantryText: string;
   setPantryText: (v: string) => void;
   effectiveItems: PantryItemView[];
@@ -417,6 +417,16 @@ export function PantryCard({
 }: PantryCardProps) {
   const [mode, setMode] = useState<PantryInputMode>("single");
   const [addOpen, setAddOpen] = useState(false);
+  // Введене нічого не дало: поле лишається як є, а підказка каже, що додати.
+  const [addHint, setAddHint] = useState("");
+  const submitSingle = () => {
+    if (upsertItem(newItemName) === false) {
+      setAddHint(messages.nutrition.pantryNotUnderstood);
+      return;
+    }
+    setAddHint("");
+    setNewItemName("");
+  };
   // Перемикання «По одному» ↔ «Списком», поки людина друкує: нове поле
   // забирає фокус у старого, тож клавіатура не ховається між ними, а аркуш
   // не стрибає (фідбек власника 2026-11-19). В аркуші поле й так має
@@ -465,47 +475,55 @@ export function PantryCard({
       </div>
 
       {mode === "single" ? (
-        <div className="flex gap-2 items-center">
-          <Input
-            value={newItemName}
-            onChange={(e) => setNewItemName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && newItemName.trim()) {
-                upsertItem(newItemName);
-                setNewItemName("");
-              }
-            }}
-            // Placeholder не є доступною назвою: він зникає з першим
-            // символом і не читається як мітка. Видиму мітку не ставимо:
-            // поле живе в одному рядку з кнопкою «Додати», і заголовок
-            // картки вже каже, що це комора (підтверджено живим прогоном
-            // 2026-09-16: поле було єдиним на екрані без назви).
-            aria-label="Назва продукту"
-            placeholder="Продукт"
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- фокус лише в аркуші, відкритому тапом «Додати»
-            autoFocus={!formInline || focusNewField}
-            maxLength={NAME_MAX_LEN}
-            disabled={busy}
-          />
-          <Button
-            type="button"
-            variant="solid"
-            // Тап не забирає фокус із поля: клавіатура лишається для
-            // наступного продукту, а аркуш не падає між `mousedown` і
-            // `click` — інакше перший тап губився (`keepFieldFocus.ts`).
-            {...keepFieldFocusProps}
-            onClick={() => {
-              upsertItem(newItemName);
-              setNewItemName("");
-            }}
-            disabled={busy || !newItemName.trim()}
-            // `h-11` = 2.75rem, а на 320px корінний шрифт 15px → 41.25px і провал
-            // 44px-флору; px-флор під coarse pointer, як у `Input`.
-            className="shrink-0 pointer-coarse:min-h-[44px]"
-          >
-            Додати
-          </Button>
-        </div>
+        <>
+          <div className="flex gap-2 items-center">
+            <Input
+              value={newItemName}
+              onChange={(e) => {
+                setNewItemName(e.target.value);
+                if (addHint) setAddHint("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && newItemName.trim()) submitSingle();
+              }}
+              error={Boolean(addHint)}
+              // Placeholder не є доступною назвою: він зникає з першим
+              // символом і не читається як мітка. Видиму мітку не ставимо:
+              // поле живе в одному рядку з кнопкою «Додати», і заголовок
+              // картки вже каже, що це комора (підтверджено живим прогоном
+              // 2026-09-16: поле було єдиним на екрані без назви).
+              aria-label="Назва продукту"
+              placeholder="Продукт"
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- фокус лише в аркуші, відкритому тапом «Додати»
+              autoFocus={!formInline || focusNewField}
+              maxLength={NAME_MAX_LEN}
+              disabled={busy}
+            />
+            <Button
+              type="button"
+              variant="solid"
+              // Тап не забирає фокус із поля: клавіатура лишається для
+              // наступного продукту, а аркуш не падає між `mousedown` і
+              // `click` — інакше перший тап губився (`keepFieldFocus.ts`).
+              {...keepFieldFocusProps}
+              onClick={submitSingle}
+              disabled={busy || !newItemName.trim()}
+              // `h-11` = 2.75rem, а на 320px корінний шрифт 15px → 41.25px і провал
+              // 44px-флору; px-флор під coarse pointer, як у `Input`.
+              className="shrink-0 pointer-coarse:min-h-[44px]"
+            >
+              Додати
+            </Button>
+          </div>
+          {addHint && (
+            <p
+              role="alert"
+              className="mt-1.5 text-style-caption text-danger-strong dark:text-danger"
+            >
+              {addHint}
+            </p>
+          )}
+        </>
       ) : (
         <div className="flex gap-2 items-start">
           <div className="min-w-0 flex-1">

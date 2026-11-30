@@ -596,7 +596,11 @@ export default async function handler(
     // Write-through ПІСЛЯ відповіді: користувач не має чекати на наш запис.
     // `upsertIntoCatalog` сам ковтає власні помилки, тож `void` тут не ховає
     // необроблений reject — він лише знімає await.
-    void upsertIntoCatalog(barcode, product);
+    //
+    // Silpo-хіт у спільний каталог НЕ пишемо: він знайдений через привʼязаний
+    // акаунт цього користувача, а не публічним джерелом (раніше це рятував
+    // лише CHECK у БД).
+    if (product.source !== "silpo") void upsertIntoCatalog(barcode, product);
   } catch (e: unknown) {
     if (hasErrorName(e, "TimeoutError") || hasErrorName(e, "AbortError")) {
       throw new AppError("Сервіс недоступний (таймаут). Спробуй пізніше.", {

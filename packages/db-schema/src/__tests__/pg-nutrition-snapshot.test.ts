@@ -9,6 +9,7 @@ import {
   nutritionPrefs,
   nutritionRecipes,
   nutritionShoppingList,
+  nutritionPlans,
   nutritionWaterLog,
 } from "../pg/nutrition.js";
 
@@ -569,5 +570,32 @@ describe("pg/nutritionGoalPeriods schema snapshot", () => {
       "nutrition_goal_periods_user_active_idx",
       "nutrition_goal_periods_user_effective_idx",
     ]);
+  });
+});
+
+describe("pg/nutritionPlans schema snapshot", () => {
+  const config = getTableConfig(nutritionPlans);
+
+  it("has the canonical table name and composite PK (user_id, kind)", () => {
+    expect(config.name).toBe("nutrition_plans");
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "kind",
+    ]);
+  });
+
+  it("declares the columns of migration 180", () => {
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "kind",
+      "plan_key",
+      "data",
+      "created_at",
+      "updated_at",
+    ]);
+    const byName = Object.fromEntries(config.columns.map((c) => [c.name, c]));
+    expect(byName["data"]!.notNull).toBe(true);
+    expect(byName["plan_key"]!.notNull).toBe(false);
+    expect(byName["updated_at"]!.notNull).toBe(true);
   });
 });

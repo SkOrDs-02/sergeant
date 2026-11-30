@@ -12,6 +12,7 @@ import { messages } from "@shared/i18n/uk";
 import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import type { useRefundSuggestions } from "../../hooks/useRefundSuggestions";
 import { AssetLinkSuggestions } from "./AssetLinkSuggestions";
+import type { AssetLinkSuggestion } from "./useAssetLinks";
 import { RefundSuggestionList } from "./RefundSuggestionList";
 import { SavedFiltersBar, type SavedFiltersBarProps } from "./SavedFiltersBar";
 import type { TxAccount } from "./Transactions";
@@ -26,6 +27,8 @@ export interface TransactionsSuggestionStackProps {
   transfers: ReturnType<typeof useTransferSuggestions>;
   refunds: ReturnType<typeof useRefundSuggestions>;
   assetLinks: ReturnType<typeof useAssetLinks>;
+  /** Відкрити операцію з картки «Схоже на відкладення». */
+  onOpenAssetLinkTransaction?: (s: AssetLinkSuggestion) => void;
   savedFilters: SavedFiltersBarProps;
 }
 
@@ -36,6 +39,7 @@ export function TransactionsSuggestionStack({
   transfers,
   refunds,
   assetLinks,
+  onOpenAssetLinkTransaction,
   savedFilters,
 }: TransactionsSuggestionStackProps) {
   return (
@@ -65,7 +69,12 @@ export function TransactionsSuggestionStack({
         }}
         onReject={refunds.reject}
       />
-      <AssetLinkSuggestions {...assetLinks} />
+      <AssetLinkSuggestions
+        {...assetLinks}
+        {...(onOpenAssetLinkTransaction
+          ? { onOpenTransaction: onOpenAssetLinkTransaction }
+          : {})}
+      />
       <SavedFiltersBar {...savedFilters} />
     </>
   );

@@ -769,7 +769,20 @@ const ISOLATION_CASES: IsolationCase[] = [
           .post("/api/nutrition/backup-upload")
           .set(MUTATING)
           .set("x-token", BACKUP_TOKEN)
-          .send({ blob: { note: A_OWN } }),
+          // Сервер приймає лише зашифрований конверт клієнта
+          // (`NutritionBackupBlobSchema`); довільний blob дав би 400, і тест
+          // ізоляції перевіряв би валідацію, а не чуже.
+          .send({
+            blob: {
+              v: 1,
+              alg: "PBKDF2-SHA256/AES-256-GCM",
+              salt_b64: Buffer.from("iso-salt-16bytes").toString("base64"),
+              iv_b64: Buffer.from("iso-iv-12byt").toString("base64"),
+              data_b64: Buffer.from(
+                `ciphertext:${A_OWN}:padding-padding`,
+              ).toString("base64"),
+            },
+          }),
       ),
   },
   // ── Billing ──

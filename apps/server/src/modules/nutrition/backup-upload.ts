@@ -9,6 +9,7 @@ import { AppError, UnauthorizedError } from "../../obs/errors.js";
 type AuthedRequest = Request & { user?: { id: string } };
 
 const MAX_BACKUPS_PER_USER = 3;
+const MAX_BACKUP_BYTES = 2_500_000;
 
 /**
  * POST /api/nutrition/backup-upload — залити шифрований бекап.
@@ -42,14 +43,28 @@ export default async function handler(
     });
   }
 
+  // Розмір рахуємо в БАЙТАХ (не в UTF-16 одиницях `.length`). Завеликий
+  // `data_b64` відсікаємо ДО схеми, щоб віддати 413, а не 400 валідації.
+  const rawBlob = (req.body as { blob?: { data_b64?: unknown } } | undefined)
+    ?.blob;
+  if (
+    typeof rawBlob?.data_b64 === "string" &&
+    Buffer.byteLength(rawBlob.data_b64, "utf8") > MAX_BACKUP_BYTES
+  ) {
+    throw new AppError("Бекап завеликий", {
+      status: 413,
+      code: "PAYLOAD_TOO_LARGE",
+    });
+  }
+
+  // Схема = зашифрований конверт клієнта (`NutritionBackupBlobSchema`):
+  // довільний blob, зокрема plaintext, сервер не приймає.
   const { blob } = parseBody(BackupUploadSchema, req);
 
-  // Keep it small-ish; this is encrypted client-side anyway. `z.object`
-  // не міряє JSON.stringify-байти, тому розмір перевіряємо тут. Поріг
-  // узгоджений з коментарем міграції 114 (JSONB/TOAST комфортно тримає цей
-  // розмір).
+  // Поріг узгоджений з коментарем міграції 114 (JSONB/TOAST комфортно тримає
+  // цей розмір); обсяг серіалізованого конверта міряємо в байтах.
   const raw = JSON.stringify(blob);
-  if (raw.length > 2_500_000) {
+  if (Buffer.byteLength(raw, "utf8") > MAX_BACKUP_BYTES) {
     throw new AppError("Бекап завеликий", {
       status: 413,
       code: "PAYLOAD_TOO_LARGE",
