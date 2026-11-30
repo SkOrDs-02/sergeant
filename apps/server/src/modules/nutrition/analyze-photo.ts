@@ -222,5 +222,7 @@ export default async function handler(
     await recordPhotoRefineGrant(userId, b64);
   }
 
-  res.status(200).json({ result, rawText: text || null });
+  // `rawText` лишається в контракті, але веб його не показує: сире слово моделі
+  // клієнтові не потрібне (як і в `refine-photo`).
+  res.status(200).json({ result, rawText: null });
 }

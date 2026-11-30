@@ -38,6 +38,8 @@ import type {
 
 import {
   isNutritionPlanCacheWarm,
+  peekUnconfirmedNutritionPlanRow,
+  readConfirmedNutritionPlanRow,
   readNutritionPlanRow,
   writeNutritionPlanRow,
 } from "./nutritionPlanStore";
@@ -323,7 +325,8 @@ function derivePlanKey(
 /**
  * Одноразове перенесення планів зі старого localStorage в синк-сховище.
  * Ідемпотентне й дешеве: без легасі-слота нічого не робить. Слот прибирається,
- * коли план перенесено або сховище вже має новіший. Поки гейт закритий, слот
+ * коли сховище ПІДТВЕРДИЛО рядок (кеш після dual-write), а не одразу після
+ * `writeNutritionPlanRow`. Поки гейт закритий, слот
  * лишається нетронутим - перенесення відбудеться на наступному виклику.
  */
 export function migrateLegacyPlans(): void {
@@ -332,27 +335,34 @@ export function migrateLegacyPlans(): void {
     const legacy = readLegacyDoc(kind);
     if (!legacy) continue;
     const legacySavedAt = docSavedAt(legacy);
-    const row = readNutritionPlanRow(kind);
-    let storedSavedAt = -1;
-    if (row) {
+    // Слот стирається лише коли сховище ПІДТВЕРДИЛО рядок (кеш після завершеного
+    // dual-write): write повертає `true` одразу, а сам запис асинхронний, і
+    // якщо він упаде, слот лишається єдиною копією плану.
+    const savedAtOf = (row: { dataJson: string } | null): number => {
+      if (!row) return -1;
       try {
         const parsed: unknown = JSON.parse(row.dataJson);
-        if (isRecord(parsed)) storedSavedAt = docSavedAt(parsed);
+        return isRecord(parsed) ? docSavedAt(parsed) : -1;
       } catch {
-        storedSavedAt = -1;
+        return -1;
       }
-    }
-    if (row && storedSavedAt >= legacySavedAt) {
+    };
+    const confirmed = readConfirmedNutritionPlanRow(kind);
+    if (confirmed && savedAtOf(confirmed) >= legacySavedAt) {
       dropLegacySlot(kind);
       continue;
     }
+    // Запис уже в польоті (чекає підтвердження): не пишемо вдруге, слот
+    // лишається запасним до наступного тіку кеша.
+    const inFlight = peekUnconfirmedNutritionPlanRow(kind);
+    if (inFlight && savedAtOf(inFlight) >= legacySavedAt) continue;
     // Мітка запису в синк = коли план згенеровано (обрізана до «зараз»), а не
     // момент перенесення: серверний LWW віддає перемогу пізніше згенерованому.
     const now = Date.now();
     const clientTs = new Date(
       legacySavedAt > 0 ? Math.min(legacySavedAt, now) : 0,
     ).toISOString();
-    const written = writeNutritionPlanRow(
+    writeNutritionPlanRow(
       kind,
       {
         planKey: derivePlanKey(kind, legacySavedAt),
@@ -360,7 +370,6 @@ export function migrateLegacyPlans(): void {
       },
       { clientTs },
     );
-    if (written) dropLegacySlot(kind);
   }
 }
 

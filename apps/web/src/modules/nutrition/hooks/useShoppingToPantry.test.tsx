@@ -168,6 +168,24 @@ describe("useShoppingToPantry", () => {
     expect(result.current.ambiguousItems).toEqual([]);
   });
 
+  it("відкат, що нічого не зміг відняти (змінено вимір), показує чесний тост", () => {
+    const { result, pantry, toast } = setup([item("a", "Молоко", "1 л")]);
+    pantry.revertReplenish.mockReturnValue({ unreverted: 1 } as never);
+    const warning = vi.fn();
+    Object.assign(toast, { warning });
+    act(() => result.current.addCheckedToPantry());
+    const call = toast.show.mock.calls[0] as unknown as [
+      string,
+      string,
+      number,
+      { onClick: () => void },
+    ];
+    act(() => call[3].onClick());
+    expect(warning).toHaveBeenCalledWith(
+      "Не вдалося повернути: позицію змінено",
+    );
+  });
+
   it("відмова від питання лишає позицію в списку й нічого не пише", () => {
     const { result, pantry, shopping } = setup([item("n", "Нутелла", "350")]);
     act(() => result.current.addCheckedToPantry());

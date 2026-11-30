@@ -8,6 +8,7 @@
 import {
   canonicalFoodKey,
   parseLoosePantryText,
+  toBase,
   type PantryItem,
 } from "@sergeant/nutrition-domain";
 
@@ -124,10 +125,59 @@ export function coverAiParse(
         name: null as string | null,
         roots: [] as string[],
         key: "",
+        base: null as { dimension: string; base: number } | null,
       };
     const name = String(local.name);
-    return { line, name, roots: roots(name), key: canonicalFoodKey(name) };
+    return {
+      line,
+      name,
+      roots: roots(name),
+      key: canonicalFoodKey(name),
+      base:
+        local.qty != null && local.unit
+          ? toBase(Number(local.qty), String(local.unit))
+          : null,
+    };
   });
+
+  const lineUsed = new Set<number>();
+  const aiUsed = new Set<number>();
+
+  // Модель об'єднала однакові продукти в одну позицію: «молоко 1 л» і «молоко
+  // 2 л» -> «Молоко 3 л». Якщо кількість позиції дорівнює сумі кількостей
+  // рядків одного продукту в межах виміру (допуск округлення) - усі ці рядки
+  // покриті, інакше людина додасть «зайвий» рядок вручну і облік подвоїться.
+  const groups = new Map<string, number[]>();
+  parsed.forEach((l, li) => {
+    if (l.name == null || l.base == null || l.key === "") return;
+    groups.set(`${l.key}\0${l.base.dimension}`, [
+      ...(groups.get(`${l.key}\0${l.base.dimension}`) ?? []),
+      li,
+    ]);
+  });
+  for (const idxs of groups.values()) {
+    if (idxs.length < 2) continue;
+    const firstIdx = idxs[0];
+    const first = firstIdx === undefined ? undefined : parsed[firstIdx];
+    const firstBase = first?.base;
+    if (!first || !firstBase) continue;
+    const sum = idxs.reduce(
+      (acc, li) => acc + (parsed[li]?.base?.base ?? 0),
+      0,
+    );
+    const hit = ai.findIndex((a, i) => {
+      if (aiUsed.has(i)) return false;
+      if (a.key !== first.key && a.roots[0] !== first.roots[0]) return false;
+      const src = aiItems[i];
+      if (!src || src.qty == null || !src.unit) return false;
+      const b = toBase(Number(src.qty), String(src.unit));
+      if (!b || b.dimension !== firstBase.dimension) return false;
+      return Math.abs(b.base - sum) <= Math.max(1, sum * 0.01);
+    });
+    if (hit < 0) continue;
+    aiUsed.add(hit);
+    for (const li of idxs) lineUsed.add(li);
+  }
 
   const pairs: { li: number; ai: number; score: number; shared: number }[] = [];
   parsed.forEach((l, li) => {
@@ -142,8 +192,6 @@ export function coverAiParse(
     });
   });
   pairs.sort((x, y) => y.score - x.score || y.shared - x.shared);
-  const lineUsed = new Set<number>();
-  const aiUsed = new Set<number>();
   for (const p of pairs) {
     if (lineUsed.has(p.li) || aiUsed.has(p.ai)) continue;
     lineUsed.add(p.li);

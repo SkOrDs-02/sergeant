@@ -150,6 +150,8 @@ export function usePantryReplenishWrite({
   useEffect(() => {
     pantriesRef.current = pantries;
   });
+  // Лінії, що вже відкочені (одноразовий токен «Повернути»).
+  const revertedLines = useRef<WeakSet<PantryReplenishLine>>(new WeakSet());
 
   // Витягнуто з колишнього тіла `upsertItem`: злиття по місцях + одна
   // 'replenish'-подія на позицію з відомою кількістю. Використовується і
@@ -224,6 +226,21 @@ export function usePantryReplenishWrite({
     // справді додала кількість. Гола назва (без qty) дельти не несе; `noop`
     // (дубль покупки, гола назва поверх наявної) не пише ні події, ні лінії.
     const lines: PantryReplenishLine[] = [];
+    // Рядки, створені САМЕ цим пакетом: наступна позиція пакета може влитись у
+    // щойно створений рядок («сіль» без кількості + «сіль 1 кг» → `created`
+    // + `merged`), і відкат мусить видалити такий рядок, а не лишити «сіль 0».
+    const createdHere = new Set<string>();
+    items.forEach((_, i) => {
+      const r = resultOf(i);
+      if (
+        r?.rowId &&
+        (r.outcome === "created" ||
+          r.outcome === "separate" ||
+          r.outcome === "dropped")
+      ) {
+        createdHere.add(r.rowId);
+      }
+    });
     items.forEach((item, i) => {
       const r = resultOf(i);
       if (!r || r.outcome === "noop") return;
@@ -248,7 +265,9 @@ export function usePantryReplenishWrite({
         itemName: item.name,
         addedQty: r.addedInRowUnit,
         unit: r.rowUnit,
-        isNewPosition: r.outcome !== "merged",
+        isNewPosition:
+          r.outcome !== "merged" ||
+          (r.rowId != null && createdHere.has(r.rowId)),
         source: item.sources?.[0] ?? null,
         rowId: r.rowId,
         separate: r.outcome === "separate" || r.outcome === "dropped",
@@ -326,7 +345,14 @@ export function usePantryReplenishWrite({
    * зменшується. Комора - ledger: рядок не мутується мовчки, кожна зміна йде
    * компенсуючою подією `adjust` в одиниці рядка.
    */
-  const revertReplenish = (lines: PantryReplenishLine[]) => {
+  const revertReplenish = (
+    allLines: PantryReplenishLine[],
+  ): { unreverted: number } => {
+    // Одноразовий токен: друга «Повернути» тієї ж дії (повторний тап до
+    // закриття тосту, Cmd/Ctrl+Z) не віднімає вдруге. Токен - сама лінія.
+    const lines = allLines.filter((l) => !revertedLines.current.has(l));
+    for (const l of lines) revertedLines.current.add(l);
+    let unreverted = 0;
     const rows: PlacedPantryItem[] = pantriesRef.current.flatMap((p) =>
       (Array.isArray(p.items) ? p.items : []).map((it) => ({
         ...it,
@@ -365,6 +391,7 @@ export function usePantryReplenishWrite({
         const lineUnit = line.unit ? normalizeUnit(line.unit) : null;
         if (!rowUnit || !lineUnit) {
           if (!rowUnit && !lineUnit) sub += line.addedQty;
+          else unreverted += 1;
           continue;
         }
         if (lineUnit === rowUnit) {
@@ -375,37 +402,56 @@ export function usePantryReplenishWrite({
         const to = toBase(1, rowUnit);
         if (from && to && from.dimension === to.dimension) {
           sub += fromBaseToUnit(from.base, rowUnit);
+        } else {
+          unreverted += 1;
         }
       }
-      const remaining = Array.isArray(row.sources) ? [...row.sources] : null;
-      let removedSource = false;
-      if (remaining) {
-        for (const src of sources) {
-          const idx = remaining.findIndex((s) => isSamePurchaseSource(s, src));
-          if (idx >= 0) {
-            remaining.splice(idx, 1);
-            removedSource = true;
+      const isNew = gl.some((l) => l.isNewPosition);
+      // Нове значення рахується з АКТУАЛЬНОГО рядка (`cur` в updater-і), а не з
+      // `row` зі знімка: зміна, що прийшла в тому ж тіку (синк, списання), не
+      // перезаписується абсолютним qty зі застарілого ref.
+      const compute = (item: PantryItem) => {
+        const remaining = Array.isArray(item.sources)
+          ? [...item.sources]
+          : null;
+        let removedSource = false;
+        if (remaining) {
+          for (const src of sources) {
+            const idx = remaining.findIndex((s) =>
+              isSamePurchaseSource(s, src),
+            );
+            if (idx >= 0) {
+              remaining.splice(idx, 1);
+              removedSource = true;
+            }
           }
         }
-      }
-      if (sub === 0 && !removedSource) continue;
-      const nextSources = remaining && remaining.length > 0 ? remaining : null;
-      const nextQty = nextSources
-        ? sourcesTotal(nextSources)
-        : Math.max(0, roundBase((row.qty ?? 0) - sub));
-      const removed = gl.some((l) => l.isNewPosition) && nextQty === 0;
+        const nextSources =
+          remaining && remaining.length > 0 ? remaining : null;
+        const nextQty = nextSources
+          ? sourcesTotal(nextSources)
+          : Math.max(0, roundBase((item.qty ?? 0) - sub));
+        return {
+          changed: sub !== 0 || removedSource,
+          nextSources,
+          nextQty,
+          removed: isNew && nextQty === 0,
+        };
+      };
+      const snap = compute(row);
+      if (!snap.changed) continue;
       pantriesRef.current = updatePantry(
         [...pantriesRef.current],
         row.pantryId,
         (p) => {
           const items = (Array.isArray(p.items) ? [...p.items] : []).filter(
-            (x) => !(removed && row.id && x?.id === row.id),
+            (x) => !(snap.removed && row.id && x?.id === row.id),
           );
           return {
             ...p,
             items: items.map((x) =>
-              row.id && x?.id === row.id && !removed
-                ? { ...x, qty: nextQty, sources: nextSources }
+              row.id && x?.id === row.id && !snap.removed
+                ? { ...x, qty: snap.nextQty, sources: snap.nextSources }
                 : x,
             ),
           };
@@ -421,8 +467,18 @@ export function usePantryReplenishWrite({
           );
           const item = items[idx];
           if (idx < 0 || !item) return p;
-          if (removed) items.splice(idx, 1);
-          else items[idx] = { ...item, qty: nextQty, sources: nextSources };
+          // Одиницю рядка змінили на інший вимір, поки відкат чекав: не
+          // віднімаємо наосліп.
+          const curUnit = item.unit ? normalizeUnit(item.unit) : null;
+          if (curUnit !== rowUnit) return p;
+          const live = compute(item);
+          if (live.removed) items.splice(idx, 1);
+          else
+            items[idx] = {
+              ...item,
+              qty: live.nextQty,
+              sources: live.nextSources,
+            };
           return { ...p, items };
         }),
       );
@@ -433,12 +489,13 @@ export function usePantryReplenishWrite({
         itemKey: canonicalFoodKey(row.name),
         kind: "adjust",
         deltaQty: null,
-        absQty: nextQty,
+        absQty: snap.nextQty,
         unit: row.unit ?? null,
         source: "manual",
         mealId: null,
       });
     }
+    return { unreverted };
   };
 
   /**

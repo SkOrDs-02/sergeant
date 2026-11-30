@@ -62,6 +62,32 @@ export function readNutritionPlanRow(
 }
 
 /**
+ * Рядок плану, ПІДТВЕРДЖЕНИЙ сховищем: лише з кешу SQLite, без overlay-ю
+ * «останній записаний». Кеш оновлюється після завершеного apply, тож рядок
+ * тут означає, що dual-write справді дійшов до бази.
+ */
+export function readConfirmedNutritionPlanRow(
+  kind: NutritionPlanKind,
+): NutritionPlanRowSnapshot | null {
+  return getCachedNutritionSqliteState().plans?.[kind] ?? null;
+}
+
+/**
+ * Запис, який ще чекає підтвердження: overlay є, а кеш після нього не
+ * оновлювався. Якщо кеш оновився без цього рядка, запис не дійшов - `null`.
+ */
+export function peekUnconfirmedNutritionPlanRow(
+  kind: NutritionPlanKind,
+): NutritionPlanRowSnapshot | null {
+  const overlay = overlays[kind];
+  if (!overlay) return null;
+  const cache = getCachedNutritionSqliteState();
+  return overlay.cacheRef === cache || hasPendingNutritionDualWrites()
+    ? overlay.row
+    : null;
+}
+
+/**
  * Пише рядок плану через dual-write. `false` - запис відхилено і НІЧОГО не
  * збережено: кеш не прогрітий або новий пристрій ще чекає на перший pull (запис
  * з порожнього дефолту при whole-row LWW затер би справжній план на сервері, як

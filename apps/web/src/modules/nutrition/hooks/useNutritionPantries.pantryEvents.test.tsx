@@ -216,7 +216,9 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
     expect(qtyOf(result, "рис")).toBe(700);
     appendMock.mockClear();
 
-    act(() => result.current.revertReplenish(lines));
+    act(() => {
+      result.current.revertReplenish(lines);
+    });
 
     expect(qtyOf(result, "рис")).toBe(200);
     expect(result.current.pantryItems.some((x) => x.name === "гречка")).toBe(
@@ -240,7 +242,9 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
     act(() => {
       result.current.consumePantryItem("рис", 600);
     });
-    act(() => result.current.revertReplenish(lines));
+    act(() => {
+      result.current.revertReplenish(lines);
+    });
     expect(qtyOf(result, "рис")).toBe(0);
   });
 
@@ -260,7 +264,9 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
       ]);
     });
     expect(qtyOf(result, "рис")).toBe(1000);
-    act(() => result.current.revertReplenish([...first, ...second]));
+    act(() => {
+      result.current.revertReplenish([...first, ...second]);
+    });
     expect(qtyOf(result, "рис")).toBe(200);
   });
 
@@ -290,7 +296,9 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
       ]);
     });
     expect(qtyOf(result, "молоко")).toBe(1374);
-    act(() => result.current.revertReplenish(lines));
+    act(() => {
+      result.current.revertReplenish(lines);
+    });
     expect(qtyOf(result, "молоко")).toBe(500);
     expect(
       result.current.pantryItems.find((x) => x.name === "молоко")?.sources,

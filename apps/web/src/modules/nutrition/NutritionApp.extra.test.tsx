@@ -30,7 +30,12 @@ vi.mock("@shared/lib/storage/storage", () => ({
   safeReadLSValidated: vi.fn(() => null),
   safeRemoveLS: vi.fn(() => true),
   safeListLSKeys: vi.fn(() => []),
-  webKVStore: { get: vi.fn(() => null), set: vi.fn(), remove: vi.fn() },
+  webKVStore: {
+    get: vi.fn(() => null),
+    set: vi.fn(),
+    remove: vi.fn(),
+    onChange: vi.fn(() => () => undefined),
+  },
 }));
 
 // ─── Captured callback refs ─────────────────────────────────────────────────

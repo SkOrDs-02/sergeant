@@ -204,7 +204,12 @@ export function useShoppingToPantry({
           ? joinToastSentences([base, pantryNotMergedMessage(separated)])
           : base,
         onUndo: () => {
-          pantryRef.current.revertReplenish(lines);
+          const reverted = pantryRef.current.revertReplenish(lines);
+          // Одиницю позиції змінили на інший вимір (л -> г): віднімати нічого,
+          // і мовчати про це не можна.
+          if (reverted && reverted.unreverted > 0) {
+            toast.warning("Не вдалося повернути: позицію змінено");
+          }
           for (const name of newBare) pantryRef.current.removeItem(name);
           shoppingRef.current.restoreItems(removed);
         },

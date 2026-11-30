@@ -208,8 +208,54 @@ describe("плани: гейт закритий і легасі-слот", () =>
     // ключі виводяться з savedAt годинником пристрою
     expect(plans.find((p) => p.kind === "day")?.planKey).toBe("2026-11-27");
     expect(plans.find((p) => p.kind === "week")?.planKey).toBe("2026-11-23");
+    // dual-write асинхронний: до підтвердження слот лишається запасним, а
+    // повторний виклик не пише той самий план вдруге
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+    expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).not.toBeNull();
+    const writes = triggerSpy.mock.calls.length;
+    migrateLegacyPlans();
+    migrateLegacyPlans();
+    expect(triggerSpy.mock.calls.length).toBe(writes);
+    // кеш підтвердив рядки (dual-write дійшов) - слот стирається, нових записів нема
+    __setNutritionSqliteCacheForTests({
+      plans: {
+        day: {
+          planKey: "2026-11-27",
+          dataJson: JSON.stringify({
+            plan: PLAN,
+            savedAt: new Date(2026, 10, 27, 9, 0, 0).getTime(),
+          }),
+        },
+        week: {
+          planKey: "2026-11-23",
+          dataJson: JSON.stringify({
+            plan: null,
+            raw: "тиждень",
+            savedAt: new Date(2026, 10, 25, 9, 0, 0).getTime(),
+          }),
+        },
+      },
+    });
+    migrateLegacyPlans();
     expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
     expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).toBeNull();
+    expect(triggerSpy.mock.calls.length).toBe(writes);
+  });
+
+  it("dual-write не дійшов до бази: слот лишається, і наступний тік кеша повторює запис", () => {
+    markInitialPullComplete("user-1", {});
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: PLAN, savedAt: 5000 }),
+    );
+    __setNutritionSqliteCacheForTests({});
+    migrateLegacyPlans();
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+    // кеш оновився, але рядка плану в ньому немає (запис упав)
+    __setNutritionSqliteCacheForTests({});
+    migrateLegacyPlans();
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+    expect(triggerSpy).toHaveBeenCalledTimes(2);
   });
 
   it("легасі, старіший за серверний план, не перезаписує його і просто прибирається", () => {
@@ -276,7 +322,8 @@ describe("плани: очищення при закритому гейті не
       (c) => (c[1] as NutritionDualWriteState).plans ?? [],
     );
     expect(JSON.parse(written[0]!.dataJson).plan).toBeNull();
-    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    // слот лишається запасним, доки сховище не підтвердило запис
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
   });
 
   it("очищення в прогрітому кеші без рядка просто прибирає слот", () => {

@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("nutrition analyze-photo handler — Anthropic invocation", () => {
-  it("happy path: normalizes the model JSON and preserves raw text", async () => {
+  it("happy path: normalizes the model JSON and does not echo raw text (rawText: null)", async () => {
     const rawText = JSON.stringify({
       dishName: "Борщ",
       confidence: 0.82,
@@ -84,7 +84,7 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
 
     expect(res.statusCode).toBe(200);
     const body = asRecord(res.body);
-    expect(body["rawText"]).toBe(rawText);
+    expect(body["rawText"]).toBeNull();
     expect(body["result"]).toEqual({
       isFood: true,
       notFoodKind: null,

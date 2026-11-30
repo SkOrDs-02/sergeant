@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { PantryMode } from "@sergeant/shared";
 import { LLM_MACRO_LIMITS } from "@sergeant/shared";
 import { LLM_BOUNDS, clipText } from "../../lib/nutritionResponse.js";
+import { clipPlanText } from "../../lib/planText.js";
 import { env } from "../../env/env.js";
 import { extractJsonFromText } from "../../http/jsonSafe.js";
 import { parseBody } from "../../http/validate.js";
@@ -66,7 +67,7 @@ const PANTRY_RULE: Record<PantryMode, string> = {
 };
 
 export function buildDayPlanSystem(mode: PantryMode = "prefer"): string {
-  return `Ти нутріціолог і шеф-кухар. Відповідай ТІЛЬКИ українською.
+  return `Ти нутріціолог і шеф-кухар. Відповідай ТІЛЬКИ українською. Пиши лише українською: яйця, а не яйца.
 
 ${ADVICE_BOUNDARY_RULE}
 Поверни ТІЛЬКИ валідний JSON без markdown і без додаткового тексту.
@@ -168,12 +169,12 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
         : "snack";
       return {
         type,
-        label: clipText(rec["label"]) || typeLabels[type],
-        name: clipText(rec["name"]),
-        description: clipText(rec["description"], LLM_BOUNDS.longText),
+        label: clipPlanText(rec["label"]) || typeLabels[type],
+        name: clipPlanText(rec["name"]),
+        description: clipPlanText(rec["description"], LLM_BOUNDS.longText),
         ingredients: Array.isArray(rec["ingredients"])
           ? (rec["ingredients"] as unknown[])
-              .map((x) => clipText(x))
+              .map((x) => clipPlanText(x))
               .filter(Boolean)
               .slice(0, 40)
           : [],
@@ -197,7 +198,7 @@ function normalizeDayPlan(parsed: unknown): NormalizedDayPlan {
     totalProtein_g: sumMeals(normalizedMeals, "protein_g"),
     totalFat_g: sumMeals(normalizedMeals, "fat_g"),
     totalCarbs_g: sumMeals(normalizedMeals, "carbs_g"),
-    note: clipText(obj["note"], LLM_BOUNDS.longText),
+    note: clipPlanText(obj["note"], LLM_BOUNDS.longText),
   };
 }
 

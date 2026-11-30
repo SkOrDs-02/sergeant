@@ -93,4 +93,19 @@ describe("coverAiParse (D3)", () => {
       coverAiParse("молоко 1 л\nкупив у сільпо вчора", ai("Молоко")).unparsed,
     ).toEqual(["купив у сільпо вчора"]);
   });
+
+  it("C3: модель об'єднала «молоко 1 л» і «молоко 2 л» у «Молоко 3 л» - обидва рядки покриті", () => {
+    const { unparsed } = coverAiParse("молоко 1 л\nмолоко 2 л\nсир 200 г", [
+      { name: "Молоко", qty: 3, unit: "л" },
+      { name: "Сир", qty: 200, unit: "г" },
+    ] as never);
+    expect(unparsed).toEqual([]);
+  });
+
+  it("C3: кількість моделі не дорівнює сумі - зайвий рядок лишається нерозібраним", () => {
+    const { unparsed } = coverAiParse("молоко 1 л\nмолоко 2 л", [
+      { name: "Молоко", qty: 1, unit: "л" },
+    ] as never);
+    expect(unparsed).toEqual(["молоко 2 л"]);
+  });
 });

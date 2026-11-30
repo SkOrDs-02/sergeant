@@ -411,10 +411,8 @@ export default async function handler(
     }
   }
 
-  res.status(200).json({
-    categories,
-    rawText: categories.length === 0 ? out || null : null,
-  });
+  // `rawText` лишається в контракті, але веб його не читає: `null`.
+  res.status(200).json({ categories, rawText: null });
 }
 
 const GRAMS_RE =

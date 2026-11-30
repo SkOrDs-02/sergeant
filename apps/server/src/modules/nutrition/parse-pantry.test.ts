@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("nutrition parse-pantry handler", () => {
-  it("returns normalized pantry items and preserves raw text", async () => {
+  it("returns normalized pantry items and does not echo raw text (rawText: null)", async () => {
     const rawText = JSON.stringify({
       items: [
         { name: "Яблуко", qty: "3", unit: "", notes: "" },
@@ -72,7 +72,7 @@ describe("nutrition parse-pantry handler", () => {
         { name: "Яблуко", qty: 3, unit: "шт", notes: null },
         { name: "Молоко", qty: 1, unit: "л", notes: "2.5%" },
       ],
-      rawText,
+      rawText: null,
     });
     expect(invokeLLM).toHaveBeenCalledTimes(1);
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);

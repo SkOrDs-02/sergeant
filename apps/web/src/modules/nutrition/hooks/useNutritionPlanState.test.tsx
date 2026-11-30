@@ -184,7 +184,8 @@ describe("useNutritionPlanState", () => {
       markInitialPullComplete("user-1", {});
       renderHook(() => useNutritionPlanState());
       expect(trigger).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+      // слот лишається запасним, доки сховище не підтвердило запис
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
     });
     it("гейт відкрився ПІСЛЯ маунту без жодного тіку кеша: легасі-план переноситься сам", () => {
       const trigger = vi
@@ -203,7 +204,8 @@ describe("useNutritionPlanState", () => {
         markInitialPullComplete("user-1", {});
       });
       expect(trigger).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+      // слот лишається запасним, доки сховище не підтвердило запис
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
     });
   });
 });

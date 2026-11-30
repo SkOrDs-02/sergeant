@@ -12,6 +12,7 @@ import {
   pantryPromptSection,
   resolvePantryMode,
 } from "../../lib/prompt-builders.js";
+import { fixMixedScript } from "../../lib/planText.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
@@ -89,15 +90,19 @@ function normalizeWeekPlan(parsed: unknown): NormalizedWeekPlan {
       if (!d || typeof d !== "object")
         return { label: `День ${i + 1}`, note: "", meals: [] };
       const rec = d as Record<string, unknown>;
-      const label = String(rec["label"] || `День ${i + 1}`).slice(0, 40);
-      const note = String(rec["note"] || "").slice(0, 500);
+      const label = fixMixedScript(
+        String(rec["label"] || `День ${i + 1}`).slice(0, 40),
+      );
+      const note = fixMixedScript(String(rec["note"] || "").slice(0, 500));
       const meals = Array.isArray(rec["meals"])
         ? (rec["meals"] as unknown[])
             .slice(0, MAX_MEALS_PER_DAY)
             .map((x) =>
-              String(x || "")
-                .trim()
-                .slice(0, 400),
+              fixMixedScript(
+                String(x || "")
+                  .trim()
+                  .slice(0, 400),
+              ),
             )
             .filter(Boolean)
         : [];
@@ -127,7 +132,7 @@ const PANTRY_RULE: Record<PantryMode, string> = {
 };
 
 export function buildWeekPlanSystem(mode: PantryMode = "prefer"): string {
-  return `Ти шеф-кухар і планувальник харчування. Відповідай ТІЛЬКИ українською.
+  return `Ти шеф-кухар і планувальник харчування. Відповідай ТІЛЬКИ українською. Пиши лише українською: яйця, а не яйца.
 
 ${ADVICE_BOUNDARY_RULE}
 Поверни ТІЛЬКИ валідний JSON без markdown.

@@ -323,8 +323,47 @@ function withQuantityFromName(item: ShoppingItem): ShoppingItem {
   };
 }
 
-/** «вдома є: яйця 10 шт» для ручної позиції (нейтрально, без віднімання). */
-function homeNote(summary: PantryKeySummary): string {
+/**
+ * Запас у кількох вимірах одним рядком («4 шт, 500 г»): «помідор 4 шт» і
+ * «помідор 500 г» у коморі - це два рядки різних вимірів, і примітка не має
+ * згадувати лише перший.
+ */
+function stockList(totals: Partial<Record<UnitDimension, number>>): string {
+  const parts: string[] = [];
+  for (const [dim, base] of Object.entries(totals) as [
+    UnitDimension,
+    number | undefined,
+  ][]) {
+    if (base == null || base <= 1e-9) continue;
+    const nat = fromBaseNatural(base, dim);
+    parts.push(formatQty(nat.value, nat.unit));
+  }
+  return parts.join(", ");
+}
+
+/**
+ * «вдома є: яйця 10 шт» для ручної позиції (нейтрально, без віднімання).
+ * Якщо цей запас уже віднято від згенерованих позицій того самого продукту
+ * (`pool` менший за повний запас), примітка не повторює повні 10 шт, а каже
+ * залишок після них або «враховано вище».
+ */
+function homeNote(
+  summary: PantryKeySummary,
+  pool: Partial<Record<UnitDimension, number>> | undefined,
+): string {
+  const totals = summary.totalsByDimension;
+  const dims = Object.keys(totals) as UnitDimension[];
+  const consumed =
+    pool != null && dims.some((d) => (pool[d] ?? 0) < (totals[d] ?? 0) - 1e-9);
+  if (consumed) {
+    const left = stockList(pool ?? {});
+    return left
+      ? `вдома є: ${summary.displayName} ${left} (решту враховано вище)`
+      : "вдома є, враховано вище";
+  }
+  if (dims.length >= 2) {
+    return `вдома є: ${summary.displayName} ${stockList(totals)}`;
+  }
   const rep = summary.representative;
   const have = rep ? ` ${formatQty(rep.value, rep.unit)}` : "";
   return `вдома є: ${summary.displayName}${have}`;
@@ -369,7 +408,7 @@ function resolveItem(
     return {
       item: {
         ...base,
-        calcNote: homeNote(summary),
+        calcNote: homeNote(summary, pools.get(key)),
       },
       covered: false,
     };
@@ -420,7 +459,11 @@ function resolveWithSummary(
     const repDim = unitDimension(rep.unit);
     const poolLeft =
       repDim != null ? (pools.get(key)?.[repDim] ?? 0) : rep.value;
-    if (repDim != null && poolLeft > 0) {
+    const dimsCount = Object.keys(summary.totalsByDimension).length;
+    if (dimsCount >= 2) {
+      const left = stockList(pools.get(key) ?? {});
+      if (left) verify = { ...base, calcNote: `в коморі є ${left} — звір сам` };
+    } else if (repDim != null && poolLeft > 0) {
       const left = fromBaseNatural(poolLeft, repDim);
       verify = {
         ...base,
@@ -511,10 +554,26 @@ export function applyPantryToShoppingList(
   const categories: CalculatedShoppingCategory[] = [];
   const athome: AtHomeShoppingItem[] = [];
 
+  // Два проходи: ручні позиції не віднімають запас, але їхня примітка мусить
+  // бачити, що з нього вже забрали згенеровані рядки того ж продукту, навіть
+  // коли ручна стоїть у списку раніше.
+  const resolvedByItem = new Map<
+    ShoppingItem,
+    { item: ShoppingItemWithCalc; covered: boolean }
+  >();
+  for (const pass of ["generated", "manual"] as const) {
+    for (const cat of list.categories) {
+      for (const item of cat.items) {
+        if ((item.source === "manual") !== (pass === "manual")) continue;
+        resolvedByItem.set(item, resolveItem(item, summaries, pools));
+      }
+    }
+  }
+
   for (const cat of list.categories) {
     const activeItems: ShoppingItemWithCalc[] = [];
     for (const item of cat.items) {
-      const resolved = resolveItem(item, summaries, pools);
+      const resolved = resolvedByItem.get(item)!;
       if (resolved.covered) {
         athome.push({ ...resolved.item, categoryName: cat.name });
         continue;

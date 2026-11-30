@@ -69,11 +69,16 @@ export function showUndoToast(
   //
   // Небезпеку дії несе не колір, а haptic (`hapticWarning` вище) і сама
   // наявність вікна скасування з відліком.
+  // Одноразова дія: повторний виклик (другий тап, поки тост грає анімацію
+  // закриття, або Cmd/Ctrl+Z після тапу) не повторює відкат.
+  let used = false;
   return toast.show(msg, "success", duration, {
     label: undoLabel,
     // Мітка для глобального `Cmd/Ctrl+Z` — див. `ToastAction.kind`.
     kind: "undo",
     onClick: () => {
+      if (used) return;
+      used = true;
       hapticTap();
       try {
         onUndo();

@@ -109,5 +109,6 @@ export default async function handler(
   if (!isParsedJson(jsonParsed))
     throw makeAiBadOutputError(res, "parse-pantry");
   const items = normalizePantryItems(jsonParsed);
-  res.status(200).json({ items, rawText: out || null });
+  // `rawText` у контракті лишається, але ніхто не читає: віддаємо `null`.
+  res.status(200).json({ items, rawText: null });
 }

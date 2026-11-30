@@ -8,7 +8,11 @@
  * комору, завжди узгоджені (R1). Значення живе в сховищі, підписка реактивна.
  */
 import { useSyncExternalStore } from "react";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import {
+  safeReadLS,
+  safeWriteLS,
+  webKVStore,
+} from "@shared/lib/storage/storage";
 import { useStorageReady } from "../../../core/db/storageReady";
 
 /** Ключ тумблера — не сам розрахунок, лише вибір користувача. */
@@ -28,16 +32,17 @@ export function setShoppingPantryMathEnabled(next: boolean): void {
 
 export function subscribeShoppingPantryMath(listener: () => void): () => void {
   listeners.add(listener);
-  // Інша вкладка змінила тумблер: підхоплюємо без перезавантаження.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key == null || e.key === SHOPPING_PANTRY_MATH_TOGGLE_KEY) listener();
-  };
-  if (typeof window !== "undefined")
-    window.addEventListener("storage", onStorage);
+  // Інша вкладка змінила тумблер: після bootstrap ключ живе в SQLite
+  // `kv_store`, і DOM-подія `storage` туди не доходить. Спільний механізм
+  // сховища - `webKVStore.onChange` (BroadcastChannel("kv-store") для
+  // SQLite-бекенду, `storage` для localStorage-фолбеку).
+  const unsubscribeKv = webKVStore.onChange(
+    SHOPPING_PANTRY_MATH_TOGGLE_KEY,
+    listener,
+  );
   return () => {
     listeners.delete(listener);
-    if (typeof window !== "undefined")
-      window.removeEventListener("storage", onStorage);
+    unsubscribeKv();
   };
 }
 

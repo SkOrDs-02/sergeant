@@ -4,7 +4,8 @@
  * Status: Active
  */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { webKVStore } from "@shared/lib/storage/storage";
 import {
   markStorageBooting,
   markStorageReady,
@@ -49,5 +50,34 @@ describe("тумблер «Враховувати комору»", () => {
     expect(result.current).toBe(false);
     act(() => setShoppingPantryMathEnabled(true));
     expect(result.current).toBe(true);
+  });
+
+  it("підписка йде через спільний webKVStore.onChange (BroadcastChannel після bootstrap)", () => {
+    let fire: (() => void) | null = null;
+    const unsub = vi.fn();
+    const spy = vi
+      .spyOn(webKVStore, "onChange")
+      .mockImplementation((_key, listener) => {
+        fire = () => listener(JSON.stringify(false));
+        return unsub;
+      });
+    const { result, unmount } = renderHook(() =>
+      useShoppingPantryMathEnabled(),
+    );
+    expect(spy).toHaveBeenCalledWith(
+      SHOPPING_PANTRY_MATH_TOGGLE_KEY,
+      expect.any(Function),
+    );
+    act(() => {
+      localStorage.setItem(
+        SHOPPING_PANTRY_MATH_TOGGLE_KEY,
+        JSON.stringify(false),
+      );
+      fire?.();
+    });
+    expect(result.current).toBe(false);
+    unmount();
+    expect(unsub).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

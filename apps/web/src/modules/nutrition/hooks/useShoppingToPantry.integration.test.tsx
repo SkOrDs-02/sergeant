@@ -286,7 +286,9 @@ describe("покласти в комору і повернути (справжн
       true,
     );
     appendMock.mockClear();
-    act(() => result.current.pantry.revertReplenish(lines));
+    act(() => {
+      result.current.pantry.revertReplenish(lines);
+    });
     const old = rows().find((x) => x.id === "old-tom");
     expect(old).toMatchObject({ qty: 4, unit: "шт" });
     expect(appendMock.mock.calls.every((c) => c[0].itemId !== "old-tom")).toBe(
@@ -393,7 +395,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
     expect(ledgerQty("X", 4)).toBe(6);
     expect(ledgerQty("Y", 500)).toBe(800);
 
-    act(() => result.current.pantry.revertReplenish(lines));
+    act(() => {
+      result.current.pantry.revertReplenish(lines);
+    });
     expect(rowsOf(result.current.pantry, "помідор")).toEqual([
       { id: "X", qty: 4, unit: "шт" },
       { id: "Y", qty: 500, unit: "г" },
@@ -426,7 +430,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
       expect(rep).toMatchObject({ itemId: "R", deltaQty: added, unit: unit0 });
       expect(ledgerQty("R", qty0)).toBe(after);
       appendMock.mockClear();
-      act(() => result.current.pantry.revertReplenish(lines));
+      act(() => {
+        result.current.pantry.revertReplenish(lines);
+      });
       expect(rowsOf(result.current.pantry, name)[0]).toMatchObject({
         qty: qty0,
         unit: unit0,
@@ -490,7 +496,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
       { id: "X", qty: 4, unit: "шт" },
       { id: "Y", qty: 2000, unit: "г" },
     ]);
-    act(() => result.current.pantry.revertReplenish(lines));
+    act(() => {
+      result.current.pantry.revertReplenish(lines);
+    });
     expect(rowsOf(result.current.pantry, "помідор")).toEqual([
       { id: "X", qty: 4, unit: "шт" },
       { id: "Y", qty: 500, unit: "г" },
@@ -526,7 +534,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
     });
     const afterConsume = rowsOf(result.current.pantry, "гречка")[0]!;
     expect(afterConsume.qty).toBeCloseTo(1.2, 3);
-    act(() => result.current.pantry.revertReplenish(lines));
+    act(() => {
+      result.current.pantry.revertReplenish(lines);
+    });
     // Додане (0.3 кг) віднято, списане лишилось списаним: 1 − 0.1.
     expect(rowsOf(result.current.pantry, "гречка")[0]!.qty).toBeCloseTo(0.9, 3);
   });
@@ -543,7 +553,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
     act(() => {
       result.current.pantry.consumePantryItem("гречка", 100);
     });
-    act(() => result.current.pantry.revertReplenish(lines));
+    act(() => {
+      result.current.pantry.revertReplenish(lines);
+    });
     expect(rowsOf(result.current.pantry, "гречка")).toEqual([]);
   });
 
@@ -577,7 +589,9 @@ describe("replenish/revert за рядком і в одиницях рядка (
       ["Y", 300],
       ["X", 2],
     ]);
-    act(() => result.current.pantry.revertReplenish(all));
+    act(() => {
+      result.current.pantry.revertReplenish(all);
+    });
     expect(rowsOf(result.current.pantry, "помідор")).toEqual([
       { id: "X", qty: 4, unit: "шт" },
       { id: "Y", qty: 500, unit: "г" },

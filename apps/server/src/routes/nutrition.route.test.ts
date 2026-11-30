@@ -268,7 +268,7 @@ describe("nutrition parse-pantry HTTP contract", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       items: [],
-      rawText: '{"ok":true,"stub":true}',
+      rawText: null,
     });
   });
 
@@ -417,7 +417,7 @@ describe("nutrition photo AI HTTP contracts", () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body).toMatchObject({
         result: { isFood: true, dishName: "Борщ" },
-        rawText: path.endsWith("/refine-photo") ? null : modelText,
+        rawText: null,
       });
       expect(anthropicMessagesMock).toHaveBeenCalledTimes(1);
     });

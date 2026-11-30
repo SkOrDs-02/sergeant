@@ -39,6 +39,16 @@ describe("showUndoToast", () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
+  it("повторний клік (другий тап до закриття тосту) не повторює onUndo", () => {
+    const onUndo = vi.fn();
+    const toast = makeToast();
+    showUndoToast(toast, { msg: "Видалено", onUndo });
+
+    toast._captured.action?.onClick();
+    toast._captured.action?.onClick();
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
   it("якщо onUndo кидає помилку — показується error-toast (не silent)", () => {
     // Регресія: попередня реалізація ковтала виключення у `catch {}`,
     // і користувач ніколи не дізнавався, що restore не спрацював.

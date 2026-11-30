@@ -1018,8 +1018,9 @@ export const NUTRITION_BACKUP_DATA_B64_MAX = 2_500_000;
 const Base64Chunk = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64");
 
 /**
- * Зашифрований конверт бекапу Харчування - рівно те, що шле клієнт
- * (`encryptJsonToBlob` у `apps/web/.../nutritionCloudBackup.ts`): PBKDF2-SHA256
+ * Зашифрований конверт бекапу Харчування. Клієнтський хмарний бекап видалено;
+ * ендпоінт `backup-upload`/`backup-download` лишився для старих клієнтів, які
+ * шлють конверт у форматі `encryptJsonToBlob`: PBKDF2-SHA256
  * + AES-256-GCM, 16-байтова сіль (24 символи base64), 12-байтовий iv (16
  * символів). `data_b64` не коротший за тег GCM (16 байт, 24 символи).
  * `.strict()`: зайві поля відхиляються, тож plaintext не пролізе поруч із
