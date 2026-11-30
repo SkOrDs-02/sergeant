@@ -460,6 +460,49 @@ describe("aggregateRoutine", () => {
   });
 });
 
+describe("aggregateRoutine: гнучка звичка в тижні, що триває", () => {
+  beforeEach(() => {
+    clearSqliteRoutineStateCache();
+    clearSqliteCompletionsCache();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    clearSqliteRoutineStateCache();
+    clearSqliteCompletionsCache();
+  });
+
+  it("знімок середи: 2 відмітки з цілі 3 дають 67%, а не 0/0/0%", async () => {
+    // Раніше (правило досяжності) тиждень, що триває, не входив і звіт ішов на
+    // сервер як {done:0,total:0,completionRate:0}, overall 0%.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2025, 3, 9, 12, 0, 0));
+    __setRoutineSqliteStateCacheForTests({
+      habits: [
+        {
+          id: "f1",
+          name: "Біг",
+          recurrence: "flexible",
+          startDate: "2025-03-03",
+          weeklyTargetHistory: [{ from: "2025-03-03", target: 3 }],
+        },
+      ] as unknown as Habit[],
+      habitOrder: ["f1"],
+    });
+    __setRoutineSqliteCompletionsCacheForTests({
+      completions: { f1: ["2025-04-07", "2025-04-08"] },
+    });
+    const { aggregateRoutine } = await import("./useWeeklyDigest");
+    const result = aggregateRoutine("2025-04-07");
+    expect(result!.overallRate).toBe(67);
+    expect(result!.habits[0]).toEqual({
+      name: "Біг",
+      done: 2,
+      total: 3,
+      completionRate: 67,
+    });
+  });
+});
+
 describe("aggregateRoutine: «не зміг» (METRICS_VERSION 20)", () => {
   beforeEach(() => {
     clearSqliteRoutineStateCache();

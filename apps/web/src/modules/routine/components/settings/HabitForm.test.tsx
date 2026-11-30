@@ -130,6 +130,24 @@ describe("HabitForm – зміна тижневої цілі діє з наст�
     expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
   });
 
+  it("щойно створена звичка (старт цього тижня): підпису немає, це виправлення", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(
+      <Harness
+        editingId="h1"
+        initialDraft={{
+          ...flexDraft(2),
+          startDate: "2026-11-24",
+          weeklyTargetHistory: [{ from: "2026-11-24", target: 3 }],
+        }}
+      />,
+    );
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
+  });
+
   it("при створенні звички підпису немає", () => {
     render(
       <Harness initialDraft={{ recurrence: "flexible", weeklyTarget: 5 }} />,

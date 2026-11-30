@@ -191,16 +191,16 @@ export function HabitRangeGrid({
               const percentOnly = habit ? isFlexibleHabit(habit) : false;
               const percent = Math.round(row.rate * 100);
               const summary =
-                (percentOnly
-                  ? row.scheduled > 0
+                (row.scheduled === 0
+                  ? M.rowSummaryNone.replace("{name}", name)
+                  : percentOnly
                     ? M.rowSummaryPercent
                         .replace("{name}", name)
                         .replace("{percent}", String(percent))
-                    : name
-                  : M.rowSummary
-                      .replace("{name}", name)
-                      .replace("{done}", String(counts.completed))
-                      .replace("{total}", String(counts.scheduled))) +
+                    : M.rowSummary
+                        .replace("{name}", name)
+                        .replace("{done}", String(counts.completed))
+                        .replace("{total}", String(counts.scheduled))) +
                 (row.skipped > 0
                   ? M.rowSkippedSuffix.replace("{skipped}", String(row.skipped))
                   : "");

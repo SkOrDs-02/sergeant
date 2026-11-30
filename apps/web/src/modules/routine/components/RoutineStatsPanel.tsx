@@ -171,20 +171,19 @@ export function RoutineStatsPanel({
           )}
         </p>
         {summary.rate.scheduled > 0 && summary.counts.scheduled > 0 && (
-          <p
-            className="mt-2 text-style-label text-muted tabular-nums"
-            {...(summary.hasFlexible
-              ? { title: messages.routine.completionCountNote }
-              : {})}
-          >
-            {summary.counts.completed}/{summary.counts.scheduled}
+          <>
+            <p className="mt-2 text-style-label text-muted tabular-nums">
+              {summary.counts.completed}/{summary.counts.scheduled}
+            </p>
+            {/* Пояснення видиме, а не в `title`: на тач-пристрої наведення
+                немає, і розбіжність «18/22» з відсотком по ВСІХ звичках
+                лишалась би без пояснення. */}
             {summary.hasFlexible && (
-              <span className="sr-only">
-                {" "}
+              <p className="mt-1 text-style-label text-muted">
                 {messages.routine.completionCountNote}
-              </span>
+              </p>
             )}
-          </p>
+          </>
         )}
 
         {/* Обидва числа — крос-звичкові МАКСИМУМИ, не «тримаю все N днів»:

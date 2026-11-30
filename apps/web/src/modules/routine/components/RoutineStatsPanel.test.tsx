@@ -146,10 +146,14 @@ describe("RoutineStatsPanel", () => {
           currentStreak={0}
         />,
       );
-      expect(screen.getByText(/^4\/7/)).toBeInTheDocument();
-      expect(
-        screen.getAllByText(/Лічильник без звичок „N разів на тиждень“/).length,
-      ).toBeGreaterThan(0);
+      expect(screen.getByText("4/7")).toBeInTheDocument();
+      // Пояснення видиме (один елемент, не `title` і не sr-only дубль).
+      const note = screen.getByText(
+        /Лічильник без звичок „N разів на тиждень“/,
+      );
+      expect(note).toBeVisible();
+      expect(note).not.toHaveClass("sr-only");
+      expect(screen.getByText("4/7")).not.toHaveAttribute("title");
       cleanup();
       completionRateForRange.mockImplementation((() => ({
         completed: 3,

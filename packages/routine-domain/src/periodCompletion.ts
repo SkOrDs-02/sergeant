@@ -78,6 +78,12 @@ export interface RoutinePeriodCompletionOptions {
    * Не передано → `pausedFrom`, інакше останній день діапазону.
    */
   todayKey?: string | undefined;
+  /**
+   * Оцінка гнучкої звички в тижні, що триває (див. `FlexibleShareOptions`).
+   * `as-closed` — для звітів про тиждень (дайджест, порівняння тижнів, Звіти
+   * хабу); дефолт — правило досяжності для ковзних вікон.
+   */
+  weekInProgress?: "by-attainability" | "as-closed" | undefined;
 }
 
 export function calcRoutinePeriodCompletion(
@@ -122,7 +128,11 @@ export function calcRoutinePeriodCompletion(
         habit,
         doneSet,
         keys,
-        { ...scheduleOpts, todayKey: opts.todayKey },
+        {
+          ...scheduleOpts,
+          todayKey: opts.todayKey,
+          weekInProgress: opts.weekInProgress,
+        },
         habitSkips,
       );
       habitDone = flex.completed;

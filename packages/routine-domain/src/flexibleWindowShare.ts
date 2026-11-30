@@ -55,6 +55,17 @@ export interface FlexibleShareOptions {
    * «сьогодні»), інакше останній день вікна.
    */
   todayKey?: string | undefined;
+  /**
+   * Як оцінювати тиждень, що триває (METRICS_VERSION 28):
+   *  - `by-attainability` (дефолт): правило «досяжності» для ковзних вікон
+   *    Статистики (ціль ще досяжна → тиждень не входить у відсоток);
+   *  - `as-closed`: тиждень міряється як завершений станом на знімок,
+   *    `min(відмітки, ціль) / ціль`, дні вікна після «сьогодні» лишаються в
+   *    знаменнику. Для ЗВІТІВ про тиждень (дайджест, порівняння тижнів, Звіти
+   *    хабу), де період береться цілком і «ще можна встигнути» нічого не
+   *    міняє: інакше недільний знімок поточного тижня давав 0 замість 2/3.
+   */
+  weekInProgress?: "by-attainability" | "as-closed" | undefined;
 }
 
 export interface FlexibleShareResult {
@@ -78,7 +89,11 @@ export function flexibleCompletionForDays(
 
   const lastDay = validDays.reduce((a, b) => (a > b ? a : b));
   const todayRaw = opts.todayKey ?? opts.pausedFrom;
-  const today = isDateKey(todayRaw) ? dayNumberFromKey(todayRaw) : lastDay;
+  const asClosed = opts.weekInProgress === "as-closed";
+  const todayBase = isDateKey(todayRaw) ? dayNumberFromKey(todayRaw) : lastDay;
+  // as-closed: дні вікна після «сьогодні» теж у знаменнику (звітний період
+  // береться цілком); відміток там немає, тож це лише ціль тижня.
+  const today = asClosed ? Math.max(todayBase, lastDay) : todayBase;
   const scheduleOpts = {
     ...(opts.pausedFrom === undefined ? {} : { pausedFrom: opts.pausedFrom }),
     weekDoneCount: 0,
@@ -120,8 +135,8 @@ export function flexibleCompletionForDays(
     );
     const share = availInWindow / availWeek;
     const weekScheduled = effTarget * share;
-    if (monday + 6 < today) {
-      // Завершений тиждень: частка виконаної цілі.
+    if (asClosed || monday + 6 < today) {
+      // Завершений (або звітний as-closed) тиждень: частка виконаної цілі.
       scheduled += weekScheduled;
       completed += weekScheduled * Math.min(1, weekDone / effTarget);
     } else if (weekDone >= effTarget) {

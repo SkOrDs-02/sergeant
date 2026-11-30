@@ -17,6 +17,7 @@ import type {
 } from "./types.js";
 import {
   DEFAULT_WEEKLY_TARGET,
+  weekStartKeyForDateKey,
   appendWeeklyTargetInterval,
   normalizeWeeklyTarget,
   nextWeekStartKey,
@@ -172,11 +173,28 @@ export function emptyHabitDraft(): HabitDraft {
 export interface HabitDraftToPatchOptions {
   /**
    * Чернетка редагує наявну звичку. Тоді змінена тижнева ціль діє з
-   * сьогодні, а не з `startDate`: інакше інтервал «з початку» переписує
-   * оцінку всіх минулих тижнів (спека routine-flexible-weekly-frequency:
-   * «зміна цілі не переписує минуле»).
+   * понеділка наступного тижня, а не з `startDate`: інакше інтервал «з
+   * початку» переписує оцінку всіх минулих тижнів (спека
+   * routine-flexible-weekly-frequency: «зміна цілі не переписує минуле»).
+   *
+   * Не передано → виводиться з чернетки: непорожня `weeklyTargetHistory`
+   * буває лише в чернетки наявної звички (`habitToDraft`), тож це редагування.
+   * Так виклик без опції (мобільна форма) не може переписати історію цілей.
    */
   editing?: boolean;
+}
+
+/**
+ * Звичку щойно створено: єдиний запис історії діє від поточного тижня чи
+ * пізніше. Зміна цілі тут виправляє помилку введення, а не змінює режим
+ * людини, тож замінює запис (діє від його `from`), а не відкладається.
+ */
+function isFreshHabitHistory(
+  history: HabitDraft["weeklyTargetHistory"],
+  todayKey: string,
+): boolean {
+  const only = history.length === 1 ? history[0] : undefined;
+  return !!only && only.from >= weekStartKeyForDateKey(todayKey);
 }
 
 /**
@@ -191,6 +209,7 @@ export function weeklyTargetChangeStart(
   if (draft.recurrence !== "flexible") return null;
   if (draft.weeklyTargetHistory.length === 0) return null;
   if (draft.startDate && draft.startDate > todayKey) return null;
+  if (isFreshHabitHistory(draft.weeklyTargetHistory, todayKey)) return null;
   const nextMonday = nextWeekStartKey(todayKey);
   const base = draft.weeklyTargetHistory.filter((r) => r.from !== nextMonday);
   const current = weeklyTargetForDate(
@@ -227,6 +246,10 @@ function weeklyTargetHistoryForPatch(
     );
   }
   const today = dateKeyFromDate(routineTodayDate());
+  const only = draft.weeklyTargetHistory[0];
+  if (only && isFreshHabitHistory(draft.weeklyTargetHistory, today)) {
+    return appendWeeklyTargetInterval([], only.from, weeklyTarget);
+  }
   if (startDate > today) {
     const effective = weeklyTargetForDate(
       { weeklyTargetHistory: draft.weeklyTargetHistory },
@@ -303,7 +326,7 @@ export function habitDraftToPatch(
             draft,
             startDate,
             weeklyTarget,
-            options.editing === true,
+            options.editing ?? draft.weeklyTargetHistory.length > 0,
           )
         : draft.weeklyTargetHistory,
   };

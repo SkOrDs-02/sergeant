@@ -390,6 +390,9 @@ export function aggregateRoutine(weekKey: string): RoutineAggregate | null {
     // «Не зміг» з причиною виходить зі знаменника (канон routine.md §5,
     // рішення власника 2026-11-18, METRICS_VERSION 20; П-18 (А)).
     skips: state.skips ?? {},
+    // Звітний тиждень міряється цілком, станом на знімок: гнучка звичка з
+    // 2 відмітками з 3 дає 67%, а не «тиждень ще не рахується» (0%).
+    weekInProgress: "as-closed",
   });
 
   // Форма payload незмінна (Hard Rule #3): на сервер їдуть ЦІЛІ done/total

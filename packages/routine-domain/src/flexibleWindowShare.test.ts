@@ -408,3 +408,115 @@ describe("property: одна реалізація на всіх конвеєра
     }
   });
 });
+
+describe("weekInProgress: «as-closed» для звітів про тиждень", () => {
+  const weekKeys = range("2025-01-06", "2025-01-12");
+  const wed = "2025-01-08";
+  const opts = { pausedFrom: wed, todayKey: wed };
+
+  it("за замовчуванням тиждень, що триває, не входить, поки ціль досяжна", () => {
+    const r = flexibleCompletionForDays(
+      flex(),
+      new Set(["2025-01-06", "2025-01-07"]),
+      weekKeys,
+      opts,
+    );
+    expect(r.scheduled).toBe(0);
+  });
+
+  it("as-closed: 2 відмітки з 3 цілі дають 2/3, а не «не рахується»", () => {
+    const r = flexibleCompletionForDays(
+      flex(),
+      new Set(["2025-01-06", "2025-01-07"]),
+      weekKeys,
+      { ...opts, weekInProgress: "as-closed" },
+    );
+    expect(r.scheduled).toBeCloseTo(3, 9);
+    expect(r.completed).toBeCloseTo(2, 9);
+  });
+
+  it("as-closed: нуль відміток дає 0%, а не ідеальний темп", () => {
+    const r = flexibleCompletionForDays(flex(), new Set(), weekKeys, {
+      ...opts,
+      weekInProgress: "as-closed",
+    });
+    expect(r.scheduled).toBeCloseTo(3, 9);
+    expect(r.completed).toBe(0);
+  });
+
+  it("as-closed: завершений тиждень рахується як раніше", () => {
+    const done = new Set(["2025-01-06", "2025-01-07", "2025-01-08"]);
+    const sunday = "2025-01-13";
+    const a = flexibleCompletionForDays(flex(), done, weekKeys, {
+      pausedFrom: sunday,
+      todayKey: sunday,
+    });
+    const b = flexibleCompletionForDays(flex(), done, weekKeys, {
+      pausedFrom: sunday,
+      todayKey: sunday,
+      weekInProgress: "as-closed",
+    });
+    expect(b).toEqual(a);
+  });
+
+  it("calcRoutinePeriodCompletion: дайджестний знімок середи дає 67% на звичку і разом", () => {
+    const r = calcRoutinePeriodCompletion(
+      [flex()],
+      { f: ["2025-01-06", "2025-01-07"] },
+      weekKeys,
+      { ...opts, weekInProgress: "as-closed" },
+    );
+    expect(r.pct).toBe(67);
+    expect(r.perHabit[0]?.completionRate).toBe(67);
+    expect(r.perHabit[0]?.scheduled).toBeCloseTo(3, 9);
+  });
+
+  it("відрізки хабу (Пн-Ср): ідеал Пт-Сб-Нд 0%, нуль 0%, 2 з 3 дає 67%", () => {
+    const seg = (to: string) => range("2025-01-06", to);
+    const pct = (marksList: string[], today: string) =>
+      calcRoutinePeriodCompletion([flex()], { f: marksList }, seg(today), {
+        pausedFrom: today,
+        todayKey: today,
+        weekInProgress: "as-closed",
+      }).perHabit[0]?.completionRate;
+    const ideal = ["2025-01-10", "2025-01-11", "2025-01-12"];
+    expect(pct([], "2025-01-06")).toBe(0);
+    expect(pct([], "2025-01-08")).toBe(0);
+    expect(pct(ideal, "2025-01-06")).toBe(0);
+    expect(pct(ideal, "2025-01-08")).toBe(0);
+    expect(pct(ideal, "2025-01-11")).toBe(67);
+    expect(pct(ideal, "2025-01-12")).toBe(100);
+    const two = ["2025-01-06", "2025-01-07"];
+    expect(pct(two, "2025-01-08")).toBe(67);
+    expect(pct(two, "2025-01-11")).toBe(67);
+  });
+});
+
+describe("відома немонотонність правила досяжності (ФІКСАЦІЯ, не гарантія)", () => {
+  // AI-CONTEXT: це знімок ПОТОЧНОЇ поведінки правила «недосяжний поточний
+  // тиждень входить із найкращим ще можливим результатом». Відмітка заднім
+  // числом у тижні, що триває, може зробити ціль досяжною, і тиждень вийде зі
+  // знаменника: відсоток ПАДАЄ після додавання відмітки. Тест фіксує числа,
+  // щоб майбутня зміна правила була свідомою і оновила його.
+  it("ціль 7, середа, відмічено Пн; відмітка Вт заднім числом знижує відсоток", () => {
+    const wed = "2025-01-08";
+    const habit = flex({ startDate: "2024-12-02" }, 7);
+    const win = range("2025-01-02", wed);
+    const run = (done: string[]) =>
+      flexibleCompletionForDays(habit, new Set(done), win, {
+        pausedFrom: wed,
+        todayKey: wed,
+      });
+    const before = run(["2025-01-06"]);
+    const after = run(["2025-01-06", "2025-01-07"]);
+    // До: поточний тиждень недосяжний (1 + 5 < 7) і входить: 3 дні × 6/7.
+    expect(before.scheduled).toBeCloseTo(7, 9);
+    expect(before.completed).toBeCloseTo((3 * 6) / 7, 9);
+    // Після: 2 + 5 ≥ 7, ціль досяжна, тиждень виходить зі знаменника.
+    expect(after.scheduled).toBeCloseTo(4, 9);
+    expect(after.completed).toBeCloseTo(0, 9);
+    expect(after.completed / after.scheduled).toBeLessThan(
+      before.completed / before.scheduled,
+    );
+  });
+});

@@ -82,6 +82,13 @@ describe("normalizeWeeklyTargetHistory", () => {
 });
 
 describe("weeklyTargetForDate", () => {
+  it("дата раніше за перший запис дає ціль першого запису, не дефолт", () => {
+    const h = habit({
+      weeklyTargetHistory: [{ from: "2026-12-21", target: 5 }],
+    });
+    expect(weeklyTargetForDate(h, "2026-11-30")).toBe(5);
+  });
+
   it("порожня історія дає дефолт", () => {
     expect(weeklyTargetForDate(habit(), "2026-01-07")).toBe(3);
   });
@@ -93,7 +100,8 @@ describe("weeklyTargetForDate", () => {
         { from: "2026-02-01", target: 6 },
       ],
     });
-    expect(weeklyTargetForDate(h, "2025-12-31")).toBe(3);
+    // Раніше за перший запис (звичка ще не стартувала): ціль першого запису.
+    expect(weeklyTargetForDate(h, "2025-12-31")).toBe(2);
     expect(weeklyTargetForDate(h, "2026-01-15")).toBe(2);
     expect(weeklyTargetForDate(h, "2026-03-01")).toBe(6);
   });

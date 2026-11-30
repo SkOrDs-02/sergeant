@@ -10,6 +10,7 @@ import {
   normalizeReminderTimes,
   routineTodayDate,
   validateHabitDraft,
+  weeklyTargetChangeStart,
 } from "./drafts.js";
 import { habitScheduledOnDate } from "./schedule.js";
 import { habitCompletionRate } from "./streaks.js";
@@ -381,5 +382,76 @@ describe("habitDraftToPatch — історія тижневої цілі (R2)", 
       { editing: true },
     );
     expect(p.weeklyTargetHistory).toEqual(hist);
+  });
+  it("виклик без `editing` (мобільна форма) не переписує історію цілей", () => {
+    vi.useFakeTimers({ now: WED });
+    const hist = [
+      { from: "2026-11-02", target: 3 },
+      { from: "2026-11-30", target: 5 },
+    ];
+    const habit = {
+      id: "h",
+      name: "Біг",
+      recurrence: "flexible",
+      startDate: "2026-11-02",
+      weeklyTargetHistory: hist,
+    } as Habit;
+    const draft = { ...habitToDraft(habit), name: "Біг зранку" };
+    expect(draft.weeklyTarget).toBe(5);
+    // Обидва call-site-и: без опції і з `editing: true`.
+    expect(habitDraftToPatch(draft).weeklyTargetHistory).toEqual(hist);
+    expect(
+      habitDraftToPatch(draft, { editing: true }).weeklyTargetHistory,
+    ).toEqual(hist);
+  });
+
+  it("звичка, що ще не стартувала: форма показує ціль першого запису", () => {
+    vi.useFakeTimers({ now: WED });
+    const habit = {
+      id: "h",
+      name: "Біг",
+      recurrence: "flexible",
+      startDate: "2026-12-21",
+      weeklyTargetHistory: [{ from: "2026-12-21", target: 5 }],
+    } as Habit;
+    const draft = habitToDraft(habit);
+    expect(draft.weeklyTarget).toBe(5);
+    // Перейменування не пише дефолт 3.
+    expect(
+      habitDraftToPatch({ ...draft, name: "Інша" }, { editing: true })
+        .weeklyTargetHistory,
+    ).toEqual([{ from: "2026-12-21", target: 5 }]);
+  });
+
+  it("щойно створена звичка: зміна цілі замінює запис, а не відкладається", () => {
+    vi.useFakeTimers({ now: WED });
+    // startDate у поточному тижні (Пн 2026-11-23).
+    const draft = {
+      ...base,
+      startDate: "2026-11-24",
+      weeklyTarget: 2,
+      weeklyTargetHistory: [{ from: "2026-11-24", target: 3 }],
+    };
+    expect(
+      habitDraftToPatch(draft, { editing: true }).weeklyTargetHistory,
+    ).toEqual([{ from: "2026-11-24", target: 2 }]);
+    // Підпис «Нова ціль діятиме з понеділка…» у цьому випадку не потрібен.
+    expect(weeklyTargetChangeStart(draft, "2026-11-25")).toBeNull();
+    // Звичка зі стартом у майбутньому: те саме.
+    const future = {
+      ...draft,
+      startDate: "2026-12-14",
+      weeklyTargetHistory: [{ from: "2026-12-14", target: 3 }],
+    };
+    expect(
+      habitDraftToPatch(future, { editing: true }).weeklyTargetHistory,
+    ).toEqual([{ from: "2026-12-14", target: 2 }]);
+    // Звичка зі стартом у минулому тижні: відкладення як і раніше.
+    const old = {
+      ...draft,
+      startDate: "2026-11-16",
+      weeklyTargetHistory: [{ from: "2026-11-16", target: 3 }],
+    };
+    expect(weeklyTargetChangeStart(old, "2026-11-25")).toBe("2026-11-30");
   });
 });

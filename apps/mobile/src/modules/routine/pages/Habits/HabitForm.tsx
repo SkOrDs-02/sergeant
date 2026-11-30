@@ -187,9 +187,11 @@ export function HabitForm({
       return;
     }
     setErrors({});
-    onSubmit(habitDraftToPatch(draft));
+    // `editing`: зміна тижневої цілі діє з наступного понеділка і не
+    // переписує історію цілей (перейменування лишає її без змін).
+    onSubmit(habitDraftToPatch(draft, { editing: isEditing }));
     onClose();
-  }, [draft, onSubmit, onClose]);
+  }, [draft, onSubmit, onClose, isEditing]);
 
   return (
     <Sheet

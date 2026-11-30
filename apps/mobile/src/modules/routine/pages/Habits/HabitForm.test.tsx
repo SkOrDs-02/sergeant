@@ -17,7 +17,12 @@ import { AccessibilityInfo } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import type { Habit, RoutineState } from "@sergeant/routine-domain";
-import { defaultRoutineState } from "@sergeant/routine-domain";
+import {
+  dateKeyFromDate,
+  defaultRoutineState,
+  nextWeekStartKey,
+  routineTodayDate,
+} from "@sergeant/routine-domain";
 
 import { HabitForm } from "./HabitForm";
 
@@ -165,5 +170,40 @@ describe("HabitForm", () => {
     // Легасі-emoji звички апгрейдиться до slug (`glyphs.ts`).
     expect(patch.emoji).toBe("run");
     expect(patch.reminderTimes).toEqual(["08:00"]);
+  });
+  it("зберігає історію тижневих цілей при редагуванні без зміни цілі", () => {
+    const onSubmit = jest.fn();
+    const nextMonday = nextWeekStartKey(dateKeyFromDate(routineTodayDate()));
+    const history = [
+      { from: "2020-01-06", target: 3 },
+      { from: nextMonday, target: 5 },
+    ];
+    const editingHabit: Habit = {
+      id: "h-flex",
+      name: "Біг",
+      emoji: "run",
+      tagIds: [],
+      categoryId: null,
+      recurrence: "flexible",
+      startDate: "2020-01-06",
+      endDate: null,
+      timeOfDay: "",
+      reminderTimes: [],
+      weekdays: [],
+      weeklyTargetHistory: history,
+    } as Habit;
+
+    render(
+      <HabitForm
+        open
+        onClose={jest.fn()}
+        routine={makeRoutine()}
+        editingHabit={editingHabit}
+        onSubmit={onSubmit}
+      />,
+    );
+    fireEvent.press(screen.getByText("Зберегти"));
+
+    expect(onSubmit.mock.calls[0][0].weeklyTargetHistory).toEqual(history);
   });
 });

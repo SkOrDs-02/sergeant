@@ -295,6 +295,12 @@ export interface HabitsAggregateOptions {
   todayKey?: string | undefined;
 }
 
+/**
+ * Звіти хабу порівнюють ВІДРІЗКИ «до сьогодні», тож гнучка звичка в них
+ * міряється «як є на цю точку» (`as-closed`): відмітки відрізка проти цілі,
+ * без виключення тижня за правилом досяжності (воно для ковзних вікон
+ * Статистики). Нуль відміток = 0%, а не «ідеальний темп».
+ */
 export function aggregateHabits(
   state: RoutineState | null,
   dates: string[],
@@ -317,6 +323,7 @@ export function aggregateHabits(
     {
       ...(opts.pausedFrom === undefined ? {} : { pausedFrom: opts.pausedFrom }),
       ...(opts.todayKey === undefined ? {} : { todayKey: opts.todayKey }),
+      weekInProgress: "as-closed",
       // «Не зміг» з причиною виходить зі знаменника (канон routine.md §5,
       // рішення власника 2026-11-18, METRICS_VERSION 20; П-18 (А)): як у Статистиці
       // модуля, сітці й календарі.

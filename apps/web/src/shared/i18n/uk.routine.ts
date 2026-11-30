@@ -215,6 +215,8 @@ export const routinePageMessages = {
     rowSummary: "{name}: {done} з {total} виконано",
     // Гнучка звичка: лише відсоток (дробовий знаменник).
     rowSummaryPercent: "{name}: виконано {percent} %",
+    // Нічого не заплановано (або все заявлено «не зміг»): знаменник порожній.
+    rowSummaryNone: "{name}: у цьому періоді ще нічого не заплановано",
     rowSkippedSuffix: ", {skipped} – не зміг",
     legendLabel: "Легенда станів",
     stateDone: "виконано",
