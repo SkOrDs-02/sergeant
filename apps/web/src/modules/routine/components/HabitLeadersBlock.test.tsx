@@ -102,6 +102,33 @@ describe("HabitLeadersBlock", () => {
     expect(screen.getByText(flatMatch(/100 %/))).toBeInTheDocument();
   });
 
+  it("гнучка звичка в лідерах: лише відсоток, без «N/M»", () => {
+    const habits = [
+      { ...makeHabit("h1", "Біг"), recurrence: "flexible" } as Habit,
+      makeHabit("h4", "Вода"),
+    ];
+    const { container } = render(
+      <HabitLeadersBlock
+        habits={habits}
+        completions={{ h1: [], h4: [] } as unknown as Completions}
+      />,
+    );
+    // h1 (100%) — найкраща, гнучка: без лічильника.
+    expect(screen.getByText(flatMatch(/100 %/))).toBeInTheDocument();
+    expect(container.textContent).not.toContain("10/10");
+  });
+
+  it("негнучка звичка в лідерах лишає «N/M»", () => {
+    const habits = [makeHabit("h1", "Вода")];
+    const { container } = render(
+      <HabitLeadersBlock
+        habits={habits}
+        completions={{ h1: [] } as unknown as Completions}
+      />,
+    );
+    expect(container.textContent).toContain("10/10");
+  });
+
   it("з двома звичками «Найслабша» не показується, навіть коли розрив великий", () => {
     const habits = [makeHabit("h1", "Вода"), makeHabit("h2", "Спорт")];
     const completions = { h1: [], h2: [] } as unknown as Completions;

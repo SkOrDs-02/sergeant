@@ -339,6 +339,244 @@ describe("aggregateSpending", () => {
   });
 });
 
+function range(a: string, b: string): string[] {
+  const out: string[] = [];
+  const d = new Date(`${a}T12:00:00Z`);
+  const end = new Date(`${b}T12:00:00Z`);
+  for (; d <= end; d.setUTCDate(d.getUTCDate() + 1))
+    out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+
+// ── aggregateHabits ──────────────────────────────────────────────────────────
+
+describe("aggregateHabits", () => {
+  it("гнучка звичка: відрізок минулого тижня оцінюється станом на свою точку", () => {
+    // Ціль 3. Сьогодні субота 2026-11-28: поточний відрізок Пн-Сб порожній, до
+    // кінця тижня лишились сб і нд (0 + 2 < 3), тож ціль недосяжна і тиждень
+    // входить із найкращим можливим 2/3. Той самий відрізок минулого тижня
+    // (Пн-Сб, точка 2026-11-21) теж був порожній і недосяжний: відмітка
+    // зʼявилась лише в неділю, ПІСЛЯ точки порівняння. Без `todayKey`
+    // минулий тиждень оцінювався б цілком (1/3 проти 2/3 «на точку»).
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+      weekdays: [],
+      startDate: "2026-11-02",
+      weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+      archived: false,
+      paused: false,
+      createdAt: "2026-11-02T08:00:00.000Z",
+    } as unknown as Habit;
+    const state = {
+      habits: [flexible],
+      completions: { f: ["2026-11-22"] },
+      skips: {},
+    } as unknown as Parameters<typeof aggregateHabits>[0];
+    const prevDates = range("2026-11-16", "2026-11-21");
+    const curDates = range("2026-11-23", "2026-11-28");
+    const pausedFrom = "2026-11-28";
+
+    const cur = aggregateHabits(state, curDates, { pausedFrom });
+    const prev = aggregateHabits(state, prevDates, {
+      pausedFrom,
+      todayKey: "2026-11-21",
+    });
+    const prevWholeWeek = aggregateHabits(state, prevDates, { pausedFrom });
+
+    expect(cur.pct).toBe(67);
+    expect(prev.pct).toBe(cur.pct);
+    expect(prevWholeWeek.pct).not.toBe(prev.pct);
+  });
+
+  it("гнучка звичка: поточний тиждень, поки ціль досяжна, у відсоток не входить", () => {
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+      weekdays: [],
+      startDate: "2026-11-02",
+      weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+      archived: false,
+      paused: false,
+      createdAt: "2026-11-02T08:00:00.000Z",
+    } as unknown as Habit;
+    const state = {
+      habits: [flexible],
+      completions: { f: [] },
+      skips: {},
+    } as unknown as Parameters<typeof aggregateHabits>[0];
+    const cur = aggregateHabits(
+      state,
+      ["2026-11-23", "2026-11-24", "2026-11-25"],
+      { pausedFrom: "2026-11-25" },
+    );
+    expect(cur.pct).toBe(0);
+  });
+
+  const dates = ["2025-04-07", "2025-04-08", "2025-04-09"];
+
+  it("LS-ключ відсутній → count: 0, daily: {} (early return)", () => {
+    expect(aggregateWorkouts(null, dates)).toEqual({ count: 0, daily: {} });
+  });
+
+  it("malformed JSON → пустий результат (parseFizrukWorkouts swallow)", () => {
+    expect(aggregateWorkouts("not valid json", dates)).toEqual({
+      count: 0,
+      daily: {},
+    });
+  });
+
+  it("LS-ключ — порожній масив", () => {
+    expect(aggregateWorkouts("[]", dates)).toEqual({ count: 0, daily: {} });
+  });
+
+  it("workout без endedAt — не рахуємо (in-progress скіпається)", () => {
+    const raw = JSON.stringify([
+      { startedAt: new Date(2025, 3, 8, 10, 0).getTime(), endedAt: null },
+    ]);
+    expect(aggregateWorkouts(raw, dates)).toEqual({ count: 0, daily: {} });
+  });
+
+  it("3 закінчених тренування у двох днях періоду + 1 поза періодом", () => {
+    const raw = JSON.stringify([
+      // 2 у вівторок 2025-04-08
+      {
+        startedAt: new Date(2025, 3, 8, 10, 0).getTime(),
+        endedAt: new Date(2025, 3, 8, 11, 0).getTime(),
+      },
+      {
+        startedAt: new Date(2025, 3, 8, 18, 0).getTime(),
+        endedAt: new Date(2025, 3, 8, 19, 0).getTime(),
+      },
+      // 1 у середу 2025-04-09
+      {
+        startedAt: new Date(2025, 3, 9, 7, 0).getTime(),
+        endedAt: new Date(2025, 3, 9, 8, 0).getTime(),
+      },
+      // поза періодом — не враховується
+      {
+        startedAt: new Date(2025, 3, 5, 10, 0).getTime(),
+        endedAt: new Date(2025, 3, 5, 11, 0).getTime(),
+      },
+    ]);
+    expect(aggregateWorkouts(raw, dates)).toMatchInlineSnapshot(`
+      {
+        "count": 3,
+        "daily": {
+          "2025-04-08": 2,
+          "2025-04-09": 1,
+        },
+      }
+    `);
+  });
+
+  it("парсить wrapped-shape `{ workouts: … }`", () => {
+    const raw = JSON.stringify({
+      workouts: [
+        {
+          startedAt: new Date(2025, 3, 9, 7, 0).getTime(),
+          endedAt: new Date(2025, 3, 9, 8, 0).getTime(),
+        },
+      ],
+    });
+    expect(aggregateWorkouts(raw, dates)).toEqual({
+      count: 1,
+      daily: { "2025-04-09": 1 },
+    });
+  });
+});
+
+// ── aggregateSpending ────────────────────────────────────────────────────────
+
+describe("aggregateSpending", () => {
+  const dates = ["2025-04-07", "2025-04-08", "2025-04-09"];
+
+  // Mono-API amounts are in kopecks; UAH = abs(amount) / 100. Хелпер бере UAH-
+  // значення (negative для витрат) і конвертує у kopecks-shape, як це зробив
+  // би webhook.
+  function tx(id: string, amountUah: number, ts: number) {
+    return { id, amount: amountUah * 100, time: ts, description: id };
+  }
+
+  it("порожні tx → total:0, daily:{}", () => {
+    expect(
+      aggregateSpending({ txList: [], excludedTxIds: [], txSplits: {} }, dates),
+    ).toEqual({ total: 0, daily: {} });
+  });
+
+  it("дохід (amount > 0) ігнорується — рахуємо лише витрати", () => {
+    const inputs = {
+      txList: [
+        tx("income", 5000, new Date(2025, 3, 8, 10, 0).getTime()),
+        tx("food", -250, new Date(2025, 3, 8, 12, 0).getTime()),
+      ],
+      excludedTxIds: [],
+      txSplits: {},
+    };
+    expect(aggregateSpending(inputs, dates)).toEqual({
+      total: 250,
+      daily: { "2025-04-08": 250 },
+    });
+  });
+
+  it("excludedTxIds вилучає операцію зі статистики", () => {
+    const inputs = {
+      txList: [
+        tx("food", -250, new Date(2025, 3, 8, 12, 0).getTime()),
+        tx(
+          "excluded-debt-payback",
+          -10000,
+          new Date(2025, 3, 8, 13, 0).getTime(),
+        ),
+      ],
+      excludedTxIds: ["excluded-debt-payback"],
+      txSplits: {},
+    };
+    expect(aggregateSpending(inputs, dates)).toEqual({
+      total: 250,
+      daily: { "2025-04-08": 250 },
+    });
+  });
+
+  it("tx поза date-range ігнорується", () => {
+    const inputs = {
+      txList: [
+        tx("in", -100, new Date(2025, 3, 8, 12, 0).getTime()),
+        tx("out", -999, new Date(2025, 3, 5, 12, 0).getTime()), // не в dates
+      ],
+      excludedTxIds: [],
+      txSplits: {},
+    };
+    expect(aggregateSpending(inputs, dates)).toEqual({
+      total: 100,
+      daily: { "2025-04-08": 100 },
+    });
+  });
+
+  it("кілька витрат в один день → daily-сума, total = сума daily", () => {
+    const inputs = {
+      txList: [
+        tx("a", -100, new Date(2025, 3, 8, 10, 0).getTime()),
+        tx("b", -50, new Date(2025, 3, 8, 14, 0).getTime()),
+        tx("c", -200, new Date(2025, 3, 9, 19, 0).getTime()),
+      ],
+      excludedTxIds: [],
+      txSplits: {},
+    };
+    expect(aggregateSpending(inputs, dates)).toMatchInlineSnapshot(`
+      {
+        "daily": {
+          "2025-04-08": 150,
+          "2025-04-09": 200,
+        },
+        "total": 350,
+      }
+    `);
+  });
+});
+
 // ── aggregateHabits ──────────────────────────────────────────────────────────
 
 describe("aggregateHabits", () => {

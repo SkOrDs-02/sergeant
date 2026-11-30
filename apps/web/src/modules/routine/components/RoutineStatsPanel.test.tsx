@@ -124,6 +124,84 @@ describe("RoutineStatsPanel", () => {
     }
   });
 
+  it("лічильник «N/M» рахується лише по негнучких, а пояснення є тільки з гнучкими", () => {
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+    } as unknown as RoutineState["habits"][number];
+    const daily = {
+      id: "d",
+      name: "Вода",
+      recurrence: "daily",
+    } as unknown as RoutineState["habits"][number];
+    completionRateForRange.mockImplementation(((habits: unknown[]) =>
+      habits.length === 2
+        ? { completed: 0.5, scheduled: 1, rate: 0.5 }
+        : { completed: 4, scheduled: 7, rate: 0.57 }) as never);
+    try {
+      render(
+        <RoutineStatsPanel
+          routine={makeRoutine({ habits: [flexible, daily] })}
+          currentStreak={0}
+        />,
+      );
+      expect(screen.getByText(/^4\/7/)).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Лічильник без звичок „N разів на тиждень“/).length,
+      ).toBeGreaterThan(0);
+      cleanup();
+      completionRateForRange.mockImplementation((() => ({
+        completed: 3,
+        scheduled: 7,
+        rate: 0.43,
+      })) as never);
+      render(
+        <RoutineStatsPanel
+          routine={makeRoutine({ habits: [daily] })}
+          currentStreak={0}
+        />,
+      );
+      expect(screen.getByText("3/7")).toBeInTheDocument();
+      expect(screen.queryByText(/Лічильник без звичок/)).toBeNull();
+    } finally {
+      completionRateForRange.mockReset();
+      completionRateForRange.mockReturnValue({
+        completed: 3,
+        scheduled: 7,
+        rate: 0.43,
+      });
+    }
+  });
+
+  it("лише гнучкі звички: лічильника немає зовсім", () => {
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+    } as unknown as RoutineState["habits"][number];
+    completionRateForRange.mockImplementation(((habits: unknown[]) =>
+      habits.length === 1
+        ? { completed: 0.5, scheduled: 1, rate: 0.5 }
+        : { completed: 0, scheduled: 0, rate: 0 }) as never);
+    try {
+      const { container } = render(
+        <RoutineStatsPanel
+          routine={makeRoutine({ habits: [flexible] })}
+          currentStreak={0}
+        />,
+      );
+      expect(container.textContent).not.toMatch(/\d+\/\d+/);
+    } finally {
+      completionRateForRange.mockReset();
+      completionRateForRange.mockReturnValue({
+        completed: 3,
+        scheduled: 7,
+        rate: 0.43,
+      });
+    }
+  });
+
   it("labels the streak row as a best-across-habits aggregate, not a personal run", () => {
     render(<RoutineStatsPanel routine={makeRoutine()} currentStreak={7} />);
     expect(screen.getByText("7")).toBeInTheDocument();

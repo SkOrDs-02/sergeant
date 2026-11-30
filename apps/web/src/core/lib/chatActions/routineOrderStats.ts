@@ -159,7 +159,10 @@ export function habitStatsAction(input: HabitStatsAction["input"]): string {
     // Без гліфа: у полі лежить icon-slug, і «droplet Пити воду» в
     // тексті чату виглядало б як помилка рендера.
     `Статистика "${habit.name || id}" за ${days} днів:`,
-    `Виконано: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
+    // Гнучка звичка: лише відсоток (дробовий знаменник, рішення 2026-11-29).
+    isFlex
+      ? `Виконано: ${formatNumberUk(pct)}%`
+      : `Виконано: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
     `Поточна серія: ${currentStreak} ${streakUnit}`,
     `Макс. серія: ${maxStreak} ${streakUnit}`,
   ];

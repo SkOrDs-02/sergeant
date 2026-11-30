@@ -99,6 +99,45 @@ describe("HabitForm – editing mode", () => {
   });
 });
 
+describe("HabitForm – зміна тижневої цілі діє з наступного понеділка", () => {
+  afterEach(() => vi.useRealTimers());
+  const flexDraft = (target: number): Partial<HabitDraft> => ({
+    recurrence: "flexible",
+    startDate: "2026-01-05",
+    weeklyTarget: target,
+    weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+  });
+
+  it("при редагуванні зі зміною цілі показує підпис з датою понеділка", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(<Harness editingId="h1" initialDraft={flexDraft(5)} />);
+    expect(
+      screen.getByText(
+        "Нова ціль діятиме з понеділка, 30 лис. Цей тиждень дораховую за старою.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("без зміни цілі підпису немає", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(<Harness editingId="h1" initialDraft={flexDraft(3)} />);
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
+  });
+
+  it("при створенні звички підпису немає", () => {
+    render(
+      <Harness initialDraft={{ recurrence: "flexible", weeklyTarget: 5 }} />,
+    );
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
+  });
+});
+
 describe("HabitForm – advanced options disclosure", () => {
   it("shows 'Більше опцій' toggle and expands the advanced section on click", () => {
     render(<Harness />);

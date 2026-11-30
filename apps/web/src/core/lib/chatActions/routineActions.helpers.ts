@@ -11,6 +11,7 @@ import {
   calcRoutinePeriodCompletion,
   dateKeyMinusDays,
   habitCompletionRate,
+  isFlexibleHabit,
   roundedCompletionCounts,
   type Habit,
   type HabitSkip,
@@ -174,8 +175,11 @@ export function habitTrendText(
         exact.completed,
         exact.scheduled,
       );
+      // Гнучка звичка: лише відсоток (дробовий знаменник, рішення 2026-11-29).
       parts.push(
-        `  ${h.name || h.id}: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
+        isFlexibleHabit(h)
+          ? `  ${h.name || h.id}: ${formatNumberUk(pct)}%`
+          : `  ${h.name || h.id}: ${completed}/${scheduled} (${formatNumberUk(pct)}%)`,
       );
     }
   }

@@ -4,6 +4,7 @@ import {
   validateHabitDraft,
   resolveHabitGlyph,
   routineUid,
+  nextWeekStartKey,
   weeklyTargetForDate,
 } from "@sergeant/routine-domain";
 import { useToast } from "@shared/hooks/useToast";
@@ -76,9 +77,11 @@ function habitToDraft(habit: Habit): HabitDraft {
         ? habit.weekdays
         : [0, 1, 2, 3, 4, 5, 6],
     paused: habit.paused === true,
+    // Ціль, що діятиме з наступного понеділка: відкладену зміну не губимо
+    // при редагуванні інших полів (рішення власника 2026-11-29).
     weeklyTarget: weeklyTargetForDate(
       habit,
-      dateKeyFromDate(routineTodayDate()),
+      nextWeekStartKey(dateKeyFromDate(routineTodayDate())),
     ),
     weeklyTargetHistory: normalizeWeeklyTargetHistory(
       habit.weeklyTargetHistory,

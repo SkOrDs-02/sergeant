@@ -91,6 +91,31 @@ describe("HabitRangeGrid", () => {
     ).toBeInTheDocument();
   });
 
+  it("гнучка звичка: лише відсоток, без «N/M»; решта як було", () => {
+    render(
+      <HabitRangeGrid
+        habits={[
+          habit("water", "Вода"),
+          habit("run", "Біг", {
+            recurrence: "flexible",
+            weekdays: [],
+            weeklyTargetHistory: [{ from: "2026-01-01", target: 3 }],
+          }),
+        ]}
+        completions={{ water: ["2026-01-10"], run: ["2026-01-05"] }}
+        days={7}
+        hint="останні 7 днів"
+      />,
+    );
+    // Негнучка: «1/7 ·» є; гнучка: лічильника немає, є відсоток в aria-label.
+    expect(screen.getByText("1/7 ·")).toBeInTheDocument();
+    expect(screen.getAllByText(/\/\d+ ·/)).toHaveLength(1);
+    expect(
+      screen.getByRole("img", { name: /^Біг: виконано \d+ % · / }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Біг: .* з .* виконано/)).toBeNull();
+  });
+
   it("renders weekday labels on the 7-day slice but not on 30 days", () => {
     const { unmount } = renderGrid(7);
     // Вікно нд 04.01 … сб 10.01 — починається з «Нд».

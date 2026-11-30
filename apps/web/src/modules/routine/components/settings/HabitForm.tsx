@@ -1,4 +1,7 @@
-import { HABIT_NAME_MAX_LEN } from "@sergeant/routine-domain";
+import {
+  HABIT_NAME_MAX_LEN,
+  weeklyTargetChangeStart,
+} from "@sergeant/routine-domain";
 import { pluralTimes } from "@sergeant/shared";
 import {
   useEffect,
@@ -11,6 +14,8 @@ import {
 import { cn } from "@shared/lib/ui/cn";
 import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import { messages } from "@shared/i18n/uk";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { anchoredTodayKey } from "../../lib/dayAnchor";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
@@ -109,6 +114,9 @@ export function HabitForm({
   const recurrenceLabelId = `${fieldIds}-recurrence`;
   // Ліміт стосується нового введення: наявна довша назва (81–200) не
   // блокує набір і зберігається без змін.
+  const targetChangeFrom = editingId
+    ? weeklyTargetChangeStart(habitDraft, anchoredTodayKey())
+    : null;
   const savedNameLen = editingId
     ? (routine.habits.find((h) => h.id === editingId)?.name?.length ?? 0)
     : 0;
@@ -319,6 +327,19 @@ export function HabitForm({
           <p className="text-style-body text-muted mt-2">
             Дні обирати не треба: відмічай тоді, коли вийшло.
           </p>
+          {/* Рішення власника 2026-11-29: змінена ціль діє з понеділка
+              наступного тижня, поточний тиждень дораховується за старою. */}
+          {editingId && targetChangeFrom && (
+            <p className="text-style-body text-muted mt-1">
+              {messages.routine.weeklyTargetFromMonday.replace(
+                "{date}",
+                formatDayKeyUk(targetChangeFrom, {
+                  relative: false,
+                  todayKey: anchoredTodayKey(),
+                }),
+              )}
+            </p>
+          )}
         </div>
       )}
 

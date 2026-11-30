@@ -13,6 +13,7 @@ import {
 } from "../lib/streaks";
 import {
   dateKeyMinusDays,
+  isFlexibleHabit,
   roundedCompletionCounts,
 } from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../lib/dayAnchor";
@@ -88,10 +89,27 @@ export function RoutineStatsPanel({
       // знаменник, що в героєві, рядках по звичках, лідерах і картці звички.
       { pausedFrom: todayKey, skips: routine.skips ?? {} },
     );
+    // Лічильник «N/M» лише по НЕгнучких звичках (рішення власника
+    // 2026-11-29): у гнучкої знаменник дробовий, і «0/1 · 86%» читалось би як
+    // помилка. Відсоток вище рахується по ВСІХ звичках.
+    const hasFlexible = habits.some((h) => !h.archived && isFlexibleHabit(h));
+    const countsRate = hasFlexible
+      ? completionRateForRange(
+          habits.filter((h) => !isFlexibleHabit(h)),
+          completions,
+          dateKeyMinusDays(todayKey, range.days - 1),
+          todayKey,
+          { pausedFrom: todayKey, skips: routine.skips ?? {} },
+        )
+      : rate;
     return {
       maxAllTime,
       rate,
-      counts: roundedCompletionCounts(rate.completed, rate.scheduled),
+      hasFlexible,
+      counts: roundedCompletionCounts(
+        countsRate.completed,
+        countsRate.scheduled,
+      ),
     };
   }, [
     routine.habits,
@@ -152,9 +170,20 @@ export function RoutineStatsPanel({
             "–"
           )}
         </p>
-        {summary.rate.scheduled > 0 && (
-          <p className="mt-2 text-style-label text-muted tabular-nums">
+        {summary.rate.scheduled > 0 && summary.counts.scheduled > 0 && (
+          <p
+            className="mt-2 text-style-label text-muted tabular-nums"
+            {...(summary.hasFlexible
+              ? { title: messages.routine.completionCountNote }
+              : {})}
+          >
             {summary.counts.completed}/{summary.counts.scheduled}
+            {summary.hasFlexible && (
+              <span className="sr-only">
+                {" "}
+                {messages.routine.completionCountNote}
+              </span>
+            )}
           </p>
         )}
 

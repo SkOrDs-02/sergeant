@@ -922,6 +922,26 @@ describe("habit_stats", () => {
     expect(out).not.toContain("Останні пропуски");
   });
 
+  // Рішення власника 2026-11-29: у гнучкої звички знаменник дробовий, тож у
+  // тексті чату лише відсоток, без «N/M».
+  it("гнучка звичка: «Виконано» лише відсотком, без N/M", () => {
+    seedHabit("h1", "Басейн", {
+      recurrence: "flexible",
+      weeklyTargetHistory: [{ from: "2026-01-01", target: 1 }],
+    });
+    const seeded = loadRoutineState();
+    saveRoutineState({
+      ...seeded,
+      completions: { ...seeded.completions, h1: ["2026-04-06", "2026-04-13"] },
+    });
+    const out = call({
+      name: "habit_stats",
+      input: { habit_id: "h1", period_days: 30 },
+    });
+    expect(out).toMatch(/Виконано: \d+%/);
+    expect(out).not.toMatch(/Виконано: \d+\/\d+/);
+  });
+
   // П-18 (А), 2026-11-18: «не зміг» виходить зі знаменника відсотка всюди,
   // де він показується, і в чаті теж (той самий `habitCompletionRate`).
   it("П-18: день «не зміг» поза знаменником — 2/2, а не 2/3", () => {

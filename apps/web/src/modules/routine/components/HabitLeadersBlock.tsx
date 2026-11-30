@@ -5,6 +5,7 @@ import { habitCompletionRate } from "../lib/streaks";
 import { anchoredTodayKey } from "../lib/dayAnchor";
 import {
   dateKeyMinusDays,
+  isFlexibleHabit,
   roundedCompletionCounts,
 } from "@sergeant/routine-domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -58,6 +59,8 @@ export function HabitLeadersBlock({
           habit: h,
           ...r,
           counts: roundedCompletionCounts(r.completed, r.scheduled),
+          // Гнучка звичка: лише відсоток (рішення власника 2026-11-29).
+          percentOnly: isFlexibleHabit(h),
         };
       })
       .filter((r) => r.scheduled > 0);
@@ -96,8 +99,9 @@ export function HabitLeadersBlock({
             {best.habit.name}
           </p>
           <p className="text-style-label text-muted mt-0.5 tabular-nums">
-            <Measure value={Math.round(best.rate * 100)} unit="%" /> ·{" "}
-            {best.counts.completed}/{best.counts.scheduled}
+            <Measure value={Math.round(best.rate * 100)} unit="%" />
+            {!best.percentOnly &&
+              ` · ${best.counts.completed}/${best.counts.scheduled}`}
           </p>
         </div>
         {worst && (
@@ -107,8 +111,9 @@ export function HabitLeadersBlock({
               {worst.habit.name}
             </p>
             <p className="text-style-label text-muted mt-0.5 tabular-nums">
-              <Measure value={Math.round(worst.rate * 100)} unit="%" /> ·{" "}
-              {worst.counts.completed}/{worst.counts.scheduled}
+              <Measure value={Math.round(worst.rate * 100)} unit="%" />
+              {!worst.percentOnly &&
+                ` · ${worst.counts.completed}/${worst.counts.scheduled}`}
             </p>
           </div>
         )}
