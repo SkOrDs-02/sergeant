@@ -4456,14 +4456,14 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/full-2026-11-25/unit-summary.txt"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
       "new_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
       "new_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
       "action": "keep",
       "genre": "active-work",
@@ -5128,7 +5128,7 @@
       "canonical_owner": "docs/work/specs/nutrition-household-portions.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/nutrition-kitchen-equipment.md",
       "new_path": "docs/work/specs/nutrition-kitchen-equipment.md",
       "action": "keep",
       "genre": "active-work",
