@@ -14,6 +14,7 @@
 import { finiteOrNull } from "@sergeant/shared";
 
 import { epley1rm } from "../../lib/workoutStats.js";
+import { itemHasVolume } from "../workouts/measureItem.js";
 import { isWorkingSet } from "../workouts/setCompletion.js";
 import type { DashboardPRItem, DashboardWorkoutInput } from "./types.js";
 
@@ -51,7 +52,8 @@ export function computeTopPRs(
     if (!w || typeof w.endedAt !== "string" || !w.endedAt) continue;
     const items = w.items ?? [];
     for (const item of items) {
-      if (item?.type !== "strength") continue;
+      // «Лише повтори» (вага — залишок) PR за вагою не дає, як і тоннаж.
+      if (!itemHasVolume(item)) continue;
       const exerciseId =
         typeof item?.exerciseId === "string" ? item.exerciseId : "";
       if (!exerciseId) continue;

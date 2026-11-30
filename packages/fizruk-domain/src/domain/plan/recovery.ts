@@ -27,7 +27,6 @@
  * two stay in sync as the recovery formula evolves.
  */
 
-import { kyivDayEndMs } from "@sergeant/shared";
 import {
   computeRecoveryBy,
   type MuscleState,
@@ -106,15 +105,16 @@ function isValidDateKey(key: string): boolean {
 }
 
 /**
- * End-of-day timestamp for `dateKey` in **Europe/Kyiv** — the instant we
+ * End-of-day timestamp for `dateKey` in the **device** timezone (ADR-0078) — the instant we
  * evaluate recovery at. Using 23:59:59.999 makes workouts that started
  * that very day count toward the day's load (rather than slipping into
- * the next calendar cell). Kyiv-anchored so the evaluation point doesn't
- * drift with the runtime timezone (domain invariant).
+ * the next calendar cell). Device-local, бо ключ дня — особиста доба користувача.
  */
 function endOfLocalDateMs(dateKey: string): number | null {
   if (!isValidDateKey(dateKey)) return null;
-  return kyivDayEndMs(dateKey);
+  const [y, mo, d] = dateKey.split("-").map(Number);
+  // Локальний (пристрою) кінець доби: new Date сам тримає DST-доби.
+  return new Date(y ?? 1970, (mo ?? 1) - 1, d ?? 1, 23, 59, 59, 999).getTime();
 }
 
 function toMuscleSummary(m: MuscleState): DayRecoveryMuscle {

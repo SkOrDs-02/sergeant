@@ -6,6 +6,7 @@
  * etc.) so both platforms stay byte-identical in their computed views.
  */
 
+import { deviceDayKey } from "@sergeant/shared";
 import { dateKeyFromYMD, todayDateKey } from "./calendar.js";
 import type {
   MonthlyPlanState,
@@ -34,7 +35,7 @@ export function getTodayTemplateId(
 
 /**
  * Bucket `workouts[]` into a `{ [dateKey]: Workout[] }` map keyed by
- * the local-date prefix of `startedAt`. Only `planned` workouts with
+ * the device-local day of `startedAt`. Only `planned` workouts with
  * a non-empty `startedAt` contribute; order within a bucket follows
  * the input array so callers can sort upstream if they need to.
  *
@@ -50,7 +51,15 @@ export function aggregatePlannedByDate(
     if (!w || w.planned !== true) continue;
     const started = typeof w.startedAt === "string" ? w.startedAt : "";
     if (started.length < 10) continue;
-    const key = started.slice(0, 10);
+    // Дата без часу — уже день-ключ; повний ISO (з `Z`/зсувом) переводимо
+    // в день ПРИСТРОЮ (ADR-0078), а не беремо UTC-префікс.
+    let key: string;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(started)) key = started;
+    else {
+      const t = Date.parse(started);
+      if (!Number.isFinite(t)) continue;
+      key = deviceDayKey(t);
+    }
     const list = out[key];
     if (list) list.push(w);
     else out[key] = [w];

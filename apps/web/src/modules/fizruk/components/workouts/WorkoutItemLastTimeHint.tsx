@@ -9,6 +9,12 @@ import type {
 } from "@sergeant/fizruk-domain";
 import { messages } from "@shared/i18n/uk";
 import { formatDateShort } from "@shared/lib/time/formatDate";
+import {
+  formatClockMinSec,
+  formatDistanceHuman,
+  formatMeasureSets,
+  formatSetSeconds,
+} from "../../lib/measureFormat";
 import { calcCardioMetrics } from "./activeWorkoutLib";
 import { isSetCompleted } from "@sergeant/fizruk-domain/domain";
 
@@ -57,14 +63,16 @@ export function WorkoutItemLastTimeHint({
   if (!last) return null;
   if (last.type === "strength") return null;
   const text =
-    last.type === "distance"
+    formatMeasureSets(last) ??
+    (last.type === "distance"
       ? (() => {
           const m = calcCardioMetrics(last.distanceM, last.durationSec);
+          const dist = formatDistanceHuman(last.distanceM ?? 0);
           return m
-            ? `${last.distanceM ?? 0}\u202Fм · ${m.pace}`
-            : `${last.distanceM ?? 0}\u202Fм за ${last.durationSec ?? 0}\u202Fс`;
+            ? `${dist} · ${m.pace}`
+            : `${dist} за ${formatClockMinSec(last.durationSec ?? 0)}`;
         })()
-      : `${last.durationSec ?? 0}\u202Fс`;
+      : formatSetSeconds(last.durationSec ?? 0));
   if (!text) return null;
   return (
     <div className="text-style-caption text-subtle mb-1">

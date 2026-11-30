@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   aggregatePlannedByDate,
@@ -112,5 +112,33 @@ describe("monthIsEmpty", () => {
       { id: "a", planned: true, startedAt: "2025-03-05T08:00:00Z" },
     ]);
     expect(monthIsEmpty(defaultMonthlyPlanState(), map, 2025, 2)).toBe(false);
+  });
+});
+
+describe("aggregatePlannedByDate — день пристрою (ADR-0078)", () => {
+  const orig = process.env["TZ"];
+  afterEach(() => {
+    if (orig === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = orig;
+  });
+  const w = { id: "w1", planned: true, startedAt: "2026-11-25T02:00:00.000Z" };
+
+  it("Нью-Йорк: 02:00Z — це ще 24-те", () => {
+    process.env["TZ"] = "America/New_York";
+    expect(Object.keys(aggregatePlannedByDate([w]))).toEqual(["2026-11-24"]);
+  });
+  it("Київ: 25-те", () => {
+    process.env["TZ"] = "Europe/Kyiv";
+    expect(Object.keys(aggregatePlannedByDate([w]))).toEqual(["2026-11-25"]);
+  });
+  it("дата без часу лишається як є", () => {
+    process.env["TZ"] = "America/New_York";
+    expect(
+      Object.keys(
+        aggregatePlannedByDate([
+          { id: "w2", planned: true, startedAt: "2026-11-25" },
+        ]),
+      ),
+    ).toEqual(["2026-11-25"]);
   });
 });

@@ -62,7 +62,12 @@ import {
 import { messages } from "@shared/i18n/uk";
 import { WorkoutStatTile } from "./WorkoutStatTile";
 import { fmtLoose, volumeFractionDigits } from "../../lib/numberFmt";
-import { formatMeasureSets } from "../../lib/measureFormat";
+import {
+  formatClockMinSec,
+  formatDistanceHuman,
+  formatMeasureSets,
+  formatSetSeconds,
+} from "../../lib/measureFormat";
 import { WorkoutMomentLine } from "./WorkoutMomentLine";
 import { WorkoutSummaryTimeEditor } from "./WorkoutSummaryTimeEditor";
 import { WorkoutSummaryItemEditor } from "./WorkoutSummaryItemEditor";
@@ -130,9 +135,9 @@ function formatItemDetail(item: WorkoutItem, rpeLabel: string): string {
   if (item.type === "distance") {
     const distM = Number(item.distanceM) || 0;
     const durSec = Number(item.durationSec) || 0;
-    return `${distM} м · ${formatDurShort(durSec)}`;
+    return `${formatDistanceHuman(distM)} · ${formatClockMinSec(durSec)}`;
   }
-  return formatDurShort(Number(item.durationSec) || 0);
+  return formatSetSeconds(Number(item.durationSec) || 0);
 }
 
 export function WorkoutSummaryView({

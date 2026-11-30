@@ -147,11 +147,11 @@ export interface HeroCardProps {
   /** Invoked for the empty state's secondary "Програми" CTA. */
   readonly onOpenPrograms: () => void;
   /**
-   * Порожній стан: почати тренування просто зараз. Опційний — за
+   * Порожній стан: відкрити аркуш вибору старту. Опційний — за
    * відсутності hero лишається старою парою «шаблон / програми», тож
    * споживачі поза `Dashboard` (Storybook, тести) не ламаються.
    */
-  readonly onQuickStart?: (() => void) | undefined;
+  readonly onRequestStart?: (() => void) | undefined;
   /**
    * Optional top slot — Phase 6.7 mounts the persistent PR badge
    * here. The shell renders it first, above the kicker, right-aligned by
@@ -221,7 +221,9 @@ export function HeroCard(props: HeroCardProps) {
           body={body}
           onOpenTemplates={props.onOpenTemplates}
           onOpenPrograms={props.onOpenPrograms}
-          {...(props.onQuickStart ? { onQuickStart: props.onQuickStart } : {})}
+          {...(props.onRequestStart
+            ? { onRequestStart: props.onRequestStart }
+            : {})}
           cornerSlot={cornerSlot}
         />
       );

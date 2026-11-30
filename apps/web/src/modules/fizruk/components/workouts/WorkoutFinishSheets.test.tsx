@@ -352,7 +352,7 @@ describe("WorkoutFinishSheets — injury step", () => {
     expect(header?.className).toContain("sticky");
 
     const actionsRow = screen.getByRole("button", {
-      name: "Нічого не позначати",
+      name: "Пропустити: нічого не позначати",
     }).parentElement;
     expect(actionsRow?.className).toContain("sticky");
   });
@@ -361,7 +361,7 @@ describe("WorkoutFinishSheets — injury step", () => {
     const setFinishFlash = vi.fn();
     renderSheets(makeFlash({ step: "injury" }), setFinishFlash);
     fireEvent.click(
-      screen.getByRole("button", { name: "Нічого не позначати" }),
+      screen.getByRole("button", { name: "Пропустити: нічого не позначати" }),
     );
     const updater = setFinishFlash.mock.calls[0]![0] as (
       f: FinishFlashState,

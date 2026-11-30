@@ -47,6 +47,11 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 
+import {
+  isExerciseMeasure,
+  type ExerciseMeasure,
+} from "@sergeant/fizruk-domain/domain";
+
 import { fizrukStorage } from "./fizrukStorageInstance";
 import {
   assertFizrukBackupShape,
@@ -63,7 +68,9 @@ import {
   extractDailyLogSnapshots,
   extractInjurySnapshots,
   extractMeasurementSnapshots,
+  extractExercisePrefSnapshots,
   extractMonthlyPlanSnapshot,
+  extractProgramsSnapshot,
   extractWorkoutSnapshots,
   extractWorkoutTemplateSnapshots,
   peekFizrukDualWriteState,
@@ -168,6 +175,10 @@ const FIZRUK_BACKUP_SLICES = {
   workoutTemplates: TEMPLATES_STORAGE_KEY,
   injuries: "fizruk_injuries_v1",
   monthlyPlan: MONTHLY_PLAN_STORAGE_KEY,
+  /** Памʼять типу виміру вправи: мапа `id -> measure`. Додано 2026-11-29. */
+  exercisePrefs: "fizruk_exercise_prefs_v1",
+  /** Активна програма: `{ activeProgramId }`. Додано 2026-11-29. */
+  programs: "fizruk_programs_v1",
 } as const;
 
 /**
@@ -196,6 +207,12 @@ export function buildFizrukFullBackupPayload() {
     [FIZRUK_BACKUP_SLICES.injuries]: JSON.stringify(cache.injuries),
     [FIZRUK_BACKUP_SLICES.monthlyPlan]: cache.monthlyPlan
       ? JSON.stringify(cache.monthlyPlan)
+      : null,
+    [FIZRUK_BACKUP_SLICES.exercisePrefs]: JSON.stringify(
+      cache.exercisePrefs ?? {},
+    ),
+    [FIZRUK_BACKUP_SLICES.programs]: cache.programs
+      ? JSON.stringify({ activeProgramId: cache.programs.activeProgramId })
       : null,
   };
   return {
@@ -287,6 +304,16 @@ const FIZRUK_SLICE_CHECKS: ReadonlyArray<{
     label: "план місяця",
     shape: "object",
   },
+  {
+    key: FIZRUK_BACKUP_SLICES.exercisePrefs,
+    label: "тип виміру вправ",
+    shape: "object",
+  },
+  {
+    key: FIZRUK_BACKUP_SLICES.programs,
+    label: "активна програма",
+    shape: "object",
+  },
 ];
 
 function corruptSliceError(label: string): Error {
@@ -368,6 +395,15 @@ export function validateFizrukFullBackupPayload(
     if (key === FIZRUK_BACKUP_SLICES.workouts && !workoutsNestedOk(value)) {
       throw corruptSliceError(label);
     }
+    // Невалідний тип виміру відхиляє файл: екстрактор мовчки відкинув би запис,
+    // а в `replace` це стерло б усі prefs.
+    if (
+      key === FIZRUK_BACKUP_SLICES.exercisePrefs &&
+      isPlainObject(value) &&
+      !Object.values(value).every(isExerciseMeasure)
+    ) {
+      throw corruptSliceError(label);
+    }
   }
   return d;
 }
@@ -430,6 +466,12 @@ function mergeFizrukState(
     ),
     injuries: addMissingBy(prev.injuries, replaced.injuries, byId),
     monthlyPlan: prev.monthlyPlan ?? replaced.monthlyPlan,
+    programs: prev.programs ?? replaced.programs ?? null,
+    exercisePrefs: addMissingBy(
+      prev.exercisePrefs ?? [],
+      replaced.exercisePrefs ?? [],
+      byId,
+    ),
   };
 }
 
@@ -480,7 +522,12 @@ function backupOntoFizrukState(
   );
   const injuries = sliceRaw(data, FIZRUK_BACKUP_SLICES.injuries);
   const monthlyPlan = sliceRaw(data, FIZRUK_BACKUP_SLICES.monthlyPlan);
+  const exercisePrefs = sliceRaw(data, FIZRUK_BACKUP_SLICES.exercisePrefs);
+  const programs = sliceRaw(data, FIZRUK_BACKUP_SLICES.programs);
 
+  // Кожен ключ `FizrukDualWriteState` мусить бути тут: або з файлу, або
+  // перенесений з `prev`. Зріз, якого немає в обʼєкті, diff читає як
+  // «порожньо» і шле delete на кожен рядок (аудит 2026-11, пачка C).
   return {
     workouts:
       workouts === undefined
@@ -530,5 +577,20 @@ function backupOntoFizrukState(
       monthlyPlan === undefined
         ? prev.monthlyPlan
         : extractMonthlyPlanSnapshot(parseJsonObject(monthlyPlan)),
+    exercisePrefs:
+      exercisePrefs === undefined
+        ? (prev.exercisePrefs ?? [])
+        : extractExercisePrefSnapshots(
+            (parseJsonObject(exercisePrefs) ?? {}) as Record<
+              string,
+              ExerciseMeasure
+            >,
+          ),
+    // `null` у файлі (відсутній рядок або текст "null") = «файл програми не
+    // везе»: лишаємо поточну, не знімаємо.
+    programs:
+      programs === undefined || parseJsonObject(programs) === null
+        ? (prev.programs ?? null)
+        : extractProgramsSnapshot(parseJsonObject(programs)),
   };
 }

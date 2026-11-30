@@ -254,6 +254,7 @@ export async function applyFizrukDualWriteOps(
     userId: options.userId,
     clientTs: options.clientTs,
     logger: options.logger ?? DEFAULT_LOGGER,
+    replay: options.replay,
   });
 }
 
@@ -275,7 +276,7 @@ export type WorkoutSet = {
 async function upsertWorkout(
   client: SqliteMigrationClient,
   w: FizrukWorkoutSnapshot,
-  { userId, clientTs }: DualWriteRuntime,
+  { userId, clientTs, replay }: DualWriteRuntime,
 ): Promise<void> {
   const groupsJson = JSON.stringify(w.groups ?? []);
   const warmupJson = w.warmup ? JSON.stringify(w.warmup) : null;
@@ -286,6 +287,11 @@ async function upsertWorkout(
   const programId = w.programRef?.programId ?? null;
   const programSlot = w.programRef ? w.programRef.slot : null;
 
+  // Реплей журналу: попередній прогін міг лишити рядок локально без outbox.
+  // Скорочення «не змінився» обходимо лише для рядка, який записав САМЕ цей
+  // запис журналу (`updated_at === clientTs`); решта лишається як у звичайному
+  // шляху, інакше незмінений рядок пішов би на сервер з чужою міткою і затер
+  // зміну з іншого пристрою.
   const workoutUnchanged = await liveRowUnchanged(
     client,
     "fizruk_workouts",
@@ -303,6 +309,7 @@ async function upsertWorkout(
       program_id: programId,
       program_slot: programSlot,
     },
+    replay ? clientTs : undefined,
   );
 
   if (!workoutUnchanged) {
@@ -353,7 +360,7 @@ async function upsertWorkout(
 
   const items = w.items ?? [];
   for (const [i, item] of items.entries()) {
-    await upsertWorkoutItem(client, item, w.id, userId, clientTs, i);
+    await upsertWorkoutItem(client, item, w.id, userId, clientTs, i, replay);
   }
 
   const itemIds = items.map((it) => it.id);
@@ -375,6 +382,7 @@ async function upsertWorkoutItem(
   userId: string,
   clientTs: string,
   sortOrder: number,
+  replay: boolean | undefined,
 ): Promise<void> {
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
   const musclesSecondary = JSON.stringify(item.musclesSecondary ?? []);
@@ -398,6 +406,7 @@ async function upsertWorkoutItem(
       measure: itemMeasureColumn(item),
       sort_order: sortOrder,
     },
+    replay ? clientTs : undefined,
   );
 
   if (!itemUnchanged) {
@@ -455,7 +464,16 @@ async function upsertWorkoutItem(
   const sets = item.sets ?? [];
   for (const [s, set] of sets.entries()) {
     const setId = `${item.id}:s${s}`;
-    await upsertWorkoutSet(client, setId, item.id, userId, clientTs, set, s);
+    await upsertWorkoutSet(
+      client,
+      setId,
+      item.id,
+      userId,
+      clientTs,
+      set,
+      s,
+      replay,
+    );
   }
 
   const setIds = sets.map((_, s) => `${item.id}:s${s}`);

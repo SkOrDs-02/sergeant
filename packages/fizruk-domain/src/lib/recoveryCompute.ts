@@ -2,7 +2,7 @@
  * Shared muscle-recovery computation logic used by `useRecovery` and recovery forecasts.
  */
 
-import { kyivCalendarDaysBetween } from "@sergeant/shared";
+import { deviceDayKey } from "@sergeant/shared";
 import { isSetCompleted } from "../domain/workouts/setCompletion.js";
 import { sumCompletedSets } from "../domain/workouts/measureRecords.js";
 import type {
@@ -105,6 +105,19 @@ export interface WellbeingSignal {
   windowHours: number;
 }
 
+/**
+ * Календарні дні між двома моментами за годинником ПРИСТРОЮ (ADR-0078):
+ * `a - b`, кількість перетнутих локальних північ. Тренування вчора о 23:00 —
+ * «1 день тому» і зранку, і за поясом, відмінним від київського.
+ */
+function deviceCalendarDaysBetween(aMs: number, bMs: number): number {
+  const toUtcMidnight = (ms: number): number => {
+    const [y, m, d] = deviceDayKey(ms).split("-").map(Number);
+    return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+  };
+  return Math.round((toUtcMidnight(aMs) - toUtcMidnight(bMs)) / 86400000);
+}
+
 function ageHours(at: string | undefined, nowMs: number): number | null {
   if (typeof at !== "string" || at.length === 0) return null;
   const t = Date.parse(at);
@@ -139,18 +152,39 @@ export function computeWellbeingSignal(
   };
   if (!dailyLogEntries || dailyLogEntries.length === 0) return empty;
 
-  const sorted = [...dailyLogEntries].sort((a, b) =>
-    (b.at || "").localeCompare(a.at || ""),
-  );
+  // Порівнюємо числові мітки часу, не рядки: `localeCompare` ламається на
+  // різних зсувах (`+02:00` vs `Z`) і форматах. Запис із майбутнього відносно
+  // моменту оцінки (синк з пристрою з хибним годинником) не береться; запис
+  // без придатної дати не має права вибиратись «найсвіжішим».
+  const stamped: Array<{ e: Partial<DailyLogEntry>; t: number }> = [];
+  for (const e of dailyLogEntries) {
+    const parsed = typeof e?.at === "string" ? Date.parse(e.at) : NaN;
+    if (Number.isFinite(parsed) && parsed > nowMs) continue;
+    // Без придатної дати лишається в списку (щоб `stale` бачив «журнал є»),
+    // але сортується останнім і віку не має.
+    stamped.push({ e, t: Number.isFinite(parsed) ? parsed : -Infinity });
+  }
+  stamped.sort((a, b) => b.t - a.t);
+  const sorted = stamped.map((x) => x.e);
+
+  // `null`, `""` і не-число — «не вказано». `0` — свідоме «не спав» (форма
+  // приймає 0..24, чат-тул пише 0), і воно мусить сповільнювати відновлення.
+  const hasSleep = (e: Partial<DailyLogEntry>): boolean => {
+    const v: unknown = e.sleepHours;
+    if (v == null || v === "") return false;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0;
+  };
+  const hasEnergy = (e: Partial<DailyLogEntry>): boolean => {
+    const v: unknown = e.energyLevel;
+    if (v == null || v === "") return false;
+    return Number.isFinite(Number(v));
+  };
 
   // Find the most recent entry that has sleep data
-  const latestSleepEntry = sorted.find(
-    (e) => e.sleepHours != null && Number.isFinite(Number(e.sleepHours)),
-  );
+  const latestSleepEntry = sorted.find(hasSleep);
   // Find the most recent entry that has energy data
-  const latestEnergyEntry = sorted.find(
-    (e) => e.energyLevel != null && Number.isFinite(Number(e.energyLevel)),
-  );
+  const latestEnergyEntry = sorted.find(hasEnergy);
 
   const sleepAgeHours = ageHours(latestSleepEntry?.at, nowMs);
   const energyAgeHours = ageHours(latestEnergyEntry?.at, nowMs);
@@ -245,8 +279,13 @@ export function computeRecoveryBy(
   }
 
   for (const w of workouts || []) {
+    // Заплановане (`plan_workout` у чаті) — намір, не навантаження.
+    if (w["planned"] === true) continue;
     const t = w.startedAt ? Date.parse(w.startedAt) : NaN;
     if (!Number.isFinite(t)) continue;
+    // Майбутнє тренування (інший пристрій із хибним годинником) ще не
+    // відбулось: не фарбує мʼяз у «червоне» наперед.
+    if (t > nowMs) continue;
     // AI-DANGER: нижня межа обовʼязкова. `nowMs - t <= WEEK` саме по собі
     // істинне і для ВІДʼЄМНОЇ різниці, тож тренування з майбутньою датою
     // зараховувалось би як уже виконане навантаження. Форма ретро-запису
@@ -260,6 +299,9 @@ export function computeRecoveryBy(
     const in14d = age >= 0 && age <= FORTNIGHT;
     for (const it of w.items || []) {
       const ptsBase = loadPointsForItem(it);
+      // Вправа без зарахованого навантаження (усі рядки `done:false`) не
+      // чіпає мʼяз: інакше `lastAt` ставив би «червоний» при fatigue 0.
+      if (!(ptsBase > 0)) continue;
       const ageDays = Math.max(0, (nowMs - t) / DAY);
       const decay = Math.exp(-ageDays / 2.2);
 
@@ -291,9 +333,9 @@ export function computeRecoveryBy(
 
   for (const m of Object.values(by)) {
     if (m.lastAt != null) {
-      // Kyiv calendar days, not elapsed 24h windows: a workout yesterday
-      // at 23:00 is "1 день тому" this morning (domain invariant).
-      m.daysSince = clamp(kyivCalendarDaysBetween(nowMs, m.lastAt), 0, 999);
+      // Календарні дні ПРИСТРОЮ (ADR-0078), не 24-год вікна: тренування
+      // вчора о 23:00 — «1 день тому» зранку.
+      m.daysSince = clamp(deviceCalendarDaysBetween(nowMs, m.lastAt), 0, 999);
     }
     const ds = m.daysSince ?? Infinity;
     if (m.lastAt == null) m.status = "green";

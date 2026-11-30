@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
-import { pluralExercises } from "@sergeant/shared";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import { pluralExercises, pluralUa } from "@sergeant/shared";
+import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
+import { templateExercisePlans } from "@sergeant/fizruk-domain/domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Input } from "@shared/components/ui/Input";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
@@ -13,11 +14,14 @@ import {
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
 import { Icon } from "@shared/components/ui/Icon";
+import { ChoiceCheckbox } from "@shared/components/ui/Choice";
 import { Tooltip } from "@shared/components/ui/Tooltip";
+import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { WorkoutTemplate } from "../hooks/useWorkoutTemplates";
 import { SupersetBadge } from "./workouts/SupersetBadge";
+import { TemplateExercisePlanList } from "./templates/TemplateExercisePlanList";
 
 type GroupType = "superset" | "circuit";
 
@@ -32,6 +36,8 @@ type WorkoutTemplatesSectionProps = {
   exercises: FizrukData.RawExerciseDef[];
   search: (query: string) => FizrukData.RawExerciseDef[];
   templates: WorkoutTemplate[];
+  /** Історія тренувань: з неї виводиться план вправ шаблону (F5). */
+  workouts?: readonly Workout[];
   addTemplate: (
     name: string,
     exerciseIds: string[],
@@ -54,6 +60,7 @@ export function WorkoutTemplatesSection({
   exercises,
   search,
   templates,
+  workouts,
   addTemplate,
   updateTemplate,
   removeTemplate,
@@ -80,6 +87,17 @@ export function WorkoutTemplatesSection({
     }
     return m;
   }, [exercises]);
+
+  const plansByTemplate = useMemo(
+    () =>
+      new Map(
+        (templates || []).map((t) => [
+          t.id,
+          templateExercisePlans(workouts, t.exerciseIds),
+        ]),
+      ),
+    [templates, workouts],
+  );
 
   const exIdToGroup = useMemo(() => {
     const m = new Map();
@@ -242,7 +260,7 @@ export function WorkoutTemplatesSection({
               ))}
               {pickList.length === 0 && (
                 <div className="p-3 text-style-caption text-muted text-center">
-                  Нічого не знайшов
+                  {messages.fizruk.templateSection.nothingFound}
                 </div>
               )}
             </div>
@@ -322,38 +340,31 @@ export function WorkoutTemplatesSection({
                       key={`${id}_${idx}`}
                       className={`flex items-center gap-2 rounded-panel border px-2 py-1.5 transition-colors ${isSelected ? "border-line bg-panelHi" : group ? "border-line bg-panelHi" : "border-line bg-bg"}`}
                     >
-                      {groupSelectMode && (
-                        <button
-                          type="button"
-                          className="focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
-                          aria-label={ex?.name?.uk || ex?.name?.en || id}
-                          aria-pressed={isSelected}
-                          onClick={() => handleToggleGroupSelect(id)}
-                        >
-                          <span
-                            aria-hidden
-                            className={`flex h-[22px] w-[22px] items-center justify-center rounded-check border ${isSelected ? "border-text bg-text text-bg" : "border-line bg-bg"}`}
-                          >
-                            {isSelected ? "✓" : null}
-                          </span>
-                        </button>
-                      )}
                       <span className="text-style-caption text-muted w-5 text-center tabular-nums">
                         {idx + 1}
                       </span>
-                      <span className="flex-1 text-style-label truncate min-w-0">
-                        {ex?.name?.uk || ex?.name?.en || id}
-                      </span>
+                      {groupSelectMode ? (
+                        <ChoiceCheckbox
+                          className="min-h-[44px] min-w-0 flex-1 px-1 py-1"
+                          checked={isSelected}
+                          onChange={() => handleToggleGroupSelect(id)}
+                          label={ex?.name?.uk || ex?.name?.en || id}
+                        />
+                      ) : (
+                        <span className="flex-1 text-style-label truncate min-w-0">
+                          {ex?.name?.uk || ex?.name?.en || id}
+                        </span>
+                      )}
                       {group && <SupersetBadge type={group.type} compact />}
                       {group && !groupSelectMode && (
                         <Tooltip
-                          content="Прибрати з групи"
+                          content={messages.fizruk.templateSection.ungroup}
                           placement="top-center"
                         >
                           <button
                             type="button"
-                            className="inline-flex items-center justify-center text-danger-strong dark:text-danger hover:text-danger px-1"
-                            aria-label="Прибрати з групи"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-danger-strong dark:text-danger hover:text-danger px-1 focus-ring"
+                            aria-label={messages.fizruk.templateSection.ungroup}
                             onClick={() => handleRemoveGroup(group.id)}
                           >
                             <Icon name="x-circle" size="sm" />
@@ -368,7 +379,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Вище"
                             onClick={() => move(idx, -1)}
                           >
-                            <Icon name="arrow-up" size={15} aria-hidden />
+                            <Icon name="arrow-up" size="sm" aria-hidden />
                           </button>
                           <button
                             type="button"
@@ -376,7 +387,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Нижче"
                             onClick={() => move(idx, 1)}
                           >
-                            <Icon name="arrow-down" size={15} aria-hidden />
+                            <Icon name="arrow-down" size="sm" aria-hidden />
                           </button>
                           <button
                             type="button"
@@ -384,7 +395,7 @@ export function WorkoutTemplatesSection({
                             aria-label="Прибрати з шаблону"
                             onClick={() => removeAt(idx)}
                           >
-                            <Icon name="trash" size={15} aria-hidden />
+                            <Icon name="trash" size="sm" aria-hidden />
                           </button>
                         </>
                       )}
@@ -440,53 +451,69 @@ export function WorkoutTemplatesSection({
           (templates || []).map((t) => (
             <div
               key={t.id}
-              className="px-4 py-3 border-b border-line last:border-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+              className="px-4 py-3 border-b border-line last:border-0"
             >
-              <div className="min-w-0 flex-1">
-                <div className="text-style-label text-text truncate">
-                  {t.name}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-style-label text-text truncate">
+                    {t.name}
+                  </div>
+                  <div className="text-style-caption text-muted">
+                    {(t.exerciseIds || []).length}{" "}
+                    {pluralExercises((t.exerciseIds || []).length)}
+                    {(t.groups || []).length > 0 && (
+                      <span className="ml-2 text-text">
+                        · {(t.groups || []).length}{" "}
+                        {pluralUa((t.groups || []).length, {
+                          one: messages.fizruk.templateCard.supersetOne,
+                          few: messages.fizruk.templateCard.supersetFew,
+                          many: messages.fizruk.templateCard.supersetMany,
+                        })}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="text-style-caption text-muted">
-                  {(t.exerciseIds || []).length}{" "}
-                  {pluralExercises((t.exerciseIds || []).length)}
-                  {(t.groups || []).length > 0 && (
-                    <span className="ml-2 text-text">
-                      · {(t.groups || []).length} суперсет
-                      {(t.groups || []).length > 1 ? "и" : ""}
-                    </span>
+                <div className="flex flex-wrap gap-1.5 shrink-0 justify-end">
+                  {typeof onStartTemplate === "function" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      tone="neutral"
+                      className="h-10 min-h-[44px] px-3"
+                      onClick={() => onStartTemplate(t)}
+                      disabled={!(t.exerciseIds || []).length}
+                    >
+                      {messages.fizruk.templateCard.start}
+                    </Button>
                   )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5 shrink-0 justify-end">
-                {typeof onStartTemplate === "function" && (
                   <Button
                     size="sm"
-                    className="h-10 min-h-[44px] px-3 bg-text text-bg border-line hover:bg-panelHi dark:text-bg dark:hover:bg-panelHi"
-                    onClick={() => onStartTemplate(t)}
-                    disabled={!(t.exerciseIds || []).length}
+                    variant="outline"
+                    className="h-10 min-w-[44px] px-3"
+                    onClick={() => startEdit(t)}
                   >
-                    Почати
+                    Змінити
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-10 min-w-[44px] px-3"
-                  onClick={() => startEdit(t)}
-                >
-                  Змінити
-                </Button>
-                <Button
-                  size="sm"
-                  variant="soft"
-                  tone="danger"
-                  aria-label={`Видалити шаблон ${t.name}`}
-                  className="h-10 min-w-[44px] px-3"
-                  onClick={() => setConfirmDeleteId(t.id)}
-                >
-                  <Icon name="trash" size={15} aria-hidden />
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    tone="danger"
+                    aria-label={`Видалити шаблон ${t.name}`}
+                    className="h-10 min-w-[44px] px-3"
+                    onClick={() => setConfirmDeleteId(t.id)}
+                  >
+                    <Icon name="trash" size="sm" aria-hidden />
+                  </Button>
+                </div>
               </div>
+              <TemplateExercisePlanList
+                exerciseIds={t.exerciseIds || []}
+                nameOf={(id) => {
+                  const ex = byId.get(id);
+                  return ex?.name?.uk || ex?.name?.en || id;
+                }}
+                plans={plansByTemplate.get(t.id) ?? new Map()}
+              />
             </div>
           ))
         )}

@@ -17,13 +17,16 @@ import {
   type SetCompletionItemContext,
 } from "@sergeant/fizruk-domain/domain";
 import { messages } from "@shared/i18n/uk";
-import {
-  MAX_DISTANCE_M,
-  MAX_DURATION_SEC,
-  MAX_REPS,
-  MAX_WEIGHT_KG,
-} from "../../lib/numericBounds";
+import { MAX_REPS, MAX_WEIGHT_KG } from "../../lib/numericBounds";
 import { fmtLoose } from "../../lib/numberFmt";
+import { formatSetValues } from "../../lib/measureFormat";
+import {
+  SET_INPUT_CLASS,
+  SetMeasureField,
+  type SetMeasureKind,
+} from "./SetMeasureFields";
+import { SetSteppers } from "./SetSteppers";
+import { stepBase, stepPatch, type StepValues } from "../../lib/setStepBase";
 import { RPE_CELL_CLASS, WorkoutSetRpeMenu } from "./WorkoutSetRpeMenu";
 import { isWorkoutSetType, type WorkoutSetType } from "@sergeant/shared";
 import {
@@ -96,6 +99,17 @@ export interface WorkoutSetRowProps {
    * тригером панелі типу. Без пропа номер лише показує літеру типу.
    */
   onChangeSetType?: ((t: WorkoutSetType | null) => void) | undefined;
+  /**
+   * Крок ваги вправи (`weightStepKg`). З пропом активний рядок силової
+   * вправи (кг × повт) у живій сесії показує панель кроків `SetSteppers`.
+   */
+  weightStepKg?: number | undefined;
+  /** Атомарний запис кількох полів: два виклики поспіль перетерли б один одного. */
+  onChangeValues?:
+    | ((patch: { weightKg?: number; reps?: number; done?: boolean }) => void)
+    | undefined;
+  /** Підказка наступного підходу: база кроку порожнього рядка (замість «було»). */
+  stepHint?: StepValues | null | undefined;
 }
 
 /**
@@ -120,18 +134,14 @@ export function isSetDone(
   return isSetCompleted(s, item);
 }
 
-// Колонка RPE має ширину `RPE_CELL_CLASS` (`w-11` на обох типах
+// Колонка RPE має ширину `RPE_CELL_CLASS` (`w-[44px]` на обох типах
 // вказівника: порожня клітинка несе підпис «RPE», фідбек власника
 // 2026-11-19), і шапка бере той самий клас, тож сітка не пливе.
 // Кошика в рядку більше немає (рішення founder-а 2026-11-18): «Видалити
 // підхід» стоїть дією під рядками (`WorkoutItemCard`), а його 44 px +
 // проміжок віддано полям.
 
-// `px-2`, не `px-3`: поле секунд чи метрів мусить вміщати плейсхолдер
-// діапазону плану («20–40») і чотиризначне число; з `px-3` у двопольному
-// рядку на 390 px він різався до «20–4(» (зйомка 2026-11-18).
-const INPUT_CLASS =
-  "bg-bg px-2 font-semibold tabular-nums placeholder:font-normal read-only:opacity-70 read-only:cursor-not-allowed";
+const INPUT_CLASS = SET_INPUT_CLASS;
 
 type FieldKey = "weight" | "reps" | "distance" | "time";
 
@@ -139,32 +149,6 @@ type FieldKey = "weight" | "reps" | "distance" | "time";
 export function rowFields(measure: ExerciseMeasure): FieldKey[] {
   const f = measureFields(measure);
   return (["weight", "reps", "distance", "time"] as const).filter((k) => f[k]);
-}
-
-/** Ціле значення поля секунд чи метрів і чи вписане число було понад стелю. */
-function parseIntField(
-  raw: string,
-  max: number,
-): { value: number; over: boolean } {
-  const parsed = clampNumericInput(raw, Number.MAX_SAFE_INTEGER);
-  return {
-    value: Math.floor(Math.min(parsed, max)),
-    over: parsed > max,
-  };
-}
-
-function ghostText(ghost: WorkoutSet, fields: FieldKey[]): string {
-  return fields
-    .map((k) =>
-      k === "weight"
-        ? fmtLoose(ghost.weightKg ?? 0)
-        : k === "reps"
-          ? String(ghost.reps ?? 0)
-          : k === "time"
-            ? String(ghost.durationSec ?? 0)
-            : String(ghost.distanceM ?? 0),
-    )
-    .join("×");
 }
 
 /**
@@ -201,6 +185,9 @@ export function WorkoutSetRow({
   showCheck = true,
   onSetDone,
   onChangeSetType,
+  weightStepKg,
+  onChangeValues,
+  stepHint,
 }: WorkoutSetRowProps) {
   const sr = messages.fizruk.setRow;
   const ss = messages.fizruk.session;
@@ -213,7 +200,10 @@ export function WorkoutSetRow({
   const setNumber = index + 1;
   const ghostSet = ghost && !done && !isReadOnly ? ghost : null;
   const countRef = useRef<HTMLInputElement>(null);
-  const [overflow, setOverflow] = useState<"time" | "distance" | null>(null);
+  const [overflow, setOverflow] = useState<{
+    kind: SetMeasureKind;
+    text: string;
+  } | null>(null);
   const fields = rowFields(measure);
   const countBy = measureCountsBy(measure);
   // Вага — єдине десяткове поле рядка (повторення цілі), тож кома потрібна
@@ -224,9 +214,29 @@ export function WorkoutSetRow({
     set.weightKg || "",
     MAX_WEIGHT_KG,
     (value) => onChangeWeight(value ?? 0),
+    // Кома для uk: скопований «+ Підхід» рядок не мусить показувати «80.5»
+    // поруч із введеним «80,5». Парсинг приймає обидва роздільники.
+    { decimalComma: true },
   );
 
-  const ghostLabel = ghostSet ? ghostText(ghostSet, fields) : null;
+  // Панель кроків: лише активний незарахований рядок у живій сесії (✓ є
+  // лише там). Для вправ «лише повтори» (власна вага) — лише кроки повторів.
+  const hasWeight = fields.includes("weight");
+  const showSteppers =
+    weightStepKg !== undefined &&
+    isCurrent &&
+    !isReadOnly &&
+    !done &&
+    showCheck &&
+    countBy === "reps" &&
+    Boolean(onChangeValues);
+  const base = stepBase(set, stepHint, ghostSet);
+  const stepWeight = (weightKg: number) =>
+    onChangeValues?.(stepPatch("weightKg", weightKg, base, hasWeight));
+  const stepReps = (reps: number) =>
+    onChangeValues?.(stepPatch("reps", reps, base, hasWeight));
+
+  const ghostLabel = ghostSet ? formatSetValues(ghostSet, measure) : null;
   // Рядок уже має лічильну величину, але позначений незробленим (план
   // програми, «+ Підхід» у живій сесії): ✓ зараховує його як є.
   const filledNotDone =
@@ -237,7 +247,7 @@ export function WorkoutSetRow({
     countBy === "time"
       ? mr.fillSecAria
       : countBy === "distance"
-        ? mr.fillMetersAria
+        ? mr.fillKmAria
         : ss.fillRepsAria;
   // Знімається лише ЯВНА позначка: рядок, зарахований за значеннями без
   // прапорця (людина вписала повтори й тапає ✓), як і раніше підтверджує
@@ -246,7 +256,7 @@ export function WorkoutSetRow({
   const checkAria = done
     ? `${sr.numberAriaPrefix} ${setNumber}: ${explicitlyDone ? sd.doneAria : sr.doneAriaLabel}`
     : filledNotDone && onSetDone
-      ? `${sr.numberAriaPrefix} ${setNumber}: ${sd.markDoneAria.replace("{values}", ghostText(set, fields))}`
+      ? `${sr.numberAriaPrefix} ${setNumber}: ${sd.markDoneAria.replace("{values}", formatSetValues(set, measure))}`
       : ghostLabel
         ? `${sr.numberAriaPrefix} ${setNumber}: ${ss.repeatGhostAria} ${ghostLabel} ${ss.repeatGhostAriaSuffix}`
         : `${sr.numberAriaPrefix} ${setNumber}: ${sr.notDoneAriaLabel}, ${fillAria}`;
@@ -275,84 +285,55 @@ export function WorkoutSetRow({
     countRef.current?.focus();
   };
 
-  const intInput = (key: "reps" | "time" | "distance") => {
-    const isCount =
-      (key === "reps" && countBy === "reps") ||
-      (key === "time" && countBy === "time") ||
-      (key === "distance" && countBy === "distance");
-    const value =
-      key === "reps"
-        ? set.reps
-        : key === "time"
-          ? set.durationSec
-          : set.distanceM;
-    const ghostValue =
-      key === "reps"
-        ? ghostSet?.reps
-        : key === "time"
-          ? ghostSet?.durationSec
-          : ghostSet?.distanceM;
-    const placeholder =
-      ghostSet && ghostValue != null
-        ? String(ghostValue)
-        : key === "time" && timePlaceholder && !isReadOnly
-          ? timePlaceholder
-          : "";
-    const max =
-      key === "reps"
-        ? MAX_REPS
-        : key === "time"
-          ? MAX_DURATION_SEC
-          : MAX_DISTANCE_M;
-    const aria =
-      key === "reps"
-        ? sr.repsAriaLabel
-        : key === "time"
-          ? mr.secAriaLabel
-          : mr.metersAriaLabel;
-    const errorId =
-      key !== "reps" && overflow === key
-        ? `set-${setNumber}-${key}-error`
-        : undefined;
-    return (
-      <div key={key} className="min-w-0 flex-1">
-        <Input
-          ref={isCount ? countRef : undefined}
-          size="sm"
-          className={INPUT_CLASS}
-          type="number"
-          inputMode="numeric"
-          placeholder={placeholder}
-          min={0}
-          max={max}
-          step={1}
-          aria-label={aria}
-          aria-invalid={errorId ? true : undefined}
-          aria-describedby={errorId}
-          value={Number(value) || ""}
-          readOnly={isReadOnly}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => {
-            if (key === "reps") {
-              onChangeReps(clampNumericInput(e.target.value, MAX_REPS));
-              return;
-            }
-            const { value: n, over } = parseIntField(e.target.value, max);
-            setOverflow(over ? key : null);
-            if (key === "time") onChangeDuration?.(n);
-            else onChangeDistance?.(n);
-          }}
-        />
-      </div>
-    );
-  };
+  const repsInput = () => (
+    <div key="reps" className="min-w-0 flex-1">
+      <Input
+        ref={countBy === "reps" ? countRef : undefined}
+        size="sm"
+        className={INPUT_CLASS}
+        type="number"
+        inputMode="numeric"
+        placeholder={
+          ghostSet && ghostSet.reps != null ? String(ghostSet.reps) : ""
+        }
+        min={0}
+        max={MAX_REPS}
+        step={1}
+        aria-label={sr.repsAriaLabel}
+        value={Number(set.reps) || ""}
+        readOnly={isReadOnly}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) =>
+          onChangeReps(clampNumericInput(e.target.value, MAX_REPS))
+        }
+      />
+    </div>
+  );
 
-  const overflowText =
-    overflow === "time"
-      ? mr.tooManySec.replace("{max}", String(MAX_DURATION_SEC))
-      : overflow === "distance"
-        ? mr.tooManyMeters.replace("{max}", String(MAX_DISTANCE_M))
-        : null;
+  const measureField = (kind: SetMeasureKind) => (
+    <SetMeasureField
+      key={kind}
+      kind={kind}
+      withDistance={fields.includes("distance")}
+      set={set}
+      ghostSet={ghostSet}
+      isReadOnly={isReadOnly}
+      timePlaceholder={timePlaceholder}
+      inputRef={countBy === kind ? countRef : undefined}
+      errorId={
+        overflow?.kind === kind ? `set-${setNumber}-${kind}-error` : undefined
+      }
+      onChangeDuration={onChangeDuration}
+      onChangeDistance={onChangeDistance}
+      onOverflow={(k, text) =>
+        setOverflow((cur) =>
+          text ? { kind: k, text } : cur?.kind === k ? null : cur,
+        )
+      }
+    />
+  );
+
+  const overflowText = overflow?.text ?? null;
 
   return (
     <div>
@@ -411,8 +392,10 @@ export function WorkoutSetRow({
                 onChange={weightDraft.onChange}
               />
             </div>
+          ) : k === "reps" ? (
+            repsInput()
           ) : (
-            intInput(k)
+            measureField(k)
           ),
         )}
         {onChangeRpe && (
@@ -428,17 +411,24 @@ export function WorkoutSetRow({
             type="button"
             disabled={isReadOnly}
             aria-label={checkAria}
-            aria-pressed={onSetDone ? explicitlyDone : undefined}
+            // Стан для скрінрідера від того самого предиката, що й заливка.
+            aria-pressed={onSetDone ? done : undefined}
             data-set-slot="check"
             className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors",
+              "flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-lg border transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
               "disabled:cursor-not-allowed",
               done
-                ? "border-line bg-panelHi text-text hover:bg-panelHi"
+                ? // Зроблений рядок читається з першого погляду: заливка
+                  // основного темного кольору (як у відміченого чекбокса
+                  // розминки), а не ледь помітний `bg-panelHi` проти `bg-panel`.
+                  "border-text bg-text text-bg hover:opacity-90"
                 : ghostSet
-                  ? "border-line bg-panel text-text hover:bg-panelHi"
-                  : "border-line bg-panel text-text opacity-70 hover:opacity-100",
+                  ? "border-control bg-panel text-text hover:bg-panelHi"
+                  : // Межа контролу без `opacity`: прозорість усієї кнопки
+                    // з'їдала край до 1.1:1 у темній. «Порожність» ✓ несе
+                    // приглушена іконка, а не вимкнений вигляд.
+                    "border-control bg-panel text-muted hover:text-text",
             )}
             onClick={handleCheck}
           >
@@ -446,9 +436,20 @@ export function WorkoutSetRow({
           </button>
         ) : null}
       </div>
+      {showSteppers && weightStepKg !== undefined ? (
+        <SetSteppers
+          setNumber={setNumber}
+          weightKg={base.weightKg}
+          reps={base.reps}
+          showWeight={hasWeight}
+          stepKg={weightStepKg}
+          onStepWeight={stepWeight}
+          onStepReps={stepReps}
+        />
+      ) : null}
       {overflowText && (
         <p
-          id={`set-${setNumber}-${overflow}-error`}
+          id={`set-${setNumber}-${overflow?.kind}-error`}
           role="alert"
           className="pl-8 pt-0.5 text-style-caption text-danger"
         >
@@ -482,8 +483,10 @@ export function WorkoutSetColumnHeader({
       : k === "reps"
         ? ss.columnReps
         : k === "time"
-          ? mr.columnSec
-          : mr.columnMeters;
+          ? fields.includes("distance")
+            ? mr.columnClock
+            : mr.columnSec
+          : mr.columnKm;
   return (
     <div
       className="flex items-center gap-2 px-1 -mx-1"
@@ -492,7 +495,12 @@ export function WorkoutSetColumnHeader({
     >
       <span className={SET_NUMBER_CELL_CLASS} />
       {fields.map((k) => (
-        <span key={k} className="flex-1 px-3 text-style-caption text-subtle">
+        // `min-w-0 flex-1 text-center`: підпис стоїть по центру свого поля, як і
+        // значення в ньому (`SET_INPUT_CLASS`), а не зсунутий лівіше.
+        <span
+          key={k}
+          className="min-w-0 flex-1 text-center text-style-caption text-subtle"
+        >
           {caption(k)}
         </span>
       ))}
@@ -500,7 +508,7 @@ export function WorkoutSetColumnHeader({
           ширини ті самі, що в рядку. */}
       {showRpe ? <span data-set-slot="rpe" className={RPE_CELL_CLASS} /> : null}
       {showCheck ? (
-        <span data-set-slot="check" className="w-11 shrink-0" />
+        <span data-set-slot="check" className="w-[44px] shrink-0" />
       ) : null}
     </div>
   );

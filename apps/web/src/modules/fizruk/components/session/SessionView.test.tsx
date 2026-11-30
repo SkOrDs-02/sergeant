@@ -254,6 +254,42 @@ describe("SessionView — list", () => {
     expect(screen.queryByRole("button", { name: /Суперсет \(/ })).toBeNull();
   });
 
+  it("D2: картка вправи перемонтовується між вправами (key), стан не їде на сусідню", () => {
+    const { rerender } = renderView({ focusItemId: "a" });
+    const before = screen.getAllByLabelText("Вага в кілограмах")[0];
+    rerender(
+      <ToastProvider>
+        <RestTimerContext.Provider
+          value={{
+            restTimer: null,
+            setRestTimer: vi.fn() as unknown as Dispatch<
+              SetStateAction<RestTimerState | null>
+            >,
+          }}
+        >
+          <SessionView
+            activeWorkout={workout()}
+            activeDuration="12:34"
+            lastByExerciseId={{}}
+            recBy={{}}
+            injurySites={new Set<never>()}
+            removeItem={removeItem}
+            updateItem={updateItem}
+            updateWorkout={updateWorkout}
+            onFinishClick={onFinishClick}
+            onDeleteWorkout={onDeleteWorkout}
+            onCollapse={onCollapse}
+            onOpenItem={onOpenItem}
+            onAddExercise={onAddExercise}
+            focusItemId="b"
+          />
+        </RestTimerContext.Provider>
+      </ToastProvider>,
+    );
+    const after = screen.getAllByLabelText("Вага в кілограмах")[0];
+    expect(after).not.toBe(before);
+  });
+
   it("expands the warmup chip and seeds the default checklist", () => {
     renderView();
     fireEvent.click(screen.getByRole("button", { name: "Розминка" }));
@@ -499,7 +535,7 @@ describe("SessionView — групи вправ", () => {
         name: "Ще дії з тренуванням: Жим лежачи",
       }),
     );
-    fireEvent.click(screen.getByRole("menuitem", { name: "Розгрупувати" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Розпустити групу" }));
     expect(updateWorkout).toHaveBeenCalledWith("w1", { groups: [] });
   });
 });
@@ -612,5 +648,54 @@ describe("SessionView — Фз-1 екран не гасне", () => {
     renderView();
     await Promise.resolve();
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionView — «Далі: <вправа>» у доці", () => {
+  it("у доці вправи є кнопка «Далі», що веде на наступну вправу (onOpenItem → replace)", () => {
+    renderView({ focusItemId: "b" });
+    fireEvent.click(screen.getByRole("button", { name: "Далі: Тяга штанги" }));
+    expect(onOpenItem).toHaveBeenCalledWith("c");
+  });
+
+  it("основна (solid) лише коли всі підходи вправи зараховані", () => {
+    renderView({ focusItemId: "a" });
+    const done = screen.getByRole("button", { name: "Далі: Присідання" });
+    expect(done).toHaveAttribute("data-emphasis", "next");
+    cleanup();
+    renderView({ focusItemId: "b" });
+    expect(
+      screen.getByRole("button", { name: "Далі: Тяга штанги" }),
+    ).not.toHaveAttribute("data-emphasis");
+  });
+
+  it("на останній вправі «Далі» немає, «Завершити» не дублюється", () => {
+    renderView({ focusItemId: "c" });
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Завершити" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("у списку «Далі» немає", () => {
+    renderView();
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
+  });
+
+  it("під час відпочинку після останнього підходу підпис дока веде далі", () => {
+    renderView(
+      { focusItemId: "a" },
+      { remaining: 83, total: 90, endsAt: Date.now() + 83_000 },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Далі: Присідання" }));
+    expect(onOpenItem).toHaveBeenCalledWith("b");
+  });
+
+  it("під час відпочинку між підходами підпис лишається текстом", () => {
+    renderView(
+      { focusItemId: "b" },
+      { remaining: 83, total: 90, endsAt: Date.now() + 83_000 },
+    );
+    expect(screen.queryByRole("button", { name: /^Далі:/ })).toBeNull();
   });
 });

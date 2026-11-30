@@ -5,7 +5,6 @@ import { useState } from "react";
 import { ACTIVE_WORKOUT_KEY, type Workout } from "@sergeant/fizruk-domain";
 import {
   useActiveWorkoutIdPersistence,
-  useLiveWorkoutTick,
   useRestTimerCountdown,
   useStaleActiveWorkoutCleanup,
 } from "./useWorkoutsLifecycle";
@@ -263,31 +262,5 @@ describe("useRestTimerCountdown", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(setRestTimer).not.toHaveBeenCalled();
-  });
-});
-
-describe("useLiveWorkoutTick", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it("ticks while a workout is unfinished", () => {
-    const setNow = vi.fn();
-    renderHook(() =>
-      useLiveWorkoutTick({ id: "w1", endedAt: null } as Workout, setNow),
-    );
-    act(() => vi.advanceTimersByTime(2000));
-    expect(setNow).toHaveBeenCalled();
-  });
-
-  it("does not tick once the workout has ended", () => {
-    const setNow = vi.fn();
-    renderHook(() =>
-      useLiveWorkoutTick(
-        { id: "w1", endedAt: "2024-01-01" } as Workout,
-        setNow,
-      ),
-    );
-    act(() => vi.advanceTimersByTime(2000));
-    expect(setNow).not.toHaveBeenCalled();
   });
 });

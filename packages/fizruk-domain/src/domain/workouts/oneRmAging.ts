@@ -33,7 +33,8 @@
  * назад до піка. Без `sessions` поведінка як раніше.
  */
 
-import { epley1rm } from "../../lib/workoutStats.js";
+import { epley1rmClamped } from "../../lib/workoutStats.js";
+import { itemHasVolume } from "./measureItem.js";
 import { isWorkingSet } from "./setCompletion.js";
 import type {
   ExerciseBestSummary,
@@ -103,9 +104,11 @@ export const RETURN_EXIT_RATIO = 0.9;
 export type ReturnReason = "layoff" | "injury";
 
 /**
- * Одна силова сесія вправи: коли і який найкращий e1RM у ній. `best1rm = 0` —
- * сесія була, але жоден підхід не дає e1RM (понад `E1RM_REP_CAP` повторів):
- * вона рахується виходом у зал (закінчує паузу), але повернення не просуває.
+ * Одна силова сесія вправи: коли і який найкращий e1RM у ній (шкала
+ * `epley1rmClamped`: повтори понад `E1RM_REP_CAP` рахуються як кеп, не як 0).
+ * `best1rm = 0` — сесія була, але робочих підходів із вагою і повторами немає
+ * (або вправа «лише повтори»): вона рахується виходом у зал, але повернення
+ * не просуває.
  */
 export interface OneRmSessionPoint {
   readonly at: string;
@@ -155,6 +158,12 @@ export interface OneRmAging {
   readonly returnReason: ReturnReason | null;
   /** Поріг, за яким рахували — щоб UI не вигадував власне число. */
   readonly staleAfterDays: number;
+  /**
+   * Сесій після початку незавершеного повернення (0 — повернення немає).
+   * Підказка наступного підходу дозволяє крок ваги на стелі повторів лише від
+   * двох: перша сесія після паузи лишається на тій самій вазі.
+   */
+  readonly comebackSessions: number;
 }
 
 function toMs(value: Date | number | undefined): number {
@@ -188,6 +197,8 @@ interface Comeback {
   readonly factor: number;
   /** Найкращий e1RM сесій від першої після найдавнішої паузи ланцюжка. */
   readonly freshBest1rm: number;
+  /** Скільки сесій відбулось від кінця найдавнішої паузи ланцюжка. */
+  readonly sessionsSincePause: number;
 }
 
 /**
@@ -250,7 +261,7 @@ function unfinishedComeback(
   }
   return freshBest1rm >= RETURN_EXIT_RATIO * peak1rm * factor
     ? null
-    : { factor, freshBest1rm };
+    : { factor, freshBest1rm, sessionsSincePause: points.length - chainStart };
 }
 
 /**
@@ -337,6 +348,7 @@ export function computeOneRmAging(input: OneRmAgingInput): OneRmAging {
     returnMode,
     returnReason,
     staleAfterDays,
+    comebackSessions: comeback?.sessionsSincePause ?? 0,
   };
 }
 
@@ -354,13 +366,18 @@ export function collectStrengthSessionPoints(
     const at = workout?.startedAt;
     if (typeof at !== "string" || at.length === 0) continue;
     let best1rm = 0;
-    for (const s of Array.isArray(item.sets) ? item.sets : []) {
-      if (!isWorkingSet(s)) continue;
-      best1rm = Math.max(best1rm, epley1rm(s.weightKg, s.reps));
+    // Вправа «лише повтори» (`measure: "reps"`): вага там — залишок, e1RM від
+    // неї не рахуємо (як і тоннаж), але сама сесія лишається точкою.
+    if (itemHasVolume(item)) {
+      for (const s of Array.isArray(item.sets) ? item.sets : []) {
+        if (!isWorkingSet(s)) continue;
+        best1rm = Math.max(best1rm, epley1rmClamped(s));
+      }
     }
-    // Точка є для КОЖНОЇ силової сесії, навіть коли e1RM = 0 (reps понад
-    // E1RM_REP_CAP): `computeExerciseBest.lastStrengthAt` теж рахує її, тож
-    // список сесій і давність останньої не мають розходитись.
+    // Точка є для КОЖНОЇ силової сесії, навіть коли e1RM = 0: `lastStrengthAt`
+    // в `computeExerciseBest` теж рахує її, тож список сесій і давність
+    // останньої не мають розходитись. Шкала та сама, що в підказці
+    // (`epley1rmClamped`): повтори понад кеп = кеп, а не 0.
     out.push({ at, best1rm });
   }
   return out;

@@ -2,15 +2,18 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { pluralExercises } from "@sergeant/shared";
-import { setsCountLabel } from "../session/sessionLib";
-import { formatWorkoutItemsCount } from "../../lib/workoutItemsLabel";
+import { formatShortDate } from "../../lib/dateFmt";
+import {
+  joinMetaParts,
+  workoutHistoryMetaLines,
+  workoutHistoryTitle,
+} from "../../lib/workoutHistoryRow";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
-import { formatDateShort } from "@shared/lib/time/formatDate";
 import {
   computeWorkoutSummary,
   isLightWorkout,
@@ -29,7 +32,7 @@ type WorkoutShape = {
 
 export interface WorkoutsHomeProps {
   activeWorkout: WorkoutShape | null;
-  activeDuration: string | null;
+  activeDuration: ReactNode;
   recentWorkouts: ReadonlyArray<WorkoutShape>;
   onOpenSession: () => void;
   onOpenCatalog: () => void;
@@ -124,7 +127,6 @@ export function WorkoutsHome({
             <Button
               variant="solid"
               tone="neutral"
-
               className="h-11 px-4"
               onClick={onOpenSession}
             >
@@ -302,32 +304,35 @@ interface RecentWorkoutSummaryProps {
 }
 
 export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
+  // Той самий рядок, що в журналі (`WorkoutHistoryList`): назва тренування
+  // заголовком, дата й тривалість першим підрядком, вправи й підходи другим
+  // (аудит 2026-11-29, V1-8). Раніше заголовком стояла дата, і той самий запис
+  // на двох екранах читався по-різному.
+  const full = useMemo(
+    () => ({ ...workout, items: workout.items ?? [] }),
+    [workout],
+  );
   const summary = useMemo(
     () => computeWorkoutSummary(workout as never),
     [workout],
   );
-  const started = new Date(workout.startedAt);
-  const dateLabel = formatDateShort(started);
-  const parts: string[] = [];
-  // «1 з 2 вправ», як плитка підсумку (рішення 2026-11-19).
-  if (summary.itemCount > 0)
-    parts.push(
-      formatWorkoutItemsCount(summary.doneItemCount, summary.itemCount),
-    );
-  if (summary.setCount > 0) parts.push(setsCountLabel(summary.setCount));
-  const durMin = summary.durationSec
-    ? Math.max(1, Math.round(summary.durationSec / 60))
-    : null;
-  if (durMin !== null) parts.push(`${durMin}\u202Fхв`);
+  const lines = useMemo(() => workoutHistoryMetaLines(full as never), [full]);
+  const title = workoutHistoryTitle(full as never);
+  const firstLine = joinMetaParts([
+    formatShortDate(workout.startedAt),
+    ...lines.primary,
+  ]);
+  const secondary = [...lines.secondary];
   if (typeof workout.kcalBurned === "number" && workout.kcalBurned > 0) {
-    parts.push(`${workout.kcalBurned} ккал`);
+    secondary.push(`${workout.kcalBurned} ккал`);
   }
-  const subtitle = parts.length ? parts.join(" · ") : "порожнє тренування";
 
   return (
-    <div className="flex-1 pr-2">
+    <div className="min-w-0 flex-1 pr-2">
       <div className="flex items-center gap-2">
-        <span className="text-style-label text-text">{dateLabel}</span>
+        <span className="min-w-0 truncate text-style-label text-text">
+          {title}
+        </span>
         {!summary.isFinished ? (
           <span className="text-style-caption font-semibold text-text bg-panelHi px-2 py-0.5 rounded-lg">
             Чернетка
@@ -340,9 +345,14 @@ export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
           </span>
         ) : null}
       </div>
-      <div className="text-style-caption text-subtle mt-0.5 truncate">
-        {subtitle}
+      <div className="mt-0.5 break-words text-style-caption text-subtle">
+        {firstLine}
       </div>
+      {secondary.length > 0 ? (
+        <div className="break-words text-style-caption text-subtle">
+          {joinMetaParts(secondary)}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import type { DailyLogEntry as DomainDailyLogEntry } from "@sergeant/fizruk-domain";
 import { recordBodyWeight } from "../../../core/profile/recordBodyWeight";
@@ -72,8 +72,18 @@ export function useDailyLog() {
   // PR #64). Стережеться `useDailyLog.undoRace.test.tsx`.
   const intended = useFizrukIntendedSlice<"dailyLog">(sqliteCacheTick);
 
+  // AI-DANGER: два виклики в одному тіку (до перерендеру) читали `entries` із
+  // замикання, тож другий `persist([e, ...entries])` затирав перший запис.
+  // Ref тримає найновіший намір: `persist` оновлює його синхронно, рендер
+  // синхронізує з актуального стану.
+  const entriesRef = useRef(entries);
+  useLayoutEffect(() => {
+    entriesRef.current = entries;
+  }, [entries]);
+
   const persist = useCallback(
     (next: DailyLogEntry[]) => {
+      entriesRef.current = next;
       setEntries(next);
       // Stage 12 / PR #070f-dualwrite — persist through the dual-write
       // pipeline (SQLite is the source of truth for the journal).
@@ -106,7 +116,7 @@ export function useDailyLog() {
         note: "",
         ...data,
       };
-      persist([e, ...entries]);
+      persist([e, ...entriesRef.current]);
       // Bidirectional weight sync — a Fizruk-side weigh-in is also the
       // canonical "current weight" for Nutrition (and the "Поточна
       // вага" field on Profile). LWW: every weigh-in beats the last
@@ -118,14 +128,14 @@ export function useDailyLog() {
       }
       return e;
     },
-    [entries, persist],
+    [persist],
   );
 
   const deleteEntry = useCallback(
     (id: string) => {
-      persist(entries.filter((e) => e.id !== id));
+      persist(entriesRef.current.filter((e) => e.id !== id));
     },
-    [entries, persist],
+    [persist],
   );
 
   /**
@@ -135,11 +145,12 @@ export function useDailyLog() {
   const restoreEntry = useCallback(
     (entry: DailyLogEntry | null | undefined) => {
       if (!entry || !entry.id) return;
+      const current = entriesRef.current;
       persist(
-        entries.some((e) => e.id === entry.id) ? entries : [entry, ...entries],
+        current.some((e) => e.id === entry.id) ? current : [entry, ...current],
       );
     },
-    [entries, persist],
+    [persist],
   );
 
   const sorted = useMemo(

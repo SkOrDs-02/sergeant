@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "@shared/hooks/useBodyScrollLock";
 import { useDialogFocusTrap } from "@shared/hooks/useDialogFocusTrap";
+import { useDialogTrayInset } from "@shared/hooks/useDialogTrayInset";
 import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { useSwipeToDismiss } from "@shared/hooks/useSwipeToDismiss";
 import { cn } from "@shared/lib/ui/cn";
@@ -87,6 +88,10 @@ export const ConfirmDialog = memo(function ConfirmDialog({
   });
 
   useBodyScrollLock(open);
+
+  // На телефоні панель притиснута до низу, де стоїть трей тостів: публікуємо
+  // її смугу, щоб тост став НАД кнопками (як футер `Sheet`).
+  useDialogTrayInset(open, ref);
 
   // Системний Back = «скасувати»: підтвердження не виконується, а діалог
   // закривається, не виводячи з екрана й не закриваючи Sheet під ним.

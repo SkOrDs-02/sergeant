@@ -11,6 +11,7 @@ import { z } from "zod";
 import { useBodyScrollLock } from "@shared/hooks/useBodyScrollLock";
 import { useRegisterDirtyState } from "@shared/hooks/useRegisterDirtyState";
 import { useDialogFocusTrap } from "@shared/hooks/useDialogFocusTrap";
+import { useDialogTrayInset } from "@shared/hooks/useDialogTrayInset";
 import { useKeyboardAwareOverlay } from "@shared/hooks/useKeyboardAwareOverlay";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "@shared/lib/ui/cn";
@@ -99,6 +100,8 @@ export function InputDialog({
 
   useDialogFocusTrap(open, ref, { onEscape: onCancel, inertBackground: true });
   useBodyScrollLock(open);
+  // Притиснута до низу на телефоні панель: трей тостів стає над нею.
+  useDialogTrayInset(open, ref);
   // Поле вводу відкритого діалогу — незбережений ввід (data-45).
   useRegisterDirtyState(open);
 

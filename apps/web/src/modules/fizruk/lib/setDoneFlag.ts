@@ -4,6 +4,7 @@
  * які ділять жива сесія (`WorkoutItemCard`) і правка завершеного тренування
  * (`WorkoutSummaryItemEditor`).
  */
+import { matchLastSessionSet } from "./lastSessionMatch";
 import type { WorkoutSet } from "@sergeant/fizruk-domain";
 import {
   isSetCompleted,
@@ -63,7 +64,9 @@ export function seedLiveSet(
       break;
     }
   }
-  src ??= lastSessionSets[sets.length];
+  // Новий рядок робочий: n-й робочий підхід минулого разу, не позиційний
+  // (розминка зсувала «було»; те саме зіставлення, що для рядків плану).
+  src ??= matchLastSessionSet(sets, sets.length, lastSessionSets) ?? undefined;
   const values = src ? setValuesFor(src, measure) : { weightKg: 0, reps: 0 };
   return { ...values, done: false };
 }

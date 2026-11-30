@@ -327,14 +327,15 @@ describe("WorkoutsHome", () => {
 describe("RecentWorkoutSummary", () => {
   beforeEach(cleanup);
 
-  it("shows the Чернетка badge and 'порожнє тренування' subtitle for an unfinished, itemless workout", () => {
+  it("shows the Чернетка badge and the title (not the date) as the heading for an unfinished, itemless workout", () => {
     render(
       <RecentWorkoutSummary
         workout={{ id: "w1", startedAt: NOW, endedAt: null, items: [] }}
       />,
     );
     expect(screen.getByText("Чернетка")).toBeInTheDocument();
-    expect(screen.getByText("порожнє тренування")).toBeInTheDocument();
+    // Заголовок рядка — назва тренування, як у журналі; дата в підрядку.
+    expect(screen.getByText("Тренування")).toBeInTheDocument();
   });
 
   // Найчастіший стан картки — один підхід — і саме він читався найгірше:
@@ -374,7 +375,9 @@ describe("RecentWorkoutSummary", () => {
     // Повний рядок, а не регекс із `\b`: у JS межа слова визначена через
     // ASCII-\w, тож між «т» і пробілом її немає, і /1 сет\b/ не збігається
     // з кирилицею взагалі.
-    expect(screen.getByText("1 вправа · 1 підхід · 20 хв")).toBeInTheDocument();
+    expect(screen.getByText(/1 вправа · 1 підхід/)).toBeInTheDocument();
+    // Тривалість стоїть у першому підрядку поруч із датою, як у журналі.
+    expect(screen.getByText(/ · 20 хв$/)).toBeInTheDocument();
   });
 
   it("omits the Чернетка badge and builds a joined subtitle for a finished workout with items/sets/duration", () => {
