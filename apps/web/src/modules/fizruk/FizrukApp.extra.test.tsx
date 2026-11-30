@@ -6,12 +6,18 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  render,
+  render as rtlRender,
   screen,
   cleanup,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { ToastProvider } from "@shared/hooks/useToast";
+
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»): рендеримо
+// у справжньому ToastProvider замість мока `useToast`.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 // ── Stable mock references ────────────────────────────────────────────────────
 
@@ -20,19 +26,6 @@ const navigateMock = vi.fn();
 const markSeenMock = vi.fn();
 
 // ── Heavy hook stubs ─────────────────────────────────────────────────────────
-
-// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
-// ToastProvider.
-vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({
-    show: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-    dismiss: vi.fn(),
-  }),
-}));
 
 vi.mock("../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,

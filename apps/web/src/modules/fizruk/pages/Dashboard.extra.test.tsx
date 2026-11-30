@@ -9,28 +9,44 @@
  *   • Plan-confirm sheet (recovery conflict)
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  cleanup,
+} from "@testing-library/react";
+import { useEffect, type ReactNode } from "react";
+import { ToastProvider, useToast } from "@shared/hooks/useToast";
+
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»): справжній
+// ToastProvider замість мока `useToast`; Probe віддає живі тости тестові.
+const live: { toasts: ReturnType<typeof useToast>["toasts"] } = {
+  toasts: [],
+};
+function ToastProbe() {
+  const { toasts } = useToast();
+  useEffect(() => {
+    live.toasts = toasts;
+  }, [toasts]);
+  return null;
+}
+const render = (ui: ReactNode) =>
+  rtlRender(
+    <ToastProvider>
+      <ToastProbe />
+      {ui}
+    </ToastProvider>,
+  );
+
+// Справжня телеметрія: `trackEvent` пише у ring-buffer `window.__hubAnalytics`.
+let analyticsBase = 0;
+const analyticsLog = () =>
+  (
+    ((window as unknown as { __hubAnalytics?: unknown[] }).__hubAnalytics ??
+      []) as { eventName: string; payload: Record<string, unknown> }[]
+  ).slice(analyticsBase);
 
 // ── Stubs (same pattern as Dashboard.test.tsx) ───────────────────────────────
-
-// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
-// ToastProvider.
-const mockToastShow = vi.hoisted(() => vi.fn());
-const mockStarted = vi.hoisted(() => vi.fn());
-vi.mock("../lib/workoutTelemetry", () => ({
-  trackFizrukWorkoutStarted: mockStarted,
-  trackFizrukWorkoutDiscarded: vi.fn(),
-}));
-vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({
-    show: mockToastShow,
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-    dismiss: vi.fn(),
-  }),
-}));
 
 vi.mock("../../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,
@@ -237,7 +253,10 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  mockToastShow.mockClear();
+  live.toasts = [];
+  analyticsBase = (
+    (window as unknown as { __hubAnalytics?: unknown[] }).__hubAnalytics ?? []
+  ).length;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-06-04T09:00:00+03:00"));
 });
@@ -983,7 +1002,7 @@ describe("Dashboard — starting a plan while another workout is active", () => 
 
     expect(deleteWorkout).toHaveBeenCalledWith("w-active");
     // Видалення з undo-тостом, не голе (знімок до `deleteWorkout`).
-    expect(mockToastShow).toHaveBeenCalledTimes(1);
+    expect(live.toasts).toHaveLength(1);
     expect(endWorkout).not.toHaveBeenCalled();
     expect(restoreWorkout).toHaveBeenCalledTimes(1);
     const started = restoreWorkout.mock.calls[0]![0] as { id: string };
@@ -1037,6 +1056,8 @@ describe("Dashboard — старт шаблону одним записом", ()
     };
     expect(started.groups).toHaveLength(1);
     expect(started.groups[0]!.itemIds).toEqual(started.items.map((i) => i.id));
-    expect(mockStarted).toHaveBeenCalledWith(started.id, "template");
+    expect(
+      analyticsLog().filter((e) => e.eventName === "fizruk_workout_started"),
+    ).toEqual([expect.objectContaining({ payload: { source: "template" } })]);
   });
 });

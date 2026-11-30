@@ -6,27 +6,20 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  render,
+  render as rtlRender,
   screen,
   cleanup,
   act,
   fireEvent,
 } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { ToastProvider } from "@shared/hooks/useToast";
+
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»): рендеримо
+// у справжньому ToastProvider замість мока `useToast`.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 // Stub kvStoreBoot (requires @sergeant/db-schema/sqlite WASM artefact)
-// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
-// ToastProvider.
-vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({
-    show: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-    dismiss: vi.fn(),
-  }),
-}));
-
 vi.mock("../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,
   bootstrapKvStore: () => Promise.resolve(),

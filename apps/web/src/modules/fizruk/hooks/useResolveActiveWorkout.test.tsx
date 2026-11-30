@@ -10,41 +10,37 @@ import {
 import { renderHook } from "@testing-library/react";
 import type { Workout } from "@sergeant/fizruk-domain";
 
-const toastShow = vi.fn();
-vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({
-    show: toastShow,
-    success: vi.fn(),
-    error: vi.fn(),
-    warning: vi.fn(),
-    info: toastInfo,
-    dismiss: vi.fn(),
-  }),
-}));
-const toastInfo = vi.fn();
 const recordMoment = vi.fn();
 const routineSignal = vi.fn();
-const trackEventMock = vi.fn();
-const trackDiscarded = vi.fn();
 vi.mock("../lib/workoutMoments", () => ({
   recordWorkoutMoment: (...a: unknown[]) => recordMoment(...a),
 }));
 vi.mock("../lib/routineAutoMarkSignal", () => ({
   signalFinishedWorkoutForRoutine: (...a: unknown[]) => routineSignal(...a),
 }));
-vi.mock("../lib/workoutTelemetry", () => ({
-  trackFizrukWorkoutDiscarded: () => trackDiscarded(),
-}));
-vi.mock("../../../core/observability/analytics", async (orig) => ({
-  ...(await orig<object>()),
-  trackEvent: (...a: unknown[]) => trackEventMock(...a),
-}));
 const restoreDetached = vi.fn();
 vi.mock("../lib/restoreWorkoutDetached", () => ({
   restoreWorkoutDetached: (w: unknown) => restoreDetached(w),
 }));
 
+import { ToastProvider, useToast } from "@shared/hooks/useToast";
 import { useResolveActiveWorkout } from "./useResolveActiveWorkout";
+
+// Справжня телеметрія: `trackEvent` пише у ring-buffer `window.__hubAnalytics`
+// (відкритий поза production). Рахуємо події від початку кожного тесту.
+let analyticsBase = 0;
+function analyticsLog(): { eventName: string }[] {
+  const log = (window as unknown as { __hubAnalytics?: unknown[] })
+    .__hubAnalytics;
+  return ((log ?? []) as { eventName: string }[]).slice(analyticsBase);
+}
+const eventCount = (name: string) =>
+  analyticsLog().filter((e) => e.eventName === name).length;
+
+function useHarness(args: Parameters<typeof useResolveActiveWorkout>[0]) {
+  const resolver = useResolveActiveWorkout(args);
+  return { ...resolver, toasts: useToast().toasts };
+}
 
 function workout(startedAt: string): Workout {
   return {
@@ -64,8 +60,9 @@ const hoursAgo = (h: number) =>
 function setup(workouts: Workout[] = []) {
   const endWorkout = vi.fn();
   const deleteWorkout = vi.fn();
-  const hook = renderHook(() =>
-    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts }),
+  const hook = renderHook(
+    () => useHarness({ endWorkout, deleteWorkout, workouts }),
+    { wrapper: ToastProvider },
   );
   const Dialog = () => <>{hook.result.current.longSessionDialog}</>;
   const view = render(<Dialog />);
@@ -74,13 +71,12 @@ function setup(workouts: Workout[] = []) {
 
 beforeEach(() => {
   localStorage.clear();
-  toastShow.mockClear();
   restoreDetached.mockClear();
-  toastInfo.mockClear();
   recordMoment.mockClear();
   routineSignal.mockClear();
-  trackEventMock.mockClear();
-  trackDiscarded.mockClear();
+  analyticsBase = (
+    (window as unknown as { __hubAnalytics?: unknown[] }).__hubAnalytics ?? []
+  ).length;
 });
 afterEach(cleanup);
 
@@ -138,9 +134,8 @@ describe("useResolveActiveWorkout", () => {
     act(() => hook.result.current.resolve(w, "discard", next));
     expect(deleteWorkout).toHaveBeenCalledWith("w-old");
     expect(next).toHaveBeenCalledTimes(1);
-    expect(toastShow).toHaveBeenCalledTimes(1);
-    const opts = toastShow.mock.calls[0]![3] as { onClick: () => void };
-    opts.onClick();
+    expect(hook.result.current.toasts).toHaveLength(1);
+    act(() => hook.result.current.toasts[0]!.action!.onClick());
     expect(restoreDetached).toHaveBeenCalledWith(w);
   });
 
@@ -149,10 +144,7 @@ describe("useResolveActiveWorkout", () => {
     const w = workout(hoursAgo(1));
     endWorkout.mockReturnValue({ ...w, endedAt: "2026-11-29T10:00:00.000Z" });
     act(() => hook.result.current.resolve(w, "finish", vi.fn()));
-    expect(trackEventMock).toHaveBeenCalledWith(
-      "fizruk_workout_finished",
-      expect.any(Object),
-    );
+    expect(eventCount("fizruk_workout_finished")).toBe(1);
     expect(recordMoment).toHaveBeenCalledWith("w-old", w.startedAt);
     expect(routineSignal).toHaveBeenCalledWith(
       expect.objectContaining({ id: "w-old" }),
@@ -165,7 +157,7 @@ describe("useResolveActiveWorkout", () => {
     act(() =>
       hook.result.current.resolve(workout(hoursAgo(1)), "discard", vi.fn()),
     );
-    expect(trackDiscarded).toHaveBeenCalledTimes(1);
+    expect(eventCount("fizruk_workout_discarded")).toBe(1);
   });
 
   it("undo «Викинути», коли вже є нове активне: старе вертається ЗАВЕРШЕНИМ", () => {
@@ -173,13 +165,14 @@ describe("useResolveActiveWorkout", () => {
     const fresh = { ...workout(hoursAgo(0)), id: "w-new" };
     const { hook } = setup([fresh]);
     act(() => hook.result.current.resolve(old, "discard", vi.fn()));
-    const opts = toastShow.mock.calls[0]![3] as { onClick: () => void };
-    opts.onClick();
+    act(() => hook.result.current.toasts[0]!.action!.onClick());
     expect(restoreDetached).toHaveBeenCalledTimes(1);
     const restored = restoreDetached.mock.calls[0]![0] as Workout;
     expect(restored.id).toBe("w-old");
     expect(restored.endedAt).not.toBeNull();
-    expect(toastInfo).toHaveBeenCalled();
+    expect(hook.result.current.toasts.some((t) => t.type === "info")).toBe(
+      true,
+    );
   });
 
   it("задовге викинуте при такому undo закривається стелею, а не «зараз»", () => {
@@ -187,7 +180,7 @@ describe("useResolveActiveWorkout", () => {
     const fresh = { ...workout(hoursAgo(0)), id: "w-new" };
     const { hook } = setup([fresh]);
     act(() => hook.result.current.resolve(old, "discard", vi.fn()));
-    (toastShow.mock.calls[0]![3] as { onClick: () => void }).onClick();
+    act(() => hook.result.current.toasts[0]!.action!.onClick());
     const restored = restoreDetached.mock.calls[0]![0] as Workout;
     expect(Date.parse(restored.endedAt!) - Date.parse(old.startedAt)).toBe(
       12 * 3_600_000,
