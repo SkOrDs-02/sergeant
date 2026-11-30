@@ -136,7 +136,7 @@ export function AssetLinkSuggestions({
                     .replace("{tx}", desc)
                     .replace("{when}", when)}
                   className={cn(
-                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 py-1 text-left",
+                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left",
                     "focus-ring pointer-coarse:min-h-[44px] hover:bg-panel",
                   )}
                 >
