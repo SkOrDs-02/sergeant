@@ -662,15 +662,59 @@ describe("pause_habit", () => {
 // reorder_habits
 // ---------------------------------------------------------------------------
 describe("reorder_habits", () => {
-  it("happy: reorders habits", () => {
+  function act(ids: string[]) {
+    return handleRoutineAction({
+      name: "reorder_habits",
+      input: { habit_ids: ids },
+    });
+  }
+
+  it("переставляє habitOrder (а не масив habits) і undo повертає порядок", () => {
     seedHabit("h1", "A");
     seedHabit("h2", "B");
-    const out = call({
-      name: "reorder_habits",
-      input: { habit_ids: ["h2", "h1"] },
-    });
+    seedHabit("h3", "C");
+    expect(loadRoutineState().habitOrder).toEqual(["h1", "h2", "h3"]);
+    const out = act(["h3", "h1"]);
+    if (typeof out !== "object" || out == null) throw new Error("no undo");
+    expect(out.result).toContain("оновлено");
+    expect(loadRoutineState().habitOrder).toEqual(["h3", "h1", "h2"]);
+    out.undo?.();
+    expect(loadRoutineState().habitOrder).toEqual(["h1", "h2", "h3"]);
+  });
+
+  it("неповний список: решта йде в порядку habitOrder, а не масиву habits", () => {
+    seedHabit("A", "A");
+    seedHabit("B", "B");
+    seedHabit("C", "C");
+    saveRoutineState({ ...loadRoutineState(), habitOrder: ["C", "B", "A"] });
+    act(["B"]);
+    expect(loadRoutineState().habitOrder).toEqual(["B", "C", "A"]);
+  });
+
+  it("невідомі id ігноруються і згадуються у відповіді", () => {
+    seedHabit("h1", "A");
+    seedHabit("h2", "B");
+    const out = act(["h2", "ghost"]);
+    if (typeof out !== "object" || out == null) throw new Error("no undo");
+    expect(out.result).toContain("Не знайшов серед активних звичок: 1");
+    expect(loadRoutineState().habitOrder).toEqual(["h2", "h1"]);
+  });
+
+  it("порядок не змінився — чесно каже про це і нічого не пише", () => {
+    seedHabit("h1", "A");
+    seedHabit("h2", "B");
+    const out = act(["h1", "h2"]);
     expect(typeof out).toBe("string");
-    expect(out).toContain("оновлено");
+    expect(out).toContain("нічого не змінено");
+    expect(loadRoutineState().habitOrder).toEqual(["h1", "h2"]);
+  });
+
+  it("жодного відомого id — помилка без запису", () => {
+    seedHabit("h1", "A");
+    const out = act(["ghost"]);
+    expect(typeof out).toBe("string");
+    expect(out).toContain("Жодного id");
+    expect(loadRoutineState().habitOrder).toEqual(["h1"]);
   });
 
   it("error: empty array returns error", () => {
@@ -681,15 +725,87 @@ describe("reorder_habits", () => {
     expect(typeof out).toBe("string");
     expect(out).toContain("масив");
   });
+});
 
-  it("shape: result is a non-empty string", () => {
-    seedHabit("h1", "X");
+// ---------------------------------------------------------------------------
+// edit_habit · weekdays (валідація до запису)
+// ---------------------------------------------------------------------------
+describe("назва звички: ліміт 80 у чат-тулах", () => {
+  it("create_habit відхиляє задовгу назву чесною відповіддю", () => {
     const out = call({
-      name: "reorder_habits",
-      input: { habit_ids: ["h1"] },
+      name: "create_habit",
+      input: { name: "а".repeat(81) },
     });
     expect(typeof out).toBe("string");
-    expect(out.length).toBeGreaterThan(0);
+    expect(out).toContain("задовга");
+    expect(loadRoutineState().habits).toHaveLength(0);
+  });
+
+  it("edit_habit відхиляє задовгу нову назву, стару довгу не чіпає", () => {
+    seedHabit("h1", "б".repeat(120));
+    const out = call({
+      name: "edit_habit",
+      input: { habit_id: "h1", name: "в".repeat(81) },
+    });
+    expect(out).toContain("задовга");
+    expect(loadRoutineState().habits[0]?.name).toBe("б".repeat(120));
+  });
+});
+
+describe("edit_habit · weekdays", () => {
+  it("weekdays [7,8] — помилка без запису", () => {
+    seedHabit("h1", "A", { weekdays: [1, 2] });
+    const out = call({
+      name: "edit_habit",
+      input: { habit_id: "h1", weekdays: [7, 8] },
+    });
+    expect(out).toContain("0..6");
+    expect(loadRoutineState().habits[0]?.weekdays).toEqual([1, 2]);
+  });
+
+  it("часткова валідність: лишає 0..6 і попереджає", () => {
+    seedHabit("h1", "A", { recurrence: "weekly", weekdays: [1] });
+    const out = call({
+      name: "edit_habit",
+      input: { habit_id: "h1", weekdays: [6, 9, 6, 0] },
+    });
+    expect(out).toContain("проігноровано");
+    expect(loadRoutineState().habits[0]?.weekdays).toEqual([0, 6]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// П-13: чат-зняття відмітки глушить автовідмітку
+// ---------------------------------------------------------------------------
+describe("П-13: автовідмітка після чат-зняття", () => {
+  const readSuppressed = (): string[] => {
+    const raw = localStorage.getItem("routine_auto_mark_suppressed_v1");
+    return raw ? (JSON.parse(raw).habitIds as string[]) : [];
+  };
+
+  it("complete_habit_for_date completed:false за сьогодні заглушує звичку", () => {
+    seedHabit("h1", "Вода");
+    call({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date: "2026-04-22" },
+    });
+    expect(readSuppressed()).toEqual([]);
+    call({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date: "2026-04-22", completed: false },
+    });
+    expect(readSuppressed()).toEqual(["h1"]);
+  });
+
+  it("undo mark_habit_done теж глушить", () => {
+    seedHabit("h1", "Вода");
+    const out = handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1" },
+    });
+    if (typeof out !== "object" || out == null) throw new Error("no undo");
+    out.undo?.();
+    expect(readSuppressed()).toEqual(["h1"]);
   });
 });
 
@@ -804,6 +920,26 @@ describe("habit_stats", () => {
     expect(out).toContain("Поточна серія: 4 тижнів поспіль");
     expect(out).toContain("Макс. серія: 4 тижнів поспіль");
     expect(out).not.toContain("Останні пропуски");
+  });
+
+  // Рішення власника 2026-11-29: у гнучкої звички знаменник дробовий, тож у
+  // тексті чату лише відсоток, без «N/M».
+  it("гнучка звичка: «Виконано» лише відсотком, без N/M", () => {
+    seedHabit("h1", "Басейн", {
+      recurrence: "flexible",
+      weeklyTargetHistory: [{ from: "2026-01-01", target: 1 }],
+    });
+    const seeded = loadRoutineState();
+    saveRoutineState({
+      ...seeded,
+      completions: { ...seeded.completions, h1: ["2026-04-06", "2026-04-13"] },
+    });
+    const out = call({
+      name: "habit_stats",
+      input: { habit_id: "h1", period_days: 30 },
+    });
+    expect(out).toMatch(/Виконано: \d+%/);
+    expect(out).not.toMatch(/Виконано: \d+\/\d+/);
   });
 
   // П-18 (А), 2026-11-18: «не зміг» виходить зі знаменника відсотка всюди,
@@ -947,6 +1083,7 @@ describe("create_habit · undo", () => {
 
     const after = loadRoutineState();
     expect(after.completions[createdId]).toBeUndefined();
+    expect(after.habitOrder).not.toContain(createdId);
   });
 
   it("error path (порожня назва) повертає string без undo", () => {

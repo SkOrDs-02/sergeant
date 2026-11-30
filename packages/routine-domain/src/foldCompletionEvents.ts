@@ -9,7 +9,7 @@
  *
  * Правило згортки для кожної пари `(habitId, dateKey)`:
  *
- *   1. виграє подія з найбільшим `occurredAt`;
+ *   1. виграє подія з найбільшим `occurredAt` (як момент часу, `Date.parse`);
  *   2. tie-break за `id` (лексикографічно більший виграє) — детермінований
  *      результат навіть коли два пристрої записали ту саму мілісекунду;
  *   3. переможець зі `state === 'done'` дає членство у множині відміток,
@@ -30,10 +30,24 @@ interface Winner {
 
 /** `true`, якщо `candidate` перемагає поточного переможця. */
 function beats(candidate: CompletionEvent, current: Winner): boolean {
+  const a = occurredAtMs(candidate.occurredAt);
+  const b = occurredAtMs(current.occurredAt);
+  if (a !== b) return a > b;
+  // Однаковий момент (або обидва непарсовні): рядок, потім id — детермінізм.
   if (candidate.occurredAt !== current.occurredAt) {
     return candidate.occurredAt > current.occurredAt;
   }
   return candidate.id > current.id;
+}
+
+/**
+ * Момент події в мс. Рядки з різним offset (`+03:00` проти `Z`) порівнювати
+ * лексикографічно не можна. Непарсовне стає `-Infinity`: програє будь-якій
+ * валідній даті й детерміновано розв'язується рядковим тай-брейком.
+ */
+function occurredAtMs(value: string): number {
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
 }
 
 /**

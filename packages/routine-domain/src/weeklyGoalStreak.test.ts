@@ -143,4 +143,22 @@ describe("weeklyGoalStreakWeeks", () => {
       ),
     ).toBe(2);
   });
+
+  it("запасний початок з createdAt: день пристрою, а не UTC-зріз", () => {
+    // Понеділок 2026-01-05, 00:30 за місцевим часом: у часовому поясі східніше
+    // за UTC зріз `slice(0, 10)` дав би неділю 01-04 і зробив попередній тиждень
+    // «недобраним».
+    const created = new Date(2026, 0, 5, 0, 30).toISOString();
+    const b = weeklyGoalStreakBreakdown(
+      {
+        ...habit({ weeklyTargetHistory: [{ from: "2025-12-01", target: 1 }] }),
+        startDate: undefined,
+        createdAt: created,
+      },
+      ["2026-01-05"],
+      "2026-01-07",
+    );
+    expect(b.weeks).toBe(1);
+    expect(b.brokenOnWeekStart).toBeNull();
+  });
 });

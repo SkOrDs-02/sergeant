@@ -13,6 +13,10 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import type { RoutineState, Tag } from "../../lib/types";
 import { ToastContainer } from "@shared/components/ui/Toast";
 import { TagsSection } from "./TagsSection";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../../lib/sqliteReader";
 
 // `routineStorage` writes to localStorage on every mutation; the test
 // harness here cares only about the post-update `RoutineState` shape, so
@@ -40,7 +44,13 @@ function makeRoutineWithTags(tags: Tag[]): RoutineState {
 }
 
 function Harness({ initial }: { initial: RoutineState }) {
-  const [routine, setRoutine] = useState(initial);
+  // Обробники читають живе сховище (кеш), а не пропс: засіваємо його.
+  const [routine, setRoutine] = useState(() => {
+    __setRoutineSqliteStateCacheForTests(
+      initial as Parameters<typeof __setRoutineSqliteStateCacheForTests>[0],
+    );
+    return initial;
+  });
   const [tagDraft, setTagDraft] = useState("");
   return (
     <ToastProvider>
@@ -67,6 +77,7 @@ describe("TagsSection — useApiForm inline rename (Item #8 round-12)", () => {
     // в config-і — без цього кілька рендерів накопичуються у спільному
     // DOM-tree і `findByLabelText` бачить дублікати з попередніх кейсів.
     cleanup();
+    clearSqliteRoutineStateCache();
   });
 
   it("commits rename on Enter (form submit) and closes the inline edit", async () => {

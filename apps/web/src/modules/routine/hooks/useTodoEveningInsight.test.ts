@@ -2,6 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { RoutineState, Habit } from "../lib/types";
+import { act } from "@testing-library/react";
+import { streakAtRiskNotifyKey } from "@sergeant/routine-domain";
+import { markStreakAtRiskShown } from "../lib/streakAtRiskShown";
 import { useTodoEveningInsight } from "./useTodoEveningInsight";
 
 /**
@@ -176,5 +179,79 @@ describe("useTodoEveningInsight", () => {
     const state = makeState(habits);
     const { result } = renderHook(() => useTodoEveningInsight(state));
     expect(result.current?.title).toBe(`${n} ${form} чекають`);
+  });
+});
+
+describe("useTodoEveningInsight × серія під загрозою", () => {
+  /** Серія 8 днів, вчора пропуск: сьогоднішній пропуск обірве серію. */
+  function atRiskState(prefs: RoutineState["prefs"]): RoutineState {
+    const done: string[] = [];
+    for (let i = 2; i <= 9; i++) {
+      const d = new Date(`${TODAY}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - i);
+      done.push(d.toISOString().slice(0, 10));
+    }
+    const state = makeState(
+      [
+        makeHabit({ id: "a", startDate: "2026-01-01" }),
+        makeHabit({ id: "b", startDate: "2026-07-18" }),
+      ],
+      { a: done },
+    );
+    return { ...state, prefs };
+  }
+
+  function stubPermission(permission: NotificationPermission): void {
+    vi.stubGlobal("Notification", { permission });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.removeItem(streakAtRiskNotifyKey(TODAY));
+  });
+
+  it("показує інсайт, коли браузер не дозволив сповіщення", () => {
+    setDeviceHour(21);
+    stubPermission("denied");
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+  });
+
+  it("показує інсайт, поки сповіщення про серію не показано (мітки дня немає)", () => {
+    setDeviceHour(21);
+    stubPermission("granted");
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+  });
+
+  it("мовчить, коли сповіщення про серію показано (мітка дня стоїть)", () => {
+    setDeviceHour(21);
+    stubPermission("granted");
+    markStreakAtRiskShown(TODAY);
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current).toBeNull();
+  });
+
+  it("перечитує мітку, коли вона з'являється (серверний push через воркер)", () => {
+    setDeviceHour(21);
+    stubPermission("granted");
+    const state = atRiskState({ routineRemindersEnabled: true });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
+    act(() => markStreakAtRiskShown(TODAY));
+    expect(result.current).toBeNull();
+  });
+
+  it("показує інсайт, коли сповіщення про серію вимкнено", () => {
+    setDeviceHour(21);
+    const state = atRiskState({
+      routineRemindersEnabled: true,
+      routineStreakAtRiskEnabled: false,
+    });
+    const { result } = renderHook(() => useTodoEveningInsight(state));
+    expect(result.current?.id).toBe("routine-todo-evening");
   });
 });

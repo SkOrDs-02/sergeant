@@ -28,6 +28,8 @@ const storageMocks = vi.hoisted(() => ({
   deleteHabit: vi.fn((s: unknown) => s),
   restoreHabit: vi.fn((s: unknown) => s),
   snapshotHabit: vi.fn(() => ({ id: "h1" })),
+  // Видалення бере базу з живого сховища в обробнику, а не з updater-а.
+  loadRoutineState: vi.fn(() => ({ habits: [] })),
 }));
 vi.mock("../lib/routineStorage", () => storageMocks);
 
@@ -146,8 +148,8 @@ describe("RoutineHabitsPanel", () => {
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
 
-    // The mock setRoutine runs its updater, so the snapshot + delete path
-    // executes against the seeded `{ habits: [] }` state.
+    // Знімок і видалення йдуть в обробнику з `loadRoutineState()`, а в
+    // `setRoutine` передається готове значення (не updater).
     expect(storageMocks.snapshotHabit).toHaveBeenCalledWith(
       { habits: [] },
       "h2",

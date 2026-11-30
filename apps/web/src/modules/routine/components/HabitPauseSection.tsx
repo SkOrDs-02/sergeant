@@ -16,7 +16,13 @@ import { DateField } from "@shared/components/ui/DateField";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import type { Dispatch, SetStateAction } from "react";
-import { pauseHabitBetween, resumeHabitFrom } from "../lib/routineStorage";
+import {
+  loadRoutineState,
+  pauseHabitBetween,
+  resumeHabitFrom,
+} from "../lib/routineStorage";
+import { dateKeyFromDate, parseDateKey } from "../lib/hubCalendarAggregate";
+import { addDays } from "../lib/weekUtils";
 import type { Habit, RoutineState } from "../lib/types";
 
 export interface HabitPauseSectionProps {
@@ -24,6 +30,30 @@ export interface HabitPauseSectionProps {
   /** Київський день «сьогодні» — межа, від якої пропонуємо паузу. */
   todayKey: string;
   setRoutine: Dispatch<SetStateAction<RoutineState>>;
+  /**
+   * Дні, у які звичку вже виконано. Необовʼязково: без пропа читаємо зі
+   * сховища (див. `useDoneDays`).
+   */
+  completedDays?: readonly string[] | undefined;
+}
+
+// Підказка, а не блокування: людина вправі поставити паузу на день із
+// відміткою, але має знати, що цей день у серію не піде.
+const RANGE_ERROR = "Дата «По» має бути не раніше за «З».";
+const DONE_IN_PAUSE_HINT =
+  "У цих днях уже є відмітки: виконані дні в межах паузи в серію не йдуть.";
+
+/** Захисне читання зі сховища: збій читання не повинен ламати аркуш. */
+function readDoneDays(habitId: string): readonly string[] {
+  try {
+    return loadRoutineState().completions[habitId] ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function nextDayKey(dateKey: string): string {
+  return dateKeyFromDate(addDays(parseDateKey(dateKey), 1));
 }
 
 function formatUk(dateKey: string): string {
@@ -41,8 +71,18 @@ export function HabitPauseSection({
   habit,
   todayKey,
   setRoutine,
+  completedDays,
 }: HabitPauseSectionProps) {
-  const [from, setFrom] = useState(todayKey);
+  const done = completedDays ?? readDoneDays(habit.id);
+  // AI-CONTEXT: «від сьогодні» викидає з серії вже виконаний сьогоднішній
+  // день (три виконання → серія 2). Якщо сьогодні звичку вже відмічено,
+  // пропонуємо стартувати паузу завтра.
+  // Завтра, що виходить за кінець звички, не пропонуємо: лишаємо «сьогодні».
+  const [from, setFrom] = useState(() => {
+    if (!done.includes(todayKey)) return todayKey;
+    const tomorrow = nextDayKey(todayKey);
+    return habit.endDate && tomorrow > habit.endDate ? todayKey : tomorrow;
+  });
   const [to, setTo] = useState("");
   const fromId = useId();
   const toId = useId();
@@ -52,11 +92,19 @@ export function HabitPauseSection({
   const active = intervals.find(
     (iv) => todayKey >= iv.from && (iv.to === null || todayKey <= iv.to),
   );
+  const rangeInvalid = Boolean(from && to && to < from);
+  // Відкрита пауза (без «По») накриває всі дні від «З» (відмітки з майбутнього
+  // не бувають, тож фактично це «від З до сьогодні»).
+  const pauseEnd = to || (from > todayKey ? from : todayKey);
+  const doneInPause =
+    !rangeInvalid && done.some((d) => d >= from && d <= pauseEnd);
   const planned = intervals.filter((iv) => iv.from > todayKey);
 
   const declare = () => {
-    if (!from) return;
-    setRoutine((s) => pauseHabitBetween(s, habit.id, from, to || null));
+    if (!from || rangeInvalid) return;
+    setRoutine(
+      pauseHabitBetween(loadRoutineState(), habit.id, from, to || null),
+    );
     setTo("");
   };
 
@@ -84,7 +132,9 @@ export function HabitPauseSection({
             variant="outline"
             className="mt-2"
             onClick={() =>
-              setRoutine((s) => resumeHabitFrom(s, habit.id, todayKey))
+              setRoutine(
+                resumeHabitFrom(loadRoutineState(), habit.id, todayKey),
+              )
             }
           >
             {t.resumeToday}
@@ -114,6 +164,16 @@ export function HabitPauseSection({
               className="routine-touch-field"
             />
           </div>
+          {rangeInvalid && (
+            <p role="alert" className="text-style-label text-danger-strong">
+              {RANGE_ERROR}
+            </p>
+          )}
+          {doneInPause && (
+            <p role="status" className="text-style-label text-subtle">
+              {DONE_IN_PAUSE_HINT}
+            </p>
+          )}
           <Button
             type="button"
             size="sm"

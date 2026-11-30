@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isStreakAtRiskAlertEnabled } from "@sergeant/routine-domain";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
@@ -308,6 +309,17 @@ export function NotificationsSection() {
           onChange={handleRoutineToggle}
         />
         {installHint === "routine" && <IosInstallPushHint className="mt-2" />}
+        {/* Діє лише під головним тумблером: без нього сповіщень немає взагалі. */}
+        {routine.prefs?.routineRemindersEnabled === true && (
+          <ToggleRow
+            label="Попереджати, коли серія під загрозою"
+            description="Лише коли пропуск сьогодні обірве серію, раз на день о 20:00."
+            checked={isStreakAtRiskAlertEnabled(routine.prefs)}
+            onChange={(checked) =>
+              updateRoutinePref("routineStreakAtRiskEnabled", checked)
+            }
+          />
+        )}
       </SettingsSubGroup>
 
       <SettingsSubGroup variant="bounded" title="Фізрук (тренування)">

@@ -109,7 +109,7 @@ export interface ReminderSweepResult {
 // заточений лінт-гейт M11, і виняток заради трьох рядків economії робить
 // решту SQL у файлі візуально невідрізненною від небезпечної.
 
-interface RoutineHabitDbRow {
+export interface RoutineHabitDbRow {
   user_id: string;
   id: string;
   name: string;
@@ -139,7 +139,7 @@ function asNumberArray(raw: unknown): number[] {
     : [];
 }
 
-function toHabit(row: RoutineHabitDbRow): Habit {
+export function toHabit(row: RoutineHabitDbRow): Habit {
   return {
     id: row.id,
     name: row.name,
@@ -173,7 +173,7 @@ function toHabit(row: RoutineHabitDbRow): Habit {
  * (аудит 2026-10-01, rel-01). Такі звички пропускаємо, а не вгадуємо розклад:
  * `monthly` без валідної дати-якоря нагадував би щодня.
  */
-function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
+export function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
   return (
     isValidRecurrence(row.recurrence) &&
     parseOptionalDayKey(row.start_date) !== "invalid" &&
@@ -188,7 +188,7 @@ function isHabitRowSchedulable(row: RoutineHabitDbRow): boolean {
 const POISONED_LOGGED_MAX = 1000;
 const poisonedLogged = new Set<string>();
 
-function warnPoisonedHabitOnce(row: RoutineHabitDbRow): void {
+export function warnPoisonedHabitOnce(row: RoutineHabitDbRow): void {
   if (poisonedLogged.has(row.id)) return;
   if (poisonedLogged.size >= POISONED_LOGGED_MAX) poisonedLogged.clear();
   poisonedLogged.add(row.id);
@@ -252,7 +252,7 @@ async function loadRoutineCandidates(pool: Pool): Promise<RoutineHabitRow[]> {
  * «відмітив → зняв → відмітив» згортається правильно, а знята відмітка
  * (`state = 'undone'`) повертає звичку у список тих, кому нагадуємо.
  */
-async function loadCompleted(
+export async function loadCompleted(
   pool: Pool,
   userIds: string[],
   dayKey: string,
@@ -282,7 +282,7 @@ async function loadCompleted(
 }
 
 /** Звички, яким користувач сьогодні поставив «не зміг з причиною». */
-async function loadSkipped(
+export async function loadSkipped(
   pool: Pool,
   userIds: string[],
   habitIds: string[],
@@ -321,7 +321,7 @@ async function loadSkipped(
  * `weekDoneCount` не читається взагалі, тож запитувати їхні відмітки
  * немає сенсу.
  */
-async function loadWeekCompletions(
+export async function loadWeekCompletions(
   pool: Pool,
   userIds: string[],
   habitIds: string[],
@@ -361,10 +361,10 @@ async function loadWeekCompletions(
   return out;
 }
 
-type FizrukPlanDbRow = { user_id: string; data: unknown };
+export type FizrukPlanDbRow = { user_id: string; data: unknown };
 
 /** Місячні плани Фізрука тих, кому є куди слати. */
-async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
+export async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
   const { rows } = await pool.query<FizrukPlanDbRow>(
     `SELECT t.user_id, t.data
        FROM fizruk_monthly_plan t
@@ -377,7 +377,7 @@ async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
 }
 
 /** Плани з нагадуванням і тренуванням на сьогодні (доба пристрою людини). */
-function toFizrukCandidates(
+export function toFizrukCandidates(
   rows: FizrukPlanDbRow[],
   dayKeyOf: (userId: string) => string,
 ): FizrukPlanRow[] {
@@ -408,7 +408,7 @@ function toFizrukCandidates(
 }
 
 /** Налаштування харчування з увімкненим нагадуванням. */
-async function loadNutritionCandidates(
+export async function loadNutritionCandidates(
   pool: Pool,
 ): Promise<NutritionPrefsRow[]> {
   const { rows } = await pool.query<{ user_id: string; prefs_json: unknown }>(

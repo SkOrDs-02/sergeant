@@ -87,7 +87,16 @@ function makeRecordingClient() {
     // Повертаємо [] — pre-check проходить і INSERT в outbox записується;
     // post-check після цього кидає помилку, яку адаптер свідомо ковтає
     // (fire-and-forget). SELECT-и не записуємо: гейт фіксує write-шлях.
-    all: vi.fn(() => Promise.resolve([])),
+    //
+    // Виняток — вставка в журнал відміток (`INSERT … RETURNING id`): це
+    // write-шлях, його фіксуємо й віддаємо id-префікс як фактичний id.
+    all: vi.fn((sql: string, params?: readonly unknown[]) => {
+      if (/INSERT OR IGNORE INTO routine_completion_events/.test(sql)) {
+        calls.push({ sql, params: params ?? [] });
+        return Promise.resolve([{ id: String(params?.[0]) }]);
+      }
+      return Promise.resolve([]);
+    }),
   } as unknown as SqliteMigrationClient;
   return { client, calls };
 }

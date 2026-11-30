@@ -134,6 +134,11 @@ export interface RoutinePrefs {
   showFizrukInCalendar?: boolean | undefined;
   showFinykSubscriptionsInCalendar?: boolean | undefined;
   routineRemindersEnabled?: boolean | undefined;
+  /**
+   * «Попереджати, коли серія під загрозою». Відсутнє значення = увімкнено;
+   * діє лише під `routineRemindersEnabled`. Їде в синк разом із блобом prefs.
+   */
+  routineStreakAtRiskEnabled?: boolean | undefined;
   [k: string]: unknown;
 }
 

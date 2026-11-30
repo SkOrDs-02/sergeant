@@ -19,7 +19,7 @@ import {
   isoWeekdayFromDateKey,
 } from "./dateKeys.js";
 import { habitCountsTowardMetrics, habitScheduledOnDate } from "./schedule.js";
-import { flexibleCompletionForDays } from "./streaks.js";
+import { flexibleCompletionForDays } from "./flexibleWindowShare.js";
 import type { Habit, HabitSkip } from "./types.js";
 import {
   isFlexibleHabit,
@@ -54,7 +54,7 @@ export interface HabitRangeRow {
   habitId: string;
   /** Клітинки від найдавнішої до `today` включно; довжина === `days`. */
   cells: HabitRangeCell[];
-  /** Скільку запланованих днів відмічено. */
+  /** Скільку запланованих днів відмічено (гнучка: дробове, див. `roundedCompletionCounts`). */
   completed: number;
   /**
    * Скільки днів звичка була в розкладі.
@@ -190,7 +190,7 @@ export function buildHabitRangeRows(
         habit,
         done,
         dateKeys,
-        scheduleOpts,
+        { ...scheduleOpts, todayKey },
         habitSkips,
       );
       completed = agg.completed;

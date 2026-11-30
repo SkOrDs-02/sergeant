@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { completionNoteKey } from "../lib/completionNoteKey";
-import { setCompletionNote } from "../lib/routineStorage";
+import { loadRoutineState, setCompletionNote } from "../lib/routineStorage";
 import type { RoutineState } from "../lib/types";
 
 /**
@@ -86,8 +86,14 @@ export function useCompletionNoteDrafts(
       const key = completionNoteKey(habitId, dateKey);
       const draft = noteDraftsRef.current[key];
       if (!draft) return;
-      setRoutine((s) =>
-        setCompletionNote(s, draft.habitId, draft.dateKey, draft.value),
+      // Поза updater-ом: `setCompletionNote` пише у сховище й емітить подію.
+      setRoutine(
+        setCompletionNote(
+          loadRoutineState(),
+          draft.habitId,
+          draft.dateKey,
+          draft.value,
+        ),
       );
       setNoteDrafts((prev) => {
         if (!(key in prev)) return prev;
@@ -125,16 +131,25 @@ export function useCompletionNoteDrafts(
     return () => {
       // Flush any outstanding drafts synchronously on unmount so nothing is
       // silently dropped when the user navigates away mid-typing.
-      const drafts = Object.values(noteDraftsRef.current);
-      if (drafts.length > 0) {
-        setRoutine((s) => {
-          let next = s;
-          for (const d of drafts) {
-            next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
-          }
-          return next;
-        });
+      //
+      // AI-CONTEXT: пишемо ПРЯМО через сховище, а не через `setRoutine(updater)`.
+      // На анмаунті React не гарантує виконання updater-а (компонент уже
+      // знімається), і нотатка тихо губилась. `setCompletionNote` персистить
+      // синхронно, тож після нього передаємо в `setRoutine` готовий стан
+      // (а не функцію) лише для синхронізації стану, якщо хост ще живий.
+      //
+      // Пишемо лише чернетки, що відрізняються від збереженого тексту: blur
+      // і анмаунт в одному тику інакше писали б ту саму нотатку двічі, а
+      // `setRoutine(значення)` міг перекрити updater-и в черзі.
+      const base = loadRoutineState();
+      let next = base;
+      for (const d of Object.values(noteDraftsRef.current)) {
+        const saved =
+          base.completionNotes?.[completionNoteKey(d.habitId, d.dateKey)] ?? "";
+        if (saved === d.value.trim().slice(0, 500)) continue;
+        next = setCompletionNote(next, d.habitId, d.dateKey, d.value);
       }
+      if (next !== base) setRoutine(next);
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     };
