@@ -11,6 +11,7 @@
 
 import type { ProgressKpis, ProgressWorkoutInput } from "./types.js";
 import { isWorkingSet } from "../workouts/setCompletion.js";
+import { itemHasVolume } from "../workouts/measureItem.js";
 
 /** Sentinel used by the web copy when no completed workout exists. */
 export const NO_LATEST_WORKOUT_LABEL = "—";
@@ -36,6 +37,7 @@ function epley1rmStrict(
   ) {
     return 0;
   }
+  if (r === 1) return wg;
   return wg * (1 + r / 30);
 }
 
@@ -56,7 +58,8 @@ export function countExercisePRs(
   if (!Array.isArray(workouts)) return 0;
   for (const w of workouts) {
     for (const it of w.items ?? []) {
-      if (!it.exerciseId || it.type !== "strength") continue;
+      // «Лише повтори»: вага — залишок, PR від неї хибний (як тоннаж).
+      if (!it.exerciseId || !itemHasVolume(it)) continue;
       for (const s of it.sets ?? []) {
         if (!isWorkingSet(s)) continue;
         if (epley1rmStrict(s.weightKg, s.reps) > 0) {

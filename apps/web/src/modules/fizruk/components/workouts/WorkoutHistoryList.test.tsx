@@ -20,19 +20,26 @@ import {
   cleanup,
   act,
 } from "@testing-library/react";
-import type { Workout } from "@sergeant/fizruk-domain/domain";
+import type { Workout, WorkoutSet } from "@sergeant/fizruk-domain/domain";
 import { ToastProvider } from "@shared/hooks/useToast";
+import { PROGRAM_CATALOGUE } from "@sergeant/fizruk-domain/domain";
+import { buildQuickLogWorkout } from "../../lib/quickLogWorkout";
 
 const virtualListSpy = vi.fn();
 
 vi.mock("@shared/components/ui/VirtualList", () => ({
   VirtualList: (props: {
     items: unknown[];
-    height: number;
+    height?: number;
+    style?: { maxHeight?: number };
     estimateSize: number | ((index: number) => number);
     children: (item: unknown, index: number) => React.ReactNode;
   }) => {
-    virtualListSpy({ height: props.height, estimateSize: props.estimateSize });
+    virtualListSpy({
+      height: props.height,
+      maxHeight: props.style?.maxHeight,
+      estimateSize: props.estimateSize,
+    });
     return (
       <div data-testid="virtual-list">
         {props.items.map((item, i) => (
@@ -182,6 +189,22 @@ describe("WorkoutHistoryList – badge variants", () => {
       id: "w-full",
       startedAt: started.toISOString(),
       endedAt: new Date(started.getTime() + 45 * 60_000).toISOString(),
+      items: [
+        {
+          id: "i1",
+          exerciseId: "bench",
+          nameUk: "Жим",
+          primaryGroup: "chest",
+          musclesPrimary: [],
+          musclesSecondary: [],
+          type: "strength" as const,
+          sets: [
+            { weightKg: 60, reps: 5, done: true },
+            { weightKg: 60, reps: 5, done: true },
+            { weightKg: 60, reps: 5, done: true },
+          ],
+        },
+      ],
     });
     renderWithToast(
       <WorkoutHistoryList {...baseProps({ workouts: [full] })} />,
@@ -213,8 +236,8 @@ describe("WorkoutHistoryList – badge variants", () => {
     renderWithToast(
       <WorkoutHistoryList {...baseProps({ workouts: [partial, done] })} />,
     );
-    expect(screen.getByText("1 з 2 вправ")).toBeTruthy();
-    expect(screen.getByText("2 вправи")).toBeTruthy();
+    expect(screen.getByText(/^1 з 2 вправ/)).toBeTruthy();
+    expect(screen.getByText(/^2 вправи/)).toBeTruthy();
   });
 
   it("shows workout note when present", () => {
@@ -223,6 +246,193 @@ describe("WorkoutHistoryList – badge variants", () => {
       <WorkoutHistoryList {...baseProps({ workouts: [noted] })} />,
     );
     expect(screen.getByText("Важке тренування")).toBeTruthy();
+  });
+});
+
+const strengthItem = (id: string, nameUk: string, sets: WorkoutSet[]) => ({
+  id,
+  exerciseId: id,
+  nameUk,
+  primaryGroup: "chest",
+  musclesPrimary: [],
+  musclesSecondary: [],
+  type: "strength" as const,
+  sets,
+});
+
+describe("WorkoutHistoryList – рядок, за яким тренування розрізнити (F3)", () => {
+  const started = new Date("2025-03-10T10:00:00Z");
+  const ended = (min: number) =>
+    new Date(started.getTime() + min * 60_000).toISOString();
+
+  it("заголовок = назва за вправами, підрядок = дата · тривалість · вправи · підходи", () => {
+    const w = makeWorkout({
+      id: "w-named",
+      startedAt: started.toISOString(),
+      endedAt: ended(45),
+      items: [
+        strengthItem("bench", "Жим лежачи", [
+          { weightKg: 80, reps: 8 },
+          { weightKg: 80, reps: 8 },
+        ]),
+        strengthItem("row", "Тяга блока", [{ weightKg: 50, reps: 10 }]),
+        strengthItem("fly", "Розведення", [{ weightKg: 10, reps: 12 }]),
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText("Жим лежачи, Тяга блока +1")).toBeTruthy();
+    // Два логічні рядки: дата · тривалість / вправи · підходи.
+    expect(screen.getByText(/^10 бер/).textContent).toContain("45 хв");
+    const second = screen.getByText(/^3 вправи/);
+    expect(second.textContent).toContain("4 підходи");
+  });
+
+  it("обʼєм «кг×повт» стоїть у підрядку приглушено, без окремого виділення", () => {
+    const w = makeWorkout({
+      id: "w-vol",
+      startedAt: started.toISOString(),
+      endedAt: ended(45),
+      items: [strengthItem("bench", "Жим", [{ weightKg: 80, reps: 8 }])],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    const meta = screen.getByText(/640 кг×повт/);
+    expect(meta.className).toContain("text-subtle");
+    expect(meta.textContent?.endsWith("640 кг×повт")).toBe(true);
+    // Роздільник липне до наступної частини і не висить у кінці рядка.
+    expect(meta.textContent).not.toMatch(/·\s*$/);
+    expect(meta.textContent).toContain("·\u00A0");
+  });
+
+  it("кардіо: тривалість, дистанція й темп замість підходів", () => {
+    const w = makeWorkout({
+      id: "w-run",
+      startedAt: started.toISOString(),
+      endedAt: ended(30),
+      items: [
+        {
+          id: "run",
+          exerciseId: "run",
+          nameUk: "Біг",
+          primaryGroup: "cardio",
+          musclesPrimary: [],
+          musclesSecondary: [],
+          type: "distance" as const,
+          measure: "distance_time",
+          sets: [{ weightKg: 0, reps: 0, durationSec: 1650, distanceM: 5000 }],
+        },
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText(/^10 бер/).textContent).toContain("30 хв");
+    const second = screen.getByText(/5\sкм/);
+    expect(second.textContent).toContain("5:30 хв/км");
+    expect(second.textContent).not.toMatch(/підход|вправ/);
+  });
+
+  it("«Заняття й час» називається назвою заняття, без підходів", () => {
+    const w = makeWorkout({
+      id: "w-act",
+      startedAt: started.toISOString(),
+      endedAt: ended(40),
+      items: [
+        {
+          id: "a1",
+          exerciseId: "activity:yoga",
+          nameUk: "Йога",
+          primaryGroup: "full_body",
+          musclesPrimary: [],
+          musclesSecondary: [],
+          type: "time" as const,
+          durationSec: 2400,
+        },
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText("Йога")).toBeTruthy();
+    expect(screen.getByText(/^10 бер/).textContent).toContain("40 хв");
+    expect(screen.queryByText(/підход|вправ/)).toBeNull();
+  });
+
+  it("«Швидкий запис» розпізнається за формою запису", () => {
+    const w = buildQuickLogWorkout({
+      exerciseId: "pushup",
+      reps: 20,
+      endedAt: ended(1),
+    })!;
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText("Швидкий запис")).toBeTruthy();
+  });
+
+  it("звичайне тренування з однією вправою без ваги на 30 с не стає «Швидким записом»", () => {
+    const w = makeWorkout({
+      id: "w-plain",
+      startedAt: started.toISOString(),
+      endedAt: new Date(started.getTime() + 30_000).toISOString(),
+      items: [
+        strengthItem("pushup", "Віджимання", [{ weightKg: 0, reps: 15 }]),
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.queryByText("Швидкий запис")).toBeNull();
+    expect(screen.getByText("Віджимання")).toBeTruthy();
+  });
+
+  it("програмне тренування несе назву програми й сесії з каталогу", () => {
+    const program = PROGRAM_CATALOGUE[0]!;
+    const entry = program.schedule[0]!;
+    const w = makeWorkout({
+      id: "w-prog",
+      endedAt: ended(50),
+      programRef: { programId: program.id, slot: 0 },
+      items: [strengthItem("bench", "Жим", [{ weightKg: 60, reps: 8 }])],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText(`${program.name} · ${entry.name}`)).toBeTruthy();
+  });
+
+  it("тренування без вправ має запасну назву, а не порожній заголовок", () => {
+    renderWithToast(
+      <WorkoutHistoryList
+        {...baseProps({ workouts: [makeWorkout({ id: "w-empty" })] })}
+      />,
+    );
+    expect(screen.getByText("Тренування")).toBeTruthy();
+  });
+});
+
+describe("WorkoutHistoryList – тижні (F3)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("підзаголовок «Цей тиждень · N з 2» над першим рядком тижня; минулі тижні з датою понеділка", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Середа 2025-03-12 за пристроєм; тиждень починається 10 бер.
+    vi.setSystemTime(new Date(2025, 2, 12, 12, 0, 0));
+    const full = (id: string, day: number) => {
+      const start = new Date(2025, 2, day, 9, 0, 0);
+      return makeWorkout({
+        id,
+        startedAt: start.toISOString(),
+        endedAt: new Date(start.getTime() + 45 * 60_000).toISOString(),
+        items: [
+          strengthItem("bench", "Жим", [
+            { weightKg: 60, reps: 5 },
+            { weightKg: 60, reps: 5 },
+            { weightKg: 60, reps: 5 },
+          ]),
+        ],
+      });
+    };
+    renderWithToast(
+      <WorkoutHistoryList
+        {...baseProps({
+          workouts: [full("a", 12), full("b", 10), full("c", 5)],
+        })}
+      />,
+    );
+    expect(screen.getByText("Цей тиждень · 2 з 2")).toBeTruthy();
+    expect(screen.getByText("Тиждень з 3 бер.")).toBeTruthy();
+    // Підзаголовок один на тиждень, а не на кожен рядок.
+    expect(screen.getAllByText(/^Цей тиждень/)).toHaveLength(1);
   });
 });
 
@@ -251,7 +461,7 @@ describe("WorkoutHistoryList – swipe-to-delete", () => {
 });
 
 describe("WorkoutHistoryList – virtualized row height estimate", () => {
-  it("sizes the container from the flat 60px estimate when no row has a note", () => {
+  it("не резервує висоту за оцінкою: контейнер росте за вмістом до стелі", () => {
     const workouts = [
       makeWorkout({ id: "w1" }),
       makeWorkout({ id: "w2" }),
@@ -261,40 +471,41 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
 
     expect(virtualListSpy).toHaveBeenCalledTimes(1);
     const call = virtualListSpy.mock.calls[0]![0] as {
-      height: number;
+      height: number | undefined;
+      maxHeight: number;
       estimateSize: (index: number) => number;
     };
-    expect(call.height).toBe(180); // 3 * 60
-    expect(call.estimateSize(0)).toBe(60);
-    expect(call.estimateSize(1)).toBe(60);
-    expect(call.estimateSize(2)).toBe(60);
+    // Висота не задається сумою оцінок (порожній відступ під списком):
+    // контейнер росте за вмістом до стелі в 10 рядків.
+    expect(call.height).toBeUndefined();
+    expect(call.maxHeight).toBe(920);
+    expect(call.estimateSize(0)).toBe(124);
+    expect(call.estimateSize(1)).toBe(92);
+    expect(call.estimateSize(2)).toBe(92);
   });
 
-  it("grows the container height and the per-row estimate for rows with a note", () => {
+  it("збільшує оцінку рядка з нотаткою й тижневим заголовком", () => {
     const workouts = [
-      makeWorkout({ id: "w1" }), // no note → 60
-      makeWorkout({ id: "w2", note: "Важке тренування, боліли плечі" }), // noted → 96
+      makeWorkout({ id: "w1" }), // no note → 76
+      makeWorkout({ id: "w2", note: "Важке тренування, боліли плечі" }), // noted → 112
     ];
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
 
     const call = virtualListSpy.mock.calls[0]![0] as {
-      height: number;
       estimateSize: (index: number) => number;
     };
-    // 60 (plain row) + 96 (60 + 36 note extra) = 156, not the flat 2*60=120
-    // a uniform-height assumption would have produced.
-    expect(call.height).toBe(156);
-    expect(call.estimateSize(0)).toBe(60);
-    expect(call.estimateSize(1)).toBe(96);
+    // 124 = 92 + 32 заголовок тижня; 128 = 92 + 36 note extra.
+    expect(call.estimateSize(0)).toBe(124);
+    expect(call.estimateSize(1)).toBe(128);
   });
 
-  it("caps the container height at 10 flat rows even when notes would push it higher", () => {
+  it("стеля контейнера лишається 10 пласких рядків, хоч би що казали нотатки", () => {
     const workouts = Array.from({ length: 12 }, (_, i) =>
       makeWorkout({ id: `w${i}`, note: "Нотатка" }),
     );
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
 
-    const call = virtualListSpy.mock.calls[0]![0] as { height: number };
-    expect(call.height).toBe(600); // MAX_JOURNAL_HEIGHT = 60 * 10
+    const call = virtualListSpy.mock.calls[0]![0] as { maxHeight: number };
+    expect(call.maxHeight).toBe(920); // MAX_JOURNAL_HEIGHT = 92 * 10
   });
 });

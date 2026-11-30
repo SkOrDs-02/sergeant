@@ -6,12 +6,10 @@
  * Two surfaces are exercised:
  *
  *   1. `cleanupStaleRoutineNotifyKeys` — the day-bucketed dedup-key GC.
- *      Notify-keys are stored as Kyiv day-keys, so the cutoff must also be
- *      computed in Europe/Kyiv (F21). We freeze the clock at a Kyiv instant
- *      that is a *different* calendar day in UTC (23:30 Kyiv = next-day UTC
- *      only near midnight; here we pick an offset that makes the host/UTC
- *      vs Kyiv distinction observable) and assert the cutoff lands on the
- *      Kyiv civil date.
+ *      Notify-keys carry the DEVICE day (ADR-0078; нагадування на дні
+ *      пристрою з 2026-11-18), тож cutoff теж рахується за днем пристрою.
+ *      Київські фікстури лишаються чинними для пристрою в Києві (пояс
+ *      перемикається в `beforeEach`), а окремий тест доводить, що це не Київ.
  *
  *   2. `useRoutineReminders` — the per-minute scheduler. We fake
  *      `Notification`, `navigator.serviceWorker`, and the storage layer,
@@ -214,6 +212,22 @@ describe("cleanupStaleRoutineNotifyKeys — день пристрою", () => {
 });
 
 describe("useRoutineReminders — scheduler", () => {
+  it("не нагадує в день із заявленим «не зміг»", async () => {
+    installNotificationApi("granted");
+    const base = makeState([makeHabit({ id: "h1", name: "Біг" })]);
+    const state: RoutineState = {
+      ...base,
+      skips: {
+        h1: { [KYIV_TODAY]: { reason: "sick", at: "2026-06-04T10:00:00Z" } },
+      },
+    };
+
+    renderHook(() => useRoutineReminders(state));
+    await flushMicrotasks();
+
+    expect(showNotificationMock).not.toHaveBeenCalled();
+  });
+
   it("fires one notification per due habit and writes a one-shot dedup key", async () => {
     installNotificationApi("granted");
     const state = makeState([

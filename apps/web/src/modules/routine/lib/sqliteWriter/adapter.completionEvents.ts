@@ -49,26 +49,44 @@ export async function appendCompletionEvent(
 ): Promise<void> {
   const deviceId = completionEventEnv.deviceId();
   const tzOffsetMin = completionEventEnv.tzOffsetMin();
-  const id = buildCompletionEventId({
+  // Дискримінатор і умова «стан пари змінився» рахуються в самому SQL
+  // (`COMPLETION_EVENT_INSERT_SQL`): окремий SELECT перед вставкою не
+  // атомарний, і паралельні записи отримували однаковий знімок.
+  const idPrefix = buildCompletionEventId({
     habitId: op.habitId,
     dateKey: op.dateKey,
     state: op.state,
     deviceId,
   });
-
-  await client.run(COMPLETION_EVENT_INSERT_SQL, [
-    id,
-    userId,
-    op.habitId,
-    op.dateKey,
-    op.state,
-    clientTs,
-    tzOffsetMin,
-    ROUTINE_DAY_ANCHOR,
-    "ui",
-    deviceId,
-    clientTs,
-  ]);
+  const inserted = await client.all<{ id: string }>(
+    COMPLETION_EVENT_INSERT_SQL,
+    [
+      idPrefix,
+      userId,
+      op.habitId,
+      op.dateKey,
+      op.state,
+      clientTs,
+      tzOffsetMin,
+      ROUTINE_DAY_ANCHOR,
+      "ui",
+      deviceId,
+      clientTs,
+      userId,
+      op.habitId,
+      op.dateKey,
+      deviceId,
+      userId,
+      op.habitId,
+      op.dateKey,
+      deviceId,
+      op.state,
+    ],
+  );
+  // Порожньо: стан пари не змінився (повторний холодний старт) або id уже
+  // є (ретрай). Нового факту немає, outbox не чіпаємо.
+  const id = inserted[0]?.id;
+  if (!id) return;
 
   fireSyncOutboxUpsert(client, {
     userId,

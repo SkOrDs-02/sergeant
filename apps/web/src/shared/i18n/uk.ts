@@ -26,6 +26,8 @@ import { finykRedesign } from "./uk.finykRedesign";
 
 import { fizrukPageMessages } from "./uk.fizruk";
 import { fizrukSessionMessages } from "./uk.fizrukSession";
+import { fizrukHistoryMessages } from "./uk.fizrukHistory";
+import { fizrukRecordsMessages } from "./uk.fizrukRecords";
 import { finykPageMessages } from "./uk.finyk";
 import { routinePageMessages } from "./uk.routine";
 import { dataDisclosureMessages } from "./uk.dataDisclosure";
@@ -467,6 +469,8 @@ export const messages = {
     // call-sites keep referencing `messages.fizruk.<page>.<key>`.
     ...fizrukPageMessages,
     ...fizrukSessionMessages,
+    ...fizrukHistoryMessages,
+    ...fizrukRecordsMessages,
   },
 
   nutrition: {
@@ -889,6 +893,11 @@ export const messages = {
       "У Free {limit} дій Сержанта на тиждень, ліміт оновиться в понеділок. У Premium ліміту немає.",
     aiChatDescriptionUnknownLimit:
       "У Free тижневий ліміт дій Сержанта, він оновиться в понеділок. У Premium ліміту немає.",
+    // Той самий тижневий лічильник дій Сержанта, але гейт спрацьовує на плані
+    // дня / тижня, рецептах чи AI-списку покупок Їжі (`AiQuotaPaywall`), де
+    // «чат» у заголовку збивав би з пантелику. Опис спільний: у ньому «дій
+    // Сержанта», без згадки чату.
+    aiPlanTitle: "Плани й рецепти від Сержанта без ліміту в Premium",
   },
 
   // Phase 7 D2 — paywall feature gates. Per-feature copy used by the

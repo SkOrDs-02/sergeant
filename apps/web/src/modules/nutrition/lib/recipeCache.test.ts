@@ -48,6 +48,58 @@ describe("buildRecipeCacheKey", () => {
   });
 });
 
+describe("buildRecipeCacheKey: техніка", () => {
+  const items = [{ name: "x" }];
+  const base = { goal: "balanced", servings: 2 };
+
+  it("порожня техніка й порожній разовий вибір не міняють ключ", () => {
+    expect(
+      buildRecipeCacheKey("p", items, {
+        ...base,
+        kitchenEquipment: [],
+        kitchenEquipmentCustom: [],
+        preferredEquipment: null,
+      }),
+    ).toBe(buildRecipeCacheKey("p", items, base));
+  });
+
+  it("зміна техніки, свого приладу чи разового вибору міняє ключ", () => {
+    const k0 = buildRecipeCacheKey("p", items, base);
+    const k1 = buildRecipeCacheKey("p", items, {
+      ...base,
+      kitchenEquipment: ["airfryer"],
+    });
+    const k2 = buildRecipeCacheKey("p", items, {
+      ...base,
+      kitchenEquipment: ["airfryer"],
+      kitchenEquipmentCustom: ["Казан"],
+    });
+    const k3 = buildRecipeCacheKey("p", items, {
+      ...base,
+      kitchenEquipment: ["airfryer"],
+      kitchenEquipmentCustom: ["Казан"],
+      preferredEquipment: "airfryer",
+    });
+    expect(new Set([k0, k1, k2, k3]).size).toBe(4);
+  });
+
+  it("порядок і регістр техніки ключ не міняють", () => {
+    expect(
+      buildRecipeCacheKey("p", items, {
+        ...base,
+        kitchenEquipment: ["oven", "airfryer"],
+        kitchenEquipmentCustom: ["Казан"],
+      }),
+    ).toBe(
+      buildRecipeCacheKey("p", items, {
+        ...base,
+        kitchenEquipment: ["airfryer", "oven"],
+        kitchenEquipmentCustom: ["казан"],
+      }),
+    );
+  });
+});
+
 describe("readRecipeCache / writeRecipeCache", () => {
   it("round-trips a cache entry", () => {
     writeRecipeCache("key1", {

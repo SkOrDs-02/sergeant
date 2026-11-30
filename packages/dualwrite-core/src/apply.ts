@@ -12,6 +12,12 @@ export interface ApplyDualWriteOptions {
   readonly userId: string;
   readonly clientTs: string;
   readonly logger?: DualWriteLogger | undefined;
+  /**
+   * `true` для реплею журналу після обриву: адаптер не має застосовувати
+   * скорочення «рядок не змінився», бо попередній прогін міг записати рядок
+   * локально, але не дописати outbox.
+   */
+  readonly replay?: boolean | undefined;
 }
 
 export type DualWriteLogger = (

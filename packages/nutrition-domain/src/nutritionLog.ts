@@ -32,8 +32,39 @@ import type {
   NutritionLogLike,
 } from "./nutritionTypes.js";
 
+/** Рядок із десятковою комою («250,5») → число; решту лишає як є. */
+function commaDecimal(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return /^-?\d+,\d+$/.test(trimmed) ? trimmed.replace(",", ".") : value;
+}
+
 function normalizeMacros(mac: unknown): NullableMacros {
+  if (mac && typeof mac === "object" && !Array.isArray(mac)) {
+    const m = mac as Record<string, unknown>;
+    return normalizeMacrosNullable({
+      ...m,
+      kcal: commaDecimal(m["kcal"]),
+      protein_g: commaDecimal(m["protein_g"]),
+      fat_g: commaDecimal(m["fat_g"]),
+      carbs_g: commaDecimal(m["carbs_g"]),
+    }) as NullableMacros;
+  }
   return normalizeMacrosNullable(mac) as NullableMacros;
+}
+
+/** Календарно валідний `YYYY-MM-DD` (відкидає `2026-13-45`, `2026-02-30`). */
+export function isValidDayKey(key: unknown): key is string {
+  if (typeof key !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return false;
+  }
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return (
+    date.getUTCFullYear() === y &&
+    date.getUTCMonth() === m - 1 &&
+    date.getUTCDate() === d
+  );
 }
 
 export function normalizeMeal(m: unknown, idx: number): Meal {
@@ -112,6 +143,8 @@ export function normalizeNutritionLog(raw: unknown): NutritionLog {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out: NutritionLog = {};
   for (const [dateKey, day] of Object.entries(raw as Record<string, unknown>)) {
+    // Лише форма ключа: звичайне читання живого логу не має мовчки
+    // викидати дані користувача. Календарна валідність — у merge (імпорт).
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
     const mealsRaw = (day as { meals?: unknown } | null)?.meals;
     if (!Array.isArray(mealsRaw)) {
@@ -294,9 +327,13 @@ export function duplicatePreviousDayMeals(
     ? log[targetDate].meals
     : [];
   const startIdx = existing.length;
-  const clones = prevDay.meals.map((m, i) =>
-    normalizeMeal({ ...m, id: undefined, source: "manual" }, startIdx + i),
-  );
+  const clones = prevDay.meals.map((m, i) => {
+    const { demo: _demo, ...rest } = m;
+    return normalizeMeal(
+      { ...rest, id: undefined, source: "manual" },
+      startIdx + i,
+    );
+  });
   return {
     ...log,
     [targetDate]: { meals: [...existing, ...clones] },
@@ -355,15 +392,19 @@ export function mergeNutritionLogs(
   const b = normalizeNutritionLog(incoming);
   const out: NutritionLog = { ...a };
   for (const [d, dayB] of Object.entries(b)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (!isValidDayKey(d)) continue;
     const mealsB = Array.isArray(dayB?.meals) ? dayB.meals : [];
     if (mealsB.length === 0) continue;
     const existing = Array.isArray(out[d]?.meals) ? out[d].meals : [];
-    const merged = [
-      ...existing,
-      ...mealsB.map((m, i) => normalizeMeal(m, existing.length + i)),
-    ];
-    out[d] = { meals: merged };
+    // Ідемпотентно за id (як `addLogEntry`): merge(L, L) не множить прийоми.
+    const seen = new Set(existing.map((m) => m.id));
+    const added = mealsB.filter((m) => {
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+    if (added.length === 0) continue;
+    out[d] = { meals: [...existing, ...added] };
   }
   return out;
 }
@@ -392,6 +433,9 @@ export function lastNDayKeysOldestFirst(
   endIso: string,
   dayCount: number,
 ): string[] {
+  // `addDeviceDays` на невалідному ключі повертає його без змін; цикл без
+  // цієї перевірки видав би `dayCount` однакових ключів.
+  if (!isValidDayKey(endIso)) return [];
   const keys: string[] = [];
   for (let i = dayCount - 1; i >= 0; i--) {
     keys.push(addDaysISODate(endIso, -i));

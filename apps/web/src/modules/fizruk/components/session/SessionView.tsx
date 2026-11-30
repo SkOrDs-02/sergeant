@@ -5,7 +5,7 @@
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { SESSION_FOCUS_FALLBACK } from "./focusFallback";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import type {
   ChecklistItem,
   Workout,
@@ -28,6 +28,7 @@ import {
 } from "../../hooks/useWorkouts";
 import { trackFizrukRestTimerDone } from "../../lib/workoutTelemetry";
 import { adjustRestTimerState } from "../../lib/restTimer";
+import { Icon } from "@shared/components/ui/Icon";
 import { uid } from "../workouts/activeWorkoutLib";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
@@ -36,6 +37,9 @@ import { SessionDock } from "./SessionDock";
 import { SessionExtrasRow } from "./SessionExtrasRow";
 import { SessionExerciseList } from "./SessionExerciseList";
 import { SessionExerciseFocus } from "./SessionExerciseFocus";
+import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
+import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
+import { hasCountedProgress } from "../../lib/sessionItemOps";
 import {
   exercisesGenitiveWord,
   groupByItemId,
@@ -48,7 +52,7 @@ type WarmupField = "warmup" | "cooldown";
 
 export interface SessionViewProps {
   activeWorkout: Workout;
-  activeDuration: string | null;
+  activeDuration: ReactNode;
   /** `workout/<id>/<itemId>` — вправа, відкрита на весь екран. */
   focusItemId?: string | undefined;
   pendingRetroEnd?: string | null | undefined;
@@ -71,6 +75,8 @@ export interface SessionViewProps {
   /** `null` — назад до списку; id — відкрити вправу. */
   onOpenItem: (itemId: string | null) => void;
   onAddExercise: () => void;
+  /** «Обрати з каталогу» в аркуші заміни: відкрити пікер у режимі заміни. */
+  onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
   onOpenExerciseInfo?: ((exerciseId: string) => void) | undefined;
   onOpenExerciseStats?: ((exerciseId: string) => void) | undefined;
 }
@@ -98,10 +104,12 @@ export function SessionView({
   onCollapse,
   onOpenItem,
   onAddExercise,
+  onBrowseCatalogForReplace,
   onOpenExerciseInfo,
   onOpenExerciseStats,
 }: SessionViewProps) {
   const ss = messages.fizruk.session;
+  const nx = messages.fizruk.sessionExtra.nextExercise;
   const toast = useToast();
   const { restTimer, setRestTimer } = useRestTimer();
   const {
@@ -110,6 +118,8 @@ export function SessionView({
     setDefaultForExercise,
     keepScreenOn,
   } = useRestSettings();
+  // Аркуш заміни для екрана вправи; для списку його тримає сам список.
+  const [replaceFocusOpen, setReplaceFocusOpen] = useState(false);
   const [groupSelectMode, setGroupSelectMode] = useState(false);
   const [groupSelected, setGroupSelected] = useState<Set<string>>(
     () => new Set<string>(),
@@ -160,6 +170,21 @@ export function SessionView({
   // рендериться список, і режим вибору там має працювати — так само, як
   // вирішує `canGroup` нижче (знахідки рев'ю 2026-09-11).
   const selectMode = groupSelectMode && !focused;
+  const { moveItem, replaceItem } = useSessionItemEditing({
+    workoutId: activeWorkout.id,
+    items,
+    recBy,
+    injurySites,
+    updateWorkout,
+  });
+  const sessionExerciseIds = useMemo(
+    () => (activeWorkout.items || []).map((x) => x.exerciseId).filter(Boolean),
+    [activeWorkout.items],
+  );
+  const doneExerciseIds = useMemo(
+    () => Object.keys(lastByExerciseId),
+    [lastByExerciseId],
+  );
 
   const handleToggleGroupSelect = useCallback((itemId: string) => {
     setGroupSelected((prev) => {
@@ -278,6 +303,21 @@ export function SessionView({
     return null;
   })();
 
+  // «Далі: <наступна вправа>» у доці: лише на екрані вправи й лише коли
+  // сусід є (на останній вправі «Завершити» вже стоїть у верхній смузі).
+  // Основною кнопка стає, коли всі підходи цієї вправи зараховані.
+  const nextItem = focused
+    ? (items[items.findIndex((x) => x.id === focused.id) + 1] ?? null)
+    : null;
+  const focusedSets = focused?.sets || [];
+  const focusedAllDone =
+    focused != null &&
+    itemUsesSetRows(focused) &&
+    focusedSets.length > 0 &&
+    focusedSets.every((s) => isSetDone(s, focused));
+  const goNext = nextItem ? () => onOpenItem(nextItem.id) : null;
+  const nextLabel = nextItem ? `${nx.label} ${nextItem.nameUk}` : "";
+
   const topMenu: DropdownMenuItem[] =
     !isReadOnly && items.length >= 2 && !focused
       ? [
@@ -307,6 +347,7 @@ export function SessionView({
       <div className="mx-auto mt-3 max-w-xl space-y-3 px-3">
         {focused ? (
           <SessionExerciseFocus
+            key={`${focused.id}:${focused.exerciseId}`}
             activeWorkout={activeWorkout}
             it={focused}
             items={items}
@@ -330,6 +371,12 @@ export function SessionView({
               const g = groupOf.get(focused.id);
               return g && !isReadOnly ? () => handleUngroup(g.id) : null;
             })()}
+            onReplace={isReadOnly ? null : () => setReplaceFocusOpen(true)}
+            replaceLocked={hasCountedProgress(
+              focused,
+              (st) => isSetDone(st, focused),
+              itemUsesSetRows(focused),
+            )}
             onOpenInfo={
               focused.exerciseId && onOpenExerciseInfo
                 ? () => onOpenExerciseInfo(focused.exerciseId as string)
@@ -380,6 +427,9 @@ export function SessionView({
               selectMode={selectMode}
               selected={groupSelected}
               onToggleSelect={handleToggleGroupSelect}
+              onMoveItem={moveItem}
+              onReplaceItem={replaceItem}
+              onBrowseCatalogForReplace={onBrowseCatalogForReplace}
             />
             {/* Дубля «Завершити тренування» внизу немає: верхня смуга
                 липка, тож «Завершити» видно з будь-якої позиції списку
@@ -388,11 +438,40 @@ export function SessionView({
         )}
       </div>
 
+      {focused ? (
+        <ReplaceExerciseSheet
+          open={replaceFocusOpen}
+          item={focused}
+          sessionExerciseIds={sessionExerciseIds}
+          doneExerciseIds={doneExerciseIds}
+          recBy={recBy}
+          injurySites={injurySites}
+          onClose={() => setReplaceFocusOpen(false)}
+          onPick={(exercise) => {
+            replaceItem(focused.id, exercise);
+            setReplaceFocusOpen(false);
+          }}
+          onBrowseCatalog={
+            onBrowseCatalogForReplace
+              ? () => {
+                  onBrowseCatalogForReplace(focused.id);
+                  setReplaceFocusOpen(false);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
       <SessionDock
         restTimer={restTimer}
         onSkipRest={skipRest}
         onAdjustRest={adjustRest}
         restHint={restHint}
+        restNext={
+          goNext && focusedAllDone && !isReadOnly
+            ? { ariaLabel: nextLabel, onClick: goNext }
+            : null
+        }
       >
         {selectMode ? (
           <>
@@ -432,16 +511,33 @@ export function SessionView({
           // пресет із рекомендованим часом уже стоїть у ряду дій картки
           // вправи (обидва дублі — браузерний прохід 2026-09-11).
           items.length > 0 && (
-            <Button
-              variant="outline"
-              tone="neutral"
-              className="h-11 flex-1"
-              onClick={onAddExercise}
-              {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
-              aria-label={ss.addExerciseAria}
-            >
-              {ss.addExercise}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                tone="neutral"
+                className={goNext ? "h-11 shrink-0" : "h-11 flex-1"}
+                onClick={onAddExercise}
+                {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
+                aria-label={ss.addExerciseAria}
+              >
+                <Icon name="plus" size="sm" aria-hidden />
+                {ss.addExercise}
+              </Button>
+              {goNext ? (
+                <Button
+                  variant={focusedAllDone ? "solid" : "outline"}
+                  tone="neutral"
+                  className="h-11 min-w-0 flex-1"
+                  data-emphasis={focusedAllDone ? "next" : undefined}
+                  onClick={goNext}
+                  aria-label={nextLabel}
+                  title={nextLabel}
+                >
+                  <span className="truncate">{nextLabel}</span>
+                  <Icon name="chevron-right" size="md" aria-hidden />
+                </Button>
+              ) : null}
+            </>
           )
         )}
       </SessionDock>

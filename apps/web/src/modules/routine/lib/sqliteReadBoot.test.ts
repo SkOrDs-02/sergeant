@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getSqliteDbMock,
@@ -8,8 +8,10 @@ const {
   recordReadFallbackMock,
   warnMock,
   debugMock,
+  activeUserIdMock,
 } = vi.hoisted(() => ({
   getSqliteDbMock: vi.fn(),
+  activeUserIdMock: vi.fn((): string | null => "u1"),
   migrateMock: vi.fn(),
   refreshCompletionsMock: vi.fn(),
   refreshStateMock: vi.fn(),
@@ -24,19 +26,34 @@ vi.mock("@shared/lib", () => ({
 vi.mock("../../../core/observability/dualWriteTelemetry.js", () => ({
   recordReadFallback: recordReadFallbackMock,
 }));
-vi.mock("../../../core/db/sqlite.js", () => ({ getSqliteDb: getSqliteDbMock }));
+vi.mock("../../../core/db/sqlite.js", () => ({
+  getSqliteDb: getSqliteDbMock,
+  readActiveSqliteUserId: activeUserIdMock,
+}));
 vi.mock("./clientMigrate.js", () => ({ migrateRoutine: migrateMock }));
 vi.mock("./sqliteReader.js", () => ({
   refreshSqliteCompletions: refreshCompletionsMock,
   refreshSqliteRoutineState: refreshStateMock,
+  holdRoutineColdPatchAfterBootFailure: () => false,
 }));
 
 import {
+  __resetRoutineReadBootStateForTests,
+  isRoutineReadBootExhausted,
+} from "./readBootState";
+import {
+  ROUTINE_BOOT_RETRY_DELAYS_MS,
   __resetSqliteReadBootForTests,
   bootSqliteReadPath,
 } from "./sqliteReadBoot";
 
 describe("bootSqliteReadPath", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    __resetSqliteReadBootForTests();
+    __resetRoutineReadBootStateForTests();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     __resetSqliteReadBootForTests();
@@ -73,6 +90,59 @@ describe("bootSqliteReadPath", () => {
     expect(recordReadFallbackMock).toHaveBeenCalledWith(
       "routine",
       "boot-failed: no-wasm",
+    );
+  });
+
+  it("повторює читання диска після транзієнтного збою буту (N2)", async () => {
+    vi.useFakeTimers();
+    getSqliteDbMock.mockRejectedValueOnce(new Error("transient"));
+    expect(await bootSqliteReadPath("u1")).toBe(false);
+    expect(refreshStateMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(ROUTINE_BOOT_RETRY_DELAYS_MS[0] ?? 0);
+    expect(refreshStateMock).toHaveBeenCalledWith({ id: "client" }, "u1");
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-recovered-on-retry",
+    );
+    // Після успіху нових спроб немає.
+    getSqliteDbMock.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSqliteDbMock).not.toHaveBeenCalled();
+  });
+
+  it("скасовує повтори, якщо між збоєм і повтором змінився користувач", async () => {
+    vi.useFakeTimers();
+    // Гість: активна партиція SQLite анонімна (null).
+    activeUserIdMock.mockReturnValue(null);
+    getSqliteDbMock.mockRejectedValueOnce(new Error("transient"));
+    expect(await bootSqliteReadPath("local-anon")).toBe(false);
+    // Гість увійшов в акаунт без reload: партиція вже чужа для цього повтору.
+    activeUserIdMock.mockReturnValue("u2");
+    getSqliteDbMock.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSqliteDbMock).not.toHaveBeenCalled();
+    expect(refreshStateMock).not.toHaveBeenCalled();
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-retry-cancelled-user-changed",
+    );
+    activeUserIdMock.mockReturnValue("u1");
+  });
+
+  it("повтори обмежені: після вичерпання лишається патч у журналі", async () => {
+    vi.useFakeTimers();
+    getSqliteDbMock.mockRejectedValue(new Error("down"));
+    await bootSqliteReadPath("u1");
+    expect(isRoutineReadBootExhausted()).toBe(false); // ще пробуємо
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(isRoutineReadBootExhausted()).toBe(true); // читання не вдалося
+    // 1 спроба буту + по одній на кожну затримку.
+    expect(getSqliteDbMock).toHaveBeenCalledTimes(
+      1 + ROUTINE_BOOT_RETRY_DELAYS_MS.length,
+    );
+    expect(recordReadFallbackMock).toHaveBeenCalledWith(
+      "routine",
+      "boot-retries-exhausted",
     );
   });
 });

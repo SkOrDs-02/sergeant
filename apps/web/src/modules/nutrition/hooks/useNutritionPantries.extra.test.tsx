@@ -111,6 +111,32 @@ describe("useNutritionPantries — parsePantry lifecycle branches", () => {
     expect(setErr).not.toHaveBeenCalledWith("network down");
   });
 
+  it("рядок без назви («200 г») не губиться в превʼю «Списком»", async () => {
+    seed(
+      [{ id: "home", name: "Дім", items: [], text: "молоко\n200 г" }],
+      "home",
+    );
+    apiParsePantry.mockRejectedValueOnce(new Error("network down"));
+    const { result } = renderHarness();
+
+    act(() => result.current.parsePantry());
+    await waitFor(() => expect(result.current.parsePreview).not.toBeNull());
+    expect(result.current.parsePreview?.items.map((i) => i.name)).toEqual([
+      "молоко",
+    ]);
+    expect(result.current.parsePreview?.unparsed).toEqual(["200 г"]);
+  });
+
+  it("upsertItem повертає false, коли з тексту не вийшло позиції", () => {
+    seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
+    const { result } = renderHarness();
+    let ok: boolean | void = true;
+    act(() => {
+      ok = result.current.upsertItem("200 г");
+    });
+    expect(ok).toBe(false);
+  });
+
   it("surfaces thrown error messages when even the local parser finds nothing", async () => {
     seed([{ id: "home", name: "Дім", items: [], text: ",,," }], "home");
     apiParsePantry.mockRejectedValueOnce(new Error("network down"));
@@ -188,13 +214,13 @@ describe("useNutritionPantries — item + pantry helper branches", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() =>
+    act(() => {
       result.current.upsertItem([
         { name: "  Сир  ", qty: 2, unit: "шт", notes: null },
         { name: "", qty: 1, unit: "шт", notes: null },
         { name: "Хліб", qty: Number.NaN, unit: "шт", notes: "fresh" },
-      ]),
-    );
+      ]);
+    });
     expect(result.current.pantryItems).toHaveLength(2);
     expect(result.current.pantryItems[0]?.name).toMatch(/сир/i);
     expect(result.current.pantryItems[1]?.qty).toBeNull();

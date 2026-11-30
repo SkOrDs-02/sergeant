@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "id": "audit-2026-11-29-fizruk",
+  "status": "closed",
+  "createdAt": "2026-11-29T23:46:23.046Z",
+  "kind": "live",
+  "metadata": {
+    "executor": "Claude Code",
+    "deployment": "local only: production-mode web build, anonymous mode (no account); no API and no database in the loop",
+    "environment": "Linux cloud container; Node 22 / pnpm 9.15.1; local PostgreSQL without pgvector >= 0.7, so the API stack and live sync were not started; CI not run",
+    "baseUrl": "http://127.0.0.1:4173",
+    "browser": "Playwright Chromium, 360x640 emulation, light and dark themes, not real iOS",
+    "viewport": "360x640",
+    "timezone": "Europe/Kyiv",
+    "flags": {
+      "externalIntegrations": false,
+      "coopCoep": false,
+      "e2eSeed": false
+    },
+    "seedRevision": "anonymous mode, locally seeded fizruk data; no accounts",
+    "accounts": [],
+    "ai": {
+      "mode": "none",
+      "model": "none",
+      "configuration": "AI not exercised in this run",
+      "budgetUsd": 0
+    },
+    "baseline": "full-2026-11-25",
+    "commit": "8570efa2287c738b439f4bca513888e54c7b93ea",
+    "dirty": false
+  },
+  "scenarios": [
+    {
+      "id": "JRN-route-contract",
+      "revision": 1,
+      "title": "Повна матриця маршрутів, deep links і сумісність",
+      "suite": "journeys",
+      "modules": ["web", "finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["anonymous", "empty-free", "rich-free"],
+      "source": "docs/engineering/testing/verification/routes.md",
+      "preconditions": "Матрицю routes.md звірено з роутерами на зафіксованому commit.",
+      "steps": [
+        "Відкрити кожну адресу прямим deep link у відповідному auth-стані.",
+        "Для кожної виконати reload, back/forward і перевірити title/heading/query.",
+        "Прогнати aliases, legacy hash, невідомий root і невідомий module subpath."
+      ],
+      "expected": [
+        "Канонічні адреси відтворюють той самий стан після reload.",
+        "Redirect зберігає підтримувані query/hash і не створює зайвого history entry.",
+        "404/fallback контрольований; немає білого екрана чи циклу."
+      ],
+      "evidence": [
+        "route×profile таблиця статусів",
+        "trace неуспішної навігації",
+        "скриншоти винятків"
+      ],
+      "cleanup": "Очистити лише disposable browser contexts.",
+      "pitfalls": "Не рахувати внутрішню вкладку окремим URL; /routine/today є compatibility probe."
+    },
+    {
+      "id": "JRN-domain-crud-lifecycle",
+      "revision": 1,
+      "title": "CRUD і життєвий цикл сутностей чотирьох модулів",
+      "suite": "journeys",
+      "modules": ["finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["rich-free", "edge", "delete-once"],
+      "source": "docs/work/specs/audits/2026-09-01-product-audit/checklists.md",
+      "preconditions": "Окремий disposable seed; відомі очікувані початкові counts.",
+      "steps": [
+        "Створити, змінити й видалити кожну доступну сутність через UI.",
+        "Перевірити validation, double-submit, confirm/undo й cancel.",
+        "Повторити читання після reload і на синхронізованій поверхні."
+      ],
+      "expected": [
+        "Рівно одна мутація, коректний toast і доступний наступний крок.",
+        "Cancel не змінює дані; delete/undo відповідають контракту.",
+        "UI, API й локальний стан не розходяться."
+      ],
+      "evidence": [
+        "матриця entity×create/edit/delete",
+        "network/trace для дефектів",
+        "before/after counts"
+      ],
+      "cleanup": "Видалити створене або знищити disposable акаунт.",
+      "pitfalls": "Не перевикористовувати забруднений seed; receipt/photo/import мають окремі зовнішні залежності."
+    },
+    {
+      "id": "CALC-cross-module-oracles",
+      "revision": 1,
+      "title": "Незалежні оракули розрахунків усіх модулів",
+      "suite": "logic",
+      "modules": ["finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["edge"],
+      "source": "docs/engineering/architecture/domain-invariants.md",
+      "preconditions": "Контрольний seed містить відомі minor units, порції, set reps/weight, schedules і day keys.",
+      "steps": [
+        "Порахувати очікувані суми поза UI з сирих seed-значень.",
+        "Зіставити деталь, overview, analytics/report та AI-read поверхні.",
+        "Повторити на межі дня/DST і з transfer/archived/empty records."
+      ],
+      "expected": [
+        "Finyk: minor units без проміжного округлення, transfers виключені де вимагає метрика.",
+        "Nutrition/Fizruk: порції, pantry ledger, tonnage й формули збігаються з каноном.",
+        "Routine і personal day keys беруть device-local; server reports/finance periods — Europe/Kyiv."
+      ],
+      "evidence": [
+        "таблиця raw→formula→expected→actual",
+        "seed revision",
+        "timezone/date matrix"
+      ],
+      "cleanup": "Знищити edge seed.",
+      "pitfalls": "Не переносити Europe/Kyiv на особисту добу; не брати UI як власний оракул."
+    },
+    {
+      "id": "AI-tool-safety-and-errors",
+      "revision": 1,
+      "title": "AI tools: реальні читання, мутації, підтвердження й помилки",
+      "suite": "ai",
+      "modules": ["ai", "finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["rich-pro", "edge"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Live model/config записані; бюджет ≤5 USD; disposable дані для мутацій.",
+      "steps": [
+        "Запросити читання й безпечну мутацію в кожному домені та звірити executor result.",
+        "Для ризикової дії перевірити confirm, cancel і повтор без дубля.",
+        "Подати unknown/foreign ID, tool error, interruption і вичерпання квоти."
+      ],
+      "expected": [
+        "Відповідь ґрунтується на actual tool result, а не вигаданому успіху.",
+        "Ризикова дія не виконується до confirm; cancel нічого не змінює.",
+        "Помилки людяні, quota/refund не створює empty success."
+      ],
+      "evidence": [
+        "redacted prompt/response",
+        "tool trace і HTTP status",
+        "before/after entity state та usage"
+      ],
+      "cleanup": "Відкотити disposable мутації через UI/API контракт.",
+      "pitfalls": "Не комітити prompts із PII або ключі; mock не є live-доказом."
+    },
+    {
+      "id": "DATA-durability-live",
+      "revision": 1,
+      "title": "Живучість записів: reload, перенос аноніма, офлайн, пристрої, вкладки, вихід",
+      "suite": "data",
+      "modules": [
+        "sync",
+        "web",
+        "finyk",
+        "nutrition",
+        "routine",
+        "fizruk",
+        "ai-memory"
+      ],
+      "modes": ["full"],
+      "profiles": [
+        "sync-same-user-device-a",
+        "sync-same-user-device-b",
+        "isolation-user-a",
+        "isolation-user-b"
+      ],
+      "source": "apps/web/tests/verification-live/data-durability.spec.ts",
+      "preconditions": "Локальний API на :3000 з окремою БД, прод-білд web (VERCEL=1, VITE_API_BASE_URL=http://127.0.0.1:3000) через vite preview на :4173; див. local-environment.md.",
+      "steps": [
+        "Запустити `pnpm -C apps/web exec playwright test -c playwright.verify.config.ts data-durability` з VERIFY_RESULTS і PW_VERIFY_OUT.",
+        "Фази P1-P9: reload аноніма, перенос в акаунт, новий пристрій, офлайн-черга, правки з B, LWW-конфлікт, дві вкладки, вихід із незбереженим, ізоляція користувачів.",
+        "Звести результати скриптом-зведенням JSONL (кожна перевірка = рядок pass/fail з деталлю)."
+      ],
+      "expected": [
+        "Кожен запис у чотирьох модулях і памʼяті профілю переживає reload, доїжджає на сервер і на другий пристрій рівно один раз.",
+        "Після виходу інший користувач не бачить ні локальних, ні серверних даних попереднього."
+      ],
+      "evidence": [
+        "verify-results JSONL",
+        "скріншоти fail-*.png",
+        "SQL-лічильники рядків на сервері"
+      ],
+      "cleanup": "Тимчасова БД перевірки видаляється або лишається ізольованою; прод не зачіпається.",
+      "pitfalls": "P7: Playwright емулює фокус для кожної сторінки, тож повернення до вкладки харнес моделює подією focus, а не bringToFront. Рідкісний білий екран (B1) на одній навігації каскадом валить наступні кроки фази; дивись fail-*.png перед висновками. Прод-варіанти: prod-anon-smoke без акаунта; prod-account-smoke створює акаунт, тож його запускає лише людина."
+    }
+  ],
+  "attempts": [
+    {
+      "id": "audit1129-CALC-cross-module-oracles",
+      "scenarioId": "CALC-cross-module-oracles",
+      "status": "fail",
+      "actual": "Аудит домену й вебу Фізрука знайшов 10 розбіжностей розрахунків і даних (режим повернення, recovery, обсяг і рекорди, бекап, реплей, Strong CSV, тиждень за годинником пристрою); усі виправлено в коді. Юніти домену 916 і веб 6117 зелені після виправлень. Це не незалежний живий оракул із сервером.",
+      "evidence": [
+        {
+          "path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md",
+          "type": "handoff",
+          "sha256": "d827c2af1d053ce366c951fc3ba99d1f0147d995e9b78f9b03142e89f06c8c9f"
+        }
+      ],
+      "findingIds": [
+        "FULL-20261129-FIZRUK-1",
+        "FULL-20261129-FIZRUK-2",
+        "FULL-20261129-FIZRUK-3",
+        "FULL-20261129-FIZRUK-4",
+        "FULL-20261129-FIZRUK-5",
+        "FULL-20261129-FIZRUK-6",
+        "FULL-20261129-FIZRUK-7",
+        "FULL-20261129-FIZRUK-8",
+        "FULL-20261129-FIZRUK-9",
+        "FULL-20261129-FIZRUK-10"
+      ],
+      "at": "2026-11-29T23:47:16.366Z",
+      "reason": "",
+      "metrics": {}
+    },
+    {
+      "id": "audit1129-JRN-route-contract",
+      "scenarioId": "JRN-route-contract",
+      "status": "not-run",
+      "actual": "Поза скоупом аудиту.",
+      "reason": "Браузерний прохід 35 екранів на 360px був візуальним, не матрицею маршрутів і deep links. Прогін Фізрука 2026-11-29 без сервера: локальний Postgres без pgvector ≥ 0.7, синк наживо не перевірявся, CI не запускався.",
+      "evidence": [],
+      "at": "2026-11-29T23:47:16.457Z",
+      "metrics": {},
+      "findingIds": []
+    },
+    {
+      "id": "audit1129-JRN-domain-crud-lifecycle",
+      "scenarioId": "JRN-domain-crud-lifecycle",
+      "status": "not-run",
+      "actual": "Поза скоупом аудиту.",
+      "reason": "CRUD із сервером не перевірявся. Прогін Фізрука 2026-11-29 без сервера: локальний Postgres без pgvector ≥ 0.7, синк наживо не перевірявся, CI не запускався.",
+      "evidence": [],
+      "at": "2026-11-29T23:47:16.572Z",
+      "metrics": {},
+      "findingIds": []
+    },
+    {
+      "id": "audit1129-AI-tool-safety-and-errors",
+      "scenarioId": "AI-tool-safety-and-errors",
+      "status": "not-run",
+      "actual": "Поза скоупом аудиту.",
+      "reason": "AI не входив у скоуп. Прогін Фізрука 2026-11-29 без сервера: локальний Postgres без pgvector ≥ 0.7, синк наживо не перевірявся, CI не запускався.",
+      "evidence": [],
+      "at": "2026-11-29T23:47:16.658Z",
+      "metrics": {},
+      "findingIds": []
+    },
+    {
+      "id": "audit1129-DATA-durability-live",
+      "scenarioId": "DATA-durability-live",
+      "status": "not-run",
+      "actual": "Поза скоупом аудиту.",
+      "reason": "Живучість із сервером не перевірялась. Прогін Фізрука 2026-11-29 без сервера: локальний Postgres без pgvector ≥ 0.7, синк наживо не перевірявся, CI не запускався.",
+      "evidence": [],
+      "at": "2026-11-29T23:47:16.749Z",
+      "metrics": {},
+      "findingIds": []
+    }
+  ],
+  "closedAt": "2026-11-29T23:47:16.833Z",
+  "outcome": "incomplete"
+}

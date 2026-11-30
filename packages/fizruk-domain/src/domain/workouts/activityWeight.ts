@@ -33,6 +33,7 @@ import {
   computeWorkoutDurationSec,
   computeWorkoutSetCount,
 } from "./journal.js";
+import { isSetCompleted } from "./setCompletion.js";
 import type { WorkoutSummaryInput } from "./types.js";
 
 /**
@@ -68,13 +69,34 @@ export const FULL_WORKOUT_MIN_STRENGTH_SETS = 3;
  */
 export type WorkoutWeight = "full" | "light";
 
+/**
+ * Є хоч якесь зафіксоване діло: зарахований підхід або item із ненульовим
+ * часом/дистанцією на ньому самому («Заняття й час», канон §8). Порожнє
+ * тренування, що просто висіло 20+ хвилин, «повноцінним за тривалістю» не є.
+ */
+function hasRecordedWork(w: WorkoutWeightInput): boolean {
+  for (const it of w.items || []) {
+    if (!it) continue;
+    for (const s of it.sets || []) {
+      if (isSetCompleted(s, it)) return true;
+    }
+    if (it.type === "time" || it.type === "distance") {
+      if ((Number(it.durationSec) || 0) > 0) return true;
+      if ((Number(it.distanceM) || 0) > 0) return true;
+    }
+  }
+  return false;
+}
+
 export function classifyWorkoutWeight(
   w: WorkoutWeightInput | null | undefined,
 ): WorkoutWeight | null {
   if (!w?.endedAt) return null;
   const input = toSummaryInput(w);
   const durationSec = computeWorkoutDurationSec(input) ?? 0;
-  if (durationSec >= FULL_WORKOUT_MIN_DURATION_SEC) return "full";
+  if (durationSec >= FULL_WORKOUT_MIN_DURATION_SEC && hasRecordedWork(w)) {
+    return "full";
+  }
   if (computeWorkoutSetCount(input) >= FULL_WORKOUT_MIN_STRENGTH_SETS) {
     return "full";
   }

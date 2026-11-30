@@ -110,6 +110,26 @@ describe("nutrition refine-photo handler — Anthropic invocation", () => {
     });
   });
 
+  it("D5: isFood=false позначає відповідь для повернення квоти «не їжі»", async () => {
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text(
+        JSON.stringify({
+          isFood: false,
+          notFoodKind: "other",
+          notFoodHint: "menu",
+          dishName: "Меню",
+          macros: {},
+        }),
+      ),
+    );
+    const res = makeRes();
+    await handler(makeReq(baseReq()), res);
+    expect(asRecord(asRecord(res.body)["result"])["notFoodHint"]).toBe("menu");
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiNotFoodRefund: true,
+    });
+  });
+
   it("sends the canonical payload with the refine-photo endpoint tag", async () => {
     anthropicMessages.mockResolvedValueOnce(
       anthropicResponses.text('{"dishName":"Плов"}'),
@@ -133,8 +153,24 @@ describe("nutrition refine-photo handler — Anthropic invocation", () => {
     });
   });
 
+  it("не-JSON і порожній вивід моделі: 502 AI_BAD_OUTPUT з маркером для refund-логіки", async () => {
+    for (const text of ["Вибач, не можу.", "{}", '{"dishName":"Бор']) {
+      anthropicMessages.mockResolvedValueOnce(anthropicResponses.text(text));
+      const res = makeRes();
+      await expect(handler(makeReq(baseReq()), res)).rejects.toMatchObject({
+        status: 502,
+        code: "AI_BAD_OUTPUT",
+      });
+      expect((res as unknown as { locals: object }).locals).toMatchObject({
+        aiBadOutput: true,
+      });
+    }
+  });
+
   it("threads portion_grams and qna into the user prompt", async () => {
-    anthropicMessages.mockResolvedValueOnce(anthropicResponses.text("{}"));
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text('{"dishName":"Плов"}'),
+    );
 
     await handler(
       makeReq(

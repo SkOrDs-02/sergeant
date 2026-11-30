@@ -36,6 +36,8 @@ vi.mock("../lib/streaks", () => ({
       h1: { completed: 10, scheduled: 10, rate: 1 },
       h2: { completed: 5, scheduled: 10, rate: 0.5 },
       h3: { completed: 2, scheduled: 10, rate: 0.2 },
+      h4: { completed: 95, scheduled: 100, rate: 0.95 },
+      h5: { completed: 9, scheduled: 10, rate: 0.9 },
     };
     return map[habit.id] ?? { completed: 0, scheduled: 0, rate: 0 };
   },
@@ -100,17 +102,82 @@ describe("HabitLeadersBlock", () => {
     expect(screen.getByText(flatMatch(/100 %/))).toBeInTheDocument();
   });
 
-  it("shows both best and worst when two or more habits have different rates", () => {
+  it("гнучка звичка в лідерах: лише відсоток, без «N/M»", () => {
+    const habits = [
+      { ...makeHabit("h1", "Біг"), recurrence: "flexible" } as Habit,
+      makeHabit("h4", "Вода"),
+    ];
+    const { container } = render(
+      <HabitLeadersBlock
+        habits={habits}
+        completions={{ h1: [], h4: [] } as unknown as Completions}
+      />,
+    );
+    // h1 (100%) — найкраща, гнучка: без лічильника.
+    expect(screen.getByText(flatMatch(/100 %/))).toBeInTheDocument();
+    expect(container.textContent).not.toContain("10/10");
+  });
+
+  it("негнучка звичка в лідерах лишає «N/M»", () => {
+    const habits = [makeHabit("h1", "Вода")];
+    const { container } = render(
+      <HabitLeadersBlock
+        habits={habits}
+        completions={{ h1: [] } as unknown as Completions}
+      />,
+    );
+    expect(container.textContent).toContain("10/10");
+  });
+
+  it("з двома звичками «Найслабша» не показується, навіть коли розрив великий", () => {
     const habits = [makeHabit("h1", "Вода"), makeHabit("h2", "Спорт")];
     const completions = { h1: [], h2: [] } as unknown as Completions;
     render(<HabitLeadersBlock habits={habits} completions={completions} />);
 
     expect(screen.getByText("Найстабільніша")).toBeInTheDocument();
-    expect(screen.getByText("Найслабша")).toBeInTheDocument();
+    expect(screen.queryByText("Найслабша")).not.toBeInTheDocument();
+  });
 
-    // h1 is best (rate=1 → 100%), h2 is worst (rate=0.5 → 50%)
+  it("з трьома звичками й розривом ≥15 п.п. показує і найкращу, і найслабшу", () => {
+    const habits = [
+      makeHabit("h1", "Вода"),
+      makeHabit("h2", "Спорт"),
+      makeHabit("h3", "Читання"),
+    ];
+    const completions = { h1: [], h2: [], h3: [] } as unknown as Completions;
+    render(<HabitLeadersBlock habits={habits} completions={completions} />);
+
+    expect(screen.getByText("Найстабільніша")).toBeInTheDocument();
+    expect(screen.getByText("Найслабша")).toBeInTheDocument();
     expect(screen.getByText(flatMatch(/100 %/))).toBeInTheDocument();
-    expect(screen.getByText(flatMatch(/50 %/))).toBeInTheDocument();
+    expect(screen.getByText(flatMatch(/20 %/))).toBeInTheDocument();
+    expect(
+      screen.getByText("Найстабільніша й найслабша · 30 днів"),
+    ).toBeInTheDocument();
+  });
+
+  it("з трьома активними звичками, але двома архівними в сумі <3, «Найслабша» прихована", () => {
+    const habits = [
+      makeHabit("h1", "Вода"),
+      makeHabit("h2", "Спорт"),
+      makeHabit("h3", "Читання", true),
+    ];
+    const completions = { h1: [], h2: [] } as unknown as Completions;
+    render(<HabitLeadersBlock habits={habits} completions={completions} />);
+    expect(screen.queryByText("Найслабша")).not.toBeInTheDocument();
+    expect(screen.getByText("Найстабільніша · 30 днів")).toBeInTheDocument();
+  });
+
+  it("з трьома звичками й розривом <15 п.п. показує лише «Найстабільніша»", () => {
+    const habits = [
+      makeHabit("h1", "Вода"),
+      makeHabit("h4", "Йога"),
+      makeHabit("h5", "Читання"),
+    ];
+    const completions = { h1: [], h4: [], h5: [] } as unknown as Completions;
+    render(<HabitLeadersBlock habits={habits} completions={completions} />);
+    expect(screen.queryByText("Найслабша")).not.toBeInTheDocument();
+    expect(screen.getByText("Найстабільніша · 30 днів")).toBeInTheDocument();
   });
 
   it("hides worst card when best and worst happen to be the same habit (single active)", () => {
@@ -123,13 +190,11 @@ describe("HabitLeadersBlock", () => {
     expect(screen.queryByText("Найслабша")).not.toBeInTheDocument();
   });
 
-  it("renders the section heading 'Найстабільніша й найслабша · 30 днів'", () => {
+  it("без «Найслабша» заголовок теж без неї: 'Найстабільніша · 30 днів'", () => {
     const habits = [makeHabit("h1", "Медитація")];
     const completions = { h1: [] } as unknown as Completions;
     render(<HabitLeadersBlock habits={habits} completions={completions} />);
-    expect(
-      screen.getByText("Найстабільніша й найслабша · 30 днів"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Найстабільніша · 30 днів")).toBeInTheDocument();
   });
 
   it("skips archived habits while still showing non-archived ones", () => {

@@ -145,6 +145,16 @@ describe("listReceipts", () => {
     ["не та довжина", Buffer.from('["a"]', "utf8").toString("base64url")],
     ["порожній елемент", Buffer.from('["","r"]', "utf8").toString("base64url")],
     ["не рядки", Buffer.from("[1,2]", "utf8").toString("base64url")],
+    // pg віддав би 22007 (-> 500): дата в курсорі мусить бути ISO-8601.
+    ["не дата", Buffer.from('["abc","x"]', "utf8").toString("base64url")],
+    [
+      "неіснуюча дата",
+      Buffer.from('["2026-13-45T99:00:00Z","x"]', "utf8").toString("base64url"),
+    ],
+    [
+      "дата без часу",
+      Buffer.from('["2026-01-01","x"]', "utf8").toString("base64url"),
+    ],
   ])("битий курсор (%s) стає 400, а не 500", async (_label, cursor) => {
     const { queryFn, calls } = fakeQuery([{ rows: [] }]);
     await expect(

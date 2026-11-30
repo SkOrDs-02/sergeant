@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -7,11 +6,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { nutritionApi } from "@shared/api";
 import type { AccessDenial } from "@shared/lib/api/accessDenial";
 import { useAccessGuard } from "../../../core/access/useCanUse";
-import { formatNutritionError, PARSE_FAILED } from "../lib/nutritionErrors";
 import {
   appendNutritionPantryEvent,
   backfillNutritionPantryCheckpoints,
@@ -33,7 +29,6 @@ import {
 import {
   buildPlacedItems,
   ensureStoragePlaces,
-  mergeItemsIntoPlaces,
   movePantryItem,
   newPantryItemId,
   DEFAULT_PLACE_ID,
@@ -47,10 +42,9 @@ import {
   type AmbiguousPantryUnit,
 } from "../lib/pantryAmbiguousUnitMemory";
 import { usePantryConsumeWrite } from "./usePantryConsumeWrite";
-import {
-  usePantryReplenishWrite,
-  normalizeIncomingItems,
-} from "./usePantryReplenishWrite";
+import { usePantryParse } from "./usePantryParse";
+import { usePantryReplenishWrite } from "./usePantryReplenishWrite";
+import type { PantryShortfall } from "../lib/pantryShortfall";
 
 /**
  * Де позиція лежить у свіжому стані. За стабільним id (data-40), а не за
@@ -87,36 +81,28 @@ export interface UseNutritionPantriesParams {
    * назву й фінальне місце через цей колбек; сам toast-текст і дію
    * «Змінити» складає викликач.
    */
-  onItemsAdded?: (items: PantryItemsAddedEntry[]) => void;
+  onItemsAdded?: (
+    items: PantryItemsAddedEntry[],
+    separated?: PantryItem[],
+  ) => void;
+  /** Списали з комори більше, ніж лежало (недобір, не блокує запис прийому). */
+  onConsumeShortfall?: (shortfall: PantryShortfall) => void;
 }
 
-interface ParsePantryVariables {
-  pantryId: string;
-  text: string;
-}
+export type { PantryParsePreview, PantryParseSource } from "./usePantryParse";
 
-/** Звідки взялись позиції у превʼю — впливає лише на копірайт підказки. */
-export type PantryParseSource = "ai" | "local";
-
-export interface PantryParsePreview {
-  items: PantryItem[];
-  source: PantryParseSource;
-  /**
-   * Місце, у чернетці якого лежав текст. Потрібне не для розкладання
-   * (позиції їдуть по вгаданих місцях), а щоб очистити рівно ту чернетку,
-   * з якої розбір запускався.
-   */
-  pantryId: string;
-}
+const ignoreDenial = (): void => {};
 
 export function useNutritionPantries({
   setBusy,
   setErr,
   setStatusText,
-  setDenial,
   onItemsAdded,
+  onConsumeShortfall,
 }: UseNutritionPantriesParams) {
-  const guard = useAccessGuard(setDenial);
+  // Гейт лише вирішує, чи йти в AI-розбір; причину відмови не показуємо:
+  // без акаунта чи мережі «Списком» розбирається на пристрої.
+  const guard = useAccessGuard(ignoreDenial);
   // `ensureStoragePlaces` стоїть на КОЖНОМУ вході даних у стан, а не лише
   // на першому: інакше після теплого SQLite-кешу холодильник і морозилка
   // зникали б з екрана до наступного перезавантаження.
@@ -183,10 +169,6 @@ export function useNutritionPantries({
 
   const [pantryStorageErr, setPantryStorageErr] = useState("");
 
-  const [parsePreview, setParsePreview] = useState<PantryParsePreview | null>(
-    null,
-  );
-
   // DCRUD-007: skip the mount run — it would persist the UNHYDRATED
   // initial state (LS is tombstoned after the first boot, so that state
   // is an empty default) while the SQLite cache may already be warm;
@@ -250,8 +232,8 @@ export function useNutritionPantries({
   const placeOf = (name: unknown): string =>
     resolvePlaceOfWithFilter(pantryItems, name, placeFilter);
 
-  // Увесь шлях запису поповнення (ручний, автоімпорт Сільпо, відкат,
-  // підказка «шт чи г?») - у `usePantryReplenishWrite.ts` (Hard Rule #18).
+  // Увесь шлях запису поповнення (ручний, перенесення зі списку покупок,
+  // відкат, підказка «шт чи г?») - у `usePantryReplenishWrite.ts` (Hard Rule #18).
   const {
     upsertItem,
     upsertItemForAutoImport,
@@ -259,7 +241,9 @@ export function useNutritionPantries({
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,
+    mergeParsedItems,
   } = usePantryReplenishWrite({
+    pantries,
     pantryItems,
     placeOf,
     setPantries,
@@ -412,20 +396,23 @@ export function useNutritionPantries({
       return;
     }
     const pantryId = target?.pantryId ?? draftPantry?.id ?? DEFAULT_PLACE_ID;
-    let editedName: string | null = null;
-    let editedQty: number | null = null;
+    // Значення для події журналу рахуємо зі знімка рендеру, а не з
+    // updater-а: React може виконати його відкладено (ADR-0077).
+    const baseItem = target ?? pantryItems[idx];
+    const qtyNum = qty == null || qty === "" ? null : Number(qty);
+    const normalizedQty =
+      qtyNum != null && Number.isFinite(qtyNum) ? qtyNum : null;
+    const editedName: string | null = baseItem
+      ? displayFoodName(name) || baseItem.name
+      : null;
+    const editedQty: number | null = baseItem ? normalizedQty : null;
     setPantries((curPantries) =>
       updatePantry(curPantries, pantryId, (p) => {
         const items = Array.isArray(p.items) ? [...p.items] : [];
         const localIdx = target ? localIndexOf(curPantries, target) : idx;
         const item = items[localIdx];
         if (!item) return p;
-        const qtyNum = qty == null || qty === "" ? null : Number(qty);
-        const normalizedQty =
-          qtyNum != null && Number.isFinite(qtyNum) ? qtyNum : null;
         const nextName = displayFoodName(name) || item.name;
-        editedName = nextName;
-        editedQty = normalizedQty;
         const qtyChanged = normalizedQty !== item.qty || unit !== item.unit;
         items[localIdx] = {
           ...item,
@@ -469,92 +456,33 @@ export function useNutritionPantries({
     variantChoice,
     resolveVariantChoice,
     revertConsume,
-  } = usePantryConsumeWrite({ pantryItems, setPantries });
+  } = usePantryConsumeWrite({
+    pantryItems,
+    setPantries,
+    onShortfall: onConsumeShortfall,
+  });
 
   const setPantryText = (text: string) => {
     const id = draftPantry?.id ?? DEFAULT_PLACE_ID;
     setPantries((cur) => updatePantry(cur, id, (p) => ({ ...p, text })));
   };
 
-  // AI-CONTEXT: розбір списку ніколи не має лишати користувача з нулем
-  // позицій. Сервер віддає 200 з порожнім `items`, коли модель обірвала
-  // JSON (`extractJsonFromText` повертає null), тому фолбек на локальний
-  // regex-парсер висить і на `onSuccess`, і на `onError`. Результат не
-  // мерджиться одразу — лягає у превʼю, яке підтверджує користувач.
-  const applyParseResult = (
-    pantryId: string,
-    text: string,
-    aiItems: unknown,
-  ) => {
-    const fromAi = Array.isArray(aiItems)
-      ? normalizeIncomingItems(aiItems as PantryItem[])
-      : [];
-    if (fromAi.length > 0) {
-      setParsePreview({ items: fromAi, source: "ai", pantryId });
-      return true;
-    }
-    const local = parseLoosePantryText(text);
-    if (local.length > 0) {
-      setParsePreview({ items: local, source: "local", pantryId });
-      return true;
-    }
-    return false;
-  };
-
-  const parsePantryMutation = useMutation({
-    mutationFn: ({ pantryId, text }: ParsePantryVariables) => {
-      if (!text) throw new Error("Надиктуй/впиши список продуктів.");
-      return nutritionApi
-        .parsePantry({ text, locale: "uk-UA" })
-        .then((data) => ({
-          data,
-          pantryId,
-          text,
-        }));
-    },
-    onMutate: () => {
-      setBusy(true);
-      setErr("");
-      setParsePreview(null);
-      setStatusText("Розбираю список…");
-    },
-    onSuccess: ({ data, pantryId, text }) => {
-      if (!applyParseResult(pantryId, text, data?.items)) {
-        setErr(PARSE_FAILED);
-      }
-    },
-    onError: (err, { pantryId, text }) => {
-      if (!applyParseResult(pantryId, text, null)) {
-        setErr(formatNutritionError(err, PARSE_FAILED));
-      }
-    },
-    onSettled: () => {
-      setStatusText("");
-      setBusy(false);
-    },
-  });
-
-  const confirmParsePreview = (items: PantryItem[]) => {
-    if (!items.length || !parsePreview) return;
-    const draftId = parsePreview.pantryId;
-    const placements = items.map((item) => ({
-      name: item.name,
-      pantryId: placeOf(item.name),
-    }));
-    setPantries((cur) =>
-      mergeItemsIntoPlaces(
-        cur.map((p) => (p.id === draftId ? { ...p, text: "" } : p)),
-        items,
-        placeOf,
-      ),
-    );
-    setParsePreview(null);
-    onItemsAdded?.(placements);
-  };
-
-  const dismissParsePreview = () => setParsePreview(null);
-
   const draftPantryId = draftPantry?.id ?? DEFAULT_PLACE_ID;
+  const {
+    parsePantry,
+    parsePreview,
+    confirmParsePreview,
+    dismissParsePreview,
+  } = usePantryParse({
+    guard,
+    draftPantryId,
+    pantryText,
+    setBusy,
+    setErr,
+    setStatusText,
+    setPantries,
+    mergeParsedItems,
+  });
 
   /**
    * `PantryParsePreview` викликає це одразу при тапі на «шт»/«г» для
@@ -564,17 +492,6 @@ export function useNutritionPantries({
   const rememberAmbiguousChoice = (name: string, unit: AmbiguousPantryUnit) => {
     rememberAmbiguousUnitChoice(canonicalFoodKey(name), unit);
   };
-
-  const parsePantry = useCallback(
-    () =>
-      guard("pantry-parse", () =>
-        parsePantryMutation.mutate({
-          pantryId: draftPantryId,
-          text: pantryText.trim(),
-        }),
-      ),
-    [guard, parsePantryMutation, draftPantryId, pantryText],
-  );
 
   /**
    * Зміна місця в один дотик. Ledger дізнається про переїзд двома

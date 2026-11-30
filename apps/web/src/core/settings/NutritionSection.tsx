@@ -3,6 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
 import {
+  TRAINING_DAY_PROTEIN_FALLBACK_BONUS_G,
+  TRAINING_DAY_PROTEIN_G_PER_KG,
+  TRAINING_DAY_PROTEIN_MAX_BONUS_G,
+  TRAINING_DAY_PROTEIN_MIN_BONUS_G,
+} from "@sergeant/nutrition-domain";
+import {
   defaultNutritionPrefs,
   patchNutritionPrefs,
   type NutritionPrefs,
@@ -154,6 +160,15 @@ export function NutritionSection() {
               adaptiveGoalEnabled: checked,
               adaptiveGoalLastUpdatedAt: null,
             })
+          }
+        />
+        <ToggleRow
+          label="Більше білка в день тренування"
+          description={`Коли у Фізруку є завершене тренування, ціль білка в цей день вища на ${TRAINING_DAY_PROTEIN_G_PER_KG.toString().replace(".", ",")} г на кг ваги (від ${TRAINING_DAY_PROTEIN_MIN_BONUS_G} до ${TRAINING_DAY_PROTEIN_MAX_BONUS_G} г, без ваги ${TRAINING_DAY_PROTEIN_FALLBACK_BONUS_G} г). Калорії не змінюються.`}
+          checked={prefs.trainingDayProteinEnabled}
+          disabled={!hydrated}
+          onChange={(checked) =>
+            patchPrefs({ trainingDayProteinEnabled: checked })
           }
         />
       </SettingsSubGroup>

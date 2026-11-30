@@ -114,14 +114,18 @@ describe("WorkoutItemCard — підходи на час", () => {
 });
 
 describe("WorkoutItemCard — дистанція × час", () => {
-  it("рядок має поля метрів і секунд", () => {
+  it("рядок має поля кілометрів і часу «хв:с»", () => {
     renderCard({
       ...hold([{ weightKg: 0, reps: 0 }]),
       exerciseId: "run",
       type: "distance",
       measure: "distance_time",
     } as WorkoutItem);
-    expect(screen.getByLabelText("Метри підходу")).toBeTruthy();
-    expect(screen.getByLabelText("Секунди підходу")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Дистанція підходу в кілометрах"),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Час підходу, хвилини й секунди"),
+    ).toBeTruthy();
   });
 });

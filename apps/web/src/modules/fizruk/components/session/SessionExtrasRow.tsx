@@ -87,7 +87,7 @@ export function SessionExtrasRow({
                 // у світлій. Заливка `bg-fizruk-surface` тема-залежна.
                 active
                   ? "border-text bg-panelHi text-text font-semibold"
-                  : "border-line bg-panelHi text-muted hover:text-text",
+                  : "border-control bg-panelHi text-muted hover:text-text",
               )}
             >
               {c.label}

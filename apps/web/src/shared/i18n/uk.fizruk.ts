@@ -26,7 +26,7 @@ export const fizrukPageMessages = {
     openPlan: "Відкрити план",
     chooseTemplate: "Обрати шаблон",
     createTemplate: "Створити шаблон",
-    quickStart: "Швидкий старт",
+    startWorkout: "Почати тренування",
     programs: "До програм",
     /** День без сесії активної програми (П-11, рішення власника 2026-11-18). */
     restToday: "Сьогодні відпочинок",
@@ -68,6 +68,10 @@ export const fizrukPageMessages = {
     modeLabel: "Як записати",
     modeActivity: "Заняття й час",
     modeManual: "Вправи по підходах",
+    /** Короткі підписи сегментів перемикача: у один рядок на 360 px; повні лишаються в aria-label. */
+    modeActivityShort: "Заняття",
+    modeManualShort: "По підходах",
+    modeQuickShort: "Швидкий",
     /** Третій режим — поля з `quickLog` нижче (рішення власника 2026-09-16). */
     modeQuick: "Швидкий запис",
     activityNew: "+ Своє заняття",
@@ -75,7 +79,7 @@ export const fizrukPageMessages = {
     pickerTitle: "Обери заняття",
     pickerSearch: "Пошук (біг, йога, силове)",
     pickerEmpty:
-      "Нічого не знайшли. Спробуй інше слово або додай своє заняття.",
+      "Нічого не знайшов. Спробуй інше слово або додай своє заняття.",
     newActivityName: "Назва заняття",
     newActivityNamePlaceholder: "Назва активності",
     newActivityCategory: "Категорія",
@@ -134,11 +138,38 @@ export const fizrukPageMessages = {
     savedToast: "Записано: {n} · {exercise}",
     invalidReps: "Введи число від 1 до 1000.",
   },
+  /** Рядок шаблону на Огляді: старт — явна дія, а не тап по всьому рядку. */
+  dashboardTemplateStart: {
+    label: "Почати",
+    aria: "Почати тренування за шаблоном «{name}»",
+    title: "Шаблони",
+    recent: "Нещодавно використані",
+    latest: "Останні шаблони",
+    noExercises: "Немає вправ у каталозі",
+  },
+  /** Секція шаблонів: одна дія — одна назва з сесією (`session.ungroup`). */
+  templateSection: {
+    ungroup: "Розпустити групу",
+    nothingFound: "Нічого не знайшов",
+  },
+  /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
+  exerciseRecord: {
+    strengthTitle: "Особистий рекорд",
+    strengthEmpty: "Немає силових підходів",
+    timeTitle: "Найдовший час",
+    timeEmpty: "Немає записів часу",
+    distanceTitle: "Найбільша дистанція",
+    distanceEmpty: "Немає записів дистанції",
+    paceTitle: "Темп (хв/км): кардіо",
+    paceHint: "Менше – краще (швидший темп)",
+  },
   activeWorkoutConflict: {
     title: "Уже є активне тренування",
     description: "Заверши поточне або викинь, тоді починай нове.",
     finish: "Завершити старе й почати нове",
     discard: "Викинути старе й почати нове",
+    /** Undo «Викинути», коли вже стартувало нове: старе вертається завершеним. */
+    restoredFinished: "Уже є нове тренування, тож старе повернув завершеним.",
   },
   // Header band of the active/finished-workout panel
   // (`ActiveWorkoutHeader.tsx`). V-8 audit fix: "Видалити" moved off the
@@ -158,7 +189,7 @@ export const fizrukPageMessages = {
     makeSuperset: "Суперсет",
     makeCircuit: "Коло",
     cancelSelect: "Скасувати",
-    ungroup: "Розгрупувати",
+    ungroup: "Розпустити групу",
     addExercise: "Вправа",
     addExerciseAria: "Додати вправу",
     addExerciseSheetTitle: "Додати вправу",
@@ -522,6 +553,7 @@ export const fizrukPageMessages = {
     addButton: "+ Замір",
     addHeading: "Додати замір",
     invalidValue: "Неправильне значення",
+    notANumber: "Введи число, наприклад 82,5",
     submit: "Зберегти замір",
     lastEntry: "Останній замір",
     history: "Історія",
@@ -626,6 +658,8 @@ export const fizrukPageMessages = {
     groupZones: "Суглоби й хребет",
     groupMuscles: "Мʼязи",
     saveCta: "Зберегти позначки",
+    /** Короткі підписи кнопок кроку болю: у два рядки на 360 px не переносяться. */
+    shortSave: "Зберегти",
     musclesToggleHint: "розгорнути",
     markedSuffix: "уже позначено",
     today: "сьогодні",
@@ -639,6 +673,7 @@ export const fizrukPageMessages = {
     finishDescription:
       "Крепатуру позначати не треба: відновлення її враховує. Познач зону, якщо болить різко, у суглобі чи незвично. Вона зникне з порад, поки не знімеш позначку в «Моє тіло». Медичних порад тут немає.",
     skip: "Нічого не позначати",
+    skipShort: "Пропустити",
     clearedToast: "Позначку болю знято.",
     clearFailedToast: "Не вдалося зняти позначку. Спробуй ще раз.",
     savedToast: "Позначку болю збережено.",

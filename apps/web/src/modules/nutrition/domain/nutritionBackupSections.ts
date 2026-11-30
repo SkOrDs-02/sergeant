@@ -22,7 +22,9 @@
  *  - `replace`: рецепти й список покупок замінюються секцією файлу;
  *  - `merge`: додається лише відсутнє (рецепти за id, позиції списку за id й
  *    назвою в категорії);
- *  - журнал цілей append-only, тож в обох режимах лише доповнюється за id.
+ *  - журнал цілей append-only, тож в обох режимах лише доповнюється за id;
+ *  - денний і тижневий AI-плани (`dayPlan`, `weekPlan`): `replace` - план файлу
+ *    перемагає, `merge` - лише коли плану на пристрої ще немає.
  */
 import {
   normalizeShoppingList,
@@ -44,6 +46,16 @@ import {
   normalizeRecipeForSave,
   type SavedRecipe,
 } from "../lib/recipeBook";
+import {
+  loadDayPlan,
+  loadWeekPlan,
+  saveDayPlan,
+  saveWeekPlan,
+} from "../lib/planStorage";
+import type {
+  NutritionDayPlan,
+  NutritionWeekPlan,
+} from "../hooks/useNutritionUiState";
 import { loadShoppingList } from "../lib/shoppingListStorage";
 import { getCachedNutritionSqliteState } from "../lib/sqliteReader";
 import { getNutritionDualWriteUserId } from "../lib/sqliteWriter/index";
@@ -54,6 +66,10 @@ export interface NutritionBackupSections {
   recipes?: SavedRecipe[];
   shoppingList?: ShoppingList;
   goalPeriods?: NutritionBackupGoalPeriod[];
+  /** Денний AI-план (синхронізується між пристроями, міграція 180). */
+  dayPlan?: { plan: NutritionDayPlan; savedAt: number };
+  /** Тижневий AI-план; `raw` - сирий текст LLM, коли структури немає. */
+  weekPlan?: { plan: NutritionWeekPlan | null; raw: string; savedAt: number };
 }
 
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -78,7 +94,14 @@ function isPlainObject(x: unknown): x is Record<string, unknown> {
 export function readNutritionBackupSections(): NutritionBackupSections {
   const cache = getCachedNutritionSqliteState();
   if (cache.refreshedAt === null) return {};
+  const day = loadDayPlan();
+  const week = loadWeekPlan();
   return {
+    // Без плану секції немає (файл тоді план не чіпає), а не порожня секція.
+    ...(day ? { dayPlan: { plan: day.plan, savedAt: day.savedAt } } : {}),
+    ...(week
+      ? { weekPlan: { plan: week.plan, raw: week.raw, savedAt: week.savedAt } }
+      : {}),
     // Без рядка в кеші `loadShoppingList()` віддає порожній дефолт, і replace
     // таким файлом затер би справжній список на іншому пристрої.
     ...(cache.shoppingList != null ? { shoppingList: loadShoppingList() } : {}),
@@ -231,6 +254,33 @@ export function parseNutritionBackupSections(
   if (isPlainObject(data["shoppingList"])) {
     out.shoppingList = normalizeShoppingList(data["shoppingList"]);
   }
+  const dayPlan = data["dayPlan"];
+  if (
+    isPlainObject(dayPlan) &&
+    isPlainObject(dayPlan["plan"]) &&
+    Array.isArray(dayPlan["plan"]["meals"]) &&
+    dayPlan["plan"]["meals"].length > 0
+  ) {
+    out.dayPlan = {
+      plan: dayPlan["plan"] as NutritionDayPlan,
+      savedAt: typeof dayPlan["savedAt"] === "number" ? dayPlan["savedAt"] : 0,
+    };
+  }
+  const weekPlan = data["weekPlan"];
+  if (isPlainObject(weekPlan)) {
+    const plan = isPlainObject(weekPlan["plan"])
+      ? (weekPlan["plan"] as NutritionWeekPlan)
+      : null;
+    const raw = typeof weekPlan["raw"] === "string" ? weekPlan["raw"] : "";
+    if ((Array.isArray(plan?.days) && plan.days.length > 0) || raw) {
+      out.weekPlan = {
+        plan,
+        raw,
+        savedAt:
+          typeof weekPlan["savedAt"] === "number" ? weekPlan["savedAt"] : 0,
+      };
+    }
+  }
   const goalPeriods = data["goalPeriods"];
   if (Array.isArray(goalPeriods)) {
     out.goalPeriods = uniqueById(
@@ -334,6 +384,22 @@ export async function applyNutritionBackupSections(
           createdAt: p.createdAt,
         })),
     );
+  }
+
+  // Плани: `replace` - план файлу переможе; `merge` - лише коли плану ще немає.
+  // Запис, який гейт синку відкинув, лишається в легасі-слоті й переїде пізніше
+  // (`migrateLegacyPlans`), тож це не відмова.
+  if (sections.dayPlan && (replace || !loadDayPlan())) {
+    saveDayPlan(sections.dayPlan.plan, {
+      savedAt:
+        sections.dayPlan.savedAt > 0 ? sections.dayPlan.savedAt : undefined,
+    });
+  }
+  if (sections.weekPlan && (replace || !loadWeekPlan())) {
+    saveWeekPlan(sections.weekPlan.plan, sections.weekPlan.raw, {
+      savedAt:
+        sections.weekPlan.savedAt > 0 ? sections.weekPlan.savedAt : undefined,
+    });
   }
 
   await idbMirror;

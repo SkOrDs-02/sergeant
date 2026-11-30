@@ -57,7 +57,7 @@ describe("WellbeingChart", () => {
     });
   });
 
-  it("keeps x-axis tick labels at the 10px chart-tick floor, not 8px (#5)", () => {
+  it("draws x-axis labels as HTML caption text (>=12px), not SVG <text>", () => {
     const { container } = render(
       <WellbeingChart
         data={[
@@ -66,13 +66,11 @@ describe("WellbeingChart", () => {
         ]}
       />,
     );
-    const labels = container.querySelectorAll("text");
+    expect(container.querySelectorAll("svg text")).toHaveLength(0);
+    const labels = container.querySelectorAll(
+      "span.text-style-caption.absolute",
+    );
     expect(labels.length).toBeGreaterThan(0);
-    labels.forEach((label) => {
-      expect(Number(label.getAttribute("font-size"))).toBeGreaterThanOrEqual(
-        10,
-      );
-    });
   });
 
   it("thins x-axis labels to at most 4 for long series (#5)", () => {
@@ -85,6 +83,8 @@ describe("WellbeingChart", () => {
         }))}
       />,
     );
-    expect(container.querySelectorAll("text").length).toBeLessThanOrEqual(4);
+    expect(
+      container.querySelectorAll("span.text-style-caption.absolute").length,
+    ).toBeLessThanOrEqual(4);
   });
 });

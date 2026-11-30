@@ -14,7 +14,6 @@ import {
 import { useWorkouts } from "./useWorkouts";
 import {
   useActiveWorkoutIdPersistence,
-  useLiveWorkoutTick,
   useStaleActiveWorkoutCleanup,
 } from "./useWorkoutsLifecycle";
 import { useRestTimer } from "../context/RestTimerContext";
@@ -32,7 +31,7 @@ import {
   equipmentForLocation,
   matchesExerciseLocation,
 } from "@sergeant/fizruk-domain/data";
-import type { Workout, WorkoutGroup } from "@sergeant/fizruk-domain";
+import type { Workout } from "@sergeant/fizruk-domain";
 import {
   ACTIVE_WORKOUT_KEY,
   summarizeWorkoutForFinish,
@@ -41,7 +40,6 @@ import type { FinishFlashState, WorkoutsView } from "../pages/Workouts.types";
 import {
   buildGroupedExercises,
   collectLastByExerciseId,
-  formatActiveDuration,
 } from "../pages/Workouts.helpers";
 import {
   peekPendingRetroEnd,
@@ -49,19 +47,11 @@ import {
 } from "../lib/pendingRetroEnd";
 import type { AddExerciseForm } from "../components/workouts/AddExerciseSheet";
 import type { LogPastWorkoutActivity } from "../components/workouts/LogPastWorkoutSheet";
+import { findActiveWorkout } from "../lib/findActiveWorkout";
+import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
+import { useResolveActiveWorkout } from "./useResolveActiveWorkout";
 import { useQuickLog } from "./useQuickLog";
-import {
-  trackFizrukWorkoutDiscarded,
-  trackFizrukWorkoutStarted,
-} from "../lib/workoutTelemetry";
-
-interface TemplateGroup {
-  id: string;
-  exerciseIds?: string[];
-  itemIds?: string[];
-  type?: "circuit" | "superset";
-  restSec?: number;
-}
+import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 
 interface UseWorkoutsOrchestratorOptions {
   requestedWorkoutId?: string | undefined;
@@ -163,7 +153,6 @@ export function useWorkoutsOrchestrator(
   const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(false);
   const [riskyTemplateConfirm, setRiskyTemplateConfirm] =
     useState<WorkoutTemplate | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [pendingWorkoutStart, setPendingWorkoutStart] = useState<
     (() => void) | null
   >(null);
@@ -209,18 +198,12 @@ export function useWorkoutsOrchestrator(
     setActiveWorkoutId(options.requestedWorkoutId);
   }
 
-  const activeDuration = useMemo(
-    () =>
-      formatActiveDuration(
-        activeWorkout?.startedAt,
-        // Показуємо введену тривалість, а не лічильник від учорашнього вечора:
-        // інакше над щойно внесеною сесією цокало б «30:12:05», і це читалось
-        // би як зламаний таймер.
-        activeWorkout?.endedAt ?? pendingRetroEnd,
-        now,
-      ),
-    [activeWorkout?.startedAt, activeWorkout?.endedAt, pendingRetroEnd, now],
-  );
+  // Лише межі, без `now`: тік годинника живе в `ActiveDurationClock`
+  // (листовий компонент), тож корінь оркестратора не перемальовується щосекунди.
+  // Показуємо введену тривалість, а не лічильник від учорашнього вечора:
+  // інакше над щойно внесеною сесією цокало б «30:12:05».
+  const activeDurationStartedAt = activeWorkout?.startedAt ?? null;
+  const activeDurationEndedAt = activeWorkout?.endedAt ?? pendingRetroEnd;
 
   /**
    * Правка відкладеного кінця з `WorkoutTimeEditor`. Пишемо в обидва місця
@@ -237,8 +220,8 @@ export function useWorkoutsOrchestrator(
   );
 
   const conflictingWorkout = useMemo(
-    () => workouts.find((workout) => !workout.endedAt) ?? null,
-    [workouts],
+    () => findActiveWorkout(workouts, activeWorkoutId),
+    [workouts, activeWorkoutId],
   );
 
   const requestWorkoutStart = useCallback(
@@ -252,20 +235,21 @@ export function useWorkoutsOrchestrator(
     [conflictingWorkout],
   );
 
+  // Спільний шлях (`useResolveActiveWorkout`): «Завершити» проходить перевірку
+  // задовгої сесії, «Викинути» дає undo-тост.
+  const { resolve: resolveStaleWorkout, longSessionDialog } =
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const continuePendingWorkoutStart = useCallback(
     (resolution: "finish" | "discard") => {
       const start = pendingWorkoutStart;
       if (!start || !conflictingWorkout) return;
-      if (resolution === "finish") endWorkout(conflictingWorkout.id);
-      else {
-        deleteWorkout(conflictingWorkout.id);
-        trackFizrukWorkoutDiscarded();
-      }
-      setActiveWorkoutId(null);
       setPendingWorkoutStart(null);
-      start();
+      resolveStaleWorkout(conflictingWorkout, resolution, () => {
+        setActiveWorkoutId(null);
+        start();
+      });
     },
-    [conflictingWorkout, deleteWorkout, endWorkout, pendingWorkoutStart],
+    [conflictingWorkout, pendingWorkoutStart, resolveStaleWorkout],
   );
 
   useActiveWorkoutIdPersistence(activeWorkoutId);
@@ -276,8 +260,6 @@ export function useWorkoutsOrchestrator(
     setActiveWorkoutId,
     { routeOwnsWorkoutId: Boolean(options.requestedWorkoutId) },
   );
-
-  useLiveWorkoutTick(activeWorkout, setNow);
 
   const addExerciseToActive = useCallback(
     (ex: RawExerciseDef) => {
@@ -332,36 +314,16 @@ export function useWorkoutsOrchestrator(
       const picks: RawExerciseDef[] = (tpl?.exerciseIds || [])
         .map((id: string) => exercises.find((e) => e.id === id))
         .filter((e): e is RawExerciseDef => Boolean(e));
-      const w = createWorkout();
-      const exIdToItemId: Record<string, string> = {};
-      for (const ex of picks) {
-        const itemId = addItem(w.id, {
-          exerciseId: ex.id,
-          nameUk: ex?.name?.uk || ex?.name?.en || ex.id,
-          primaryGroup: ex.primaryGroup,
-          musclesPrimary: ex?.muscles?.primary || [],
-          musclesSecondary: ex?.muscles?.secondary || [],
-          ...exerciseItemSeed(ex, currentExerciseMeasurePrefs()),
-        });
-        exIdToItemId[ex.id] = itemId;
-      }
-      if ((tpl?.groups || []).length > 0) {
-        const workoutGroups: WorkoutGroup[] = (
-          (tpl.groups || []) as TemplateGroup[]
-        )
-          .map((g) => ({
-            id: g.id,
-            type: g.type,
-            restSec: g.restSec,
-            itemIds: (g.exerciseIds || [])
-              .map((exId: string) => exIdToItemId[exId])
-              .filter((id): id is string => Boolean(id)),
-          }))
-          .filter((g) => g.itemIds.length >= 2);
-        if (workoutGroups.length > 0) {
-          updateWorkout(w.id, { groups: workoutGroups });
-        }
-      }
+      // Одним записом (вправи + групи), як `submitPastWorkout`: серія
+      // create/addItem/updateWorkout губила суперсети шаблону.
+      // План з історії сіється лише в збережений шаблон; разовий набір з
+      // аркуша «Підібрати вправи» (без id) стартує порожнім.
+      const w = buildTemplateWorkout(
+        tpl,
+        picks,
+        tpl?.id ? { workouts, injuryMarks } : undefined,
+      );
+      restoreWorkout(w);
       if (tpl?.id) templateApi.markTemplateUsed(tpl.id);
       setActiveWorkoutId(w.id);
       // Без id — разовий набір з аркуша «Почати тренування», не шаблон.
@@ -371,11 +333,11 @@ export function useWorkoutsOrchestrator(
     },
     [
       exercises,
-      createWorkout,
-      addItem,
-      updateWorkout,
+      restoreWorkout,
       templateApi,
       onWorkoutStarted,
+      workouts,
+      injuryMarks,
     ],
   );
 
@@ -455,16 +417,6 @@ export function useWorkoutsOrchestrator(
     data: workoutsLoaded ? workouts : undefined,
     isLoading: !workoutsLoaded,
   };
-
-  const handleQuickStart = useCallback(() => {
-    requestWorkoutStart(() => {
-      const workout = createWorkout();
-      setActiveWorkoutId(workout.id);
-      trackFizrukWorkoutStarted(workout.id, "quick_start");
-      if (onWorkoutStarted) onWorkoutStarted(workout.id);
-      else setView("log");
-    });
-  }, [createWorkout, onWorkoutStarted, requestWorkoutStart]);
 
   /**
    * «Внести проведене заняття» — тренування заднім числом.
@@ -663,7 +615,7 @@ export function useWorkoutsOrchestrator(
     setDeleteExerciseConfirm,
     riskyTemplateConfirm,
     setRiskyTemplateConfirm,
-    now,
+    longSessionDialog,
     activeWorkoutConflictOpen: pendingWorkoutStart !== null,
     finishActiveAndContinue: () => continuePendingWorkoutStart("finish"),
     discardActiveAndContinue: () => continuePendingWorkoutStart("discard"),
@@ -671,7 +623,8 @@ export function useWorkoutsOrchestrator(
     form,
     setForm,
     activeWorkout,
-    activeDuration,
+    activeDurationStartedAt,
+    activeDurationEndedAt,
     pendingRetroEnd,
     updatePendingRetroEnd,
     addExerciseToActive,
@@ -684,7 +637,6 @@ export function useWorkoutsOrchestrator(
     recentWorkouts,
     handlePullRefresh,
     journalQuery,
-    handleQuickStart,
     logPastOpen,
     setLogPastOpen,
     submitPastWorkout,

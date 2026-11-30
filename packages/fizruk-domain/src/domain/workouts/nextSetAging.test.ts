@@ -99,6 +99,7 @@ describe("computeNextSetAging — підказка наступного підх
       returnMode: false,
       returnReason: null,
       reductionPct: 0,
+      weightStepAllowed: false,
     });
   });
 });
@@ -111,7 +112,34 @@ describe("computeNextSetAging — зняття позначки травми (E-
     { at: daysAgo(2), best1rm: epley1rm(100, 8) },
   ];
 
-  it("позначку знято 5 днів тому → мʼякий режим «injury», вага не росте", () => {
+  // Остання сесія була ДО зняття позначки: це перший вихід у зал, знижуємо.
+  it("позначку знято 5 днів тому, остання сесія до зняття → мʼякий режим «injury», −10%", () => {
+    const aging = computeNextSetAging({
+      lastBest1rm: epley1rm(100, 7),
+      lastSessionAt: daysAgo(8),
+      sessions: [{ at: daysAgo(8), best1rm: epley1rm(100, 7) }],
+      injuryClearedAt: daysAgo(5),
+      now: NOW,
+    });
+    expect(aging.returnMode).toBe(true);
+    expect(aging.returnReason).toBe("injury");
+    expect(aging.reductionPct).toBe(10);
+
+    const s = suggestNextSet(
+      { weightKg: 100, reps: 7 },
+      {
+        exercise: SQUAT,
+        aging,
+      },
+    );
+    expect(s?.softMode).toBe(true);
+    expect(s?.weightKg).toBeLessThan(100);
+  });
+
+  // Сесія на повній вазі ПІСЛЯ зняття позначки: пік 100×8 (e1RM 126.7),
+  // орієнтир 114 — підказка і далі знижує до орієнтира (−10%) і не веде повтори
+  // вгору понад нього.
+  it("остання сесія після зняття позначки на повній вазі → у вікні травми зниження −10% лишається", () => {
     const aging = computeNextSetAging({
       lastBest1rm: epley1rm(100, 8),
       lastSessionAt: daysAgo(2),
@@ -122,10 +150,47 @@ describe("computeNextSetAging — зняття позначки травми (E-
     expect(aging.returnMode).toBe(true);
     expect(aging.returnReason).toBe("injury");
     expect(aging.reductionPct).toBe(10);
-
     const s = suggestNextSet(lastSet, { exercise: SQUAT, aging });
     expect(s?.softMode).toBe(true);
-    expect(s?.weightKg).toBeLessThan(100);
+    expect(s?.weightKg).toBe(90);
+  });
+
+  it("травма: після зняття 120×5 на повну вагу (пік e1RM 140) підказка не веде 120×6 → ×7 → ×8", () => {
+    const aging = computeNextSetAging({
+      lastBest1rm: epley1rm(120, 5),
+      lastSessionAt: daysAgo(1),
+      sessions: [
+        { at: daysAgo(60), best1rm: epley1rm(120, 5) },
+        { at: daysAgo(1), best1rm: epley1rm(120, 5) },
+      ],
+      injuryClearedAt: daysAgo(3),
+      now: NOW,
+    });
+    expect(aging.reductionPct).toBe(10);
+    const s = suggestNextSet(
+      { weightKg: 120, reps: 5 },
+      { exercise: SQUAT, aging },
+    );
+    expect(s!.weightKg).toBeLessThan(120);
+    // e1RM наступного підходу не вище орієнтира (126).
+    expect(epley1rm(s!.weightKg, s!.reps)).toBeLessThanOrEqual(126 + 1e-6);
+  });
+
+  it("травма: без зниження (e1RM нижче орієнтира) повтори не ростуть понад орієнтир", () => {
+    const s = suggestNextSet(
+      { weightKg: 100, reps: 5 },
+      {
+        exercise: SQUAT,
+        aging: {
+          returnMode: true,
+          returnReason: "injury",
+          reductionPct: 0,
+          reference1rm: 116.7,
+        },
+      },
+    );
+    // 100×6 = 120 > 116.7 → повтори тримаються на 5.
+    expect(s).toMatchObject({ weightKg: 100, reps: 5 });
   });
 
   it("позначку знято понад 21 день тому → звичайна прогресія", () => {
@@ -138,5 +203,40 @@ describe("computeNextSetAging — зняття позначки травми (E-
     });
     expect(aging.returnMode).toBe(false);
     expect(aging.returnReason).toBeNull();
+  });
+});
+
+describe("computeNextSetAging — крок ваги після паузи (аудит перевіряльника)", () => {
+  const sessions = [
+    { at: daysAgo(125), best1rm: epley1rm(120, 5) },
+    { at: daysAgo(60), best1rm: epley1rm(60, 8) },
+    { at: daysAgo(58), best1rm: epley1rm(60, 8) },
+  ];
+  it("друга пауза 28-29 днів посеред повернення: крок угору заборонено", () => {
+    const aging = computeNextSetAging({
+      lastBest1rm: epley1rm(60, 8),
+      lastSessionAt: daysAgo(29),
+      sessions: [
+        ...sessions.slice(0, 2),
+        { at: daysAgo(29), best1rm: epley1rm(60, 8) },
+      ],
+      now: NOW,
+    });
+    expect(aging.returnMode).toBe(true);
+    expect(aging.weightStepAllowed).toBe(false);
+    const s = suggestNextSet(
+      { weightKg: 60, reps: 8 },
+      { exercise: SQUAT, aging },
+    );
+    expect(s!.weightKg).toBeLessThanOrEqual(60);
+  });
+  it("без нової паузи після ≥2 сесій повернення крок дозволено", () => {
+    const aging = computeNextSetAging({
+      lastBest1rm: epley1rm(60, 8),
+      lastSessionAt: daysAgo(1),
+      sessions: [...sessions, { at: daysAgo(1), best1rm: epley1rm(60, 8) }],
+      now: NOW,
+    });
+    expect(aging.weightStepAllowed).toBe(true);
   });
 });

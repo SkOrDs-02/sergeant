@@ -9,6 +9,7 @@ import {
   SESSION_DOCK_INSET_VAR,
   useBottomInsetVar,
 } from "@shared/hooks/useBottomInsetVar";
+import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
 import { cn } from "@shared/lib/ui/cn";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
@@ -19,6 +20,11 @@ export interface SessionDockProps {
   onAdjustRest: (seconds: number) => void;
   /** Підпис під відліком: «далі підхід 3» / «далі: Присідання». */
   restHint?: string | null | undefined;
+  /**
+   * Підпис під відліком веде на наступну вправу (всі підходи зроблені):
+   * `ariaLabel` — «Далі: <назва>», `onClick` — перехід.
+   */
+  restNext?: { ariaLabel: string; onClick: () => void } | null | undefined;
   /** Дії у спокої — «+ Вправа», «⏱», мікрофон або смуга вибору суперсету. */
   children: ReactNode;
 }
@@ -39,6 +45,7 @@ export function SessionDock({
   onSkipRest,
   onAdjustRest,
   restHint,
+  restNext,
   children,
 }: SessionDockProps) {
   const rt = messages.fizruk.restTimer;
@@ -78,25 +85,46 @@ export function SessionDock({
                   style={{ width: `${pct * 100}%` }}
                 />
               </span>
-              <div className="min-w-0">
-                <div
-                  className={cn(
-                    "text-style-title font-bold leading-tight tracking-tight tabular-nums",
-                    "text-text",
-                  )}
+              {restNext ? (
+                // Відпочинок після останнього підходу: підпис дока показує
+                // наступну вправу, і це кнопка переходу, а не просто текст.
+                <button
+                  type="button"
+                  className="focus-ring flex min-h-[44px] min-w-0 items-center gap-1 rounded-lg text-left hover:bg-panelHi"
+                  aria-label={restNext.ariaLabel}
+                  onClick={restNext.onClick}
                 >
-                  {formatRestClock(restTimer.remaining)}
+                  <span className="min-w-0">
+                    <span className="block text-style-title font-bold leading-tight tracking-tight tabular-nums text-text">
+                      {formatRestClock(restTimer.remaining)}
+                    </span>
+                    <span className="block truncate text-style-caption text-subtle">
+                      {restHint}
+                    </span>
+                  </span>
+                  <Icon name="chevron-right" size="md" aria-hidden />
+                </button>
+              ) : (
+                <div className="min-w-0">
+                  <div
+                    className={cn(
+                      "text-style-title font-bold leading-tight tracking-tight tabular-nums",
+                      "text-text",
+                    )}
+                  >
+                    {formatRestClock(restTimer.remaining)}
+                  </div>
+                  <div className="truncate text-style-caption text-subtle">
+                    {restHint || rt.restingPrefix}
+                  </div>
                 </div>
-                <div className="truncate text-style-caption text-subtle">
-                  {restHint || rt.restingPrefix}
-                </div>
-              </div>
+              )}
             </div>
             {[-15, 15].map((seconds) => (
               <button
                 key={seconds}
                 type="button"
-                className="focus-ring h-11 w-11 shrink-0 rounded-lg border border-line text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
+                className="focus-ring h-[44px] w-[44px] shrink-0 rounded-lg border border-control text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
                 onClick={() => onAdjustRest(seconds)}
                 aria-label={`${seconds > 0 ? rt.add : rt.subtract} ${Math.abs(seconds)} ${rt.secondsSuffix}`}
               >

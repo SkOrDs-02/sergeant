@@ -13,20 +13,39 @@
  */
 
 import { deviceDayKey } from "@sergeant/shared";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { formatDateShort } from "@shared/lib/time/formatDate";
 
 /**
- * `7 серп` для дат цього року, `7 серп 2025` для попередніх.
+ * Той самий формат, що в доменних підписах «Прогресу» й журналу
+ * (іменований `formatDateShort`): «29 лист.», «3 бер.».
+ * Власна таблиця місяців (`formatDayKeyUk`: «лис», «бер») давала в одному
+ * екрані два написання, тож у Фізруку дати йдуть лише через Intl.
+ *
+ * Ключ `YYYY-MM-DD` розбирається покомпонентно, без `new Date(key)` (UTC-північ
+ * зсуває день).
+ *
+ * @returns Порожній рядок, якщо ключ не розібрати.
+ */
+export function formatShortDayKey(
+  dayKey: string,
+  todayKey: string = deviceDayKey(),
+): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!m) return "";
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+  if (!Number.isFinite(date.getTime())) return "";
+  const sameYear = dayKey.slice(0, 4) === todayKey.slice(0, 4);
+  return formatDateShort(date, { withYear: !sameYear });
+}
+
+/**
+ * `7 серп.` для дат цього року, `7 серп. 2025 р.` для попередніх.
  *
  * @param value ISO-рядок, timestamp або `Date`.
  * @returns Порожній рядок, якщо дату розібрати не вдалось.
  */
 export function formatShortDate(value: string | number | Date): string {
   const date = value instanceof Date ? value : new Date(value);
-  const ts = date.getTime();
-  if (!Number.isFinite(ts)) return "";
-  return formatDayKeyUk(deviceDayKey(date), {
-    todayKey: deviceDayKey(),
-    relative: false,
-  });
+  if (!Number.isFinite(date.getTime())) return "";
+  return formatShortDayKey(deviceDayKey(date));
 }

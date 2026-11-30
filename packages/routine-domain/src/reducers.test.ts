@@ -650,7 +650,7 @@ describe("routine-domain/reducers — completions і нотатки", () => {
     // стани дня переставали бути взаємовиключними, а гнучка звичка з
     // виконаною тижневою ціллю все одно отримувала зайву відмітку.
 
-    it("знімає «не зміг» на звичці, яку масово відмічено виконаною (три стани дня взаємно виключні)", () => {
+    it("НЕ знімає заявлений «не зміг» при масовій відмітці (рішення власника: «не зміг» не провал)", () => {
       const habit = makeHabit({ id: "h1" });
       const withSkip = applySetHabitSkip(
         stateWithHabits([habit]),
@@ -666,8 +666,8 @@ describe("routine-domain/reducers — completions і нотатки", () => {
         BOUNDS,
       );
 
-      expect(next.completions["h1"]).toEqual(["2026-01-05"]);
-      expect(next.skips?.["h1"]?.["2026-01-05"]).toBeUndefined();
+      expect(next.completions["h1"] ?? []).toEqual([]);
+      expect(next.skips?.["h1"]?.["2026-01-05"]).toBeDefined();
     });
 
     it("не позначає гнучку звичку, що вже виконала тижневу ціль (weekDoneCount проти дефолтної цілі 3)", () => {

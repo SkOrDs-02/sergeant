@@ -12,6 +12,10 @@ import {
 import { defaultRoutineState } from "@sergeant/routine-domain";
 import type { Habit, RoutineState } from "../../lib/types";
 import { ActiveHabitsSection, SEARCH_FROM_HABITS } from "./ActiveHabitsSection";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../../lib/sqliteReader";
 
 // HabitListItem renders "<emoji> <name>" in one span, so the emoji prefix
 // splits the name across text nodes — match on a substring.
@@ -84,7 +88,13 @@ function Harness({
   onRequestDelete = vi.fn(),
   editingId = null,
 }: HarnessProps) {
-  const [routine, setRoutine] = useState(initial);
+  // Обробники читають живе сховище (кеш), а не пропс: засіваємо його.
+  const [routine, setRoutine] = useState(() => {
+    __setRoutineSqliteStateCacheForTests(
+      initial as Parameters<typeof __setRoutineSqliteStateCacheForTests>[0],
+    );
+    return initial;
+  });
   return (
     <ActiveHabitsSection
       routine={routine}
@@ -105,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearSqliteRoutineStateCache();
   vi.clearAllMocks();
 });
 

@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-08-04
+ * Last validated: 2026-11-29
  * Status: Active
  *
  * AI-CONTEXT: закриває аудит nutrition E-6 (barcode 404 ≠ 503 empty-state).
@@ -11,7 +11,7 @@
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
 
-export type BarcodeLookupNoticeKind = "not-found" | "unavailable";
+export type BarcodeLookupNoticeKind = "not-found" | "unavailable" | "partial";
 
 export interface BarcodeLookupNoticeProps {
   kind: BarcodeLookupNoticeKind;
@@ -38,6 +38,11 @@ const COPY: Record<BarcodeLookupNoticeKind, { title: string; body: string }> = {
   "not-found": {
     title: "Продукт не знайдено",
     body: "Цього штрихкоду немає в базі, введи КБЖВ вручну.",
+  },
+  // Назва в базі є, КБЖВ немає: нулі замість невідомого записали б 0 ккал.
+  partial: {
+    title: "Назву знайшов, КБЖВ немає",
+    body: "Введи значення з упаковки, назву я вже підставив.",
   },
   unavailable: {
     title: "Джерела тимчасово не відповідають",

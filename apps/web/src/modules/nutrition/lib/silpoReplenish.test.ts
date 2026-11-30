@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { buildPantryIndex } from "@sergeant/nutrition-domain";
 import type { SilpoReceiptItemDto } from "@shared/api";
 import {
+  receiptDate,
   buildPantrySkipUpdate,
   buildSilpoReplenishRows,
   isStaleReceipt,
@@ -270,5 +271,18 @@ describe("buildPantrySkipUpdate", () => {
       skipped: [],
       added: [pantryProductKey("Молоко Галичина 900г")],
     });
+  });
+});
+
+describe("receiptDate", () => {
+  const now = Date.parse("2026-11-28T10:00:00Z");
+
+  it("розрізняє чеки одного дня часом за Києвом", () => {
+    expect(receiptDate("2026-11-28T07:05:00Z", now)).toBe("28 лист., 09:05");
+    expect(receiptDate("2026-11-28T12:40:00Z", now)).toBe("28 лист., 14:40");
+  });
+
+  it("додає рік лише для чека не з поточного року", () => {
+    expect(receiptDate("2025-12-31T20:00:00Z", now)).toContain("2025");
   });
 });

@@ -141,7 +141,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
             <h1 className="text-style-headline text-text">
               {messages.fizruk.body.title}
             </h1>
-            <p className="text-style-caption text-subtle mt-0.5">
+            <p className="text-style-caption text-muted mt-0.5">
               {messages.fizruk.body.subtitle}
             </p>
           </div>
@@ -152,13 +152,14 @@ export function Body({ onOpenAtlas }: BodyProps) {
                   для мітки НАД числом — але без смужки-кікера: у тісній
                   смузі з трьох центрованих колонок вона читалась би як
                   зайва графіка. Розмір не змінюється (12px → 12px). */}
-              <div className="text-style-caption text-subtle">
+              <div className="text-style-caption text-muted">
                 {messages.fizruk.body.weight}
               </div>
               {}
               <div className="text-base font-extrabold text-text tabular-nums">
                 {stats.latestWeight != null ? (
                   <Measure
+                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
                     value={stats.latestWeight}
                     unit={messages.fizruk.body.kgUnit}
                     fractionDigits={1}
@@ -169,7 +170,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
               </div>
             </div>
             <div className="text-center">
-              <div className="text-style-caption text-subtle">
+              <div className="text-style-caption text-muted">
                 {messages.fizruk.body.sleep}
               </div>
               {}
@@ -179,6 +180,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
                     із локалі — та сама дрібниця, з якої складається П4. */}
                 {stats.avgSleep != null ? (
                   <Measure
+                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
                     value={stats.avgSleep}
                     unit={messages.fizruk.body.hoursUnit}
                     fractionDigits={1}
@@ -189,7 +191,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
               </div>
             </div>
             <div className="text-center">
-              <div className="text-style-caption text-subtle">
+              <div className="text-style-caption text-muted">
                 {messages.fizruk.body.energyShort}
               </div>
               {}
@@ -199,6 +201,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
                     third column, same treatment as weight/sleep above. */}
                 {stats.avgEnergy != null ? (
                   <Measure
+                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
                     value={stats.avgEnergy}
                     unit="/5"
                     fractionDigits={1}
@@ -314,7 +317,7 @@ export function Body({ onOpenAtlas }: BodyProps) {
             <p className="text-style-label text-text">
               {messages.fizruk.body.trendsCollecting}
             </p>
-            <p className="text-style-caption text-subtle mt-1">
+            <p className="text-style-caption text-muted mt-1">
               {messages.fizruk.body.trendsCollectingDescription}
             </p>
           </Card>

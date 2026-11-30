@@ -351,3 +351,63 @@ describe("Progress page — muscle volume & PR board", () => {
     expect(onNavigate).toHaveBeenCalledWith("exercise/bench");
   });
 });
+
+describe("Progress page — група «Час і дистанція»", () => {
+  const plank = {
+    id: "plank",
+    name: { uk: "Планка" },
+    primaryGroup: "core",
+    measure: "time",
+  };
+  const plankWorkout = () => {
+    const at = new Date(NOW - DAY).toISOString();
+    return {
+      id: "wp",
+      startedAt: at,
+      endedAt: at,
+      items: [
+        {
+          id: "wp-i",
+          exerciseId: "plank",
+          type: "time",
+          measure: "time",
+          sets: [{ weightKg: 0, reps: 0, durationSec: 90 }],
+        },
+      ],
+    };
+  };
+
+  it("показує рекорд на час і веде на сторінку вправи", () => {
+    setHooks({ workouts: [plankWorkout()], exercises: [plank] });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.getByText(/Час і дистанція · 1/)).toBeInTheDocument();
+    expect(screen.getByText("1:30")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Планка"));
+    expect(onNavigate).toHaveBeenCalledWith("exercise/plank");
+  });
+
+  it("лише рекорди часу: порожньої силової картки немає", () => {
+    setHooks({ workouts: [plankWorkout()], exercises: [plank] });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.queryByText(/Поки немає силових PR/)).toBeNull();
+    expect(screen.queryByText(/Рекорди \(PR\)/)).toBeNull();
+  });
+
+  it("без не-силових записів групи немає зовсім", () => {
+    setHooks({
+      workouts: [
+        strengthWorkout({
+          id: "w1",
+          daysAgo: 1,
+          exerciseId: "bench",
+          primary: ["chest"],
+          weightKg: 80,
+          reps: 5,
+        }),
+      ],
+      exercises: [{ id: "bench", name: { uk: "Жим" }, primaryGroup: "chest" }],
+    });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.queryByText(/Час і дистанція/)).toBeNull();
+  });
+});

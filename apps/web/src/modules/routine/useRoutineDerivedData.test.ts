@@ -44,6 +44,7 @@ function mkTimeState(overrides: Partial<TimeState> = {}): TimeState {
     timeMode: "today",
     monthCursor: { y: 2026, m: 5 }, // June (0-indexed)
     selectedDay: "2026-06-04",
+    todayKey: "2026-06-04",
     ...overrides,
   };
 }

@@ -1,9 +1,12 @@
 import { messages } from "@shared/i18n/uk";
+import { ROUTINE_LOCAL_LOADING_TITLE } from "./RoutineEmptyGate";
 
 export interface DayProgressProps {
   completed: number;
   scheduled: number;
   onClick?: () => void;
+  /** База ще читається: «нічого не заплановано» було б неправдою. */
+  pending?: boolean;
 }
 
 /** H: число й N сегментів, без фіксованого просвіту кільця чи ліміту звичок. */
@@ -11,6 +14,7 @@ export function DayProgress({
   completed,
   scheduled,
   onClick,
+  pending = false,
 }: DayProgressProps) {
   const ratio = scheduled > 0 ? Math.min(1, completed / scheduled) : 0;
   return (
@@ -19,11 +23,13 @@ export function DayProgress({
       onClick={onClick}
       className="focus-ring flex min-h-11 w-full flex-col gap-3 text-left text-text"
       aria-label={
-        scheduled > 0
-          ? messages.routine.progressAria
-              .replace("{done}", String(completed))
-              .replace("{total}", String(scheduled))
-          : messages.routine.dayProgressEmptyAria
+        pending && scheduled === 0
+          ? ROUTINE_LOCAL_LOADING_TITLE
+          : scheduled > 0
+            ? messages.routine.progressAria
+                .replace("{done}", String(completed))
+                .replace("{total}", String(scheduled))
+            : messages.routine.dayProgressEmptyAria
       }
     >
       <span className="flex w-full flex-wrap items-baseline justify-between gap-2">

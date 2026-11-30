@@ -12,11 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ATLAS_VIEWBOX,
   BODY_ATLAS_GEOMETRY,
   BODY_ATLAS_MUSCLE_LABELS_UK,
   BODY_ATLAS_MUSCLE_SIDE,
-  atlasGroupCentroid,
   isBodyAtlasMuscleId,
   type BodyAtlasMuscleId,
   type BodyAtlasSide,
@@ -54,6 +52,14 @@ const SIDES: Array<{ id: BodyAtlasSide; label: string }> = [
  * Exposed as a CSS var so it flips with the active theme (no raw light/dark
  * hex pair). Muscle `<path>`s reference `NEUTRAL_BASE`; the SVG sets the var.
  */
+/**
+ * Виноски з SVG прибрано (назви — HTML-легенда нижче), тож бічні поля
+ * спільного `ATLAS_VIEWBOX` (-32..132) порожні: кадруємо по силуету (0..100),
+ * щоб він не стискався порожніми полями. Спільну геометрію не чіпаємо:
+ * вона потрібна `apps/mobile`.
+ */
+const ATLAS_WEB_VIEWBOX = "-4 -4 108 232";
+
 const NEUTRAL_BASE = "var(--atlas-neutral)";
 const NEUTRAL_VAR =
   "color-mix(in srgb, rgb(var(--c-muted)) 42%, rgb(var(--c-panel)))";
@@ -224,11 +230,17 @@ interface BodyAtlasProps {
    * ignored: the page still opens, just without a highlight.
    */
   focusMuscleId?: string | null | undefined;
+  /**
+   * Compact-only: дія праворуч у рядку перемикача «Спереду / Ззаду»
+   * (кнопка «Атлас» у картці відновлення).
+   */
+  toolbarEnd?: ReactNode;
 }
 
 export function BodyAtlas({
   data,
   compact = false,
+  toolbarEnd,
   onOpenFull,
   onAskCoach,
   focusMuscleId,
@@ -260,13 +272,6 @@ export function BodyAtlas({
   }, [data]);
 
   const geometry = BODY_ATLAS_GEOMETRY[side];
-
-  const centroids = useMemo(() => {
-    const out = {} as Record<BodyAtlasMuscleId, [number, number]>;
-    for (const m of geometry.muscles)
-      out[m.id] = atlasGroupCentroid(m.polygons);
-    return out;
-  }, [geometry]);
 
   function fillFor(id: BodyAtlasMuscleId): string {
     const d = data[id];
@@ -332,13 +337,28 @@ export function BodyAtlas({
             ariaLabel="Режим карти мʼязів"
           />
         )}
-        <div className="flex-1" />
-        <BodyAtlasSegGroup
-          options={SIDES}
-          value={side}
-          onChange={pickSide}
-          ariaLabel="Бік тіла"
-        />
+        {compact ? (
+          <>
+            <BodyAtlasSegGroup
+              options={SIDES}
+              value={side}
+              onChange={pickSide}
+              ariaLabel="Бік тіла"
+            />
+            <div className="flex-1" />
+            {toolbarEnd}
+          </>
+        ) : (
+          <>
+            <div className="flex-1" />
+            <BodyAtlasSegGroup
+              options={SIDES}
+              value={side}
+              onChange={pickSide}
+              ariaLabel="Бік тіла"
+            />
+          </>
+        )}
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
@@ -351,7 +371,7 @@ export function BodyAtlas({
               : "max-w-[300px] basis-[300px]",
           )}
         >
-          <div className="mb-1.5 flex items-center justify-center gap-2 text-style-caption text-subtle">
+          <div className="mb-1.5 flex items-center justify-center gap-2 text-style-caption text-muted">
             <span>{LEGEND_COPY[mode].left}</span>
             <div className="flex h-1.5 w-28 overflow-hidden rounded-lg">
               {Array.from({ length: 24 }, (_, i) => (
@@ -382,8 +402,8 @@ export function BodyAtlas({
           */}
           <SilhouetteTap onOpenFull={compact ? onOpenFull : undefined}>
             <svg
-              viewBox={ATLAS_VIEWBOX}
-              className="mx-auto block w-full max-w-[300px]"
+              viewBox={ATLAS_WEB_VIEWBOX}
+              className="mx-auto block w-full max-w-[220px]"
               style={{ "--atlas-neutral": NEUTRAL_VAR } as CSSProperties}
               aria-label={fillVars(t.imageLabel, {
                 view: side === "front" ? t.viewFront : t.viewBack,
@@ -531,59 +551,51 @@ export function BodyAtlas({
                   </g>
                 );
               })}
-
-              {!compact &&
-                geometry.labels.map((slot) => {
-                  const c = centroids[slot.id];
-                  if (!c) return null;
-                  const isL = slot.column === "L";
-                  const tx = isL ? -30 : 130;
-                  const elbow = isL ? -6 : 106;
-                  const isSel = selected === slot.id;
-                  return (
-                    // `pointer-events: none` — шар суто декоративний
-                    // (виноски й підписи), але малюється ОСТАННІМ, тобто
-                    // лежить над обома шарами мʼязів. Без цього `<circle>`
-                    // у центроїді кожної групи забирав тап рівно там, де в
-                    // неї цілиться палець: клік у центр грудей не обирав
-                    // нічого (замір браузерного свіпу 2026-09-16 —
-                    // `elementFromPoint` у центрі bbox повертав `circle`,
-                    // а не групу). Виноска й підпис у полі так само були
-                    // клікабельними, але інертними.
-                    //
-                    // AI-NOTE: `aria-hidden` ховає шар лише від AT; на
-                    // hit-testing воно не впливає. Симптом «видно, але не
-                    // клікається» діагностують `document.elementsFromPoint`,
-                    // а не z-index — див. apps/web/AGENTS.md.
-                    <g key={slot.id} aria-hidden="true" pointerEvents="none">
-                      <polyline
-                        points={`${isL ? tx + 22 : tx - 22} ${slot.y} ${elbow} ${slot.y} ${c[0]} ${c[1]}`}
-                        className="fill-none stroke-line"
-                        strokeWidth={0.4}
-                      />
-                      <circle
-                        cx={c[0]}
-                        cy={c[1]}
-                        r={0.9}
-                        className="fill-subtle"
-                      />
-                      <text
-                        x={tx}
-                        y={slot.y + 2}
-                        textAnchor={isL ? "start" : "end"}
-                        fontSize={7.6}
-                        className={cn(
-                          "select-none",
-                          isSel ? "fill-text font-medium" : "fill-subtle",
-                        )}
-                      >
-                        {BODY_ATLAS_MUSCLE_LABELS_UK[slot.id]}
-                      </text>
-                    </g>
-                  );
-                })}
             </svg>
           </SilhouetteTap>
+
+          {/*
+            Назви груп — HTML-легенда під малюнком, а не `<text>` у SVG.
+            Виноски в SVG (7.6 од. viewBox ≈ 12-14px) лягали на силует і
+            обрізались: колонка поля — лише 24 од. завширшки, а «Передні
+            дельти» чи «Передпліччя» — 40-50. Чіп несе колір теплокарти як
+            крапку (той самий `fillFor`) і дублює тап по мʼязу. Власне імʼя
+            ("…, показати деталі") відрізняється від імені мʼяза на SVG, щоб
+            читач екрана не чув два однакові «Груди».
+          */}
+          {!compact && (
+            <div
+              className="mt-2 flex flex-wrap gap-1.5"
+              style={{ "--atlas-neutral": NEUTRAL_VAR } as CSSProperties}
+            >
+              {geometry.muscles.map((m) => {
+                const label = BODY_ATLAS_MUSCLE_LABELS_UK[m.id];
+                const isSel = selected === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={isSel}
+                    aria-label={`${label}, показати деталі`}
+                    onClick={() => selectMuscle(m.id)}
+                    className={cn(
+                      "focus-ring inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2 py-1 text-style-caption pointer-coarse:min-h-[44px]",
+                      isSel
+                        ? "border-text bg-surface font-medium text-text"
+                        : "border-line text-muted",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-lg border border-line"
+                      style={{ background: fillFor(m.id) }}
+                    />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {!compact && (
@@ -598,7 +610,7 @@ export function BodyAtlas({
               ) : (
                 <>
                   <p className="text-style-label text-text">{t.emptyTitle}</p>
-                  <p className="mt-1 text-style-caption text-subtle">
+                  <p className="mt-1 text-style-caption text-muted">
                     {t.emptyDescription}
                   </p>
                 </>
@@ -659,7 +671,7 @@ function SelectedCard({
 
       {datum.exercises.length > 0 && (
         <>
-          <p className="mb-1.5 text-style-caption text-subtle">
+          <p className="mb-1.5 text-style-caption text-muted">
             Вправи на цю групу
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -694,7 +706,7 @@ function SelectedCard({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-panel bg-surface p-2.5">
-      <p className="text-style-caption text-subtle">{label}</p>
+      <p className="text-style-caption text-muted">{label}</p>
       <p className="mt-0.5 text-lg font-medium text-text">{value}</p>
     </div>
   );

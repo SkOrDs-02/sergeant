@@ -30,8 +30,13 @@ export function deviceDayKey(d: Date | number = new Date()): string {
  * тож окремого DST-guard-а тут не треба.
  */
 export function addDeviceDays(key: string, deltaDays: number): string {
-  const [y, m, d] = key.split("-").map(Number);
-  return deviceDayKey(new Date(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + deltaDays));
+  // Невалідний ключ/зсув повертаємо без змін: краще лишити сміття як є, ніж
+  // породити "NaN-NaN-NaN", що отруює Map-и й порівняння ключів далі.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(deltaDays)) {
+    return key;
+  }
+  const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+  return deviceDayKey(new Date(y, m - 1, d + deltaDays));
 }
 
 /** Ключ дня пристрою, що передує `key` (`YYYY-MM-DD`). */

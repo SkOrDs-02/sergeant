@@ -107,8 +107,10 @@ export function compareWeeks(action: CompareWeeksAction): string {
     } else {
       const aKcal = na?.avgKcal ?? 0;
       const bKcal = nb?.avgKcal ?? 0;
-      const aDays = na?.daysLogged ?? 0;
-      const bDays = nb?.daysLogged ?? 0;
+      // Підпис «днів залоговано» читає дні з прийомами (`daysWithMeals`),
+      // знаменник середніх лишається `daysLogged` (канон nutrition §5.2).
+      const aDays = na?.daysWithMeals ?? 0;
+      const bDays = nb?.daysWithMeals ?? 0;
       lines.push(`  ${diffLine("Калорії/день", aKcal, bKcal, " ккал")}`);
       lines.push(`  Днів залоговано: ${aDays} vs ${bDays}`);
     }

@@ -44,7 +44,7 @@ const RPE_VALUES: readonly number[] = Array.from(
 );
 
 /** Ширина клітинки: та сама, що в ✓ і заголовку колонок (`WorkoutSetColumnHeader`). */
-export const RPE_CELL_CLASS = "w-11 shrink-0";
+export const RPE_CELL_CLASS = "w-[44px] shrink-0";
 
 /**
  * One exercise-focus-screen set row's RPE trigger + inline tap-to-pick
@@ -101,7 +101,7 @@ export function WorkoutSetRpeMenu({
         data-set-slot="rpe"
         className={cn(
           RPE_CELL_CLASS,
-          "flex h-11 items-center justify-center rounded-lg border border-line bg-panelHi text-style-caption tabular-nums text-subtle",
+          "flex h-[44px] items-center justify-center rounded-lg border border-line bg-panelHi text-style-caption tabular-nums text-subtle",
         )}
       >
         {rpe ?? "–"}
@@ -123,9 +123,9 @@ export function WorkoutSetRpeMenu({
         onClick={() => setOpen((v) => !v)}
         className={cn(
           RPE_CELL_CLASS,
-          "flex h-11 select-none items-center justify-center rounded-lg border tabular-nums transition-colors focus-ring",
+          "flex h-[44px] select-none items-center justify-center rounded-lg border tabular-nums transition-colors focus-ring",
           rpe != null
-            ? "border-line bg-panelHi text-style-label font-semibold text-text"
+            ? "border-control bg-panelHi text-style-label font-semibold text-text"
             : "border-dashed border-control bg-panelHi text-style-caption text-muted hover:text-text",
           open && "border-solid border-text",
         )}

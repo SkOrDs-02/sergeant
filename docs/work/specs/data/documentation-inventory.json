@@ -4141,6 +4141,20 @@
       "canonical_owner": "docs/work/specs/audits/verification/README.md"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md",
+      "new_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json",
+      "new_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/durability-2026-10-08/handoff.md",
       "new_path": "docs/work/specs/audits/verification/runs/durability-2026-10-08/handoff.md",
       "action": "keep",
@@ -4433,6 +4447,20 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/audits/verification/runs/full-2026-11-25/unit-summary.txt"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
+      "new_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
+      "new_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json"
     },
     {
       "old_path": "docs/work/specs/audits/verification/runs/pilot-2026-09-05-a/handoff.md",
@@ -5091,6 +5119,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/nutrition-household-portions.md"
+    },
+    {
+      "old_path": "docs/work/specs/nutrition-kitchen-equipment.md",
+      "new_path": "docs/work/specs/nutrition-kitchen-equipment.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-kitchen-equipment.md"
     },
     {
       "old_path": "docs/work/specs/nutrition-norm-without-login.md",

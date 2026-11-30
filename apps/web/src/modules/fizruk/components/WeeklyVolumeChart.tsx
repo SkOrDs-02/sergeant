@@ -10,7 +10,6 @@ import { Skeleton } from "@shared/components/ui/Skeleton";
 import {
   chartGradients,
   chartGrid,
-  chartTick,
   pointStep,
   xAt,
   linearY,
@@ -75,7 +74,7 @@ export function WeeklyVolumeChart({
   const totalVol = vals.reduce((a, v) => a + (Number(v) || 0), 0);
   const w = 320;
   const h = 120;
-  const padL = 36;
+  const padL = 44;
   const padR = 8;
   const padT = 12;
   const padB = 28;
@@ -114,7 +113,7 @@ export function WeeklyVolumeChart({
         <div className="flex items-center justify-between mb-2">
           <span className="text-style-caption text-text">Тижневий обʼєм</span>
           <span
-            className="text-style-caption text-subtle flex items-center gap-1.5"
+            className="text-style-caption text-muted flex items-center gap-1.5"
             aria-hidden
           >
             <span
@@ -169,7 +168,7 @@ export function WeeklyVolumeChart({
       <div className="flex items-center justify-between mb-2">
         <span className="text-style-caption text-text">Тижневий обʼєм</span>
         <span
-          className="text-style-caption text-subtle flex items-center gap-1.5"
+          className="text-style-caption text-muted flex items-center gap-1.5"
           aria-hidden
         >
           {/* Live scrub label replaces static unit hint */}
@@ -191,114 +190,126 @@ export function WeeklyVolumeChart({
           )}
         </span>
       </div>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${w} ${h}`}
-        // `touch-pan-y`, не `touch-none`: остання глушила ВЕСЬ нативний
-        // скрол, тобто палець, покладений на графік, не міг прокрутити
-        // сторінку. Еталон — `MiniLineChart` (фікс #3), там це вже так і
-        // закріплено тестом; тут лишався незакритий хвіст того ж фіксу.
-        className="w-full h-auto max-h-[200px] overflow-visible touch-pan-y cursor-crosshair"
-        role="img"
-        aria-label="Графік обсягу тренувань за дні поточного тижня"
-        aria-describedby={summaryId}
-        {...bind}
+      {/*
+        Підписи осей — HTML поверх SVG, а не <text>: viewBox стискається до
+        ширини картки, і 12px у координатах давали ~8-11px на екрані.
+        Обгортка обмежена за шириною (а не `max-h` на SVG), щоб відсотки
+        лишались співвісними з малюнком.
+      */}
+      <div
+        className="relative mx-auto w-full"
+        style={{ maxWidth: 200 * (w / h) }}
       >
-        <defs>
-          <linearGradient id="wvFill" x1="0" y1="0" x2="0" y2="1">
-            {chartGradients.fizruk.map((stop, i) => (
-              <stop key={i} {...stop} />
-            ))}
-          </linearGradient>
-        </defs>
-        {yTicks.map((t, i) => (
-          <g key={i}>
-            <line
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${w} ${h}`}
+          // `touch-pan-y`, не `touch-none`: остання глушила ВЕСЬ нативний
+          // скрол, тобто палець, покладений на графік, не міг прокрутити
+          // сторінку. Еталон — `MiniLineChart` (фікс #3), там це вже так і
+          // закріплено тестом; тут лишався незакритий хвіст того ж фіксу.
+          className="block w-full h-auto overflow-visible touch-pan-y cursor-crosshair"
+          role="img"
+          aria-label="Графік обсягу тренувань за дні поточного тижня"
+          aria-describedby={summaryId}
+          {...bind}
+        >
+          <defs>
+            <linearGradient id="wvFill" x1="0" y1="0" x2="0" y2="1">
+              {chartGradients.fizruk.map((stop, i) => (
+                <stop key={i} {...stop} />
+              ))}
+            </linearGradient>
+          </defs>
+          {yTicks.map((t, i) => (
+            <g key={i}>
+              <line
+                x1={padL}
+                x2={w - padR}
+                y1={t.y}
+                y2={t.y}
+                className={chartGrid.horizontal.className}
+                strokeWidth={chartGrid.horizontal.strokeWidth}
+                strokeDasharray={chartGrid.horizontal.strokeDasharray}
+              />
+            </g>
+          ))}
+
+          {/* #2 — weekly volume goal line */}
+          {goalY !== undefined && (
+            <ChartGoalLine
+              y={goalY}
               x1={padL}
               x2={w - padR}
-              y1={t.y}
-              y2={t.y}
-              className={chartGrid.horizontal.className}
-              strokeWidth={chartGrid.horizontal.strokeWidth}
-              strokeDasharray={chartGrid.horizontal.strokeDasharray}
-            />
-            <text
-              x={4}
-              y={t.y + 4}
-              className={cn(chartTick.className, "font-medium")}
-            >
-              {t.lab}
-            </text>
-          </g>
-        ))}
-
-        {/* #2 — weekly volume goal line */}
-        {goalY !== undefined && (
-          <ChartGoalLine
-            y={goalY}
-            x1={padL}
-            x2={w - padR}
-            label="Ціль"
-            color={FIZRUK_CHART_COLOR}
-            zone="above"
-            zoneBottom={padT + innerH}
-            gradId="wv"
-          />
-        )}
-
-        <path d={areaD} fill="url(#wvFill)" />
-        <path
-          d={lineD}
-          fill="none"
-          stroke={FIZRUK_CHART_COLOR}
-          strokeWidth="2.25"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {points.map((p, i) => (
-          <circle
-            key={i}
-            cx={p.x}
-            cy={p.y}
-            r="3.5"
-            fill={FIZRUK_CHART_COLOR}
-            stroke="white"
-            strokeWidth="2"
-          />
-        ))}
-        {LABELS_UK.map((lab, i) => {
-          const x = xAt(padL, i, step);
-          return (
-            <text
-              key={lab}
-              x={x}
-              y={h - 6}
-              textAnchor="middle"
-              className="fill-muted text-style-caption font-semibold"
-            >
-              {lab}
-            </text>
-          );
-        })}
-
-        {/* #1 — scrub crosshair + tooltip */}
-        {activePoint !== null &&
-          activeDotY !== undefined &&
-          activeVol !== undefined &&
-          activeDay !== null && (
-            <ChartScrubOverlay
-              x={scrubX}
-              top={padT}
-              bottom={padT + innerH}
-              dotY={activeDotY}
-              dotColor={FIZRUK_CHART_COLOR}
-              label={`${formatYAxis(activeVol)}`}
-              subLabel={activeDay}
-              viewBoxWidth={w}
-              flipNearEdge={true}
+              label="Ціль"
+              color={FIZRUK_CHART_COLOR}
+              zone="above"
+              zoneBottom={padT + innerH}
+              gradId="wv"
             />
           )}
-      </svg>
+
+          <path d={areaD} fill="url(#wvFill)" />
+          <path
+            d={lineD}
+            fill="none"
+            stroke={FIZRUK_CHART_COLOR}
+            strokeWidth="2.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {points.map((p, i) => (
+            <circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r="3.5"
+              fill={FIZRUK_CHART_COLOR}
+              stroke="white"
+              strokeWidth="2"
+            />
+          ))}
+          {/* #1 — scrub crosshair + tooltip */}
+          {activePoint !== null &&
+            activeDotY !== undefined &&
+            activeVol !== undefined &&
+            activeDay !== null && (
+              <ChartScrubOverlay
+                x={scrubX}
+                top={padT}
+                bottom={padT + innerH}
+                dotY={activeDotY}
+                dotColor={FIZRUK_CHART_COLOR}
+                label={`${formatYAxis(activeVol)}`}
+                subLabel={activeDay}
+                viewBoxWidth={w}
+                flipNearEdge={true}
+              />
+            )}
+        </svg>
+        {yTicks.map((t, i) => (
+          <span
+            key={`y${i}`}
+            aria-hidden
+            className="pointer-events-none absolute -translate-y-1/2 whitespace-nowrap text-style-caption font-medium tabular-nums text-muted"
+            style={{
+              top: `${(t.y / h) * 100}%`,
+              right: `${100 - ((padL - 4) / w) * 100}%`,
+            }}
+          >
+            {t.lab}
+          </span>
+        ))}
+        {LABELS_UK.map((lab, i) => (
+          <span
+            key={lab}
+            aria-hidden
+            className="pointer-events-none absolute bottom-0 -translate-x-1/2 text-style-caption font-semibold text-muted"
+            style={{ left: `${(xAt(padL, i, step) / w) * 100}%` }}
+          >
+            {lab}
+          </span>
+        ))}
+      </div>
       <div id={summaryId} className="sr-only">
         <p>
           Тижневий обʼєм тренувань. Сума за тиждень: {formatNumberUk(totalVol)}{" "}

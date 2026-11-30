@@ -59,8 +59,13 @@ export class StrongImportError extends Error {
   }
 }
 
+/** Тип підходу Strong `Set Order` = `W` / `D` / `F` -> тип підходу домену. */
+export type StrongSetType = "warmup" | "drop" | "failure";
+
 export interface StrongImportSet {
   readonly setOrder: number;
+  /** Відсутній = звичайний підхід. */
+  readonly setType?: StrongSetType;
   readonly weightKg: number;
   readonly reps: number;
   readonly distanceM: number;
@@ -87,6 +92,13 @@ export interface StrongImportWorkout {
 export interface StrongWorkoutImportDraft {
   readonly workouts: readonly StrongImportWorkout[];
   readonly skippedRestTimerRows: number;
+  /** Рядки з нерозпізнаним `Set Order`: пропущені, імпорт не падає. */
+  readonly skippedInvalidRows?: number;
+  /**
+   * Рядки з дробовою дистанцією. Одиниця в CSV не вказана, ми читаємо її як
+   * метри; сховище тримає цілі метри, тож дріб згладжується до метра.
+   */
+  readonly fractionalDistanceRows?: number;
   readonly setCount: number;
   readonly exerciseNames: readonly string[];
 }
@@ -124,7 +136,11 @@ export function parseStrongWorkoutCsv(
   weightUnit: StrongWeightUnit,
 ): StrongWorkoutImportDraft {
   const rows = parseCsvRows(text);
-  assertHeader(rows[0], WORKOUT_HEADER, "Strong workout CSV header is unknown");
+  const cols = headerIndex(
+    rows[0],
+    WORKOUT_HEADER,
+    "Strong workout CSV header is unknown",
+  );
 
   const workouts = new Map<
     string,
@@ -132,26 +148,33 @@ export function parseStrongWorkoutCsv(
       note: string;
       startedAt: string;
       durationSec: number;
-      items: Map<string, { rows: Map<number, StrongImportSet>; order: number }>;
+      items: Map<string, { rows: StrongImportSet[]; order: number }>;
     }
   >();
   let skippedRestTimerRows = 0;
+  let skippedInvalidRows = 0;
+  let fractionalDistanceRows = 0;
   let setCount = 0;
   const exerciseNames = new Set<string>();
 
   rows.slice(1).forEach((raw, index) => {
     if (isBlankRow(raw)) return;
-    const row = toWorkoutRow(raw);
+    const row = toWorkoutRow(raw, cols);
     if (row.setOrder.trim() === "Rest Timer") {
       skippedRestTimerRows += 1;
       return;
     }
 
-    const setOrder = parseRequiredInt(row.setOrder, index + 2, "Set Order");
     const date = row.date.trim();
     const exerciseName = row.exerciseName.trim();
     if (!date || !exerciseName) {
       throw new StrongImportError(`Strong row ${index + 2} is missing data`);
+    }
+    const setMark = parseSetOrder(row.setOrder);
+    if (!setMark) {
+      // Незнайомий `Set Order`: пропускаємо рядок, а не валимо весь файл.
+      skippedInvalidRows += 1;
+      return;
     }
 
     const workout = workouts.get(date) ?? {
@@ -161,15 +184,20 @@ export function parseStrongWorkoutCsv(
       items: new Map(),
     };
     const item = workout.items.get(exerciseName) ?? {
-      rows: new Map<number, StrongImportSet>(),
+      rows: [] as StrongImportSet[],
       order: workout.items.size,
     };
-    item.rows.set(setOrder, {
-      setOrder,
-      weightKg: weightToKg(parseNumber(row.weight), weightUnit),
-      reps: Math.round(parseNumber(row.reps)),
-      distanceM: parseNumber(row.distance),
-      seconds: parseNumber(row.seconds),
+    const distanceM = nonNegative(parseNumber(row.distance));
+    if (!Number.isInteger(distanceM)) fractionalDistanceRows += 1;
+    // Рядки лишаються в порядку файлу: повторний блок тієї самої вправи в
+    // одному тренуванні ДОДАЄТЬСЯ, а не затирає підходи з тим самим номером.
+    item.rows.push({
+      setOrder: setMark.order ?? item.rows.length + 1,
+      ...(setMark.type ? { setType: setMark.type } : {}),
+      weightKg: nonNegative(weightToKg(parseNumber(row.weight), weightUnit)),
+      reps: nonNegative(Math.round(parseNumber(row.reps))),
+      distanceM,
+      seconds: nonNegative(parseNumber(row.seconds)),
       rpe: parseOptionalNumber(row.rpe),
     });
     workout.items.set(exerciseName, item);
@@ -188,9 +216,7 @@ export function parseStrongWorkoutCsv(
     items: [...workout.items.entries()]
       .sort((a, b) => a[1].order - b[1].order)
       .map(([strongName, item]) => {
-        const sets = [...item.rows.values()].sort(
-          (a, b) => a.setOrder - b.setOrder,
-        );
+        const sets = item.rows;
         const distanceM = sum(sets.map((set) => set.distanceM));
         const durationSec = sum(sets.map((set) => set.seconds));
         return {
@@ -206,6 +232,8 @@ export function parseStrongWorkoutCsv(
   return {
     workouts: parsedWorkouts,
     skippedRestTimerRows,
+    skippedInvalidRows,
+    fractionalDistanceRows,
     setCount,
     exerciseNames: [...exerciseNames].sort((a, b) => a.localeCompare(b)),
   };
@@ -216,20 +244,27 @@ export function parseStrongWeightCsv(
   idNamespace: string,
 ): StrongWeightImportDraft {
   const rows = parseCsvRows(text);
-  assertHeader(rows[0], WEIGHT_HEADER, "Strong weight CSV header is unknown");
+  const cols = headerIndex(
+    rows[0],
+    WEIGHT_HEADER,
+    "Strong weight CSV header is unknown",
+  );
 
   const measurements: FizrukMeasurementSnapshot[] = [];
   rows.slice(1).forEach((row, index) => {
     if (isBlankRow(row)) return;
-    const measurementType = String(row[1] ?? "")
+    const measurementType = String(row[cols["Measurement Type"] ?? -1] ?? "")
       .trim()
       .toLowerCase();
     if (measurementType !== "weight") return;
-    const at = parseStrongDate(String(row[0] ?? ""), index + 2);
-    const unit = normalizeWeightUnit(String(row[3] ?? ""));
-    const weightKg = weightToKg(parseNumber(String(row[2] ?? "")), unit);
+    const rawDate = String(row[cols["Date"] ?? -1] ?? "");
+    const at = parseStrongDate(rawDate, index + 2);
+    const unit = normalizeWeightUnit(String(row[cols["Unit"] ?? -1] ?? ""));
+    const weightKg = nonNegative(
+      weightToKg(parseNumber(String(row[cols["Value"] ?? -1] ?? "")), unit),
+    );
     measurements.push({
-      id: measurementId(idNamespace, String(row[0] ?? "")),
+      id: measurementId(idNamespace, rawDate),
       at,
       weightKg,
     });
@@ -300,8 +335,13 @@ export function buildStrongImportState(
       note: workout.note,
       wellbeing: null,
     };
+    // Замінюємо лише ІМПОРТОВАНЕ: за тим самим id або за `startedAt` у
+    // рядка зі старим id Strong-імпорту (`strong_w_…`, id до 64-бітного
+    // хешу). Нативне тренування з тим самим стартом не чіпаємо.
     const existingIndex = workouts.findIndex(
-      (w) => w.id === snapshot.id || w.startedAt === snapshot.startedAt,
+      (w) =>
+        w.id === snapshot.id ||
+        (w.startedAt === snapshot.startedAt && w.id.startsWith("strong_w_")),
     );
     if (existingIndex >= 0) workouts[existingIndex] = snapshot;
     else workouts.push(snapshot);
@@ -354,40 +394,69 @@ function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
-function assertHeader(
+/**
+ * Шукає потрібні колонки за ІМЕНЕМ: Strong додає свої (`Notes`, `Workout
+ * Notes` тощо) і міняє їхній порядок, а позиційна перевірка відхиляла такий
+ * файл цілком. Бракує обовʼязкової колонки - помилка; зайві колонки ігноруються.
+ */
+function headerIndex(
   row: readonly string[] | undefined,
   expected: readonly string[],
   message: string,
-): void {
-  if (!row || row.length !== expected.length) {
-    throw new StrongImportError(`${message}. Expected: ${expected.join(",")}`);
+): Record<string, number> {
+  const names = (row ?? []).map((h, i) =>
+    (i === 0 ? String(h).replace(/^\uFEFF/, "") : String(h)).trim(),
+  );
+  const out: Record<string, number> = {};
+  for (const name of expected) {
+    const at = names.indexOf(name);
+    if (at < 0) {
+      throw new StrongImportError(
+        `${message}. Expected: ${expected.join(",")}`,
+      );
+    }
+    out[name] = at;
   }
-  const ok = expected.every((header, index) => row[index] === header);
-  if (!ok)
-    throw new StrongImportError(`${message}. Expected: ${expected.join(",")}`);
+  return out;
 }
 
-function toWorkoutRow(row: readonly string[]): StrongRow {
+function toWorkoutRow(
+  row: readonly string[],
+  cols: Record<string, number>,
+): StrongRow {
+  const at = (name: string) => String(row[cols[name] ?? -1] ?? "");
   return {
-    date: String(row[0] ?? ""),
-    workoutName: String(row[1] ?? ""),
-    duration: String(row[2] ?? ""),
-    exerciseName: String(row[3] ?? ""),
-    setOrder: String(row[4] ?? ""),
-    weight: String(row[5] ?? ""),
-    reps: String(row[6] ?? ""),
-    distance: String(row[7] ?? ""),
-    seconds: String(row[8] ?? ""),
-    rpe: String(row[9] ?? ""),
+    date: at("Date"),
+    workoutName: at("Workout Name"),
+    duration: at("Duration"),
+    exerciseName: at("Exercise Name"),
+    setOrder: at("Set Order"),
+    weight: at("Weight"),
+    reps: at("Reps"),
+    distance: at("Distance"),
+    seconds: at("Seconds"),
+    rpe: at("RPE"),
   };
 }
 
-function parseRequiredInt(raw: string, row: number, field: string): number {
-  const value = Number(raw);
-  if (!Number.isFinite(value)) {
-    throw new StrongImportError(`Strong row ${row} has invalid ${field}`);
-  }
-  return Math.round(value);
+/**
+ * `Set Order`: число, або літера типу підходу `W` (розминка), `D` (дроп),
+ * `F` (до відмови). Інше -> `null` (рядок пропускається).
+ */
+function parseSetOrder(
+  raw: string,
+): { order: number | null; type?: StrongSetType } | null {
+  const v = raw.trim().toUpperCase();
+  if (v === "W") return { order: null, type: "warmup" };
+  if (v === "D") return { order: null, type: "drop" };
+  if (v === "F") return { order: null, type: "failure" };
+  if (!v) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? { order: Math.round(n) } : null;
+}
+
+function nonNegative(v: number): number {
+  return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
 function parseNumber(raw: string): number {
@@ -431,6 +500,11 @@ function parseStrongDate(raw: string, row: number): string {
  * таймером замість завершених.
  */
 function parseStrongDurationSec(raw: string): number {
+  const clock = /^\s*(?:(\d+):)?(\d{1,2}):(\d{2})\s*$/.exec(raw);
+  if (clock) {
+    const [, h, m, s] = clock;
+    return Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s);
+  }
   const match = /^\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?\s*$/.exec(raw);
   if (!match) return 0;
   const [, h, m, s] = match;
@@ -506,8 +580,11 @@ function toSnapshotItem(
     weightKg: set.weightKg,
     reps: set.reps,
     ...(set.seconds > 0 ? { durationSec: Math.round(set.seconds) } : {}),
-    ...(set.distanceM > 0 ? { distanceM: Math.round(set.distanceM) } : {}),
+    // Без `Math.round`: одиниця дистанції в CSV невідома, дріб не губимо тут
+    // (сховище тримає цілі метри й округлює на запису).
+    ...(set.distanceM > 0 ? { distanceM: set.distanceM } : {}),
     ...(set.rpe != null ? { rpe: set.rpe } : {}),
+    ...(set.setType ? { setType: set.setType } : {}),
   }));
   const mirrored = withMeasureMirror({
     measure,

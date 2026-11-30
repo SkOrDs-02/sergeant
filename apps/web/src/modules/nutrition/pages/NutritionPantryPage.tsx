@@ -17,9 +17,11 @@ import type {
 } from "../hooks/useNutritionUiState";
 import type { useNutritionPantries } from "../hooks/useNutritionPantries";
 import type { useShoppingList } from "../hooks/useShoppingList";
+import { pickShoppingEntries } from "../lib/shoppingListRestore";
 import { useSavedRecipes } from "../hooks/useSavedRecipes";
 import type { PantryBarcodeNotice } from "../hooks/usePantryBarcodeScan";
 import type { PantrySubTab } from "../lib/nutritionRouter";
+import type { ShoppingToPantry } from "../hooks/useShoppingToPantry";
 
 type PantryController = ReturnType<typeof useNutritionPantries>;
 type ShoppingController = ReturnType<typeof useShoppingList>;
@@ -45,7 +47,7 @@ interface NutritionPantryPageProps {
     source: string,
     recipes?: unknown[],
   ) => void | Promise<void>;
-  addCheckedItemsToPantry: () => void;
+  shoppingToPantry: ShoppingToPantry;
 }
 
 export function NutritionPantryPage({
@@ -65,7 +67,7 @@ export function NutritionPantryPage({
   onDismissPantryBarcodeNotice,
   toast,
   generateShoppingList,
-  addCheckedItemsToPantry,
+  shoppingToPantry,
 }: NutritionPantryPageProps) {
   // «Мої рецепти» читаємо лише на вкладці «Покупки»: це джерело списку
   // покупок поруч зі згенерованими `recipes`.
@@ -167,11 +169,38 @@ export function NutritionPantryPage({
             shoppingBusy={shoppingBusy}
             onGenerate={generateShoppingList}
             onToggleItem={shopping.toggle}
-            onClearChecked={shopping.clearChecked}
-            onClearAll={shopping.clearAll}
-            onAddCheckedToPantry={addCheckedItemsToPantry}
+            onClearChecked={() => {
+              // Один тап без підтвердження: прибрані позиції лишаються для
+              // «Повернути» (повертаються лише вони, решта списку ціла).
+              const removed = pickShoppingEntries(
+                shopping.shoppingList,
+                (i) => i.checked,
+              );
+              shopping.clearChecked();
+              showUndoToast(toast, {
+                msg: `Прибрано позначені: ${removed.length}`,
+                onUndo: () => shopping.restoreItems(removed),
+              });
+            }}
+            onClearAll={() => {
+              const removed = pickShoppingEntries(shopping.shoppingList);
+              shopping.clearAll();
+              showUndoToast(toast, {
+                msg: `Список очищено: ${removed.length}`,
+                onUndo: () => shopping.restoreItems(removed),
+              });
+            }}
             onAddItem={shopping.addItem}
-            checkedItems={shopping.checkedItems}
+            awaitingUnitIds={shoppingToPantry.ambiguousShopIds}
+            pantryBar={{
+              readyCount: shoppingToPantry.readyCount,
+              onAddToPantry: shoppingToPantry.addCheckedToPantry,
+              ambiguousItems: shoppingToPantry.ambiguousItems,
+              onResolveAmbiguous: shoppingToPantry.resolveAmbiguous,
+              onDismissAmbiguous: shoppingToPantry.dismissAmbiguous,
+              syncing: shopping.syncing,
+              storageErr: shopping.storageErr,
+            }}
           />
         )}
       </>

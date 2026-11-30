@@ -39,7 +39,7 @@ if (!args.yes && !args.syncOnly) {
     "деплой бекенда",
     [
       `Застосунок Coolify: sergeant-api-v2 (${APP_UUID})`,
-      "Джерело: git@bitbucket.org:skords01/sergeant.git, гілка main",
+      "Джерело: https://github.com/SkOrDs-02/sergeant.git, гілка main",
       `Локальний origin/main: ${mainSha} (без fetch, може бути застарілим)`,
       "Міграції застосуються в ENTRYPOINT з нового коду на живій БД.",
       "Наскільки прод відстає від main: pnpm deploy:status",

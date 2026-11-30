@@ -9,7 +9,10 @@ vi.mock("../../lib/llm/provider.js", () => ({
 }));
 
 import { invokeLLM as _invokeLLM } from "../../lib/llm/provider.js";
-import handler from "./week-plan.js";
+import handler, {
+  fitWeekPlanToBytes,
+  WEEK_PLAN_MAX_BYTES,
+} from "./week-plan.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
 
@@ -99,10 +102,73 @@ describe("week-plan handler", () => {
     );
 
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
-    expect(opts["maxTokens"]).toBe(2000);
+    expect(opts["maxTokens"]).toBe(4000);
     expect(JSON.stringify(opts["messages"])).toContain("Ціль: protein");
     expect(JSON.stringify(opts["messages"])).toContain("яйця");
     expect(JSON.stringify(opts["messages"])).toContain("гречка");
+  });
+
+  it("MINOR-3: верхня межа — не більше 6 прийомів на день, серіалізований план влазить у ліміт синку", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: Array.from({ length: 7 }, (_, i) => ({
+          label: `День ${i + 1}`,
+          note: "н".repeat(900),
+          meals: Array.from({ length: 8 }, () => "ж".repeat(900)),
+        })),
+      }),
+    });
+    const res = makeRes();
+    await handler(makeReq({ locale: "uk-UA" }), res);
+    const plan = asRecord(asRecord(res.body)["plan"]);
+    const days = plan["days"] as Array<{ meals: string[] }>;
+    expect(days.every((d) => d.meals.length <= 6)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(plan), "utf8")).toBeLessThanOrEqual(
+      WEEK_PLAN_MAX_BYTES,
+    );
+    expect(Buffer.byteLength(JSON.stringify(plan), "utf8")).toBeLessThan(
+      48_000,
+    );
+  });
+
+  it("MINOR-3: fitWeekPlanToBytes обрізає за байтами навіть для 4-байтових символів", () => {
+    const plan = {
+      days: Array.from({ length: 7 }, (_, i) => ({
+        label: `Д${i}`,
+        note: "😀".repeat(250),
+        meals: Array.from({ length: 6 }, () => "😀".repeat(250)),
+      })),
+      shoppingList: [],
+    };
+    const before = Buffer.byteLength(JSON.stringify(plan), "utf8");
+    expect(before).toBeGreaterThan(WEEK_PLAN_MAX_BYTES);
+    const fitted = fitWeekPlanToBytes(plan);
+    expect(
+      Buffer.byteLength(JSON.stringify(fitted), "utf8"),
+    ).toBeLessThanOrEqual(WEEK_PLAN_MAX_BYTES);
+    expect(fitted.days.length).toBe(7);
+  });
+
+  it("D4: цілі КБЖВ доходять до промпту, а промпт просить кількості інгредієнтів", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
+    });
+    await handler(
+      makeReq({
+        targets: { kcal: 2200, protein_g: 140, fat_g: 70, carbs_g: 250 },
+        locale: "uk-UA",
+      }),
+      makeRes(),
+    );
+    const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+    const messages = JSON.stringify(opts["messages"]);
+    expect(messages).toContain("2200 ккал");
+    expect(messages).toContain("білки 140 г");
+    expect(String(opts["system"])).toContain("З КІЛЬКОСТЯМИ");
   });
 
   it("pantryMode=ignore прибирає і список комори, і заборону «поза списком»", async () => {
@@ -112,7 +178,9 @@ describe("week-plan handler", () => {
     // зникнути разом зі списком.
     invokeLLM.mockResolvedValueOnce({
       ok: true,
-      text: JSON.stringify({ days: [] }),
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
     });
 
     await handler(
@@ -137,7 +205,9 @@ describe("week-plan handler", () => {
   it("без pantryMode тижневий план лишається привʼязаним до комори", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
-      text: JSON.stringify({ days: [] }),
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
     });
 
     await handler(
@@ -177,20 +247,17 @@ describe("week-plan handler", () => {
     });
   });
 
-  it("returns raw text when the provider emits invalid JSON", async () => {
-    invokeLLM.mockResolvedValueOnce({
-      ok: true,
-      text: "не json відповідь",
-    });
-
-    const res = makeRes();
-    await handler(makeReq({ pantry: ["рис"], locale: "uk-UA" }), res);
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({
-      plan: { days: [], shoppingList: [] },
-      rawText: "не json відповідь",
-    });
+  it("не-JSON і порожній план: 502 AI_BAD_OUTPUT (квота повертається)", async () => {
+    for (const text of [
+      "не json відповідь",
+      '{"days":[]}',
+      '{"days":[{"label":"Пн","meals":["сніда',
+    ]) {
+      invokeLLM.mockResolvedValueOnce({ ok: true, text });
+      await expect(
+        handler(makeReq({ pantry: ["рис"], locale: "uk-UA" }), makeRes()),
+      ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    }
   });
 
   it("throws ValidationError for invalid pantry item without calling the provider", async () => {
@@ -236,7 +303,7 @@ describe("week-plan handler", () => {
     });
   });
 
-  it("returns empty plan when JSON extraction throws", async () => {
+  it("збій розбору JSON теж дає 502 AI_BAD_OUTPUT", async () => {
     const jsonSafe = await import("../../http/jsonSafe.js");
     vi.spyOn(jsonSafe, "extractJsonFromText").mockImplementationOnce(() => {
       throw new Error("parse exploded");
@@ -246,18 +313,18 @@ describe("week-plan handler", () => {
       text: "не json відповідь",
     });
 
-    const res = makeRes();
-    await handler(makeReq({ pantry: [], locale: "uk-UA" }), res);
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({
-      plan: { days: [], shoppingList: [] },
-      rawText: "не json відповідь",
-    });
+    await expect(
+      handler(makeReq({ pantry: [], locale: "uk-UA" }), makeRes()),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
   });
 
   it("pantryMode=only обмежує план наявним", async () => {
-    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"days":[]}' });
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
+    });
 
     await handler(
       makeReq({
@@ -299,7 +366,9 @@ describe("week-plan handler", () => {
   it("passes userId to the provider when session user is present", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
-      text: JSON.stringify({ days: [], shoppingList: [] }),
+      text: JSON.stringify({
+        days: [{ label: "Пн", note: "", meals: ["сніданок"] }],
+      }),
     });
 
     await handler(

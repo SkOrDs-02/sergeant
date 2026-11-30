@@ -404,3 +404,32 @@ export const nutritionShoppingList = pgTable("nutrition_shopping_list", {
     .notNull()
     .defaultNow(),
 });
+
+// ---------------------------------------------------------------------
+// Міграція 180 - плани харчування (AI-вихід «денний» / «тижневий»).
+// ---------------------------------------------------------------------
+
+/**
+ * Postgres schema for `nutrition_plans` table.
+ *
+ * До двох рядків на користувача: `kind = 'day' | 'week'`. Рядок - ВЕСЬ план
+ * одним JSONB-документом (`{ plan, raw?, savedAt? }`), LWW за `updated_at` на
+ * рівні рядка. `planKey` - device-local `YYYY-MM-DD` (ADR-0078): день, для якого
+ * згенеровано денний план, або понеділок тижня для тижневого.
+ */
+export const nutritionPlans = pgTable(
+  "nutrition_plans",
+  {
+    userId: text("user_id").notNull(),
+    kind: text("kind").notNull(),
+    planKey: text("plan_key"),
+    data: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.kind] })],
+);

@@ -25,6 +25,7 @@ import {
   type RoutineDualWriteContext,
 } from "../index.js";
 import { streakIdempotencyKey } from "../adapter.js";
+import { __resetColdWriteGuardForTests } from "../coldWriteGuard.js";
 import { createTestSqlite } from "./testSqlite.js";
 
 interface RoutineEntryRowRaw extends Record<string, unknown> {
@@ -400,6 +401,9 @@ describe("dualWriteRoutineState — outbox enqueue wiring", () => {
     // Той самий перехід з тією самою міткою часу: саме так його
     // відтворює журнал модуля після reload.
     await dualWriteRoutineState(prev, next);
+    // Журнал відтворює запис із ЗБЕРЕЖЕНОЮ міткою, а не новою видачею: скидаємо
+    // монотонний годинник видачі, щоб друга видача дала ту саму мітку.
+    __resetColdWriteGuardForTests();
     await dualWriteRoutineState(prev, next);
     await Promise.resolve();
 

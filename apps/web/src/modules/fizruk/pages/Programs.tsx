@@ -64,7 +64,7 @@ export function Programs({
             <h1 className="text-style-headline text-text">
               {messages.fizruk.programs.title}
             </h1>
-            <p className="text-style-caption text-subtle mt-0.5">
+            <p className="text-style-caption text-muted mt-0.5">
               {activeProgram
                 ? `${messages.fizruk.programs.activeProgramPrefix} ${activeProgram.name}`
                 : messages.fizruk.programs.subtitleDefault}
@@ -75,7 +75,7 @@ export function Programs({
               variant="outline"
               size="sm"
               onClick={deactivateProgram}
-              className="text-style-caption text-subtle hover:text-text"
+              className="text-style-caption text-muted hover:text-text"
             >
               {messages.fizruk.programs.stop}
             </Button>
@@ -114,12 +114,12 @@ export function Programs({
                             {messages.fizruk.programs.active}
                           </span>
                         )}
-                        <span className="text-style-caption text-subtle border border-line rounded-lg px-2 py-0.5">
+                        <span className="text-style-caption text-muted border border-line rounded-lg px-2 py-0.5">
                           {prog.days}{" "}
                           {messages.fizruk.programs.daysPerWeekSuffix}
                         </span>
                       </div>
-                      <p className="text-style-caption text-subtle mt-1.5 leading-relaxed">
+                      <p className="text-style-caption text-muted mt-1.5 leading-relaxed">
                         {prog.description}
                       </p>
                     </div>
@@ -152,7 +152,7 @@ export function Programs({
                               ? isToday && isActive
                                 ? "bg-text text-bg"
                                 : "bg-panelHi text-text"
-                              : // Без `/40`: розведений `text-subtle` давав
+                              : // Без `/40`: розведений `text-muted` давав
                                 // 1.83:1 на світлій темі (#bab8b4 на #f6f6f4)
                                 // при 12px bold — axe `color-contrast`,
                                 // serious, замір свіпу 2026-09-16. Повна
@@ -160,7 +160,7 @@ export function Programs({
                                 // де-акцент: дні БЕЗ тренування і так
                                 // відрізняються від `bg-fizruk/15` фоном
                                 // і відтінком, а не лише блідістю.
-                                // `text-muted`, не `text-subtle`: subtle
+                                // `text-muted`, не `text-muted`: subtle
                                 // тримає 4.52:1 лише на голій панелі, а на
                                 // підкладці `bg-line/30` падав нижче 4.5
                                 // (axe, прогін `full-2026-11-19`).
@@ -215,7 +215,7 @@ export function Programs({
                           </button>
                         )}
                         {!todaySession && (
-                          <div className="flex-1 py-2.5 rounded-lg bg-panelHi text-subtle text-style-label text-center">
+                          <div className="flex-1 py-2.5 rounded-lg bg-panelHi text-muted text-style-label text-center">
                             {messages.fizruk.programs.restToday}
                           </div>
                         )}
@@ -229,7 +229,7 @@ export function Programs({
                           // precedent in `WorkoutItemCard.tsx`, where the
                           // control sits next to an input of matching
                           // height, not another labelled button).
-                          className="focus-ring py-2.5 px-4 rounded-lg border border-line text-subtle text-style-label hover:text-text hover:bg-panelHi transition-colors"
+                          className="focus-ring py-2.5 px-4 rounded-lg border border-line text-muted text-style-label hover:text-text hover:bg-panelHi transition-colors"
                           onClick={deactivateProgram}
                         >
                           {messages.fizruk.programs.stop}
@@ -246,7 +246,7 @@ export function Programs({
                       aria-controls={detailsId}
                     >
                       {messages.fizruk.programs.details}
-                      <MorphChevron open={isExpanded} className="text-subtle" />
+                      <MorphChevron open={isExpanded} className="text-muted" />
                     </Button>
                   </div>
                 </div>
@@ -279,7 +279,7 @@ function ProgramDetails({ id, prog, exercises }: ProgramDetailsProps) {
       id={id}
       className="border-t border-line px-4 pb-4 pt-3 space-y-3 bg-panel"
     >
-      <SectionHeading as="div" size="xs" variant="fizruk">
+      <SectionHeading as="div" size="xs" variant="text">
         {messages.fizruk.programs.scheduleHeading}
       </SectionHeading>
       {prog.schedule.map((schedEntry: ProgramScheduleEntry) => {
@@ -305,7 +305,7 @@ function ProgramDetails({ id, prog, exercises }: ProgramDetailsProps) {
                 {schedEntry.name}
               </span>
             </div>
-            <div className="flex items-center gap-3 mb-2 text-style-caption text-subtle">
+            <div className="flex items-center gap-3 mb-2 text-style-caption text-muted">
               <span>
                 {messages.fizruk.programs.restLabel}{" "}
                 <span className="font-semibold text-text">
@@ -329,7 +329,7 @@ function ProgramDetails({ id, prog, exercises }: ProgramDetailsProps) {
                 {exList.map((ex: RawExerciseDef) => (
                   <span
                     key={ex.id}
-                    className="text-xs px-2 py-0.5 rounded-lg bg-panelHi border border-line text-subtle"
+                    className="text-xs px-2 py-0.5 rounded-lg bg-panelHi border border-line text-muted"
                   >
                     {ex.name?.uk || ex.name?.en || ex.id}
                     {/* План «підходи × повтори» (П-8, інженерний дефолт). */}

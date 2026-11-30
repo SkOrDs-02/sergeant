@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("nutrition analyze-photo handler — Anthropic invocation", () => {
-  it("happy path: normalizes the model JSON and preserves raw text", async () => {
+  it("happy path: normalizes the model JSON and does not echo raw text (rawText: null)", async () => {
     const rawText = JSON.stringify({
       dishName: "Борщ",
       confidence: 0.82,
@@ -84,7 +84,7 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
 
     expect(res.statusCode).toBe(200);
     const body = asRecord(res.body);
-    expect(body["rawText"]).toBe(rawText);
+    expect(body["rawText"]).toBeNull();
     expect(body["result"]).toEqual({
       isFood: true,
       notFoodKind: null,
@@ -165,7 +165,9 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
   });
 
   it("defaults to uk-UA locale in the prompt when locale is omitted", async () => {
-    anthropicMessages.mockResolvedValueOnce(anthropicResponses.text("{}"));
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text('{"dishName":"Плов"}'),
+    );
 
     await handler(
       makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
@@ -180,27 +182,20 @@ describe("nutrition analyze-photo handler — Anthropic invocation", () => {
     expect(textBlock?.text).toContain("Мова: uk-UA.");
   });
 
-  it("falls back to a safe default result when the model returns no JSON", async () => {
-    anthropicMessages.mockResolvedValueOnce(
-      anthropicResponses.text("Вибач, не можу розпізнати."),
-    );
-
-    const res = makeRes();
-    await handler(
-      makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    const result = asRecord(asRecord(res.body)["result"]);
-    expect(result["dishName"]).toBe("Результат");
-    expect(result["macros"]).toEqual({
-      kcal: null,
-      protein_g: null,
-      fat_g: null,
-      carbs_g: null,
-    });
-    expect(result["ingredients"]).toEqual([]);
+  it("не-JSON і порожній вивід моделі: 502 AI_BAD_OUTPUT, грант не пишеться", async () => {
+    for (const text of [
+      "Вибач, не можу розпізнати.",
+      "{}",
+      '{"dishName":"Бор',
+    ]) {
+      anthropicMessages.mockResolvedValueOnce(anthropicResponses.text(text));
+      await expect(
+        handler(
+          makeReq({ image_base64: PNG_BASE64, mime_type: "image/png" }),
+          makeRes(),
+        ),
+      ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    }
   });
 
   it("rejects invalid input via schema and never calls Anthropic", async () => {
@@ -273,5 +268,49 @@ describe("nutrition analyze-photo — правила промпта", () => {
     expect(system).toMatch(
       /а не тому, що\s+бракує точних даних або таблиці харчової цінності/,
     );
+  });
+});
+
+describe("analyze-photo: чек — не їжа (D5)", () => {
+  it("промпт відносить касовий чек, рахунок і меню до не-їжі, а етикетку з харчовою цінністю лишає їжею", async () => {
+    const { SYSTEM } = await import("./analyze-photo.js");
+    expect(SYSTEM).toContain("Касовий чек, рахунок, меню закладу чи прайс");
+    expect(SYSTEM).toContain('"notFoodHint": "receipt"');
+    expect(SYSTEM).not.toContain('"person"|"receipt"');
+    expect(SYSTEM).toContain("а не про касовий чек");
+  });
+
+  it("isFood=false з notFoodKind «чек»: результат receipt, квоту повертає middleware (res.locals)", async () => {
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text(
+        JSON.stringify({
+          isFood: false,
+          notFoodKind: "other",
+          notFoodHint: "receipt",
+          dishName: "Касовий чек",
+          confidence: 0.9,
+          macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+          ingredients: [],
+          questions: [],
+        }),
+      ),
+    );
+    const res = makeRes();
+    await handler(
+      makeReq({
+        image_base64: PNG_BASE64,
+        mime_type: "image/png",
+        locale: "uk-UA",
+      }),
+      res,
+    );
+    const result = asRecord(asRecord(res.body)["result"]);
+    expect(result["isFood"]).toBe(false);
+    // Енум не розширено (старі клієнти): чек їде в окремому опційному полі.
+    expect(result["notFoodKind"]).toBe("other");
+    expect(result["notFoodHint"]).toBe("receipt");
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiNotFoodRefund: true,
+    });
   });
 });

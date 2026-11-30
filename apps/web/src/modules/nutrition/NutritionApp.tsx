@@ -2,7 +2,7 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Meal, MealTypeId } from "@sergeant/nutrition-domain";
 import { todayISODate } from "@sergeant/nutrition-domain";
 import { mealsByTypeForDay } from "./lib/nutritionStats";
@@ -52,13 +52,13 @@ import type {
 } from "./lib/nutritionRouter";
 import { useNutritionReminders } from "./hooks/useNutritionReminders";
 import { usePantryBarcodeScan } from "./hooks/usePantryBarcodeScan";
-import { useNutritionCloudBackup } from "./hooks/useNutritionCloudBackup";
 import { useNutritionRemoteActions } from "./hooks/useNutritionRemoteActions";
 import { useNutritionPwaAction } from "./hooks/useNutritionPwaAction";
 import { useNutritionRecipeCache } from "./hooks/useNutritionRecipeCache";
 import { useNutritionPrefsState } from "./hooks/useNutritionPrefsState";
 import { useNutritionQuickStatsWriter } from "./hooks/useNutritionQuickStatsWriter";
-import { buildRecipeCacheKey, readRecipeCache } from "./lib/recipeCache";
+import { useRecipeCacheState } from "./hooks/useRecipeCacheState";
+import { resolvePreferredEquipment } from "./lib/equipmentRequest";
 import { fileToThumbnailBlob, saveMealThumbnail } from "./lib/mealPhotoStorage";
 import { useToast } from "@shared/hooks/useToast";
 import { usePullRefreshErrorToast } from "@shared/hooks/usePullRefreshErrorToast";
@@ -68,6 +68,8 @@ import { AccessDenialNotice } from "../../core/access/AccessDenialNotice";
 import { DayPlanLoadingSkeleton } from "./components/DayPlanLoadingSkeleton";
 import { usePantryAddedToast } from "./hooks/usePantryAddedToast";
 import { useNutritionFirstRun } from "./hooks/useNutritionFirstRun";
+import { useShoppingToPantry } from "./hooks/useShoppingToPantry";
+import { pantryShortfallMessage } from "./lib/pantryShortfall";
 
 interface NutritionAppProps {
   onGoToHub?: () => void;
@@ -137,9 +139,6 @@ export default function NutritionApp({
   } = useNutritionFirstRun({
     activePage,
     menuSubTab,
-    pwaAction,
-    setActivePageAndHash,
-    setMenuSubTab,
   });
 
   // «Куди лягло» тост — див. `usePantryAddedToast` (рішення власника 2026-09-11).
@@ -151,6 +150,7 @@ export default function NutritionApp({
     setStatusText,
     setDenial,
     onItemsAdded: onPantryItemsAdded,
+    onConsumeShortfall: (s) => toast.info(pantryShortfallMessage(s)),
   });
   useEffect(() => {
     pantryRef.current = pantry;
@@ -200,6 +200,8 @@ export default function NutritionApp({
     setRecipesTried,
     recipesRaw,
     setRecipesRaw,
+    preferredEquipment,
+    setPreferredEquipment,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -213,12 +215,6 @@ export default function NutritionApp({
     setDayPlanBusy,
     shoppingBusy,
     setShoppingBusy,
-    cloudBackupBusy,
-    setCloudBackupBusy,
-    backupPasswordDialog,
-    setBackupPasswordDialog,
-    restoreConfirm,
-    setRestoreConfirm,
     pantryScannerOpen,
     setPantryScannerOpen,
     pantryScanStatus,
@@ -227,27 +223,32 @@ export default function NutritionApp({
 
   // Комора одна на всі місця, тож і кеш рецептів один: скоуп ключа —
   // увесь запас, а не окрема полиця (активної комори більше немає).
-  const recipeCacheKey = useMemo(
-    () =>
-      buildRecipeCacheKey("all", pantry.effectiveItems, {
-        goal: prefs.goal,
-        servings: prefs.servings,
-        timeMinutes: prefs.timeMinutes,
-        exclude: prefs.exclude,
-      }),
-    [
-      pantry.effectiveItems,
-      prefs.goal,
-      prefs.servings,
-      prefs.timeMinutes,
-      prefs.exclude,
-    ],
+  // Разовий вибір приладу, що вже зник зі списку, ні в запит, ні в ключ не йде.
+  const effectivePreferred = resolvePreferredEquipment(
+    prefs,
+    preferredEquipment,
   );
+  const {
+    recipeCacheKey,
+    equipmentKey,
+    equipmentListKey,
+    preferredKey,
+    equipmentReady,
+    recipeCacheEntry,
+    notifyRecipeCacheWritten,
+  } = useRecipeCacheState({
+    pantryItems: pantry.effectiveItems,
+    prefs,
+    preferredEquipment: effectivePreferred,
+  });
 
-  useNutritionRecipeCache({
+  const { equipmentChanged } = useNutritionRecipeCache({
     activePage,
     menuSubTab,
     recipeCacheKey,
+    equipmentKey: equipmentListKey,
+    preferredKey,
+    equipmentReady,
     setRecipes,
     setRecipesRaw,
     setRecipesTried,
@@ -359,11 +360,15 @@ export default function NutritionApp({
     setDenial,
     pantry,
     prefs,
+    preferredEquipment: effectivePreferred,
     recipes,
     setRecipes,
     setRecipesRaw,
     setRecipesTried,
+    recipesTried,
     recipeCacheKey,
+    equipmentKey,
+    onRecipeCacheWritten: notifyRecipeCacheWritten,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -376,32 +381,8 @@ export default function NutritionApp({
     setShoppingBusy,
   });
 
-  const addCheckedItemsToPantry = useCallback(() => {
-    // Одним викликом, а не циклом по позиції: `upsertItem` тепер повідомляє
-    // «куди лягло» тостом (2026-09-11), і N окремих викликів дали б N
-    // тостів на одне натискання «У комору». Текст рядка парситься так само,
-    // як і в режимі «Списком».
-    const text = shopping.checkedItems.map((item) => item.name).join(", ");
-    if (text.trim()) pantry.upsertItem(text);
-    shopping.clearChecked();
-  }, [shopping, pantry]);
-
-  const { handleBackupPasswordConfirm, applyRestorePayload } =
-    useNutritionCloudBackup({
-      toast,
-      setErr,
-      setDenial,
-      cloudBackupBusy,
-      setCloudBackupBusy,
-      backupPasswordDialog,
-      setBackupPasswordDialog,
-      setRestoreConfirm,
-    });
-
-  const recipeCacheEntry = useMemo(
-    () => readRecipeCache(recipeCacheKey),
-    [recipeCacheKey],
-  );
+  // «Покласти куплене в комору»: структурно, лише те, що лягло, з відкатом.
+  const shoppingToPantry = useShoppingToPantry({ shopping, pantry, toast });
 
   // OD-27 Х-4 а: «Списати … із комори?» другим тостом після запису.
   const pantryOffer = useMealPantryOffer(toast, {
@@ -622,7 +603,7 @@ export default function NutritionApp({
                     onDismissPantryBarcodeNotice={dismissPantryBarcodeNotice}
                     toast={toast}
                     generateShoppingList={generateShoppingList}
-                    addCheckedItemsToPantry={addCheckedItemsToPantry}
+                    shoppingToPantry={shoppingToPantry}
                   />
                 )}
 
@@ -673,7 +654,10 @@ export default function NutritionApp({
                     recipes={recipes}
                     recipesTried={recipesTried}
                     recipesRaw={recipesRaw}
+                    preferredEquipment={effectivePreferred}
+                    onPreferredEquipmentChange={setPreferredEquipment}
                     recipeCacheEntry={recipeCacheEntry}
+                    equipmentChanged={equipmentChanged}
                     wrappedSaveMeal={wrappedSaveMeal}
                     selectedDate={log.selectedDate}
                   />
@@ -711,12 +695,6 @@ export default function NutritionApp({
           wrappedSaveMeal={wrappedSaveMeal}
           prefs={prefs}
           setPrefs={setPrefs}
-          backupPasswordDialog={backupPasswordDialog}
-          setBackupPasswordDialog={setBackupPasswordDialog}
-          handleBackupPasswordConfirm={handleBackupPasswordConfirm}
-          restoreConfirm={restoreConfirm}
-          setRestoreConfirm={setRestoreConfirm}
-          applyRestorePayload={applyRestorePayload}
           addMealInitialStep={addMealInitialStep}
           addMealInitialSourceTab={addMealInitialSourceTab}
           addMealInitialMealType={addMealInitialMealType}

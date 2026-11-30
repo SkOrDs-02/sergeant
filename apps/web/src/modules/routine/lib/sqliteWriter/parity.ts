@@ -1,4 +1,4 @@
-import type { RoutineState } from "@sergeant/routine-domain";
+import { habitSkipKey, type RoutineState } from "@sergeant/routine-domain";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 /**
@@ -86,8 +86,14 @@ export async function probeRoutineParity(
   // --- Habit order (routine_habit_order) — JSON array equality ---
   const orderDiff = await probeHabitOrder(client, userId, next);
 
+  // --- Skips (routine_habit_skips) і лічильники (routine_habit_counts) ---
+  const skipsDiff = await probeSkips(client, userId, next);
+  const countsDiff = await probeCounts(client, userId, next);
+
   const allMatch =
     completionsDiff.match &&
+    skipsDiff.match &&
+    countsDiff.match &&
     habitsDiff.match &&
     tagsDiff.match &&
     categoriesDiff.match &&
@@ -103,6 +109,8 @@ export async function probeRoutineParity(
     notes: notesDiff.details,
     prefs: prefsDiff.details,
     order: orderDiff.details,
+    skips: skipsDiff.details,
+    counts: countsDiff.details,
   };
 
   return { result: allMatch ? "match" : "mismatch", details };
@@ -236,6 +244,53 @@ async function probeHabitOrder(
       ? { equal: true }
       : { lsLen: lsJson.length, sqliteLen: sqliteJson.length },
   };
+}
+
+// -----------------------------------------------------------------------
+// Skips (routine_habit_skips) і лічильники (routine_habit_counts)
+// -----------------------------------------------------------------------
+
+async function probeSkips(
+  client: SqliteMigrationClient,
+  userId: string,
+  next: RoutineState,
+): Promise<DiffResult> {
+  const rows = await client.all<{ skip_key: string }>(
+    `SELECT skip_key FROM routine_habit_skips
+       WHERE user_id = ? AND deleted_at IS NULL`,
+    [userId],
+  );
+  const sqliteSet = new Set<string>();
+  for (const row of rows) sqliteSet.add(row.skip_key);
+  const lsSet = new Set<string>();
+  for (const [habitId, days] of Object.entries(next.skips ?? {})) {
+    for (const dateKey of Object.keys(days)) {
+      lsSet.add(habitSkipKey(habitId, dateKey));
+    }
+  }
+  return compareIdSets(lsSet, sqliteSet);
+}
+
+async function probeCounts(
+  client: SqliteMigrationClient,
+  userId: string,
+  next: RoutineState,
+): Promise<DiffResult> {
+  // Нулі домен відкидає при нормалізації, тож у стані лише додатні кроки.
+  const rows = await client.all<{ habit_id: string; date_key: string }>(
+    `SELECT habit_id, date_key FROM routine_habit_counts
+       WHERE user_id = ? AND deleted_at IS NULL AND count > 0`,
+    [userId],
+  );
+  const sqliteSet = new Set<string>();
+  for (const row of rows) sqliteSet.add(`${row.habit_id}:${row.date_key}`);
+  const lsSet = new Set<string>();
+  for (const [habitId, days] of Object.entries(next.counts ?? {})) {
+    for (const [dateKey, n] of Object.entries(days)) {
+      if (n > 0) lsSet.add(`${habitId}:${dateKey}`);
+    }
+  }
+  return compareIdSets(lsSet, sqliteSet);
 }
 
 // -----------------------------------------------------------------------

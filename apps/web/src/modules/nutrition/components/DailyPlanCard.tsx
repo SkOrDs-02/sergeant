@@ -1,20 +1,24 @@
 /**
- * Last validated: 2026-05-14
+ * Last validated: 2026-11-29
  * Status: Active
  */
-import type { Dispatch, SetStateAction } from "react";
+import {
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { GoalNumberInput } from "./GoalNumberInput";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { Measure } from "@shared/components/ui/Measure";
+import { SkeletonMealCard } from "@shared/components/ui/Skeleton";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { openHubSettingsSection } from "@shared/lib/modules/hubNav";
-import {
-  kcalFromMacros,
-  type NutritionPrefs,
-  type PantryItem,
-} from "@sergeant/nutrition-domain";
+import type { NutritionPrefs, PantryItem } from "@sergeant/nutrition-domain";
+import { applyGoalCommit } from "../lib/goalCommit";
+import { DailyPlanMacroSuggestion } from "./DailyPlanMacroSuggestion";
 import type {
   NutritionDayPlan,
   NutritionWeekPlan,
@@ -25,6 +29,8 @@ import {
   MissingMacrosHint,
 } from "./DailyPlanWarnings";
 import { MacroRatioBar } from "./DailyPlanMacros";
+import { DailyPlanMacroSummary } from "./DailyPlanMacroSummary";
+import { buildMacroSummary } from "../lib/planMacroSummary";
 import { WeekPlanButton } from "./WeekPlanButton";
 import {
   DailyPlanMealRow,
@@ -33,7 +39,11 @@ import {
 } from "./DailyPlanMealRow";
 import { DailyPlanGoalSelectors } from "./DailyPlanGoalSelectors";
 import { PantryModeSelect } from "./PantryModeSelect";
+import { KitchenEquipmentSelect } from "./KitchenEquipmentSelect";
+import { EquipmentBadges } from "./EquipmentBadges";
+import { weekMealEquipment } from "../lib/equipmentDisplay";
 import { describePlanFreshness } from "../lib/planFreshness";
+import { cancelAiRequest } from "../lib/aiRequestControl";
 
 // Re-export pure validation helpers for tests / consumers that already
 // imported them from the original (now slimmed) component module. The
@@ -43,10 +53,19 @@ export {
   calcMacroKcalMismatch,
 } from "../lib/dailyPlanValidation";
 
+const GOAL_FIELD = {
+  dailyTargetKcal: "kcal",
+  dailyTargetProtein_g: "protein_g",
+  dailyTargetFat_g: "fat_g",
+  dailyTargetCarbs_g: "carbs_g",
+} as const;
+
 interface WeekPlanDay {
   label?: string;
   note?: string;
   meals?: string[];
+  /** Паралельний до `meals` масив приладів; читається через `weekMealEquipment`. */
+  mealEquipment?: unknown[];
 }
 
 interface DailyPlanCardProps {
@@ -58,8 +77,15 @@ interface DailyPlanCardProps {
   /** Unix ms генерації — підпис свіжості. `null` = мітки немає. */
   dayPlanSavedAt?: number | null;
   dayPlanBusy?: boolean;
+  /** Скелетон плану для першої генерації (плану ще немає). */
+  planSkeleton?: ReactNode;
   fetchDayPlan: () => void | Promise<void>;
-  regenMeal: (mealType: string) => void | Promise<void>;
+  /** `mealIndex` — позиція страви в `dayPlan.meals` (D1: заміна одного рядка). */
+  regenMeal: (
+    mealType: string,
+    mealIndex?: number,
+    mealName?: string,
+  ) => void | Promise<void>;
   addMealToLog: (meal: PlanMeal) => void | Promise<void>;
   weekPlan?: NutritionWeekPlan | null;
   weekPlanRaw?: string;
@@ -76,6 +102,7 @@ export function DailyPlanCard({
   dayPlan,
   dayPlanSavedAt,
   dayPlanBusy,
+  planSkeleton,
   fetchDayPlan,
   regenMeal,
   addMealToLog,
@@ -85,17 +112,44 @@ export function DailyPlanCard({
   fetchWeekPlan,
 }: DailyPlanCardProps) {
   const hasTargets = prefs.dailyTargetKcal != null;
+  // Яку страву замінюють зараз: скелетон малюється лише на її місці, решта
+  // плану лишається видимою (раніше весь план підміняв скелетон).
+  // Рядок ідентифікується позицією в `dayPlan.meals`, а не типом: два перекуси
+  // мають один тип, і заміна одного не повинна чіпати другий (D1).
+  const [regenIndex, setRegenIndex] = useState<number | null>(null);
+  const regeneratingIndex = dayPlanBusy ? regenIndex : null;
+  const handleRegen = (
+    mealType: string,
+    mealIndex: number,
+    mealName: string,
+  ) => {
+    setRegenIndex(mealIndex);
+    return regenMeal(mealType, mealIndex, mealName);
+  };
+  const handleFetchDayPlan = () => {
+    setRegenIndex(null);
+    return fetchDayPlan();
+  };
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
 
-  const sortedMeals: PlanMeal[] = dayPlan?.meals
-    ? [...(dayPlan.meals as PlanMeal[])].sort(
-        (a: PlanMeal, b: PlanMeal) =>
-          MEAL_TYPE_ORDER.indexOf(String(a.type ?? "")) -
-          MEAL_TYPE_ORDER.indexOf(String(b.type ?? "")),
-      )
+  const sortedEntries: { meal: PlanMeal; index: number }[] = dayPlan?.meals
+    ? (dayPlan.meals as PlanMeal[])
+        .map((meal, index) => ({ meal, index }))
+        .sort(
+          (a, b) =>
+            MEAL_TYPE_ORDER.indexOf(String(a.meal.type ?? "")) -
+            MEAL_TYPE_ORDER.indexOf(String(b.meal.type ?? "")),
+        )
     : [];
+  const sortedMeals = sortedEntries;
+  const macroSummary = buildMacroSummary(dayPlan, prefs);
+  // Нотатка моделі часто оцінює макро («білка трохи більше за ціль…») і
+  // розходиться з числами. Коли є підсумок і хоч один макро відхилений,
+  // підсумок говорить сам, а нотатку не показуємо (D6в).
+  const hideNote =
+    macroSummary != null && macroSummary.some((r) => r.deviation != null);
   const weekPlanDays = Array.isArray(weekPlan?.days)
     ? (weekPlan.days as WeekPlanDay[])
     : [];
@@ -150,50 +204,8 @@ export function DailyPlanCard({
                 </div>
                 <GoalNumberInput
                   value={prefs[key] ?? null}
-                  onCommit={(v) =>
-                    setPrefs((p) => {
-                      const next = {
-                        ...p,
-                        [key]: v,
-                        adaptiveGoalEnabled: false,
-                      };
-                      // Авто-перерахунок Ккал лише коли користувач явно не
-                      // задав ціль (kcal === null) або коли вона дорівнює
-                      // попередньому авто-значенню. Інакше тиха перезапис
-                      // зʼїдала кастомні значення (M7 з аудиту).
-                      if (key !== "dailyTargetKcal") {
-                        const prevProt = p.dailyTargetProtein_g ?? 0;
-                        const prevFat = p.dailyTargetFat_g ?? 0;
-                        const prevCarb = p.dailyTargetCarbs_g ?? 0;
-                        const prevCalc = Math.round(
-                          kcalFromMacros({
-                            protein_g: prevProt,
-                            fat_g: prevFat,
-                            carbs_g: prevCarb,
-                          }),
-                        );
-                        const isAutoKcal =
-                          p.dailyTargetKcal == null ||
-                          p.dailyTargetKcal === prevCalc;
-                        if (isAutoKcal) {
-                          const prot =
-                            key === "dailyTargetProtein_g" ? v : prevProt;
-                          const fat = key === "dailyTargetFat_g" ? v : prevFat;
-                          const carb =
-                            key === "dailyTargetCarbs_g" ? v : prevCarb;
-                          const calc = Math.round(
-                            kcalFromMacros({
-                              protein_g: prot,
-                              fat_g: fat,
-                              carbs_g: carb,
-                            }),
-                          );
-                          next.dailyTargetKcal = calc > 0 ? calc : null;
-                        }
-                      }
-                      return next;
-                    })
-                  }
+                  field={GOAL_FIELD[key]}
+                  onCommit={(v) => setPrefs((p) => applyGoalCommit(p, key, v))}
                   aria-label={unit ? `${label} (${unit})` : label}
                   disabled={busy || dayPlanBusy || firstPullLoading}
                 />
@@ -204,6 +216,12 @@ export function DailyPlanCard({
           <MacroRatioBar prefs={prefs} />
 
           <MissingMacrosHint prefs={prefs} setPrefs={setPrefs} busy={busy} />
+
+          <DailyPlanMacroSuggestion
+            prefs={prefs}
+            setPrefs={setPrefs}
+            busy={busy}
+          />
 
           <MacroKcalWarning prefs={prefs} setPrefs={setPrefs} busy={busy} />
 
@@ -270,22 +288,48 @@ export function DailyPlanCard({
           disabled={busy || dayPlanBusy || weekPlanBusy}
         />
 
+        <KitchenEquipmentSelect
+          prefs={prefs}
+          setPrefs={setPrefs}
+          disabled={busy || dayPlanBusy || weekPlanBusy}
+        />
+
         <div className="grid gap-2">
           <Button
             type="button"
             variant="solid"
             className="w-full"
-            onClick={fetchDayPlan}
+            onClick={handleFetchDayPlan}
             disabled={busy || dayPlanBusy}
           >
             {dayPlanBusy ? "Генерую план…" : "Згенерувати денний план"}
           </Button>
+          {dayPlanBusy && (
+            <Button
+              type="button"
+              variant="text"
+              size="sm"
+              onClick={() => cancelAiRequest("dayPlan")}
+            >
+              Скасувати
+            </Button>
+          )}
           {typeof fetchWeekPlan === "function" && (
             <WeekPlanButton
               onClick={fetchWeekPlan}
               disabled={busy || weekPlanBusy}
               busy={weekPlanBusy}
             />
+          )}
+          {weekPlanBusy && (
+            <Button
+              type="button"
+              variant="text"
+              size="sm"
+              onClick={() => cancelAiRequest("weekPlan")}
+            >
+              Скасувати
+            </Button>
           )}
           {pantryItems?.length === 0 && !pantryIgnored && (
             <div className="text-style-body text-muted text-center">
@@ -319,7 +363,13 @@ export function DailyPlanCard({
                   {Array.isArray(d.meals) && d.meals.length > 0 && (
                     <ul className="list-disc pl-4 mt-1 text-style-caption text-text space-y-0.5">
                       {d.meals.map((line: string, j: number) => (
-                        <li key={j}>{line}</li>
+                        <li key={j}>
+                          {line}
+                          <EquipmentBadges
+                            equipment={weekMealEquipment(d, j, prefs)}
+                            className="ml-1.5 align-middle"
+                          />
+                        </li>
                       ))}
                     </ul>
                   )}
@@ -350,6 +400,14 @@ export function DailyPlanCard({
               </pre>
             </details>
           )}
+
+        {dayPlanBusy && sortedMeals.length === 0 && planSkeleton && (
+          // Перша генерація: плану ще нема, тож на його місці скелетон, а
+          // «Генерую план…» зі «Скасувати» лишаються вище.
+          <div role="status" aria-label="Генерую план">
+            {planSkeleton}
+          </div>
+        )}
 
         {sortedMeals.length > 0 && (
           <div className="space-y-3">
@@ -412,18 +470,34 @@ export function DailyPlanCard({
             )}
 
             <div className="divide-y divide-line border-y border-line">
-              {sortedMeals.map((meal, i) => (
-                <DailyPlanMealRow
-                  key={`${meal.type}_${i}`}
-                  meal={meal}
-                  onAddToLog={addMealToLog}
-                  onRegen={regenMeal}
-                  busy={busy || dayPlanBusy}
-                />
-              ))}
+              {sortedMeals.map(({ meal, index }, i) =>
+                regeneratingIndex === index ? (
+                  <div
+                    key={`${meal.type}_${i}`}
+                    className="py-3"
+                    role="status"
+                    aria-label="Підбираю нову страву"
+                  >
+                    <SkeletonMealCard shimmer />
+                  </div>
+                ) : (
+                  <DailyPlanMealRow
+                    key={`${meal.type}_${i}`}
+                    meal={meal}
+                    onAddToLog={addMealToLog}
+                    onRegen={(type) =>
+                      handleRegen(type, index, String(meal.name ?? ""))
+                    }
+                    busy={busy || dayPlanBusy}
+                    equipmentContext={prefs}
+                  />
+                ),
+              )}
             </div>
 
-            {dayPlan?.note && (
+            {macroSummary && <DailyPlanMacroSummary rows={macroSummary} />}
+
+            {dayPlan?.note && !hideNote && (
               <p className="text-style-caption text-muted">{dayPlan.note}</p>
             )}
           </div>

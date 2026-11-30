@@ -247,7 +247,7 @@ describe("computeOneRmAging — режим повернення тримаєть
     expect(aging.reference1rm).toBeCloseTo(105, 5);
   });
 
-  it("collectStrengthSessionPoints лишає силову сесію з e1RM = 0 точкою (як lastStrengthAt)", () => {
+  it("collectStrengthSessionPoints лишає сесію 12 повторів точкою на шкалі кепу (як lastStrengthAt)", () => {
     const history = collectExerciseHistory(
       [
         peakWorkout,
@@ -257,7 +257,13 @@ describe("computeOneRmAging — режим повернення тримаєть
     );
     const points = collectStrengthSessionPoints(history);
     expect(points).toHaveLength(2);
-    expect(points.find((p) => p.at === daysAgo(1))?.best1rm).toBe(0);
+    // Було 0 («понад кеп = нема e1RM»), але підказка рахувала e1RM БЕЗ кепу, і
+    // дві шкали в одному порівнянні робили вихід із повернення недосяжним.
+    // Тепер 12 повторів = нижня межа на кепі: 50 × (1 + 10/30).
+    expect(points.find((p) => p.at === daysAgo(1))?.best1rm).toBeCloseTo(
+      50 * (1 + 10 / 30),
+      6,
+    );
     expect(computeExerciseBest(history).lastStrengthAt).toBe(daysAgo(1));
   });
 

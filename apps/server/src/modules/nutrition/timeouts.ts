@@ -9,8 +9,13 @@
 export const NUTRITION_AI_TIMEOUTS_MS = {
   /** `day-plan.ts` — generate single day meal plan. */
   dayPlan: 30_000,
-  /** `week-plan.ts` — generate weekly meal plan (longer model call). */
-  weekPlan: 35_000,
+  /**
+   * `week-plan.ts` — generate weekly meal plan (longer model call). 50 с, бо
+   * відповідь з кількостями інгредієнтів до 4000 токенів (було 35 с / 2000).
+   * Клієнтського таймаута в `nutritionApi.weekPlan` немає, а keep-alive
+   * сервера 65 с (`index.ts`), тож бюджет влазить.
+   */
+  weekPlan: 50_000,
   /** `recommend-recipes.ts` — recipe recommendations (largest budget). */
   recommendRecipes: 45_000,
   /** `shopping-list.ts` — derive shopping list from meal plan. */

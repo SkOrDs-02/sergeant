@@ -11,8 +11,13 @@ import {
   completionRateForRange,
   longestStreakAcrossHabits,
 } from "../lib/streaks";
-import { dateKeyMinusDays } from "@sergeant/routine-domain";
+import {
+  dateKeyMinusDays,
+  isFlexibleHabit,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../lib/dayAnchor";
+import { useRoutineReadBootPending } from "../hooks/useRoutineReadBootPending";
 import {
   ROUTINE_STATS_DEFAULT_RANGE,
   ROUTINE_STATS_RANGES,
@@ -41,6 +46,9 @@ export function RoutineStatsPanel({
   // окремий прямий виклик — інакше день тут і в сусідніх картках знову
   // могли б розійтись (unification audit 2026-08-31, finding 2.3).
   const todayKey = anchoredTodayKey();
+  // До кінця читання бази нулі серій неправдиві: показуємо «–», а не 0.
+  const bootPending =
+    useRoutineReadBootPending() && routine.habits.length === 0;
 
   // Вибір зрізу навмисно не переживає перезавантаження: писати його в
   // localStorage означало б новий ключ в allowlist заради стану, який
@@ -81,7 +89,28 @@ export function RoutineStatsPanel({
       // знаменник, що в героєві, рядках по звичках, лідерах і картці звички.
       { pausedFrom: todayKey, skips: routine.skips ?? {} },
     );
-    return { maxAllTime, rate };
+    // Лічильник «N/M» лише по НЕгнучких звичках (рішення власника
+    // 2026-11-29): у гнучкої знаменник дробовий, і «0/1 · 86%» читалось би як
+    // помилка. Відсоток вище рахується по ВСІХ звичках.
+    const hasFlexible = habits.some((h) => !h.archived && isFlexibleHabit(h));
+    const countsRate = hasFlexible
+      ? completionRateForRange(
+          habits.filter((h) => !isFlexibleHabit(h)),
+          completions,
+          dateKeyMinusDays(todayKey, range.days - 1),
+          todayKey,
+          { pausedFrom: todayKey, skips: routine.skips ?? {} },
+        )
+      : rate;
+    return {
+      maxAllTime,
+      rate,
+      hasFlexible,
+      counts: roundedCompletionCounts(
+        countsRate.completed,
+        countsRate.scheduled,
+      ),
+    };
   }, [
     routine.habits,
     routine.completions,
@@ -141,10 +170,20 @@ export function RoutineStatsPanel({
             "–"
           )}
         </p>
-        {summary.rate.scheduled > 0 && (
-          <p className="mt-2 text-style-label text-muted tabular-nums">
-            {summary.rate.completed}/{summary.rate.scheduled}
-          </p>
+        {summary.rate.scheduled > 0 && summary.counts.scheduled > 0 && (
+          <>
+            <p className="mt-2 text-style-label text-muted tabular-nums">
+              {summary.counts.completed}/{summary.counts.scheduled}
+            </p>
+            {/* Пояснення видиме, а не в `title`: на тач-пристрої наведення
+                немає, і розбіжність «18/22» з відсотком по ВСІХ звичках
+                лишалась би без пояснення. */}
+            {summary.hasFlexible && (
+              <p className="mt-1 text-style-label text-muted">
+                {messages.routine.completionCountNote}
+              </p>
+            )}
+          </>
         )}
 
         {/* Обидва числа — крос-звичкові МАКСИМУМИ, не «тримаю все N днів»:
@@ -167,14 +206,14 @@ export function RoutineStatsPanel({
           <span>Найкраща серія:</span>
           <span>сьогодні</span>
           <span className="font-semibold text-text tabular-nums">
-            {currentStreak}
+            {bootPending ? "–" : currentStreak}
           </span>
           <span aria-hidden className="text-subtle">
             ·
           </span>
           <span>за весь час</span>
           <span className="font-semibold text-text tabular-nums">
-            {summary.maxAllTime}
+            {bootPending ? "–" : summary.maxAllTime}
           </span>
         </p>
       </Card>

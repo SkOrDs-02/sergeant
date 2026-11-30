@@ -9,13 +9,18 @@ import { makeAiProviderError } from "../../obs/errors.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
 import {
   JSON_TEXT_STYLE_RULE,
+  equipmentPromptSection,
   pantryPromptSection,
+  recipeEquipmentPrompt,
+  resolveEquipment,
   resolvePantryMode,
+  type ResolvedEquipment,
 } from "../../lib/prompt-builders.js";
 import { normalizeRecipes } from "../../lib/nutritionResponse.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type RecommendRecipesInput = z.infer<typeof RecommendRecipesSchema>;
@@ -48,7 +53,9 @@ const TASK_RULE: Record<PantryMode, string> = {
 
 export function buildRecommendRecipesSystem(
   mode: PantryMode = "prefer",
+  equipment: ResolvedEquipment | null = null,
 ): string {
+  const eq = recipeEquipmentPrompt(equipment);
   return `Ти шеф-кухар і нутріціолог. Відповідай ТІЛЬКИ українською.
 
 ${ADVICE_BOUNDARY_RULE}
@@ -56,7 +63,7 @@ ${ADVICE_BOUNDARY_RULE}
 ${JSON_TEXT_STYLE_RULE}
 
 ${TASK_RULE[mode]}
-Дай короткі поради по приготуванню і безпеці (температура/час) без зайвої води.
+Дай короткі поради по приготуванню і безпеці (температура/час) без зайвої води.${eq.rule}
 ВАЖЛИВО: відповідь має бути КОРОТКА і НЕ Обрізана. Якщо не вміщається – поверни МЕНШЕ рецептів і/або коротші steps/tips.
 Макроси (kcal, protein_g, fat_g, carbs_g) вказуй на ОДНУ порцію, а не на весь рецепт. Кількість порцій, які виходять, – окреме поле servings; макроси на servings не множ.
 
@@ -70,7 +77,7 @@ ${TASK_RULE[mode]}
       "ingredients": string[],
       "steps": string[],
       "tips": string[],
-      "macros": { "kcal": number|null, "protein_g": number|null, "fat_g": number|null, "carbs_g": number|null }
+      "macros": { "kcal": number|null, "protein_g": number|null, "fat_g": number|null, "carbs_g": number|null }${eq.jsonField}
     }
   ]
 }
@@ -98,6 +105,8 @@ export function buildRecommendRecipesPrompt(input: RecommendRecipesInput): {
   // Один режим на весь запит – і в секцію комори, і в system-промпт.
   const pantryMode: PantryMode = resolvePantryMode(prefs.pantryMode);
   const locale = String(prefs.locale || "uk-UA");
+  const equipment = resolveEquipment(prefs.equipment);
+  const equipmentSec = equipmentPromptSection(equipment);
 
   const pantrySec = pantryPromptSection({
     pantry: pantryIn,
@@ -119,7 +128,7 @@ export function buildRecommendRecipesPrompt(input: RecommendRecipesInput): {
 Режим комори: ${pantryMode} (prefer – віддай перевагу наявному; only – тільки наявне; ignore – не обмежуй рецепт коморою).
 
 ${pantrySec}
-
+${equipmentSec ? `\n${equipmentSec}\n` : ""}
 Поверни 3 рецепти.
 Обмеження формату:
 - steps: максимум 7 кроків
@@ -127,7 +136,10 @@ ${pantrySec}
 - ingredients: тільки ключові позиції
 ${scarcityRule}`;
 
-  return { system: buildRecommendRecipesSystem(pantryMode), user: prompt };
+  return {
+    system: buildRecommendRecipesSystem(pantryMode, equipment),
+    user: prompt,
+  };
 }
 
 /**
@@ -141,9 +153,8 @@ export default async function handler(
   const apiKey = (req as WithAnthropicKey).anthropicKey as string;
   const userId = (req as WithAnthropicKey).user?.id;
 
-  const prompt = buildRecommendRecipesPrompt(
-    parseBody(RecommendRecipesSchema, req),
-  );
+  const input = parseBody(RecommendRecipesSchema, req);
+  const prompt = buildRecommendRecipesPrompt(input);
 
   const provider = getLLMProvider({
     provider: env.LLM_NUTRITION_PROVIDER,
@@ -171,7 +182,14 @@ export default async function handler(
   const out = result.text;
 
   const jsonParsed = extractJsonFromText(out);
-  const recipes = normalizeRecipes(jsonParsed);
+  // Обірваний / не-JSON вивід: 502. Валідний, але порожній `recipes` лишається
+  // 200: у режимі `only` модель має право повернути порожній список.
+  if (!isParsedJson(jsonParsed))
+    throw makeAiBadOutputError(res, "recommend-recipes");
+  const recipes = normalizeRecipes(
+    jsonParsed,
+    resolveEquipment(input.preferences?.equipment),
+  );
   res.status(200).json({
     recipes,
     rawText: recipes.length === 0 ? out || null : null,

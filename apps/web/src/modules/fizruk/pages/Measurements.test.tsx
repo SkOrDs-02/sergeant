@@ -225,13 +225,14 @@ describe("Measurements page", () => {
     expect(weight).not.toHaveAttribute("aria-invalid");
   });
 
-  it("strips NaN input so a stray value cannot enable submit (F3/F4)", () => {
+  it("нечислове значення не зберігається мовчки: помилка поля, запису немає (F3/F4)", () => {
     render(<Measurements />);
-    fireEvent.change(screen.getByLabelText(/Вага · кг/), {
-      target: { value: "abc" },
-    });
-    // "abc" → NaN → stripped → no parseable value → still disabled.
-    expect(getSaveButton()).toBeDisabled();
+    const weight = screen.getByLabelText(/Вага · кг/);
+    fireEvent.change(weight, { target: { value: "abc" } });
+    fireEvent.click(getSaveButton());
+    expect(addEntry).not.toHaveBeenCalled();
+    expect(weight).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Введи число");
   });
 
   it("renders a delta between the two latest entries", () => {

@@ -6,12 +6,18 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  render,
+  render as rtlRender,
   screen,
   cleanup,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { ToastProvider } from "@shared/hooks/useToast";
+
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»): рендеримо
+// у справжньому ToastProvider замість мока `useToast`.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 // ── Stable mock references ────────────────────────────────────────────────────
 
@@ -144,17 +150,29 @@ vi.mock("./shell/FizrukRouter", () => ({
   FizrukRouter: ({
     page,
     exerciseId,
+    quickStartRequest,
+    onRequestStart,
     onNavigate,
   }: {
     page: string;
     exerciseId?: string;
+    quickStartRequest?: number;
+    onRequestStart?: () => void;
     onNavigate: (target: string) => void;
   }) => (
     <div
       data-testid="fizruk-router"
       data-page={page}
       data-exercise-id={exerciseId ?? ""}
+      data-quick-start-request={quickStartRequest ?? 0}
     >
+      <button
+        type="button"
+        data-testid="router-request-start"
+        onClick={() => onRequestStart?.()}
+      >
+        start
+      </button>
       <button
         type="button"
         data-testid="router-navigate-programs"
@@ -198,6 +216,25 @@ describe("FizrukApp (extra) — pwaAction='start_workout'", () => {
     await waitFor(() => {
       expect(onPwaActionConsumed).toHaveBeenCalled();
     });
+  });
+
+  it("кнопка «Почати тренування» на Огляді веде на «Тренування» і просить аркуш, нічого не створюючи", () => {
+    render(<FizrukApp />);
+    expect(
+      screen
+        .getByTestId("fizruk-router")
+        .getAttribute("data-quick-start-request"),
+    ).toBe("0");
+    fireEvent.click(screen.getByTestId("router-request-start"));
+    expect(navigateMock).toHaveBeenCalledWith("workouts");
+    expect(navigateMock).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    expect(
+      screen
+        .getByTestId("fizruk-router")
+        .getAttribute("data-quick-start-request"),
+    ).toBe("1");
   });
 
   it("ignores unknown pwaAction values", async () => {

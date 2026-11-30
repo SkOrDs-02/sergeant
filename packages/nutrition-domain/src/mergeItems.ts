@@ -8,11 +8,17 @@ import {
 } from "./pantryTextParser.js";
 import {
   mergeSources,
+  roundBase,
   sourcesTotal,
   syntheticSource,
 } from "./pantrySources.js";
 import { newPantryItemId } from "./pantryItemId.js";
-import { massToVolumeIfKnown } from "./units.js";
+import {
+  baseUnitFor,
+  fromBaseToUnit,
+  massToVolumeIfKnown,
+  toBase,
+} from "./units.js";
 
 interface BaseUnit {
   base: "г" | "мл" | "шт";
@@ -30,44 +36,36 @@ function toBaseUnit(
   unit: unknown,
   name?: unknown,
 ): BaseUnit | null {
-  const u = String(unit || "").toLowerCase();
   const q = Number(qty);
   if (!Number.isFinite(q)) return null;
-  if (u === "г") return liquidAware({ base: "г", value: q }, name);
-  if (u === "кг") return liquidAware({ base: "г", value: q * 1000 }, name);
-  if (u === "мл") return { base: "мл", value: q };
-  if (u === "л") return { base: "мл", value: q * 1000 };
-  if (u === "шт") return { base: "шт", value: q };
-  return null;
-}
-
-function liquidAware(mass: BaseUnit, name: unknown): BaseUnit {
-  const out = massToVolumeIfKnown(
-    { dimension: "mass", base: mass.value },
-    name,
-  );
-  return out.dimension === "volume"
-    ? { base: "мл", value: out.base }
-    : { base: "г", value: out.base };
+  // Одна арифметика з `units.ts`: власна копія таблиць розʼїжджалась би з
+  // коморою й списком покупок на тих самих даних.
+  const based = toBase(q, String(unit || "").toLowerCase());
+  if (!based) return null;
+  const out = massToVolumeIfKnown(based, name);
+  return { base: baseUnitFor(out.dimension), value: out.base };
 }
 
 // Convert a base-unit value back to a human-friendly unit, preferring the
 // existing pantry entry's unit so що "1 кг борошна" + "200 г" лишається у
 // кг, а не перетворюється на 1200 г (M9 з аудиту).
+//
+// Число НЕ округлюється до «гарного»: колишній `roundNice` (ціле від 10, один
+// знак нижче) з'їдав доливання («10 кг» + «400 г» = 10 кг) і тягнув
+// «1 кг» + «250 г» до 1.3. Точність зберігання — `roundBase` (0.001 базової
+// одиниці), до сотих кг/л зводить уже показ (`displayDecimalsFor`).
 function fromBaseUnit(
   base: BaseUnit,
   preferredUnit: string | null,
 ): { qty: number; unit: string } {
   const pref = String(preferredUnit || "").toLowerCase();
-  if (base.base === "г") {
-    if (pref === "кг") return { qty: base.value / 1000, unit: "кг" };
-    return { qty: base.value, unit: "г" };
+  if (base.base === "г" && pref === "кг") {
+    return { qty: roundBase(fromBaseToUnit(base.value, "кг")), unit: "кг" };
   }
-  if (base.base === "мл") {
-    if (pref === "л") return { qty: base.value / 1000, unit: "л" };
-    return { qty: base.value, unit: "мл" };
+  if (base.base === "мл" && pref === "л") {
+    return { qty: roundBase(fromBaseToUnit(base.value, "л")), unit: "л" };
   }
-  return { qty: base.value, unit: "шт" };
+  return { qty: roundBase(base.value), unit: base.base };
 }
 
 /**
@@ -94,14 +92,6 @@ function pickDisplayName(existing: unknown, incoming: unknown): string {
   const curHasUpper = cur !== cur.toLowerCase();
   const nextHasUpper = next !== next.toLowerCase();
   return !curHasUpper && nextHasUpper ? next : cur;
-}
-
-function roundNice(n: number): number {
-  const x = Number(n);
-  if (!Number.isFinite(x)) return n;
-  // 1 знак після коми для невеликих дробів, інакше ціле
-  if (Math.abs(x) < 10 && Math.round(x) !== x) return Math.round(x * 10) / 10;
-  return Math.round(x);
 }
 
 /**
@@ -136,18 +126,83 @@ function existingSourcesOf(item: PantryItem): readonly PantryItemSource[] {
   return synthetic ? [synthetic] : [];
 }
 
+/**
+ * Результат злиття з сигналом про кількість, яку злити не вдалося.
+ *
+ * `dropped` — вхідні позиції з кількістю й одиницею, які не злились із
+ * наявною позицією тієї ж назви, бо одиниці несумісні («кава 3 г» поверх
+ * «кава 2 уп»), і яких НЕ додано окремим рядком. Політика «несумісне не
+ * зливати» лишається, але кількість не зникає мовчки: викликач бачить її й
+ * може спитати людину або додати окремою позицією.
+ */
+/**
+ * Що сталося з КОЖНОЮ вхідною позицією (за індексом у `newItems`): у який
+ * рядок вона лягла і скільки додано В ОДИНИЦІ ЦЬОГО РЯДКА (після конвертації).
+ * Подія журналу й відкат будуються саме з цього запису, а не з вгадування
+ * цілі за назвою після злиття.
+ *
+ * - `merged` — кількість додана до наявного рядка (`rowId`);
+ * - `created` — позицію створено (нова назва); id = `it.id` або новий;
+ * - `separate` — для несумісного виміру створено окремий рядок поруч;
+ * - `dropped` — кількість не злилась і НЕ додана (викликач може покласти її
+ *   окремим рядком; `rowId` — id вхідної позиції для цього);
+ * - `noop` — нічого не змінилось (дубль покупки, гола назва поверх наявної).
+ */
+export type MergeOutcome =
+  "merged" | "created" | "separate" | "dropped" | "noop";
+
+export interface MergeItemResult {
+  inputIndex: number;
+  outcome: MergeOutcome;
+  /** Рядок, до якого/в якому лягла позиція; `null`, якщо в рядка немає id чи `noop`. */
+  rowId: string | null;
+  /** Додано в одиниці `rowUnit`; `null`, коли вхідна позиція без кількості. */
+  addedInRowUnit: number | null;
+  rowUnit: string | null;
+  /** Заповнює `mergeItemsIntoPlacesDetailed`: місце рядка. */
+  pantryId?: string | null;
+}
+
+export interface MergeItemsResult {
+  items: PantryItem[];
+  dropped: PantryItem[];
+  /** Рівно по одному запису на кожну вхідну позицію, у її порядку. */
+  results: MergeItemResult[];
+}
+
 export function mergeItems(
   oldItems: readonly PantryItem[] | unknown,
   newItems: readonly PantryItem[] | unknown,
 ): PantryItem[] {
+  return mergeItemsDetailed(oldItems, newItems).items;
+}
+
+export function mergeItemsDetailed(
+  oldItems: readonly PantryItem[] | unknown,
+  newItems: readonly PantryItem[] | unknown,
+): MergeItemsResult {
+  const dropped: PantryItem[] = [];
+  const results: MergeItemResult[] = [];
   const a = (Array.isArray(oldItems) ? oldItems : []) as PantryItem[];
   const b = (Array.isArray(newItems) ? newItems : []) as PantryItem[];
   const merged: PantryItem[] = [...a];
 
-  for (const it of b) {
+  for (let inputIndex = 0; inputIndex < b.length; inputIndex++) {
+    const it = b[inputIndex] as PantryItem;
+    const record = (
+      outcome: MergeOutcome,
+      rowId: string | null,
+      addedInRowUnit: number | null,
+      rowUnit: string | null,
+    ): void => {
+      results.push({ inputIndex, outcome, rowId, addedInRowUnit, rowUnit });
+    };
     // `display` іде у показ і в новий запис, `key` — лише у зіставлення.
     const display = displayFoodName(it?.name);
-    if (!display) continue;
+    if (!display) {
+      record("noop", null, null, null);
+      continue;
+    }
     const key = canonicalFoodKey(display);
 
     const rawQty =
@@ -241,10 +296,26 @@ export function mergeItems(
                     ].filter(Boolean) as PantryItemSource[]);
               // Картка продукту: числа лишаються в базовій одиниці, а
               // «Яготинське 2.6%» не зникає разом із брендом.
-              merged[idx] = withSources(
+              const beforeTotal = sourcesTotal(existingSourcesOf(cur));
+              const updated = withSources(
                 { ...cur, name },
-                mergeSources(existingSourcesOf(cur), incoming, name),
+                mergeSources(
+                  existingSourcesOf(cur),
+                  incoming,
+                  name,
+                  // Дедуп потрібен лише покупці з чека (її несе власний
+                  // варіант). Ручне доливання без варіантів — нова подія,
+                  // навіть якщо схоже на попереднє: «молоко 200 мл» двічі
+                  // це 400 мл, а не 200.
+                  { dedupe: incomingSources.length > 0 },
+                ),
               );
+              merged[idx] = updated;
+              // Дубль покупки (дедуп) кількості не додав: це `noop`.
+              const added = roundBase(Number(updated.qty) - beforeTotal);
+              if (added > 0)
+                record("merged", cur.id ?? null, added, updated.unit ?? null);
+              else record("noop", cur.id ?? null, null, updated.unit ?? null);
               continue;
             }
             const totalBase: BaseUnit = {
@@ -255,12 +326,50 @@ export function mergeItems(
             merged[idx] = {
               ...cur,
               name,
-              qty: roundNice(out.qty),
+              qty: out.qty,
               unit: out.unit,
             };
+            record(
+              "merged",
+              cur.id ?? null,
+              roundBase(fromBaseToUnit(baseIncoming.value, out.unit)),
+              out.unit,
+            );
             continue;
           }
         }
+      }
+    }
+
+    // Невимірна одиниця («уп», «пляшка»): конвертувати нічого, але при ТОЧНОМУ
+    // збігу нормалізованої одиниці кількості просто додаються — «кава 2 уп»
+    // + «кава 3 уп» = 5 уп. Різні невимірні одиниці («уп» vs «пляшка») не
+    // зливаються й падають у `dropped` нижче.
+    if (
+      incomingQty != null &&
+      incomingUnit &&
+      !toBaseUnit(incomingQty, incomingUnit, display)
+    ) {
+      const sameUnitIdx = merged.findIndex((x) => {
+        if (canonicalFoodKey(x?.name) !== key) return false;
+        if (!x?.unit || normalizeUnit(x.unit) !== incomingUnit) return false;
+        if (Array.isArray(x.sources) && x.sources.length > 0) return false;
+        return (
+          x.qty != null &&
+          (x.qty as unknown) !== "" &&
+          Number.isFinite(Number(x.qty))
+        );
+      });
+      if (sameUnitIdx >= 0) {
+        const cur = merged[sameUnitIdx]!;
+        merged[sameUnitIdx] = {
+          ...cur,
+          name: pickDisplayName(cur.name, display),
+          qty: roundBase(Number(cur.qty) + incomingQty),
+          unit: incomingUnit,
+        };
+        record("merged", cur.id ?? null, incomingQty, incomingUnit);
+        continue;
       }
     }
 
@@ -285,10 +394,16 @@ export function mergeItems(
           unit: incomingUnit,
           notes: it?.notes ?? null,
         };
-        merged.push(
+        const separateRow =
           incomingSources.length > 0
             ? withSources(fresh, incomingSources)
-            : fresh,
+            : fresh;
+        merged.push(separateRow);
+        record(
+          "separate",
+          fresh.id ?? null,
+          Number(separateRow.qty),
+          separateRow.unit ?? null,
         );
         continue;
       }
@@ -321,7 +436,24 @@ export function mergeItems(
         // «гоєння» регістру пропускати немає причин.
         merged[sameNameIdx] = { ...cur, name: winningName };
       }
-      // Кількість в усіх інших випадках (включно з точним дублем) лишаємо як є
+      // Кількість в усіх інших випадках лишаємо як є. Якщо вхідна кількість
+      // так і не потрапила в позицію (несумісні одиниці) — віддаємо її
+      // викликачу, а не губимо мовчки.
+      const landed = curQty == null && !curUnit;
+      if (!landed && incomingQty != null) {
+        dropped.push({
+          ...it,
+          name: display,
+          qty: incomingQty,
+          unit: incomingUnit,
+        });
+        record("dropped", it?.id ?? null, incomingQty, incomingUnit);
+      } else if (landed && (incomingQty != null || incomingUnit)) {
+        // Наявна гола позиція «апґрейдиться» першою явною кількістю.
+        record("merged", cur.id ?? null, incomingQty, incomingUnit);
+      } else {
+        record("noop", cur.id ?? null, null, null);
+      }
       continue;
     }
 
@@ -334,10 +466,16 @@ export function mergeItems(
       unit: incomingUnit,
       notes: it?.notes ?? null,
     };
-    merged.push(
-      incomingSources.length > 0 ? withSources(fresh, incomingSources) : fresh,
+    const createdRow =
+      incomingSources.length > 0 ? withSources(fresh, incomingSources) : fresh;
+    merged.push(createdRow);
+    record(
+      "created",
+      fresh.id ?? null,
+      createdRow.qty == null ? null : Number(createdRow.qty),
+      createdRow.unit ?? null,
     );
   }
 
-  return merged;
+  return { items: merged, dropped, results };
 }

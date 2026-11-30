@@ -27,13 +27,9 @@ import { PantryVariantChoiceSheet } from "./PantryVariantChoiceSheet";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { AddMealSheet } from "./AddMealSheet";
 import { MealTypeSheet } from "./MealTypeSheet";
-import { InputDialog } from "@shared/components/ui/InputDialog";
+import { AiQuotaPaywall } from "./AiQuotaPaywall";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
-import type {
-  BackupPasswordDialogState,
-  EditingMealState,
-  RestoreConfirmState,
-} from "../hooks/useNutritionUiState";
+import type { EditingMealState } from "../hooks/useNutritionUiState";
 import type { useNutritionPantries } from "../hooks/useNutritionPantries";
 import type { useNutritionLog } from "../hooks/useNutritionLog";
 import type { SourceTabId } from "./meal-sheet/SourceTabs";
@@ -75,14 +71,6 @@ interface NutritionOverlaysProps {
   ) => void | Promise<void>;
   prefs: NutritionPrefs;
   setPrefs: Dispatch<SetStateAction<NutritionPrefs>>;
-  backupPasswordDialog: BackupPasswordDialogState | null;
-  setBackupPasswordDialog: Dispatch<
-    SetStateAction<BackupPasswordDialogState | null>
-  >;
-  handleBackupPasswordConfirm: (password: string) => void | Promise<void>;
-  restoreConfirm: RestoreConfirmState | null;
-  setRestoreConfirm: Dispatch<SetStateAction<RestoreConfirmState | null>>;
-  applyRestorePayload: (payload: unknown) => void | Promise<void>;
   /** `"photo"` — AddMealSheet відкривається одразу на кроці аналізу фото. */
   addMealInitialStep?: "source" | "photo" | undefined;
   /** Вкладка кроку «Джерело страви»: рядок аркуша «Додати». */
@@ -113,12 +101,6 @@ export function NutritionOverlays({
   wrappedSaveMeal,
   prefs,
   setPrefs,
-  backupPasswordDialog,
-  setBackupPasswordDialog,
-  handleBackupPasswordConfirm,
-  restoreConfirm,
-  setRestoreConfirm,
-  applyRestorePayload,
   addMealInitialStep,
   addMealInitialSourceTab,
   addMealInitialMealType,
@@ -320,33 +302,7 @@ export function NutritionOverlays({
         }}
       />
 
-      <InputDialog
-        open={!!backupPasswordDialog}
-        title={backupPasswordDialog?.title || ""}
-        description={backupPasswordDialog?.description || ""}
-        type="password"
-        placeholder="Пароль"
-        confirmLabel={
-          backupPasswordDialog?.mode === "download"
-            ? "Розшифрувати"
-            : "Зашифрувати"
-        }
-        onConfirm={handleBackupPasswordConfirm}
-        onCancel={() => setBackupPasswordDialog(null)}
-      />
-
-      <ConfirmDialog
-        open={!!restoreConfirm}
-        title="Відновити бекап?"
-        description="Це перезапише поточні дані харчування на цьому пристрої."
-        confirmLabel="Відновити"
-        danger
-        onConfirm={() => {
-          applyRestorePayload(restoreConfirm?.payload);
-          setRestoreConfirm(null);
-        }}
-        onCancel={() => setRestoreConfirm(null)}
-      />
+      <AiQuotaPaywall />
     </>
   );
 }

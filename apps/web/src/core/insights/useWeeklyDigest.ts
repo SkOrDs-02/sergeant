@@ -43,7 +43,11 @@ import {
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
 import { weekWindowByMondayKey } from "@sergeant/finyk-domain/domain/weekSlices";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
-import { addDays, dateKeyFromDate } from "@sergeant/routine-domain";
+import {
+  addDays,
+  dateKeyFromDate,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
 import {
   averageKcalGoalForDays,
   calcNutritionPeriodAverages,
@@ -293,6 +297,15 @@ export interface NutritionAggregate {
    * провал від єдиної людини, яка його оцінює.
    */
   daysInPeriod: number;
+  /**
+   * Канон nutrition §5.2: дефіцит/профіцит оцінюється лише за повні дні.
+   * `avgKcalCompleteDays` — `null`, коли повних днів нема.
+   */
+  completeDays: number;
+  incompleteDays: number;
+  avgKcalCompleteDays: number | null;
+  /** Дні з ≥ 1 прийомом — для підписів «записано N днів». */
+  daysWithMeals: number;
 }
 
 export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
@@ -326,6 +339,10 @@ export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
     targetKcal,
     daysLogged: period.daysLogged,
     daysInPeriod: period.daysInPeriod,
+    completeDays: period.completeDays,
+    incompleteDays: period.incompleteDays,
+    avgKcalCompleteDays: period.avgKcalCompleteDays,
+    daysWithMeals: period.daysWithMeals,
   };
 }
 
@@ -386,14 +403,23 @@ export function aggregateRoutine(weekKey: string): RoutineAggregate | null {
     // «Не зміг» з причиною виходить зі знаменника (канон routine.md §5,
     // рішення власника 2026-11-18, METRICS_VERSION 20; П-18 (А)).
     skips: state.skips ?? {},
+    // Звітний тиждень міряється цілком, станом на знімок: гнучка звичка з
+    // 2 відмітками з 3 дає 67%, а не «тиждень ще не рахується» (0%).
+    weekInProgress: "as-closed",
   });
 
-  const habitStats: HabitStat[] = period.perHabit.map((h) => ({
-    name: h.name,
-    done: h.done,
-    total: h.scheduled,
-    completionRate: h.completionRate,
-  }));
+  // Форма payload незмінна (Hard Rule #3): на сервер їдуть ЦІЛІ done/total
+  // (гнучкі звички дають дробові значення, METRICS_VERSION 27), а
+  // `completionRate` — із точних значень.
+  const habitStats: HabitStat[] = period.perHabit.map((h) => {
+    const counts = roundedCompletionCounts(h.done, h.scheduled);
+    return {
+      name: h.name,
+      done: counts.completed,
+      total: counts.scheduled,
+      completionRate: h.completionRate,
+    };
+  });
 
   return {
     habitCount: habits.length,

@@ -147,6 +147,34 @@ describe("useNutritionPantries", () => {
     });
   });
 
+  describe("D3: AI-розбір не губить рядки", () => {
+    it("рядок без пари у відповіді моделі іде в «Не розібрав», а не в превʼю", async () => {
+      seedPantries(
+        [
+          {
+            id: "home",
+            name: "Дім",
+            items: [],
+            text: "молоко 1 л\nомега 3-6-9 1 уп\n200 г",
+          },
+        ],
+        "home",
+      );
+      apiParsePantry.mockResolvedValueOnce({
+        items: [{ name: "молоко", qty: 1, unit: "л" }],
+      });
+      const { result } = renderHarness();
+      act(() => {
+        result.current.parsePantry();
+      });
+      await waitFor(() => expect(result.current.parsePreview).not.toBeNull());
+      const preview = result.current.parsePreview!;
+      // Нічого не додається автоматично: загублений рядок іде в «Не розібрав».
+      expect(preview.items).toHaveLength(1);
+      expect(preview.unparsed).toEqual(["омега 3-6-9 1 уп", "200 г"]);
+    });
+  });
+
   describe("розбір списку кладе позиції по місцях", () => {
     it("розкладає підтверджені позиції за суттю, а не в одну купу", async () => {
       seedPantries(

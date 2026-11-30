@@ -59,7 +59,9 @@ function Harness({
   errors,
   initialDraft,
   routine = emptyRoutine,
+  onMonthDayInvalidChange,
 }: {
+  onMonthDayInvalidChange?: (invalid: boolean) => void;
   editingId?: string | null;
   errors?: { name?: string; weekdays?: string };
   initialDraft?: Partial<HabitDraft>;
@@ -78,6 +80,7 @@ function Harness({
       setHabitDraft={setDraft}
       editingId={editingId}
       {...errorsProps}
+      {...(onMonthDayInvalidChange ? { onMonthDayInvalidChange } : {})}
     />
   );
 }
@@ -93,6 +96,63 @@ describe("HabitForm – editing mode", () => {
     render(<Harness editingId="h1" />);
     // Advanced section is open → date inputs are visible
     expect(screen.getByLabelText(/Початок/)).toBeInTheDocument();
+  });
+});
+
+describe("HabitForm – зміна тижневої цілі діє з наступного понеділка", () => {
+  afterEach(() => vi.useRealTimers());
+  const flexDraft = (target: number): Partial<HabitDraft> => ({
+    recurrence: "flexible",
+    startDate: "2026-01-05",
+    weeklyTarget: target,
+    weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+  });
+
+  it("при редагуванні зі зміною цілі показує підпис з датою понеділка", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(<Harness editingId="h1" initialDraft={flexDraft(5)} />);
+    expect(
+      screen.getByText(
+        "Нова ціль діятиме з понеділка, 30 лис. Цей тиждень дораховую за старою.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("без зміни цілі підпису немає", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(<Harness editingId="h1" initialDraft={flexDraft(3)} />);
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
+  });
+
+  it("щойно створена звичка (старт цього тижня): підпису немає, це виправлення", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-11-25T12:00:00Z"),
+    });
+    render(
+      <Harness
+        editingId="h1"
+        initialDraft={{
+          ...flexDraft(2),
+          startDate: "2026-11-24",
+          weeklyTargetHistory: [{ from: "2026-11-24", target: 3 }],
+        }}
+      />,
+    );
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
+  });
+
+  it("при створенні звички підпису немає", () => {
+    render(
+      <Harness initialDraft={{ recurrence: "flexible", weeklyTarget: 5 }} />,
+    );
+    expect(screen.queryByText(/Нова ціль діятиме/)).toBeNull();
   });
 });
 
@@ -125,6 +185,89 @@ describe("HabitForm – advanced options disclosure", () => {
   it("shows explanatory text for 'monthly' recurrence in advanced section", () => {
     render(<Harness editingId="h1" initialDraft={{ recurrence: "monthly" }} />);
     expect(screen.getByText(/День місяця з «Початок»/)).toBeInTheDocument();
+  });
+
+  it("«Щомісяця» показує поле «Число місяця» і підказку з числом", () => {
+    render(
+      <Harness
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+      />,
+    );
+    expect(screen.getByLabelText("Число місяця")).toHaveValue(17);
+    expect(
+      screen.getByText("Щомісяця 17 числа (у коротші місяці в останній день)"),
+    ).toBeInTheDocument();
+  });
+
+  it("зміна числа в наявній звичці не зсуває дату початку назад і чесно попереджає", () => {
+    render(
+      <Harness
+        editingId="h1"
+        routine={
+          {
+            ...emptyRoutine,
+            habits: [
+              {
+                id: "h1",
+                name: "x",
+                recurrence: "monthly",
+                startDate: "2026-03-17",
+              },
+            ],
+          } as unknown as RoutineState
+        }
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+      />,
+    );
+    const field = screen.getByLabelText("Число місяця");
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(
+      screen.getByText(/Зміна числа діє від нової дати: попередні відмітки/),
+    ).toBeInTheDocument();
+    // Дата початку не раніше за 2026-03-17: найближче 5 число це 2026-04-05.
+    expect(screen.getByText(/Щомісяця 5 числа/)).toBeInTheDocument();
+  });
+
+  it("невалідне число: помилка, закрита дією, і введене не скидається на blur", () => {
+    const onInvalid = vi.fn();
+    render(
+      <Harness
+        initialDraft={{ recurrence: "monthly", startDate: "2026-03-17" }}
+        onMonthDayInvalidChange={onInvalid}
+      />,
+    );
+    const field = screen.getByLabelText("Число місяця");
+    fireEvent.change(field, { target: { value: "32" } });
+    expect(screen.getByText("Вкажи число від 1 до 31.")).toBeInTheDocument();
+    expect(onInvalid).toHaveBeenLastCalledWith(true);
+    fireEvent.blur(field);
+    expect(field).toHaveValue(32);
+  });
+
+  it("поле назви: maxLength 80 без лічильника; наявна довша назва не блокує набір", () => {
+    render(<Harness />);
+    const input = screen.getByPlaceholderText("Назва звички");
+    expect(input).toHaveAttribute("maxlength", "80");
+    expect(screen.queryByText(/\/\s*80/)).toBeNull();
+  });
+
+  it("наявна назва 120 символів: maxLength не менший за її довжину", () => {
+    render(
+      <Harness
+        editingId="h1"
+        routine={
+          {
+            ...emptyRoutine,
+            habits: [{ id: "h1", name: "я".repeat(120) }],
+          } as unknown as RoutineState
+        }
+        initialDraft={{ name: "я".repeat(120) }}
+      />,
+    );
+    expect(screen.getByPlaceholderText("Назва звички")).toHaveAttribute(
+      "maxlength",
+      "120",
+    );
   });
 
   it("renders multi-select tag chips when routine has tags (in advanced section)", () => {

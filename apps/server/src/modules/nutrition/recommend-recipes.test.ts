@@ -150,17 +150,15 @@ describe("recommend-recipes handler", () => {
     expect(JSON.stringify(opts["messages"])).toContain("Час: 25 хв.");
   });
 
-  it("returns raw text when provider response cannot be normalized", async () => {
+  it("не-JSON вивід: 502 AI_BAD_OUTPUT (квота повертається)", async () => {
     invokeLLM.mockResolvedValueOnce({
       ok: true,
       text: "не json відповідь",
     });
 
-    const res = makeRes();
-    await handler(makeReq({ pantry: ["рис"], locale: "uk-UA" }), res);
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({ recipes: [], rawText: "не json відповідь" });
+    await expect(
+      handler(makeReq({ pantry: ["рис"], locale: "uk-UA" }), makeRes()),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
   });
 
   it("throws ValidationError for invalid request body without calling the provider", async () => {

@@ -1,5 +1,5 @@
 import { computeRecoveryBy, isFullyRecovered } from "./recoveryCompute";
-import type { Workout } from "../domain/types";
+import type { DailyLogEntry, Workout } from "../domain/types";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_DAYS = 21;
@@ -17,10 +17,11 @@ export function forecastFullRecoveryByDate(
   workouts: Array<Partial<Workout>>,
   musclesUk: Record<string, string>,
   nowMs: number = Date.now(),
+  dailyLogEntries: Array<Partial<DailyLogEntry>> = [],
 ): Record<string, string | null> {
   const out: Record<string, string | null> = {};
 
-  const byNow = computeRecoveryBy(workouts, musclesUk, nowMs);
+  const byNow = computeRecoveryBy(workouts, musclesUk, nowMs, dailyLogEntries);
   // Під strict-index `byNow[id]` дає `T | undefined`; зберігаємо
   // [id, row] парами одразу, щоб не повторювати lookup.
   const entries = Object.entries(byNow).filter(
@@ -35,7 +36,12 @@ export function forecastFullRecoveryByDate(
     let found: string | null = null;
     for (let d = 1; d <= MAX_DAYS; d++) {
       const future = nowMs + d * DAY;
-      const by = computeRecoveryBy(workouts, musclesUk, future);
+      const by = computeRecoveryBy(
+        workouts,
+        musclesUk,
+        future,
+        dailyLogEntries,
+      );
       const row = by[id];
       if (row && isFullyRecovered(row)) {
         found = localDateKey(future);

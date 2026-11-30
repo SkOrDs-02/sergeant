@@ -17,9 +17,12 @@ import {
   REST_CATEGORY_LABELS,
 } from "../../hooks/useRestSettings";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
+import { formatSetSecondsBare } from "../../lib/measureFormat";
 import { startRestTimerState } from "../../lib/restTimer";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import { parseWorkoutSetSpeech } from "@sergeant/shared";
+import { weightStepKg } from "@sergeant/fizruk-domain";
+import { matchLastSessionSet } from "../../lib/lastSessionMatch";
 import {
   itemMeasure,
   itemUsesSetRows,
@@ -33,8 +36,12 @@ import {
   WorkoutItemLastTimeHint,
   type LastByExerciseEntry,
 } from "./WorkoutItemLastTimeHint";
-import { WorkoutItemNextSetHint } from "./WorkoutItemNextSetHint";
+import {
+  computeNextSetSuggestion,
+  WorkoutItemNextSetHint,
+} from "./WorkoutItemNextSetHint";
 import { WorkoutItemRecoveryChip } from "./WorkoutItemRecoveryChip";
+import { planVoiceSets } from "./voiceSetPlan";
 import { WorkoutItemRestPresets } from "./WorkoutItemRestPresets";
 import { WorkoutItemCardioFields } from "./WorkoutItemCardioFields";
 import {
@@ -93,6 +100,11 @@ export type WorkoutItemCardProps = {
    * Головна дія такого екрана — «+ Підхід» (фідбек власника 2026-11-19).
    */
   isRetro?: boolean | undefined;
+  /**
+   * Є наступна вправа: док сесії несе основну дію «Далі», тож «+ Підхід»
+   * після зарахованих підходів лишається контурним (одна solid на екран).
+   */
+  hasNextExercise?: boolean | undefined;
 };
 
 /** Найближчий ВИКОНАНИЙ підхід над рядком `idx`, або `null`. */
@@ -128,7 +140,9 @@ export function placeholderSetFor(
   lastSessionSets: WorkoutSet[],
   item?: WorkoutItem,
 ): WorkoutSet | null {
-  const ghost = lastSessionSets[idx] ?? findDoneSetBefore(sets, idx, item);
+  const ghost =
+    matchLastSessionSet(sets, idx, lastSessionSets) ??
+    findDoneSetBefore(sets, idx, item);
   if (!ghost) return null;
   // Вага, що вже стоїть у рядку (план програми або власний ввід), лишається:
   // ✓ бере з «було» лише те, чого рядку бракує. Інакше старт програми сіяв
@@ -157,7 +171,9 @@ export function seedSetForAdd(
 ): WorkoutSet {
   if (!isRetro) return seedLiveSet(sets, measure, lastSessionSets);
   const src =
-    findDoneSetBefore(sets, sets.length, item) ?? lastSessionSets[sets.length];
+    findDoneSetBefore(sets, sets.length, item) ??
+    matchLastSessionSet(sets, sets.length, lastSessionSets) ??
+    undefined;
   if (!src) return { weightKg: 0, reps: 0 };
   return setValuesFor(src, measure);
 }
@@ -207,6 +223,7 @@ export function WorkoutItemCard({
   onDeleteSet,
   onMeasureChosen,
   isRetro = false,
+  hasNextExercise = false,
 }: WorkoutItemCardProps) {
   const sr = messages.fizruk.setRow;
   // Помилка голосу — ЛОКАЛЬНИЙ стан, свідомо не `useToast`. Той хук
@@ -241,8 +258,8 @@ export function WorkoutItemCard({
   const timePlaceholder =
     plan?.kind === "time"
       ? plan.secMin === plan.secMax
-        ? String(plan.secMin)
-        : `${plan.secMin}–${plan.secMax}`
+        ? formatSetSecondsBare(plan.secMin)
+        : `${formatSetSecondsBare(plan.secMin)}–${formatSetSecondsBare(plan.secMax)}`
       : undefined;
 
   const defSec = it.exerciseId
@@ -274,6 +291,22 @@ export function WorkoutItemCard({
   const currentIdx = sets.findIndex((s) => !isSetDone(s, it));
   const anyDone = sets.some((s) => isSetDone(s, it));
   const restSec = restSecAfterCheck(it, group, defSec);
+  // Той самий крок, що й у підказці наступного підходу (`suggestNextSet`).
+  const nextSetHint =
+    usesRows && countsBy === "reps" && !isReadOnly
+      ? computeNextSetSuggestion({
+          last,
+          exerciseId: it.exerciseId,
+          readiness: activeWorkout.wellbeing ?? null,
+          programRef: activeWorkout.programRef ?? null,
+        })
+      : null;
+  const stepHint = nextSetHint
+    ? { weightKg: nextSetHint.weightKg, reps: nextSetHint.reps }
+    : null;
+  const stepKg = weightStepKg(
+    it.exerciseId ? findExerciseById(it.exerciseId) : null,
+  );
 
   const startRest = () => {
     if (activeWorkout.endedAt || isRetro || restSec == null) return;
@@ -282,7 +315,8 @@ export function WorkoutItemCard({
   // Незаповненого рядка не лишилось — наступний крок «+ Підхід», і кнопка
   // це каже заливкою. Інакше після ✓ останнього рядка (а в ретро — після
   // введених повторів) екран не підказував, куди далі.
-  const addSetIsNext = currentIdx === -1;
+  const addSetIsNext =
+    currentIdx === -1 && !(hasNextExercise && sets.length > 0);
 
   // Тип вирішується до першого підходу: після зарахованого перемикач
   // зникає (журнал канону 2026-09-11, спека типу виміру).
@@ -411,6 +445,9 @@ export function WorkoutItemCard({
                 isRetro ? undefined : (done) => updateSet(idx, { done })
               }
               onChangeSetType={(setType) => updateSet(idx, { setType })}
+              weightStepKg={stepKg}
+              onChangeValues={(patch) => updateSet(idx, patch)}
+              stepHint={stepHint}
             />
           ))}
           {/* Видалення останнього підходу — тиха дія під рядками, а не
@@ -483,32 +520,28 @@ export function WorkoutItemCard({
                   onError={setVoiceErr}
                   onResult={(transcript) => {
                     const parsed = parseWorkoutSetSpeech(transcript);
-                    if (
-                      !parsed ||
-                      (parsed.weight == null &&
-                        parsed.reps == null &&
-                        parsed.sets == null)
-                    ) {
-                      // Мовчазний `return` тут коштував дорожче, ніж
-                      // виглядав: людина говорила, бачила чип із
-                      // розпізнаним текстом — і далі не з'являлось ні
-                      // сету, ні помилки. Збій був невидимий, тому й
-                      // польових скарг на голос не було.
+                    // Без повторів (> 0) фраза не є підходом: «80 кг» чи
+                    // «три підходи» давали зарахований 80×0 / 0×0 і
+                    // стартували відпочинок. Мовчазний `return` теж коштував
+                    // дорожче, ніж виглядав, тож відмова завжди показує
+                    // помилку.
+                    const plan = parsed
+                      ? planVoiceSets(parsed, it.sets || [], isRetro)
+                      : null;
+                    if (!plan?.ok) {
                       setVoiceErr(messages.fizruk.voiceSet.notParsed);
                       return;
                     }
-                    // Сказаний підхід — уже зроблений (✓ у живій сесії);
-                    // у ретро прапорця немає, як до фічі.
-                    const newSet: WorkoutSet = {
-                      weightKg: parsed.weight ?? 0,
-                      reps: parsed.reps ?? 0,
-                      ...(isRetro ? {} : { done: true }),
-                    };
                     setVoiceErr(null);
-                    setSetIds((prev) => [...prev, crypto.randomUUID()]);
-                    updateItem(activeWorkout.id, it.id, {
-                      sets: [...(it.sets || []), newSet],
-                    });
+                    if (plan.appended > 0) {
+                      setSetIds((prev) => [
+                        ...prev,
+                        ...Array.from({ length: plan.appended }, () =>
+                          crypto.randomUUID(),
+                        ),
+                      ]);
+                    }
+                    updateItem(activeWorkout.id, it.id, { sets: plan.sets });
                     startRest();
                   }}
                 />

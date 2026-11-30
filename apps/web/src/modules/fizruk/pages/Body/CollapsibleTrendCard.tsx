@@ -90,7 +90,7 @@ export function CollapsibleTrendCard({
     delta == null || delta === 0
       ? "text-muted"
       : deltaDirection === "neutral"
-        ? "text-subtle"
+        ? "text-muted"
         : (deltaDirection === "up-is-good") === delta > 0
           ? "text-text"
           : "text-text";
@@ -120,7 +120,7 @@ export function CollapsibleTrendCard({
               as="span"
               size="xs"
               className="mb-0!"
-              variant="fizruk"
+              variant="text"
             >
               {title}
             </SectionHeading>
@@ -132,6 +132,7 @@ export function CollapsibleTrendCard({
                 className="text-style-label tabular-nums text-text"
               >
                 <Measure
+                  className="[&>span:last-child]:text-[max(0.72em,12px)]"
                   value={latestValue}
                   unit={latestUnit}
                   fractionDigits={latestValueFractionDigits(latestValue)}
@@ -143,6 +144,7 @@ export function CollapsibleTrendCard({
                   className={cn("text-style-caption", deltaClass)}
                 >
                   <Measure
+                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
                     value={delta}
                     unit={latestUnit}
                     fractionDigits={1}
@@ -150,7 +152,7 @@ export function CollapsibleTrendCard({
                     tone="inherit"
                   />
                   {deltaSince && (
-                    <span className="text-subtle">
+                    <span className="text-muted">
                       {" "}
                       {messages.fizruk.progress.deltaSincePrefix} {deltaSince}
                     </span>

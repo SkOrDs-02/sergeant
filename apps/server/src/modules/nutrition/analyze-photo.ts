@@ -14,6 +14,11 @@ import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
 import { validateImageBase64 } from "../../lib/imageMagic.js";
 import { nutritionPhotoRejectedTotal } from "../../obs/metrics.js";
 import { recordPhotoRefineGrant } from "./photoRefineGrant.js";
+import {
+  isNonEmptyObject,
+  makeAiBadOutputError,
+  sendPhotoRejection,
+} from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 type AnthropicErrorPayload = { error?: { message?: string } };
@@ -28,11 +33,16 @@ ${JSON_TEXT_STYLE_RULE}
 
 КРОК 1 – чи це взагалі їжа. Спершу визнач, чи на фото є їжа або напій.
 Тварина, людина, предмет, краєвид, скріншот, порожній кадр – це НЕ їжа.
+Касовий чек, рахунок, меню закладу чи прайс – це НЕ їжа: на них немає самої
+страви, лише перелік і суми (навіть якщо там названі страви, ціни й позиції).
 Етикетка, цінник чи упаковка продукту – це ЇЖА: на них написано, що саме
-всередині, тож обробляй їх за КРОКОМ 2а, а не відмовляй.
+всередині, тож обробляй їх за КРОКОМ 2а, а не відмовляй. Це про етикетку
+продукту з назвою, вагою чи харчовою цінністю, а не про касовий чек.
 Якщо їжі немає: "isFood": false, у "dishName" напиши, що насправді на фото
-(наприклад "Кіт", "Собака"), у "notFoodKind" – категорію кадру: "animal" для
-тварини, "person" для людини, "other" для решти. "macros" – усі null,
+(наприклад "Кіт", "Касовий чек"), у "notFoodKind" – категорію кадру: "animal"
+для тварини, "person" для людини, "other" для решти. Для чека чи рахунку став
+"notFoodKind": "other" і "notFoodHint": "receipt"; для меню чи прайсу
+"notFoodKind": "other" і "notFoodHint": "menu". "macros" – усі null,
 "ingredients" і "questions" – порожні масиви. Не вигадуй страву і не питай про
 порцію того, чого не їдять.
 
@@ -80,6 +90,7 @@ ${JSON_TEXT_STYLE_RULE}
 {
   "isFood": boolean,
   "notFoodKind": "animal"|"person"|"other"|null,
+  "notFoodHint": "receipt"|"menu"|null, // лише для чека/меню при isFood=false
   "dishName": string,
   "confidence": number, // 0..1
   "portion": { "label": string, "gramsApprox": number|null }|null,
@@ -147,17 +158,7 @@ export default async function handler(
       endpoint: "analyze-photo",
       reason: validation.code,
     });
-    const status = validation.code === "TOO_LARGE" ? 413 : 415;
-    res.status(status).json({
-      code: validation.code,
-      detail: validation.detail,
-      ...(validation.code === "MAGIC_MISMATCH"
-        ? {
-            declared_mime: validation.declaredMime,
-            detected_mime: validation.detectedMime,
-          }
-        : {}),
-    });
+    sendPhotoRejection(req, res, validation);
     return;
   }
   const mediaType = validation.mimeType;
@@ -203,12 +204,25 @@ export default async function handler(
   const text = extractAnthropicText(data);
 
   const jsonParsed = extractJsonFromText(text);
+  // Обірваний / не-JSON вивід: 502 (квота повертається, грант не пишемо).
+  if (!isNonEmptyObject(jsonParsed))
+    throw makeAiBadOutputError(res, "analyze-photo");
   const result = normalizePhotoResult(jsonParsed);
 
   // sec-14: після УСПІШНОГО аналізу refine цього ж кадру протягом 24 год —
   // продовження тієї самої дії, і квоту не списує (ADR-0100). Не кидає: збій
   // запису гранту відповідь не ламає, лише refine спише week:photo.
-  await recordPhotoRefineGrant(userId, b64);
+  // «Не їжа» (тварина, чек, предмет): людина нічого не отримала, а відповідь
+  // дешева. Квоту повертаємо (в межах тієї самої денної стелі, що й для
+  // AI_BAD_OUTPUT), грант refine не пишемо: уточнювати нічого.
+  if (!result.isFood) {
+    res.locals ??= {};
+    res.locals["aiNotFoodRefund"] = true;
+  } else {
+    await recordPhotoRefineGrant(userId, b64);
+  }
 
-  res.status(200).json({ result, rawText: text || null });
+  // `rawText` лишається в контракті, але веб його не показує: сире слово моделі
+  // клієнтові не потрібне (як і в `refine-photo`).
+  res.status(200).json({ result, rawText: null });
 }

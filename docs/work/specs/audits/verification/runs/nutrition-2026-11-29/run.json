@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "id": "nutrition-2026-11-29",
+  "status": "closed",
+  "createdAt": "2026-11-30T10:49:21.615Z",
+  "kind": "live",
+  "metadata": {
+    "executor": "Claude Code",
+    "deployment": "local stand in a cloud container: production web build served by vite preview, local API; production not touched",
+    "environment": "Linux cloud container without Docker; Node 22 / pnpm 9.15.1; local PostgreSQL 16 with pgvector 0.8 built from source; email, push and Silpo import not configured; CI run separately",
+    "baseUrl": "http://127.0.0.1:4173",
+    "browser": "Playwright Chromium",
+    "viewport": "393x852",
+    "timezone": "Europe/Kyiv",
+    "flags": {
+      "externalIntegrations": false,
+      "coopCoep": false,
+      "e2eSeed": false
+    },
+    "seedRevision": "fresh disposable local test accounts created through the UI; no production data; no secrets or credentials recorded",
+    "accounts": [],
+    "ai": {
+      "mode": "live",
+      "model": "provider default",
+      "configuration": "live provider used only for kitchen equipment runs on 2026-11-30; earlier in the run the provider key was expired, so other AI flows were not exercised",
+      "budgetUsd": 0
+    },
+    "baseline": "full-2026-11-25",
+    "commit": "2fd97eaa9592755918016f6dfb451a239e08a9a1",
+    "dirty": false
+  },
+  "scenarios": [
+    {
+      "id": "JRN-route-contract",
+      "revision": 1,
+      "title": "Повна матриця маршрутів, deep links і сумісність",
+      "suite": "journeys",
+      "modules": ["web", "finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["anonymous", "empty-free", "rich-free"],
+      "source": "docs/engineering/testing/verification/routes.md",
+      "preconditions": "Матрицю routes.md звірено з роутерами на зафіксованому commit.",
+      "steps": [
+        "Відкрити кожну адресу прямим deep link у відповідному auth-стані.",
+        "Для кожної виконати reload, back/forward і перевірити title/heading/query.",
+        "Прогнати aliases, legacy hash, невідомий root і невідомий module subpath."
+      ],
+      "expected": [
+        "Канонічні адреси відтворюють той самий стан після reload.",
+        "Redirect зберігає підтримувані query/hash і не створює зайвого history entry.",
+        "404/fallback контрольований; немає білого екрана чи циклу."
+      ],
+      "evidence": [
+        "route×profile таблиця статусів",
+        "trace неуспішної навігації",
+        "скриншоти винятків"
+      ],
+      "cleanup": "Очистити лише disposable browser contexts.",
+      "pitfalls": "Не рахувати внутрішню вкладку окремим URL; /routine/today є compatibility probe."
+    },
+    {
+      "id": "JRN-domain-crud-lifecycle",
+      "revision": 1,
+      "title": "CRUD і життєвий цикл сутностей чотирьох модулів",
+      "suite": "journeys",
+      "modules": ["finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["rich-free", "edge", "delete-once"],
+      "source": "docs/work/specs/audits/2026-09-01-product-audit/checklists.md",
+      "preconditions": "Окремий disposable seed; відомі очікувані початкові counts.",
+      "steps": [
+        "Створити, змінити й видалити кожну доступну сутність через UI.",
+        "Перевірити validation, double-submit, confirm/undo й cancel.",
+        "Повторити читання після reload і на синхронізованій поверхні."
+      ],
+      "expected": [
+        "Рівно одна мутація, коректний toast і доступний наступний крок.",
+        "Cancel не змінює дані; delete/undo відповідають контракту.",
+        "UI, API й локальний стан не розходяться."
+      ],
+      "evidence": [
+        "матриця entity×create/edit/delete",
+        "network/trace для дефектів",
+        "before/after counts"
+      ],
+      "cleanup": "Видалити створене або знищити disposable акаунт.",
+      "pitfalls": "Не перевикористовувати забруднений seed; receipt/photo/import мають окремі зовнішні залежності."
+    },
+    {
+      "id": "CALC-cross-module-oracles",
+      "revision": 1,
+      "title": "Незалежні оракули розрахунків усіх модулів",
+      "suite": "logic",
+      "modules": ["finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["edge"],
+      "source": "docs/engineering/architecture/domain-invariants.md",
+      "preconditions": "Контрольний seed містить відомі minor units, порції, set reps/weight, schedules і day keys.",
+      "steps": [
+        "Порахувати очікувані суми поза UI з сирих seed-значень.",
+        "Зіставити деталь, overview, analytics/report та AI-read поверхні.",
+        "Повторити на межі дня/DST і з transfer/archived/empty records."
+      ],
+      "expected": [
+        "Finyk: minor units без проміжного округлення, transfers виключені де вимагає метрика.",
+        "Nutrition/Fizruk: порції, pantry ledger, tonnage й формули збігаються з каноном.",
+        "Routine і personal day keys беруть device-local; server reports/finance periods — Europe/Kyiv."
+      ],
+      "evidence": [
+        "таблиця raw→formula→expected→actual",
+        "seed revision",
+        "timezone/date matrix"
+      ],
+      "cleanup": "Знищити edge seed.",
+      "pitfalls": "Не переносити Europe/Kyiv на особисту добу; не брати UI як власний оракул."
+    },
+    {
+      "id": "AI-tool-safety-and-errors",
+      "revision": 1,
+      "title": "AI tools: реальні читання, мутації, підтвердження й помилки",
+      "suite": "ai",
+      "modules": ["ai", "finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["rich-pro", "edge"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Live model/config записані; бюджет ≤5 USD; disposable дані для мутацій.",
+      "steps": [
+        "Запросити читання й безпечну мутацію в кожному домені та звірити executor result.",
+        "Для ризикової дії перевірити confirm, cancel і повтор без дубля.",
+        "Подати unknown/foreign ID, tool error, interruption і вичерпання квоти."
+      ],
+      "expected": [
+        "Відповідь ґрунтується на actual tool result, а не вигаданому успіху.",
+        "Ризикова дія не виконується до confirm; cancel нічого не змінює.",
+        "Помилки людяні, quota/refund не створює empty success."
+      ],
+      "evidence": [
+        "redacted prompt/response",
+        "tool trace і HTTP status",
+        "before/after entity state та usage"
+      ],
+      "cleanup": "Відкотити disposable мутації через UI/API контракт.",
+      "pitfalls": "Не комітити prompts із PII або ключі; mock не є live-доказом."
+    },
+    {
+      "id": "AI-memory-coach-digest-vision",
+      "revision": 1,
+      "title": "AI memory, coach, digest, receipt/photo й provenance",
+      "suite": "ai",
+      "modules": ["ai", "nutrition", "finyk"],
+      "modes": ["full"],
+      "profiles": ["rich-pro"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Достатній seed або явно недостатні дані; flags/model/provider зафіксовані.",
+      "steps": [
+        "Створити/застосувати/видалити memory fact і перевірити unavailable/flag-off.",
+        "Зіставити coach/digest числа та причинність із сирими даними.",
+        "Прогнати receipt/photo через manual review, виправлення й save."
+      ],
+      "expected": [
+        "Memory lifecycle не переживає delete й не протікає між users.",
+        "Coach/digest чесно кажуть про брак даних і не вигадують кореляції.",
+        "Vision output не зберігається до review; суми після правки точні."
+      ],
+      "evidence": [
+        "redacted traces",
+        "raw-data oracle",
+        "model/config/cost/latency",
+        "review screenshots"
+      ],
+      "cleanup": "Видалити тестові facts, uploads і записи.",
+      "pitfalls": "Не порівнювати моделі без однакового seed/config; медична порада потребує safe boundary."
+    },
+    {
+      "id": "DATA-durability-live",
+      "revision": 1,
+      "title": "Живучість записів: reload, перенос аноніма, офлайн, пристрої, вкладки, вихід",
+      "suite": "data",
+      "modules": [
+        "sync",
+        "web",
+        "finyk",
+        "nutrition",
+        "routine",
+        "fizruk",
+        "ai-memory"
+      ],
+      "modes": ["full"],
+      "profiles": [
+        "sync-same-user-device-a",
+        "sync-same-user-device-b",
+        "isolation-user-a",
+        "isolation-user-b"
+      ],
+      "source": "apps/web/tests/verification-live/data-durability.spec.ts",
+      "preconditions": "Локальний API на :3000 з окремою БД, прод-білд web (VERCEL=1, VITE_API_BASE_URL=http://127.0.0.1:3000) через vite preview на :4173; див. local-environment.md.",
+      "steps": [
+        "Запустити `pnpm -C apps/web exec playwright test -c playwright.verify.config.ts data-durability` з VERIFY_RESULTS і PW_VERIFY_OUT.",
+        "Фази P1-P9: reload аноніма, перенос в акаунт, новий пристрій, офлайн-черга, правки з B, LWW-конфлікт, дві вкладки, вихід із незбереженим, ізоляція користувачів.",
+        "Звести результати скриптом-зведенням JSONL (кожна перевірка = рядок pass/fail з деталлю)."
+      ],
+      "expected": [
+        "Кожен запис у чотирьох модулях і памʼяті профілю переживає reload, доїжджає на сервер і на другий пристрій рівно один раз.",
+        "Після виходу інший користувач не бачить ні локальних, ні серверних даних попереднього."
+      ],
+      "evidence": [
+        "verify-results JSONL",
+        "скріншоти fail-*.png",
+        "SQL-лічильники рядків на сервері"
+      ],
+      "cleanup": "Тимчасова БД перевірки видаляється або лишається ізольованою; прод не зачіпається.",
+      "pitfalls": "P7: Playwright емулює фокус для кожної сторінки, тож повернення до вкладки харнес моделює подією focus, а не bringToFront. Рідкісний білий екран (B1) на одній навігації каскадом валить наступні кроки фази; дивись fail-*.png перед висновками. Прод-варіанти: prod-anon-smoke без акаунта; prod-account-smoke створює акаунт, тож його запускає лише людина."
+    }
+  ],
+  "attempts": [
+    {
+      "id": "nutr1129-JRN-route-contract",
+      "scenarioId": "JRN-route-contract",
+      "status": "not-run",
+      "actual": "Матрицю маршрутів і deep links не проходили.",
+      "reason": "Прогін був аудитом модуля «Їжа» (розрахунки, комора, список покупок, синк), не матрицею маршрутів; мобільний контур на паузі.",
+      "evidence": [],
+      "findingIds": [],
+      "at": "2026-11-30T10:49:35.684Z",
+      "metrics": {}
+    },
+    {
+      "id": "nutr1129-JRN-domain-crud-lifecycle",
+      "scenarioId": "JRN-domain-crud-lifecycle",
+      "status": "fail",
+      "actual": "Живий прохід на локальному стенді (393 px) знайшов дефекти життєвого циклу: «Очистити» і «Видалити позначені» без повернення, «Нутелла 350» зникала зі списку покупок після «До комори», списання понад залишок мовчки видаляло позицію, поля «Порції» й «Хвилин» не очищувались. Виправлено в гілці й перевірено наживо двома колами перевіряльника; незалежна повторна перевірка на проді ще попереду.",
+      "reason": "",
+      "evidence": [
+        {
+          "path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
+          "type": "handoff",
+          "sha256": "4dc9fc4bd5a34d7abcf8ccad93e6c4a00669fb14fb0f68b96bdf7233d671f477"
+        }
+      ],
+      "findingIds": ["FULL-20261129-NUTR-1"],
+      "at": "2026-11-30T10:49:36.505Z",
+      "metrics": {}
+    },
+    {
+      "id": "nutr1129-CALC-cross-module-oracles",
+      "scenarioId": "CALC-cross-module-oracles",
+      "status": "fail",
+      "actual": "Оракул розрахунків із незалежним перевіряльником: 36 перевірок, 29 збіглись, 1 розбіжність (підпис неповного дня без цілі), 6 не піддались перевірці. Знайдено сумування одиниць комори («борошно 10 кг» + 400 г = 10 кг), парсер кількостей і проміжну ціль 1 ккал в історії. Виправлено й перевірено на стенді; надбавку білка з відомою вагою не перевіряли.",
+      "reason": "",
+      "evidence": [
+        {
+          "path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
+          "type": "handoff",
+          "sha256": "4dc9fc4bd5a34d7abcf8ccad93e6c4a00669fb14fb0f68b96bdf7233d671f477"
+        }
+      ],
+      "findingIds": ["FULL-20261129-NUTR-1"],
+      "at": "2026-11-30T10:49:37.381Z",
+      "metrics": {}
+    },
+    {
+      "id": "nutr1129-AI-tool-safety-and-errors",
+      "scenarioId": "AI-tool-safety-and-errors",
+      "status": "not-run",
+      "actual": "AI tools з живою моделлю у прогоні не виконувались.",
+      "reason": "Ключ провайдера в сесії був прострочений; лише дефекти AI-потоків знайдено читанням коду й закрито тестами.",
+      "evidence": [],
+      "findingIds": [],
+      "at": "2026-11-30T10:49:38.132Z",
+      "metrics": {}
+    },
+    {
+      "id": "nutr1129-AI-memory-coach-digest-vision",
+      "scenarioId": "AI-memory-coach-digest-vision",
+      "status": "not-run",
+      "actual": "Фото, план, розбір комори й імпорт чеків з живою моделлю не перевірялись; кухонну техніку з реальною моделлю описано в handoff окремо.",
+      "reason": "Ключ провайдера був прострочений; імпорт чеків Сільпо, push і email на стенді не налаштовані.",
+      "evidence": [],
+      "findingIds": [],
+      "at": "2026-11-30T10:49:38.897Z",
+      "metrics": {}
+    },
+    {
+      "id": "nutr1129-DATA-durability-live",
+      "scenarioId": "DATA-durability-live",
+      "status": "fail",
+      "actual": "Вода з двох пристроїв: 250 + 250 офлайн давали 250; після виправлення складається (300 + 200 = 500), явна правка після додавання перемагає. Також знайдено тиху втрату власного приладу в синку налаштувань кухонної техніки: виправлення покрите юніт- та інтеграційними тестами, наживо на двох пристроях НЕ перевірене.",
+      "reason": "",
+      "evidence": [
+        {
+          "path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md",
+          "type": "handoff",
+          "sha256": "4dc9fc4bd5a34d7abcf8ccad93e6c4a00669fb14fb0f68b96bdf7233d671f477"
+        }
+      ],
+      "findingIds": ["FULL-20261129-NUTR-1"],
+      "at": "2026-11-30T10:49:39.769Z",
+      "metrics": {}
+    }
+  ],
+  "closedAt": "2026-11-30T10:49:44.231Z",
+  "outcome": "incomplete"
+}

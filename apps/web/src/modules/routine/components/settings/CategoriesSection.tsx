@@ -141,8 +141,8 @@ export function CategoriesSection({
                           return;
                         }
                       }
-                      setRoutine((s) =>
-                        updateCategory(s, editingCatId, {
+                      setRoutine(
+                        updateCategory(loadRoutineState(), editingCatId, {
                           name: catDraft.name,
                           emoji: catDraft.emoji,
                         }),
@@ -191,8 +191,12 @@ export function CategoriesSection({
                       setNameError(messages.validation.categoryNameDuplicate);
                       return;
                     }
-                    setRoutine((s) =>
-                      createCategory(s, trimmed, catDraft.emoji),
+                    setRoutine(
+                      createCategory(
+                        loadRoutineState(),
+                        trimmed,
+                        catDraft.emoji,
+                      ),
                     );
                     resetDraft();
                   }}
@@ -248,14 +252,17 @@ export function CategoriesSection({
                           variant="ghost"
                           className="rounded-lg text-subtle hover:text-danger"
                           onClick={() => {
-                            const habitIds = routine.habits
+                            // Знімок для undo і сама зміна беруться з ОДНОГО base;
+                            // рахуємо поза updater-ом (`deleteCategory` пише у сховище).
+                            const base = loadRoutineState();
+                            const habitIds = base.habits
                               .filter((habit) => habit.categoryId === c.id)
                               .map((habit) => habit.id);
-                            const index = routine.categories.findIndex(
+                            const index = base.categories.findIndex(
                               (category) => category.id === c.id,
                             );
                             const wasEditing = editingCatId === c.id;
-                            setRoutine((s) => deleteCategory(s, c.id));
+                            setRoutine(deleteCategory(base, c.id));
                             if (wasEditing) {
                               setEditingCatId(null);
                               resetDraft();
