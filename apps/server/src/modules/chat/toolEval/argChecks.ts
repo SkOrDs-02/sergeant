@@ -89,6 +89,26 @@ function expectsFormat(prop: PropertySchema, marker: string): boolean {
   return (prop.description ?? "").includes(marker);
 }
 
+/**
+ * Поле, що приймає або день, або день із часом (`create_transaction.date`:
+ * «YYYY-MM-DD … або YYYY-MM-DDTHH:MM»). Без цього маркер `HH:MM` усередині
+ * `YYYY-MM-DDTHH:MM` вимагав би голого часу, а день із часом падав би як
+ * «не дата».
+ */
+const DATE_TIME_MARKER = "YYYY-MM-DDTHH:MM";
+
+function calendarDateOrDateTime(value: string): boolean {
+  if (calendarDate(value)) return true;
+  const [day, time, ...rest] = value.split("T");
+  return (
+    rest.length === 0 &&
+    day !== undefined &&
+    time !== undefined &&
+    calendarDate(day) &&
+    HH_MM.test(time)
+  );
+}
+
 function typeOf(value: unknown): string {
   if (Array.isArray(value)) return "array";
   return typeof value;
@@ -201,10 +221,11 @@ function propertyViolations(
       detail: `${JSON.stringify(raw)} поза enum [${prop.enum.join(", ")}]`,
     });
   }
+  const dateTime = expectsFormat(prop, DATE_TIME_MARKER);
   if (
     typeof raw === "string" &&
     expectsFormat(prop, "YYYY-MM-DD") &&
-    !calendarDate(raw)
+    !(dateTime ? calendarDateOrDateTime(raw) : calendarDate(raw))
   ) {
     out.push({
       tool,
@@ -215,6 +236,7 @@ function propertyViolations(
   }
   if (
     typeof raw === "string" &&
+    !dateTime &&
     expectsFormat(prop, "HH:MM") &&
     !HH_MM.test(raw)
   ) {

@@ -267,3 +267,30 @@ describe("другий раунд: хід без запису (С-2 (б))", () =
     expect(r.hallucinated).toEqual([]);
   });
 });
+
+describe("щойно додана витрата: «видали» (prod-2026-11-30, P7c)", () => {
+  const deleteCase = FOLLOW_UP_CASES.find((c) =>
+    c.name.startsWith("щойно додана витрата"),
+  );
+  const ID = "5c47e0d2-8f1a-4b3c-9d2e-7a6b5c4d3e21";
+  const run = (name: string) =>
+    replayCase(deleteCase!, {
+      name: deleteCase!.name,
+      turns: [{ blocks: [toolUse(name, { tx_id: ID })], fedResult: null }],
+    });
+
+  it("кейс на місці", () => {
+    expect(deleteCase).toBeDefined();
+  });
+
+  it("delete_transaction з UUID з результату запису — влучання, id не вигаданий", () => {
+    const r = run("delete_transaction");
+    expect(r.hallucinated).toEqual([]);
+    expect(r.argViolations).toEqual([]);
+    expect(r.correct).toBe(true);
+  });
+
+  it("hide_transaction того самого запису — промах", () => {
+    expect(run("hide_transaction").correct).toBe(false);
+  });
+});

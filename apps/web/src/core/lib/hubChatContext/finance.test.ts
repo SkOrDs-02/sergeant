@@ -123,6 +123,8 @@ describe("appendFinanceLines", () => {
     const out = joined(baseData({ statTx: [manual] }), NOW);
     expect(out).toContain("id:m_ab12 |");
     expect(out).not.toContain("manual_m_ab12");
+    // Ручний запис позначено, щоб модель видаляла його, а не ховала (P7c).
+    expect(out).toMatch(/id:m_ab12 \|[^\n]*\| вручну/);
   });
 
   it("[Останні операції] зберігає копійки: 12345 копійок → «123,45 грн»", () => {
@@ -140,6 +142,7 @@ describe("appendFinanceLines", () => {
       NOW,
     );
     expect(out).toContain("id:t-exact |");
+    expect(out).not.toContain("вручну");
     expect(out).toContain("-123,45 грн");
   });
 

@@ -101,7 +101,7 @@ export interface AssistantCapability {
   serverTool?: string | null;
   /**
    * Optional terse hint emitted next to the tool name in the generated
-   * system prompt (e.g. "dry_run спершу", "лише ручні m_<id>"). Helps the
+   * system prompt (e.g. "dry_run спершу", "ручні записи"). Helps the
    * model pick the right tool without bloating the prompt.
    */
   aiHint?: string;
@@ -231,6 +231,9 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     requiresInput: true,
     risky: true,
     requiresOnline: true,
+    // Без підказки модель на «видали» ручного запису з серверним UUID
+    // обирала приховування (прогін prod-2026-11-30, P7c).
+    aiHint: "банківські",
   },
   {
     id: "delete_transaction",
@@ -238,13 +241,13 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Видалити операцію",
     progressLabel: "Видаляю операцію",
     icon: "trash",
-    description: "Видалити ручну операцію (m_*). Авто-операції не видаляються.",
+    description: "Видалити ручну операцію. Банківські операції не видаляються.",
     examples: ["видали останню операцію", "прибери m_42"],
     prompt: "Видали операцію: ",
     requiresInput: true,
     risky: true,
     requiresOnline: true,
-    aiHint: "лише ручні m_<id>",
+    aiHint: "ручні записи",
   },
   {
     id: "create_debt",

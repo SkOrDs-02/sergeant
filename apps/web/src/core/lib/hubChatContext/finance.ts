@@ -191,8 +191,12 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
     const date = t.time ? formatDateTimeShort(new Date(t.time * 1000)) : "";
     // Ручна операція у всесвіті має id `manual_<id>`, а чат-тули (delete,
     // hide, change_category, split) шукають її за сирим id запису.
+    // «вручну» — сигнал моделі, що запис видаляється `delete_transaction`:
+    // за форматом id (серверний UUID) його не відрізнити від банківського
+    // (prod-2026-11-30, P7c).
+    const origin = t.manualId ? " | вручну" : "";
     lines.push(
-      `  id:${t.manualId ?? t.id} | ${date} | ${t.description || "—"} | ${fmtExact(t.amount / 100)} грн | ${cat.label}`,
+      `  id:${t.manualId ?? t.id} | ${date} | ${t.description || "—"} | ${fmtExact(t.amount / 100)} грн | ${cat.label}${origin}`,
     );
   });
 }
