@@ -42,6 +42,7 @@ describe("getPresetModule", () => {
     expect(getPresetModule("finyk")?.fallback.label).toBe("Своя витрата");
     expect(getPresetModule("nutrition")?.items).toEqual([]);
     expect(getPresetModule("fizruk")?.fallback.action).toBe("start_workout");
+    expect(getPresetModule("fizruk")?.title).toBe("Перше тренування");
   });
 });
 

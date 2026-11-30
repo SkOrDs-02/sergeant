@@ -10,13 +10,17 @@ import { resolveStrongIdNamespace } from "../lib/strongIdNamespace";
 import type { FizrukData } from "@sergeant/fizruk-domain";
 import {
   commitStrongImport,
+  guessStrongDistanceUnit,
   matchStrongExercises,
   parseStrongWeightCsv,
   parseStrongWorkoutCsv,
+  scanStrongDistances,
+  type StrongDistanceUnit,
   type StrongExerciseMatch,
   type StrongImportSelection,
   type StrongWeightUnit,
 } from "../lib/strongImport";
+import { StrongDistanceUnitPicker } from "./StrongDistanceUnitPicker";
 
 interface StrongImportReviewProps {
   readonly open: boolean;
@@ -41,12 +45,27 @@ export function StrongImportReview({
   const [workoutText, setWorkoutText] = useState("");
   const [weightText, setWeightText] = useState("");
   const [weightUnit, setWeightUnit] = useState<StrongWeightUnit>("kg");
+  // `null` = людина ще не обирала: діє підказка з чисел файлу. Новий файл
+  // скидає вибір (`loadWorkoutText`), бо одиниця належить файлу.
+  const [chosenDistanceUnit, setChosenDistanceUnit] =
+    useState<StrongDistanceUnit | null>(null);
   const [selection, setSelection] = useState<StrongImportSelection>({});
+
+  const distanceSamples = useMemo(
+    () => (workoutText.trim() ? scanStrongDistances(workoutText) : []),
+    [workoutText],
+  );
+  const distanceUnit =
+    chosenDistanceUnit ?? guessStrongDistanceUnit(distanceSamples);
 
   const parsed = useMemo(() => {
     if (!workoutText.trim()) return null;
     try {
-      const draft = parseStrongWorkoutCsv(workoutText, weightUnit);
+      const draft = parseStrongWorkoutCsv(
+        workoutText,
+        weightUnit,
+        distanceUnit,
+      );
       const matches = matchStrongExercises(draft, exercises);
       const weightDraft =
         weightText.trim() && idNamespace
@@ -63,6 +82,7 @@ export function StrongImportReview({
     }
   }, [
     copy.parseFailed,
+    distanceUnit,
     exercises,
     idNamespace,
     weightText,
@@ -105,6 +125,11 @@ export function StrongImportReview({
     const file = event.target.files?.[0];
     if (!file) return;
     setter(await file.text());
+  };
+
+  const loadWorkoutText = (text: string) => {
+    setChosenDistanceUnit(null);
+    setWorkoutText(text);
   };
 
   const selectedExerciseId = (match: StrongExerciseMatch): string =>
@@ -158,7 +183,7 @@ export function StrongImportReview({
             <Input
               type="file"
               accept=".csv,text/csv"
-              onChange={(event) => void readFile(event, setWorkoutText)}
+              onChange={(event) => void readFile(event, loadWorkoutText)}
             />
           </label>
           <label className="block space-y-1.5 text-style-caption text-text">
@@ -189,6 +214,14 @@ export function StrongImportReview({
             ))}
           </div>
         </fieldset>
+
+        {distanceSamples.length > 0 ? (
+          <StrongDistanceUnitPicker
+            samples={distanceSamples}
+            value={distanceUnit}
+            onChange={setChosenDistanceUnit}
+          />
+        ) : null}
 
         {parsed?.error ? (
           <p className="rounded-panel border border-danger/30 bg-danger/10 p-3 text-style-caption text-danger-strong">
