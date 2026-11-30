@@ -17,6 +17,7 @@
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { trackOutboxWrite } from "./outboxCheckpoint.js";
+import type { StagedWriteClient } from "./stagedWriteClient.js";
 import { notifyOutboxEnqueued } from "./outboxNudge.js";
 import { isSyncableUserId } from "./syncableUserId.js";
 
@@ -132,7 +133,87 @@ export function enqueueOutboxUpsert(
   return chained;
 }
 
-async function enqueueOutboxUpsertLocked(
+/**
+ * Клієнт пакета (`stagedWriteClient.ts`), без імпорту самого модуля: цей
+ * файл на eager-шляху, а пакет потрібен лише модульним адаптерам.
+ */
+function asStaged(client: SqliteMigrationClient): StagedWriteClient | null {
+  return typeof (client as Partial<StagedWriteClient>).stageOutboxInsert ===
+    "function"
+    ? (client as StagedWriteClient)
+    : null;
+}
+
+// AI-NOTE: не `async`. Прямий шлях мусить лишити рівно ту саму кількість
+// мікротасків, що й до пакетів: fire-and-forget викликачі (Рутина) і їхній
+// SQL-снапшот залежать від порядку переплетення з наступними записами.
+function enqueueOutboxUpsertLocked(
+  client: SqliteMigrationClient,
+  input: OutboxUpsertInput,
+): Promise<EnqueueOutboxUpsertResult> {
+  const staged = asStaged(client);
+  if (!staged) return enqueueDirect(client, input);
+  return enqueueStaged(staged, input).catch((error: unknown) => {
+    // Викликачі ковтають помилку enqueue (`.catch(() => {})`). У пакеті це
+    // означало б рядок без опа, тож пакет псується і не комітиться цілим.
+    staged.poison(error);
+    throw error;
+  });
+}
+
+/**
+ * Постановка в пакет (FULL-20261129-FIZRUK-14): усі перевірки на справжній
+ * базі, а `INSERT` лягає разом із рядком модуля в одній транзакції.
+ * `id` невідомий до коміту, тож `null`; штовхає writer сам коміт.
+ */
+async function enqueueStaged(
+  staged: StagedWriteClient,
+  input: OutboxUpsertInput,
+): Promise<EnqueueOutboxUpsertResult> {
+  const { userId, table, op, row, clientTs, idempotencyKey } = input;
+  if (typeof userId !== "string" || userId.length === 0) {
+    throw new Error(
+      "enqueueOutboxUpsert: userId is required (NOT NULL column).",
+    );
+  }
+  if (!isSyncableUserId(userId)) {
+    return { id: null, inserted: false, skipped: "non-syncable-user" };
+  }
+  const { ensureOutboxSchema } = await import("./outboxSchema.js");
+  await ensureOutboxSchema(staged.target);
+
+  // Найновіший `pending` для таблиці після коміту — це останній оп цього ж
+  // пакета, якщо він є; інакше рядок, що вже лежить у базі.
+  const tail = staged.stagedOutboxTail(table);
+  const duplicate = tail
+    ? tail.op === op &&
+      canonicalizeRowForDedup(tail.row, tail.clientTs) ===
+        canonicalizeRowForDedup(row, clientTs)
+    : (await findDuplicatePending(staged.target, {
+        userId,
+        table,
+        op,
+        row,
+        clientTs,
+      })) !== null;
+  if (duplicate) return { id: null, inserted: false, skipped: null };
+
+  // Перевірки ключа ідемпотентності немає: `INSERT OR IGNORE` по
+  // унікальному ключу дає той самий результат без зайвого звернення.
+  staged.stageOutboxInsert(
+    {
+      sql: `INSERT OR IGNORE INTO sync_op_outbox
+       (user_id, table_name, op, row, client_ts, idempotency_key)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+      bind: [userId, table, op, JSON.stringify(row), clientTs, idempotencyKey],
+    },
+    table,
+    { op, row, clientTs },
+  );
+  return { id: null, inserted: true, skipped: null };
+}
+
+async function enqueueDirect(
   client: SqliteMigrationClient,
   input: OutboxUpsertInput,
 ): Promise<EnqueueOutboxUpsertResult> {

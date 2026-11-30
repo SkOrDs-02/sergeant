@@ -49,6 +49,7 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set([
   "exec",
   "run",
   "all",
+  "batch",
   "diagnostics",
   "close",
   "wipe",

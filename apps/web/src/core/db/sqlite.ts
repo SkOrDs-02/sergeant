@@ -25,6 +25,7 @@ import {
   markPendingSqliteWipe,
 } from "./sqliteOrphanCleanup.js";
 import { markKvAnonPartition, refreshKvWarmCache } from "./kvStoreBoot.js";
+import type { SqliteBatchClient } from "./sqliteBatch.js";
 import type { SqliteConnection } from "./sqliteConnection.js";
 import {
   markAnonPartitionDirty,
@@ -739,6 +740,12 @@ function markAnonDirtyBeforeWrites(conn: SqliteConnection): SqliteConnection {
       if (sqlMayWriteAnonData(sql)) markAnonPartitionDirty();
       return conn.run(sql, bind);
     },
+    batch(statements) {
+      if (statements.some((s) => sqlMayWriteAnonData(s.sql))) {
+        markAnonPartitionDirty();
+      }
+      return conn.batch(statements);
+    },
     all(sql, bind, rowMode) {
       if (sqlMayWriteAnonData(sql)) markAnonPartitionDirty();
       return conn.all(sql, bind, rowMode);
@@ -757,13 +764,18 @@ function markAnonDirtyBeforeWrites(conn: SqliteConnection): SqliteConnection {
  * (контракт це допускав завжди: `void | Promise<void>` / `R[] | Promise<R[]>`),
  * бо база живе у воркері.
  */
-function makeMigrationClient(conn: SqliteConnection): SqliteMigrationClient {
+function makeMigrationClient(conn: SqliteConnection): SqliteBatchClient {
   return {
     exec(sql) {
       return conn.exec(sql);
     },
     run(sql, params) {
       return conn.run(sql, params ?? []);
+    },
+    // Атомарний пакет (`sqliteBatch.ts`): рядок модуля і його оп у
+    // `sync_op_outbox` однією транзакцією у воркері.
+    batch(statements) {
+      return conn.batch(statements);
     },
     async all<R extends Record<string, unknown> = Record<string, unknown>>(
       sql: string,

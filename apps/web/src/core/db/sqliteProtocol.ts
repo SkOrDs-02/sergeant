@@ -39,6 +39,12 @@ export type SqliteWorkerRowMode = "array" | "object";
 /** Параметри прив'язки. Структурований клон вміє все, що приймає sqlite-wasm. */
 export type SqliteWorkerBind = readonly unknown[];
 
+/** Один стейтмент пакета `batch`: SQL із параметрами, без результату. */
+export interface SqliteWorkerStatement {
+  readonly sql: string;
+  readonly bind: SqliteWorkerBind;
+}
+
 export type SqliteWorkerRequest =
   | {
       readonly id: number;
@@ -82,6 +88,23 @@ export type SqliteWorkerRequest =
       readonly sql: string;
       readonly bind: SqliteWorkerBind;
       readonly rowMode: SqliteWorkerRowMode;
+    }
+  | {
+      readonly id: number;
+      /**
+       * Пакет записів однією транзакцією (`BEGIN IMMEDIATE … COMMIT`).
+       *
+       * AI-CONTEXT: зʼєднання одне на всіх писарів (модулі, читач синку,
+       * `kv_store`), тож `BEGIN`/`COMMIT` окремими повідомленнями ковтали б
+       * чужі записи, що встигли між ними (див. коментар rel-11 у
+       * `syncEngineReader.ts`). Пакет виконується у воркері синхронно, від
+       * `BEGIN` до `COMMIT` без жодного `await`, тож чуже повідомлення між
+       * його стейтментами вклинитись не може. Збій будь-якого стейтмента
+       * відкочує весь пакет (FULL-20261129-FIZRUK-14: рядок і його оп у
+       * `sync_op_outbox` лягають разом або не лягають зовсім).
+       */
+      readonly kind: "batch";
+      readonly statements: readonly SqliteWorkerStatement[];
     }
   | { readonly id: number; readonly kind: "diagnostics" }
   | { readonly id: number; readonly kind: "close" }
@@ -160,7 +183,7 @@ export type SqliteWorkerResponse =
   | {
       readonly id: number;
       readonly ok: true;
-      readonly kind: "exec" | "run" | "close" | "wipe";
+      readonly kind: "exec" | "run" | "batch" | "close" | "wipe";
     }
   | {
       readonly id: number;

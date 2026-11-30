@@ -31,6 +31,7 @@ import type {
   SqliteWorkerRequest,
   SqliteWorkerResponse,
   SqliteWorkerRowMode,
+  SqliteWorkerStatement,
 } from "./sqliteProtocol";
 
 /** Скільки чекаємо на `open`: ініціалізація WASM + підняття пулу. */
@@ -56,6 +57,8 @@ export interface SqliteWorkerConnection {
   readonly imported: boolean;
   exec(sql: string): Promise<void>;
   run(sql: string, bind: SqliteWorkerBind): Promise<void>;
+  /** Пакет записів однією транзакцією у воркері (див. `sqliteProtocol.ts`). */
+  batch(statements: readonly SqliteWorkerStatement[]): Promise<void>;
   all(
     sql: string,
     bind: SqliteWorkerBind,
@@ -259,6 +262,9 @@ async function connect(
     },
     async run(sql, bind) {
       await call({ kind: "run", sql, bind });
+    },
+    async batch(statements) {
+      await call({ kind: "batch", statements });
     },
     async all(sql, bind, rowMode) {
       const response = await call({ kind: "all", sql, bind, rowMode });

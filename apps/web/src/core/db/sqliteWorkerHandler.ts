@@ -172,6 +172,31 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
           rows: Array.isArray(rows) ? rows : [],
         };
       }
+      case "batch": {
+        const target = requireDb();
+        // `BEGIN` поза `try`: якщо транзакцію вже відкрив інший писар
+        // (міграції, перенос анонімних даних), пакет падає цілим, а
+        // `ROLLBACK` у `catch` відкотив би ЧУЖУ транзакцію.
+        target.exec("BEGIN IMMEDIATE");
+        try {
+          for (const statement of request.statements) {
+            target.exec({
+              sql: statement.sql,
+              bind: statement.bind as BindArg,
+            });
+          }
+          target.exec("COMMIT");
+        } catch (err) {
+          try {
+            target.exec("ROLLBACK");
+          } catch {
+            // Транзакції вже немає (SQLite сам відкотив на фатальній
+            // помилці): віддаємо первинну помилку.
+          }
+          throw err;
+        }
+        return { id, ok: true, kind: "batch" };
+      }
       case "diagnostics":
         return { id, ok: true, kind: "diagnostics", result: diagnostics() };
       case "close": {
