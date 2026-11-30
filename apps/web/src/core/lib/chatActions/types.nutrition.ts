@@ -17,6 +17,8 @@ export interface LogMealAction {
     amount_g?: number | string;
     /** `breakfast` / `lunch` / `dinner` / `snack`; без нього — за годиною. */
     meal_type?: string;
+    /** «ГГ:ХХ»; без нього — поточний час пристрою. */
+    time?: string;
   };
 }
 

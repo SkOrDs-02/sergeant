@@ -185,11 +185,31 @@ describe("log_meal · прийом і час", () => {
     expect(meal.time).toBe("12:00");
   });
 
-  it("без валідного прийому — прийом за годиною, час пристрою", () => {
+  it("бере час, який назвала людина, і виводить з нього прийом", () => {
+    call({
+      name: "log_meal",
+      input: { name: "Омлет", kcal: 300, time: "8.30" },
+    });
+    const meal = dayMeals("2026-04-22")[0] as Row;
+    expect(meal.time).toBe("08:30");
+    expect(meal.mealType).toBe("breakfast");
+  });
+
+  it("названий прийом сильніший за годину з часу", () => {
+    call({
+      name: "log_meal",
+      input: { name: "Йогурт", kcal: 120, time: "8:30", meal_type: "snack" },
+    });
+    const meal = dayMeals("2026-04-22")[0] as Row;
+    expect(meal.time).toBe("08:30");
+    expect(meal.mealType).toBe("snack");
+  });
+
+  it("без валідного прийому й часу — прийом за годиною, час пристрою", () => {
     // Системний час заморожено на 12:00 локального часу (beforeEach).
     call({
       name: "log_meal",
-      input: { name: "Кава", kcal: 5, meal_type: "brunch" },
+      input: { name: "Кава", kcal: 5, meal_type: "brunch", time: "25:00" },
     });
     const meal = dayMeals("2026-04-22")[0] as Row;
     expect(meal.time).toBe("12:00");

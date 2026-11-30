@@ -112,6 +112,11 @@ describe("TOOLS strict-mode Anthropic contract", () => {
   // «по», відсутність якої означає паузу без заявленого кінця). `from`
   // зроблено обовʼязковим саме заради цього бюджету — інакше було б 26.
   //
+  // 25 → 26 (2026-11-30, фідбек власника): `log_meal` отримав `time`, бо
+  // «їв о 8:30» записувалось часом повідомлення. Перевіряли альтернативу
+  // зробити `meal_type` обовʼязковим, але тоді модель мусила б вгадувати
+  // прийом, якого людина не назвала, замість дефолту «за годиною».
+  //
   // Правило те саме, що для bundle-бюджетів: підняти можна, але лише в тому
   // ж PR, що додає параметр, і з поясненням. Кожен optional-параметр — це
   // додаткова гілка в граматиці strict-режиму, тож бюджет має рости
@@ -130,7 +135,7 @@ describe("TOOLS strict-mode Anthropic contract", () => {
           (tool) => `${tool.name}:${optionalParameterCount(tool.input_schema)}`,
         )
         .join(", "),
-    ).toBeLessThanOrEqual(25);
+    ).toBeLessThanOrEqual(26);
   });
 
   it("sets additionalProperties=false on every strict object schema", () => {
