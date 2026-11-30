@@ -55,9 +55,9 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
     const fake = new FakeClient({ updated_at: OLDER });
     const o = op({ user_id: "u1", prefs_json: '{"waterGoalMl":2000}' });
 
-    await expect(
-      applyNutritionPrefs(asClient(fake), o, "u1", TS),
-    ).resolves.toEqual({ status: "applied" });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toEqual({ status: "applied" });
+    expect(res).not.toHaveProperty("followUp");
 
     const upd = fake.queries[fake.queries.length - 1]!;
     expect(upd.sql).toContain("SET prefs_json       = $1::jsonb");
@@ -80,9 +80,20 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
       prefs_merge: true,
     });
 
-    await expect(
-      applyNutritionPrefs(asClient(fake), o, "u1", TS),
-    ).resolves.toEqual({ status: "applied" });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    // Злиття: автор отримує злитий стан follow-up-ом (srv:-оп у журналі).
+    expect(res).toEqual({
+      status: "applied",
+      followUp: {
+        table: "nutrition_prefs",
+        pk: { user_id: "u1" },
+        row: {
+          user_id: "u1",
+          prefs_json: JSON.stringify(full),
+          active_pantry_id: null,
+        },
+      },
+    });
 
     const upd = fake.queries[fake.queries.length - 1]!;
     expect(upd.sql).toContain("prefs_json || $1::jsonb");
@@ -97,14 +108,19 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
   });
 
   it("явний active_pantry_id у патчі перезаписується", async () => {
-    const fake = new FakeClient({ updated_at: OLDER }, [{ prefs_json: {} }]);
+    const fake = new FakeClient({ updated_at: OLDER }, [
+      { prefs_json: {}, active_pantry_id: "home" },
+    ]);
     const o = op({
       user_id: "u1",
       prefs_json: "{}",
       active_pantry_id: "home",
       prefs_merge: true,
     });
-    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toMatchObject({
+      followUp: { row: { active_pantry_id: "home" } },
+    });
     const upd = fake.queries[fake.queries.length - 1]!;
     expect(upd.params[1]).toBe("home");
     expect(upd.params[4]).toBe(true);
@@ -150,9 +166,9 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
       active_pantry_id: "home",
       prefs_merge: true,
     });
-    await expect(
-      applyNutritionPrefs(asClient(fake), o, "u1", TS),
-    ).resolves.toEqual({ status: "applied" });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toEqual({ status: "applied" });
+    expect(res).not.toHaveProperty("followUp");
     const ins = fake.queries[fake.queries.length - 1]!;
     expect(ins.sql).toContain("INSERT INTO nutrition_prefs");
     expect(ins.params[1]).toBe('{"dailyTargetKcal":1800}');
@@ -173,9 +189,9 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
   it("першого рядка немає: повний знімок вставляється як є", async () => {
     const fake = new FakeClient(null);
     const o = op({ user_id: "u1", prefs_json: { waterGoalMl: 2500 } });
-    await expect(
-      applyNutritionPrefs(asClient(fake), o, "u1", TS),
-    ).resolves.toEqual({ status: "applied" });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toEqual({ status: "applied" });
+    expect(res).not.toHaveProperty("followUp");
     const ins = fake.queries[fake.queries.length - 1]!;
     expect(ins.sql).toContain("INSERT INTO nutrition_prefs");
     expect(ins.params[1]).toBe('{"waterGoalMl":2500}');

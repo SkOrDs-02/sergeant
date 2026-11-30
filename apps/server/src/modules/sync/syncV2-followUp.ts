@@ -14,23 +14,47 @@ interface PendingFollowUp {
   sourceKey: string;
 }
 
+/**
+ * Канонічний ключ PK рядка за таблицею: вода - `date_key`, `nutrition_prefs` -
+ * лише `user_id` (singleton). `null` - таблиця без follow-up-а або PK неповний.
+ */
+function pkKey(
+  table: string,
+  pk: { date_key?: unknown; user_id?: unknown },
+): string | null {
+  if (table === "nutrition_water_log") {
+    if (typeof pk.date_key !== "string") return null;
+    return `${table}\u0000${JSON.stringify({ date_key: pk.date_key })}`;
+  }
+  if (table === "nutrition_prefs") {
+    if (typeof pk.user_id !== "string") return null;
+    return `${table}\u0000${JSON.stringify({ user_id: pk.user_id })}`;
+  }
+  return null;
+}
+
 /** Ключ PK, який зачіпає оп (для таблиць із follow-up-ом), або `null`. */
 function opPkKey(op: {
   table: string;
   row: Record<string, unknown>;
 }): string | null {
-  if (op.table !== "nutrition_water_log") return null;
-  const dateKey = op.row["date_key"];
-  if (typeof dateKey !== "string") return null;
-  return `${op.table}\u0000${JSON.stringify({ date_key: dateKey })}`;
+  return pkKey(op.table, {
+    date_key: op.row["date_key"],
+    user_id: op.row["user_id"],
+  });
 }
 
 function followUpKey(followUp: AppliedFollowUp): string {
-  return `${followUp.table}\u0000${JSON.stringify({ date_key: followUp.pk["date_key"] })}`;
+  return (
+    pkKey(followUp.table, {
+      date_key: followUp.pk["date_key"],
+      user_id: followUp.pk["user_id"],
+    }) ?? `${followUp.table}\u0000${JSON.stringify(followUp.pk)}`
+  );
 }
 
 /**
- * Збирає follow-up-и одного пуша. Для кожного PK тримає найбільшу (обрізану)
+ * Збирає follow-up-и одного пуша (дельта води, злиття `nutrition_prefs`). Для кожного PK тримає найбільшу (обрізану)
  * мітку серед УСІХ прийнятих оп-ів цього PK у батчі (не лише дельт): до неї
  * `finalizeRow` підтягує серверний `updated_at`.
  */
@@ -72,9 +96,9 @@ export class FollowUpBatch {
 }
 
 /**
- * Читає ФІНАЛЬНИЙ стан рядка і піднімає серверний `updated_at` до
- * `max(мітки оп-ів цього PK у батчі) + 1 мс` (не нижче `updated_at + 1 мс`, не
- * вище `now`); та сама мітка йде в `client_ts` follow-up-а. `null` - рядка немає.
+ * Читає ФІНАЛЬНИЙ стан рядка (вода, `nutrition_prefs`) і піднімає серверний
+ * `updated_at` до `max(мітки оп-ів цього PK у батчі) + 1 мс` (не нижче
+ * `updated_at + 1 мс`, не вище `now + 1 мс`); та сама мітка йде в `client_ts` follow-up-а. `null` - рядка немає.
  *
  * Чому так. Пристрої застосовують follow-up за клієнтським LWW (мітка оп-а проти
  * локального `updated_at`), а сервер приймає наступні `set` за своїм
@@ -120,6 +144,36 @@ async function finalizeRow(
       ts: r.updated_at,
     };
   }
+  if (followUp.table === "nutrition_prefs") {
+    // Та сама мітка, що й для води: серверний `updated_at` = клієнтська мітка
+    // follow-up-а, інакше автор патча (чий власний оп pull відсікає за origin)
+    // пропустив би злитий стан як застарілий або сервер відхилив би його
+    // наступний патч.
+    const res = await client.query<{
+      prefs_json: unknown;
+      active_pantry_id: string | null;
+      updated_at: Date;
+    }>(
+      `UPDATE nutrition_prefs
+          SET updated_at = LEAST(
+                $3::timestamptz,
+                GREATEST(updated_at + interval '1 millisecond', $2::timestamptz))
+        WHERE user_id = $1
+        RETURNING prefs_json, active_pantry_id, updated_at`,
+      [userId, new Date(targetMs), new Date(now.getTime() + 1)],
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      row: {
+        user_id: userId,
+        // Повний знімок рядком, як `rewriteRowAsFullSnapshot` у `applyPrefs`.
+        prefs_json: JSON.stringify(r.prefs_json),
+        active_pantry_id: r.active_pantry_id,
+      },
+      ts: r.updated_at,
+    };
+  }
   return null;
 }
 
@@ -127,7 +181,7 @@ async function finalizeRow(
  * Наприкінці батча дописує в `sync_op_log` по ОДНОМУ серверному оп-у на PK з
  * фінального стану рядка (`op='insert'`, `origin_device_id = NULL`, `client_ts` = підняті
  * `updated_at` рядка). NULL-origin бачить КОЖЕН пристрій, зокрема автор, чий власний оп pull
- * відфільтровує; мітка `now` новіша за будь-яку обрізану клієнтську.
+ * відфільтровує; мітка follow-up-а не нижча за будь-яку прийняту клієнтську.
  *
  * Ключ `srv:<ключ-автора>` + `ON CONFLICT DO NOTHING` страхують гонку. Повтор
  * оп-а автора до apply не доходить (дедуп у `syncV2Push`).
