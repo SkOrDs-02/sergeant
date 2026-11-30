@@ -302,14 +302,24 @@ export async function fetchModuleTables(
       );
       // GDPR: людина забирає свій текст, а не шифротекст (spec
       // health-text-encryption). Legacy plaintext проходить без змін.
+      // Службові мітки LWW `nutrition_prefs` (міграція 181) не дані людини.
       const out =
-        table === "fizruk_injuries"
-          ? rows.map((r) =>
-              typeof r["note"] === "string"
-                ? { ...r, note: decryptHealthText(r["note"]) }
-                : r,
-            )
-          : rows;
+        table === "nutrition_prefs"
+          ? rows.map((r) => {
+              const {
+                prefs_key_ts: _ts,
+                prefs_key_ts_at: _tsAt,
+                ...rest
+              } = r as Row;
+              return rest as Row;
+            })
+          : table === "fizruk_injuries"
+            ? rows.map((r) =>
+                typeof r["note"] === "string"
+                  ? { ...r, note: decryptHealthText(r["note"]) }
+                  : r,
+              )
+            : rows;
       return [table, rowArray(out)] as const;
     }),
   );

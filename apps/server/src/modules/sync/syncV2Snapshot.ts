@@ -226,6 +226,12 @@ export function aliasSnapshotRow(
   table: string,
   row: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (table === "nutrition_prefs") {
+    // Серверні мітки LWW по ключах (міграція 181) клієнтові не потрібні, а в
+    // його SQLite-схемі таких колонок немає.
+    const { prefs_key_ts: _ts, prefs_key_ts_at: _tsAt, ...rest } = row;
+    return rest;
+  }
   if (!DATA_TO_DATA_JSON_TABLES.has(table) || !("data" in row)) return row;
   const { data, ...rest } = row;
   return { ...rest, data_json: JSON.stringify(data ?? null) };

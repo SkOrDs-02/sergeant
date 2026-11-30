@@ -38,7 +38,21 @@ const TIMEOUT_MS = 240_000;
 let container: StartedTestContainer | undefined;
 let testPool: pg.Pool | undefined;
 let ready = false;
-const USERS = ["npp-a", "npp-b", "npp-c", "npp-d", "npp-e"];
+const USERS = [
+  "npp-a",
+  "npp-b",
+  "npp-c",
+  "npp-d",
+  "npp-e",
+  "npp-f",
+  "npp-g",
+  "npp-h",
+  "npp-i",
+  "npp-j",
+  "npp-k",
+  "npp-l",
+  "npp-m",
+];
 
 async function runMigrations(p: pg.Pool): Promise<void> {
   const files = (await fs.readdir(MIGRATIONS_DIR))
@@ -450,5 +464,203 @@ describe("nutrition_prefs: follow-up після злиття патча", () => 
     });
     expect((await dbRow(x))?.prefs["recipePantryMode"]).toBe("only");
     expect(srvOps(await prefsOps(y, "dev-A"))).toHaveLength(0);
+  });
+});
+
+async function keyTsRow(userId: string): Promise<{
+  keyTs: Record<string, number> | null;
+  at: number | null;
+  updated: number;
+  pantry: string | null;
+}> {
+  const r = await testPool!.query<{
+    prefs_key_ts: Record<string, number> | null;
+    at: Date | null;
+    t: Date;
+    active_pantry_id: string | null;
+  }>(
+    `SELECT prefs_key_ts, prefs_key_ts_at AS at, updated_at AS t, active_pantry_id
+       FROM nutrition_prefs WHERE user_id = $1`,
+    [userId],
+  );
+  const row = r.rows[0]!;
+  return {
+    keyTs: row.prefs_key_ts,
+    at: row.at ? row.at.getTime() : null,
+    updated: row.t.getTime(),
+    pantry: row.active_pantry_id,
+  };
+}
+
+describe("nutrition_prefs: LWW по ключах патча (міграція 181)", () => {
+  it("(6) 4а: старіший патч іншого ключа приймається, обидва ключі в БД, follow-up віддає обидва", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-f";
+    const t0 = iso(0);
+    const tB = iso(2000);
+    const tA = iso(400);
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, t0)]);
+    await push(u, "dev-B", [
+      patchOp(u, { kitchenEquipmentCustom: ["Тандир"] }, tB),
+    ]);
+    const [r] = await push(u, "dev-A", [
+      patchOp(u, { dailyTargetKcal: 2100 }, tA),
+    ]);
+    expect(r?.status).toBe("applied");
+
+    const db = await dbRow(u);
+    expect(db?.prefs["dailyTargetKcal"]).toBe(2100);
+    expect(db?.prefs["kitchenEquipmentCustom"]).toEqual(["Тандир"]);
+    expect(db!.ts).toBeGreaterThanOrEqual(Date.parse(tB));
+
+    for (const dev of ["dev-A", "dev-B"]) {
+      const srv = srvOps(await prefsOps(u, dev));
+      const last = srv.at(-1)!;
+      expect(Date.parse(last.client_ts)).toBeGreaterThan(Date.parse(tB));
+      expect(prefsOf(last)["dailyTargetKcal"]).toBe(2100);
+      expect(prefsOf(last)["kitchenEquipmentCustom"]).toEqual(["Тандир"]);
+    }
+    // Інваріант: updated_at ≥ усі мітки, карта узгоджена.
+    const k = await keyTsRow(u);
+    expect(k.at).toBe(k.updated);
+    expect(k.keyTs!["dailyTargetKcal"]).toBe(Date.parse(tA));
+    expect(k.keyTs!["kitchenEquipmentCustom"]).toBe(Date.parse(tB));
+    expect(Math.max(...Object.values(k.keyTs!))).toBeLessThanOrEqual(k.updated);
+  });
+
+  it("(7) той самий ключ, B новіший: lww_conflict, значення B, нового srv: немає", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-g";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    await push(u, "dev-B", [
+      patchOp(u, { recipePantryMode: "only" }, iso(2000)),
+    ]);
+    const before = srvOps(await prefsOps(u, "dev-C")).length;
+    const [r] = await push(u, "dev-A", [
+      patchOp(u, { recipePantryMode: "strict" }, iso(400)),
+    ]);
+    expect(r).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await dbRow(u))?.prefs["recipePantryMode"]).toBe("only");
+    expect(srvOps(await prefsOps(u, "dev-C"))).toHaveLength(before);
+  });
+
+  it("(8) змішаний патч: kcal від A, техніка від B", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-h";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    await push(u, "dev-B", [
+      patchOp(u, { kitchenEquipmentCustom: ["Тандир"] }, iso(2000)),
+    ]);
+    const [r] = await push(u, "dev-A", [
+      patchOp(
+        u,
+        { dailyTargetKcal: 2100, kitchenEquipmentCustom: ["Мангал"] },
+        iso(400),
+      ),
+    ]);
+    expect(r?.status).toBe("applied");
+    const db = await dbRow(u);
+    expect(db?.prefs["dailyTargetKcal"]).toBe(2100);
+    expect(db?.prefs["kitchenEquipmentCustom"]).toEqual(["Тандир"]);
+  });
+
+  it("(9) рядок до міграції (prefs_key_ts NULL): патч нижче updated_at відхилено, вище застосовано, решта матеріалізована", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-i";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    await testPool!.query(
+      `UPDATE nutrition_prefs
+          SET prefs_key_ts = NULL, prefs_key_ts_at = NULL, updated_at = $2
+        WHERE user_id = $1`,
+      [u, new Date(BASE + 2000)],
+    );
+    const [lo] = await push(u, "dev-B", [
+      patchOp(u, { recipePantryMode: "only" }, iso(400)),
+    ]);
+    expect(lo).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    const [hi] = await push(u, "dev-B", [
+      patchOp(u, { dailyTargetKcal: 1900 }, iso(3000)),
+    ]);
+    expect(hi?.status).toBe("applied");
+    const k = await keyTsRow(u);
+    expect(k.keyTs!["recipePantryMode"]).toBe(BASE + 2000);
+    expect(k.keyTs!["kitchenEquipment"]).toBe(BASE + 2000);
+    expect(k.keyTs!["dailyTargetKcal"]).toBe(BASE + 3000);
+  });
+
+  it("(10) повна заміна без ключа K, потім патч K старіший за неї: відхилено; повна заміна старіша за рядок: lww_conflict", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-j";
+    await push(u, "dev-A", [
+      prefsOp(u, { prefs_json: json({ ...FULL, extra: 1 }) }, iso(0)),
+    ]);
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(5000))]);
+    const [p] = await push(u, "dev-B", [patchOp(u, { extra: 2 }, iso(3000))]);
+    expect(p).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await dbRow(u))?.prefs).toEqual(FULL);
+    const [f] = await push(u, "dev-B", [
+      prefsOp(u, { prefs_json: json({ x: 1 }) }, iso(4000)),
+    ]);
+    expect(f).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await dbRow(u))?.prefs).toEqual(FULL);
+  });
+
+  it("(11) запис старим кодом (prefs_key_ts_at != updated_at): старіший патч відхиляється", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-k";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    // Старий код писав prefs_json/updated_at, карту не чіпав.
+    await testPool!.query(
+      `UPDATE nutrition_prefs
+          SET prefs_json = prefs_json || '{"recipePantryMode":"only"}'::jsonb,
+              updated_at = $2
+        WHERE user_id = $1`,
+      [u, new Date(BASE + 4000)],
+    );
+    const [r] = await push(u, "dev-B", [
+      patchOp(u, { recipePantryMode: "strict" }, iso(2000)),
+    ]);
+    expect(r).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await dbRow(u))?.prefs["recipePantryMode"]).toBe("only");
+  });
+
+  it("(12) рівна мітка ключа відхиляється", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-l";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    await push(u, "dev-B", [
+      patchOp(u, { recipePantryMode: "only" }, iso(2000)),
+    ]);
+    const [r] = await push(u, "dev-C", [
+      patchOp(u, { recipePantryMode: "strict" }, iso(2000)),
+    ]);
+    expect(r).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await dbRow(u))?.prefs["recipePantryMode"]).toBe("only");
+  });
+
+  it("(13) active_pantry_id має власну мітку", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-m";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    const withPantry = (id: string, ts: string) => {
+      const o = patchOp(u, { waterGoalMl: 2500 }, ts);
+      (o["row"] as Record<string, unknown>)["active_pantry_id"] = id;
+      return o;
+    };
+    await push(u, "dev-B", [withPantry("home", iso(2000))]);
+    // Старіший патч: ключ нового waterGoalMl... той самий ключ відхилено,
+    // pantry теж (мітка 2000 > 400): нічого не прийнято.
+    const [lo] = await push(u, "dev-A", [withPantry("work", iso(400))]);
+    expect(lo).toMatchObject({ status: "rejected", reason: "lww_conflict" });
+    expect((await keyTsRow(u)).pantry).toBe("home");
+    // Патч іншого ключа з pantry, новішим за мітку pantry: pantry приймається.
+    const o2 = patchOp(u, { recipePantryMode: "only" }, iso(3000));
+    (o2["row"] as Record<string, unknown>)["active_pantry_id"] = "cabin";
+    const [hi] = await push(u, "dev-A", [o2]);
+    expect(hi?.status).toBe("applied");
+    expect((await keyTsRow(u)).pantry).toBe("cabin");
+    // Патч без pantry-ключа в рядку не чіпає pantry навіть з новою міткою.
+    await push(u, "dev-B", [patchOp(u, { waterGoalMl: 3000 }, iso(4000))]);
+    expect((await keyTsRow(u)).pantry).toBe("cabin");
   });
 });

@@ -4,7 +4,6 @@ import { NUTRITION_PREFS_MERGE_FIELD } from "@sergeant/shared";
 import type { SyncV2Op } from "../../../http/schemas.js";
 import { toJsonbParam } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
-import { applyIfNewer } from "../applySync-helpers.js";
 
 /**
  * Розібрати `prefs_json` патча в plain-обʼєкт. `null`, якщо це не JSON-обʼєкт
@@ -35,26 +34,96 @@ function rewriteRowAsFullSnapshot(
 }
 
 /**
- * `nutrition_prefs` — singleton-рядок користувача, LWW за `updated_at`.
+ * Зарезервований ключ карти міток для колонки `active_pantry_id` (вона лежить
+ * поза `prefs_json`, але правиться тим самим патчем).
+ */
+export const ACTIVE_PANTRY_TS_KEY = "@active_pantry_id";
+
+type KeyTsMap = Record<string, number>;
+
+interface LockedPrefsRow {
+  prefs_json: unknown;
+  prefs_key_ts: unknown;
+  /** `prefs_key_ts_at = updated_at` (порівняння в SQL, без втрати мікросекунд). */
+  key_ts_valid: boolean | null;
+  active_pantry_id: string | null;
+  updated_at: Date;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * Карта міток ключів рядка. Карта з БД дійсна лише коли `prefs_key_ts_at =
+ * updated_at` (`key_ts_valid`). Інакше (рядок до міграції 181, запис старим
+ * кодом, відкат коду) МАТЕРІАЛІЗУЄМО: кожному ключу `prefs_json` і
+ * `@active_pantry_id` мітка = `updated_at` рядка. Ключа, якого немає ні в карті,
+ * ні в `prefs_json`, немає й тут (трактується як -∞).
+ */
+function materializeKeyTs(row: LockedPrefsRow): KeyTsMap {
+  if (row.key_ts_valid === true && isPlainObject(row.prefs_key_ts)) {
+    const out: KeyTsMap = {};
+    for (const [k, v] of Object.entries(row.prefs_key_ts)) {
+      const n = Number(v);
+      if (Number.isFinite(n)) out[k] = n;
+    }
+    return out;
+  }
+  const ms = row.updated_at.getTime();
+  const out: KeyTsMap = {};
+  if (isPlainObject(row.prefs_json)) {
+    for (const k of Object.keys(row.prefs_json)) out[k] = ms;
+  }
+  out[ACTIVE_PANTRY_TS_KEY] = ms;
+  return out;
+}
+
+/** Усі ключі blob-а + pantry з однією міткою (вставка / повна заміна). */
+function stampAll(
+  keys: Iterable<string>,
+  ms: number,
+  into: KeyTsMap,
+): KeyTsMap {
+  for (const k of keys) into[k] = ms;
+  into[ACTIVE_PANTRY_TS_KEY] = ms;
+  return into;
+}
+
+/**
+ * `nutrition_prefs` — singleton-рядок користувача.
  *
  * Дві семантики запису `prefs_json`:
- *  - без `prefs_merge` (усі наявні клієнти): повна заміна, як і раніше;
+ *  - без `prefs_merge` (mobile, старі клієнти): повна заміна, LWW по РЯДКУ
+ *    (`updated_at >= clientTs` → `lww_conflict`), як і раніше;
  *  - із `prefs_merge: true` (data-04): `prefs_json` це патч верхніх ключів,
- *    який накладається на серверний знімок (`existing || patch`). Ключі, яких
- *    нема в патчі, лишаються. Контракт — `@sergeant/shared`
- *    (`nutritionPrefsSync.ts`).
+ *    LWW по КЛЮЧАХ: ключ приймається, лише якщо мітка оп-а строго більша за
+ *    мітку ключа в `prefs_key_ts` (міграція 181). Відхилені ключі просто не
+ *    пишуться; `lww_conflict` лише коли програли ВСІ ключі (і pantry). Контракт —
+ *    `@sergeant/shared` (`nutritionPrefsSync.ts`).
+ *
+ * Рядок читається `SELECT … FOR UPDATE`, тож читання карти й запис бачать один
+ * знімок. Мітки по ключах і `updated_at` рядка зв'язані інваріантом
+ * `updated_at ≥ усі мітки`; `updated_at` у гілці злиття піднімається лише через
+ * `GREATEST`, ніколи не опускається (інакше follow-up отримав би мітку нижчу за
+ * мітку іншого пристрою, і той його відкинув би).
  *
  * AI-DANGER: для merge-опа `op.row` ПЕРЕПИСУЄТЬСЯ на злитий повний знімок без
  * прапорця. `syncV2.ts` кладе `op.row` у `sync_op_log` ПІСЛЯ apply, а pull
  * реплеїть журнал на інші пристрої як повну заміну prefs. Якби там лежав
  * голий патч, кожен інший пристрій затер би свої prefs патчем.
  *
- * AI-DANGER: гілка ЗЛИТТЯ з наявним рядком повертає ще й `followUp`
- * (`srv:`-оп із повним злитим рядком, origin NULL). Без нього автор патча лишався
- * без чужих ключів: власний оп pull відсікає за `origin_device_id`, а раніший оп
- * іншого пристрою клієнт пропускає як застарілий (локальний `updated_at`
- * новіший), і автор згодом затирав чужі ключі. Вставка (патч без рядка) і повна
+ * AI-DANGER: гілка ЗЛИТТЯ з наявним рядком і хоча б одним прийнятим ключем
+ * повертає ще й `followUp` (`srv:`-оп із повним злитим рядком, origin NULL).
+ * Без нього автор патча лишався без чужих ключів: власний оп pull відсікає за
+ * `origin_device_id`, а раніший оп іншого пристрою клієнт пропускає як застарілий.
+ * `finalizeRow` у `syncV2-followUp.ts` піднімає `updated_at`, але НЕ чіпає
+ * `prefs_key_ts` (підняття міток ключів зняло б захист від старіших патчів) і
+ * лише підтягує `prefs_key_ts_at`, якщо карта була узгоджена. Вставка і повна
  * заміна follow-up-а не мають: стан рядка там дорівнює тому, що прислав автор.
+ *
+ * AI-DANGER: повна заміна ставить мітку `clientMs` і ключам, яких немає в новому
+ * blob-і, але які були в карті (інакше старіший патч воскресив би видалений ключ).
  */
 export async function applyNutritionPrefs(
   client: PoolClient,
@@ -81,21 +150,21 @@ export async function applyNutritionPrefs(
     if (!patch) return { status: "rejected", reason: "invalid_prefs_patch" };
   }
 
-  const existing = await client.query<{ user_id: string; updated_at: Date }>(
-    `SELECT user_id, updated_at FROM nutrition_prefs WHERE user_id = $1`,
+  const clientMs = clientTs.getTime();
+  const existing = await client.query<LockedPrefsRow>(
+    `SELECT prefs_json, prefs_key_ts, active_pantry_id, updated_at,
+            (prefs_key_ts_at = updated_at) AS key_ts_valid
+       FROM nutrition_prefs
+      WHERE user_id = $1
+        FOR UPDATE`,
     [userId],
   );
-  if (existing.rows.length > 0) {
-    if (existing!.rows[0]!.updated_at.getTime() >= clientTs.getTime()) {
-      return { status: "rejected", reason: "lww_conflict" };
-    }
-  }
+  const current = existing.rows[0];
   // FULL-20261126-NUTR-1: патч без серверного рядка створює його (раніше тут
   // було `retry: prefs_patch_without_base`). Клієнт шле патч, щойно має
   // локальний `prev` (навіть дефолтний кеш нового акаунта), і повного знімка
   // не надсилає ніколи, тож «клієнт повторить, коли базовий рядок зʼявиться»
-  // не збувалось: ціль нового акаунта не доходила до сервера, а outbox
-  // ганяв оп вічно. Рядка немає = жоден пристрій ще не доніс prefs, зливати
+  // не збувалось. Рядка немає = жоден пристрій ще не доніс prefs, зливати
   // нема з чим, тож патч і є перший знімок. Журнал отримує його як повний
   // знімок без прапорця (див. `rewriteRowAsFullSnapshot` нижче).
 
@@ -107,33 +176,69 @@ export async function applyNutritionPrefs(
       ? row["active_pantry_id"]
       : null;
 
-  if (existing.rows.length === 0) {
+  if (!current) {
+    const blob: unknown = patch ?? JSON.parse(prefsJson);
+    const keyTs = stampAll(
+      isPlainObject(blob) ? Object.keys(blob) : [],
+      clientMs,
+      {},
+    );
     await client.query(
       `INSERT INTO nutrition_prefs
-         (user_id, prefs_json, active_pantry_id, created_at, updated_at)
-       VALUES ($1, $2::jsonb, $3, $4, $5)`,
-      [userId, prefsJson, activePantryId, clientTs, clientTs],
+         (user_id, prefs_json, active_pantry_id, created_at, updated_at,
+          prefs_key_ts, prefs_key_ts_at)
+       VALUES ($1, $2::jsonb, $3, $4, $4, $5::jsonb, $4)`,
+      [userId, prefsJson, activePantryId, clientTs, JSON.stringify(keyTs)],
     );
     if (patch) rewriteRowAsFullSnapshot(row, prefsJson);
     return { status: "applied" };
   }
 
   if (!patch) {
-    return applyIfNewer(
-      client,
+    // Повна заміна: LWW по рядку.
+    if (current.updated_at.getTime() >= clientMs) {
+      return { status: "rejected", reason: "lww_conflict" };
+    }
+    const blob: unknown = JSON.parse(prefsJson);
+    const keys = new Set<string>(isPlainObject(blob) ? Object.keys(blob) : []);
+    for (const k of Object.keys(materializeKeyTs(current))) keys.add(k);
+    const keyTs = stampAll(keys, clientMs, {});
+    const res = await client.query(
       `UPDATE nutrition_prefs
          SET prefs_json       = $1::jsonb,
              active_pantry_id = $2,
-             updated_at       = $3
+             updated_at       = $3,
+             prefs_key_ts     = $5::jsonb,
+             prefs_key_ts_at  = $3
        WHERE user_id = $4 AND updated_at < $3`,
-      [prefsJson, activePantryId, clientTs, userId],
+      [prefsJson, activePantryId, clientTs, userId, JSON.stringify(keyTs)],
     );
+    if (res.rowCount === 0) {
+      return { status: "rejected", reason: "lww_conflict" };
+    }
+    return { status: "applied" };
   }
 
-  // Злиття в самому операторі: LWW-предикат і `||` бачать один знімок рядка
-  // (як у `applyIfNewer`). Не-обʼєктний серверний знімок (не повинно бути, але
-  // колонка jsonb) замінюється патчем замість того, щоб `||` склеїв масив.
-  // `active_pantry_id` теж патчиться: відсутній ключ лишає серверне значення.
+  // Злиття по ключах. Рядок заблоковано `FOR UPDATE`, тож карта й запис
+  // узгоджені. Порівняння строге: рівна мітка → відхилено.
+  const keyTs = materializeKeyTs(current);
+  const accepted: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (clientMs > (keyTs[k] ?? -Infinity)) {
+      accepted[k] = v;
+      keyTs[k] = clientMs;
+    }
+  }
+  const pantryOk =
+    "active_pantry_id" in row &&
+    clientMs > (keyTs[ACTIVE_PANTRY_TS_KEY] ?? -Infinity);
+  if (pantryOk) keyTs[ACTIVE_PANTRY_TS_KEY] = clientMs;
+  if (Object.keys(accepted).length === 0 && !pantryOk) {
+    return { status: "rejected", reason: "lww_conflict" };
+  }
+
+  // `updated_at` лише піднімається (GREATEST), права частина SET бачить старі
+  // значення. Не-обʼєктний серверний знімок замінюється прийнятими ключами.
   const merged = await client.query<{
     prefs_json: unknown;
     active_pantry_id?: string | null;
@@ -146,18 +251,26 @@ export async function applyNutritionPrefs(
                                END,
             active_pantry_id = CASE WHEN $5::boolean THEN $2
                                     ELSE active_pantry_id END,
-            updated_at       = $3
-      WHERE user_id = $4 AND updated_at < $3
+            prefs_key_ts     = $6::jsonb,
+            updated_at       = GREATEST(updated_at, $3),
+            prefs_key_ts_at  = GREATEST(updated_at, $3)
+      WHERE user_id = $4
       RETURNING prefs_json, active_pantry_id`,
-    [prefsJson, activePantryId, clientTs, userId, "active_pantry_id" in row],
+    [
+      JSON.stringify(accepted),
+      activePantryId,
+      clientTs,
+      userId,
+      pantryOk,
+      JSON.stringify(keyTs),
+    ],
   );
   const mergedRow = merged.rows[0];
   if (!mergedRow) return { status: "rejected", reason: "lww_conflict" };
   const fullPrefsJson = JSON.stringify(mergedRow.prefs_json);
   rewriteRowAsFullSnapshot(row, fullPrefsJson);
   // Follow-up лише для злиття: результат залежить від стану сервера, а автор
-  // патча його ніколи не бачить (власний оп pull відсікає за origin, а раніший
-  // оп іншого пристрою клієнт пропускає як застарілий). Див. `syncV2-followUp.ts`.
+  // патча його ніколи не бачить. Див. `syncV2-followUp.ts`.
   return {
     status: "applied",
     followUp: {

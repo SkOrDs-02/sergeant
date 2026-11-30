@@ -21,7 +21,13 @@ interface RecordedQuery {
 class FakeClient {
   readonly queries: RecordedQuery[] = [];
   constructor(
-    private readonly existing: { updated_at: Date } | null,
+    private readonly existing: {
+      updated_at: Date;
+      prefs_json?: unknown;
+      prefs_key_ts?: unknown;
+      key_ts_valid?: boolean | null;
+      active_pantry_id?: string | null;
+    } | null,
     private readonly updateReturning: unknown[] = [],
   ) {}
 
@@ -126,8 +132,8 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
     expect(upd.params[4]).toBe(true);
   });
 
-  it("LWW: старіший патч відхиляється, нічого не пишеться", async () => {
-    const fake = new FakeClient({ updated_at: TS });
+  it("LWW: патч, у якого програли всі ключі, відхиляється, нічого не пишеться", async () => {
+    const fake = new FakeClient({ updated_at: TS, prefs_json: { a: 0 } });
     const o = op({ user_id: "u1", prefs_json: { a: 1 }, prefs_merge: true });
     await expect(
       applyNutritionPrefs(asClient(fake), o, "u1", OLDER),
@@ -204,5 +210,131 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
       applyNutritionPrefs(asClient(fake), o, "u1", TS),
     ).resolves.toEqual({ status: "rejected", reason: "user_id_mismatch" });
     expect(fake.queries).toHaveLength(0);
+  });
+});
+
+describe("applyNutritionPrefs: LWW по ключах (міграція 181)", () => {
+  const T_OLD = TS.getTime() - 3_600_000; // OLDER
+  const lastUpdate = (f: FakeClient) => f.queries[f.queries.length - 1]!;
+
+  it("SELECT блокує рядок (FOR UPDATE) і читає карту та узгодженість", async () => {
+    const fake = new FakeClient({ updated_at: OLDER }, [{ prefs_json: {} }]);
+    const o = op({ user_id: "u1", prefs_json: { a: 1 }, prefs_merge: true });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const sel = fake.queries[0]!.sql;
+    expect(sel).toMatch(/FOR UPDATE/);
+    expect(sel).toContain("prefs_key_ts");
+    expect(sel).toContain("prefs_key_ts_at = updated_at");
+  });
+
+  it("частковий вердикт: ключ із новішою міткою відхиляється, решта приймається", async () => {
+    const fake = new FakeClient(
+      {
+        updated_at: new Date(TS.getTime() + 5000),
+        prefs_json: { tech: ["x"], kcal: null },
+        prefs_key_ts: { tech: TS.getTime() + 5000, kcal: T_OLD },
+        key_ts_valid: true,
+      },
+      [{ prefs_json: { tech: ["x"], kcal: 2100 } }],
+    );
+    const o = op({
+      user_id: "u1",
+      prefs_json: { kcal: 2100, tech: ["y"] },
+      prefs_merge: true,
+    });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toMatchObject({ status: "applied", followUp: {} });
+    const upd = lastUpdate(fake);
+    expect(upd.params[0]).toBe('{"kcal":2100}');
+    const keyTs = JSON.parse(upd.params[5] as string);
+    expect(keyTs.kcal).toBe(TS.getTime());
+    expect(keyTs.tech).toBe(TS.getTime() + 5000);
+  });
+
+  it("усі ключі програли: lww_conflict без запису", async () => {
+    const fake = new FakeClient({
+      updated_at: TS,
+      prefs_json: { a: 1 },
+      prefs_key_ts: { a: TS.getTime() },
+      key_ts_valid: true,
+    });
+    const o = op({ user_id: "u1", prefs_json: { a: 2 }, prefs_merge: true });
+    // рівна мітка: відхилено (строге порівняння)
+    await expect(
+      applyNutritionPrefs(asClient(fake), o, "u1", TS),
+    ).resolves.toEqual({ status: "rejected", reason: "lww_conflict" });
+    expect(fake.queries).toHaveLength(1);
+  });
+
+  it("матеріалізація: недійсна карта дає всім ключам мітку updated_at", async () => {
+    const fake = new FakeClient(
+      {
+        updated_at: TS,
+        prefs_json: { a: 1, b: 2 },
+        prefs_key_ts: { a: 1 },
+        key_ts_valid: false,
+      },
+      [{ prefs_json: { a: 1, b: 2, c: 3 } }],
+    );
+    const o = op({
+      user_id: "u1",
+      prefs_json: { a: 9, c: 3 },
+      prefs_merge: true,
+    });
+    // мітка оп-а OLDER < updated_at: a відхилено, c (немає в рядку) прийнято
+    await applyNutritionPrefs(asClient(fake), o, "u1", OLDER);
+    const upd = lastUpdate(fake);
+    expect(upd.params[0]).toBe('{"c":3}');
+    const keyTs = JSON.parse(upd.params[5] as string);
+    expect(keyTs).toEqual({
+      a: TS.getTime(),
+      b: TS.getTime(),
+      "@active_pantry_id": TS.getTime(),
+      c: OLDER.getTime(),
+    });
+  });
+
+  it("злиття піднімає updated_at лише через GREATEST", async () => {
+    const fake = new FakeClient({ updated_at: TS, prefs_json: {} }, [
+      { prefs_json: { a: 1 } },
+    ]);
+    const o = op({ user_id: "u1", prefs_json: { a: 1 }, prefs_merge: true });
+    await applyNutritionPrefs(asClient(fake), o, "u1", OLDER);
+    const sql = lastUpdate(fake).sql;
+    expect(sql).toContain("updated_at       = GREATEST(updated_at, $3)");
+    expect(sql).toContain("prefs_key_ts_at  = GREATEST(updated_at, $3)");
+  });
+
+  it("повна заміна: мітка clientMs для ключів blob-а і старої карти", async () => {
+    const fake = new FakeClient({
+      updated_at: OLDER,
+      prefs_json: { old: 1 },
+      prefs_key_ts: { gone: 1 },
+      key_ts_valid: true,
+    });
+    const o = op({ user_id: "u1", prefs_json: '{"n":1}' });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const upd = lastUpdate(fake);
+    expect(JSON.parse(upd.params[4] as string)).toEqual({
+      n: TS.getTime(),
+      gone: TS.getTime(),
+      "@active_pantry_id": TS.getTime(),
+    });
+  });
+
+  it("вставка проставляє карту й prefs_key_ts_at", async () => {
+    const fake = new FakeClient(null);
+    const o = op({
+      user_id: "u1",
+      prefs_json: { a: 1 },
+      prefs_merge: true,
+    });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const ins = lastUpdate(fake);
+    expect(ins.sql).toContain("prefs_key_ts_at");
+    expect(JSON.parse(ins.params[4] as string)).toEqual({
+      a: TS.getTime(),
+      "@active_pantry_id": TS.getTime(),
+    });
   });
 });
