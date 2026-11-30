@@ -288,13 +288,40 @@ export function useKeyboardAwareOverlay(
     // Пишемо `transform` прямо в стиль вузла, а не через React-стан:
     // pan триває ~200 ms і сипле подіями покадрово, тож рендер-цикл на
     // кожну з них — це той самий джитер, тільки з іншого боку.
+    // AI-CONTEXT: «залиплий» пан після клавіатури (фідбек власника
+    // 2026-11-30: «✓» над клавіатурою іноді лишав чат зсунутим угору,
+    // частіше в порожньому чаті). «✓» знімає фокус, і предикат клавіатури
+    // гасне миттєво, а WebKit інколи так і лишає visual viewport
+    // запанованим (`offsetTop > 0`) без клавіатури. Компенсація зникала, і
+    // аркуш, прив'язаний до layout viewport, їхав угору на величину пану.
+    // Тому: якщо в цій активації клавіатура БУЛА, пан без неї ще
+    // компенсуємо (без zoom це не дія людини) і просимо WebKit його
+    // скинути. Без попередньої клавіатури пан не чіпаємо — його дає
+    // браузерний chrome (тест «гап замалий»).
+    let keyboardSeen = false;
+    let stuckResetRequested = false;
     const applyAnchor = () => {
       const el = overlayRef.current;
       if (!el) return;
       const offsetTop = Math.round(vv.offsetTop);
-      const anchored = offsetTop > 0 && shouldHandleKeyboard(vv);
+      const keyboard = shouldHandleKeyboard(vv);
+      if (keyboard) {
+        keyboardSeen = true;
+        stuckResetRequested = false;
+      }
+      const stuckPan =
+        !keyboard &&
+        keyboardSeen &&
+        offsetTop > 0 &&
+        vv.scale <= NO_ZOOM_SCALE_MAX;
+      if (offsetTop <= 0 && !keyboard) keyboardSeen = false;
+      const anchored = offsetTop > 0 && (keyboard || stuckPan);
       el.style.transform = anchored ? `translate3d(0, ${offsetTop}px, 0)` : "";
-      if (!anchored) {
+      if (stuckPan && !stuckResetRequested) {
+        stuckResetRequested = true;
+        window.scrollTo(0, 0);
+      }
+      if (!anchored || stuckPan) {
         panRevealArmed = true;
         return;
       }
