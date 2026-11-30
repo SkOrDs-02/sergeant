@@ -132,6 +132,42 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
     expect(upd.params[4]).toBe(true);
   });
 
+  it("pantry програв новішій мітці: журнал і follow-up несуть серверне значення", async () => {
+    const fake = new FakeClient(
+      {
+        updated_at: new Date(TS.getTime() + 5000),
+        prefs_json: { a: 0 },
+        prefs_key_ts: { a: 1, "@active_pantry_id": TS.getTime() + 5000 },
+        key_ts_valid: true,
+        active_pantry_id: "home",
+      },
+      [{ prefs_json: { a: 1 }, active_pantry_id: "home" }],
+    );
+    const o = op({
+      user_id: "u1",
+      prefs_json: { a: 1 },
+      active_pantry_id: "work",
+      prefs_merge: true,
+    });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const upd = fake.queries[fake.queries.length - 1]!;
+    expect(upd.params[4]).toBe(false); // pantry відхилено
+    expect(o.row["active_pantry_id"]).toBe("home");
+    expect(res).toMatchObject({
+      status: "applied",
+      followUp: { row: { active_pantry_id: "home" } },
+    });
+  });
+
+  it("без ключа active_pantry_id у патчі журнал його не отримує", async () => {
+    const fake = new FakeClient({ updated_at: OLDER }, [
+      { prefs_json: { a: 1 }, active_pantry_id: "home" },
+    ]);
+    const o = op({ user_id: "u1", prefs_json: { a: 1 }, prefs_merge: true });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(o.row).not.toHaveProperty("active_pantry_id");
+  });
+
   it("LWW: патч, у якого програли всі ключі, відхиляється, нічого не пишеться", async () => {
     const fake = new FakeClient({ updated_at: TS, prefs_json: { a: 0 } });
     const o = op({ user_id: "u1", prefs_json: { a: 1 }, prefs_merge: true });

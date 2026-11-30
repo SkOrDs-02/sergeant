@@ -269,6 +269,14 @@ export async function applyNutritionPrefs(
   if (!mergedRow) return { status: "rejected", reason: "lww_conflict" };
   const fullPrefsJson = JSON.stringify(mergedRow.prefs_json);
   rewriteRowAsFullSnapshot(row, fullPrefsJson);
+  // Рядок журналу несе ФАКТИЧНИЙ стан сервера, а не те, що прислав патч: якщо
+  // pantry програв новішій мітці (`pantryOk=false`), у журналі лежав би
+  // `active_pantry_id` патча з його старою міткою, і пристрій із нижчою локальною
+  // міткою застосував би його. Ключа немає у вхідному рядку — не додаємо: pull
+  // клієнта пропускає `undefined`-колонку (`insertCols`), тобто не чіпає локальну.
+  if ("active_pantry_id" in row) {
+    row["active_pantry_id"] = mergedRow.active_pantry_id ?? null;
+  }
   // Follow-up лише для злиття: результат залежить від стану сервера, а автор
   // патча його ніколи не бачить. Див. `syncV2-followUp.ts`.
   return {
