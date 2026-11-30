@@ -78,7 +78,11 @@ describe("calcNutritionPeriodAverages", () => {
       avgCarbs: 0,
       totalKcal: 0,
       daysLogged: 0,
+      daysWithMeals: 0,
       daysInPeriod: 7,
+      completeDays: 0,
+      incompleteDays: 0,
+      avgKcalCompleteDays: null,
     });
   });
 
@@ -108,5 +112,58 @@ describe("calcNutritionPeriodAverages", () => {
   it("толерує порожній список днів і null-лог", () => {
     expect(calcNutritionPeriodAverages(null, []).daysInPeriod).toBe(0);
     expect(calcNutritionPeriodAverages(null, week).daysLogged).toBe(0);
+  });
+});
+
+describe("calcNutritionPeriodAverages: єдине правило дня і повні/неповні дні", () => {
+  const keys = ["2026-07-20", "2026-07-21"];
+  const meal = (mealType: string, kcal?: number) => ({
+    mealType,
+    macros: kcal == null ? {} : { kcal },
+  });
+
+  it("день із «кавою» без макросів не тягне середнє вниз", () => {
+    const l = {
+      "2026-07-20": { meals: [{ macros: { kcal: 2000 } }] },
+      "2026-07-21": { meals: [meal("snack")] },
+    } as NutritionLogLike;
+    const out = calcNutritionPeriodAverages(l, keys);
+    expect(out.daysLogged).toBe(1);
+    expect(out.avgKcal).toBe(2000);
+  });
+
+  it("розрізняє повні (≥3 типи) і неповні дні", () => {
+    const l = {
+      "2026-07-20": {
+        meals: [
+          meal("breakfast", 500),
+          meal("lunch", 700),
+          meal("dinner", 800),
+        ],
+      },
+      "2026-07-21": { meals: [meal("snack", 300)] },
+    } as NutritionLogLike;
+    const out = calcNutritionPeriodAverages(l, keys);
+    expect(out.completeDays).toBe(1);
+    expect(out.incompleteDays).toBe(1);
+    expect(out.avgKcalCompleteDays).toBe(2000);
+    expect(out.avgKcal).toBe(1150);
+  });
+
+  it("daysWithMeals зберігає стару семантику (прийом на 0 ккал рахується)", () => {
+    const l = {
+      "2026-07-20": { meals: [{ macros: { kcal: 2000 } }] },
+      "2026-07-21": { meals: [meal("snack")] },
+    } as NutritionLogLike;
+    const out = calcNutritionPeriodAverages(l, keys);
+    expect(out.daysWithMeals).toBe(2);
+    expect(out.daysLogged).toBe(1);
+  });
+
+  it("avgKcalCompleteDays = null без повних днів", () => {
+    const l = {
+      "2026-07-21": { meals: [meal("snack", 300)] },
+    } as NutritionLogLike;
+    expect(calcNutritionPeriodAverages(l, keys).avgKcalCompleteDays).toBeNull();
   });
 });

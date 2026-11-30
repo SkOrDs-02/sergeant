@@ -25,6 +25,8 @@
  * (`apps/web/src/modules/nutrition/lib/pantryLowStock.ts`) лишається
  * тонким re-export-ом заради зворотної сумісності імпортів.
  */
+import { normalizeUnit } from "./pantryTextParser.js";
+
 /**
  * Пороги "закінчується" за нормалізованою одиницею виміру. Одиниці поза
  * списком (`уп`, довільний текст із `normalizeUnit`) сигналу не несуть —
@@ -51,7 +53,10 @@ export function isPantryItemLowStock(item: {
 }): boolean {
   if (item.qty == null || !Number.isFinite(item.qty)) return false;
   if (item.qty <= 0) return false;
-  const threshold = LOW_STOCK_THRESHOLD_BY_UNIT[item.unit ?? ""];
-  if (threshold == null) return false;
+  // Одиниця нормалізується («гр» → «г», «літр» → «л»): сирий рядок з ручного
+  // вводу інакше мовчки лишався без порога.
+  const unit = normalizeUnit(item.unit) ?? "";
+  if (!Object.hasOwn(LOW_STOCK_THRESHOLD_BY_UNIT, unit)) return false;
+  const threshold = LOW_STOCK_THRESHOLD_BY_UNIT[unit]!;
   return item.qty <= threshold;
 }

@@ -2,7 +2,7 @@
  * Last validated: 2026-11-18
  * Status: Active
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import {
@@ -15,8 +15,15 @@ import {
   normalizeWaterLog,
   type WaterLog,
 } from "../lib/waterStorage";
+import { noteNutritionWaterDelta } from "../lib/nutritionStorage";
 import { getCachedNutritionSqliteState } from "../lib/sqliteReader";
 import { useNutritionSqliteReadTick } from "../lib/sqliteReadGate";
+import { usePantryFirstPullPending } from "./usePantryFirstPullPending";
+
+import { WATER_DAY_MAX_ML, WATER_DAY_MIN_ML } from "../lib/waterDayLimits";
+
+const WATER_NOT_SAVED =
+  "Воду не збережено: хмара ще не підтягнулась. Спробуй за хвилину.";
 
 /**
  * Рядок «Вода» в аркуші «Додати» модуля (redesign v3.2, позиція 01)
@@ -32,6 +39,12 @@ export interface UseWaterTrackerResult {
   add: (ml: number) => void;
   subtract: (ml: number) => void;
   reset: () => void;
+  /** Виправляє обсяг за довільний день (`YYYY-MM-DD`), межі 0..10000 мл. `false` — значення поза межами. */
+  setDay: (dayKey: string, ml: number) => boolean;
+  /** Новий пристрій чекає першого pull: журнал порожній, ввід заблоковано. */
+  syncing: boolean;
+  /** Останній запис не зберігся (гейт до першого pull); порожній рядок — усе гаразд. */
+  storageErr: string;
 }
 
 /**
@@ -49,6 +62,18 @@ export function waterGoalReachedDay(
     if (ml >= goalMl && (prev[day] ?? 0) < goalMl) return day;
   }
   return null;
+}
+
+/**
+ * Записує намір «додав / відняв N мл» для кожного дня, де значення змінилось
+ * між `prev` і `next`. Саме дельта (а не абсолютний підсумок) їде в синк, тож
+ * паралельні додавання з різних пристроїв складаються. Явні правки значення
+ * (`reset`, `setDay`) цього не викликають і їдуть як абсолютний `set`.
+ */
+function noteWaterChange(prev: WaterLog, next: WaterLog): void {
+  for (const day of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    noteNutritionWaterDelta(day, (next[day] ?? 0) - (prev[day] ?? 0));
+  }
 }
 
 /**
@@ -71,9 +96,19 @@ export function useWaterTracker(goalMl = 0): UseWaterTrackerResult {
     () => loadWaterLog(),
   );
 
+  // Запис, який відкинув гейт «до першого pull», раніше зникав мовчки:
+  // склянка видна, а після pull її немає. Помилку показуємо лише після дії
+  // людини, а не після монтування (на старті гейт відкинув би збереження
+  // порожнього дефолту, і це не помилка).
+  const editedRef = useRef(false);
+  const [storageErr, setStorageErr] = useState("");
   useEffect(() => {
-    saveWaterLog(log);
+    const ok = saveWaterLog(log);
+    if (editedRef.current) setStorageErr(ok ? "" : WATER_NOT_SAVED);
   }, [log]);
+
+  const firstPullPending = usePantryFirstPullPending();
+  const syncing = firstPullPending && Object.keys(log).length === 0;
 
   const todayMl = getTodayWaterMl(log);
 
@@ -88,8 +123,11 @@ export function useWaterTracker(goalMl = 0): UseWaterTrackerResult {
 
   const add = useCallback(
     (ml: number) => {
+      if (syncing) return;
+      editedRef.current = true;
       const prev = logRef.current;
       const next = addWaterMl(prev, ml);
+      noteWaterChange(prev, next);
       logRef.current = next;
       setLog(next);
       const day = waterGoalReachedDay(prev, next, goalMl);
@@ -101,21 +139,49 @@ export function useWaterTracker(goalMl = 0): UseWaterTrackerResult {
         });
       }
     },
-    [setLog, goalMl],
+    [setLog, goalMl, syncing],
   );
 
   const subtract = useCallback(
     (ml: number) => {
-      logRef.current = subtractWaterMl(logRef.current, ml);
+      if (syncing) return;
+      editedRef.current = true;
+      const prev = logRef.current;
+      logRef.current = subtractWaterMl(prev, ml);
+      noteWaterChange(prev, logRef.current);
       setLog(logRef.current);
     },
-    [setLog],
+    [setLog, syncing],
   );
 
   const reset = useCallback(() => {
+    if (syncing) return;
+    editedRef.current = true;
     logRef.current = resetTodayWater(logRef.current);
     setLog(logRef.current);
-  }, [setLog]);
+  }, [setLog, syncing]);
 
-  return { todayMl, log, add, subtract, reset };
+  const setDay = useCallback(
+    (dayKey: string, ml: number): boolean => {
+      const n = Math.round(Number(ml));
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(dayKey) ||
+        !Number.isFinite(n) ||
+        n < WATER_DAY_MIN_ML ||
+        n > WATER_DAY_MAX_ML
+      ) {
+        return false;
+      }
+      if (syncing) return false;
+      editedRef.current = true;
+      const { [dayKey]: _old, ...rest } = logRef.current;
+      void _old;
+      logRef.current = n > 0 ? { ...rest, [dayKey]: n } : rest;
+      setLog(logRef.current);
+      return true;
+    },
+    [setLog, syncing],
+  );
+
+  return { todayMl, log, add, subtract, reset, setDay, syncing, storageErr };
 }

@@ -19,7 +19,7 @@ import {
   type PantryItem,
 } from "./pantryTextParser.js";
 import {
-  consumeFromSources,
+  consumeFromSourcesDetailed,
   roundBase,
   sourcesTotal,
 } from "./pantrySources.js";
@@ -59,7 +59,11 @@ export const PIECE_WEIGHT_G: Readonly<Record<string, number>> = {
 
 /** Вага однієї штуки (г) для продукту; default `DEFAULT_PIECE_WEIGHT_G`. */
 export function pieceWeightFor(name: unknown): number {
-  return PIECE_WEIGHT_G[canonicalFoodKey(name)] ?? DEFAULT_PIECE_WEIGHT_G;
+  const key = canonicalFoodKey(name);
+  // `Object.hasOwn`: назва «constructor» не має підхоплювати прототип.
+  return Object.hasOwn(PIECE_WEIGHT_G, key)
+    ? PIECE_WEIGHT_G[key]!
+    : DEFAULT_PIECE_WEIGHT_G;
 }
 
 /**
@@ -108,32 +112,65 @@ export function gramsToUnitQty(
  * найстаріший: куплене раніше псується першим. Інваріант суми тримається
  * тим, що кількість позиції перераховується з варіантів, а не окремо.
  */
+export interface ApplyConsumeResult {
+  item: PantryItem | null;
+  deducted: number;
+  unit: string | null;
+  /**
+   * Недобір: скільки не вистачило, коли списували більше, ніж лежало (в
+   * одиниці `unit`). Є лише коли > 0 — UI може сказати «не вистачило 350 г».
+   */
+  shortfall?: number;
+  /** Той самий недобір у грамах (те, що просили списати, мінус те, що було). */
+  shortfallGrams?: number;
+}
+
 export function applyConsumeToPantryItem(
   item: PantryItem,
   gramsConsumed: number,
   variantName?: string | null,
-): { item: PantryItem | null; deducted: number; unit: string | null } | null {
+): ApplyConsumeResult | null {
   const qty = Number(item.qty);
   if (!Number.isFinite(qty) || qty <= 0) return null;
-  const deduct = gramsToUnitQty(gramsConsumed, item.unit, item.name);
-  if (deduct == null) return null;
 
   const sources = Array.isArray(item.sources) ? item.sources : null;
   if (sources && sources.length > 0) {
-    const next = consumeFromSources(sources, deduct, variantName);
+    // Варіанти завжди в базовій одиниці (`г`/`мл`/`шт`), а `item.unit` може
+    // бути «л»/«кг» зі старих даних: арифметику ведемо в одиниці варіантів,
+    // інакше «-0.2 л» віднімалось би від 1000 мл («999.8 л»).
+    const baseUnit = normalizeUnit(sources[0]!.unit) ?? item.unit;
+    const deduct = gramsToUnitQty(gramsConsumed, baseUnit, item.name);
+    if (deduct == null) return null;
+    const { sources: next, shortfall } = consumeFromSourcesDetailed(
+      sources,
+      deduct,
+      variantName,
+    );
     const total = sourcesTotal(next);
+    const extra = shortfallFields(shortfall, deduct, gramsConsumed);
     if (next.length === 0 || total <= 0) {
-      return { item: null, deducted: deduct, unit: item.unit };
+      return { item: null, deducted: deduct, unit: baseUnit, ...extra };
     }
     return {
-      item: { ...item, qty: total, sources: next },
+      item: { ...item, qty: total, unit: baseUnit, sources: next },
       deducted: deduct,
-      unit: item.unit,
+      unit: baseUnit,
+      ...extra,
     };
   }
 
+  const deduct = gramsToUnitQty(gramsConsumed, item.unit, item.name);
+  if (deduct == null) return null;
+
   const remaining = qty - deduct;
-  if (remaining <= 0) return { item: null, deducted: deduct, unit: item.unit };
+  if (remaining <= 0) {
+    return {
+      item: null,
+      deducted: deduct,
+      unit: item.unit,
+      ...shortfallFields(roundBase(-remaining), deduct, gramsConsumed),
+    };
+  }
   // Округлення до 0.001 (як у гілці з варіантами), а не до 0.1: крок 0.1 для
   // `кг`/`л` — це 100 г/мл, і порція < 50 г округлювалась назад до старого
   // залишку. `deducted` — фактична різниця qty до/після, щоб подія журналу
@@ -146,5 +183,17 @@ export function applyConsumeToPantryItem(
     item: { ...item, qty: newQty },
     deducted: roundBase(qty - newQty),
     unit: item.unit,
+  };
+}
+
+function shortfallFields(
+  shortfall: number,
+  deduct: number,
+  gramsConsumed: number,
+): { shortfall?: number; shortfallGrams?: number } {
+  if (!(shortfall > 0) || !(deduct > 0)) return {};
+  return {
+    shortfall,
+    shortfallGrams: roundBase((gramsConsumed * shortfall) / deduct),
   };
 }

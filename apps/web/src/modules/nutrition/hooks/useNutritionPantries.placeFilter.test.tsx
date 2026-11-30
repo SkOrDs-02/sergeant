@@ -104,7 +104,9 @@ describe("useNutritionPantries — placeOf з активним placeFilter", () 
     // Евристика для «Молоко» — холодильник (pantryPlacement.test.ts),
     // а не морозилка: фільтр нижче має її перебити.
     act(() => result.current.setPlaceFilter("freezer"));
-    act(() => result.current.upsertItem("Молоко"));
+    act(() => {
+      result.current.upsertItem("Молоко");
+    });
 
     const freezer = result.current.pantries.find((p) => p.id === "freezer");
     const fridge = result.current.pantries.find((p) => p.id === "fridge");
@@ -128,7 +130,9 @@ describe("useNutritionPantries — placeOf з активним placeFilter", () 
     const { result } = renderHarness();
 
     act(() => result.current.setPlaceFilter("freezer"));
-    act(() => result.current.upsertItem("Молоко 1л"));
+    act(() => {
+      result.current.upsertItem("Молоко 1л");
+    });
 
     const freezer = result.current.pantries.find((p) => p.id === "freezer");
     const fridge = result.current.pantries.find((p) => p.id === "fridge");
@@ -143,7 +147,9 @@ describe("useNutritionPantries — placeOf з активним placeFilter", () 
     const { result } = renderHarness();
 
     expect(result.current.placeFilter).toBeNull();
-    act(() => result.current.upsertItem("Молоко"));
+    act(() => {
+      result.current.upsertItem("Молоко");
+    });
 
     const fridge = result.current.pantries.find((p) => p.id === "fridge");
     expect(fridge?.items.map((i) => i.name)).toEqual(["Молоко"]);
@@ -156,7 +162,9 @@ describe("useNutritionPantries — onItemsAdded", () => {
     const onItemsAdded = vi.fn();
     const { result } = renderHarness(onItemsAdded);
 
-    act(() => result.current.upsertItem("Молоко"));
+    act(() => {
+      result.current.upsertItem("Молоко");
+    });
 
     expect(onItemsAdded).toHaveBeenCalledTimes(1);
     expect(onItemsAdded).toHaveBeenCalledWith([
@@ -169,7 +177,9 @@ describe("useNutritionPantries — onItemsAdded", () => {
     const onItemsAdded = vi.fn();
     const { result } = renderHarness(onItemsAdded);
 
-    act(() => result.current.upsertItem("Яйце 150"));
+    act(() => {
+      result.current.upsertItem("Яйце 150");
+    });
     expect(result.current.ambiguousPantryItems.length).toBe(1);
     expect(onItemsAdded).not.toHaveBeenCalled();
 

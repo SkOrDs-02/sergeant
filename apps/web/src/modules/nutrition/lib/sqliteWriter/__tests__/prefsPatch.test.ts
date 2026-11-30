@@ -1,4 +1,13 @@
+// @vitest-environment jsdom
+import { createElement, useEffect, useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
+import {
+  normalizeNutritionPrefs,
+  type NutritionPrefs,
+} from "@sergeant/nutrition-domain";
+
+import { KitchenEquipmentSelect } from "../../../components/KitchenEquipmentSelect";
 
 import {
   buildPrefsOutboxRow,
@@ -58,6 +67,111 @@ describe("computePrefsPatch (data-04)", () => {
     expect(computePrefsPatch(base, next)?.keys).toEqual({
       mealTemplates: [{ id: "t1" }, { id: "t2" }],
     });
+  });
+
+  it("техніка: зміна води на старому рядку не шле ключів техніки", () => {
+    // `prev` СИРИЙ, як у проді (`peekNutritionDualWriteState` бере сирий
+    // `cache.prefs` без нормалізації); нормалізований лише `next`.
+    const old = { ...base, prefsJson: JSON.stringify({ waterGoalMl: 2000 }) };
+    const nextRaw = { ...JSON.parse(old.prefsJson), waterGoalMl: 2500 };
+    const next = {
+      ...old,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(nextRaw)),
+    };
+    const keys = computePrefsPatch(old, next)?.keys ?? {};
+    expect(keys["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in keys).toBe(false);
+    expect("kitchenEquipmentCustom" in keys).toBe(false);
+  });
+
+  it("техніка: старий рядок -> тап по чипу -> зміна води: другий патч без ключів техніки", () => {
+    let latest: NutritionPrefs = normalizeNutritionPrefs({});
+    function Harness({ initial }: { initial: NutritionPrefs }) {
+      const [prefs, setPrefs] = useState(initial);
+      useEffect(() => {
+        latest = prefs;
+      });
+      return createElement(KitchenEquipmentSelect, { prefs, setPrefs });
+    }
+    // Рядок старший за фічу: ключів техніки в ньому немає.
+    const row0 = { ...base, prefsJson: JSON.stringify({ waterGoalMl: 2000 }) };
+    render(
+      createElement(Harness, {
+        initial: normalizeNutritionPrefs(JSON.parse(row0.prefsJson)),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Моя техніка/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    // Запис prefs пише об'єкт стану як є (`persistNutritionPrefs`), сирим.
+    const row1 = { ...base, prefsJson: JSON.stringify(latest) };
+    const first = computePrefsPatch(row0, row1)?.keys ?? {};
+    expect(first["kitchenEquipment"]).toEqual(["stove", "airfryer"]);
+    expect(first["kitchenEquipmentCustom"]).toEqual([]);
+    // Наступна зміна: стан знову з кешу (нормалізація), prev це СИРИЙ row1.
+    const row2 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        ...normalizeNutritionPrefs(JSON.parse(row1.prefsJson)),
+        waterGoalMl: 2500,
+      }),
+    };
+    const second = computePrefsPatch(row1, row2)?.keys ?? {};
+    expect(second["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in second).toBe(false);
+    expect("kitchenEquipmentCustom" in second).toBe(false);
+  });
+
+  it("техніка: рядок зі старого UI лише з kitchenEquipment не дає kitchenEquipmentCustom у патчі", () => {
+    const row1 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        waterGoalMl: 2000,
+        kitchenEquipment: ["oven"],
+      }),
+    };
+    const row2 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        ...normalizeNutritionPrefs(JSON.parse(row1.prefsJson)),
+        waterGoalMl: 2500,
+      }),
+    };
+    const keys = computePrefsPatch(row1, row2)?.keys ?? {};
+    expect(keys["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in keys).toBe(false);
+    expect("kitchenEquipmentCustom" in keys).toBe(false);
+  });
+
+  it("техніка: невідомий id (новіший клієнт) не потрапляє в патч при зміні води", () => {
+    const row1 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        waterGoalMl: 2000,
+        kitchenEquipment: ["oven", "wok"],
+      }),
+    };
+    const row2 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        ...normalizeNutritionPrefs(JSON.parse(row1.prefsJson)),
+        waterGoalMl: 2500,
+      }),
+    };
+    const keys = computePrefsPatch(row1, row2)?.keys ?? {};
+    expect(keys["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in keys).toBe(false);
+    expect("kitchenEquipmentCustom" in keys).toBe(false);
+  });
+
+  it("техніка: зняття останнього приладу шле []", () => {
+    const mk = (eq: string[]) => ({
+      ...base,
+      prefsJson: JSON.stringify(
+        normalizeNutritionPrefs({ kitchenEquipment: eq }),
+      ),
+    });
+    const keys = computePrefsPatch(mk(["oven"]), mk([]))?.keys ?? {};
+    expect(keys["kitchenEquipment"]).toEqual([]);
   });
 
   it("без prev (перше створення) -> повна заміна", () => {

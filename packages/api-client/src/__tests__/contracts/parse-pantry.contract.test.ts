@@ -3,7 +3,7 @@
 // Consumer contract: `POST /api/nutrition/parse-pantry` — LLM-backed
 // natural-language pantry parser (nutrition persona). Body is free text
 // (`{ text, locale? }`), response is `{ items: NutritionPantryItem[];
-// rawText: string | null }`.
+// rawText: null }` (сервер не віддає сирий текст LLM: parse-pantry.ts).
 //
 // Why this contract: the AI returns a variable-structure JSON blob that
 // `normalizePantryItems()` on the server must shape into the stable
@@ -59,8 +59,7 @@ describe(
               { name: "молоко", qty: 1, unit: "л", notes: null },
               { name: "яйця", qty: 6, unit: "шт", notes: null },
             ],
-            rawText:
-              '{"items":[{"name":"молоко","qty":1,"unit":"л","notes":null},{"name":"яйця","qty":6,"unit":"шт","notes":null}]}',
+            rawText: null,
           });
         })
         .executeTest(async (mockServer) => {
@@ -89,8 +88,8 @@ describe(
           expect(second.qty).toBe(6);
           expect(second.unit).toBe("шт");
 
-          // rawText is preserved for audit / debugging.
-          expect(typeof out.rawText).toBe("string");
+          // Сервер не повертає сирий текст LLM: rawText завжди null.
+          expect(out.rawText).toBeNull();
         });
     });
 
@@ -117,7 +116,7 @@ describe(
           res.headers({ "content-type": "application/json" });
           res.jsonBody({
             items: [],
-            rawText: '{"items":[]}',
+            rawText: null,
           });
         })
         .executeTest(async (mockServer) => {
@@ -129,7 +128,7 @@ describe(
           });
 
           expect(out.items).toHaveLength(0);
-          expect(out.rawText).toBe('{"items":[]}');
+          expect(out.rawText).toBeNull();
         });
     });
 
@@ -159,8 +158,7 @@ describe(
               { name: "сіль", qty: null, unit: null, notes: null },
               { name: "перець", qty: null, unit: null, notes: null },
             ],
-            rawText:
-              '{"items":[{"name":"сіль","qty":null,"unit":null,"notes":null},{"name":"перець","qty":null,"unit":null,"notes":null}]}',
+            rawText: null,
           });
         })
         .executeTest(async (mockServer) => {

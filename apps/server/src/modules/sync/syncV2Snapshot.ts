@@ -209,6 +209,28 @@ async function readTablePage(
   return rows;
 }
 
+/**
+ * Таблиці, де PG-колонка JSONB називається `data`, а клієнтська SQLite-колонка
+ * (NOT NULL) - `data_json`. Pull віддає рядок у клієнтській формі (її й пушить
+ * клієнт), а `to_jsonb(t)` у знімку - у серверній, тож без аліаса клієнт
+ * падав на `NOT NULL constraint failed` (`nutrition_plans`) або мовчки писав
+ * порожній дефолт (`nutrition_shopping_list`).
+ */
+const DATA_TO_DATA_JSON_TABLES: ReadonlySet<string> = new Set([
+  "nutrition_plans",
+  "nutrition_shopping_list",
+]);
+
+/** `data` (JSONB) -> `data_json` (текст) для таблиць зі згаданою розбіжністю. */
+export function aliasSnapshotRow(
+  table: string,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!DATA_TO_DATA_JSON_TABLES.has(table) || !("data" in row)) return row;
+  const { data, ...rest } = row;
+  return { ...rest, data_json: JSON.stringify(data ?? null) };
+}
+
 interface SnapshotOp {
   id: number;
   table: string;
@@ -289,7 +311,7 @@ export async function readSnapshotPage(
       opts.budget,
     );
     for (const r of rows) {
-      const row = decryptOpRowForPull(table, r.row);
+      const row = aliasSnapshotRow(table, decryptOpRowForPull(table, r.row));
       ops.push({
         id: asOfOpId,
         table,

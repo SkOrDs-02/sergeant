@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.16.1",
+  "current": "8.17.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -974,6 +974,14 @@
       "releasedAt": "2026-11-29",
       "changes": [
         "apps/web/AGENTS.md: трей тостів над нижнім ConfirmDialog/InputDialog (useDialogTrayInset) і підлога 12px для дрібного тексту на екранах до 360px"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.17.0": {
+      "releasedAt": "2026-11-30",
+      "changes": [
+        "bump from 8.16.1 -> 8.17.0: AGENTS.md: стеля JS 1.60 → 1.63 MB рішенням власника, eager лишається 262 kB; sergeant-module-sync: журнал рішень (follow-up для води й налаштувань Їжі, синк планів)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

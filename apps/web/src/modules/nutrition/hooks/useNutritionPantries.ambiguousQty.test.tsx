@@ -74,7 +74,9 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Нутелла 350"));
+    act(() => {
+      result.current.upsertItem("Нутелла 350");
+    });
 
     expect(result.current.pantryItems).toHaveLength(0);
     expect(result.current.ambiguousPantryItems).toHaveLength(1);
@@ -89,7 +91,9 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Нутелла 350"));
+    act(() => {
+      result.current.upsertItem("Нутелла 350");
+    });
     act(() => result.current.resolveAmbiguousPantryItem(0, "г"));
 
     expect(result.current.ambiguousPantryItems).toHaveLength(0);
@@ -105,7 +109,9 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Цукор 200"));
+    act(() => {
+      result.current.upsertItem("Цукор 200");
+    });
     act(() => result.current.resolveAmbiguousPantryItem(0, "шт"));
 
     expect(result.current.pantryItems[0]).toMatchObject({
@@ -119,7 +125,9 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Борошно 500"));
+    act(() => {
+      result.current.upsertItem("Борошно 500");
+    });
     act(() => result.current.dismissAmbiguousPantryItem(0));
 
     expect(result.current.ambiguousPantryItems).toHaveLength(0);
@@ -130,12 +138,16 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Нутелла 350"));
+    act(() => {
+      result.current.upsertItem("Нутелла 350");
+    });
     act(() => result.current.resolveAmbiguousPantryItem(0, "г"));
 
     // Друге додавання того самого продукту — питання більше немає, і
     // кількості накопичуються (та сама базова одиниця «г»).
-    act(() => result.current.upsertItem("Нутелла 150"));
+    act(() => {
+      result.current.upsertItem("Нутелла 150");
+    });
 
     expect(result.current.ambiguousPantryItems).toHaveLength(0);
     expect(result.current.pantryItems).toHaveLength(1);
@@ -150,9 +162,13 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Нутелла 350"));
+    act(() => {
+      result.current.upsertItem("Нутелла 350");
+    });
     act(() => result.current.resolveAmbiguousPantryItem(0, "г"));
-    act(() => result.current.upsertItem("Цукор 200"));
+    act(() => {
+      result.current.upsertItem("Цукор 200");
+    });
 
     expect(result.current.ambiguousPantryItems).toHaveLength(1);
     expect(result.current.ambiguousPantryItems[0]?.name).toBe("Цукор");
@@ -163,7 +179,9 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("Coca-Cola 2"));
+    act(() => {
+      result.current.upsertItem("Coca-Cola 2");
+    });
 
     expect(result.current.ambiguousPantryItems).toHaveLength(0);
     expect(result.current.pantryItems[0]).toMatchObject({
@@ -177,8 +195,12 @@ describe("useNutritionPantries — UX-4 ambiguousQty", () => {
     seed([{ id: "home", name: "Дім", items: [], text: "" }], "home");
     const { result } = renderHarness();
 
-    act(() => result.current.upsertItem("рис 2 кг"));
-    act(() => result.current.upsertItem("рис 2 кг"));
+    act(() => {
+      result.current.upsertItem("рис 2 кг");
+    });
+    act(() => {
+      result.current.upsertItem("рис 2 кг");
+    });
 
     expect(result.current.ambiguousPantryItems).toHaveLength(0);
     expect(result.current.pantryItems).toHaveLength(1);

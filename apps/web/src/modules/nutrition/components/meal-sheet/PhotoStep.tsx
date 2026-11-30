@@ -228,6 +228,7 @@ export function PhotoStep({ onApply }: PhotoStepProps) {
         }
         analyzing={photo.isAnalyzing}
         refining={photo.isRefining}
+        onCancelAnalysis={photo.cancel}
         onRemoveItem={photo.removePhotoItem}
         // Пікер живе тут, а не в картці: пошук по каталогу — сусідній крок
         // цієї ж шторки, тож `useFoodSearch` лишається в meal-sheet.

@@ -297,6 +297,15 @@ export interface NutritionAggregate {
    * провал від єдиної людини, яка його оцінює.
    */
   daysInPeriod: number;
+  /**
+   * Канон nutrition §5.2: дефіцит/профіцит оцінюється лише за повні дні.
+   * `avgKcalCompleteDays` — `null`, коли повних днів нема.
+   */
+  completeDays: number;
+  incompleteDays: number;
+  avgKcalCompleteDays: number | null;
+  /** Дні з ≥ 1 прийомом — для підписів «записано N днів». */
+  daysWithMeals: number;
 }
 
 export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
@@ -330,6 +339,10 @@ export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
     targetKcal,
     daysLogged: period.daysLogged,
     daysInPeriod: period.daysInPeriod,
+    completeDays: period.completeDays,
+    incompleteDays: period.incompleteDays,
+    avgKcalCompleteDays: period.avgKcalCompleteDays,
+    daysWithMeals: period.daysWithMeals,
   };
 }
 

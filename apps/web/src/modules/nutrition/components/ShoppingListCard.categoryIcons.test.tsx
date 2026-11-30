@@ -45,9 +45,14 @@ function renderCard(names: string[]) {
       onToggleItem={vi.fn()}
       onClearChecked={vi.fn()}
       onClearAll={vi.fn()}
-      onAddCheckedToPantry={vi.fn()}
       onAddItem={vi.fn()}
-      checkedItems={[]}
+      pantryBar={{
+        readyCount: 0,
+        onAddToPantry: vi.fn(),
+        ambiguousItems: [],
+        onResolveAmbiguous: vi.fn(),
+        onDismissAmbiguous: vi.fn(),
+      }}
     />,
   );
 }

@@ -20,7 +20,11 @@ import { canonicalFoodKey, matchFoodName } from "./pantryTextParser.js";
  * «1кг», «10шт». Саме вони роблять назву з чека унікальною і ламають
  * зіставлення.
  */
-const PACK_TOKEN_RE = /^\d+(?:[.,]\d+)?\s*(?:г|гр|кг|мл|л|шт|уп|пач|пак|%)?$/iu;
+const PACK_UNITS = "(?:г|гр|кг|мл|л|шт|уп|пач|пак|%)";
+const PACK_TOKEN_RE = new RegExp(`^\\d+(?:[.,]\\d+)?\\s*${PACK_UNITS}$`, "iu");
+/** Голе число: пакувальним його робить лише наступний токен-одиниця. */
+const BARE_NUMBER_RE = /^\d+(?:[.,]\d+)?$/u;
+const PACK_UNIT_RE = new RegExp(`^${PACK_UNITS}$`, "iu");
 
 /**
  * Службові скорочення маркування. `тм` — торгова марка; `ваг`/`ваговий` —
@@ -68,12 +72,23 @@ export function normalizeReceiptItemName(raw: unknown): string {
   const source = String(raw || "").trim();
   if (!source) return "";
 
-  const kept = source
-    .split(/\s+/)
-    .filter((token) => {
+  const tokens = source.split(/\s+/);
+  const kept = tokens
+    .filter((token, i) => {
       const bare = stripTrailingPunctuation(token);
       if (!bare) return false;
       if (PACK_TOKEN_RE.test(bare)) return false;
+      // «900 г», «0,5 л»: число і одиниця окремими токенами — це одне
+      // фасування, зрізаємо ОБИДВА (інакше лишався хвіст «г»). Голе число
+      // без одиниці («Хліб 8 злаків») — частина назви, його не чіпаємо.
+      if (BARE_NUMBER_RE.test(bare)) {
+        const next = stripTrailingPunctuation(tokens[i + 1] ?? "");
+        if (next && PACK_UNIT_RE.test(next)) return false;
+      }
+      if (PACK_UNIT_RE.test(bare) && i > 0) {
+        const prev = stripTrailingPunctuation(tokens[i - 1] ?? "");
+        if (BARE_NUMBER_RE.test(prev)) return false;
+      }
       return !NOISE_TOKENS.has(bare.toLowerCase());
     })
     .join(" ")
@@ -276,11 +291,16 @@ const HAS_LOWERCASE_RE = /\p{Ll}/u;
 export function genericFoodName(raw: unknown): string {
   const cleaned = normalizeReceiptItemName(raw);
   if (!cleaned) return "";
+  return genericFromTokens(cleaned, cleaned);
+}
 
-  const tokens = cleaned.split(/\s+/).filter(Boolean);
-  if (tokens.length <= 1) return cleaned;
+function genericFromTokens(source: string, cleaned: string): string {
+  if (!source) return cleaned;
 
-  const caseRuleOn = HAS_LOWERCASE_RE.test(cleaned);
+  const tokens = source.split(/\s+/).filter(Boolean);
+  if (tokens.length <= 1) return source;
+
+  const caseRuleOn = HAS_LOWERCASE_RE.test(source);
   const isBrand = tokens.map((token, i) => {
     if (i === 0) return false;
     const bare = stripTrailingPunctuation(token);
@@ -300,5 +320,5 @@ export function genericFoodName(raw: unknown): string {
   });
 
   const generic = kept.join(" ").trim();
-  return generic.length > 1 ? generic : cleaned;
+  return generic.length > 1 ? generic : source;
 }

@@ -30,6 +30,9 @@ const EAGER_SURFACES = [
   "../../core/app/PageLoader.tsx",
   "../../core/app/RouteErrorElement.tsx",
   "../../core/auth/AuthContext.tsx",
+  // Підключається з `AuthContext`: у #1745 саме цей файл повернув каталог
+  // на критичний шлях, а список його не містив.
+  "../../core/auth/rateLimitCopy.ts",
   "../../core/durability/AnonymousDataMigrationProvider.tsx",
   "../../core/hub/HubChatOverlay.tsx",
   // Вісь дії (спека `hub-action-axis.md`): головна eager, а з нею рейок

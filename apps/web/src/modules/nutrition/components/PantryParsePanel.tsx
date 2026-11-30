@@ -219,6 +219,13 @@ export function PantryParsePreview({
         })}
       </ul>
 
+      {preview.unparsed && preview.unparsed.length > 0 && (
+        <p className="mb-3 text-style-caption text-subtle">
+          {messages.nutrition.pantryUnparsedLabel}{" "}
+          <span className="text-text">{preview.unparsed.join(", ")}</span>
+        </p>
+      )}
+
       <div className="flex gap-2">
         <Button
           type="button"

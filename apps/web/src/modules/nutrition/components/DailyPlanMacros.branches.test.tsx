@@ -7,7 +7,7 @@ import { render, screen } from "@testing-library/react";
 import { flatMatch } from "@shared/testing/numberText";
 import { describe, expect, it } from "vitest";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
-import { MacroRatioBar } from "./DailyPlanMacros";
+import { MacroRatioBar, largestRemainderPercents } from "./DailyPlanMacros";
 
 const EMPTY_PREFS = {} as NutritionPrefs;
 
@@ -48,5 +48,17 @@ describe("MacroRatioBar", () => {
       />,
     );
     expect(screen.getByText(flatMatch(/Б 100 %/))).toBeInTheDocument();
+  });
+
+  it("відсотки найбільшого залишку дають рівно 100 і не скидають похибку на В", () => {
+    const pcts = largestRemainderPercents([26.4, 29.4, 44.2]);
+    expect(pcts.reduce((a, b) => a + b, 0)).toBe(100);
+    // Рівні частки: зайвий пункт отримує перший (Б).
+    expect(largestRemainderPercents([1, 1, 1])).toEqual([34, 33, 33]);
+    // Старий метод давав 26/29/45 → тут теж 100, але залишок іде найбільшому.
+    expect(largestRemainderPercents([25.5, 29.5, 45])).toEqual([26, 29, 45]);
+    // Реальний випадок: 26.4/29.4/44.2 ккал-частки не гублять пункт у В.
+    expect(largestRemainderPercents([264, 294, 442])).toEqual([27, 29, 44]);
+    expect(largestRemainderPercents([0, 0, 0])).toEqual([0, 0, 0]);
   });
 });

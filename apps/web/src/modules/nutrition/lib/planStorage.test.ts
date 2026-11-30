@@ -9,6 +9,7 @@ import {
   saveDayPlan,
   saveWeekPlan,
 } from "./planStorage";
+import { __setNutritionSqliteCacheForTests } from "./sqliteReader";
 
 const PLAN = {
   meals: [{ type: "breakfast", title: "Вівсянка", kcal: 420 }],
@@ -42,6 +43,7 @@ describe("planStorage — денний план", () => {
   });
 
   it("чистить слот, коли план знято", () => {
+    __setNutritionSqliteCacheForTests({}); // прогрітий кеш без рядка
     saveDayPlan(PLAN);
     saveDayPlan(null);
     expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
@@ -69,10 +71,10 @@ describe("planStorage — тижневий план", () => {
     localStorage.clear();
   });
 
-  it("зберігає структуру і сирий текст разом", () => {
+  it("зберігає структуру без сирого тексту (він лише запасний носій)", () => {
     const plan = { days: [{ day: "Пн", meals: [] }] };
     saveWeekPlan(plan, "сирий текст");
-    expect(loadWeekPlan()).toMatchObject({ plan, raw: "сирий текст" });
+    expect(loadWeekPlan()).toMatchObject({ plan, raw: "" });
   });
 
   it("зберігає сам сирий текст, коли LLM не віддав структуру", () => {
@@ -83,8 +85,45 @@ describe("planStorage — тижневий план", () => {
   });
 
   it("чистить слот, коли немає ні днів, ні тексту", () => {
+    __setNutritionSqliteCacheForTests({});
     saveWeekPlan({ days: [{ day: "Пн" }] }, "");
     saveWeekPlan({ days: [] }, "");
     expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).toBeNull();
+  });
+});
+
+describe("planStorage — прилад страви (кухонна техніка)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("денний план: equipment страви переживає запис → читання", () => {
+    const plan = {
+      meals: [
+        {
+          type: "dinner",
+          name: "Курка",
+          equipment: { id: "oven", label: null, missing: true },
+        },
+        { type: "snack", name: "Яблуко", equipment: null },
+      ],
+    };
+    saveDayPlan(plan);
+    expect(loadDayPlan()?.plan).toEqual(plan);
+  });
+
+  it("тижневий план: mealEquipment (паралельний масив) переживає запис → читання", () => {
+    const plan = {
+      days: [
+        {
+          label: "Пн",
+          meals: ["Омлет", "Курка"],
+          mealEquipment: [null, { id: "oven", label: null, missing: false }],
+        },
+      ],
+      shoppingList: [],
+    };
+    saveWeekPlan(plan, "");
+    expect(loadWeekPlan()?.plan).toEqual(plan);
   });
 });

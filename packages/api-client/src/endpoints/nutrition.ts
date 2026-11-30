@@ -1,5 +1,12 @@
 import type { HttpClient } from "../httpClient";
-import type { MealTypeId, NullableMacros } from "@sergeant/shared";
+import type {
+  EquipmentInput,
+  MealTypeId,
+  NullableMacros,
+  PlanMealEquipment,
+  RecipeEquipment,
+  RecipeEquipmentInput,
+} from "@sergeant/shared";
 
 // ---------------------------------------------------------------------------
 // Response shapes returned by `apps/server/src/modules/nutrition/*`.
@@ -31,6 +38,13 @@ export interface NutritionPhotoIngredient {
 export type NutritionNotFoodKind = "animal" | "person" | "other";
 
 /**
+ * Уточнення до `notFoodKind: "other"`: чек/рахунок чи меню/прайс. Окреме
+ * опційне поле, а не значення енума, щоб старі клієнти не падали на невідомому
+ * ключі копії. Джерело правди — `resolveNotFoodHint` на сервері.
+ */
+export type NutritionNotFoodHint = "receipt" | "menu";
+
+/**
  * Одна позиція на кадрі — страва, як її назве людина, а не інгредієнт.
  * «Рис з овочами» — одна позиція; що саме в ній, описує `ingredients`
  * верхнього рівня. Сервер віддає не більше 5 і гарантує щонайменше одну
@@ -60,6 +74,8 @@ export interface NutritionPhotoResult {
   isFood: boolean;
   /** Непорожнє лише при `isFood: false`; при `true` сервер шле `null`. */
   notFoodKind: NutritionNotFoodKind | null;
+  /** Лише при `isFood: false` для чека/меню; інакше поля немає. */
+  notFoodHint?: NutritionNotFoodHint;
   dishName: string;
   confidence: number;
   portion: NutritionPhotoPortion | null;
@@ -75,9 +91,25 @@ export interface NutritionPhotoResult {
 }
 
 export interface NutritionPhotoResponse {
-  result: NutritionPhotoResult | null;
+  /**
+   * Завжди обʼєкт: не-JSON / порожній вивід моделі сервер віддає як 502
+   * `AI_BAD_OUTPUT`, а не як 200 з порожнім результатом.
+   */
+  result: NutritionPhotoResult;
   rawText: string | null;
 }
+
+// kitchen equipment (спека nutrition-kitchen-equipment)
+/** Поле запиту `equipment` для day-plan / week-plan (верхній рівень тіла). */
+export type NutritionEquipmentInput = EquipmentInput;
+/** Поле запиту `preferences.equipment` для recommend-recipes (+ `preferred`). */
+export type NutritionRecipeEquipmentInput = RecipeEquipmentInput;
+
+/** Прилад страви плану: тип один раз у `@sergeant/shared` (Hard Rule #3). */
+export type NutritionPlanMealEquipment = PlanMealEquipment;
+
+/** Прилад рецепта: плюс режим, температура (30..300) і час (1..600). */
+export type NutritionRecipeEquipment = RecipeEquipment;
 
 // recommend-recipes
 export interface NutritionRecipe {
@@ -88,6 +120,8 @@ export interface NutritionRecipe {
   steps: string[];
   tips: string[];
   macros: NutritionMacros;
+  /** Лише коли запит ніс непорожню техніку; `null` для страви без приладу. */
+  equipment?: NutritionRecipeEquipment | null;
 }
 
 export interface NutritionRecipesResponse {
@@ -100,6 +134,11 @@ export interface NutritionWeekDay {
   label: string;
   note: string;
   meals: string[];
+  /**
+   * Прилад страви `meals[i]` (та сама довжина). Лише коли запит ніс
+   * непорожню техніку. Паралельний масив: `meals` лишається рядками.
+   */
+  mealEquipment?: (NutritionPlanMealEquipment | null)[];
 }
 
 export interface NutritionWeekPlan {
@@ -127,6 +166,8 @@ export interface NutritionDayMeal {
   protein_g: number | null;
   fat_g: number | null;
   carbs_g: number | null;
+  /** Лише коли запит ніс непорожню техніку. */
+  equipment?: NutritionPlanMealEquipment | null;
 }
 
 export interface NutritionDayPlan {
@@ -140,14 +181,19 @@ export interface NutritionDayPlan {
 
 export interface NutritionDayPlanResponse {
   plan: NutritionDayPlan;
-  rawText?: string | null;
+  /** Сервер шле завжди; `null`, бо порожній план тепер 502 `AI_BAD_OUTPUT`. */
+  rawText: string | null;
 }
 
 // shopping-list
 export interface NutritionShoppingItem {
+  /** `si_<ts>_<uuid>`, генерує сервер у кожній відповіді. */
+  id: string;
   name: string;
   quantity: string;
   note: string;
+  /** Сервер завжди шле `false`: позначка «куплено» живе на клієнті. */
+  checked: boolean;
 }
 
 export interface NutritionShoppingCategory {
@@ -184,14 +230,44 @@ export interface NutritionBackupDownloadResponse {
   blob: unknown;
 }
 
+/**
+ * Необов'язкові параметри AI-запитів Їжі. Поки це лише `signal`: «Скасувати» в
+ * картках плану, рецептів і фото справді обриває мережевий запит. Обрив дає
+ * `ApiError` з `kind: "aborted"`.
+ */
+export interface NutritionRequestOptions {
+  signal?: AbortSignal;
+}
+
 export interface NutritionEndpoints {
-  analyzePhoto: (body: unknown) => Promise<NutritionPhotoResponse>;
-  refinePhoto: (body: unknown) => Promise<NutritionPhotoResponse>;
-  recommendRecipes: (body: unknown) => Promise<NutritionRecipesResponse>;
-  weekPlan: (body: unknown) => Promise<NutritionWeekPlanResponse>;
-  dayPlan: (body: unknown) => Promise<NutritionDayPlanResponse>;
-  shoppingList: (body: unknown) => Promise<NutritionShoppingListResponse>;
-  parsePantry: (body: unknown) => Promise<NutritionParsePantryResponse>;
+  analyzePhoto: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionPhotoResponse>;
+  refinePhoto: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionPhotoResponse>;
+  recommendRecipes: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionRecipesResponse>;
+  weekPlan: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionWeekPlanResponse>;
+  dayPlan: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionDayPlanResponse>;
+  shoppingList: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionShoppingListResponse>;
+  parsePantry: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionParsePantryResponse>;
   backupUpload: (body: {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
@@ -199,42 +275,60 @@ export interface NutritionEndpoints {
 }
 
 export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
-  function postNutrition<T>(path: string, body: unknown): Promise<T> {
-    return http.post<T>(path, body ?? {});
+  function postNutrition<T>(
+    path: string,
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ): Promise<T> {
+    // `opts` передаємо лише коли він є: виклики без нього лишаються
+    // байт-у-байт такими, як були (`http.post(path, body)`).
+    return opts
+      ? http.post<T>(path, body ?? {}, opts)
+      : http.post<T>(path, body ?? {});
   }
 
   return {
-    analyzePhoto: (body) =>
+    analyzePhoto: (body, opts) =>
       postNutrition<NutritionPhotoResponse>(
         "/api/nutrition/analyze-photo",
         body,
+        opts,
       ),
-    refinePhoto: (body) =>
+    refinePhoto: (body, opts) =>
       postNutrition<NutritionPhotoResponse>(
         "/api/nutrition/refine-photo",
         body,
+        opts,
       ),
-    recommendRecipes: (body) =>
+    recommendRecipes: (body, opts) =>
       postNutrition<NutritionRecipesResponse>(
         "/api/nutrition/recommend-recipes",
         body,
+        opts,
       ),
-    weekPlan: (body) =>
+    weekPlan: (body, opts) =>
       postNutrition<NutritionWeekPlanResponse>(
         "/api/nutrition/week-plan",
         body,
+        opts,
       ),
-    dayPlan: (body) =>
-      postNutrition<NutritionDayPlanResponse>("/api/nutrition/day-plan", body),
-    shoppingList: (body) =>
+    dayPlan: (body, opts) =>
+      postNutrition<NutritionDayPlanResponse>(
+        "/api/nutrition/day-plan",
+        body,
+        opts,
+      ),
+    shoppingList: (body, opts) =>
       postNutrition<NutritionShoppingListResponse>(
         "/api/nutrition/shopping-list",
         body,
+        opts,
       ),
-    parsePantry: (body) =>
+    parsePantry: (body, opts) =>
       postNutrition<NutritionParsePantryResponse>(
         "/api/nutrition/parse-pantry",
         body,
+        opts,
       ),
     backupUpload: (body) =>
       postNutrition<NutritionBackupUploadResponse>(

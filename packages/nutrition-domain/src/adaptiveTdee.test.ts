@@ -3,6 +3,7 @@ import {
   clampGoalDelta,
   isDayFullyLogged,
   measuredTdee,
+  measuredTdeeStatus,
   measuredTdeeFromBalance,
   weightTrendEma,
   type IntakeDay,
@@ -228,5 +229,163 @@ describe("isDayFullyLogged", () => {
     expect(isDayFullyLogged(300, 3, null)).toBe(true);
     expect(isDayFullyLogged(300, 2, null)).toBe(false);
     expect(isDayFullyLogged(300, 3, 0)).toBe(true);
+  });
+});
+
+describe("measuredTdee: ворота якості вікна ваги", () => {
+  const days = (count: number, kcal = 2000): IntakeDay[] =>
+    Array.from({ length: count }, (_, i) => ({
+      dateKey: `2026-05-${String(i + 1).padStart(2, "0")}`,
+      kcal,
+      complete: true,
+    }));
+
+  it("відкидає короткий розмах замірів (4 заміри за 3 дні)", () => {
+    const w: WeightPoint[] = [
+      { dateKey: "2026-05-01", weightKg: 80 },
+      { dateKey: "2026-05-02", weightKg: 79.8 },
+      { dateKey: "2026-05-03", weightKg: 79.6 },
+      { dateKey: "2026-05-04", weightKg: 79.4 },
+    ];
+    expect(measuredTdee(days(10), w)).toBeNull();
+  });
+
+  it("3 заміри одного дня + 1 наступного не дають результату", () => {
+    const w: WeightPoint[] = [
+      { dateKey: "2026-05-01", weightKg: 80 },
+      { dateKey: "2026-05-01", weightKg: 79.5 },
+      { dateKey: "2026-05-01", weightKg: 79 },
+      { dateKey: "2026-05-02", weightKg: 78 },
+    ];
+    expect(measuredTdee(days(10), w)).toBeNull();
+  });
+
+  it("кілька замірів доби згортаються в медіану", () => {
+    const w: WeightPoint[] = [
+      { dateKey: "2026-05-01", weightKg: 80 },
+      { dateKey: "2026-05-05", weightKg: 80 },
+      { dateKey: "2026-05-05", weightKg: 80 },
+      { dateKey: "2026-05-05", weightKg: 90 },
+      { dateKey: "2026-05-09", weightKg: 80 },
+      { dateKey: "2026-05-13", weightKg: 80 },
+    ];
+    const r = measuredTdee(days(14), w);
+    expect(r).not.toBeNull();
+    expect(r!.weightPoints).toBe(4);
+    expect(r!.tdeeKcal).toBe(2000);
+  });
+
+  it("усереднює споживання лише по вікну ваги", () => {
+    const r = measuredTdee(
+      [
+        ...days(10, 2000),
+        ...days(14, 2000)
+          .slice(10)
+          .map((d) => ({ ...d, kcal: 9000 })),
+      ],
+      weights([80, 80, 80, 80])
+        .slice(0, 3)
+        .concat([{ dateKey: "2026-05-10", weightKg: 80 }]),
+    );
+    expect(r).not.toBeNull();
+    expect(r!.averageIntakeKcal).toBe(2000);
+  });
+
+  it("відкидає неправдоподібний TDEE", () => {
+    expect(
+      measuredTdee(days(14, 6000), [
+        { dateKey: "2026-05-01", weightKg: 80 },
+        { dateKey: "2026-05-05", weightKg: 78 },
+        { dateKey: "2026-05-09", weightKg: 76 },
+        { dateKey: "2026-05-13", weightKg: 74 },
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("clampGoalDelta: BMR і NaN", () => {
+  it("підлога BMR перемагає ліміт кроку", () => {
+    expect(clampGoalDelta(2000, 1200, 1500)).toBe(1500);
+  });
+  it("NaN у пропозиції лишає поточну ціль", () => {
+    expect(clampGoalDelta(Number.NaN, 2000, 1500)).toBe(2000);
+  });
+  it("NaN у BMR не ламає результат", () => {
+    expect(clampGoalDelta(3000, 2000, Number.NaN)).toBe(2200);
+  });
+});
+
+describe("measuredTdeeStatus: причини відмови", () => {
+  const days = (count: number): IntakeDay[] =>
+    Array.from({ length: count }, (_, i) => ({
+      dateKey: `2026-05-${String(i + 1).padStart(2, "0")}`,
+      kcal: 2000,
+      complete: true,
+    }));
+  const w = (keys: string[]): WeightPoint[] =>
+    keys.map((k) => ({ dateKey: `2026-05-${k}`, weightKg: 80 }));
+
+  it("intake-days", () => {
+    expect(
+      measuredTdeeStatus(days(5), w(["01", "05", "09", "13"])),
+    ).toMatchObject({ ok: false, reason: "intake-days", have: 5, need: 10 });
+  });
+  it("weight-days", () => {
+    expect(measuredTdeeStatus(days(14), w(["01", "05"]))).toMatchObject({
+      ok: false,
+      reason: "weight-days",
+      have: 2,
+    });
+  });
+  it("weight-span: 14 повних днів і 5 зважувань за 5 днів", () => {
+    expect(
+      measuredTdeeStatus(days(14), w(["09", "10", "11", "12", "13"])),
+    ).toMatchObject({ ok: false, reason: "weight-span", have: 4, need: 7 });
+  });
+  it("intake-window", () => {
+    const intake = [...days(3), ...days(14).slice(10)];
+    const longer = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        dateKey: `2026-04-${String(i + 1).padStart(2, "0")}`,
+        kcal: 2000,
+        complete: true,
+      })),
+      ...intake,
+    ];
+    expect(
+      measuredTdeeStatus(longer, w(["01", "05", "09", "13"])),
+    ).toMatchObject({ ok: false, reason: "intake-window" });
+  });
+  it("implausible", () => {
+    const heavy = days(14).map((d) => ({ ...d, kcal: 6000 }));
+    expect(
+      measuredTdeeStatus(heavy, [
+        { dateKey: "2026-05-01", weightKg: 80 },
+        { dateKey: "2026-05-05", weightKg: 78 },
+        { dateKey: "2026-05-09", weightKg: 76 },
+        { dateKey: "2026-05-13", weightKg: 74 },
+      ]),
+    ).toMatchObject({ ok: false, reason: "implausible" });
+  });
+  it("ok збігається з measuredTdee", () => {
+    const wts = [
+      { dateKey: "2026-05-01", weightKg: 80 },
+      { dateKey: "2026-05-05", weightKg: 79.8 },
+      { dateKey: "2026-05-09", weightKg: 79.6 },
+      { dateKey: "2026-05-13", weightKg: 79.4 },
+    ];
+    const st = measuredTdeeStatus(days(14), wts);
+    expect(st.ok && st.result).toEqual(measuredTdee(days(14), wts));
+  });
+});
+
+describe("clampGoalDelta: без NaN назовні", () => {
+  it("невалідна поточна ціль: пропозиція, але не нижче BMR", () => {
+    expect(clampGoalDelta(2000, Number.NaN, 1500)).toBe(2000);
+    expect(clampGoalDelta(1000, Number.NaN, 1500)).toBe(1500);
+  });
+  it("усе невалідне → підлога", () => {
+    expect(clampGoalDelta(Number.NaN, Number.NaN, 1500)).toBe(1500);
+    expect(clampGoalDelta(Number.NaN, Number.NaN, Number.NaN)).toBe(0);
   });
 });

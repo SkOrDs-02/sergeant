@@ -16,6 +16,7 @@
  */
 import { useMemo, type CSSProperties } from "react";
 import { cn } from "@shared/lib/ui/cn";
+import { Measure } from "@shared/components/ui/Measure";
 import { messages } from "@shared/i18n/uk";
 import type { Meal } from "@sergeant/nutrition-domain";
 import { buildDayStrip, HOURS_IN_DAY } from "../lib/dayStrip";
@@ -85,7 +86,9 @@ export function DayStrip({ meals, className }: DayStripProps) {
           {copy.heading}
         </h3>
         <p className="text-style-caption text-text tabular-nums">
-          {copy.peakPrefix} {peakKcal} {copy.kcalUnit}
+          {copy.peakPrefix}{" "}
+          {/* Той самий форматер, що й «1 386 ккал» деінде в модулі. */}
+          <Measure value={peakKcal} unit={copy.kcalUnit} tone="inherit" />
         </p>
       </div>
 

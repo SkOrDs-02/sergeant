@@ -631,6 +631,17 @@ const PG_SQLITE_CROSS_WHITELIST = [
     column: "data_json",
     reason: "SQLite TEXT name; PG counterpart is data (JSONB)",
   },
+  // nutrition_plans — `data` JSONB in PG → `data_json` TEXT in SQLite
+  {
+    table: "nutrition_plans",
+    column: "data",
+    reason: "PG JSONB name; SQLite counterpart is data_json",
+  },
+  {
+    table: "nutrition_plans",
+    column: "data_json",
+    reason: "SQLite TEXT name; PG counterpart is data (JSONB)",
+  },
   // routine tables — JSONB array columns renamed to *_json in SQLite
   {
     table: "routine_habits",

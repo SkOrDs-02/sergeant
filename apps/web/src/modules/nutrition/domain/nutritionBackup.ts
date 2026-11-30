@@ -17,7 +17,6 @@ import {
   NUTRITION_PANTRIES_KEY,
   NUTRITION_PREFS_KEY,
   NUTRITION_LOG_KEY,
-  defaultNutritionPrefs,
   loadActivePantryId,
   loadNutritionLog,
   loadNutritionPrefs,
@@ -95,12 +94,6 @@ function safeNumber(x: unknown, fallback: number | null = null): number | null {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function optionalPositiveNumber(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 /**
  * Мінімальна валідація варіантів покупок. Якщо хоч один запис зіпсований,
  * масив відкидається ЦІЛКОМ (`undefined`): частина варіантів порушила б
@@ -131,8 +124,10 @@ function normalizePantryItemSources(
       addedAt: addedAt ?? null,
     };
     // `packCount` / `packGrams` їдуть як є: це підказки відображення, не
-    // частина інваріанта кількості.
-    for (const key of ["packCount", "packGrams"] as const) {
+    // частина інваріанта кількості. `originalQty` - ключ дедупу повторного
+    // імпорту чека (`isSamePurchaseSource`): без нього відновлений бекап
+    // записав би ту саму покупку вдруге.
+    for (const key of ["packCount", "packGrams", "originalQty"] as const) {
       const v = r[key];
       if (v === undefined) continue;
       if (v !== null && (typeof v !== "number" || !Number.isFinite(v))) {
@@ -180,49 +175,17 @@ function normalizePantry(x: unknown): NutritionBackupPantry | null {
   return { id: id || `p_${Date.now()}`, name, text, items };
 }
 
+/**
+ * Prefs бекапу проходять ту саму доменну нормалізацію, що й читання з кешу
+ * (`loadNutritionPrefs`): вона зберігає невідомі верхні ключі (`...raw`),
+ * `favoriteFoodIds` / `favoriteRecipeIds`, невідомі id техніки новішого
+ * клієнта і валідує відомі поля. Явний список полів тут губив ключі, і
+ * `computePrefsPatch` через їхнє зникнення слав на сервер повну заміну замість
+ * патча, а інші пристрої (pull зливає `{...local, ...incoming}`) ключі
+ * зберігали: довічна розбіжність.
+ */
 function normalizePrefs(x: unknown): NutritionPrefs {
-  if (!x || typeof x !== "object" || Array.isArray(x))
-    return defaultNutritionPrefs();
-  const p = { ...defaultNutritionPrefs(), ...(x as Partial<NutritionPrefs>) };
-  return {
-    goal: p.goal ? String(p.goal) : "balanced",
-    servings: safeNumber(p.servings, 1) || 1,
-    timeMinutes: safeNumber(p.timeMinutes, 25) || 25,
-    exclude: p.exclude == null ? "" : String(p.exclude),
-    recipeMealType: p.recipeMealType,
-    recipePantryMode: p.recipePantryMode,
-    dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
-    dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
-    dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),
-    dailyTargetCarbs_g: optionalPositiveNumber(p.dailyTargetCarbs_g),
-    weeklyRateKg: normalizeNutritionPrefs({ weeklyRateKg: p.weeklyRateKg })
-      .weeklyRateKg,
-    goalWeightKg: normalizeNutritionPrefs({ goalWeightKg: p.goalWeightKg })
-      .goalWeightKg,
-    adaptiveGoalEnabled: Boolean(p.adaptiveGoalEnabled),
-    adaptiveGoalIntent: p.adaptiveGoalIntent,
-    adaptiveGoalLastUpdatedAt:
-      typeof p.adaptiveGoalLastUpdatedAt === "string"
-        ? p.adaptiveGoalLastUpdatedAt
-        : null,
-    // Знімок підстави проходить бекап через доменну нормалізацію, а не
-    // копіюється як є: половина знімка дала б картці «витрата ≈NaN».
-    adaptiveGoalLastReason: normalizeNutritionPrefs({
-      adaptiveGoalLastReason: p.adaptiveGoalLastReason,
-    }).adaptiveGoalLastReason,
-    mealTemplates: Array.isArray(p.mealTemplates)
-      ? p.mealTemplates.slice(0, 40)
-      : [],
-    reminderEnabled: Boolean(p.reminderEnabled),
-    reminderHour:
-      p.reminderHour != null && Number.isFinite(Number(p.reminderHour))
-        ? Math.min(23, Math.max(0, Math.floor(Number(p.reminderHour))))
-        : 12,
-    waterGoalMl:
-      p.waterGoalMl != null && Number.isFinite(Number(p.waterGoalMl))
-        ? Math.max(0, Math.floor(Number(p.waterGoalMl)))
-        : 2000,
-  };
+  return normalizeNutritionPrefs(x);
 }
 
 export function buildNutritionBackupPayload(): NutritionBackupPayload {
@@ -314,7 +277,7 @@ export function validateNutritionBackupPayload(payload: unknown): void {
 
 /**
  * `mode` — див. `BackupRestoreMode`. Дефолт `replace` лишає поведінку
- * наявних викликів (хмарний бекап); Hub-імпорт передає режим явно, і його
+ * наявних викликів (відновлення з файлу); Hub-імпорт передає режим явно, і його
  * дефолт — `merge`: додати відсутнє, нічого не видаляючи на пристрої й
  * на сервері (аудит 2026-10-01, data-06).
  *

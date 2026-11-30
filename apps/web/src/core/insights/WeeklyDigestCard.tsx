@@ -494,7 +494,7 @@ export function WeeklyDigestCard({
   // nutrition-блоку в звіті немає, тож бейджу нема на чому висіти.
   const nutritionCoverage = useMemo(() => {
     const agg = aggregateNutrition(selectedWeekKey);
-    return agg ? { logged: agg.daysLogged, total: agg.daysInPeriod } : null;
+    return agg ? { logged: agg.daysWithMeals, total: agg.daysInPeriod } : null;
   }, [selectedWeekKey]);
 
   const isPast = selectedWeekKey !== currentWeekKey;

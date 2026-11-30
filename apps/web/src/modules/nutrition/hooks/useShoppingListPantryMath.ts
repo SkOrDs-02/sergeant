@@ -12,7 +12,7 @@
  * розрахунок — через `safeReadLS`/`safeWriteLS` (Hard Rule: жоден raw
  * `localStorage` виклик поза цими врапперами).
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   applyPantryToShoppingList,
   categorizeFood,
@@ -21,11 +21,13 @@ import {
   type PantryItem,
   type ShoppingList,
 } from "@sergeant/nutrition-domain";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import {
+  setShoppingPantryMathEnabled,
+  useShoppingPantryMathEnabled,
+  SHOPPING_PANTRY_MATH_TOGGLE_KEY,
+} from "../lib/shoppingPantryMathToggle";
 
-/** Ключ тумблера — не сам розрахунок, лише вибір користувача. */
-export const SHOPPING_PANTRY_MATH_TOGGLE_KEY =
-  "nutrition_shopping_pantry_math_v1";
+export { SHOPPING_PANTRY_MATH_TOGGLE_KEY };
 
 const EMPTY_LIST: ShoppingList = { categories: [] };
 
@@ -57,13 +59,10 @@ export function useShoppingListPantryMath(
   shoppingList: ShoppingList | null | undefined,
   pantryItems: readonly PantryItem[] | null | undefined,
 ): UseShoppingListPantryMathResult {
-  const [enabled, setEnabledState] = useState<boolean>(
-    () => safeReadLS<boolean>(SHOPPING_PANTRY_MATH_TOGGLE_KEY) ?? true,
-  );
+  const enabled = useShoppingPantryMathEnabled();
 
   const setEnabled = useCallback((next: boolean) => {
-    setEnabledState(next);
-    safeWriteLS(SHOPPING_PANTRY_MATH_TOGGLE_KEY, next);
+    setShoppingPantryMathEnabled(next);
   }, []);
 
   const available = Array.isArray(pantryItems) && pantryItems.length > 0;

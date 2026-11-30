@@ -29,6 +29,13 @@ export interface PantryItemSource {
    * джерела (ручний ввід, довоєнні дані) його не мають.
    */
   packGrams?: number | null;
+  /**
+   * Початкова кількість покупки (у базовій одиниці), запамʼятана при першому
+   * списанні. Лише для ключа дедупу повторного імпорту того самого чека:
+   * після списання `qty` змінюється, а покупка — ні (`purchaseKey` у
+   * `pantrySources.ts`). Відсутнє = `qty` ще не чіпали.
+   */
+  originalQty?: number | null;
 }
 
 export interface PantryItem {
@@ -137,23 +144,84 @@ export function matchFoodName(s: unknown): string {
  */
 export const normalizeFoodName = matchFoodName;
 
+/**
+ * Закритий словник одиниць: форма (нижній регістр, без крапки) → канонічна
+ * одиниця. Це ВОДНОЧАС і правило парсера: слово після числа вважається
+ * одиницею лише тоді, коли воно тут (`parseLoosePantryText`); будь-яке інше
+ * слово — частина назви («2 великі яблука»).
+ *
+ * AI-CONTEXT: латиниця (`g`/`kg`/`ml`/`l`/`pcs`) тут для вводу з клавіатури
+ * без укр. розкладки й для назв з чека («Rice 1 kg»).
+ */
+const UNIT_ALIASES: ReadonlyMap<string, string> = new Map<string, string>([
+  ...["г", "гр", "грам", "грама", "грами", "грамів", "g", "gr"].map(
+    (w) => [w, "г"] as const,
+  ),
+  ...[
+    "кг",
+    "кіло",
+    "кілограм",
+    "кілограма",
+    "кілограми",
+    "кілограмів",
+    "kg",
+  ].map((w) => [w, "кг"] as const),
+  ...["мл", "мілілітр", "мілілітра", "мілілітри", "мілілітрів", "ml"].map(
+    (w) => [w, "мл"] as const,
+  ),
+  ...["л", "літр", "літра", "літри", "літрів", "l"].map(
+    (w) => [w, "л"] as const,
+  ),
+  ...["шт", "штук", "штука", "штуки", "pcs", "pc"].map(
+    (w) => [w, "шт"] as const,
+  ),
+  ...[
+    "уп",
+    "упак",
+    "упаковка",
+    "упаковки",
+    "упаковок",
+    "пач",
+    "пачка",
+    "пачки",
+    "пачок",
+    "пак",
+    "пакет",
+    "пакети",
+    "пакетів",
+  ].map((w) => [w, "уп"] as const),
+  // Лічильні «порції» БЕЗ маси: лишаються власними одиницями, а не «шт» —
+  // інакше списання (`pieceWeightFor`, 100 г/шт) вигадало б вагу буханки чи
+  // пучка. Невимірні одиниці зливаються лише при точному збігу.
+  ...["буханка", "буханки", "буханок"].map((w) => [w, "буханка"] as const),
+  ...["головка", "головки", "головок"].map((w) => [w, "головка"] as const),
+  ...["пучок", "пучки", "пучків"].map((w) => [w, "пучок"] as const),
+  ...["зубчик", "зубчики", "зубчиків"].map((w) => [w, "зубчик"] as const),
+  ...["пляшка", "пляшки", "пляшок"].map((w) => [w, "пляшка"] as const),
+  ...["банка", "банки", "банок"].map((w) => [w, "банка"] as const),
+  ...["десяток", "десятка", "десятки", "десятків"].map(
+    (w) => [w, "десяток"] as const,
+  ),
+]);
+
 export function normalizeUnit(u: unknown): string | null {
   const s = String(u || "")
     .trim()
     .toLowerCase()
     .replace(/\./g, "");
   if (!s) return null;
-  if (["г", "гр", "грам", "грами"].includes(s)) return "г";
-  if (["кг", "кілограм", "кілограми"].includes(s)) return "кг";
-  if (["мл", "мілілітр", "мілілітри"].includes(s)) return "мл";
-  if (["л", "літр", "літри"].includes(s)) return "л";
-  if (["шт", "штук", "штуки"].includes(s)) return "шт";
-  if (["уп", "упак", "упаковка", "пач", "пачка", "пак", "пакет"].includes(s))
-    return "уп";
+  const known = UNIT_ALIASES.get(s);
+  if (known) return known;
   // Відсоток це жирність, а не кількість. Без цього «Йогурт 2,2%» давав
   // позицію з одиницею «%», а «400 г 2 %» — безіменний запис у коморі.
   if (s.includes("%")) return null;
   return s;
+}
+
+/** Чи слово — одиниця зі закритого словника (або знак «%» жирності). */
+function isUnitWord(word: string): boolean {
+  const w = word.toLowerCase().replace(/\./g, "");
+  return w === "%" || UNIT_ALIASES.has(w);
 }
 
 // Мапа типових форм → канонічна форма продукту.
@@ -285,10 +353,28 @@ const FOOD_ALIASES = new Map<string, string>([
   ["меду", "мед"],
 ]);
 
+const TRAILING_UNIT_TOKENS: ReadonlySet<string> = new Set([
+  "г",
+  "мл",
+  "л",
+  "кг",
+  "шт",
+]);
+
+function stripTrailingUnitToken(n: string): string {
+  const i = n.lastIndexOf(" ");
+  if (i <= 0) return n;
+  return TRAILING_UNIT_TOKENS.has(n.slice(i + 1)) ? n.slice(0, i).trim() : n;
+}
+
 // Канонічний ключ продукту для порівняння при злитті.
 export function canonicalFoodKey(name: unknown): string {
-  const n = matchFoodName(name);
+  let n = matchFoodName(name);
   if (!n) return "";
+  // Хвостовий токен-одиниця — слід старої нормалізації чека («Молоко
+  // Яготинське 900 г» → «Молоко г»): зрізаємо, щоб збережені такі назви й
+  // нові («Молоко») давали ОДИН ключ (лічильники й злиття не обнуляються).
+  n = stripTrailingUnitToken(n);
   const alias = FOOD_ALIASES.get(n);
   if (alias) return alias;
 
@@ -306,7 +392,6 @@ export function canonicalFoodKey(name: unknown): string {
   return n;
 }
 
-const UNIT_CHAR_RE = "[a-zA-Zа-яА-ЯіїєґІЇЄҐ%]+";
 /**
  * Число з можливим знаком і показником степеня. Знак і `e` тут не для
  * того, щоб їх ПІДТРИМАТИ, а щоб їх ЗЛОВИТИ: без них «Молоко -5 г» і
@@ -315,12 +400,17 @@ const UNIT_CHAR_RE = "[a-zA-Zа-яА-ЯіїєґІЇЄҐ%]+";
  * і відхиляються `sanitizeQty`.
  */
 const NUM_RE = "[+-]?\\d+(?:[.,]\\d+)?(?:[eE][+-]?\\d+)?";
+// Після числа — пробіл, літера, «%» або кінець: «7-up» чи «5-й» числом-кількістю
+// не є.
 const LEADING_QTY_RE = new RegExp(
-  `^(${NUM_RE})\\s*(${UNIT_CHAR_RE})?\\s*(.+)?$`,
+  `^(${NUM_RE})(?=[\\s\\p{L}%]|$)\\s*(.*)$`,
+  "su",
 );
 const TRAILING_QTY_RE = new RegExp(
-  `^(.+?)\\s+(${NUM_RE})\\s*(${UNIT_CHAR_RE})?$`,
+  `^(.+?)\\s+(${NUM_RE})\\s*([\\p{L}%]+)?\\.?$`,
+  "su",
 );
+const WORD_RE = /^([\p{L}%]+)\.?/u;
 
 /**
  * Стеля кількості. Мішок цукру на 50 кг це 50000 г, тож мільйон із
@@ -337,35 +427,46 @@ function sanitizeQty(raw: string | undefined): number | null {
   return n;
 }
 
-// `unitRaw` лишається у display-регістрі: `normalizeUnit` сам опускає
-// регістр, тож «0.5Л молоко» так само дасть одиницю «л», а гілка
-// «одне слово після числа = насправді назва» отримує назву як введено.
-function buildLeadingResult(m: RegExpMatchArray, raw: string): PantryItem {
+/**
+ * Лівий розбір: «2 великі яблука», «200 г курка», «0.5л молоко».
+ *
+ * Слово після числа — одиниця ЛИШЕ зі закритого словника (`isUnitWord`);
+ * інакше воно початок назви («2 великі яблука» → «великі яблука», 2 шт).
+ * Раніше будь-яке слово ставало одиницею, а назва втрачала перше слово.
+ * `null` — рядок без назви («200 г», «2 %», «5»): товару «г» не існує.
+ */
+function buildLeadingResult(m: RegExpMatchArray): PantryItem | null {
   const qty = sanitizeQty(m[1]);
-  const unitRaw = displayFoodName(m[2] || "");
-  const rest = displayFoodName(m[3] || "");
+  const tail = m[2] ?? "";
+  const w = WORD_RE.exec(tail);
+  // «5 L-карнітин»: одиниця, за якою йде дефіс, — частина дефісної назви.
+  const isUnit =
+    w != null && isUnitWord(w[1]!) && !/^[-–—'’]/.test(tail.slice(w[0].length));
+  const unitRaw = isUnit ? w![1]! : "";
+  const rest = displayFoodName(isUnit ? tail.slice(w![0].length) : tail);
+  if (!rest) return null;
 
-  // "2 яйця" — одне слово після числа = назва, не одиниця. Число тут завжди
-  // рахує самі предмети ("2 яйця" = дві штуки), тож неоднозначності немає
-  // навіть за великих значень — прапорець не ставиться. Але «2 %» — не
-  // назва: відсоток продуктом не буває, і без цієї перевірки в коморі
-  // зʼявлявся товар на імʼя «%».
-  if (!rest && unitRaw) {
-    if (unitRaw.includes("%"))
-      return { name: "", qty: null, unit: null, notes: null };
+  // «2 десятки яєць» — це 20 штук, а не «2 десятки».
+  if (isUnit && normalizeUnit(unitRaw) === "десяток") {
     return {
-      name: unitRaw,
+      name: rest,
+      qty: qty != null ? qty * 10 : null,
+      unit: qty != null ? "шт" : null,
+      notes: null,
+    };
+  }
+  // «N <назва>» без одиниці рахує предмети («2 яйця» = дві штуки), тож
+  // неоднозначності немає навіть за великих значень — `ambiguousQty` не
+  // ставимо.
+  if (!isUnit) {
+    return {
+      name: rest,
       qty,
       unit: qty != null ? "шт" : null,
       notes: null,
     };
   }
-
-  const name =
-    rest ||
-    displayFoodName(raw.replace(m[0], "").trim()) ||
-    displayFoodName(raw);
-  return { name, ...resolveQtyUnit(qty, unitRaw), notes: null };
+  return { name: rest, ...resolveQtyUnit(qty, unitRaw), notes: null };
 }
 
 /**
@@ -396,16 +497,153 @@ function resolveQtyUnit(
 }
 
 function buildTrailingResult(tm: RegExpMatchArray): PantryItem | null {
+  const unitRaw = tm[3] ?? "";
+  // Слово після числа не з нашого словника («Coca-Cola 2 Zero») — це не
+  // «кількість + одиниця», рядок лишається цілою назвою.
+  if (unitRaw && !isUnitWord(unitRaw)) return null;
   const name = displayFoodName(tm[1]);
   if (!name) return null;
+  const qty = sanitizeQty(tm[2]);
+  if (unitRaw && normalizeUnit(unitRaw) === "десяток") {
+    return {
+      name,
+      qty: qty != null ? qty * 10 : null,
+      unit: qty != null ? "шт" : null,
+      notes: null,
+    };
+  }
   // Число розібрано, але воно негодяще («-5», «1e9»): лишаємо саму назву
   // без кількості. Повертати назву разом із хвостом не можна — тоді в
   // коморі осідає позиція «Молоко -5 г», якої ніколи не знайде пошук.
-  return {
-    name,
-    ...resolveQtyUnit(sanitizeQty(tm[2]), displayFoodName(tm[3] || "")),
-    notes: null,
-  };
+  return { name, ...resolveQtyUnit(qty, unitRaw), notes: null };
+}
+
+function fmtNum(n: number): string {
+  return String(Math.round(n * 1000) / 1000);
+}
+
+// Суфікс, що може стояти ПРИ числі без пробілу: порожній або одиниця зі
+// словника («500г», «1/2кг», «5-6шт.»). Усе інше — не кількість.
+const SUFFIX = "([\\p{L}%]*\\.?)";
+const PLAIN_QTY_RE = new RegExp(`^${NUM_RE}${SUFFIX}$`, "u");
+const PRODUCT_QTY_RE = new RegExp(
+  `^(\\d+(?:[.,]\\d+)?)\\s*[xXхХ×]\\s*(\\d+(?:[.,]\\d+)?)${SUFFIX}$`,
+  "u",
+);
+const MIXED_QTY_RE = new RegExp(
+  `^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)${SUFFIX}$`,
+  "u",
+);
+const FRACTION_QTY_RE = new RegExp(`^(\\d+)\\s*/\\s*(\\d+)${SUFFIX}$`, "u");
+const RANGE_QTY_RE = new RegExp(
+  `^(\\d+(?:[.,]\\d+)?)\\s*[-–—]\\s*(\\d+(?:[.,]\\d+)?)${SUFFIX}$`,
+  "u",
+);
+const THOUSANDS_QTY_RE = new RegExp(
+  `^(\\d{1,3}(?:[ \u00a0\u202f]\\d{3})+)(?:[.,]\\d+)?${SUFFIX}$`,
+  "u",
+);
+
+function suffixOk(suffix: string | undefined): boolean {
+  return !suffix || isUnitWord(suffix);
+}
+
+/** Правильний дріб: знаменник 2..16, чисельник менший за знаменник. */
+function properFraction(n: number, d: number): boolean {
+  return Number.isInteger(n) && d >= 2 && d <= 16 && n >= 0 && n < d;
+}
+
+/**
+ * Зводить ОДИН кандидат у позиції кількості до простого числа.
+ * `null` — кандидат не є записом кількості (його не чіпаємо, а пошук
+ * кандидата йде далі); рядок — канонічний вигляд (для простого числа він
+ * збігається з вхідним).
+ *
+ *  - «1 000» → «1000» (лише коли далі одиниця: `nextIsUnit` або суфікс);
+ *  - «2x500г» (лат./кир. x, ×) → добуток «1000г»;
+ *  - «1/2», «1 1/2» → «0.5», «1.5» (лише правильні дроби, знаменник ≤ 16);
+ *  - «5-6» → «5» (нижня межа).
+ */
+function canonQtyCandidate(c: string, nextIsUnit: boolean): string | null {
+  let m = PRODUCT_QTY_RE.exec(c);
+  if (m) {
+    if (!suffixOk(m[3])) return null;
+    const v = Number(m[1]!.replace(",", ".")) * Number(m[2]!.replace(",", "."));
+    return `${fmtNum(v)}${m[3] ?? ""}`;
+  }
+  m = MIXED_QTY_RE.exec(c);
+  if (m) {
+    const [w, n, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (!suffixOk(m[4]) || !properFraction(n, d)) return null;
+    return `${fmtNum(w + n / d)}${m[4] ?? ""}`;
+  }
+  m = FRACTION_QTY_RE.exec(c);
+  if (m) {
+    const [n, d] = [Number(m[1]), Number(m[2])];
+    if (!suffixOk(m[3]) || !properFraction(n, d)) return null;
+    return `${fmtNum(n / d)}${m[3] ?? ""}`;
+  }
+  m = RANGE_QTY_RE.exec(c);
+  if (m) {
+    const lo = Number(m[1]!.replace(",", "."));
+    const hi = Number(m[2]!.replace(",", "."));
+    if (!suffixOk(m[3]) || !(lo < hi)) return null;
+    return `${m[1]}${m[3] ?? ""}`;
+  }
+  m = THOUSANDS_QTY_RE.exec(c);
+  if (m) {
+    const suffix = m[2] ?? "";
+    if (!(suffix ? suffixOk(suffix) : nextIsUnit)) return null;
+    return c.replace(/[ \u00a0\u202f]/g, "");
+  }
+  return PLAIN_QTY_RE.test(c) ? c : null;
+}
+
+const TRAILING_UNIT_RE = /(?<=^|[\d\s])([\p{L}%]+)\.?$/u;
+
+/**
+ * Зводить «людські» записи кількості до простого числа ДО розбору, але
+ * ЛИШЕ в позиції кількості: на початку рядка або безпосередньо перед
+ * одиницею зі словника в кінці. Усередині назви («Омега 3-6-9», «сир
+ * 45/50%», «вода 24/7», «кава 1:1», «суміш 0-6 міс») нічого не чіпається:
+ * раніше канонізація йшла по всьому рядку й псувала такі назви.
+ *
+ * Двокрапка прибирається лише як роздільник «назва: кількість» (після
+ * літери), не між цифрами.
+ */
+function canonicalizeQtyText(raw: string): string {
+  const p = raw
+    .replace(/(?<=\p{L})\s*[:：]\s*/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!p) return p;
+
+  // Початок рядка: 1-3 токени, довші кандидати першими («1 000» раніше «1»).
+  if (/^[+-]?\d/.test(p)) {
+    const tokens = p.split(" ");
+    for (let k = Math.min(3, tokens.length); k >= 1; k -= 1) {
+      const next = tokens[k];
+      const nextWord = next ? WORD_RE.exec(next) : null;
+      const nextIsUnit = nextWord != null && isUnitWord(nextWord[1]!);
+      const canon = canonQtyCandidate(tokens.slice(0, k).join(" "), nextIsUnit);
+      if (canon != null) return [canon, ...tokens.slice(k)].join(" ");
+    }
+  }
+
+  // Кінець рядка: число + одиниця зі словника.
+  const u = TRAILING_UNIT_RE.exec(p);
+  if (u && isUnitWord(u[1]!)) {
+    const head = p.slice(0, u.index);
+    const starts = [...head.matchAll(/(?<=^|\s)\d/g)].map((x) => x.index!);
+    for (const start of starts) {
+      const cand = head.slice(start).trimEnd();
+      const canon = canonQtyCandidate(cand, true);
+      if (canon != null) {
+        return `${head.slice(0, start)}${canon}${p.slice(start + cand.length)}`;
+      }
+    }
+  }
+  return p;
 }
 
 /**
@@ -428,10 +666,11 @@ export function parseLoosePantryText(raw: unknown): PantryItem[] {
     .filter(Boolean);
 
   return parts
-    .map<PantryItem>((p) => {
+    .map<PantryItem | null>((raw) => {
+      const p = canonicalizeQtyText(raw);
       // кількість спереду: "2 яйця", "200 г курка", "0.5л молоко"
       const m = p.match(LEADING_QTY_RE);
-      if (m) return buildLeadingResult(m, p);
+      if (m) return buildLeadingResult(m);
 
       // кількість в кінці: "огірки 4", "яйця 3 шт"
       const tm = p.match(TRAILING_QTY_RE);
@@ -447,5 +686,5 @@ export function parseLoosePantryText(raw: unknown): PantryItem[] {
         notes: null,
       };
     })
-    .filter((x) => x.name);
+    .filter((x): x is PantryItem => x != null && !!x.name);
 }

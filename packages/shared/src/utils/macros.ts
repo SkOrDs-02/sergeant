@@ -75,6 +75,29 @@ export function normalizeMacrosNullable(mac: unknown): NullableMacros {
   };
 }
 
+/** Межі для чисел, що приходять від LLM (а не з форми користувача). */
+export const LLM_MACRO_LIMITS = { kcalMax: 10_000, gramsMax: 1_000 } as const;
+
+function withinOrNull(n: number | null, max: number): number | null {
+  return n != null && n >= 0 && n <= max ? n : null;
+}
+
+/**
+ * Як `normalizeMacrosNullable`, але значення поза розумними межами (kcal
+ * 0..10000, макроси 0..1000 г) стають `null`, а не обрізаються: вигадане
+ * «обрізане» число гірше за чесне «не знаю». Для виводу LLM; форми
+ * користувача лишаються на `normalizeMacrosNullable`.
+ */
+export function normalizeLlmMacrosNullable(mac: unknown): NullableMacros {
+  const m = normalizeMacrosNullable(mac);
+  return {
+    kcal: withinOrNull(m.kcal, LLM_MACRO_LIMITS.kcalMax),
+    protein_g: withinOrNull(m.protein_g, LLM_MACRO_LIMITS.gramsMax),
+    fat_g: withinOrNull(m.fat_g, LLM_MACRO_LIMITS.gramsMax),
+    carbs_g: withinOrNull(m.carbs_g, LLM_MACRO_LIMITS.gramsMax),
+  };
+}
+
 /**
  * Convert a nullable macros value to totals with 0 as the fallback for
  * null fields. Use this for arithmetic (summing meals, computing

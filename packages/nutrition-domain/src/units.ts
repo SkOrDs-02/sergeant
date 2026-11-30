@@ -47,7 +47,7 @@ const BASE_UNIT_BY_DIMENSION: Readonly<Record<UnitDimension, BaseUnit>> = {
 };
 
 export function unitDimension(unit: string): UnitDimension | null {
-  return UNIT_DIMENSION[unit] ?? null;
+  return Object.hasOwn(UNIT_DIMENSION, unit) ? UNIT_DIMENSION[unit]! : null;
 }
 
 /** Базова одиниця виміру — `г` / `мл` / `шт`. */
@@ -62,13 +62,17 @@ export function toBase(
 ): { dimension: UnitDimension; base: number } | null {
   const dimension = unitDimension(unit);
   if (dimension == null) return null;
-  const factor = UNIT_TO_BASE_FACTOR[unit];
+  const factor = Object.hasOwn(UNIT_TO_BASE_FACTOR, unit)
+    ? UNIT_TO_BASE_FACTOR[unit]
+    : undefined;
   if (factor == null) return null;
   return { dimension, base: value * factor };
 }
 
 export function fromBaseToUnit(base: number, unit: string): number {
-  const factor = UNIT_TO_BASE_FACTOR[unit] ?? 1;
+  const factor = Object.hasOwn(UNIT_TO_BASE_FACTOR, unit)
+    ? UNIT_TO_BASE_FACTOR[unit]!
+    : 1;
   return base / factor;
 }
 

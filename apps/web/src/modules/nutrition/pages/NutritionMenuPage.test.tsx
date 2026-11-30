@@ -69,6 +69,8 @@ function makePantry(): ReturnType<typeof useNutritionPantries> {
     },
     setItemEdit: vi.fn(),
     upsertItem: vi.fn(),
+    upsertItemForAutoImport: vi.fn(),
+    revertReplenish: vi.fn(),
     ambiguousPantryItems: [],
     resolveAmbiguousPantryItem: vi.fn(),
     dismissAmbiguousPantryItem: vi.fn(),
@@ -249,6 +251,18 @@ describe("NutritionMenuPage", () => {
     expect(screen.queryByText("Денний план")).not.toBeInTheDocument();
   });
 
+  it("перша генерація: «Генерую план…» зі «Скасувати», поля цілей і скелетон під ними", () => {
+    renderMenuPage({
+      menuSubTab: "plan",
+      dayPlanBusy: true,
+      dayPlanQuery: makeLoadingQuery<NutritionDayPlan | null>(),
+    });
+    expect(screen.getByText("Генерую план…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Скасувати" })).toBeTruthy();
+    expect(screen.getByText("Ккал/день")).toBeTruthy();
+    expect(screen.getByTestId("skeleton")).toBeTruthy();
+  });
+
   it("real 'Згенерувати денний план' button calls fetchDayPlan(null)", async () => {
     const fetchDayPlan = vi.fn();
     renderMenuPage({ fetchDayPlan });
@@ -275,7 +289,7 @@ describe("NutritionMenuPage", () => {
     await userEvent.click(
       within(mealRow).getByRole("button", { name: "Замінити" }),
     );
-    expect(fetchDayPlan).toHaveBeenCalledWith("breakfast");
+    expect(fetchDayPlan).toHaveBeenCalledWith("breakfast", 0, "Каша вівсяна");
   });
 
   it("real meal row's 'Журнал' button calls addMealFromPlan with the meal", async () => {

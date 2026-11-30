@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import request from "supertest";
+import * as llmProvider from "../lib/llm/provider.js";
 
 /**
  * Route-level contract tests для Premium-гейта nutrition (спека
@@ -187,6 +188,19 @@ describe("nutrition shopping-list HTTP contract", () => {
   });
 
   it("returns the handler response for a valid recipe request", async () => {
+    // Модель віддає повну потребу з кількостями (порожній список при
+    // непорожніх рецептах — 502 AI_BAD_OUTPUT), тож стаб реалістичний.
+    const spy = vi.spyOn(llmProvider, "invokeLLM").mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Молочні продукти та яйця",
+            items: [{ name: "Яйця", quantity: "6 шт", note: "" }],
+          },
+        ],
+      }),
+    } as never);
     const res = await request(createApp())
       .post("/api/nutrition/shopping-list")
       .set("X-Requested-With", "XMLHttpRequest")
@@ -195,12 +209,39 @@ describe("nutrition shopping-list HTTP contract", () => {
         recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
         locale: "uk-UA",
       });
+    spy.mockRestore();
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      categories: [],
-      rawText: '{"ok":true,"stub":true}',
+      categories: [
+        {
+          name: "Молочні продукти та яйця",
+          items: [
+            {
+              id: expect.stringMatching(/^si_/),
+              name: "Яйця",
+              quantity: "6 шт",
+              note: "",
+              checked: false,
+            },
+          ],
+        },
+      ],
+      rawText: null,
     });
+  });
+
+  it("порожній список при непорожніх рецептах: 502 AI_BAD_OUTPUT", async () => {
+    const res = await request(createApp())
+      .post("/api/nutrition/shopping-list")
+      .set("X-Requested-With", "XMLHttpRequest")
+      .set("Authorization", "Bearer test-session")
+      .send({
+        recipes: [{ title: "Омлет", ingredients: ["яйця"] }],
+        locale: "uk-UA",
+      });
+    expect(res.status).toBe(502);
+    expect(res.body).toMatchObject({ code: "AI_BAD_OUTPUT" });
   });
 
   it("returns validation details for an invalid recipe body", async () => {
@@ -227,7 +268,7 @@ describe("nutrition parse-pantry HTTP contract", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       items: [],
-      rawText: '{"ok":true,"stub":true}',
+      rawText: null,
     });
   });
 
@@ -260,24 +301,28 @@ describe("remaining nutrition text AI HTTP contracts", () => {
       path: "/api/nutrition/day-plan",
       valid: { pantry: [], targets: { kcal: 1800 }, locale: "uk-UA" },
       invalid: { targets: { kcal: -1 }, locale: "uk-UA" },
-      expected: { plan: { meals: [] }, rawText: '{"ok":true,"stub":true}' },
+      // Стаб віддає `{"ok":true,"stub":true}`: плану без прийомів немає, тож
+      // це 502 `AI_BAD_OUTPUT` у спільному конверті `errorHandler`.
+      expected: { code: "AI_BAD_OUTPUT", error: expect.any(String) },
+      status: 502,
     },
     {
       path: "/api/nutrition/week-plan",
       valid: { pantry: [], preferences: { goal: "balanced" }, locale: "uk-UA" },
       invalid: { pantryMode: "unknown", locale: "uk-UA" },
-      expected: {
-        plan: { days: [], shoppingList: [] },
-        rawText: '{"ok":true,"stub":true}',
-      },
+      expected: { code: "AI_BAD_OUTPUT", error: expect.any(String) },
+      status: 502,
       pro: true,
     },
   ] as const;
 
-  for (const { path, valid, invalid, expected, pro } of cases.map((entry) => ({
-    ...entry,
-    pro: "pro" in entry && entry.pro,
-  }))) {
+  for (const { path, valid, invalid, expected, pro, status } of cases.map(
+    (entry) => ({
+      ...entry,
+      pro: "pro" in entry && entry.pro,
+      status: "status" in entry ? entry.status : 200,
+    }),
+  )) {
     it(`${path} returns the handler response for valid input`, async () => {
       if (pro) proPlanRows();
       if (path.endsWith("/day-plan")) {
@@ -293,7 +338,7 @@ describe("remaining nutrition text AI HTTP contracts", () => {
         .set("Authorization", "Bearer test-session")
         .send(valid);
 
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.status, JSON.stringify(res.body)).toBe(status);
       expect(res.body).toMatchObject(expected);
     });
 
@@ -372,7 +417,7 @@ describe("nutrition photo AI HTTP contracts", () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body).toMatchObject({
         result: { isFood: true, dishName: "Борщ" },
-        rawText: path.endsWith("/refine-photo") ? null : modelText,
+        rawText: null,
       });
       expect(anthropicMessagesMock).toHaveBeenCalledTimes(1);
     });

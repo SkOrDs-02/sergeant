@@ -39,6 +39,19 @@ const unauthorized = {
 } as const;
 
 /**
+ * 502 AI_BAD_OUTPUT: модель відповіла не-JSON, обірвано чи порожньо (AI-
+ * ендпоінти Харчування). Спільний конверт `ApiError`; квота повертається, але
+ * не більше 3 разів на добу на користувача (решта 5xx повертаються завжди).
+ */
+const aiBadOutput = {
+  description:
+    "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+  content: {
+    "application/json": { schema: namedSchemas.ApiError },
+  },
+} as const;
+
+/**
  * Більшість endpoint-ів повертають довільний JSON (поки що response-схеми
  * є лише на частині — Phase 2). Документуємо як `200 OK` з `object` shape.
  */
@@ -870,6 +883,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -887,6 +901,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -904,6 +919,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -921,6 +937,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -936,6 +953,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -951,6 +969,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },
@@ -968,6 +987,7 @@ export const paths: ZodOpenApiPathsObject = {
         "200": okEmpty,
         "400": validationError,
         "401": unauthorized,
+        "502": aiBadOutput,
       },
     },
   },

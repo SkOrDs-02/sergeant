@@ -16,6 +16,7 @@ import {
   getDayMacros,
   getDaySummary,
   getMacrosForDateRange,
+  lastNDayKeysOldestFirst,
   mergeNutritionLogs,
   moveLogEntry,
   normalizeMeal,
@@ -695,5 +696,70 @@ describe("moveLogEntry", () => {
 
   it("no-op, коли запису у вихідному дні немає", () => {
     expect(moveLogEntry(log, "2026-05-09", "2026-05-11", meal)).toBe(log);
+  });
+});
+
+describe("регресії журналу: merge, кома, ключі, demo", () => {
+  const L: NutritionLog = {
+    "2026-05-01": {
+      meals: [
+        normalizeMeal({ id: "a", name: "x", macros: { kcal: 100 } }, 0),
+        normalizeMeal({ id: "b", name: "y", macros: { kcal: 200 } }, 1),
+      ],
+    },
+  };
+
+  it("mergeNutritionLogs ідемпотентний за id", () => {
+    const merged = mergeNutritionLogs(L, L);
+    expect(merged["2026-05-01"]!.meals).toHaveLength(2);
+    expect(mergeNutritionLogs(merged, L)).toEqual(merged);
+  });
+
+  it("merge додає лише нові id", () => {
+    const merged = mergeNutritionLogs(L, {
+      "2026-05-01": { meals: [{ id: "a" }, { id: "c", name: "z" }] },
+    });
+    expect(merged["2026-05-01"]!.meals.map((m) => m.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  it("десяткова кома в ккал: «250,5» → 250.5", () => {
+    expect(normalizeMeal({ macros: { kcal: "250,5" } }, 0).macros.kcal).toBe(
+      250.5,
+    );
+  });
+
+  it("merge (імпорт) відкидає календарно невалідні ключі, звичайне читання ні", () => {
+    const m = { meals: [{ id: "q" }] };
+    expect(Object.keys(normalizeNutritionLog({ "2026-13-45": m }))).toEqual([
+      "2026-13-45",
+    ]);
+    expect(
+      mergeNutritionLogs({}, { "2026-13-45": m, "2026-02-30": m }),
+    ).toEqual({});
+    // база з уже наявним ключем не втрачає його при merge
+    expect(Object.keys(mergeNutritionLogs({ "2026-13-45": m }, {}))).toEqual([
+      "2026-13-45",
+    ]);
+  });
+
+  it("duplicatePreviousDayMeals не переносить demo", () => {
+    const log: NutritionLog = {
+      "2026-05-01": {
+        meals: [normalizeMeal({ id: "d", demo: true, name: "n" }, 0)],
+      },
+    };
+    const out = duplicatePreviousDayMeals(log, "2026-05-02");
+    expect(out["2026-05-02"]!.meals[0]!.demo).toBeUndefined();
+  });
+});
+
+describe("lastNDayKeysOldestFirst: невалідний вхід", () => {
+  it("повертає порожній масив, а не N однакових ключів", () => {
+    expect(lastNDayKeysOldestFirst("garbage", 7)).toEqual([]);
+    expect(getMacrosForDateRange({}, "garbage", 7)).toEqual([]);
   });
 });

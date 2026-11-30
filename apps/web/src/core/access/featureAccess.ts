@@ -44,7 +44,6 @@ export type GatedFeature =
   | "shopping-list"
   | "recipes"
   | "pantry-parse"
-  | "cloud-backup"
   | "voice-input";
 
 /** Те, що клієнт знає про себе достовірно ДО запиту. */

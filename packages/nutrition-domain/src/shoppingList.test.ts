@@ -641,3 +641,77 @@ describe("getTotalCount", () => {
     });
   });
 });
+
+describe("регресії дедупу списку покупок", () => {
+  const cat = (items: Array<Record<string, unknown>>) => ({
+    categories: [{ name: "Молочне", items }],
+  });
+
+  it("сумує кількості дублів у межах виміру", () => {
+    const r = normalizeShoppingList(
+      cat([
+        { id: "a", name: "Молоко", quantity: "500 мл" },
+        { id: "b", name: "молоко", quantity: "1 л" },
+      ]),
+    );
+    expect(r.categories[0]!.items).toHaveLength(1);
+    expect(r.categories[0]!.items[0]!.quantity).toBe("1.5 л");
+  });
+
+  it("куплена «Молоко 1 л» + нова некуплена «молоко 1 л» лишаються окремими рядками", () => {
+    const r = normalizeShoppingList(
+      cat([
+        { id: "a", name: "Молоко", quantity: "1 л", checked: true },
+        { id: "b", name: "молоко", quantity: "1 л" },
+      ]),
+    );
+    const items = r.categories[0]!.items;
+    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.checked)).toEqual([true, false]);
+    expect(items.map((i) => i.quantity)).toEqual(["1 л", "1 л"]);
+    // ідемпотентно
+    expect(normalizeShoppingList(r)).toEqual(r);
+  });
+
+  it("сума двох куплених дублів лишається купленою", () => {
+    const r = normalizeShoppingList(
+      cat([
+        { id: "a", name: "Яйця", quantity: "6 шт", checked: true },
+        { id: "b", name: "яйця", quantity: "4 шт", checked: true },
+      ]),
+    );
+    expect(r.categories[0]!.items).toHaveLength(1);
+    expect(r.categories[0]!.items[0]).toMatchObject({
+      quantity: "10 шт",
+      checked: true,
+    });
+  });
+
+  it("регенерація не затирає ручну позицію AI-кількістю", () => {
+    const current = cat([
+      {
+        id: "m",
+        name: "Молоко",
+        quantity: "2 л",
+        checked: true,
+        source: "manual",
+      },
+    ]);
+    const r = mergeGeneratedShoppingList(
+      current,
+      cat([{ id: "g", name: "Молоко", quantity: "500 мл" }]).categories,
+    );
+    // Куплена ручна «2 л» лишається як є, нова AI-потреба «500 мл» не
+    // народжується купленою і не затирає ручну: два окремі рядки.
+    const items = r.categories[0]!.items;
+    expect(items).toHaveLength(2);
+    expect(items.find((i) => i.source === "manual")).toMatchObject({
+      quantity: "2 л",
+      checked: true,
+    });
+    expect(items.find((i) => i.source === "ai")).toMatchObject({
+      quantity: "500 мл",
+      checked: false,
+    });
+  });
+});

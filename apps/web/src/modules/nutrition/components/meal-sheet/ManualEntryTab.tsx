@@ -11,11 +11,14 @@ import { PackageEntryStep } from "./PackageEntryStep";
 
 interface ManualEntryTabProps {
   packageRequest?: number;
+  /** Назва зі скану без КБЖВ — підставляється в крок «На 100 г». */
+  packageInitialName?: string | undefined;
   onCreated: (product: PickedFood, grams: string) => void;
   onWholeMeal: () => void;
 }
 export function ManualEntryTab({
   packageRequest = 0,
+  packageInitialName,
   onCreated,
   onWholeMeal,
 }: ManualEntryTabProps) {
@@ -71,7 +74,10 @@ export function ManualEntryTab({
       )}
       {packageVisited && (
         <div hidden={!packageChosen}>
-          <PackageEntryStep onCreated={onCreated} />
+          <PackageEntryStep
+            initialName={packageInitialName}
+            onCreated={onCreated}
+          />
         </div>
       )}
     </div>

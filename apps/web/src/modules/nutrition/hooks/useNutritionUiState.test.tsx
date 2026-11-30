@@ -23,9 +23,6 @@ describe("useNutritionUiState", () => {
     expect(s.dayPlan).toBeNull();
     expect(s.dayPlanBusy).toBe(false);
     expect(s.shoppingBusy).toBe(false);
-    expect(s.cloudBackupBusy).toBe(false);
-    expect(s.backupPasswordDialog).toBeNull();
-    expect(s.restoreConfirm).toBeNull();
     expect(s.pantryScannerOpen).toBe(false);
     expect(s.pantryScanStatus).toBe("");
   });
@@ -39,8 +36,6 @@ describe("useNutritionUiState", () => {
       result.current.setRecipesTried(true);
       result.current.setWeekPlanBusy(true);
       result.current.setDayPlan({ totalKcal: 1800 });
-      result.current.setBackupPasswordDialog({ mode: "upload" });
-      result.current.setRestoreConfirm({ payload: { a: 1 } });
       result.current.setPantryScannerOpen(true);
       result.current.setPantryScanStatus("Шукаю");
     });
@@ -51,8 +46,6 @@ describe("useNutritionUiState", () => {
     expect(s.recipesTried).toBe(true);
     expect(s.weekPlanBusy).toBe(true);
     expect(s.dayPlan).toEqual({ totalKcal: 1800 });
-    expect(s.backupPasswordDialog).toEqual({ mode: "upload" });
-    expect(s.restoreConfirm).toEqual({ payload: { a: 1 } });
     expect(s.pantryScannerOpen).toBe(true);
     expect(s.pantryScanStatus).toBe("Шукаю");
   });

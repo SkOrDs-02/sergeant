@@ -43,7 +43,26 @@ describe("DayStrip", () => {
     expect(
       screen.getByRole("region", { name: "Розподіл калорій за добу" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/пік 800/)).toBeInTheDocument();
+    expect(screen.getByText(/пік/)).toHaveTextContent(/^пік 800\s*ккал$/);
+  });
+
+  it("пік від тисячі ккал із розділювачем розрядів, як деінде в модулі", () => {
+    render(
+      <DayStrip
+        meals={[
+          meal({ id: "a", time: "09:00" }),
+          meal({
+            id: "b",
+            time: "14:00",
+            macros: { kcal: 1386, protein_g: null, fat_g: null, carbs_g: null },
+          }),
+        ]}
+      />,
+    );
+    // Звичайний пробіл або NBSP між розрядами, але не «1386».
+    expect(screen.getByText(/пік/)).toHaveTextContent(
+      /пік 1[\s\u00a0\u202f]386/,
+    );
   });
 
   /**

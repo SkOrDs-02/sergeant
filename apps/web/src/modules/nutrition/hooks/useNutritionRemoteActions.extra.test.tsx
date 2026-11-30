@@ -169,6 +169,7 @@ describe("useNutritionRemoteActions — recipe + week plan branches", () => {
           exclude: "",
         }),
       }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });
 
@@ -187,13 +188,16 @@ describe("useNutritionRemoteActions — recipe + week plan branches", () => {
 });
 
 describe("useNutritionRemoteActions — day plan error branch", () => {
-  it("clears day plan on partial-regen failure (prevDayPlan null)", async () => {
+  it("збій часткової перегенерації НЕ стирає план: setDayPlan не викликається", async () => {
     apiFetchDayPlan.mockRejectedValueOnce(new Error("fail"));
     const { result, spies } = makeHarness();
 
     act(() => result.current.fetchDayPlan("lunch"));
-    await waitFor(() => expect(spies.setDayPlan).toHaveBeenCalledWith(null));
-    expect(spies.setErr).toHaveBeenLastCalledWith("fail");
+    await waitFor(() => expect(spies.setErr).toHaveBeenLastCalledWith("fail"));
+    expect(spies.setDayPlan).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(spies.setDayPlanBusy).toHaveBeenLastCalledWith(false),
+    );
   });
 });
 

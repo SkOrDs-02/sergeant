@@ -347,8 +347,10 @@ async function withSyncDiagnosis(
   } catch (diagErr) {
     const detail = diagErr instanceof Error ? diagErr.message : String(diagErr);
     logger.warn({ msg: "silpo_sync_diagnosis_failed", err: detail });
+    // Текст внутрішньої помилки діагностики клієнту не віддаємо: він може нести
+    // деталі транспорту чи БД. Фіксована копія, деталь лише в лозі вище.
     return new ExternalServiceError(
-      `${err.message}. Діагностика впала: ${detail}`,
+      `${err.message}. Діагностика впала, причину зафіксовано в логах.`,
       { code: err.code },
     );
   }
