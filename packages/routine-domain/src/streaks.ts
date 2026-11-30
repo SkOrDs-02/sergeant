@@ -7,15 +7,15 @@
  */
 
 import { dateKeyFromDate, dateKeyMinusDays, parseDateKey } from "./dateKeys.js";
+import { flexibleCompletionForDays } from "./flexibleWindowShare.js";
 import { habitCountsTowardMetrics, habitScheduledOnDate } from "./schedule.js";
 import type { Habit, HabitSkip } from "./types.js";
+import { isFlexibleHabit } from "./weeklyTarget.js";
 import {
-  isFlexibleHabit,
-  weekEndKeyForDateKey,
-  weekStartKeyForDateKey,
-  weeklyTargetForDate,
-} from "./weeklyTarget.js";
-import { weeklyGoalStreakWeeks } from "./weeklyGoalStreak.js";
+  weeklyGoalMaxStreakWeeks,
+  weeklyGoalStreakWeeks,
+  type WeeklyGoalStreakOptions,
+} from "./weeklyGoalStreak.js";
 
 /**
  * Поточна серія: від сьогодні назад, лише дні де звичка запланована;
@@ -27,11 +27,12 @@ export function streakForHabit(
   habit: Habit,
   completionsForHabit: string[] | undefined,
   todayKey: string,
+  opts: WeeklyGoalStreakOptions = {},
 ): number {
   // `once` не бере участі в стріку (канон §7 п.2, рішення 2026-08-30).
   if (!habitCountsTowardMetrics(habit)) return 0;
   if (isFlexibleHabit(habit)) {
-    return weeklyGoalStreakWeeks(habit, completionsForHabit, todayKey);
+    return weeklyGoalStreakWeeks(habit, completionsForHabit, todayKey, opts);
   }
   const set = new Set(completionsForHabit || []);
   if (set.size === 0) return 0;
@@ -63,19 +64,15 @@ export function streakForHabit(
 export function maxStreakAllTime(
   habit: Habit,
   completionsForHabit: string[] | undefined,
+  opts: WeeklyGoalStreakOptions = {},
 ): number {
   if (!habitCountsTowardMetrics(habit)) return 0;
   const sorted = [...(completionsForHabit || [])].sort();
   if (sorted.length === 0) return 0;
   if (isFlexibleHabit(habit)) {
-    let bestWeeks = 0;
-    for (const key of sorted) {
-      bestWeeks = Math.max(
-        bestWeeks,
-        weeklyGoalStreakWeeks(habit, sorted, key),
-      );
-    }
-    return bestWeeks;
+    // Один прохід по тижнях замість якоря на кожній відмітці (раніше
+    // 260 відміток ≈ 15 с через Intl на кожен виклик).
+    return weeklyGoalMaxStreakWeeks(habit, sorted, opts);
   }
   // Всі історичні відмітки враховуються — користувач позначив виконання, незалежно
   // від поточного розкладу. Раніше при зміні розкладу (напр. daily→weekly) історичні стріки
@@ -122,6 +119,11 @@ export function maxActiveStreak(
 }
 
 export interface CompletionRateResult {
+  /**
+   * Для гнучких звичок `completed`/`scheduled` ДРОБОВІ (пропорційно дням,
+   * METRICS_VERSION 27): відсоток рахуй з точних значень, а лічильник «N/M»
+   * для екрана форматуй `roundedCompletionCounts`.
+   */
   completed: number;
   scheduled: number;
   rate: number;
@@ -161,6 +163,12 @@ export interface CompletionRateOptions {
    * пунктах. Метрики за період цю опцію не передають ніколи.
    */
   includeOnce?: boolean | undefined;
+  /**
+   * «Сьогодні» (`YYYY-MM-DD`) для гнучких звичок: дні після нього не
+   * рахуються, а тиждень, що триває, не карає за дні, які ще не настали.
+   * Не передано → `pausedFrom`, інакше останній день діапазону.
+   */
+  todayKey?: string | undefined;
 }
 
 export function completionRateForRange(
@@ -182,6 +190,7 @@ export function completionRateForRange(
 
   const scheduleOpts =
     opts.pausedFrom === undefined ? {} : { pausedFrom: opts.pausedFrom };
+  const flexOpts = { ...scheduleOpts, todayKey: opts.todayKey };
 
   let scheduled = 0;
   let completed = 0;
@@ -198,7 +207,7 @@ export function completionRateForRange(
         h,
         set,
         days,
-        scheduleOpts,
+        flexOpts,
         habitSkips,
       );
       scheduled += flexible.scheduled;
@@ -236,6 +245,12 @@ export interface HabitCompletionRateOptions {
   skips?: Record<string, HabitSkip> | undefined;
   /** Заморозка минулого щодо недатованого `paused` (ADR-0079 §2). */
   pausedFrom?: string | undefined;
+  /**
+   * «Сьогодні» (`YYYY-MM-DD`) для гнучких звичок: дні після нього не
+   * рахуються, а тиждень, що триває, не карає за дні, які ще не настали.
+   * Не передано → `pausedFrom`, інакше останній день діапазону.
+   */
+  todayKey?: string | undefined;
 }
 
 export function habitCompletionRate(
@@ -269,7 +284,7 @@ export function habitCompletionRate(
       habit,
       set,
       dateList,
-      scheduleOpts,
+      { ...scheduleOpts, todayKey: opts.todayKey },
       opts.skips,
     );
     return {
@@ -292,49 +307,4 @@ export function habitCompletionRate(
     scheduled,
     rate: scheduled > 0 ? completed / scheduled : 0,
   };
-}
-
-/**
- * Цільова арифметика тижня для гнучкої звички («N разів на тиждень») на
- * довільному наборі днів: `scheduled` — `min(днів тижня у наборі, ціль)`,
- * `completed` — `min(виконано, ціль)` (рішення №5 спеки
- * `routine-flexible-weekly-frequency.md`).
- *
- * Експортується для `habitRangeRows.ts`, щоб рядок «Активність по звичках»
- * рахувався тією самою формулою, що й «Зведення» (`completionRateForRange`).
- * Це внутрішній примітив пакета, а не публічне API для поверхонь.
- */
-export function flexibleCompletionForDays(
-  habit: Habit,
-  doneSet: ReadonlySet<string>,
-  days: readonly string[],
-  scheduleOpts: { pausedFrom?: string | undefined },
-  habitSkips?: Record<string, HabitSkip> | undefined,
-): { completed: number; scheduled: number } {
-  const byWeek = new Map<string, { done: number; days: number }>();
-  for (const dk of days) {
-    if (
-      !habitScheduledOnDate(habit, dk, { ...scheduleOpts, weekDoneCount: 0 })
-    ) {
-      continue;
-    }
-    if (habitSkips?.[dk] && !doneSet.has(dk)) continue;
-    const weekStart = weekStartKeyForDateKey(dk);
-    const row = byWeek.get(weekStart) ?? { done: 0, days: 0 };
-    row.days += 1;
-    if (doneSet.has(dk)) row.done += 1;
-    byWeek.set(weekStart, row);
-  }
-
-  let completed = 0;
-  let scheduled = 0;
-  for (const [weekStart, row] of byWeek) {
-    const target = Math.min(
-      row.days,
-      weeklyTargetForDate(habit, weekEndKeyForDateKey(weekStart)),
-    );
-    scheduled += target;
-    completed += Math.min(row.done, target);
-  }
-  return { completed, scheduled };
 }

@@ -86,9 +86,11 @@ export function HabitStatsSection({
   const weeklyStreak = useMemo(
     () =>
       isFlexibleHabit(habit)
-        ? weeklyGoalStreakBreakdown(habit, completions, todayKey)
+        ? weeklyGoalStreakBreakdown(habit, completions, todayKey, {
+            skipsForHabit: skips,
+          })
         : null,
-    [habit, completions, todayKey],
+    [habit, completions, todayKey, skips],
   );
   const isFlex = weeklyStreak !== null;
   const currentStreak = isFlex ? weeklyStreak.weeks : streak.days;

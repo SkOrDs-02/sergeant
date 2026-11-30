@@ -21,6 +21,8 @@ import {
   getRoutineReminderPrivacy,
   reminderNotificationContent,
 } from "../lib/reminderPrivacy";
+import { maybeNotifyStreakAtRisk } from "../lib/streakAtRiskNotify";
+import { installStreakAtRiskShownSync } from "../lib/streakAtRiskShown";
 import type { RoutineState } from "../lib/types";
 
 export const ROUTINE_NOTIFY_PREFIX = "routine_notify_";
@@ -66,6 +68,10 @@ export function useRoutineReminders(routine: RoutineState): void {
     cleanupStaleRoutineNotifyKeys();
   }, []);
 
+  // Серверний push про серію вкладка бачить лише з повідомлення воркера або з
+  // параметра URL кліку: ставимо мітку дня, щоб не показати те саме вдруге.
+  useEffect(() => installStreakAtRiskShownSync(), []);
+
   // AI-CONTEXT: тут раніше стояв `postMessage("ROUTINE_STATE_UPDATE")`, що
   // живив цикл нагадувань усередині сервіс-воркера. Цикл прибрано — він не
   // міг спрацювати при закритому застосунку: браузер вбиває неактивний SW
@@ -85,6 +91,10 @@ export function useRoutineReminders(routine: RoutineState): void {
       if (typeof Notification === "undefined") return;
       if (Notification.permission !== "granted") return;
 
+      // Звички, чиє нагадування за часом припадає на цю хвилину: у вечірнє
+      // зведення «серія під загрозою» вони не дублюються.
+      const dueNowHabitIds = new Set<string>();
+
       for (const h of r.habits) {
         if (h.archived) continue;
         const times = normalizeReminderTimes(h);
@@ -100,7 +110,12 @@ export function useRoutineReminders(routine: RoutineState): void {
           : undefined;
         if (!habitScheduledOnDate(h, dk, { weekDoneCount })) continue;
         if (completions.includes(dk)) continue;
+        // «Не зміг» на сьогодні — свідоме рішення (канон §5): нагадувати
+        // після нього означає сперечатися з людиною. Так само робить сервер
+        // (`apps/server/src/lib/reminders/due.ts`).
+        if (r.skips?.[h.id]?.[dk]) continue;
 
+        dueNowHabitIds.add(h.id);
         const storageKey = `${ROUTINE_NOTIFY_PREFIX}${h.id}_${hm}_${dk}`;
         if (safeReadStringLS(storageKey, null)) continue;
 
@@ -125,6 +140,9 @@ export function useRoutineReminders(routine: RoutineState): void {
           logger.warn("[routine.reminders] sw-sent-postmessage-failed", err);
         }
       }
+
+      // Вечірнє попередження про серії (з 20:00 пристрою до кінця доби, раз на день).
+      maybeNotifyStreakAtRisk(r, dk, hm, dueNowHabitIds);
     },
     // routineRef is intentionally not a dep — it's a stable ref that always
     // holds the latest value, avoiding re-creating onMinuteTick on every render.

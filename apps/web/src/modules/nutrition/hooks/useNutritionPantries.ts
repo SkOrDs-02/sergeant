@@ -232,8 +232,8 @@ export function useNutritionPantries({
   const placeOf = (name: unknown): string =>
     resolvePlaceOfWithFilter(pantryItems, name, placeFilter);
 
-  // Увесь шлях запису поповнення (ручний, автоімпорт Сільпо, відкат,
-  // підказка «шт чи г?») - у `usePantryReplenishWrite.ts` (Hard Rule #18).
+  // Увесь шлях запису поповнення (ручний, перенесення зі списку покупок,
+  // відкат, підказка «шт чи г?») - у `usePantryReplenishWrite.ts` (Hard Rule #18).
   const {
     upsertItem,
     upsertItemForAutoImport,

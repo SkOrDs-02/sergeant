@@ -16,6 +16,11 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
 import type { Habit, RoutineState } from "../lib/types";
 import { HabitQuickCreateDialog } from "./HabitQuickCreateDialog";
+import { loadRoutineState } from "../lib/routineStorage";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../lib/sqliteReader";
 
 // Silence routineStorage persistence (localStorage write-through).
 vi.mock("@shared/lib/storage/storage", async () => {
@@ -81,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearSqliteRoutineStateCache();
   vi.clearAllMocks();
 });
 
@@ -196,6 +202,41 @@ describe("HabitQuickCreateDialog", () => {
     expect(screen.getByText("Звичку створено.")).toBeInTheDocument();
   });
 
+  it("«Щомісяця» з невалідним числом блокує збереження і не зберігає старе мовчки", async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText("Назва звички"), {
+      target: { value: "Звіт" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Щомісяця" }));
+    fireEvent.change(screen.getByLabelText("Число місяця"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати звичку" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("Вкажи число від 1 до 31.")).toBeInTheDocument();
+  });
+
+  it("правило endDate < startDate береться з доменної валідації", async () => {
+    render(<Harness />);
+    fireEvent.change(screen.getByLabelText("Назва звички"), {
+      target: { value: "Тест" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Більше опцій/ }));
+    fireEvent.change(screen.getByLabelText(/Початок/), {
+      target: { value: "2026-05-10" },
+    });
+    fireEvent.change(screen.getByLabelText(/Кінець/), {
+      target: { value: "2026-05-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати звичку" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Кінець не може бути раніше за початок."),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("close button (✕) calls onClose", () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);
@@ -248,6 +289,9 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     const states: RoutineState[] = [];
     const setters: Array<Dispatch<SetStateAction<RoutineState>>> = [];
 
+    // Зберігання читає живе сховище (кеш), а не пропс: засіваємо його.
+    __setRoutineSqliteStateCacheForTests({ habits: initial.habits });
+
     function StaleHarness() {
       const [routine, setRoutine] = useState(initial);
       useEffect(() => {
@@ -273,15 +317,15 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     expect(screen.getByDisplayValue("Пошта")).toBeInTheDocument();
 
     // Pull приніс правки іншого пристрою: нагадування і дату кінця.
+    __setRoutineSqliteStateCacheForTests({
+      habits: initial.habits.map((h) =>
+        h.id === "h1"
+          ? { ...h, reminderTimes: ["08:00"], endDate: "2026-12-31" }
+          : h,
+      ),
+    });
     act(() => {
-      setters[0]!((s) => ({
-        ...s,
-        habits: s.habits.map((h) =>
-          h.id === "h1"
-            ? { ...h, reminderTimes: ["08:00"], endDate: "2026-12-31" }
-            : h,
-        ),
-      }));
+      setters[0]!(loadRoutineState());
     });
 
     // Тут людина змінює лише назву і зберігає.
@@ -296,5 +340,77 @@ describe("HabitQuickCreateDialog — застаріла форма (data-61)", (
     const saved = states.at(-1)!.habits[0]!;
     expect(saved.reminderTimes).toEqual(["08:00"]);
     expect(saved.endDate).toBe("2026-12-31");
+  });
+
+  it("перевірка «вже видалено» йде за кешем сховища, а не за React-станом", async () => {
+    const onClose = vi.fn();
+    const h1 = makeHabit("h1", "Пошта");
+    // Кеш сховища уже без звички, а React-стан ще тримає її (запізнілий рендер).
+    __setRoutineSqliteStateCacheForTests({ habits: [] });
+    render(
+      <Harness
+        initial={{ ...defaultRoutineState(), habits: [h1] }}
+        editingId="h1"
+        onClose={onClose}
+      />,
+    );
+    fireEvent.change(screen.getByDisplayValue("Пошта"), {
+      target: { value: "Пошта 2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    expect(
+      await screen.findByText("Цю звичку вже видалено, зміни не збережено."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Звичку оновлено.")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("не каже «оновлено», якщо звичку тим часом видалено", async () => {
+    const onClose = vi.fn();
+    __setRoutineSqliteStateCacheForTests({
+      habits: [makeHabit("h1", "Пошта")],
+    });
+    function DeletedHarness() {
+      const [routine, setRoutine] = useState<RoutineState>({
+        ...defaultRoutineState(),
+        habits: [makeHabit("h1", "Пошта")],
+      });
+      return (
+        <ToastProvider>
+          <button
+            type="button"
+            onClick={() => {
+              // Видалення доходить у кеш сховища (pull), а потім у React-стан.
+              __setRoutineSqliteStateCacheForTests({ habits: [] });
+              setRoutine((s) => ({ ...s, habits: [] }));
+            }}
+          >
+            видалити з іншого пристрою
+          </button>
+          <HabitQuickCreateDialog
+            open
+            routine={routine}
+            setRoutine={setRoutine}
+            onClose={onClose}
+            editingId="h1"
+          />
+          <ToastContainer />
+        </ToastProvider>
+      );
+    }
+    render(<DeletedHarness />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "видалити з іншого пристрою",
+        hidden: true,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+
+    expect(
+      await screen.findByText("Цю звичку вже видалено, зміни не збережено."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Звичку оновлено.")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
   });
 });

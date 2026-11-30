@@ -189,7 +189,7 @@ describe("useNutritionPantries — ledger-подія на кожен з пʼят
   });
 });
 
-describe("useNutritionPantries - відкат автоімпорту (revertReplenish)", () => {
+describe("useNutritionPantries - відкат поповнення (revertReplenish)", () => {
   beforeEach(() => {
     localStorage.clear();
     clearNutritionSqliteCache();

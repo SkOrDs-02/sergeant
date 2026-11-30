@@ -21,6 +21,7 @@ import {
   flexibleMaxActiveStreak,
   habitScheduledOnDate,
   isFlexibleHabit,
+  roundedCompletionCounts,
   weekDoneCountExcludingDate,
 } from "@sergeant/routine-domain";
 import { fmt } from "../hubChatUtils";
@@ -192,8 +193,27 @@ export function appendRoutineLines(lines: string[], now: Date): void {
       todayKey,
       { pausedFrom: todayKey, skips },
     );
+    // Лічильник «N з M» лише по негнучких звичках: у гнучких знаменник
+    // дробовий, для них лишається відсоток (рішення власника 2026-11-29).
+    const hasFlexible = habits.some(isFlexibleHabit);
+    const countsSource = hasFlexible
+      ? completionRateForRange(
+          habits.filter((h) => !isFlexibleHabit(h)),
+          completions,
+          deviceDayKeyOffset(now, -dow),
+          todayKey,
+          { pausedFrom: todayKey, skips },
+        )
+      : week;
+    const weekCounts = roundedCompletionCounts(
+      countsSource.completed,
+      countsSource.scheduled,
+    );
+    const weekPct = `${Math.round(week.rate * 100)}% виконання`;
     lines.push(
-      `[Рутина тиждень] ${Math.round(week.rate * 100)}% виконання (${week.completed} з ${week.scheduled})`,
+      weekCounts.scheduled > 0
+        ? `[Рутина тиждень] ${weekPct} (${weekCounts.completed} з ${weekCounts.scheduled}${hasFlexible ? ", без звичок «N разів на тиждень»" : ""})`
+        : `[Рутина тиждень] ${weekPct}`,
     );
 
     const streak = flexibleMaxActiveStreak(

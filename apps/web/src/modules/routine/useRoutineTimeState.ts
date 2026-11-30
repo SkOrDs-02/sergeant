@@ -19,6 +19,16 @@ export interface TimeState {
   timeMode: RoutineTimeMode;
   monthCursor: MonthCursor;
   selectedDay: string;
+  /**
+   * «Сьогодні» пристрою як стан. AI-CONTEXT: раніше `todayKey` рахувався
+   * щоренду в `useRoutineDerivedData`, а `dayRollover` у режимах `day` і
+   * `month` (вибір не за «сьогодні») повертав той самий state — React не
+   * ререндерив, `todayKey` лишався вчорашнім, і обраний наперед день, що
+   * став сьогоднішнім, малював заблоковані кружки. Тепер `dayRollover`
+   * завжди оновлює це поле, тож зміна доби гарантовано ререндерить усі
+   * п'ять режимів.
+   */
+  todayKey: string;
 }
 
 export type TimeAction =
@@ -38,21 +48,23 @@ export function timeReducer(state: TimeState, action: TimeAction): TimeState {
       const t = todayDate();
       const tk = dateKeyFromDate(t);
       if (action.mode === "today") {
-        return { ...state, timeMode: "today", selectedDay: tk };
+        return { ...state, timeMode: "today", selectedDay: tk, todayKey: tk };
       }
       if (action.mode === "tomorrow") {
         return {
           ...state,
           timeMode: "tomorrow",
+          todayKey: tk,
           selectedDay: dateKeyFromDate(addDays(t, 1)),
         };
       }
       if (action.mode === "week") {
-        return { ...state, timeMode: "week", selectedDay: tk };
+        return { ...state, timeMode: "week", selectedDay: tk, todayKey: tk };
       }
       if (action.mode === "month") {
         return {
           timeMode: "month",
+          todayKey: tk,
           // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: `todayDate()` уже звело добу до device-local календаря; getter-и лише читають її частини, межа доби тут не вирішується.
           monthCursor: { y: t.getFullYear(), m: t.getMonth() },
           selectedDay: tk,
@@ -77,6 +89,7 @@ export function timeReducer(state: TimeState, action: TimeAction): TimeState {
       const t = todayDate();
       return {
         ...state,
+        todayKey: dateKeyFromDate(t),
         // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: `todayDate()` уже звело добу до device-local календаря; getter-и лише читають її частини, межа доби тут не вирішується.
         monthCursor: { y: t.getFullYear(), m: t.getMonth() },
         selectedDay: dateKeyFromDate(t),
@@ -122,22 +135,29 @@ export function timeReducer(state: TimeState, action: TimeAction): TimeState {
     case "dayRollover": {
       const t = todayDate();
       const tk = dateKeyFromDate(t);
-      if (tk === action.prevTodayKey) return state;
+      if (tk === action.prevTodayKey && tk === state.todayKey) return state;
       switch (state.timeMode) {
         case "today":
         case "week":
-          return { ...state, selectedDay: tk };
+          return { ...state, todayKey: tk, selectedDay: tk };
         case "tomorrow":
-          return { ...state, selectedDay: dateKeyFromDate(addDays(t, 1)) };
+          return {
+            ...state,
+            todayKey: tk,
+            selectedDay: dateKeyFromDate(addDays(t, 1)),
+          };
         case "month": {
           // У місячному режимі рухаємось лише якщо вибір їхав за
           // «сьогодні»; коли користувач гортає інший місяць — не смикаємо.
-          if (state.selectedDay !== action.prevTodayKey) return state;
+          if (state.selectedDay !== action.prevTodayKey) {
+            return { ...state, todayKey: tk };
+          }
           // Рік/місяць беремо прямо з ключа `YYYY-MM-DD`, а не з host-local
           // getter-ів: `tk` уже нормалізований під добу пристрою (ADR-0078),
           // тож зайвий прохід через `Date` лише повертав би ту саму цифру.
           return {
             ...state,
+            todayKey: tk,
             monthCursor: {
               y: Number(tk.slice(0, 4)),
               m: Number(tk.slice(5, 7)) - 1,
@@ -146,7 +166,8 @@ export function timeReducer(state: TimeState, action: TimeAction): TimeState {
           };
         }
         default:
-          return state;
+          // `day`: вибір користувача не рухаємо, але `todayKey` оновлюємо.
+          return { ...state, todayKey: tk };
       }
     }
     default:
@@ -161,6 +182,7 @@ export function initialTimeState(): TimeState {
     // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: `todayDate()` уже звело добу до device-local календаря; getter-и лише читають її частини, межа доби тут не вирішується.
     monthCursor: { y: t.getFullYear(), m: t.getMonth() },
     selectedDay: dateKeyFromDate(t),
+    todayKey: dateKeyFromDate(t),
   };
 }
 
@@ -241,6 +263,7 @@ export function useRoutineTimeState(): RoutineTimeStateBundle {
     timeMode: state.timeMode,
     monthCursor: state.monthCursor,
     selectedDay: state.selectedDay,
+    todayKey: state.todayKey,
     applyTimeMode,
     goMonth,
     goToToday,

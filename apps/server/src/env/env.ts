@@ -626,6 +626,15 @@ const envSchema = z.object({
    */
   REMINDER_SWEEP_ENABLED: boolFromEnv(true),
 
+  /**
+   * Push «Серія під загрозою» (вечірнє зведення о 20:00 за годинником
+   * пристрою, `lib/reminders/streakRiskSweep.ts`). Дефолт `true`. Працює лише
+   * під `REMINDER_SWEEP_ENABLED`; окремий рубильник на випадок, коли саме це
+   * зведення дає потік скарг чи навантаження на БД, а решту нагадувань
+   * вимикати не треба. Вимкнений крок нічого не читає й не пише.
+   */
+  ROUTINE_STREAK_RISK_PUSH_ENABLED: boolFromEnv(true),
+
   MCC_BATCH_HOURLY_ENABLED: boolFromEnv(false),
 
   MCC_BATCH_MAX_SIZE: intFromEnv(100),

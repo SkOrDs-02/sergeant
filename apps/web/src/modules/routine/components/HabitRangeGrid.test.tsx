@@ -91,6 +91,60 @@ describe("HabitRangeGrid", () => {
     ).toBeInTheDocument();
   });
 
+  it("гнучка звичка: лише відсоток, без «N/M»; решта як було", () => {
+    render(
+      <HabitRangeGrid
+        habits={[
+          habit("water", "Вода"),
+          habit("run", "Біг", {
+            recurrence: "flexible",
+            weekdays: [],
+            weeklyTargetHistory: [{ from: "2026-01-01", target: 3 }],
+          }),
+        ]}
+        completions={{ water: ["2026-01-10"], run: ["2026-01-05"] }}
+        days={7}
+        hint="останні 7 днів"
+      />,
+    );
+    // Негнучка: «1/7 ·» є; гнучка: лічильника немає, є відсоток в aria-label.
+    expect(screen.getByText("1/7 ·")).toBeInTheDocument();
+    expect(screen.getAllByText(/\/\d+ ·/)).toHaveLength(1);
+    expect(
+      screen.getByRole("img", { name: /^Біг: виконано \d+ % · / }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Біг: .* з .* виконано/)).toBeNull();
+  });
+
+  it("гнучка звичка без запланованого у вікні: aria каже «ще нічого не заплановано»", () => {
+    // Єдиний день звички заявлено «не зміг»: знаменник порожній, рядок лишився
+    // (клітинки несуть інформацію), відсотка немає.
+    render(
+      <HabitRangeGrid
+        habits={[
+          habit("water", "Вода"),
+          habit("run", "Біг", {
+            recurrence: "flexible",
+            weekdays: [],
+            startDate: "2026-01-10",
+            weeklyTargetHistory: [{ from: "2026-01-10", target: 3 }],
+          }),
+        ]}
+        completions={{}}
+        skips={{
+          run: { "2026-01-10": { reason: "sick", at: "2026-01-10T08:00:00Z" } },
+        }}
+        days={7}
+        hint="останні 7 днів"
+      />,
+    );
+    expect(
+      screen.getByRole("img", {
+        name: "Біг: у цьому періоді ще нічого не заплановано, 1 – не зміг · останні 7 днів",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("renders weekday labels on the 7-day slice but not on 30 days", () => {
     const { unmount } = renderGrid(7);
     // Вікно нд 04.01 … сб 10.01 — починається з «Нд».

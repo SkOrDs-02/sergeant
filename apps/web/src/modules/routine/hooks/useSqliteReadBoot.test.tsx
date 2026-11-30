@@ -4,6 +4,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const bootMock = vi.fn();
 const emitMock = vi.fn();
+const prepareMock = vi.fn((_id: string) => false);
 let authUser: { id: string } | null = null;
 let authStatus = "unauthenticated";
 
@@ -12,6 +13,7 @@ vi.mock("../../../core/auth/AuthContext", () => ({
 }));
 vi.mock("../lib/sqliteReadBoot", () => ({
   bootSqliteReadPath: (...args: unknown[]) => bootMock(...args),
+  prepareRoutineReadPathForUser: (id: string) => prepareMock(id),
 }));
 vi.mock("../lib/routineStorage", () => ({
   emitRoutineStorage: () => emitMock(),
@@ -25,6 +27,7 @@ describe("useSqliteReadBoot", () => {
     authUser = null;
     authStatus = "unauthenticated";
     bootMock.mockResolvedValue(false);
+    prepareMock.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -80,5 +83,19 @@ describe("useSqliteReadBoot", () => {
       expect(bootMock).toHaveBeenCalledWith("routine-u2");
     });
     expect(emitMock).not.toHaveBeenCalled();
+  });
+  it("гість → акаунт без reload: read-path скидається і бутиться під новим id", async () => {
+    bootMock.mockResolvedValue(true);
+    const { rerender } = renderHook(() => useSqliteReadBoot());
+    await waitFor(() => expect(bootMock).toHaveBeenCalledWith("local-anon"));
+
+    prepareMock.mockReturnValue(true);
+    authUser = { id: "acct-1" };
+    authStatus = "authenticated";
+    rerender();
+
+    await waitFor(() => expect(bootMock).toHaveBeenCalledWith("acct-1"));
+    expect(prepareMock).toHaveBeenCalledWith("acct-1");
+    expect(bootMock).toHaveBeenCalledTimes(2);
   });
 });

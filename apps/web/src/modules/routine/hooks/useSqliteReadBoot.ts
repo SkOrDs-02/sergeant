@@ -13,9 +13,23 @@
  */
 
 import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
-import { bootSqliteReadPath } from "../lib/sqliteReadBoot";
+import {
+  bootSqliteReadPath,
+  prepareRoutineReadPathForUser,
+} from "../lib/sqliteReadBoot";
 import { emitRoutineStorage } from "../lib/routineStorage";
+import {
+  expectRoutineReadBootNow,
+  markRoutineReadBootStarted,
+  settleRoutineReadBoot,
+} from "../lib/readBootState";
+
+// AI-CONTEXT: модуль вантажиться разом із хуком, тож з першого рендера екрани
+// Рутини вже знають, що read-boot очікується, і не малюють «Звичок ще немає»
+// до першого читання бази (див. `lib/readBootState.ts`).
+expectRoutineReadBootNow();
 
 export function useSqliteReadBoot(): void {
   // AI-CONTEXT: demo and anonymous sessions both bypass auth (no user
@@ -25,18 +39,37 @@ export function useSqliteReadBoot(): void {
   // cache (QA D-001) and an anonymous visitor reads back what
   // `useRoutineDualWriteBoot` wrote under the same id.
   const userId = useLocalUserId();
-  const didBoot = useRef(false);
+  // Для якого id цей екземпляр хука вже бутив диск (гість → акаунт = новий буті).
+  const bootedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (didBoot.current || !userId) return;
-    didBoot.current = true;
+    if (!userId || bootedFor.current === userId) return;
+    bootedFor.current = userId;
 
-    void bootSqliteReadPath(userId).then((activated) => {
-      if (activated) {
-        // Re-emit so any mounted useRoutineState hooks re-read with
-        // the SQLite-overlaid completions.
-        emitRoutineStorage();
-      }
-    });
+    // Інший користувач без reload: спершу скидання read-path гостя, потім boot.
+    // Кеш очищено: екрани перечитують стан і до першого читання показують
+    // «Завантажую…», а не дані гостя.
+    if (prepareRoutineReadPathForUser(userId)) emitRoutineStorage();
+    markRoutineReadBootStarted();
+    void bootSqliteReadPath(userId)
+      .then((activated) => {
+        if (activated) {
+          // Re-emit so any mounted useRoutineState hooks re-read with
+          // the SQLite-overlaid completions.
+          // AI-CONTEXT: `setState` слухачів `ROUTINE_EVENT` поза подією React
+          // має DefaultLane і рендериться пізніше, а `useSyncExternalStore`
+          // гейта (`settleRoutineReadBoot` -> notify) завжди SyncLane, тож без
+          // `flushSync` гейт відпускався на кадр раніше за дані: «Звичок ще
+          // немає» блимало ~15-20 мс. `flushSync` комітить стан із прочитаним
+          // диском синхронно, і лише потім `settle` відпускає гейт.
+          flushSync(() => {
+            emitRoutineStorage();
+          });
+        }
+      })
+      // Рішення є і на збої: читати нема звідки, порожній стан правдивий.
+      // Після синхронно зафіксованого `emit`: гейт ніколи не відпускається
+      // раніше за рендер із прочитаними даними.
+      .finally(settleRoutineReadBoot);
   }, [userId]);
 }

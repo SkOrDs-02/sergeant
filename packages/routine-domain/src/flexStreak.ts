@@ -33,6 +33,7 @@ import {
   habitCountsTowardMetrics,
   habitScheduledOnDate,
 } from "./schedule.js";
+import { flexibleMaxStreakDays } from "./flexStreakAllTime.js";
 import { maxStreakAllTime, streakForHabit } from "./streaks.js";
 import type { Habit, HabitSkip } from "./types.js";
 import { isFlexibleHabit, weekDoneCountExcludingDate } from "./weeklyTarget.js";
@@ -469,9 +470,11 @@ export function flexibleMaxActiveStreak(
  * 2026-08-31, finding 1.22): 7 виконаних днів, один прощений пропуск, ще
  * 5 виконаних днів давали поточну серію 12 проти рекорду 7.
  *
- * Якорить `flexibleStreakBreakdown` на кожному виконаному дні — будь-яка
- * найдовша серія за визначенням закінчується на «done», інші якорі
- * зайві.
+ * Семантика — «`flexibleStreakBreakdown` з якорем на кожному виконаному дні»
+ * (будь-яка найдовша серія за визначенням закінчується на «done»), але
+ * обчислюється одним проходом (`flexibleMaxStreakDays`): раніше 5 років
+ * відміток коштували ~2 с на звичку, а `longestStreakAcrossHabits` на 10
+ * звичках ~20 с. Дублікати ключів не рахуються двічі.
  */
 export function flexibleMaxStreakAllTime(
   habit: Habit,
@@ -479,13 +482,19 @@ export function flexibleMaxStreakAllTime(
   opts: FlexibleStreakOptions = {},
 ): number {
   if (!habitCountsTowardMetrics(habit)) return 0;
-  const done = completionsForHabit || [];
-  let best = 0;
-  for (const key of done) {
-    const days = flexibleStreakBreakdown(habit, done, key, opts).days;
-    if (days > best) best = days;
-  }
-  return best;
+  const maxGrace = opts.maxGraceBudget ?? MAX_GRACE_BUDGET;
+  const startGrace = Math.min(
+    maxGrace,
+    Math.max(0, opts.graceStartBudget ?? GRACE_START_BUDGET),
+  );
+  const earnEvery = opts.graceEarnEveryDays ?? GRACE_EARN_EVERY_DAYS;
+  return flexibleMaxStreakDays(
+    habit,
+    completionsForHabit,
+    opts.skipsForHabit || {},
+    (doneDays) =>
+      graceBudgetForDays(doneDays, startGrace, earnEvery, maxGrace).graceBudget,
+  );
 }
 
 /**
@@ -533,16 +542,34 @@ export function longestStreakForHabit(
   opts: FlexibleStreakOptions = {},
 ): number {
   if (!habitCountsTowardMetrics(habit)) return 0;
+  // Майбутні відмітки (>todayKey) не належать історії: інакше «найдовша»
+  // могла б бути більшою за те, що людина вже зробила, а поточна лишалась би
+  // меншою. Дублікати ключів прибирає `Set`.
+  const upToToday = [...collectDoneKeys(completionsForHabit, todayKey)];
   if (isFlexibleHabit(habit)) {
+    const weeklyOpts = { skipsForHabit: opts.skipsForHabit };
     return Math.max(
-      maxStreakAllTime(habit, completionsForHabit),
-      streakForHabit(habit, completionsForHabit, todayKey),
+      maxStreakAllTime(habit, upToToday, weeklyOpts),
+      streakForHabit(habit, upToToday, todayKey, weeklyOpts),
     );
   }
   return Math.max(
-    flexibleMaxStreakAllTime(habit, completionsForHabit, opts),
-    flexibleStreakBreakdown(habit, completionsForHabit, todayKey, opts).days,
+    flexibleMaxStreakAllTime(habit, upToToday, opts),
+    flexibleStreakBreakdown(habit, upToToday, todayKey, opts).days,
   );
+}
+
+function collectDoneKeys(
+  completions: readonly string[] | undefined,
+  todayKey: string,
+): Set<string> {
+  const out = new Set<string>();
+  for (const key of completions ?? []) {
+    if (typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+      if (key <= todayKey) out.add(key);
+    }
+  }
+  return out;
 }
 
 /**

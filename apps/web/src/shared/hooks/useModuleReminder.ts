@@ -106,6 +106,11 @@ export async function showReminderNotification(
   title: string,
   body: string,
   tag: string,
+  /**
+   * Куди веде клік (`notificationclick` у `sw.ts`: `data.url` перемагає
+   * модульний fallback). Без нього поведінка не змінюється.
+   */
+  data?: { module?: string; url?: string },
 ): Promise<void> {
   try {
     if ("serviceWorker" in navigator) {
@@ -116,6 +121,7 @@ export async function showReminderNotification(
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         requireInteraction: false,
+        ...(data ? { data } : {}),
       });
       return;
     }

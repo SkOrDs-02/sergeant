@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
+import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
 import { failedCopy } from "@shared/i18n/failedCopy";
 import { useToast } from "@shared/hooks/useToast";
@@ -76,10 +77,7 @@ export function SilpoPantryOffersCard({
       {offers.length > 0 && (
         // `min-w-0`: картка - grid-item огляду, і без нього довгий рядок
         // заголовка розпирав би трек колонки разом з усіма картками.
-        <div
-          className="min-w-0 border-y border-line py-3"
-          data-testid="silpo-pantry-offers-card"
-        >
+        <Card className="min-w-0" data-testid="silpo-pantry-offers-card">
           <p className="min-w-0 truncate text-style-body font-semibold text-text">
             {offersCardTitle(offers.length, productCount)}
           </p>
@@ -102,7 +100,7 @@ export function SilpoPantryOffersCard({
               {COPY.offersDismissCta}
             </Button>
           </div>
-        </div>
+        </Card>
       )}
       <SilpoPantryReplenishSheet
         open={open}
