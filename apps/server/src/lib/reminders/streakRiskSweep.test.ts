@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
 
-import { dateKeyMinusDays } from "@sergeant/routine-domain";
+import { dateKeyMinusDays, reminderNotifyKey } from "@sergeant/routine-domain";
 
 const sendToUserQuietly = vi.hoisted(() => vi.fn());
 vi.mock("../../push/send.js", () => ({ sendToUserQuietly }));
@@ -32,6 +32,12 @@ interface World {
   /** `{user_id, habit_id, date_key, state}`. */
   completions?: Record<string, unknown>[];
   skips?: Record<string, unknown>[];
+  /** `{user_id, data}` місячних планів Фізрука. */
+  fizruk?: Record<string, unknown>[];
+  /** `{user_id, prefs_json}` налаштувань Харчування. */
+  nutrition?: Record<string, unknown>[];
+  /** Кандидати нуджа Сержанта (рядки запиту `selectNudgeCandidates`). */
+  nudges?: Record<string, unknown>[];
 }
 
 interface Fake {
@@ -42,6 +48,8 @@ interface Fake {
   calls: Record<string, number>;
   /** Нижні межі, з якими питали відмітки. */
   completionBounds: string[];
+  /** Тексти запитів у порядку виклику. */
+  sqls: string[];
 }
 
 function fakePool(world: World, preTaken: string[] = []): Fake {
@@ -49,8 +57,18 @@ function fakePool(world: World, preTaken: string[] = []): Fake {
   const budget: string[] = preTaken.filter((k) => k.includes("push-budget"));
   const calls: Record<string, number> = {};
   const completionBounds: string[] = [];
+  const sqls: string[] = [];
   const bump = (k: string) => (calls[k] = (calls[k] ?? 0) + 1);
   const query = vi.fn(async (sql: string, params?: unknown[]) => {
+    sqls.push(sql);
+    if (sql.includes("FROM fizruk_monthly_plan")) {
+      bump("fizruk");
+      return { rows: world.fizruk ?? [], rowCount: 0 };
+    }
+    if (sql.includes("FROM nutrition_prefs")) {
+      bump("nutrition");
+      return { rows: world.nutrition ?? [], rowCount: 0 };
+    }
     if (sql.includes("INSERT INTO push_reminder_log")) {
       const [userId, dedupKey] = params as string[];
       const key = `${userId}|${dedupKey}`;
@@ -145,12 +163,27 @@ function fakePool(world: World, preTaken: string[] = []): Fake {
     }
     throw new Error(`unexpected query: ${sql.slice(0, 60)}`);
   });
+  // Нудж читається через `runWithBypassContext`: транзакція на окремому клієнті.
+  const client = {
+    query: vi.fn(async (sql: string) => {
+      if (sql.includes("sergeant_nudge_cache")) {
+        bump("nudges");
+        return { rows: world.nudges ?? [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    }),
+    release: vi.fn(),
+  };
   return {
-    pool: { query } as unknown as Pool,
+    pool: {
+      query,
+      connect: vi.fn(async () => client),
+    } as unknown as Pool,
     log,
     budget,
     calls,
     completionBounds,
+    sqls,
   };
 }
 
@@ -964,6 +997,204 @@ describe("runStreakRiskPushSweep", () => {
       expect(many.calls["reminderHabits"]).toBe(1);
       expect(many.calls["todayDone"]).toBe(1);
       expect(sendToUserQuietly).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("слот: усі модулі й згорнуті слоти (дефекти D1-D3, D5)", () => {
+    const TAKEN_ONE = [`u1|push-budget-${DAY}-1`];
+    const reminder = (id: string, times: string[]) =>
+      habitRow({ id, reminder_times: times });
+    const fizrukPlan = (hour: number, workout = true) => ({
+      user_id: "u1",
+      data: {
+        reminderEnabled: true,
+        reminderHour: hour,
+        reminderMinute: 0,
+        days: workout ? { [DAY]: { templateId: "t1" } } : {},
+      },
+    });
+
+    async function run(world: World, taken: string[]) {
+      const f = fakePool({ ...AT_RISK, ...world }, taken);
+      const before = await metric("reserved_for_habits");
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      const reserved = (await metric("reserved_for_habits")) - before;
+      return { f, reserved };
+    }
+
+    it("D1: слот [19:30, 21:30]@20:30 покриває й 19:30: зведення не йде", async () => {
+      // Стеля 2, зранку слот 1 узяв 08:00. 21:30 відмічено, 19:30 ні: у слоті
+      // 20:30 піде нагадування 19:30, і слот 2 потрібен йому.
+      const { f, reserved } = await run(
+        {
+          reminderHabits: [
+            reminder("h2", ["08:00"]),
+            reminder("h3", ["19:30"]),
+            reminder("h4", ["21:30"]),
+          ],
+          completions: [
+            ...done("u1", "h1", 2, 6),
+            { user_id: "u1", habit_id: "h4", date_key: DAY, state: "done" },
+          ],
+        },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+      expect(f.log.has(`u1|${KEY}`)).toBe(true);
+      expect(f.budget).toEqual(TAKEN_ONE);
+    });
+
+    it("D1 контроль: нагадування 19:30 уже надіслано (ключ у журналі): зведення йде", async () => {
+      const { reserved } = await run(
+        {
+          reminderHabits: [
+            reminder("h2", ["08:00"]),
+            reminder("h3", ["19:30"]),
+            reminder("h4", ["21:30"]),
+          ],
+          completions: [
+            ...done("u1", "h1", 2, 6),
+            { user_id: "u1", habit_id: "h4", date_key: DAY, state: "done" },
+          ],
+        },
+        [...TAKEN_ONE, `u1|${reminderNotifyKey("h3", "19:30", DAY)}`],
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("D2 (r92): стеля 1, звичка 19:37 + Харчування 21:00: слот береже зведенню не лишається", async () => {
+      const world: World = {
+        candidates: [candidate({ push_daily_cap: 1 })],
+        reminderHabits: [reminder("h2", ["19:37"])],
+        nutrition: [
+          {
+            user_id: "u1",
+            prefs_json: { reminderEnabled: true, reminderHour: 21 },
+          },
+        ],
+      };
+      const { reserved } = await run(world, []);
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+    });
+
+    it("D2 контроль: те саме без Харчування: оцінка старої форми дала б 0, тут слот [19:37] у минулому", async () => {
+      const { reserved } = await run(
+        {
+          candidates: [candidate({ push_daily_cap: 1 })],
+          reminderHabits: [reminder("h2", ["19:37"])],
+        },
+        [],
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("людина без нагадувань звичок, але з тренуванням о 21:00: слот береже Фізрук", async () => {
+      const { reserved } = await run({ fizruk: [fizrukPlan(21)] }, TAKEN_ONE);
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(reserved).toBe(1);
+    });
+
+    it("Фізрук без тренування сьогодні слота не береже", async () => {
+      const { reserved } = await run(
+        { fizruk: [fizrukPlan(21, false)] },
+        TAKEN_ONE,
+      );
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      expect(reserved).toBe(0);
+    });
+
+    it("нудж Сержанта о 09:00 уже в минулому слота не береже", async () => {
+      const { reserved } = await run(
+        {
+          nudges: [
+            {
+              user_id: "u1",
+              last_seen_at: new Date("2026-11-25T10:00:00Z"),
+              cached_body: null,
+              cached_generated_at: null,
+            },
+          ],
+        },
+        TAKEN_ONE,
+      );
+      expect(reserved).toBe(0);
+    });
+
+    it("джерела інших модулів читаються раз на тік, а не на людину", async () => {
+      const users = ["u1", "u2", "u3"];
+      const f = fakePool(
+        {
+          candidates: users.map((user_id) => candidate({ user_id })),
+          habits: users.map((user_id) => habitRow({ user_id })),
+          completions: users.flatMap((u) => done(u, "h1", 2, 6)),
+        },
+        users.map((u) => `${u}|push-budget-${DAY}-1`),
+      );
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      expect(f.calls["fizruk"]).toBe(1);
+      expect(f.calls["nutrition"]).toBe(1);
+      expect(f.calls["nudges"]).toBe(1);
+    });
+
+    it("збій читання Фізрука не блокує решту джерел", async () => {
+      const f = fakePool(
+        {
+          ...AT_RISK,
+          reminderHabits: [reminder("h2", ["21:00"])],
+        },
+        TAKEN_ONE,
+      );
+      const original = f.pool.query as unknown as (
+        sql: string,
+        params?: unknown[],
+      ) => Promise<unknown>;
+      (f.pool as unknown as { query: unknown }).query = vi.fn(
+        async (sql: string, params?: unknown[]) => {
+          if (sql.includes("FROM fizruk_monthly_plan")) {
+            throw new Error("injected");
+          }
+          return original(sql, params);
+        },
+      );
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      // Звичка 21:00 лишається приводом: слот береже їй.
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          msg: "routine_streak_risk_reserve_source_failed",
+          source: "fizruk",
+        }),
+      );
+    });
+
+    it("D3: own_reminder_wait рахується раз у першу хвилину вікна, а не щохвилини", async () => {
+      const f = fakePool(
+        { ...AT_RISK, habits: [habitRow({ reminder_times: ["19:40"] })] },
+        [`u1|${reminderNotifyKey("h1", "19:40", DAY)}`],
+      );
+      const before = await metric("own_reminder_wait");
+      let prev: Date | null = null;
+      for (let m = 0; m <= 8; m++) {
+        const t = new Date(NOW.getTime() + m * 60_000);
+        await runStreakRiskPushSweep(f.pool, t, prev, { enabled: true });
+        prev = t;
+      }
+      // 19:40 лишається виключенням до 20:10: до того в усі хвилини вікна нікого немає.
+      expect(sendToUserQuietly).not.toHaveBeenCalled();
+      expect(await metric("own_reminder_wait")).toBe(before + 1);
+    });
+
+    it("D5: відбір звичок з нагадуванням не залежить від завжди істинного IS NOT NULL", async () => {
+      const f = fakePool({ ...AT_RISK, reminderHabits: [] }, TAKEN_ONE);
+      await runStreakRiskPushSweep(f.pool, NOW, null, { enabled: true });
+      const sql = f.sqls.find((q) => q.includes("reminder_times <>"));
+      expect(sql).toBeDefined();
+      expect(sql).not.toContain("time_of_day IS NOT NULL");
+      expect(sql).toContain("COALESCE(t.time_of_day, '') <> ''");
     });
   });
 

@@ -46,7 +46,17 @@ import {
 } from "@sergeant/routine-domain";
 
 import { budgetSlotKey, planSends } from "./budget.js";
-import { routineDueNow, type RoutineHabitRow } from "./due.js";
+import {
+  fizrukDueNow,
+  fizrukReminderHm,
+  nutritionDueNow,
+  nutritionReminderHm,
+  routineDueNow,
+  type FizrukPlanRow,
+  type NutritionPrefsRow,
+  type RoutineHabitRow,
+} from "./due.js";
+import { nudgeReason, type NudgeCandidate } from "./nudge.js";
 import { hmToMinute, type QuietWindow } from "./time.js";
 
 /** Скільки днів історії читає перший рівень. */
@@ -257,6 +267,12 @@ export function notAfter(keys: readonly string[], todayKey: string): string[] {
   return keys.filter((k) => k <= todayKey);
 }
 
+/** Привід нагадування в плані доби: час людини й ключ журналу відправок. */
+export interface PlannedReason {
+  at: string;
+  dedupKey: string;
+}
+
 /** Дані однієї людини для оцінки «що ще нагадає основний прохід сьогодні». */
 export interface LaterPushesInput {
   /** Звички людини з будь-яким нагадуванням (і гнучкі, і разові). */
@@ -272,44 +288,67 @@ export interface LaterPushesInput {
   skippedHabitIds: ReadonlySet<string>;
   /** Відмітки гнучких звичок за поточний тиждень. */
   weekCompletionsByHabitId: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Приводи інших модулів на добу (Фізрук, Харчування, нудж Сержанта), якими
+   * їх складає `otherModuleReasons`: прохід кладе їх у той самий план, що й
+   * звички, тож вони зсувають межі груп і компромісні часи слотів.
+   */
+  others: readonly PlannedReason[];
+  /**
+   * Ключі `push_reminder_log` приводів, надісланих СЬОГОДНІ (з часом не
+   * пізніше `hm`): такий привід уже не «актуальний», слот не потрібен йому.
+   */
+  sentKeys: ReadonlySet<string>;
+}
+
+/** Що потрібно, щоб скласти приводи інших модулів однієї людини. */
+export interface OtherModulesInput {
+  fizruk?: FizrukPlanRow | undefined;
+  nutrition?: NutritionPrefsRow | undefined;
+  nudge?: NudgeCandidate | undefined;
+  dayKey: string;
+  quiet: QuietWindow | null;
+  now: Date;
 }
 
 /**
- * Скільки push-ів основний прохід нагадувань імовірно ще надішле людині
- * сьогодні ПІСЛЯ поточної хвилини.
- *
- * Не дублює правил «due»: «заплановано сьогодні» і «ще актуально» рахує сам
- * `routineDueNow` (розклад із паузами, `weekDoneCount` гнучких звичок, відмітки,
- * «не зміг»), а розкладання на слоти стелі це `planSends`, як у `sweep.ts`.
- * Для кожного унікального часу нагадувань людини (їх одиниці, не 240
- * хвилин) прожинається `routineDueNow`: з порожніми відмітками для ПЛАНУ доби
- * (план не залежить від відміток, як і в проході) і зі справжніми для
- * «досі актуальних». Далі рахуємо слоти плану, що:
- *  - лежать після поточної хвилини (слот до неї вже оброблено проходом цієї
- *    самої хвилини; згорнутий слот зі «середнім» часом до `hm` уже відстрілявся);
- *  - не потрапляють у тихі години (push там не піде, див. межі нижче);
- *  - покривають хоч один досі актуальний привід.
- * Приводи на одну хвилину і згорнуті в один слот дають ОДИН push.
- *
- * Межі, які ми не вирішуємо: оцінка робиться на момент зведення й не знає, що
- * людина відмітить звичку пізніше (слот тоді лишиться невикористаним);
- * нагадування Фізрука, Харчування й нудж Сержанта не входять; у плані
- * ті слоти беруться лише з нагадувань звичок, тож у людини з кількома
- * модулями справжній план міг бути густішим.
+ * Приводи Фізрука, Харчування і нуджа на добу людини. Ті самі функції, що
+ * складають `plannedByUser` у `runReminderSweep` (`fizrukDueNow`,
+ * `nutritionDueNow`, `nudgeReason`), кожна на власному часі приводу. Жодних
+ * предикатів «ще актуально» в цих модулях нема (відмітки не читаються), тож
+ * план і «актуальні» збігаються, окрім уже надісланих (`sentKeys`).
  */
-export function laterHabitPushes(input: LaterPushesInput): number {
+export function otherModuleReasons(input: OtherModulesInput): PlannedReason[] {
+  const out: PlannedReason[] = [];
+  const { fizruk, nutrition, nudge, dayKey, quiet, now } = input;
+  if (fizruk) {
+    out.push(...fizrukDueNow([fizruk], dayKey, fizrukReminderHm(fizruk)));
+  }
+  if (nutrition) {
+    out.push(
+      ...nutritionDueNow([nutrition], dayKey, nutritionReminderHm(nutrition)),
+    );
+  }
+  if (nudge) out.push(nudgeReason(nudge, { dayKey, quiet }, now));
+  return out.map((r) => ({ at: r.at, dedupKey: r.dedupKey }));
+}
+
+/** Приводи звичок на добу через `routineDueNow` із заданими відмітками. */
+function habitReasons(
+  input: Pick<
+    LaterPushesInput,
+    "habits" | "dayKey" | "weekCompletionsByHabitId"
+  >,
+  completed: ReadonlySet<string>,
+  skipped: ReadonlySet<string>,
+): PlannedReason[] {
   const rows: RoutineHabitRow[] = input.habits.map((habit) => ({
     userId: "",
     habit,
     privacyMinimal: false,
   }));
   const times = [...new Set(input.habits.flatMap(normalizeReminderTimes))];
-  const none: ReadonlySet<string> = new Set();
-  const dueAt = (
-    hm: string,
-    completed: ReadonlySet<string>,
-    skipped: ReadonlySet<string>,
-  ): string[] =>
+  return times.flatMap((hm) =>
     routineDueNow({
       rows,
       dayKey: input.dayKey,
@@ -317,23 +356,69 @@ export function laterHabitPushes(input: LaterPushesInput): number {
       completedHabitIds: completed,
       skippedHabitIds: skipped,
       weekCompletionsByHabitId: input.weekCompletionsByHabitId,
-    }).map((r) => r.at);
+    }).map((r) => ({ at: r.at, dedupKey: r.dedupKey })),
+  );
+}
 
-  const planned = times.flatMap((t) => dueAt(t, none, none));
+/**
+ * Усі приводи доби людини без огляду на відмітки: це `plannedByUser` основного
+ * проходу (план не залежить від відміток, тож стабільний протягом доби).
+ */
+export function plannedReasonsOfDay(
+  input: Pick<
+    LaterPushesInput,
+    "habits" | "dayKey" | "weekCompletionsByHabitId" | "others"
+  >,
+): PlannedReason[] {
+  const none: ReadonlySet<string> = new Set();
+  return [...habitReasons(input, none, none), ...input.others];
+}
+
+/**
+ * Скільки push-ів основний прохід нагадувань імовірно ще надішле людині
+ * сьогодні ПІСЛЯ поточної хвилини (будь-якого модуля, не лише звичок).
+ *
+ * Не дублює правил «due»: «заплановано сьогодні» і «ще актуально» рахує сам
+ * `routineDueNow` (розклад із паузами, `weekDoneCount` гнучких звичок, відмітки,
+ * «не зміг»), приводи інших модулів дають `fizrukDueNow`/`nutritionDueNow`/
+ * `nudgeReason` (`otherModuleReasons`), а розкладання на слоти стелі це
+ * `planSends` над УСІМА часами людини, як у `sweep.ts`. Рахуємо слоти плану, що:
+ *  - лежать після поточної хвилини (слот до неї вже оброблено проходом цієї
+ *    самої хвилини; згорнутий слот зі «середнім» часом до `hm` уже відстрілявся);
+ *  - покривають хоч один ще актуальний привід. Актуальність рахуємо для ВСІХ
+ *    часів слота, включно з часами до `hm`: згорнутий слот із `sendAt > hm`
+ *    надішле привід раннішого часу вже після `hm`. Привід, чий ключ є в журналі
+ *    (`sentKeys`), чи який відмічено/пропущено, актуальним не вважаємо.
+ * Тихі години слоти НЕ відсікають: час, який людина поставила сама, прохід не
+ * глушить (рішення власника: це її нагадування, вони мають пріоритет над
+ * зведенням), тож нагадування о 22:30 при тихих годинах з 22:00 справді піде
+ * і слот йому потрібен. Тихі години лише зсувають компромісний час слота
+ * (`planSends`), і це вже враховано. Приводи на одну хвилину і згорнуті в один
+ * слот дають ОДИН push.
+ *
+ * Межі, які ми не вирішуємо: оцінка робиться на момент зведення й не знає, що
+ * людина відмітить звичку пізніше (слот тоді лишиться невикористаним, оцінка
+ * завищена: консервативна сторона, зведення пропадає, а не нагадування); також
+ * не знаємо про нагадування, що з'являться з нових даних після оцінки.
+ */
+export function laterReminderPushes(input: LaterPushesInput): number {
+  const planned = plannedReasonsOfDay(input);
   if (planned.length === 0) return 0;
   const pending = new Set(
-    times
-      .filter((t) => t > input.hm)
-      .flatMap((t) => dueAt(t, input.completedHabitIds, input.skippedHabitIds)),
+    [
+      ...habitReasons(input, input.completedHabitIds, input.skippedHabitIds),
+      ...input.others,
+    ]
+      .filter((r) => !input.sentKeys.has(r.dedupKey))
+      .map((r) => r.at),
   );
   if (pending.size === 0) return 0;
-  return planSends(planned, input.cap, input.quiet).filter(
-    (slot) =>
-      slot.sendAt > input.hm &&
-      // Тихі години тут свідомо НЕ фільтр: час, який людина поставила звичці
-      // сама, основний прохід ними не глушить (канон push), тож нагадування
-      // о 22:30 при тихих годинах з 22:00 справді піде і слот йому потрібен.
-      slot.times.some((t) => pending.has(t)),
+  return planSends(
+    planned.map((r) => r.at),
+    input.cap,
+    input.quiet,
+  ).filter(
+    (slot) => slot.sendAt > input.hm && slot.times.some((t) => pending.has(t)),
   ).length;
 }
 

@@ -252,6 +252,39 @@ describe("runStreakRiskPushSweep (Postgres)", () => {
       expect(await pushedUsers()).toEqual(["srk_keep"]);
     });
 
+    it("D1: слот [19:30, 21:30]@20:30 покриває й 19:30: зведення не йде, 19:30 отримує слот о 20:30", async () => {
+      // Стеля 2: план [08:00] і [19:30, 21:30]@20:30. 21:30 відмічено, 19:30 ні.
+      await seed("srk_d1");
+      await addReminderHabit("srk_d1", "08:00");
+      await addReminderHabit("srk_d1", "19:30");
+      const late = await addReminderHabit("srk_d1", "21:30");
+      await pool.query(
+        `INSERT INTO routine_completion_events
+           (id, user_id, habit_id, date_key, state)
+         VALUES ($1, 'srk_d1', $2, $3, 'done')`,
+        [randomUUID(), late, DAY],
+      );
+      const { runReminderSweep } = await import("./sweep.js");
+      const minute = (h: number, m: number) =>
+        new Date(Date.UTC(2026, 10, 29, h - 2, m));
+      const tick = (at: Date) =>
+        runReminderSweep(pool, at, new Date(at.getTime() - 60_000));
+
+      await tick(minute(8, 0));
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      await tick(minute(20, 0));
+      await runStreakRiskPushSweep(pool, NOW, null, { enabled: true });
+      // Зведення пропущено: слот 2 лишається нагадуванню 19:30.
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+      await tick(minute(20, 30));
+      expect(sendToUserQuietly).toHaveBeenCalledTimes(2);
+      const slots = await pool.query(
+        `SELECT dedup_key FROM push_reminder_log
+          WHERE user_id = 'srk_d1' AND module = 'budget' ORDER BY dedup_key`,
+      );
+      expect(slots.rows).toHaveLength(2);
+    });
+
     it("нагадування звички, уже відміченої сьогодні, зведення не блокує", async () => {
       await seed("srk_donetoday");
       const habit2 = await addReminderHabit("srk_donetoday", "21:00");

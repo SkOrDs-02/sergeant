@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   dateKeyMinusDays,
   habitScheduledOnDate,
+  reminderNotifyKey,
   selectStreaksAtRisk,
   type Habit,
   type HabitSkip,
@@ -14,15 +15,18 @@ import {
   habitIdsNeedingFullHistory,
   inStreakRiskWindow,
   lookbackStartKey,
-  laterHabitPushes,
+  laterReminderPushes,
+  otherModuleReasons,
   needsFullHistory,
   recentOwnReminderKeys,
   remainingBudgetSlots,
   shouldReserveForHabits,
   streaksAtRiskFor,
   withoutSentOwnReminders,
+  type PlannedReason,
   type UserStreakHistory,
 } from "./streakRisk.js";
+import type { QuietWindow } from "./time.js";
 
 const TODAY = "2026-11-29";
 
@@ -315,7 +319,7 @@ describe("needsFullHistory", () => {
   });
 });
 
-describe("laterHabitPushes / слот звичкам", () => {
+describe("laterReminderPushes / слот звичкам", () => {
   const habit = (id: string, times: string[], over: Partial<Habit> = {}) =>
     ({
       id,
@@ -335,17 +339,19 @@ describe("laterHabitPushes / слот звичкам", () => {
     completedHabitIds: none,
     skippedHabitIds: none,
     weekCompletionsByHabitId: new Map<string, readonly string[]>(),
+    others: [] as PlannedReason[],
+    sentKeys: none,
   };
 
   it("одне майбутнє нагадування дає один push", () => {
-    expect(laterHabitPushes({ ...base, habits: [habit("a", ["21:00"])] })).toBe(
-      1,
-    );
+    expect(
+      laterReminderPushes({ ...base, habits: [habit("a", ["21:00"])] }),
+    ).toBe(1);
   });
 
   it("нагадування на одну хвилину згортаються в один push", () => {
     expect(
-      laterHabitPushes({
+      laterReminderPushes({
         ...base,
         habits: [habit("a", ["21:00"]), habit("b", ["21:00"])],
       }),
@@ -353,9 +359,11 @@ describe("laterHabitPushes / слот звичкам", () => {
   });
 
   it("минулі й відмічені не рахуються; нагадування цієї хвилини теж", () => {
+    // Стеля 4: кожен час має власний слот, тож жоден не згортається в майбутній.
     expect(
-      laterHabitPushes({
+      laterReminderPushes({
         ...base,
+        cap: 4,
         habits: [
           habit("past", ["19:00"]),
           habit("now", ["20:00"]),
@@ -368,9 +376,136 @@ describe("laterHabitPushes / слот звичкам", () => {
     ).toBe(0);
   });
 
+  it("D1: згорнутий слот після hm покриває й привід ДО hm: його теж рахуємо", () => {
+    // Стеля 2: [08:00] і [19:30, 21:30]@20:30. 21:30 уже відмічено, але 19:30
+    // ще актуальне й піде в слоті 20:30: слот потрібен.
+    const habits = [
+      habit("morning", ["08:00"]),
+      habit("evening", ["19:30"]),
+      habit("late", ["21:30"]),
+    ];
+    const input = {
+      ...base,
+      habits,
+      completedHabitIds: new Set(["late"]),
+    };
+    expect(laterReminderPushes(input)).toBe(1);
+    // Контроль: 19:30 уже НАДІСЛАНО (ключ є в журналі): слот не потрібен.
+    expect(
+      laterReminderPushes({
+        ...input,
+        sentKeys: new Set([reminderNotifyKey("evening", "19:30", TODAY)]),
+      }),
+    ).toBe(0);
+    // Контроль: 19:30 відмічено, а 21:30 ще ні: слот лишається за 21:30.
+    expect(
+      laterReminderPushes({
+        ...input,
+        completedHabitIds: new Set(["evening"]),
+      }),
+    ).toBe(1);
+  });
+
+  describe("D2: приводи інших модулів входять у план", () => {
+    const nutrition = (hour: number, quiet: QuietWindow | null = base.quiet) =>
+      otherModuleReasons({
+        nutrition: { userId: "u", reminderEnabled: true, reminderHour: hour },
+        dayKey: TODAY,
+        quiet,
+        now: new Date("2026-11-29T18:00:00Z"),
+      });
+
+    it("r92: стеля 1, звичка 19:37 + Харчування 21:00 -> слот [19:37, 21:00]@20:18", () => {
+      const input = {
+        ...base,
+        cap: 1,
+        quiet: { startMin: 23 * 60, endMin: 6 * 60 },
+        habits: [habit("h", ["19:37"])],
+      };
+      // Без приводу Харчування слот [19:37]@19:37 уже в минулому (старий дефект).
+      expect(laterReminderPushes(input)).toBe(0);
+      expect(laterReminderPushes({ ...input, others: nutrition(21) })).toBe(1);
+    });
+
+    it("r50: тихі години з 21:00, Харчування 19:00 зсуває слот звичок на 20:57", () => {
+      const quiet = { startMin: 21 * 60, endMin: 7 * 60 };
+      const input = {
+        ...base,
+        quiet,
+        habits: [
+          habit("f", ["07:14", "19:32", "22:54"], { recurrence: "flexible" }),
+        ],
+      };
+      expect(laterReminderPushes(input)).toBe(0);
+      expect(
+        laterReminderPushes({ ...input, others: nutrition(19, quiet) }),
+      ).toBe(1);
+    });
+
+    it("r26: слот 17:09 уже відстрілявся з усіма приводами: зайвого резерву нема", () => {
+      const input = {
+        ...base,
+        habits: [
+          habit("a", ["19:57"]),
+          habit("b", ["08:24", "20:27"]),
+          habit("c", ["13:51"]),
+          habit("d", ["20:03", "20:00"]),
+          habit("e", ["20:07"]),
+        ],
+        completedHabitIds: new Set(["b"]),
+        quiet: null,
+        others: nutrition(19, null),
+      };
+      expect(laterReminderPushes(input)).toBe(0);
+    });
+
+    it("Фізрук і нудж теж дають приводи", () => {
+      const reasons = otherModuleReasons({
+        fizruk: {
+          userId: "u",
+          reminderEnabled: true,
+          reminderHour: 21,
+          reminderMinute: 0,
+          hasWorkoutToday: true,
+        },
+        nudge: {
+          userId: "u",
+          lastSeenAt: new Date(),
+          cachedBody: null,
+          cachedGeneratedAt: null,
+        },
+        dayKey: TODAY,
+        quiet: null,
+        now: new Date("2026-11-29T18:00:00Z"),
+      });
+      expect(reasons.map((r) => r.at).sort()).toEqual(["09:00", "21:00"]);
+      expect(
+        laterReminderPushes({ ...base, habits: [], others: reasons }),
+      ).toBe(1);
+    });
+
+    it("Фізрук без тренування сьогодні й вимкнене Харчування приводів не дають", () => {
+      expect(
+        otherModuleReasons({
+          fizruk: {
+            userId: "u",
+            reminderEnabled: true,
+            reminderHour: 21,
+            reminderMinute: 0,
+            hasWorkoutToday: false,
+          },
+          nutrition: { userId: "u", reminderEnabled: false, reminderHour: 21 },
+          dayKey: TODAY,
+          quiet: null,
+          now: new Date(),
+        }),
+      ).toEqual([]);
+    });
+  });
+
   it("нагадування в тихі години РАХУЄТЬСЯ: час, поставлений людиною, прохід не глушить", () => {
     expect(
-      laterHabitPushes({
+      laterReminderPushes({
         ...base,
         habits: [habit("quiet", ["22:30"])],
       }),
@@ -379,7 +514,7 @@ describe("laterHabitPushes / слот звичкам", () => {
 
   it("понад стелю згортається в cap слотів, як у проході", () => {
     // 3 часи при cap 2: план ріже по найбільшому проміжку, слотів не більше 2.
-    const n = laterHabitPushes({
+    const n = laterReminderPushes({
       ...base,
       habits: [
         habit("a", ["20:30"]),
@@ -394,7 +529,7 @@ describe("laterHabitPushes / слот звичкам", () => {
   it("згорнутий слот, що вже відстрілявся (середина до hm), не рахується", () => {
     // 19:00 і 21:00 при cap 1: один слот із компромісом 20:00 (= hm), уже оброблений.
     expect(
-      laterHabitPushes({
+      laterReminderPushes({
         ...base,
         cap: 1,
         habits: [habit("a", ["19:00"]), habit("b", ["21:00"])],

@@ -43,17 +43,31 @@
  * лишається зайнятим, push не йде, зведення цього дня не буде (відповідь
  * власника).
  *
- * Слот звичкам (рішення власника 2026-11-29, «берегти слот звичкам»):
- * власні нагадування мають пріоритет над зведенням. Зведення НЕ шлеться, якщо
- * вільних слотів стелі не більше, ніж push-ів, які основний прохід ще надішле
- * сьогодні після поточної хвилини (`laterHabitPushes`: ті самі предикати
- * `routineDueNow` і розкладання `planSends`). Тоді ключ дня займається (рішення
- * на добу ухвалено, щохвилини до 20:15 не перераховуємо), метрика
- * `reserved_for_habits`, слот не береться. Межі: оцінка о 20:00 не знає, що
- * людина відмітить звичку о 20:30 (слот тоді лишиться невикористаним, а
- * зведення вже не прийде); нагадування Фізрука, Харчування й нудж Сержанта в
- * оцінку не входять. Читання одне на пачку, не на людину. Тихі години людини перевіряються на ПОТОЧНІЙ хвилині вікна
- * ДО читання історії і до claim ключа: тихі години, що закінчуються о 20:05,
+ * Слот нагадуванням (рішення власника 2026-11-29, «берегти слот»):
+ * власні нагадування мають пріоритет над зведенням, і не лише звичок: прохід
+ * шле Фізрук, Харчування й нудж Сержанта з тієї самої стелі. Зведення НЕ
+ * шлеться, якщо вільних слотів стелі не більше, ніж push-ів, які основний
+ * прохід ще надішле сьогодні після поточної хвилини (`laterReminderPushes`).
+ * Тоді ключ дня займається (рішення на добу ухвалено, щохвилини до 20:15 не
+ * перераховуємо), метрика `reserved_for_habits`, слот не береться.
+ *
+ * Оцінка будує план тими самими функціями й із тих самих джерел, що прохід:
+ * `routineDueNow` (звички), `fizrukDueNow`, `nutritionDueNow`, `nudgeReason`
+ * на завантажувачах `sweep.ts`, далі `planSends` над УСІМА часами людини, бо
+ * приводи інших модулів зсувають межі груп і компромісний час слота. Слот
+ * рахується, якщо він після поточної хвилини й покриває хоч один ще актуальний
+ * привід БУДЬ-ЯКОГО свого часу (згорнутий слот надішле і привід раннішого часу;
+ * надісланий сьогодні привід, що є в `push_reminder_log`, неактуальний).
+ * Читання одне на пачку; Фізрук, Харчування й нудж читаються раз на тік.
+ *
+ * Межі: оцінка о 20:00 не знає, що людина відмітить звичку о 20:30 (слот тоді
+ * лишиться невикористаним, а зведення вже не прийде: свідомо консервативна
+ * сторона). Нагадування, яке людина створить після оцінки, теж не видно.
+ * Тихі години слоти не відсікають (час, поставлений людиною, прохід не глушить),
+ * лише зсувають компромісний час слота.
+ *
+ * Тихі години самого зведення перевіряються на ПОТОЧНІЙ хвилині вікна ДО
+ * читання історії і до claim ключа: тихі години, що закінчуються о 20:05,
  * дають push о 20:05 (довибір у межах вікна корисний, а не «без
  * відкладення»); тихі години до 20:30 глушать усе вікно, ключ не займається,
  * але й історія не читається жодної хвилини, бо відсів стоїть раніше.
@@ -101,14 +115,20 @@ import { sendToUserQuietly } from "../../push/send.js";
 import { claimBudgetSlot } from "./budgetSlots.js";
 import {
   claimKey,
+  loadCandidates,
   loadClaimedKeys,
   loadCompletions,
   loadHabits,
   loadSentReminderKeys,
   loadSkips,
   releaseKey,
-  reservedForHabits,
+  type CandidateRow,
 } from "./streakRiskDb.js";
+import {
+  createReserveSources,
+  reservedForHabits,
+  type ReserveSources,
+} from "./streakRiskReserve.js";
 import {
   habitIdsNeedingFullHistory,
   inStreakRiskWindow,
@@ -121,11 +141,7 @@ import {
   type UserStreakHistory,
 } from "./streakRisk.js";
 import { hmToMinute, isInQuietWindow } from "./time.js";
-import {
-  userClockFromRow,
-  type UserClock,
-  type UserClockRow,
-} from "./userClock.js";
+import { userClockFromRow, type UserClock } from "./userClock.js";
 
 /** Скільки людей відправляємо одночасно (як `SEND_CONCURRENCY` проходу). */
 const SEND_CONCURRENCY = 10;
@@ -183,47 +199,10 @@ function count(outcome: StreakRiskOutcome, by = 1): void {
   }
 }
 
-interface CandidateRow extends UserClockRow {
-  user_id: string;
-  reminders_enabled: string | null;
-  risk_enabled: string | null;
-  privacy: string | null;
-  has_target: boolean;
-}
-
 interface Candidate {
   userId: string;
   clock: UserClock;
   privacyMinimal: boolean;
-}
-
-/**
- * Люди з увімкненими нагадуваннями й тумблером зведення, у яких є хоч одна
- * активна звичка. `has_target` не фільтр, а колонка: «немає підписки» має
- * лишитись видимою причиною в метриці.
- */
-async function loadCandidates(pool: Pool): Promise<CandidateRow[]> {
-  const { rows } = await pool.query<CandidateRow>(
-    `SELECT p.user_id,
-            p.data->>'routineRemindersEnabled' AS reminders_enabled,
-            p.data->>'routineStreakAtRiskEnabled' AS risk_enabled,
-            p.data->>'routineReminderPrivacy' AS privacy,
-            u.push_daily_cap, u.time_zone, u.quiet_hours_enabled,
-            u.quiet_hours_start_min, u.quiet_hours_end_min,
-            (EXISTS (SELECT 1 FROM push_subscriptions s
-                      WHERE s.user_id = p.user_id AND s.deleted_at IS NULL)
-             OR EXISTS (SELECT 1 FROM push_devices d
-                         WHERE d.user_id = p.user_id AND d.deleted_at IS NULL)
-            ) AS has_target
-       FROM routine_prefs p
-       LEFT JOIN user_preferences u ON u.user_id = p.user_id
-      WHERE (p.data->>'routineRemindersEnabled') = 'true'
-        AND COALESCE(p.data->>'routineStreakAtRiskEnabled', 'true') <> 'false'
-        AND EXISTS (SELECT 1 FROM routine_habits h
-                     WHERE h.user_id = p.user_id AND h.deleted_at IS NULL
-                       AND h.archived = false)`,
-  );
-  return rows;
 }
 
 function toCandidate(
@@ -302,6 +281,8 @@ export async function runStreakRiskPushSweep(
       inWindow.map((c) => ({ userId: c.userId, dayKey: c.clock.dayKey })),
     );
     const fresh = inWindow.filter((c) => !claimed.has(c.userId));
+    // Фізрук, Харчування й нудж для «берегти слот» читаються ледаче, раз на тік.
+    const sources = createReserveSources(pool, now);
 
     for (let i = 0; i < fresh.length; i += batchSize) {
       if (i > 0 && clockMs() - startedAt > budgetMs) {
@@ -320,6 +301,8 @@ export async function runStreakRiskPushSweep(
         pool,
         fresh.slice(i, i + batchSize),
         result,
+        now,
+        sources,
       );
       await sendAll(pending, result);
     }
@@ -388,6 +371,8 @@ async function evaluate(
   pool: Pool,
   fresh: readonly Candidate[],
   result: StreakRiskSweepResult,
+  now: Date,
+  sources: ReserveSources,
 ): Promise<Pending[]> {
   const userIds = fresh.map((c) => c.userId);
   const [habitsByUser, skipsByUser] = await Promise.all([
@@ -493,8 +478,8 @@ async function evaluate(
     }
   }
 
-  // «Берегти слот звичкам»: лише ті, кому зведення справді належить; один
-  // пакетний набір запитів на пачку (див. `loadReserveData`).
+  // «Берегти слот»: лише ті, кому зведення справді належить; один пакетний
+  // набір запитів на пачку (див. `loadReserveData`).
   const reserved = await reservedForHabits(
     pool,
     fresh
@@ -502,6 +487,8 @@ async function evaluate(
         (c) => c.clock.cap > 0 && (splits.get(c.userId)?.items.length ?? 0) > 0,
       )
       .map((c) => ({ userId: c.userId, ...c.clock })),
+    now,
+    sources,
   );
 
   const pending: Pending[] = [];
@@ -521,7 +508,13 @@ async function evaluate(
         // Текст складається тут, де відомі назви; у лог він не потрапляє.
         // Метрику `sent` пише `sendAll` після успішної відправки.
         pending.push(buildPending(c, split.items));
-      } else {
+      } else if (
+        outcome !== "own_reminder_wait" ||
+        c.clock.hm === STREAK_AT_RISK_HM
+      ) {
+        // «Чекаємо виключення» тримається до 15 хвилин і перераховується щохвилини
+        // вікна: рахуємо раз на людину на добу, у першу хвилину вікна (як
+        // `no_target` і `quiet_hours`), а не щоразу.
         count(outcome);
       }
     } catch (err) {

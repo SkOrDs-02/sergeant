@@ -361,10 +361,10 @@ export async function loadWeekCompletions(
   return out;
 }
 
-type FizrukPlanDbRow = { user_id: string; data: unknown };
+export type FizrukPlanDbRow = { user_id: string; data: unknown };
 
 /** Місячні плани Фізрука тих, кому є куди слати. */
-async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
+export async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
   const { rows } = await pool.query<FizrukPlanDbRow>(
     `SELECT t.user_id, t.data
        FROM fizruk_monthly_plan t
@@ -377,7 +377,7 @@ async function loadFizrukPlans(pool: Pool): Promise<FizrukPlanDbRow[]> {
 }
 
 /** Плани з нагадуванням і тренуванням на сьогодні (доба пристрою людини). */
-function toFizrukCandidates(
+export function toFizrukCandidates(
   rows: FizrukPlanDbRow[],
   dayKeyOf: (userId: string) => string,
 ): FizrukPlanRow[] {
@@ -408,7 +408,7 @@ function toFizrukCandidates(
 }
 
 /** Налаштування харчування з увімкненим нагадуванням. */
-async function loadNutritionCandidates(
+export async function loadNutritionCandidates(
   pool: Pool,
 ): Promise<NutritionPrefsRow[]> {
   const { rows } = await pool.query<{ user_id: string; prefs_json: unknown }>(
