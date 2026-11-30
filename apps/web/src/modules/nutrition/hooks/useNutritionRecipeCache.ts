@@ -40,6 +40,12 @@ interface UseNutritionRecipeCacheArgs {
    * не підняло її застарілою.
    */
   recipesTried?: boolean;
+  /**
+   * Скільки рецептів показано зараз. Підказка про зміну техніки має сенс лише
+   * коли очищення справді прибрало непорожню добірку: на новому акаунті без
+   * жодної генерації нічого не «зникло».
+   */
+  recipesCount?: number;
   setRecipes: Dispatch<SetStateAction<NutritionRecipe[]>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
@@ -63,6 +69,7 @@ export function useNutritionRecipeCache({
   preferredKey = "",
   equipmentReady = true,
   recipesTried = false,
+  recipesCount = 0,
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
@@ -80,6 +87,12 @@ export function useNutritionRecipeCache({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- синхронізація прапорця з появою добірки
     if (recipesTried) setEquipmentChanged(false);
   }, [recipesTried]);
+  // Актуальна кількість показаних рецептів без перезапуску ефекту синхронізації
+  // (інакше кожна генерація перечитувала б кеш).
+  const recipesCountRef = useRef(recipesCount);
+  useEffect(() => {
+    recipesCountRef.current = recipesCount;
+  }, [recipesCount]);
   const shownEquipmentRef = useRef<{ list: string; preferred: string } | null>(
     null,
   );
@@ -113,10 +126,12 @@ export function useNutritionRecipeCache({
         // Прапорець не лише ставиться, а й переоцінюється: після генерації він
         // уже знятий, тож разовий вибір його не відновлює; без генерації
         // підказка лишається доречною (добірки під нову техніку немає).
+        // Підказка лише коли зміна списку прибрала непорожню добірку.
+        const clearedShown = recipesCountRef.current > 0;
         setRecipes([]);
         setRecipesRaw("");
         setRecipesTried(false);
-        setEquipmentChanged((prev) => listChanged || prev);
+        setEquipmentChanged((prev) => (listChanged && clearedShown) || prev);
       }
     }
     shownEquipmentRef.current = { list: equipmentKey, preferred: preferredKey };

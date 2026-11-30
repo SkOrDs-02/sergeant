@@ -128,6 +128,7 @@ describe("useNutritionRecipeCache", () => {
             menuSubTab: "recipes" as MenuSubTab,
             recipeCacheKey: p.key,
             equipmentKey: p.eq,
+            recipesCount: 2,
             ...setters,
           }),
         { initialProps: { key: "a", eq: "" } },
@@ -140,6 +141,31 @@ describe("useNutritionRecipeCache", () => {
         recipesRaw: "",
       });
       rerender({ key: "a", eq: "" });
+      expect(result.current.equipmentChanged).toBe(false);
+    });
+
+    it("новий акаунт: добірки немає, зміна списку підказки не ставить", () => {
+      readMock.mockReturnValue(null);
+      const setters = {
+        setRecipes: vi.fn(),
+        setRecipesRaw: vi.fn(),
+        setRecipesTried: vi.fn(),
+      };
+      const { result, rerender } = renderHook(
+        (p: { key: string; eq: string }) =>
+          useNutritionRecipeCache({
+            activePage: "menu" as NutritionPage,
+            menuSubTab: "recipes" as MenuSubTab,
+            recipeCacheKey: p.key,
+            equipmentKey: p.eq,
+            recipesCount: 0,
+            ...setters,
+          }),
+        { initialProps: { key: "a", eq: "" } },
+      );
+      rerender({ key: "b", eq: "airfryer" });
+      expect(result.current.equipmentChanged).toBe(false);
+      rerender({ key: "c", eq: "airfryer,oven" });
       expect(result.current.equipmentChanged).toBe(false);
     });
 
@@ -189,6 +215,7 @@ describe("useNutritionRecipeCache", () => {
               recipeCacheKey: p.key,
               equipmentKey: p.eq,
               equipmentReady: p.ready,
+              recipesCount: 2,
               ...setters,
             }),
           { initialProps: { page, ready, eq, key } },
@@ -235,7 +262,13 @@ describe("useNutritionRecipeCache", () => {
     });
 
     describe("підказка і разовий вибір (С1, повтор)", () => {
-      type P = { key: string; list: string; pref: string; tried: boolean };
+      type P = {
+        key: string;
+        list: string;
+        pref: string;
+        tried: boolean;
+        n?: number;
+      };
       function setup() {
         readMock.mockReturnValue(null);
         const setters = {
@@ -252,6 +285,7 @@ describe("useNutritionRecipeCache", () => {
               equipmentKey: p.list,
               preferredKey: p.pref,
               recipesTried: p.tried,
+              recipesCount: p.n ?? 2,
               ...setters,
             }),
           {
