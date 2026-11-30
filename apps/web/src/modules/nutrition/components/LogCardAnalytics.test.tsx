@@ -51,6 +51,7 @@ beforeEach(() => {
     avgFat: 0,
     avgCarbs: 0,
     daysLogged: 0,
+    daysWithMeals: 0,
   });
   top.mockReturnValue([]);
   breakdown.mockReturnValue({});
@@ -98,6 +99,7 @@ describe("LogCardAnalytics", () => {
       avgFat: 60,
       avgCarbs: 220,
       daysLogged: 2,
+      daysWithMeals: 2,
     });
     top.mockReturnValue([{ name: "Курка", count: 4, kcal: 500 }]);
     breakdown.mockReturnValue({ lunch: { count: 3, kcal: 1200 } });
@@ -130,6 +132,7 @@ describe("LogCardAnalytics", () => {
       avgFat: 55,
       avgCarbs: 200,
       daysLogged: 1,
+      daysWithMeals: 1,
     });
 
     render(<LogCardAnalytics log={log} selectedDate="2026-06-20" />);
@@ -154,6 +157,7 @@ describe("LogCardAnalytics", () => {
       avgFat: 55,
       avgCarbs: 200,
       daysLogged: 1,
+      daysWithMeals: 1,
     });
     const compare = compareWeekToPrevious as ReturnType<typeof vi.fn>;
     const { rerender } = render(

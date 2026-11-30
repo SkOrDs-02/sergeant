@@ -868,6 +868,7 @@ describe("barcode handler", () => {
     });
 
     it("falls through to Silpo when OFF/USDA/UPCitemdb all miss, for a connected caller — and never caches or shares the hit", async () => {
+      upsertIntoCatalogMock.mockClear();
       silpoMocks.getSessionUser.mockResolvedValue({ id: "user-1" });
       silpoMocks.isSilpoConnectedUser.mockResolvedValue(true);
       silpoMocks.lookupSilpoBarcode.mockResolvedValue({
@@ -916,6 +917,8 @@ describe("barcode handler", () => {
       await handler(asReq({ barcode: "4820000000017" }), res2);
       expect(global.fetch).toHaveBeenCalledTimes(3);
       expect(silpoMocks.lookupSilpoBarcode).toHaveBeenCalledTimes(2);
+      // Silpo-хіт ніколи не пишеться у спільний каталог (явний guard).
+      expect(upsertIntoCatalogMock).not.toHaveBeenCalled();
     });
 
     it("an OFF/USDA/UPCitemdb hit is unaffected by (and cached normally despite) a connected caller", async () => {

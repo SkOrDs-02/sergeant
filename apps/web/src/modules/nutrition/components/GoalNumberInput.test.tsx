@@ -1,22 +1,34 @@
 // @vitest-environment jsdom
 /**
- * Last validated: 2026-11-26
+ * Last validated: 2026-11-29
  * Status: Active
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GOAL_INPUT_COMMIT_DELAY_MS, GoalNumberInput } from "./GoalNumberInput";
+import { GoalNumberInput } from "./GoalNumberInput";
+
+function setup(
+  value: number | null = null,
+  field: "kcal" | "protein_g" = "kcal",
+) {
+  const onCommit = vi.fn();
+  const utils = render(
+    <GoalNumberInput
+      value={value}
+      field={field}
+      onCommit={onCommit}
+      aria-label="Ціль"
+    />,
+  );
+  return { onCommit, input: screen.getByLabelText("Ціль"), ...utils };
+}
 
 describe("GoalNumberInput (FULL-20261126-UX-1, п. 2)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it("набір «1800» по клавішах дає одне завершене значення, а не 1, 18, 180", () => {
-    const onCommit = vi.fn();
-    render(
-      <GoalNumberInput value={null} onCommit={onCommit} aria-label="Ціль" />,
-    );
-    const input = screen.getByLabelText("Ціль");
+    const { onCommit, input } = setup();
     for (const v of ["1", "18", "180", "1800"]) {
       fireEvent.change(input, { target: { value: v } });
       act(() => {
@@ -24,35 +36,54 @@ describe("GoalNumberInput (FULL-20261126-UX-1, п. 2)", () => {
       });
     }
     expect(onCommit).not.toHaveBeenCalled();
-    act(() => {
-      vi.advanceTimersByTime(GOAL_INPUT_COMMIT_DELAY_MS);
-    });
+    fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenCalledWith(1800);
   });
 
-  it("blur і Enter завершують значення одразу, без повтору після паузи", () => {
-    const onCommit = vi.fn();
-    render(
-      <GoalNumberInput value={null} onCommit={onCommit} aria-label="Ціль" />,
-    );
-    const input = screen.getByLabelText("Ціль");
+  it("довга пауза посеред набору НЕ комітить проміжну ціль", () => {
+    const { onCommit, input } = setup();
+    fireEvent.change(input, { target: { value: "1" } });
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "1800" } });
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(1800);
+  });
+
+  it("Enter завершує значення одразу, повторний blur нічого не шле", () => {
+    const { onCommit, input } = setup();
     fireEvent.change(input, { target: { value: "2200" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onCommit).toHaveBeenCalledWith(2200);
-    act(() => {
-      vi.advanceTimersByTime(GOAL_INPUT_COMMIT_DELAY_MS * 2);
-    });
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
+  it("округлює дробове і обрізає до стелі сервера", () => {
+    const first = setup();
+    fireEvent.change(first.input, { target: { value: "1800.5" } });
+    fireEvent.blur(first.input);
+    expect(first.onCommit).toHaveBeenCalledWith(1801);
+    first.unmount();
+
+    const second = setup();
+    fireEvent.change(second.input, { target: { value: "99999999" } });
+    fireEvent.blur(second.input);
+    expect(second.onCommit).toHaveBeenCalledWith(20_000);
+    second.unmount();
+
+    const macro = setup(null, "protein_g");
+    fireEvent.change(macro.input, { target: { value: "5000" } });
+    fireEvent.blur(macro.input);
+    expect(macro.onCommit).toHaveBeenCalledWith(1000);
+  });
+
   it("порожнє поле дає null, а незмінене значення нічого не шле", () => {
-    const onCommit = vi.fn();
-    render(
-      <GoalNumberInput value={1500} onCommit={onCommit} aria-label="Ціль" />,
-    );
-    const input = screen.getByLabelText("Ціль");
+    const { onCommit, input } = setup(1500);
     fireEvent.change(input, { target: { value: "1500" } });
     fireEvent.blur(input);
     expect(onCommit).not.toHaveBeenCalled();
@@ -62,13 +93,8 @@ describe("GoalNumberInput (FULL-20261126-UX-1, п. 2)", () => {
   });
 
   it("розмонтування посеред набору не губить значення", () => {
-    const onCommit = vi.fn();
-    const { unmount } = render(
-      <GoalNumberInput value={null} onCommit={onCommit} aria-label="Ціль" />,
-    );
-    fireEvent.change(screen.getByLabelText("Ціль"), {
-      target: { value: "90" },
-    });
+    const { onCommit, input, unmount } = setup();
+    fireEvent.change(input, { target: { value: "90" } });
     unmount();
     expect(onCommit).toHaveBeenCalledWith(90);
   });

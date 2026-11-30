@@ -112,15 +112,8 @@ describe("VirtualMealList", () => {
     const groups = emptyGroups();
     groups.lunch = [makeMeal("m1", "Борщ")];
     groups.dinner = [makeMeal("m2", "Риба")];
-    const meals = [...groups.lunch, ...groups.dinner];
 
-    render(
-      <VirtualMealList
-        groups={groups}
-        meals={meals}
-        selectedDate="2026-06-20"
-      />,
-    );
+    render(<VirtualMealList groups={groups} selectedDate="2026-06-20" />);
     expect(screen.getByText("Борщ")).toBeInTheDocument();
     expect(screen.getByText("Риба")).toBeInTheDocument();
     // Breakfast/snack groups are empty → no extra meals rendered.
@@ -136,7 +129,6 @@ describe("VirtualMealList", () => {
     render(
       <VirtualMealList
         groups={groups}
-        meals={[meal]}
         selectedDate="2026-06-20"
         onRemoveMeal={onRemoveMeal}
       />,
@@ -160,7 +152,6 @@ describe("VirtualMealList", () => {
     const { unmount } = render(
       <VirtualMealList
         groups={groups}
-        meals={[meal]}
         selectedDate="2026-06-20"
         onEditMeal={onEditMeal}
       />,
@@ -170,13 +161,7 @@ describe("VirtualMealList", () => {
     unmount();
 
     // Without onEditMeal the edit button is not rendered.
-    render(
-      <VirtualMealList
-        groups={groups}
-        meals={[meal]}
-        selectedDate="2026-06-20"
-      />,
-    );
+    render(<VirtualMealList groups={groups} selectedDate="2026-06-20" />);
     expect(screen.queryByTestId("edit-Борщ")).not.toBeInTheDocument();
   });
 });

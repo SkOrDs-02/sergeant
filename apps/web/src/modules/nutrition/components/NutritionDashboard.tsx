@@ -9,6 +9,7 @@ import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
 import { useProteinLowInsight } from "../hooks/useProteinLowInsight";
 import { useStreakSevenDaysInsight } from "../hooks/useStreakSevenDaysInsight";
+import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { MealStrip, type MealStripSegment } from "./MealStrip";
 import { messages } from "@shared/i18n/uk";
@@ -35,6 +36,7 @@ import {
 } from "../lib/nutritionStorage";
 import { mealsByTypeForDay, mealTypeKcalForDay } from "../lib/nutritionStats";
 import { nextMealLabel } from "../lib/nextMealLabel";
+import { quickMealType } from "../lib/quickMealType";
 import { WaterTrackerCard } from "./WaterTrackerCard";
 import { WeekKcalCard } from "./WeekKcalCard";
 import { useToast } from "@shared/hooks/useToast";
@@ -43,6 +45,8 @@ import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { useNutritionGoalPeriods } from "../hooks/useNutritionGoalPeriods";
 import { useAdaptiveNutritionGoal } from "../hooks/useAdaptiveNutritionGoal";
 import { AdaptiveGoalCard } from "./AdaptiveGoalCard";
+import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
+import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import {
   SilpoPantryOffersCard,
@@ -134,6 +138,15 @@ export function NutritionDashboard({
   // journal ROWS of the same meal type, and `mealCount` (row count) read
   // that as "3 прийоми їжі" — clearing the incomplete-day marker for a day
   // that only has dinner logged.
+  // Новачок: за весь час у журналі жодного прийому. Блок перших кроків
+  // не з'являється щодня, доки сьогодні порожньо (це робить сам `MealStrip`).
+  const isNewcomer = useMemo(
+    () =>
+      Object.values(log ?? {}).every(
+        (day) => !(day as { meals?: unknown[] } | undefined)?.meals?.length,
+      ),
+    [log],
+  );
   const isIncompleteDay = summary.loggedMealTypesCount < 3;
 
   // Nutrition audit E-5 / founder decision 2026-08-04: share is calorie-
@@ -206,9 +219,15 @@ export function NutritionDashboard({
     );
   }, [kcalConsumed, kcalGoal, hasGoal, today, toast]);
 
+  // Тренувальний день: денна надбавка поверх базової цілі білка (канон §12).
+  // Журнал цілей не пишемо, калорії не міняємо; прогрес - від ефективної цілі.
+  const trainingProtein = useTrainingDayProtein(
+    prefs,
+    prefs.dailyTargetProtein_g || todayGoal.proteinG || 0,
+  );
   const protein = {
     consumed: Math.round(macros.protein_g || 0),
-    goal: prefs.dailyTargetProtein_g || todayGoal.proteinG || 0,
+    goal: trainingProtein.proteinGoalG ?? 0,
   };
   const fat = {
     consumed: Math.round(macros.fat_g || 0),
@@ -222,7 +241,14 @@ export function NutritionDashboard({
   // Phase 5d — nutrition insight triggers.
   // Both hooks return null when their condition is not met; InsightCard
   // additionally checks the dismissal LS key so dismissed cards stay gone.
-  const proteinLowInsight = useProteinLowInsight(log, prefs);
+  const insightPrefs = useMemo(
+    () =>
+      trainingProtein.bonusG > 0
+        ? { ...prefs, dailyTargetProtein_g: protein.goal }
+        : prefs,
+    [prefs, trainingProtein.bonusG, protein.goal],
+  );
+  const proteinLowInsight = useProteinLowInsight(log, insightPrefs);
   const streakInsight = useStreakSevenDaysInsight(log, goalPeriods);
 
   // Віха серії днів у нормі калорій — тиха плашка (O1, рішення власника
@@ -314,12 +340,27 @@ export function NutritionDashboard({
               },
             ]}
             onSetGoal={heroLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)}
+            // Канон §5.2: підпис «Записано N із 4» від цілі не залежить.
             incompleteNote={
-              hasGoal && isIncompleteDay && !heroLoading
+              isIncompleteDay && summary.loggedMealTypesCount > 0
                 ? `Записано ${summary.loggedMealTypesCount} із ${MEAL_ORDER.length}`
                 : undefined
             }
           />
+          <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
+          {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):
+              другий явний крок поряд із «Задати ціль» у hero. */}
+          {isNewcomer && !firstPullLoading && (
+            <div>
+              <Button
+                variant="solid"
+                size="md"
+                onClick={() => onPickMeal(quickMealType())}
+              >
+                Додай перший прийом
+              </Button>
+            </div>
+          )}
         </div>
       </Card>
 

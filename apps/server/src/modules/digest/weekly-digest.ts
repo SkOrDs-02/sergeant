@@ -174,7 +174,7 @@ export function buildTemplateReport(
       : null,
     nutrition: nutrition
       ? {
-          summary: `Середньодобово ${nutrition.avgKcal ?? 0} ккал з ${nutrition.daysLogged ?? 0}/7 днів записів.`,
+          summary: `Середньодобово ${nutrition.avgKcal ?? 0} ккал з ${nutrition.daysWithMeals ?? nutrition.daysLogged ?? 0}/7 днів записів.`,
           comment: "Розбір поки недоступний, лише числа тижня.",
           recommendations: [],
         }

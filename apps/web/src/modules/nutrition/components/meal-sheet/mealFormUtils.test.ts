@@ -11,6 +11,7 @@ import {
   kcalToFieldString,
   macroToFieldString,
   macrosToFormFields,
+  mealSaveOrigin,
 } from "./mealFormUtils";
 
 // mealTypeByNow comes from @sergeant/nutrition-domain via the mealTypes re-export.
@@ -184,5 +185,38 @@ describe("ккал у формі = збережене (рішення 2026-11-26
     expect(macrosToFormFields({ kcal: 16.5, protein_g: 3.25 }).protein_g).toBe(
       "3.3",
     );
+  });
+});
+
+describe("mealSaveOrigin · оцінка Сержанта з чату (2026-11-30)", () => {
+  const initialMeal = {
+    source: "manual",
+    macroSource: "chatAI",
+    foodId: null,
+  } as const;
+
+  it("зміна ваги (без правки КБЖВ) лишає запис оцінкою Сержанта без foodId", () => {
+    expect(
+      mealSaveOrigin({
+        initialMeal,
+        // Синтетичний продукт з порції сюди не передається (AddMealSheet).
+        foodId: undefined,
+        photo: false,
+        sourceReplaced: false,
+        manualMacros: false,
+      }),
+    ).toEqual({ source: "manual", macroSource: "chatAI", foodId: null });
+  });
+
+  it("ручна правка КБЖВ робить запис ручним підсумком", () => {
+    expect(
+      mealSaveOrigin({
+        initialMeal,
+        foodId: undefined,
+        photo: false,
+        sourceReplaced: false,
+        manualMacros: true,
+      }).macroSource,
+    ).toBe("manual");
   });
 });

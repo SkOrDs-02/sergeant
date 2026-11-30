@@ -228,6 +228,46 @@ describe("useWebScanner", () => {
     );
   });
 
+  it("«відкрив, закрив, відкрив»: потік першого запуску, що приїхав пізніше, зупиняється", async () => {
+    const firstStream = makeStream();
+    const secondStream = makeStream();
+    let resolveFirst: (s: MediaStream) => void = () => {};
+    const getUserMedia = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<MediaStream>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(secondStream);
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+    decodeFromStreamMock.mockResolvedValue({ stop: vi.fn() });
+
+    const { rerender } = renderHook(
+      ({ active }) => useWebScanner({ active, onDetected: vi.fn() }),
+      { initialProps: { active: true } },
+    );
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    rerender({ active: false });
+    rerender({ active: true });
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+
+    // Перший getUserMedia відповідає вже після повторного відкриття.
+    await act(async () => {
+      resolveFirst(firstStream);
+      await Promise.resolve();
+    });
+    const stopOf = (st: MediaStream) =>
+      (st as unknown as { _track: { stop: ReturnType<typeof vi.fn> } })._track
+        .stop;
+    await waitFor(() => expect(stopOf(firstStream)).toHaveBeenCalled());
+    expect(stopOf(secondStream)).not.toHaveBeenCalled();
+  });
+
   it("falls through to zxing when BarcodeDetector reports no wanted formats", async () => {
     const stream = makeStream();
     const getUserMedia = vi.fn().mockResolvedValue(stream);

@@ -41,6 +41,7 @@ export {
   nutritionRecipes,
   nutritionWaterLog,
   nutritionShoppingList,
+  nutritionPlans,
 } from "./nutrition.js";
 export {
   finykHiddenAccounts,

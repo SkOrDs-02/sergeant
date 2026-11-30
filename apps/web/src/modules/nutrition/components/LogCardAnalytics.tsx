@@ -114,7 +114,7 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
             value={
               <Measure value={Math.round(statsAvg.avgKcal) || 0} unit="ккал" />
             }
-            sublabel={`за ${statsAvg.daysLogged} ${pluralUa(statsAvg.daysLogged, ACTIVE_DAYS_FORMS)}`}
+            sublabel={`за ${statsAvg.daysWithMeals} ${pluralUa(statsAvg.daysWithMeals, ACTIVE_DAYS_FORMS)}`}
             size="md"
           />
           <p className="text-style-label text-muted" data-testid="week-compare">

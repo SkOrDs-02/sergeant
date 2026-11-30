@@ -361,6 +361,41 @@ describe("aggregateNutrition", () => {
     expect(result!.targetKcal).toBe(2000);
   });
 
+  it("віддає completeDays / incompleteDays / avgKcalCompleteDays / daysWithMeals (канон §5.2)", async () => {
+    const meal = (mealType: string, kcal: number) => ({
+      mealType,
+      macros: { kcal, protein_g: 10, fat_g: 5, carbs_g: 20 },
+    });
+    seedNutrition(
+      {
+        // повний день: три типи прийомів
+        "2025-04-07": {
+          meals: [
+            meal("breakfast", 500),
+            meal("lunch", 900),
+            meal("dinner", 700),
+          ],
+        },
+        // неповний: один перекус
+        "2025-04-08": { meals: [meal("snack", 150)] },
+        // прийом без ккал: лише daysWithMeals
+        "2025-04-09": { meals: [{ macros: { kcal: 0 } }] },
+      },
+      { dailyTargetKcal: 2000 },
+    );
+
+    const { aggregateNutrition } = await import("./useWeeklyDigest");
+    const result = aggregateNutrition("2025-04-07");
+
+    expect(result).toMatchObject({
+      daysLogged: 2,
+      daysWithMeals: 3,
+      completeDays: 1,
+      incompleteDays: 1,
+      avgKcalCompleteDays: 2100,
+    });
+  });
+
   it("does not repaint a past week after a later goal is appended", async () => {
     const log = {
       "2025-04-07": { meals: [{ macros: { kcal: 2000 } }] },

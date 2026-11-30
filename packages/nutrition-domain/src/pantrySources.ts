@@ -119,9 +119,13 @@ export function mergeSources(
   existing: readonly PantryItemSource[] | null | undefined,
   incoming: readonly PantryItemSource[] | null | undefined,
   genericName: string,
+  options?: { dedupe?: boolean },
 ): PantryItemSource[] {
   const a = Array.isArray(existing) ? existing : [];
   const b = Array.isArray(incoming) ? incoming : [];
+  // Дедуп — захист від повторного імпорту ТОГО САМОГО чека. Ручне доливання
+  // варіантів не несе власного «походження», тож дедупити його не можна.
+  if (options?.dedupe === false) return capSources([...a, ...b], genericName);
   const seen = new Set(a.map(sourceKey));
   const fresh = b.filter((s) => {
     const key = sourceKey(s);
@@ -133,24 +137,39 @@ export function mergeSources(
 }
 
 /**
- * Ключ ідентичності покупки: назва + кількість + одиниця + ДЕНЬ ПОКУПКИ.
+ * Ключ ідентичності покупки: назва + ПОЧАТКОВА кількість + одиниця + ДЕНЬ
+ * ПОКУПКИ.
  *
  * Він робить повторний імпорт того самого чека безпечним: другий раз ті
- * самі рядки не додають кількість. Ціна — дві однакові покупки того самого
- * дня, ЯКЩО вони приїхали окремими рядками, зливаються в одну. Це чесний
- * розмін: рітейлер такі рядки й так віддає одним із `qty: 2`, а тихе
- * подвоєння залишку люди помічають лише тоді, коли комора вже бреше.
+ * самі рядки не додають кількість. Кількість у ключі — початкова
+ * (`originalQty`, а за відсутності — поточна `qty`), а не залишок: після
+ * списання «чек 900 мл → лишилось 800» повторний імпорт чека давав інший
+ * ключ і подвоював покупку (1700 мл). Ціна — дві однакові покупки того
+ * самого дня, ЯКЩО вони приїхали окремими рядками, зливаються в одну.
+ * Це чесний розмін: рітейлер такі рядки й так віддає одним із `qty: 2`.
  *
- * Саме тому `addedAt` береться з дати ЧЕКА, а не з дати імпорту — інакше
- * той самий чек, підтверджений завтра, мав би інший ключ.
+ * Межа: повністю списаний варіант зникає зі списку (`consumeFromSources`),
+ * тож повторний імпорт чека, який уже з'їдено до нуля, пройде як нова
+ * покупка. Надійно це закриє лише журнал подій (ADR-0077).
+ *
+ * `addedAt` береться з дати ЧЕКА, а не з дати імпорту — інакше той самий
+ * чек, підтверджений завтра, мав би інший ключ.
  */
 function sourceKey(s: PantryItemSource): string {
   return JSON.stringify([
     matchFoodName(s.name),
-    s.qty,
+    s.originalQty ?? s.qty,
     s.unit,
     s.addedAt ?? "",
   ]);
+}
+
+/** Чи це одна й та сама покупка (той самий ключ, що й у дедупі `mergeSources`). */
+export function isSamePurchaseSource(
+  a: PantryItemSource,
+  b: PantryItemSource,
+): boolean {
+  return sourceKey(a) === sourceKey(b);
 }
 
 /**
@@ -188,9 +207,25 @@ export function consumeFromSources(
   deductBase: number,
   preferredName?: string | null,
 ): PantryItemSource[] {
+  return consumeFromSourcesDetailed(sources, deductBase, preferredName).sources;
+}
+
+/**
+ * Те саме, що {@link consumeFromSources}, але з недобором: скільки (у базовій
+ * одиниці) не вистачило, коли списували більше, ніж лежить у варіантах.
+ *
+ * Варіант з нескінченною/нечисловою кількістю (`NaN` зі зіпсованого
+ * сховища) пропускається: раніше він отруював лічильник і блокував
+ * списання решти. З результату такий варіант зникає, як і вичерпаний.
+ */
+export function consumeFromSourcesDetailed(
+  sources: readonly PantryItemSource[] | null | undefined,
+  deductBase: number,
+  preferredName?: string | null,
+): { sources: PantryItemSource[]; shortfall: number } {
   const list = (Array.isArray(sources) ? sources : []).map((s) => ({ ...s }));
   if (list.length === 0 || !Number.isFinite(deductBase) || deductBase <= 0) {
-    return list;
+    return { sources: list, shortfall: 0 };
   }
 
   const preferredKey = preferredName ? matchFoodName(preferredName) : "";
@@ -207,8 +242,11 @@ export function consumeFromSources(
   for (const i of order) {
     if (left <= 0) break;
     const cur = list[i]!;
+    if (!Number.isFinite(cur.qty)) continue;
     const take = Math.min(cur.qty, left);
     if (take > 0) {
+      // Початкова кількість покупки лишається ключем дедупу (`sourceKey`).
+      if (cur.originalQty == null) cur.originalQty = cur.qty;
       cur.qty = roundBase(cur.qty - take);
       // Надпочата покупка більше не «2 × 250 мл»: фасування ціле, залишок ні.
       cur.packCount = null;
@@ -216,7 +254,10 @@ export function consumeFromSources(
     left = roundBase(left - take);
   }
 
-  return list.filter((s) => s.qty > 0);
+  return {
+    sources: list.filter((s) => Number.isFinite(s.qty) && s.qty > 0),
+    shortfall: left > 0 ? left : 0,
+  };
 }
 
 /**

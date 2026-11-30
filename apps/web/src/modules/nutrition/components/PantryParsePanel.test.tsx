@@ -32,6 +32,19 @@ describe("PantryParsePreview", () => {
     expect(within(group).getAllByRole("checkbox")).toHaveLength(2);
   });
 
+  it("нерозібрані рядки показуються окремим блоком", () => {
+    render(
+      <PantryParsePreview
+        preview={{ ...PREVIEW, unparsed: ["200 г"] }}
+        onConfirm={vi.fn()}
+        onDismiss={vi.fn()}
+        busy={false}
+      />,
+    );
+    expect(screen.getByText(/Не розібрав:/)).toBeTruthy();
+    expect(screen.getByText("200 г")).toBeTruthy();
+  });
+
   it("confirms only the items left checked", async () => {
     const onConfirm = vi.fn();
     render(

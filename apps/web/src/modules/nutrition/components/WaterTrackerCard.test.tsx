@@ -14,11 +14,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const add = vi.fn();
 const subtract = vi.fn();
 const reset = vi.fn();
+const setDay = vi.fn(() => true);
+let syncing = false;
+let storageErr = "";
 let todayMl = 0;
 let log: Record<string, number> = {};
 vi.mock("../hooks/useWaterTracker", () => ({
   WATER_ADD_EVENT: "nutrition:water-add",
-  useWaterTracker: () => ({ todayMl, log, add, subtract, reset }),
+  useWaterTracker: () => ({
+    todayMl,
+    log,
+    add,
+    subtract,
+    reset,
+    setDay,
+    syncing,
+    storageErr,
+  }),
 }));
 
 import { WaterTrackerCard } from "./WaterTrackerCard";
@@ -36,6 +48,9 @@ beforeEach(() => {
   add.mockReset();
   subtract.mockReset();
   reset.mockReset();
+  setDay.mockClear();
+  syncing = false;
+  storageErr = "";
   vi.useFakeTimers();
 });
 
@@ -175,6 +190,37 @@ describe("WaterTrackerCard", () => {
     expect(screen.queryByText("Історія води")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Історія води/ }));
     expect(screen.getByText("Історія води")).toBeInTheDocument();
+  });
+
+  it("«Мінус склянка» віднімає 200 мл, а коли лишилось менше - лише залишок", () => {
+    todayMl = 500;
+    const { rerender } = render(<WaterTrackerCard goalMl={2000} />);
+    fireEvent.click(screen.getByRole("button", { name: /Мінус склянка/ }));
+    expect(subtract).toHaveBeenLastCalledWith(200);
+
+    todayMl = 120;
+    rerender(<WaterTrackerCard goalMl={2000} />);
+    fireEvent.click(screen.getByRole("button", { name: /Мінус склянка/ }));
+    expect(subtract).toHaveBeenLastCalledWith(120);
+  });
+
+  it("без води за сьогодні кнопки «мінус» немає", () => {
+    todayMl = 0;
+    render(<WaterTrackerCard goalMl={2000} />);
+    expect(screen.queryByRole("button", { name: /Мінус склянка/ })).toBeNull();
+  });
+
+  it("новий пристрій до першого pull: ввід заблоковано і сказано чому", () => {
+    syncing = true;
+    render(<WaterTrackerCard goalMl={2000} />);
+    expect(screen.getByText(/Підтягую воду з хмари/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+200" })).toBeDisabled();
+  });
+
+  it("запис, який не зберігся, не мовчить", () => {
+    storageErr = "Воду не збережено";
+    render(<WaterTrackerCard goalMl={2000} />);
+    expect(screen.getByText("Воду не збережено")).toBeInTheDocument();
   });
 });
 

@@ -77,6 +77,61 @@ describe("useEditedFoodRehydration", () => {
     );
   });
 
+  // Рішення власника 2026-11-30: запис Сержанта з чату (130 г, 320 ккал)
+  // мав редагуватись за вагою, а відкривався як «Вручну».
+  it("запис Сержанта з вагою отримує поле ваги з етикеткою з порції", async () => {
+    const setPickedFood = vi.fn();
+    const { result } = renderHook(() =>
+      useEditedFoodRehydration({
+        open: true,
+        meal: {
+          id: "m_chat",
+          name: "Сирний коржик",
+          foodId: null,
+          macroSource: "chatAI",
+          amount_g: 130,
+          macros: { kcal: 320, protein_g: 22, fat_g: 15, carbs_g: 24 },
+        },
+        setPickedFood,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.rehydrated).toBe(true));
+    expect(getFoodById).not.toHaveBeenCalled();
+    expect(setPickedFood).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Сирний коржик",
+        defaultGrams: 130,
+        fromPortion: true,
+        per100: {
+          kcal: 246.15,
+          protein_g: 16.92,
+          fat_g: 11.54,
+          carbs_g: 18.46,
+        },
+      }),
+    );
+  });
+
+  it("ручний підсумок (`manual`) з вагою поля ваги не отримує", async () => {
+    const setPickedFood = vi.fn();
+    renderHook(() =>
+      useEditedFoodRehydration({
+        open: true,
+        meal: {
+          id: "m_manual",
+          foodId: null,
+          macroSource: "manual",
+          amount_g: 130,
+          macros: { kcal: 320 },
+        },
+        setPickedFood,
+      }),
+    );
+    await Promise.resolve();
+    expect(setPickedFood).not.toHaveBeenCalled();
+  });
+
   it("нічого не читає при створенні нового прийому", () => {
     renderHook(() =>
       useEditedFoodRehydration({

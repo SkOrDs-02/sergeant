@@ -132,6 +132,22 @@ describe("PantryCard add modes", () => {
     expect(setNewItemName).toHaveBeenCalledWith("");
   });
 
+  it("голе «200 г»: поле не очищується, показується підказка", () => {
+    const upsertItem = vi.fn(() => false);
+    const setNewItemName = vi.fn();
+    render(
+      <Card
+        {...baseProps({ newItemName: "200 г", upsertItem, setNewItemName })}
+      />,
+    );
+    fireEvent.click(screen.getByText("Додати"));
+    expect(upsertItem).toHaveBeenCalledWith("200 г");
+    expect(setNewItemName).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Не зрозумів, що це за продукт/,
+    );
+  });
+
   it("adds a single item on Enter", () => {
     const upsertItem = vi.fn();
     render(<Card {...baseProps({ newItemName: "Рис", upsertItem })} />);

@@ -178,6 +178,44 @@ describe("nutritionResponse normalizers", () => {
         macros: {},
       }).notFoodKind,
     ).toBe("person");
+    // D5: чек/меню НЕ розширюють енум: `notFoodKind` лишається «other», а
+    // відмінність їде окремим опційним `notFoodHint` (старі клієнти).
+    for (const [k, hint] of [
+      ["receipt", "receipt"],
+      ["чек", "receipt"],
+      ["Рахунок", "receipt"],
+      ["menu", "menu"],
+      ["меню", "menu"],
+      ["прайс", "menu"],
+    ] as const) {
+      const viaKind = normalizePhotoResult({
+        isFood: false,
+        notFoodKind: k,
+        dishName: "Чек",
+        macros: {},
+      });
+      expect(viaKind.notFoodKind).toBe("other");
+      expect(viaKind.notFoodHint).toBe(hint);
+      const viaHint = normalizePhotoResult({
+        isFood: false,
+        notFoodKind: "other",
+        notFoodHint: k,
+        dishName: "Чек",
+        macros: {},
+      });
+      expect(viaHint.notFoodKind).toBe("other");
+      expect(viaHint.notFoodHint).toBe(hint);
+    }
+    // Без підказки ключа в результаті немає зовсім.
+    expect(
+      "notFoodHint" in
+        normalizePhotoResult({
+          isFood: false,
+          notFoodKind: "animal",
+          dishName: "Кіт",
+          macros: {},
+        }),
+    ).toBe(false);
   });
 
   it("normalizePhotoResult falls back to 'other' for a missing or unknown category", () => {
@@ -435,5 +473,117 @@ describe("nutritionResponse normalizers", () => {
       tips: ["сіль"],
       macros: { kcal: 250, protein_g: 20, fat_g: 18, carbs_g: null },
     });
+  });
+});
+
+describe("межі чисел і рядків від LLM", () => {
+  it("макроси поза межами -> null, а не обрізання до межі", () => {
+    const r = normalizePhotoResult({
+      isFood: true,
+      dishName: "Борщ",
+      macros: { kcal: 10_001, protein_g: 1_001, fat_g: 1_000, carbs_g: -1 },
+    });
+    expect(r.macros.kcal).toBeNull();
+    expect(r.macros.protein_g).toBeNull();
+    expect(r.macros.fat_g).toBe(1_000);
+    expect(r.macros.carbs_g).toBeNull();
+  });
+
+  it("позиції: макроси за межами -> null, грами лише в (0, 100000]", () => {
+    const r = normalizePhotoResult({
+      isFood: true,
+      dishName: "Тарілка",
+      items: [
+        {
+          name: "Котлета",
+          macros: { kcal: 99_999, protein_g: 20, fat_g: 10, carbs_g: 5 },
+          gramsApprox: 100_001,
+          confidence: 0.5,
+        },
+        { name: "Пюре", macros: { kcal: 150 }, gramsApprox: 0 },
+      ],
+    });
+    expect(r.items[0]?.macros.kcal).toBeNull();
+    expect(r.items[0]?.macros.protein_g).toBe(20);
+    expect(r.items[0]?.gramsApprox).toBeNull();
+    expect(r.items[1]?.gramsApprox).toBeNull();
+  });
+
+  it("portion.gramsApprox: 0, від'ємне і завелике -> null; нормальне лишається", () => {
+    const g = (v: unknown) =>
+      normalizePhotoResult({
+        isFood: true,
+        dishName: "x",
+        macros: { kcal: 100 },
+        portion: { label: "порція", gramsApprox: v },
+      }).portion?.gramsApprox;
+    expect(g(0)).toBeNull();
+    expect(g(-5)).toBeNull();
+    expect(g(1e9)).toBeNull();
+    expect(g(250)).toBe(250);
+  });
+
+  it("рядки від моделі обрізаються до 200 символів", () => {
+    const long = "я".repeat(500);
+    const r = normalizePhotoResult({
+      isFood: true,
+      dishName: long,
+      macros: { kcal: 100 },
+      portion: { label: long, gramsApprox: 100 },
+      ingredients: [{ name: long, notes: long }],
+      questions: [long],
+    });
+    expect(r.dishName).toHaveLength(200);
+    expect(r.portion?.label).toHaveLength(200);
+    expect(r.ingredients[0]?.name).toHaveLength(200);
+    expect(r.ingredients[0]?.notes).toHaveLength(200);
+    expect(r.questions[0]).toHaveLength(200);
+  });
+
+  it("комора: qty в [0, 100000] (0 зберігається) інакше null, рядки обрізані", () => {
+    const items = normalizePantryItems({
+      items: [
+        { name: "a", qty: 0 },
+        { name: "b", qty: -3 },
+        { name: "c", qty: 1e9 },
+        { name: "d", qty: "" },
+        { name: "e", qty: 2.5, unit: "кг" },
+        { name: "я".repeat(500), qty: 1, unit: "x".repeat(100) },
+      ],
+    });
+    // 0 лишається нулем («закінчилось», як і до обмежень), не null.
+    expect(items.map((i) => i.qty)).toEqual([0, null, null, null, 2.5, 1]);
+    expect(items[5]?.name).toHaveLength(200);
+    expect(items[5]?.unit).toHaveLength(32);
+  });
+
+  it("рецепти: servings 1..50, timeMinutes 0..1440, макроси в межах", () => {
+    const [ok, bad] = normalizeRecipes({
+      recipes: [
+        {
+          title: "Омлет",
+          timeMinutes: 1_440,
+          servings: 50,
+          macros: { kcal: 10_000, protein_g: 1_000, fat_g: 0, carbs_g: 5 },
+        },
+        {
+          title: "Дивний",
+          timeMinutes: 1_441,
+          servings: 0,
+          macros: { kcal: 10_001 },
+        },
+      ],
+    });
+    expect(ok?.timeMinutes).toBe(1_440);
+    expect(ok?.servings).toBe(50);
+    expect(ok?.macros.kcal).toBe(10_000);
+    expect(bad?.timeMinutes).toBeNull();
+    expect(bad?.servings).toBeNull();
+    expect(bad?.macros.kcal).toBeNull();
+    const [neg] = normalizeRecipes({
+      recipes: [{ title: "x", servings: -2, timeMinutes: -1 }],
+    });
+    expect(neg?.servings).toBeNull();
+    expect(neg?.timeMinutes).toBeNull();
   });
 });

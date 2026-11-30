@@ -108,7 +108,9 @@ function fakeRes(): Response {
 
 beforeEach(() => {
   anthropicMessages.mockReset();
-  anthropicMessages.mockResolvedValue(anthropicResponses.text("{}"));
+  anthropicMessages.mockResolvedValue(
+    anthropicResponses.text('{"dishName":"Плов"}'),
+  );
   mutableEnv["OPENROUTER_API_KEY"] = "test-gateway-key";
   mutableEnv["LLM_RECEIPT_PROVIDER"] = "openrouter";
   mutableEnv["VISION_VIA_OPENROUTER"] = true;

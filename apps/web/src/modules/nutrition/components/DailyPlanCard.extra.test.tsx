@@ -22,11 +22,18 @@ vi.mock("../../../core/billing", () => ({
   PaywallModal: () => null,
 }));
 import { flatMatch } from "@shared/testing/numberText";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  within,
+} from "@testing-library/react";
 import {
   markFirstPullPending,
   markFirstPullSettled,
 } from "../../../core/syncEngine/initialPullState";
+import { registerAiCanceller } from "../lib/aiRequestControl";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 
 // ─── Stub heavy sub-components ────────────────────────────────────────────
@@ -220,7 +227,7 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
     expect(screen.getByLabelText("Вуглеводи (г)")).toBeInTheDocument();
   });
 
-  it("changing protein input auto-recalculates kcal when kcal is null", () => {
+  it("changing protein input alone does NOT derive kcal (only all three macros do)", () => {
     const setPrefs = vi.fn();
     render(
       <DailyPlanCard
@@ -240,7 +247,7 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
     // Значення завершене лише на blur (FULL-20261126-UX-1, п. 2).
     fireEvent.blur(screen.getByLabelText("Білки (г)"));
     expect(setPrefs).toHaveBeenCalled();
-    // Invoke the setter callback to verify kcal recalc: 100g protein = 400 kcal
+    // Рішення власника 2026-11-29: один макро не породжує ккал (раніше 400).
     const updater = setPrefs.mock.calls[0]![0] as (
       p: NutritionPrefs,
     ) => NutritionPrefs;
@@ -252,7 +259,8 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
         dailyTargetCarbs_g: 0,
       }),
     );
-    expect(result.dailyTargetKcal).toBe(400);
+    expect(result.dailyTargetProtein_g).toBe(100);
+    expect(result.dailyTargetKcal).toBeNull();
   });
 
   it("changing protein to empty string sets value to null", () => {
@@ -343,6 +351,79 @@ describe("DailyPlanCard — weekPlan section", () => {
     expect(screen.getByText("Понеділок")).toBeInTheDocument();
     expect(screen.getByText("Вівторок")).toBeInTheDocument();
     expect(screen.getByText("Вівсянка")).toBeInTheDocument();
+  });
+
+  it("тижневий план: чипи приладу за mealEquipment за індексом", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Вівсянка", "Курка"],
+          mealEquipment: [null, { id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    render(
+      <DailyPlanCard
+        prefs={{ ...EMPTY_PREFS, kitchenEquipment: ["stove"] }}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    const chicken = screen.getByText("Курка").closest("li")!;
+    expect(within(chicken).queryByText("Духовка")).toBeNull();
+    expect(within(chicken).getByText("Потрібна духовка")).toBeInTheDocument();
+    const oats = screen.getByText("Вівсянка").closest("li")!;
+    expect(within(oats).queryByText("Духовка")).toBeNull();
+  });
+
+  it("тижневий план: missing перераховується за поточною технікою", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Курка"],
+          mealEquipment: [{ id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={{ ...EMPTY_PREFS, kitchenEquipment: ["oven"] }}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
+    rerender(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
+  });
+
+  it("тижневий план: довжини meals і mealEquipment розійшлись, чипів немає", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Вівсянка", "Курка", "Суп"],
+          mealEquipment: [{ id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Духовка")).toBeNull();
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
   });
 
   it("does not duplicate shopping inside the weekly meal plan", () => {
@@ -516,5 +597,59 @@ describe("DailyPlanCard під час першого pull (prod-2026-11-30)", ()
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
     expect(screen.getByTestId("input-Білки (г)")).not.toBeDisabled();
+  });
+});
+
+describe("DailyPlanCard — заміна однієї страви і скасування", () => {
+  const plan = {
+    meals: [
+      { type: "breakfast", name: "Омлет", kcal: 300 },
+      { type: "lunch", name: "Суп", kcal: 400 },
+    ],
+    totalKcal: 700,
+  } as never;
+
+  it("під час заміни страви лишок плану видимий, скелетон лише на її місці", () => {
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy={false}
+      />,
+    );
+    fireEvent.click(
+      within(screen.getByTestId("meal-row-lunch")).getByRole("button", {
+        name: "Регенерувати",
+      }),
+    );
+    expect(defaultHandlers.regenMeal).toHaveBeenCalledWith("lunch", 1, "Суп");
+    rerender(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy
+      />,
+    );
+    expect(screen.getByTestId("meal-row-breakfast")).toBeInTheDocument();
+    expect(screen.queryByTestId("meal-row-lunch")).toBeNull();
+    expect(screen.getByLabelText("Підбираю нову страву")).toBeInTheDocument();
+  });
+
+  it("«Скасувати» біля «Генерую план…» викликає скасування денного плану", () => {
+    const cancel = vi.fn();
+    const off = registerAiCanceller("dayPlan", cancel);
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        dayPlan={plan}
+        dayPlanBusy
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    off();
   });
 });

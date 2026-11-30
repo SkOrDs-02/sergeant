@@ -52,6 +52,12 @@
  * ручні правки це не відтворюють (`mealSaveOrigin` ставить `manual`).
  * Розрізнити старі рядки можна лише збереженою етикеткою/позначкою походження
  * в записі (міграція, поза скоупом) — рішення власника продукту.
+ *
+ * Оцінки Сержанта з вагою (`chatAI`, `photoAI`, без `foodId`) теж отримують
+ * поле ваги (рішення власника 2026-11-30: «змінив вагу — перерахувалось»).
+ * Етикетка — та сама ланка 3, з порції запису; продукт синтетичний
+ * (`fromPortion`), тож збереження лишає запису його `macroSource` і не
+ * пише `foodId`. Ручні підсумки (`manual`) так і не масштабуються.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
@@ -84,6 +90,8 @@ interface UseEditedFoodRehydrationArgs {
 }
 
 const GENERIC_FOOD_ID_PREFIX = "gen_";
+/** Синтетичний id «продукту» з порції запису; у базі його немає. */
+const PORTION_FOOD_ID_PREFIX = "portion_";
 
 /**
  * Етикета базової їжі зі спільного корпусу за id `gen_<slug>`. Динамічний
@@ -166,6 +174,11 @@ export function useEditedFoodRehydration({
   // рендері батька, і ефект перечитував би базу без потреби.
   const mealName = meal?.name ?? "";
   const fromDb = meal?.macroSource === "productDb";
+  const mealId = meal?.id ?? null;
+  // Оцінка Сержанта з вагою, без продукту — див. шапку.
+  const aiPortion =
+    !editedFoodId &&
+    (meal?.macroSource === "chatAI" || meal?.macroSource === "photoAI");
   const amountG = meal?.amount_g ?? null;
   const kcal = meal?.macros?.kcal ?? null;
   const proteinG = meal?.macros?.protein_g ?? null;
@@ -173,15 +186,35 @@ export function useEditedFoodRehydration({
   const carbsG = meal?.macros?.carbs_g ?? null;
 
   useEffect(() => {
-    // AI-DANGER: лише `productDb`. `foodId` у збереженому прийомі переживає
+    // AI-DANGER: лише `productDb` (і оцінки Сержанта без продукту, `aiPortion`,
+    // де етикетка — з порції самого запису). `foodId` у збереженому прийомі переживає
     // ручну правку КБЖВ (`effectiveFoodId` в `AddMealSheet`), але
     // `macroSource` тоді стає `manual`. Відновлений продукт відкриває поле
     // ваги, а `PickedFoodCard` на зміну ваги переписує всі чотири поля
     // `per100 × вага` — тобто тихо замінив би ручні КБЖВ значенням з каталогу.
-    if (!open || !editedFoodId || !fromDb) return;
+    const rehydrateKey = aiPortion ? mealId : fromDb ? editedFoodId : null;
+    if (!open || !rehydrateKey) return;
     const generation = ++lookupGeneration.current;
     let cancelled = false;
     const lookup = async (): Promise<PickedFood | null> => {
+      if (aiPortion) {
+        const portion = per100FromMeal(amountG, {
+          kcal,
+          protein_g: proteinG,
+          fat_g: fatG,
+          carbs_g: carbsG,
+        });
+        if (!portion) return null;
+        return {
+          id: `${PORTION_FOOD_ID_PREFIX}${rehydrateKey}`,
+          name: mealName,
+          brand: "",
+          defaultGrams: amountG ?? 100,
+          per100: portion,
+          fromPortion: true,
+        };
+      }
+      if (!editedFoodId) return null;
       // Запис щоденника є знімком: продукт могли виправити вже після нього, і
       // зміна ваги не має переписати старий прийом новою етикеткою. Тому
       // per100 береться з порції запису, а продукт дає назву й порції.
@@ -221,7 +254,7 @@ export function useEditedFoodRehydration({
           return;
         }
         setPickedFood(picked);
-        setRehydratedId(editedFoodId);
+        setRehydratedId(rehydrateKey);
       })
       .catch(() => {
         // Відновлення — best-effort: без нього аркуш відкривається як раніше
@@ -236,6 +269,8 @@ export function useEditedFoodRehydration({
     setPickedFood,
     mealName,
     fromDb,
+    aiPortion,
+    mealId,
     amountG,
     kcal,
     proteinG,
@@ -249,7 +284,10 @@ export function useEditedFoodRehydration({
   }, []);
 
   return {
-    rehydrated: open && editedFoodId !== null && rehydratedId === editedFoodId,
+    rehydrated:
+      open &&
+      rehydratedId !== null &&
+      rehydratedId === (aiPortion ? mealId : editedFoodId),
     clear,
   };
 }

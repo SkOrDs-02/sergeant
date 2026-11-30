@@ -1416,6 +1416,23 @@ CREATE TABLE IF NOT EXISTS nutrition_shopping_list (
 `;
 
 /**
+ * Клієнтське дзеркало серверної міграції `180_nutrition_plans.sql`: плани
+ * харчування (`kind` = `day` | `week`), один JSON-документ на рядок. Additive:
+ * `CREATE TABLE IF NOT EXISTS`, старі рядки не чіпає.
+ */
+const NUTRITION_008_PLANS_SQL = `
+CREATE TABLE IF NOT EXISTS nutrition_plans (
+  user_id     TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  plan_key    TEXT,
+  data_json   TEXT NOT NULL,
+  created_at  TEXT,
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, kind)
+);
+`;
+
+/**
  * Ordered list of bundled client migrations for the Nutrition module on
  * SQLite. Pass this directly to `runMigrations` from
  * `@sergeant/db-schema/migrate/runner`.
@@ -1609,6 +1626,7 @@ export const NUTRITION_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
     name: "007_nutrition_pantry_item_sources.sql",
     sql: NUTRITION_007_PANTRY_ITEM_SOURCES_SQL,
   },
+  { name: "008_nutrition_plans.sql", sql: NUTRITION_008_PLANS_SQL },
 ] as const;
 
 /**

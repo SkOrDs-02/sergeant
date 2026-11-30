@@ -59,3 +59,53 @@ describe("buildWeeklyDigestPrompt · хвалить відновлення, а �
     );
   });
 });
+
+describe("buildWeeklyDigestPrompt · неповні дні не дають дефіциту (канон nutrition §5.2)", () => {
+  const build = (nutrition: Record<string, unknown>) =>
+    buildWeeklyDigestPrompt({
+      weekRange: "01.09–07.09",
+      nutrition: {
+        avgProtein: 80,
+        avgFat: 60,
+        avgCarbs: 200,
+        ...nutrition,
+      },
+    } as never).system;
+
+  it("менше трьох повних днів: вердикту немає, неповні дні окремим рядком", () => {
+    const text = build({
+      avgKcal: 900,
+      targetKcal: 2200,
+      daysLogged: 5,
+      daysWithMeals: 6,
+      completeDays: 2,
+      incompleteDays: 3,
+      avgKcalCompleteDays: 2100,
+    });
+    expect(text).toContain("дані неповні, дефіцит не оцінюємо");
+    expect(text).not.toMatch(/дефіцит \d+ ккал/);
+    expect(text).toContain("Неповні дні: 3");
+    expect(text).toContain("Днів із записами: 6 з 7");
+  });
+
+  it("щонайменше три повні дні: дефіцит із avgKcalCompleteDays, а не з avgKcal", () => {
+    const text = build({
+      avgKcal: 900,
+      targetKcal: 2200,
+      daysLogged: 6,
+      daysWithMeals: 6,
+      completeDays: 3,
+      incompleteDays: 3,
+      avgKcalCompleteDays: 1800,
+    });
+    expect(text).toContain("дефіцит 400 ккал");
+    expect(text).not.toContain("дефіцит 1300");
+  });
+
+  it("старий клієнт без completeDays лишається на avgKcal", () => {
+    const text = build({ avgKcal: 1500, targetKcal: 2200, daysLogged: 4 });
+    expect(text).toContain("дефіцит 700 ккал");
+    expect(text).toContain("Днів із записами: 4 з 7");
+    expect(text).not.toContain("Неповні дні");
+  });
+});

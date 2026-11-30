@@ -4,7 +4,8 @@ import {
   clampGoalDelta,
   deviceDayKey,
   isDayFullyLogged,
-  measuredTdee,
+  measuredTdeeStatus,
+  type MeasuredTdeeStatus,
   type IntakeDay,
   type NutritionLog,
   type NutritionPrefs,
@@ -44,6 +45,12 @@ export interface AdaptiveGoalState {
    * живий перерахунок: пояснення говорить про подію, що вже сталась.
    */
   lastReason: NutritionPrefs["adaptiveGoalLastReason"];
+  /**
+   * Чому виміряної цілі ще немає, коли лічильники вище вже ≥ порогів
+   * (напр. 14 повних днів, але зважування лише за 5 днів). `null`, коли
+   * ціль активна або причини немає.
+   */
+  calibrationGap: Extract<MeasuredTdeeStatus, { ok: false }> | null;
 }
 
 /** Вікно аналізу: 14 завершених днів до сьогодні. */
@@ -64,12 +71,12 @@ export function __resetAdaptiveGoalScheduleForTests(): void {
   lastScheduledSignature = "";
 }
 
-function pointDay(at: string): string | null {
+export function pointDay(at: string): string | null {
   const parsed = new Date(at);
   return Number.isNaN(parsed.getTime()) ? null : deviceDayKey(parsed);
 }
 
-function collectWeights(start: string, end: string): WeightPoint[] {
+export function collectWeights(start: string, end: string): WeightPoint[] {
   const cache = getCachedFizrukSqliteState();
   const byDay = new Map<string, number>();
   for (const entry of [...cache.measurements, ...cache.dailyLog]) {
@@ -100,7 +107,7 @@ function collectWeights(start: string, end: string): WeightPoint[] {
  * (`weightTrendEma`) сортують самі й цього не помічають, а ось
  * розрахунок цілі брав не ту вагу.
  */
-function latestWeightKg(weights: readonly WeightPoint[]): number | null {
+export function latestWeightKg(weights: readonly WeightPoint[]): number | null {
   let latest: WeightPoint | null = null;
   for (const point of weights) {
     if (!latest || point.dateKey > latest.dateKey) latest = point;
@@ -198,6 +205,7 @@ export function useAdaptiveNutritionGoal(
       });
     }
     const weights = collectWeights(start, end);
+    const status = measuredTdeeStatus(intakeDays, weights);
     const latestKg = latestWeightKg(weights);
     return {
       intakeDays,
@@ -212,7 +220,8 @@ export function useAdaptiveNutritionGoal(
         end,
         latestKg ?? biometrics.weightKg,
       ),
-      measured: measuredTdee(intakeDays, weights),
+      status,
+      measured: status.ok ? status.result : null,
     };
     // `prefs.dailyTargetKcal` у залежностях обовʼязковий: він задає поріг
     // повноти дня, тож без нього класифікація лишалась би порахованою на
@@ -222,8 +231,9 @@ export function useAdaptiveNutritionGoal(
     // самопосилання тут свідоме, і воно ЗГАСАЮЧЕ, а не розганяльне. Ціль
     // униз → поріг униз → днів проходить БІЛЬШЕ (дані повертаються); ціль
     // угору → поріг угору → днів менше, і перерахунок просто чекає. Рух
-    // самої цілі обмежений ±10% за тиждень (`clampGoalDelta`) і підлогою
-    // BMR, тож петля не має де розігнатись. Незалежним якорем був би BMR,
+    // самої цілі обмежений ±10% за тиждень (`clampGoalDelta`), а підлога
+    // BMR сильніша за цей ліміт (ціль нижче BMR підтягується до BMR навіть
+    // більше ніж на 10%), тож петля не має де розігнатись. Незалежним якорем був би BMR,
     // але він тут недосяжний без циклу: `profileTargets` сам залежить від
     // `analysis`.
   }, [log, fizrukCacheTick, biometrics.weightKg, prefs.dailyTargetKcal]);
@@ -334,6 +344,10 @@ export function useAdaptiveNutritionGoal(
     });
   }, [analysis, biometrics, prefs, prefsHydrated, profileTargets]);
 
+  // Усі повні дні вікна, а не лише ті, що всередині вікна ваги: так
+  // «активна» ніколи не показує лічильник нижче порога 10.
+  const completeDays = analysis.intakeDays.filter((d) => d.complete).length;
+
   if (!prefs.adaptiveGoalEnabled) {
     return {
       mode: "disabled",
@@ -341,26 +355,25 @@ export function useAdaptiveNutritionGoal(
       weightPoints: 0,
       lastUpdatedAt: null,
       lastReason: null,
+      calibrationGap: null,
     };
   }
   if (!profileTargets) {
     return {
       mode: "profile-needed",
-      completeDays:
-        analysis.measured?.completeDays ??
-        analysis.intakeDays.filter((d) => d.complete).length,
+      completeDays,
       weightPoints: analysis.weights.length,
       lastUpdatedAt: prefs.adaptiveGoalLastUpdatedAt,
       lastReason: prefs.adaptiveGoalLastReason,
+      calibrationGap: analysis.status.ok ? null : analysis.status,
     };
   }
   return {
     mode: analysis.measured ? "active" : "calibrating",
-    completeDays:
-      analysis.measured?.completeDays ??
-      analysis.intakeDays.filter((d) => d.complete).length,
+    completeDays,
     weightPoints: analysis.weights.length,
     lastUpdatedAt: prefs.adaptiveGoalLastUpdatedAt,
     lastReason: prefs.adaptiveGoalLastReason,
+    calibrationGap: analysis.status.ok ? null : analysis.status,
   };
 }

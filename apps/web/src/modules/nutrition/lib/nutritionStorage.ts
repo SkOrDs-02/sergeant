@@ -49,6 +49,7 @@ import { hasCompletedInitialPull } from "../../../core/syncEngine/initialPullSta
 import { isSyncableUserId } from "../../../core/syncEngine/syncableUserId.js";
 import type {
   NutritionMealSnapshot,
+  NutritionPlanSnapshot,
   NutritionPantryEventSnapshot,
   NutritionPantrySnapshot,
   NutritionRecipeSnapshot,
@@ -415,9 +416,63 @@ function isNutritionCacheWarm(): boolean {
  * базою ще до першого pull. Whole-blob singleton пишемо, лише якщо кеш уже
  * має власний рядок (`hasLocalRow`) або початковий pull завершено.
  */
-function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
+export function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
   if (!isNutritionCacheWarm()) return false;
   return hasLocalRow || isInitialSyncSettled();
+}
+
+/**
+ * Підказки наміру «додав / відняв N мл» між діями людини і наступним
+ * `persistNutritionWaterLog` (його викликає ефект хука після рендера, тож кілька
+ * швидких дій можуть злитись в один запис). Накопичуються сумою за днем і
+ * споживаються (скидаються) одним записом. Без підказки зміна дня їде як
+ * абсолютний `set` (скидання, «Змінити» в історії, відновлення з бекапу).
+ */
+let pendingWaterDeltas: Record<string, number> = {};
+
+/**
+ * Записує намір «до дня `dayKey` додали `ml` мл» (від'ємне - відняли). Нуль
+ * ігнорується. Сам по собі нічого не пише.
+ */
+export function noteNutritionWaterDelta(dayKey: string, ml: number): void {
+  if (!Number.isInteger(ml) || ml === 0) return;
+  const sum = (pendingWaterDeltas[dayKey] ?? 0) + ml;
+  if (sum === 0) delete pendingWaterDeltas[dayKey];
+  else pendingWaterDeltas[dayKey] = sum;
+}
+
+/**
+ * «Останній записаний журнал води»: кеш оновлюється лише після асинхронного
+ * apply -> refresh, тож друга швидка склянка бачила б застарілий кеш як `prev`,
+ * і її дельта не збігалась би з диффом. Діє, доки кеш не оновився (інший
+ * обʼєкт) і в черзі немає незавершених записів (той самий прийом, що
+ * `prefsOverlay`).
+ */
+let waterOverlay: {
+  log: Record<string, number>;
+  cacheRef: SqliteNutritionCache;
+} | null = null;
+
+function getWaterOverlay(): Record<string, number> | null {
+  if (waterOverlay === null) return null;
+  const cache = getCachedNutritionSqliteState();
+  if (waterOverlay.cacheRef === cache || hasPendingNutritionDualWrites()) {
+    return waterOverlay.log;
+  }
+  waterOverlay = null;
+  return null;
+}
+
+function takePendingWaterDeltas(): Record<string, number> | undefined {
+  const taken = pendingWaterDeltas;
+  pendingWaterDeltas = {};
+  return Object.keys(taken).length > 0 ? taken : undefined;
+}
+
+/** Test-only: скинути накопичені підказки між кейсами. */
+export function __resetNutritionWaterDeltasForTests(): void {
+  pendingWaterDeltas = {};
+  waterOverlay = null;
 }
 
 /**
@@ -438,8 +493,17 @@ export function persistNutritionWaterLog(
   ) {
     return false;
   }
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  // Підказки споживаються лише записом, який пройшов гейт. Відкинута гейтом
+  // склянка лишає підказку: хук тримає абсолютний підсумок з нею, і наступний
+  // запис несе обидві дії, тож підказка (сума) збігається з диффом кешу. Якщо
+  // не збігається, diff шле звичайний `set` без `delta_ml`.
+  const waterDeltas = takePendingWaterDeltas();
+  const peeked = peekNutritionDualWriteState();
+  if (peeked === null) return true;
+  const overlayLog = getWaterOverlay();
+  const prev: NutritionDualWriteState = overlayLog
+    ? { ...peeked, waterLog: overlayLog }
+    : peeked;
   const safe: Record<string, number> = {};
   if (waterLog && typeof waterLog === "object") {
     for (const [k, v] of Object.entries(waterLog)) {
@@ -447,7 +511,12 @@ export function persistNutritionWaterLog(
       if (Number.isFinite(n) && n >= 0) safe[k] = Math.round(n);
     }
   }
-  const next: NutritionDualWriteState = { ...prev, waterLog: safe };
+  const next: NutritionDualWriteState = {
+    ...prev,
+    waterLog: safe,
+    ...(waterDeltas ? { waterDeltas } : {}),
+  };
+  waterOverlay = { log: safe, cacheRef: getCachedNutritionSqliteState() };
   triggerNutritionDualWrite(prev, next);
   return true;
 }
@@ -578,10 +647,21 @@ export function peekNutritionDualWriteState(): NutritionDualWriteState | null {
       // із кешу (readers — стадія 3+). Викликач, що хоче емітити подію,
       // будує `next.pantryEvents` сам — див. `appendNutritionPantryEvent`.
       pantryEvents: [],
+      // Міграція 180: плани харчування з кешу (діф порівнює з ними `next`).
+      plans: planSnapshotsFromCache(cache.plans),
     };
   } catch {
     return null;
   }
+}
+
+function planSnapshotsFromCache(
+  plans: SqliteNutritionCache["plans"] | undefined,
+): NutritionPlanSnapshot[] {
+  const out: NutritionPlanSnapshot[] = [];
+  if (plans?.day) out.push({ kind: "day", ...plans.day });
+  if (plans?.week) out.push({ kind: "week", ...plans.week });
+  return out;
 }
 
 // ─────────────────────────────────────────────

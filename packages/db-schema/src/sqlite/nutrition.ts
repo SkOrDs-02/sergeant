@@ -352,3 +352,29 @@ export const nutritionShoppingList = sqliteTable("nutrition_shopping_list", {
     .notNull()
     .default(sql`(datetime('now'))`),
 });
+
+// ---------------------------------------------------------------------
+// Плани харчування (дзеркало серверної міграції 180).
+// ---------------------------------------------------------------------
+
+/**
+ * SQLite schema for the `nutrition_plans` table.
+ *
+ * До двох рядків на користувача: `kind = 'day' | 'week'`. JSONB -> TEXT
+ * (`data_json`, документ `{ plan, raw?, savedAt? }`). `planKey` - device-local
+ * `YYYY-MM-DD` (ADR-0078).
+ */
+export const nutritionPlans = sqliteTable(
+  "nutrition_plans",
+  {
+    userId: text("user_id").notNull(),
+    kind: text("kind").notNull(),
+    planKey: text("plan_key"),
+    dataJson: text("data_json").notNull(),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.kind] })],
+);

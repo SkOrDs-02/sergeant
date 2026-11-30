@@ -31,11 +31,14 @@ import {
 import type { SavedRecipe } from "../lib/recipeBook";
 import { useShoppingListPantryMath } from "../hooks/useShoppingListPantryMath";
 import { SilpoCartEntry } from "./SilpoCartEntry";
+import {
+  ShoppingPantryBar,
+  type ShoppingPantryBarProps,
+} from "./ShoppingPantryBar";
 import { ShoppingRecipePicker } from "./ShoppingRecipePicker";
 import type {
   AddShoppingItemInput,
   PantryItem,
-  ShoppingItem,
   ShoppingList,
 } from "@sergeant/nutrition-domain";
 import type { NutritionWeekPlan } from "../hooks/useNutritionUiState";
@@ -48,6 +51,8 @@ interface ShoppingItemRowProps {
   item: ShoppingItemWithCalc;
   categoryName: string;
   onToggleItem: (categoryName: string, itemId: string) => void;
+  /** Позиція чекає відповіді «шт чи г?» і лишається в списку. */
+  awaitingUnit?: boolean;
 }
 
 /** Активна позиція — клікабельна, як і раніше; довлита low-stock позиція — інформаційна. */
@@ -55,6 +60,7 @@ function ShoppingItemRow({
   item,
   categoryName,
   onToggleItem,
+  awaitingUnit,
 }: ShoppingItemRowProps) {
   const isLowStockSuggestion = item.calcSource === "pantry-low-stock";
 
@@ -127,6 +133,11 @@ function ShoppingItemRow({
             {item.note}
           </div>
         )}
+        {awaitingUnit && (
+          <div className="text-style-caption text-subtle mt-0.5">
+            Чекає відповіді: шт чи г?
+          </div>
+        )}
         {item.calcNote && (
           <div className="text-style-caption text-subtle mt-0.5">
             {item.calcNote}
@@ -176,8 +187,15 @@ function AtHomeSection({ items }: AtHomeSectionProps) {
               key={item.id}
               className="w-full py-2.5 flex items-start gap-3 text-left opacity-60 min-h-[44px]"
             >
-              <span className="min-w-0 flex-1 text-style-body font-semibold text-text">
-                {item.name}
+              <span className="min-w-0 flex-1">
+                <span className="block text-style-body font-semibold text-text">
+                  {item.name}
+                </span>
+                {item.calcNote && (
+                  <span className="block text-style-caption text-subtle">
+                    {item.calcNote}
+                  </span>
+                )}
               </span>
               {item.quantity && (
                 <span className="shrink-0 text-style-body font-medium text-text tabular-nums">
@@ -213,9 +231,11 @@ interface ShoppingListCardProps {
   onToggleItem: (categoryName: string, itemId: string) => void;
   onClearChecked: () => void;
   onClearAll: () => void;
-  onAddCheckedToPantry: () => void | Promise<void>;
   onAddItem: (input: AddShoppingItemInput) => void;
-  checkedItems: ShoppingItem[];
+  /** Дія «Покласти куплене в комору» і питання «шт чи г?» (див. `ShoppingPantryBar`). */
+  pantryBar: ShoppingPantryBarProps;
+  /** Позиції, що чекають відповіді «шт чи г?». */
+  awaitingUnitIds?: ReadonlySet<string>;
 }
 
 export function ShoppingListCard({
@@ -231,11 +251,16 @@ export function ShoppingListCard({
   onToggleItem,
   onClearChecked,
   onClearAll,
-  onAddCheckedToPantry,
   onAddItem,
-  checkedItems,
+  pantryBar,
+  awaitingUnitIds,
 }: ShoppingListCardProps) {
-  const [source, setSource] = useState<"recipes" | "weekplan">("recipes");
+  // Джерело, яке людина обрала сама. Доки не обрала, береться те, для якого є
+  // дані (D4): без рецептів, але з тижневим планом кнопка не мусить бути
+  // неактивною на «Рецепти (немає рецептів)».
+  const [pickedSource, setSource] = useState<"recipes" | "weekplan" | null>(
+    null,
+  );
   const sourceLabelId = useId();
   const [manualItemName, setManualItemName] = useState("");
   const trimmedManualName = manualItemName.trim();
@@ -287,6 +312,8 @@ export function ShoppingListCard({
     });
   const hasRecipes = allRecipeOptions.length > 0;
   const hasWeekPlan = (weekPlan?.days?.length ?? 0) > 0;
+  const source: "recipes" | "weekplan" =
+    pickedSource ?? (!hasRecipes && hasWeekPlan ? "weekplan" : "recipes");
 
   const canGenerate =
     (source === "recipes" && selectedRecipes.length > 0) ||
@@ -323,12 +350,13 @@ export function ShoppingListCard({
             placeholder={ma.placeholder}
             aria-label={ma.inputLabel}
             maxLength={NAME_MAX_LEN}
+            disabled={pantryBar.syncing}
           />
           <Button
             type="button"
             variant="solid"
             onClick={handleAddManualItem}
-            disabled={!trimmedManualName}
+            disabled={!trimmedManualName || pantryBar.syncing}
             // `h-11` = 2.75rem; на 320px корінний шрифт 15px дає ~41.25px і
             // провалює 44px-флор, тож pointer-coarse-варіант тримає його
             // явно — той самий патерн, що й «Додати» у `PantryCard`.
@@ -420,6 +448,8 @@ export function ShoppingListCard({
           {shoppingBusy ? "Генерую список…" : "Згенерувати список покупок"}
         </Button>
 
+        <ShoppingPantryBar {...pantryBar} />
+
         {hasItems && (
           <>
             <div className="flex items-center justify-between gap-2">
@@ -428,16 +458,6 @@ export function ShoppingListCard({
               </SectionHeading>
               <div className="flex flex-wrap gap-2 justify-end">
                 <SilpoCartEntry shoppingList={shoppingList} />
-                {checkedItems.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onAddCheckedToPantry}
-                  >
-                    До комори
-                  </Button>
-                )}
                 {checked > 0 && (
                   <Button
                     type="button"
@@ -525,12 +545,20 @@ export function ShoppingListCard({
                         item={item}
                         categoryName={cat.name}
                         onToggleItem={onToggleItem}
+                        awaitingUnit={awaitingUnitIds?.has(item.id) ?? false}
                       />
                     ))}
                   </div>
                 </section>
               ))}
             </div>
+
+            {calculated.categories.length === 0 &&
+              calculated.athome.length > 0 && (
+                <p className="text-style-body text-muted" role="status">
+                  {messages.nutrition.shoppingAllAtHome}
+                </p>
+              )}
 
             <AtHomeSection items={calculated.athome} />
           </>

@@ -21,8 +21,14 @@ export const NUTRITION_LOG_KEY = "nutrition_log_v1";
 export const NUTRITION_RECIPES_CACHE_KEY = "nutrition_recipes_cache_v1";
 
 export type NutritionGoal = string;
+/**
+ * `chatAI` — КБЖВ оцінив Сержант у чаті (`log_meal`, з 2026-11-30). До того
+ * такі записи йшли як `manual` і були невідрізнимі від набраних руками, тож
+ * поле ваги з пропорційним перерахунком їм не можна було дати, не давши
+ * його й ручним підсумкам (канон nutrition, 2026-09-11).
+ */
 export type MealMacroSource =
-  "manual" | "productDb" | "photoAI" | "recipeAI" | "recipe";
+  "manual" | "productDb" | "photoAI" | "recipeAI" | "recipe" | "chatAI";
 export type MealSource = "manual" | "photo";
 
 export interface MealTemplate {
@@ -43,6 +49,14 @@ export interface NutritionPrefs {
   exclude: string;
   recipeMealType: MealTypeId | "any";
   recipePantryMode: "prefer" | "only" | "ignore";
+  /**
+   * Кухонна техніка; `[]` = не вказано (без обмежень). Зберігаються й id, яких
+   * цей клієнт не знає (їх додав новіший), тож тип `string[]`; читачі беруть
+   * лише відомі через `normalizeKitchenEquipment` (`KitchenEquipmentId[]`).
+   */
+  kitchenEquipment?: string[] | undefined;
+  /** Свої прилади (до 5, кожен до 40 символів). Відсутній ключ = `[]`. */
+  kitchenEquipmentCustom?: string[] | undefined;
   dailyTargetKcal: number | null;
   dailyTargetProtein_g: number | null;
   dailyTargetFat_g: number | null;
@@ -64,6 +78,12 @@ export interface NutritionPrefs {
   /** Щотижневе калібрування цілі за фактичним енергобалансом. */
   adaptiveGoalEnabled: boolean;
   adaptiveGoalIntent: "cutting" | "maintenance" | "bulking";
+  /**
+   * У день із завершеним тренуванням у Фізруку ціль білка вища на денну
+   * надбавку (`trainingDayGoal.ts`). За замовчуванням вимкнено: ціль
+   * людини не міняється без її згоди. Калорії не чіпає.
+   */
+  trainingDayProteinEnabled: boolean;
   /** ISO timestamp останнього успішного автоматичного перерахунку. */
   adaptiveGoalLastUpdatedAt: string | null;
   /**

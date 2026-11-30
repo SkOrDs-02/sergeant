@@ -73,6 +73,8 @@ const NUTRITION_PULL_TABLES = new Set([
   "nutrition_recipes",
   "nutrition_water_log",
   "nutrition_shopping_list",
+  // Міграція 180: план з іншого пристрою має оновити кеш і картки плану.
+  "nutrition_plans",
 ]);
 
 function touches(set: Set<string>, affected: ReadonlySet<string>): boolean {

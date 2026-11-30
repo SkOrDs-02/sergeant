@@ -46,7 +46,9 @@ export const DENSITY_G_PER_ML: Readonly<Record<string, number>> = {
  * з вигаданим числом.
  */
 export function knownDensityGPerMl(name: unknown): number | null {
-  return DENSITY_G_PER_ML[canonicalFoodKey(name)] ?? null;
+  const key = canonicalFoodKey(name);
+  // `Object.hasOwn`: назва «constructor» не має підхоплювати прототип.
+  return Object.hasOwn(DENSITY_G_PER_ML, key) ? DENSITY_G_PER_ML[key]! : null;
 }
 
 /** Густина (г/мл) для продукту; default {@link DEFAULT_DENSITY_G_PER_ML}. */

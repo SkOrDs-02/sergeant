@@ -5,6 +5,14 @@
  * тонким I/O-адаптером, який бере `createModuleStorage` і ці помічники.
  */
 
+import { parseQuantity } from "./shoppingListPantryMath.js";
+import {
+  displayDecimalsFor,
+  fromBaseNatural,
+  toBase,
+  unitDimension,
+} from "./units.js";
+
 export const SHOPPING_LIST_KEY = "nutrition_shopping_list_v1";
 
 /**
@@ -74,19 +82,65 @@ function sanitizeItem(raw: unknown, seenIds: Set<string>): ShoppingItem | null {
   };
 }
 
+/**
+ * Сума двох рядків кількості в межах одного виміру («500 мл» + «1 л» →
+ * «1.5 л»). `null`, коли хоч одна непарсибельна чи виміри різні.
+ */
+function sumQuantities(a: string, b: string): string | null {
+  const pa = parseQuantity(a);
+  const pb = parseQuantity(b);
+  if (!pa || !pb) return null;
+  const dim = unitDimension(pa.unit);
+  if (dim == null || dim !== unitDimension(pb.unit)) return null;
+  const round = (v: number, unit: string) => {
+    const f = 10 ** displayDecimalsFor(unit);
+    return Math.round((v + Number.EPSILON) * f) / f;
+  };
+  if (pa.unit === pb.unit) {
+    return `${round(pa.value + pb.value, pa.unit)} ${pa.unit}`;
+  }
+  const ba = toBase(pa.value, pa.unit);
+  const bb = toBase(pb.value, pb.unit);
+  if (!ba || !bb) return null;
+  const { value, unit } = fromBaseNatural(ba.base + bb.base, dim);
+  return `${round(value, unit)} ${unit}`;
+}
+
 function mergeItem(existing: ShoppingItem, next: ShoppingItem): ShoppingItem {
-  // Ручна позиція має пережити мердж із будь-якою іншою (в т.ч. з
-  // однойменною AI-позицією регенерації) — інакше `mergeGeneratedShoppingList`
-  // ризикує тихо "розманити" щойно дописане людиною.
-  const source: ShoppingItemSource | undefined =
-    existing.source === "manual" || next.source === "manual"
-      ? "manual"
-      : (existing.source ?? next.source);
+  const existingManual = existing.source === "manual";
+  const nextManual = next.source === "manual";
+  // Ручна позиція виживає мердж із AI-двійником: кількість лишається
+  // людською. Раніше AI-кількість («500 мл») затирала ручну «2 л» і ще й
+  // успадковувала її `checked` — потреба народжувалась купленою.
+  if (existingManual !== nextManual) {
+    const manual = existingManual ? existing : next;
+    const other = existingManual ? next : existing;
+    return {
+      ...existing,
+      quantity: manual.quantity || other.quantity,
+      note: manual.note || other.note,
+      checked: existing.checked || next.checked,
+      source: "manual",
+    };
+  }
+  const source: ShoppingItemSource | undefined = existingManual
+    ? "manual"
+    : (existing.source ?? next.source);
+  // Дублі одного ключа в категорії СУМУЮТЬСЯ в межах виміру, а не
+  // відкидаються: «Молоко 500 мл» + «молоко 1 л» = «1.5 л».
+  const summed =
+    existing.quantity && next.quantity
+      ? sumQuantities(existing.quantity, next.quantity)
+      : null;
   return {
     ...existing,
-    quantity: existing.quantity || next.quantity,
+    quantity: summed ?? (existing.quantity || next.quantity),
     note: existing.note || next.note,
-    checked: existing.checked || next.checked,
+    // Сума ще не куплена, поки не куплено обидві частини.
+    checked:
+      summed != null
+        ? existing.checked && next.checked
+        : existing.checked || next.checked,
     ...(source ? { source } : {}),
   };
 }
@@ -94,7 +148,7 @@ function mergeItem(existing: ShoppingItem, next: ShoppingItem): ShoppingItem {
 interface CategoryBucket {
   name: string;
   items: ShoppingItem[];
-  byKey: Map<string, number>;
+  byKey: Map<string, number[]>;
 }
 
 export function normalizeShoppingList(raw: unknown): ShoppingList {
@@ -117,15 +171,28 @@ export function normalizeShoppingList(raw: unknown): ShoppingList {
     const bucket: CategoryBucket = byCategory.get(name) || {
       name,
       items: [],
-      byKey: new Map<string, number>(),
+      byKey: new Map<string, number[]>(),
     };
     for (const rawItem of rawItems) {
       const item = sanitizeItem(rawItem, seenIds);
       if (!item) continue;
       const key = normalizeItemKey(item.name);
-      const existingIdx = bucket.byKey.get(key);
+      const slots = bucket.byKey.get(key) ?? [];
+      // Куплена позиція з кількістю не зливається з некупленою позицією з
+      // кількістю: нова потреба лишається окремим рядком, а не «2 л без
+      // галочки» поверх уже купленого літра. Рядки без кількості (голі
+      // назви) зливаються як і раніше.
+      const existingIdx = slots.find((idx) => {
+        const prev = bucket.items[idx]!;
+        return !(
+          prev.checked !== item.checked &&
+          prev.quantity &&
+          item.quantity
+        );
+      });
       if (existingIdx == null) {
-        bucket.byKey.set(key, bucket.items.length);
+        slots.push(bucket.items.length);
+        bucket.byKey.set(key, slots);
         bucket.items.push(item);
       } else {
         // `existingIdx` прийшов з `bucket.byKey.get(key)` — Map тримає

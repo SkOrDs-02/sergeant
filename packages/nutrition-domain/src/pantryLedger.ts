@@ -45,6 +45,9 @@
  * ADR:   docs/governance/adr/0077-pantry-append-only-ledger.md
  */
 
+import { normalizeUnit } from "./pantryTextParser.js";
+import { fromBaseToUnit, toBase } from "./units.js";
+
 /** Тип події руху. Дзеркалить CHECK у `086_nutrition_pantry_events.sql`. */
 export type PantryEventKind = "consume" | "replenish" | "adjust" | "initial";
 
@@ -132,9 +135,32 @@ function roundQty(value: number): number {
  * самий результат на будь-якому пристрої — інакше parity-звіт стадії 3
  * ловитиме привидів.
  */
+/** Момент події в мс; мітка без зсуву/`Z` — UTC, а не локальний пояс. */
+function parseOccurredAt(value: string): number {
+  const hasZone = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(value);
+  const naiveDateTime = /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value);
+  const t = Date.parse(naiveDateTime && !hasZone ? `${value}Z` : value);
+  return Number.isFinite(t) ? t : Number.NaN;
+}
+
 function comparePantryEvents(a: PantryEvent, b: PantryEvent): number {
-  if (a.occurredAt < b.occurredAt) return -1;
-  if (a.occurredAt > b.occurredAt) return 1;
+  // Порядок за МОМЕНТОМ, а не за рядком: «…T10:00:00Z» vs «…T10:00:00.500Z» і
+  // зсуви («+02:00») у лексикографічному порівнянні дають хибний порядок.
+  // Компаратор мусить бути транзитивним: розбірливі мітки йдуть за часом,
+  // нерозбірливі — стабільно ПІСЛЯ них і між собою за рядком.
+  const ta = parseOccurredAt(a.occurredAt);
+  const tb = parseOccurredAt(b.occurredAt);
+  const aOk = !Number.isNaN(ta);
+  const bOk = !Number.isNaN(tb);
+  if (aOk && bOk) {
+    if (ta < tb) return -1;
+    if (ta > tb) return 1;
+  } else if (aOk !== bOk) {
+    return aOk ? -1 : 1;
+  } else {
+    if (a.occurredAt < b.occurredAt) return -1;
+    if (a.occurredAt > b.occurredAt) return 1;
+  }
   if (a.id < b.id) return -1;
   if (a.id > b.id) return 1;
   return 0;
@@ -190,8 +216,19 @@ export function derivePantryQty(events: readonly PantryEvent[]): number | null {
 
     // Одиниці мусять збігатись. `null` = «та сама, що в чекпойнта»:
     // старі/backfill-події одиниці могли не нести.
+    // Порівняння за нормалізованою одиницею («гр» = «г»); різні одиниці
+    // ОДНОГО виміру («кг» vs «г») конвертуються, різні виміри — `null`.
+    let unitFactorFrom: string | null = null;
     if (baseUnit != null && event.unit != null && event.unit !== baseUnit) {
-      return null;
+      const cu = normalizeUnit(baseUnit);
+      const eu = normalizeUnit(event.unit);
+      if (cu == null || eu == null) return null;
+      if (cu !== eu) {
+        const a = toBase(1, cu);
+        const b = toBase(1, eu);
+        if (!a || !b || a.dimension !== b.dimension) return null;
+        unitFactorFrom = eu;
+      }
     }
 
     if (isPantryCheckpoint(event.kind)) {
@@ -204,7 +241,14 @@ export function derivePantryQty(events: readonly PantryEvent[]): number | null {
       // збрехати на розмір цієї дельти.
       return null;
     }
-    total += event.deltaQty;
+    if (unitFactorFrom != null && baseUnit != null) {
+      const based = toBase(event.deltaQty, unitFactorFrom);
+      const target = normalizeUnit(baseUnit);
+      if (!based || target == null) return null;
+      total += fromBaseToUnit(based.base, target);
+    } else {
+      total += event.deltaQty;
+    }
   }
 
   return roundQty(total);

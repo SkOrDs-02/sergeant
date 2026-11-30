@@ -39,6 +39,29 @@ describe("nutrition endpoints", () => {
     ]);
     expect(post.mock.calls[0]?.[1]).toEqual({ image: "x" });
     expect(post.mock.calls.at(-1)?.[1]).toEqual({});
+    // Без opts виклик лишається двоаргументним.
+    expect(post.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("пробрасує signal у http.post для всіх AI-методів", async () => {
+    const post = vi.fn(
+      async (_path: string, _body?: unknown, _opts?: unknown) => ({}),
+    );
+    const endpoints = createNutritionEndpoints(httpClient(post));
+    const signal = new AbortController().signal;
+
+    await endpoints.analyzePhoto({}, { signal });
+    await endpoints.refinePhoto({}, { signal });
+    await endpoints.recommendRecipes({}, { signal });
+    await endpoints.weekPlan({}, { signal });
+    await endpoints.dayPlan({}, { signal });
+    await endpoints.shoppingList({}, { signal });
+    await endpoints.parsePantry({}, { signal });
+
+    expect(post).toHaveBeenCalledTimes(7);
+    for (const call of post.mock.calls) {
+      expect((call[2] as { signal?: AbortSignal }).signal).toBe(signal);
+    }
   });
 });
 
