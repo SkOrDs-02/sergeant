@@ -90,4 +90,21 @@ describe("sqlite worker: batch", () => {
     await call({ kind: "exec", sql: "COMMIT" });
     expect(await ids()).toEqual(["x"]);
   });
+
+  it("невідомий kind: помилка SqliteWorkerUnknownKind, а не undefined", async () => {
+    const handle = createSqliteWorkerHandler();
+    await expect(
+      handle({ id: 1, kind: "teleport" } as unknown as SqliteWorkerRequest),
+    ).rejects.toMatchObject({ name: "SqliteWorkerUnknownKind" });
+  });
+
+  it("відкриття повідомляє, що воркер уміє batch", async () => {
+    const { call } = await openHandler();
+    const res = await call({ kind: "openMemory" });
+    expect(res).toMatchObject({
+      ok: true,
+      kind: "open",
+      result: { batch: true },
+    });
+  });
 });

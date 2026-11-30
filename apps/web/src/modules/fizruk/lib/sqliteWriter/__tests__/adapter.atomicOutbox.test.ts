@@ -248,3 +248,78 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     expect(atomicTotal).toBeLessThan(legacyTotal);
   });
 });
+
+describe("каскад у пакеті не чіпає рядків, записаних раніше в тому ж пакеті", () => {
+  const withItems = (
+    id: string,
+    items: Extract<
+      FizrukDualWriteOp,
+      { kind: "workout-upsert" }
+    >["workout"]["items"],
+  ): FizrukDualWriteOp => {
+    const base = workout([]) as Extract<
+      FizrukDualWriteOp,
+      { kind: "workout-upsert" }
+    >;
+    return { kind: "workout-upsert", workout: { ...base.workout, id, items } };
+  };
+  const itemX = (
+    workout([{ weightKg: 60, reps: 10, done: true }]) as Extract<
+      FizrukDualWriteOp,
+      { kind: "workout-upsert" }
+    >
+  ).workout.items[0]!;
+  const x = { ...itemX, id: "x" };
+
+  for (const mode of ["atomic", "legacy"] as const) {
+    it(`вправа x переходить з A в B, B оброблено раніше за A (${mode})`, async () => {
+      const legacy = mode === "legacy";
+      await apply([withItems("A", [x]), withItems("B", [])], TS1, { legacy });
+      const baseline = (await outbox()).length;
+
+      await apply([withItems("B", [x]), withItems("A", [])], TS2, { legacy });
+
+      const sets = await db.client.all<{
+        id: string;
+        deleted_at: string | null;
+      }>(`SELECT id, deleted_at FROM fizruk_workout_sets WHERE id = 'x:s0'`);
+      expect(sets).toEqual([{ id: "x:s0", deleted_at: null }]);
+      const item = await db.client.all<{
+        workout_id: string;
+        deleted_at: string | null;
+      }>(
+        `SELECT workout_id, deleted_at FROM fizruk_workout_items WHERE id = 'x'`,
+      );
+      expect(item).toEqual([{ workout_id: "B", deleted_at: null }]);
+
+      const fresh = (await outbox()).slice(baseline);
+      expect(fresh.filter((r) => r.op === "delete")).toEqual([]);
+      expect(fresh).toContainEqual({
+        table_name: "fizruk_workout_items",
+        op: "insert",
+        id: "x",
+        client_ts: TS2,
+      });
+    });
+  }
+
+  it("видалення A, з якого x щойно перенесено в B, не тягне x і x:s0", async () => {
+    await apply([withItems("A", [x]), withItems("B", [])], TS1);
+    const baseline = (await outbox()).length;
+
+    await apply(
+      [withItems("B", [x]), { kind: "workout-delete", workoutId: "A" }],
+      TS2,
+    );
+
+    const live = await db.client.all<{ id: string }>(
+      `SELECT id FROM fizruk_workout_sets WHERE id = 'x:s0' AND deleted_at IS NULL`,
+    );
+    expect(live).toEqual([{ id: "x:s0" }]);
+    const deletes = (await outbox())
+      .slice(baseline)
+      .filter((r) => r.op === "delete")
+      .map((r) => r.id);
+    expect(deletes).toEqual(["A"]);
+  });
+});

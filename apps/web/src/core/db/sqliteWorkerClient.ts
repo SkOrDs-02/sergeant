@@ -32,6 +32,7 @@ import type {
   SqliteWorkerResponse,
   SqliteWorkerRowMode,
   SqliteWorkerStatement,
+  SqliteWorkerUnknownKindName,
 } from "./sqliteProtocol";
 
 /** Скільки чекаємо на `open`: ініціалізація WASM + підняття пулу. */
@@ -57,7 +58,16 @@ export interface SqliteWorkerConnection {
   readonly imported: boolean;
   exec(sql: string): Promise<void>;
   run(sql: string, bind: SqliteWorkerBind): Promise<void>;
-  /** Пакет записів однією транзакцією у воркері (див. `sqliteProtocol.ts`). */
+  /**
+   * Чи воркер уміє `batch` (поле `batch` у відповіді на відкриття). Стає
+   * `false` до кінця життя зʼєднання, якщо воркер відповів «невідомий kind».
+   */
+  readonly supportsBatch?: boolean;
+  /**
+   * Пакет записів однією транзакцією у воркері (див. `sqliteProtocol.ts`).
+   * Воркер без `batch` отримує ті самі стейтменти по одному `run`, тобто
+   * без атомарності, але й без втрати запису.
+   */
   batch(statements: readonly SqliteWorkerStatement[]): Promise<void>;
   all(
     sql: string,
@@ -247,6 +257,8 @@ async function connect(
   const grewBy = opened.ok && opened.kind === "open" ? opened.result.grewBy : 0;
   const imported =
     opened.ok && opened.kind === "open" ? opened.result.imported : false;
+  let batchSupported =
+    opened.ok && opened.kind === "open" && opened.result.batch === true;
 
   const terminate = () => {
     killAll(new Error("sqlite-worker: connection closed"));
@@ -263,8 +275,25 @@ async function connect(
     async run(sql, bind) {
       await call({ kind: "run", sql, bind });
     },
+    get supportsBatch() {
+      return batchSupported;
+    },
     async batch(statements) {
-      await call({ kind: "batch", statements });
+      if (batchSupported) {
+        try {
+          await call({ kind: "batch", statements });
+          return;
+        } catch (err) {
+          const unknownKind: SqliteWorkerUnknownKindName =
+            "SqliteWorkerUnknownKind";
+          if (!(err instanceof SqliteWorkerError && err.name === unknownKind))
+            throw err;
+          batchSupported = false;
+        }
+      }
+      for (const statement of statements) {
+        await call({ kind: "run", sql: statement.sql, bind: statement.bind });
+      }
     },
     async all(sql, bind, rowMode) {
       const response = await call({ kind: "all", sql, bind, rowMode });

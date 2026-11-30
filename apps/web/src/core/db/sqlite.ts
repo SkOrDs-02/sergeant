@@ -25,7 +25,7 @@ import {
   markPendingSqliteWipe,
 } from "./sqliteOrphanCleanup.js";
 import { markKvAnonPartition, refreshKvWarmCache } from "./kvStoreBoot.js";
-import type { SqliteBatchClient } from "./sqliteBatch.js";
+import type { SqliteAtomicBatch } from "./sqliteBatch.js";
 import type { SqliteConnection } from "./sqliteConnection.js";
 import {
   markAnonPartitionDirty,
@@ -746,6 +746,9 @@ function markAnonDirtyBeforeWrites(conn: SqliteConnection): SqliteConnection {
       }
       return conn.batch(statements);
     },
+    get supportsBatch() {
+      return conn.supportsBatch;
+    },
     all(sql, bind, rowMode) {
       if (sqlMayWriteAnonData(sql)) markAnonPartitionDirty();
       return conn.all(sql, bind, rowMode);
@@ -764,7 +767,11 @@ function markAnonDirtyBeforeWrites(conn: SqliteConnection): SqliteConnection {
  * (контракт це допускав завжди: `void | Promise<void>` / `R[] | Promise<R[]>`),
  * бо база живе у воркері.
  */
-function makeMigrationClient(conn: SqliteConnection): SqliteBatchClient {
+function makeMigrationClient(conn: SqliteConnection): SqliteMigrationClient & {
+  readonly batch: SqliteAtomicBatch["batch"] | undefined;
+} {
+  const batch: SqliteAtomicBatch["batch"] = (statements) =>
+    conn.batch(statements);
   return {
     exec(sql) {
       return conn.exec(sql);
@@ -773,9 +780,11 @@ function makeMigrationClient(conn: SqliteConnection): SqliteBatchClient {
       return conn.run(sql, params ?? []);
     },
     // Атомарний пакет (`sqliteBatch.ts`): рядок модуля і його оп у
-    // `sync_op_outbox` однією транзакцією у воркері.
-    batch(statements) {
-      return conn.batch(statements);
+    // `sync_op_outbox` однією транзакцією у воркері. Геттер, бо здатність
+    // може зникнути посеред сесії (воркер старішої версії): тоді
+    // `supportsAtomicBatch` бачить `undefined` і адаптер іде покроково.
+    get batch() {
+      return conn.supportsBatch === false ? undefined : batch;
     },
     async all<R extends Record<string, unknown> = Record<string, unknown>>(
       sql: string,

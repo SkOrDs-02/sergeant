@@ -20,6 +20,7 @@ import type {
   SqliteWorkerDiagnostics,
   SqliteWorkerRequest,
   SqliteWorkerResponse,
+  SqliteWorkerUnknownKindName,
 } from "./sqliteProtocol";
 
 type Sqlite3Static = Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -129,6 +130,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             grewBy,
             diagnostics: diagnostics(),
             imported,
+            batch: true,
           },
         };
       }
@@ -145,6 +147,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             grewBy: 0,
             diagnostics: null,
             imported: false,
+            batch: true,
           },
         };
       }
@@ -230,6 +233,15 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
         );
         return { id, ok: true, kind: "prune", result };
       }
+      default:
+        throw unknownKindError((request as { kind?: unknown }).kind);
     }
   };
+}
+
+/** Помилка на невідомий `kind`: відповідь замість мовчання. */
+export function unknownKindError(kind: unknown): Error {
+  const err = new Error(`sqlite-worker: unknown kind ${JSON.stringify(kind)}`);
+  err.name = "SqliteWorkerUnknownKind" satisfies SqliteWorkerUnknownKindName;
+  return err;
 }

@@ -43,6 +43,10 @@ export interface StagedWriteClient extends SqliteMigrationClient {
   /** Скільки стейтментів у пакеті зараз. */
   readonly size: number;
   stagedOutboxTail(table: string): StagedOutboxTail | undefined;
+  /** Позначити рядок `table`/`id`, записаний (upsert) у цьому пакеті. */
+  noteRow(table: string, id: string): void;
+  /** Id рядків `table`, записаних у пакеті до цього моменту. */
+  rowIds(table: string): ReadonlySet<string>;
   stageOutboxInsert(
     statement: SqliteBatchStatement,
     table: string,
@@ -67,11 +71,45 @@ export function isStagedWriteClient(
   );
 }
 
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * Позначити рядок, записаний у пакеті; на звичайному клієнті нічого не
+ * робить (там читання й так бачать попередні записи).
+ */
+export function noteStagedRow(
+  client: SqliteMigrationClient,
+  table: string,
+  id: string,
+): void {
+  if (isStagedWriteClient(client)) client.noteRow(table, id);
+}
+
+/**
+ * Id рядків `table`, уже записаних (upsert) раніше в цьому пакеті.
+ *
+ * AI-DANGER: читання в пакеті не бачать його записів. Каскад видалення, що
+ * зібрав id читанням, мусить викинути з них ці id, інакше рядок, який пакет
+ * щойно переніс (вправа з тренування A в B), отримав би tombstone разом зі
+ * своїми дітьми.
+ */
+export function stagedRowIds(
+  client: SqliteMigrationClient,
+  table: string,
+): ReadonlySet<string> {
+  return isStagedWriteClient(client) ? client.rowIds(table) : NO_IDS;
+}
+
 export function createStagedWriteClient(
   target: SqliteBatchClient,
 ): StagedWriteClient {
   const statements: SqliteBatchStatement[] = [];
+  // Беремо `batch` зараз: здатність може зникнути посеред сесії (воркер
+  // старішої версії, `sqlite.ts`), а цей пакет уже зібрано під неї. Сам
+  // `batch` зʼєднання тоді шле стейтменти по одному, і запис не губиться.
+  const sendBatch = target.batch.bind(target);
   const tails = new Map<string, StagedOutboxTail>();
+  const written = new Map<string, Set<string>>();
   let outboxStaged = 0;
   let poisoned: unknown = null;
   let committed = false;
@@ -100,6 +138,14 @@ export function createStagedWriteClient(
     all(sql, params) {
       return target.all(sql, params);
     },
+    noteRow(table, id) {
+      let ids = written.get(table);
+      if (!ids) written.set(table, (ids = new Set()));
+      ids.add(id);
+    },
+    rowIds(table) {
+      return written.get(table) ?? NO_IDS;
+    },
     stagedOutboxTail(table) {
       return tails.get(table);
     },
@@ -116,7 +162,7 @@ export function createStagedWriteClient(
       committed = true;
       if (poisoned !== null) throw poisoned;
       if (statements.length === 0) return;
-      await target.batch(statements);
+      await sendBatch(statements);
       // Як і `enqueueOutboxUpsert`: свіжі рядки в черзі штовхають writer.
       if (outboxStaged > 0) notifyOutboxEnqueued();
     },

@@ -14,7 +14,11 @@ import {
   enqueueOutboxUpsert,
   type OutboxUpsertInput,
 } from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
-import { createStagedWriteClient } from "../../../../core/syncEngine/stagedWriteClient.js";
+import {
+  createStagedWriteClient,
+  noteStagedRow,
+  stagedRowIds,
+} from "../../../../core/syncEngine/stagedWriteClient.js";
 import {
   softDeleteCustomActivity,
   upsertCustomActivity,
@@ -81,10 +85,16 @@ import { liveRowUnchanged } from "./adapter.unchanged.js";
  *   воркері) усі записи одного виклику, і рядки, і оп-и черги, збираються в
  *   пакет (`stagedWriteClient.ts`) і комітяться однією транзакцією. Збій
  *   коміту або постановки в чергу не лишає ні рядка, ні опа: результат
- *   `errored = ops.length`, журнал лишається для реплею. Читання в пакеті не
- *   бачать його ж записів; адаптер читає лише рядки, яких цей самий виклик
- *   ще не писав (`liveRowUnchanged` перед записом рядка, `reconcile` по
- *   дітях поза `keepIds`, каскад видалення до апдейтів).
+ *   `errored = ops.length`, журнал лишається для реплею.
+ * - Читання в пакеті НЕ бачать його ж записів. `liveRowUnchanged` читає
+ *   рядок до того, як виклик його пише. Каскади видалення (`reconcile`,
+ *   `softDeleteWorkout`) збирають id читанням, тому кожен записаний у пакеті
+ *   рядок позначається (`noteStagedRow`), і каскад відкидає такі id
+ *   (`stagedRowIds`): вправа, перенесена з тренування A в B, де B оброблено
+ *   раніше за A, не отримує tombstone ні сама, ні її підходи. Сам `UPDATE`
+ *   каскаду за предикатом її не чіпає: на коміті в неї вже інший батько й
+ *   `updated_at = clientTs`. Новий обробник, що читає рядок, записаний
+ *   раніше в тому ж виклику, мусить діяти так само.
  */
 
 export type { ApplyDualWriteOptions, ApplyDualWriteResult, DualWriteLogger };
@@ -367,6 +377,7 @@ async function upsertWorkout(
       clientTs,
       clientTs,
     ]);
+    noteStagedRow(client, "fizruk_workouts", w.id);
 
     await enqueueOutboxUpsert(client, {
       userId,
@@ -469,6 +480,7 @@ async function upsertWorkoutItem(
       clientTs,
       itemMeasureColumn(item),
     ]);
+    noteStagedRow(client, "fizruk_workout_items", item.id);
 
     await enqueueOutboxUpsert(client, {
       userId,
@@ -537,7 +549,12 @@ async function softDeleteWorkout(
      WHERE workout_id = ? AND user_id = ? AND deleted_at IS NULL`,
     [workoutId, userId],
   );
-  const itemIds = cascadeItemRows.map((r) => r.id);
+  // Вправа, яку цей самий пакет уже переписав (перенесла в інше тренування),
+  // каскаду не належить: читання пакета її запису не бачать (див. шапку).
+  const movedItems = stagedRowIds(client, "fizruk_workout_items");
+  const itemIds = cascadeItemRows
+    .map((r) => r.id)
+    .filter((id) => !movedItems.has(id));
 
   let cascadeSetIds: string[] = [];
   if (itemIds.length > 0) {
@@ -548,7 +565,10 @@ async function softDeleteWorkout(
          AND user_id = ? AND deleted_at IS NULL`,
       [...itemIds, userId],
     );
-    cascadeSetIds = cascadeSetRows.map((r) => r.id);
+    const writtenSets = stagedRowIds(client, "fizruk_workout_sets");
+    cascadeSetIds = cascadeSetRows
+      .map((r) => r.id)
+      .filter((id) => !writtenSets.has(id));
   }
 
   // Soft-delete the workout itself.

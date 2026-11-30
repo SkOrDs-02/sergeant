@@ -39,6 +39,11 @@ export interface SqliteConnection {
    * Між ними не вклинюється жоден інший запит до цього зʼєднання.
    */
   batch(statements: readonly SqliteBatchStatement[]): Promise<void>;
+  /**
+   * `false` — `batch` не атомарний (воркер старішої версії): стейтменти
+   * йдуть по одному. Відсутнє поле означає «атомарний».
+   */
+  readonly supportsBatch?: boolean | undefined;
   /** SQL із параметрами, з рядками результату. */
   all(
     sql: string,
