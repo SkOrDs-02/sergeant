@@ -174,6 +174,68 @@ describe("computePrefsPatch (data-04)", () => {
     expect(keys["kitchenEquipment"]).toEqual([]);
   });
 
+  describe("сирий prev: дефолти ключів, яких не було локально, не їдуть", () => {
+    const rawPrev = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(o),
+    });
+    const normNext = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(o)),
+    });
+
+    it("prev без kcal/шаблонів/води, зміна одного ключа -> лише він", () => {
+      const prevObj = { goal: "balanced", servings: 1 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, servings: 3 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ servings: 3 });
+    });
+
+    it("відсутній у prev ключ змінено на недефолтне -> ключ є", () => {
+      const prevObj = { goal: "balanced" };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, dailyTargetKcal: 2100 }),
+        )?.keys ?? {};
+      // Нормалізація сама вимикає адаптивну ціль при заданій ручній: теж недефолт.
+      expect(keys).toEqual({
+        dailyTargetKcal: 2100,
+        adaptiveGoalEnabled: false,
+      });
+    });
+
+    it("ключ був у prev і став дефолтом -> ключ є (явне скидання)", () => {
+      const prevObj = { waterGoalMl: 2500 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, waterGoalMl: 2000 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ waterGoalMl: 2000 });
+    });
+
+    it("prev порожній обʼєкт, одна недефолтна зміна -> лише вона", () => {
+      const keys =
+        computePrefsPatch(rawPrev({}), normNext({ reminderHour: 8 }))?.keys ??
+        {};
+      expect(keys).toEqual({ reminderHour: 8 });
+    });
+
+    it("техніка: ключі, яких не було в prev, їдуть парою", () => {
+      const keys =
+        computePrefsPatch(
+          rawPrev({}),
+          normNext({ kitchenEquipment: ["oven"], kitchenEquipmentCustom: [] }),
+        )?.keys ?? {};
+      expect(keys["kitchenEquipment"]).toEqual(["oven"]);
+      expect(keys["kitchenEquipmentCustom"]).toEqual([]);
+    });
+  });
+
   it("без prev (перше створення) -> повна заміна", () => {
     expect(computePrefsPatch(null, base)).toBeUndefined();
   });

@@ -1,3 +1,4 @@
+import { defaultNutritionPrefs } from "@sergeant/nutrition-domain";
 import {
   NUTRITION_PREFS_MERGE_FIELD,
   type NutritionPrefsSyncRow,
@@ -82,9 +83,20 @@ export function computePrefsPatch(
   for (const k of Object.keys(p)) {
     if (!(k in n)) return undefined;
   }
+  // AI-CONTEXT: `prev` СИРИЙ (неповний локальний рядок), `next` нормалізований
+  // (усі дефолти). Ключ, якого в `prev` не було й який у `next` дорівнює
+  // дефолту, користувач не торкався: слати його значить дати «дефолту» свіжу
+  // мітку на сервері (LWW по ключах) і затерти реальне значення іншого
+  // пристрою. Ключ, що БУВ у `prev` і став дефолтом, їде (явне скидання).
+  // Ключів техніки в дефолтах немає, тож їхні правила не змінюються.
+  const defaults: Record<string, unknown> = { ...defaultNutritionPrefs() };
   const keys: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(n)) {
-    if (!(k in p) || !jsonEqual(p[k], v)) keys[k] = v;
+    if (k in p) {
+      if (!jsonEqual(p[k], v)) keys[k] = v;
+    } else if (!(k in defaults && jsonEqual(defaults[k], v))) {
+      keys[k] = v;
+    }
   }
   return {
     keys,
