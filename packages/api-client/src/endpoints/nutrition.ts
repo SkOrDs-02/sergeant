@@ -1,9 +1,10 @@
 import type { HttpClient } from "../httpClient";
 import type {
   EquipmentInput,
-  KitchenEquipmentId,
   MealTypeId,
   NullableMacros,
+  PlanMealEquipment,
+  RecipeEquipment,
   RecipeEquipmentInput,
 } from "@sergeant/shared";
 
@@ -104,20 +105,11 @@ export type NutritionEquipmentInput = EquipmentInput;
 /** Поле запиту `preferences.equipment` для recommend-recipes (+ `preferred`). */
 export type NutritionRecipeEquipmentInput = RecipeEquipmentInput;
 
-/** Прилад страви плану. `missing` рахує сервер за списком із запиту. */
-export interface NutritionPlanMealEquipment {
-  id: KitchenEquipmentId | "other";
-  /** Назва приладу для `"other"`, інакше `null`. */
-  label: string | null;
-  missing: boolean;
-}
+/** Прилад страви плану: тип один раз у `@sergeant/shared` (Hard Rule #3). */
+export type NutritionPlanMealEquipment = PlanMealEquipment;
 
 /** Прилад рецепта: плюс режим, температура (30..300) і час (1..600). */
-export interface NutritionRecipeEquipment extends NutritionPlanMealEquipment {
-  mode: string | null;
-  temperatureC: number | null;
-  minutes: number | null;
-}
+export type NutritionRecipeEquipment = RecipeEquipment;
 
 // recommend-recipes
 export interface NutritionRecipe {

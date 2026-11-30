@@ -7,8 +7,8 @@
  * відповідь байт-у-байт такі, як до фічі.
  */
 import {
-  normalizeCustomEquipment,
-  normalizeKitchenEquipment,
+  canonicalizeEquipment,
+  canonicalizePreferred,
 } from "@sergeant/nutrition-domain";
 import type {
   NutritionEquipmentInput,
@@ -24,8 +24,10 @@ export interface EquipmentPrefsLike {
 export function equipmentRequest(
   prefs: EquipmentPrefsLike,
 ): NutritionEquipmentInput | undefined {
-  const owned = normalizeKitchenEquipment(prefs.kitchenEquipment);
-  const custom = normalizeCustomEquipment(prefs.kitchenEquipmentCustom);
+  const { owned, custom } = canonicalizeEquipment(
+    prefs.kitchenEquipment,
+    prefs.kitchenEquipmentCustom,
+  );
   if (owned.length === 0 && custom.length === 0) return undefined;
   return { owned, custom };
 }
@@ -39,12 +41,15 @@ export function resolvePreferredEquipment(
   prefs: EquipmentPrefsLike,
   preferred: string | null | undefined,
 ): string | null {
-  const p = (preferred ?? "").trim();
+  // «Духовка» і `oven` це один прилад: вибір зводимо до id, як і список.
+  const p = canonicalizePreferred(preferred);
   if (!p) return null;
-  const owned = normalizeKitchenEquipment(prefs.kitchenEquipment) as string[];
-  if (owned.includes(p)) return p;
+  const { owned, custom } = canonicalizeEquipment(
+    prefs.kitchenEquipment,
+    prefs.kitchenEquipmentCustom,
+  );
+  if ((owned as string[]).includes(p)) return p;
   const key = p.toLowerCase();
-  const custom = normalizeCustomEquipment(prefs.kitchenEquipmentCustom);
   return custom.find((c) => c.toLowerCase() === key) ?? null;
 }
 

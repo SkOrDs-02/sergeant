@@ -41,6 +41,7 @@ vi.mock("../lib/recipeCache.js", () => ({
 
 import { useNutritionRemoteActions } from "./useNutritionRemoteActions";
 import { saveDayPlan } from "../lib/planStorage";
+import { writeRecipeCache } from "../lib/recipeCache";
 import { nutritionApi } from "@shared/api";
 type MockFn = ReturnType<typeof vi.fn>;
 const apiRecommendRecipes = nutritionApi.recommendRecipes as unknown as MockFn;
@@ -153,6 +154,33 @@ describe("useNutritionRemoteActions", () => {
   });
 
   describe("recommendRecipes", () => {
+    it("пише кеш під ключем зі старту запиту, а не останнього рендера", async () => {
+      let resolve: (v: unknown) => void = () => {};
+      apiRecommendRecipes.mockReturnValueOnce(
+        new Promise((r) => {
+          resolve = r;
+        }),
+      );
+      const { result, rerender, base } = makeHarness({
+        recipeCacheKey: "k-airfryer",
+      });
+      act(() => result.current.recommendRecipes());
+      // Людина пішла з екрана: разовий вибір скинувся, ключ інший.
+      rerender({ ...base, recipeCacheKey: "k-any" });
+      await act(async () => {
+        resolve({ recipes: [{ id: "r1", title: "Курка" }], rawText: "" });
+      });
+      await waitFor(() => expect(writeRecipeCache).toHaveBeenCalled());
+      expect(writeRecipeCache).toHaveBeenCalledWith(
+        "k-airfryer",
+        expect.objectContaining({ recipes: expect.any(Array) }),
+      );
+      expect(writeRecipeCache).not.toHaveBeenCalledWith(
+        "k-any",
+        expect.anything(),
+      );
+    });
+
     it("posts items + preferences and feeds result through setters", async () => {
       apiRecommendRecipes.mockResolvedValueOnce({
         recipes: [

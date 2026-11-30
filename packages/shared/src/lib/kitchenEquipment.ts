@@ -30,6 +30,22 @@ export const KITCHEN_EQUIPMENT_LABELS: Readonly<
   food_processor: "Кухонний комбайн",
 };
 
+/** Прилад страви плану (відповідь сервера). Єдине оголошення для сервера й `api-client`. */
+export interface PlanMealEquipment {
+  id: KitchenEquipmentId | "other";
+  /** Назва приладу для `"other"`, інакше `null`. */
+  label: string | null;
+  /** Рахує сервер за списком із запиту. */
+  missing: boolean;
+}
+
+/** Прилад рецепта: плюс режим, температура (30..300) і час (1..600). */
+export interface RecipeEquipment extends PlanMealEquipment {
+  mode: string | null;
+  temperatureC: number | null;
+  minutes: number | null;
+}
+
 const KNOWN_IDS: ReadonlySet<string> = new Set(KITCHEN_EQUIPMENT_IDS);
 
 export function isKitchenEquipmentId(v: unknown): v is KitchenEquipmentId {
@@ -68,12 +84,35 @@ function clipCodePoints(text: string, max: number): string {
 }
 
 /**
+ * Id зі списку за id або за підписом з `KITCHEN_EQUIPMENT_LABELS` (без
+ * урахування регістру й крайніх пробілів); інакше `null`.
+ */
+export function matchKitchenEquipment(raw: unknown): KitchenEquipmentId | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim().toLowerCase();
+  if (!t) return null;
+  if (isKitchenEquipmentId(t)) return t;
+  return (
+    KITCHEN_EQUIPMENT_IDS.find(
+      (id) => KITCHEN_EQUIPMENT_LABELS[id].toLowerCase() === t,
+    ) ?? null
+  );
+}
+
+/** Стеля сирого входу для канонізації: далі й так нічого не читаємо. */
+const RAW_SCAN_MAX = 100;
+
+/**
  * Свій прилад іде в промпт як дані, тож чистимо: керівні й невидимі (Cf)
  * символи, непарні сурогати, `{}[]<>`, усі лапки й бектик, зворотна коса,
  * стиснуті пробіли, ≤40 кодових точок (і ≤40 одиниць UTF-16); порожнє
  * і дублікати (без урахування регістру) відкидаємо, лишаємо перші 5.
  */
 export function normalizeCustomEquipment(input: unknown): string[] {
+  return cleanCustomNames(input, KITCHEN_EQUIPMENT_CUSTOM_MAX);
+}
+
+function cleanCustomNames(input: unknown, limit: number): string[] {
   if (!Array.isArray(input)) return [];
   const out: string[] = [];
   const seen = new Set<string>();
@@ -95,9 +134,43 @@ export function normalizeCustomEquipment(input: unknown): string[] {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(name);
-    if (out.length >= KITCHEN_EQUIPMENT_CUSTOM_MAX) break;
+    if (out.length >= limit) break;
   }
   return out;
+}
+
+/**
+ * Список приладів + свої назви → канонічна пара. Назва свого приладу, яка без
+ * урахування регістру дорівнює id або підпису зі списку («Духовка», `oven`),
+ * не є своїм приладом: вона переходить в `owned`, а з `custom` зникає. Інакше
+ * сервер звів би відповідь до id `oven` і дав би `missing: true` для приладу,
+ * який людина вказала. Решта своїх назв: чисті, унікальні, не більше 5.
+ */
+export function canonicalizeEquipment(
+  owned: unknown,
+  custom: unknown,
+): { owned: KitchenEquipmentId[]; custom: string[] } {
+  const ids = normalizeKitchenEquipment(owned);
+  const rest: string[] = [];
+  for (const name of cleanCustomNames(custom, RAW_SCAN_MAX)) {
+    const id = matchKitchenEquipment(name);
+    if (id) {
+      if (!ids.includes(id)) ids.push(id);
+    } else {
+      rest.push(name);
+    }
+  }
+  return { owned: ids, custom: rest.slice(0, KITCHEN_EQUIPMENT_CUSTOM_MAX) };
+}
+
+/**
+ * Разовий вибір «сьогодні готую в…» → id зі списку, якщо це id чи підпис
+ * приладу зі списку; інакше очищена назва (свій прилад) або `null`.
+ */
+export function canonicalizePreferred(raw: unknown): string | null {
+  const id = matchKitchenEquipment(raw);
+  if (id) return id;
+  return cleanCustomNames([raw], 1)[0] ?? null;
 }
 
 export interface EquipmentRef {

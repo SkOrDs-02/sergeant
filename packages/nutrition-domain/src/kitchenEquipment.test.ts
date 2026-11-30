@@ -9,6 +9,7 @@ import {
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
 } from "./kitchenEquipment.js";
+import { normalizeNutritionPrefs } from "./nutritionPrefs.js";
 
 describe("kitchenEquipment tables", () => {
   it("has 13 ids with labels and ready warning strings", () => {
@@ -94,9 +95,31 @@ describe("equipmentSignature", () => {
       equipmentSignature(["stove", "oven"], ["тандир", "КАЗАН"]),
     );
   });
+  it("кома в назві й збіг свого приладу з id не дають колізій", () => {
+    expect(equipmentSignature([], ["a,b"])).not.toBe(
+      equipmentSignature([], ["a", "b"]),
+    );
+    expect(equipmentSignature(["oven"], [])).not.toBe(
+      equipmentSignature([], ["oven"]),
+    );
+    expect(equipmentSignature(["oven"], [], "")).not.toBe(
+      equipmentSignature(["oven"], ["|"], ""),
+    );
+  });
   it("changes with the list and with preferred", () => {
     const base = equipmentSignature(["oven"], []);
     expect(equipmentSignature(["oven", "stove"], [])).not.toBe(base);
     expect(equipmentSignature(["oven"], [], "oven")).not.toBe(base);
+  });
+});
+
+describe("normalizeNutritionPrefs: свій прилад зі списку (правило A)", () => {
+  it("переносить «Духовка» з custom у чип, обидва ключі разом", () => {
+    const p = normalizeNutritionPrefs({
+      kitchenEquipment: ["stove"],
+      kitchenEquipmentCustom: ["духовка", "Казан"],
+    });
+    expect(p.kitchenEquipment).toEqual(["stove", "oven"]);
+    expect(p.kitchenEquipmentCustom).toEqual(["Казан"]);
   });
 });

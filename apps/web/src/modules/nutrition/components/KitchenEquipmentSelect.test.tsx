@@ -134,4 +134,62 @@ describe("KitchenEquipmentSelect", () => {
     expect(latest.kitchenEquipmentCustom).toEqual(["А", "Б", "Г", "Д"]);
     expect(screen.queryByText("Можна додати до 5 своїх приладів.")).toBeNull();
   });
+
+  it("свій «Духовка» вмикає чип, а не стає своїм приладом; поле чиститься", () => {
+    render(<Harness />);
+    open();
+    const input = screen.getByRole("textbox", { name: "Назва свого приладу" });
+    fireEvent.change(input, { target: { value: "духовка" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(latest.kitchenEquipment).toEqual(["oven"]);
+    expect(latest.kitchenEquipmentCustom).toEqual([]);
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Духовка" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("при 5 своїх дубль не показує повідомлення про ліміт", () => {
+    render(
+      <Harness
+        initial={{ kitchenEquipmentCustom: ["А", "Б", "В", "Г", "Д"] }}
+      />,
+    );
+    open();
+    const input = screen.getByRole("textbox", { name: "Назва свого приладу" });
+    fireEvent.change(input, { target: { value: "а" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(screen.queryByText("Можна додати до 5 своїх приладів.")).toBeNull();
+    expect(latest.kitchenEquipmentCustom).toEqual(["А", "Б", "В", "Г", "Д"]);
+  });
+
+  it("a11y: кнопка видалення без aria-pressed; фокус після видалення на сусідові", () => {
+    render(<Harness initial={{ kitchenEquipmentCustom: ["А", "Б", "В"] }} />);
+    open();
+    const del = screen.getByRole("button", { name: "Видалити прилад Б" });
+    expect(del).not.toHaveAttribute("aria-pressed");
+    fireEvent.click(del);
+    expect(screen.getByRole("button", { name: "Видалити прилад В" })).toBe(
+      document.activeElement,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Видалити прилад В" }));
+    expect(screen.getByRole("button", { name: "Видалити прилад А" })).toBe(
+      document.activeElement,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Видалити прилад А" }));
+    expect(screen.getByRole("textbox", { name: "Назва свого приладу" })).toBe(
+      document.activeElement,
+    );
+  });
+
+  it("a11y: aria-controls лише коли панель у DOM", () => {
+    render(<Harness />);
+    const toggle = screen.getByRole("button", { name: /^Моя техніка/ });
+    expect(toggle).not.toHaveAttribute("aria-controls");
+    fireEvent.click(toggle);
+    const id = toggle.getAttribute("aria-controls");
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id!)).not.toBeNull();
+  });
 });

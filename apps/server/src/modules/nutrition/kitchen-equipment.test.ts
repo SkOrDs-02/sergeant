@@ -14,6 +14,7 @@ import recipesHandler, {
 import dayHandler, { buildDayPlanPrompt } from "./day-plan.js";
 import weekHandler, { buildWeekPlanPrompt } from "./week-plan.js";
 import { resolveEquipment } from "../../lib/prompt-builders.js";
+import { normalizePlanEquipment } from "../../lib/equipmentNormalize.js";
 
 const invokeLLM = _invokeLLM as unknown as Mock;
 
@@ -67,6 +68,40 @@ describe("resolveEquipment", () => {
     expect(
       resolveEquipment({ ...eq, preferred: " казан " })?.preferred,
     ).toEqual({ custom: "Казан" });
+  });
+});
+
+describe("правила A і B", () => {
+  it("A: свій прилад «Духовка» стає oven у owned, missing не виникає", () => {
+    const r = resolveEquipment({
+      owned: ["stove"],
+      custom: ["Духовка", "Казан"],
+      preferred: "духовка",
+    });
+    expect(r?.owned).toEqual(["stove", "oven"]);
+    expect(r?.custom).toEqual(["Казан"]);
+    expect(r?.preferred).toEqual({ id: "oven" });
+    expect(normalizePlanEquipment("oven", null, r!)).toEqual({
+      id: "oven",
+      label: null,
+      missing: false,
+    });
+  });
+  it("A: лише свій «oven» без списку теж не дає missing", () => {
+    const r = resolveEquipment({ owned: [], custom: ["oven"] });
+    expect(r?.owned).toEqual(["oven"]);
+    expect(normalizePlanEquipment("oven", null, r!)?.missing).toBe(false);
+  });
+  it("B: label зі своїм приладом виграє в id зі списку", () => {
+    const r = resolveEquipment({
+      owned: ["stove"],
+      custom: ["Гриль-сковорода"],
+    });
+    expect(normalizePlanEquipment("grill", "гриль-сковорода", r!)).toEqual({
+      id: "other",
+      label: "Гриль-сковорода",
+      missing: false,
+    });
   });
 });
 
@@ -303,7 +338,7 @@ describe("нормалізація відповіді", () => {
     });
     expect(meals[1]!.equipment).toEqual({
       id: "other",
-      label: "казан",
+      label: "Казан",
       missing: false,
     });
     expect(meals[2]!.equipment).toBeNull();

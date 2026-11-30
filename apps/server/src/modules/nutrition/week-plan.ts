@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { z } from "zod";
-import type { PantryMode } from "@sergeant/shared";
+import type { PantryMode, PlanMealEquipment } from "@sergeant/shared";
 import { env } from "../../env/env.js";
 import { extractJsonFromText } from "../../http/jsonSafe.js";
 import { parseBody } from "../../http/validate.js";
@@ -16,10 +16,7 @@ import {
   weekPlanEquipmentPrompt,
   type ResolvedEquipment,
 } from "../../lib/prompt-builders.js";
-import {
-  normalizePlanEquipment,
-  type PlanMealEquipment,
-} from "../../lib/equipmentNormalize.js";
+import { normalizePlanEquipment } from "../../lib/equipmentNormalize.js";
 import { fixMixedScript } from "../../lib/planText.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 

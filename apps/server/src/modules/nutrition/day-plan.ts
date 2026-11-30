@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { z } from "zod";
-import type { PantryMode } from "@sergeant/shared";
+import type { PantryMode, PlanMealEquipment } from "@sergeant/shared";
 import { LLM_MACRO_LIMITS } from "@sergeant/shared";
 import { LLM_BOUNDS, clipText } from "../../lib/nutritionResponse.js";
 import { clipPlanText } from "../../lib/planText.js";
@@ -19,10 +19,7 @@ import {
   resolvePantryMode,
   type ResolvedEquipment,
 } from "../../lib/prompt-builders.js";
-import {
-  normalizeMealEquipment,
-  type PlanMealEquipment,
-} from "../../lib/equipmentNormalize.js";
+import { normalizeMealEquipment } from "../../lib/equipmentNormalize.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";

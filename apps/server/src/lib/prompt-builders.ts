@@ -1,9 +1,10 @@
 import {
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
+  canonicalizeEquipment,
+  canonicalizePreferred,
   isKitchenEquipmentId,
   normalizeCustomEquipment,
-  normalizeKitchenEquipment,
   pantryModeAvailabilityError,
   type KitchenEquipmentId,
   type PantryMode,
@@ -156,11 +157,12 @@ export function resolveEquipment(
   raw: EquipmentRequest | null | undefined,
 ): ResolvedEquipment | null {
   if (!raw) return null;
-  const owned = normalizeKitchenEquipment(raw.owned);
-  const custom = normalizeCustomEquipment(raw.custom);
+  // Свій прилад, що збігається з id чи підписом зі списку, це прилад зі
+  // списку (спека, § Контракт): канонізуємо до будь-яких промптів і `missing`.
+  const { owned, custom } = canonicalizeEquipment(raw.owned, raw.custom);
   if (owned.length === 0 && custom.length === 0) return null;
   const out: ResolvedEquipment = { owned, custom };
-  const pref = typeof raw.preferred === "string" ? raw.preferred.trim() : "";
+  const pref = canonicalizePreferred(raw.preferred) ?? "";
   if (isKitchenEquipmentId(pref) && owned.includes(pref)) {
     out.preferred = { id: pref };
   } else if (pref) {

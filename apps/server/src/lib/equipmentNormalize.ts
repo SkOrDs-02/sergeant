@@ -1,10 +1,10 @@
 import {
   isEquipmentMissing,
-  isKitchenEquipmentId,
-  KITCHEN_EQUIPMENT_LABELS,
-  KITCHEN_EQUIPMENT_IDS,
+  matchKitchenEquipment,
   normalizeCustomEquipment,
   type KitchenEquipmentId,
+  type PlanMealEquipment,
+  type RecipeEquipment,
 } from "@sergeant/shared";
 import type { ResolvedEquipment } from "./prompt-builders.js";
 
@@ -17,22 +17,6 @@ export const EQUIPMENT_BOUNDS = {
   modeMax: 60,
 } as const;
 
-/** Прилад страви плану. */
-export interface PlanMealEquipment {
-  id: KitchenEquipmentId | "other";
-  /** Назва приладу для `"other"`, інакше `null`. */
-  label: string | null;
-  /** Рахує сервер за списком із запиту. */
-  missing: boolean;
-}
-
-/** Прилад рецепта: плюс режим, температура й час. */
-export interface RecipeEquipment extends PlanMealEquipment {
-  mode: string | null;
-  temperatureC: number | null;
-  minutes: number | null;
-}
-
 function inRangeOrNull(x: unknown, min: number, max: number): number | null {
   let n: number;
   if (typeof x === "number") n = x;
@@ -41,20 +25,11 @@ function inRangeOrNull(x: unknown, min: number, max: number): number | null {
   return Number.isFinite(n) && n >= min && n <= max ? Math.round(n) : null;
 }
 
-/**
- * Id зі списку за id (без урахування регістру й пробілів) або за підписом
- * з `KITCHEN_EQUIPMENT_LABELS`; інакше `null`.
- */
-function matchKnownEquipment(raw: unknown): KitchenEquipmentId | null {
-  if (typeof raw !== "string") return null;
-  const t = raw.trim().toLowerCase();
+/** Свій прилад користувача за назвою (без регістру); його написання зі списку. */
+function ownCustom(raw: string, eq: ResolvedEquipment): string | null {
+  const t = normalizeCustomEquipment([raw])[0]?.toLowerCase();
   if (!t) return null;
-  if (isKitchenEquipmentId(t)) return t;
-  return (
-    KITCHEN_EQUIPMENT_IDS.find(
-      (id) => KITCHEN_EQUIPMENT_LABELS[id].toLowerCase() === t,
-    ) ?? null
-  );
+  return eq.custom.find((c) => c.toLowerCase() === t) ?? null;
 }
 
 /**
@@ -71,7 +46,15 @@ export function normalizePlanEquipment(
   const idText = typeof rawId === "string" ? rawId.trim() : "";
   let id: KitchenEquipmentId | "other";
   let label: string | null = null;
-  const known = matchKnownEquipment(idText) ?? matchKnownEquipment(rawLabel);
+  // Назва свого приладу користувача важливіша за збіг зі списком: модель
+  // могла написати id `grill` для його «Гриль-сковорода». Свої назви після
+  // канонізації ніколи не збігаються з id чи підписом зі списку.
+  for (const v of [rawLabel, idText]) {
+    const mine = typeof v === "string" ? ownCustom(v, eq) : null;
+    if (mine) return { id: "other", label: mine, missing: false };
+  }
+  const known =
+    matchKitchenEquipment(idText) ?? matchKitchenEquipment(rawLabel);
   if (known) {
     id = known;
   } else {

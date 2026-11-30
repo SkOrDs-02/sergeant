@@ -4,9 +4,9 @@
  */
 import {
   NUTRITION_RECIPES_CACHE_KEY,
+  canonicalizeEquipment,
+  canonicalizePreferred,
   equipmentSignature,
-  normalizeCustomEquipment,
-  normalizeKitchenEquipment,
   shortHash,
 } from "@sergeant/nutrition-domain";
 
@@ -78,10 +78,14 @@ export function buildRecipeCacheKey(
   ].join("|");
   // Порожня техніка без разового вибору не додає нічого: ключі лишаються
   // такими, як до фічі, і кеш поточного сеансу переживає оновлення.
+  const { owned, custom } = canonicalizeEquipment(
+    prefs?.kitchenEquipment,
+    prefs?.kitchenEquipmentCustom,
+  );
   const eq = equipmentSignature(
-    normalizeKitchenEquipment(prefs?.kitchenEquipment),
-    normalizeCustomEquipment(prefs?.kitchenEquipmentCustom),
-    prefs?.preferredEquipment,
+    owned,
+    custom,
+    canonicalizePreferred(prefs?.preferredEquipment),
   );
   const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}${eq ? `\neq:${eq}` : ""}`;
   return shortHash(raw);

@@ -45,6 +45,28 @@ describe("readEquipment", () => {
     expect(readEquipment(raw)).toBeNull();
   });
 
+  it("межі як на сервері: поза межами частина пропускається", () => {
+    const v = readEquipment({
+      id: "oven",
+      mode: "я".repeat(61),
+      temperatureC: 500,
+      minutes: 0,
+    });
+    expect(v).toMatchObject({ mode: null, temperatureC: null, minutes: null });
+    const edge = readEquipment({
+      id: "oven",
+      mode: "я".repeat(60),
+      temperatureC: 30,
+      minutes: 600,
+    });
+    expect(edge).toMatchObject({ temperatureC: 30, minutes: 600 });
+    expect(edge?.mode).toHaveLength(60);
+    expect(readEquipment({ id: "other", label: "я".repeat(41) })).toBeNull();
+    expect(
+      readEquipment({ id: "other", label: "я".repeat(40) }),
+    ).not.toBeNull();
+  });
+
   it("missing лише при строгому true", () => {
     expect(readEquipment({ id: "oven", missing: "true" })?.missing).toBe(false);
     expect(readEquipment({ id: "oven", missing: true })?.missing).toBe(true);

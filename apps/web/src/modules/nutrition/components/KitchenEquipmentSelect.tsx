@@ -14,7 +14,9 @@
  * хрестиком. Дотик ≥44px на coarse pointer (`pointer-coarse:`).
  */
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
   type Dispatch,
   type KeyboardEvent,
@@ -30,6 +32,8 @@ import {
   KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
+  canonicalizeEquipment,
+  matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
   type KitchenEquipmentId,
@@ -64,6 +68,11 @@ export function KitchenEquipmentSelect({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [limitHit, setLimitHit] = useState(false);
+  // Куди повернути фокус після видалення свого приладу: назва сусіднього
+  // чипа або `null` для поля «Свій прилад». Реф, а не стан: фокус це ефект.
+  const focusAfter = useRef<{ name: string | null } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const customRefs = useRef(new Map<string, HTMLButtonElement>());
 
   // `?? []`: prefs зі старих сховищ чи урізаних фікстур можуть не мати ключів.
   const owned = prefs.kitchenEquipment ?? [];
@@ -78,8 +87,22 @@ export function KitchenEquipmentSelect({
         : normalizeKitchenEquipment([...(p.kitchenEquipment ?? []), id]),
     }));
 
+  useEffect(() => {
+    const want = focusAfter.current;
+    if (!want) return;
+    focusAfter.current = null;
+    const target =
+      (want.name ? customRefs.current.get(want.name) : null) ??
+      inputRef.current;
+    target?.focus();
+  });
+
   const removeCustom = (name: string) => {
     setLimitHit(false);
+    // Кнопка зникає разом із фокусом: передаємо його сусідові, інакше
+    // клавіатурний користувач вилітає на початок сторінки.
+    const idx = custom.indexOf(name);
+    focusAfter.current = { name: custom[idx + 1] ?? custom[idx - 1] ?? null };
     setPrefs((p) => ({
       ...p,
       kitchenEquipmentCustom: (p.kitchenEquipmentCustom ?? []).filter(
@@ -89,20 +112,34 @@ export function KitchenEquipmentSelect({
   };
 
   const addCustom = () => {
-    if (!draft.trim()) return;
-    if (custom.length >= KITCHEN_EQUIPMENT_CUSTOM_MAX) {
+    const name = normalizeCustomEquipment([draft])[0];
+    if (!name) {
+      setDraft("");
+      return;
+    }
+    const key = name.toLowerCase();
+    // Назва зі списку («Духовка») вмикає чип, дубль нічого не додає: обидва
+    // випадки ліміту не стосуються.
+    const isNew =
+      !matchKitchenEquipment(name) &&
+      !custom.some((c) => c.toLowerCase() === key);
+    if (isNew && custom.length >= KITCHEN_EQUIPMENT_CUSTOM_MAX) {
       setLimitHit(true);
       return;
     }
     setLimitHit(false);
-    // Та сама нормалізація, що й на сервері: дублікат чи сміття просто зникає.
-    setPrefs((p) => ({
-      ...p,
-      kitchenEquipmentCustom: normalizeCustomEquipment([
+    // Та сама канонізація, що в prefs і на сервері.
+    setPrefs((p) => {
+      const next = canonicalizeEquipment(p.kitchenEquipment, [
         ...(p.kitchenEquipmentCustom ?? []),
-        draft,
-      ]),
-    }));
+        name,
+      ]);
+      return {
+        ...p,
+        kitchenEquipment: next.owned,
+        kitchenEquipmentCustom: next.custom,
+      };
+    });
     setDraft("");
   };
 
@@ -121,7 +158,7 @@ export function KitchenEquipmentSelect({
         type="button"
         className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left text-style-label font-semibold text-text focus-ring"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((v) => !v)}
       >
         {summary}
@@ -153,7 +190,10 @@ export function KitchenEquipmentSelect({
               <button
                 key={name}
                 type="button"
-                aria-pressed
+                ref={(el) => {
+                  if (el) customRefs.current.set(name, el);
+                  else customRefs.current.delete(name);
+                }}
                 aria-label={copy.customRemoveAria.replace("{name}", name)}
                 disabled={disabled}
                 className={chipClass(true)}
@@ -167,6 +207,7 @@ export function KitchenEquipmentSelect({
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <Input
+                ref={inputRef}
                 size="sm"
                 value={draft}
                 onChange={(e) => {

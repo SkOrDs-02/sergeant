@@ -10,8 +10,11 @@ import {
   KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
+  canonicalizeEquipment,
+  canonicalizePreferred,
   isEquipmentMissing,
   isKitchenEquipmentId,
+  matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
   type EquipmentRef,
@@ -23,8 +26,11 @@ export {
   KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
+  canonicalizeEquipment,
+  canonicalizePreferred,
   isEquipmentMissing,
   isKitchenEquipmentId,
+  matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
 };
@@ -60,18 +66,19 @@ export function customEquipmentMissingLabel(name: string): string {
 /**
  * Стабільний підпис техніки для ключа кешу рецептів: не залежить від порядку
  * й регістру; порожній список без разового вибору дає порожній рядок.
+ * Структури йдуть через `JSON.stringify`, тож кома в назві чи свій прилад,
+ * що збігається з id, не дають колізій.
  */
 export function equipmentSignature(
   owned: readonly string[],
   custom: readonly string[],
   preferred?: string | null,
 ): string {
-  const o = [...new Set(owned)].sort().join(",");
+  const o = [...new Set(owned)].sort();
   const c = [...new Set(custom.map((x) => x.trim().toLowerCase()))]
     .filter(Boolean)
-    .sort()
-    .join(",");
+    .sort();
   const p = (preferred ?? "").trim().toLowerCase();
-  if (!o && !c && !p) return "";
-  return `${o}|${c}|${p}`;
+  if (o.length === 0 && c.length === 0 && !p) return "";
+  return JSON.stringify([o, c, p]);
 }

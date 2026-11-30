@@ -1104,6 +1104,8 @@ export const KITCHEN_EQUIPMENT_IDS: readonly KitchenEquipmentId[] =
 /** Скільки своїх приладів і яка довжина назви (нормалізація в домені). */
 export const KITCHEN_EQUIPMENT_CUSTOM_MAX = 5;
 export const KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX = 40;
+/** Стеля сирого рядка у запиті (далі нормалізація обрізає до 40). */
+export const KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX = 200;
 
 /**
  * Техніка користувача для денного й тижневого плану: `owned` зі списку,
@@ -1112,10 +1114,11 @@ export const KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX = 40;
 export const EquipmentInputSchema = z.object({
   /**
    * Невідомі id й дублікати тихо відкидаються, не 400: новий web може бути
-   * новішим за бекенд у вікні деплою. Ліміт стоїть на сирому масиві.
+   * новішим за бекенд у вікні деплою. `union` з `unknown` лишає в OpenAPI
+   * перелік id, не звужуючи прийняте. Ліміт стоїть на сирому масиві.
    */
   owned: z
-    .array(z.unknown())
+    .array(z.union([KitchenEquipmentIdSchema, z.unknown()]))
     .max(50)
     .transform((raw): KitchenEquipmentId[] => {
       const out: KitchenEquipmentId[] = [];
@@ -1125,9 +1128,12 @@ export const EquipmentInputSchema = z.object({
       }
       return out;
     }),
-  custom: z
-    .array(z.string().max(KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX))
-    .max(KITCHEN_EQUIPMENT_CUSTOM_MAX),
+  /**
+   * Свої назви: сирий вхід до 50 елементів по 200 символів, далі сервер тихо
+   * чистить, обрізає до 40 символів і лишає 5 (`canonicalizeEquipment`).
+   * Назва, що збігається з id чи підписом зі списку, переходить в `owned`.
+   */
+  custom: z.array(z.string().max(KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX)).max(50),
 });
 export type EquipmentInput = z.infer<typeof EquipmentInputSchema>;
 
@@ -1138,7 +1144,7 @@ export type EquipmentInput = z.infer<typeof EquipmentInputSchema>;
 export const RecipeEquipmentInputSchema = z.object({
   owned: EquipmentInputSchema.shape.owned,
   custom: EquipmentInputSchema.shape.custom,
-  preferred: z.string().max(KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX).optional(),
+  preferred: z.string().max(KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX).optional(),
 });
 export type RecipeEquipmentInput = z.infer<typeof RecipeEquipmentInputSchema>;
 

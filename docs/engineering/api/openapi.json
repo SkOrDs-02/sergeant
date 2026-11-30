@@ -7021,19 +7021,41 @@
                   "owned": {
                     "maxItems": 50,
                     "type": "array",
-                    "items": {}
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "stove",
+                            "oven",
+                            "microwave",
+                            "multicooker",
+                            "airfryer",
+                            "blender",
+                            "grill",
+                            "steamer",
+                            "toaster",
+                            "sandwich_maker",
+                            "bread_maker",
+                            "sous_vide",
+                            "food_processor"
+                          ]
+                        },
+                        {}
+                      ]
+                    }
                   },
                   "custom": {
-                    "maxItems": 5,
+                    "maxItems": 50,
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 40
+                      "maxLength": 200
                     }
                   },
                   "preferred": {
                     "type": "string",
-                    "maxLength": 40
+                    "maxLength": 200
                   }
                 },
                 "required": ["owned", "custom"]
@@ -7132,14 +7154,36 @@
               "owned": {
                 "maxItems": 50,
                 "type": "array",
-                "items": {}
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "stove",
+                        "oven",
+                        "microwave",
+                        "multicooker",
+                        "airfryer",
+                        "blender",
+                        "grill",
+                        "steamer",
+                        "toaster",
+                        "sandwich_maker",
+                        "bread_maker",
+                        "sous_vide",
+                        "food_processor"
+                      ]
+                    },
+                    {}
+                  ]
+                }
               },
               "custom": {
-                "maxItems": 5,
+                "maxItems": 50,
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "maxLength": 40
+                  "maxLength": 200
                 }
               }
             },
@@ -7386,14 +7430,36 @@
               "owned": {
                 "maxItems": 50,
                 "type": "array",
-                "items": {}
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "stove",
+                        "oven",
+                        "microwave",
+                        "multicooker",
+                        "airfryer",
+                        "blender",
+                        "grill",
+                        "steamer",
+                        "toaster",
+                        "sandwich_maker",
+                        "bread_maker",
+                        "sous_vide",
+                        "food_processor"
+                      ]
+                    },
+                    {}
+                  ]
+                }
               },
               "custom": {
-                "maxItems": 5,
+                "maxItems": 50,
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "maxLength": 40
+                  "maxLength": 200
                 }
               }
             },

@@ -7,10 +7,7 @@ import { normalizeMacrosNullable, type NullableMacros } from "@sergeant/shared";
 import { GOAL_INPUT_MAX } from "./nutritionGoals.js";
 import { isMealTypeId } from "./mealTypes.js";
 import { normalizeFavoriteIds } from "./nutritionFavorites.js";
-import {
-  normalizeCustomEquipment,
-  normalizeKitchenEquipment,
-} from "./kitchenEquipment.js";
+import { canonicalizeEquipment } from "./kitchenEquipment.js";
 import {
   DEFAULT_WEEKLY_RATE_KG,
   WEEKLY_RATES_KG,
@@ -167,6 +164,11 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
     const defaults = defaultNutritionPrefs();
     const raw = p as Record<string, unknown>;
     const waterGoalMl = cappedGoal(raw["waterGoalMl"], GOAL_INPUT_MAX.waterMl);
+    // Обидва ключі разом: свій прилад «Духовка» стає чипом «Духовка».
+    const equipment = canonicalizeEquipment(
+      raw["kitchenEquipment"],
+      raw["kitchenEquipmentCustom"],
+    );
     const usedIds = new Set<string>();
     const mealTemplates: MealTemplate[] = Array.isArray(raw["mealTemplates"])
       ? (raw["mealTemplates"] as unknown[])
@@ -207,10 +209,8 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
         raw["recipePantryMode"] === "ignore"
           ? raw["recipePantryMode"]
           : "prefer",
-      kitchenEquipment: normalizeKitchenEquipment(raw["kitchenEquipment"]),
-      kitchenEquipmentCustom: normalizeCustomEquipment(
-        raw["kitchenEquipmentCustom"],
-      ),
+      kitchenEquipment: equipment.owned,
+      kitchenEquipmentCustom: equipment.custom,
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",
       dailyTargetKcal: cappedGoal(raw["dailyTargetKcal"], GOAL_INPUT_MAX.kcal),
       dailyTargetProtein_g: cappedGoal(

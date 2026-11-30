@@ -35,8 +35,24 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v.trim() : null;
 
-const num = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
+/**
+ * Ті самі межі, що на сервері (`EQUIPMENT_BOUNDS`): план із синку міг прийти
+ * не від нашого сервера. Поза межами частина пропускається.
+ */
+const LABEL_MAX = 40;
+const MODE_MAX = 60;
+const TEMPERATURE_RANGE = [30, 300] as const;
+const MINUTES_RANGE = [1, 600] as const;
+
+const inRange = (v: unknown, [min, max]: readonly [number, number]) =>
+  typeof v === "number" && Number.isFinite(v) && v >= min && v <= max
+    ? v
+    : null;
+
+const textMax = (v: unknown, max: number): string | null => {
+  const t = text(v);
+  return t && t.length <= max ? t : null;
+};
 
 export function readEquipment(raw: unknown): EquipmentView | null {
   if (!isRecord(raw)) return null;
@@ -47,7 +63,7 @@ export function readEquipment(raw: unknown): EquipmentView | null {
     label = KITCHEN_EQUIPMENT_LABELS[id];
     missingLabel = KITCHEN_EQUIPMENT_MISSING_LABELS[id];
   } else if (id === "other") {
-    const name = text(raw["label"]);
+    const name = textMax(raw["label"], LABEL_MAX);
     if (!name) return null;
     label = name;
     missingLabel = customEquipmentMissingLabel(name);
@@ -58,9 +74,9 @@ export function readEquipment(raw: unknown): EquipmentView | null {
     label,
     missing: raw["missing"] === true,
     missingLabel,
-    mode: text(raw["mode"]),
-    temperatureC: num(raw["temperatureC"]),
-    minutes: num(raw["minutes"]),
+    mode: textMax(raw["mode"], MODE_MAX),
+    temperatureC: inRange(raw["temperatureC"], TEMPERATURE_RANGE),
+    minutes: inRange(raw["minutes"], MINUTES_RANGE),
   };
 }
 

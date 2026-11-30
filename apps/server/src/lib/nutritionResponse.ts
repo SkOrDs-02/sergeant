@@ -2,11 +2,9 @@ import {
   LLM_MACRO_LIMITS,
   normalizeLlmMacrosNullable,
   sumMacrosNullable,
-} from "@sergeant/shared";
-import {
-  normalizeRecipeEquipment,
   type RecipeEquipment,
-} from "./equipmentNormalize.js";
+} from "@sergeant/shared";
+import { normalizeRecipeEquipment } from "./equipmentNormalize.js";
 import type { ResolvedEquipment } from "./prompt-builders.js";
 
 /**

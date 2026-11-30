@@ -61,11 +61,30 @@ describe("equipment in request schemas", () => {
     ).toEqual(["stove"]);
   });
 
+  it("custom і preferred толерантні: зайве не дає 400, стеля сирого входу лишається", () => {
+    const tolerated = [
+      { owned: [], custom: ["a", "b", "c", "d", "e", "f"] },
+      { owned: [], custom: ["я".repeat(41)] },
+      { owned: [], custom: ["я".repeat(200)] },
+    ];
+    for (const eq of tolerated) {
+      expect(DayPlanSchema.safeParse({ equipment: eq }).success).toBe(true);
+      expect(WeekPlanSchema.safeParse({ equipment: eq }).success).toBe(true);
+    }
+    expect(
+      RecommendRecipesSchema.safeParse({
+        preferences: {
+          equipment: { owned: [], custom: [], preferred: "я".repeat(200) },
+        },
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects bad shapes", () => {
     const bad = [
       { owned: Array.from({ length: 51 }, () => "oven"), custom: [] },
-      { owned: [], custom: ["a", "b", "c", "d", "e", "f"] },
-      { owned: [], custom: ["я".repeat(41)] },
+      { owned: [], custom: Array.from({ length: 51 }, () => "a") },
+      { owned: [], custom: ["я".repeat(201)] },
     ];
     for (const eq of bad) {
       expect(DayPlanSchema.safeParse({ equipment: eq }).success).toBe(false);
@@ -78,7 +97,7 @@ describe("equipment in request schemas", () => {
     expect(
       RecommendRecipesSchema.safeParse({
         preferences: {
-          equipment: { owned: [], custom: [], preferred: "я".repeat(41) },
+          equipment: { owned: [], custom: [], preferred: "я".repeat(201) },
         },
       }).success,
     ).toBe(false);

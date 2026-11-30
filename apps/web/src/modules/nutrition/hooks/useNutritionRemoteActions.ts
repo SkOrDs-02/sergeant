@@ -236,7 +236,10 @@ export function useNutritionRemoteActions({
       // Попередні рецепти НЕ стираємо до відповіді: невдалий запит лишає їх
       // на місці (раніше `setRecipes([])` тут губив їх назавжди).
       setRecipesTried(true);
-      return { token, wasTried: recipesTried };
+      // Ключ кешу фіксуємо на старті: якщо людина піде з екрана під час
+      // генерації, разовий вибір приладу скинеться, і ключ останнього
+      // рендера вже інший: добірка під аерогриль лягла б під «Будь-чим».
+      return { token, wasTried: recipesTried, cacheKey: recipeCacheKey };
     },
     onSuccess: (data, _vars, ctx) => {
       if (!recipesSlot.isCurrent(ctx?.token)) return;
@@ -249,7 +252,10 @@ export function useNutritionRemoteActions({
       const raw = typeof data?.rawText === "string" ? data.rawText : "";
       setRecipes(list);
       setRecipesRaw(raw);
-      writeRecipeCache(recipeCacheKey, { recipes: list, recipesRaw: raw });
+      writeRecipeCache(ctx?.cacheKey ?? recipeCacheKey, {
+        recipes: list,
+        recipesRaw: raw,
+      });
     },
     onError: (err, _vars, ctx) => {
       if (isAbortError(err)) {

@@ -12,8 +12,7 @@ import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { FIELD_LABEL } from "@shared/components/ui/Input";
 import {
   KITCHEN_EQUIPMENT_LABELS,
-  normalizeCustomEquipment,
-  normalizeKitchenEquipment,
+  canonicalizeEquipment,
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
@@ -37,15 +36,17 @@ export function KitchenPreferredSelect({
   onChange,
   disabled,
 }: KitchenPreferredSelectProps) {
-  const owned = prefs.kitchenEquipment ?? [];
-  const custom = prefs.kitchenEquipmentCustom ?? [];
+  const { owned, custom } = canonicalizeEquipment(
+    prefs.kitchenEquipment,
+    prefs.kitchenEquipmentCustom,
+  );
   const items = [
     { value: ANY, label: copy.preferredAny },
-    ...normalizeKitchenEquipment(owned).map((id) => ({
+    ...owned.map((id) => ({
       value: id as string,
       label: KITCHEN_EQUIPMENT_LABELS[id],
     })),
-    ...normalizeCustomEquipment(custom).map((name) => ({
+    ...custom.map((name) => ({
       value: name,
       label: name,
     })),
