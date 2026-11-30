@@ -90,9 +90,9 @@ export function useSilpoPantryReplenish({
   // всі спроби.
   const doneRef = useRef(new Set<number>());
   const addedRef = useRef(0);
-  // Тост «Повторити» тримає замикання старого рендеру, а `upsertItem`
-  // читає `pantryItems` цього замикання (перевірка «позиція вже є» для
-  // події журналу): беремо найсвіжіший.
+  // Тост «Повторити» тримає замикання старого рендеру: беремо найсвіжіший
+  // `upsertItem`. Сам запис іде через `pantriesRef` у `usePantryReplenishWrite`
+  // (останній відомий стан комор), а не через замикання цього рендеру.
   const upsertRef = useRef(upsertItem);
   useEffect(() => {
     upsertRef.current = upsertItem;
