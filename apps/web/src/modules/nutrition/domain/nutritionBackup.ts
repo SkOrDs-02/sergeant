@@ -3,7 +3,6 @@
  * Status: Active
  */
 import {
-  canonicalizeEquipment,
   normalizeNutritionPrefs,
   normalizeWaterLog,
   type WaterLog,
@@ -18,7 +17,6 @@ import {
   NUTRITION_PANTRIES_KEY,
   NUTRITION_PREFS_KEY,
   NUTRITION_LOG_KEY,
-  defaultNutritionPrefs,
   loadActivePantryId,
   loadNutritionLog,
   loadNutritionPrefs,
@@ -94,12 +92,6 @@ function safeString(x: unknown, fallback = ""): string {
 function safeNumber(x: unknown, fallback: number | null = null): number | null {
   const n = Number(x);
   return Number.isFinite(n) ? n : fallback;
-}
-
-function optionalPositiveNumber(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /**
@@ -183,65 +175,17 @@ function normalizePantry(x: unknown): NutritionBackupPantry | null {
   return { id: id || `p_${Date.now()}`, name, text, items };
 }
 
+/**
+ * Prefs бекапу проходять ту саму доменну нормалізацію, що й читання з кешу
+ * (`loadNutritionPrefs`): вона зберігає невідомі верхні ключі (`...raw`),
+ * `favoriteFoodIds` / `favoriteRecipeIds`, невідомі id техніки новішого
+ * клієнта і валідує відомі поля. Явний список полів тут губив ключі, і
+ * `computePrefsPatch` через їхнє зникнення слав на сервер повну заміну замість
+ * патча, а інші пристрої (pull зливає `{...local, ...incoming}`) ключі
+ * зберігали: довічна розбіжність.
+ */
 function normalizePrefs(x: unknown): NutritionPrefs {
-  if (!x || typeof x !== "object" || Array.isArray(x))
-    return defaultNutritionPrefs();
-  const p = { ...defaultNutritionPrefs(), ...(x as Partial<NutritionPrefs>) };
-  return {
-    goal: p.goal ? String(p.goal) : "balanced",
-    servings: safeNumber(p.servings, 1) || 1,
-    timeMinutes: safeNumber(p.timeMinutes, 25) || 25,
-    exclude: p.exclude == null ? "" : String(p.exclude),
-    recipeMealType: p.recipeMealType,
-    recipePantryMode: p.recipePantryMode,
-    // Один виклик на обидва ключі: свій прилад «Духовка» стає `oven`.
-    // Ключі лише коли були у вході (старий бекап не шле `[]` у синк).
-    ...(p.kitchenEquipment !== undefined ||
-    p.kitchenEquipmentCustom !== undefined
-      ? (() => {
-          const eq = canonicalizeEquipment(
-            p.kitchenEquipment,
-            p.kitchenEquipmentCustom,
-          );
-          return {
-            kitchenEquipment: eq.owned,
-            kitchenEquipmentCustom: eq.custom,
-          };
-        })()
-      : {}),
-    dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
-    dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
-    dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),
-    dailyTargetCarbs_g: optionalPositiveNumber(p.dailyTargetCarbs_g),
-    weeklyRateKg: normalizeNutritionPrefs({ weeklyRateKg: p.weeklyRateKg })
-      .weeklyRateKg,
-    goalWeightKg: normalizeNutritionPrefs({ goalWeightKg: p.goalWeightKg })
-      .goalWeightKg,
-    adaptiveGoalEnabled: Boolean(p.adaptiveGoalEnabled),
-    adaptiveGoalIntent: p.adaptiveGoalIntent,
-    trainingDayProteinEnabled: p.trainingDayProteinEnabled === true,
-    adaptiveGoalLastUpdatedAt:
-      typeof p.adaptiveGoalLastUpdatedAt === "string"
-        ? p.adaptiveGoalLastUpdatedAt
-        : null,
-    // Знімок підстави проходить бекап через доменну нормалізацію, а не
-    // копіюється як є: половина знімка дала б картці «витрата ≈NaN».
-    adaptiveGoalLastReason: normalizeNutritionPrefs({
-      adaptiveGoalLastReason: p.adaptiveGoalLastReason,
-    }).adaptiveGoalLastReason,
-    mealTemplates: Array.isArray(p.mealTemplates)
-      ? p.mealTemplates.slice(0, 40)
-      : [],
-    reminderEnabled: Boolean(p.reminderEnabled),
-    reminderHour:
-      p.reminderHour != null && Number.isFinite(Number(p.reminderHour))
-        ? Math.min(23, Math.max(0, Math.floor(Number(p.reminderHour))))
-        : 12,
-    waterGoalMl:
-      p.waterGoalMl != null && Number.isFinite(Number(p.waterGoalMl))
-        ? Math.max(0, Math.floor(Number(p.waterGoalMl)))
-        : 2000,
-  };
+  return normalizeNutritionPrefs(x);
 }
 
 export function buildNutritionBackupPayload(): NutritionBackupPayload {

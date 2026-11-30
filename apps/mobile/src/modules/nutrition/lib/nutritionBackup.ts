@@ -13,8 +13,6 @@
  */
 
 import {
-  defaultNutritionPrefs,
-  isMealTypeId,
   normalizeNutritionLog,
   normalizeNutritionPrefs,
   type NutritionLog,
@@ -61,12 +59,6 @@ function safeNumber(x: unknown, fallback: number | null = null): number | null {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function optionalPositiveNumber(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 function normalizePantryItem(x: unknown): PantryItem | null {
   if (!x || typeof x !== "object") return null;
   const rec = x as Record<string, unknown>;
@@ -99,73 +91,12 @@ function normalizePantry(x: unknown): Pantry | null {
   return { id: id || `p_${Date.now()}`, name, text, items };
 }
 
+/**
+ * Дзеркало web-гілки: доменна нормалізація зберігає невідомі ключі,
+ * `favoriteFoodIds` / `favoriteRecipeIds` і невідомі id техніки.
+ */
 function normalizePrefs(x: unknown): NutritionPrefs {
-  if (!x || typeof x !== "object" || Array.isArray(x))
-    return defaultNutritionPrefs();
-  const p = { ...defaultNutritionPrefs(), ...(x as Partial<NutritionPrefs>) };
-  return {
-    goal: p.goal ? String(p.goal) : "balanced",
-    servings: safeNumber(p.servings, 1) || 1,
-    timeMinutes: safeNumber(p.timeMinutes, 25) || 25,
-    exclude: p.exclude == null ? "" : String(p.exclude),
-    recipeMealType:
-      p.recipeMealType === "any" || isMealTypeId(p.recipeMealType)
-        ? p.recipeMealType
-        : "any",
-    recipePantryMode:
-      p.recipePantryMode === "only" || p.recipePantryMode === "ignore"
-        ? p.recipePantryMode
-        : "prefer",
-    // Обидва ключі одним викликом: свій прилад «Духовка» стає `oven`.
-    ...(p.kitchenEquipment !== undefined ||
-    p.kitchenEquipmentCustom !== undefined
-      ? (() => {
-          const eq = normalizeNutritionPrefs({
-            kitchenEquipment: p.kitchenEquipment,
-            kitchenEquipmentCustom: p.kitchenEquipmentCustom,
-          });
-          return {
-            kitchenEquipment: eq.kitchenEquipment,
-            kitchenEquipmentCustom: eq.kitchenEquipmentCustom,
-          };
-        })()
-      : {}),
-    dailyTargetKcal: optionalPositiveNumber(p.dailyTargetKcal),
-    dailyTargetProtein_g: optionalPositiveNumber(p.dailyTargetProtein_g),
-    dailyTargetFat_g: optionalPositiveNumber(p.dailyTargetFat_g),
-    dailyTargetCarbs_g: optionalPositiveNumber(p.dailyTargetCarbs_g),
-    weeklyRateKg: normalizeNutritionPrefs({ weeklyRateKg: p.weeklyRateKg })
-      .weeklyRateKg,
-    goalWeightKg: normalizeNutritionPrefs({ goalWeightKg: p.goalWeightKg })
-      .goalWeightKg,
-    adaptiveGoalEnabled: Boolean(p.adaptiveGoalEnabled),
-    trainingDayProteinEnabled: p.trainingDayProteinEnabled === true,
-    adaptiveGoalIntent: p.adaptiveGoalIntent,
-    adaptiveGoalLastUpdatedAt:
-      typeof p.adaptiveGoalLastUpdatedAt === "string"
-        ? p.adaptiveGoalLastUpdatedAt
-        : null,
-    // Знімок підстави проходить бекап через доменну нормалізацію, а не
-    // копіюється як є: половина знімка дала б картці «витрата ≈NaN».
-    // Дзеркало web-гілки — бекап крос-платформенний, тож обидві сторони
-    // мусять чистити знімок однаково, інакше експорт з одного пристрою
-    // ламає картку на іншому.
-    adaptiveGoalLastReason: normalizeNutritionPrefs({
-      adaptiveGoalLastReason: p.adaptiveGoalLastReason,
-    }).adaptiveGoalLastReason,
-    mealTemplates: Array.isArray(p.mealTemplates)
-      ? p.mealTemplates.slice(0, 40)
-      : [],
-    reminderEnabled: Boolean(p.reminderEnabled),
-    reminderHour:
-      p.reminderHour != null && Number.isFinite(Number(p.reminderHour))
-        ? Math.min(23, Math.max(0, Math.floor(Number(p.reminderHour))))
-        : 12,
-    waterGoalMl:
-      p.waterGoalMl != null && Number.isFinite(Number(p.waterGoalMl))
-        ? Math.max(0, Math.floor(Number(p.waterGoalMl)))
-        : 2000,
-  };
+  return normalizeNutritionPrefs(x);
 }
 
 /**

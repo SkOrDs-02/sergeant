@@ -112,7 +112,8 @@ describe("nutrition backup", () => {
       .at(-1) as
       | { kitchenEquipment: string[]; kitchenEquipmentCustom: string[] }
       | undefined;
-    expect(persisted?.kitchenEquipment).toEqual(["airfryer"]);
+    // Невідомий рядковий id (новіший клієнт) лишається; не-рядок відкинуто.
+    expect(persisted?.kitchenEquipment).toEqual(["airfryer", "toaster_oven"]);
     expect(persisted?.kitchenEquipmentCustom).toEqual(["Казан", "Тандир"]);
   });
 
