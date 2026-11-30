@@ -249,6 +249,7 @@ export default function NutritionApp({
     equipmentKey: equipmentListKey,
     preferredKey,
     equipmentReady,
+    recipesTried,
     setRecipes,
     setRecipesRaw,
     setRecipesTried,

@@ -34,6 +34,12 @@ interface UseNutritionRecipeCacheArgs {
    * порівняння не ставить. Зміна ключа від гідратації не «зміна техніки».
    */
   equipmentReady?: boolean;
+  /**
+   * Добірку згенеровано (або взято з кешу): підказка про зміну техніки
+   * закрила свою роботу й знімається, щоб наступне очищення (разовий вибір)
+   * не підняло її застарілою.
+   */
+  recipesTried?: boolean;
   setRecipes: Dispatch<SetStateAction<NutritionRecipe[]>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
@@ -56,6 +62,7 @@ export function useNutritionRecipeCache({
   equipmentKey = "",
   preferredKey = "",
   equipmentReady = true,
+  recipesTried = false,
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
@@ -67,6 +74,12 @@ export function useNutritionRecipeCache({
   // Оновлюється лише тоді, коли кеш справді синхронізується (екран рецептів або комора), тож зміна техніки
   // на іншій сторінці теж помічається при поверненні.
   // `null` до гідратації: бази для порівняння ще немає.
+  // Генерація (recipesTried стає true) знімає підказку: вона описує порожній
+  // стан, спричинений зміною списку, а не будь-який наступний.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- синхронізація прапорця з появою добірки
+    if (recipesTried) setEquipmentChanged(false);
+  }, [recipesTried]);
   const shownEquipmentRef = useRef<{ list: string; preferred: string } | null>(
     null,
   );
@@ -97,10 +110,13 @@ export function useNutritionRecipeCache({
         // не лишається. Підказка лише коли змінився список з налаштувань;
         // разовий вибір (і його скидання при виході з генератора) це звичайний
         // порожній стан. Інші налаштування цього не роблять (як було).
+        // Прапорець не лише ставиться, а й переоцінюється: після генерації він
+        // уже знятий, тож разовий вибір його не відновлює; без генерації
+        // підказка лишається доречною (добірки під нову техніку немає).
         setRecipes([]);
         setRecipesRaw("");
         setRecipesTried(false);
-        if (listChanged) setEquipmentChanged(true);
+        setEquipmentChanged((prev) => listChanged || prev);
       }
     }
     shownEquipmentRef.current = { list: equipmentKey, preferred: preferredKey };
