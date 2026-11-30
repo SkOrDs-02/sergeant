@@ -11,7 +11,15 @@
  * `SYNC_TEST_DATABASE_URL=postgresql://… pnpm test:integration -- nutritionPrefs`
  * (тест чистить лише власні рядки й власних тест-юзерів `npp-*`).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -384,6 +392,42 @@ describe("nutrition_prefs: follow-up після злиття патча", () => 
       recipePantryMode: "only",
     });
     expect((await dbRow(u))?.ts).toBe(Date.parse(t2) + 1);
+  });
+
+  it("(5) обрізані мітки пристрою, що поспішає (> now): follow-up вищий за мітку кожного опа, updated_at не падає", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-e";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    // `Date.now()` заморожено на 5 с у майбутньому: `createClientTsClamp` тоді
+    // видає `now, now+1, …`, і серверний `new Date()` у `finalizeFollowUps`
+    // (реальний, раніший) нижчий за мітки опів - саме шлях пристрою, що поспішає.
+    const frozen = Date.now() + 5000;
+    const spy = vi.spyOn(Date, "now").mockReturnValue(frozen);
+    const future = new Date(frozen + 60_000).toISOString();
+    const ops = Array.from({ length: 20 }, (_, i) =>
+      patchOp(u, { recipePantryMode: i % 2 ? "only" : "prefer" }, future),
+    );
+    let results: Awaited<ReturnType<typeof push>>;
+    try {
+      results = await push(u, "dev-B", ops);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(results.every((r) => r.status === "applied")).toBe(true);
+
+    const applied = await testPool!.query<{ t: Date }>(
+      `SELECT client_ts AS t FROM sync_op_log
+        WHERE user_id = $1 AND table_name = 'nutrition_prefs'
+          AND idempotency_key NOT LIKE 'srv:%' AND origin_device_id = 'dev-B'`,
+      [u],
+    );
+    const maxOp = Math.max(...applied.rows.map((r) => r.t.getTime()));
+    const srv = srvOps(await prefsOps(u, "dev-A"));
+    expect(srv).toHaveLength(1);
+    expect(Date.parse(srv[0]!.client_ts)).toBeGreaterThan(maxOp);
+    const db = await dbRow(u);
+    expect(db?.ts).toBeGreaterThan(maxOp);
+    expect(db?.ts).toBe(Date.parse(srv[0]!.client_ts));
   });
 
   it("ізоляція користувачів: follow-up не протікає в журнал чужого акаунта", async (ctx) => {

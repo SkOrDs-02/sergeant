@@ -7,7 +7,15 @@
  * `SYNC_TEST_DATABASE_URL=postgresql://… pnpm test:integration -- nutritionPlansWater`
  * (тест чистить лише власні таблиці й власних тест-юзерів `npw-*`).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -370,6 +378,48 @@ describe("nutrition_water_log: дельти", () => {
       waterOp("npw-a", "2026-11-29", { volume_ml: 250, delta_ml: 250 }),
     ]);
     expect(await waterMl("npw-a", "2026-11-29")).toBe(500);
+  });
+
+  it("обрізані мітки пристрою, що поспішає (> now): follow-up вищий за мітку кожного опа, updated_at не падає", async (ctx) => {
+    if (!ready) return ctx.skip();
+    // `Date.now()` заморожено на 5 с у майбутньому: обрізані мітки `now, now+1, …`
+    // вищі за реальний серверний `new Date()` у `finalizeFollowUps`.
+    const frozen = Date.now() + 5000;
+    const spy = vi.spyOn(Date, "now").mockReturnValue(frozen);
+    const future = new Date(frozen + 60_000).toISOString();
+    const ops = Array.from({ length: 20 }, () =>
+      waterOp(
+        "npw-b",
+        "2026-11-24",
+        { volume_ml: 1, delta_ml: 1 },
+        { ts: future },
+      ),
+    );
+    let results: Awaited<ReturnType<typeof push>>;
+    try {
+      results = await push("npw-b", "dev-A", ops);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(results.every((r) => r.status === "applied")).toBe(true);
+
+    const applied = await testPool!.query<{ t: Date }>(
+      `SELECT client_ts AS t FROM sync_op_log
+        WHERE user_id = 'npw-b' AND table_name = 'nutrition_water_log'
+          AND idempotency_key NOT LIKE 'srv:%'`,
+    );
+    const maxOp = Math.max(...applied.rows.map((r) => r.t.getTime()));
+    const srv = (await pull("npw-b", "dev-B")).filter(
+      (o) => o.table === "nutrition_water_log" && o.origin_device_id === null,
+    );
+    expect(srv).toHaveLength(1);
+    expect(Date.parse(srv[0]!.client_ts)).toBeGreaterThan(maxOp);
+    const db = await testPool!.query<{ t: Date }>(
+      `SELECT updated_at AS t FROM nutrition_water_log
+        WHERE user_id = 'npw-b' AND date_key = '2026-11-24'`,
+    );
+    expect(db.rows[0]!.t.getTime()).toBe(Date.parse(srv[0]!.client_ts));
+    expect(await waterMl("npw-b", "2026-11-24")).toBe(20);
   });
 
   it("повтор того самого оп-у не подвоює воду (ідемпотентність за ключем)", async (ctx) => {

@@ -97,8 +97,16 @@ export class FollowUpBatch {
 
 /**
  * Читає ФІНАЛЬНИЙ стан рядка (вода, `nutrition_prefs`) і піднімає серверний
- * `updated_at` до `max(мітки оп-ів цього PK у батчі) + 1 мс` (не нижче
- * `updated_at + 1 мс`, не вище `now + 1 мс`); та сама мітка йде в `client_ts` follow-up-а. `null` - рядка немає.
+ * `updated_at` до `max(мітки оп-ів цього PK у батчі) + 1 мс`; та сама мітка йде в
+ * `client_ts` follow-up-а. `null` - рядка немає.
+ *
+ * Формула: `GREATEST(LEAST(maxTs + 1мс, now + 1мс), updated_at + 1мс)`. До
+ * `finalizeRow` `updated_at` уже містить мітку кожного прийнятого оп-а цього PK
+ * (apply пише `updated_at = clientTs` обрізаний, LWW монотонний), тому
+ * `updated_at + 1 мс` гарантує: мітка follow-up-а строго більша за мітку кожного
+ * прийнятого оп-а, а `updated_at` не зменшується. Стеля `now + 1 мс` діє лише
+ * вище цієї межі: обрізані мітки пристрою, що поспішає, можуть бути `> now`
+ * (`max(now, last + 1)`), і стеля не має їх обганяти.
  *
  * Чому так. Пристрої застосовують follow-up за клієнтським LWW (мітка оп-а проти
  * локального `updated_at`), а сервер приймає наступні `set` за своїм
@@ -117,14 +125,16 @@ async function finalizeRow(
   if (followUp.table === "nutrition_water_log") {
     const res = await client.query<{ volume_ml: number; updated_at: Date }>(
       `UPDATE nutrition_water_log
-          SET updated_at = LEAST(
-                $4::timestamptz,
-                GREATEST(updated_at + interval '1 millisecond', $3::timestamptz))
+          SET updated_at = GREATEST(
+                LEAST($3::timestamptz, $4::timestamptz),
+                updated_at + interval '1 millisecond')
         WHERE user_id = $1 AND date_key = $2
         RETURNING volume_ml, updated_at`,
-      // Стеля `now + 1 мс`, а не `now`: мітку клієнта з годинником, що
-      // поспішає, сервер обрізає до `now`, і follow-up з тією самою міткою
-      // автор пропустив би (клієнтський LWW строгий `>`).
+      // Стеля `now + 1 мс` лише обмежує ціль `maxTs + 1`; нижню межу задає
+      // `updated_at + 1 мс` (див. коментар до `finalizeRow`): стеля НІКОЛИ не
+      // опускає мітку нижче прийнятого оп-а. Клієнт, що поспішає, дає обрізані
+      // мітки `> now` (`createClientTsClamp`: `max(now, last + 1)`), і
+      // `LEAST(..)` без цієї нижньої межі відкотило б `updated_at` назад.
       [
         userId,
         followUp.pk["date_key"],
@@ -155,9 +165,9 @@ async function finalizeRow(
       updated_at: Date;
     }>(
       `UPDATE nutrition_prefs
-          SET updated_at = LEAST(
-                $3::timestamptz,
-                GREATEST(updated_at + interval '1 millisecond', $2::timestamptz))
+          SET updated_at = GREATEST(
+                LEAST($2::timestamptz, $3::timestamptz),
+                updated_at + interval '1 millisecond')
         WHERE user_id = $1
         RETURNING prefs_json, active_pantry_id, updated_at`,
       [userId, new Date(targetMs), new Date(now.getTime() + 1)],
