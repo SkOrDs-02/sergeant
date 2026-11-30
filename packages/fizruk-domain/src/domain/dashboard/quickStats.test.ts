@@ -8,7 +8,8 @@ const done = (id: string, endedAt: string) => ({
   id,
   startedAt: new Date(Date.parse(endedAt) - 45 * 60_000).toISOString(),
   endedAt,
-  items: [],
+  // Заняття за часом: без зафіксованого діла довге тренування — «легке».
+  items: [{ type: "time", exerciseId: "run", durationSec: 45 * 60 }],
 });
 
 describe("computeFizrukQuickStats", () => {

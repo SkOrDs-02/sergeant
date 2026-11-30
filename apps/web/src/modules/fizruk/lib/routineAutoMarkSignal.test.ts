@@ -16,7 +16,17 @@ function listen() {
 const FULL = {
   id: "w-full",
   startedAt: "2026-11-18T09:00:00",
-  items: [],
+  // Порожнє довге тренування повноцінним не вважається (2026-11-29).
+  items: [
+    {
+      type: "strength",
+      sets: [
+        { weightKg: 60, reps: 5, done: true },
+        { weightKg: 60, reps: 5, done: true },
+        { weightKg: 60, reps: 5, done: true },
+      ],
+    },
+  ],
 };
 
 afterEach(() => __resetRoutineAutoMarkSignalForTests());

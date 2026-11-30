@@ -28,6 +28,7 @@ import { messages } from "@shared/i18n/uk";
 import { useInjuries } from "../../hooks/useInjuries";
 import { useDailyLog } from "../../hooks/useDailyLog";
 import { planWellbeingHandoff } from "../../lib/wellbeingBridge";
+import { CHOICE_EDGE_CLASS } from "../../lib/choiceEdge";
 import type { FinishFlashState } from "../../pages/Workouts.types";
 
 // Реекспорт для споживачів цього компонента (тест + orchestrator), що вже
@@ -225,7 +226,7 @@ export function WorkoutFinishSheets({
                 </div>
                 <ChoiceGroup
                   size="sm"
-                  className="grid grid-cols-5"
+                  className={cn("grid grid-cols-5", CHOICE_EDGE_CLASS)}
                   ariaLabelledBy="fizruk-wellbeing-energy"
                   ariaDescribedBy="fizruk-wellbeing-hint"
                   value={
@@ -249,7 +250,7 @@ export function WorkoutFinishSheets({
                 </div>
                 <ChoiceGroup
                   size="sm"
-                  className="grid grid-cols-5"
+                  className={cn("grid grid-cols-5", CHOICE_EDGE_CLASS)}
                   ariaLabelledBy="fizruk-wellbeing-mood"
                   ariaDescribedBy="fizruk-wellbeing-hint"
                   value={
@@ -276,7 +277,6 @@ export function WorkoutFinishSheets({
                 <Button
                   variant="solid"
                   tone="neutral"
-
                   className="flex-1 h-12 min-h-[44px]"
                   type="button"
                   onClick={() => {
@@ -436,21 +436,26 @@ export function WorkoutFinishSheets({
               <div className="sticky -bottom-4 -mx-4 -mb-4 px-4 pt-3 pb-4 bg-bg border-t border-line flex gap-2">
                 <Button
                   variant="outline"
-                  className="flex-1 h-12"
+                  className="flex-1 h-12 min-h-[44px] whitespace-nowrap"
                   disabled={savingInjuries}
+                  aria-label={`${injuryCopy.skipShort}: ${injuryCopy.skip.toLowerCase()}`}
                   onClick={() =>
                     setFinishFlash(
                       (current) => current && { ...current, step: "summary" },
                     )
                   }
                 >
-                  {injuryCopy.skip}
+                  {injuryCopy.skipShort}
                 </Button>
                 <Button
                   variant="solid"
                   tone="neutral"
-
-                  className="flex-1 h-12"
+                  className="flex-1 h-12 min-h-[44px] whitespace-nowrap"
+                  aria-label={`${injuryCopy.saveCta}${
+                    finishFlash.injurySites.length > 0
+                      ? ` (${finishFlash.injurySites.length})`
+                      : ""
+                  }`}
                   disabled={
                     savingInjuries || finishFlash.injurySites.length === 0
                   }
@@ -473,7 +478,7 @@ export function WorkoutFinishSheets({
                   згорнутій групі мʼязів, тож «скільки я позначив» більше
                   не треба рахувати очима по підсвічених чипах.
                 */}
-                  {injuryCopy.saveCta}
+                  {injuryCopy.shortSave}
                   {finishFlash.injurySites.length > 0
                     ? ` (${finishFlash.injurySites.length})`
                     : ""}

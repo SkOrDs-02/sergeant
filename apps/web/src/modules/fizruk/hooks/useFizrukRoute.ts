@@ -57,7 +57,21 @@ export interface UseFizrukRouteResult {
    * inside the session).
    */
   segments: readonly string[];
-  navigate: (next: FizrukPage | string, options?: { back?: boolean }) => void;
+  navigate: (
+    next: FizrukPage | string,
+    options?: FizrukNavigateOptions,
+  ) => void;
+}
+
+/**
+ * `back` — «назад»-подібний перехід (POP або replace). `replace` — заміна
+ * поточного запису історії з ЗБЕРЕЖЕННЯМ його `fizrukFrom`: перехід між
+ * сусідніми вправами сесії не росте стеком, а системне «Назад» з будь-якої
+ * вправи веде до списку вправ, а не до попередньої.
+ */
+export interface FizrukNavigateOptions {
+  back?: boolean;
+  replace?: boolean;
 }
 
 /**
@@ -128,7 +142,7 @@ export function useFizrukRoute(
   }, [location.pathname, page]);
 
   const navigate = useCallback(
-    (next: FizrukPage | string, options?: { back?: boolean }) => {
+    (next: FizrukPage | string, options?: FizrukNavigateOptions) => {
       // Accept either a typed `FizrukPage` (`navigate("workouts")`) or a
       // `<page>/<segment>` string (`navigate("exercise/abc-123")`) — the
       // legacy `useHashRoute` hook supported both, so the call-sites in
@@ -143,6 +157,11 @@ export function useFizrukRoute(
         // Cold deep link потребує REPLACE, інакше «Назад» знов відкриє довідник.
         if (options?.back && from === target) {
           void navigateRR(-1);
+        } else if (options?.replace) {
+          void navigateRR(target, {
+            replace: true,
+            state: routerLocation.state,
+          });
         } else {
           void navigateRR(target, {
             replace: options?.back ?? false,

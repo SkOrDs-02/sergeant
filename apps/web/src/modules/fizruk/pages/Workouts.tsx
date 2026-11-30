@@ -20,7 +20,11 @@ import { QuickStartSheet } from "../components/workouts/QuickStartSheet";
 import { WorkoutsHeader } from "../components/workouts/WorkoutsHeader";
 import { WorkoutsConfirmDialogs } from "../components/workouts/WorkoutsConfirmDialogs";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { ReplaceCatalogSheet } from "../components/session/ReplaceCatalogSheet";
+import { useSessionItemEditing } from "../hooks/useSessionItemEditing";
 import { StrongImportReview } from "../components/StrongImportReview";
+import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
+import { ActiveDurationClock } from "../components/ActiveDurationClock";
 import { useWorkoutsOrchestrator } from "../hooks/useWorkoutsOrchestrator";
 import { useTrainingProgram } from "../hooks/useTrainingProgram";
 import { useDailyLog } from "../hooks/useDailyLog";
@@ -52,7 +56,8 @@ interface WorkoutsProps {
    * «назад» веде на хаб «Тренування», а не перемикає локальний `view`.
    */
   section?: "catalog" | "templates" | undefined;
-  onNavigate?: ((target: string) => void) | undefined;
+  onNavigate?:
+    ((target: string, options?: FizrukNavigateOptions) => void) | undefined;
   /**
    * Deep-link to the Routine module's calendar tab. Wired by
    * `FizrukRouter.tsx` from the optional `onOpenModule` prop on the
@@ -144,8 +149,30 @@ export function Workouts({
   // Каталог у сесії — аркуш із «+ Вправа», а не хвіст сторінки (спека
   // `fizruk-active-session.md`, рішення 4).
   const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);
+  // Вправа сесії, яку замінюємо вибором із каталогу (одиночний вибір).
+  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const { replaceItem } = useSessionItemEditing({
+    workoutId: o.activeWorkout?.id ?? "",
+    items: o.activeWorkout?.items ?? [],
+    recBy: o.rec.by,
+    injurySites: o.rec.injurySites,
+    updateWorkout: o.updateWorkout,
+    endedAt: o.activeWorkout?.endedAt,
+  });
+  // Пікер заміни живе лише в журналі; з виду пішли чи тренування змінилось —
+  // ціль заміни скидається (інакше при поверненні каталог відкрився б сам).
+  const replaceViewOk = o.view === "log" && Boolean(o.activeWorkout);
+  if (replaceTargetId !== null && !replaceViewOk) setReplaceTargetId(null);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const sessionCopy = messages.fizruk.session;
+  // Годинник тривалості — листовий компонент із власним тіком: корінь
+  // сторінки (рядки підходів, каталог) не перемальовується щосекунди.
+  const activeDurationClock = (
+    <ActiveDurationClock
+      startedAt={o.activeDurationStartedAt}
+      endedAt={o.activeDurationEndedAt}
+    />
+  );
 
   /**
    * Скільки разів кожна вправа вже в активному тренуванні. Каталог у
@@ -203,7 +230,7 @@ export function Workouts({
         {o.view === "home" ? (
           <WorkoutsHome
             activeWorkout={o.activeWorkout}
-            activeDuration={o.activeDuration}
+            activeDuration={activeDurationClock}
             recentWorkouts={o.recentWorkouts}
             activeProgramName={activeProgram?.name ?? null}
             onOpenSession={() => {
@@ -316,17 +343,25 @@ export function Workouts({
               {() => (
                 <WorkoutJournalSection
                   activeWorkout={o.activeWorkout}
-                  activeDuration={o.activeDuration}
+                  activeDuration={activeDurationClock}
                   focusItemId={focusItemId}
                   onOpenItem={(itemId) => {
                     if (!o.activeWorkout) return;
-                    onNavigate?.(
-                      itemId
-                        ? `workout/${o.activeWorkout.id}/${itemId}`
-                        : `workout/${o.activeWorkout.id}`,
-                    );
+                    const base = `workout/${o.activeWorkout.id}`;
+                    if (!itemId) {
+                      // «Список»: повернення назад, коли попередній запис
+                      // історії — список (інакше replace, без дубля).
+                      onNavigate?.(base, { back: true });
+                    } else if (focusItemId) {
+                      // Між сусідніми вправами replace: системне «Назад»
+                      // не ходить по всіх відкритих вправах.
+                      onNavigate?.(`${base}/${itemId}`, { replace: true });
+                    } else {
+                      onNavigate?.(`${base}/${itemId}`);
+                    }
                   }}
                   onAddExercise={() => setCatalogSheetOpen(true)}
+                  onBrowseCatalogForReplace={setReplaceTargetId}
                   onOpenExerciseInfo={(exerciseId) => {
                     const ex = o.exercises.find((e) => e.id === exerciseId);
                     if (ex) o.setSelected(ex);
@@ -360,6 +395,7 @@ export function Workouts({
             exercises={o.exercises}
             search={o.search}
             templates={o.templateApi.templates}
+            workouts={o.workouts}
             addTemplate={o.templateApi.addTemplate}
             updateTemplate={o.templateApi.updateTemplate}
             removeTemplate={o.templateApi.removeTemplate}
@@ -440,6 +476,38 @@ export function Workouts({
           </Sheet>
         )}
 
+        {o.view === "log" && (
+          <ReplaceCatalogSheet
+            open={
+              replaceTargetId !== null &&
+              Boolean(o.activeWorkout) &&
+              !o.activeWorkout?.endedAt
+            }
+            onClose={() => setReplaceTargetId(null)}
+            onPick={(ex) => {
+              if (replaceTargetId) replaceItem(replaceTargetId, ex);
+              setReplaceTargetId(null);
+            }}
+            catalog={{
+              q: o.q,
+              setQ: o.setQ,
+              equipmentFilter: o.equipmentFilter,
+              setEquipmentFilter: o.setEquipmentFilter,
+              locationFilter: o.locationFilter,
+              setLocationFilter: o.setLocationFilter,
+              equipmentUk: o.equipmentUk,
+              equipmentCounts: o.equipmentCounts,
+              grouped: o.grouped,
+              open: o.open,
+              setOpen: o.setOpen,
+              setSelected: o.setSelected,
+              recoveryConflictsForExercise: o.recoveryConflictsForExercise,
+              rec: o.rec,
+              musclesUk: o.musclesUk,
+            }}
+          />
+        )}
+
         <ExerciseDetailSheet
           selected={o.selected}
           onClose={() => o.setSelected(null)}
@@ -518,6 +586,7 @@ export function Workouts({
         />
       </div>
 
+      {o.longSessionDialog}
       <WorkoutsConfirmDialogs
         deleteExerciseConfirm={o.deleteExerciseConfirm}
         onDeleteExerciseConfirm={o.handleDeleteExerciseConfirm}

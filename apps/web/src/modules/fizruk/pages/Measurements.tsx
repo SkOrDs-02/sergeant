@@ -131,7 +131,7 @@ export function Measurements() {
         <SectionHeading
           as="div"
           size="xs"
-          variant="fizruk"
+          variant="text"
           className="flex items-center gap-1.5"
         >
           {messages.fizruk.measurements.manual}
@@ -178,7 +178,7 @@ export function Measurements() {
               >
                 {messages.fizruk.measurements.guideTitle}
               </SectionHeading>
-              <p className="mt-2 text-style-body text-subtle leading-relaxed">
+              <p className="mt-2 text-style-body text-muted leading-relaxed">
                 {messages.fizruk.measurements.guideIntro}
               </p>
             </div>
@@ -218,7 +218,7 @@ export function Measurements() {
                 rows={measurementGuideRows}
               />
             </div>
-            <p className="text-style-caption text-subtle leading-relaxed">
+            <p className="text-style-caption text-muted leading-relaxed">
               {messages.fizruk.measurements.guideDisclaimer}
             </p>
             <div className="flex flex-wrap gap-3 text-style-caption">
@@ -266,7 +266,7 @@ export function Measurements() {
             <h1 className="text-style-headline text-text">
               {messages.fizruk.progress.measurementsTitle}
             </h1>
-            <p className="text-style-caption text-subtle mt-0.5">
+            <p className="text-style-caption text-muted mt-0.5">
               {messages.fizruk.progress.measurementsSubtitle}
             </p>
           </div>
@@ -303,14 +303,14 @@ export function Measurements() {
             <div className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <SectionHeading as="div" size="xs" variant="fizruk">
+                  <SectionHeading as="div" size="xs" variant="text">
                     {messages.fizruk.measurements.lastEntry}{" "}
-                    <span className="ml-1 normal-case tracking-normal font-medium text-subtle">
+                    <span className="ml-1 normal-case tracking-normal font-medium text-muted">
                       · {stats.latestAt}
                     </span>
                   </SectionHeading>
                 </div>
-                <div className="text-style-caption text-subtle">
+                <div className="text-style-caption text-muted">
                   {Object.keys(deltas).length ? "Δ від попереднього" : ""}
                 </div>
               </div>
@@ -320,7 +320,7 @@ export function Measurements() {
                     key={f.id}
                     className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <SectionHeading as="div" size="xs" variant="fizruk">
+                    <SectionHeading as="div" size="xs" variant="text">
                       {f.label}
                     </SectionHeading>
                     {}
@@ -359,7 +359,7 @@ export function Measurements() {
         */}
         <Card padding="none">
           <div className="px-4 py-3 bg-panelHi border-b border-line">
-            <SectionHeading as="div" size="xs" variant="fizruk">
+            <SectionHeading as="div" size="xs" variant="text">
               {messages.fizruk.measurements.history}
             </SectionHeading>
           </div>
@@ -394,7 +394,7 @@ export function Measurements() {
                     {messages.actions.delete}
                   </button>
                 </div>
-                <div className="text-style-caption text-subtle mt-1">
+                <div className="text-style-caption text-muted mt-1">
                   {visibleFields
                     .map(
                       (f) =>
@@ -418,7 +418,7 @@ export function Measurements() {
                         : `+${hiddenCount} ${messages.fizruk.measurements.moreFieldsSuffix}`}
                       <MorphChevron
                         open={isRowExpanded}
-                        className="text-subtle"
+                        className="text-muted"
                       />
                     </button>
                   )}

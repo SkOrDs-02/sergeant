@@ -264,4 +264,51 @@ describe("ConfirmDialog — доступні імена скрима і кноп
     render(<ConfirmDialog open confirmLabel="Ок" title="T" />);
     expect(() => fireEvent.popState(window)).not.toThrow();
   });
+
+  describe("смуга для трею тостів (--sgt-sheet-footer-inset)", () => {
+    const VAR = "--sgt-sheet-footer-inset";
+    const root = document.documentElement;
+
+    function mockViewport(centered: boolean) {
+      const mm = vi.fn((query: string) => ({
+        matches: centered && query.includes("min-width"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      vi.stubGlobal("matchMedia", mm);
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: mm,
+      });
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    it("на телефоні публікує виміряну смугу панелі і знімає при закритті", () => {
+      mockViewport(false);
+      const spy = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          return this.getAttribute("role") === "alertdialog"
+            ? new DOMRect(0, window.innerHeight - 260, 390, 260)
+            : new DOMRect();
+        });
+      const view = render(<ConfirmDialog open confirmLabel="Ок" title="T" />);
+      expect(root.style.getPropertyValue(VAR)).toBe("260px");
+      view.rerender(<ConfirmDialog open={false} confirmLabel="Ок" />);
+      expect(root.style.getPropertyValue(VAR)).toBe("");
+      spy.mockRestore();
+    });
+
+    it("на широкому екрані (діалог по центру) змінну не ставить", () => {
+      mockViewport(true);
+      render(<ConfirmDialog open confirmLabel="Ок" title="T" />);
+      expect(root.style.getPropertyValue(VAR)).toBe("");
+    });
+  });
 });

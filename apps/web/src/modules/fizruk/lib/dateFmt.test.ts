@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-import { formatShortDate } from "./dateFmt";
+import { formatShortDate, formatShortDayKey } from "./dateFmt";
 
 describe("formatShortDate", () => {
   afterEach(() => {
@@ -14,13 +14,13 @@ describe("formatShortDate", () => {
   it("прибирає рік для дат поточного року", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 7, 8));
-    expect(formatShortDate(new Date(2026, 7, 7))).toBe("7 серп");
+    expect(formatShortDate(new Date(2026, 7, 7))).toBe("7 серп.");
   });
 
   it("показує повний рік для минулих років", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 7, 8));
-    expect(formatShortDate(new Date(2025, 7, 7))).toBe("7 серп 2025");
+    expect(formatShortDate(new Date(2025, 7, 7))).toBe("7 серп. 2025 р.");
   });
 
   it("межу року бере з годинника пристрою (ADR-0078), не з Києва", () => {
@@ -33,5 +33,19 @@ describe("formatShortDate", () => {
 
   it("повертає порожній рядок на нерозбірливій даті", () => {
     expect(formatShortDate("не дата")).toBe("");
+  });
+});
+
+describe("formatShortDayKey", () => {
+  it("дає той самий формат місяця, що доменні підписи Прогресу («лист.»)", () => {
+    expect(formatShortDayKey("2026-11-29", "2026-11-29")).toBe("29 лист.");
+    expect(formatShortDayKey("2026-03-03", "2026-11-29")).toBe("3 бер.");
+  });
+
+  it("дописує рік для іншого року й повертає порожньо на сміття", () => {
+    expect(formatShortDayKey("2025-03-03", "2026-11-29")).toBe(
+      "3 бер. 2025 р.",
+    );
+    expect(formatShortDayKey("не ключ")).toBe("");
   });
 });

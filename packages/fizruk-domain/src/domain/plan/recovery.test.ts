@@ -355,3 +355,54 @@ describe("describeDayRecovery", () => {
     expect(txt).toContain("Біцепс");
   });
 });
+
+describe("computeRecoveryForecast — planned і межа доби пристрою", () => {
+  it("planned-тренування не дає перевантаження", () => {
+    const f = computeRecoveryForecast(
+      ["2026-11-25"],
+      [
+        {
+          planned: true,
+          startedAt: "2026-11-25T08:00:00",
+          items: [
+            {
+              type: "strength",
+              musclesPrimary: ["chest"],
+              sets: [{ weightKg: 60, reps: 8 }],
+            } as never,
+          ],
+        },
+      ],
+      { chest: "Груди" },
+    );
+    expect(f["2026-11-25"]?.status).toBe("fresh");
+  });
+
+  it("кінець доби — за годинником пристрою (Нью-Йорк)", () => {
+    const orig = process.env["TZ"];
+    process.env["TZ"] = "America/New_York";
+    try {
+      // 23:00 локально 25.11 = 04:00Z 26.11: у київській доні було б 26-те.
+      const f = computeRecoveryForecast(
+        ["2026-11-25"],
+        [
+          {
+            startedAt: new Date(2026, 10, 25, 23, 0).toISOString(),
+            items: [
+              {
+                type: "strength",
+                musclesPrimary: ["chest"],
+                sets: [{ weightKg: 60, reps: 8 }],
+              } as never,
+            ],
+          },
+        ],
+        { chest: "Груди" },
+      );
+      expect(f["2026-11-25"]?.status).toBe("overworked");
+    } finally {
+      if (orig === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = orig;
+    }
+  });
+});

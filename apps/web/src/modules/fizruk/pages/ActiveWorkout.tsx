@@ -4,13 +4,14 @@
  */
 import { useEffect } from "react";
 import { Workouts } from "./Workouts";
+import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
 import { trackFizrukWorkoutRouteOpened } from "../lib/workoutTelemetry";
 
 interface ActiveWorkoutProps {
   workoutId: string;
   /** Вправа, відкрита на весь екран (`workout/<id>/<itemId>`). */
   focusItemId?: string | undefined;
-  onNavigate: (target: string) => void;
+  onNavigate: (target: string, options?: FizrukNavigateOptions) => void;
 }
 
 /** Route-owned active workout surface (`/fizruk/workout/:id`). */

@@ -156,3 +156,37 @@ describe("поріг повноцінного — підходи будь-яко
     expect(isLightWorkout(yoga)).toBe(true);
   });
 });
+
+describe("classifyWorkoutWeight — порожнє довге тренування", () => {
+  it("45 хв без підходів і без діла — легке", () => {
+    expect(
+      classifyWorkoutWeight({
+        startedAt: START,
+        endedAt: endedAfter(45 * 60),
+        items: [],
+      }),
+    ).toBe("light");
+    expect(
+      classifyWorkoutWeight({
+        startedAt: START,
+        endedAt: endedAfter(45 * 60),
+        items: [
+          {
+            type: "strength",
+            sets: [{ weightKg: 60, reps: 8, done: false } as never],
+          },
+        ],
+      }),
+    ).toBe("light");
+  });
+
+  it("«Заняття й час»: один item типу time ≥20 хв — повноцінне", () => {
+    expect(
+      classifyWorkoutWeight({
+        startedAt: START,
+        endedAt: endedAfter(30 * 60),
+        items: [{ type: "time", durationSec: 30 * 60 }],
+      }),
+    ).toBe("full");
+  });
+});

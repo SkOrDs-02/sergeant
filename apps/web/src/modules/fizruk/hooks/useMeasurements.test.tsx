@@ -34,6 +34,18 @@ describe("useMeasurements", () => {
     expect(result.current.entries[0]!.waistCm).toBe(90);
   });
 
+  it("два addEntry в одному тіку зберігають обидва записи", () => {
+    const { result } = renderHook(() => useMeasurements());
+    act(() => {
+      result.current.addEntry({ waistCm: 80 });
+      result.current.addEntry({ waistCm: 81 });
+    });
+    expect(result.current.entries).toHaveLength(2);
+    expect(result.current.entries.map((e) => e.waistCm).sort()).toEqual([
+      80, 81,
+    ]);
+  });
+
   it("strips out-of-range and non-finite values", () => {
     const { result } = renderHook(() => useMeasurements());
     act(() => {

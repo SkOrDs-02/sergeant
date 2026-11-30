@@ -2,17 +2,13 @@
  * Рекорди й суми для вправ на час і дистанцію (спека
  * `fizruk-exercise-measure-type.md`, § Рекорди за типом).
  *
- * Вага × повтори має свій рекорд — e1RM (`getExercisePR`, `workoutStats.ts`).
- * Тут — те, чого Еплі не міряє: найдовший ОДИНОЧНИЙ підхід на час і найдовша
- * дистанція одного підходу. Вага на `weight_time` / `weight_distance` —
- * контекст рядка рекорду, а не рекорд: одна величина на тип, щоб борд не
- * множився.
+ * Самі рекорди (найдовший підхід, дистанція, темп) рахує
+ * `records/measureRecords.ts`; тут лишились предикати й суми підходів.
  */
 
 import {
   itemMeasure,
   measureCountsBy,
-  type ExerciseMeasure,
   type MeasureItemLike,
 } from "./measure.js";
 import {
@@ -38,15 +34,6 @@ export interface RecordWorkoutLike {
   readonly [key: string]: unknown;
 }
 
-export interface ExerciseMeasureRecord {
-  readonly measure: ExerciseMeasure;
-  readonly dimension: "time" | "distance";
-  /** Секунди (час) або метри (дистанція) найкращого підходу. */
-  readonly best: number;
-  readonly weightKg: number;
-  readonly date: string | null;
-}
-
 function num(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -64,34 +51,6 @@ export function setMeasureValue(
     dimension: dim,
     value: num(dim === "time" ? set.durationSec : set.distanceM),
   };
-}
-
-/** Рекорд вправи на час чи дистанцію; для повторів — `null` (там e1RM). */
-export function getExerciseMeasureRecord(
-  workouts:
-    readonly (RecordWorkoutLike | null | undefined)[] | null | undefined,
-  exerciseId: string,
-): ExerciseMeasureRecord | null {
-  let best: ExerciseMeasureRecord | null = null;
-  for (const w of workouts || []) {
-    for (const it of w?.items || []) {
-      if (!it || it.exerciseId !== exerciseId) continue;
-      for (const s of it.sets || []) {
-        const v = setMeasureValue(s, it);
-        if (!v || v.value <= 0) continue;
-        if (!best || v.value > best.best) {
-          best = {
-            measure: itemMeasure(it),
-            dimension: v.dimension,
-            best: v.value,
-            weightKg: num(s?.weightKg),
-            date: w?.startedAt ?? null,
-          };
-        }
-      }
-    }
-  }
-  return best;
 }
 
 /** Чи має вправа хоч один зарахований підхід на час чи дистанцію. */

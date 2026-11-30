@@ -47,6 +47,19 @@ import {
   clearFizrukSqliteCache,
 } from "../lib/sqliteReader";
 
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»), а тест без
+// ToastProvider.
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({
+    show: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+
 const mockNavigate = vi.fn();
 // Типізовано САМИМ пропсовим типом сторінки, а не виведено з літерала:
 // `Partial<typeof defaultProps>` звужував перекриття до тих ключів, що тут
@@ -194,31 +207,39 @@ describe("Dashboard — guest, no data (real hooks + real children)", () => {
     expect(window.sessionStorage.getItem("fizruk_workouts_mode")).toBeNull();
   });
 
-  it("порожній план БЕЗ `onQuickStart` лишає стару пару кнопок", () => {
-    // Парний до наступного: доводить, що нова головна кнопка з'являється
-    // САМЕ від пропа, а не завжди. Без цього кейсу тест нижче не відрізняв
-    // би «кнопка з'явилась, бо є проп» від «кнопка з'явилась завжди».
+  it("порожній план БЕЗ `onRequestStart` лишає стару пару кнопок", () => {
+    // Парний до наступного: нова головна кнопка з'являється САМЕ від пропа.
     renderDashboard();
     expect(
       screen.queryByRole("button", { name: "Швидкий старт" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Почати тренування" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("порожній план пропонує ПОЧАТИ, коли старт доступний", async () => {
-    // PR-Z6. До цього на першому запуску Огляд не мав жодної кнопки, що
-    // стартує тренування: «Створити шаблон» і «До програм» вели у списки,
-    // а єдиний старт жив на сусідній вкладці «Тренування».
+  it("порожній Огляд: «Почати тренування» замість «Швидкого старту», тап лише просить аркуш", async () => {
+    // Рішення власника 2026-11-29: порожньої сесії в один тап немає ніде.
+    // Кнопка не створює тренування, а віддає хосту запит відкрити аркуш
+    // вибору способу старту (канон §3).
     const user = userEvent.setup();
-    const onQuickStart = vi.fn();
-    renderDashboard({ onQuickStart });
+    const onRequestStart = vi.fn();
+    const onStartProgramWorkout = vi.fn();
+    renderDashboard({ onRequestStart, onStartProgramWorkout });
 
+    expect(
+      screen.queryByRole("button", { name: "Швидкий старт" }),
+    ).not.toBeInTheDocument();
     await user.click(
-      await screen.findByRole("button", { name: "Швидкий старт" }),
+      await screen.findByRole("button", { name: "Почати тренування" }),
     );
-    expect(onQuickStart).toHaveBeenCalledTimes(1);
+    expect(onRequestStart).toHaveBeenCalledTimes(1);
+    expect(onStartProgramWorkout).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
 
-    // Шлях до шаблонів не зник, а опустився на щабель нижче — інакше
-    // правка міняла б одну відсутню дію на іншу.
+    // Шлях до шаблонів не зник, а опустився на щабель нижче.
     expect(
       screen.getByRole("button", { name: /створити шаблон/i }),
     ).toBeInTheDocument();

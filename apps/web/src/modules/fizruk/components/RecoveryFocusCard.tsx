@@ -58,6 +58,19 @@ export function RecoveryFocusCard({
     [rec.avoid, musclesUk],
   );
 
+  const atlasButton = (
+    <Button
+      variant="outline"
+      tone="neutral"
+      size="sm"
+      className="min-h-[44px] px-3 shrink-0"
+      onClick={() => onOpenAtlas?.()}
+      aria-label="Відкрити атлас мʼязів"
+    >
+      Атлас
+    </Button>
+  );
+
   return (
     <Card
       as="section"
@@ -70,55 +83,27 @@ export function RecoveryFocusCard({
       tone="fizruk"
       aria-label="Відновлення та фокус тренування"
     >
-      <div className="flex items-start justify-between gap-2">
-        {/*
-          Toggle row was previously a borderless trailing-chevron button —
-          read as plain heading text on the panel background. Switched to a
-          leading caret + soft hover surface (matches `JournalEntryCard`'s
-          collapse pattern) so the row reads as an obvious tap target. The
-          Atlas CTA next to it moved from `ghost` to the `fizruk-soft`
-          variant for the same reason: a filled, branded pill is unambiguous
-          where a transparent ghost label looked like inert text.
-        */}
-        {/* AI-CONTEXT: `<h2>` wraps the WHOLE toggle button (WAI-ARIA
-            disclosure/accordion pattern) instead of living inside it — a
-            heading nested inside a native `<button>` loses its heading
-            semantics for most AT (defect #2). `contents` drops the h2's
-            own box so it doesn't affect the flex layout; `block` on the
-            former-heading text keeps the description paragraph below it
-            on its own line (no longer implicit from `<h2>` being a block
-            element by default). */}
-        <h2 className="contents">
-          <button
-            type="button"
-            className="focus-ring min-w-0 flex-1 text-left flex items-start gap-2 rounded-lg px-2 py-2 -mx-2 -my-2 hover:bg-panelHi/80 active:bg-panelHi transition-colors"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-          >
-            <span className="block min-w-0 flex-1 text-style-title text-text">
-              Відновлення й фокус
-            </span>
-            <span className="text-style-body text-muted">
-              {open
-                ? messages.fizruk.disclosure.hide
-                : messages.fizruk.disclosure.show}
-            </span>
-          </button>
-        </h2>
-        <Button
-          variant="outline"
-          tone="neutral"
-          size="sm"
-          // AI-DANGER: розмір контрола на `Button`, не текст — див.
-          // той самий випадок у WorkoutCatalogSection.
-
-          className="h-9 min-h-[40px] px-3 text-xs shrink-0"
-          onClick={() => onOpenAtlas?.()}
-          aria-label="Відкрити атлас мʼязів"
+      {/* Рядок 1: назва на всю ширину + текстова дія «Сховати». Рядок 2
+          (у `BodyAtlas`): перемикач «Спереду / Ззаду» ліворуч, «Атлас»
+          праворуч; у згорнутому стані лишається лише «Атлас». */}
+      <h2 className="contents">
+        <button
+          type="button"
+          className="focus-ring flex min-h-[44px] w-full min-w-0 items-center gap-2 rounded-lg px-2 -mx-2 text-left hover:bg-panelHi/80 active:bg-panelHi transition-colors"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
         >
-          Атлас
-        </Button>
-      </div>
+          <span className="block min-w-0 flex-1 text-style-title text-text">
+            Відновлення й фокус
+          </span>
+          <span className="shrink-0 text-style-body text-muted">
+            {open
+              ? messages.fizruk.disclosure.hide
+              : messages.fizruk.disclosure.show}
+          </span>
+        </button>
+      </h2>
+      {!open && <div className="mt-2 flex justify-end">{atlasButton}</div>}
 
       {open && (
         <>
@@ -132,13 +117,18 @@ export function RecoveryFocusCard({
             (скарга власника 2026-08-08).
           */}
           <div className="mt-3">
-            <BodyAtlas data={atlasData} compact onOpenFull={onOpenAtlas} />
+            <BodyAtlas
+              data={atlasData}
+              compact
+              onOpenFull={onOpenAtlas}
+              toolbarEnd={atlasButton}
+            />
           </div>
 
           {/* Крапки тим самим `heatColor`, що й силует: статусні
               `bg-success/warning/danger` у темній темі розходились із
               chart-шкалою мапи (redesign v3.2, дрібне). */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-style-caption text-subtle mb-3 mt-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-style-caption text-muted mb-3 mt-3">
             {LEGEND.map(([label, value]) => (
               <span key={label} className="inline-flex items-center gap-1">
                 <span
@@ -173,7 +163,7 @@ export function RecoveryFocusCard({
           )}
 
           <div className="mt-4 pt-3 border-t border-line">
-            <SectionHeading as="p" size="xs" variant="fizruk" className="mb-2">
+            <SectionHeading as="p" size="xs" variant="text" className="mb-2">
               Пріоритет після відпочинку
             </SectionHeading>
             <div className="flex flex-wrap gap-2">

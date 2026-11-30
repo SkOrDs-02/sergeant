@@ -166,7 +166,16 @@ describe("useTrainingProgram", () => {
         {
           startedAt: "2026-04-20T10:00:00",
           endedAt: "2026-04-20T10:40:00",
-          items: [],
+          items: [
+            {
+              type: "strength",
+              sets: [
+                { weightKg: 60, reps: 5, done: true },
+                { weightKg: 60, reps: 5, done: true },
+                { weightKg: 60, reps: 5, done: true },
+              ],
+            },
+          ],
           programRef: { programId: "starting_strength", slot: 0 },
         },
       ];

@@ -635,27 +635,55 @@ describe("WorkoutItemCard — time / distance", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders a single duration input for a time item and writes durationSec", () => {
+  it("time item: хвилини й секунди пишуть durationSec у секундах", () => {
     renderCard({ it: makeItem({ type: "time", durationSec: 30 }) });
-    const input = screen.getByRole("spinbutton", {
-      name: "Тривалість у секундах",
+    const sec = screen.getByRole("spinbutton", {
+      name: "Тривалість, секунди",
     });
-    fireEvent.change(input, { target: { value: "45" } });
+    fireEvent.change(sec, { target: { value: "45" } });
     expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { durationSec: 45 });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: "Тривалість, хвилини" }),
+      { target: { value: "45" } },
+    );
+    // 45 хв + 30 с, що вже стояли в полі секунд.
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", {
+      durationSec: 2730,
+    });
+  });
+
+  it("секунди понад 59 переносяться в хвилини", () => {
+    renderCard({ it: makeItem({ type: "time", durationSec: 0 }) });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: "Тривалість, секунди" }),
+      { target: { value: "90" } },
+    );
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { durationSec: 90 });
   });
 
   it("renders distance + duration inputs and cardio metrics for a distance item", () => {
     renderCard({
       it: makeItem({ type: "distance", distanceM: 1000, durationSec: 300 }),
     });
-    fireEvent.change(
-      screen.getByRole("spinbutton", { name: "Дистанція в метрах" }),
-      {
-        target: { value: "1200" },
-      },
-    );
+    // Кілометри з комою (і з крапкою) → метри в сховищі.
+    const km = screen.getByRole("textbox", { name: "Дистанція в кілометрах" });
+    expect(km).toHaveValue("1");
+    fireEvent.change(km, { target: { value: "5,2" } });
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { distanceM: 5200 });
+    fireEvent.change(km, { target: { value: "1.2" } });
     expect(updateItem).toHaveBeenCalledWith("w1", "it-1", { distanceM: 1200 });
     expect(screen.getByText(/Темп/)).toBeInTheDocument();
+  });
+
+  it("D2: «0» поверх 5 км не стирається, «5,2555» не стрибає, на blur канонічний вигляд", () => {
+    renderCard({ it: makeItem({ type: "distance", distanceM: 5000 }) });
+    const km = screen.getByRole("textbox", { name: "Дистанція в кілометрах" });
+    fireEvent.change(km, { target: { value: "0" } });
+    expect(km).toHaveValue("0");
+    fireEvent.change(km, { target: { value: "5,2555" } });
+    expect(km).toHaveValue("5,2555");
+    fireEvent.blur(km);
+    expect(km).toHaveValue("5,256");
   });
 
   it("renders the last-time hint for a time entry", () => {

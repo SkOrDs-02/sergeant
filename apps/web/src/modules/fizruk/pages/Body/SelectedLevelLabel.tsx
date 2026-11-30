@@ -36,7 +36,7 @@ export function SelectedLevelLabel({
   // its reserved height instead of collapsing to zero before any pick.
   return (
     <p
-      className="mt-1.5 text-style-caption text-subtle text-center"
+      className="mt-1.5 text-style-caption text-muted text-center"
       aria-live="polite"
     >
       {value == null ? "\u00A0" : `${shortLabel}: ${labels[value]}`}

@@ -51,6 +51,16 @@ function confirmFinish() {
   );
 }
 
+/** Порожнє тренування: завершення лишається кнопкою «Все одно завершити». */
+function confirmFinishEmpty() {
+  fireEvent.click(screen.getByTestId("finish-btn"));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Все одно завершити",
+    }),
+  );
+}
+
 function strengthItem(sets: number): WorkoutItem {
   return {
     id: `i-${sets}`,
@@ -179,7 +189,7 @@ describe("WorkoutJournalSection — телеметрія завершення", 
     const props = baseProps();
     renderSection(props);
 
-    confirmFinish();
+    confirmFinishEmpty();
 
     expect(finishPayload()).toMatchObject({ items: 0, has_sets: false });
   });
@@ -269,7 +279,7 @@ describe("WorkoutJournalSection — телеметрія завершення", 
     });
     renderSection(props);
 
-    confirmFinish();
+    confirmFinishEmpty();
 
     expect(finishPayload()).toMatchObject({ sets: 0, has_sets: false });
   });

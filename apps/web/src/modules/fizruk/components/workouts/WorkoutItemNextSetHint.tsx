@@ -7,10 +7,11 @@ import {
   programPlanTargetReps,
   progressionTopSet,
   suggestNextSet,
-  uncappedEpley1rm,
+  epley1rmClamped,
 } from "@sergeant/fizruk-domain";
 import type {
   ReadinessAnswer,
+  SuggestedNextSetResult,
   WorkoutProgramRef,
   WorkoutVariantChoice,
 } from "@sergeant/fizruk-domain";
@@ -53,6 +54,45 @@ const RETURN_REASON_TEXT: Record<string, string> = {
 };
 
 /**
+ * Підказка наступного підходу (з режимом повернення й готовністю) — одне
+ * обчислення на картку-підказку і на базу кроків `SetSteppers`, щоб «+2,5»
+ * не рахувався від сирого «було» там, де підказка вже знижена.
+ */
+export function computeNextSetSuggestion({
+  last,
+  exerciseId,
+  readiness,
+  programRef,
+}: {
+  last: LastByExerciseEntry | undefined;
+  exerciseId: string | null | undefined;
+  readiness?: ReadinessAnswer | null | undefined;
+  programRef?: WorkoutProgramRef | null | undefined;
+}): SuggestedNextSetResult | null {
+  if (last?.type !== "strength") return null;
+
+  const best = progressionTopSet(filterNonEmptyStrengthSets(last.sets));
+  if (!best) return null;
+
+  // Режим повернення дивиться на ВСЮ історію вправи, а не лише на останню
+  // сесію (аудит `logic-04`): одне легке заняття після паузи його не знімає,
+  // як і на сторінці вправи.
+  const aging = computeNextSetAging({
+    lastBest1rm: epley1rmClamped(best),
+    lastSessionAt: last._startedAt ?? null,
+    sessions: last._sessions,
+    injuryClearedAt: last._injuryClearedAt ?? null,
+  });
+  return suggestNextSet(best, {
+    exercise: exerciseId ? findExerciseById(exerciseId) : null,
+    aging,
+    ...(readiness ? { readiness } : {}),
+    // План сесії програми (5×5) сильніший за діапазон каталогу.
+    targetReps: programPlanTargetReps(programRef),
+  });
+}
+
+/**
  * Підказка ваги й повторів у момент запису підходу.
  *
  * Це підказка, а не автомат: значення підставляється в поле лише по тапу і
@@ -73,26 +113,12 @@ export function WorkoutItemNextSetHint({
   programRef,
   onApply,
 }: WorkoutItemNextSetHintProps) {
-  if (isReadOnly || last?.type !== "strength") return null;
-
-  const best = progressionTopSet(filterNonEmptyStrengthSets(last.sets));
-  if (!best) return null;
-
-  // Режим повернення дивиться на ВСЮ історію вправи, а не лише на останню
-  // сесію (аудит `logic-04`): одне легке заняття після паузи його не знімає,
-  // як і на сторінці вправи.
-  const aging = computeNextSetAging({
-    lastBest1rm: uncappedEpley1rm(best),
-    lastSessionAt: last._startedAt ?? null,
-    sessions: last._sessions,
-    injuryClearedAt: last._injuryClearedAt ?? null,
-  });
-  const suggestion = suggestNextSet(best, {
-    exercise: exerciseId ? findExerciseById(exerciseId) : null,
-    aging,
-    ...(readiness ? { readiness } : {}),
-    // План сесії програми (5×5) сильніший за діапазон каталогу.
-    targetReps: programPlanTargetReps(programRef),
+  if (isReadOnly) return null;
+  const suggestion = computeNextSetSuggestion({
+    last,
+    exerciseId,
+    readiness,
+    programRef,
   });
   if (!suggestion) return null;
 

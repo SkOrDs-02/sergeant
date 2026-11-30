@@ -377,7 +377,9 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     view,
     mode: view === "log" ? "log" : "catalog",
     activeWorkout: null,
-    activeDuration: 0,
+    activeDurationStartedAt: null,
+    activeDurationEndedAt: null,
+    longSessionDialog: null,
     recentWorkouts: [],
     workouts: [],
     activeWorkoutId: null,
@@ -434,7 +436,6 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     handlePullRefresh: vi.fn(),
     handleDeleteExerciseConfirm: vi.fn(),
     handleRiskyTemplateConfirm: vi.fn(),
-    handleQuickStart: vi.fn(),
     startWorkoutFromTemplate: vi.fn(),
     repeatWorkout: vi.fn(),
     summarizeWorkoutForFinish: vi.fn(),
@@ -599,11 +600,26 @@ describe("Workouts page — log view", () => {
 
     expect(onNavigate.mock.calls).toEqual([
       ["workout/w1/i1"],
-      ["workout/w1"],
+      ["workout/w1", { back: true }],
       ["exercise/e1"],
       ["workouts"],
     ]);
     expect(setSelected).toHaveBeenCalledWith({ id: "e1" });
+  });
+
+  it("між сусідніми вправами сесії навігація йде replace, зі списку - push", () => {
+    const onNavigate = vi.fn();
+    mockedOrchestrator.mockReturnValue(
+      makeOrchestrator("log", {
+        activeWorkout: { id: "w1", endedAt: null },
+      }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
+    );
+    // Вправа вже відкрита (`focusItemId`): сусідня замінює запис історії.
+    renderWorkouts({ onNavigate, focusItemId: "i0" });
+    fireEvent.click(screen.getByTestId("journal-open-item"));
+    expect(onNavigate).toHaveBeenCalledWith("workout/w1/i1", {
+      replace: true,
+    });
   });
 
   it("does not select an exercise that is absent from the local catalog", () => {
@@ -792,17 +808,17 @@ describe("Workouts page — home action wiring", () => {
     // Рішення власника 2026-09-16: спосіб старту обирають усередині аркуша
     // (шаблон / підбір вправ / програма), тож кнопка більше не створює
     // порожнє тренування напряму.
-    const handleQuickStart = vi.fn();
+    const startWorkoutFromTemplate = vi.fn();
     mockedOrchestrator.mockReturnValue(
       makeOrchestrator("home", {
-        handleQuickStart,
+        startWorkoutFromTemplate,
       }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
     );
 
     renderWorkouts();
     fireEvent.click(screen.getByTestId("request-start"));
 
-    expect(handleQuickStart).not.toHaveBeenCalled();
+    expect(startWorkoutFromTemplate).not.toHaveBeenCalled();
     expect(screen.getByTestId("quick-start-sheet")).toBeInTheDocument();
   });
 

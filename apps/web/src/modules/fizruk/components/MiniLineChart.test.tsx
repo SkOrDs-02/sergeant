@@ -195,8 +195,11 @@ describe("MiniLineChart", () => {
       // exact ratio (160 * 3.2 = 512) or the SVG's default
       // `preserveAspectRatio="xMidYMid meet"` letterboxes the content and
       // scrub coordinates drift off the cursor on wide desktop layouts.
-      expect(svg).toHaveClass("max-h-[160px]");
-      expect(svg).toHaveClass("max-w-[512px]");
+      // Кап ширини тепер на обгортці (вона ж носій HTML-підписів осей),
+      // SVG — block w-full h-auto: висота виходить із пропорції.
+      expect(svg.parentElement).toHaveClass("max-w-[512px]");
+      expect(svg).toHaveClass("block", "w-full", "h-auto");
+      expect(svg.querySelectorAll("text")).toHaveLength(0);
       expect(512 / 160).toBeCloseTo(320 / 100);
     });
 

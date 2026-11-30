@@ -17,6 +17,8 @@ import { Button } from "@shared/components/ui/Button";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
+import { findActiveWorkout } from "./lib/findActiveWorkout";
+import { useResolveActiveWorkout } from "./hooks/useResolveActiveWorkout";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { usePwaAction } from "@shared/hooks/usePwaAction";
 import { useExerciseCatalog } from "./hooks/useExerciseCatalog";
@@ -24,7 +26,6 @@ import { useFizrukProgramStart } from "./hooks/useFizrukProgramStart";
 import { useRecovery } from "./hooks/useRecovery";
 import { useInjuries } from "./hooks/useInjuries";
 import { HARD_BLOCK_START_COPY } from "./components/workouts/WorkoutsConfirmDialogs";
-import { useFizrukQuickStart } from "./hooks/useFizrukQuickStart";
 import { useFizrukDualWriteBoot } from "./hooks/useFizrukDualWriteBoot";
 import { useFizrukSqliteReadBoot } from "./hooks/useFizrukSqliteReadBoot";
 import { useFizrukWorkoutReminder } from "./hooks/useFizrukWorkoutReminder";
@@ -54,7 +55,20 @@ interface FizrukAppProps {
   onPwaActionConsumed?: () => void;
 }
 
-export default function FizrukApp({
+/**
+ * Провайдер таймера відпочинку стоїть ЗОВНІ тіла: шлях конфлікту старту
+ * (`useResolveActiveWorkout`) скидає таймер старої сесії, а читати контекст
+ * із компонента, що сам його створює, не можна.
+ */
+export default function FizrukApp(props: FizrukAppProps = {}) {
+  return (
+    <RestTimerProvider>
+      <FizrukAppBody {...props} />
+    </RestTimerProvider>
+  );
+}
+
+function FizrukAppBody({
   onGoToHub,
   onOpenSettings,
   onOpenModule,
@@ -142,36 +156,33 @@ export default function FizrukApp({
     onRecoveryConflict: (start) => setPendingRiskyProgramStart(() => start),
   });
 
-  // Той самий `onConflict`, що й у програмного старту: діалог «уже є
-  // активне тренування» один на обидва шляхи, тож людина не бачить двох
-  // схожих модалок залежно від того, звідки почала.
-  const handleQuickStart = useFizrukQuickStart({
-    workouts,
-    createWorkout,
-    navigate,
-    onConflict: (start) => setPendingProgramStart(() => start),
-  });
-
+  // Активне тренування (указівник сесії), а не перше незавершене в списку:
+  // інакше «Завершити» могло закрити не те. Без указівника (стерся) беремо
+  // перше незавершене, як і детектор конфлікту.
+  const activeWorkoutId = useActiveFizrukWorkout();
+  const { resolve: resolveStaleWorkout, longSessionDialog } =
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
-    const current = workouts.find((workout) => !workout.endedAt);
+    const current = findActiveWorkout(workouts, activeWorkoutId);
     const start = pendingProgramStart;
     if (!current || !start) return;
-    if (resolution === "finish") endWorkout(current.id);
-    else deleteWorkout(current.id);
     setPendingProgramStart(null);
-    start();
+    resolveStaleWorkout(current, resolution, start);
   };
 
-  // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) відкриває
-  // аркуш «Почати тренування», а не лише веде на сторінку: стан аркуша
-  // живе у `Workouts`, тож сюди йде лічильник-запит, а не boolean —
-  // повторний інтент має відкрити аркуш і після того, як його закрили.
+  // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) і кнопка
+  // «Почати тренування» на порожньому Огляді відкривають аркуш вибору
+  // способу, а не лише ведуть на сторінку: стан аркуша живе у `Workouts`,
+  // тож сюди йде лічильник-запит, а не boolean — повторний запит має
+  // відкрити аркуш і після того, як його закрили. Порожньої сесії в один
+  // тап немає ніде (канон §3, рішення власника 2026-09-16 і 2026-11-29).
   const [quickStartRequest, setQuickStartRequest] = useState(0);
+  const openStartSheet = () => {
+    navigate("workouts");
+    setQuickStartRequest((n) => n + 1);
+  };
   usePwaAction(pwaAction, onPwaActionConsumed, {
-    start_workout: () => {
-      navigate("workouts");
-      setQuickStartRequest((n) => n + 1);
-    },
+    start_workout: openStartSheet,
   });
 
   // First-run flag bookkeeping. Fizruk's Dashboard already surfaces an
@@ -195,7 +206,6 @@ export default function FizrukApp({
   // now stays present everywhere. `fizrukNavActiveId` resolves which tab
   // should read as active on routes that don't own one of their own
   // (Атлас → «Моє тіло», Вправа → «Тренування», …).
-  const activeWorkoutId = useActiveFizrukWorkout();
   const handleFabClick = () => {
     if (activeWorkoutId) navigate(`workout/${activeWorkoutId}`);
   };
@@ -236,7 +246,7 @@ export default function FizrukApp({
 
   return (
     <ModuleAccentContext.Provider value={null}>
-      <RestTimerProvider>
+      <>
         {/* Module-level rest-timer overlay — rendered above the router so it
           survives navigation between Огляд / Атлас / Тренування while a
           rest countdown is active (audit-06 F3). */}
@@ -294,14 +304,16 @@ export default function FizrukApp({
               todaySession={todaySession}
               restSession={restSession}
               quickStartRequest={quickStartRequest}
-              onNavigate={(target) => navigate(target)}
+              onNavigate={(target, options) =>
+                options ? navigate(target, options) : navigate(target)
+              }
               onStartProgramWorkout={(session, program, slot) =>
                 handleStartProgramWorkout(session, {
                   programId: program.id,
                   slot,
                 })
               }
-              onQuickStart={handleQuickStart}
+              onRequestStart={openStartSheet}
               onOpenModule={onOpenModule}
             />
           </SwipePages>
@@ -354,6 +366,7 @@ export default function FizrukApp({
               </div>
             }
           />
+          {longSessionDialog}
           {showFab && (
             <CornerAction
               label={messages.fizruk.resumeWorkoutFab}
@@ -361,7 +374,7 @@ export default function FizrukApp({
             />
           )}
         </ModuleShell>
-      </RestTimerProvider>
+      </>
     </ModuleAccentContext.Provider>
   );
 }

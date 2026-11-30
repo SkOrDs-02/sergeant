@@ -1303,8 +1303,11 @@ const preset = {
         },
         // 12px floor — Hard Rule #16. Fixed (non-fluid) so the floor
         // never drifts below readability on any viewport.
+        // `max(0.75rem, 12px)`: на корені 15px (`mobile.css`, ≤360px) чисті
+        // 0.75rem дають 11.25px; `max()` тримає підлогу 12px, а при збільшеному
+        // тексті (корінь 200%) далі росте з rem.
         ".text-style-caption": {
-          fontSize: "0.75rem",
+          fontSize: "max(0.75rem, 12px)",
           lineHeight: "1.4",
           fontWeight: "400",
           letterSpacing: "0.005em",
@@ -1333,7 +1336,7 @@ const preset = {
         // секцією, тож ціна силуету, описана вище, мала. Смужку `SectionHeading`
         // знято.
         ".text-style-overline": {
-          fontSize: "0.75rem",
+          fontSize: "max(0.75rem, 12px)",
           lineHeight: "1.4",
           fontWeight: "600",
           letterSpacing: "0.06em",

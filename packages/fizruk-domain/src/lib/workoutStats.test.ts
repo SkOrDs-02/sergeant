@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   classifyReadiness,
   compareIsoDesc,
@@ -22,6 +22,12 @@ import {
 } from "./workoutStats";
 import { computeOneRmAging } from "../domain/workouts/oneRmAging";
 
+const ORIGINAL_TZ = process.env["TZ"];
+function setDeviceTz(tz: string | undefined) {
+  if (tz === undefined) delete process.env["TZ"];
+  else process.env["TZ"] = tz;
+}
+
 describe("epley1rm", () => {
   it("returns 0 for nullish, zero, or negative inputs", () => {
     expect(epley1rm(null, 5)).toBe(0);
@@ -32,6 +38,11 @@ describe("epley1rm", () => {
 
   it("estimates 1RM for positive weight and reps", () => {
     expect(epley1rm(100, 5)).toBeCloseTo(100 * (1 + 5 / 30));
+  });
+
+  it("один повтор — це і є максимум: 100×1 = 100, а не 103.33", () => {
+    expect(epley1rm(100, 1)).toBe(100);
+    expect(epley1rm(100, 2)).toBeCloseTo(100 * (1 + 2 / 30));
   });
 
   it("excludes sets above the 10-rep safety cap", () => {
@@ -163,8 +174,13 @@ describe("personalRecordsExerciseCount", () => {
 });
 
 describe("weeklyVolumeSeriesNow", () => {
+  beforeEach(() => {
+    // ADR-0078: тиждень — за годинником пристрою; пристрій у Києві.
+    setDeviceTz("Europe/Kyiv");
+  });
   afterEach(() => {
     vi.useRealTimers();
+    setDeviceTz(ORIGINAL_TZ);
   });
 
   it("returns 7 volume slots", () => {
@@ -193,9 +209,9 @@ describe("weeklyVolumeSeriesNow", () => {
     };
   }
 
-  // Domain invariant: week boundaries are Europe/Kyiv, not the host tz.
+  // ADR-0078: межі тижня — за годинником пристрою (тут пристрій у Києві).
   // Mon 2026-06-08 00:00 Kyiv (EEST, UTC+3) = 2026-06-07T21:00:00Z.
-  it("anchors the Mon..Sun week to Europe/Kyiv regardless of host tz", () => {
+  it("anchors the Mon..Sun week to the device clock (Kyiv device)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-10T12:00:00Z")); // Wed of that week
 
@@ -211,7 +227,7 @@ describe("weeklyVolumeSeriesNow", () => {
 
   // Графік не має малювати майбутні дні тижня нулями: лінія падала в 0 після
   // «сьогодні» і читалась як провал (скрин /fizruk/progress, 2026-11-17).
-  it("повертає індекс сьогоднішнього дня в київському тижні", () => {
+  it("повертає індекс сьогоднішнього дня в тижні пристрою", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-10T12:00:00Z")); // Ср
     expect(weeklyVolumeSeriesNow([]).todayIndex).toBe(2);
@@ -242,11 +258,16 @@ describe("weeklyVolumeSeriesNow", () => {
 });
 
 describe("countCompletedInCurrentWeek", () => {
+  beforeEach(() => {
+    // ADR-0078: тиждень — за годинником пристрою; пристрій у Києві.
+    setDeviceTz("Europe/Kyiv");
+  });
   afterEach(() => {
     vi.useRealTimers();
+    setDeviceTz(ORIGINAL_TZ);
   });
 
-  it("uses the Kyiv week boundary, not the host-local one", () => {
+  it("uses the device week boundary (Kyiv device)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-10T12:00:00Z"));
 
@@ -264,20 +285,73 @@ describe("countCompletedInCurrentWeek", () => {
     ).toBe(2);
   });
 
-  it("skips workouts without endedAt or with an unparsable startedAt", () => {
+  it("skips workouts without endedAt or without any parsable timestamp", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-10T12:00:00Z"));
     expect(
       countCompletedInCurrentWeek([
         { startedAt: "2026-06-10T10:00:00Z", items: [] }, // no endedAt
+        { startedAt: "x", endedAt: "not-a-date", items: [] }, // нічого не розібрати
+      ]),
+    ).toBe(0);
+  });
+
+  it("якір — endedAt, як у computeWeeklyTotals; startedAt лише запасний", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-10T12:00:00Z"));
+    expect(
+      countCompletedInCurrentWeek([
         {
           startedAt: "not-a-date",
           endedAt: "2026-06-10T10:00:00Z",
           items: [],
-        }, // unparsable startedAt
-        { endedAt: "2026-06-10T10:00:00Z", items: [] }, // no startedAt at all
+        },
       ]),
+    ).toBe(1);
+  });
+
+  // Нд 23:30 → Пн 00:30 за годинником пристрою: сесію зараховує тиждень, у
+  // якому вона ЗАВЕРШИЛАСЬ, і обидва лічильники кажуть те саме.
+  it("сесія через північ неділі → понеділка: обидва лічильники в одному тижні", () => {
+    vi.useFakeTimers();
+    const workout = {
+      startedAt: "2026-06-07T20:30:00Z", // Нд 23:30 Київ
+      endedAt: "2026-06-07T21:30:00Z", // Пн 00:30 Київ
+      items: [{ type: "strength", sets: [{ weightKg: 60, reps: 5 }] }],
+    };
+    const thisWeekNow = Date.parse("2026-06-10T12:00:00Z");
+    const prevWeekNow = Date.parse("2026-06-07T21:00:00Z") - 3_600_000; // Нд 23:00
+
+    expect(countCompletedInCurrentWeek([workout], thisWeekNow)).toBe(1);
+    expect(weeklyVolumeSeriesNow([workout], thisWeekNow).volumeKg).toEqual([
+      300, 0, 0, 0, 0, 0, 0,
+    ]);
+    expect(countCompletedInCurrentWeek([workout], prevWeekNow)).toBe(0);
+    expect(
+      weeklyVolumeSeriesNow([workout], prevWeekNow).volumeKg.reduce(
+        (a, b) => a + b,
+        0,
+      ),
     ).toBe(0);
+  });
+
+  it("пристрій у Мексиці: Пн 00:30 локально — вже новий тиждень (не київський)", () => {
+    setDeviceTz("America/Mexico_City"); // UTC-6
+    const now = Date.parse("2026-07-23T18:00:00Z"); // Чт
+    const mk = (endedAt: string) => ({ endedAt, items: [] });
+    // Пн 2026-07-20 00:00 local = 06:00Z.
+    expect(
+      countCompletedInCurrentWeek(
+        [
+          mk("2026-07-20T06:30:00Z"), // Пн 00:30 local → цей тиждень
+          mk("2026-07-20T05:30:00Z"), // Нд 23:30 local → минулий
+        ],
+        now,
+      ),
+    ).toBe(1);
+    expect(weeklyVolumeSeriesNow([], now).weekStartMs).toBe(
+      Date.parse("2026-07-20T06:00:00Z"),
+    );
   });
 
   it("returns 0 for null/undefined input", () => {
@@ -845,5 +919,52 @@ describe("progressionTopSet", () => {
       progressionTopSet([{ weightKg: 0, reps: 5 }, { weightKg: 40 }]),
     ).toBeNull();
     expect(progressionTopSet(null)).toBeNull();
+  });
+});
+
+describe("suggestNextSet: округлення зниження в режимі повернення", () => {
+  const soft = (reductionPct: number) => ({
+    returnMode: true,
+    returnReason: "layoff",
+    reductionPct,
+  });
+
+  it("1 кг −10% не стає 0: підлога min(вага, крок)", () => {
+    const s = suggestNextSet({ weightKg: 1, reps: 12 }, { aging: soft(10) });
+    expect(s?.weightKg).toBe(1);
+  });
+
+  it("40 кг −10% з кроком 5 знижується до 35 (вниз до кроку)", () => {
+    const s = suggestNextSet(
+      { weightKg: 40, reps: 8 },
+      {
+        exercise: { primaryGroup: "quadriceps", equipment: ["barbell"] },
+        aging: soft(10),
+      },
+    );
+    expect(s?.weightKg).toBe(35);
+  });
+
+  it("мале зниження (< половини кроку) вагу не чіпає: 20 кг −4% і 60 кг −1% з кроком 5", () => {
+    const ex = { primaryGroup: "quadriceps", equipment: ["barbell"] };
+    expect(
+      suggestNextSet(
+        { weightKg: 20, reps: 8 },
+        { exercise: ex, aging: soft(4) },
+      )?.weightKg,
+    ).toBe(20);
+    expect(
+      suggestNextSet(
+        { weightKg: 60, reps: 8 },
+        { exercise: ex, aging: soft(1) },
+      )?.weightKg,
+    ).toBe(60);
+  });
+
+  it("округлення вниз до кроку: 60 кг −10% з кроком 2.5 → 52.5; ніколи не важче за минулу", () => {
+    const s = suggestNextSet({ weightKg: 60, reps: 8 }, { aging: soft(10) });
+    expect(s?.weightKg).toBe(52.5);
+    const tiny = suggestNextSet({ weightKg: 2, reps: 8 }, { aging: soft(40) });
+    expect(tiny?.weightKg).toBe(2);
   });
 });

@@ -51,9 +51,9 @@ export function Atlas({ onOpenBody, focusMuscleId }: AtlasProps = {}) {
           <div className="relative p-5">
             <SectionHeading
               size="xs"
-              variant="fizruk"
+              variant="text"
               as="p"
-              className={hasData ? "text-fizruk-tint-label" : "text-subtle"}
+              className={hasData ? "text-fizruk-tint-label" : "text-muted"}
             >
               Атлас мʼязів
             </SectionHeading>

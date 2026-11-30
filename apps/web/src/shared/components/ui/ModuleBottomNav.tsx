@@ -218,7 +218,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
           `HubBottomNav` (там той самий трек). */}
       <div
         ref={tablistRef}
-        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-1"
+        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-0.5"
         style={{
           gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
         }}
@@ -257,7 +257,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
             >
               <span
                 className={cn(
-                  "relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-0.5",
+                  "relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-0.5",
                   active ? "text-text" : "text-muted",
                 )}
                 aria-hidden
@@ -285,7 +285,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
                   половина ховається зараз чи ховатиметься після редизайну.
                 */}
                 {/*
-                  Межа підпису — ширина grid-колонки мінус `px-1` пілюлі
+                  Межа підпису — ширина grid-колонки мінус `px-0.5` пілюлі (12px-підлога на корені 15px робить «Тренування» на 320px ширшим за колонку: відступи зменшено з px-1 до px-0.5, а не вкорочено підпис)
                   (`max-w-full`, стелі в px немає). На 100% тексту підпис
                   мусить влазити в один рядок: багатослівний підпис у нижній
                   навігації — сам собою помилка, його вкорочують через

@@ -973,7 +973,7 @@
     "8.16.1": {
       "releasedAt": "2026-11-29",
       "changes": [
-        "bump from 8.16.0 -> 8.16.1: typo / link / freshness-only change"
+        "apps/web/AGENTS.md: трей тостів над нижнім ConfirmDialog/InputDialog (useDialogTrayInset) і підлога 12px для дрібного тексту на екранах до 360px"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
