@@ -9,6 +9,7 @@
 import {
   canonicalizeEquipment,
   canonicalizePreferred,
+  equipmentNameKey,
 } from "@sergeant/nutrition-domain";
 import type {
   NutritionEquipmentInput,
@@ -49,8 +50,9 @@ export function resolvePreferredEquipment(
     prefs.kitchenEquipmentCustom,
   );
   if ((owned as string[]).includes(p)) return p;
-  const key = p.toLowerCase();
-  return custom.find((c) => c.toLowerCase() === key) ?? null;
+  const key = equipmentNameKey(p);
+  if (!key) return null;
+  return custom.find((c) => equipmentNameKey(c) === key) ?? null;
 }
 
 /** `preferences.equipment` для рецептів: список плюс разовий вибір. */

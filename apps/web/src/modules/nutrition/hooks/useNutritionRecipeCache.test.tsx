@@ -114,6 +114,35 @@ describe("useNutritionRecipeCache", () => {
       return { setters, rerender };
     }
 
+    it("equipmentChanged: true після очищення через техніку, false після повернення до кешу", () => {
+      readMock.mockReturnValue(null);
+      const setters = {
+        setRecipes: vi.fn(),
+        setRecipesRaw: vi.fn(),
+        setRecipesTried: vi.fn(),
+      };
+      const { result, rerender } = renderHook(
+        (p: { key: string; eq: string }) =>
+          useNutritionRecipeCache({
+            activePage: "menu" as NutritionPage,
+            menuSubTab: "recipes" as MenuSubTab,
+            recipeCacheKey: p.key,
+            equipmentKey: p.eq,
+            ...setters,
+          }),
+        { initialProps: { key: "a", eq: "" } },
+      );
+      expect(result.current.equipmentChanged).toBe(false);
+      rerender({ key: "b", eq: "airfryer" });
+      expect(result.current.equipmentChanged).toBe(true);
+      readMock.mockReturnValue({
+        recipes: [{ id: "x", title: "Курка" }],
+        recipesRaw: "",
+      });
+      rerender({ key: "a", eq: "" });
+      expect(result.current.equipmentChanged).toBe(false);
+    });
+
     it("очищає добірку, коли техніка змінилась і запису під новим ключем немає", () => {
       readMock.mockReturnValue(null);
       const { setters, rerender } = renderWithEquipment({ key: "a", eq: "" });

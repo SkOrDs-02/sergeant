@@ -7,7 +7,10 @@ import { normalizeMacrosNullable, type NullableMacros } from "@sergeant/shared";
 import { GOAL_INPUT_MAX } from "./nutritionGoals.js";
 import { isMealTypeId } from "./mealTypes.js";
 import { normalizeFavoriteIds } from "./nutritionFavorites.js";
-import { canonicalizeEquipment } from "./kitchenEquipment.js";
+import {
+  canonicalizeEquipment,
+  normalizeKitchenEquipment,
+} from "./kitchenEquipment.js";
 import {
   DEFAULT_WEEKLY_RATE_KG,
   WEEKLY_RATES_KG,
@@ -170,6 +173,12 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
       raw["kitchenEquipment"],
       raw["kitchenEquipmentCustom"],
     );
+    const hasOwnedKey = "kitchenEquipment" in raw;
+    const hasCustomKey = "kitchenEquipmentCustom" in raw;
+    const transferredToOwned =
+      hasCustomKey &&
+      equipment.owned.length >
+        normalizeKitchenEquipment(raw["kitchenEquipment"]).length;
     const usedIds = new Set<string>();
     const mealTemplates: MealTemplate[] = Array.isArray(raw["mealTemplates"])
       ? (raw["mealTemplates"] as unknown[])
@@ -210,15 +219,15 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
         raw["recipePantryMode"] === "ignore"
           ? raw["recipePantryMode"]
           : "prefer",
-      // Ключі техніки лише коли вони були у вході: інакше `computePrefsPatch`
-      // на старому рядку надіслав би `[]` і міг затерти список з іншого
-      // пристрою. Явне зняття останнього приладу лишає ключ зі значенням `[]`.
-      ...("kitchenEquipment" in raw || "kitchenEquipmentCustom" in raw
-        ? {
-            kitchenEquipment: equipment.owned,
-            kitchenEquipmentCustom: equipment.custom,
-          }
+      // Кожен ключ техніки виводиться за наявністю у вході: інакше
+      // `computePrefsPatch` на старому рядку надіслав би `[]` і міг затерти
+      // список з іншого пристрою. Явне зняття останнього приладу лишає ключ
+      // зі значенням `[]`. Другий ключ зʼявляється лише коли правило
+      // перенесення (свій «Духовка» → чип) справді дало прилади в `owned`.
+      ...(hasOwnedKey || transferredToOwned
+        ? { kitchenEquipment: equipment.owned }
         : {}),
+      ...(hasCustomKey ? { kitchenEquipmentCustom: equipment.custom } : {}),
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",
       dailyTargetKcal: cappedGoal(raw["dailyTargetKcal"], GOAL_INPUT_MAX.kcal),
       dailyTargetProtein_g: cappedGoal(

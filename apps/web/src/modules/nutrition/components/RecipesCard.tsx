@@ -67,6 +67,7 @@ interface RecipesCardProps {
   err?: string | null;
   fmtMacro: (v: unknown) => string | number;
   recipeCacheEntry?: StoredRecipeCacheEntry<unknown> | null;
+  equipmentChanged?: boolean | undefined;
   addMealToLog?: (meal: Meal) => void | Promise<void>;
   selectedDate?: string;
 }
@@ -84,6 +85,7 @@ export function RecipesCard({
   err,
   fmtMacro,
   recipeCacheEntry,
+  equipmentChanged,
   addMealToLog,
   selectedDate,
 }: RecipesCardProps) {
@@ -277,6 +279,7 @@ export function RecipesCard({
         err={err}
         fmtMacro={fmtMacro}
         recipeCacheEntry={recipeCacheEntry}
+        equipmentChanged={equipmentChanged}
         onSave={(r) => void saveOne(r)}
         onAddToLog={(r, key) => void addRecipeAsMeal(r, key)}
       />

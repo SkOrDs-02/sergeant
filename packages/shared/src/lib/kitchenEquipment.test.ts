@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalizeEquipment,
   canonicalizePreferred,
+  isEquipmentMissing,
   matchKitchenEquipment,
   normalizeCustomEquipment,
 } from "./kitchenEquipment";
@@ -204,5 +205,30 @@ describe("canonicalizePreferred", () => {
       const twice = canonicalizePreferred(once);
       expect(twice, JSON.stringify(s)).toBe(once);
     }
+  });
+});
+
+describe("свої прилади за equipmentNameKey", () => {
+  it("«Тандир», «Тандир.», «тандир!» це один прилад, лишається перше написання", () => {
+    expect(normalizeCustomEquipment(["Тандир", "Тандир.", "тандир!"])).toEqual([
+      "Тандир",
+    ]);
+    expect(canonicalizeEquipment([], ["Тандир.", "Тандир"]).custom).toEqual([
+      "Тандир.",
+    ]);
+  });
+
+  it("назви без літер і цифр («...», «!») відкидаються", () => {
+    expect(normalizeCustomEquipment(["...", "!", "Казан"])).toEqual(["Казан"]);
+    expect(canonicalizePreferred("...")).toBeNull();
+  });
+
+  it("порожній ключ у isEquipmentMissing це незбіг", () => {
+    const eq = { id: "other", label: "..." };
+    expect(isEquipmentMissing([], ["Казан"], eq)).toBe(true);
+    expect(isEquipmentMissing([], ["..."], eq)).toBe(true);
+    expect(
+      isEquipmentMissing([], ["Тандир"], { id: "other", label: "тандир." }),
+    ).toBe(false);
   });
 });

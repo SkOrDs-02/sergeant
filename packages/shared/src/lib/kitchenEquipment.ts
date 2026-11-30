@@ -158,7 +158,7 @@ const RAW_SCAN_MAX = 100;
  * Свій прилад іде в промпт як дані, тож чистимо: керівні й невидимі (Cf)
  * символи, непарні сурогати, `{}[]<>`, усі лапки й бектик, зворотна коса,
  * стиснуті пробіли, ≤40 кодових точок (і ≤40 одиниць UTF-16); порожнє
- * і дублікати (без урахування регістру) відкидаємо, лишаємо перші 5.
+ * і дублікати за `equipmentNameKey` (регістр і кінцева пунктуація не важливі) відкидаємо, лишаємо перші 5.
  */
 export function normalizeCustomEquipment(input: unknown): string[] {
   return cleanCustomNames(input, KITCHEN_EQUIPMENT_CUSTOM_MAX);
@@ -179,8 +179,11 @@ function cleanCustomNames(input: unknown, limit: number): string[] {
       .replace(/ʼ+$/, "")
       .trim();
     if (!name) continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
+    // Порівняння по `equipmentNameKey` (без кінцевої пунктуації, регістр):
+    // «Тандир», «Тандир.» і «тандир!» це один прилад; назва без літер і цифр
+    // («...», «!») має порожній ключ і відкидається.
+    const key = equipmentNameKey(name);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(name);
     if (out.length >= limit) break;
@@ -232,7 +235,7 @@ export interface EquipmentRef {
  * Чи прилад страви «чужий». `false`, коли обидва списки порожні (техніку не
  * вказано) або приладу немає (`null`); для id зі списку `true`, якщо його
  * немає в `owned`; для `"other"` `true`, коли `label` не збігається з жодним
- * `custom` без урахування регістру й крайніх пробілів.
+ * `custom` за `equipmentNameKey`; порожній ключ (назва без літер) не збігається ні з чим.
  */
 export function isEquipmentMissing(
   owned: readonly string[],
@@ -243,5 +246,6 @@ export function isEquipmentMissing(
   if (owned.length === 0 && custom.length === 0) return false;
   if (equipment.id !== "other") return !owned.includes(equipment.id);
   const label = equipmentNameKey(equipment.label ?? "");
+  if (!label) return true;
   return !custom.some((c) => equipmentNameKey(c) === label);
 }

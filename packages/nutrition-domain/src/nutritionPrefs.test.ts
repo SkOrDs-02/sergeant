@@ -461,7 +461,24 @@ describe("normalizeNutritionPrefs: кухонна техніка", () => {
   it("явний [] зберігається (зняття останнього приладу)", () => {
     const r = normalizeNutritionPrefs({ kitchenEquipment: [] });
     expect(r.kitchenEquipment).toEqual([]);
-    expect(r.kitchenEquipmentCustom).toEqual([]);
+    expect("kitchenEquipmentCustom" in r).toBe(false);
+  });
+  it("кожен ключ виводиться за наявністю у вході", () => {
+    const onlyOwned = normalizeNutritionPrefs({ kitchenEquipment: ["oven"] });
+    expect(onlyOwned.kitchenEquipment).toEqual(["oven"]);
+    expect("kitchenEquipmentCustom" in onlyOwned).toBe(false);
+    const onlyCustom = normalizeNutritionPrefs({
+      kitchenEquipmentCustom: ["Казан"],
+    });
+    expect(onlyCustom.kitchenEquipmentCustom).toEqual(["Казан"]);
+    expect("kitchenEquipment" in onlyCustom).toBe(false);
+  });
+  it("перенесення «Духовка» з custom додає й другий ключ", () => {
+    const r = normalizeNutritionPrefs({
+      kitchenEquipmentCustom: ["Духовка", "Казан"],
+    });
+    expect(r.kitchenEquipment).toEqual(["oven"]);
+    expect(r.kitchenEquipmentCustom).toEqual(["Казан"]);
   });
   it("сміттєвий ввід відкидається, валідне лишається", () => {
     const r = normalizeNutritionPrefs({

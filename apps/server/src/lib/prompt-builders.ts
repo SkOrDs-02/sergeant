@@ -2,9 +2,9 @@ import {
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
   canonicalizeEquipment,
+  equipmentNameKey,
   canonicalizePreferred,
   isKitchenEquipmentId,
-  normalizeCustomEquipment,
   pantryModeAvailabilityError,
   type KitchenEquipmentId,
   type PantryMode,
@@ -166,8 +166,10 @@ export function resolveEquipment(
   if (isKitchenEquipmentId(pref) && owned.includes(pref)) {
     out.preferred = { id: pref };
   } else if (pref) {
-    const name = normalizeCustomEquipment([pref])[0]?.toLowerCase();
-    const match = custom.find((c) => c.toLowerCase() === name);
+    const key = equipmentNameKey(pref);
+    const match = key
+      ? custom.find((c) => equipmentNameKey(c) === key)
+      : undefined;
     if (match) out.preferred = { custom: match };
   }
   return out;

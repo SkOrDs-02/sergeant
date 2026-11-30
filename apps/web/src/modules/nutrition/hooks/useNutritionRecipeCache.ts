@@ -2,7 +2,13 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { NutritionPage, MenuSubTab } from "../lib/nutritionRouter";
 import type { NutritionRecipe } from "./useNutritionUiState";
 import { readRecipeCache } from "../lib/recipeCache";
@@ -40,7 +46,10 @@ export function useNutritionRecipeCache({
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
-}: UseNutritionRecipeCacheArgs): void {
+}: UseNutritionRecipeCacheArgs): { equipmentChanged: boolean } {
+  // Добірку очищено через зміну техніки: генератор показує підказку, поки
+  // людина не згенерує нову або не повернеться до добірки з кешу.
+  const [equipmentChanged, setEquipmentChanged] = useState(false);
   // Техніка, під яку показана поточна добірка. Оновлюється лише тоді, коли
   // кеш справді синхронізується (екран рецептів або комора), тож зміна техніки
   // на іншій сторінці теж помічається при поверненні.
@@ -61,12 +70,15 @@ export function useNutritionRecipeCache({
       );
       setRecipesRaw(c.recipesRaw || "");
       setRecipesTried(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- синхронізація з кешем (зовнішнє сховище) разом із сетерами добірки вище
+      setEquipmentChanged(false);
     } else if (shownEquipmentRef.current !== equipmentKey) {
       // Інша техніка й порожній кеш: добірка під попередню техніку на екрані
       // не лишається. Інші налаштування цього не роблять (поведінка як була).
       setRecipes([]);
       setRecipesRaw("");
       setRecipesTried(false);
+      setEquipmentChanged(true);
     }
     shownEquipmentRef.current = equipmentKey;
   }, [
@@ -78,4 +90,5 @@ export function useNutritionRecipeCache({
     setRecipesRaw,
     setRecipesTried,
   ]);
+  return { equipmentChanged };
 }

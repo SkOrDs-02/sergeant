@@ -181,7 +181,7 @@ vi.mock("./hooks/useNutritionPwaAction", () => ({
 }));
 
 vi.mock("./hooks/useNutritionRecipeCache", () => ({
-  useNutritionRecipeCache: vi.fn(),
+  useNutritionRecipeCache: vi.fn(() => ({ equipmentChanged: false })),
 }));
 
 vi.mock("./hooks/useNutritionPrefsState", () => ({

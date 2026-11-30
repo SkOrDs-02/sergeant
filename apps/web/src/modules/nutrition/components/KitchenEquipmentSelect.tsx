@@ -34,6 +34,7 @@ import {
   KITCHEN_EQUIPMENT_LABELS,
   applyDefaultStove,
   canonicalizeEquipment,
+  equipmentNameKey,
   matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
@@ -107,7 +108,14 @@ export function KitchenEquipmentSelect({
         { owned: prevOwned, custom: prevCustom },
         { owned: nextOwned(prevOwned), custom: prevCustom },
       );
-      return { ...p, kitchenEquipment: next.owned };
+      // Завжди обидва ключі канонічною парою: рядок із одним ключем давав би
+      // наступному патчу `[]` для другого і міг затерти список з іншого пристрою.
+      const pair = canonicalizeEquipment(next.owned, next.custom);
+      return {
+        ...p,
+        kitchenEquipment: pair.owned,
+        kitchenEquipmentCustom: pair.custom,
+      };
     });
   };
 
@@ -128,12 +136,17 @@ export function KitchenEquipmentSelect({
     // клавіатурний користувач вилітає на початок сторінки.
     const idx = custom.indexOf(name);
     focusAfter.current = { name: custom[idx + 1] ?? custom[idx - 1] ?? null };
-    setPrefs((p) => ({
-      ...p,
-      kitchenEquipmentCustom: (p.kitchenEquipmentCustom ?? []).filter(
-        (x) => x !== name,
-      ),
-    }));
+    setPrefs((p) => {
+      const pair = canonicalizeEquipment(
+        p.kitchenEquipment ?? [],
+        (p.kitchenEquipmentCustom ?? []).filter((x) => x !== name),
+      );
+      return {
+        ...p,
+        kitchenEquipment: pair.owned,
+        kitchenEquipmentCustom: pair.custom,
+      };
+    });
   };
 
   const addCustom = () => {
@@ -142,12 +155,12 @@ export function KitchenEquipmentSelect({
       setDraft("");
       return;
     }
-    const key = name.toLowerCase();
+    const key = equipmentNameKey(name);
     // Назва зі списку («Духовка») вмикає чип, дубль нічого не додає: обидва
     // випадки ліміту не стосуються.
     const isNew =
       !matchKitchenEquipment(name) &&
-      !custom.some((c) => c.toLowerCase() === key);
+      !custom.some((c) => equipmentNameKey(c) === key);
     if (isNew && custom.length >= KITCHEN_EQUIPMENT_CUSTOM_MAX) {
       setLimitHit(true);
       return;

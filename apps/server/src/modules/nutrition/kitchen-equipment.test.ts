@@ -58,6 +58,19 @@ describe("resolveEquipment", () => {
     });
     expect(r?.custom).toEqual(["Казан x"]);
   });
+  it("свої назви дедуплікуються за equipmentNameKey, preferred збігається так само", () => {
+    const r = resolveEquipment({
+      owned: [],
+      custom: ["Тандир", "Тандир.", "тандир!", "..."],
+      preferred: "Тандир.",
+    });
+    expect(r?.custom).toEqual(["Тандир"]);
+    expect(r?.preferred).toEqual({ custom: "Тандир" });
+    expect(
+      resolveEquipment({ owned: [], custom: ["Тандир"], preferred: "..." })
+        ?.preferred,
+    ).toBeUndefined();
+  });
   it("preferred поза списком ігнорується, зі списку приймається", () => {
     expect(
       resolveEquipment({ ...eq, preferred: "oven" })?.preferred,

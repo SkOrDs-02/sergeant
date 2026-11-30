@@ -131,6 +131,12 @@ export interface UseNutritionRemoteActionsParams {
   /** Поточне «рецепти вже пробували»: після скасування запиту вертаємо його. */
   recipesTried?: boolean;
   recipeCacheKey: string;
+  /**
+   * Технічна частина ключа кешу (підпис техніки й разового вибору). Відповідь
+   * рецептів іде на екран, лише коли вона збігається з тією, що була на старті
+   * запиту; решта налаштувань (комора, ціль, порції) відповідь не відкидає.
+   */
+  equipmentKey?: string;
   /** Викликається після запису відповіді в кеш рецептів (будь-який ключ). */
   onRecipeCacheWritten?: () => void;
   weekPlan: UiNutritionWeekPlan | null;
@@ -179,6 +185,7 @@ export function useNutritionRemoteActions({
   setRecipesTried,
   recipesTried = false,
   recipeCacheKey,
+  equipmentKey = "",
   onRecipeCacheWritten,
   // week plan
   weekPlan,
@@ -199,12 +206,16 @@ export function useNutritionRemoteActions({
   // після того, як вклав у дію роботу.
   const guard = useAccessGuard(setDenial);
 
-  // Актуальний ключ екрана на момент відповіді (не з замикання запиту):
-  // відповідь під інший ключ у видимий стан не потрапляє, лише в кеш.
-  const recipeCacheKeyRef = useRef(recipeCacheKey);
+  // Актуальна техніка екрана на момент відповіді (не з замикання запиту):
+  // відповідь під іншу техніку у видимий стан не потрапляє, лише в кеш.
+  // Решта ключа (комора, ціль, порції) відповідь не відкидає: синк комори
+  // під час генерації не має губити результат.
+  const equipmentKeyRef = useRef(equipmentKey);
+  const recipesRef = useRef(recipes);
   useEffect(() => {
-    recipeCacheKeyRef.current = recipeCacheKey;
-  }, [recipeCacheKey]);
+    equipmentKeyRef.current = equipmentKey;
+    recipesRef.current = recipes;
+  }, [equipmentKey, recipes]);
 
   // Кожен тип запиту має лічильник живих запитів і токен покоління: `busy`
   // гасне, лише коли жодного не лишилось (раніше `onSettled` першого знімав
@@ -255,7 +266,12 @@ export function useNutritionRemoteActions({
       // Ключ кешу фіксуємо на старті: якщо людина піде з екрана під час
       // генерації, разовий вибір приладу скинеться, і ключ останнього
       // рендера вже інший: добірка під аерогриль лягла б під «Будь-чим».
-      return { token, wasTried: recipesTried, cacheKey: recipeCacheKey };
+      return {
+        token,
+        wasTried: recipesTried,
+        cacheKey: recipeCacheKey,
+        equipmentKey,
+      };
     },
     onSuccess: (data, _vars, ctx) => {
       if (!recipesSlot.isCurrent(ctx?.token)) return;
@@ -270,10 +286,17 @@ export function useNutritionRemoteActions({
       writeRecipeCache(requestKey, { recipes: list, recipesRaw: raw });
       onRecipeCacheWritten?.();
       // Людина могла змінити техніку чи разовий вибір, поки йшов запит:
-      // тоді добірка лягає лише в кеш, а екран лишається під поточний ключ.
-      if (requestKey === recipeCacheKeyRef.current) {
+      // тоді добірка лягає лише в кеш, а екран лишається під поточну техніку.
+      if ((ctx?.equipmentKey ?? equipmentKey) === equipmentKeyRef.current) {
         setRecipes(list);
         setRecipesRaw(raw);
+      } else {
+        // Відкинута відповідь не є спробою: без цього екран казав би
+        // «Рецептів не повернулося…» про добірку, якої не показано. Якщо
+        // екран уже очищено зміною техніки, прапорець лишається скинутим.
+        setRecipesTried(
+          recipesRef.current.length > 0 ? (ctx?.wasTried ?? false) : false,
+        );
       }
     },
     onError: (err, _vars, ctx) => {

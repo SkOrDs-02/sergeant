@@ -181,24 +181,75 @@ describe("useNutritionRemoteActions", () => {
       );
     });
 
-    it("відповідь під неактивний ключ лягає лише в кеш, не на екран", async () => {
+    function deferred() {
       let resolve: (v: unknown) => void = () => {};
       apiRecommendRecipes.mockReturnValueOnce(
         new Promise((r) => {
           resolve = r;
         }),
       );
+      return (v: unknown) => resolve(v);
+    }
+
+    it("інша техніка до відповіді: лише кеш, а recipesTried вертається до значення до старту", async () => {
+      const resolve = deferred();
       const { result, rerender, base, spies } = makeHarness({
         recipeCacheKey: "k-airfryer",
+        equipmentKey: "airfryer",
+        recipesTried: true,
+        recipes: [{ id: "old", title: "Стара" } as never],
       });
       act(() => result.current.recommendRecipes());
-      rerender({ ...base, recipeCacheKey: "k-any" });
+      rerender({
+        ...base,
+        recipeCacheKey: "k-any",
+        equipmentKey: "",
+        recipesTried: true,
+        recipes: [{ id: "old", title: "Стара" } as never],
+      });
       await act(async () => {
         resolve({ recipes: [{ id: "r1", title: "Курка" }], rawText: "" });
       });
       await waitFor(() => expect(writeRecipeCache).toHaveBeenCalled());
       expect(spies.setRecipes).not.toHaveBeenCalled();
       expect(spies.setRecipesRaw).not.toHaveBeenCalled();
+      expect(spies.setRecipesTried).toHaveBeenLastCalledWith(true);
+    });
+
+    it("інша техніка й порожній екран: recipesTried лишається false (без «Рецептів не повернулося»)", async () => {
+      const resolve = deferred();
+      const { result, rerender, base, spies } = makeHarness({
+        equipmentKey: "airfryer",
+        recipesTried: false,
+      });
+      act(() => result.current.recommendRecipes());
+      rerender({ ...base, equipmentKey: "" });
+      await act(async () => {
+        resolve({ recipes: [{ id: "r1", title: "Курка" }], rawText: "" });
+      });
+      await waitFor(() => expect(writeRecipeCache).toHaveBeenCalled());
+      expect(spies.setRecipes).not.toHaveBeenCalled();
+      expect(spies.setRecipesTried).toHaveBeenLastCalledWith(false);
+    });
+
+    it("та сама техніка, але змінилась решта ключа (комора синком): відповідь іде на екран", async () => {
+      const resolve = deferred();
+      const { result, rerender, base, spies } = makeHarness({
+        recipeCacheKey: "k-pantry-1",
+        equipmentKey: "airfryer",
+      });
+      act(() => result.current.recommendRecipes());
+      rerender({ ...base, recipeCacheKey: "k-pantry-2" });
+      await act(async () => {
+        resolve({ recipes: [{ id: "r1", title: "Курка" }], rawText: "" });
+      });
+      await waitFor(() => expect(spies.setRecipes).toHaveBeenCalled());
+      // Кеш лягає під ключем зі старту запиту.
+      expect(writeRecipeCache).toHaveBeenCalledWith(
+        "k-pantry-1",
+        expect.anything(),
+      );
+      expect(spies.setRecipesTried).not.toHaveBeenLastCalledWith(false);
     });
 
     it("відповідь під активний ключ іде на екран і сповіщає про запис кешу", async () => {

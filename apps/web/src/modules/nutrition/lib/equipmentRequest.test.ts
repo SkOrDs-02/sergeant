@@ -59,3 +59,11 @@ describe("resolvePreferredEquipment / recipeEquipmentRequest", () => {
     expect(recipeEquipmentRequest({}, "airfryer")).toBeUndefined();
   });
 });
+
+describe("preferred збігається за equipmentNameKey", () => {
+  it("«Тандир.» при своєму «Тандир»; «...» не збігається ні з чим", () => {
+    const prefs = { kitchenEquipmentCustom: ["Тандир"] };
+    expect(resolvePreferredEquipment(prefs, "Тандир.")).toBe("Тандир");
+    expect(resolvePreferredEquipment(prefs, "...")).toBeNull();
+  });
+});

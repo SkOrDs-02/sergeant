@@ -36,6 +36,28 @@ describe("GeneratorCard", () => {
     expect(screen.getByText(/є кеш сеансу/)).toBeInTheDocument();
   });
 
+  it("підказка про зміну техніки: лише в порожньому стані до генерації", () => {
+    const common = {
+      prefs: PREFS,
+      setPrefs: vi.fn(),
+      recommendRecipes: vi.fn(),
+      fmtMacro: (v: unknown) => String(v),
+      onSave: vi.fn(),
+      onAddToLog: vi.fn(),
+    };
+    const hint = "Техніка змінилась. Згенеруй добірку під неї.";
+    const { rerender } = render(
+      <GeneratorCard {...common} recipes={[]} equipmentChanged />,
+    );
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    rerender(
+      <GeneratorCard {...common} recipes={[]} equipmentChanged recipesTried />,
+    );
+    expect(screen.queryByText(hint)).toBeNull();
+    rerender(<GeneratorCard {...common} recipes={[]} />);
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
   it("renders recipes and invokes callbacks", () => {
     const onSave = vi.fn();
     const onAddToLog = vi.fn();

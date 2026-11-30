@@ -61,6 +61,8 @@ interface NutritionMenuPageProps {
   preferredEquipment?: string | null | undefined;
   onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   recipeCacheEntry: RecipeCacheEntry<unknown> | null;
+  /** Добірку очищено зміною техніки (підказка в порожньому стані генератора). */
+  equipmentChanged?: boolean | undefined;
   wrappedSaveMeal: (meal: Meal) => void | Promise<void>;
   selectedDate: string;
 }
@@ -93,6 +95,7 @@ export function NutritionMenuPage({
   preferredEquipment,
   onPreferredEquipmentChange,
   recipeCacheEntry,
+  equipmentChanged,
   wrappedSaveMeal,
   selectedDate,
 }: NutritionMenuPageProps) {
@@ -193,6 +196,7 @@ export function NutritionMenuPage({
             err={err}
             fmtMacro={fmtMacro}
             recipeCacheEntry={recipeCacheEntry}
+            equipmentChanged={equipmentChanged}
             addMealToLog={wrappedSaveMeal}
             selectedDate={selectedDate}
           />

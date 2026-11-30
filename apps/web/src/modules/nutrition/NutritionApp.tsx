@@ -239,7 +239,7 @@ export default function NutritionApp({
     preferredEquipment: effectivePreferred,
   });
 
-  useNutritionRecipeCache({
+  const { equipmentChanged } = useNutritionRecipeCache({
     activePage,
     menuSubTab,
     recipeCacheKey,
@@ -362,6 +362,7 @@ export default function NutritionApp({
     setRecipesTried,
     recipesTried,
     recipeCacheKey,
+    equipmentKey,
     onRecipeCacheWritten: notifyRecipeCacheWritten,
     weekPlan,
     setWeekPlan,
@@ -651,6 +652,7 @@ export default function NutritionApp({
                     preferredEquipment={effectivePreferred}
                     onPreferredEquipmentChange={setPreferredEquipment}
                     recipeCacheEntry={recipeCacheEntry}
+                    equipmentChanged={equipmentChanged}
                     wrappedSaveMeal={wrappedSaveMeal}
                     selectedDate={log.selectedDate}
                   />

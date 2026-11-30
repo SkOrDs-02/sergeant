@@ -22,6 +22,7 @@ import { Select } from "@shared/components/ui/Select";
 import { Button } from "@shared/components/ui/Button";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
+import { messages } from "@shared/i18n/uk";
 import type { RecipeCacheEntry } from "../lib/recipeCache";
 import type { RecipeLike } from "./RecipesCard.helpers";
 import { PantryModeSelect } from "./PantryModeSelect";
@@ -114,6 +115,8 @@ interface GeneratorProps {
   err?: string | null | undefined;
   fmtMacro: (v: unknown) => string | number;
   recipeCacheEntry?: RecipeCacheEntry<unknown> | null | undefined;
+  /** Добірку очищено зміною техніки: у порожньому стані показуємо підказку. */
+  equipmentChanged?: boolean | undefined;
   onSave: (r: RecipeLike) => void;
   onAddToLog: (r: RecipeLike, idKey: string) => void;
 }
@@ -131,6 +134,7 @@ export function GeneratorCard({
   err,
   fmtMacro,
   recipeCacheEntry,
+  equipmentChanged,
   onSave,
   onAddToLog,
 }: GeneratorProps) {
@@ -275,6 +279,12 @@ export function GeneratorCard({
             text="Генерую рецепти…"
             onCancel={() => cancelAiRequest("recipes")}
           />
+        )}
+
+        {equipmentChanged && !recipesTried && !busy && recipes.length === 0 && (
+          <div role="status" className="text-style-caption text-muted">
+            {messages.nutrition.kitchenEquipment.changedHint}
+          </div>
         )}
 
         {recipes.length > 0 && (

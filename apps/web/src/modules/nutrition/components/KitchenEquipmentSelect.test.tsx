@@ -96,6 +96,34 @@ describe("KitchenEquipmentSelect", () => {
     expect(latest.kitchenEquipmentCustom).toEqual(["Казан", "Тандир"]);
   });
 
+  it("дубль за equipmentNameKey («Тандир.», «тандир!») нічого не додає", () => {
+    render(<Harness />);
+    open();
+    const input = screen.getByRole("textbox", { name: "Назва свого приладу" });
+    for (const v of ["Тандир", "Тандир.", "тандир!"]) {
+      fireEvent.change(input, { target: { value: v } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    expect(latest.kitchenEquipmentCustom).toEqual(["Тандир"]);
+  });
+
+  it("будь-який запис техніки пише обидва ключі парою (toggle, видалення)", () => {
+    // Рядок без ключів техніки (старший за фічу).
+    render(<Harness initial={{}} />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
+    expect(latest.kitchenEquipment).toEqual(["stove", "airfryer"]);
+    expect(latest.kitchenEquipmentCustom).toEqual([]);
+    const input = screen.getByRole("textbox", { name: "Назва свого приладу" });
+    fireEvent.change(input, { target: { value: "Казан" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Видалити прилад Казан" }),
+    );
+    expect(latest.kitchenEquipment).toEqual(["stove", "airfryer"]);
+    expect(latest.kitchenEquipmentCustom).toEqual([]);
+  });
+
   it("порожній ввід не додається: кнопка вимкнена", () => {
     render(<Harness />);
     open();
