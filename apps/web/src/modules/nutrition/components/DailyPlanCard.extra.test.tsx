@@ -349,6 +349,51 @@ describe("DailyPlanCard — weekPlan section", () => {
     expect(screen.getByText("Вівсянка")).toBeInTheDocument();
   });
 
+  it("тижневий план: чипи приладу за mealEquipment за індексом", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Вівсянка", "Курка"],
+          mealEquipment: [null, { id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    const chicken = screen.getByText("Курка").closest("li")!;
+    expect(within(chicken).getByText("Духовка")).toBeInTheDocument();
+    expect(within(chicken).getByText("Потрібна духовка")).toBeInTheDocument();
+    const oats = screen.getByText("Вівсянка").closest("li")!;
+    expect(within(oats).queryByText("Духовка")).toBeNull();
+  });
+
+  it("тижневий план: довжини meals і mealEquipment розійшлись, чипів немає", () => {
+    const plan = {
+      days: [
+        {
+          label: "Понеділок",
+          meals: ["Вівсянка", "Курка", "Суп"],
+          mealEquipment: [{ id: "oven", label: null, missing: true }],
+        },
+      ],
+    } as unknown as import("../hooks/useNutritionUiState").NutritionWeekPlan;
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        weekPlan={plan}
+      />,
+    );
+    expect(screen.queryByText("Духовка")).toBeNull();
+    expect(screen.queryByText("Потрібна духовка")).toBeNull();
+  });
+
   it("does not duplicate shopping inside the weekly meal plan", () => {
     render(
       <DailyPlanCard

@@ -363,4 +363,107 @@ describe("BoundedIntField — розмонтування і власний ст�
     expect(screen.getByText("Генерую рецепти…")).toBeInTheDocument();
     act(() => setAiRequestActive("recipes", false));
   });
+
+  describe("кухонна техніка", () => {
+    const EQ_PREFS = {
+      ...PREFS,
+      kitchenEquipment: ["airfryer"],
+      kitchenEquipmentCustom: [],
+    } as unknown as NutritionPrefs;
+    const baseProps = {
+      setPrefs: vi.fn(),
+      recommendRecipes: vi.fn(),
+      fmtMacro: (v: unknown) => String(v),
+      onSave: vi.fn(),
+      onAddToLog: vi.fn(),
+    };
+
+    it("порожня техніка: разового вибору й чипів приладу немає", () => {
+      render(
+        <GeneratorCard
+          {...baseProps}
+          prefs={PREFS}
+          onPreferredEquipmentChange={vi.fn()}
+          recipes={[{ id: "r", title: "Салат" }]}
+        />,
+      );
+      expect(screen.queryByText("Сьогодні готую в")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Моя техніка: не вказано" }),
+      ).toBeInTheDocument();
+    });
+
+    it("непорожня техніка: показує «Сьогодні готую в» і підсумок", () => {
+      render(
+        <GeneratorCard
+          {...baseProps}
+          prefs={EQ_PREFS}
+          onPreferredEquipmentChange={vi.fn()}
+          recipes={[]}
+        />,
+      );
+      expect(screen.getByText("Сьогодні готую в")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Моя техніка: 1" }),
+      ).toBeInTheDocument();
+    });
+
+    it("рецепт: чип приладу, рядок режиму й чип-попередження за missing", () => {
+      render(
+        <GeneratorCard
+          {...baseProps}
+          prefs={EQ_PREFS}
+          recipes={[
+            {
+              id: "r1",
+              title: "Курка",
+              equipment: {
+                id: "oven",
+                label: null,
+                mode: null,
+                temperatureC: 200,
+                minutes: 40,
+                missing: true,
+              },
+            },
+            {
+              id: "r2",
+              title: "Картопля",
+              equipment: {
+                id: "airfryer",
+                label: null,
+                mode: null,
+                temperatureC: 180,
+                minutes: 15,
+                missing: false,
+              },
+            },
+            { id: "r3", title: "Салат", equipment: null },
+          ]}
+        />,
+      );
+      expect(screen.getByText("Потрібна духовка")).toBeInTheDocument();
+      expect(screen.getAllByText(/^Потріб/)).toHaveLength(1);
+      expect(
+        screen.getByText("Аерогриль · 180 °C · 15 хв"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Духовка · 200 °C · 40 хв")).toBeInTheDocument();
+    });
+
+    it("при розмонтуванні разовий вибір скидається", () => {
+      const onPreferred = vi.fn();
+      const { unmount } = render(
+        <GeneratorCard
+          {...baseProps}
+          prefs={EQ_PREFS}
+          preferredEquipment="airfryer"
+          onPreferredEquipmentChange={onPreferred}
+          recipes={[]}
+        />,
+      );
+      expect(onPreferred).not.toHaveBeenCalled();
+      unmount();
+      expect(onPreferred).toHaveBeenCalledWith(null);
+    });
+  });
 });

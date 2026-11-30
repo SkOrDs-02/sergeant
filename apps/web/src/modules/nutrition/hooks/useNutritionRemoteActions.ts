@@ -28,6 +28,10 @@ import {
   type PantryMode,
 } from "../lib/remoteActionsHelpers";
 import { writeRecipeCache } from "../lib/recipeCache";
+import {
+  equipmentRequest,
+  recipeEquipmentRequest,
+} from "../lib/equipmentRequest";
 import { stableRecipeId } from "../lib/recipeIds";
 import { SHOPPING_RECIPES_MAX, toShoppingRecipe } from "../lib/shoppingRecipes";
 import { newMealId } from "../lib/mealId";
@@ -73,6 +77,9 @@ export interface RemoteActionsPrefs {
   exclude?: string | null;
   recipeMealType?: "any" | "breakfast" | "lunch" | "dinner" | "snack";
   recipePantryMode?: "prefer" | "only" | "ignore";
+  /** Кухонна техніка; порожні списки означають «не вказано». */
+  kitchenEquipment?: readonly string[] | undefined;
+  kitchenEquipmentCustom?: readonly string[] | undefined;
   dailyTargetKcal: number | null;
   dailyTargetProtein_g: number | null;
   dailyTargetFat_g: number | null;
@@ -109,6 +116,8 @@ export interface UseNutritionRemoteActionsParams {
   setDenial: (denial: AccessDenial) => void;
   pantry: RemoteActionsPantry;
   prefs: RemoteActionsPrefs;
+  /** Разовий вибір «сьогодні готую в…» лише для рецептів. */
+  preferredEquipment?: string | null | undefined;
   recipes: UiNutritionRecipe[];
   setRecipes: (value: UiNutritionRecipe[]) => void;
   setRecipesRaw: (value: string) => void;
@@ -154,6 +163,7 @@ export function useNutritionRemoteActions({
   // pantry + prefs
   pantry,
   prefs,
+  preferredEquipment,
   // recipes
   recipes,
   setRecipes,
@@ -200,6 +210,8 @@ export function useNutritionRemoteActions({
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(items, mode);
       const signal = recipesSlot.signal();
+      // Порожня техніка: поля в запиті немає (відповідь як до фічі).
+      const equipment = recipeEquipmentRequest(prefs, preferredEquipment);
       return nutritionApi.recommendRecipes(
         {
           pantry: pantryPayload(items, mode, 40),
@@ -210,6 +222,7 @@ export function useNutritionRemoteActions({
             exclude: String(prefs.exclude || ""),
             mealType: prefs.recipeMealType ?? "any",
             pantryMode: mode,
+            ...(equipment ? { equipment } : {}),
             locale: "uk-UA",
           },
         },
@@ -265,10 +278,12 @@ export function useNutritionRemoteActions({
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
       const signal = weekPlanSlot.signal();
+      const equipment = equipmentRequest(prefs);
       return nutritionApi.weekPlan(
         {
           pantry: pantryPayload(pantry.effectiveItems, mode, 50),
           pantryMode: mode,
+          ...(equipment ? { equipment } : {}),
           preferences: { goal: prefs.goal },
           // Ті самі цілі КБЖВ, що й у денному плані: без них тижневий план
           // приходив без калорій і кількостей, а список покупок — порожнім.
@@ -386,11 +401,13 @@ export function useNutritionRemoteActions({
       const mode = pantryModeOf(prefs);
       assertPantryModeAvailable(pantry.effectiveItems, mode);
       const signal = dayPlanSlot.signal();
+      const equipment = equipmentRequest(prefs);
       return nutritionApi
         .dayPlan(
           {
             pantry: pantryPayload(pantry.effectiveItems, mode, 50),
             pantryMode: mode,
+            ...(equipment ? { equipment } : {}),
             targets: {
               kcal: prefs.dailyTargetKcal,
               protein_g: prefs.dailyTargetProtein_g,

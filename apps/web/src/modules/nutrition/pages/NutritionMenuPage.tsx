@@ -58,6 +58,8 @@ interface NutritionMenuPageProps {
   recipes: NutritionRecipe[];
   recipesTried: boolean;
   recipesRaw: string;
+  preferredEquipment?: string | null | undefined;
+  onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   recipeCacheEntry: RecipeCacheEntry<unknown> | null;
   wrappedSaveMeal: (meal: Meal) => void | Promise<void>;
   selectedDate: string;
@@ -88,6 +90,8 @@ export function NutritionMenuPage({
   recipes,
   recipesTried,
   recipesRaw,
+  preferredEquipment,
+  onPreferredEquipmentChange,
   recipeCacheEntry,
   wrappedSaveMeal,
   selectedDate,
@@ -184,6 +188,8 @@ export function NutritionMenuPage({
             recipes={recipes}
             recipesTried={recipesTried}
             recipesRaw={recipesRaw}
+            preferredEquipment={preferredEquipment}
+            onPreferredEquipmentChange={onPreferredEquipmentChange}
             err={err}
             fmtMacro={fmtMacro}
             recipeCacheEntry={recipeCacheEntry}

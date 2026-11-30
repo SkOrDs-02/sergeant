@@ -39,6 +39,9 @@ import {
 } from "./DailyPlanMealRow";
 import { DailyPlanGoalSelectors } from "./DailyPlanGoalSelectors";
 import { PantryModeSelect } from "./PantryModeSelect";
+import { KitchenEquipmentSelect } from "./KitchenEquipmentSelect";
+import { EquipmentBadges } from "./EquipmentBadges";
+import { weekMealEquipment } from "../lib/equipmentDisplay";
 import { describePlanFreshness } from "../lib/planFreshness";
 import { cancelAiRequest } from "../lib/aiRequestControl";
 
@@ -61,6 +64,8 @@ interface WeekPlanDay {
   label?: string;
   note?: string;
   meals?: string[];
+  /** Паралельний до `meals` масив приладів; читається через `weekMealEquipment`. */
+  mealEquipment?: unknown[];
 }
 
 interface DailyPlanCardProps {
@@ -283,6 +288,12 @@ export function DailyPlanCard({
           disabled={busy || dayPlanBusy || weekPlanBusy}
         />
 
+        <KitchenEquipmentSelect
+          prefs={prefs}
+          setPrefs={setPrefs}
+          disabled={busy || dayPlanBusy || weekPlanBusy}
+        />
+
         <div className="grid gap-2">
           <Button
             type="button"
@@ -352,7 +363,13 @@ export function DailyPlanCard({
                   {Array.isArray(d.meals) && d.meals.length > 0 && (
                     <ul className="list-disc pl-4 mt-1 text-style-caption text-text space-y-0.5">
                       {d.meals.map((line: string, j: number) => (
-                        <li key={j}>{line}</li>
+                        <li key={j}>
+                          {line}
+                          <EquipmentBadges
+                            equipment={weekMealEquipment(d, j)}
+                            className="ml-1.5 align-middle"
+                          />
+                        </li>
                       ))}
                     </ul>
                   )}

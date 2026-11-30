@@ -4,6 +4,9 @@
  */
 import {
   NUTRITION_RECIPES_CACHE_KEY,
+  equipmentSignature,
+  normalizeCustomEquipment,
+  normalizeKitchenEquipment,
   shortHash,
 } from "@sergeant/nutrition-domain";
 
@@ -41,6 +44,11 @@ export interface RecipeCachePrefs {
   exclude?: unknown;
   recipeMealType?: unknown;
   recipePantryMode?: unknown;
+  /** Техніка з налаштувань: інша техніка дає інші рецепти, тож іде в ключ. */
+  kitchenEquipment?: unknown;
+  kitchenEquipmentCustom?: unknown;
+  /** Разовий вибір «сьогодні готую в…» (не з prefs, див. `NutritionApp`). */
+  preferredEquipment?: string | null | undefined;
 }
 
 export interface RecipeCacheEntry<TRecipe = unknown> {
@@ -68,7 +76,14 @@ export function buildRecipeCacheKey(
     prefs?.recipeMealType,
     prefs?.recipePantryMode,
   ].join("|");
-  const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}`;
+  // Порожня техніка без разового вибору не додає нічого: ключі лишаються
+  // такими, як до фічі, і кеш поточного сеансу переживає оновлення.
+  const eq = equipmentSignature(
+    normalizeKitchenEquipment(prefs?.kitchenEquipment),
+    normalizeCustomEquipment(prefs?.kitchenEquipmentCustom),
+    prefs?.preferredEquipment,
+  );
+  const raw = `${activePantryId}\n${names.join("\n")}\n${prefStr}${eq ? `\neq:${eq}` : ""}`;
   return shortHash(raw);
 }
 

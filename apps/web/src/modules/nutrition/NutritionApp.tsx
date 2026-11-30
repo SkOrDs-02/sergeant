@@ -58,6 +58,7 @@ import { useNutritionRecipeCache } from "./hooks/useNutritionRecipeCache";
 import { useNutritionPrefsState } from "./hooks/useNutritionPrefsState";
 import { useNutritionQuickStatsWriter } from "./hooks/useNutritionQuickStatsWriter";
 import { buildRecipeCacheKey, readRecipeCache } from "./lib/recipeCache";
+import { resolvePreferredEquipment } from "./lib/equipmentRequest";
 import { fileToThumbnailBlob, saveMealThumbnail } from "./lib/mealPhotoStorage";
 import { useToast } from "@shared/hooks/useToast";
 import { usePullRefreshErrorToast } from "@shared/hooks/usePullRefreshErrorToast";
@@ -199,6 +200,8 @@ export default function NutritionApp({
     setRecipesTried,
     recipesRaw,
     setRecipesRaw,
+    preferredEquipment,
+    setPreferredEquipment,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -220,6 +223,11 @@ export default function NutritionApp({
 
   // Комора одна на всі місця, тож і кеш рецептів один: скоуп ключа —
   // увесь запас, а не окрема полиця (активної комори більше немає).
+  // Разовий вибір приладу, що вже зник зі списку, ні в запит, ні в ключ не йде.
+  const effectivePreferred = resolvePreferredEquipment(
+    prefs,
+    preferredEquipment,
+  );
   const recipeCacheKey = useMemo(
     () =>
       buildRecipeCacheKey("all", pantry.effectiveItems, {
@@ -227,6 +235,9 @@ export default function NutritionApp({
         servings: prefs.servings,
         timeMinutes: prefs.timeMinutes,
         exclude: prefs.exclude,
+        kitchenEquipment: prefs.kitchenEquipment,
+        kitchenEquipmentCustom: prefs.kitchenEquipmentCustom,
+        preferredEquipment: effectivePreferred,
       }),
     [
       pantry.effectiveItems,
@@ -234,6 +245,9 @@ export default function NutritionApp({
       prefs.servings,
       prefs.timeMinutes,
       prefs.exclude,
+      prefs.kitchenEquipment,
+      prefs.kitchenEquipmentCustom,
+      effectivePreferred,
     ],
   );
 
@@ -352,6 +366,7 @@ export default function NutritionApp({
     setDenial,
     pantry,
     prefs,
+    preferredEquipment: effectivePreferred,
     recipes,
     setRecipes,
     setRecipesRaw,
@@ -648,6 +663,8 @@ export default function NutritionApp({
                     recipes={recipes}
                     recipesTried={recipesTried}
                     recipesRaw={recipesRaw}
+                    preferredEquipment={effectivePreferred}
+                    onPreferredEquipmentChange={setPreferredEquipment}
                     recipeCacheEntry={recipeCacheEntry}
                     wrappedSaveMeal={wrappedSaveMeal}
                     selectedDate={log.selectedDate}

@@ -85,6 +85,37 @@ describe("nutrition backup", () => {
     expect(triggerSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("кухонна техніка: ключі prefs проходять експорт і відновлення нормалізованими", () => {
+    const exportedKeys = buildNutritionBackupPayload().data.prefs;
+    expect(exportedKeys.kitchenEquipment).toEqual([]);
+    expect(exportedKeys.kitchenEquipmentCustom).toEqual([]);
+
+    void applyNutritionBackupPayload({
+      kind: NUTRITION_BACKUP_KIND,
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        stateSchemaVersion: 1,
+        pantries: [],
+        activePantryId: "home",
+        prefs: {
+          kitchenEquipment: ["airfryer", "toaster_oven", "airfryer", 7],
+          kitchenEquipmentCustom: ["  Казан ", "казан", "{Тандир}", "", 5],
+        },
+      },
+    });
+    const persisted = triggerSpy.mock.calls
+      .map((c) => (c[1] as NutritionDualWriteState | undefined)?.prefs)
+      .filter((p) => p != null)
+      .map((p) => JSON.parse(p.prefsJson) as Record<string, unknown>)
+      .filter((p) => "kitchenEquipment" in p)
+      .at(-1) as
+      | { kitchenEquipment: string[]; kitchenEquipmentCustom: string[] }
+      | undefined;
+    expect(persisted?.kitchenEquipment).toEqual(["airfryer"]);
+    expect(persisted?.kitchenEquipmentCustom).toEqual(["Казан", "Тандир"]);
+  });
+
   it("apply also persists log when a valid object is supplied", () => {
     void applyNutritionBackupPayload({
       kind: NUTRITION_BACKUP_KIND,

@@ -38,6 +38,12 @@ export interface UseNutritionUiStateResult {
   recipesTried: boolean;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
   recipesRaw: string;
+  /**
+   * Разовий вибір «сьогодні готую в…» (id приладу або назва свого). Не в
+   * prefs і не в сховищі: живе, поки відкритий екран рецептів.
+   */
+  preferredEquipment: string | null;
+  setPreferredEquipment: Dispatch<SetStateAction<string | null>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
 
   weekPlan: NutritionWeekPlan | null;
@@ -69,6 +75,9 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
   const [recipes, setRecipes] = useState<NutritionRecipe[]>([]);
   const [recipesTried, setRecipesTried] = useState(false);
   const [recipesRaw, setRecipesRaw] = useState("");
+  const [preferredEquipment, setPreferredEquipment] = useState<string | null>(
+    null,
+  );
 
   // Самі плани переживають розмонтування модуля і закриття застосунку —
   // сховище й обґрунтування живуть у `useNutritionPlanState`. Busy-прапорці
@@ -100,6 +109,8 @@ export function useNutritionUiState(): UseNutritionUiStateResult {
     setRecipesTried,
     recipesRaw,
     setRecipesRaw,
+    preferredEquipment,
+    setPreferredEquipment,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,

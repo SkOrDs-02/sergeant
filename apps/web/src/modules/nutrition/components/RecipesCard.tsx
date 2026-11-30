@@ -61,6 +61,9 @@ interface RecipesCardProps {
   recipes: RecipeLike[];
   recipesTried?: boolean;
   recipesRaw?: string;
+  /** Разовий вибір «сьогодні готую в…»; живе в `NutritionApp`, не в prefs. */
+  preferredEquipment?: string | null | undefined;
+  onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   err?: string | null;
   fmtMacro: (v: unknown) => string | number;
   recipeCacheEntry?: StoredRecipeCacheEntry<unknown> | null;
@@ -76,6 +79,8 @@ export function RecipesCard({
   recipes,
   recipesTried,
   recipesRaw,
+  preferredEquipment,
+  onPreferredEquipmentChange,
   err,
   fmtMacro,
   recipeCacheEntry,
@@ -267,6 +272,8 @@ export function RecipesCard({
         recipes={recipes}
         recipesTried={recipesTried}
         recipesRaw={recipesRaw}
+        preferredEquipment={preferredEquipment}
+        onPreferredEquipmentChange={onPreferredEquipmentChange}
         err={err}
         fmtMacro={fmtMacro}
         recipeCacheEntry={recipeCacheEntry}

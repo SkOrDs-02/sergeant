@@ -25,6 +25,10 @@ import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 import type { RecipeCacheEntry } from "../lib/recipeCache";
 import type { RecipeLike } from "./RecipesCard.helpers";
 import { PantryModeSelect } from "./PantryModeSelect";
+import { KitchenEquipmentSelect } from "./KitchenEquipmentSelect";
+import { KitchenPreferredSelect } from "./KitchenPreferredSelect";
+import { EquipmentBadges } from "./EquipmentBadges";
+import { equipmentLine, readEquipment } from "../lib/equipmentDisplay";
 import { InlineAiStatus } from "./InlineAiStatus";
 import { useAiRequestActive } from "../lib/aiRequestActivity";
 import { cancelAiRequest } from "../lib/aiRequestControl";
@@ -104,6 +108,9 @@ interface GeneratorProps {
   recipes: RecipeLike[];
   recipesTried?: boolean | undefined;
   recipesRaw?: string | undefined;
+  /** Разовий вибір «сьогодні готую в…»; не зберігається, див. `NutritionApp`. */
+  preferredEquipment?: string | null | undefined;
+  onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   err?: string | null | undefined;
   fmtMacro: (v: unknown) => string | number;
   recipeCacheEntry?: RecipeCacheEntry<unknown> | null | undefined;
@@ -119,6 +126,8 @@ export function GeneratorCard({
   recipes,
   recipesTried,
   recipesRaw,
+  preferredEquipment,
+  onPreferredEquipmentChange,
   err,
   fmtMacro,
   recipeCacheEntry,
@@ -126,6 +135,13 @@ export function GeneratorCard({
   onAddToLog,
 }: GeneratorProps) {
   const recipesRunning = useAiRequestActive("recipes");
+  // Разовий вибір живе, поки відкритий екран рецептів: при розмонтуванні
+  // (перехід на «План на день», вихід з модуля) скидається.
+  const resetPreferred = useRef(onPreferredEquipmentChange);
+  useEffect(() => {
+    resetPreferred.current = onPreferredEquipmentChange;
+  });
+  useEffect(() => () => resetPreferred.current?.(null), []);
   return (
     <Card as="section" padding="md">
       <SectionHeading as="div" size="lg">
@@ -231,6 +247,20 @@ export function GeneratorCard({
           <PantryModeSelect prefs={prefs} setPrefs={setPrefs} disabled={busy} />
         </div>
 
+        <KitchenEquipmentSelect
+          prefs={prefs}
+          setPrefs={setPrefs}
+          disabled={busy}
+        />
+        {onPreferredEquipmentChange && (
+          <KitchenPreferredSelect
+            prefs={prefs}
+            value={preferredEquipment}
+            onChange={onPreferredEquipmentChange}
+            disabled={busy}
+          />
+        )}
+
         <Button
           type="button"
           variant="solid"
@@ -249,88 +279,102 @@ export function GeneratorCard({
 
         {recipes.length > 0 && (
           <div className="divide-y divide-line border-y border-line">
-            {recipes.map((r, idx) => (
-              <div key={r.id || idx} className="overflow-hidden py-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-                    <div className="text-style-body font-semibold text-text wrap-break-word">
-                      {r.title || `Рецепт ${idx + 1}`}
+            {recipes.map((r, idx) => {
+              const equipment = readEquipment(r.equipment);
+              const equipmentText = equipment ? equipmentLine(equipment) : null;
+              return (
+                <div key={r.id || idx} className="overflow-hidden py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+                      <div className="text-style-body font-semibold text-text wrap-break-word">
+                        {r.title || `Рецепт ${idx + 1}`}
+                      </div>
+                      <div className="text-style-caption text-muted mt-1">
+                        {r.timeMinutes ? `${r.timeMinutes} хв` : "—"} ·{" "}
+                        {r.servings ? `${r.servings} порц.` : "—"}
+                      </div>
+                      {equipment && (
+                        <div className="mt-1 grid gap-1">
+                          <EquipmentBadges equipment={equipment} />
+                          {equipmentText && (
+                            <div className="text-style-caption text-muted">
+                              {equipmentText}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-style-caption text-muted mt-1">
-                      {r.timeMinutes ? `${r.timeMinutes} хв` : "—"} ·{" "}
-                      {r.servings ? `${r.servings} порц.` : "—"}
+                    {r.macros?.kcal != null && (
+                      <div className="shrink-0 text-style-caption text-muted">
+                        <div className="text-style-caption text-muted">
+                          ≈ ккал / порція
+                        </div>
+                        <div className="text-style-body font-medium text-text tabular-nums">
+                          {fmtMacro(r.macros.kcal)}
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex gap-2 flex-wrap basis-full sm:basis-auto">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onSave(r)}
+                        disabled={busy}
+                      >
+                        Зберегти
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          onAddToLog(r, r.id || r.title || String(idx))
+                        }
+                        disabled={busy}
+                      >
+                        У журнал
+                      </Button>
                     </div>
                   </div>
-                  {r.macros?.kcal != null && (
-                    <div className="shrink-0 text-style-caption text-muted">
-                      <div className="text-style-caption text-muted">
-                        ≈ ккал / порція
+
+                  {Array.isArray(r.ingredients) && r.ingredients.length > 0 && (
+                    <div className="mt-3 text-style-body text-text wrap-break-word">
+                      <div className="text-style-label text-muted mb-1">
+                        Інгредієнти
                       </div>
-                      <div className="text-style-body font-medium text-text tabular-nums">
-                        {fmtMacro(r.macros.kcal)}
-                      </div>
+                      {r.ingredients.join(", ")}
                     </div>
                   )}
-                  <div className="flex gap-2 flex-wrap basis-full sm:basis-auto">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onSave(r)}
-                      disabled={busy}
-                    >
-                      Зберегти
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        onAddToLog(r, r.id || r.title || String(idx))
-                      }
-                      disabled={busy}
-                    >
-                      У журнал
-                    </Button>
-                  </div>
+
+                  {Array.isArray(r.steps) && r.steps.length > 0 && (
+                    <div className="mt-3 text-style-body text-text">
+                      <div className="text-style-label text-muted mb-1">
+                        Кроки
+                      </div>
+                      <ol className="list-decimal pl-5 space-y-1">
+                        {r.steps.slice(0, 10).map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {Array.isArray(r.tips) && r.tips.length > 0 && (
+                    <div className="mt-3 text-style-body text-text">
+                      <div className="text-style-label text-muted mb-1">
+                        Поради
+                      </div>
+                      <ul className="list-disc pl-5 space-y-1">
+                        {r.tips.slice(0, 6).map((t, i) => (
+                          <li key={i}>{t}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
-
-                {Array.isArray(r.ingredients) && r.ingredients.length > 0 && (
-                  <div className="mt-3 text-style-body text-text wrap-break-word">
-                    <div className="text-style-label text-muted mb-1">
-                      Інгредієнти
-                    </div>
-                    {r.ingredients.join(", ")}
-                  </div>
-                )}
-
-                {Array.isArray(r.steps) && r.steps.length > 0 && (
-                  <div className="mt-3 text-style-body text-text">
-                    <div className="text-style-label text-muted mb-1">
-                      Кроки
-                    </div>
-                    <ol className="list-decimal pl-5 space-y-1">
-                      {r.steps.slice(0, 10).map((s, i) => (
-                        <li key={i}>{s}</li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-
-                {Array.isArray(r.tips) && r.tips.length > 0 && (
-                  <div className="mt-3 text-style-body text-text">
-                    <div className="text-style-label text-muted mb-1">
-                      Поради
-                    </div>
-                    <ul className="list-disc pl-5 space-y-1">
-                      {r.tips.slice(0, 6).map((t, i) => (
-                        <li key={i}>{t}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

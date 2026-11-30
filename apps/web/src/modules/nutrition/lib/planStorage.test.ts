@@ -91,3 +91,39 @@ describe("planStorage — тижневий план", () => {
     expect(localStorage.getItem(NUTRITION_WEEK_PLAN_KEY)).toBeNull();
   });
 });
+
+describe("planStorage — прилад страви (кухонна техніка)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("денний план: equipment страви переживає запис → читання", () => {
+    const plan = {
+      meals: [
+        {
+          type: "dinner",
+          name: "Курка",
+          equipment: { id: "oven", label: null, missing: true },
+        },
+        { type: "snack", name: "Яблуко", equipment: null },
+      ],
+    };
+    saveDayPlan(plan);
+    expect(loadDayPlan()?.plan).toEqual(plan);
+  });
+
+  it("тижневий план: mealEquipment (паралельний масив) переживає запис → читання", () => {
+    const plan = {
+      days: [
+        {
+          label: "Пн",
+          meals: ["Омлет", "Курка"],
+          mealEquipment: [null, { id: "oven", label: null, missing: false }],
+        },
+      ],
+      shoppingList: [],
+    };
+    saveWeekPlan(plan, "");
+    expect(loadWeekPlan()?.plan).toEqual(plan);
+  });
+});

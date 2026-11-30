@@ -217,6 +217,33 @@ export const nutritionPageMessages = {
   },
 
   /**
+   * Кухонна техніка (`KitchenEquipmentSelect`, спека
+   * `docs/work/specs/nutrition-kitchen-equipment.md`).
+   *
+   * AI-CONTEXT: підписи приладів і готові рядки чипа-попередження («Потрібна
+   * духовка», «Потрібен блендер») живуть НЕ тут, а в таблицях
+   * `@sergeant/nutrition-domain` (`KITCHEN_EQUIPMENT_LABELS`,
+   * `KITCHEN_EQUIPMENT_MISSING_LABELS`): рід узгоджується вручну, а ті самі
+   * таблиці читає й сервер. Тут лише копія самих контролів.
+   */
+  kitchenEquipment: {
+    /** Заголовок блоку й підпис групи чипів. */
+    title: "Моя техніка",
+    /** Рядок згорнутого блоку: `{n}` – скільки приладів позначено. */
+    summary: "Моя техніка: {n}",
+    summaryEmpty: "Моя техніка: не вказано",
+    hint: "Позначаю, чим готуєш, і добираю страви під це. Порожньо означає без обмежень.",
+    customPlaceholder: "Свій прилад",
+    customAriaLabel: "Назва свого приладу",
+    customAdd: "Додати",
+    customLimit: "Можна додати до 5 своїх приладів.",
+    customRemoveAria: "Видалити прилад {name}",
+    /** Разовий вибір на екрані рецептів; у налаштуваннях не зберігається. */
+    preferredLabel: "Сьогодні готую в",
+    preferredAny: "Будь-чим",
+  },
+
+  /**
    * Тижневий ккал-графік дашборда (`WeekKcalCard`).
    *
    * AI-CONTEXT: `goalPrefix`/`ceilingPrefix` — це опора шкали, а не

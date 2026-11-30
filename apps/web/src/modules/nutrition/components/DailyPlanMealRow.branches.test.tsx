@@ -54,4 +54,27 @@ describe("DailyPlanMealRow", () => {
     );
     expect(screen.getByRole("button", { name: "Журнал" })).toBeDisabled();
   });
+
+  it("показує чип приладу й попередження, коли прилада немає у списку", () => {
+    render(
+      <DailyPlanMealRow
+        meal={{
+          ...MEAL,
+          equipment: { id: "oven", label: null, missing: true },
+        }}
+        onAddToLog={vi.fn()}
+        onRegen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Духовка")).toBeInTheDocument();
+    expect(screen.getByText("Потрібна духовка")).toBeInTheDocument();
+  });
+
+  it("без поля equipment чипів немає", () => {
+    render(
+      <DailyPlanMealRow meal={MEAL} onAddToLog={vi.fn()} onRegen={vi.fn()} />,
+    );
+    expect(screen.queryByText(/Потрібн/)).toBeNull();
+    expect(screen.queryByText("Духовка")).toBeNull();
+  });
 });

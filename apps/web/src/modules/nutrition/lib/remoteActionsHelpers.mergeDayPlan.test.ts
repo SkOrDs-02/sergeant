@@ -97,3 +97,44 @@ describe("mergeDayPlan: заміна конкретного рядка (D1)", ()
     expect(findRegenTarget([], "snack", 0, "x")).toBe(-1);
   });
 });
+
+describe("mergeDayPlan: прилад страви", () => {
+  it("заміна одного рядка бере equipment нової страви, решта не чіпається", () => {
+    const withEq = {
+      meals: [
+        {
+          type: "dinner",
+          name: "Курка",
+          kcal: 500,
+          equipment: { id: "oven", label: null, missing: true },
+        },
+        {
+          type: "snack",
+          name: "Йогурт",
+          kcal: 100,
+          equipment: { id: "blender", label: null, missing: false },
+        },
+      ],
+      totalKcal: 600,
+    } as never;
+    const out = mergeDayPlan(
+      withEq,
+      resp([
+        {
+          type: "dinner",
+          name: "Картопля",
+          kcal: 450,
+          equipment: { id: "airfryer", label: null, missing: false },
+        },
+      ]),
+      "dinner",
+      0,
+    ) as unknown as {
+      meals: { name: string; equipment: { id: string } | null }[];
+    };
+    expect(out.meals.map((m) => [m.name, m.equipment?.id])).toEqual([
+      ["Картопля", "airfryer"],
+      ["Йогурт", "blender"],
+    ]);
+  });
+});

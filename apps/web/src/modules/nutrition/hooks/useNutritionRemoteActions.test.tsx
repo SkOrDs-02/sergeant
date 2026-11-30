@@ -945,3 +945,93 @@ describe("useNutritionRemoteActions", () => {
     });
   });
 });
+
+describe("useNutritionRemoteActions: кухонна техніка", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  const WITH_EQ = {
+    ...BASE_PREFS,
+    kitchenEquipment: ["airfryer", "oven"],
+    kitchenEquipmentCustom: ["Казан"],
+  };
+
+  it("порожня техніка: поля equipment у трьох запитах немає", async () => {
+    apiRecommendRecipes.mockResolvedValueOnce({ recipes: [], rawText: "" });
+    apiFetchDayPlan.mockResolvedValueOnce({ plan: { meals: [] } });
+    apiFetchWeekPlan.mockResolvedValueOnce({ plan: { days: [] } });
+    const { result } = makeHarness({
+      prefs: {
+        ...BASE_PREFS,
+        kitchenEquipment: [],
+        kitchenEquipmentCustom: [],
+      },
+      preferredEquipment: "airfryer",
+    });
+    act(() => {
+      result.current.recommendRecipes();
+      result.current.fetchDayPlan();
+      result.current.fetchWeekPlan();
+    });
+    await waitFor(() => expect(apiFetchWeekPlan).toHaveBeenCalled());
+    await waitFor(() => expect(apiFetchDayPlan).toHaveBeenCalled());
+    expect(
+      apiRecommendRecipes.mock.calls[0]![0].preferences,
+    ).not.toHaveProperty("equipment");
+    expect(apiFetchDayPlan.mock.calls[0]![0]).not.toHaveProperty("equipment");
+    expect(apiFetchWeekPlan.mock.calls[0]![0]).not.toHaveProperty("equipment");
+  });
+
+  it("непорожня техніка іде в рецепти (з preferred), денний і тижневий план", async () => {
+    apiRecommendRecipes.mockResolvedValueOnce({ recipes: [], rawText: "" });
+    apiFetchDayPlan.mockResolvedValueOnce({ plan: { meals: [] } });
+    apiFetchWeekPlan.mockResolvedValueOnce({ plan: { days: [] } });
+    const { result } = makeHarness({
+      prefs: WITH_EQ,
+      preferredEquipment: "airfryer",
+    });
+    act(() => {
+      result.current.recommendRecipes();
+      result.current.fetchDayPlan();
+      result.current.fetchWeekPlan();
+    });
+    await waitFor(() => expect(apiFetchWeekPlan).toHaveBeenCalled());
+    await waitFor(() => expect(apiFetchDayPlan).toHaveBeenCalled());
+    expect(apiRecommendRecipes.mock.calls[0]![0].preferences.equipment).toEqual(
+      {
+        owned: ["airfryer", "oven"],
+        custom: ["Казан"],
+        preferred: "airfryer",
+      },
+    );
+    // Разовий вибір лише для рецептів.
+    expect(apiFetchDayPlan.mock.calls[0]![0].equipment).toEqual({
+      owned: ["airfryer", "oven"],
+      custom: ["Казан"],
+    });
+    expect(apiFetchWeekPlan.mock.calls[0]![0].equipment).toEqual({
+      owned: ["airfryer", "oven"],
+      custom: ["Казан"],
+    });
+  });
+
+  it("preferred, якого вже немає у списку, в запит не йде", async () => {
+    apiRecommendRecipes.mockResolvedValueOnce({ recipes: [], rawText: "" });
+    const { result } = makeHarness({
+      prefs: WITH_EQ,
+      preferredEquipment: "blender",
+    });
+    act(() => {
+      result.current.recommendRecipes();
+    });
+    await waitFor(() => expect(apiRecommendRecipes).toHaveBeenCalled());
+    expect(apiRecommendRecipes.mock.calls[0]![0].preferences.equipment).toEqual(
+      {
+        owned: ["airfryer", "oven"],
+        custom: ["Казан"],
+      },
+    );
+  });
+});

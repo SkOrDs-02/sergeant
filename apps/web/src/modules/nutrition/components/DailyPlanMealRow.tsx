@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Measure } from "@shared/components/ui/Measure";
 import type { MealTypeId } from "@sergeant/nutrition-domain";
+import { dayMealEquipment } from "../lib/equipmentDisplay";
+import { EquipmentBadges } from "./EquipmentBadges";
 
 export interface PlanMeal {
   type?: MealTypeId | string;
@@ -61,6 +63,10 @@ export function DailyPlanMealRow({
               {meal.description}
             </div>
           )}
+          <EquipmentBadges
+            equipment={dayMealEquipment(meal)}
+            className="mt-1"
+          />
           <div className="mt-1 flex flex-wrap gap-x-2 text-style-caption text-muted tabular-nums">
             {meal.kcal != null && (
               <span className="font-medium text-text">
