@@ -1110,11 +1110,20 @@ export const KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX = 40;
  * `custom` свої назви. Порожні обидва списки = «техніку не вказано».
  */
 export const EquipmentInputSchema = z.object({
+  /**
+   * Невідомі id й дублікати тихо відкидаються, не 400: новий web може бути
+   * новішим за бекенд у вікні деплою. Ліміт стоїть на сирому масиві.
+   */
   owned: z
-    .array(KitchenEquipmentIdSchema)
-    .max(KITCHEN_EQUIPMENT_IDS.length)
-    .refine((a) => new Set(a).size === a.length, {
-      message: "duplicate equipment id",
+    .array(z.unknown())
+    .max(50)
+    .transform((raw): KitchenEquipmentId[] => {
+      const out: KitchenEquipmentId[] = [];
+      for (const v of raw) {
+        const r = KitchenEquipmentIdSchema.safeParse(v);
+        if (r.success && !out.includes(r.data)) out.push(r.data);
+      }
+      return out;
     }),
   custom: z
     .array(z.string().max(KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX))

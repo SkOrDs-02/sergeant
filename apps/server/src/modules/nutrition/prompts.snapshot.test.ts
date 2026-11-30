@@ -64,3 +64,32 @@ describe("промпти без техніки не змінились", () => {
     });
   }
 });
+
+describe("денний план: часткова заміна без техніки (знімки поточної поведінки)", () => {
+  const base = {
+    targets: { kcal: 2000, protein_g: 120, fat_g: 67, carbs_g: 220 },
+  };
+  it("replaceMeal", () => {
+    expect(
+      buildDayPlanPrompt({
+        ...base,
+        regenerateMealType: "lunch",
+        replaceMeal: { kcal: 600, protein_g: 40, fat_g: 20, carbs_g: 60 },
+      }),
+    ).toMatchSnapshot();
+  });
+  it("regenerateMealType", () => {
+    expect(
+      buildDayPlanPrompt({ ...base, regenerateMealType: "dinner" }),
+    ).toMatchSnapshot();
+  });
+  it("existingMeals", () => {
+    expect(
+      buildDayPlanPrompt({
+        ...base,
+        regenerateMealType: "breakfast",
+        existingMeals: ["Омлет", "Гречка з куркою"],
+      }),
+    ).toMatchSnapshot();
+  });
+});

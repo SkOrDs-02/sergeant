@@ -104,7 +104,7 @@ describe("contract @ nutrition equipment", () => {
     const payload: NutritionDayPlanResponse = {
       plan: {
         meals: [
-          { ...meal, equipment: { id: "oven", label: null, missing: true } },
+          { ...meal, equipment: { id: "oven", label: null, missing: false } },
           { ...meal, equipment: null },
           meal,
         ],
@@ -123,7 +123,7 @@ describe("contract @ nutrition equipment", () => {
     expect(out.plan.meals[0]!.equipment).toEqual({
       id: "oven",
       label: null,
-      missing: true,
+      missing: false,
     });
     expect(out.plan.meals[1]!.equipment).toBeNull();
     expect(out.plan.meals[2]!.equipment).toBeUndefined();

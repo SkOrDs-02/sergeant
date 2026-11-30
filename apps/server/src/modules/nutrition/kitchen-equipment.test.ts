@@ -101,6 +101,17 @@ describe("промпти з технікою", () => {
     expect(p.system).toContain("Не більше ОДНІЄЇ страви на день");
     expect(p.system).toContain('"equipment": { "id"');
   });
+  it("тижневий: приклад формату бере перший прилад з owned, інакше null", () => {
+    const own = buildWeekPlanPrompt({
+      equipment: { owned: ["oven"], custom: [] },
+    });
+    expect(own.system).toContain('"mealEquipment": ["oven", null]');
+    const onlyCustom = buildWeekPlanPrompt({
+      equipment: { owned: [], custom: ["Казан"] },
+    });
+    expect(onlyCustom.system).toContain('"mealEquipment": [null, null]');
+    expect(onlyCustom.system).not.toContain('"airfryer", null');
+  });
   it("тижневий: мінімальне поле mealEquipment", () => {
     const p = buildWeekPlanPrompt({ equipment: eq });
     expect(p.system).toContain('"mealEquipment": ["airfryer", null]');
@@ -177,6 +188,79 @@ describe("нормалізація відповіді", () => {
     });
     expect(r[4]!.equipment).toBeNull();
     expect(r[5]!.equipment).toBeNull();
+  });
+
+  it("id у будь-якому регістрі й підпис зі списку зводяться до id", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        recipes: [
+          { title: "a", equipment: { id: " Oven " } },
+          { title: "b", equipment: { id: "other", label: "Духовка" } },
+          { title: "c", equipment: { id: "духовка" } },
+          {
+            title: "d",
+            equipment: { id: "oven", temperatureC: true, minutes: [5] },
+          },
+          {
+            title: "e",
+            equipment: { id: "oven", temperatureC: "180", minutes: {} },
+          },
+        ],
+      }),
+    });
+    const res = makeRes();
+    await recipesHandler(
+      makeReq({ preferences: { equipment: { owned: ["oven"], custom: [] } } }),
+      res,
+    );
+    const r = (res.body as { recipes: Array<{ equipment: unknown }> }).recipes;
+    expect(r[0]!.equipment).toMatchObject({
+      id: "oven",
+      label: null,
+      missing: false,
+    });
+    expect(r[1]!.equipment).toMatchObject({
+      id: "oven",
+      label: null,
+      missing: false,
+    });
+    expect(r[2]!.equipment).toMatchObject({ id: "oven", missing: false });
+    expect(r[3]!.equipment).toMatchObject({
+      temperatureC: null,
+      minutes: null,
+    });
+    expect(r[4]!.equipment).toMatchObject({
+      temperatureC: 180,
+      minutes: null,
+    });
+  });
+
+  it("тижневий план: mealEquipment з регістром і підписом", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        days: [
+          {
+            label: "Пн",
+            meals: ["a", "b"],
+            mealEquipment: ["Oven", "Духовка"],
+          },
+        ],
+      }),
+    });
+    const res = makeRes();
+    await weekHandler(
+      makeReq({ equipment: { owned: ["oven"], custom: [] } }),
+      res,
+    );
+    const day = (
+      res.body as { plan: { days: Array<{ mealEquipment: unknown[] }> } }
+    ).plan.days[0]!;
+    expect(day.mealEquipment).toEqual([
+      { id: "oven", label: null, missing: false },
+      { id: "oven", label: null, missing: false },
+    ]);
   });
 
   it("рецепти без техніки в запиті не отримують поля", async () => {

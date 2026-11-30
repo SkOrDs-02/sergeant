@@ -39,10 +39,31 @@ describe("equipment in request schemas", () => {
     expect(DayPlanSchema.parse({}).equipment).toBeUndefined();
   });
 
+  it("owned: невідомі id й дублікати тихо відкидаються", () => {
+    const day = DayPlanSchema.parse({
+      equipment: {
+        owned: ["oven", "kettle", "oven", 5, null, "airfryer"],
+        custom: [],
+      },
+    });
+    expect(day.equipment?.owned).toEqual(["oven", "airfryer"]);
+    expect(
+      WeekPlanSchema.safeParse({
+        equipment: { owned: ["kettle"], custom: [] },
+      }).success,
+    ).toBe(true);
+    expect(
+      RecommendRecipesSchema.parse({
+        preferences: {
+          equipment: { owned: ["x", "stove", "stove"], custom: [] },
+        },
+      }).preferences?.equipment?.owned,
+    ).toEqual(["stove"]);
+  });
+
   it("rejects bad shapes", () => {
     const bad = [
-      { owned: ["kettle"], custom: [] },
-      { owned: ["oven", "oven"], custom: [] },
+      { owned: Array.from({ length: 51 }, () => "oven"), custom: [] },
       { owned: [], custom: ["a", "b", "c", "d", "e", "f"] },
       { owned: [], custom: ["я".repeat(41)] },
     ];

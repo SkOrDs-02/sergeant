@@ -1,6 +1,8 @@
 import {
   isEquipmentMissing,
   isKitchenEquipmentId,
+  KITCHEN_EQUIPMENT_LABELS,
+  KITCHEN_EQUIPMENT_IDS,
   normalizeCustomEquipment,
   type KitchenEquipmentId,
 } from "@sergeant/shared";
@@ -32,13 +34,32 @@ export interface RecipeEquipment extends PlanMealEquipment {
 }
 
 function inRangeOrNull(x: unknown, min: number, max: number): number | null {
-  if (x == null || x === "") return null;
-  const n = Number(x);
+  let n: number;
+  if (typeof x === "number") n = x;
+  else if (typeof x === "string" && x.trim() !== "") n = Number(x);
+  else return null; // true, масив, об'єкт, null, "" - не числа
   return Number.isFinite(n) && n >= min && n <= max ? Math.round(n) : null;
 }
 
 /**
- * Прилад від моделі → `{id, label, missing}`. Відомий id лишається, невідомий
+ * Id зі списку за id (без урахування регістру й пробілів) або за підписом
+ * з `KITCHEN_EQUIPMENT_LABELS`; інакше `null`.
+ */
+function matchKnownEquipment(raw: unknown): KitchenEquipmentId | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim().toLowerCase();
+  if (!t) return null;
+  if (isKitchenEquipmentId(t)) return t;
+  return (
+    KITCHEN_EQUIPMENT_IDS.find(
+      (id) => KITCHEN_EQUIPMENT_LABELS[id].toLowerCase() === t,
+    ) ?? null
+  );
+}
+
+/**
+ * Прилад від моделі → `{id, label, missing}`. Відомий id (або підпис зі списку,
+ * будь-який регістр) лишається, невідомий
  * стає `"other"` з назвою з того, що повернула модель; порожня назва при
  * `"other"` дає `null`. `missing` рахується за списком користувача.
  */
@@ -50,8 +71,9 @@ export function normalizePlanEquipment(
   const idText = typeof rawId === "string" ? rawId.trim() : "";
   let id: KitchenEquipmentId | "other";
   let label: string | null = null;
-  if (isKitchenEquipmentId(idText)) {
-    id = idText;
+  const known = matchKnownEquipment(idText) ?? matchKnownEquipment(rawLabel);
+  if (known) {
+    id = known;
   } else {
     id = "other";
     const fallback = idText === "other" ? "" : idText;

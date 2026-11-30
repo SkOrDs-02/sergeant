@@ -50,11 +50,27 @@ export function normalizeKitchenEquipment(
 
 // eslint-disable-next-line no-control-regex -- свідомо чистимо керівні символи
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
-const PROMPT_UNSAFE_CHARS = /[{}[\]<>"\\]/g;
+// Лапки всіх видів і бектик: назва йде в промпт у блоці «…», тож вона не
+// має вміти його закрити. Подвійні `"`, одинарні, кутові й «ялинки», `„“”‘’`.
+const PROMPT_UNSAFE_CHARS = /[{}[\]<>"'`\\«»„“”‘’]/g;
+// Невидимі керівні символи (Cf: ZWSP, bidi-керування, BOM тощо) обходили б
+// дедуплікацію й ховали текст від людини.
+const INVISIBLE_CHARS = /\p{Cf}/gu;
+// Непарні сурогати роблять рядок невалідним UTF-16.
+const LONE_SURROGATES =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** Обрізання за кодовими точками; результат ≤ max одиниць UTF-16 (схема рахує `.length`). */
+function clipCodePoints(text: string, max: number): string {
+  const points = Array.from(text).slice(0, max);
+  while (points.length > 0 && points.join("").length > max) points.pop();
+  return points.join("");
+}
 
 /**
- * Свій прилад іде в промпт як дані, тож чистимо: керівні символи й переноси
- * рядка, `{}[]<>"` і зворотна коса, стиснуті пробіли, ≤40 символів; порожнє
+ * Свій прилад іде в промпт як дані, тож чистимо: керівні й невидимі (Cf)
+ * символи, непарні сурогати, `{}[]<>`, усі лапки й бектик, зворотна коса,
+ * стиснуті пробіли, ≤40 кодових точок (і ≤40 одиниць UTF-16); порожнє
  * і дублікати (без урахування регістру) відкидаємо, лишаємо перші 5.
  */
 export function normalizeCustomEquipment(input: unknown): string[] {
@@ -63,13 +79,17 @@ export function normalizeCustomEquipment(input: unknown): string[] {
   const seen = new Set<string>();
   for (const v of input) {
     if (typeof v !== "string") continue;
-    const name = v
+    const cleaned = v
+      .replace(LONE_SURROGATES, "")
+      .replace(INVISIBLE_CHARS, "")
       .replace(CONTROL_CHARS, " ")
       .replace(PROMPT_UNSAFE_CHARS, "")
       .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX)
       .trim();
+    const name = clipCodePoints(
+      cleaned,
+      KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
+    ).trim();
     if (!name) continue;
     const key = name.toLowerCase();
     if (seen.has(key)) continue;

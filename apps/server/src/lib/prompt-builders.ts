@@ -251,8 +251,10 @@ export function weekPlanEquipmentPrompt(eq: ResolvedEquipment | null): {
   jsonField: string;
 } {
   if (!eq) return { rule: "", jsonField: "" };
+  // Приклад формату не підказує прилад, якого в користувача немає.
+  const sample = eq.owned[0] ? `"${eq.owned[0]}"` : "null";
   return {
     rule: `\n${equipmentSoftRule("день")} У кожному дні додай "mealEquipment": масив тієї ж довжини, що "meals", де елемент – id приладу (${KITCHEN_EQUIPMENT_IDS.join("|")}), назва свого приладу або null.`,
-    jsonField: `, "mealEquipment": ["airfryer", null]`,
+    jsonField: `, "mealEquipment": [${sample}, null]`,
   };
 }
