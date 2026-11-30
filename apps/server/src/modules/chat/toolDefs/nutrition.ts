@@ -54,6 +54,12 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
           description:
             "Вага порції в грамах (опційно). Лише коли людина її назвала або вона прямо випливає зі сказаного («пачка 200 г»); не вигадуй.",
         },
+        meal_type: {
+          type: "string",
+          enum: ["breakfast", "lunch", "dinner", "snack"],
+          description:
+            "Прийом їжі, якщо людина його назвала: «поснідав» → breakfast, «пообідав» → lunch, «повечеряв» → dinner, «перекусив» → snack. Не назвала — не передавай: застосунок визначить за часом. Час запису — поточний час пристрою.",
+        },
       },
       required: ["name", "kcal"],
     },

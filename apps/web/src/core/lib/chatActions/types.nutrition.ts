@@ -15,6 +15,8 @@ export interface LogMealAction {
     carbs_g?: number | string;
     /** Вага порції в грамах; без неї пропозиції списати з комори немає. */
     amount_g?: number | string;
+    /** `breakfast` / `lunch` / `dinner` / `snack`; без нього — за годиною. */
+    meal_type?: string;
   };
 }
 

@@ -171,6 +171,32 @@ describe("log_meal", () => {
   });
 });
 
+// Фідбек власника 2026-11-30: «написав, що поснідав» — запис ставав
+// «Перекусом о 00:00», бо тул не мав ні прийому, ні часу.
+describe("log_meal · прийом і час", () => {
+  type Row = { mealType: string; time: string };
+  it("бере прийом, який назвала людина, і поточний час", () => {
+    call({
+      name: "log_meal",
+      input: { name: "Сирник", kcal: 320, meal_type: "breakfast" },
+    });
+    const meal = dayMeals("2026-04-22")[0] as Row;
+    expect(meal.mealType).toBe("breakfast");
+    expect(meal.time).toBe("12:00");
+  });
+
+  it("без валідного прийому — прийом за годиною, час пристрою", () => {
+    // Системний час заморожено на 12:00 локального часу (beforeEach).
+    call({
+      name: "log_meal",
+      input: { name: "Кава", kcal: 5, meal_type: "brunch" },
+    });
+    const meal = dayMeals("2026-04-22")[0] as Row;
+    expect(meal.time).toBe("12:00");
+    expect(meal.mealType).toBe("lunch");
+  });
+});
+
 // Аудит data-01: id страви був `m_<Date.now()>`, тобто передбачуваний і
 // однаковий у межах однієї мілісекунди; `nutrition_meals` має глобальний PK.
 // Системний час тут заморожений fake-таймерами.
