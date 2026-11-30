@@ -80,8 +80,9 @@ export interface RoutinePeriodCompletionOptions {
   todayKey?: string | undefined;
   /**
    * Оцінка гнучкої звички в тижні, що триває (див. `FlexibleShareOptions`).
-   * `as-closed` — для звітів про тиждень (дайджест, порівняння тижнів, Звіти
-   * хабу); дефолт — правило досяжності для ковзних вікон.
+   * `as-closed` — для звітів про тиждень (дайджест, порівняння тижнів);
+   * дефолт `by-attainability` — правило досяжності (недосяжний тиждень за
+   * фактичним результатом) для ковзних вікон Статистики і картки хабу.
    */
   weekInProgress?: "by-attainability" | "as-closed" | undefined;
 }

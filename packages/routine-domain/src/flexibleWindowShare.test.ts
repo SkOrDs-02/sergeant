@@ -92,7 +92,7 @@ describe("гнучка звичка: пропорційно дням", () => {
     }
   });
 
-  it("минулий тиждень 3/3, цього нуль: досяжно — лише хвіст минулого, далі найкращий можливий", () => {
+  it("минулий тиждень 3/3, цього нуль: досяжно — лише хвіст минулого, далі фактичний результат", () => {
     const habit = flex();
     const prev = marks([0, 1, 2], 5, k(MON0 + 5 * 7 - 1));
     const rates: number[] = [];
@@ -103,23 +103,28 @@ describe("гнучка звичка: пропорційно дням", () => {
     }
     // Пн-Пт: поточний тиждень досяжний (залишок ≥ 3) і не входить.
     for (let wd = 0; wd <= 4; wd++) expect(rates[wd]).toBeCloseTo(1, 9);
-    // Сб: лишились сб і нд → найкращий 2/3 (недосяжно).
+    // Сб: лишились сб і нд (0 + 2 < 3) → недосяжно, входить фактичним 0/3.
+    // Вікно 7 днів: хвіст минулого тижня (3/7 цілі, 3/3) + Пн-Сб (18/7, 0) = 1/7.
     const sat = rateOver(habit, prev, 7, k(MON0 + 5 * 7 + 5));
-    expect(sat.completed / sat.scheduled).toBeLessThan(1);
+    expect(sat.completed / sat.scheduled).toBeCloseTo(1 / 7, 9);
     const monToSat = flexibleCompletionForDays(
       habit,
       new Set(prev),
       range(k(MON0 + 5 * 7), k(MON0 + 5 * 7 + 5)),
       { todayKey: k(MON0 + 5 * 7 + 5) },
     );
-    expect(monToSat.completed / monToSat.scheduled).toBeCloseTo(2 / 3, 9);
+    // Фактичний результат порожнього тижня: 0%, а не «найкращі 2/3» (було 67%).
+    expect(monToSat.scheduled).toBeCloseTo(18 / 7, 9);
+    expect(monToSat.completed).toBe(0);
     const monToSun = flexibleCompletionForDays(
       habit,
       new Set(prev),
       range(k(MON0 + 5 * 7), k(MON0 + 5 * 7 + 6)),
       { todayKey: k(MON0 + 5 * 7 + 6) },
     );
-    expect(monToSun.completed / monToSun.scheduled).toBeCloseTo(1 / 3, 9);
+    // Неділя: було 33% («найкращий» 1/3), стало 0%.
+    expect(monToSun.scheduled).toBeCloseTo(3, 9);
+    expect(monToSun.completed).toBe(0);
   });
 
   it("завжди Пт-Сб-Нд / Пн-Вт-Ср: 100% у кожен день тижня (поточний тиждень не карає)", () => {
@@ -156,7 +161,7 @@ describe("гнучка звичка: пропорційно дням", () => {
     expect(r.scheduled).toBe(0);
   });
 
-  it("сьогодні остання доступна дата, ціль не добрано: найкращий можливий результат", () => {
+  it("сьогодні остання доступна дата, ціль не добрано: фактичний результат", () => {
     const habit = flex();
     const sun = k(MON0 + 2 * 7 + 6);
     const r = flexibleCompletionForDays(
@@ -165,8 +170,72 @@ describe("гнучка звичка: пропорційно дням", () => {
       range(k(MON0 + 2 * 7), sun),
       { todayKey: sun },
     );
-    // 1 відмітка + неділя (не відмічена) = 2 з 3.
-    expect(r.completed / r.scheduled).toBeCloseTo(2 / 3, 9);
+    // Неділя без відмітки: 1 з 3 (було «найкращі» 2/3).
+    expect(r.completed / r.scheduled).toBeCloseTo(1 / 3, 9);
+  });
+
+  it("ціль 3, відмітка в Пн: у суботу ще досяжно (1+2=3), у неділю недосяжно, 1/3", () => {
+    const habit = flex();
+    const mon = k(MON0 + 2 * 7);
+    const week = (lastWd: number) => range(mon, k(MON0 + 2 * 7 + lastWd));
+    const sat = flexibleCompletionForDays(habit, new Set([mon]), week(5), {
+      todayKey: k(MON0 + 2 * 7 + 5),
+    });
+    expect(sat.scheduled).toBe(0);
+    const sun = flexibleCompletionForDays(habit, new Set([mon]), week(6), {
+      todayKey: k(MON0 + 2 * 7 + 6),
+    });
+    expect(sun.completed / sun.scheduled).toBeCloseTo(1 / 3, 9);
+  });
+
+  it("порожній тиждень цілі 3 у суботу й неділю: 0%, а не 67/33%", () => {
+    const habit = flex();
+    for (const wd of [5, 6]) {
+      const r = flexibleCompletionForDays(
+        habit,
+        new Set<string>(),
+        range(k(MON0 + 2 * 7), k(MON0 + 2 * 7 + wd)),
+        { todayKey: k(MON0 + 2 * 7 + wd) },
+      );
+      expect(r.scheduled).toBeGreaterThan(0);
+      expect(r.completed).toBe(0);
+    }
+  });
+
+  it("ціль 7, Пн пропущено, Вт відмічено: тиждень входить як 1/7 і росте з кожною відміткою", () => {
+    const habit = flex({}, 7);
+    const win = range(k(MON0 + 2 * 7), k(MON0 + 2 * 7 + 2)); // Пн-Ср
+    const today = k(MON0 + 2 * 7 + 2);
+    const run = (d: string[]) =>
+      flexibleCompletionForDays(habit, new Set(d), win, {
+        todayKey: today,
+      });
+    const tue = k(MON0 + 2 * 7 + 1);
+    const wed = k(MON0 + 2 * 7 + 2);
+    // Ср не відмічено: remaining = 4 + 1(сьогодні) = 5; 1 + 5 < 7 — недосяжно.
+    const one = run([tue]);
+    expect(one.scheduled).toBeCloseTo(3, 9);
+    expect(one.completed / one.scheduled).toBeCloseTo(1 / 7, 9);
+    const two = run([tue, wed]);
+    expect(two.completed / two.scheduled).toBeCloseTo(2 / 7, 9);
+    expect(two.completed).toBeGreaterThan(one.completed);
+  });
+
+  it("ідеальне виконання в будь-які дні: 100% або «—»", () => {
+    const habit = flex();
+    for (const wds of [
+      [0, 1, 2],
+      [2, 3, 4],
+      [4, 5, 6],
+      [0, 3, 6],
+    ]) {
+      for (let wd = 0; wd < 7; wd++) {
+        const today = k(MON0 + 20 * 7 + wd);
+        const done = marks(wds, 30, today);
+        const r = rateOver(habit, done, 7, today);
+        if (r.scheduled > 1e-9) expect(r.rate).toBeCloseTo(1, 9);
+      }
+    }
   });
 
   it("1 відмітка у вівторок: ціль досяжна, тиждень не входить", () => {
@@ -493,12 +562,18 @@ describe("weekInProgress: «as-closed» для звітів про тижден�
 });
 
 describe("відома немонотонність правила досяжності (ФІКСАЦІЯ, не гарантія)", () => {
-  // AI-CONTEXT: це знімок ПОТОЧНОЇ поведінки правила «недосяжний поточний
-  // тиждень входить із найкращим ще можливим результатом». Відмітка заднім
-  // числом у тижні, що триває, може зробити ціль досяжною, і тиждень вийде зі
-  // знаменника: відсоток ПАДАЄ після додавання відмітки. Тест фіксує числа,
-  // щоб майбутня зміна правила була свідомою і оновила його.
-  it("ціль 7, середа, відмічено Пн; відмітка Вт заднім числом знижує відсоток", () => {
+  // AI-CONTEXT: знімок ПОТОЧНОЇ поведінки. Відмітка заднім числом у тижні, що
+  // триває, може зробити ціль досяжною, і тиждень вийде зі знаменника: відсоток
+  // може впасти. Після рішення 2026-11-30 (недосяжний тиждень = фактичний
+  // результат, а не «найкращий можливий») падіння рідше й менше. Одноразовий
+  // замір, власний PRNG (seed 4242), 20 000 спроб (19 417 з ненульовим
+  // знаменником «до»), одна додана відмітка в довільний вільний день вікна:
+  //   до зміни правила:  252 падіння (1,30%), максимум 66,7 в.п.;
+  //   після:              44 падіння (0,23%), максимум 35,0 в.п.;
+  //   обидва: ще 84 спроби (0,43%), де вікно стає «—» (тиждень вийшов, інших
+  //   тижнів у вікні немає); усі падіння лише від відміток у тижні, що триває.
+  // Тому property-тест вище лишається звуженим на «звичайні» відмітки.
+  it("ціль 7, середа, відмічено Пн; відмітка Вт заднім числом: тиждень стає досяжним і виходить", () => {
     const wed = "2025-01-08";
     const habit = flex({ startDate: "2024-12-02" }, 7);
     const win = range("2025-01-02", wed);
@@ -509,14 +584,15 @@ describe("відома немонотонність правила досяжн�
       });
     const before = run(["2025-01-06"]);
     const after = run(["2025-01-06", "2025-01-07"]);
-    // До: поточний тиждень недосяжний (1 + 5 < 7) і входить: 3 дні × 6/7.
+    // До: поточний тиждень недосяжний (1 + 5 < 7) і входить фактичним 1/7:
+    // 4 дні минулого тижня (0) + 3 дні поточного × 1/7 = 3/7 з 7 (було 37%).
     expect(before.scheduled).toBeCloseTo(7, 9);
-    expect(before.completed).toBeCloseTo((3 * 6) / 7, 9);
-    // Після: 2 + 5 ≥ 7, ціль досяжна, тиждень виходить зі знаменника.
+    expect(before.completed).toBeCloseTo(3 / 7, 9);
+    // Після: 2 + 5 ≥ 7, ціль досяжна, тиждень виходить зі знаменника: 0 з 4.
     expect(after.scheduled).toBeCloseTo(4, 9);
     expect(after.completed).toBeCloseTo(0, 9);
-    expect(after.completed / after.scheduled).toBeLessThan(
-      before.completed / before.scheduled,
-    );
+    // Стрибок лишився, але величина інша: 6,1% → 0% (було 37% → 0%).
+    expect(before.completed / before.scheduled).toBeCloseTo(3 / 49, 9);
+    expect(after.completed / after.scheduled).toBe(0);
   });
 });

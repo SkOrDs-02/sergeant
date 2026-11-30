@@ -169,6 +169,12 @@ export default function RoutineCard({ period, offset }: RoutineCardProps) {
   // «0%» у такому разі не результат, а відсутність предмета.
   const empty =
     Object.keys(cur.daily).length === 0 && Object.keys(prev.daily).length === 0;
+  // Звички є, але знаменник 0 (усі гнучкі й ціль тижня ще досяжна): «–», а не
+  // 0% і не дельта проти нуля. Той самий дефіс, що й порожній стан картки.
+  const curNone = cur.scheduled === 0;
+  const prevNone = prev.scheduled === 0;
+  const showDelta = !curNone && !prevNone;
+  const curLabel = curNone ? "–" : `${formattedCurrent}%`;
 
   return (
     <ReportSheet collapsed={collapsed}>
@@ -184,9 +190,9 @@ export default function RoutineCard({ period, offset }: RoutineCardProps) {
         {collapsed && (
           <span className="flex items-baseline gap-2 shrink-0">
             <span className="text-style-body tnum text-text">
-              {empty ? "–" : `${formattedCurrent}%`}
+              {empty ? "–" : curLabel}
             </span>
-            {!empty && (
+            {!empty && showDelta && (
               <DeltaChip
                 cur={cur.pct}
                 prev={prev.pct}
@@ -205,18 +211,18 @@ export default function RoutineCard({ period, offset }: RoutineCardProps) {
       {!collapsed && !empty && (
         <>
           <div className="flex items-baseline gap-2">
-            <span className="text-style-headline text-text">
-              {formattedCurrent}%
-            </span>
-            <DeltaChip
-              cur={cur.pct}
-              prev={prev.pct}
-              higherIsBetter={true}
-              percentPoints
-            />
+            <span className="text-style-headline text-text">{curLabel}</span>
+            {showDelta && (
+              <DeltaChip
+                cur={cur.pct}
+                prev={prev.pct}
+                higherIsBetter={true}
+                percentPoints
+              />
+            )}
           </div>
           <ReportPreviousLine partial={partial} period={period}>
-            {formattedPrev}%
+            {prevNone ? "–" : `${formattedPrev}%`}
           </ReportPreviousLine>
           <HabitHeatmap
             key={`${period}-${offset}`}

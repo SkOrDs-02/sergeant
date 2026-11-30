@@ -171,6 +171,12 @@ export interface SpendingAggregate {
 export interface HabitsAggregate {
   pct: number;
   daily: Record<string, number>;
+  /**
+   * Канонічний знаменник періоду (сума `scheduled` по звичках, дробовий для
+   * гнучких). `0` = «нічого не заплановано» («—», не 0%): наприклад, усі звички
+   * гнучкі, і ціль поточного тижня ще досяжна. Немає поля — звичок нема взагалі.
+   */
+  scheduled?: number;
 }
 
 export interface KcalAggregate {
@@ -296,10 +302,13 @@ export interface HabitsAggregateOptions {
 }
 
 /**
- * Звіти хабу порівнюють ВІДРІЗКИ «до сьогодні», тож гнучка звичка в них
- * міряється «як є на цю точку» (`as-closed`): відмітки відрізка проти цілі,
- * без виключення тижня за правилом досяжності (воно для ковзних вікон
- * Статистики). Нуль відміток = 0%, а не «ідеальний темп».
+ * Гнучка звичка в картці хабу живе за ТИМ САМИМ правилом, що й ковзні вікна
+ * Статистики (`by-attainability`, рішення власника 2026-11-30): ціль добрано —
+ * тиждень виконаний; ще досяжна — не входить (людина з Пт-Сб-Нд не бачить 0%
+ * до п'ятниці); недосяжна — входить фактичним `відмітки / ціль`. Попередній
+ * відрізок викликач оцінює «станом на його точку» через `opts.todayKey`.
+ * Дайджест і порівняння тижнів лишаються `as-closed` (їх не чіпає це правило).
+ * Усе недосяжне/досяжне → `scheduled: 0`, картка показує «–».
  */
 export function aggregateHabits(
   state: RoutineState | null,
@@ -316,21 +325,21 @@ export function aggregateHabits(
   );
   if (!habits.length) return { pct: 0, daily: {} };
 
-  const { pct, daily } = calcRoutinePeriodCompletion(
+  const { pct, daily, scheduled } = calcRoutinePeriodCompletion(
     habits,
     state.completions ?? {},
     dates,
     {
       ...(opts.pausedFrom === undefined ? {} : { pausedFrom: opts.pausedFrom }),
       ...(opts.todayKey === undefined ? {} : { todayKey: opts.todayKey }),
-      weekInProgress: "as-closed",
+      weekInProgress: "by-attainability",
       // «Не зміг» з причиною виходить зі знаменника (канон routine.md §5,
       // рішення власника 2026-11-18, METRICS_VERSION 20; П-18 (А)): як у Статистиці
       // модуля, сітці й календарі.
       skips: state.skips ?? {},
     },
   );
-  return { pct, daily };
+  return { pct, daily, scheduled };
 }
 
 interface NutritionMeal {
@@ -431,8 +440,15 @@ export function aggregateReport(
       prev: aggregateSpending(inputs.finyk, w.money.prev),
     },
     habits: {
-      cur: aggregateHabits(inputs.routineState, w.cur),
-      prev: aggregateHabits(inputs.routineState, w.prev),
+      // «Сьогодні» для правила досяжності: справжній день пристрою, а не
+      // останній день вікна (минулий місяць не мусить вважати свій хвіст
+      // тижня «ще досяжним»); попередній відрізок — станом на свою точку.
+      cur: aggregateHabits(inputs.routineState, w.cur, {
+        todayKey: localDateKey(now),
+      }),
+      prev: aggregateHabits(inputs.routineState, w.prev, {
+        todayKey: w.prev[w.prev.length - 1],
+      }),
     },
     kcal: {
       cur: aggregateKcal(inputs.nutritionLog, w.cur),

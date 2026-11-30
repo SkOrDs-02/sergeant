@@ -390,7 +390,46 @@ describe("aggregateHabits", () => {
     expect(prevWholeWeek.pct).not.toBe(prev.pct);
   });
 
-  it("гнучка звичка: картка хабу — «як є на цю точку», нуль відміток = 0%, не 67%", () => {
+  it("гнучка звичка: картка хабу за правилом Статистики (досяжність, фактичний результат)", () => {
+    // Ціль 3, тиждень Пн 2026-11-23 .. Нд 2026-11-29; відрізок = Пн..сьогодні.
+    const flexible = {
+      id: "f",
+      name: "Біг",
+      recurrence: "flexible",
+      weekdays: [],
+      startDate: "2026-11-02",
+      weeklyTargetHistory: [{ from: "2026-11-02", target: 3 }],
+      archived: false,
+      paused: false,
+      createdAt: "2026-11-02T08:00:00.000Z",
+    } as unknown as Habit;
+    const stateWith = (marks: string[]) =>
+      ({
+        habits: [flexible],
+        completions: { f: marks },
+        skips: {},
+      }) as unknown as Parameters<typeof aggregateHabits>[0];
+    const at = (marks: string[], today: string) => {
+      const r = aggregateHabits(
+        stateWith(marks.filter((m) => m <= today)),
+        range("2026-11-23", today),
+        { pausedFrom: today },
+      );
+      // `null` = «–» (знаменник 0), інакше відсоток.
+      return r.scheduled === 0 ? null : r.pct;
+    };
+    const days = ["2026-11-23", "2026-11-25", "2026-11-28", "2026-11-29"];
+    const ideal = ["2026-11-27", "2026-11-28", "2026-11-29"];
+    // Ідеал Пт-Сб-Нд: «–» до недільного добору (у суботу 2+1 ще досяжно), 100%.
+    expect(days.map((d) => at(ideal, d))).toEqual([null, null, null, 100]);
+    // Нуль відміток: «–», доки ціль досяжна (до п'ятниці); з суботи 0%.
+    expect(days.map((d) => at([], d))).toEqual([null, null, 0, 0]);
+    // Пн і Вт відмічені (2 з 3): ціль досяжна до кінця тижня, тож «–» усі дні.
+    const two = ["2026-11-23", "2026-11-24"];
+    expect(days.map((d) => at(two, d))).toEqual([null, null, null, null]);
+  });
+
+  it("недосяжний тиждень у картці: фактичний результат, не «найкращий можливий»", () => {
     const flexible = {
       id: "f",
       name: "Біг",
@@ -404,23 +443,15 @@ describe("aggregateHabits", () => {
     } as unknown as Habit;
     const state = {
       habits: [flexible],
-      completions: { f: [] },
+      completions: { f: ["2026-11-23"] },
       skips: {},
     } as unknown as Parameters<typeof aggregateHabits>[0];
-    const cur = aggregateHabits(
-      state,
-      ["2026-11-23", "2026-11-24", "2026-11-25"],
-      { pausedFrom: "2026-11-25" },
-    );
-    expect(cur.pct).toBe(0);
-    // Відмітки Пн і Вт на середу: 2 з 3 цілі = 67%, без виключення за
-    // досяжністю (ціль ще досяжна, але відрізок міряється «як є»).
-    const two = aggregateHabits(
-      { ...state, completions: { f: ["2026-11-23", "2026-11-24"] } } as never,
-      ["2026-11-23", "2026-11-24", "2026-11-25"],
-      { pausedFrom: "2026-11-25" },
-    );
-    expect(two.pct).toBe(67);
+    // Нд: 1 з 3 → 33% (було б 67% за «найкращим можливим»).
+    const sun = aggregateHabits(state, range("2026-11-23", "2026-11-29"), {
+      pausedFrom: "2026-11-29",
+    });
+    expect(sun.pct).toBe(33);
+    expect(sun.scheduled).toBeCloseTo(3, 9);
   });
 
   const dates = ["2025-04-07", "2025-04-08", "2025-04-09"];
@@ -681,6 +712,7 @@ describe("aggregateHabits", () => {
           "2025-04-09": 100,
         },
         "pct": 100,
+        "scheduled": 6,
       }
     `);
   });
@@ -701,6 +733,7 @@ describe("aggregateHabits", () => {
           "2025-04-09": 50,
         },
         "pct": 50,
+        "scheduled": 6,
       }
     `);
   });
@@ -885,6 +918,7 @@ describe("aggregateReport — cross-module snapshot", () => {
               "2025-04-09": 50,
             },
             "pct": 67,
+            "scheduled": 6,
           },
           "prev": {
             "daily": {
@@ -893,6 +927,7 @@ describe("aggregateReport — cross-module snapshot", () => {
               "2025-04-02": 0,
             },
             "pct": 0,
+            "scheduled": 6,
           },
         },
         "kcal": {
