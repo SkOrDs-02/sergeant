@@ -28,6 +28,15 @@ export function MacroKcalWarning({
   setPrefs,
   busy,
 }: MacroKcalWarningProps) {
+  // Сума неповного набору макро нічого не каже про ціль (рішення власника
+  // 2026-11-29): тоді решту пропонує `DailyPlanMacroSuggestion`.
+  if (
+    !((prefs.dailyTargetProtein_g ?? 0) > 0) ||
+    !((prefs.dailyTargetFat_g ?? 0) > 0) ||
+    !((prefs.dailyTargetCarbs_g ?? 0) > 0)
+  ) {
+    return null;
+  }
   const mismatch = calcMacroKcalMismatch(prefs);
   if (!mismatch) return null;
 

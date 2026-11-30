@@ -280,6 +280,44 @@ describe("NutritionDashboard", () => {
     expect(screen.getByText("Записано 1 із 4")).toBeInTheDocument();
   });
 
+  it("показує «Записано N із 4» і без цілі (канон §5.2 від цілі не залежить)", () => {
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={logWithMealTypes(["lunch"])}
+        prefs={{} as never}
+      />,
+    );
+    expect(screen.getByText("Записано 1 із 4")).toBeInTheDocument();
+  });
+
+  it("новачок (жодного прийому за весь час): є «Додай перший прийом», але немає «Записано 0 із 4»", () => {
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={{} as never}
+        prefs={{} as never}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Додай перший прийом" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
+  });
+
+  it("є хоч один запис: блок перших кроків не показується щодня", () => {
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={logWithMealTypes(["lunch"])}
+        prefs={{} as never}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Додай перший прийом" }),
+    ).toBeNull();
+  });
+
   it("hides the incomplete-day note once 3 genuinely distinct meals are logged", () => {
     render(
       <NutritionDashboard

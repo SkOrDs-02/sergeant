@@ -3,9 +3,10 @@
  * Status: Active
  *
  * Tapped from `WaterTrackerCard` — shows the last-7-days bar chart, 7/30-day
- * averages, current goal streak, and a 14-day list. Read-only: past days are
- * not editable (out of scope per water-history spec).
+ * averages, current goal streak, and a 14-day list. Значення за день можна
+ * виправити (`onSetDay`, 0..10000 мл): забув додати вчора або помилився.
  */
+import { useState } from "react";
 import {
   getWaterLastNDays,
   getWaterAverageMl,
@@ -22,7 +23,11 @@ import { EmptyState } from "@shared/components/ui/EmptyState";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { formatDateShort } from "@shared/lib/time/formatDate";
+import { Button } from "@shared/components/ui/Button";
+import { Input } from "@shared/components/ui/Input";
+import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { fmt } from "./WaterTrackerCard";
+import { WATER_DAY_MAX_ML, WATER_DAY_MIN_ML } from "../lib/waterDayLimits";
 
 const WEEKDAYS_UK = ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 
@@ -55,16 +60,143 @@ export interface WaterHistorySheetProps {
   onClose: () => void;
   log: WaterLog;
   goalMl?: number;
+  /** Виправити обсяг за день; `false` — значення поза межами. Без нього історія лише для читання. */
+  onSetDay?: (dayKey: string, ml: number) => boolean;
 }
 
 const t = messages.nutrition.waterHistory;
+const te = messages.nutrition.waterDayEdit;
 
 export function WaterHistorySheet({
   open,
   onClose,
   log,
   goalMl = 0,
+  onSetDay,
 }: WaterHistorySheetProps) {
+  const [editing, setEditing] = useState<{
+    dayKey: string;
+    value: string;
+    err: string;
+  } | null>(null);
+  const label = (dayKey: string) =>
+    dayListLabel(
+      dayKey,
+      todayISODate(),
+      getPreviousWaterDayKey(todayISODate()),
+    );
+  const commitEdit = () => {
+    if (!editing || !onSetDay) return;
+    const n = Number(editing.value);
+    if (
+      editing.value.trim() === "" ||
+      !Number.isFinite(n) ||
+      !onSetDay(editing.dayKey, n)
+    ) {
+      setEditing({
+        ...editing,
+        err: te.invalid
+          .replace("{min}", String(WATER_DAY_MIN_ML))
+          .replace("{max}", String(WATER_DAY_MAX_ML)),
+      });
+      return;
+    }
+    setEditing(null);
+  };
+  const renderDay = (d: { dayKey: string; ml: number }) => {
+    const pct = goalMl > 0 ? Math.round((d.ml / goalMl) * 100) : null;
+    if (editing?.dayKey === d.dayKey) {
+      return (
+        <li key={d.dayKey} className="py-2 text-style-body">
+          <div className="text-text mb-1.5">{label(d.dayKey)}</div>
+          <div className="flex items-center gap-2">
+            <Input
+              value={editing.value}
+              onChange={(e) =>
+                setEditing({
+                  ...editing,
+                  // Мінус не вирізаємо: «-5» мусить дати помилку меж, а не
+                  // мовчки стати «5» мл.
+                  value: e.target.value.replace(/[^\d-]/g, ""),
+                  err: "",
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commitEdit();
+                } else if (e.key === "Escape") {
+                  // Закриває правку, а не весь аркуш.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                  setEditing(null);
+                }
+              }}
+              inputMode="numeric"
+              placeholder={te.unit}
+              aria-label={te.fieldAria.replace("{day}", label(d.dayKey))}
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- фокус лише після тапу «Змінити»
+              autoFocus
+            />
+            <Button
+              type="button"
+              variant="solid"
+              size="sm"
+              {...keepFieldFocusProps}
+              onClick={commitEdit}
+            >
+              {te.save}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              {...keepFieldFocusProps}
+              onClick={() => setEditing(null)}
+            >
+              {te.cancel}
+            </Button>
+          </div>
+          {editing.err && (
+            <div
+              role="alert"
+              className="mt-1 text-style-caption text-danger-strong"
+            >
+              {editing.err}
+            </div>
+          )}
+        </li>
+      );
+    }
+    return (
+      <li
+        key={d.dayKey}
+        className="flex items-center justify-between gap-2 py-2 text-style-body"
+      >
+        <span className="text-text">{label(d.dayKey)}</span>
+        <span className="flex items-center gap-2">
+          <span className="tabular-nums font-medium text-text">
+            {fmt(d.ml)}
+            {pct !== null && ` · ${pct}${t.goalPctSuffix}`}
+          </span>
+          {onSetDay && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setEditing({ dayKey: d.dayKey, value: String(d.ml), err: "" })
+              }
+              aria-label={te.editAria.replace("{day}", label(d.dayKey))}
+            >
+              {te.edit}
+            </Button>
+          )}
+        </span>
+      </li>
+    );
+  };
   const week = getWaterLastNDays(log, 7);
   const last14 = getWaterLastNDays(log, 14).slice().reverse();
   const avg7 = getWaterAverageMl(log, 7);
@@ -81,16 +213,25 @@ export function WaterHistorySheet({
 
   // ADR-0078: день пристрою, а не Kyiv — той самий ключ, під яким трекер
   // (useWaterTracker → nutrition-domain waterLog) реально пише "сьогодні".
-  const todayKey = todayISODate();
-  const yesterdayKey = getPreviousWaterDayKey(todayKey);
-
   const maxMl = Math.max(goalMl, ...week.map((d) => d.ml), 1);
   const goalPct = goalMl > 0 ? Math.min(100, (goalMl / maxMl) * 100) : null;
 
   return (
     <Sheet open={open} onClose={onClose} title={t.title}>
       {!hasAnyData ? (
-        <EmptyState compact title={t.emptyTitle} />
+        <div className="flex flex-col gap-3">
+          <EmptyState
+            compact
+            title={onSetDay ? te.emptyEditable : t.emptyTitle}
+          />
+          {onSetDay && (
+            // Історії ще немає, а внести воду за минулий день ніде: показуємо
+            // останні 7 днів із нулями, кожен можна виправити.
+            <ul className="flex flex-col divide-y divide-line">
+              {week.slice().reverse().map(renderDay)}
+            </ul>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-5">
           <div>
@@ -152,24 +293,7 @@ export function WaterHistorySheet({
               {t.dayListTitle}
             </SectionHeading>
             <ul className="flex flex-col divide-y divide-line">
-              {last14.map((d) => {
-                const pct =
-                  goalMl > 0 ? Math.round((d.ml / goalMl) * 100) : null;
-                return (
-                  <li
-                    key={d.dayKey}
-                    className="flex items-center justify-between py-2 text-style-body"
-                  >
-                    <span className="text-text">
-                      {dayListLabel(d.dayKey, todayKey, yesterdayKey)}
-                    </span>
-                    <span className="tabular-nums font-medium text-text">
-                      {fmt(d.ml)}
-                      {pct !== null && ` · ${pct}${t.goalPctSuffix}`}
-                    </span>
-                  </li>
-                );
-              })}
+              {last14.map(renderDay)}
             </ul>
           </div>
 
@@ -179,24 +303,7 @@ export function WaterHistorySheet({
                 {EARLIER_TITLE}
               </SectionHeading>
               <ul className="flex flex-col divide-y divide-line">
-                {earlierDays.map((d) => {
-                  const pct =
-                    goalMl > 0 ? Math.round((d.ml / goalMl) * 100) : null;
-                  return (
-                    <li
-                      key={d.dayKey}
-                      className="flex items-center justify-between py-2 text-style-body"
-                    >
-                      <span className="text-text">
-                        {dayListLabel(d.dayKey, todayKey, yesterdayKey)}
-                      </span>
-                      <span className="tabular-nums font-medium text-text">
-                        {fmt(d.ml)}
-                        {pct !== null && ` · ${pct}${t.goalPctSuffix}`}
-                      </span>
-                    </li>
-                  );
-                })}
+                {earlierDays.map(renderDay)}
               </ul>
             </div>
           )}

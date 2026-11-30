@@ -37,6 +37,11 @@ export const MAX_WEEKLY_GOAL_DELTA_RATIO = 0.1;
  * судити дні дефіциту: людина на дієті цілком може з'їсти 70% цілі, і це
  * чесний повний день, який алгоритм зобовʼязаний побачити.
  *
+ * Не плутати з `MIN_MEAL_TYPES_FOR_COMPLETE_DAY` (`quickStats.ts`, ≥3 типи
+ * прийомів, канон §5.2): там «повний день» для звітів і дефіциту, тут «чи
+ * достатньо калорій, щоб не занизити виміряний TDEE». Питання різні, тож і
+ * правила різні.
+ *
  * ЦЕ ПРОКСІ, а не контракт канону §5.2. Канон каже «неповний день
  * позначається», тобто позначку ставить ЛЮДИНА; такого прапорця в моделі
  * немає, і доки його немає, будь-яка автоматика тут — здогадка. Заводити
@@ -184,10 +189,73 @@ export function weightTrendEma(
   return { startKg, endKg: startKg + deltaKg, deltaKg, spanDays };
 }
 
-export function measuredTdee(
+/** Мінімальний розмах вікна замірів ваги: коротше — це шум води, не тренд. */
+export const MIN_WEIGHT_SPAN_DAYS = 7;
+/** Правдоподібний діапазон виміряного TDEE; поза ним результат відкидається. */
+export const MIN_PLAUSIBLE_TDEE_KCAL = 1000;
+export const MAX_PLAUSIBLE_TDEE_KCAL = 6000;
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[mid]!
+    : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** Один замір на день: кілька замірів доби згортаються в медіану. */
+function oneWeightPerDay(points: readonly WeightPoint[]): WeightPoint[] {
+  const byDay = new Map<string, number[]>();
+  for (const point of points) {
+    const list = byDay.get(point.dateKey);
+    if (list) list.push(point.weightKg);
+    else byDay.set(point.dateKey, [point.weightKg]);
+  }
+  return [...byDay].map(([dateKey, values]) => ({
+    dateKey,
+    weightKg: median(values),
+  }));
+}
+
+export type MeasuredTdeeFailureReason =
+  /** Мало повних днів споживання (< `MIN_COMPLETE_DAYS`). */
+  | "intake-days"
+  /** Мало днів із зважуванням (< `MIN_WEIGHT_POINTS`). */
+  | "weight-days"
+  /** Зважування покривають менше `MIN_WEIGHT_SPAN_DAYS` днів. */
+  | "weight-span"
+  /** Усередині вікна ваги замало повних днів споживання. */
+  | "intake-window"
+  /** Результат поза правдоподібним діапазоном. */
+  | "implausible";
+
+export type MeasuredTdeeStatus =
+  | { ok: true; result: MeasuredTdeeResult }
+  | {
+      ok: false;
+      reason: MeasuredTdeeFailureReason;
+      /** Скільки є зараз (днів); для `implausible` — 0. */
+      have: number;
+      /** Скільки потрібно; для `implausible` — 0. */
+      need: number;
+    };
+
+const fail = (
+  reason: MeasuredTdeeFailureReason,
+  have: number,
+  need: number,
+): MeasuredTdeeStatus => ({ ok: false, reason, have, need });
+
+/**
+ * Виміряний TDEE з причиною відмови. `ok: false` означає «недостатньо
+ * даних»: <10 повних днів, <4 днів із вагою, розмах замірів <7 днів,
+ * <7 повних днів споживання всередині вікна ваги, або результат поза
+ * правдоподібним діапазоном. Споживання усереднюється лише по вікну ваги.
+ */
+export function measuredTdeeStatus(
   intakeDays: readonly IntakeDay[],
   weights: readonly WeightPoint[],
-): MeasuredTdeeResult | null {
+): MeasuredTdeeStatus {
   const complete = intakeDays.filter(
     (day) =>
       day.complete &&
@@ -195,36 +263,67 @@ export function measuredTdee(
       Number.isFinite(day.kcal) &&
       day.kcal > 0,
   );
-  const cleanWeights = weights.filter(
-    (point) =>
-      dayNumber(point.dateKey) !== null &&
-      Number.isFinite(point.weightKg) &&
-      point.weightKg > 0,
+  const cleanWeights = oneWeightPerDay(
+    weights.filter(
+      (point) =>
+        dayNumber(point.dateKey) !== null &&
+        Number.isFinite(point.weightKg) &&
+        point.weightKg > 0,
+    ),
   );
-  if (
-    complete.length < MIN_COMPLETE_DAYS ||
-    cleanWeights.length < MIN_WEIGHT_POINTS
-  ) {
-    return null;
+  if (complete.length < MIN_COMPLETE_DAYS) {
+    return fail("intake-days", complete.length, MIN_COMPLETE_DAYS);
+  }
+  if (cleanWeights.length < MIN_WEIGHT_POINTS) {
+    return fail("weight-days", cleanWeights.length, MIN_WEIGHT_POINTS);
   }
   const trend = weightTrendEma(cleanWeights);
-  if (!trend) return null;
+  if (!trend || trend.spanDays < MIN_WEIGHT_SPAN_DAYS) {
+    return fail("weight-span", trend?.spanDays ?? 0, MIN_WEIGHT_SPAN_DAYS);
+  }
+  const weightKeys = cleanWeights.map((point) => point.dateKey).sort();
+  const firstKey = weightKeys[0]!;
+  const lastKey = weightKeys[weightKeys.length - 1]!;
+  const inWindow = complete.filter(
+    (day) => day.dateKey >= firstKey && day.dateKey <= lastKey,
+  );
+  if (inWindow.length < MIN_WEIGHT_SPAN_DAYS) {
+    return fail("intake-window", inWindow.length, MIN_WEIGHT_SPAN_DAYS);
+  }
   const averageIntakeKcal =
-    complete.reduce((sum, day) => sum + day.kcal, 0) / complete.length;
+    inWindow.reduce((sum, day) => sum + day.kcal, 0) / inWindow.length;
   const tdeeKcal = measuredTdeeFromBalance(
     averageIntakeKcal,
     trend.deltaKg,
     trend.spanDays,
   );
-  if (tdeeKcal === null) return null;
+  if (
+    tdeeKcal === null ||
+    tdeeKcal < MIN_PLAUSIBLE_TDEE_KCAL ||
+    tdeeKcal > MAX_PLAUSIBLE_TDEE_KCAL
+  ) {
+    return fail("implausible", 0, 0);
+  }
   return {
-    averageIntakeKcal: Math.round(averageIntakeKcal),
-    weightDeltaKg: trend.deltaKg,
-    days: trend.spanDays,
-    tdeeKcal,
-    completeDays: complete.length,
-    weightPoints: cleanWeights.length,
+    ok: true,
+    result: {
+      averageIntakeKcal: Math.round(averageIntakeKcal),
+      weightDeltaKg: trend.deltaKg,
+      days: trend.spanDays,
+      tdeeKcal,
+      completeDays: inWindow.length,
+      weightPoints: cleanWeights.length,
+    },
   };
+}
+
+/** Сумісна обгортка над `measuredTdeeStatus`: `null`, коли даних недостатньо. */
+export function measuredTdee(
+  intakeDays: readonly IntakeDay[],
+  weights: readonly WeightPoint[],
+): MeasuredTdeeResult | null {
+  const status = measuredTdeeStatus(intakeDays, weights);
+  return status.ok ? status.result : null;
 }
 
 export function clampGoalDelta(
@@ -232,11 +331,22 @@ export function clampGoalDelta(
   currentKcal: number,
   bmrKcal: number,
 ): number {
+  const floor = Number.isFinite(bmrKcal) ? bmrKcal : 0;
+  // Нема валідної пропозиції: лишаємо поточну ціль (не нижче підлоги BMR).
+  if (!Number.isFinite(proposedKcal)) {
+    return Number.isFinite(currentKcal)
+      ? Math.round(Math.max(floor, currentKcal))
+      : Math.round(floor);
+  }
+  // Нема валідної поточної цілі: крок обмежити нічим, береться пропозиція,
+  // але під підлогою BMR. NaN назовні не виходить ніколи.
+  if (!Number.isFinite(currentKcal)) {
+    return Math.round(Math.max(floor, proposedKcal));
+  }
   const safeCurrent = Math.max(1, currentKcal);
-  const lower = Math.max(
-    bmrKcal,
-    safeCurrent * (1 - MAX_WEEKLY_GOAL_DELTA_RATIO),
-  );
+  const lower = safeCurrent * (1 - MAX_WEEKLY_GOAL_DELTA_RATIO);
   const upper = safeCurrent * (1 + MAX_WEEKLY_GOAL_DELTA_RATIO);
-  return Math.round(Math.min(upper, Math.max(lower, proposedKcal)));
+  const clamped = Math.min(upper, Math.max(lower, proposedKcal));
+  // Підлога BMR сильніша за тижневий ліміт кроку.
+  return Math.round(Math.max(floor, clamped));
 }

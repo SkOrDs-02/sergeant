@@ -2,42 +2,36 @@
  * Last validated: 2026-11-19
  * Status: Active
  */
-import { useId, type Dispatch, type Ref, type SetStateAction } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type Ref,
+  type SetStateAction,
+} from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Input, Textarea } from "@shared/components/ui/Input";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
-import { Spinner } from "@shared/components/ui/Spinner";
 import { useResetPinchZoomAfterCameraCapture } from "@shared/hooks/useResetPinchZoomOnResume";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
-import type { NutritionNotFoodKind } from "@sergeant/api-client";
-import type { NullableMacros } from "@sergeant/shared";
+import type {
+  NutritionNotFoodHint,
+  NutritionNotFoodKind,
+} from "@sergeant/api-client";
+import { pluralUa, type NullableMacros } from "@sergeant/shared";
 import type { NutritionPhotoItem } from "@sergeant/api-client";
 import { PHOTO_NOTE_MAX_LENGTH } from "../hooks/usePhotoAnalysis";
-import { splitPhotoQuestions } from "../lib/photoQuestions";
+import {
+  MAX_PHOTO_QUESTIONS,
+  splitPhotoQuestions,
+} from "../lib/photoQuestions";
+import { InlineAiStatus } from "./InlineAiStatus";
 import { NotFoodNotice } from "./NotFoodNotice";
 import { PhotoItemsList } from "./PhotoItemsList";
 import { PhotoPrivacyNotice } from "./PhotoPrivacyNotice";
-
-/**
- * Inline "in progress" line — spinner + copy, anchored right where the
- * action was triggered instead of a page-top banner the user has to
- * scroll up to notice (page-audit nutrition-overview-01, issue 3: "фото
- * не аналізується" reports where the analysis was actually running).
- * `role="status"` + `aria-live="polite"` per `Spinner`'s own a11y note.
- */
-function InlineAnalysisStatus({ text }: { text: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mt-2 flex items-center gap-2 text-style-caption text-muted"
-    >
-      <Spinner size="xs" />
-      <span>{text}</span>
-    </div>
-  );
-}
 
 interface PhotoIngredient {
   name?: string;
@@ -57,6 +51,8 @@ interface PhotoAnalyzeResult {
   isFood?: boolean;
   /** Що в кадрі замість їжі — задає тон відмови. Див. `NotFoodNotice`. */
   notFoodKind?: NutritionNotFoodKind | null;
+  /** Чек чи меню замість їжі (поверх `notFoodKind: "other"`). */
+  notFoodHint?: NutritionNotFoodHint;
   dishName?: string | null;
   macros?: Partial<NullableMacros> | null;
   confidence?: number | null;
@@ -96,6 +92,8 @@ interface PhotoAnalyzeCardProps {
   analyzing?: boolean | undefined;
   /** `photo.isRefining` — drives the inline status line next to «Перерахувати». */
   refining?: boolean | undefined;
+  /** «Скасувати» поруч зі статусом «Аналізую фото…» / «Уточнюю…». */
+  onCancelAnalysis?: (() => void) | undefined;
   /** Fired once when the user confirms the privacy notice («Зрозуміло»). */
   onPrivacyAck?: (() => void) | undefined;
   /**
@@ -136,6 +134,7 @@ export function PhotoAnalyzeCard({
   onSaveToLog,
   analyzing,
   refining,
+  onCancelAnalysis,
   onPrivacyAck,
   analysisAwaitingPrivacyAck,
   onRemoveItem,
@@ -146,7 +145,29 @@ export function PhotoAnalyzeCard({
   const questionsSplit = splitPhotoQuestions(
     photoResult?.questions,
     photoResult?.items?.length ?? 0,
+    (photoResult?.items ?? []).map((it) => String(it?.name ?? "")),
   );
+  // «Ще N» розгорнуто для КОНКРЕТНОГО результату: новий аналіз (інший обʼєкт
+  // результату) згортає список сам, без окремого скидання.
+  const [expandedFor, setExpandedFor] = useState<unknown>(null);
+  const showAllQuestions = expandedFor !== null && expandedFor === photoResult;
+  const firstExtraQuestionRef = useRef<HTMLDivElement | null>(null);
+  const focusExtraNext = useRef(false);
+  useEffect(() => {
+    if (!showAllQuestions || !focusExtraNext.current) return;
+    focusExtraNext.current = false;
+    // Кнопка «Ще N» зникла разом із кліком: фокус на перше показане питання.
+    firstExtraQuestionRef.current?.querySelector("input")?.focus();
+  }, [showAllQuestions]);
+  const visibleQuestions = showAllQuestions
+    ? questionsSplit.otherQuestions
+    : questionsSplit.otherQuestions.slice(0, MAX_PHOTO_QUESTIONS);
+  const hiddenQuestionsCount =
+    questionsSplit.otherQuestions.length - visibleQuestions.length;
+  const morePluralText = pluralUa(
+    hiddenQuestionsCount,
+    messages.nutrition.photoMoreQuestions,
+  ).replace("{count}", String(hiddenQuestionsCount));
   return (
     // Раніше — самостійна картка на сторінці «Огляд»; тепер живе кроком
     // усередині AddMealSheet, тож без власного Card-хрому: панель і
@@ -173,7 +194,9 @@ export function PhotoAnalyzeCard({
         )}
       </div>
 
-      {analyzing && <InlineAnalysisStatus text="Аналізую фото…" />}
+      {analyzing && (
+        <InlineAiStatus text="Аналізую фото…" onCancel={onCancelAnalysis} />
+      )}
 
       <PhotoPrivacyNotice
         onAck={onPrivacyAck}
@@ -240,6 +263,7 @@ export function PhotoAnalyzeCard({
         <NotFoodNotice
           dishName={photoResult.dishName}
           kind={photoResult.notFoodKind}
+          hint={photoResult.notFoodHint}
         />
       )}
 
@@ -382,8 +406,13 @@ export function PhotoAnalyzeCard({
               </div>
             </div>
 
-            {questionsSplit.otherQuestions.map((q) => (
-              <div key={q}>
+            {visibleQuestions.map((q, qi) => (
+              <div
+                key={q}
+                ref={
+                  qi === MAX_PHOTO_QUESTIONS ? firstExtraQuestionRef : undefined
+                }
+              >
                 <div className="text-style-caption text-muted mb-1">{q}</div>
                 <Input
                   value={answers[q] || ""}
@@ -395,6 +424,21 @@ export function PhotoAnalyzeCard({
                 />
               </div>
             ))}
+
+            {hiddenQuestionsCount > 0 && (
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                className="self-start"
+                onClick={() => {
+                  focusExtraNext.current = true;
+                  setExpandedFor(photoResult ?? null);
+                }}
+              >
+                {morePluralText}
+              </Button>
+            )}
 
             <div>
               <div className="text-style-caption text-muted mb-1">
@@ -433,7 +477,10 @@ export function PhotoAnalyzeCard({
               уже правильні страви теж можуть змінитися.
             </p>
             {refining && (
-              <InlineAnalysisStatus text="Уточнюю порцію та перераховую…" />
+              <InlineAiStatus
+                text="Уточнюю порцію та перераховую…"
+                onCancel={onCancelAnalysis}
+              />
             )}
           </div>
         </div>

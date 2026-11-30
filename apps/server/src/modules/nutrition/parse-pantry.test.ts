@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("nutrition parse-pantry handler", () => {
-  it("returns normalized pantry items and preserves raw text", async () => {
+  it("returns normalized pantry items and does not echo raw text (rawText: null)", async () => {
     const rawText = JSON.stringify({
       items: [
         { name: "Яблуко", qty: "3", unit: "", notes: "" },
@@ -72,7 +72,7 @@ describe("nutrition parse-pantry handler", () => {
         { name: "Яблуко", qty: 3, unit: "шт", notes: null },
         { name: "Молоко", qty: 1, unit: "л", notes: "2.5%" },
       ],
-      rawText,
+      rawText: null,
     });
     expect(invokeLLM).toHaveBeenCalledTimes(1);
     const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
@@ -155,6 +155,25 @@ describe("nutrition parse-pantry handler", () => {
       status: 502,
       code: "ANTHROPIC_ERROR",
     });
+  });
+
+  it("не-JSON вивід: 502 AI_BAD_OUTPUT з маркером для refund-логіки", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: 'обірвано {"items": [' });
+    const res = makeRes();
+
+    await expect(
+      handler(makeReq({ text: "яблука", locale: "uk-UA" }), res),
+    ).rejects.toMatchObject({ status: 502, code: "AI_BAD_OUTPUT" });
+    expect((res as unknown as { locals: object }).locals).toMatchObject({
+      aiBadOutput: true,
+    });
+  });
+
+  it("валідний порожній items лишається 200", async () => {
+    invokeLLM.mockResolvedValueOnce({ ok: true, text: '{"items":[]}' });
+    const res = makeRes();
+    await handler(makeReq({ text: "привіт", locale: "uk-UA" }), res);
+    expect(res.statusCode).toBe(200);
   });
 
   it("passes userId to the provider when session user is present", async () => {

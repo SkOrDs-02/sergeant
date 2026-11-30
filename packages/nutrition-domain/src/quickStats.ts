@@ -9,7 +9,7 @@
  * matching `getDayMacros`.
  */
 
-import { getDayMacros } from "./nutritionLog.js";
+import { getDayMacros, getDaySummary } from "./nutritionLog.js";
 import type { NutritionLogLike, NutritionPrefs } from "./nutritionTypes.js";
 
 export interface NutritionQuickStats {
@@ -38,16 +38,46 @@ export interface NutritionPeriodAverages {
   avgCarbs: number;
   /** Сумарні значення за період (без округлення знаменника). */
   totalKcal: number;
-  /** Кількість днів періоду, де є хоча б один прийом їжі. */
+  /** Кількість днів періоду з ккал > 0 (те саме правило, що в `weekKcalChart`). */
   daysLogged: number;
+  /**
+   * Дні з ≥1 прийомом, навіть якщо ккал = 0 (стара семантика `daysLogged`,
+   * для підписів «записано N днів»). Знаменник середніх — `daysLogged`.
+   */
+  daysWithMeals: number;
   /** Скільки днів узагалі було в періоді (довжина `dayKeys`). */
   daysInPeriod: number;
+  /** Дні з ккал > 0 і ≥ `MIN_MEAL_TYPES_FOR_COMPLETE_DAY` типів прийомів. */
+  completeDays: number;
+  /**
+   * Залоговані дні з меншою кількістю типів прийомів (канон §5.2: неповний
+   * день позначається і НЕ подається як «недоїв»).
+   */
+  incompleteDays: number;
+  /**
+   * Середні ккал лише по повних днях; `null`, коли повних днів немає.
+   * Споживачам, що судять про дефіцит/профіцит, читати ЦЕ поле, не `avgKcal`.
+   */
+  avgKcalCompleteDays: number | null;
 }
+
+/**
+ * Повний день за каноном §5.2: щонайменше 3 типи прийомів із 4.
+ *
+ * AI-CONTEXT: це НЕ те саме, що `isDayFullyLogged` в `adaptiveTdee.ts`
+ * (частка від власної цілі людини). Тут питання «чи можна показувати день
+ * як повний у звітах і судити по ньому дефіцит» — це канонічне правило
+ * про склад дня. Там питання «чи достатньо калорій у дні, щоб не занизити
+ * виміряний TDEE»: лічильник прийомів промахується в обидва боки (три
+ * перекуси по 100 ккал; OMAD на двох прийомах). Два різні питання, два
+ * правила; зводити їх в одне не можна, не зламавши одне з двох.
+ */
+export const MIN_MEAL_TYPES_FOR_COMPLETE_DAY = 3;
 
 /**
  * Канонічні середні КБЖВ за період.
  *
- * AI-CONTEXT: знаменник — **дні з ≥1 прийомом їжі**, а не всі дні періоду і
+ * AI-CONTEXT: знаменник — **дні з ккал > 0**, а не всі дні періоду і
  * не «дні, для яких існує ключ у лозі». Це ратифікована семантика канону
  * (`docs/product/modules/nutrition.md` §5.2 «Неповний день позначається»:
  * пропущений день — це неповні дані, а не нульове споживання, тож він не
@@ -75,13 +105,25 @@ export function calcNutritionPeriodAverages(
   let totalFat = 0;
   let totalCarbs = 0;
   let daysLogged = 0;
+  let daysWithMeals = 0;
+  let completeDays = 0;
+  let completeKcal = 0;
 
   for (const dk of keys) {
-    const day = log?.[dk];
-    const meals = Array.isArray(day?.meals) ? day.meals : [];
-    if (meals.length === 0) continue;
-    daysLogged += 1;
+    const dayMeals = log?.[dk]?.meals;
+    if (Array.isArray(dayMeals) && dayMeals.length > 0) daysWithMeals += 1;
     const macros = getDayMacros(log, dk);
+    // Один критерій «залогованого» дня з weekKcalChart: ккал > 0. День із
+    // «кавою» без макросів (0 ккал) не тягне середнє вдвічі вниз.
+    if (!(macros.kcal > 0)) continue;
+    daysLogged += 1;
+    if (
+      getDaySummary(log, dk).loggedMealTypesCount >=
+      MIN_MEAL_TYPES_FOR_COMPLETE_DAY
+    ) {
+      completeDays += 1;
+      completeKcal += macros.kcal;
+    }
     totalKcal += macros.kcal;
     totalProtein += macros.protein_g;
     totalFat += macros.fat_g;
@@ -96,6 +138,11 @@ export function calcNutritionPeriodAverages(
     avgCarbs: daysLogged > 0 ? Math.round(totalCarbs / div) : 0,
     totalKcal: Math.round(totalKcal),
     daysLogged,
+    daysWithMeals,
     daysInPeriod: keys.length,
+    completeDays,
+    incompleteDays: daysLogged - completeDays,
+    avgKcalCompleteDays:
+      completeDays > 0 ? Math.round(completeKcal / completeDays) : null,
   };
 }

@@ -2,7 +2,13 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { NutritionPage, MenuSubTab } from "../lib/nutritionRouter";
 import type { NutritionRecipe } from "./useNutritionUiState";
 import { readRecipeCache } from "../lib/recipeCache";
@@ -12,6 +18,22 @@ interface UseNutritionRecipeCacheArgs {
   activePage: NutritionPage;
   menuSubTab: MenuSubTab;
   recipeCacheKey: string;
+  /**
+   * Підпис списку техніки з налаштувань. Коли він змінився, а запису під новим
+   * ключем немає, показана добірка очищається і з'являється підказка.
+   */
+  equipmentKey?: string;
+  /**
+   * Разовий вибір «Сьогодні готую в». Його зміна теж очищає добірку, але без
+   * підказки: це звичайний порожній стан генератора.
+   */
+  preferredKey?: string;
+  /**
+   * Prefs гідратовано й перший pull завершено. До цього ключ техніки це
+   * дефолт чи неповні дані: ефект нічого не читає й не очищає, а базу
+   * порівняння не ставить. Зміна ключа від гідратації не «зміна техніки».
+   */
+  equipmentReady?: boolean;
   setRecipes: Dispatch<SetStateAction<NutritionRecipe[]>>;
   setRecipesRaw: Dispatch<SetStateAction<string>>;
   setRecipesTried: Dispatch<SetStateAction<boolean>>;
@@ -31,11 +53,25 @@ export function useNutritionRecipeCache({
   activePage,
   menuSubTab,
   recipeCacheKey,
+  equipmentKey = "",
+  preferredKey = "",
+  equipmentReady = true,
   setRecipes,
   setRecipesRaw,
   setRecipesTried,
-}: UseNutritionRecipeCacheArgs): void {
+}: UseNutritionRecipeCacheArgs): { equipmentChanged: boolean } {
+  // Добірку очищено через зміну техніки: генератор показує підказку, поки
+  // людина не згенерує нову або не повернеться до добірки з кешу.
+  const [equipmentChanged, setEquipmentChanged] = useState(false);
+  // Техніка (список і разовий вибір), під яку показана поточна добірка.
+  // Оновлюється лише тоді, коли кеш справді синхронізується (екран рецептів або комора), тож зміна техніки
+  // на іншій сторінці теж помічається при поверненні.
+  // `null` до гідратації: бази для порівняння ще немає.
+  const shownEquipmentRef = useRef<{ list: string; preferred: string } | null>(
+    null,
+  );
   useEffect(() => {
+    if (!equipmentReady) return;
     const onRecipesTab = activePage === "menu" && menuSubTab === "recipes";
     if (!onRecipesTab && activePage !== "pantry") return;
     const c = readRecipeCache<Record<string, unknown>>(recipeCacheKey);
@@ -51,8 +87,27 @@ export function useNutritionRecipeCache({
       );
       setRecipesRaw(c.recipesRaw || "");
       setRecipesTried(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- синхронізація з кешем (зовнішнє сховище) разом із сетерами добірки вище
+      setEquipmentChanged(false);
+    } else if (shownEquipmentRef.current) {
+      const shown = shownEquipmentRef.current;
+      const listChanged = shown.list !== equipmentKey;
+      if (listChanged || shown.preferred !== preferredKey) {
+        // Інша техніка й порожній кеш: добірка під попередню техніку на екрані
+        // не лишається. Підказка лише коли змінився список з налаштувань;
+        // разовий вибір (і його скидання при виході з генератора) це звичайний
+        // порожній стан. Інші налаштування цього не роблять (як було).
+        setRecipes([]);
+        setRecipesRaw("");
+        setRecipesTried(false);
+        if (listChanged) setEquipmentChanged(true);
+      }
     }
+    shownEquipmentRef.current = { list: equipmentKey, preferred: preferredKey };
   }, [
+    equipmentReady,
+    preferredKey,
+    equipmentKey,
     activePage,
     menuSubTab,
     recipeCacheKey,
@@ -60,4 +115,5 @@ export function useNutritionRecipeCache({
     setRecipesRaw,
     setRecipesTried,
   ]);
+  return { equipmentChanged };
 }

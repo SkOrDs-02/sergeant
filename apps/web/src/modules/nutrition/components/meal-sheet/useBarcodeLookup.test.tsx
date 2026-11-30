@@ -156,13 +156,67 @@ describe("handleBarcodeLookup", () => {
     expect(setForm).toHaveBeenCalled();
   });
 
-  it("reports a partial remote product", async () => {
+  it("часткова відповідь (назва без КБЖВ): картка не привʼязується, нулів немає, notice «partial»", async () => {
     lookupFoodByBarcodeMock.mockResolvedValue(null);
-    lookupProductMock.mockResolvedValue({ name: "Снек", partial: true });
-    const { result } = setup();
-    await result.current.handleBarcodeLookup("4820000000003");
-    // No throw; the status string path executed (covered).
-    expect(lookupProductMock).toHaveBeenCalled();
+    lookupProductMock.mockResolvedValue({
+      name: "Снек",
+      brand: "Бренд",
+      partial: true,
+    });
+    const { result, setPickedFood, setForm } = setup();
+    await act(async () => {
+      await result.current.handleBarcodeLookup("4820000000003");
+    });
+    expect(setPickedFood).not.toHaveBeenCalled();
+    expect(setForm).not.toHaveBeenCalled();
+    expect(result.current.barcodeNotice).toEqual({
+      kind: "partial",
+      code: "4820000000003",
+      name: "Снек",
+      brand: "Бренд",
+    });
+  });
+
+  it("два скани поспіль: пізня відповідь першого не перезаписує другий", async () => {
+    lookupFoodByBarcodeMock.mockResolvedValue(null);
+    let resolveFirst: (v: unknown) => void = () => {};
+    lookupProductMock.mockImplementation((code: string) =>
+      code === "4820000000011"
+        ? new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+        : Promise.resolve({
+            name: "Другий",
+            brand: null,
+            kcal_100g: 100,
+            protein_100g: 1,
+            fat_100g: 1,
+            carbs_100g: 1,
+          }),
+    );
+    const { result, setPickedFood } = setup();
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.handleBarcodeLookup("4820000000011");
+    });
+    await act(async () => {
+      await result.current.handleBarcodeLookup("4820000000022");
+    });
+    await act(async () => {
+      resolveFirst({
+        name: "Перший",
+        brand: null,
+        kcal_100g: 50,
+        protein_100g: 1,
+        fat_100g: 1,
+        carbs_100g: 1,
+      });
+      await first;
+    });
+    expect(setPickedFood).toHaveBeenCalledTimes(1);
+    expect(setPickedFood).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Другий" }),
+    );
   });
 
   it("reports product-not-found as a distinct not-found notice (404, not a 503 text blob)", async () => {
@@ -327,5 +381,21 @@ describe("незнайдений штрихкод → свій продукт (O
   it("без промаху скану рядка немає", () => {
     const { result } = setup();
     expect(result.current.pendingBarcodeBind(own)).toBeNull();
+  });
+});
+
+describe("partialBarcodeName", () => {
+  it("віддає «назва бренд» лише для partial-повідомлення", async () => {
+    const { partialBarcodeName } = await import("./partialBarcodeName");
+    expect(
+      partialBarcodeName({
+        kind: "partial",
+        code: "1",
+        name: "Снек",
+        brand: "Бренд",
+      }),
+    ).toBe("Снек Бренд");
+    expect(partialBarcodeName({ kind: "not-found", code: "1" })).toBeNull();
+    expect(partialBarcodeName(null)).toBeNull();
   });
 });

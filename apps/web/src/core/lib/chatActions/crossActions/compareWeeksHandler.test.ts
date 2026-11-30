@@ -70,6 +70,10 @@ function defaultMocks() {
     targetKcal: 0,
     daysInPeriod: 7,
     daysLogged: 7,
+    daysWithMeals: 7,
+    completeDays: 7,
+    incompleteDays: 0,
+    avgKcalCompleteDays: 2000,
   });
 }
 

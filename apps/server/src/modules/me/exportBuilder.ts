@@ -104,6 +104,7 @@ export const MODULE_EXPORT_TABLES = {
     "nutrition_pantries",
     "nutrition_pantry_events",
     "nutrition_pantry_items",
+    "nutrition_plans",
     "nutrition_prefs",
     "nutrition_recipes",
     "nutrition_shopping_list",

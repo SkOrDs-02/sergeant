@@ -66,9 +66,14 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onToggleItem: vi.fn(),
     onClearChecked: vi.fn(),
     onClearAll: vi.fn(),
-    onAddCheckedToPantry: vi.fn(),
     onAddItem: vi.fn(),
-    checkedItems: [],
+    pantryBar: {
+      readyCount: 0,
+      onAddToPantry: vi.fn(),
+      ambiguousItems: [],
+      onResolveAmbiguous: vi.fn(),
+      onDismissAmbiguous: vi.fn(),
+    },
     ...overrides,
   };
 }
@@ -93,6 +98,22 @@ describe("ShoppingListCard", () => {
     // Порожньо і в збережених, і в згенерованих: підказка називає обидва шляхи.
     expect(screen.getByText(/Збережених рецептів немає/)).toBeInTheDocument();
     expect(screen.getByText("Згенерувати список покупок")).toBeDisabled();
+  });
+
+  it("D4: без рецептів, але з тижневим планом джерело за замовчуванням — тижневий план і кнопка активна", () => {
+    const onGenerate = vi.fn();
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          weekPlan: { days: [{ label: "Пн", meals: ["обід – плов"] }] },
+          onGenerate,
+        })}
+      />,
+    );
+    const btn = screen.getByText("Згенерувати список покупок");
+    expect(btn).not.toBeDisabled();
+    fireEvent.click(btn);
+    expect(onGenerate).toHaveBeenCalledWith("weekplan");
   });
 
   it("enables generation once a recipe is picked and passes it to onGenerate", () => {
@@ -131,7 +152,6 @@ describe("ShoppingListCard", () => {
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
           onToggleItem,
         })}
       />,
@@ -144,20 +164,28 @@ describe("ShoppingListCard", () => {
   it("exposes clear + add-to-pantry actions when items are checked", () => {
     const onClearAll = vi.fn();
     const onClearChecked = vi.fn();
-    const onAddCheckedToPantry = vi.fn();
+    const onAddToPantry = vi.fn();
     render(
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
           onClearAll,
           onClearChecked,
-          onAddCheckedToPantry,
+          pantryBar: {
+            readyCount: 1,
+            onAddToPantry,
+            ambiguousItems: [],
+            onResolveAmbiguous: vi.fn(),
+            onDismissAmbiguous: vi.fn(),
+          },
         })}
       />,
     );
-    fireEvent.click(screen.getByText("До комори"));
-    expect(onAddCheckedToPantry).toHaveBeenCalled();
+    // Помітна дія зі лічильником замість дрібної «До комори».
+    fireEvent.click(
+      screen.getByRole("button", { name: "Покласти 1 у комору" }),
+    );
+    expect(onAddToPantry).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Видалити позначені"));
     expect(onClearChecked).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Очистити"));
@@ -223,6 +251,126 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
     );
     expect(screen.getByText("300 г")).toBeInTheDocument();
     expect(screen.getByText("700 г − 400 г у коморі")).toBeInTheDocument();
+  });
+
+  it("N2: повна потреба 2280 г курки при коморі 1,2 кг → у списку лишається ~1,08 кг", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "М'ясо",
+                items: [
+                  {
+                    id: "c1",
+                    name: "Курка",
+                    quantity: "2280 г",
+                    note: "",
+                    checked: false,
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [{ name: "курка", qty: 1.2, unit: "кг", notes: null }],
+        })}
+      />,
+    );
+    expect(screen.getByText(/1[.,]08 кг|1080 г/)).toBeInTheDocument();
+    expect(screen.queryByText("2280 г")).not.toBeInTheDocument();
+  });
+
+  it("MAJOR-B: комора без кількостей покриває потребу — у «Вже вдома» з приміткою звірити", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "Крупи",
+                items: [
+                  {
+                    id: "g",
+                    name: "Гречка",
+                    quantity: "500 г",
+                    note: "",
+                    checked: false,
+                  },
+                  {
+                    id: "s",
+                    name: "Сіль",
+                    quantity: "за смаком",
+                    note: "",
+                    checked: false,
+                  },
+                  {
+                    id: "t",
+                    name: "Томати",
+                    quantity: "1 кг",
+                    note: "",
+                    checked: false,
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [
+            { name: "гречка", qty: null, unit: null, notes: null },
+            { name: "сіль", qty: null, unit: null, notes: null },
+          ] as never,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("Вже вдома"));
+    expect(
+      screen.getAllByText("є вдома, кількість не вказана: звір сам"),
+    ).toHaveLength(2);
+    expect(screen.getByText("Томати")).toBeInTheDocument();
+  });
+
+  it("N2: усе покрито коморою → «усе вже є вдома»", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listForPantryMath,
+          pantryItems: [{ name: "молоко", qty: 900, unit: "г", notes: null }],
+        })}
+      />,
+    );
+    expect(
+      screen.getByText("Усе з цього вже є вдома, купувати нічого не треба."),
+    ).toBeInTheDocument();
+  });
+
+  it("D-A: ручна позиція при наявному продукті лишається активною з нейтральною приміткою", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: {
+            categories: [
+              {
+                name: "Яйця",
+                items: [
+                  {
+                    id: "m",
+                    name: "яйця 30 шт",
+                    quantity: "",
+                    note: "",
+                    checked: false,
+                    source: "manual",
+                  },
+                ],
+              },
+            ],
+          } as never,
+          pantryItems: [{ name: "яйця", qty: 10, unit: "шт", notes: null }],
+        })}
+      />,
+    );
+    expect(screen.getByText("яйця 30 шт")).toBeInTheDocument();
+    expect(screen.getByText("вдома є: яйця 10 шт")).toBeInTheDocument();
+    expect(screen.queryByText("Вже вдома")).not.toBeInTheDocument();
   });
 
   it("moves a fully-covered item into the collapsed «Вже вдома» section", () => {
@@ -344,12 +492,59 @@ describe("ShoppingListCard — pantry math (рівень 1)", () => {
       <ShoppingListCard
         {...baseProps({
           shoppingList: listWithItems,
-          checkedItems: [{ id: "i2", name: "Сир", checked: true }],
         })}
       />,
     );
     const row = screen.getByText("Молоко").closest("button")!;
     expect(row).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("ShoppingListCard — покласти в комору і питання про одиницю", () => {
+  it("не показує кнопку, коли нічого покласти, і показує питання «шт чи г?»", () => {
+    const onResolveAmbiguous = vi.fn();
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listWithItems,
+          awaitingUnitIds: new Set(["i2"]),
+          pantryBar: {
+            readyCount: 0,
+            onAddToPantry: vi.fn(),
+            ambiguousItems: [
+              { name: "Нутелла", qty: 350, unit: null, ambiguousQty: true },
+            ],
+            onResolveAmbiguous,
+            onDismissAmbiguous: vi.fn(),
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Покласти/ })).toBeNull();
+    expect(screen.getByText("Чекає відповіді: шт чи г?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /350 г/ }));
+    expect(onResolveAmbiguous).toHaveBeenCalledWith(0, "г");
+  });
+
+  it("блокує ручне додавання, поки новий пристрій чекає перший pull", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          pantryBar: {
+            readyCount: 0,
+            onAddToPantry: vi.fn(),
+            ambiguousItems: [],
+            onResolveAmbiguous: vi.fn(),
+            onDismissAmbiguous: vi.fn(),
+            syncing: true,
+            storageErr: "Список не збережено",
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/Підтягую список із хмари/)).toBeInTheDocument();
+    expect(screen.getByText("Список не збережено")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeDisabled();
   });
 });
 

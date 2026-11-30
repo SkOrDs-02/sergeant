@@ -835,4 +835,101 @@ describe("useSilpoPantryReplenish", () => {
     );
     expect(pantryReleaseMock).toHaveBeenCalledWith("nothing", [], true);
   });
+
+  it("«Повторити» після часткового збою бронює й пише лише секції, що впали", async () => {
+    const offer = (
+      receiptId: string,
+      items: SilpoReceiptDetailDto["items"],
+    ): SilpoPantryOffer => ({
+      summary: { ...RECEIPT_SUMMARY, receiptId },
+      items,
+      groceryCount: items.length,
+      stale: false,
+      ageDays: 1,
+    });
+    const offers = [
+      offer("ok", [GROCERY(1, "Хліб Київхліб")]),
+      offer("flaky", [GROCERY(2, "Молоко Галичина 900г")]),
+    ];
+    pantryClaimMock.mockImplementation(
+      (receiptId: string, itemIds: number[]) =>
+        receiptId === "flaky" && pantryClaimMock.mock.calls.length === 2
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve(itemIds),
+    );
+    const upsertItem = vi.fn();
+    const { result } = renderHook(() =>
+      useSilpoPantryReplenish({
+        enabled: true,
+        pantryItems: [],
+        upsertItem,
+        offers,
+      }),
+    );
+    await act(async () => {
+      await expect(result.current.confirm()).rejects.toThrow("offline");
+    });
+    // З першого разу лягло лише те, що пройшло.
+    expect(upsertItem).toHaveBeenCalledTimes(1);
+    expect(upsertItem.mock.calls[0]?.[0]).toHaveLength(1);
+
+    let added = 0;
+    await act(async () => {
+      added = await result.current.confirm();
+    });
+    // Повтор не чіпає чек, що вже пройшов: бронь і запис лише для впалого.
+    expect(pantryClaimMock.mock.calls.map((c) => c[0])).toEqual([
+      "ok",
+      "flaky",
+      "flaky",
+    ]);
+    expect(upsertItem).toHaveBeenCalledTimes(2);
+    expect(added).toBe(2);
+  });
+});
+
+describe("useSilpoPantryReplenish: нова галочка після часткового збою", () => {
+  it("нова позначка в уже пройденому чеку обробляється, а не губиться", async () => {
+    skippedKeys = new Set();
+    pantryClaimMock.mockReset();
+    pantryClaimMock.mockImplementation((_r: string, ids: number[]) =>
+      Promise.resolve(ids),
+    );
+    recordSkipsMock.mockReset().mockResolvedValue(undefined);
+    const offer = (
+      receiptId: string,
+      items: SilpoReceiptDetailDto["items"],
+    ): SilpoPantryOffer => ({
+      summary: { ...RECEIPT_SUMMARY, receiptId },
+      items,
+      groceryCount: items.length,
+      stale: false,
+      ageDays: 1,
+    });
+    const offers = [
+      offer("r1", [GROCERY(1, "Хліб Київхліб"), GROCERY(2, "Сир Галичина")]),
+    ];
+    const upsertItem = vi.fn();
+    const { result } = renderHook(() =>
+      useSilpoPantryReplenish({
+        enabled: true,
+        pantryItems: [],
+        upsertItem,
+        offers,
+      }),
+    );
+    // Вимикаємо другий рядок, підтверджуємо перший.
+    act(() => result.current.toggleItem(2));
+    await act(async () => {
+      await result.current.confirm();
+    });
+    expect(pantryClaimMock).toHaveBeenLastCalledWith("r1", [1], "manual");
+    // Людина вмикає другий рядок у тому самому чеку й підтверджує знову.
+    act(() => result.current.toggleItem(2));
+    await act(async () => {
+      await result.current.confirm();
+    });
+    expect(pantryClaimMock).toHaveBeenLastCalledWith("r1", [2], "manual");
+    expect(upsertItem).toHaveBeenCalledTimes(2);
+  });
 });

@@ -17,7 +17,7 @@ import type { Mock } from "vitest";
 
 vi.mock("../../lib/anthropic.js", () => ({
   anthropicMessages: vi.fn(),
-  extractAnthropicText: vi.fn(() => "{}"),
+  extractAnthropicText: vi.fn(() => '{"dishName":"Плов"}'),
 }));
 
 import { anthropicMessages as _anthropicMessages } from "../../lib/anthropic.js";
@@ -108,6 +108,11 @@ describe("analyze-photo M6 magic-byte enforcement", () => {
     expect(body["code"]).toBe("MAGIC_MISMATCH");
     expect(body["declared_mime"]).toBe("image/jpeg");
     expect(body["detected_mime"]).toBe("image/png");
+    // Спільний конверт `errorHandler`: `error`/`message` читає web, плюс
+    // наявні `code`/`detail`/`declared_mime`/`detected_mime`.
+    expect(typeof body["error"]).toBe("string");
+    expect(body["message"]).toBe(body["error"]);
+    expect(body["detail"]).toBe(body["error"]);
     expect(anthropicMessages).not.toHaveBeenCalled();
     expect(
       (await rejectionCount("MAGIC_MISMATCH", "analyze-photo")) - before,

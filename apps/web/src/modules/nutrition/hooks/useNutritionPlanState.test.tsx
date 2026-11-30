@@ -3,7 +3,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import { useNutritionPlanState } from "./useNutritionPlanState";
-import { loadDayPlan, loadWeekPlan } from "../lib/planStorage";
+import {
+  NUTRITION_DAY_PLAN_KEY,
+  __resetPlanStorageForTests,
+  loadDayPlan,
+  loadWeekPlan,
+} from "../lib/planStorage";
+import {
+  __setNutritionSqliteCacheForTests,
+  clearNutritionSqliteCache,
+} from "../lib/sqliteReader";
+import { notifyNutritionSqliteCacheRefresh } from "../lib/sqliteReadGate";
+import { __resetNutritionPlanStoreForTests } from "../lib/nutritionPlanStore";
+import * as writer from "../lib/sqliteWriter/index";
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../../../core/syncEngine/initialPullState";
 
 const PLAN = {
   meals: [{ type: "lunch", title: "Гречка з куркою", kcal: 610 }],
@@ -36,7 +52,7 @@ describe("useNutritionPlanState", () => {
     expect(second.result.current.dayPlan).toEqual(PLAN);
   });
 
-  it("повертає тижневий план разом із сирим текстом", () => {
+  it("повертає тижневий план; сирий текст не зберігається поруч зі структурою", () => {
     const weekPlan = { days: [{ day: "Пн", meals: [] }] };
     const first = renderHook(() => useNutritionPlanState());
     act(() => {
@@ -47,7 +63,7 @@ describe("useNutritionPlanState", () => {
 
     const second = renderHook(() => useNutritionPlanState());
     expect(second.result.current.weekPlan).toEqual(weekPlan);
-    expect(second.result.current.weekPlanRaw).toBe("сирий текст");
+    expect(second.result.current.weekPlanRaw).toBe("");
   });
 
   it("НЕ затирає збережений план на першому рендері", () => {
@@ -118,5 +134,78 @@ describe("useNutritionPlanState", () => {
 
     const second = renderHook(() => useNutritionPlanState());
     expect(second.result.current.dayPlan).toBeNull();
+  });
+
+  describe("крос-девайс (синк-сховище)", () => {
+    beforeEach(() => {
+      clearNutritionSqliteCache();
+      __resetNutritionPlanStoreForTests();
+      __resetPlanStorageForTests();
+      __resetInitialPullStateForTests();
+      vi.restoreAllMocks();
+    });
+
+    it("план, що приїхав з іншого пристрою (pull -> тік кеша), зʼявляється без перезавантаження і нічого не пише", () => {
+      const trigger = vi.spyOn(writer, "triggerNutritionDualWrite");
+      __setNutritionSqliteCacheForTests({});
+      markInitialPullComplete("user-1", {});
+      const { result } = renderHook(() => useNutritionPlanState());
+      expect(result.current.dayPlan).toBeNull();
+
+      act(() => {
+        __setNutritionSqliteCacheForTests({
+          plans: {
+            day: {
+              planKey: "2026-11-29",
+              dataJson: JSON.stringify({ plan: PLAN, savedAt: 777 }),
+            },
+            week: null,
+          },
+        });
+        notifyNutritionSqliteCacheRefresh();
+      });
+
+      expect(result.current.dayPlan).toEqual(PLAN);
+      expect(result.current.dayPlanSavedAt).toBe(777);
+      // гідрація не створює ні нового savedAt, ні sync-оп-а
+      expect(trigger).not.toHaveBeenCalled();
+      expect(loadDayPlan()?.savedAt).toBe(777);
+    });
+
+    it("легасі-слот переноситься в сховище при монтуванні, коли гейт відкритий", () => {
+      const trigger = vi
+        .spyOn(writer, "triggerNutritionDualWrite")
+        .mockImplementation(() => undefined);
+      localStorage.setItem(
+        NUTRITION_DAY_PLAN_KEY,
+        JSON.stringify({ plan: PLAN, savedAt: 1700000000000 }),
+      );
+      __setNutritionSqliteCacheForTests({});
+      markInitialPullComplete("user-1", {});
+      renderHook(() => useNutritionPlanState());
+      expect(trigger).toHaveBeenCalledTimes(1);
+      // слот лишається запасним, доки сховище не підтвердило запис
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+    });
+    it("гейт відкрився ПІСЛЯ маунту без жодного тіку кеша: легасі-план переноситься сам", () => {
+      const trigger = vi
+        .spyOn(writer, "triggerNutritionDualWrite")
+        .mockImplementation(() => undefined);
+      localStorage.setItem(
+        NUTRITION_DAY_PLAN_KEY,
+        JSON.stringify({ plan: PLAN, savedAt: 1700000000000 }),
+      );
+      __setNutritionSqliteCacheForTests({}); // прогрітий, pull ще не завершено
+      renderHook(() => useNutritionPlanState());
+      expect(trigger).not.toHaveBeenCalled();
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+
+      act(() => {
+        markInitialPullComplete("user-1", {});
+      });
+      expect(trigger).toHaveBeenCalledTimes(1);
+      // слот лишається запасним, доки сховище не підтвердило запис
+      expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+    });
   });
 });

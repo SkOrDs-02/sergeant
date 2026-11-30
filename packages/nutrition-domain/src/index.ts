@@ -34,6 +34,8 @@ export * from "./nutritionGoals.js";
 // Довжина серії днів у нормі калорій (O1 — віхи серії в Їжі).
 export * from "./kcalStreak.js";
 export * from "./adaptiveTdee.js";
+// Денна надбавка до цілі білка в тренувальний день (канон §12).
+export * from "./trainingDayGoal.js";
 export * from "./pantryItemId.js";
 export * from "./mergeItems.js";
 export * from "./recipeIds.js";
@@ -45,6 +47,9 @@ export * from "./deviceDayKey.js";
 
 export * from "./nutritionTypes.js";
 export * from "./nutritionPrefs.js";
+// Кухонна техніка: список id (джерело в @sergeant/shared), підписи,
+// нормалізація, правило «чужого» приладу, підпис для кешу.
+export * from "./kitchenEquipment.js";
 export * from "./nutritionFavorites.js";
 export * from "./nutritionPantries.js";
 // Місця зберігання: плаский погляд на всі комори разом + правила, за
@@ -70,3 +75,5 @@ export * from "./shoppingCategories.js";
 export * from "./pantryLowStock.js";
 export * from "./shoppingListPantryMath.js";
 export * from "./dailyPlanValidation.js";
+// Пропозиція решти макро, коли задано не всі (рішення власника 2026-11-29).
+export * from "./macroSuggestion.js";

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  normalizeGoalInput,
   averageKcalGoalForDays,
   resolveEffectiveGoal,
   resolveEffectiveGoalsForRange,
@@ -423,5 +424,16 @@ describe("goal rows for retrospective consumers", () => {
       2400,
     );
     expect(averageKcalGoalForDays(periods, [])).toBeNull();
+  });
+});
+
+describe("normalizeGoalInput", () => {
+  it("округлює, обрізає по стелі, порожнє → null", () => {
+    expect(normalizeGoalInput("kcal", "2000,6")).toBe(2001);
+    expect(normalizeGoalInput("kcal", 1e9)).toBe(20_000);
+    expect(normalizeGoalInput("kcal", "")).toBeNull();
+    expect(normalizeGoalInput("kcal", "abc")).toBeNull();
+    expect(normalizeGoalInput("protein_g", -5)).toBeNull();
+    expect(normalizeGoalInput("waterMl", 99999)).toBe(10_000);
   });
 });

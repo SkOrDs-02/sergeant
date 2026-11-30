@@ -73,8 +73,8 @@ function op(
 }
 
 describe("Phase 2 registry expansion", () => {
-  it("SYNC_V2_SUPPORTED_TABLES includes 15 Phase 2 tables + 3 append-only ledgers + fizruk_injuries + routine_habit_skips + fizruk_custom_activities + finyk_tx_notes + finyk_tx_tags + routine_habit_counts + fizruk_exercise_prefs (51 total; обидві pushup-таблиці зняті міграціями 139/140)", () => {
-    expect(SYNC_V2_SUPPORTED_TABLES).toHaveLength(51);
+  it("SYNC_V2_SUPPORTED_TABLES includes 15 Phase 2 tables + 3 append-only ledgers + fizruk_injuries + routine_habit_skips + fizruk_custom_activities + finyk_tx_notes + finyk_tx_tags + routine_habit_counts + fizruk_exercise_prefs + nutrition_plans (52 total; обидві pushup-таблиці зняті міграціями 139/140)", () => {
+    expect(SYNC_V2_SUPPORTED_TABLES).toHaveLength(52);
     expect(SYNC_V2_SUPPORTED_TABLES).toEqual(
       expect.arrayContaining([
         "routine_habits",
@@ -90,6 +90,8 @@ describe("Phase 2 registry expansion", () => {
         "routine_completion_events",
         "nutrition_pantry_events",
         "nutrition_goal_periods",
+        // Міграція 180: плани харчування (day/week).
+        "nutrition_plans",
       ]),
     );
   });
@@ -537,6 +539,62 @@ describe("nutrition full-state appliers", () => {
       reason: "delete_not_supported",
     });
   });
+
+  it("applyNutritionWaterLog: delta_ml додається на сервері, підсумок їде в журнал і follow-up", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValue({ rows: [{ volume_ml: 750 }], rowCount: 1 });
+    const client = { query } as unknown as PoolClient;
+    const result = await applyNutritionWaterLog(
+      client,
+      op("nutrition_water_log", {
+        user_id: USER_ID,
+        date_key: "2026-07-10",
+        volume_ml: 250,
+        delta_ml: 250,
+      }),
+      USER_ID,
+      CLIENT_TS,
+    );
+    const merged = {
+      user_id: USER_ID,
+      date_key: "2026-07-10",
+      volume_ml: 750,
+    };
+    expect(result).toEqual({
+      status: "applied",
+      logRow: merged,
+      followUp: {
+        table: "nutrition_water_log",
+        pk: { user_id: USER_ID, date_key: "2026-07-10" },
+        row: merged,
+      },
+    });
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/nutrition_water_log\.volume_ml \+ \$3::int/);
+    expect(sql).toMatch(/GREATEST\(0, LEAST\(\$4::int/);
+    expect(sql).toMatch(/GREATEST\(nutrition_water_log\.updated_at/);
+    expect(params).toEqual([USER_ID, "2026-07-10", 250, 10_000, CLIENT_TS]);
+  });
+
+  it.each([0, 1.5, 10_001, -10_001, "250", true])(
+    "applyNutritionWaterLog: delta_ml=%j відхиляється як invalid_delta без запису",
+    async (delta) => {
+      const query = vi.fn();
+      const result = await applyNutritionWaterLog(
+        { query } as unknown as PoolClient,
+        op("nutrition_water_log", {
+          user_id: USER_ID,
+          date_key: "2026-07-10",
+          delta_ml: delta,
+        }),
+        USER_ID,
+        CLIENT_TS,
+      );
+      expect(result).toEqual({ status: "rejected", reason: "invalid_delta" });
+      expect(query).not.toHaveBeenCalled();
+    },
+  );
 
   it("applyNutritionShoppingList upserts list data", async () => {
     const client = makeClient([]);

@@ -42,7 +42,11 @@ interface NutritionMenuPageProps {
   dayPlanQuery: DataStateQueryLike<NutritionDayPlan | null>;
   dayPlanSavedAt: number | null;
   dayPlanLoadingSkeleton: ReactNode;
-  fetchDayPlan: (mealType: string | null) => void | Promise<void>;
+  fetchDayPlan: (
+    mealType: string | null,
+    mealIndex?: number,
+    mealName?: string,
+  ) => void | Promise<void>;
   addMealFromPlan: (meal: PlanMeal) => void | Promise<void>;
   weekPlan: NutritionWeekPlan | null;
   weekPlanRaw: string;
@@ -54,7 +58,11 @@ interface NutritionMenuPageProps {
   recipes: NutritionRecipe[];
   recipesTried: boolean;
   recipesRaw: string;
+  preferredEquipment?: string | null | undefined;
+  onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   recipeCacheEntry: RecipeCacheEntry<unknown> | null;
+  /** Добірку очищено зміною техніки (підказка в порожньому стані генератора). */
+  equipmentChanged?: boolean | undefined;
   wrappedSaveMeal: (meal: Meal) => void | Promise<void>;
   selectedDate: string;
 }
@@ -84,7 +92,10 @@ export function NutritionMenuPage({
   recipes,
   recipesTried,
   recipesRaw,
+  preferredEquipment,
+  onPreferredEquipmentChange,
   recipeCacheEntry,
+  equipmentChanged,
   wrappedSaveMeal,
   selectedDate,
 }: NutritionMenuPageProps) {
@@ -123,7 +134,18 @@ export function NutritionMenuPage({
         />
         {menuSubTab === "plan" ? (
           <DataState
-            query={dayPlanQuery}
+            // Є готовий план — не підміняємо його скелетоном на час запиту:
+            // заміна однієї страви малює скелетон лише на її місці
+            // (`DailyPlanCard`), а повна регенерація лишає старий план видимим.
+            query={{
+              ...dayPlanQuery,
+              // Перша генерація теж малює картку: статус «Генерую план…» зі
+              // «Скасувати» і поля цілей живуть у ній, а скелетон плану
+              // стоїть усередині (`planSkeleton`), а не замість неї.
+              isLoading:
+                Boolean(dayPlanQuery.isLoading) && !dayPlan && !dayPlanBusy,
+              data: dayPlan ?? (dayPlanBusy ? null : dayPlanQuery.data),
+            }}
             skeleton={dayPlanLoadingSkeleton}
             errorAction={
               // R2-UX-18 · The day-plan derives from cached prefs + recipes;
@@ -147,8 +169,11 @@ export function NutritionMenuPage({
                 dayPlan={dayPlan}
                 dayPlanSavedAt={dayPlanSavedAt}
                 dayPlanBusy={dayPlanBusy}
+                planSkeleton={dayPlanLoadingSkeleton}
                 fetchDayPlan={() => fetchDayPlan(null)}
-                regenMeal={(mealType) => fetchDayPlan(mealType)}
+                regenMeal={(mealType, mealIndex, mealName) =>
+                  fetchDayPlan(mealType, mealIndex, mealName)
+                }
                 addMealToLog={addMealFromPlan}
                 weekPlan={weekPlan}
                 weekPlanRaw={weekPlanRaw}
@@ -166,9 +191,12 @@ export function NutritionMenuPage({
             recipes={recipes}
             recipesTried={recipesTried}
             recipesRaw={recipesRaw}
+            preferredEquipment={preferredEquipment}
+            onPreferredEquipmentChange={onPreferredEquipmentChange}
             err={err}
             fmtMacro={fmtMacro}
             recipeCacheEntry={recipeCacheEntry}
+            equipmentChanged={equipmentChanged}
             addMealToLog={wrappedSaveMeal}
             selectedDate={selectedDate}
           />

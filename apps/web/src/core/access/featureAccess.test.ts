@@ -19,7 +19,6 @@ const ALL: GatedFeature[] = [
   "shopping-list",
   "recipes",
   "pantry-parse",
-  "cloud-backup",
   "voice-input",
 ];
 

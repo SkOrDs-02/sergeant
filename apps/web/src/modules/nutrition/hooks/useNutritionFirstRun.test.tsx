@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Last validated: 2026-06-23
+ * Last validated: 2026-11-29
  * Status: Active
  * Unit tests for the `useNutritionFirstRun` routing/banner-latch hook.
  */
@@ -20,9 +20,6 @@ function makeParams(overrides: Partial<Params> = {}): Params {
   return {
     activePage: "start",
     menuSubTab: "plan",
-    pwaAction: undefined,
-    setActivePageAndHash: vi.fn(),
-    setMenuSubTab: vi.fn(),
     ...overrides,
   };
 }
@@ -34,26 +31,22 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("useNutritionFirstRun", () => {
-  it("does not route when it is not the first run", () => {
-    const params = makeParams();
-    renderHook(() => useNutritionFirstRun(params));
-    expect(params.setActivePageAndHash).not.toHaveBeenCalled();
-    expect(params.setMenuSubTab).not.toHaveBeenCalled();
+  it("не ставить «побачив», коли це не перший запуск", () => {
+    const markSeen = vi.fn();
+    useModuleFirstRun.mockReturnValue({ firstRun: false, markSeen });
+    renderHook(() => useNutritionFirstRun(makeParams()));
+    expect(markSeen).not.toHaveBeenCalled();
   });
 
-  it("routes a first-run user to menu/plan", () => {
-    useModuleFirstRun.mockReturnValue({ firstRun: true, markSeen: vi.fn() });
-    const params = makeParams({ activePage: "start", menuSubTab: "recipes" });
-    renderHook(() => useNutritionFirstRun(params));
-    expect(params.setActivePageAndHash).toHaveBeenCalledWith("menu");
-    expect(params.setMenuSubTab).toHaveBeenCalledWith("plan");
-  });
-
-  it("skips routing when a pwaAction already controls navigation", () => {
-    useModuleFirstRun.mockReturnValue({ firstRun: true, markSeen: vi.fn() });
-    const params = makeParams({ pwaAction: "add_meal" });
-    renderHook(() => useNutritionFirstRun(params));
-    expect(params.setActivePageAndHash).not.toHaveBeenCalled();
+  it("перший візит на «Огляд» ставить «побачив» (без перекидання в меню)", () => {
+    const markSeen = vi.fn();
+    useModuleFirstRun.mockReturnValue({ firstRun: true, markSeen });
+    const { result } = renderHook(() =>
+      useNutritionFirstRun(makeParams({ activePage: "start" })),
+    );
+    expect(markSeen).toHaveBeenCalled();
+    // Латч тримає поверхню, але банер видно лише в «Меню → План».
+    expect(result.current.firstRunNutritionActive).toBe(false);
   });
 
   it("marks the first-run surface active on menu/plan", () => {

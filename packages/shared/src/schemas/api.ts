@@ -979,7 +979,13 @@ export const RefinePhotoSchema = z.object({
       },
     )
     .optional(),
-  portion_grams: z.number().finite().positive().optional().nullable(),
+  portion_grams: z
+    .number()
+    .finite()
+    .positive()
+    .max(100_000)
+    .optional()
+    .nullable(),
   qna: z
     .array(
       z.object({
@@ -1002,12 +1008,38 @@ export const ParsePantrySchema = z.object({
   locale: Locale,
 });
 
+/**
+ * Межа розміру `data_b64` у БАЙТАХ (base64 - чистий ASCII, тож довжина
+ * рядка = байти). Разом із рештою конверта вкладається в поріг хендлера
+ * `backup-upload` (2,5 МБ на серіалізований JSON, перевіряється там у байтах).
+ */
+export const NUTRITION_BACKUP_DATA_B64_MAX = 2_500_000;
+
+const Base64Chunk = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64");
+
+/**
+ * Зашифрований конверт бекапу Харчування. Клієнтський хмарний бекап видалено;
+ * ендпоінт `backup-upload`/`backup-download` лишився для старих клієнтів, які
+ * шлють конверт у форматі `encryptJsonToBlob`: PBKDF2-SHA256
+ * + AES-256-GCM, 16-байтова сіль (24 символи base64), 12-байтовий iv (16
+ * символів). `data_b64` не коротший за тег GCM (16 байт, 24 символи).
+ * `.strict()`: зайві поля відхиляються, тож plaintext не пролізе поруч із
+ * шифротекстом. Download схему не застосовує, наявні бекапи читаються як і
+ * раніше.
+ */
+export const NutritionBackupBlobSchema = z
+  .object({
+    v: z.literal(1),
+    alg: z.literal("PBKDF2-SHA256/AES-256-GCM"),
+    salt_b64: Base64Chunk.max(64),
+    iv_b64: Base64Chunk.max(32),
+    data_b64: Base64Chunk.min(24).max(NUTRITION_BACKUP_DATA_B64_MAX),
+  })
+  .strict();
+
 /** /api/nutrition/backup-upload */
 export const BackupUploadSchema = z.object({
-  // Зашифровано на клієнті; сервер не заглядає всередину структуру. Обмежуємо
-  // лише тип і загальний розмір (останнє — у handler-і, бо z.object не
-  // міряє JSON.stringify-байти).
-  blob: z.record(z.string(), z.unknown()),
+  blob: NutritionBackupBlobSchema,
 });
 
 /** Спільний формат елемента комори для nutrition-ендпойнтів. */
@@ -1045,6 +1077,77 @@ export const MealTypeIdSchema = z.enum([
 ]);
 export type MealTypeId = z.infer<typeof MealTypeIdSchema>;
 
+/**
+ * Кухонна техніка (спека nutrition-kitchen-equipment). ЄДИНЕ джерело списку
+ * ідентифікаторів: `nutrition-domain` залежить від `shared`, не навпаки, тож
+ * домен реекспортує цей список, а не оголошує свій.
+ */
+export const KitchenEquipmentIdSchema = z.enum([
+  "stove",
+  "oven",
+  "microwave",
+  "multicooker",
+  "airfryer",
+  "blender",
+  "grill",
+  "steamer",
+  "toaster",
+  "sandwich_maker",
+  "bread_maker",
+  "sous_vide",
+  "food_processor",
+]);
+export type KitchenEquipmentId = z.infer<typeof KitchenEquipmentIdSchema>;
+export const KITCHEN_EQUIPMENT_IDS: readonly KitchenEquipmentId[] =
+  KitchenEquipmentIdSchema.options;
+
+/** Скільки своїх приладів і яка довжина назви (нормалізація в домені). */
+export const KITCHEN_EQUIPMENT_CUSTOM_MAX = 5;
+export const KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX = 40;
+/** Стеля сирого рядка у запиті (далі нормалізація обрізає до 40). */
+export const KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX = 200;
+
+/**
+ * Техніка користувача для денного й тижневого плану: `owned` зі списку,
+ * `custom` свої назви. Порожні обидва списки = «техніку не вказано».
+ */
+export const EquipmentInputSchema = z.object({
+  /**
+   * Невідомі id й дублікати тихо відкидаються, не 400: новий web може бути
+   * новішим за бекенд у вікні деплою. `union` з `unknown` лишає в OpenAPI
+   * перелік id, не звужуючи прийняте. Ліміт стоїть на сирому масиві.
+   */
+  owned: z
+    .array(z.union([KitchenEquipmentIdSchema, z.unknown()]))
+    .max(50)
+    .transform((raw): KitchenEquipmentId[] => {
+      const out: KitchenEquipmentId[] = [];
+      for (const v of raw) {
+        const r = KitchenEquipmentIdSchema.safeParse(v);
+        if (r.success && !out.includes(r.data)) out.push(r.data);
+      }
+      return out;
+    }),
+  /**
+   * Свої назви: сирий вхід до 50 елементів по 200 символів, далі сервер тихо
+   * чистить, обрізає до 40 символів і лишає 5 (`canonicalizeEquipment`).
+   * Назва, що збігається з id чи підписом зі списку, переходить в `owned`.
+   */
+  custom: z.array(z.string().max(KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX)).max(50),
+});
+export type EquipmentInput = z.infer<typeof EquipmentInputSchema>;
+
+/**
+ * Те саме для рецептів + разовий вибір «сьогодні готую в…». `preferred`,
+ * якого немає в `owned`/`custom`, сервер ігнорує (не 400).
+ */
+export const RecipeEquipmentInputSchema = z.object({
+  owned: EquipmentInputSchema.shape.owned,
+  custom: EquipmentInputSchema.shape.custom,
+  preferred: z.string().max(KITCHEN_EQUIPMENT_CUSTOM_RAW_MAX).optional(),
+});
+export type RecipeEquipmentInput = z.infer<typeof RecipeEquipmentInputSchema>;
+
 /** /api/nutrition/recommend-recipes */
 export const RecommendRecipesSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
@@ -1058,6 +1161,7 @@ export const RecommendRecipesSchema = z.object({
         .enum(["any", "breakfast", "lunch", "dinner", "snack"])
         .optional(),
       pantryMode: PantryModeSchema.optional(),
+      equipment: RecipeEquipmentInputSchema.optional(),
       locale: Locale,
     })
     .partial()
@@ -1093,8 +1197,26 @@ export const DayPlanSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
   /** Дефолт — `prefer` (історична поведінка ендпоінта до появи поля). */
   pantryMode: PantryModeSchema.optional(),
+  equipment: EquipmentInputSchema.optional(),
   targets: NutritionTargets.optional(),
   regenerateMealType: MealTypeIdSchema.optional(),
+  /**
+   * Назви страв, які вже є в плані (V1): при заміні однієї страви модель не
+   * бачить решти плану й поверта дубль сусідньої. Лише назви, з лімітами.
+   */
+  existingMeals: z.array(z.string().max(200)).max(12).optional(),
+  /**
+   * Макро й ккал страви, яку замінюють (L4): нова має закрити приблизно те
+   * саме, інакше заміна ламає баланс решти плану.
+   */
+  replaceMeal: z
+    .object({
+      kcal: z.number().finite().min(0).max(10_000).nullable().optional(),
+      protein_g: z.number().finite().min(0).max(1000).nullable().optional(),
+      fat_g: z.number().finite().min(0).max(1000).nullable().optional(),
+      carbs_g: z.number().finite().min(0).max(1000).nullable().optional(),
+    })
+    .optional(),
   locale: Locale,
 });
 
@@ -1102,12 +1224,15 @@ export const WeekPlanSchema = z.object({
   pantry: z.array(PantryItem).max(200).optional(),
   /** Дефолт — `prefer` (історична поведінка ендпоінта до появи поля). */
   pantryMode: PantryModeSchema.optional(),
+  equipment: EquipmentInputSchema.optional(),
   preferences: z
     .object({
       goal: z.string().max(40).optional(),
     })
     .partial()
     .optional(),
+  /** Цілі КБЖВ на день — та сама форма, що в `day-plan` (D4). */
+  targets: NutritionTargets.optional(),
   locale: Locale,
 });
 
@@ -1135,6 +1260,12 @@ export const ShoppingListSchema = z.object({
   recipes: z.array(ShoppingListRecipe).max(20).optional(),
   weekPlan: ShoppingListWeekPlan.optional(),
   pantryItems: z.array(PantryItem).max(300).optional(),
+  /**
+   * Клієнт сам віднімає комору (`applyPantryToShoppingList`): модель віддає
+   * ПОВНУ потребу без комори. Без прапорця (мобільний, старий бандл) сервер
+   * лишає попередню поведінку, де комору віднімає модель.
+   */
+  pantryHandledByClient: z.boolean().optional(),
   locale: Locale,
 });
 
@@ -1177,6 +1308,16 @@ const NutritionDigestSchema = z
     avgFat: Num,
     avgCarbs: Num,
     daysLogged: Num,
+    // Канон nutrition §5.2 (повні/неповні дні). Усі поля необовʼязкові: старі
+    // клієнти їх не шлють, і тоді дайджест працює як раніше.
+    /** Дні із ≥ 2 типами прийомів: лише з них оцінюється дефіцит/профіцит. */
+    completeDays: Num,
+    /** Залоговані дні, що не дотягли до повних (наприклад, один перекус). */
+    incompleteDays: Num,
+    /** Середні ккал лише за повні дні; `null`, коли повних днів нема. */
+    avgKcalCompleteDays: Num,
+    /** Дні з ≥ 1 прийомом (підпис «записано N днів»). */
+    daysWithMeals: Num,
   })
   .partial();
 

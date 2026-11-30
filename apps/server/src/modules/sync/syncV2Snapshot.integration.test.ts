@@ -348,6 +348,36 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     }
   });
 
+  it("nutrition_plans і nutrition_shopping_list: `data` віддається як `data_json` (клієнтська форма)", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    await testPool!.query(
+      `INSERT INTO nutrition_plans (user_id, kind, plan_key, data)
+       VALUES ($1, 'day', '2026-11-29', '{"plan":{"meals":[{"name":"a"}]},"savedAt":1}')`,
+      [u],
+    );
+    await testPool!.query(
+      `INSERT INTO nutrition_shopping_list (user_id, data)
+       VALUES ($1, '{"categories":[{"name":"x","items":[]}]}')`,
+      [u],
+    );
+    const page = await snapshotPage(u, {
+      tables: ["nutrition_plans", "nutrition_shopping_list"],
+    });
+    const plan = page.ops.find((o) => o.table === "nutrition_plans")!;
+    expect(plan.row).not.toHaveProperty("data");
+    expect(JSON.parse(plan.row["data_json"] as string)).toEqual({
+      plan: { meals: [{ name: "a" }] },
+      savedAt: 1,
+    });
+    expect(plan.row["plan_key"]).toBe("2026-11-29");
+    const list = page.ops.find((o) => o.table === "nutrition_shopping_list")!;
+    expect(list.row).not.toHaveProperty("data");
+    expect(JSON.parse(list.row["data_json"] as string)).toEqual({
+      categories: [{ name: "x", items: [] }],
+    });
+  });
+
   it("обходить УСІ таблиці реєстру sync (PK з каталогу) без помилок", async (ctx) => {
     if (!ready) return ctx.skip();
     const { SYNC_V2_SUPPORTED_TABLES } = await import("./syncV2.js");

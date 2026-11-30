@@ -61,9 +61,13 @@ interface RecipesCardProps {
   recipes: RecipeLike[];
   recipesTried?: boolean;
   recipesRaw?: string;
+  /** Разовий вибір «сьогодні готую в…»; живе в `NutritionApp`, не в prefs. */
+  preferredEquipment?: string | null | undefined;
+  onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   err?: string | null;
   fmtMacro: (v: unknown) => string | number;
   recipeCacheEntry?: StoredRecipeCacheEntry<unknown> | null;
+  equipmentChanged?: boolean | undefined;
   addMealToLog?: (meal: Meal) => void | Promise<void>;
   selectedDate?: string;
 }
@@ -76,9 +80,12 @@ export function RecipesCard({
   recipes,
   recipesTried,
   recipesRaw,
+  preferredEquipment,
+  onPreferredEquipmentChange,
   err,
   fmtMacro,
   recipeCacheEntry,
+  equipmentChanged,
   addMealToLog,
   selectedDate,
 }: RecipesCardProps) {
@@ -267,9 +274,12 @@ export function RecipesCard({
         recipes={recipes}
         recipesTried={recipesTried}
         recipesRaw={recipesRaw}
+        preferredEquipment={preferredEquipment}
+        onPreferredEquipmentChange={onPreferredEquipmentChange}
         err={err}
         fmtMacro={fmtMacro}
         recipeCacheEntry={recipeCacheEntry}
+        equipmentChanged={equipmentChanged}
         onSave={(r) => void saveOne(r)}
         onAddToLog={(r, key) => void addRecipeAsMeal(r, key)}
       />

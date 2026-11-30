@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canonicalFoodKey } from "./pantryTextParser.js";
 import {
   findPantryMatch,
   genericFoodName,
@@ -128,5 +129,39 @@ describe("buildPantryIndex + findPantryMatch зі варіантами", () => {
     expect(findPantryMatch("Молоко Яготинське 2.6% 900г", pantry)?.name).toBe(
       "Молоко",
     );
+  });
+});
+
+describe("normalizeReceiptItemName / genericFoodName: фасування й бренди", () => {
+  it("число й одиниця окремими токенами зрізаються разом", () => {
+    expect(normalizeReceiptItemName("Молоко Яготинське 900 г")).toBe(
+      "Молоко Яготинське",
+    );
+    expect(normalizeReceiptItemName("Молоко 0,5 л")).toBe("Молоко");
+  });
+
+  it("число, що є частиною назви, не зрізається", () => {
+    expect(normalizeReceiptItemName("Хліб 8 злаків")).toBe("Хліб 8 злаків");
+  });
+
+  it("злиті фасування з латинською одиницею лишаються як є", () => {
+    expect(normalizeReceiptItemName("Coca-Cola 500ml")).toBe("Coca-Cola 500ml");
+    expect(normalizeReceiptItemName("Вода 2x1.5л")).toBe("Вода 2x1.5л");
+  });
+
+  it("слово в лапках НЕ зрізається: це може бути сорт («Російський»)", () => {
+    expect(genericFoodName("Сир Комо «Російський» 50%")).toContain(
+      "Російський",
+    );
+    expect(genericFoodName('Молоко "Галичина" 2.6% 900 г')).toContain(
+      "Галичина",
+    );
+  });
+
+  it("назви зі старою нормалізацією («Молоко г») і нові дають один ключ", () => {
+    const fresh = genericFoodName("Молоко Яготинське 2,6% 900 г");
+    expect(fresh).toBe("Молоко");
+    expect(canonicalFoodKey("Молоко г")).toBe(canonicalFoodKey(fresh));
+    expect(canonicalFoodKey("Сир 200 г")).not.toBe(canonicalFoodKey("Сир"));
   });
 });

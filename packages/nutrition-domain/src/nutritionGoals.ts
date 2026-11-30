@@ -348,3 +348,40 @@ function* enumerateDayKeys(fromKey: string, toKey: string): Generator<string> {
     ms += 86_400_000;
   }
 }
+
+/**
+ * Жорсткі стелі цілей: ті самі, що сервер застосовує в `applySyncGoals.ts`
+ * (`GOAL_KCAL_MAX`, `GOAL_MACRO_G_MAX`, `GOAL_WATER_ML_MAX`). Це не «розумна
+ * норма» (її тримає м'який `GOAL_BOUNDS` у `dailyPlanValidation.ts`), а межа,
+ * за якою сервер відхилить період цілі, тож клієнт не має його й надсилати.
+ */
+export const GOAL_INPUT_MAX = {
+  kcal: 20_000,
+  protein_g: 1_000,
+  fat_g: 1_000,
+  carbs_g: 1_000,
+  waterMl: 10_000,
+} as const;
+
+export type GoalInputField = keyof typeof GOAL_INPUT_MAX;
+
+/**
+ * Нормалізація введеної користувачем цілі: ціле число в `(0, стеля]`.
+ * Приймає число або рядок (кома як десятковий роздільник теж). Порожнє,
+ * нечислове, нульове й від'ємне → `null` («ціль не задана»); понад стелю
+ * → стеля.
+ */
+export function normalizeGoalInput(
+  field: GoalInputField,
+  value: unknown,
+): number | null {
+  if (value == null || value === "") return null;
+  const n =
+    typeof value === "string"
+      ? Number(value.trim().replace(",", "."))
+      : Number(value);
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n);
+  if (rounded <= 0) return null;
+  return Math.min(rounded, GOAL_INPUT_MAX[field]);
+}

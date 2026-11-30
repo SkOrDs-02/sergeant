@@ -76,11 +76,99 @@ describe("splitPhotoQuestions", () => {
     });
   });
 
-  it("ріже решту до ліміту картки, не рахуючи питання про порцію", () => {
+  it("нічого не відкидає: решта понад ліміт картки лишається в otherQuestions", () => {
     const many = Array.from({ length: 9 }, (_, i) => `Соус ${i}?`);
     const split = splitPhotoQuestions(["Яка вага?", ...many], 1);
     expect(split.portionQuestion).toBe("Яка вага?");
-    expect(split.otherQuestions).toHaveLength(MAX_PHOTO_QUESTIONS);
+    expect(split.otherQuestions).toHaveLength(9);
+    expect(MAX_PHOTO_QUESTIONS).toBeLessThan(9);
+  });
+
+  it("D2: питання про порцію конкретного продукту не губляться і не підписують поле тарілки", () => {
+    const qs = [
+      "Який приблизний розмір порції гречки у грамах?",
+      "Скільки грамів котлети?",
+      "Яка порція салату?",
+    ];
+    expect(splitPhotoQuestions(qs, 3)).toEqual({
+      portionQuestion: null,
+      otherQuestions: qs,
+    });
+  });
+
+  it("D2: назва позиції з результату робить питання уточненням про неї", () => {
+    expect(
+      splitPhotoQuestions(["Яка вага порції?", "Яка порція гречки?"], 3, [
+        "Гречка варена",
+        "Котлета",
+      ]),
+    ).toEqual({
+      portionQuestion: "Яка вага порції?",
+      otherQuestions: ["Яка порція гречки?"],
+    });
+  });
+
+  it.each([
+    "Скільки грамів важить порція?",
+    "Скільки грамів важить страва?",
+    "Скільки грамів важить уся страва?",
+    "Скільки важить ця порція?",
+    "Скільки грамів становить порція?",
+    "Скільки грамів має порція?",
+    "Яку вагу має страва?",
+    "Яка вага страви?",
+  ])("MAJOR-A: «%s» — вага всієї тарілки, поле порції (не qna)", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: q,
+      otherQuestions: [],
+    });
+  });
+
+  it.each([
+    "Скільки грамів соусу на страві?",
+    "Скільки грамів олії у тарілці?",
+    "Яка вага котлети?",
+    "Скільки грамів важить рис?",
+  ])("MAJOR-A: «%s» — продукт названо, звичайне питання", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: null,
+      otherQuestions: [q],
+    });
+  });
+
+  it.each([
+    "Скільки грамів соусу на страві?",
+    "Скільки грамів рису в страві?",
+    "Скільки важить курка у тарілці?",
+  ])("D2: «%s» — про конкретний продукт, а не про всю тарілку", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: null,
+      otherQuestions: [q],
+    });
+  });
+
+  it.each([
+    "Яка приблизна вага?",
+    "How many grams is the portion?",
+    "Яка вага страви на тарілці?",
+    "Скільки грамів усього?",
+  ])("D2: «%s» на багатопозиційній тарілці — поле порції", (q) => {
+    expect(splitPhotoQuestions([q], 3)).toEqual({
+      portionQuestion: q,
+      otherQuestions: [],
+    });
+  });
+
+  it("D2: питання без назви продукту про порцію всієї тарілки лишається полем порції", () => {
+    expect(
+      splitPhotoQuestions(
+        ["Який розмір порції у грамах?", "Скільки грамів котлети?"],
+        3,
+      ),
+    ).toEqual({
+      portionQuestion: "Який розмір порції у грамах?",
+      otherQuestions: ["Скільки грамів котлети?"],
+    });
   });
 
   it("неправильний вхід дає порожній розклад, а не виняток", () => {

@@ -13,6 +13,11 @@ import {
 import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
 import { validateImageBase64 } from "../../lib/imageMagic.js";
 import { nutritionPhotoRejectedTotal } from "../../obs/metrics.js";
+import {
+  isNonEmptyObject,
+  makeAiBadOutputError,
+  sendPhotoRejection,
+} from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 type AnthropicErrorPayload = { error?: { message?: string } };
@@ -57,13 +62,15 @@ null, це означає «минулого разу не порахував»,
 Якщо на фото немає їжі (тварина, людина, предмет, порожній кадр) – жодні
 уточнення цього не міняють: поверни "isFood": false, у "dishName" напиши, що
 насправді на фото, у "notFoodKind" – категорію кадру ("animal" для тварини,
-"person" для людини, "other" для решти), "macros" усі null, "ingredients" і
+"person" для людини, "other" для решти; для чека, рахунку, меню чи прайсу
+"other" плюс "notFoodHint": "receipt" або "menu"), "macros" усі null, "ingredients" і
 "questions" – порожні. Якщо їжа на фото є, "notFoodKind" – null.
 
 Формат JSON:
 {
   "isFood": boolean,
   "notFoodKind": "animal"|"person"|"other"|null,
+  "notFoodHint": "receipt"|"menu"|null,
   "dishName": string,
   "confidence": number, // 0..1
   "portion": { "label": string, "gramsApprox": number|null }|null,
@@ -133,17 +140,7 @@ export default async function handler(
       endpoint: "refine-photo",
       reason: validation.code,
     });
-    const status = validation.code === "TOO_LARGE" ? 413 : 415;
-    res.status(status).json({
-      code: validation.code,
-      detail: validation.detail,
-      ...(validation.code === "MAGIC_MISMATCH"
-        ? {
-            declared_mime: validation.declaredMime,
-            detected_mime: validation.detectedMime,
-          }
-        : {}),
-    });
+    sendPhotoRejection(req, res, validation);
     return;
   }
   const mediaType = validation.mimeType;
@@ -193,12 +190,21 @@ export default async function handler(
   const text = extractAnthropicText(data);
 
   const jsonParsed = extractJsonFromText(text);
+  // Обірваний / не-JSON вивід: 502 (квота повертається, грант не пишемо).
+  if (!isNonEmptyObject(jsonParsed))
+    throw makeAiBadOutputError(res, "refine-photo");
   const result = normalizePhotoResult(jsonParsed, { fallbackGrams: grams });
 
   // Сирий текст моделі не віддаємо: refine того самого кадру квоту не
   // списує, а `qna` і `prior_result` ідуть у промпт дослівно, тож rawText
   // перетворював би ендпоінт на безкоштовний LLM-проксі. Клієнти читають
   // лише нормалізований `result`; поле лишається в контракті як null.
+  // «Не їжа»: так само, як в analyze-photo, квоту (якщо refine її списав)
+  // повертає middleware в межах окремої стелі «не їжі».
+  if (!result.isFood) {
+    res.locals ??= {};
+    res.locals["aiNotFoodRefund"] = true;
+  }
   res.status(200).json({ result, rawText: null });
 }
 

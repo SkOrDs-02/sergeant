@@ -22,6 +22,8 @@ export interface RecipeLike {
   steps?: string[];
   tips?: string[];
   macros?: NullableMacros | null;
+  /** Прилад рецепта; розбирає `readEquipment` (форма не гарантована). */
+  equipment?: unknown;
   [key: string]: unknown;
 }
 

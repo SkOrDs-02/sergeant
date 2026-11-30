@@ -5,6 +5,11 @@ import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Measure } from "@shared/components/ui/Measure";
 import type { MealTypeId } from "@sergeant/nutrition-domain";
+import {
+  dayMealEquipment,
+  type CurrentEquipment,
+} from "../lib/equipmentDisplay";
+import { EquipmentBadges } from "./EquipmentBadges";
 
 export interface PlanMeal {
   type?: MealTypeId | string;
@@ -36,6 +41,8 @@ interface DailyPlanMealRowProps {
   onAddToLog: (meal: PlanMeal) => void | Promise<void>;
   onRegen: (mealType: string) => void | Promise<void>;
   busy?: boolean | undefined;
+  /** Поточна техніка: `missing` на чипі перераховується за нею. */
+  equipmentContext?: CurrentEquipment | undefined;
 }
 
 export function DailyPlanMealRow({
@@ -43,6 +50,7 @@ export function DailyPlanMealRow({
   onAddToLog,
   onRegen,
   busy,
+  equipmentContext,
 }: DailyPlanMealRowProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -61,6 +69,10 @@ export function DailyPlanMealRow({
               {meal.description}
             </div>
           )}
+          <EquipmentBadges
+            equipment={dayMealEquipment(meal, equipmentContext)}
+            className="mt-1"
+          />
           <div className="mt-1 flex flex-wrap gap-x-2 text-style-caption text-muted tabular-nums">
             {meal.kcal != null && (
               <span className="font-medium text-text">

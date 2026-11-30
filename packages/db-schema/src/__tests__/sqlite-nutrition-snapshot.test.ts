@@ -9,6 +9,7 @@ import {
   nutritionPrefs,
   nutritionRecipes,
   nutritionShoppingList,
+  nutritionPlans,
   nutritionWaterLog,
 } from "../sqlite/nutrition.js";
 import {
@@ -424,7 +425,7 @@ describe("sqlite/nutrition migrations exports", () => {
 
   it("ships the Stage 11 002_nutrition_full_state.sql delta", () => {
     // Append-only — `001_*` first, then `002_*` for the Stage 11 delta.
-    expect(NUTRITION_CLIENT_MIGRATIONS).toHaveLength(7);
+    expect(NUTRITION_CLIENT_MIGRATIONS).toHaveLength(8);
     expect(NUTRITION_CLIENT_MIGRATIONS[1]!.name).toBe(
       "002_nutrition_full_state.sql",
     );
@@ -642,5 +643,36 @@ describe("sqlite/nutritionGoalPeriods schema snapshot", () => {
       "nutrition_goal_periods_user_active_idx_lite",
       "nutrition_goal_periods_user_effective_idx_lite",
     ]);
+  });
+});
+
+describe("sqlite/nutritionPlans schema snapshot", () => {
+  const config = getTableConfig(nutritionPlans);
+
+  it("has the canonical table name and composite PK (user_id, kind)", () => {
+    expect(config.name).toBe("nutrition_plans");
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "kind",
+    ]);
+  });
+
+  it("declares the columns mirrored from server migration 180", () => {
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "kind",
+      "plan_key",
+      "data_json",
+      "created_at",
+      "updated_at",
+    ]);
+  });
+
+  it("ships the 008_nutrition_plans.sql client migration", () => {
+    const m = NUTRITION_CLIENT_MIGRATIONS[7]!;
+    expect(m.name).toBe("008_nutrition_plans.sql");
+    expect(m.sql).toMatch(/CREATE TABLE IF NOT EXISTS nutrition_plans/);
+    expect(m.sql).toMatch(/PRIMARY KEY \(user_id, kind\)/);
+    expect(m.sql).not.toMatch(/\bDROP\b|\bALTER\b/i);
   });
 });

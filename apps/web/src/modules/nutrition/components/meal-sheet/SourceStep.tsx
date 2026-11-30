@@ -8,6 +8,7 @@ import { messages } from "@shared/i18n/uk";
 import type { Meal } from "@sergeant/nutrition-domain";
 import type { PickedFood } from "./FoodPickerSection";
 import { BarcodeSection } from "./BarcodeSection";
+import { partialBarcodeName } from "./partialBarcodeName";
 import { ManualEntryTab } from "./ManualEntryTab";
 import { PhotoStep } from "./PhotoStep";
 import { SearchTabPanel } from "./SearchTabPanel";
@@ -46,6 +47,9 @@ export function SourceStep({
   onPackageCreated,
   onWholeMeal,
 }: SourceStepProps) {
+  // Скан дав назву без КБЖВ: «Ввести вручну» веде в «На 100 г» з назвою.
+  const [packageName, setPackageName] = useState("");
+  const [localPackageRequest, setLocalPackageRequest] = useState(0);
   const [chooserOpen, setChooserOpen] = useState(!initialSourceChosen);
   const [lastTab, setLastTab] = useState(sourceTab);
   const [visited, setVisited] = useState<SourceTabId[]>(
@@ -97,6 +101,14 @@ export function SourceStep({
         <div hidden={chooserOpen || sourceTab !== "scan"}>
           <BarcodeSection
             {...barcode}
+            onManualEntryForBarcode={() => {
+              const name = partialBarcodeName(barcode.barcodeNotice ?? null);
+              if (name !== null) {
+                setPackageName(name);
+                setLocalPackageRequest((n) => n + 1);
+              }
+              barcode.onManualEntryForBarcode?.();
+            }}
             onUsePhotoForBarcode={
               singleMealOnly ? undefined : barcode.onUsePhotoForBarcode
             }
@@ -113,8 +125,12 @@ export function SourceStep({
       {visited.includes("manual") && (
         <div hidden={chooserOpen || sourceTab !== "manual"}>
           <ManualEntryTab
-            packageRequest={packageRequest}
-            onCreated={onPackageCreated}
+            packageRequest={packageRequest + localPackageRequest}
+            packageInitialName={packageName}
+            onCreated={(product, grams) => {
+              setPackageName("");
+              onPackageCreated(product, grams);
+            }}
             onWholeMeal={onWholeMeal}
           />
         </div>

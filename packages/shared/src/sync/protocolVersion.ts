@@ -23,7 +23,8 @@
  */
 // 2 — `routine_habit_counts` (міграція 170, Рутина Р-1 (а), 2026-11-18).
 // 3 — `fizruk_exercise_prefs` (міграція 173, тип виміру вправи, 2026-11-18).
-export const SYNC_PROTOCOL_VERSION = 3;
+// 4 — `nutrition_plans` (міграція 180, плани харчування в синку, 2026-11-29).
+export const SYNC_PROTOCOL_VERSION = 4;
 
 export const SYNC_PROTOCOL_QUERY_PARAM = "sync_protocol";
 

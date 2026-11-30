@@ -10,6 +10,7 @@ import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Input } from "@shared/components/ui/Input";
 import { Button } from "@shared/components/ui/Button";
+import { Notice } from "@shared/components/ui/Notice";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { WaterHistorySheet } from "./WaterHistorySheet";
 import { messages } from "@shared/i18n/uk";
@@ -40,7 +41,8 @@ interface WaterTrackerCardProps {
 }
 
 export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
-  const { todayMl, log, add, subtract, reset } = useWaterTracker(goalMl);
+  const { todayMl, log, add, subtract, reset, setDay, syncing, storageErr } =
+    useWaterTracker(goalMl);
   const [resetPending, setResetPending] = useState(false);
   const resetTimerRef = useRef<number | null>(null);
   const [customMl, setCustomMl] = useState("");
@@ -56,10 +58,18 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
 
   const handleAdd = (ml: number) => {
     const n = Number(ml);
-    if (!Number.isFinite(n) || n <= 0) return;
+    if (syncing || !Number.isFinite(n) || n <= 0) return;
     const clamped = Math.min(Math.floor(n), 5000);
     add(clamped);
     setLastAction({ type: "add", amount: clamped });
+  };
+
+  // «Мінус склянка» (200 мл, як перша швидка сума): не нижче нуля, домен
+  // сам прибирає порожній день. Окремо від «Відмінити», яке скасовує лише
+  // останнє додавання.
+  const handleMinusGlass = () => {
+    subtract(Math.min(QUICK_ML[0] ?? 200, todayMl));
+    setLastAction(null);
   };
 
   const handleUndo = () => {
@@ -122,7 +132,19 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
         onClose={() => setHistoryOpen(false)}
         log={log}
         goalMl={goalMl}
+        onSetDay={setDay}
       />
+
+      {syncing && (
+        <Notice role="status" tone="ink" className="mt-2">
+          Підтягую воду з хмари. Записувати можна за кілька секунд.
+        </Notice>
+      )}
+      {storageErr && (
+        <Notice tone="danger" className="mt-2">
+          {storageErr}
+        </Notice>
+      )}
 
       {/* Progress bar */}
       {goalMl > 0 && (
@@ -144,6 +166,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             key={ml}
             type="button"
             onClick={() => handleAdd(ml)}
+            disabled={syncing}
             className="h-9 rounded-[7px] border border-line text-style-label font-semibold text-text tabular-nums hover:bg-line/40 focus-ring"
           >
             +{ml < 1000 ? ml : `${ml / 1000}л`}
@@ -187,6 +210,18 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
           швидкі суми, «Відмінити» і скидання. `flex-wrap` - щоб ряд не
           обрізався на 320 px (round-2 UI audit M5). */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {todayMl > 0 && (
+          <button
+            type="button"
+            onClick={handleMinusGlass}
+            disabled={syncing}
+            title="Мінус склянка"
+            className="h-11 px-3 inline-flex items-center rounded-lg text-style-label text-muted hover:text-text border border-border-strong shrink-0 whitespace-nowrap focus-ring"
+            aria-label={`Мінус склянка (${Math.min(QUICK_ML[0] ?? 200, todayMl)} мл)`}
+          >
+            −{Math.min(QUICK_ML[0] ?? 200, todayMl)} мл
+          </button>
+        )}
         {lastAction && (
           <button
             type="button"
