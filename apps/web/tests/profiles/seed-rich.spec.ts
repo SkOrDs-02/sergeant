@@ -272,7 +272,11 @@ test.describe.serial("@seed Q3 — автосідер насиченого ак�
     for (let attempt = 0; attempt < 3 && silentSpa; attempt += 1) {
       await goto(verifyPage, "/finyk/transactions");
       await expect(
-        verifyPage.getByRole("button", { name: /, Розгорнути$/ }).first(),
+        // Заголовок дня: стан у `aria-expanded`, прихованого хвоста в назві немає.
+        verifyPage
+          .locator('button[aria-expanded="false"]')
+          .filter({ hasText: /·\s*\d+/ })
+          .first(),
       ).toBeVisible({ timeout: 30_000 });
       await verifyPage.getByRole("button", { name: "На хаб" }).click();
       const hubNav = verifyPage.getByRole("navigation", {

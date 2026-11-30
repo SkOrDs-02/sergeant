@@ -27,8 +27,8 @@ const API = process.env["VITE_API_BASE_URL"] ?? "http://127.0.0.1:3000";
 async function showExpense(page: Page, title: string) {
   await expect(async () => {
     const toggle = page.getByRole("button", {
-      // Назва = видимий текст + «, Розгорнути/Згорнути» (aria-label немає).
-      name: /^Сьогодні .*(Розгорнути|Згорнути)$/,
+      // Назва = видимий текст («Сьогодні · N …»), без прихованого хвоста.
+      name: /^Сьогодні( |$)/,
     });
     if ((await toggle.getAttribute("aria-expanded")) === "false") {
       await toggle.click();

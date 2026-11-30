@@ -60,8 +60,8 @@ async function expandTodayAndExpect(
 ) {
   await expect(async () => {
     const toggle = page.getByRole("button", {
-      // Назва = видимий текст + «, Розгорнути/Згорнути» (aria-label немає).
-      name: /^Сьогодні .*(Розгорнути|Згорнути)$/,
+      // Назва = видимий текст («Сьогодні · N …»), без прихованого хвоста.
+      name: /^Сьогодні( |$)/,
     });
     // Стан - з `aria-expanded`, а не з тексту назви.
     if ((await toggle.getAttribute("aria-expanded")) === "false") {
