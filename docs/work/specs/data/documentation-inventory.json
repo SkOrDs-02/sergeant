@@ -4456,7 +4456,7 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/handoff.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
       "new_path": "docs/work/specs/audits/verification/runs/nutrition-2026-11-29/run.json",
       "action": "keep",
       "genre": "active-work",
