@@ -62,6 +62,8 @@ interface DraftEnvelope {
   v: 1;
   owner: string;
   savedAt: number;
+  /** Ревізія запису: нова на кожен запис, щоб вкладка бачила, що чернетку змінили чи стерли. */
+  rev?: string;
   draft: ManualExpenseSessionDraft;
 }
 
@@ -85,16 +87,61 @@ function isValidDraft(d: unknown): d is ManualExpenseSessionDraft {
   );
 }
 
-function persistDraft(draft: ManualExpenseSessionDraft): void {
+function newRev(): string {
+  try {
+    return globalThis.crypto.randomUUID();
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+/** @returns ревізія записаного конверта (нова на кожен запис). */
+function persistDraft(draft: ManualExpenseSessionDraft): string {
+  const rev = newRev();
   const envelope: DraftEnvelope = {
     v: 1,
     owner: getFormDraftUserKey(),
     savedAt: Date.now(),
+    rev,
     draft,
   };
   // Durable: синхронне дзеркало в localStorage, щоб жорсткий reload одразу
   // після набору не втратив запис (гонка з write-back у SQLite).
   safeWriteLSDurable(MANUAL_EXPENSE_DRAFT_KEY, envelope);
+  return rev;
+}
+
+/** Ревізія конверта в сховищі без побічних ефектів; `null` — нема/не читається. */
+function readStoredRev(): string | null {
+  const rawText = safeReadStringLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
+  if (rawText === null) return null;
+  try {
+    const e = JSON.parse(rawText) as Partial<DraftEnvelope> | null;
+    if (!e || typeof e !== "object") return null;
+    return revOf(e);
+  } catch {
+    return null;
+  }
+}
+
+function revOf(e: Partial<DraftEnvelope>): string | null {
+  if (isString(e.rev)) return e.rev;
+  return typeof e.savedAt === "number" ? `legacy:${e.savedAt}` : null;
+}
+
+/** Зміст чернетки без службових полів: для «людина щось змінила після відновлення». */
+export function manualExpenseDraftContentKey(
+  d: ManualExpenseSessionDraft,
+): string {
+  return JSON.stringify([
+    d.description,
+    d.amount,
+    d.category,
+    d.date,
+    d.kind,
+    d.account,
+    d.tags,
+  ]);
 }
 
 /**
@@ -103,6 +150,14 @@ function persistDraft(draft: ManualExpenseSessionDraft): void {
  * зіпсовану видаляємо.
  */
 export function peekManualExpenseSessionDraft(): ManualExpenseSessionDraft | null {
+  return peekManualExpenseSessionDraftWithRev()?.draft ?? null;
+}
+
+/** Те саме, що {@link peekManualExpenseSessionDraft}, плюс ревізія конверта. */
+export function peekManualExpenseSessionDraftWithRev(): {
+  draft: ManualExpenseSessionDraft;
+  rev: string;
+} | null {
   const rawText = safeReadStringLSDurable(MANUAL_EXPENSE_DRAFT_KEY);
   if (rawText === null) return null;
   let e: Partial<DraftEnvelope> | null;
@@ -130,7 +185,7 @@ export function peekManualExpenseSessionDraft(): ManualExpenseSessionDraft | nul
     return null;
   }
   if (e.owner !== getFormDraftUserKey()) return null;
-  return e.draft;
+  return { draft: e.draft, rev: revOf(e) ?? `legacy:${e.savedAt}` };
 }
 
 /** «Очистити» і після збереження: забути чернетку. */
@@ -150,6 +205,14 @@ export interface ManualExpenseDraftBaseline {
   keepWhenClean?: boolean;
   /** Форму заповнила чернетка замку: чернетку сесії не пишемо взагалі. */
   neverWrite?: boolean;
+  /**
+   * Форму відновила чернетка сесії з цією ревізією. Запис і стирання чернетки
+   * без змін після відновлення дозволені, лише поки в сховищі та сама
+   * ревізія: інакше її вже зберегла (стерла) інша вкладка.
+   */
+  restoredRev?: string;
+  /** {@link manualExpenseDraftContentKey} відновленої чернетки. */
+  restoredKey?: string;
 }
 
 const EMPTY_BASELINE: ManualExpenseDraftBaseline = {
@@ -262,9 +325,34 @@ export function useManualExpenseSessionDraft(
   );
   const keep =
     !!baseline && (!!baseline.keepWhenClean || !!baseline.neverWrite);
-  const latest = useLatestRef({ snapshot, keep });
+  const latest = useLatestRef({ snapshot, keep, baseline });
   const savedRef = useRef(false);
   const unmountingRef = useRef(false);
+  /** Ревізія, яку записала ця форма (після неї охорону ревізій знято). */
+  const ownRevRef = useRef<string | null>(null);
+
+  // Охорона від запису «застарілої» чернетки: форма відновила чернетку, а
+  // інша вкладка її вже зберегла чи стерла (або замінила). Без змін після
+  // відновлення пишемо лише поки в сховищі та сама ревізія.
+  const mayWrite = useCallback(
+    (
+      snap: ManualExpenseSessionDraft,
+      b: ManualExpenseDraftBaseline | null,
+    ): boolean => {
+      const expected = b?.restoredRev;
+      if (expected === undefined || ownRevRef.current !== null) return true;
+      if (readStoredRev() === expected) return true;
+      return manualExpenseDraftContentKey(snap) !== b?.restoredKey;
+    },
+    [],
+  );
+  const write = useCallback(
+    (snap: ManualExpenseSessionDraft, b: ManualExpenseDraftBaseline | null) => {
+      if (!mayWrite(snap, b)) return;
+      ownRevRef.current = persistDraft(snap);
+    },
+    [mayWrite],
+  );
 
   // Запис під час набору, з debounce: чернетка переживає перезавантаження
   // посеред відкритого аркуша. Лише в ефекті (не в рендері); `null`-знімок
@@ -275,10 +363,10 @@ export function useManualExpenseSessionDraft(
     if (!snapshot) return undefined;
     const timer = setTimeout(() => {
       if (savedRef.current) return;
-      persistDraft(snapshot);
+      write(snapshot, latest.current.baseline);
     }, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [snapshot]);
+  }, [snapshot, write, latest]);
 
   // Розмонтування посеред відкритого аркуша (перехід, замок) чернеткою сесії не
   // є: цей cleanup стоїть перед основним і лише піднімає прапорець.
@@ -295,10 +383,12 @@ export function useManualExpenseSessionDraft(
   useLayoutEffect(() => {
     if (!open || isEditing) return undefined;
     savedRef.current = false;
+    ownRevRef.current = null;
     return () => {
       // `latest.current` ще тримає останній стан відкритої форми.
       // eslint-disable-next-line react-hooks/exhaustive-deps -- читаємо ref саме в cleanup: потрібен останній стан відкритої форми, а не знімок на момент монтування ефекту
-      const { snapshot: next, keep: keepWhenClean } = latest.current;
+      const last = latest.current;
+      const { snapshot: next, keep: keepWhenClean, baseline: b } = last;
       // Розмонтування (не закриття) сховище не чіпає: під замком чернетку
       // веде `useManualExpenseLockDraft`.
       if (unmountingRef.current) return;
@@ -309,10 +399,22 @@ export function useManualExpenseSessionDraft(
       // Нічого не змінено відносно prefill-у / чернетки замку: стара чернетка
       // сесії лишається цілою.
       if (next === null && keepWhenClean) return;
-      if (next) persistDraft(next);
-      else clearManualExpenseSessionDraft();
+      if (next) {
+        write(next, b);
+        return;
+      }
+      // Людина стерла все, що відновила: прибираємо СВОЮ чернетку, але не
+      // ту, яку тим часом записала інша вкладка.
+      const stored = readStoredRev();
+      if (
+        b?.restoredRev === undefined ||
+        ownRevRef.current !== null ||
+        stored === null ||
+        stored === b.restoredRev
+      )
+        clearManualExpenseSessionDraft();
     };
-  }, [open, isEditing, latest]);
+  }, [open, isEditing, latest, write]);
 
   const markSaved = useCallback(() => {
     savedRef.current = true;

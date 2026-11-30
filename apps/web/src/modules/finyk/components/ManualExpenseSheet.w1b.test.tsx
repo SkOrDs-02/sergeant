@@ -24,7 +24,10 @@ import {
   stashFormDraft,
 } from "@shared/lib/storage/formDrafts";
 import { ManualExpenseSheet } from "./ManualExpenseSheet";
-import { clearManualExpenseSessionDraft } from "./useManualExpenseSessionDraft";
+import {
+  clearManualExpenseSessionDraft,
+  peekManualExpenseSessionDraft,
+} from "./useManualExpenseSessionDraft";
 
 beforeAll(() => {
   Object.defineProperty(window.navigator, "vibrate", {
@@ -151,7 +154,42 @@ describe("W1б п.2: чернетка привʼязана до користув
 });
 
 describe("W1б п.3: чернетка замку має перевагу", () => {
-  it("чернетку сесії не підставляємо і не показуємо рядок, але лишаємо на потім", async () => {
+  it("форма з чернетки замку, очищена й закрита, не воскрешає старішу чернетку сесії", async () => {
+    seedDraft("250");
+    cleanup();
+    stashFormDraft(FORM_DRAFT_IDS.finykManualExpense, {
+      description: "З замку",
+      amount: "999",
+      category: "food",
+      date: toKyivISODate(),
+      kind: "expense",
+      account: null,
+      tags: [],
+    });
+    commitStashedFormDrafts(null);
+    const view = render(
+      <ManualExpenseSheet open onClose={noop} keepDraftUnderLock />,
+    );
+    await waitFor(() => expect(amountField().value).toBe("999"));
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.change(amountField(), { target: { value: "" } });
+    fireEvent.change(screen.getByPlaceholderText("Назва"), {
+      target: { value: "" },
+    });
+    view.rerender(
+      <ManualExpenseSheet open={false} onClose={noop} keepDraftUnderLock />,
+    );
+    // Стара чернетка (250) не повертається; лишилась би лише поточна форма
+    // (категорія з замку), без суми й опису.
+    expect(peekManualExpenseSessionDraft()?.amount ?? "").toBe("");
+    view.rerender(<ManualExpenseSheet open onClose={noop} />);
+    await waitFor(() => expect(amountField().value).toBe(""));
+    expect(
+      (screen.getByPlaceholderText("Назва") as HTMLInputElement).value,
+    ).toBe("");
+  });
+
+  it("чернетку сесії не підставляємо і не показуємо рядок; закриття фіксує поточну форму", async () => {
     seedDraft("250");
     // Під замком дерево розмонтоване: чернетка замку лежить уже до маунту форми.
     cleanup();
@@ -171,12 +209,13 @@ describe("W1б п.3: чернетка замку має перевагу", () =>
     await waitFor(() => expect(amountField().value).toBe("999"));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText(RESTORED)).toBeNull();
-    // Закриття форми, відновленої замком, стару чернетку сесії не затирає.
+    // Закриття форми, відновленої замком, працює як звичайно: стара чернетка
+    // сесії знята при відновленні, а поточна форма (999) стає чернеткою.
     view.rerender(
       <ManualExpenseSheet open={false} onClose={noop} keepDraftUnderLock />,
     );
     view.rerender(<ManualExpenseSheet open onClose={noop} />);
-    await waitFor(() => expect(amountField().value).toBe("250"));
+    await waitFor(() => expect(amountField().value).toBe("999"));
     expect(screen.getByText(RESTORED)).toBeInTheDocument();
   });
 });

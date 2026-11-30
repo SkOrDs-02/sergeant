@@ -1,0 +1,153 @@
+/** @vitest-environment jsdom */
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { renderHook, cleanup } from "@testing-library/react";
+import { setFormDraftUser } from "@shared/lib/storage/formDrafts";
+import {
+  safeReadStringLS,
+  safeRemoveLS,
+  safeWriteLS,
+} from "@shared/lib/storage/storage";
+import {
+  MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS,
+  MANUAL_EXPENSE_DRAFT_KEY,
+  clearManualExpenseSessionDraft,
+  peekManualExpenseSessionDraft,
+  useManualExpenseSessionDraft,
+  type ManualExpenseSessionDraftInput,
+} from "./useManualExpenseSessionDraft";
+import { initNewEntry } from "./manualExpenseSheetHelpers";
+
+beforeEach(() => {
+  setFormDraftUser(null);
+  clearManualExpenseSessionDraft();
+});
+afterEach(() => {
+  cleanup();
+  safeRemoveLS(MANUAL_EXPENSE_DRAFT_KEY);
+});
+
+const rawDraft = () => safeReadStringLS(MANUAL_EXPENSE_DRAFT_KEY);
+
+function seed(amount: string, rev: string) {
+  safeWriteLS(MANUAL_EXPENSE_DRAFT_KEY, {
+    v: 1,
+    owner: "anon",
+    savedAt: Date.now(),
+    rev,
+    draft: {
+      description: "Кава",
+      amount,
+      category: "food",
+      date: "2026-03-05",
+      dateIsToday: false,
+      kind: "expense",
+      account: null,
+      tags: [],
+    },
+  });
+}
+
+type Props = { open: boolean; input: ManualExpenseSessionDraftInput };
+
+/** Вкладка, що відкрилась і відновила чернетку зі сховища. */
+function openTab() {
+  const init = initNewEntry({
+    initialCategory: null,
+    initialDescription: null,
+    initialAmount: null,
+    initialDate: null,
+    frequentCategories: [],
+    customIds: new Set(),
+    cashOnHandExists: false,
+    defaultAccount: null,
+  });
+  const input: ManualExpenseSessionDraftInput = {
+    description: init.values.description,
+    amount: init.values.amount,
+    category: init.values.category,
+    date: init.values.date,
+    kind: init.kind,
+    account: init.account,
+    draftTags: init.tags ?? [],
+    pendingTag: "",
+    knownTags: [],
+    baseline: init.baseline,
+  };
+  const view = renderHook(
+    (p: Props) => useManualExpenseSessionDraft(p.open, false, p.input),
+    { initialProps: { open: true, input } as Props },
+  );
+  let current = input;
+  return {
+    input,
+    markSaved: () => view.result.current.markSaved(),
+    edit: (next: Partial<ManualExpenseSessionDraftInput>) => {
+      current = { ...current, ...next };
+      view.rerender({ open: true, input: current });
+    },
+    close: () => view.rerender({ open: false, input: current }),
+  };
+}
+
+describe("чернетка ручної витрати: дві вкладки", () => {
+  it("B, закрита без змін після збереження в A, не повертає збережену витрату", () => {
+    seed("77", "rev-1");
+    const a = openTab();
+    const b = openTab();
+    expect(a.input.amount).toBe("77");
+    expect(b.input.amount).toBe("77");
+
+    a.markSaved();
+    a.close();
+    expect(rawDraft()).toBeNull();
+
+    b.close();
+    expect(rawDraft()).toBeNull();
+    expect(peekManualExpenseSessionDraft()).toBeNull();
+  });
+
+  it("відкладений запис B теж не воскрешає збережену витрату", async () => {
+    seed("77", "rev-1");
+    const a = openTab();
+    openTab();
+    a.markSaved();
+    a.close();
+    await new Promise((r) =>
+      setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
+    );
+    expect(rawDraft()).toBeNull();
+  });
+
+  it("B не затирає новішу чернетку, яку записала A, якщо сама нічого не міняла", () => {
+    seed("77", "rev-1");
+    const a = openTab();
+    const b = openTab();
+    a.edit({ amount: "99" });
+    a.close();
+    expect(peekManualExpenseSessionDraft()?.amount).toBe("99");
+
+    b.close();
+    expect(peekManualExpenseSessionDraft()?.amount).toBe("99");
+  });
+
+  it("B, у якій людина змінила форму після відновлення, чернетку пише", () => {
+    seed("77", "rev-1");
+    const a = openTab();
+    const b = openTab();
+    a.markSaved();
+    a.close();
+    expect(rawDraft()).toBeNull();
+
+    b.edit({ amount: "80" });
+    b.close();
+    expect(peekManualExpenseSessionDraft()?.amount).toBe("80");
+  });
+
+  it("звичайне закриття без іншої вкладки пише чернетку як раніше", () => {
+    seed("77", "rev-1");
+    const a = openTab();
+    a.edit({ amount: "78" });
+    a.close();
+    expect(peekManualExpenseSessionDraft()?.amount).toBe("78");
+  });
+});

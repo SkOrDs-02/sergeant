@@ -32,7 +32,9 @@ import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import type { ExpenseFormValues } from "./manualExpenseForm";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
 import {
-  peekManualExpenseSessionDraft,
+  clearManualExpenseSessionDraft,
+  manualExpenseDraftContentKey,
+  peekManualExpenseSessionDraftWithRev,
   type ManualExpenseDraftBaseline,
 } from "./useManualExpenseSessionDraft";
 
@@ -247,29 +249,39 @@ export function initNewEntry(args: {
     !!args.initialAccount ||
     !!args.initialTags?.length;
   if (args.lockDraftPending) {
+    // Чернетка замку перекриє форму, тож старіша чернетка сесії більше не
+    // актуальна. Знімаємо її тут і беремо звичайну базову лінію: закриття
+    // після розблокування зберігає чи стирає ПОТОЧНУ форму, а не лишає D.
+    clearManualExpenseSessionDraft();
     return {
       kind: "expense",
       account: fresh.account,
       tags: null,
       restoredKind: null,
-      baseline: { ...fresh.baseline, neverWrite: true },
+      baseline: fresh.baseline,
       values: fresh.values,
     };
   }
-  const draft = hasPrefill ? null : peekManualExpenseSessionDraft();
-  if (draft) {
+  const peeked = hasPrefill ? null : peekManualExpenseSessionDraftWithRev();
+  if (peeked) {
+    const { draft, rev } = peeked;
+    const date = draft.dateIsToday ? toKyivISODate() : draft.date;
     return {
       kind: draft.kind,
       account: draft.account,
       tags: draft.tags,
       restoredKind: draft.kind,
-      baseline: fresh.baseline,
+      baseline: {
+        ...fresh.baseline,
+        restoredRev: rev,
+        restoredKey: manualExpenseDraftContentKey({ ...draft, date }),
+      },
       values: {
         description: draft.description,
         amount: draft.amount,
         category: draft.category,
         // Дата, яку людина не міняла («сьогодні» тоді), стає сьогоднішньою тепер.
-        date: draft.dateIsToday ? toKyivISODate() : draft.date,
+        date,
       },
     };
   }

@@ -101,6 +101,14 @@ describe("describeRejectedRow", () => {
     );
   });
 
+  it("client_outdated має людську назву", () => {
+    expect(
+      describeRejectedRow(
+        row({ tableName: "finyk_prefs", rejectReason: "client_outdated" }),
+      ),
+    ).toEqual({ module: "Фінік", reason: "застаріла версія застосунку" });
+  });
+
   it("давній крок лічильника (чистка журналу, ADR-0105) має людську назву", () => {
     expect(
       describeRejectedRow(
