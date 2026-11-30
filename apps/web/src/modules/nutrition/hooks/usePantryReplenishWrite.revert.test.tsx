@@ -141,11 +141,14 @@ describe("відкат поповнення - хвости", () => {
       result.current.onSaveItemEdit(0, "молоко", 500, "г");
     });
     let out: { unreverted: number } | undefined;
+    appendMock.mockClear();
     act(() => {
       out = result.current.revertReplenish(lines);
     });
     expect(out?.unreverted).toBe(1);
     expect(result.current.pantryItems[0]?.qty).toBe(500);
+    // Рядок не змінено - компенсаційної події немає.
+    expect(appendMock).not.toHaveBeenCalled();
   });
 
   it("A4: відкат віднімає від актуальної кількості, а не від застарілого знімка", () => {
@@ -165,5 +168,15 @@ describe("відкат поповнення - хвости", () => {
     expect(result.current.pantryItems.find((x) => x.name === "рис")?.qty).toBe(
       100,
     );
+    // Журнал - дельта -500, а не абсолют зі знімка ref.
+    const compensations = appendMock.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e.kind === "replenish" && (e.deltaQty ?? 0) < 0);
+    expect(compensations).toHaveLength(1);
+    expect(compensations[0]).toMatchObject({
+      deltaQty: -500,
+      absQty: null,
+      unit: "г",
+    });
   });
 });

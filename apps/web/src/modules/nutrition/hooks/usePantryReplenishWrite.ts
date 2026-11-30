@@ -343,7 +343,9 @@ export function usePantryReplenishWrite({
    * подію. Нижня межа 0. Рядок, створений цією дією, видаляється, коли його
    * кількість після віднімання нуль (ніхто не доливав), інакше лише
    * зменшується. Комора - ledger: рядок не мутується мовчки, кожна зміна йде
-   * компенсуючою подією `adjust` в одиниці рядка.
+   * компенсуючою дельта-подією `replenish` з від'ємною `deltaQty` в одиниці
+   * рядка (не чекпойнтом `adjust`: абсолют зі знімка розводив би журнал зі
+   * станом).
    */
   const revertReplenish = (
     allLines: PantryReplenishLine[],
@@ -438,27 +440,14 @@ export function usePantryReplenishWrite({
           removed: isNew && nextQty === 0,
         };
       };
-      const snap = compute(row);
-      if (!snap.changed) continue;
-      pantriesRef.current = updatePantry(
-        [...pantriesRef.current],
-        row.pantryId,
-        (p) => {
-          const items = (Array.isArray(p.items) ? [...p.items] : []).filter(
-            (x) => !(snap.removed && row.id && x?.id === row.id),
-          );
-          return {
-            ...p,
-            items: items.map((x) =>
-              row.id && x?.id === row.id && !snap.removed
-                ? { ...x, qty: snap.nextQty, sources: snap.nextSources }
-                : x,
-            ),
-          };
-        },
-      );
-      setPantries((cur) =>
-        updatePantry(cur, row.pantryId, (p) => {
+      // Чиста функція над списком комор: застосовує відкат до АКТУАЛЬНОГО
+      // рядка й віддає зміну кількості (`delta`, знакову). `delta === null` -
+      // рядок не змінено (зник, змінили вимір, нічого віднімати).
+      const applyRevert = (
+        all: readonly Pantry[],
+      ): { next: Pantry[]; delta: number | null } => {
+        const out: { delta: number | null } = { delta: null };
+        const next = updatePantry([...all], row.pantryId, (p) => {
           const items = Array.isArray(p.items) ? [...p.items] : [];
           const idx = items.findIndex((x) =>
             row.id
@@ -472,6 +461,9 @@ export function usePantryReplenishWrite({
           const curUnit = item.unit ? normalizeUnit(item.unit) : null;
           if (curUnit !== rowUnit) return p;
           const live = compute(item);
+          if (!live.changed) return p;
+          const before = item.qty ?? 0;
+          out.delta = roundBase((live.removed ? 0 : live.nextQty) - before);
           if (live.removed) items.splice(idx, 1);
           else
             items[idx] = {
@@ -480,20 +472,32 @@ export function usePantryReplenishWrite({
               sources: live.nextSources,
             };
           return { ...p, items };
-        }),
-      );
-      appendNutritionPantryEvent({
-        id: null,
-        pantryId: row.pantryId,
-        itemId: row.id ?? null,
-        itemKey: canonicalFoodKey(row.name),
-        kind: "adjust",
-        deltaQty: null,
-        absQty: snap.nextQty,
-        unit: row.unit ?? null,
-        source: "manual",
-        mealId: null,
-      });
+        });
+        return { next, delta: out.delta };
+      };
+      // Рішення (чи міняли рядок і на скільки) береться синхронно з ref, щоб
+      // подію не писати з updater-а React (він ледачий і може бігти двічі).
+      const probe = applyRevert(pantriesRef.current);
+      if (probe.delta === null) continue;
+      pantriesRef.current = probe.next;
+      setPantries((cur) => applyRevert(cur).next);
+      if (probe.delta !== 0) {
+        // Компенсація - ДЕЛЬТА (-sub), а не абсолют зі знімка: чекпойнт
+        // `adjust` зі знімка затер би зміну, що прийшла в тому ж тіку
+        // (синк, списання), і розвів журнал зі станом.
+        appendNutritionPantryEvent({
+          id: null,
+          pantryId: row.pantryId,
+          itemId: row.id ?? null,
+          itemKey: canonicalFoodKey(row.name),
+          kind: "replenish",
+          deltaQty: probe.delta,
+          absQty: null,
+          unit: row.unit ?? null,
+          source: "manual",
+          mealId: null,
+        });
+      }
     }
     return { unreverted };
   };

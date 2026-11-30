@@ -258,6 +258,20 @@ describe("плани: гейт закритий і легасі-слот", () =>
     expect(triggerSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("dual-write стабільно падає: перенесення має межу повторів, слот не губиться", () => {
+    markInitialPullComplete("user-1", {});
+    localStorage.setItem(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: PLAN, savedAt: 5000 }),
+    );
+    for (let i = 0; i < 10; i += 1) {
+      __setNutritionSqliteCacheForTests({});
+      migrateLegacyPlans();
+    }
+    expect(triggerSpy).toHaveBeenCalledTimes(3);
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).not.toBeNull();
+  });
+
   it("легасі, старіший за серверний план, не перезаписує його і просто прибирається", () => {
     markInitialPullComplete("user-1", {});
     __setNutritionSqliteCacheForTests({

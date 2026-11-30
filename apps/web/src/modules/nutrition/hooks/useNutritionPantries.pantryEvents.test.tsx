@@ -203,7 +203,7 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
     return result.current.pantryItems.find((x) => x.name === name)?.qty;
   }
 
-  it("віднімає рівно додане, видаляє створену імпортом позицію і пише реальний absQty", () => {
+  it("віднімає рівно додане, видаляє створену імпортом позицію і пише дельту журналу", () => {
     seedPantries([{ name: "рис", qty: 200, unit: "г", notes: null }]);
     const result = renderHarness();
     let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
@@ -224,10 +224,13 @@ describe("useNutritionPantries - відкат автоімпорту (revertRepl
     expect(result.current.pantryItems.some((x) => x.name === "гречка")).toBe(
       false,
     );
-    const absByKey = Object.fromEntries(
-      appendMock.mock.calls.map(([ev]) => [ev.itemKey, ev.absQty]),
+    const deltaByKey = Object.fromEntries(
+      appendMock.mock.calls.map(([ev]) => [ev.itemKey, ev.deltaQty]),
     );
-    expect(absByKey).toEqual({ рис: 200, гречка: 0 });
+    expect(deltaByKey).toEqual({ рис: -500, гречка: -1000 });
+    expect(appendMock.mock.calls.every(([ev]) => ev.kind === "replenish")).toBe(
+      true,
+    );
   });
 
   it("не йде в мінус, якщо продукт устигли спожити", () => {

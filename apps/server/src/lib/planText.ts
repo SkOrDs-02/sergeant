@@ -28,15 +28,19 @@ const LATIN_TO_CYRILLIC: Readonly<Record<string, string>> = {
 
 /**
  * Сміття моделі в текстах планів: латинські літери-двійники всередині слова,
- * де вже є кирилиця («кokal» -> «кокал»). Слова повністю латиницею (бренди,
- * «Coca-Cola») і слова без латини не чіпаємо; російські написання не
- * виправляємо (це зона промпта).
+ * де вже є кирилиця («кokaл» -> «кокал»). Слово міняємо ЛИШЕ коли кириличний
+ * двійник є для КОЖНОЇ його латинської літери: часткова заміна лишала б слово
+ * змішаним («кokal» -> «кокаl»). Слова повністю латиницею (бренди,
+ * «Coca-Cola»), без латини і ті, де є літера без двійника («Smoothieбоул»),
+ * не чіпаємо; російські написання не виправляємо (зона промпта).
  */
 export function fixMixedScript(text: string): string {
   return text.replace(/\p{L}+/gu, (word) => {
     if (!/\p{Script=Cyrillic}/u.test(word) || !/\p{Script=Latin}/u.test(word))
       return word;
-    return word.replace(/[A-Za-z]/g, (ch) => LATIN_TO_CYRILLIC[ch] ?? ch);
+    const latin = word.match(/\p{Script=Latin}/gu) ?? [];
+    if (!latin.every((ch) => LATIN_TO_CYRILLIC[ch] !== undefined)) return word;
+    return word.replace(/\p{Script=Latin}/gu, (ch) => LATIN_TO_CYRILLIC[ch]!);
   });
 }
 

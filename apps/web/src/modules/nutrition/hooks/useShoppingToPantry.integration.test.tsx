@@ -185,7 +185,10 @@ describe("покласти в комору і повернути (справжн
     // Компенсуюча подія журналу: рядок прибрано за id, а не відняв від «2 уп».
     const events = appendMock.mock.calls.map((c) => c[0]);
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ kind: "adjust", absQty: 0 });
+    expect(events[0]).toMatchObject({
+      kind: "replenish",
+      deltaQty: -200,
+    });
     expect(events[0]!.itemId).toBeTruthy();
   });
   it("N1: «помідор 2100 г» поверх «помідор 4 шт»: подія й відкат на НОВОМУ рядку, «4 шт» не чіпається", () => {
@@ -245,8 +248,8 @@ describe("покласти в комору і повернути (справжн
     expect(events.every((e) => e.itemId !== oldRow.id)).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      kind: "adjust",
-      absQty: 0,
+      kind: "replenish",
+      deltaQty: -2100,
       itemId: newRow.id,
     });
   });
@@ -438,7 +441,7 @@ describe("replenish/revert за рядком і в одиницях рядка (
         unit: unit0,
       });
       expect(appendMock.mock.calls.map((c) => c[0])).toMatchObject([
-        { kind: "adjust", itemId: "R", absQty: qty0, unit: unit0 },
+        { kind: "replenish", itemId: "R", deltaQty: -added, unit: unit0 },
       ]);
     },
   );

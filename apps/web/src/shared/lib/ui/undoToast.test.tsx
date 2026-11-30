@@ -67,6 +67,34 @@ describe("showUndoToast", () => {
     );
   });
 
+  it("після помилки onUndo повторний тап дозволений, після успіху - ні", () => {
+    const onUndo = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error("fail");
+      })
+      .mockImplementation(() => undefined);
+    const toast = makeToast();
+    showUndoToast(toast, { msg: "Видалено", onUndo });
+
+    toast._captured.action?.onClick();
+    toast._captured.action?.onClick();
+    toast._captured.action?.onClick();
+    expect(onUndo).toHaveBeenCalledTimes(2);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("реентерабельний клік під час виконання onUndo ігнорується", () => {
+    const toast = makeToast();
+    const onUndo = vi.fn(() => {
+      toast._captured.action?.onClick();
+    });
+    showUndoToast(toast, { msg: "Видалено", onUndo });
+
+    toast._captured.action?.onClick();
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
   it("дозволяє кастомне повідомлення для помилки undo", () => {
     const onUndo = vi.fn(() => {
       throw new Error("boom");

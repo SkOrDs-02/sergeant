@@ -323,6 +323,15 @@ function derivePlanKey(
 }
 
 /**
+ * Межа повторів перенесення того самого легасі-документа за життя вкладки:
+ * якщо dual-write стабільно падає, кожен тік кеша/pull інакше повторював би
+ * `writeNutritionPlanRow` без кінця. Слот при цьому лишається єдиною копією,
+ * а наступна вкладка (чи новіший документ) почне з нуля.
+ */
+export const MAX_LEGACY_PLAN_MIGRATION_ATTEMPTS = 3;
+const legacyMigrationAttempts = new Map<string, number>();
+
+/**
  * Одноразове перенесення планів зі старого localStorage в синк-сховище.
  * Ідемпотентне й дешеве: без легасі-слота нічого не робить. Слот прибирається,
  * коли сховище ПІДТВЕРДИЛО рядок (кеш після dual-write), а не одразу після
@@ -356,6 +365,10 @@ export function migrateLegacyPlans(): void {
     // лишається запасним до наступного тіку кеша.
     const inFlight = peekUnconfirmedNutritionPlanRow(kind);
     if (inFlight && savedAtOf(inFlight) >= legacySavedAt) continue;
+    const attemptKey = `${kind}:${legacySavedAt}`;
+    const attempts = legacyMigrationAttempts.get(attemptKey) ?? 0;
+    if (attempts >= MAX_LEGACY_PLAN_MIGRATION_ATTEMPTS) continue;
+    legacyMigrationAttempts.set(attemptKey, attempts + 1);
     // Мітка запису в синк = коли план згенеровано (обрізана до «зараз»), а не
     // момент перенесення: серверний LWW віддає перемогу пізніше згенерованому.
     const now = Date.now();
@@ -377,4 +390,5 @@ export function migrateLegacyPlans(): void {
 export function __resetPlanStorageForTests(): void {
   lastDay = null;
   lastWeek = null;
+  legacyMigrationAttempts.clear();
 }

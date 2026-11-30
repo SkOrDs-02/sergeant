@@ -2226,7 +2226,7 @@
               "unit": null
             }
           ],
-          "rawText": "{\"items\":[{\"name\":\"сіль\",\"qty\":null,\"unit\":null,\"notes\":null},{\"name\":\"перець\",\"qty\":null,\"unit\":null,\"notes\":null}]}"
+          "rawText": null
         },
         "headers": {
           "Content-Type": "application/json",
@@ -2271,7 +2271,7 @@
               "unit": "шт"
             }
           ],
-          "rawText": "{\"items\":[{\"name\":\"молоко\",\"qty\":1,\"unit\":\"л\",\"notes\":null},{\"name\":\"яйця\",\"qty\":6,\"unit\":\"шт\",\"notes\":null}]}"
+          "rawText": null
         },
         "headers": {
           "Content-Type": "application/json",
@@ -2303,7 +2303,7 @@
       "response": {
         "body": {
           "items": [],
-          "rawText": "{\"items\":[]}"
+          "rawText": null
         },
         "headers": {
           "Content-Type": "application/json",
