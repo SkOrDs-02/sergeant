@@ -11,6 +11,7 @@ import {
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
 import { KitchenEquipmentSelect } from "./KitchenEquipmentSelect";
+import { equipmentRequest } from "../lib/equipmentRequest";
 
 let latest: NutritionPrefs = defaultNutritionPrefs();
 
@@ -128,6 +129,51 @@ describe("KitchenEquipmentSelect", () => {
     render(<Harness />);
     open();
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
+  });
+
+  it("невідомий id лишається в збереженому списку: тап по чипу «Гриль»", () => {
+    render(<Harness initial={{ kitchenEquipment: ["oven", "wok"] }} />);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Гриль" }));
+    expect(latest.kitchenEquipment).toEqual(["oven", "wok", "grill"]);
+    // Запит до сервера бачить лише відомі.
+    expect(equipmentRequest(latest)).toEqual({
+      owned: ["oven", "grill"],
+      custom: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Гриль" }));
+    expect(latest.kitchenEquipment).toEqual(["oven", "wok"]);
+  });
+
+  it("невідомий id лишається при додаванні й видаленні свого приладу", () => {
+    render(<Harness initial={{ kitchenEquipment: ["oven", "wok"] }} />);
+    open();
+    const input = screen.getByRole("textbox", { name: /прилад/i });
+    fireEvent.change(input, { target: { value: "Казан" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(latest.kitchenEquipment).toEqual(["oven", "wok"]);
+    fireEvent.click(screen.getByRole("button", { name: /Казан/ }));
+    expect(latest.kitchenEquipment).toEqual(["oven", "wok"]);
+  });
+
+  it("два швидкі додавання до перемальовки: ліміт за свіжими даними", () => {
+    render(
+      <Harness
+        initial={{
+          kitchenEquipment: ["stove"],
+          kitchenEquipmentCustom: ["A", "B", "C", "D"],
+        }}
+      />,
+    );
+    open();
+    const input = screen.getByRole("textbox", { name: /прилад/i });
+    fireEvent.change(input, { target: { value: "E" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(latest.kitchenEquipmentCustom).toHaveLength(5);
+    fireEvent.change(input, { target: { value: "F" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(latest.kitchenEquipmentCustom).toHaveLength(5);
+    expect(screen.getByRole("status").textContent).not.toBe("");
   });
 
   it("шостий свій прилад не додається, з'являється повідомлення", () => {

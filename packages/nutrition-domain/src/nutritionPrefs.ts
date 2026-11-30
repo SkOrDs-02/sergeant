@@ -8,8 +8,10 @@ import { GOAL_INPUT_MAX } from "./nutritionGoals.js";
 import { isMealTypeId } from "./mealTypes.js";
 import { normalizeFavoriteIds } from "./nutritionFavorites.js";
 import {
+  KITCHEN_EQUIPMENT_STORED_MAX,
   canonicalizeEquipment,
   normalizeKitchenEquipment,
+  normalizeStoredEquipmentIds,
 } from "./kitchenEquipment.js";
 import {
   DEFAULT_WEEKLY_RATE_KG,
@@ -224,8 +226,20 @@ export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
       // список з іншого пристрою. Явне зняття останнього приладу лишає ключ
       // зі значенням `[]`. Другий ключ зʼявляється лише коли правило
       // перенесення (свій «Духовка» → чип) справді дало прилади в `owned`.
+      // Невідомі id (новіший клієнт) лишаються в збереженому ключі на місці;
+      // перенесені зі своїх назв відомі id дописуються в кінець.
       ...(hasOwnedKey || transferredToOwned
-        ? { kitchenEquipment: equipment.owned }
+        ? {
+            kitchenEquipment: (() => {
+              const stored = normalizeStoredEquipmentIds(
+                raw["kitchenEquipment"],
+              );
+              return [
+                ...stored,
+                ...equipment.owned.filter((id) => !stored.includes(id)),
+              ].slice(0, KITCHEN_EQUIPMENT_STORED_MAX);
+            })(),
+          }
         : {}),
       ...(hasCustomKey ? { kitchenEquipmentCustom: equipment.custom } : {}),
       goal: raw["goal"] ? String(raw["goal"]) : "balanced",

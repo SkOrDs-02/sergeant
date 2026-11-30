@@ -28,7 +28,6 @@ import { Input } from "@shared/components/ui/Input";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { cn } from "@shared/lib/ui/cn";
 import {
-  KITCHEN_EQUIPMENT_CUSTOM_MAX,
   KITCHEN_EQUIPMENT_CUSTOM_NAME_MAX,
   KITCHEN_EQUIPMENT_IDS,
   KITCHEN_EQUIPMENT_LABELS,
@@ -38,6 +37,7 @@ import {
   matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
+  replaceKnownEquipmentIds,
   type KitchenEquipmentId,
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
@@ -80,8 +80,9 @@ export function KitchenEquipmentSelect({
   const inputRef = useRef<HTMLInputElement>(null);
   const customRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  // `?? []`: prefs зі старих сховищ чи урізаних фікстур можуть не мати ключів.
-  const owned = prefs.kitchenEquipment ?? [];
+  // Відомі id для показу: у збереженому списку можуть бути й id новішого
+  // клієнта, їх чипи не показують, але запис не губить (`replaceKnownEquipmentIds`).
+  const owned = normalizeKitchenEquipment(prefs.kitchenEquipment);
   const custom = prefs.kitchenEquipmentCustom ?? [];
   const count = owned.length + custom.length;
   // Плиту могли зняти в іншому екземплярі блоку чи синком: пояснення лише
@@ -91,6 +92,12 @@ export function KitchenEquipmentSelect({
   // зміна на порожній копії затерла б список з іншого пристрою.
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
   const locked = Boolean(disabled) || firstPullLoading;
+  // Найсвіжіші prefs для перевірки ліміту: дві швидкі дії до перемальовки не
+  // мають бачити застарілий `custom`.
+  const latestPrefs = useRef(prefs);
+  useEffect(() => {
+    latestPrefs.current = prefs;
+  });
 
   const toggle = (id: KitchenEquipmentId) => {
     const nextOwned = (list: readonly KitchenEquipmentId[]) =>
@@ -102,7 +109,7 @@ export function KitchenEquipmentSelect({
         .added,
     );
     setPrefs((p) => {
-      const prevOwned = p.kitchenEquipment ?? [];
+      const prevOwned = normalizeKitchenEquipment(p.kitchenEquipment);
       const prevCustom = p.kitchenEquipmentCustom ?? [];
       const next = applyDefaultStove(
         { owned: prevOwned, custom: prevCustom },
@@ -113,7 +120,10 @@ export function KitchenEquipmentSelect({
       const pair = canonicalizeEquipment(next.owned, next.custom);
       return {
         ...p,
-        kitchenEquipment: pair.owned,
+        kitchenEquipment: replaceKnownEquipmentIds(
+          p.kitchenEquipment,
+          pair.owned,
+        ),
         kitchenEquipmentCustom: pair.custom,
       };
     });
@@ -138,15 +148,43 @@ export function KitchenEquipmentSelect({
     focusAfter.current = { name: custom[idx + 1] ?? custom[idx - 1] ?? null };
     setPrefs((p) => {
       const pair = canonicalizeEquipment(
-        p.kitchenEquipment ?? [],
+        p.kitchenEquipment,
         (p.kitchenEquipmentCustom ?? []).filter((x) => x !== name),
       );
       return {
         ...p,
-        kitchenEquipment: pair.owned,
+        kitchenEquipment: replaceKnownEquipmentIds(
+          p.kitchenEquipment,
+          pair.owned,
+        ),
         kitchenEquipmentCustom: pair.custom,
       };
     });
+  };
+
+  /** Додавання назви до prefs: канонізація, плита за замовчуванням, невідомі id цілі. */
+  const withCustomAdded = (p: NutritionPrefs, name: string) => {
+    const prevOwned = normalizeKitchenEquipment(p.kitchenEquipment);
+    const prevCustom = p.kitchenEquipmentCustom ?? [];
+    const canon = canonicalizeEquipment(p.kitchenEquipment, [
+      ...prevCustom,
+      name,
+    ]);
+    const next = applyDefaultStove(
+      { owned: prevOwned, custom: prevCustom },
+      canon,
+    );
+    return {
+      prefs: {
+        ...p,
+        kitchenEquipment: replaceKnownEquipmentIds(
+          p.kitchenEquipment,
+          next.owned,
+        ),
+        kitchenEquipmentCustom: next.custom,
+      },
+      stoveAdded: next.added,
+    };
   };
 
   const addCustom = () => {
@@ -155,36 +193,24 @@ export function KitchenEquipmentSelect({
       setDraft("");
       return;
     }
+    // Ліміт перевіряємо за результатом канонізації на найсвіжіших prefs: назва
+    // зі списку («Духовка») вмикає чип, дубль нічого не додає, а нова назва,
+    // якої в результаті немає, впала в ліміт.
+    const attempt = withCustomAdded(latestPrefs.current, name);
     const key = equipmentNameKey(name);
-    // Назва зі списку («Духовка») вмикає чип, дубль нічого не додає: обидва
-    // випадки ліміту не стосуються.
-    const isNew =
-      !matchKitchenEquipment(name) &&
-      !custom.some((c) => equipmentNameKey(c) === key);
-    if (isNew && custom.length >= KITCHEN_EQUIPMENT_CUSTOM_MAX) {
+    const landed =
+      matchKitchenEquipment(name) !== null ||
+      attempt.prefs.kitchenEquipmentCustom.some(
+        (c) => equipmentNameKey(c) === key,
+      );
+    if (!landed) {
       setLimitHit(true);
       return;
     }
     setLimitHit(false);
-    const canon = (o: readonly KitchenEquipmentId[], c: readonly string[]) =>
-      canonicalizeEquipment(o, [...c, name]);
-    setStoveAuto(
-      applyDefaultStove({ owned, custom }, canon(owned, custom)).added,
-    );
-    // Та сама канонізація, що в prefs і на сервері.
-    setPrefs((p) => {
-      const prevOwned = p.kitchenEquipment ?? [];
-      const prevCustom = p.kitchenEquipmentCustom ?? [];
-      const next = applyDefaultStove(
-        { owned: prevOwned, custom: prevCustom },
-        canon(prevOwned, prevCustom),
-      );
-      return {
-        ...p,
-        kitchenEquipment: next.owned,
-        kitchenEquipmentCustom: next.custom,
-      };
-    });
+    latestPrefs.current = attempt.prefs;
+    setStoveAuto(attempt.stoveAdded);
+    setPrefs((p) => withCustomAdded(p, name).prefs);
     setDraft("");
   };
 

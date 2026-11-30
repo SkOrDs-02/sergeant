@@ -3,6 +3,9 @@
  * Status: Active
  */
 import { useCallback, useMemo, useState } from "react";
+import { canonicalizePreferred } from "@sergeant/nutrition-domain";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
+import { useNutritionPrefsHydrated } from "./useNutritionPrefsHydration";
 import {
   buildRecipeCacheKey,
   buildRecipeEquipmentKey,
@@ -36,7 +39,17 @@ export function useRecipeCacheState({
   preferredEquipment,
 }: RecipeCacheStateArgs): {
   recipeCacheKey: string;
+  /** Підпис списку й разового вибору разом (для запитів у польоті). */
   equipmentKey: string;
+  /** Підпис лише списку техніки з налаштувань. */
+  equipmentListKey: string;
+  /** Разовий вибір «Сьогодні готую в» (канонічний) або "". */
+  preferredKey: string;
+  /**
+   * Prefs гідратовано і перший pull завершився: до цього ключі техніки це
+   * дефолти чи неповні дані, і їхня зміна не «зміна техніки».
+   */
+  equipmentReady: boolean;
   recipeCacheEntry: RecipeCacheEntry | null;
   notifyRecipeCacheWritten: () => void;
 } {
@@ -79,6 +92,14 @@ export function useRecipeCacheState({
       }),
     [kitchenEquipment, kitchenEquipmentCustom, preferredEquipment],
   );
+  const equipmentListKey = useMemo(
+    () => buildRecipeEquipmentKey({ kitchenEquipment, kitchenEquipmentCustom }),
+    [kitchenEquipment, kitchenEquipmentCustom],
+  );
+  const preferredKey = canonicalizePreferred(preferredEquipment) ?? "";
+  const prefsHydrated = useNutritionPrefsHydrated();
+  const firstPullPhase = useFirstCloudPullPhase();
+  const equipmentReady = prefsHydrated && firstPullPhase !== "loading";
   const recipeCacheEntry = useMemo(
     () => readRecipeCache(recipeCacheKey),
     // `cacheVersion` свідомо в залежностях: перечитати після запису в кеш.
@@ -89,6 +110,9 @@ export function useRecipeCacheState({
   return {
     recipeCacheKey,
     equipmentKey,
+    equipmentListKey,
+    preferredKey,
+    equipmentReady,
     recipeCacheEntry,
     notifyRecipeCacheWritten,
   };

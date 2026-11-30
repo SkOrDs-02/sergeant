@@ -6,7 +6,6 @@
  */
 import type { Macros, NullableMacros } from "@sergeant/shared";
 
-import type { KitchenEquipmentId } from "./kitchenEquipment.js";
 import type { MealTypeId } from "./mealTypes.js";
 import type { PantryItem } from "./pantryTextParser.js";
 
@@ -44,8 +43,12 @@ export interface NutritionPrefs {
   exclude: string;
   recipeMealType: MealTypeId | "any";
   recipePantryMode: "prefer" | "only" | "ignore";
-  /** Кухонна техніка зі списку; `[]` = не вказано (без обмежень). */
-  kitchenEquipment?: KitchenEquipmentId[] | undefined;
+  /**
+   * Кухонна техніка; `[]` = не вказано (без обмежень). Зберігаються й id, яких
+   * цей клієнт не знає (їх додав новіший), тож тип `string[]`; читачі беруть
+   * лише відомі через `normalizeKitchenEquipment` (`KitchenEquipmentId[]`).
+   */
+  kitchenEquipment?: string[] | undefined;
   /** Свої прилади (до 5, кожен до 40 символів). Відсутній ключ = `[]`. */
   kitchenEquipmentCustom?: string[] | undefined;
   dailyTargetKcal: number | null;

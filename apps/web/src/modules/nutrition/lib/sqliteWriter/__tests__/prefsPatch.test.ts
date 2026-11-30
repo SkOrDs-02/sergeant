@@ -142,6 +142,27 @@ describe("computePrefsPatch (data-04)", () => {
     expect("kitchenEquipmentCustom" in keys).toBe(false);
   });
 
+  it("техніка: невідомий id (новіший клієнт) не потрапляє в патч при зміні води", () => {
+    const row1 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        waterGoalMl: 2000,
+        kitchenEquipment: ["oven", "wok"],
+      }),
+    };
+    const row2 = {
+      ...base,
+      prefsJson: JSON.stringify({
+        ...normalizeNutritionPrefs(JSON.parse(row1.prefsJson)),
+        waterGoalMl: 2500,
+      }),
+    };
+    const keys = computePrefsPatch(row1, row2)?.keys ?? {};
+    expect(keys["waterGoalMl"]).toBe(2500);
+    expect("kitchenEquipment" in keys).toBe(false);
+    expect("kitchenEquipmentCustom" in keys).toBe(false);
+  });
+
   it("техніка: зняття останнього приладу шле []", () => {
     const mk = (eq: string[]) => ({
       ...base,

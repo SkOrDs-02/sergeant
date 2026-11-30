@@ -172,5 +172,96 @@ describe("useNutritionRecipeCache", () => {
       expect(setters.setRecipes).not.toHaveBeenCalled();
       expect(setters.setRecipesTried).not.toHaveBeenCalled();
     });
+
+    describe("гідратація prefs (Б1)", () => {
+      const REAL = '[["oven","stove"],[],""]';
+      function render(page: string, ready: boolean, eq: string, key: string) {
+        const setters = {
+          setRecipes: vi.fn(),
+          setRecipesRaw: vi.fn(),
+          setRecipesTried: vi.fn(),
+        };
+        const hook = renderHook(
+          (p: { page: string; ready: boolean; eq: string; key: string }) =>
+            useNutritionRecipeCache({
+              activePage: p.page as NutritionPage,
+              menuSubTab: "recipes" as MenuSubTab,
+              recipeCacheKey: p.key,
+              equipmentKey: p.eq,
+              equipmentReady: p.ready,
+              ...setters,
+            }),
+          { initialProps: { page, ready, eq, key } },
+        );
+        return { ...hook, setters };
+      }
+
+      it("холодний старт на вкладці Рецепти: ключ із гідратації не є зміною техніки", () => {
+        readMock.mockReturnValue(null);
+        const { result, rerender, setters } = render("menu", false, "", "c0");
+        rerender({ page: "menu", ready: false, eq: REAL, key: "c1" });
+        expect(setters.setRecipes).not.toHaveBeenCalled();
+        rerender({ page: "menu", ready: true, eq: REAL, key: "c1" });
+        expect(result.current.equipmentChanged).toBe(false);
+        expect(setters.setRecipes).not.toHaveBeenCalled();
+      });
+
+      it("холодний старт: гідратація на «Огляді», потім вхід у Рецепти", () => {
+        readMock.mockReturnValue(null);
+        const { result, rerender, setters } = render(
+          "overview",
+          true,
+          "",
+          "c0",
+        );
+        rerender({ page: "overview", ready: true, eq: REAL, key: "c1" });
+        rerender({ page: "menu", ready: true, eq: REAL, key: "c1" });
+        expect(result.current.equipmentChanged).toBe(false);
+        expect(setters.setRecipes).not.toHaveBeenCalled();
+      });
+
+      it("зміна техніки після гідратації все ще очищає й показує підказку", () => {
+        readMock.mockReturnValue(null);
+        const { result, rerender, setters } = render("menu", true, REAL, "c1");
+        rerender({
+          page: "menu",
+          ready: true,
+          eq: '[["oven"],[],""]',
+          key: "c2",
+        });
+        expect(setters.setRecipes).toHaveBeenCalledWith([]);
+        expect(result.current.equipmentChanged).toBe(true);
+      });
+    });
+
+    describe("разовий вибір (С1)", () => {
+      it("зміна лише разового вибору очищає добірку без підказки, і скидання теж", () => {
+        readMock.mockReturnValue(null);
+        const setters = {
+          setRecipes: vi.fn(),
+          setRecipesRaw: vi.fn(),
+          setRecipesTried: vi.fn(),
+        };
+        const { result, rerender } = renderHook(
+          (p: { key: string; pref: string }) =>
+            useNutritionRecipeCache({
+              activePage: "menu" as NutritionPage,
+              menuSubTab: "recipes" as MenuSubTab,
+              recipeCacheKey: p.key,
+              equipmentKey: "list",
+              preferredKey: p.pref,
+              ...setters,
+            }),
+          { initialProps: { key: "cA", pref: "" } },
+        );
+        rerender({ key: "cA2", pref: "oven" });
+        expect(setters.setRecipes).toHaveBeenCalledWith([]);
+        expect(result.current.equipmentChanged).toBe(false);
+        setters.setRecipes.mockClear();
+        rerender({ key: "cA", pref: "" });
+        expect(setters.setRecipes).toHaveBeenCalledWith([]);
+        expect(result.current.equipmentChanged).toBe(false);
+      });
+    });
   });
 });

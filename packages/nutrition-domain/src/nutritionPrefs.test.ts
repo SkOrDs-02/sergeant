@@ -485,7 +485,7 @@ describe("normalizeNutritionPrefs: кухонна техніка", () => {
       kitchenEquipment: ["oven", "oven", "nope", 7],
       kitchenEquipmentCustom: ["  Казан ", "казан", "", 5],
     });
-    expect(r.kitchenEquipment).toEqual(["oven"]);
+    expect(r.kitchenEquipment).toEqual(["oven", "nope"]);
     expect(r.kitchenEquipmentCustom).toEqual(["Казан"]);
   });
   it("не-масиви дають []", () => {

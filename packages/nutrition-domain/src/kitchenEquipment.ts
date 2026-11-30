@@ -18,7 +18,6 @@ import {
   matchKitchenEquipment,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
-  type EquipmentRef,
   type KitchenEquipmentId,
 } from "@sergeant/shared";
 
@@ -36,7 +35,7 @@ export {
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
 };
-export type { EquipmentRef, KitchenEquipmentId };
+export type { KitchenEquipmentId };
 
 /**
  * Готові рядки чипа-попередження. Рід узгоджується вручну («Потрібна
@@ -77,7 +76,9 @@ export function equipmentSignature(
   preferred?: string | null,
 ): string {
   const o = [...new Set(owned)].sort();
-  const c = [...new Set(custom.map((x) => x.trim().toLowerCase()))]
+  // Ключ порівняння той самий, що в `canonicalizeEquipment` і на сервері:
+  // «Тандир», «Тандир.» і «тандир!» дають один підпис.
+  const c = [...new Set(custom.map((x) => equipmentNameKey(x)))]
     .filter(Boolean)
     .sort();
   const p = (preferred ?? "").trim().toLowerCase();
@@ -111,4 +112,52 @@ export function applyDefaultStove(
     return { owned: ["stove", ...owned], custom, added: true };
   }
   return { owned, custom, added: false };
+}
+
+/** Скільки id найбільше зберігаємо в `kitchenEquipment` (з урахуванням невідомих). */
+export const KITCHEN_EQUIPMENT_STORED_MAX = 50;
+const STORED_ID_MAX_LENGTH = 40;
+// Без пробілів, керівних і невидимих (Cf) символів.
+// eslint-disable-next-line no-control-regex -- свідомо відсікаємо керівні символи
+const STORED_ID_UNSAFE = /[\s\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u;
+
+function isStorableEquipmentId(v: unknown): v is string {
+  return (
+    typeof v === "string" &&
+    v.length > 0 &&
+    v.length <= STORED_ID_MAX_LENGTH &&
+    !STORED_ID_UNSAFE.test(v)
+  );
+}
+
+/**
+ * Збережений список `kitchenEquipment`: відомі id плюс НЕВІДОМІ рядкові id
+ * (ті, що додав новіший клієнт). Невідомі зберігаємо, щоб старий клієнт при
+ * будь-якому записі не стирав новий прилад. Порядок входу, без дублікатів,
+ * ≤ 50 елементів. Читачі (UI, запит, підпис кешу) працюють лише з відомими:
+ * {@link normalizeKitchenEquipment}.
+ */
+export function normalizeStoredEquipmentIds(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const v of input) {
+    if (isStorableEquipmentId(v) && !out.includes(v)) out.push(v);
+    if (out.length >= KITCHEN_EQUIPMENT_STORED_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * Нова множина ВІДОМИХ id у збереженому списку без втрати невідомих: зняті
+ * відомі вилучаються, нові додаються в кінець, решта лишається на місці.
+ */
+export function replaceKnownEquipmentIds(
+  stored: unknown,
+  knownNext: readonly KitchenEquipmentId[],
+): string[] {
+  const kept = normalizeStoredEquipmentIds(stored).filter(
+    (x) => !isKitchenEquipmentId(x) || knownNext.includes(x),
+  );
+  const added = knownNext.filter((x) => !kept.includes(x));
+  return [...kept, ...added].slice(0, KITCHEN_EQUIPMENT_STORED_MAX);
 }

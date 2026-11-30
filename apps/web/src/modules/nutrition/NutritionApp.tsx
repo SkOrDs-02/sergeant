@@ -231,6 +231,9 @@ export default function NutritionApp({
   const {
     recipeCacheKey,
     equipmentKey,
+    equipmentListKey,
+    preferredKey,
+    equipmentReady,
     recipeCacheEntry,
     notifyRecipeCacheWritten,
   } = useRecipeCacheState({
@@ -243,7 +246,9 @@ export default function NutritionApp({
     activePage,
     menuSubTab,
     recipeCacheKey,
-    equipmentKey,
+    equipmentKey: equipmentListKey,
+    preferredKey,
+    equipmentReady,
     setRecipes,
     setRecipesRaw,
     setRecipesTried,

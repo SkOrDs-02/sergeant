@@ -9,6 +9,8 @@ import {
   isEquipmentMissing,
   normalizeCustomEquipment,
   normalizeKitchenEquipment,
+  normalizeStoredEquipmentIds,
+  replaceKnownEquipmentIds,
 } from "./kitchenEquipment.js";
 import { normalizeNutritionPrefs } from "./nutritionPrefs.js";
 
@@ -107,6 +109,12 @@ describe("equipmentSignature", () => {
       equipmentSignature(["oven"], ["|"], ""),
     );
   });
+  it("свої назви зводяться через equipmentNameKey (кінцева пунктуація)", () => {
+    expect(equipmentSignature([], ["Тандир."])).toBe(
+      equipmentSignature([], ["тандир"]),
+    );
+    expect(equipmentSignature([], ["!"])).toBe("");
+  });
   it("changes with the list and with preferred", () => {
     const base = equipmentSignature(["oven"], []);
     expect(equipmentSignature(["oven", "stove"], [])).not.toBe(base);
@@ -198,5 +206,43 @@ describe("applyDefaultStove", () => {
     expect(
       applyDefaultStove(cleared, { owned: ["blender"], custom: [] }).owned,
     ).toEqual(["stove", "blender"]);
+  });
+});
+
+describe("невідомі id в kitchenEquipment (С2, вперед-сумісність)", () => {
+  it("normalizeStoredEquipmentIds: рядки без пробілів і керівних, ≤40, без дублікатів, ≤50", () => {
+    expect(
+      normalizeStoredEquipmentIds([
+        "oven",
+        "wok",
+        "wok",
+        "a b",
+        "x".repeat(41),
+        "x".repeat(40),
+        "",
+        5,
+        null,
+      ]),
+    ).toEqual(["oven", "wok", "x".repeat(40)]);
+    const many = Array.from({ length: 80 }, (_, i) => `id${i}`);
+    expect(normalizeStoredEquipmentIds(many)).toHaveLength(50);
+  });
+  it("normalizeNutritionPrefs лишає невідомі id в збереженому ключі", () => {
+    const p = normalizeNutritionPrefs({ kitchenEquipment: ["oven", "wok"] });
+    expect(p.kitchenEquipment).toEqual(["oven", "wok"]);
+    expect(normalizeKitchenEquipment(p.kitchenEquipment)).toEqual(["oven"]);
+  });
+  it("перенесення зі своїх назв дописує відомий id після невідомих", () => {
+    const p = normalizeNutritionPrefs({
+      kitchenEquipment: ["wok"],
+      kitchenEquipmentCustom: ["Духовка"],
+    });
+    expect(p.kitchenEquipment).toEqual(["wok", "oven"]);
+  });
+  it("replaceKnownEquipmentIds не губить невідомі при зміні відомих", () => {
+    expect(
+      replaceKnownEquipmentIds(["oven", "wok"], ["oven", "grill"]),
+    ).toEqual(["oven", "wok", "grill"]);
+    expect(replaceKnownEquipmentIds(["oven", "wok"], [])).toEqual(["wok"]);
   });
 });
