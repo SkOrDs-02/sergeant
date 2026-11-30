@@ -218,7 +218,7 @@ describe("CollapsibleTrendCard — deltaDirection", () => {
     let label = screen.getByTestId("trend-delta");
     expect(label.className).not.toContain("text-success-strong");
     expect(label.className).not.toContain("text-warning-strong");
-    expect(label.className).toContain("text-subtle");
+    expect(label.className).toContain("text-muted");
 
     rerender(
       <CollapsibleTrendCard
@@ -236,7 +236,7 @@ describe("CollapsibleTrendCard — deltaDirection", () => {
     label = screen.getByTestId("trend-delta");
     expect(label.className).not.toContain("text-success-strong");
     expect(label.className).not.toContain("text-warning-strong");
-    expect(label.className).toContain("text-subtle");
+    expect(label.className).toContain("text-muted");
   });
 });
 

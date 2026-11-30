@@ -156,6 +156,52 @@ describe("appendRoutineLines", () => {
   });
 });
 
+describe("appendRoutineLines — гнучка звичка (рішення 2026-11-29)", () => {
+  it("лічильник «N з M» лише по негнучких; з самими гнучкими — лише відсоток", () => {
+    const saturday = new Date(2026, 5, 20, 12);
+    __setRoutineSqliteStateCacheForTests({
+      habits: [
+        {
+          id: "f1",
+          name: "Біг",
+          recurrence: "flexible",
+          startDate: "2026-06-01",
+          weeklyTargetHistory: [{ from: "2026-06-01", target: 3 }],
+        },
+      ] as never,
+    });
+    __setRoutineSqliteCompletionsCacheForTests({ completions: { f1: [] } });
+    const only: string[] = [];
+    appendRoutineLines(only, saturday);
+    const line = only.find((l) => l.startsWith("[Рутина тиждень]")) ?? "";
+    expect(line).toMatch(/\d+% виконання$/);
+    expect(line).not.toMatch(/\d+ з \d+/);
+
+    __setRoutineSqliteStateCacheForTests({
+      habits: [
+        {
+          id: "f1",
+          name: "Біг",
+          recurrence: "flexible",
+          startDate: "2026-06-01",
+          weeklyTargetHistory: [{ from: "2026-06-01", target: 3 }],
+        },
+        {
+          id: "d1",
+          name: "Вода",
+          recurrence: "daily",
+          startDate: "2026-06-01",
+        },
+      ] as never,
+    });
+    __setRoutineSqliteCompletionsCacheForTests({ completions: { d1: [] } });
+    const mixed: string[] = [];
+    appendRoutineLines(mixed, saturday);
+    const mline = mixed.find((l) => l.startsWith("[Рутина тиждень]")) ?? "";
+    expect(mline).toContain("0 з 6, без звичок «N разів на тиждень»");
+  });
+});
+
 // Числа AI-контексту мусять збігатися з модулем: розклад, разові події й
 // паузи виходять зі знаменника, а не рахуються «невиконаними».
 describe("appendRoutineLines — розклад звичок", () => {

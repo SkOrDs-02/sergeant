@@ -5,9 +5,9 @@ import {
   type WorkoutItem,
   type WorkoutSet,
 } from "@sergeant/fizruk-domain";
+import { itemHasVolume } from "@sergeant/fizruk-domain/domain";
 import { dateKeyFromDate } from "@sergeant/fizruk-domain/domain/plan/calendar";
-import { deviceDayKey } from "@sergeant/shared";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { formatShortDate } from "./dateFmt";
 
 export interface ExerciseProgressPoint {
   value: number;
@@ -37,9 +37,11 @@ export function buildStrengthProgressData(history: ExerciseHistoryEntry[]): {
     const sets: WorkoutSet[] = item.sets ?? [];
     let maxRm = 0;
     let vol = 0;
+    // «Лише повтори»: вага — залишок, поза 1RM і обʼємом (як тоннаж).
+    const hasVolume = itemHasVolume(item);
     for (const s of sets) {
       // Розминка й незроблене поза обʼємом і 1RM (П-Фз3-1, спека прапорця).
-      if (!isWorkingSet(s)) continue;
+      if (!hasVolume || !isWorkingSet(s)) continue;
       const rm = epley1rm(s.weightKg, s.reps);
       if (rm > maxRm) maxRm = rm;
       vol += (Number(s.weightKg) || 0) * (Number(s.reps) || 0);
@@ -78,8 +80,5 @@ export function startOfLocalIsoWeek(d: Date): Date {
 }
 
 function formatProgressDate(d: Date): string {
-  return formatDayKeyUk(deviceDayKey(d), {
-    todayKey: deviceDayKey(),
-    relative: false,
-  });
+  return formatShortDate(d);
 }

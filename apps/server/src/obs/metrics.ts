@@ -680,6 +680,7 @@ export {
   aiMemoryRecallTopScore,
   aiMemoryRecallResultsTotal,
   reminderSweepRunsTotal,
+  routineStreakRiskPushTotal,
 } from "./metrics/jobs.js";
 
 export {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import {
   loadPointsForItem,
   computeWellbeingMultiplier,
@@ -426,5 +426,157 @@ describe("loadPointsForItem — підходи на час і дистанцію
         sets: [{ weightKg: 0, reps: 15 }],
       }),
     ).toBeCloseTo(0.15);
+  });
+});
+
+describe("computeRecoveryBy — що НЕ є навантаженням", () => {
+  const now = Date.parse("2026-11-25T10:00:00Z");
+  const DAYMS = 24 * 60 * 60 * 1000;
+  const musclesUk = { chest: "Груди" };
+  const item = (sets: Array<Record<string, unknown>>) =>
+    ({
+      type: "strength",
+      musclesPrimary: ["chest"],
+      sets,
+    }) as never;
+
+  it("усі рядки done:false — мʼяз зелений, lastAt не ставиться", () => {
+    const by = computeRecoveryBy(
+      [
+        {
+          startedAt: new Date(now - 3600_000).toISOString(),
+          items: [item([{ weightKg: 60, reps: 8, done: false }])],
+        },
+      ],
+      musclesUk,
+      now,
+    );
+    expect(by["chest"]?.status).toBe("green");
+    expect(by["chest"]?.lastAt).toBeNull();
+    expect(by["chest"]?.fatigue).toBe(0);
+  });
+
+  it("тренування з майбутньою датою не фарбує мʼяз", () => {
+    const by = computeRecoveryBy(
+      [
+        {
+          startedAt: new Date(now + 2 * DAYMS).toISOString(),
+          items: [item([{ weightKg: 60, reps: 8 }])],
+        },
+      ],
+      musclesUk,
+      now,
+    );
+    expect(by["chest"]?.status).toBe("green");
+    expect(by["chest"]?.lastAt).toBeNull();
+  });
+
+  it("planned:true (plan_workout) не навантаження навіть у минулому", () => {
+    const by = computeRecoveryBy(
+      [
+        {
+          planned: true,
+          startedAt: new Date(now - 3600_000).toISOString(),
+          items: [item([{ weightKg: 60, reps: 8 }])],
+        },
+      ],
+      musclesUk,
+      now,
+    );
+    expect(by["chest"]?.status).toBe("green");
+  });
+
+  it("реально виконане вчора лишається red", () => {
+    const by = computeRecoveryBy(
+      [
+        {
+          startedAt: new Date(now - DAYMS).toISOString(),
+          items: [item([{ weightKg: 60, reps: 8 }])],
+        },
+      ],
+      musclesUk,
+      now,
+    );
+    expect(by["chest"]?.status).toBe("red");
+    expect(by["chest"]?.daysSince).toBe(1);
+  });
+});
+
+describe("computeRecoveryBy — день за годинником пристрою (ADR-0078)", () => {
+  const orig = process.env["TZ"];
+  afterEach(() => {
+    if (orig === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = orig;
+  });
+  const run = () =>
+    computeRecoveryBy(
+      [
+        {
+          // 23:30 UTC 24.11
+          startedAt: "2026-11-24T23:30:00Z",
+          items: [
+            {
+              type: "strength" as const,
+              musclesPrimary: ["chest"],
+              sets: [{ weightKg: 60, reps: 8 }],
+            } as never,
+          ],
+        },
+      ],
+      {},
+      Date.parse("2026-11-25T08:00:00Z"),
+    )["chest"]?.daysSince;
+
+  it("Нью-Йорк: 18:30 вчора і 03:00 сьогодні — 1", () => {
+    process.env["TZ"] = "America/New_York";
+    expect(run()).toBe(1);
+  });
+  it("Київ: обидва моменти в один локальний день — 0", () => {
+    process.env["TZ"] = "Europe/Kyiv";
+    expect(run()).toBe(0);
+  });
+});
+
+describe("computeWellbeingSignal — відбір записів", () => {
+  const now = Date.parse("2026-11-25T10:00:00Z");
+  it("сортує за міткою часу, не за рядком (різні зсуви)", () => {
+    // Рядково «+02:00» запис більший, але фактично старший.
+    const s = computeWellbeingSignal(
+      [
+        { at: "2026-11-25T08:30:00+02:00", sleepHours: 4 }, // 06:30Z
+        { at: "2026-11-25T07:00:00Z", sleepHours: 9 },
+      ],
+      now,
+    );
+    expect(s.multiplier).toBeCloseTo(0.9);
+  });
+  it('sleepHours "" — «не вказано», а 0 — свідоме «не спав»', () => {
+    const at = "2026-11-25T07:00:00Z";
+    expect(
+      computeWellbeingSignal([{ at, sleepHours: "" as unknown as number }], now)
+        .multiplier,
+    ).toBe(1);
+    // Форма приймає 0..24, чат-тул пише 0: безсонна ніч сповільнює відновлення.
+    expect(
+      computeWellbeingSignal([{ at, sleepHours: 0 }], now).multiplier,
+    ).toBe(1.3);
+  });
+  it("свіжий сон 0 не поступається старішому доброму запису", () => {
+    const s = computeWellbeingSignal(
+      [
+        { at: "2026-11-24T02:00:00Z", sleepHours: 9 },
+        { at: "2026-11-25T07:00:00Z", sleepHours: 0 },
+      ],
+      now,
+    );
+    expect(s.multiplier).toBe(1.3);
+  });
+  it("запис із майбутнього не враховується", () => {
+    const s = computeWellbeingSignal(
+      [{ at: "2026-11-26T07:00:00Z", sleepHours: 4 }],
+      now,
+    );
+    expect(s.multiplier).toBe(1);
+    expect(s.usedSleep).toBe(false);
   });
 });

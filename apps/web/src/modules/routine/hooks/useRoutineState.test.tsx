@@ -36,19 +36,15 @@ describe("useRoutineState", () => {
     expect(result.current.routine).toEqual({ prefs: { a: 2 } });
   });
 
-  it("re-reads on a matching storage event and ignores others", () => {
+  it("не слухає storage: LS-запис Рутини знято", () => {
     const { result } = renderHook(() => useRoutineState());
     loadMock.mockReturnValue({ prefs: { a: 3 } });
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "other_key" }));
-    });
-    expect(result.current.routine).toEqual({ prefs: { a: 1 } });
     act(() => {
       window.dispatchEvent(
         new StorageEvent("storage", { key: "hub_routine_v1" }),
       );
     });
-    expect(result.current.routine).toEqual({ prefs: { a: 3 } });
+    expect(result.current.routine).toEqual({ prefs: { a: 1 } });
   });
 
   it("updatePref runs setPref against the current state", () => {

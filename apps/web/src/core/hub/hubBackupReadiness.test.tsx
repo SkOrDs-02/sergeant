@@ -31,6 +31,8 @@ import {
   __setRoutineSqliteStateCacheForTests,
   clearSqliteCompletionsCache,
   clearSqliteRoutineStateCache,
+  getCachedSqliteRoutineState,
+  setCachedSqliteRoutineState,
 } from "../../modules/routine/lib/sqliteReader";
 import {
   __setNutritionSqliteCacheForTests,
@@ -43,6 +45,10 @@ import {
   hasCompletedInitialPull,
   markInitialPullComplete,
 } from "../syncEngine/initialPullState";
+import {
+  __resetRoutineReadBootStateForTests,
+  markRoutineReadBootExhausted,
+} from "../../modules/routine/lib/readBootState";
 import {
   getHubRestoreBlock,
   getHubRestoreModuleBlock,
@@ -135,6 +141,46 @@ describe("isHubRestoreReady", () => {
     cool(m);
     expect(isHubRestoreModuleReady(m)).toBe(false);
     expect(isHubRestoreReady()).toBe(false);
+  });
+
+  it("Рутина: холодний запис гріє кеш, але без прочитаного диска імпорт не готовий (replace лишається replace)", () => {
+    clearSqliteRoutineStateCache();
+    __setRoutineSqliteCompletionsCacheForTests({});
+    // Write-through до першого читання диска: `refreshedAt` уже стоїть.
+    setCachedSqliteRoutineState({
+      habits: [],
+      tags: [],
+      categories: [],
+      prefs: {},
+      habitOrder: [],
+      completionNotes: {},
+      skips: {},
+    });
+    expect(getCachedSqliteRoutineState().refreshedAt).not.toBeNull();
+    expect(isHubRestoreModuleReady("routine")).toBe(false);
+  });
+
+  it("Рутина: повтори читання диска вичерпано, диск не прочитано = failed, а не «ще завантажується»", () => {
+    clearSqliteRoutineStateCache();
+    __setRoutineSqliteCompletionsCacheForTests({});
+    setCachedSqliteRoutineState({
+      habits: [],
+      tags: [],
+      categories: [],
+      prefs: {},
+      habitOrder: [],
+      completionNotes: {},
+      skips: {},
+    });
+    expect(getHubRestoreBlock()).toBe("loading");
+    markRoutineReadBootExhausted();
+    expect(getHubRestoreBlock()).toBe("failed");
+    expect(getHubRestoreModuleBlock("routine")).toBe("failed");
+    expect(getHubRestoreModuleBlock("finyk")).toBeNull();
+    // Диск пізніше прочитано (sync-pull): стан знято, імпорт відкривається.
+    __setRoutineSqliteStateCacheForTests({});
+    expect(getHubRestoreBlock()).toBeNull();
+    __resetRoutineReadBootStateForTests();
   });
 
   it("Рутина потребує обидва кеші: і стану, і відміток", () => {

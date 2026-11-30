@@ -30,6 +30,18 @@ describe("useDailyLog.addEntry", () => {
     expect(localStorage.getItem(STORAGE_KEYS.FIZRUK_DAILY_LOG)).toBeNull();
   });
 
+  it("два addEntry в одному тіку зберігають обидва записи", () => {
+    const { result } = renderHook(() => useDailyLog());
+    act(() => {
+      result.current.addEntry({ sleepHours: 7 });
+      result.current.addEntry({ sleepHours: 8 });
+    });
+    expect(result.current.entries).toHaveLength(2);
+    expect(result.current.entries.map((e) => e.sleepHours).sort()).toEqual([
+      7, 8,
+    ]);
+  });
+
   it("mirrors a weight write into hub_biometrics_v1", () => {
     const { result } = renderHook(() => useDailyLog());
 

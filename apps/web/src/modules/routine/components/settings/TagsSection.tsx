@@ -88,7 +88,7 @@ export function TagsSection({
           toast.warning(messages.validation.tagNameDuplicate);
           throw new Error(messages.validation.tagNameDuplicate);
         }
-        setRoutine((s) => updateTag(s, editingTagId, trimmed));
+        setRoutine(updateTag(loadRoutineState(), editingTagId, trimmed));
       },
       onSuccess: () => {
         setEditingTagId(null);
@@ -164,7 +164,7 @@ export function TagsSection({
                     return;
                   }
                   setDraftError(null);
-                  setRoutine((s) => createTag(s, trimmed));
+                  setRoutine(createTag(loadRoutineState(), trimmed));
                   setTagDraft("");
                 }}
                 aria-label="Додати тег"
@@ -239,16 +239,17 @@ export function TagsSection({
                         variant="ghost"
                         className="rounded-lg text-subtle hover:text-danger"
                         onClick={() => {
-                          const habitIds = routine.habits
+                          // Знімок для undo і сама зміна беруться з ОДНОГО base:
+                          // рахуємо поза updater-ом, бо `deleteTag` пише у сховище.
+                          const base = loadRoutineState();
+                          const habitIds = base.habits
                             .filter((habit) => habit.tagIds?.includes(t.id))
                             .map((habit) => habit.id);
-                          const index = routine.tags.findIndex(
+                          const index = base.tags.findIndex(
                             (tag) => tag.id === t.id,
                           );
-                          const usageCount = routine.habits.filter((h) =>
-                            (h.tagIds || []).includes(t.id),
-                          ).length;
-                          setRoutine((s) => deleteTag(s, t.id));
+                          const usageCount = habitIds.length;
+                          setRoutine(deleteTag(base, t.id));
                           const detail =
                             usageCount > 0
                               ? ` (відʼєднано від ${usageCount})`

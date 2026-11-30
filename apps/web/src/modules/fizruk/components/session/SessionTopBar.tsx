@@ -8,11 +8,12 @@ import {
   type DropdownMenuItem,
 } from "@shared/components/ui/DropdownMenu";
 import { Icon } from "@shared/components/ui/Icon";
+import type { ReactNode } from "react";
 import { messages } from "@shared/i18n/uk";
 
 export interface SessionTopBarProps {
   /** Pre-formatted live duration (`mm:ss`) — the single hero number. */
-  duration: string | null;
+  duration: ReactNode;
   /** Left action: «Згорнути» on the list, «Список» on an exercise. */
   leftLabel: string;
   onLeft: () => void;

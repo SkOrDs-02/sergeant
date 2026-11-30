@@ -15,6 +15,7 @@ import { completionNoteKey } from "../lib/completionNoteKey";
 import { anchoredTodayKey } from "../lib/dayAnchor";
 import {
   deleteHabit,
+  loadRoutineState,
   restoreHabit,
   setHabitArchived,
   snapshotHabit,
@@ -136,16 +137,16 @@ export function HabitDetailSheet({
 
   const handleConfirmDelete = () => {
     if (!setRoutine) return;
-    let snapshot: ReturnType<typeof snapshotHabit> = null;
-    setRoutine((s) => {
-      snapshot = snapshotHabit(s, habitId);
-      return deleteHabit(s, habitId);
-    });
+    // Знімок і видалення з живого сховища в обробнику (не в updater-і
+    // `setRoutine`): див. `RoutineHabitsPanel` і ревʼю 2026-11-29, P7.
+    const base = loadRoutineState();
+    const snapshot = snapshotHabit(base, habitId);
+    setRoutine(deleteHabit(base, habitId));
     setConfirmDelete(false);
     if (snapshot) {
       showUndoToast(toast, {
         msg: `Видалено звичку «${habitName}»`,
-        onUndo: () => setRoutine((s) => restoreHabit(s, snapshot)),
+        onUndo: () => setRoutine(restoreHabit(loadRoutineState(), snapshot)),
       });
     }
     onClose();
@@ -157,7 +158,7 @@ export function HabitDetailSheet({
   const handleToggleArchived = () => {
     if (!setRoutine) return;
     const nextArchived = !habit.archived;
-    setRoutine((s) => setHabitArchived(s, habitId, nextArchived));
+    setRoutine(setHabitArchived(loadRoutineState(), habitId, nextArchived));
     showUndoToast(toast, {
       msg: fillName(
         nextArchived
@@ -166,7 +167,9 @@ export function HabitDetailSheet({
         habitName,
       ),
       onUndo: () =>
-        setRoutine((s) => setHabitArchived(s, habitId, !nextArchived)),
+        setRoutine(
+          setHabitArchived(loadRoutineState(), habitId, !nextArchived),
+        ),
     });
     if (nextArchived) onClose();
   };
@@ -226,7 +229,9 @@ export function HabitDetailSheet({
         onClose={onClose}
         title={
           <span className="flex items-center gap-2">
-            <span className="truncate">{habit.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {habit.name}
+            </span>
           </span>
         }
         description={chips}
@@ -296,6 +301,7 @@ export function HabitDetailSheet({
             habit={habit}
             todayKey={tk}
             setRoutine={setRoutine}
+            completedDays={routine.completions[habit.id] ?? []}
           />
         )}
 

@@ -3,10 +3,13 @@ import { useMemo } from "react";
 import {
   habitScheduledOnDate,
   isFlexibleHabit,
+  isStreakAtRiskAlertActive,
+  selectStreaksAtRisk,
   weekDoneCountExcludingDate,
 } from "@sergeant/routine-domain";
 import { pluralHabits } from "@sergeant/shared";
 import { anchoredTodayKey } from "../lib/dayAnchor";
+import { useStreakAtRiskShown } from "../lib/streakAtRiskShown";
 import type { RoutineState } from "../lib/types";
 import type { Insight } from "@shared/lib/insights/types";
 
@@ -50,8 +53,23 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
     return names;
   }, [isEvening, routine.habits, routine.completions, todayKey]);
 
+  // Серія під загрозою має пріоритет, але лише коли сповіщення про неї
+  // СПРАВДІ показано сьогодні (мітка дня: вкладка, серверний push через
+  // воркер або клік). Самих тумблерів і дозволу замало: видимій вкладці
+  // системне сповіщення не шлеться, і тоді інсайт лишається єдиним сигналом.
+  const streakNotifyShown = useStreakAtRiskShown(todayKey);
+  const streakAlertOwnsEvening = useMemo(
+    () =>
+      isEvening &&
+      streakNotifyShown &&
+      isStreakAtRiskAlertActive(routine.prefs) &&
+      selectStreaksAtRisk(routine, todayKey).length > 0,
+    [isEvening, streakNotifyShown, routine, todayKey],
+  );
+
   return useMemo((): Insight | null => {
     if (!isEvening) return null;
+    if (streakAlertOwnsEvening) return null;
     if (pendingNames.length < 2) return null;
     return {
       id: "routine-todo-evening",
@@ -62,5 +80,5 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
       action: { type: "navigate", path: "/routine/today" },
       showOn: "both",
     };
-  }, [isEvening, pendingNames]);
+  }, [isEvening, streakAlertOwnsEvening, pendingNames]);
 }

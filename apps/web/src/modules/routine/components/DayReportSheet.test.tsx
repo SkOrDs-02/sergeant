@@ -58,9 +58,16 @@ describe("DayReportSheet", () => {
     expect(screen.getByText(/1 з 2 виконано/)).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Відмітити як виконано" }),
+      screen.getByRole("button", { name: "Виконано: Звичка h2" }),
     );
     expect(onToggleHabit).toHaveBeenCalledWith("h2", "2026-07-10");
+    // Одна модель: назва «Виконано: <звичка>» + aria-pressed.
+    expect(
+      screen.getByRole("button", { name: "Виконано: Звичка h1" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Виконано: Звичка h2" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 });
 

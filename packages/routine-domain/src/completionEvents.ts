@@ -45,6 +45,12 @@ export interface CompletionEventContext {
   readonly dayAnchor: CompletionDayAnchor;
   readonly source: CompletionEventSource;
   readonly deviceId: string | null;
+  /**
+   * Необовʼязковий дискримінатор ЦИКЛУ done→undone→done (напр. порядковий
+   * номер переходу цього стану, який знає write-path). Без нього id
+   * лишається старим форматом (зворотна сумісність, міграція 103).
+   */
+  readonly discriminator?: string | number | undefined;
 }
 
 /**
@@ -77,13 +83,28 @@ export function buildCompletionEventId(input: {
   readonly dateKey: string;
   readonly state: CompletionEventState;
   readonly deviceId: string | null;
+  /**
+   * Дискримінатор повторного переходу в той самий стан. Відсутній → id
+   * старого 4-частинного формату (усі наявні id лишаються валідними).
+   * Присутній → 5-та частина: done→undone→done дають три РІЗНІ події.
+   *
+   * AI-DANGER: НЕ клади сюди `occurredAt`/`clientTs`: холодний старт
+   * штампує його моментом завантаження, і кожен запуск плодив би дубль
+   * (беклог-пастка #1, міграція 103). Дискримінатор має бути стабільним
+   * для того самого факту (лічильник переходів зі стану журналу).
+   */
+  readonly discriminator?: string | number | undefined;
 }): string {
-  return [
+  const parts = [
     input.habitId,
     input.dateKey,
     input.state,
     input.deviceId ?? UNKNOWN_DEVICE,
-  ].join(EVENT_ID_SEPARATOR);
+  ];
+  if (input.discriminator !== undefined && input.discriminator !== "") {
+    parts.push(String(input.discriminator));
+  }
+  return parts.join(EVENT_ID_SEPARATOR);
 }
 
 /** Зібрати подію журналу з природного ключа + контексту. */
@@ -99,6 +120,7 @@ export function createCompletionEvent(
       dateKey,
       state,
       deviceId: ctx.deviceId,
+      discriminator: ctx.discriminator,
     }),
     habitId,
     dateKey,

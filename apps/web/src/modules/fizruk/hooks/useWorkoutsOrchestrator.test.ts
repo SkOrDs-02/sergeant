@@ -164,7 +164,6 @@ vi.mock("./useWorkoutsLifecycle", () => ({
   useActiveWorkoutIdPersistence: vi.fn(),
   useStaleActiveWorkoutCleanup: vi.fn(),
   useWorkoutsViewFromSession: vi.fn(),
-  useLiveWorkoutTick: vi.fn(),
 }));
 
 // ─── RestTimerContext ─────────────────────────────────────────────────────
@@ -400,7 +399,9 @@ describe("useWorkoutsOrchestrator – startWorkoutFromTemplate", () => {
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     const tpl = makeTpl({ exerciseIds: ["ex-chest-1"] });
     act(() => result.current.startWorkoutFromTemplate(tpl as never));
-    expect(mockCreateWorkout).toHaveBeenCalled();
+    // Одним записом (`restoreWorkout`), а не create + addItem×N.
+    expect(mockRestoreWorkout).toHaveBeenCalledTimes(1);
+    expect(mockCreateWorkout).not.toHaveBeenCalled();
     expect(mockMarkTemplateUsed).toHaveBeenCalledWith("tpl-1");
   });
 
@@ -440,18 +441,7 @@ describe("useWorkoutsOrchestrator – handleRiskyTemplateConfirm", () => {
     act(() => result.current.startWorkoutFromTemplate(riskyTpl as never));
     // confirm clears dialog and executes
     act(() => result.current.handleRiskyTemplateConfirm());
-    expect(mockCreateWorkout).toHaveBeenCalled();
-  });
-});
-
-describe("useWorkoutsOrchestrator – handleQuickStart", () => {
-  it("creates an empty workout and opens it", () => {
-    const { result } = renderHook(() => useWorkoutsOrchestrator());
-    act(() => result.current.handleQuickStart());
-    expect(mockCreateWorkout).toHaveBeenCalled();
-    expect(mockAddItem).not.toHaveBeenCalled();
-    expect(result.current.activeWorkoutId).toBe("w-new");
-    expect(result.current.view).toBe("log");
+    expect(mockRestoreWorkout).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -572,12 +562,7 @@ describe("useWorkoutsOrchestrator – addExerciseToActive", () => {
 });
 
 describe("useWorkoutsOrchestrator – executeTemplateStart with groups", () => {
-  it("calls updateWorkout with groups when template has a group with 2+ exercises", () => {
-    let callCount = 0;
-    mockAddItem.mockImplementation(() => {
-      callCount++;
-      return `item-${callCount}`;
-    });
+  it("збирає групи (суперсети) в ТОМУ САМОМУ записі, що й вправи", () => {
     const tpl = makeTpl({
       exerciseIds: ["ex-chest-1", "ex-cardio-1"],
       groups: [
@@ -591,9 +576,15 @@ describe("useWorkoutsOrchestrator – executeTemplateStart with groups", () => {
     });
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     act(() => result.current.startWorkoutFromTemplate(tpl as never));
-    expect(mockUpdateWorkout).toHaveBeenCalledWith(
-      "w-new",
-      expect.objectContaining({ groups: expect.any(Array) }),
-    );
+    expect(mockUpdateWorkout).not.toHaveBeenCalled();
+    expect(mockAddItem).not.toHaveBeenCalled();
+    const saved = mockRestoreWorkout.mock.calls[0]![0] as {
+      items: { id: string }[];
+      groups: { itemIds: string[]; type: string; restSec: number }[];
+    };
+    expect(saved.items).toHaveLength(2);
+    expect(saved.groups).toHaveLength(1);
+    expect(saved.groups[0]).toMatchObject({ type: "superset", restSec: 60 });
+    expect(saved.groups[0]!.itemIds).toEqual(saved.items.map((i) => i.id));
   });
 });

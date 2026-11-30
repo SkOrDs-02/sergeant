@@ -30,10 +30,8 @@ import {
 } from "./exerciseDetail.js";
 import { collectStrengthSessionPoints } from "./oneRmAging.js";
 import type { ExerciseHistoryEntry } from "./exerciseDetail.js";
-import {
-  getExerciseMeasureRecord,
-  sumCompletedSets,
-} from "./measureRecords.js";
+import { sumCompletedSets } from "./measureRecords.js";
+import { computeMeasureRecord } from "../records/measureRecords.js";
 import { isSetCompleted, isWarmupSet, isWorkingSet } from "./setCompletion.js";
 
 const STRENGTH = {
@@ -145,11 +143,11 @@ describe("споживачі: розминка й незроблене поза 
         { weightKg: 0, reps: 0, durationSec: 60 },
       ],
     };
-    const rec = getExerciseMeasureRecord(
-      [{ startedAt: "2026-11-10T10:00:00.000Z", items: [item] }],
-      "plank",
+    const rec = computeMeasureRecord(
+      [{ workout: { startedAt: "2026-11-10T10:00:00.000Z" }, item }],
+      "time",
     );
-    expect(rec?.best).toBe(60);
+    expect(rec?.value).toBe(60);
     // Відновлення (рішення власника): розминка лишається, незроблене — ні.
     expect(sumCompletedSets(item, "durationSec")).toBe(180);
   });

@@ -23,6 +23,8 @@
  * вхід для однієї події: відмічає всі привʼязані до неї звички.
  */
 
+import { habitScheduledOnDate } from "./schedule.js";
+import { isFlexibleHabit, weekDoneCountExcludingDate } from "./weeklyTarget.js";
 import {
   applyToggleHabitCompletion,
   type CompletionDayBounds,
@@ -53,6 +55,18 @@ export function applyAutoMarkHabit(
   if (ctx.suppressedToday) return state;
   if ((state.completions[habitId] ?? []).includes(eventDateKey)) return state;
   if (state.skips?.[habitId]?.[eventDateKey]) return state;
+  // Гнучка звичка з добраною тижневою ціллю: автовідмітка не ставить
+  // «зайву». Ручний тап людини цього гейта не має.
+  const habit = state.habits.find((h) => h.id === habitId);
+  if (habit && isFlexibleHabit(habit)) {
+    const weekDoneCount = weekDoneCountExcludingDate(
+      state.completions[habitId],
+      eventDateKey,
+    );
+    if (!habitScheduledOnDate(habit, eventDateKey, { weekDoneCount })) {
+      return state;
+    }
+  }
   return applyToggleHabitCompletion(state, habitId, eventDateKey, {
     todayKey: ctx.todayKey,
   });

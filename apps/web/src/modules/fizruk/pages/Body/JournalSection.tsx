@@ -86,7 +86,7 @@ export function JournalSection({
               as="span"
               size="xs"
               className="mb-0!"
-              variant="fizruk"
+              variant="text"
             >
               {messages.fizruk.journal.title}
             </SectionHeading>
@@ -116,7 +116,7 @@ export function JournalSection({
           </div>
           {totalCount > visibleCount && (
             <div className="flex flex-col items-center gap-2 pt-3">
-              <p className="text-style-caption text-subtle">
+              <p className="text-style-caption text-muted">
                 {messages.fizruk.journal.shownPrefix} {visibleCount}{" "}
                 {messages.fizruk.journal.shownOfWord} {totalCount}
               </p>

@@ -1,3 +1,7 @@
+import {
+  HABIT_NAME_MAX_LEN,
+  weeklyTargetChangeStart,
+} from "@sergeant/routine-domain";
 import { pluralTimes } from "@sergeant/shared";
 import {
   useEffect,
@@ -10,6 +14,8 @@ import {
 import { cn } from "@shared/lib/ui/cn";
 import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import { messages } from "@shared/i18n/uk";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { anchoredTodayKey } from "../../lib/dayAnchor";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
@@ -18,7 +24,6 @@ import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
 import { Label } from "@shared/components/ui/FormField";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
-import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import {
   classifyDateBound,
   DATE_WARN_MESSAGE,
@@ -29,8 +34,11 @@ import {
 } from "../../lib/routineConstants";
 import { HabitGlyphPicker } from "../HabitGlyphPicker";
 import { HabitCounterFields } from "./HabitCounterFields";
+import { monthlyDayOf } from "../../lib/monthlyDay";
+import { MonthDayField } from "./MonthDayField";
 import { ReminderPresets } from "./ReminderPresets";
 import { WeekdayPicker } from "./WeekdayPicker";
+
 import type { HabitDraft, RoutineState } from "../../lib/types";
 
 export interface HabitFormErrors {
@@ -40,6 +48,9 @@ export interface HabitFormErrors {
   countTarget?: string | undefined;
   startDate?: string | undefined;
   endDate?: string | undefined;
+  weeklyTarget?: string | undefined;
+  /** «Число місяця» поза 1–31 (текст помилки показує саме поле). */
+  monthDay?: string | undefined;
 }
 
 export interface HabitFormProps {
@@ -62,6 +73,8 @@ export interface HabitFormProps {
    * back up.
    */
   errors?: HabitFormErrors;
+  /** Поле «Число місяця» невалідне: хост блокує «Зберегти». */
+  onMonthDayInvalidChange?: ((invalid: boolean) => void) | undefined;
 }
 
 /**
@@ -88,6 +101,7 @@ export function HabitForm({
   editingId,
   focusTick,
   errors,
+  onMonthDayInvalidChange,
 }: HabitFormProps) {
   const fieldIds = useId();
   const startId = `${fieldIds}-start`;
@@ -98,6 +112,19 @@ export function HabitForm({
   const weekdaysErrId = `${fieldIds}-weekdays-err`;
   const tagsLabelId = `${fieldIds}-tags`;
   const recurrenceLabelId = `${fieldIds}-recurrence`;
+  // Ліміт стосується нового введення: наявна довша назва (81–200) не
+  // блокує набір і зберігається без змін.
+  const targetChangeFrom = editingId
+    ? weeklyTargetChangeStart(habitDraft, anchoredTodayKey())
+    : null;
+  const savedNameLen = editingId
+    ? (routine.habits.find((h) => h.id === editingId)?.name?.length ?? 0)
+    : 0;
+  const savedStartDate = editingId
+    ? routine.habits.find((h) => h.id === editingId)?.startDate
+    : undefined;
+  const nameMaxLen = Math.max(HABIT_NAME_MAX_LEN, savedNameLen);
+  const [voiceTrimmed, setVoiceTrimmed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const weekdaysRef = useRef<HTMLDivElement | null>(null);
@@ -170,14 +197,15 @@ export function HabitForm({
               errors?.name && "border-danger",
             )}
             placeholder="Назва звички"
-            maxLength={NAME_MAX_LEN}
+            maxLength={nameMaxLen}
             showCharCount={false}
             aria-invalid={errors?.name ? true : undefined}
             aria-describedby={errors?.name ? nameErrId : undefined}
             value={habitDraft.name}
-            onChange={(e) =>
-              setHabitDraft((d) => ({ ...d, name: e.target.value }))
-            }
+            onChange={(e) => {
+              setVoiceTrimmed(false);
+              setHabitDraft((d) => ({ ...d, name: e.target.value }));
+            }}
           />
           <VoiceMicButton
             module="routine"
@@ -185,13 +213,23 @@ export function HabitForm({
             onResult={(transcript: string) => {
               const t = (transcript || "").trim();
               if (!t) return;
-              setHabitDraft((d) => ({ ...d, name: t }));
+              // Голос не обрізає мовчки: про обрізання кажемо під полем.
+              setVoiceTrimmed(t.length > nameMaxLen);
+              setHabitDraft((d) => ({
+                ...d,
+                name: t.slice(0, nameMaxLen),
+              }));
             }}
             label="Голосовий ввід назви звички"
             promptHint="Назва звички українською: пити воду, медитувати, ранкова пробіжка, читати книгу."
             className="shrink-0"
           />
         </div>
+        {voiceTrimmed && !errors?.name && (
+          <p className="text-style-label text-muted mt-1" role="status">
+            {`Назву скоротив до ${nameMaxLen} символів: перевір, чи вона така.`}
+          </p>
+        )}
         {errors?.name && (
           <p
             id={nameErrId}
@@ -253,6 +291,18 @@ export function HabitForm({
         </div>
       )}
 
+      {/* «Щомісяця»: число місяця видно одразу, а не лише неявно через
+          дату початку в «Більше опцій». */}
+      {habitDraft.recurrence === "monthly" && (
+        <MonthDayField
+          habitDraft={habitDraft}
+          setHabitDraft={setHabitDraft}
+          editing={Boolean(editingId)}
+          savedDay={savedStartDate ? monthlyDayOf(savedStartDate) : undefined}
+          onInvalidChange={onMonthDayInvalidChange}
+        />
+      )}
+
       {/* «N разів на тиждень» — ціль без прив'язки до конкретних днів.
           Стоїть поруч із селектором днів і за тією ж логікою: щойно людина
           обрала режим, потрібне число видно одразу, а не за «Більше опцій».
@@ -277,6 +327,19 @@ export function HabitForm({
           <p className="text-style-body text-muted mt-2">
             Дні обирати не треба: відмічай тоді, коли вийшло.
           </p>
+          {/* Рішення власника 2026-11-29: змінена ціль діє з понеділка
+              наступного тижня, поточний тиждень дораховується за старою. */}
+          {editingId && targetChangeFrom && (
+            <p className="text-style-body text-muted mt-1">
+              {messages.routine.weeklyTargetFromMonday.replace(
+                "{date}",
+                formatDayKeyUk(targetChangeFrom, {
+                  relative: false,
+                  todayKey: anchoredTodayKey(),
+                }),
+              )}
+            </p>
+          )}
         </div>
       )}
 

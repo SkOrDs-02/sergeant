@@ -13,6 +13,7 @@ import {
 import { useChartScrub } from "@shared/hooks";
 import { ChartScrubOverlay, ChartGoalLine } from "@shared/components/charts";
 import { fmt, fmtLoose } from "../lib/numberFmt";
+import { ChartXAxisLabels, ChartYAxisLabels } from "./chartAxisLabels";
 
 export interface MiniLineChartDataPoint {
   value: number | null | undefined;
@@ -214,124 +215,115 @@ export function MiniLineChart({
 
   return (
     <div className="w-full">
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-auto max-h-[160px] max-w-[512px] mx-auto overflow-visible touch-pan-y cursor-crosshair"
-        role="img"
-        aria-label={`Графік тренду: ${metricLabel}`}
-        aria-describedby={summaryId}
-        {...bind}
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
+      {/* Підписи осей — HTML поверх SVG (chartAxisLabels): 10px у viewBox
+          давали <12px на екрані. Обгортка тримає пропорцію viewBox. */}
+      <div className="relative mx-auto w-full max-w-[512px]">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${w} ${h}`}
+          className="block w-full h-auto overflow-visible touch-pan-y cursor-crosshair"
+          role="img"
+          aria-label={`Графік тренду: ${metricLabel}`}
+          aria-describedby={summaryId}
+          {...bind}
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+              <stop offset="100%" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          </defs>
 
-        {yTicks.map((t, i) => (
-          <g key={i}>
-            <line
+          {yTicks.map((t, i) => (
+            <g key={i}>
+              <line
+                x1={padL}
+                x2={w - padR}
+                y1={t.y}
+                y2={t.y}
+                stroke="currentColor"
+                className="text-line/70"
+                strokeWidth="1"
+                strokeDasharray="3 4"
+              />
+            </g>
+          ))}
+
+          {/* #2 — goal line */}
+          {goalY !== undefined && (
+            <ChartGoalLine
+              y={goalY}
               x1={padL}
               x2={w - padR}
-              y1={t.y}
-              y2={t.y}
-              stroke="currentColor"
-              className="text-line/70"
-              strokeWidth="1"
-              strokeDasharray="3 4"
-            />
-            <text
-              x={padL - 4}
-              y={t.y + 4}
-              textAnchor="end"
-              fontSize="10"
-              className="fill-subtle font-medium"
-            >
-              {t.lab}
-            </text>
-          </g>
-        ))}
-
-        {/* #2 — goal line */}
-        {goalY !== undefined && (
-          <ChartGoalLine
-            y={goalY}
-            x1={padL}
-            x2={w - padR}
-            label="Ціль"
-            color={color}
-            zone="below"
-            zoneTop={padT}
-            gradId={`mlc${color.replace(/[^a-zA-Z0-9]/g, "")}`}
-          />
-        )}
-
-        {areaD && <path d={areaD} fill={`url(#${gradId})`} />}
-        {lineD && (
-          <path
-            d={lineD}
-            fill="none"
-            stroke={color}
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-
-        {points.map((p: MappedPoint, i: number) => {
-          if (p.y == null) return null;
-          return (
-            <circle
-              key={i}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
-              fill={color}
-              /* #4 — "cut-out" halo uses the surface token, not a static
-               * white, so it stays invisible against the dark-theme panel
-               * (`--c-panel` = #2a231f) instead of ringing each dot. */
-              stroke="rgb(var(--c-panel))"
-              strokeWidth="2"
-            />
-          );
-        })}
-
-        {points.map((p: MappedPoint, i: number) => {
-          if (!labelIndices.has(i)) return null;
-          return (
-            <text
-              key={i}
-              x={p.x}
-              y={h - 4}
-              textAnchor="middle"
-              fontSize="10"
-              className="fill-muted font-semibold"
-            >
-              {p.label}
-            </text>
-          );
-        })}
-
-        {/* #1 — scrub crosshair + tooltip */}
-        {activePoint != null &&
-          activeDotY !== undefined &&
-          activeVal !== null &&
-          activeVal !== undefined && (
-            <ChartScrubOverlay
-              x={scrubX}
-              top={padT}
-              bottom={padT + innerH}
-              dotY={activeDotY}
-              dotColor={color}
-              label={`${fmt(activeVal, 1)} ${unit}`}
-              subLabel={activePoint.label}
-              viewBoxWidth={w}
-              flipNearEdge={true}
+              label="Ціль"
+              color={color}
+              zone="below"
+              zoneTop={padT}
+              gradId={`mlc${color.replace(/[^a-zA-Z0-9]/g, "")}`}
             />
           )}
-      </svg>
+
+          {areaD && <path d={areaD} fill={`url(#${gradId})`} />}
+          {lineD && (
+            <path
+              d={lineD}
+              fill="none"
+              stroke={color}
+              strokeWidth="2.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {points.map((p: MappedPoint, i: number) => {
+            if (p.y == null) return null;
+            return (
+              <circle
+                key={i}
+                cx={p.x}
+                cy={p.y}
+                r="3.5"
+                fill={color}
+                /* #4 — "cut-out" halo uses the surface token, not a static
+                 * white, so it stays invisible against the dark-theme panel
+                 * (`--c-panel` = #2a231f) instead of ringing each dot. */
+                stroke="rgb(var(--c-panel))"
+                strokeWidth="2"
+              />
+            );
+          })}
+
+          {/* #1 — scrub crosshair + tooltip */}
+          {activePoint != null &&
+            activeDotY !== undefined &&
+            activeVal !== null &&
+            activeVal !== undefined && (
+              <ChartScrubOverlay
+                x={scrubX}
+                top={padT}
+                bottom={padT + innerH}
+                dotY={activeDotY}
+                dotColor={color}
+                label={`${fmt(activeVal, 1)} ${unit}`}
+                subLabel={activePoint.label}
+                viewBoxWidth={w}
+                flipNearEdge={true}
+              />
+            )}
+        </svg>
+        <ChartYAxisLabels
+          ticks={yTicks}
+          viewBoxW={w}
+          viewBoxH={h}
+          rightX={padL - 4}
+        />
+        <ChartXAxisLabels
+          viewBoxW={w}
+          items={points
+            .filter((_, i) => labelIndices.has(i))
+            .map((p) => ({ x: p.x, text: p.label }))}
+        />
+      </div>
 
       <div id={summaryId} className="sr-only">
         <p>

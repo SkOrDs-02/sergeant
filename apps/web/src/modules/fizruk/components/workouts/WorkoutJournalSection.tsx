@@ -18,7 +18,7 @@
  * `/fizruk/history` route (03-A) — this component is now always
  * route-owned, single-workout.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { Card } from "@shared/components/ui/Card";
 import { Button } from "@shared/components/ui/Button";
@@ -30,7 +30,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { messages } from "@shared/i18n/uk";
-import { UNDO_TOAST_DEFAULT_ERROR_MSG } from "@sergeant/shared";
+import { UNDO_TOAST_DEFAULT_ERROR_MSG, pluralUa } from "@sergeant/shared";
 import {
   ANALYTICS_EVENTS,
   trackEvent,
@@ -59,11 +59,15 @@ import {
   setPendingRetroEnd,
 } from "../../lib/pendingRetroEnd";
 import { isImplausiblyLongSession } from "../../lib/sessionDuration";
+import { LiveFinishSummary } from "./LiveFinishSummary";
 import { LongSessionDialog } from "./LongSessionDialog";
 import {
   FINISH_UNDO_WINDOW_MS,
   buildFinishConfirmSummary,
+  countUnmarkedFilledSets,
   finishUndoHint,
+  isEmptyWorkoutForFinish,
+  markFilledSetsDone,
 } from "./finishConfirm";
 
 /**
@@ -86,13 +90,15 @@ interface FinishFlashState extends WorkoutFinishSummary {
 interface WorkoutJournalSectionProps {
   /** The workout this route resolved to — `null` means "not found". */
   activeWorkout: Workout | null;
-  activeDuration: string | null;
+  activeDuration: ReactNode;
   /** `workout/<id>/<itemId>` — вправа, відкрита на весь екран. */
   focusItemId?: string | undefined;
   /** `null` — список, id — екран вправи (веде роут). */
   onOpenItem: (itemId: string | null) => void;
   /** «+ Вправа» — аркуш каталогу. */
   onAddExercise: () => void;
+  /** «Обрати з каталогу» в заміні вправи (пікер у режимі заміни). */
+  onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
   onOpenExerciseInfo?: ((exerciseId: string) => void) | undefined;
   onOpenExerciseStats?: ((exerciseId: string) => void) | undefined;
   /** Введений у ретро-формі, але ще не записаний кінець — див. `pendingRetroEnd`. */
@@ -133,6 +139,7 @@ export function WorkoutJournalSection({
   focusItemId,
   onOpenItem,
   onAddExercise,
+  onBrowseCatalogForReplace,
   onOpenExerciseInfo,
   onOpenExerciseStats,
   pendingRetroEnd,
@@ -237,6 +244,7 @@ export function WorkoutJournalSection({
           // undo-тостом; потім назад до списку (сторінки вже нема). Undo НЕ
           // через хук сесії: `onClose()` розмонтує його, а тост лишиться.
           dismissFinishUndo(activeWorkout.id);
+          setRestTimer?.(null);
           deleteWorkoutWithUndo({
             toast,
             workout: activeWorkout,
@@ -413,6 +421,38 @@ export function WorkoutJournalSection({
     }, 0);
   };
 
+  /**
+   * «Видалити тренування» (меню сесії і діалог «Завершити зараз?» порожнього
+   * тренування). Unified undo: знімок, soft-delete одразу, 5 с тост, що
+   * вставляє назад через `restoreWorkoutDetached` (хук сесії розмонтується
+   * разом із `onClose()`, тож його restore не годиться). `ConfirmDialog`
+   * зарезервований за незворотними діями. Таймер відпочинку скидається:
+   * він живе в провайдері вище за сесію і без цього відлічував би (і дзвенів)
+   * після видаленого тренування (аудит 2026-11-29).
+   */
+  const handleDeleteWorkout = () => {
+    const snapshot = activeWorkout;
+    setConfirmOpen(false);
+    setRestTimer?.(null);
+    deleteWorkout(snapshot.id);
+    trackFizrukWorkoutDiscarded();
+    onClose();
+    showUndoToast(toast, {
+      msg: messages.fizruk.workoutHistory.deletedToast,
+      onUndo: () => restoreWorkoutDetached(snapshot),
+    });
+  };
+
+  const finishDoneItems = computeWorkoutDoneItemCount(activeWorkout);
+  // Ретро: ✓ немає, рядок зараховує введене значення (`withDoneOnCountInput`),
+  // тож попередження «без позначки» там було б хибним.
+  const unmarkedSets = pendingRetroEnd
+    ? 0
+    : countUnmarkedFilledSets(activeWorkout);
+  const finishIsEmpty =
+    !pendingRetroEnd && isEmptyWorkoutForFinish(activeWorkout, finishDoneItems);
+  const uc = messages.fizruk.sessionExtra.unmarked;
+
   return (
     <>
       <SectionErrorBoundary
@@ -437,26 +477,11 @@ export function WorkoutJournalSection({
           updateWorkout={updateWorkout}
           onOpenItem={onOpenItem}
           onAddExercise={onAddExercise}
+          onBrowseCatalogForReplace={onBrowseCatalogForReplace}
           onOpenExerciseInfo={onOpenExerciseInfo}
           onOpenExerciseStats={onOpenExerciseStats}
           onFinishClick={requestFinish}
-          onDeleteWorkout={() => {
-            // Unified undo: snapshot the active workout, run the
-            // soft-delete immediately, then surface a 5 s undo toast
-            // that re-inserts via `restoreWorkoutDetached` (хук сесії
-            // розмонтується разом із `onClose()`, тож його restore не годиться). Replaces the old
-            // `ConfirmDialog` step — the toast is the only safety
-            // net. Per the unified undo policy, `ConfirmDialog` is
-            // reserved for non-reversible actions.
-            const snapshot = activeWorkout;
-            deleteWorkout(snapshot.id);
-            trackFizrukWorkoutDiscarded();
-            onClose();
-            showUndoToast(toast, {
-              msg: messages.fizruk.workoutHistory.deletedToast,
-              onUndo: () => restoreWorkoutDetached(snapshot),
-            });
-          }}
+          onDeleteWorkout={handleDeleteWorkout}
           onCollapse={onClose}
         />
       </SectionErrorBoundary>
@@ -465,23 +490,79 @@ export function WorkoutJournalSection({
         title={finishCopy.title}
         description={
           <>
-            {buildFinishConfirmSummary({
-              ...(summarizeWorkoutForFinish({
-                ...activeWorkout,
-                endedAt: peekPendingRetroEnd(activeWorkout.id),
-              }) ?? { durationSec: 0, items: 0, tonnageKg: 0 }),
-              doneItems: computeWorkoutDoneItemCount(activeWorkout),
-              sets: computeWorkoutSetCount(activeWorkout),
-            })}
+            <LiveFinishSummary
+              compute={() =>
+                buildFinishConfirmSummary({
+                  ...(summarizeWorkoutForFinish({
+                    ...activeWorkout,
+                    endedAt: peekPendingRetroEnd(activeWorkout.id),
+                  }) ?? { durationSec: 0, items: 0, tonnageKg: 0 }),
+                  doneItems: finishDoneItems,
+                  sets: computeWorkoutSetCount(activeWorkout),
+                })
+              }
+            />
             . {finishUndoHint()}
+            {unmarkedSets > 0 ? (
+              <span
+                className="mt-2 flex flex-col items-start gap-1"
+                role="status"
+              >
+                <span className="text-style-label text-text">
+                  {pluralUa(unmarkedSets, {
+                    one: uc.one,
+                    few: uc.few,
+                    many: uc.many,
+                  }).replace("{n}", String(unmarkedSets))}
+                </span>
+                <Button
+                  variant="outline"
+                  tone="neutral"
+                  className="h-11 min-h-[44px]"
+                  onClick={() => {
+                    const items = markFilledSetsDone(activeWorkout);
+                    if (items) updateWorkout(activeWorkout.id, { items });
+                  }}
+                >
+                  {uc.markAll}
+                </Button>
+              </span>
+            ) : null}
+            {finishIsEmpty ? (
+              <span className="mt-2 flex flex-col items-start gap-1">
+                <span>
+                  {messages.fizruk.sessionExtra.nothingLoggedFinish.hint}
+                </span>
+                <Button
+                  variant="text"
+                  className="h-11 min-h-[44px]"
+                  onClick={() => handleFinish({ acknowledged: true })}
+                >
+                  {
+                    messages.fizruk.sessionExtra.nothingLoggedFinish
+                      .finishAnyway
+                  }
+                </Button>
+              </span>
+            ) : null}
           </>
         }
         // Завершення не деструктивне (його можна відкотити 10 с): основна
         // чорна кнопка, як на погодженому мокапі, а не червона.
         danger={false}
-        confirmLabel={finishCopy.confirm}
+        confirmLabel={
+          finishIsEmpty
+            ? messages.fizruk.sessionExtra.nothingLoggedFinish.delete
+            : finishCopy.confirm
+        }
         cancelLabel={finishCopy.cancel}
-        onConfirm={() => handleFinish({ acknowledged: true })}
+        // Порожнє тренування: основна дія — видалити, а не писати «0 вправ ·
+        // 0 підходів» в історію; «Все одно завершити» лишається в тілі.
+        onConfirm={
+          finishIsEmpty
+            ? handleDeleteWorkout
+            : () => handleFinish({ acknowledged: true })
+        }
         onCancel={() => setConfirmOpen(false)}
       />
       {longSessionEnd ? (

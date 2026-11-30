@@ -67,8 +67,6 @@ function localIndexOf(
   return items.findIndex((x) => x?.id === ref.id);
 }
 
-export type { PantryReplenishLine } from "./usePantryReplenishWrite";
-
 export interface PantryItemsAddedEntry {
   name: string;
   pantryId: string;
@@ -250,12 +248,10 @@ export function useNutritionPantries({
   const placeOf = (name: unknown): string =>
     resolvePlaceOfWithFilter(pantryItems, name, placeFilter);
 
-  // Увесь шлях запису поповнення (ручний, автоімпорт Сільпо, відкат,
-  // підказка «шт чи г?») - у `usePantryReplenishWrite.ts` (Hard Rule #18).
+  // Увесь шлях запису поповнення (ручний і підказка «шт чи г?») - у
+  // `usePantryReplenishWrite.ts` (Hard Rule #18).
   const {
     upsertItem,
-    upsertItemForAutoImport,
-    revertReplenish,
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,
@@ -643,8 +639,6 @@ export function useNutritionPantries({
     itemEdit,
     setItemEdit,
     upsertItem,
-    upsertItemForAutoImport,
-    revertReplenish,
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,

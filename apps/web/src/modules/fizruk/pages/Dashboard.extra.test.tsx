@@ -9,7 +9,42 @@
  *   • Plan-confirm sheet (recovery conflict)
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  cleanup,
+} from "@testing-library/react";
+import { useEffect, type ReactNode } from "react";
+import { ToastProvider, useToast } from "@shared/hooks/useToast";
+
+// `useResolveActiveWorkout` читає тости (undo після «Викинути»): справжній
+// ToastProvider замість мока `useToast`; Probe віддає живі тости тестові.
+const live: { toasts: ReturnType<typeof useToast>["toasts"] } = {
+  toasts: [],
+};
+function ToastProbe() {
+  const { toasts } = useToast();
+  useEffect(() => {
+    live.toasts = toasts;
+  }, [toasts]);
+  return null;
+}
+const render = (ui: ReactNode) =>
+  rtlRender(
+    <ToastProvider>
+      <ToastProbe />
+      {ui}
+    </ToastProvider>,
+  );
+
+// Справжня телеметрія: `trackEvent` пише у ring-buffer `window.__hubAnalytics`.
+let analyticsBase = 0;
+const analyticsLog = () =>
+  (
+    ((window as unknown as { __hubAnalytics?: unknown[] }).__hubAnalytics ??
+      []) as { eventName: string; payload: Record<string, unknown> }[]
+  ).slice(analyticsBase);
 
 // ── Stubs (same pattern as Dashboard.test.tsx) ───────────────────────────────
 
@@ -36,8 +71,7 @@ vi.mock("../hooks/useWorkouts", () => ({
   useWorkouts: vi.fn(() => ({
     workouts: [],
     loaded: true,
-    createWorkout: vi.fn(),
-    addItem: vi.fn(),
+    restoreWorkout: vi.fn(),
   })),
 }));
 
@@ -219,6 +253,10 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  live.toasts = [];
+  analyticsBase = (
+    (window as unknown as { __hubAnalytics?: unknown[] }).__hubAnalytics ?? []
+  ).length;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-06-04T09:00:00+03:00"));
 });
@@ -238,8 +276,7 @@ describe("Dashboard extended coverage", () => {
     vi.mocked(useWorkouts).mockReturnValueOnce({
       workouts: [],
       loaded: false,
-      createWorkout: vi.fn(),
-      addItem: vi.fn(),
+      restoreWorkout: vi.fn(),
     } as unknown as ReturnType<typeof useWorkouts>);
 
     render(<Dashboard {...defaultProps} />);
@@ -287,12 +324,14 @@ describe("Dashboard extended coverage", () => {
     // Картка шаблонів. Була «Швидкий старт» — так само називалась кнопка на
     // вкладці «Тренування», яка робила інше (власник 2026-09-16).
     expect(screen.getByLabelText("Шаблони")).toBeInTheDocument();
-    const tplButton = screen.getByText("Жим лежачи A").closest("button");
-    expect(tplButton).toBeInTheDocument();
-    // Raw `<button>` template row — must carry the canonical
-    // focus-visible ring, not rely on the browser default outline.
-    expect(tplButton).toHaveClass("focus-visible:ring-2");
-    expect(tplButton).toHaveClass("focus-visible:ring-focus/45");
+    expect(screen.getByText("Жим лежачи A")).toBeInTheDocument();
+    // Старт — явна дія в рядку («Почати» з назвою шаблону в aria-label), а
+    // не тап по всьому рядку; шаблон без вправ у каталозі вимкнений.
+    const start = screen.getByRole("button", {
+      name: "Почати тренування за шаблоном «Жим лежачи A»",
+    });
+    expect(start).toHaveTextContent("Почати");
+    expect(start).toBeDisabled();
   });
 
   it("shows 'Нещодавно використані' label when recentlyUsed templates exist", () => {
@@ -430,8 +469,7 @@ describe("Dashboard extended coverage", () => {
         },
       ],
       loaded: true,
-      createWorkout: vi.fn(),
-      addItem: vi.fn(),
+      restoreWorkout: vi.fn(),
     } as unknown as ReturnType<typeof useWorkouts>);
 
     render(<Dashboard {...defaultProps} />);
@@ -454,8 +492,7 @@ describe("Dashboard extended coverage", () => {
         },
       ],
       loaded: true,
-      createWorkout: vi.fn(),
-      addItem: vi.fn(),
+      restoreWorkout: vi.fn(),
     } as unknown as ReturnType<typeof useWorkouts>);
 
     render(<Dashboard {...defaultProps} />);
@@ -511,8 +548,7 @@ describe("Dashboard extended coverage", () => {
         },
       ],
       loaded: true,
-      createWorkout: vi.fn(),
-      addItem: vi.fn(),
+      restoreWorkout: vi.fn(),
     } as unknown as ReturnType<typeof useWorkouts>);
 
     render(<Dashboard {...defaultProps} />);
@@ -583,7 +619,11 @@ describe("Dashboard extended coverage", () => {
     render(<Dashboard {...defaultProps} />);
 
     // Click the template button — recovery conflict → plan confirm sheet opens
-    fireEvent.click(screen.getByText("Спина"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Спина»/,
+      }),
+    );
 
     // Sheet title "Мʼязи ще відновлюються" should appear
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
@@ -632,7 +672,11 @@ describe("Dashboard extended coverage", () => {
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
     try {
       render(<Dashboard {...defaultProps} />);
-      fireEvent.click(screen.getByText("Спина"));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Почати тренування за шаблоном «Спина»/,
+        }),
+      );
       expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
       expect(screen.queryByText("Мʼязи ще відновлюються")).toBeNull();
     } finally {
@@ -717,7 +761,11 @@ describe("Dashboard — navigation callbacks", () => {
     } as ReturnType<typeof useRecovery>);
 
     render(<Dashboard {...defaultProps} />);
-    fireEvent.click(screen.getByText("Спина"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Спина»/,
+      }),
+    );
     // Sheet is now open
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
     // Click Скасувати to dismiss
@@ -817,21 +865,21 @@ describe("Dashboard — Продовжити confirm flow", () => {
   }
 
   it("clicking Продовжити in confirm sheet opens the new workout route and closes sheet", () => {
-    const createWorkout = vi.fn(() => ({ id: "w-new", items: [] }));
-    const addItem = vi.fn();
+    const restoreWorkout = vi.fn();
     // Use mockReturnValue (not Once) so re-renders after state changes also get the right createWorkout
     vi.mocked(useWorkouts).mockReturnValue({
       workouts: [],
       loaded: true,
-      createWorkout: createWorkout as unknown as ReturnType<
-        typeof useWorkouts
-      >["createWorkout"],
-      addItem,
+      restoreWorkout,
     } as unknown as ReturnType<typeof useWorkouts>);
     setupRecoveryConflict();
 
     render(<Dashboard {...defaultProps} />);
-    fireEvent.click(screen.getByText("Руки"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Руки»/,
+      }),
+    );
     expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Почати все одно"));
@@ -841,7 +889,8 @@ describe("Dashboard — Продовжити confirm flow", () => {
       screen.queryByText("Мʼязи ще відновлюються"),
     ).not.toBeInTheDocument();
     // Lands straight in the freshly created session
-    expect(mockNavigate).toHaveBeenCalledWith("workout/w-new");
+    const started = restoreWorkout.mock.calls[0]![0] as { id: string };
+    expect(mockNavigate).toHaveBeenCalledWith(`workout/${started.id}`);
   });
 });
 
@@ -878,8 +927,7 @@ describe("Dashboard — program primaryAction hero state", () => {
 
 describe("Dashboard — starting a plan while another workout is active", () => {
   function renderConflict() {
-    const createWorkout = vi.fn(() => ({ id: "w-next", items: [] }));
-    const addItem = vi.fn();
+    const restoreWorkout = vi.fn();
     const endWorkout = vi.fn();
     const deleteWorkout = vi.fn();
     vi.mocked(useActiveFizrukWorkout).mockReturnValue("w-active");
@@ -887,16 +935,14 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       workouts: [
         {
           id: "w-active",
-          startedAt: "2026-09-01T08:00:00Z",
+          // Забуте вчорашнє тренування (>12 год до зафіксованого «зараз»).
+          startedAt: "2026-06-03T08:00:00Z",
           endedAt: null,
           items: [],
         },
       ],
       loaded: true,
-      createWorkout: createWorkout as unknown as ReturnType<
-        typeof useWorkouts
-      >["createWorkout"],
-      addItem,
+      restoreWorkout,
       endWorkout,
       deleteWorkout,
     } as unknown as ReturnType<typeof useWorkouts>);
@@ -918,38 +964,100 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       markTemplateUsed: vi.fn(),
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
     render(<Dashboard {...defaultProps} />);
-    return { createWorkout, addItem, endWorkout, deleteWorkout };
+    return { restoreWorkout, endWorkout, deleteWorkout };
   }
 
   it("finishes the active workout, then starts the selected plan", () => {
-    const { createWorkout, addItem, endWorkout, deleteWorkout } =
-      renderConflict();
+    const { restoreWorkout, endWorkout, deleteWorkout } = renderConflict();
     fireEvent.click(screen.getByTestId("hero-start-today"));
     expect(screen.getByText("Уже є активне тренування")).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Завершити старе й почати нове" }),
     );
 
+    // Фікстура стартувала місяці тому: «Завершити» не закриває її мовчки
+    // «зараз», а питає про кінець (data-37), і нове ще не створене.
+    expect(screen.getByText("Тренування вийшло задовгим")).toBeInTheDocument();
+    expect(endWorkout).not.toHaveBeenCalled();
+    expect(restoreWorkout).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Лишити як є" }));
     expect(endWorkout).toHaveBeenCalledWith("w-active");
     expect(deleteWorkout).not.toHaveBeenCalled();
-    expect(createWorkout).toHaveBeenCalledTimes(1);
-    expect(addItem).toHaveBeenCalledWith(
-      "w-next",
-      expect.objectContaining({ exerciseId: "squat" }),
-    );
-    expect(mockNavigate).toHaveBeenCalledWith("workout/w-next");
+    expect(restoreWorkout).toHaveBeenCalledTimes(1);
+    const started = restoreWorkout.mock.calls[0]![0] as {
+      id: string;
+      items: { exerciseId: string }[];
+    };
+    expect(started.items[0]).toMatchObject({ exerciseId: "squat" });
+    expect(mockNavigate).toHaveBeenCalledWith(`workout/${started.id}`);
   });
 
   it("discards the active workout when that resolution is chosen", () => {
-    const { createWorkout, deleteWorkout, endWorkout } = renderConflict();
+    const { restoreWorkout, deleteWorkout, endWorkout } = renderConflict();
     fireEvent.click(screen.getByTestId("hero-start-today"));
     fireEvent.click(
       screen.getByRole("button", { name: "Викинути старе й почати нове" }),
     );
 
     expect(deleteWorkout).toHaveBeenCalledWith("w-active");
+    // Видалення з undo-тостом, не голе (знімок до `deleteWorkout`).
+    expect(live.toasts).toHaveLength(1);
     expect(endWorkout).not.toHaveBeenCalled();
-    expect(createWorkout).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith("workout/w-next");
+    expect(restoreWorkout).toHaveBeenCalledTimes(1);
+    const started = restoreWorkout.mock.calls[0]![0] as { id: string };
+    expect(mockNavigate).toHaveBeenCalledWith(`workout/${started.id}`);
+  });
+});
+
+describe("Dashboard — старт шаблону одним записом", () => {
+  it("переносить групи (суперсети) шаблону й шле подію started", () => {
+    const restoreWorkout = vi.fn();
+    vi.mocked(useActiveFizrukWorkout).mockReturnValue(null);
+    vi.mocked(useWorkouts).mockReturnValue({
+      workouts: [],
+      loaded: true,
+      restoreWorkout,
+    } as unknown as ReturnType<typeof useWorkouts>);
+    vi.mocked(useExerciseCatalog).mockReturnValue({
+      exercises: [
+        { id: "a", name: { uk: "А" }, primaryGroup: "legs", muscles: {} },
+        { id: "b", name: { uk: "Б" }, primaryGroup: "legs", muscles: {} },
+      ],
+      musclesUk: {},
+    } as unknown as ReturnType<typeof useExerciseCatalog>);
+    vi.mocked(useWorkoutTemplates).mockReturnValue({
+      templates: [
+        { id: "t1", name: "Перший", exerciseIds: ["a"] },
+        {
+          id: "t2",
+          name: "Суперсет",
+          exerciseIds: ["a", "b"],
+          groups: [
+            { id: "g", type: "superset", exerciseIds: ["a", "b"], restSec: 30 },
+          ],
+        },
+      ],
+      loaded: true,
+      recentlyUsed: [],
+      markTemplateUsed: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkoutTemplates>);
+    render(<Dashboard {...defaultProps} />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Почати тренування за шаблоном «Суперсет»/,
+      }),
+    );
+    expect(restoreWorkout).toHaveBeenCalledTimes(1);
+    const started = restoreWorkout.mock.calls[0]![0] as {
+      id: string;
+      items: { id: string }[];
+      groups: { itemIds: string[] }[];
+    };
+    expect(started.groups).toHaveLength(1);
+    expect(started.groups[0]!.itemIds).toEqual(started.items.map((i) => i.id));
+    expect(
+      analyticsLog().filter((e) => e.eventName === "fizruk_workout_started"),
+    ).toEqual([expect.objectContaining({ payload: { source: "template" } })]);
   });
 });

@@ -372,7 +372,7 @@ export function EmptyState({
   body,
   onOpenTemplates,
   onOpenPrograms,
-  onQuickStart,
+  onRequestStart,
   cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "empty" }>;
@@ -380,7 +380,7 @@ export function EmptyState({
   readonly body: HeroBodyInfo;
   readonly onOpenTemplates: () => void;
   readonly onOpenPrograms: () => void;
-  readonly onQuickStart?: (() => void) | undefined;
+  readonly onRequestStart?: (() => void) | undefined;
   readonly cornerSlot?: ReactNode;
 }) {
   const templatesLabel = state.hasTemplates
@@ -408,16 +408,32 @@ export function EmptyState({
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="solid" onClick={onQuickStart ?? onOpenTemplates}>
-          {onQuickStart ? messages.fizruk.hero.quickStart : templatesLabel}
+      {/* Основна на всю ширину, дві другорядні в один ряд рівної ширини;
+          підпис не переноситься (аудит 2026-11-29: 2+1 нерівними рядами). */}
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          variant="solid"
+          className="col-span-2"
+          onClick={onRequestStart ?? onOpenTemplates}
+        >
+          {onRequestStart ? messages.fizruk.hero.startWorkout : templatesLabel}
         </Button>
-        {onQuickStart && (
-          <Button variant="outline" tone="neutral" onClick={onOpenTemplates}>
+        {onRequestStart ? (
+          <Button
+            variant="outline"
+            tone="neutral"
+            className="whitespace-nowrap px-2"
+            onClick={onOpenTemplates}
+          >
             {templatesLabel}
           </Button>
-        )}
-        <Button variant="outline" tone="neutral" onClick={onOpenPrograms}>
+        ) : null}
+        <Button
+          variant="outline"
+          tone="neutral"
+          className={onRequestStart ? "whitespace-nowrap px-2" : "col-span-2"}
+          onClick={onOpenPrograms}
+        >
           {messages.fizruk.hero.programs}
         </Button>
       </div>

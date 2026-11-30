@@ -65,6 +65,7 @@ export function routineMonthCompletions(
     const days = enumerateDateKeys(`${monthKey}-01`, lastKey);
     const period = calcRoutinePeriodCompletion(habits, completions, days, {
       pausedFrom: opts.todayKey,
+      todayKey: opts.todayKey,
       skips: opts.skips,
     });
     out.push({

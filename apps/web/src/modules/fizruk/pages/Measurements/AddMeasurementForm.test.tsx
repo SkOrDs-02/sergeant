@@ -87,3 +87,23 @@ describe("AddMeasurementForm", () => {
     expect(addEntry).toHaveBeenCalledWith({ weightKg: 82.5, neckCm: 38 });
   });
 });
+
+describe("AddMeasurementForm: нечислове поле", () => {
+  it("показує помилку поля й не зберігає нічого", () => {
+    const addEntry = vi.fn();
+    render(<AddMeasurementForm addEntry={addEntry} />);
+    fireEvent.change(screen.getByLabelText(/Вага · кг/), {
+      target: { value: "82.5" },
+    });
+    fireEvent.change(screen.getByLabelText(/Талія · см/), {
+      target: { value: "abc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти замір" }));
+    expect(addEntry).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Введи число");
+    expect(screen.getByLabelText(/Талія · см/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+});

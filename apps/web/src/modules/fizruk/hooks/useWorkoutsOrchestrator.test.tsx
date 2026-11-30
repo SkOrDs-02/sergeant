@@ -18,6 +18,19 @@ function setup() {
   return renderHook(() => useWorkoutsOrchestrator(), { wrapper });
 }
 
+/** Жива сесія з однією вправою (порожнього старту більше немає). */
+function startLive(result: ReturnType<typeof setup>["result"]) {
+  const ex = result.current.exercises[0]!;
+  act(() =>
+    result.current.startWorkoutFromTemplate({
+      id: "",
+      name: "",
+      exerciseIds: [ex.id],
+      groups: [],
+    } as never),
+  );
+}
+
 describe("useWorkoutsOrchestrator", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -129,12 +142,16 @@ describe("useWorkoutsOrchestrator", () => {
     expect(executed || risky).toBe(true);
   });
 
-  it("handleQuickStart builds an empty workout", () => {
+  it("старт з аркуша «Підібрати вправи» створює тренування з вибраною вправою", () => {
     const { result } = setup();
-    act(() => result.current.handleQuickStart());
+    startLive(result);
     expect(result.current.view).toBe("log");
-    expect(result.current.activeWorkoutId).not.toBeNull();
-    expect(result.current.activeWorkout?.items ?? []).toHaveLength(0);
+    expect(result.current.activeWorkout?.items ?? []).toHaveLength(1);
+  });
+
+  it("порожньої сесії в один тап немає: орхестратор не віддає handleQuickStart", () => {
+    const { result } = setup();
+    expect("handleQuickStart" in result.current).toBe(false);
   });
 
   it("removeItemWithUndo removes an item and exposes an undo", () => {
@@ -222,7 +239,7 @@ describe("useWorkoutsOrchestrator", () => {
       // Плата за повний потік: ретро тепер справді займає слот, тож іде
       // через той самий діалог, що й решта шляхів.
       const { result } = setup();
-      act(() => result.current.handleQuickStart());
+      startLive(result);
       const liveId = result.current.activeWorkout?.id;
       expect(liveId).toBeTruthy();
 
@@ -235,7 +252,7 @@ describe("useWorkoutsOrchestrator", () => {
 
     it("після розвʼязання конфлікту ретро таки створюється", () => {
       const { result } = setup();
-      act(() => result.current.handleQuickStart());
+      startLive(result);
       act(() => result.current.submitPastWorkout(TIMES));
       act(() => result.current.discardActiveAndContinue());
 

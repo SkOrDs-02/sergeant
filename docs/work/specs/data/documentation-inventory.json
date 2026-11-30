@@ -4148,6 +4148,20 @@
       "canonical_owner": "docs/work/specs/audits/verification/README.md"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md",
+      "new_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/handoff.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json",
+      "new_path": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/audit-2026-11-29-fizruk/run.json"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/durability-2026-10-08/handoff.md",
       "new_path": "docs/work/specs/audits/verification/runs/durability-2026-10-08/handoff.md",
       "action": "keep",

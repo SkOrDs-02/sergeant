@@ -973,7 +973,15 @@
     "8.16.1": {
       "releasedAt": "2026-11-29",
       "changes": [
-        "bump from 8.16.0 -> 8.16.1: AGENTS.md § Performance budgets, стеля JS size-limit 1.60 -> 1.65 MB рішенням власника (гілка 1 624 491 B за хвилю функцій Фініка в лінивих чанках, main 1 585 286 B, eager 260.4 kB у межах)"
+        "apps/web/AGENTS.md: трей тостів над нижнім ConfirmDialog/InputDialog (useDialogTrayInset) і підлога 12px для дрібного тексту на екранах до 360px"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.16.2": {
+      "releasedAt": "2026-11-29",
+      "changes": [
+        "bump from 8.16.1 -> 8.16.2: AGENTS.md § Performance budgets, стеля JS size-limit 1.60 -> 1.65 MB рішенням власника (гілка 1 624 491 B за хвилю функцій Фініка в лінивих чанках, main 1 585 286 B, eager 260.4 kB у межах)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
@@ -981,7 +989,7 @@
     "8.17.0": {
       "releasedAt": "2026-11-30",
       "changes": [
-        "bump from 8.16.1 -> 8.17.0: журнал скіла sergeant-module-sync, запис 2026-11-29 про відмову client_outdated для finyk_prefs від застарілого клієнта (рішення власника); AGENTS.md у цій гілці змінено лише стелею JS 1.65 MB (8.16.1)"
+        "bump from 8.16.2 -> 8.17.0: журнал скіла sergeant-module-sync, запис 2026-11-29 про відмову client_outdated для finyk_prefs від застарілого клієнта (рішення власника); AGENTS.md у цій гілці змінено лише стелею JS 1.65 MB (8.16.2)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

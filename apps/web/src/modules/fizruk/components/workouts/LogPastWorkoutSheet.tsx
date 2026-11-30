@@ -86,6 +86,7 @@ import {
   useQuickLogForm,
   type QuickLogPayload,
 } from "./QuickLogForm";
+import { CHOICE_EDGE_CLASS } from "../../lib/choiceEdge";
 import {
   ActivityPickerSheet,
   CATEGORY_ORDER,
@@ -335,10 +336,28 @@ export function LogPastWorkoutSheet({
 
   // Режим «Швидкий запис» є лише там, де є кому віддати запис: домашня
   // тренувань передає `onQuickLog`, інші хости форми — ні.
-  const modeItems: { value: typeof mode; label: string }[] = [
-    { value: "activity", label: t.modeActivity },
-    { value: "manual", label: t.modeManual },
-    ...(onQuickLog ? [{ value: "quick" as const, label: t.modeQuick }] : []),
+  // Підписи короткі, щоб сегмент не переносився на 360 px; повна назва в
+  // `ariaLabel` (вона містить видимий підпис, WCAG 2.5.3).
+  const modeItems: {
+    value: typeof mode;
+    label: string;
+    ariaLabel: string;
+  }[] = [
+    {
+      value: "activity",
+      label: t.modeActivityShort,
+      ariaLabel: t.modeActivity,
+    },
+    { value: "manual", label: t.modeManualShort, ariaLabel: t.modeManual },
+    ...(onQuickLog
+      ? [
+          {
+            value: "quick" as const,
+            label: t.modeQuickShort,
+            ariaLabel: t.modeQuick,
+          },
+        ]
+      : []),
   ];
 
   const handleSubmit = () => {
@@ -383,7 +402,6 @@ export function LogPastWorkoutSheet({
         <Button
           variant="solid"
           tone="neutral"
-
           className="w-full h-11"
           disabled={submitDisabled}
           onClick={handleSubmit}
@@ -398,9 +416,10 @@ export function LogPastWorkoutSheet({
             {t.modeLabel}
           </span>
           <ChoiceGroup
-            className={
-              modeItems.length === 3 ? "grid grid-cols-3" : "grid grid-cols-2"
-            }
+            className={cn(
+              modeItems.length === 3 ? "grid grid-cols-3" : "grid grid-cols-2",
+              CHOICE_EDGE_CLASS,
+            )}
             ariaLabel={t.modeLabel}
             items={modeItems}
             value={mode}
@@ -442,7 +461,7 @@ export function LogPastWorkoutSheet({
                   type="button"
                   onClick={() => setPickerOpen(true)}
                   aria-haspopup="dialog"
-                  className="input-focus-fizruk mt-1 flex h-11 w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg border border-line bg-panelHi pl-4 pr-3 text-left text-style-body text-text"
+                  className="input-focus-fizruk mt-1 flex h-11 w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-lg border border-control bg-panelHi pl-4 pr-3 text-left text-style-body text-text"
                 >
                   <span
                     className={cn(
@@ -584,7 +603,7 @@ export function LogPastWorkoutSheet({
                     {t.duration}
                   </label>
                   <ChoiceGroup
-                    className="grid grid-cols-4"
+                    className={cn("grid grid-cols-4", CHOICE_EDGE_CLASS)}
                     ariaLabel={t.duration}
                     items={DURATION_PRESETS.map((value) => ({
                       value,
@@ -614,7 +633,7 @@ export function LogPastWorkoutSheet({
                     {t.zone}
                   </span>
                   <ChoiceGroup
-                    className="grid grid-cols-3"
+                    className={cn("grid grid-cols-3", CHOICE_EDGE_CLASS)}
                     ariaLabel={t.zone}
                     items={ZONE_ITEMS}
                     value={zone}
@@ -627,7 +646,7 @@ export function LogPastWorkoutSheet({
                     {t.intensity}
                   </span>
                   <ChoiceGroup
-                    className="grid grid-cols-3"
+                    className={cn("grid grid-cols-3", CHOICE_EDGE_CLASS)}
                     ariaLabel={t.intensity}
                     items={INTENSITY_ITEMS}
                     value={intensity}

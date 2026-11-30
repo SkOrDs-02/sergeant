@@ -190,7 +190,7 @@ describe("RoutineCalendarMonthGrid", () => {
       <RoutineCalendarMonthGrid {...baseProps({ flatGroupedItems: items })} />,
     );
     expect(
-      screen.getByRole("button", { name: "Виконано" }),
+      screen.getByRole("button", { name: "Виконано: Пити воду" }),
     ).toBeInTheDocument();
   });
 
@@ -204,11 +204,13 @@ describe("RoutineCalendarMonthGrid", () => {
         {...baseProps({ flatGroupedItems: items, onToggleHabit })}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Виконано" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Виконано: Пити воду" }),
+    );
     expect(onToggleHabit).toHaveBeenCalledWith("h1", "2026-06-23");
   });
 
-  it("shows 'Скасувати виконання' label on the toggle when event is completed", () => {
+  it("completed-кнопка має ту саму назву з назвою звички й aria-pressed=true", () => {
     const items: GroupedListItem[] = [
       {
         kind: "event",
@@ -219,8 +221,8 @@ describe("RoutineCalendarMonthGrid", () => {
       <RoutineCalendarMonthGrid {...baseProps({ flatGroupedItems: items })} />,
     );
     expect(
-      screen.getByRole("button", { name: "Скасувати виконання" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "Виконано: Пити воду" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("calls onPlanFizruk when a fizruk event item is clicked", () => {

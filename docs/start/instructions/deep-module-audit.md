@@ -1,6 +1,6 @@
 # Playbook: Глибокий аудит модуля (логіка + фло + візуал)
 
-> **Last touched:** 2026-09-19 by @claude. **Next review:** 2026-12-28.
+> **Last touched:** 2026-11-30 by @claude. **Next review:** 2027-03-10.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -100,9 +100,9 @@
 ## Verification
 
 ```bash
-SERGEANT_HEAVY_OK=1 pnpm format:check && SERGEANT_HEAVY_OK=1 pnpm lint
-SERGEANT_HEAVY_OK=1 pnpm check:typecheck-and-test
-SERGEANT_HEAVY_OK=1 pnpm build
+pnpm format:check && pnpm lint
+pnpm check:typecheck-and-test
+pnpm build
 # + браузерна верифікація на 390×844 із замірами (не «подивився — ок»)
 ```
 

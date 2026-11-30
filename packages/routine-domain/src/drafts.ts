@@ -7,7 +7,7 @@
  * were tightened for cross-platform consumers.
  */
 
-import { dateKeyFromDate } from "./dateKeys.js";
+import { dateKeyFromDate, isValidDateKey } from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, resolveHabitGlyph } from "./glyphs.js";
 import type {
   Habit,
@@ -17,8 +17,11 @@ import type {
 } from "./types.js";
 import {
   DEFAULT_WEEKLY_TARGET,
+  weekStartKeyForDateKey,
   appendWeeklyTargetInterval,
   normalizeWeeklyTarget,
+  nextWeekStartKey,
+  weekEndKeyForDateKey,
   weeklyTargetForDate,
 } from "./weeklyTarget.js";
 
@@ -35,6 +38,8 @@ export interface HabitFormErrors {
   name?: string;
   weekdays?: string;
   weeklyTarget?: string;
+  /** Дата завершення раніше за початок. */
+  endDate?: string;
   /** Ціль лічильника не ціле ≥ 1 (Р-1 (а)). */
   countTarget?: string;
 }
@@ -168,18 +173,63 @@ export function emptyHabitDraft(): HabitDraft {
 export interface HabitDraftToPatchOptions {
   /**
    * Чернетка редагує наявну звичку. Тоді змінена тижнева ціль діє з
-   * сьогодні, а не з `startDate`: інакше інтервал «з початку» переписує
-   * оцінку всіх минулих тижнів (спека routine-flexible-weekly-frequency:
-   * «зміна цілі не переписує минуле»).
+   * понеділка наступного тижня, а не з `startDate`: інакше інтервал «з
+   * початку» переписує оцінку всіх минулих тижнів (спека
+   * routine-flexible-weekly-frequency: «зміна цілі не переписує минуле»).
+   *
+   * Не передано → виводиться з чернетки: непорожня `weeklyTargetHistory`
+   * буває лише в чернетки наявної звички (`habitToDraft`), тож це редагування.
+   * Так виклик без опції (мобільна форма) не може переписати історію цілей.
    */
   editing?: boolean;
 }
 
 /**
+ * Звичку щойно створено: єдиний запис історії діє від поточного тижня чи
+ * пізніше. Зміна цілі тут виправляє помилку введення, а не змінює режим
+ * людини, тож замінює запис (діє від його `from`), а не відкладається.
+ */
+function isFreshHabitHistory(
+  history: HabitDraft["weeklyTargetHistory"],
+  todayKey: string,
+): boolean {
+  const only = history.length === 1 ? history[0] : undefined;
+  return !!only && only.from >= weekStartKeyForDateKey(todayKey);
+}
+
+/**
+ * Понеділок, з якого діятиме змінена тижнева ціль при РЕДАГУВАННІ звички, або
+ * `null`, якщо цілі не змінено (чи звичка ще не стартувала / не мала історії).
+ * Той самий розрахунок, що в `habitDraftToPatch`: форма показує за ним підпис.
+ */
+export function weeklyTargetChangeStart(
+  draft: HabitDraft,
+  todayKey: string = dateKeyFromDate(routineTodayDate()),
+): string | null {
+  if (draft.recurrence !== "flexible") return null;
+  if (draft.weeklyTargetHistory.length === 0) return null;
+  if (draft.startDate && draft.startDate > todayKey) return null;
+  if (isFreshHabitHistory(draft.weeklyTargetHistory, todayKey)) return null;
+  const nextMonday = nextWeekStartKey(todayKey);
+  const base = draft.weeklyTargetHistory.filter((r) => r.from !== nextMonday);
+  const current = weeklyTargetForDate(
+    { weeklyTargetHistory: base },
+    weekEndKeyForDateKey(todayKey),
+  );
+  return current === normalizeWeeklyTarget(draft.weeklyTarget)
+    ? null
+    : nextMonday;
+}
+
+/**
  * Історія тижневої цілі для патча гнучкої звички.
- * Створення: ціль діє з `startDate`. Редагування: без зміни цілі історію
- * не чіпаємо, зі зміною — дописуємо інтервал від сьогодні (або від
- * `startDate`, якщо звичка ще не стартувала).
+ * Створення: ціль діє з `startDate`. Редагування (рішення власника
+ * 2026-11-29, METRICS_VERSION 28): зміна цілі діє з ПОНЕДІЛКА НАСТУПНОГО
+ * тижня (і в понеділок теж наступного), поточний тиждень дораховується за
+ * старою ціллю. Запис із тим самим понеділком замінюємо (дві зміни за
+ * тиждень), повернення старої цілі прибирає майбутній запис. Легасі-записи
+ * з `from` посеред тижня не чіпаємо. Звичка, що ще не стартувала, береться
+ * від `startDate`.
  */
 function weeklyTargetHistoryForPatch(
   draft: HabitDraft,
@@ -187,7 +237,8 @@ function weeklyTargetHistoryForPatch(
   weeklyTarget: number,
   editing: boolean,
 ): HabitDraft["weeklyTargetHistory"] {
-  if (!editing) {
+  // Порожня історія (звичка щойно стала гнучкою) = створення: ціль від старту.
+  if (!editing || draft.weeklyTargetHistory.length === 0) {
     return appendWeeklyTargetInterval(
       draft.weeklyTargetHistory,
       startDate,
@@ -195,17 +246,34 @@ function weeklyTargetHistoryForPatch(
     );
   }
   const today = dateKeyFromDate(routineTodayDate());
-  const from = startDate > today ? startDate : today;
-  const effective = weeklyTargetForDate(
-    { weeklyTargetHistory: draft.weeklyTargetHistory },
-    from,
+  const only = draft.weeklyTargetHistory[0];
+  if (only && isFreshHabitHistory(draft.weeklyTargetHistory, today)) {
+    return appendWeeklyTargetInterval([], only.from, weeklyTarget);
+  }
+  if (startDate > today) {
+    const effective = weeklyTargetForDate(
+      { weeklyTargetHistory: draft.weeklyTargetHistory },
+      startDate,
+    );
+    if (effective === weeklyTarget) return draft.weeklyTargetHistory;
+    return appendWeeklyTargetInterval(
+      draft.weeklyTargetHistory,
+      startDate,
+      weeklyTarget,
+    );
+  }
+  const nextMonday = nextWeekStartKey(today);
+  const base = draft.weeklyTargetHistory.filter((r) => r.from !== nextMonday);
+  const current = weeklyTargetForDate(
+    { weeklyTargetHistory: base },
+    weekEndKeyForDateKey(today),
   );
-  if (effective === weeklyTarget) return draft.weeklyTargetHistory;
-  return appendWeeklyTargetInterval(
-    draft.weeklyTargetHistory,
-    from,
-    weeklyTarget,
-  );
+  if (current === weeklyTarget) {
+    return base.length === draft.weeklyTargetHistory.length
+      ? draft.weeklyTargetHistory
+      : base;
+  }
+  return appendWeeklyTargetInterval(base, nextMonday, weeklyTarget);
 }
 
 export function habitDraftToPatch(
@@ -258,7 +326,7 @@ export function habitDraftToPatch(
             draft,
             startDate,
             weeklyTarget,
-            options.editing === true,
+            options.editing ?? draft.weeklyTargetHistory.length > 0,
           )
         : draft.weeklyTargetHistory,
   };
@@ -311,7 +379,12 @@ export function habitToDraft(h: Habit): HabitDraft {
     reminderTimes,
     weekdays,
     paused: h.paused === true,
-    weeklyTarget: weeklyTargetForDate(h, dateKeyFromDate(routineTodayDate())),
+    // Форма показує ціль, що діятиме з наступного понеділка (відкладену зміну
+    // не губимо при редагуванні інших полів).
+    weeklyTarget: weeklyTargetForDate(
+      h,
+      nextWeekStartKey(dateKeyFromDate(routineTodayDate())),
+    ),
     weeklyTargetHistory: Array.isArray(h.weeklyTargetHistory)
       ? [...h.weeklyTargetHistory]
       : [],
@@ -343,11 +416,26 @@ export function validateHabitDraft(draft: HabitDraft): HabitFormErrors {
   ) {
     errors.weekdays = "Обери хоча б один день тижня.";
   }
+  // Ціль тижня: ціле 1..7; NaN/дроби/нечисла — помилка (`NaN < 1` хибне,
+  // тож порівняння самі NaN пропускали).
   if (
     patch.recurrence === "flexible" &&
-    (draft.weeklyTarget < 1 || draft.weeklyTarget > 7)
+    !(
+      Number.isInteger(draft.weeklyTarget) &&
+      draft.weeklyTarget >= 1 &&
+      draft.weeklyTarget <= 7
+    )
   ) {
     errors.weeklyTarget = "Обери ціль від 1 до 7 разів.";
+  }
+  if (
+    patch.startDate &&
+    patch.endDate &&
+    isValidDateKey(patch.startDate) &&
+    isValidDateKey(patch.endDate) &&
+    patch.endDate < patch.startDate
+  ) {
+    errors.endDate = "Кінець не може бути раніше за початок.";
   }
   const target = draft.countTarget;
   if (
@@ -355,7 +443,7 @@ export function validateHabitDraft(draft: HabitDraft): HabitFormErrors {
     target !== undefined &&
     (!Number.isInteger(target) || target < 1)
   ) {
-    errors.countTarget = "Ціль лічильника: ціле число від 1.";
+    errors.countTarget = "Ціль: ціле число від 1.";
   }
   return errors;
 }
@@ -367,6 +455,7 @@ export function isHabitDraftValid(draft: HabitDraft): boolean {
     !errors.name &&
     !errors.weekdays &&
     !errors.weeklyTarget &&
+    !errors.endDate &&
     !errors.countTarget
   );
 }

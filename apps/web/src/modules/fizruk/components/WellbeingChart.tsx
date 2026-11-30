@@ -1,4 +1,5 @@
 import { EmptyState } from "@shared/components/ui/EmptyState";
+import { ChartXAxisLabels } from "./chartAxisLabels";
 import { chartStatusSeries, linearY, linearSpan } from "@shared/charts";
 
 interface WellbeingPoint {
@@ -93,80 +94,85 @@ export function WellbeingChart({ data }: WellbeingChartProps) {
         </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-auto max-h-[120px] overflow-visible"
-        role="img"
-        aria-label="Графік самопочуття"
-        aria-describedby={summaryId}
+      {/* Підписи осі X — HTML поверх SVG (chartAxisLabels), ≥12px. */}
+      <div
+        className="relative mx-auto w-full"
+        style={{ maxWidth: 120 * (w / h) }}
       >
-        {/* Horizontal guide lines at 1,2,3,4,5 */}
-        {[1, 3, 5].map((score) => {
-          const y = linearY(score, 1, MAX_SCORE - 1, padT, innerH);
-          return (
-            <line
-              key={score}
-              x1={padL}
-              x2={w - padR}
-              y1={y}
-              y2={y}
-              stroke="currentColor"
-              className="text-line/50"
-              strokeWidth="1"
-              strokeDasharray="3 4"
-            />
-          );
-        })}
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="block w-full h-auto overflow-visible"
+          role="img"
+          aria-label="Графік самопочуття"
+          aria-describedby={summaryId}
+        >
+          {/* Horizontal guide lines at 1,2,3,4,5 */}
+          {[1, 3, 5].map((score) => {
+            const y = linearY(score, 1, MAX_SCORE - 1, padT, innerH);
+            return (
+              <line
+                key={score}
+                x1={padL}
+                x2={w - padR}
+                y1={y}
+                y2={y}
+                stroke="currentColor"
+                className="text-line/50"
+                strokeWidth="1"
+                strokeDasharray="3 4"
+              />
+            );
+          })}
 
-        {data.map((d: WellbeingPoint, i: number) => {
-          const cx = padL + i * groupW + groupW / 2;
-          const energyH =
-            d.energy != null
-              ? linearSpan(d.energy, 1, MAX_SCORE - 1, innerH)
-              : 0;
-          const moodH =
-            d.mood != null ? linearSpan(d.mood, 1, MAX_SCORE - 1, innerH) : 0;
-          const baseY = padT + innerH;
+          {data.map((d: WellbeingPoint, i: number) => {
+            const cx = padL + i * groupW + groupW / 2;
+            const energyH =
+              d.energy != null
+                ? linearSpan(d.energy, 1, MAX_SCORE - 1, innerH)
+                : 0;
+            const moodH =
+              d.mood != null ? linearSpan(d.mood, 1, MAX_SCORE - 1, innerH) : 0;
+            const baseY = padT + innerH;
 
-          return (
-            <g key={i}>
-              {d.energy != null && (
-                <rect
-                  x={cx - barW - gap / 2}
-                  y={baseY - energyH}
-                  width={barW}
-                  height={Math.max(2, energyH)}
-                  rx="2"
-                  fill={colorEnergy}
-                  fillOpacity="0.85"
-                />
-              )}
-              {d.mood != null && (
-                <rect
-                  x={cx + gap / 2}
-                  y={baseY - moodH}
-                  width={barW}
-                  height={Math.max(2, moodH)}
-                  rx="2"
-                  fill={colorMood}
-                  fillOpacity="0.85"
-                />
-              )}
-              {labelIndices.has(i) && (
-                <text
-                  x={cx}
-                  y={h - 4}
-                  textAnchor="middle"
-                  fontSize="10"
-                  className="fill-muted font-medium"
-                >
-                  {d.label}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+            return (
+              <g key={i}>
+                {d.energy != null && (
+                  <rect
+                    x={cx - barW - gap / 2}
+                    y={baseY - energyH}
+                    width={barW}
+                    height={Math.max(2, energyH)}
+                    rx="2"
+                    fill={colorEnergy}
+                    fillOpacity="0.85"
+                  />
+                )}
+                {d.mood != null && (
+                  <rect
+                    x={cx + gap / 2}
+                    y={baseY - moodH}
+                    width={barW}
+                    height={Math.max(2, moodH)}
+                    rx="2"
+                    fill={colorMood}
+                    fillOpacity="0.85"
+                  />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+        <ChartXAxisLabels
+          viewBoxW={w}
+          items={data
+            .map((d, i) => ({
+              x: padL + i * groupW + groupW / 2,
+              text: d.label,
+              i,
+            }))
+            .filter((it) => labelIndices.has(it.i))}
+        />
+      </div>
       <div id={summaryId} className="sr-only">
         <p>Динаміка енергії та настрою після тренувань.</p>
         <ul>

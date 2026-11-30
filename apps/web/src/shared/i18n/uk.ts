@@ -26,6 +26,8 @@ import { finykRedesign } from "./uk.finykRedesign";
 
 import { fizrukPageMessages } from "./uk.fizruk";
 import { fizrukSessionMessages } from "./uk.fizrukSession";
+import { fizrukHistoryMessages } from "./uk.fizrukHistory";
+import { fizrukRecordsMessages } from "./uk.fizrukRecords";
 import { finykPageMessages } from "./uk.finyk";
 import { routinePageMessages } from "./uk.routine";
 import { dataDisclosureMessages } from "./uk.dataDisclosure";
@@ -469,6 +471,8 @@ export const messages = {
     // call-sites keep referencing `messages.fizruk.<page>.<key>`.
     ...fizrukPageMessages,
     ...fizrukSessionMessages,
+    ...fizrukHistoryMessages,
+    ...fizrukRecordsMessages,
   },
 
   nutrition: {

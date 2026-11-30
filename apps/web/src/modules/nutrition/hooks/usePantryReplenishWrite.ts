@@ -1,8 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import {
   mergeItemsIntoPlaces,
-  sourcesTotal,
-  updatePantry,
   type Pantry,
   type PantryItemSource,
   type PlacedPantryItem,
@@ -25,30 +23,12 @@ import type { PantryItemsAddedEntry } from "./useNutritionPantries";
 
 /**
  * Винесено з `useNutritionPantries.ts` (Hard Rule #18, max-lines 600) -
- * увесь шлях запису поповнення: ручний (`upsertItem`), автоімпорт Сільпо
- * (`upsertItemForAutoImport`), відкат автоімпорту (`revertReplenish`,
- * спека `docs/work/specs/silpo-pantry-auto-import.md` § «Механіка
- * відкату») і підказка «шт чи г?» (UX-4). Отримує лише те, від чого
+ * увесь шлях запису поповнення: `upsertItem` і підказка «шт чи г?» (UX-4).
+ * Отримує лише те, від чого
  * реально залежить: поточні позиції (для `existsBefore`), куди класти
  * (`placeOf`) і сирий `setPantries` - решта `useNutritionPantries` про цю
  * логіку більше нічого не знає.
  */
-
-/**
- * Лінія одного поповнення - «ключ позиції комори + додана кількість»
- * (спека § «Механіка відкату»). `isNewPosition` - позицію СТВОРИВ саме цей
- * запис (у коморі її не було до нього): «Повернути» видаляє таку позицію
- * повністю, коли відкат приводить її до нуля, а не лишає порожній рядок.
- */
-export interface PantryReplenishLine {
-  pantryId: string;
-  itemName: string;
-  addedQty: number;
-  unit: string | null;
-  isNewPosition: boolean;
-  /** Варіант покупки, який приніс цей запис; «Повернути» прибирає саме його. */
-  source: PantryItemSource | null;
-}
 
 /** Та сама покупка: ключ збігається з тим, яким `mergeSources` відкидає дублі. */
 function sameSource(a: PantryItemSource, b: PantryItemSource): boolean {
@@ -127,35 +107,25 @@ export function usePantryReplenishWrite({
   // 'replenish'-подія на позицію з відомою кількістю. Використовується і
   // прямим шляхом (немає неоднозначних чисел), і з дозволу підказки
   // «шт чи г?» нижче - обидва мають записати рівно те саме.
-  const mergeParsedItems = (items: PantryItem[]): PantryReplenishLine[] => {
-    if (!items.length) return [];
+  const mergeParsedItems = (items: PantryItem[]) => {
+    if (!items.length) return;
     // Місце фіксується ДО `setPantries`: і подія, і колбек нижче мають
     // читати те саме місце, яке щойно вирішило злиття, а не перерахунок
-    // над уже зміненим станом. `existsBefore` - теж ДО злиття: після
-    // `setPantries` кожна позиція вже «існує», і відкат (`revertReplenish`)
-    // не зміг би відрізнити щойно створену від давньої.
+    // над уже зміненим станом.
     const placements: PantryItemsAddedEntry[] = items.map((item) => ({
       name: item.name,
       pantryId: placeOf(item.name),
     }));
-    // Окремо від `placements` - той спливає в публічний `onItemsAdded`
-    // (лише `{name, pantryId}`, не наш внутрішній деталь запису).
-    const existsBefore = items.map((item) =>
-      pantryItems.some(
-        (x) => matchFoodName(x.name) === matchFoodName(item.name),
-      ),
-    );
     setPantries((cur) => mergeItemsIntoPlaces(cur, items, placeOf));
     // W1-PANTRY-APPEND стадія 2 - паралельно до запису `qty` вище: одна
     // 'replenish'-подія на кожну позицію з відомою кількістю. Позиції без
     // qty (гола назва - «сіль») дельту не несуть, тож пропускаємо.
-    const lines: PantryReplenishLine[] = [];
     items.forEach((item, i) => {
       if (item.qty == null || !Number.isFinite(item.qty)) return;
       const pantryId = placements[i]?.pantryId ?? placeOf(item.name);
       // Покупку, яка вже є серед варіантів позиції, злиття відкидає як дубль:
-      // кількість не росте, тож і поповнення в ledger, і лінії для відкату
-      // бути не повинно, інакше споживання розійдеться з qty.
+      // кількість не росте, тож і поповнення в ledger бути не повинно,
+      // інакше споживання розійдеться з qty.
       const source = item.sources?.[0] ?? null;
       const key = canonicalFoodKey(item.name);
       const existing = pantryItems.find(
@@ -178,17 +148,8 @@ export function usePantryReplenishWrite({
         source: "manual",
         mealId: null,
       });
-      lines.push({
-        pantryId,
-        itemName: item.name,
-        addedQty: item.qty,
-        unit: item.unit,
-        isNewPosition: !(existsBefore[i] ?? false),
-        source,
-      });
     });
     onItemsAdded?.(placements);
-    return lines;
   };
 
   const upsertItem = (raw: string | PantryItem | PantryItem[]) => {
@@ -209,111 +170,6 @@ export function usePantryReplenishWrite({
     if (ready.length > 0) mergeParsedItems(ready);
     if (pending.length > 0) {
       setAmbiguousPantryItems((cur) => [...cur, ...pending]);
-    }
-  };
-
-  /**
-   * Варіант `upsertItem` для автоімпорту Сільпо (спека
-   * `docs/work/specs/silpo-pantry-auto-import.md`) - повертає лінії «ключ +
-   * додана кількість», потрібні для «Повернути» (`revertReplenish` нижче).
-   * Неоднозначні позиції (`ambiguousQty`) просто пропускаються: чек завжди
-   * несе явну одиницю через `receiptQtyToBase`, тож підказка «шт чи г?» тут
-   * не має предмета, а мовчазний запис без явного підтвердження одиниці -
-   * гірший компроміс, ніж пропустити рідкісний край.
-   */
-  const upsertItemForAutoImport = (
-    items: PantryItem[],
-  ): PantryReplenishLine[] => {
-    const parsed = normalizeIncomingItems(items);
-    if (!parsed.length) return [];
-    const ready = parsed
-      .map(resolveAmbiguousItemWithMemory)
-      .filter((item) => !item.ambiguousQty);
-    if (!ready.length) return [];
-    return mergeParsedItems(ready);
-  };
-
-  /**
-   * «Повернути» в тості автоімпорту - віднімає рівно додане й видаляє
-   * позиції, які створив саме цей імпорт (спека § «Механіка відкату»).
-   * Нижня межа 0: якщо продукт устигли частково спожити між імпортом і
-   * «Повернути», відкат обрізається на нулі, а не йде в мінус. Позиція, яку
-   * до цього імпорту в коморі НЕ було і яка після відкату має 0, видаляється
-   * цілком - інші лишаються в списку з нульовим залишком (той самий
-   * контракт, що й ручне редагування кількості).
-   */
-  const revertReplenish = (lines: PantryReplenishLine[]) => {
-    // Кінцевий стан рахуємо зі знімка ДО `setPantries`: updater React
-    // виконує відкладено, тож значення, присвоєні всередині нього, подія
-    // ledger нижче ще не бачила б. Лінії однієї позиції (кілька чеків з
-    // тим самим продуктом) групуються й відкочуються разом.
-    const groups = new Map<
-      string,
-      {
-        line: PantryReplenishLine;
-        addedQty: number;
-        sources: PantryItemSource[];
-      }
-    >();
-    for (const line of lines) {
-      const key = matchFoodName(line.itemName);
-      if (!key) continue;
-      const groupKey = `${line.pantryId}\0${key}`;
-      const group = groups.get(groupKey) ?? { line, addedQty: 0, sources: [] };
-      group.addedQty += line.addedQty;
-      if (line.source) group.sources.push(line.source);
-      group.line = {
-        ...group.line,
-        isNewPosition: group.line.isNewPosition || line.isNewPosition,
-      };
-      groups.set(groupKey, group);
-    }
-    for (const { line, addedQty, sources } of groups.values()) {
-      const key = matchFoodName(line.itemName);
-      const current = pantryItems.find(
-        (x) => x.pantryId === line.pantryId && matchFoodName(x.name) === key,
-      );
-      if (!current) continue;
-      // Позиція з варіантами рахує кількість з них, тож прибрати треба сам
-      // варіант: інакше наступне злиття перерахує qty і повернута покупка
-      // знову зʼявиться в коморі.
-      const remaining = Array.isArray(current.sources)
-        ? [...current.sources]
-        : null;
-      if (remaining) {
-        for (const src of sources) {
-          const idx = remaining.findIndex((s) => sameSource(s, src));
-          if (idx >= 0) remaining.splice(idx, 1);
-        }
-      }
-      const nextSources = remaining && remaining.length > 0 ? remaining : null;
-      const nextQty = nextSources
-        ? sourcesTotal(nextSources)
-        : Math.max(0, (current.qty ?? 0) - addedQty);
-      const removed = line.isNewPosition && nextQty === 0;
-      setPantries((cur) =>
-        updatePantry(cur, line.pantryId, (p) => {
-          const items = Array.isArray(p.items) ? [...p.items] : [];
-          const idx = items.findIndex((x) => matchFoodName(x?.name) === key);
-          const item = items[idx];
-          if (idx < 0 || !item) return p;
-          if (removed) items.splice(idx, 1);
-          else items[idx] = { ...item, qty: nextQty, sources: nextSources };
-          return { ...p, items };
-        }),
-      );
-      appendNutritionPantryEvent({
-        id: null,
-        pantryId: line.pantryId,
-        itemId: current.id ?? null,
-        itemKey: canonicalFoodKey(line.itemName),
-        kind: "adjust",
-        deltaQty: null,
-        absQty: nextQty,
-        unit: line.unit,
-        source: "manual",
-        mealId: null,
-      });
     }
   };
 
@@ -343,8 +199,6 @@ export function usePantryReplenishWrite({
 
   return {
     upsertItem,
-    upsertItemForAutoImport,
-    revertReplenish,
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,

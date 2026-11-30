@@ -93,6 +93,51 @@ describe("query_habits", () => {
     expect(out).toMatch(/Найкращий день/);
   });
 
+  it("гнучка звичка «3 на тиждень»: ідеальне виконання = 100%, без «N/M»", () => {
+    // Було: «Виконано: 13/30 (43%)» (дні × звички, розклад ігнорувався).
+    // Стало: відсоток із доменного конвеєра, як у Статистиці.
+    const marks: string[] = [];
+    // Пн/Ср/Пт кожного тижня з 2026-03-23 до середи 2026-04-22.
+    for (let d = new Date("2026-03-23T12:00:00Z"); ;) {
+      const key = d.toISOString().slice(0, 10);
+      if (key > "2026-04-22") break;
+      const wd = (d.getUTCDay() + 6) % 7;
+      if (wd === 0 || wd === 2 || wd === 4) marks.push(key);
+      d = new Date(d.getTime() + 86_400_000);
+    }
+    __setRoutineSqliteStateCacheForTests({
+      habits: [
+        {
+          id: "f1",
+          name: "Біг",
+          recurrence: "flexible",
+          startDate: "2026-01-05",
+          weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+        },
+      ] as unknown as Habit[],
+      habitOrder: ["f1"],
+    });
+    __setRoutineSqliteCompletionsCacheForTests({ completions: { f1: marks } });
+    const out = call({
+      name: "query_habits",
+      input: { habit: "біг", period_days: 30 },
+    });
+    expect(out).toContain("Виконано: 100%");
+    expect(out).not.toMatch(/Виконано: \d+\/\d+/);
+  });
+
+  it("щоденна звичка зі startDate: дні до старту не в знаменнику", () => {
+    seedRoutine(
+      [{ id: "h1", name: "Вода", startDate: "2026-04-20" } as never],
+      {
+        h1: ["2026-04-22"],
+      },
+    );
+    const out = call({ name: "query_habits", input: { period_days: 30 } });
+    // Заплановано 3 дні (20-22), а не 30.
+    expect(out).toContain("Виконано: 1/3");
+  });
+
   it("happy: resolves habit by id", () => {
     seedRoutine([{ id: "h_water", name: "Вода" }], {
       h_water: ["2026-04-22"],

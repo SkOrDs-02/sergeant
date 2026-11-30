@@ -185,6 +185,7 @@ async function runFizrukOps(
   ops: readonly FizrukDualWriteOp[],
   clientTs: string,
   next: FizrukDualWriteState | null,
+  replay = false,
 ): Promise<DualWriteOutcome> {
   if (ops.length === 0) return { status: "skipped", reason: "no-ops" };
 
@@ -214,6 +215,7 @@ async function runFizrukOps(
     userId,
     clientTs,
     logger: ctx.logger,
+    replay,
   });
 
   try {
@@ -307,6 +309,7 @@ function replayFizrukJournal(ctx: FizrukDualWriteContext): void {
       entry.payload.clientTs,
       null,
       entry.id,
+      true,
     );
   }
 }
@@ -317,13 +320,14 @@ function enqueueFizrukRun(
   clientTs: string,
   next: FizrukDualWriteState | null,
   journalId: string | null,
+  replay = false,
 ): void {
   __openFizrukSqliteMutationWindow();
   dualWriteQueue = dualWriteQueue
     .then(() => new Promise((resolve) => globalThis.setTimeout(resolve, 0)))
     .then(async () => {
       const outboxSettled = outboxCheckpoint();
-      const outcome = await runFizrukOps(ctx, ops, clientTs, next);
+      const outcome = await runFizrukOps(ctx, ops, clientTs, next, replay);
       recordDualWriteOutcome("fizruk", outcome);
       // «sqlite недоступна» лишає запис у журналі для наступного буту.
       // Рядок outbox, що ще не ліг, теж лишає запис (див. outboxCheckpoint).

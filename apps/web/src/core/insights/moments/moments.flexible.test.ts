@@ -11,6 +11,9 @@ import { TODAY, checkToday, daysBefore, habit, state } from "./momentsFixtures";
 describe("момент серії гнучкої звички", () => {
   const flex = habit("f", {
     recurrence: "flexible",
+    // Тижні до старту звички нейтральні й серію не тягнуть: стартова дата
+    // мусить бути глибше за найдовший зріз (52 тижні).
+    startDate: "2020-01-01",
     weeklyTargetHistory: [{ from: "2020-01-01", target: 1 }],
   });
   // Понеділки: 17.08 (поточний тиждень) і шість попередніх тижнів.

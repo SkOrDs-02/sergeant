@@ -76,10 +76,11 @@ function toNumberOrNull(
   return Number.isFinite(value) ? value : null;
 }
 
-function toText(value: number | null, group: boolean): string {
+function toText(value: number | null, group: boolean, comma = false): string {
   if (value == null) return "";
   const text = String(value);
-  return group ? groupIntegerDigits(text) : text;
+  const grouped = group ? groupIntegerDigits(text) : text;
+  return comma ? grouped.replace(".", ",") : grouped;
 }
 
 export interface DecimalDraftOptions {
@@ -88,6 +89,12 @@ export interface DecimalDraftOptions {
    * грошових полів; для грамів, ваги й кількостей — ні.
    */
   group?: boolean | undefined;
+  /**
+   * Показувати значення, яке прийшло ззовні (початкове, скопійоване), з
+   * десятковою комою — для uk-екранів, де «80,5» і «80.5» в сусідніх рядках
+   * читаються як різні числа. Ввід людини не чіпається: парсинг приймає обидва.
+   */
+  decimalComma?: boolean | undefined;
 }
 
 /**
@@ -103,8 +110,9 @@ export function useDecimalDraft(
   options?: DecimalDraftOptions,
 ): DecimalDraft {
   const group = options?.group ?? false;
+  const comma = options?.decimalComma ?? false;
   const [text, setText] = useState(() =>
-    toText(toNumberOrNull(committed), group),
+    toText(toNumberOrNull(committed), group, comma),
   );
   // Попереднє значення тримає СТАН, а не ref: React-патерн «adjusting state
   // when props change» саме такий, і `react-hooks/refs` справедливо
@@ -117,7 +125,8 @@ export function useDecimalDraft(
   if (lastCommitted !== committed) {
     setLastCommitted(committed);
     const external = toNumberOrNull(committed);
-    if (external !== toNumberOrNull(text)) setText(toText(external, group));
+    if (external !== toNumberOrNull(text))
+      setText(toText(external, group, comma));
   }
 
   const onChange = useCallback(
@@ -140,12 +149,12 @@ export function useDecimalDraft(
       // незавершеною комою.
       setText(
         Number.isFinite(parsed) && parsed !== clamped
-          ? toText(clamped, group)
+          ? toText(clamped, group, comma)
           : next,
       );
       onCommit(clamped);
     },
-    [group, max, onCommit, text],
+    [group, comma, max, onCommit, text],
   );
 
   return { value: text, onChange };

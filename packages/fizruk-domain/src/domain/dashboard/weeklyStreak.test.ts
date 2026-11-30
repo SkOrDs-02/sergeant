@@ -18,7 +18,18 @@ const NOW = new Date("2026-07-29T09:00:00.000Z");
  */
 function workout(endedAt: string): DashboardWorkoutInput {
   const startedAt = new Date(Date.parse(endedAt) - 45 * 60_000).toISOString();
-  return { endedAt, startedAt } as DashboardWorkoutInput;
+  // Один зарахований підхід: без зафіксованого діла довге тренування — «легке».
+  return {
+    endedAt,
+    startedAt,
+    items: [
+      {
+        exerciseId: "squat",
+        type: "strength",
+        sets: [{ weightKg: 60, reps: 8 }],
+      },
+    ],
+  } as DashboardWorkoutInput;
 }
 
 /** Легкий запис: один підхід відтискань за пів хвилини — на дні є, у стрік ні. */

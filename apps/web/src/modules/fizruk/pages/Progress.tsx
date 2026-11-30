@@ -9,6 +9,7 @@ import {
   EmptyState,
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
+import { Icon } from "@shared/components/ui/Icon";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { messages } from "@shared/i18n/uk";
 import { useDailyLog } from "../hooks/useDailyLog";
@@ -21,6 +22,7 @@ import { WeeklyVolumeChart } from "../components/WeeklyVolumeChart";
 import {
   buildBodyWeightSeries,
   epley1rm,
+  epley1rmClamped,
   isWorkingSet,
   selectBodyWeightSamples,
   weeklyVolumeSeriesNow,
@@ -28,6 +30,7 @@ import {
 import {
   REGRESSION_NOTICE_PCT,
   computeOneRmAging,
+  itemHasVolume,
   type OneRmSessionPoint,
 } from "@sergeant/fizruk-domain/domain";
 import { pluralize } from "../../../core/hub/useHubDashboardState";
@@ -35,6 +38,9 @@ import { chartStatusSeries } from "@shared/charts";
 import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { PrBoard } from "./Progress/PrBoard";
+import { MeasureRecordsBoard } from "./Progress/MeasureRecordsBoard";
+import { buildMeasureRecordRows } from "../lib/measureRecordRows";
+import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { MuscleVolumeBlock } from "../components/MuscleWeekMatrix";
 import { buildMuscleWeekMatrix } from "../lib/muscleWeekMatrix";
 import { fmt, fmtLoose } from "../lib/numberFmt";
@@ -143,12 +149,16 @@ export function Progress({ onNavigate }: ProgressProps) {
         const exId = it.exerciseId;
         if (!exId || it.type !== "strength") continue;
         let sessionBest = 0;
+        // «Лише повтори»: вага — залишок, ні PR, ні e1RM від неї (як тоннаж).
+        const hasVolume = itemHasVolume(it);
         for (const s of it.sets || []) {
           // Розминка й незроблене — не рекорд (П-Фз3-1, `isWorkingSet`).
-          if (!isWorkingSet(s)) continue;
+          if (!isWorkingSet(s) || !hasVolume) continue;
+          // Сесійна точка — на шкалі кепу (як `collectStrengthSessionPoints`),
+          // а PR нижче — лише ≤ `E1RM_REP_CAP` повторів.
+          sessionBest = Math.max(sessionBest, epley1rmClamped(s));
           const est = epley1rm(s.weightKg, s.reps);
           if (!est) continue;
-          sessionBest = Math.max(sessionBest, est);
           if (!by[exId] || est > by[exId].best1rm)
             by[exId] = {
               best1rm: est,
@@ -230,6 +240,17 @@ export function Progress({ onNavigate }: ProgressProps) {
       .sort((a, b) => b.best1rm - a.best1rm);
   }, [workouts, exercises, primaryGroupsUk]);
 
+  // Не-силові рекорди (час, дистанція, лише повтори) — окрема група борду.
+  const measureRecordRows = useMemo(
+    () =>
+      buildMeasureRecordRows(
+        workouts,
+        exercises,
+        currentExerciseMeasurePrefs(),
+      ),
+    [workouts, exercises],
+  );
+
   const quickStats = useMemo(() => {
     const done = (workouts || []).filter((w) => w.endedAt);
     const latestTs = done.reduce((mx, w) => {
@@ -287,7 +308,7 @@ export function Progress({ onNavigate }: ProgressProps) {
             <h1 className="text-style-headline text-text">
               {messages.fizruk.progress.title}
             </h1>
-            <p className="text-style-caption text-subtle mt-0.5">
+            <p className="text-style-caption text-muted mt-0.5">
               {quickStats.latestWorkoutAt !== "—"
                 ? `Останнє: ${quickStats.latestWorkoutAt} · ${quickStats.prsCount} PR`
                 : "Аналітика тренувань"}
@@ -296,7 +317,7 @@ export function Progress({ onNavigate }: ProgressProps) {
           {/* «PR 0» до першого рекорду подає порожній стан як результат. */}
           {(!loaded || quickStats.prsCount > 0) && (
             <div className="text-center">
-              <div className="text-style-caption text-subtle">PR</div>
+              <div className="text-style-caption text-muted">PR</div>
               {loaded ? (
                 <div className="text-base font-extrabold text-text tabular-nums">
                   {quickStats.prsCount}
@@ -345,7 +366,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 <div className="text-style-label text-text">
                   {messages.fizruk.progress.measurementsTitle}
                 </div>
-                <div className="text-style-caption text-subtle truncate">
+                <div className="text-style-caption text-muted truncate">
                   {messages.fizruk.progress.measurementsSubtitle} ·{" "}
                   {entries.length}{" "}
                   {pluralize(
@@ -356,6 +377,12 @@ export function Progress({ onNavigate }: ProgressProps) {
                   )}
                 </div>
               </div>
+              <Icon
+                name="chevron-right"
+                size="md"
+                className="shrink-0 text-muted"
+                aria-hidden
+              />
             </button>
 
             {/*
@@ -449,7 +476,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Weight trend chart */}
                 {weightTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.weightTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -464,7 +491,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Body fat trend chart */}
                 {fatTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.bodyFatTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -479,7 +506,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Wellbeing chart */}
                 {wellbeingData.length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="fizruk">
+                    <SectionHeading size="xs" className="mb-3" variant="text">
                       {messages.fizruk.progress.wellbeing}
                     </SectionHeading>
                     <WellbeingChart data={wellbeingData} />
@@ -504,11 +531,20 @@ export function Progress({ onNavigate }: ProgressProps) {
                   )}
                 </Card>
 
-                <PrBoard
-                  prs={prs}
-                  prFilter={prFilter}
-                  onPrFilterChange={setPrFilter}
-                  primaryGroupsUk={primaryGroupsUk}
+                {/* Порожню силову картку ховаємо, коли є рекорди часу:
+                    людина, що лише бігає, не має бачити «немає силових PR». */}
+                {(prs.length > 0 || measureRecordRows.length === 0) && (
+                  <PrBoard
+                    prs={prs}
+                    prFilter={prFilter}
+                    onPrFilterChange={setPrFilter}
+                    primaryGroupsUk={primaryGroupsUk}
+                    onSelect={(id) => onNavigate(`exercise/${id}`)}
+                  />
+                )}
+
+                <MeasureRecordsBoard
+                  rows={measureRecordRows}
                   onSelect={(id) => onNavigate(`exercise/${id}`)}
                 />
               </>
@@ -537,7 +573,7 @@ function BodyStatRow({
           {value}
         </span>
         {trend && (
-          <span className="block text-style-caption text-subtle tabular-nums">
+          <span className="block text-style-caption text-muted tabular-nums">
             {trend}
           </span>
         )}

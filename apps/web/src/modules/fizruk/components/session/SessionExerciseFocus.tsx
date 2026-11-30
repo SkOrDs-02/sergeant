@@ -29,6 +29,8 @@ import {
   setsProgressLabel,
 } from "./sessionLib";
 
+const copy = messages.fizruk.sessionReorder;
+
 export interface SessionExerciseFocusProps {
   activeWorkout: Workout;
   it: WorkoutItem;
@@ -58,6 +60,10 @@ export interface SessionExerciseFocusProps {
   onOpenItem: (itemId: string) => void;
   onRemoveItem: () => void;
   onUngroup: (() => void) | null;
+  /** «Замінити вправу» в меню ⋯; `null` — пункту немає (read-only). */
+  onReplace?: (() => void) | null | undefined;
+  /** Є зараховані підходи: пункт показано вимкненим із поясненням. */
+  replaceLocked?: boolean | undefined;
   onOpenInfo: (() => void) | null;
   onOpenStats: (() => void) | null;
   /** Ретро-сесія: без ✓ і відпочинку (див. `WorkoutItemCard.isRetro`). */
@@ -88,6 +94,8 @@ export function SessionExerciseFocus({
   onOpenItem,
   onRemoveItem,
   onUngroup,
+  onReplace = null,
+  replaceLocked = false,
   onOpenInfo,
   onOpenStats,
   isRetro = false,
@@ -137,6 +145,18 @@ export function SessionExerciseFocus({
             id: "ungroup",
             label: ss.ungroup,
             onSelect: onUngroup,
+          },
+        ]
+      : []),
+    ...(onReplace && !isReadOnly
+      ? [
+          {
+            type: "item" as const,
+            id: "replace",
+            label: copy.replace,
+            disabled: replaceLocked,
+            description: replaceLocked ? copy.replaceLockedHint : undefined,
+            onSelect: onReplace,
           },
         ]
       : []),
@@ -214,6 +234,7 @@ export function SessionExerciseFocus({
         </div>
         <div className="mt-2">
           <WorkoutItemCard
+            key={it.id}
             it={it}
             activeWorkout={activeWorkout}
             group={group}
@@ -229,6 +250,7 @@ export function SessionExerciseFocus({
             onDeleteSet={onDeleteSet}
             onMeasureChosen={rememberMeasure}
             isRetro={isRetro}
+            hasNextExercise={Boolean(next)}
           />
         </div>
       </section>

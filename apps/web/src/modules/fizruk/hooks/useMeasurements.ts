@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import { recordBodyWeight } from "../../../core/profile/recordBodyWeight";
 import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
@@ -102,8 +102,18 @@ export function useMeasurements() {
 
   const intended = useFizrukIntendedSlice<"measurements">(sqliteCacheTick);
 
+  // AI-DANGER: два виклики в одному тіку (до перерендеру) читали `entries` із
+  // замикання, тож другий `persist([e, ...entries])` затирав перший запис.
+  // Ref тримає найновіший намір: `persist` оновлює його синхронно, рендер
+  // синхронізує з актуального стану.
+  const entriesRef = useRef(entries);
+  useLayoutEffect(() => {
+    entriesRef.current = entries;
+  }, [entries]);
+
   const persist = useCallback(
     (next: MeasurementEntry[]) => {
+      entriesRef.current = next;
       setEntries(next);
       const transition = fizrukDualWriteTransition(
         "measurements",
@@ -138,7 +148,7 @@ export function useMeasurements() {
         // eslint-disable-next-line no-restricted-syntax -- UTC-anchored wall-clock instant для timestamp запису (не Kyiv-межа доби)
         at: new Date().toISOString(),
       };
-      persist([e, ...entries]);
+      persist([e, ...entriesRef.current]);
       // W1-WEIGHT-SOT стадія 2: мосту звідси НЕ БУЛО — зважування на екрані
       // «Заміри» мовчки не оновлювало «поточну вагу» для КБЖВ-цілей. Той
       // самий хелпер, що й у `useDailyLog.addEntry`.
@@ -147,14 +157,14 @@ export function useMeasurements() {
       }
       return e;
     },
-    [persist, entries],
+    [persist],
   );
 
   const deleteEntry = useCallback(
     (id: string) => {
-      persist(entries.filter((e) => e.id !== id));
+      persist(entriesRef.current.filter((e) => e.id !== id));
     },
-    [persist, entries],
+    [persist],
   );
 
   /**
@@ -164,11 +174,12 @@ export function useMeasurements() {
   const restoreEntry = useCallback(
     (entry: MeasurementEntry | null | undefined) => {
       if (!entry || !entry.id) return;
+      const current = entriesRef.current;
       persist(
-        entries.some((e) => e.id === entry.id) ? entries : [entry, ...entries],
+        current.some((e) => e.id === entry.id) ? current : [entry, ...current],
       );
     },
-    [persist, entries],
+    [persist],
   );
 
   const sorted = useMemo(() => {

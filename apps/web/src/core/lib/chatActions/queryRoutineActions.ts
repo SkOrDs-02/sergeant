@@ -18,7 +18,14 @@ import {
   formatNumberUk,
   habitCorrelationMetric,
 } from "@sergeant/shared";
-import { dateKeyMinusDays } from "@sergeant/routine-domain";
+import {
+  calcRoutinePeriodCompletion,
+  dateKeyMinusDays,
+  isFlexibleHabit,
+  roundedCompletionCounts,
+  type Habit,
+  type HabitSkip,
+} from "@sergeant/routine-domain";
 
 /**
  * Read-only "talk to your data" виконавці для Рутини (PR3 talk-to-your-data).
@@ -68,10 +75,10 @@ const WEEKDAY_LABEL_UK: readonly string[] = [
 
 interface RoutineHabit {
   id: string;
-  name?: string;
-  emoji?: string;
-  archived?: boolean;
-  paused?: boolean;
+  name?: string | undefined;
+  emoji?: string | undefined;
+  archived?: boolean | undefined;
+  paused?: boolean | undefined;
 }
 
 /**
@@ -90,18 +97,19 @@ interface RoutineHabit {
  * the routine UI and `handleRoutineAction` use — so reads and writes agree.
  */
 function readRoutine(): {
-  habits: RoutineHabit[];
+  habits: Habit[];
   completions: Record<string, string[]>;
+  skips: Record<string, Record<string, HabitSkip>>;
 } {
   const state = loadRoutineState();
-  const habits = Array.isArray(state.habits)
-    ? (state.habits as RoutineHabit[])
-    : [];
+  const habits = Array.isArray(state.habits) ? state.habits : [];
   const completions =
     state.completions && typeof state.completions === "object"
       ? state.completions
       : {};
-  return { habits, completions };
+  const skips =
+    state.skips && typeof state.skips === "object" ? state.skips : {};
+  return { habits, completions, skips };
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -112,7 +120,7 @@ function mondayIndexOfDayKey(dayKey: string): number {
   return date ? getKyivMondayIndex(date) : 0;
 }
 
-function activeHabits(habits: RoutineHabit[]): RoutineHabit[] {
+function activeHabits<T extends RoutineHabit>(habits: T[]): T[] {
   return habits.filter((h) => !h.archived && !h.paused);
 }
 
@@ -120,7 +128,10 @@ function activeHabits(habits: RoutineHabit[]): RoutineHabit[] {
  * Resolve which habits a query targets: by id, by name substring, or — when
  * no filter is given — all active habits.
  */
-function selectHabits(habits: RoutineHabit[], filter: string): RoutineHabit[] {
+function selectHabits<T extends RoutineHabit>(
+  habits: T[],
+  filter: string,
+): T[] {
   if (!filter) return activeHabits(habits);
   const byId = habits.filter((h) => h.id.toLowerCase() === filter);
   if (byId.length > 0) return byId;
@@ -164,7 +175,7 @@ function scopeLabel(targets: RoutineHabit[]): string {
 export function queryHabits(action: QueryHabitsAction): ChatActionResult {
   const filter = normalizeText(action.input.habit);
   const days = clampDays(action.input.period_days, 30);
-  const { habits, completions } = readRoutine();
+  const { habits, completions, skips } = readRoutine();
 
   if (habits.length === 0) return "Немає звичок у журналі Рутини.";
 
@@ -174,37 +185,44 @@ export function queryHabits(action: QueryHabitsAction): ChatActionResult {
   }
 
   const dayKeys = lastDayKeys(days);
-  const targetIds = new Set(targets.map((h) => h.id));
+  const today = deviceDayKey();
+  // Habit-и з розкладом, паузами й `startDate` — той самий конвеєр, що в
+  // модулі Рутини (`habit_stats`, Статистика): знаменник = заплановані дні без
+  // «не зміг», а не «дні × звички». `RoutineHabit` тут лише вузький вигляд.
+  const fullTargets = targets;
+  const opts = { pausedFrom: today, todayKey: today, skips };
+  const total = calcRoutinePeriodCompletion(
+    fullTargets,
+    completions,
+    dayKeys,
+    opts,
+  );
+  const hasFlexible = fullTargets.some((h) => isFlexibleHabit(h));
+  const pct = total.pct;
+  const counts = roundedCompletionCounts(total.completed, total.scheduled);
 
-  // Done-counts per Mon-first weekday across all targeted habits.
+  // Дні тижня й «дні без жодного виконання» — лише за днями, у які щось
+  // заплановано. Гнучкі звички не мають «днів»: дробовий знаменник на день
+  // нічого не означає, тож у розбивку по днях вони не входять.
+  const dayHabits = fullTargets.filter((h) => !isFlexibleHabit(h));
   const doneByWeekday = new Array<number>(7).fill(0);
   const totalByWeekday = new Array<number>(7).fill(0);
-  let doneTotal = 0;
   const missedDays: string[] = [];
-
   for (const dk of dayKeys) {
     const wd = mondayIndexOfDayKey(dk);
-    let dayDone = 0;
-    for (const id of targetIds) {
-      totalByWeekday[wd] = (totalByWeekday[wd] ?? 0) + 1;
-      const list = completions[id];
-      if (Array.isArray(list) && list.includes(dk)) {
-        doneByWeekday[wd] = (doneByWeekday[wd] ?? 0) + 1;
-        dayDone += 1;
-        doneTotal += 1;
-      }
-    }
-    if (dayDone === 0 && missedDays.length < 5) missedDays.push(dk);
+    const day = calcRoutinePeriodCompletion(dayHabits, completions, [dk], opts);
+    totalByWeekday[wd] = (totalByWeekday[wd] ?? 0) + day.scheduled;
+    doneByWeekday[wd] = (doneByWeekday[wd] ?? 0) + day.completed;
+    const anyDone = fullTargets.some((h) => completions[h.id]?.includes(dk));
+    if (!anyDone && (day.scheduled > 0 || hasFlexible) && missedDays.length < 5)
+      missedDays.push(dk);
   }
-
-  const possible = days * targetIds.size;
-  const pct = possible > 0 ? round((doneTotal / possible) * 100) : 0;
 
   // Best / worst weekday by completion rate (only weekdays that occurred).
   const rates = WEEKDAY_LABEL_UK.map((label, i) => {
-    const total = totalByWeekday[i] ?? 0;
+    const t = totalByWeekday[i] ?? 0;
     const done = doneByWeekday[i] ?? 0;
-    return { label, rate: total > 0 ? done / total : null };
+    return { label, rate: t > 0 ? done / t : null };
   }).filter((r): r is { label: string; rate: number } => r.rate !== null);
   const best = [...rates].sort((a, b) => b.rate - a.rate)[0];
   const worst = [...rates].sort((a, b) => a.rate - b.rate)[0];
@@ -213,7 +231,13 @@ export function queryHabits(action: QueryHabitsAction): ChatActionResult {
 
   const lines = [
     `Статистика ${scope} за ${days} днів:`,
-    `Виконано: ${doneTotal}/${possible} (${formatNumberUk(pct)}%)`,
+    // Гнучкі звички («N разів на тиждень»): лише відсоток, без «N/M»
+    // (дробовий знаменник, рішення власника 2026-11-29).
+    total.scheduled === 0
+      ? "Виконано: у цьому періоді ще нічого не заплановано"
+      : hasFlexible
+        ? `Виконано: ${formatNumberUk(pct)}%`
+        : `Виконано: ${counts.completed}/${counts.scheduled} (${formatNumberUk(pct)}%)`,
   ];
   if (best && worst) {
     lines.push(

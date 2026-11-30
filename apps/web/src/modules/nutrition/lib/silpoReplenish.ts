@@ -28,6 +28,10 @@ import { toKyivISODate } from "@sergeant/shared";
 import type { SilpoReceiptItemDto } from "@shared/api";
 import type { PantryItem } from "./pantryTextParser";
 import { receiptQtyToGrams } from "@shared/lib/format/receiptQty";
+import {
+  formatDateTimeShort,
+  KYIV_TIME_ZONE,
+} from "@shared/lib/time/formatDate";
 
 export interface SilpoReplenishRow {
   item: SilpoReceiptItemDto;
@@ -88,6 +92,19 @@ const DAY_MS = 86_400_000;
 
 export function isStaleReceipt(purchasedAt: string, nowMs: number): boolean {
   return nowMs - Date.parse(purchasedAt) > STALE_RECEIPT_DAYS * DAY_MS;
+}
+
+/**
+ * Заголовок чека «28 лист., 14:05»: час розрізняє кілька чеків одного дня,
+ * рік з'являється лише для чека не з поточного року. Фінансовий запис, тож
+ * Kyiv-час (domain invariants), а не TZ пристрою.
+ */
+export function receiptDate(purchasedAt: string, nowMs = Date.now()): string {
+  const year = (d: string | number) => toKyivISODate(d).slice(0, 4);
+  return formatDateTimeShort(new Date(purchasedAt), {
+    timeZone: KYIV_TIME_ZONE,
+    withYear: year(purchasedAt) !== year(nowMs),
+  });
 }
 
 /** Повні дні від покупки до `nowMs`: «куплено 9 днів тому». */
@@ -183,9 +200,8 @@ export function buildPantrySkipUpdate(
 }
 
 /**
- * Перетворює ПІДТВЕРДЖЕНІ рядки (вже відфільтровані викликачем - `checked`
- * у ручному потоці, «всі groceries» в автоімпорті) на `PantryItem[]` для
- * `upsertItem`/`upsertItemForAutoImport`.
+ * Перетворює ПІДТВЕРДЖЕНІ рядки (вже відфільтровані викликачем за
+ * `checked`) на `PantryItem[]` для `upsertItem`.
  *
  * Кожен рядок їде під СВОЄЮ родовою назвою, а повна назва з чека зберігається
  * варіантом (джерелом). `purchasedAt` - день ПОКУПКИ (Київ), не день

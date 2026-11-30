@@ -2,19 +2,35 @@
  * Last validated: 2026-09-11
  * Status: Active
  */
+import { useMemo, useState } from "react";
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { SESSION_FOCUS_FALLBACK } from "./focusFallback";
 import type { WorkoutGroup, WorkoutItem } from "@sergeant/fizruk-domain";
 import { Button } from "@shared/components/ui/Button";
+import {
+  DropdownMenu,
+  type DropdownMenuItem,
+} from "@shared/components/ui/DropdownMenu";
+import { Icon } from "@shared/components/ui/Icon";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
+import {
+  hasCountedProgress,
+  moveBlockedReason,
+  type ReplacementExercise,
+} from "../../lib/sessionItemOps";
+import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { fmtLoose } from "../../lib/numberFmt";
 import type { LastByExerciseEntry } from "../workouts/WorkoutItemLastTimeHint";
 import { filterNonEmptyStrengthSets } from "../workouts/WorkoutItemLastTimeHint";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemMeasure, itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
-import { formatMeasureSets } from "../../lib/measureFormat";
+import {
+  formatClockMinSec,
+  formatDistanceHuman,
+  formatMeasureSets,
+} from "../../lib/measureFormat";
 import { summarizeRecoveryChip } from "../workouts/WorkoutItemRecoveryChip";
 import {
   groupMemberPosition,
@@ -22,6 +38,8 @@ import {
   setsProgressLabel,
   type SessionItemState,
 } from "./sessionLib";
+
+const copy = messages.fizruk.sessionReorder;
 
 export interface SessionExerciseListProps {
   items: WorkoutItem[];
@@ -37,6 +55,19 @@ export interface SessionExerciseListProps {
   selectMode: boolean;
   selected: Set<string>;
   onToggleSelect: (itemId: string) => void;
+  /** Порядок: -1 вище, +1 нижче. Без пропа меню порядку не показується. */
+  onMoveItem?:
+    | ((
+        itemId: string,
+        direction: -1 | 1,
+        groups: readonly WorkoutGroup[],
+      ) => void)
+    | undefined;
+  /** Заміна вправи на місці (див. `useSessionItemEditing`). */
+  onReplaceItem?:
+    ((itemId: string, exercise: ReplacementExercise) => void) | undefined;
+  /** Відкрити пікер каталогу в режимі заміни вправи `itemId`. */
+  onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
 }
 
 /**
@@ -90,12 +121,16 @@ function rowSubline(
   }
   if (it.type === "time") {
     return {
-      text: it.durationSec ? `${it.durationSec}\u202Fс` : ss.cardioNoTime,
+      text: it.durationSec
+        ? formatClockMinSec(it.durationSec)
+        : ss.cardioNoTime,
       danger: false,
     };
   }
   return {
-    text: it.distanceM ? `${it.distanceM}\u202Fм` : ss.cardioNoDistance,
+    text: it.distanceM
+      ? formatDistanceHuman(it.distanceM)
+      : ss.cardioNoDistance,
     danger: false,
   };
 }
@@ -119,9 +154,68 @@ export function SessionExerciseList({
   selectMode,
   selected,
   onToggleSelect,
+  onMoveItem,
+  onReplaceItem,
+  onBrowseCatalogForReplace,
 }: SessionExerciseListProps) {
   const ss = messages.fizruk.session;
   const states = itemStates(items);
+  const [replaceId, setReplaceId] = useState<string | null>(null);
+  const replaceItem = items.find((x) => x.id === replaceId) ?? null;
+  const sessionExerciseIds = useMemo(
+    () => items.map((x) => x.exerciseId).filter(Boolean),
+    [items],
+  );
+  const doneExerciseIds = useMemo(
+    () => Object.keys(lastByExerciseId),
+    [lastByExerciseId],
+  );
+  // Усі групи сесії (унікальні) для правил порядку: члени групи суміжні.
+  const groups = useMemo(() => [...new Set(groupOf.values())], [groupOf]);
+  const canEditRows =
+    !isReadOnly && !selectMode && Boolean(onMoveItem || onReplaceItem);
+
+  const rowMenu = (it: WorkoutItem): DropdownMenuItem[] => {
+    const entries: DropdownMenuItem[] = [];
+    const sr = (label: string) => (
+      <>
+        {label}
+        <span className="sr-only">: {it.nameUk}</span>
+      </>
+    );
+    if (onMoveItem && items.length > 1) {
+      const move = (direction: -1 | 1, id: string, label: string) => {
+        const blocked = moveBlockedReason(items, groups, it.id, direction);
+        return {
+          type: "item" as const,
+          id,
+          label: sr(label),
+          textValue: label,
+          disabled: blocked !== null,
+          description: blocked === "group" ? copy.groupEdgeHint : undefined,
+          onSelect: () => onMoveItem(it.id, direction, groups),
+        };
+      };
+      entries.push(move(-1, "up", copy.moveUp), move(1, "down", copy.moveDown));
+    }
+    if (onReplaceItem) {
+      const locked = hasCountedProgress(
+        it,
+        (st) => isSetDone(st, it),
+        itemUsesSetRows(it),
+      );
+      entries.push({
+        type: "item",
+        id: "replace",
+        label: sr(copy.replace),
+        textValue: copy.replace,
+        disabled: locked,
+        description: locked ? copy.replaceLockedHint : undefined,
+        onSelect: () => setReplaceId(it.id),
+      });
+    }
+    return entries;
+  };
 
   if (items.length === 0) {
     return (
@@ -135,12 +229,12 @@ export function SessionExerciseList({
             <Button
               variant="solid"
               tone="neutral"
-
               className="h-11 w-full"
               onClick={onAddExercise}
               {...focusFallbackProps(SESSION_FOCUS_FALLBACK)}
               aria-label={ss.addExerciseAria}
             >
+              <Icon name="plus" size="sm" aria-hidden />
               {ss.addExercise}
             </Button>
           </div>
@@ -164,7 +258,7 @@ export function SessionExerciseList({
           const isCurrent = state === "current" && !isReadOnly;
           const checked = selected.has(it.id);
           return (
-            <li key={it.id}>
+            <li key={it.id} className="flex items-center">
               <button
                 type="button"
                 role={selectMode ? "checkbox" : undefined}
@@ -179,7 +273,7 @@ export function SessionExerciseList({
                   selectMode ? onToggleSelect(it.id) : onOpenItem(it.id)
                 }
                 className={cn(
-                  "focus-ring flex min-h-[72px] w-full items-center gap-3 py-2.5 pr-3 text-left transition-colors",
+                  "focus-ring flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 text-left transition-colors",
                   // Ліва акцентна рейка звʼязує сусідні рядки однієї групи:
                   // самих міток A1/A2 було замало, щоб побачити суперсет як
                   // одне ціле (браузерний прохід 2026-09-11). Контейнера тут
@@ -244,10 +338,54 @@ export function SessionExerciseList({
                   </span>
                 </span>
               </button>
+              {canEditRows ? (
+                <div className="shrink-0 pr-2">
+                  <DropdownMenu
+                    ariaLabel={`${copy.rowMenu}: ${it.nameUk}`}
+                    items={rowMenu(it)}
+                    placement="bottom-end"
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        tone="neutral"
+                        size="md"
+                        iconOnly
+                        type="button"
+                        aria-label={`${copy.rowMenu}: ${it.nameUk}`}
+                      >
+                        <Icon name="more-horizontal" size="md" aria-hidden />
+                      </Button>
+                    }
+                  />
+                </div>
+              ) : null}
             </li>
           );
         })}
       </ul>
+      {onReplaceItem ? (
+        <ReplaceExerciseSheet
+          open={replaceItem !== null}
+          item={replaceItem}
+          sessionExerciseIds={sessionExerciseIds}
+          doneExerciseIds={doneExerciseIds}
+          recBy={recBy}
+          injurySites={injurySites}
+          onClose={() => setReplaceId(null)}
+          onPick={(exercise) => {
+            if (replaceItem) onReplaceItem(replaceItem.id, exercise);
+            setReplaceId(null);
+          }}
+          onBrowseCatalog={
+            onBrowseCatalogForReplace && replaceItem
+              ? () => {
+                  onBrowseCatalogForReplace(replaceItem.id);
+                  setReplaceId(null);
+                }
+              : undefined
+          }
+        />
+      ) : null}
       {/* «+ Вправа» тут НЕМАЄ навмисно: дію несе докована панель, яка
           видима завжди. Два однакові CTA на одному короткому екрані —
           те, що показав браузерний прохід 2026-09-11. */}

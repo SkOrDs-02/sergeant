@@ -17,7 +17,11 @@ import {
   normalizeHabitCounterFields,
   normalizeHabitCounts,
 } from "./counterFields.js";
-import { dateKeyFromDate } from "./dateKeys.js";
+import {
+  dateKeyFromDate,
+  isValidDateKey,
+  normalizeDateKey,
+} from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, upgradeHabitGlyph } from "./glyphs.js";
 import { reconcileHabitOrder } from "./habitOrder.js";
 import {
@@ -40,8 +44,6 @@ export const ROUTINE_EVENT = "hub-routine-storage";
 
 /** Custom DOM event name emitted when persistence fails (quota etc.). */
 export const ROUTINE_STORAGE_ERROR = "hub-routine-storage-error";
-
-const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Current on-disk schema version. Bump with any breaking shape change.
@@ -78,9 +80,63 @@ export function normalizeCompletionList(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
   for (const v of list) {
-    if (typeof v === "string" && DATE_KEY_RE.test(v)) seen.add(v);
+    if (typeof v === "string" && isValidDateKey(v)) seen.add(v);
   }
   return [...seen].sort();
+}
+
+/**
+ * Запасний `startDate` із `createdAt`: ISO-момент → день ПРИСТРОЮ
+ * (ADR-0078), а не UTC-зріз `slice(0, 10)`, що о 00:30 за Києвом давав
+ * учорашню дату. Не парситься → день за самим рядком чи сьогодні.
+ */
+function fallbackStartDate(createdAt: unknown): string {
+  if (typeof createdAt === "string" || typeof createdAt === "number") {
+    // Дата без часу вже є ключем: `new Date("2026-07-20")` це UTC-північ, і
+    // на захід від UTC дав би день раніше.
+    if (typeof createdAt === "string" && isValidDateKey(createdAt.trim())) {
+      return createdAt.trim();
+    }
+    const d = new Date(createdAt);
+    if (!Number.isNaN(d.getTime())) return dateKeyFromDate(d);
+    const head = normalizeDateKey(String(createdAt));
+    if (head) return head;
+  }
+  return dateKeyFromDate(new Date());
+}
+
+/** `weekdays` → відсортовані унікальні цілі 0..6 (рядкові цифри приводяться). */
+function normalizeWeekdays(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [0, 1, 2, 3, 4, 5, 6];
+  const out = new Set<number>();
+  for (const v of raw) {
+    const n = typeof v === "string" && /^\d$/.test(v.trim()) ? Number(v) : v;
+    if (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 6) {
+      out.add(n);
+    }
+  }
+  return out.size > 0 ? [...out].sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6];
+}
+
+/**
+ * Сирі елементи `habits` → читабельні записи. Відкидаємо лише не-обʼєкти й
+ * записи без id; числовий id приводиться до рядка, а звичка без `name`
+ * лишається (порожнє імʼя): її відмітки й місце в порядку інакше стали б
+ * сиротами.
+ */
+function usableRawHabits(raw: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (const h of raw) {
+    if (!h || typeof h !== "object" || Array.isArray(h)) continue;
+    const src = h as Record<string, unknown>;
+    const id = src["id"];
+    if (typeof id === "string" && id) {
+      out.push(src);
+    } else if (typeof id === "number" && Number.isFinite(id)) {
+      out.push({ ...src, id: String(id) });
+    }
+  }
+  return out;
 }
 
 /** Coerce the whole completions map into `{ [habitId]: sortedUniqueDateKeys }`. */
@@ -106,11 +162,11 @@ export function normalizePauseIntervals(raw: unknown): PauseInterval[] {
   for (const v of raw) {
     if (!v || typeof v !== "object") continue;
     const iv = v as Partial<PauseInterval>;
-    if (typeof iv.from !== "string" || !DATE_KEY_RE.test(iv.from)) continue;
+    if (typeof iv.from !== "string" || !isValidDateKey(iv.from)) continue;
     const to =
       iv.to === null || iv.to === undefined
         ? null
-        : typeof iv.to === "string" && DATE_KEY_RE.test(iv.to)
+        : isValidDateKey(iv.to)
           ? iv.to
           : undefined;
     if (to === undefined) continue;
@@ -141,7 +197,7 @@ export function normalizeSkipMap(raw: unknown): Record<string, HabitSkip> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out: Record<string, HabitSkip> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!DATE_KEY_RE.test(k)) continue;
+    if (!isValidDateKey(k)) continue;
     if (!v || typeof v !== "object") continue;
     const s = v as Partial<HabitSkip>;
     const reason = SKIP_REASONS.includes(s.reason as SkipReason)
@@ -177,23 +233,26 @@ export function normalizeSkipsMap(
 export function normalizeHabit(h: unknown): Habit {
   if (!h || typeof h !== "object") return h as Habit;
   const src = h as Partial<Habit> & Record<string, unknown>;
-  const created = src.createdAt
-    ? String(src.createdAt).slice(0, 10)
-    : dateKeyFromDate(new Date());
+  const created = fallbackStartDate(src.createdAt);
   const out: Habit = {
     ...(src as Habit),
+    name:
+      typeof src["name"] === "string"
+        ? src.name
+        : typeof src["name"] === "number"
+          ? String(src["name"])
+          : "",
     // Гліф: legacy emoji → канонічний slug на кожному читанні. Див.
     // `glyphs.ts` — батч-міграції в БД немає, наступний запис закріплює.
     emoji: upgradeHabitGlyph(src.emoji) ?? DEFAULT_ROUTINE_GLYPH,
     recurrence: (src.recurrence as Habit["recurrence"]) || "daily",
-    startDate: src.startDate || created,
-    endDate: src.endDate === undefined ? null : (src.endDate ?? null),
+    // Не-`YYYY-MM-DD`: ISO → перші 10 символів, сміття → з createdAt (start)
+    // чи без межі (end).
+    startDate: normalizeDateKey(src.startDate) ?? created,
+    endDate: normalizeDateKey(src.endDate),
     timeOfDay: src.timeOfDay === undefined ? "" : String(src.timeOfDay),
     reminderTimes: normalizeReminderTimesStorage(src.reminderTimes),
-    weekdays:
-      Array.isArray(src.weekdays) && src.weekdays.length > 0
-        ? (src.weekdays as number[])
-        : [0, 1, 2, 3, 4, 5, 6],
+    weekdays: normalizeWeekdays(src.weekdays),
     pauseIntervals: normalizePauseIntervals(src.pauseIntervals),
     weeklyTargetHistory: normalizeWeeklyTargetHistory(
       src.weeklyTargetHistory as WeeklyTargetInterval[] | undefined,
@@ -214,7 +273,10 @@ export function normalizeCategory(c: unknown): Category {
   if (!c || typeof c !== "object") return c as Category;
   const src = c as Partial<Category> & Record<string, unknown>;
   const glyph = upgradeHabitGlyph(src.emoji);
-  const base: Category = { id: String(src.id), name: String(src.name ?? "") };
+  const base: Category = {
+    id: String(src["id"]),
+    name: String(src.name ?? ""),
+  };
   return glyph ? { ...base, emoji: glyph } : base;
 }
 
@@ -282,11 +344,17 @@ export function normalizeRoutineState(raw: unknown): RoutineState {
     ...base,
     ...p,
     prefs: { ...base.prefs, ...((p.prefs as RoutineState["prefs"]) || {}) },
-    tags: Array.isArray(p.tags) ? p.tags : [],
-    categories: Array.isArray(p.categories)
-      ? p.categories.map(normalizeCategory)
+    tags: Array.isArray(p.tags)
+      ? p.tags.filter((t) => t && typeof t === "object")
       : [],
-    habits: Array.isArray(p.habits) ? p.habits.map(normalizeHabit) : [],
+    categories: Array.isArray(p.categories)
+      ? p.categories
+          .filter((c) => c && typeof c === "object")
+          .map(normalizeCategory)
+      : [],
+    habits: Array.isArray(p.habits)
+      ? usableRawHabits(p.habits).map(normalizeHabit)
+      : [],
     completions: normalizeCompletionsMap(p.completions),
     skips: normalizeSkipsMap(p.skips),
     counts: normalizeHabitCounts(p.counts),
