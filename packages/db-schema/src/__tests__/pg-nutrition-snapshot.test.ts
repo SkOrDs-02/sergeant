@@ -251,6 +251,9 @@ describe("pg/nutritionPrefs schema snapshot", () => {
       "active_pantry_id",
       "created_at",
       "updated_at",
+      // Міграція 181: суто серверні мітки зміни по ключах (LWW патча).
+      "prefs_key_ts",
+      "prefs_key_ts_at",
     ]);
   });
 
