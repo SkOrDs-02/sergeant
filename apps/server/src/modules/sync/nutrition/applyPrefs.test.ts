@@ -159,6 +159,52 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
     });
   });
 
+  it("зарезервований ключ мітки pantry у патчі відкидається: pantry змінюється, ключ не потрапляє в prefs_json", async () => {
+    const fake = new FakeClient(
+      {
+        updated_at: OLDER,
+        prefs_json: { a: 1 },
+        prefs_key_ts: { a: 1, "@active_pantry_id": TS.getTime() - 1000 },
+        key_ts_valid: true,
+        active_pantry_id: "home",
+      },
+      [
+        {
+          prefs_json: { a: 1, recipePantryMode: "only" },
+          active_pantry_id: "work",
+        },
+      ],
+    );
+    const o = op({
+      user_id: "u1",
+      prefs_json: { "@active_pantry_id": "x", recipePantryMode: "only" },
+      prefs_merge: true,
+      active_pantry_id: "work",
+    });
+
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res).toMatchObject({ status: "applied" });
+
+    const upd = fake.queries[fake.queries.length - 1]!;
+    expect(upd.params[0]).toBe('{"recipePantryMode":"only"}');
+    expect(upd.params[4]).toBe(true); // pantryOk
+    const keyTs = JSON.parse(upd.params[5] as string) as Record<string, number>;
+    expect(keyTs["@active_pantry_id"]).toBe(TS.getTime());
+    expect(keyTs["recipePantryMode"]).toBe(TS.getTime());
+    expect(String(o.row["prefs_json"])).not.toContain("@active_pantry_id");
+  });
+
+  it("повна заміна відкидає зарезервований ключ мітки pantry із blob-а", async () => {
+    const fake = new FakeClient({ updated_at: OLDER });
+    const o = op({
+      user_id: "u1",
+      prefs_json: '{"@active_pantry_id":"x","waterGoalMl":2000}',
+    });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    const upd = fake.queries[fake.queries.length - 1]!;
+    expect(upd.params[0]).toBe('{"waterGoalMl":2000}');
+  });
+
   it("без ключа active_pantry_id у патчі журнал його не отримує", async () => {
     const fake = new FakeClient({ updated_at: OLDER }, [
       { prefs_json: { a: 1 }, active_pantry_id: "home" },

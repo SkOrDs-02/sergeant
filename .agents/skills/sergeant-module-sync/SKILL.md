@@ -23,7 +23,7 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 ## Інваріанти модуля
 
-- Конфлікти — per-row LWW; не вигадуй мерж-стратегій поза `applySync`.
+- Конфлікти — per-row LWW; не вигадуй мерж-стратегій поза `applySync`. Виняток: патч `nutrition_prefs` (`prefs_merge`) вирішується LWW по КЛЮЧАХ (міграція 181, журнал 2026-11-30), повна заміна лишається по рядку; будь-яка інша стратегія злиття й далі живе в межах `applySync`.
 - День-ключ синхронізованих особистих сутностей — device-local ([ADR-0078](../../../docs/governance/adr/0078-day-boundary-device-local.md)); сервер НЕ перезаписує його своєю таймзоною.
 - Зміна форми sync-відповіді — контрактна трійка server ↔ `packages/api-client` ↔ contract-тест (Hard Rule #3); `bigint` → `Number()` (Hard Rule #1).
 

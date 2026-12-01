@@ -55,6 +55,7 @@ const USERS = [
   "npp-n",
   "npp-o",
   "npp-p",
+  "npp-rsv",
 ];
 
 async function runMigrations(p: pg.Pool): Promise<void> {
@@ -665,6 +666,24 @@ describe("nutrition_prefs: LWW по ключах патча (міграція 18
     // Патч без pantry-ключа в рядку не чіпає pantry навіть з новою міткою.
     await push(u, "dev-B", [patchOp(u, { waterGoalMl: 3000 }, iso(4000))]);
     expect((await keyTsRow(u)).pantry).toBe("cabin");
+  });
+
+  it("(13а) зарезервований ключ @active_pantry_id у патчі відкидається: pantry змінюється, ключа немає в prefs_json", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = "npp-rsv";
+    await push(u, "dev-A", [prefsOp(u, { prefs_json: json(FULL) }, iso(0))]);
+    const o = patchOp(
+      u,
+      { "@active_pantry_id": "x", recipePantryMode: "only" },
+      iso(3000),
+    );
+    (o["row"] as Record<string, unknown>)["active_pantry_id"] = "work";
+    const [res] = await push(u, "dev-B", [o]);
+    expect(res?.status).toBe("applied");
+    expect((await keyTsRow(u)).pantry).toBe("work");
+    const row = await dbRow(u);
+    expect(row?.prefs).not.toHaveProperty("@active_pantry_id");
+    expect(row?.prefs["recipePantryMode"]).toBe("only");
   });
 
   it("(14) pantry програв, а ключ патча виграв: журнал несе серверний active_pantry_id, пристрій C отримує «home»", async (ctx) => {

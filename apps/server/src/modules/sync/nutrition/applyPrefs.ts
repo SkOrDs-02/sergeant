@@ -153,6 +153,9 @@ export async function applyNutritionPrefs(
   if (row[NUTRITION_PREFS_MERGE_FIELD] === true) {
     patch = parsePrefsPatch(row["prefs_json"]);
     if (!patch) return { status: "rejected", reason: "invalid_prefs_patch" };
+    // Зарезервований ключ мітки pantry не є ключем prefs: інакше він ділить слот
+    // карти з колонкою `active_pantry_id` і перевірка pantry програє сама собі.
+    delete patch[ACTIVE_PANTRY_TS_KEY];
   }
 
   const clientMs = clientTs.getTime();
@@ -173,9 +176,17 @@ export async function applyNutritionPrefs(
   // нема з чим, тож патч і є перший знімок. Журнал отримує його як повний
   // знімок без прапорця (див. `rewriteRowAsFullSnapshot` нижче).
 
-  const prefsJson = patch
+  let prefsJson = patch
     ? JSON.stringify(patch)
     : (toJsonbParam(row["prefs_json"]) ?? "{}");
+  if (!patch) {
+    // Повна заміна: той самий зарезервований ключ у blob-і теж відкидаємо.
+    const parsed: unknown = JSON.parse(prefsJson);
+    if (isPlainObject(parsed) && ACTIVE_PANTRY_TS_KEY in parsed) {
+      delete parsed[ACTIVE_PANTRY_TS_KEY];
+      prefsJson = JSON.stringify(parsed);
+    }
+  }
   const activePantryId =
     typeof row["active_pantry_id"] === "string"
       ? row["active_pantry_id"]
