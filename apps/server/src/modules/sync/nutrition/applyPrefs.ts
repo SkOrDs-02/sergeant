@@ -185,6 +185,8 @@ export async function applyNutritionPrefs(
     if (isPlainObject(parsed) && ACTIVE_PANTRY_TS_KEY in parsed) {
       delete parsed[ACTIVE_PANTRY_TS_KEY];
       prefsJson = JSON.stringify(parsed);
+      // Журнал і стрім несуть той самий очищений blob, що й база.
+      rewriteRowAsFullSnapshot(row, prefsJson);
     }
   }
   const activePantryId =

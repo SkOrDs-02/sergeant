@@ -203,6 +203,25 @@ describe("applyNutritionPrefs: prefs_merge (data-04)", () => {
     await applyNutritionPrefs(asClient(fake), o, "u1", TS);
     const upd = fake.queries[fake.queries.length - 1]!;
     expect(upd.params[0]).toBe('{"waterGoalMl":2000}');
+    expect(o.row["prefs_json"]).toBe('{"waterGoalMl":2000}');
+  });
+
+  it("повна заміна без рядка: журнал теж без зарезервованого ключа", async () => {
+    const fake = new FakeClient(null);
+    const o = op({
+      user_id: "u1",
+      prefs_json: '{"@active_pantry_id":"x","waterGoalMl":2000}',
+    });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(o.row["prefs_json"]).toBe('{"waterGoalMl":2000}');
+  });
+
+  it("повна заміна без зарезервованого ключа лишає рядок журналу як є", async () => {
+    const fake = new FakeClient({ updated_at: OLDER });
+    const raw = '{"waterGoalMl":2000}';
+    const o = op({ user_id: "u1", prefs_json: raw });
+    await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(o.row["prefs_json"]).toBe(raw);
   });
 
   it("без ключа active_pantry_id у патчі журнал його не отримує", async () => {
