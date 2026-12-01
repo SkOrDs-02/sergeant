@@ -129,8 +129,8 @@ function refundNetByMonth(
     }
     const net = netSpendWithRefunds({
       transactions,
-      txSplits: options.txSplits as never,
-      txCategories: options.txCategories as never,
+      txSplits: options.txSplits,
+      txCategories: options.txCategories,
       customCategories: options.customCategories,
       refundCredits: credits,
       inWindow: (tx) => idsInMonth.has(tx.id),

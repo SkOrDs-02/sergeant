@@ -140,3 +140,95 @@ describe("dailyVsWeeklyPaceRule × повернення", () => {
     );
   });
 });
+
+// Ручні витрати ділять кошик категорії з банком (як в Огляді й Плані:
+// `txForStats = bank + manual`), тож кредит повернення знімає і їх.
+describe("картки темпу × повернення від ручних витрат", () => {
+  const manual = (id: string, uah: number, iso: string) => ({
+    id,
+    amount: uah,
+    date: iso,
+    category: "food",
+  });
+
+  describe("dailyVsWeeklyPaceRule", () => {
+    const NOW = "2025-06-17T12:00:00Z"; // 15:00 за Києвом
+    const prev = [11, 12, 13, 14, 15, 16].map((d) =>
+      tx(`p${d}`, 200, `2025-06-${d}T09:00:00Z`),
+    );
+
+    it("S8: ручна 1000 і повернення 300 → 700, без банку сьогодні", () => {
+      const c = ctx(NOW, {
+        transactions: prev,
+        txCategories: CATS,
+        manualExpenses: [manual("m1", 1000, "2025-06-17T09:00:00Z")],
+        refundCredits: [credit(300, "2025-06-17T10:00:00Z")],
+      });
+      expect(evaluateDailyPace(c)?.todaySpend).toBe(700);
+    });
+
+    it("S9: банк 900.99 + ручна 1000, повернення 1500 → 401 (1900.99 − 1500, округлено)", () => {
+      const c = ctx(NOW, {
+        transactions: [...prev, tx("b", 900.99, "2025-06-17T08:00:00Z")],
+        txCategories: { ...CATS, b: "food" },
+        manualExpenses: [manual("m1", 1000, "2025-06-17T09:00:00Z")],
+        refundCredits: [credit(1500, "2025-06-17T10:00:00Z")],
+      });
+      expect(evaluateDailyPace(c)?.todaySpend).toBe(401);
+    });
+
+    it("без повернень ручна сума лишається сирою", () => {
+      const c = ctx(NOW, {
+        transactions: prev,
+        txCategories: CATS,
+        manualExpenses: [manual("m1", 1000, "2025-06-17T09:00:00Z")],
+      });
+      expect(evaluateDailyPace(c)?.todaySpend).toBe(1000);
+    });
+
+    it("виключена ручна витрата не потрапляє в агрегат із кредитами", () => {
+      const c = ctx(NOW, {
+        transactions: prev,
+        txCategories: CATS,
+        manualExpenses: [manual("m1", 1000, "2025-06-17T09:00:00Z")],
+        excludedTxIds: new Set(["manual_m1"]),
+        refundCredits: [credit(300, "2025-06-17T10:00:00Z")],
+      });
+      expect(evaluateDailyPace(c)).toBeNull();
+    });
+  });
+
+  describe("spendingVelocityRule", () => {
+    const NOW = "2025-06-18T12:00:00Z"; // середа
+
+    it("поточний тиждень: ручна 900 − повернення 600 = 300 проти 1000", () => {
+      const recs = spendingVelocityRule.evaluate(
+        ctx(NOW, {
+          transactions: [tx("prev", 1000, "2025-06-10T10:00:00Z")],
+          txCategories: { prev: "food" },
+          manualExpenses: [manual("m1", 900, "2025-06-17T10:00:00Z")],
+          refundCredits: [credit(600, "2025-06-17T11:00:00Z")],
+        }),
+      );
+      expect(recs[0]?.id).toBe(WEEKLY_PACE_LOW_REC_ID);
+      expect(recs[0]?.body).toContain(
+        `${formatNumberUk(300)} ₴ vs ${formatNumberUk(1000)} ₴`,
+      );
+    });
+
+    it("минулий тиждень рахується так само: ручна 1000 − повернення 400 = 600", () => {
+      const recs = spendingVelocityRule.evaluate(
+        ctx(NOW, {
+          transactions: [tx("this", 1500, "2025-06-17T10:00:00Z")],
+          txCategories: { this: "food" },
+          manualExpenses: [manual("m1", 1000, "2025-06-10T10:00:00Z")],
+          refundCredits: [credit(400, "2025-06-11T11:00:00Z")],
+        }),
+      );
+      expect(recs[0]?.id).toBe(WEEKLY_PACE_HIGH_REC_ID);
+      expect(recs[0]?.body).toContain(
+        `${formatNumberUk(1500)} ₴ vs ${formatNumberUk(600)} ₴`,
+      );
+    });
+  });
+});
