@@ -137,7 +137,8 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   },
   {
     name: "hide_transaction",
-    description: "Приховати операцію зі статистики.",
+    description:
+      "Приховати операцію зі статистики, не видаляючи її. Для банківських (Монобанк) операцій, які видалити не можна, і коли людина прямо просить прибрати операцію зі статистики чи звітів. Ручний запис (позначка «вручну», або id з результату create_transaction) на прохання «видали» не ховай — для нього delete_transaction.",
     input_schema: {
       type: "object",
       properties: {
@@ -214,7 +215,8 @@ export const FINYK_TOOLS: AnthropicTool[] = [
         },
         date: {
           type: "string",
-          description: "Дата YYYY-MM-DD (опційно, за замовчуванням — сьогодні)",
+          description:
+            "Дата YYYY-MM-DD (опційно, за замовчуванням — сьогодні). Якщо людина назвала час — YYYY-MM-DDTHH:MM; час сам не вигадуй.",
         },
       },
       required: ["amount"],
@@ -223,13 +225,14 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "delete_transaction",
     description:
-      "Видалити ручну операцію з Фініка. Приймає id ручної операції (починається з 'm_') — такий, як у блоці [Останні операції]. Монобанк-операції видалити не можна — для них використовуй hide_transaction. Ідемпотентно: якщо операції немає — повертає відповідне повідомлення.",
+      "Видалити ручну операцію з Фініка — запис, який людина внесла сама (форма або create_transaction). На «видали/прибери витрату» для ручного запису бери саме цей інструмент. Ручний запис — це id з результату create_transaction або рядок із позначкою «вручну» у find_transaction чи блоці [Останні операції]; формат id буває будь-який (m_…, mx_…, UUID), тож не визначай його за префіксом. Банківську (Монобанк) операцію видалити не можна — для неї hide_transaction. Ідемпотентно: якщо операції немає — повертає відповідне повідомлення.",
     input_schema: {
       type: "object",
       properties: {
         tx_id: {
           type: "string",
-          description: "ID ручної операції (формат 'm_...'). Напр. 'm_abc123'",
+          description:
+            "ID ручної операції, як у результаті create_transaction чи find_transaction",
         },
       },
       required: ["tx_id"],

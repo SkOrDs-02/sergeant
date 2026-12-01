@@ -215,7 +215,13 @@ function formatTxList(items: FinykSearchTx[]): string {
       const category = tx.category ? ` · ${tx.category}` : "";
       const desc = tx.description ? ` · ${tx.description}` : "";
       const source = txSourceOf(tx);
-      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}`;
+      // Позначка «вручну» — єдиний сигнал моделі, що запис можна видалити
+      // (`delete_transaction`), а не лише приховати: id ручного запису буває
+      // будь-якого формату (`m_…`, `mx_…`, серверний UUID), тож за префіксом
+      // модель їх не розрізнить (прогін prod-2026-11-30, P7c). Той самий формат
+      // чекають кейси стенда (`toolSelectionCases/followUp.ts`).
+      const origin = source === "manual" ? " · вручну" : "";
+      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}${origin}`;
     })
     .join("; ");
 }

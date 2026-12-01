@@ -619,8 +619,8 @@ describe("rateLimitExpress — Redis path", () => {
     //
     // AI-3 (`docs/work/specs/audits/2026-09-01-product-audit/findings.md`) —
     // копія тепер називає конкретний час очікування (`retryAfterSec` +
-    // `pluralSeconds`), а не голе «пізніше»; для fresh 1-req/60s bucket-а
-    // блокований запит бачить повне вікно — 60 секунд.
+    // `formatRetryWait`), а не голе «пізніше»; для fresh 1-req/60s bucket-а
+    // блокований запит бачить повне вікно — 60 с, тобто «1 хвилину».
     vi.mocked(getRedis).mockReturnValue(null);
     const key = `mw:body_${Math.random().toString(36).slice(2)}`;
     const middleware = rateLimitExpress({ key, limit: 1, windowMs: 60_000 });
@@ -650,11 +650,36 @@ describe("rateLimitExpress — Redis path", () => {
     // fields must be present and equal (M3 contract).
     expect(body).toEqual(
       expect.objectContaining({
-        error: "Забагато запитів. Спробуй через 60 секунд.",
-        message: "Забагато запитів. Спробуй через 60 секунд.",
+        error: "Забагато запитів. Спробуй через 1 хвилину.",
+        message: "Забагато запитів. Спробуй через 1 хвилину.",
         code: "RATE_LIMIT_IP",
       }),
     );
+  });
+
+  it("names a long wait in minutes rounded up, not raw seconds", async () => {
+    // Вікно входу 15 хв: раніше людина бачила «через 900 секунд».
+    vi.mocked(getRedis).mockReturnValue(null);
+    const key = `mw:minutes_${Math.random().toString(36).slice(2)}`;
+    const middleware = rateLimitExpress({ key, limit: 1, windowMs: 900_000 });
+    const req = makeReq("10.0.0.98");
+    const res = () =>
+      ({
+        setHeader: vi.fn(),
+        status: vi.fn().mockReturnThis(),
+        json: vi.fn(),
+      }) as unknown as {
+        setHeader: ReturnType<typeof vi.fn>;
+        status: ReturnType<typeof vi.fn>;
+        json: ReturnType<typeof vi.fn>;
+      };
+    await middleware(req, res() as never, vi.fn());
+    const blocked = res();
+    await middleware(req, blocked as never, vi.fn());
+
+    const body = blocked.json.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body["message"]).toBe("Забагато запитів. Спробуй через 15 хвилин.");
+    expect(blocked.setHeader).toHaveBeenCalledWith("Retry-After", "900");
   });
 });
 
@@ -1351,8 +1376,9 @@ describe("sustained same-subject bucket (AI-3)", () => {
     expect(status).toHaveBeenCalledWith(429);
     const body = json.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).toMatchObject({ code: "RATE_LIMIT_SUSTAINED" });
-    // Копія називає конкретний час очікування, не голе «пізніше».
-    expect(body["message"]).toMatch(/через \d+ секунд/);
+    // Копія називає конкретний час очікування, не голе «пізніше»; вікно
+    // sustained-бакета 5 хв, тож рахунок іде хвилинами (`formatRetryWait`).
+    expect(body["message"]).toMatch(/через \d+ хвилин[иу]?\./);
   });
 
   it("burst bucket still blocks first when it is the tighter of the two", async () => {

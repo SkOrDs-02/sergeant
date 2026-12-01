@@ -491,3 +491,26 @@ describe("bv-chat-search-date: find_transaction рахує день ручної
     expect(yesterday).toBe("Операцій за цими фільтрами не знайдено.");
   });
 });
+
+describe("find_transaction позначає ручні записи (prod-2026-11-30, P7c)", () => {
+  it("ручний запис із серверним UUID несе «вручну», id лишається першим", () => {
+    // Витрата з чату має серверний UUID, без префікса `m_`; без позначки
+    // модель приймала її за банківську і ховала замість видалити.
+    cacheState.manualExpenses = [
+      {
+        id: "5c47e0d2-1111-4a2b-9c3d-0123456789ab",
+        date: "2026-11-30T09:15:00Z",
+        description: "кава",
+        amount: 50,
+        type: "expense",
+      },
+    ];
+    const out = findTransaction({
+      name: "find_transaction",
+      input: { query: "кава" },
+    });
+    expect(out).toBe(
+      "Знайдено 1 операц.: 5c47e0d2-1111-4a2b-9c3d-0123456789ab: 2026-11-30 · 50 грн · кава · вручну",
+    );
+  });
+});

@@ -81,3 +81,28 @@ const SECONDS_FORMS: UaPluralForms = {
 export function pluralSeconds(n: number): string {
   return pluralUa(n, SECONDS_FORMS);
 }
+
+const MINUTES_FORMS: UaPluralForms = {
+  one: "хвилину",
+  few: "хвилини",
+  many: "хвилин",
+};
+
+/** Іменник у формі, придатній для «через N ___» (rate-limit retry copy). */
+export function pluralMinutes(n: number): string {
+  return pluralUa(n, MINUTES_FORMS);
+}
+
+/**
+ * Час очікування для «Спробуй через ___»: менше 60 с секундами, від 60 с
+ * хвилинами, округленими вгору (45 с → «45 секунд», 60 с → «1 хвилину»,
+ * 61 с → «2 хвилини», 890 с → «15 хвилин»).
+ * Вгору, бо округлення вниз пообіцяло б меншу паузу, ніж дає `Retry-After`,
+ * і повтор у названий момент знову впирався б у 429.
+ */
+export function formatRetryWait(seconds: number): string {
+  const sec = Math.max(1, Math.ceil(seconds));
+  if (sec < 60) return `${sec} ${pluralSeconds(sec)}`;
+  const min = Math.ceil(sec / 60);
+  return `${min} ${pluralMinutes(min)}`;
+}

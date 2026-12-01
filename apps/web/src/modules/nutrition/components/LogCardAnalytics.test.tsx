@@ -4,7 +4,11 @@
  * Status: Active
  * Unit tests for the journal analytics/trends sub-card.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import { flatMatch } from "@shared/testing/numberText";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -173,5 +177,22 @@ describe("LogCardAnalytics", () => {
     expect(screen.getByTestId("week-compare")).toHaveTextContent(
       "▼ −150 ккал (минулого 2100 ккал)",
     );
+  });
+});
+
+describe("LogCardAnalytics під час першого pull (prod-2026-11-30)", () => {
+  afterEach(() => markFirstPullSettled());
+
+  it("замість «Ще немає трендів» показує завантаження, після pull повертає порожній стан", () => {
+    markFirstPullPending();
+    const { rerender } = render(
+      <LogCardAnalytics log={log} selectedDate="2026-06-20" />,
+    );
+    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.queryByText("Ще немає трендів")).toBeNull();
+
+    act(() => markFirstPullSettled());
+    rerender(<LogCardAnalytics log={log} selectedDate="2026-06-20" />);
+    expect(screen.getByText("Ще немає трендів")).toBeInTheDocument();
   });
 });
