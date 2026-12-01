@@ -25,7 +25,8 @@ describe("syncV2 wire reason/type registries", () => {
     // Міграція 171 (Фізрук): +1 `invalid_program_ref`.
     // Міграція 172 (Фізрук, тип виміру): +1 `invalid_measure`.
     // Міграція 176 (Фізрук, Фз-3 (в)): +2 `invalid_done`, `invalid_set_type`.
-    expect(APPLY_REJECT_REASONS).toHaveLength(88);
+    // Finyk 2026-11-29: +1 `client_outdated`.
+    expect(APPLY_REJECT_REASONS).toHaveLength(89);
     expect(new Set(APPLY_REJECT_REASONS).size).toBe(
       APPLY_REJECT_REASONS.length,
     );

@@ -171,8 +171,10 @@ describe("SYSTEM_PREFIX — registry-driven", () => {
   });
 
   it("aiHints are rendered in parentheses next to the tool name", () => {
-    // Spot-check: delete_transaction has aiHint "лише ручні m_<id>"
-    expect(SYSTEM_PREFIX).toContain("delete_transaction (лише ручні m_<id>)");
+    // Spot-check: ручний запис → delete, банківська → hide (prod-2026-11-30, P7c).
+    expect(SYSTEM_PREFIX).toContain(
+      "hide_transaction (банківські), delete_transaction (ручні записи)",
+    );
     expect(SYSTEM_PREFIX).toContain("update_budget (ліміт або ціль)");
     expect(SYSTEM_PREFIX).toContain("batch_categorize (dry_run спершу)");
   });

@@ -40,7 +40,9 @@ import { requeueFkViolationRejected } from "./requeueFkViolationRejected";
 import { createSyncStreamConsumer } from "./syncStreamConsumer";
 import { readPullSinceCursor } from "./syncOpCursor";
 import { observeSyncSession } from "./syncSessionSignal";
+import { captureManualExpenseConflict } from "./finykManualExpenseConflict";
 import { settleSyncBootPending } from "./initialPullState";
+import { createFinykPrefsRebuilder } from "./finykPrefsRebuild";
 
 type RuntimeFactory = () => Promise<SyncEngineWriterRuntime>;
 type ReaderRuntimeFactory = () => Promise<SyncEngineReaderRuntime>;
@@ -78,6 +80,7 @@ function reportTerminalRejection(
   void (async () => {
     try {
       const { logger } = await import("@shared/lib");
+      void import("./outdatedPrompt").then((m) => m.promptRefresh(reason));
       logger.warn("[sync] outbox op rejected terminally", {
         id,
         reason,
@@ -750,6 +753,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
     return drainedClient;
   };
 
+  const fpr = createFinykPrefsRebuilder(shared);
   let pushedSincePull = false;
   return createSyncEngineWriterRuntime({
     pushDeps: {
@@ -780,12 +784,9 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
         shared.dbSchema.markOutboxRetry(receiptClient(), id, plan),
       markRejected: async (id, reason, meta) => {
         clock.noteOutcome(reason);
-        reportTerminalRejection(
-          id,
-          reason,
-          meta,
-          clock.isSkewed() ? { skewMs: clock.skewMs() } : undefined,
-        );
+        const skew = clock.isSkewed() ? { skewMs: clock.skewMs() } : undefined;
+        reportTerminalRejection(id, reason, meta, skew);
+        await captureManualExpenseConflict(receiptClient(), id, reason, meta);
         return shared.dbSchema.markOutboxRejected(receiptClient(), id, reason);
       },
       // data-51: сервер обрізав мітку пристрою, що поспішає; без цього рядок
@@ -887,7 +888,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
       if (result.pushed > 0) pushedSincePull = true;
       const caughtUp =
         result.drained < SYNC_V2_MAX_OPS_PER_PUSH && !result.hasMore;
-      const unsettled = result.retried > 0 || result.rejected > 0;
+      const unsettled = fpr.onTick(result.retried + result.rejected > 0);
       if (pushedSincePull && (caughtUp || unsettled)) {
         pushedSincePull = false;
         void bootSyncEngineReader().then((reader) => {

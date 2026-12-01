@@ -80,7 +80,12 @@ export function formatMoney(
     minFractionDigits = 0,
     maxFractionDigits = minFractionDigits,
   } = opts;
-  const safe = Number.isFinite(amount) ? amount : 0;
+  const finite = Number.isFinite(amount) ? amount : 0;
+  // Знак визначає ЗАОКРУГЛЕНЕ тіло: −0,01 у цілих гривнях це «0 ₴», не «−0 ₴».
+  const roundsToZero = !/[1-9]/.test(
+    formatNumberUkUA(Math.abs(finite), minFractionDigits, maxFractionDigits),
+  );
+  const safe = roundsToZero ? 0 : finite;
   const formatted = formatNumberUkUA(
     safe,
     minFractionDigits,
@@ -171,7 +176,15 @@ export function splitMoneyParts(
   const integer = cut === -1 ? body : body.slice(0, cut);
   const fraction = cut === -1 ? "" : body.slice(cut + 1);
 
-  const sign = safe < 0 ? MINUS_SIGN : signed && safe > 0 ? "+" : "";
+  // Знак - після округлення: нульове тіло не має мінуса чи плюса.
+  const roundsToZero = !/[1-9]/.test(body);
+  const sign = roundsToZero
+    ? ""
+    : safe < 0
+      ? MINUS_SIGN
+      : signed && safe > 0
+        ? "+"
+        : "";
 
   return { sign, integer, fraction, decimalSeparator: sep, symbol };
 }

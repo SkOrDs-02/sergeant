@@ -5,13 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logger } from "@shared/lib";
 import {
   monoWebhookApi,
-  isApiError,
   type MonoSyncState,
   type MonoAccountDto,
   type MonoJarDto,
   type MonoTransactionDto,
 } from "@shared/api";
-import { messages } from "@shared/i18n/uk";
 import { finykKeys, hubKeys } from "@shared/lib/api/queryKeys";
 import { authAwareRetry } from "@shared/lib/api/queryClient";
 import { useSessionReady } from "../../../core/auth/useSessionReady";
@@ -22,8 +20,11 @@ import {
   trackEvent,
   ANALYTICS_EVENTS,
 } from "../../../core/observability/analytics";
-import { fetchAllMonoTransactions } from "./monoTransactionsLoader";
 import { kyivMonthRangeIso } from "../lib/monthWindow";
+import {
+  refreshMirrorIfChanged,
+  useFetchMonoTransactions,
+} from "./useMonoMirrorTombstones";
 import { apiQueryKeys } from "@sergeant/api-client/react";
 import type { MeResponse } from "@sergeant/api-client";
 import { getSqliteDb } from "../../../core/db/sqlite";
@@ -41,17 +42,21 @@ import {
   writeMonoAccounts,
   writeMonoAccountSnapshots,
 } from "../lib/monoMirror";
-import {
-  getCachedFinykMonoMirrorState,
-  refreshFinykMonoMirrorState,
-} from "../lib/monoMirrorReader";
+import { getCachedFinykMonoMirrorState } from "../lib/monoMirrorReader";
+import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import {
   notifyFinykMonoMirrorRefresh,
   useFinykMonoMirrorTick,
 } from "../lib/monoMirrorGate";
+import { isForeignHistoryConflict } from "../lib/monoDisconnectFlow";
+import { monoConnectErrorCopy } from "../lib/monoConnectErrorCopy";
+import { useMonoHistoryStatus } from "./useMonoHistoryStatus";
+import { useMonoForeignHistory } from "./useMonoForeignHistory";
+import { useMonoRemoteHistoryPurge } from "./useMonoRemoteHistoryPurge";
 
 const SYNC_STATE_STALE = 30_000;
 const ACCOUNTS_STALE = 5 * 60_000;
+const EMPTY_JARS: MonoJarDto[] = [];
 
 /**
  * Webhook-backed Monobank hook (Track C).
@@ -79,6 +84,13 @@ export function useMonobankWebhook({
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
   const [authError, setAuthError] = useState("");
+  // 409 `MONO_HISTORY_FROM_OTHER_CLIENT` при підключенні (вибір у діалозі).
+  const foreignHistory = useMonoForeignHistory(setError);
+  const {
+    reset: resetForeignHistory,
+    forgetToken: forgetForeignToken,
+    register: registerForeignHistory,
+  } = foreignHistory;
 
   // === Sync state ===
   // Сесія — обовʼязкова умова (FULL-20261119-PERF-1): `userId` тут може
@@ -109,6 +121,18 @@ export function useMonobankWebhook({
     applyMonoServerConnectedAt(serverConnectedAt);
   }, [serverConnectedAt]);
 
+  // «Банк відключено · дані станом на …»: дзеркало лишилось (варіант «лишити
+  // історію»), UI мусить це чесно показувати там, де показує стан банку.
+  const historyStatus = useMonoHistoryStatus(syncStateData);
+
+  // Історію видалили з ІНШОГО пристрою: чистимо й тут (лише boot-екземпляр).
+  useMonoRemoteHistoryPurge({
+    active: enabled && writeMirror,
+    userId,
+    syncState: syncStateData,
+    hasLocalHistory: historyStatus.hasLocalHistory,
+  });
+
   // === Accounts ===
   const accountsQuery = useQuery<MonoAccountDto[]>({
     queryKey: finykKeys.monoWebhookAccounts,
@@ -138,7 +162,11 @@ export function useMonobankWebhook({
   // «Активи» у `SectionErrorBoundary` з `TypeError: ... .map is not a
   // function`. Ловилось як фейл `tests/mobile/deep-route-viewport.spec.ts`
   // на FINYK_ASSETS (браузерний аудит 2026-08-05).
-  const jars = Array.isArray(jarsQuery.data) ? jarsQuery.data : [];
+  const jarsData = jarsQuery.data;
+  const jars = useMemo<MonoJarDto[]>(
+    () => (Array.isArray(jarsData) ? jarsData : EMPTY_JARS),
+    [jarsData],
+  );
 
   const webhookAccounts = accountsQuery.data;
   const accounts = useMemo(
@@ -195,10 +223,14 @@ export function useMonobankWebhook({
   const { from: fromDate, to: toDate } = kyivMonthRangeIso(kyivYear, kyivMonth);
   const txQueryKey = `${fromDate}|${toDate}`;
 
+  // Надгробки сервера (скасований холд) прибирають операцію з дзеркала.
+  const fetchPage = useFetchMonoTransactions(userId);
+
   const txQuery = useQuery<MonoTransactionDto[]>({
     queryKey: finykKeys.monoWebhookTransactions(txQueryKey),
-    queryFn: ({ signal }) =>
-      fetchAllMonoTransactions({ from: fromDate, to: toDate }, { signal }),
+    queryFn: async ({ signal }) =>
+      (await fetchPage({ from: fromDate, to: toDate }, { signal }))
+        .transactions,
     enabled: enabled && isConnected,
     // A restored query can predate new bank operations even inside 60s.
     // It must revalidate when sync-state enables it, as well as on focus.
@@ -241,8 +273,10 @@ export function useMonobankWebhook({
         if (cancelled) return;
         await writeMonoTransactions(client, userId, transactions);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          transactions,
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write transactions failed",
@@ -270,8 +304,10 @@ export function useMonobankWebhook({
         if (cancelled) return;
         await writeMonoAccountSnapshots(client, userId, accounts, snapshotAt);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          accounts: accounts.map((a) => ({ ...a })),
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write accounts failed",
@@ -295,14 +331,13 @@ export function useMonobankWebhook({
         const client = handle.migrationClient();
         await migrateFinyk(client);
         if (cancelled) return;
-        await deleteMonoTransactionsOfAccounts(
-          client,
-          userId,
-          foreignAccountIdsKey.split(","),
-        );
+        const foreignIds = foreignAccountIdsKey.split(",");
+        await deleteMonoTransactionsOfAccounts(client, userId, foreignIds);
         if (cancelled) return;
-        await refreshFinykMonoMirrorState(client, userId);
-        if (!cancelled) notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          deletedAccountIds: foreignIds,
+        });
+        if (!cancelled && refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] purge foreign-currency transactions failed",
@@ -402,8 +437,10 @@ export function useMonobankWebhook({
         const client = handle.migrationClient();
         await migrateFinyk(client);
         await writeMonoTransactions(client, userId, normalized);
-        await refreshFinykMonoMirrorState(client, userId);
-        notifyFinykMonoMirrorRefresh();
+        const refreshed = await refreshMirrorIfChanged(client, userId, {
+          transactions: normalized,
+        });
+        if (refreshed) notifyFinykMonoMirrorRefresh();
       } catch (err) {
         logger.warn(
           "[finyk.monoMirror] write historical transactions failed",
@@ -414,12 +451,32 @@ export function useMonobankWebhook({
     [userId],
   );
 
+  // Діапазони, список яких обрізано на ліміті сторінок: історія за ними
+  // неповна, і показувати її як повну не можна.
+  const truncatedRangesRef = useRef(new Set<string>());
+  const [historyTruncated, setHistoryTruncated] = useState(false);
+
   const fetchRangeRaw = useCallback(
     async (from: string, to: string): Promise<Transaction[]> => {
+      const rangeKey = `${from}|${to}`;
       const data = await queryClient.fetchQuery({
-        queryKey: finykKeys.monoWebhookTransactions(`${from}|${to}`),
-        queryFn: ({ signal }) =>
-          fetchAllMonoTransactions({ from, to }, { signal }),
+        queryKey: finykKeys.monoWebhookTransactions(rangeKey),
+        queryFn: async ({ signal }) => {
+          const { transactions: rows, truncated } = await fetchPage(
+            { from, to },
+            { signal },
+          );
+          if (truncated) {
+            logger.warn("[finyk.monoHistory] range truncated at page limit", {
+              loaded: rows.length,
+            });
+            truncatedRangesRef.current.add(rangeKey);
+          } else {
+            truncatedRangesRef.current.delete(rangeKey);
+          }
+          setHistoryTruncated(truncatedRangesRef.current.size > 0);
+          return rows;
+        },
         // A restored query can predate new bank operations even inside 60s.
         // It must revalidate when sync-state enables it, as well as on focus.
         staleTime: 0,
@@ -429,7 +486,7 @@ export function useMonobankWebhook({
         .map(webhookTxToNormalized)
         .sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
     },
-    [queryClient],
+    [queryClient, fetchPage],
   );
 
   /**
@@ -452,6 +509,8 @@ export function useMonobankWebhook({
   // відповідь давнього місяця інакше перетирала б `historyTx` вибраного:
   // фільтр Операцій за місяцем тоді відсікав усе.
   const latestMonthRequestRef = useRef(0);
+  // Останній місяць, відкритий в Операціях (для перечитування після бекфілу).
+  const lastMonthArgsRef = useRef<{ year: number; month: number } | null>(null);
 
   const fetchMonth = useCallback(
     async (year: number, month: number): Promise<Transaction[]> => {
@@ -461,6 +520,7 @@ export function useMonobankWebhook({
       // for a month that simply hasn't been fetched yet.
       if (!isConnected) throw new MonoNotConnectedError();
       const requestId = ++latestMonthRequestRef.current;
+      lastMonthArgsRef.current = { year, month };
       setLoadingHistory(true);
       try {
         // Kyiv-anchored month boundaries (consistent with the current-month
@@ -483,6 +543,18 @@ export function useMonobankWebhook({
     [isConnected, fetchRangeRaw, backfillMirror],
   );
 
+  // Бекфіл історії завершився: `historyTx` місяця, відкритого в Операціях,
+  // читається `fetchQuery` без підписників і сам не оновиться.
+  const historyEpoch = useMonoHistoryEpoch();
+  const seenEpochRef = useRef(historyEpoch);
+  useEffect(() => {
+    if (seenEpochRef.current === historyEpoch) return;
+    seenEpochRef.current = historyEpoch;
+    const last = lastMonthArgsRef.current;
+    if (!last) return;
+    fetchMonth(last.year, last.month).catch(() => {});
+  }, [historyEpoch, fetchMonth]);
+
   // === Connect ===
   const connect = useCallback(
     async (token: string, _forceRefresh?: boolean, _remember?: boolean) => {
@@ -494,6 +566,7 @@ export function useMonobankWebhook({
       setConnecting(true);
       setError("");
       setAuthError("");
+      resetForeignHistory();
 
       trackEvent(ANALYTICS_EVENTS.BANK_CONNECT_STARTED, {
         bank: "monobank",
@@ -525,57 +598,33 @@ export function useMonobankWebhook({
           mode: "webhook",
           accountsCount: result.accountsCount,
         });
+        forgetForeignToken();
       } catch (e) {
-        // PR-32 (UX-roast 2026-Q2 / C7): differentiate Mono token-rejection
-        // (HTTP 401 — server explicitly rejected this token) from any other
-        // failure mode (offline, timeout, 403/5xx, DNS, etc.). The first
-        // case is a copy-paste / expiry mistake the user can fix locally;
-        // the second is connectivity that no token edit will repair.
-        //
-        // Два РІЗНИХ 401 приходять на цей шлях: наш власний session-gate
-        // (анонім не має сесії) і `MONO_TOKEN_INVALID` від Mono. Без
-        // розрізнення анонім із бездоганним токеном читав «Mono відхилив
-        // токен» і йшов перегенеровувати справний токен.
-        if (isApiError(e) && e.kind === "http" && e.status === 401) {
-          const code =
-            e.body && typeof e.body === "object"
-              ? (e.body as { code?: unknown }).code
-              : undefined;
-          setAuthError(
-            code === "MONO_TOKEN_INVALID"
-              ? messages.finyk.monoConnectErrors.tokenRejected
-              : messages.finyk.monoConnectErrors.accountRequired,
-          );
-        } else if (isApiError(e) && e.kind === "http" && e.status === 403) {
-          // Сервер відповів, тож це НЕ мережа. Найчастіше тут
-          // `EMAIL_VERIFICATION_REQUIRED` від `requireVerifiedEmail()`
-          // (аудит 2026-10-01, ux-06): людина без підтвердженого email
-          // читала «Перевір зʼєднання» і марно перегенеровувала токен.
-          // Це не помилка токена, тож іде в `error` (рядок під полем і на
-          // Огляді), а не в `authError` з банером «Токен потребує оновлення».
-          const body =
-            e.body && typeof e.body === "object"
-              ? (e.body as { code?: unknown; error?: unknown })
-              : undefined;
-          if (body?.code === "EMAIL_VERIFICATION_REQUIRED") {
-            setError(
-              messages.finyk.monoConnectErrors.emailVerificationRequired,
-            );
-          } else if (typeof body?.error === "string" && body.error.trim()) {
-            // Інші 403 (напр. акаунт у процесі видалення) несуть власний
-            // людський текст сервера.
-            setError(body.error);
-          } else {
-            setError(messages.finyk.monoConnectErrors.forbidden);
-          }
-        } else {
-          setError(messages.finyk.monoConnectErrors.networkUnavailable);
+        if (isForeignHistoryConflict(e)) {
+          registerForeignHistory(clean);
+          return;
         }
+        // Копія помилок: `lib/monoConnectErrorCopy.ts`.
+        const copy = monoConnectErrorCopy(e);
+        if (copy.target === "authError") setAuthError(copy.message);
+        else setError(copy.message);
       } finally {
         setConnecting(false);
       }
     },
-    [queryClient],
+    [
+      queryClient,
+      resetForeignHistory,
+      forgetForeignToken,
+      registerForeignHistory,
+    ],
+  );
+
+  const { resolve: resolveForeign, dismiss: dismissForeignHistory } =
+    foreignHistory;
+  const resolveForeignHistory = useCallback(
+    () => resolveForeign(connect),
+    [resolveForeign, connect],
   );
 
   // === Refresh ===
@@ -645,31 +694,75 @@ export function useMonobankWebhook({
     }
   }, [queryClient]);
 
-  return {
-    // Same shape as legacy useMonobank
-    token: "",
-    clientInfo,
-    accounts,
-    jars,
-    transactions: overlayTransactions,
-    realTx: overlayTransactions,
-    connecting,
-    loadingTx,
-    error,
-    lastUpdated,
-    syncState,
-    authError,
-    setAuthError,
-    connect,
-    refresh,
-    fetchMonth,
-    fetchRange,
-    historyTx,
-    loadingHistory,
-    clearTxCache,
-    disconnect,
-    // Webhook-specific
-    webhookSyncState: syncStateData,
-    backfill,
-  };
+  // Стабільна ідентичність результату: споживачі (`useUnifiedFinanceData`)
+  // залежать від нього в мемо, тож новий літерал на кожен рендер ламав усі
+  // мемо нижче.
+  return useMemo(
+    () => ({
+      // Same shape as legacy useMonobank
+      token: "",
+      clientInfo,
+      accounts,
+      jars,
+      transactions: overlayTransactions,
+      realTx: overlayTransactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      authError,
+      setAuthError,
+      connect,
+      refresh,
+      fetchMonth,
+      fetchRange,
+      historyTx,
+      loadingHistory,
+      historyTruncated,
+      clearTxCache,
+      disconnect,
+      // Webhook-specific
+      webhookSyncState: syncStateData,
+      backfill,
+      // Банк відключено, історія лишилась: показати «Банк відключено · дані
+      // станом на {historyAsOf}» там, де зараз показується стан підключення.
+      bankDisconnectedWithHistory: historyStatus.bankDisconnectedWithHistory,
+      historyAsOf: historyStatus.historyAsOf,
+      // Підключення зупинив 409: екран підключення показує вибір.
+      foreignHistoryConflict: foreignHistory.conflict,
+      resolvingForeignHistory: foreignHistory.resolving,
+      resolveForeignHistory,
+      dismissForeignHistory,
+    }),
+    [
+      clientInfo,
+      accounts,
+      jars,
+      overlayTransactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      authError,
+      connect,
+      refresh,
+      fetchMonth,
+      fetchRange,
+      historyTx,
+      loadingHistory,
+      historyTruncated,
+      clearTxCache,
+      disconnect,
+      syncStateData,
+      backfill,
+      historyStatus.bankDisconnectedWithHistory,
+      historyStatus.historyAsOf,
+      foreignHistory.conflict,
+      foreignHistory.resolving,
+      resolveForeignHistory,
+      dismissForeignHistory,
+    ],
+  );
 }

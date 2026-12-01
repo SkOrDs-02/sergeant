@@ -74,21 +74,54 @@ const SOURCE_ALIASES: Record<string, TransactionSource> = {
 };
 
 /**
- * Приводить довільне значення дати/часу до unix timestamp (секунди).
- * Підтримує: number (мс або сек), Date, ISO-рядок, YYYY-MM-DD тощо.
+ * Читає довільне значення дати/часу в unix-секунди; `null`, якщо нечитане.
+ * Підтримує: number (мс або сек), числовий рядок (`"1763000000"`), Date,
+ * `DD.MM.YYYY` (день.місяць, а не MM.DD як у V8), ISO та інші формати `Date`.
+ */
+function parseTimestampSeconds(input: unknown): number | null {
+  if (typeof input === "number") {
+    return Number.isFinite(input) ? Math.floor(txTimeMs(input) / 1000) : null;
+  }
+  if (input instanceof Date) {
+    const ms = input.getTime();
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  }
+  if (typeof input !== "string") return null;
+  const str = input.trim();
+  if (str === "") return null;
+  // Числовий рядок часу: секунди чи мілісекунди (9+ цифр, щоб не плутати з роком).
+  if (/^\d{9,}$/.test(str)) {
+    return Math.floor(txTimeMs(Number(str)) / 1000);
+  }
+  const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(str);
+  if (dmy) {
+    const [d, m, y] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])];
+    const ms = Date.UTC(y, m - 1, d);
+    const back = new Date(ms);
+    if (
+      back.getUTCFullYear() !== y ||
+      back.getUTCMonth() !== m - 1 ||
+      back.getUTCDate() !== d
+    ) {
+      return null;
+    }
+    return Math.floor(ms / 1000);
+  }
+  const parsed = new Date(str).getTime();
+  return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+}
+
+/**
+ * Дата/час → unix-секунди. Відсутнє значення (`undefined`/`null`/`""`) —
+ * новий запис без часу, «зараз». Присутнє, але нечитане — `0` (епоха):
+ * стабільний фолбек, який не переїжджає між викликами й місяцями, а рядок
+ * лишається помітним у списку замість тихого «сьогодні».
  */
 function toSafeTimestampSeconds(input: unknown): number {
-  if (typeof input === "number" && Number.isFinite(input)) {
-    // `txTimeMs` (§2.10 canon) makes this decision the other way round
-    // (any → ms); dividing its output back to seconds keeps both
-    // directions on the same 1e10 threshold.
-    return Math.floor(txTimeMs(input) / 1000);
+  if (input === undefined || input === null || input === "") {
+    return Math.floor(Date.now() / 1000);
   }
-  if (input instanceof Date) return Math.floor(input.getTime() / 1000);
-  const parsed = new Date((input as string | number) || Date.now()).getTime();
-  return Number.isFinite(parsed)
-    ? Math.floor(parsed / 1000)
-    : Math.floor(Date.now() / 1000);
+  return parseTimestampSeconds(input) ?? 0;
 }
 
 // Мінімум до копійок; число → round; інше → 0. Уникаємо -0.
@@ -263,7 +296,10 @@ export function normalizeTransaction(
 
   return {
     // Канонічні поля — єдиний формат для всіх споживачів логіки.
-    id: String(tx.id || fallbackId),
+    id:
+      tx.id !== undefined && tx.id !== null && tx.id !== ""
+        ? String(tx.id)
+        : fallbackId,
     amount: normalizedAmount,
     date,
     categoryId,
@@ -292,6 +328,13 @@ export function normalizeTransaction(
       ? { operationAmount: Math.round(Number(tx.operationAmount)) }
       : {}),
     ...(accountCurrencyCode !== null ? { accountCurrencyCode } : {}),
+    // Комісія банку (Monobank `commissionRate`: копійки валюти рахунку, не
+    // відсоток). Раніше губилась тут; читає `calcBankCommissions`.
+    ...(tx["commissionRate"] != null &&
+    Number.isFinite(Number(tx["commissionRate"])) &&
+    Number(tx["commissionRate"]) > 0
+      ? { commissionRate: Math.round(Number(tx["commissionRate"])) }
+      : {}),
     ...(foreignAccount ? { accountAmount, amountUah, fxRate } : {}),
 
     _source: legacySource,
@@ -399,7 +442,7 @@ export function manualExpenseToTransaction(
   entry: ManualExpenseEntry | null | undefined,
 ): Transaction {
   const e: ManualExpenseEntry = entry || { id: "" };
-  const time = e.date ? Math.floor(new Date(e.date).getTime() / 1000) : 0;
+  const time = e.date ? (parseTimestampSeconds(e.date) ?? 0) : 0;
   const isIncome = resolveManualExpenseKind(e) === "income";
   const amountMinor = Math.abs(Math.round(Number(e.amount || 0) * 100));
   return normalizeTransaction(

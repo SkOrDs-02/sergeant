@@ -3,6 +3,8 @@ export const finykRedesign = {
   transactionsTitle: "Операції",
   transactionsEmptyTitle: "Операцій ще немає",
   transactionsEmptyDescription: "Додай витрату вручну або підключи Monobank.",
+  /** Кнопка підключення в порожніх станах, де текст каже «підключи Monobank». */
+  connectMonobank: "Підключити Monobank",
   planningTitle: "План",
 
   analyticsTitle: "Аналіз",
@@ -24,6 +26,8 @@ export const finykRedesign = {
   setPlan: "Задати план",
   spentToday: "Витрачено сьогодні",
   dayPlan: "План дня",
+  /** Валютна підписка без курсу не входить у денну норму. */
+  dayPlanNoRate: "Підписки у валюті не враховано: курсу немає.",
   monthSpent: "Витрати місяця",
   monthPlan: "План місяця",
   today: "Сьогодні",

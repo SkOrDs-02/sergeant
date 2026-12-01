@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
+import { parsePrefsDelta } from "@sergeant/finyk-domain/domain/prefsDelta";
 import { __anonymousMigrationInternals } from "./anonymousDataMigration.js";
 
 const { sqliteClient } = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ vi.mock("../../modules/finyk/lib/clientMigrate.js", () => ({
   migrateFinyk: vi.fn(),
 }));
 vi.mock("../syncEngine/applyPullOp.js", () => ({
-  CLIENT_PULL_SUPPORTED_TABLES: new Set(["finyk_expenses"]),
+  CLIENT_PULL_SUPPORTED_TABLES: new Set(["finyk_expenses", "finyk_prefs"]),
   applyPullOp: (...args: unknown[]) => migration.applyPullOp(...args),
 }));
 vi.mock("../syncEngine/enqueueOutboxUpsert.js", () => ({
@@ -175,6 +176,70 @@ describe("anonymous data migration invariants", () => {
     expect(migration.source.run).toHaveBeenCalledWith(
       expect.stringContaining("status = 'completed'"),
       expect.any(Array),
+    );
+  });
+
+  it("sends finyk_prefs with a valid add-only prefs_delta under a fresh key and clears the stuck legacy row", async () => {
+    migration.source.all.mockImplementation(
+      async (sql: string, params: unknown[] = []) => {
+        if (sql.includes("sqlite_master")) {
+          if (params.length === 0) return [{ name: "finyk_prefs" }];
+          return params[0] === "finyk_prefs" ? [{ name: "finyk_prefs" }] : [];
+        }
+        if (sql.includes("pragma_table_info"))
+          return [{ name: "user_id", pk: 1 }];
+        if (sql.includes("SELECT * FROM finyk_prefs")) {
+          return [
+            {
+              user_id: "local-anon",
+              prefs_json: '{"currency":"UAH"}',
+              monthly_plan_json: '{"income":"1000"}',
+              show_balance: 0,
+              excluded_stat_tx_ids_json: '["tx-1"]',
+              dismissed_recurring_json: "[]",
+              updated_at: "2026-07-28T08:00:00.000Z",
+            },
+          ];
+        }
+        return [];
+      },
+    );
+    migration.target.all.mockImplementation(async () => []);
+
+    await migrateAnonymousDataToProfile("user-a");
+
+    expect(migration.enqueue).toHaveBeenCalledOnce();
+    const input = migration.enqueue.mock.calls[0]![1] as {
+      row: Record<string, unknown>;
+      idempotencyKey: string;
+    };
+    const delta = parsePrefsDelta(input.row["prefs_delta"]);
+    expect(delta).not.toBeNull();
+    expect(delta?.excluded?.add).toEqual(["tx-1"]);
+    expect(delta?.excluded?.remove ?? []).toEqual([]);
+    expect(delta?.scalars?.showBalance).toBe(false);
+
+    // Ключ відрізняється від «старого» (без дельти), а старий рядок прибрано.
+    const batchId = (
+      migration.source.run.mock.calls.find((c) =>
+        String(c[0]).includes("INSERT INTO anonymous_profile_migrations"),
+      )?.[1] as string[]
+    )[2]!;
+    const legacyKey = await __anonymousMigrationInternals.idempotencyKey(
+      batchId,
+      "user-a",
+      {
+        table: "finyk_prefs",
+        row: { user_id: "local-anon", updated_at: "2026-07-28T08:00:00.000Z" },
+        primaryKey: ["user_id"],
+        clientTs: "2026-07-28T08:00:00.000Z",
+      },
+      { user_id: "user-a" },
+    );
+    expect(input.idempotencyKey).not.toBe(legacyKey);
+    expect(migration.target.run).toHaveBeenCalledWith(
+      expect.stringContaining("reject_reason = 'client_outdated'"),
+      [legacyKey],
     );
   });
 

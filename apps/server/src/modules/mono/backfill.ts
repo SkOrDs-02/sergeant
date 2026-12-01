@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { query } from "../../db.js";
 import { bankProxyFetch } from "../../lib/bankProxy.js";
+import { RateLimitError } from "../../obs/errors.js";
 import { logger } from "../../obs/logger.js";
 import {
   MonoBackfillResponseSchema,
@@ -12,10 +13,18 @@ import {
   type MonoTokenRow,
 } from "./tokenStore.js";
 import {
+  acquireBackfillLease,
+  BackfillAbortedError,
+  releaseBackfillLease,
+  throwIfAborted,
+  type BackfillLease,
+} from "./backfillGuard.js";
+import {
   MONO_STATEMENT_PAGE_SIZE,
   monoHistoryWindows,
   nextStatementPageTo,
 } from "./statementWindows.js";
+import { reconcileCancelledHolds } from "./holdReconcile.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -74,6 +83,11 @@ function scheduleProgressCleanup(userId: string): void {
   }, delay).unref();
 }
 
+/** Скидає прогрес користувача (відключення банку). */
+export function clearBackfillProgress(userId: string): void {
+  progressByUser.delete(userId);
+}
+
 function emptyProgress(): BackfillProgress {
   return {
     status: "idle",
@@ -85,6 +99,83 @@ function emptyProgress(): BackfillProgress {
     transactionsProcessed: 0,
     lastError: null,
   };
+}
+
+/**
+ * Прогрес фонового бекфілу після `connect` (`historyFetch.ts`): той самий слот
+ * `progressByUser` і та сама форма відповіді, що в ручного бекфілу, тож
+ * `GET /api/mono/backfill-progress` показує `running`, а «Синхронізувати»
+ * не вдає, що бекфілу немає. Усі функції no-op, якщо оренда `lease` уже
+ * скасована (відключення / повторний `connect`): прогрес нового запуску
+ * старий цикл чіпати не повинен.
+ */
+export function beginBackgroundBackfillProgress(
+  userId: string,
+  accountsTotal: number,
+  lease: BackfillLease,
+): void {
+  if (lease.aborted) return;
+  progressByUser.set(userId, {
+    status: "running",
+    startedAt: new Date(),
+    completedAt: null,
+    accountsTotal,
+    accountsProcessed: 0,
+    currentAccountId: null,
+    transactionsProcessed: 0,
+    lastError: null,
+  });
+}
+
+/** Оновлює лічильники фонового бекфілу (див. {@link beginBackgroundBackfillProgress}). */
+export function updateBackgroundBackfillProgress(
+  userId: string,
+  lease: BackfillLease | undefined,
+  patch: {
+    currentAccountId?: string | null;
+    accountsProcessedDelta?: number;
+    transactionsDelta?: number;
+  },
+): void {
+  if (!lease || lease.aborted) return;
+  const p = progressByUser.get(userId);
+  if (!p || p.status !== "running") return;
+  if (patch.currentAccountId !== undefined) {
+    p.currentAccountId = patch.currentAccountId;
+  }
+  if (patch.accountsProcessedDelta) {
+    p.accountsProcessed += patch.accountsProcessedDelta;
+  }
+  if (patch.transactionsDelta) {
+    p.transactionsProcessed += patch.transactionsDelta;
+  }
+}
+
+/**
+ * Закриває фоновий прогрес: `completed`, або `failed` з узагальненим текстом
+ * (без тіла відповіді банку). `outcome: "clear"` прибирає слот зовсім (немає
+ * підключення, нічого показувати).
+ */
+export function finishBackgroundBackfillProgress(
+  userId: string,
+  lease: BackfillLease | undefined,
+  outcome:
+    | { kind: "completed" }
+    | { kind: "failed"; err: unknown }
+    | { kind: "clear" },
+): void {
+  if (!lease || lease.aborted) return;
+  const p = progressByUser.get(userId);
+  if (!p || p.status !== "running") return;
+  if (outcome.kind === "clear") {
+    progressByUser.delete(userId);
+    return;
+  }
+  p.status = outcome.kind;
+  p.completedAt = new Date();
+  p.currentAccountId = null;
+  if (outcome.kind === "failed") p.lastError = publicBackfillError(outcome.err);
+  scheduleProgressCleanup(userId);
 }
 
 /**
@@ -174,12 +265,43 @@ async function getDecryptedToken(userId: string): Promise<string | null> {
   }
 }
 
+/**
+ * Відмова Monobank на запит виписки. Тіло відповіді банку лишається лише в
+ * `message` (для server-логу); клієнту йде `publicBackfillError`.
+ */
+class MonoUpstreamError extends Error {
+  constructor(
+    readonly status: number,
+    body: string,
+  ) {
+    super(`Monobank API error: ${status} ${body}`);
+    this.name = "MonoUpstreamError";
+  }
+}
+
+/** Узагальнений текст помилки для `lastError`: без тіла відповіді банку. */
+function publicBackfillError(err: unknown): string {
+  if (err instanceof BackfillAbortedError) {
+    return "Підключення Monobank відключено";
+  }
+  if (err instanceof MonoUpstreamError) {
+    if (err.status === 429) {
+      return "Monobank тимчасово обмежив запити. Спробуй пізніше.";
+    }
+    if (err.status === 401 || err.status === 403) {
+      return "Monobank відхилив токен. Підключи банк заново.";
+    }
+    return "Monobank тимчасово недоступний. Спробуй пізніше.";
+  }
+  return "Не вдалося завантажити історію. Спробуй пізніше.";
+}
+
 async function fetchStatementPage(
   token: string,
   accountId: string,
   from: number,
   to: number,
-): Promise<MonoStatementRaw[]> {
+): Promise<MonoStatementRaw[] | null> {
   const path = `/personal/statement/${accountId}/${from}/${to}`;
   const result = await bankProxyFetch({
     upstream: "monobank",
@@ -190,14 +312,21 @@ async function fetchStatementPage(
   });
 
   if (result.status < 200 || result.status >= 300) {
-    throw new Error(
-      `Monobank API error: ${result.status} ${typeof result.body === "string" ? result.body.slice(0, 200) : ""}`,
+    throw new MonoUpstreamError(
+      result.status,
+      typeof result.body === "string" ? result.body.slice(0, 200) : "",
     );
   }
 
   const data: unknown =
     typeof result.body === "string" ? JSON.parse(result.body) : result.body;
-  if (!Array.isArray(data)) return [];
+  if (!Array.isArray(data)) {
+    // 2xx без масиву: невідома форма, а не «порожня виписка». Вікно тоді
+    // НЕповне (звірка холдів не виконується), інакше часткове `seen` стерло б
+    // живі холди.
+    logger.warn({ msg: "mono_backfill_statement_not_array", accountId });
+    return null;
+  }
   return data as MonoStatementRaw[];
 }
 
@@ -235,7 +364,13 @@ async function upsertTransaction(
        received_at = CASE
          WHEN mono_transaction.source = 'backfill' THEN EXCLUDED.received_at
          ELSE mono_transaction.received_at
-       END`,
+       END,
+       -- Рядок виписки = операція Є в банку: воскресити позначену скасованою
+       -- (holdReconcile.ts).
+       deleted_at = NULL
+     -- Пізній hold-знімок виписки не затирає проведену операцію (hold FALSE
+     -- або NULL: писачі пишуть hold ?? null, тож IS FALSE не підходить).
+     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS NOT TRUE)`,
     [
       userId,
       accountId,
@@ -267,6 +402,7 @@ async function backfillAccount(
   token: string,
   userId: string,
   accountId: string,
+  lease: BackfillLease,
 ): Promise<number> {
   let totalInserted = 0;
   let requests = 0;
@@ -280,6 +416,10 @@ async function backfillAccount(
     // Межа сторінки включна, тож операції на ній приходять двічі: рахуємо
     // кожну один раз, щоб лічильник прогресу не брехав.
     const seen = new Set<string>();
+    // Вікно завантажено повністю лише тоді, коли гортання скінчилось
+    // неповною (або порожньою) сторінкою: обрізання по MAX_PAGES і сторінка,
+    // що не просунулась, звірку холдів вимикають.
+    let windowComplete = false;
     for (let page = 0; page < MAX_PAGES; page++) {
       // Ліміт Monobank: один запит виписки на 60 с на токен. Пауза стоїть
       // перед кожним запитом рахунку, крім першого (між рахунками пауза
@@ -288,6 +428,9 @@ async function backfillAccount(
         await _sleep(PACING_MS);
       }
       requests++;
+      // Підключення могли відключити, поки ми спали: токен у замиканні
+      // більше не має права ходити в банк.
+      throwIfAborted(lease);
 
       const rows = await fetchStatementPage(
         token,
@@ -295,7 +438,12 @@ async function backfillAccount(
         window.from,
         pageTo,
       );
-      if (rows.length === 0) break;
+      // Тіло 2xx не масив: вікно лишається НЕповним (звірка холдів пропускається).
+      if (rows === null) break;
+      if (rows.length === 0) {
+        windowComplete = true;
+        break;
+      }
 
       for (const tx of rows) {
         if (seen.has(tx.id)) continue;
@@ -308,7 +456,10 @@ async function backfillAccount(
         if (p) p.transactionsProcessed += 1;
       }
 
-      if (rows.length < MONO_STATEMENT_PAGE_SIZE) break;
+      if (rows.length < MONO_STATEMENT_PAGE_SIZE) {
+        windowComplete = true;
+        break;
+      }
       const nextTo = nextStatementPageTo(
         rows.map((r) => r.time),
         pageTo,
@@ -316,6 +467,27 @@ async function backfillAccount(
       );
       if (nextTo === null) break;
       pageTo = nextTo;
+    }
+
+    // Збій звірки не має валити бекфіл: операції вже збережено.
+    try {
+      await reconcileCancelledHolds(
+        (sql, params) => query(sql, params, { op: "mono_hold_reconcile" }),
+        {
+          userId,
+          accountId,
+          windowFrom: window.from,
+          windowTo: window.to,
+          seenIds: seen,
+          complete: windowComplete,
+        },
+      );
+    } catch (err) {
+      logger.warn({
+        msg: "mono_hold_reconcile_failed",
+        userId,
+        err: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -338,10 +510,31 @@ export async function backfillHandler(
   }
 
   if (progressByUser.get(userId)?.status === "running") {
-    res.status(429).json({ error: "Backfill already in progress" });
-    return;
+    throw new RateLimitError("Backfill already in progress");
   }
 
+  // Спільне з фоновим бекфілом після `connect` (`historyFetch.ts`)
+  // взаємне виключення: один бекфіл на користувача незалежно від шляху.
+  const lease = acquireBackfillLease(userId);
+  if (!lease) {
+    throw new RateLimitError("Backfill already in progress");
+  }
+  let handedOver = false;
+  try {
+    await startBackfill(userId, lease, res, () => {
+      handedOver = true;
+    });
+  } finally {
+    if (!handedOver) releaseBackfillLease(userId, lease);
+  }
+}
+
+async function startBackfill(
+  userId: string,
+  lease: BackfillLease,
+  res: Response,
+  markHandedOver: () => void,
+): Promise<void> {
   const token = await getDecryptedToken(userId);
   if (!token) {
     res
@@ -391,6 +584,7 @@ export async function backfillHandler(
     }),
   );
 
+  markHandedOver();
   (async () => {
     try {
       let total = 0;
@@ -398,9 +592,15 @@ export async function backfillHandler(
         if (accounts.indexOf(acc) > 0) {
           await _sleep(PACING_MS);
         }
+        throwIfAborted(lease);
         const p = progressByUser.get(userId);
         if (p) p.currentAccountId = acc.mono_account_id;
-        const count = await backfillAccount(token, userId, acc.mono_account_id);
+        const count = await backfillAccount(
+          token,
+          userId,
+          acc.mono_account_id,
+          lease,
+        );
         total += count;
         const p2 = progressByUser.get(userId);
         if (p2) p2.accountsProcessed += 1;
@@ -427,16 +627,25 @@ export async function backfillHandler(
         scheduleProgressCleanup(userId);
       }
     } catch (err) {
+      if (err instanceof BackfillAbortedError) {
+        // Відключення вже скинуло прогрес (`clearBackfillProgress`), а слот
+        // міг зайняти новий бекфіл після повторного `connect`: не чіпаємо.
+        logger.info({ msg: "mono_backfill_aborted", userId });
+        return;
+      }
       logger.error({ msg: "mono_backfill_failed", userId, err });
       const failed = progressByUser.get(userId);
       if (failed) {
         failed.status = "failed";
         failed.completedAt = new Date();
         failed.currentAccountId = null;
-        failed.lastError =
-          err instanceof Error ? err.message : "Unknown backfill error";
+        // Клієнту йде узагальнений текст; деталі (і тіло відповіді банку)
+        // лишаються в server-логу вище.
+        failed.lastError = publicBackfillError(err);
         scheduleProgressCleanup(userId);
       }
+    } finally {
+      releaseBackfillLease(userId, lease);
     }
   })();
 }

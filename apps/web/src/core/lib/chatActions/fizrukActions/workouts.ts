@@ -3,6 +3,7 @@ import { lsSet } from "../../hubChatUtils";
 import { MAX_WEIGHT_KG } from "@fizruk/lib/numericBounds";
 import { currentExerciseMeasurePrefs } from "@fizruk/lib/exerciseMeasurePrefsCache";
 import { formatMeasureSets } from "@fizruk/lib/measureFormat";
+import { findActiveWorkout } from "@fizruk/lib/findActiveWorkout";
 import {
   deviceDayKey,
   formatNumberUk,
@@ -205,13 +206,11 @@ export function logSet(action: LogSetAction): ChatActionResult {
   const activeId = safeReadStringLS(ACTIVE_KEY, null);
   const exerciseNameLower = exName.toLowerCase();
 
-  let targetIdx = -1;
-  if (activeId) {
-    targetIdx = workouts.findIndex((w) => w.id === activeId);
-  }
-  if (targetIdx < 0) {
-    targetIdx = workouts.findIndex((w) => !w.endedAt);
-  }
+  // Той самий детектор, що й у модулі: вказівник рахується лише на
+  // незавершене тренування. Застарілий вказівник (тренування завершили на
+  // іншому пристрої) раніше дописував підходи в уже завершене.
+  const active = findActiveWorkout(workouts, activeId);
+  const targetIdx = active ? workouts.indexOf(active) : -1;
 
   const existingWorkout = targetIdx >= 0 ? workouts[targetIdx] : undefined;
   let created = false;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { BackfillProgressPill } from "./BackfillProgressPill";
 import backfillMeta, {
@@ -20,12 +20,17 @@ import debtMeta, {
   WithDeleteAction,
   WithLinkAction,
 } from "./DebtCard.stories";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
 type BackfillProgressPillProps = ComponentProps<typeof BackfillProgressPill>;
 
 function renderPill(args: BackfillProgressPillProps) {
   return render(<BackfillProgressPill {...args} />);
 }
+
+afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
+});
 
 describe("BackfillProgressPill", () => {
   it("renders running progress with counters and an exact progressbar width", () => {

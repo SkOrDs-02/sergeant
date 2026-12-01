@@ -9,7 +9,19 @@ import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 
 import { Money } from "@shared/components/ui/Money";
-import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
+import {
+  detectRareRecurring,
+  detectRecurring,
+} from "@sergeant/finyk-domain/lib/recurringDetect";
+import { messages } from "@shared/i18n";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
+import {
+  SUBSCRIPTION_PERIOD_LABEL,
+  formatSecondsDate,
+} from "../lib/subscriptionDisplay";
+
+const tPlan = messages.finyk.subscriptionPlan;
 
 type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
 type Confidence = "high" | "medium" | "low";
@@ -43,6 +55,14 @@ type RecurringCandidate = {
   currency?: string;
   occurrences: number;
   billingDay?: number;
+  /** Лише для рідких кандидатів (`detectRareRecurring`): квартал чи рік. */
+  period?: "quarterly" | "yearly";
+  /** Київський місяць (1-12) останнього списання; лише для рідких. */
+  billingMonth?: number;
+  /** Очікуване наступне списання, unix-секунди. */
+  nextExpectedTime?: number;
+  /** Лише два списання: показуємо під розкриттям «Ще N можливих». */
+  weakEvidence?: boolean;
 };
 
 type SubscriptionLite = {
@@ -78,6 +98,9 @@ function AmountValue({
   amount: number;
   currency: string | undefined;
 }) {
+  // Листовий компонент без `showBalance` у пропсах: читає режим сам.
+  const hidden = useBalanceHidden();
+  if (hidden) return <>{HIDDEN_AMOUNT_MASK}</>;
   return (
     <Money
       amount={Math.round(amount * 100) / 100}
@@ -101,6 +124,7 @@ export function RecurringSuggestions({
   defaultOpen = false,
 }: RecurringSuggestionsProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const [showWeak, setShowWeak] = useState(false);
 
   const candidates = useMemo<RecurringCandidate[]>(() => {
     if (!transactions || !transactions.length) return [];
@@ -110,14 +134,94 @@ export function RecurringSuggestions({
         : Array.isArray(excludedTxIds)
           ? [...excludedTxIds]
           : [];
-    return detectRecurring(transactions as Transaction[], {
+    const options = {
       subscriptions: (subscriptions || []) as SubscriptionLite[],
       dismissedKeys: (dismissedRecurring || []) as string[],
       excludedTxIds: excluded,
-    }) as RecurringCandidate[];
+    };
+    // Рідкий прохід сам пропускає мерчантів, яких уже знайшов місячний, тож
+    // списки просто склеюються. Обидва проходи важкі: мемо нижче тримає їх
+    // на стабільних залежностях, а не на кожному рендері.
+    return [
+      ...detectRecurring(transactions as Transaction[], options),
+      ...detectRareRecurring(transactions as Transaction[], options),
+    ] as RecurringCandidate[];
   }, [transactions, subscriptions, dismissedRecurring, excludedTxIds]);
 
   if (!candidates.length) return null;
+
+  // Кандидати лише з двох списань (`weakEvidence`) ховаємо за розкриттям.
+  const strong = candidates.filter((c) => !c.weakEvidence);
+  const weak = candidates.filter((c) => c.weakEvidence);
+
+  const renderCandidate = (c: RecurringCandidate) => (
+    <li key={c.key} className="px-4 py-3 border-b border-line last:border-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                "inline-block w-2.5 h-2.5 rounded-[3px] shrink-0",
+                CONFIDENCE_DOT[c.confidence],
+              )}
+              title={`Впевненість: ${CONFIDENCE_LABEL[c.confidence]}`}
+            />
+            <div className="text-style-label text-text truncate">
+              {c.displayName}
+            </div>
+          </div>
+          <div className="text-style-caption text-muted mt-1 space-x-2">
+            <span>
+              ~
+              <AmountValue amount={c.avgAmount} currency={c.currency} />
+            </span>
+            <span>·</span>
+            <span>
+              {c.period
+                ? SUBSCRIPTION_PERIOD_LABEL[c.period]
+                : CADENCE_LABEL[c.cadence] || c.cadence}
+            </span>
+            {c.period && c.nextExpectedTime ? (
+              <>
+                <span>·</span>
+                <span>
+                  {tPlan.rareNext.replace(
+                    "{date}",
+                    formatSecondsDate(c.nextExpectedTime),
+                  )}
+                </span>
+              </>
+            ) : null}
+            <span>·</span>
+            <span>{c.occurrences}×</span>
+            {c.cadence === "monthly" && (
+              <>
+                <span>·</span>
+                <span>{c.billingDay} числа</span>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1 shrink-0">
+          <Button
+            size="sm"
+            onClick={() => onAdd?.(c)}
+            className="whitespace-nowrap"
+            tone="ink"
+            variant="solid"
+          >
+            + Підписка
+          </Button>
+          <button
+            onClick={() => onDismiss?.(c.key)}
+            className="text-style-caption text-muted hover:text-text transition-colors px-2 py-1"
+          >
+            Приховати
+          </button>
+        </div>
+      </div>
+    </li>
+  );
 
   return (
     <section className="mb-4">
@@ -131,9 +235,11 @@ export function RecurringSuggestions({
           <div>
             <div className="text-style-label text-text">
               Можливі підписки
-              <span className="ml-2 text-style-caption text-muted">
-                ({candidates.length})
-              </span>
+              {strong.length > 0 && (
+                <span className="ml-2 text-style-caption text-muted">
+                  ({strong.length})
+                </span>
+              )}
             </div>
             <div className="text-style-caption text-muted mt-0.5">
               Повторювані витрати, можна додати як підписки
@@ -145,62 +251,25 @@ export function RecurringSuggestions({
 
       {open && (
         <ul className="mt-2 space-y-2">
-          {candidates.map((c) => (
-            <li
-              key={c.key}
-              className="px-4 py-3 border-b border-line last:border-0"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-block w-2.5 h-2.5 rounded-[3px] shrink-0",
-                        CONFIDENCE_DOT[c.confidence],
-                      )}
-                      title={`Впевненість: ${CONFIDENCE_LABEL[c.confidence]}`}
-                    />
-                    <div className="text-style-label text-text truncate">
-                      {c.displayName}
-                    </div>
-                  </div>
-                  <div className="text-style-caption text-muted mt-1 space-x-2">
-                    <span>
-                      ~
-                      <AmountValue amount={c.avgAmount} currency={c.currency} />
-                    </span>
-                    <span>·</span>
-                    <span>{CADENCE_LABEL[c.cadence] || c.cadence}</span>
-                    <span>·</span>
-                    <span>{c.occurrences}×</span>
-                    {c.cadence === "monthly" && (
-                      <>
-                        <span>·</span>
-                        <span>{c.billingDay} числа</span>
-                      </>
+          {strong.map(renderCandidate)}
+          {weak.length > 0 && (
+            <li className="px-4 py-2">
+              <button
+                type="button"
+                onClick={() => setShowWeak((v) => !v)}
+                aria-expanded={showWeak}
+                className="text-style-caption text-muted hover:text-text transition-colors"
+              >
+                {showWeak
+                  ? finykOpsMessages.recurring.weakLess
+                  : finykOpsMessages.recurring.weakMore.replace(
+                      "{count}",
+                      String(weak.length),
                     )}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => onAdd?.(c)}
-                    className="whitespace-nowrap"
-                    tone="ink"
-                    variant="solid"
-                  >
-                    + Підписка
-                  </Button>
-                  <button
-                    onClick={() => onDismiss?.(c.key)}
-                    className="text-style-caption text-muted hover:text-text transition-colors px-2 py-1"
-                  >
-                    Приховати
-                  </button>
-                </div>
-              </div>
+              </button>
             </li>
-          ))}
+          )}
+          {showWeak && weak.map(renderCandidate)}
         </ul>
       )}
     </section>

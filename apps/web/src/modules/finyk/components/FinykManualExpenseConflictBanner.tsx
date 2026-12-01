@@ -1,8 +1,11 @@
 import { useCallback } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Notice } from "@shared/components/ui/Notice";
+import { messages } from "@shared/i18n";
 import { useFinykManualExpenseConflicts } from "../lib/conflicts/useFinykManualExpenseConflicts";
 import { dismissAllFinykManualExpenseConflicts } from "../lib/conflicts/store";
+
+const t = messages.finyk.manualExpenseConflict;
 
 export interface FinykManualExpenseConflictBannerProps {
   /**
@@ -19,15 +22,12 @@ export interface FinykManualExpenseConflictBannerProps {
  * LWW-конфлікти на `finyk_manual_expenses` у вигляді inline-банера на
  * шапці FinykApp.
  *
- * **Що рендериться:** counter «N конфліктів синхронізації» + кнопка
- * «Відхилити всі». Список окремих рядків навмисно НЕ показуємо у MVP —
- * розкриття у деталі вимагало б resolve-UX (keep local vs accept
- * server vs merge), а серверна частина (sync-v2 client) ще не
- * зашита; до того як підключимо real push-loop, банер виконує лише
- * roleсurfacing — повідомити юзера, що пуш не пройшов, щоб він міг
- * вручну ре-синхронізувати (smart pull → re-push) при наступній
- * сесії. Деталізацію + per-row resolve-actions додамо у наступних PR
- * Stage 5 серії.
+ * **Що рендериться:** counter «N конфліктів синхронізації», пояснення «на
+ * іншому пристрої збережено новішу версію» і одна дія «Зрозуміло».
+ * Продюсер: `core/syncEngine/finykManualExpenseConflict.ts` (виклик із
+ * `markRejected` у `singleton.ts`). Банер ІНФОРМАЦІЙНИЙ: сервер уже
+ * залишив новішу версію, pull її застосував, а «лишити моє / прийняти
+ * серверне» не реалізовано, тож другої дії в банері немає.
  *
  * **Чому inline, а не toast:** конфлікт — стійкий стан (висить, поки
  * юзер не вирішить), а toast — ефемерний. Якщо юзер закриє вкладку,
@@ -61,14 +61,14 @@ export function FinykManualExpenseConflictBanner({
   const pluralizer = new Intl.PluralRules("uk-UA");
   const form = pluralizer.select(conflicts.length);
   const noun =
-    form === "one" ? "конфлікт" : form === "few" ? "конфлікти" : "конфліктів";
+    form === "one" ? t.nounOne : form === "few" ? t.nounFew : t.nounMany;
 
   return (
     <Notice
       tone="ink"
       role="status"
       aria-live="polite"
-      aria-label="Конфлікти синхронізації витрат"
+      aria-label={t.ariaLabel}
       className="mx-4 mt-3 mb-1"
       data-testid="finyk-manual-expense-conflict-banner"
       action={
@@ -78,17 +78,14 @@ export function FinykManualExpenseConflictBanner({
           size="sm"
           onClick={handleDismissAll}
         >
-          Відхилити попередження
+          {t.dismiss}
         </Button>
       }
     >
       <h3>
-        {conflicts.length} {noun} синхронізації
+        {conflicts.length} {noun} {t.titleSuffix}
       </h3>
-      <p className="mt-0.5 font-normal text-muted">
-        На іншому пристрої цю витрату вже змінено. Хмарна версія актуальніша,
-        потягни вниз, щоб оновити, або відхили попередження, якщо не критично.
-      </p>
+      <p className="mt-0.5 font-normal text-muted">{t.body}</p>
     </Notice>
   );
 }

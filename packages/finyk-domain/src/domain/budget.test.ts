@@ -90,6 +90,35 @@ describe("budget: limit periods", () => {
     ).toBe(Date.parse("2026-07-10T12:00:00.000Z"));
   });
 
+  it("one_time: вікно від точного createdAt; плейсхолдер дня створення входить, попереднього дня ні", () => {
+    const now = new Date("2026-07-16T09:00:00Z");
+    const createdAt = "2026-07-10T13:00:00.000Z"; // 16:00 за Києвом
+    const { startMs } = getLimitPeriodRange(
+      { period: "one_time", createdAt },
+      now,
+    );
+    expect(startMs).toBe(Date.parse(createdAt));
+    const b = { period: "one_time" as const, createdAt };
+    const sec = (iso: string) => Date.parse(iso) / 1000;
+    const earlyReal = { id: "early", time: sec("2026-07-10T06:00:00.000Z") }; // 09:00 Київ
+    const placeholderSameDay = {
+      id: "ph",
+      time: sec("2026-07-10T12:00:00.000Z"),
+    };
+    const placeholderPrevDay = {
+      id: "ph-prev",
+      time: sec("2026-07-09T12:00:00.000Z"),
+    };
+    const after = { id: "after", time: sec("2026-07-10T14:00:00.000Z") };
+    expect(
+      filterTransactionsForLimitPeriod(
+        [earlyReal, placeholderSameDay, placeholderPrevDay, after],
+        b,
+        now,
+      ).map((t) => t.id),
+    ).toEqual(["ph", "after"]);
+  });
+
   it("рахує сьогоднішній ручний запис, доданий до 15:00 за Києвом", () => {
     // Ручна витрата не має реального інстанта: форма штампує день о 12:00
     // UTC. З межею вікна на `now` така витрата лежала в майбутньому і
@@ -367,6 +396,24 @@ describe("budget: goal progress", () => {
   });
 });
 
+describe("budget: goal daysLeft edge cases", () => {
+  it("нечитана дата -> null, а не NaN", () => {
+    const p = calculateGoalProgress(
+      { targetAmount: 100, savedAmount: 10, targetDate: "не-дата" },
+      new Date(2024, 2, 15),
+    );
+    expect(p.daysLeft).toBeNull();
+  });
+  it("день дедлайну дає 0, а не -0", () => {
+    const now = new Date(2024, 2, 15, 12);
+    const p = calculateGoalProgress(
+      { targetAmount: 100, savedAmount: 10, targetDate: now.toISOString() },
+      now,
+    );
+    expect(Object.is(p.daysLeft, 0)).toBe(true);
+  });
+});
+
 describe("budget: goal saved amount (jar + contributions)", () => {
   it("sumGoalContributions sums amountUah, ignoring bad entries", () => {
     expect(sumGoalContributions(undefined)).toBe(0);
@@ -378,6 +425,26 @@ describe("budget: goal saved amount (jar + contributions)", () => {
         { id: "2", amountUah: 250.5, date: "2026-01-02", note: "готівка" },
       ]),
     ).toBe(750.5);
+  });
+
+  it("sums in integer kopiykas: 400.40 + 200.20 - 100.10 === 500.50 (withdrawal)", () => {
+    const sum = sumGoalContributions([
+      { id: "1", amountUah: 400.4, date: "2026-01-01" },
+      { id: "2", amountUah: 200.2, date: "2026-01-02" },
+      { id: "3", amountUah: -100.1, date: "2026-01-03" },
+    ]);
+    expect(sum).toBe(500.5);
+    expect(Math.round(sum)).toBe(
+      Math.round(
+        sumGoalContributions([{ id: "x", amountUah: 500.5, date: "d" }]),
+      ),
+    );
+    expect(
+      calculateGoalSavedAmount({
+        linkedJarBalanceUah: 0.1,
+        contributions: [{ id: "1", amountUah: 0.2, date: "d" }],
+      }),
+    ).toBe(0.3);
   });
 
   it("calculateGoalSavedAmount = jar balance + contributions when a jar is linked", () => {

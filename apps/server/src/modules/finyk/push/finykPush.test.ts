@@ -150,6 +150,26 @@ describe("тексти push", () => {
     expect(unknown.body).toBe("Сума поки невідома");
   });
 
+  it("невідома валюта списання: суму не показуємо і не підставляємо ₴", () => {
+    const charge = {
+      flowId: "sub-9",
+      kind: "subscription" as const,
+      name: "Netflix",
+      amountMinor: 999,
+      currency: "",
+      dueDayKey: "2026-11-20",
+    };
+    const one = buildFinykDuePush([charge], "2026-11-20");
+    expect(one.title).toBe("Завтра спишеться «Netflix»");
+    expect(one.body).toBe("Сума поки невідома");
+    expect(one.body).not.toContain("₴");
+    const many = buildFinykDuePush(
+      [charge, { ...charge, flowId: "sub-8", name: "Spotify", currency: "₴" }],
+      "2026-11-20",
+    );
+    expect(many.body).toBe("«Netflix», «Spotify» 10 ₴");
+  });
+
   it("кілька платежів: кількість із плюралем, перші три й «ще N»", () => {
     const charges = ["A", "B", "C", "D"].map((name, i) => ({
       flowId: `sub-${i}`,

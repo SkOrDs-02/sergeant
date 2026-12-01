@@ -18,12 +18,16 @@
  * людини (коли саме «напередодні») вирішує викликач і передає готовий
  * `dueDayKey` у `selectFinykChargesDueOn`.
  */
+import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
 import {
-  deviceDayKey,
-  kyivCalendarDaysBetween,
-  toKyivISODate,
-} from "@sergeant/shared";
-import { getSubscriptionAmountMeta } from "./subscriptionUtils.js";
+  SUBSCRIPTION_PERIOD_MONTHS,
+  getSubscriptionAmountMeta,
+  getSubscriptionChargeUahMinor,
+  type FxRates,
+  normalizeBillingMonth,
+  normalizeSubscriptionPeriod,
+  type SubscriptionPeriod,
+} from "./subscriptionUtils.js";
 import {
   calcDebtRemaining,
   calcReceivableRemaining,
@@ -34,10 +38,28 @@ import {
 /** Скільки днів наперед показують «Найближчі платежі». */
 export const PLANNED_FLOWS_HORIZON_DAYS = 10;
 
+/**
+ * Різниця календарних днів між двома датами, що несуть день у ЛОКАЛЬНИХ
+ * полях (`new Date(y, m, d)`): обидві читаються однаково, без повторної
+ * проєкції на Київ (інакше пристрій у UTC+3 без DST губив день).
+ */
+function localCalendarDaysBetween(a: Date, b: Date): number {
+  const au = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const bu = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((au - bu) / 86_400_000);
+}
+
 /** Київські частини дати: рік, 1-based місяць, день. */
 function kyivParts(ms: number): { year: number; month: number; day: number } {
   const [y, m, d] = toKyivISODate(ms).split("-").map(Number);
   return { year: y ?? 1970, month: m ?? 1, day: d ?? 1 };
+}
+
+/** Періодичність підписки для розрахунку дат (відсутнє = місячна). */
+export interface SubscriptionCadenceOptions {
+  period?: SubscriptionPeriod | undefined;
+  /** Якірний місяць 1-12 для квартальних і річних. */
+  billingMonth?: number | undefined;
 }
 
 /**
@@ -46,15 +68,35 @@ function kyivParts(ms: number): { year: number; month: number; day: number } {
  * київський день у ЛОКАЛЬНИХ полях (`new Date(y, m, d)`). Окреме імʼя від
  * `getNextBillingDate` з `overview.ts` (та сама арифметика старого Огляду),
  * щоб барель `domain/index.ts` не мав двох однойменних експортів.
+ *
+ * Третій параметр (необовʼязковий) вмикає квартальну чи річну підписку:
+ * списання в `billingMonth` і кожні 3 (чи 12) місяців після нього. Квартальна
+ * чи річна без `billingMonth` рахується як місячна (якір невідомий; його
+ * добуває `getSubscriptionDueDate` з останнього списання). Без параметра
+ * поведінка не змінилась.
  */
 export function getSubscriptionNextBillingDate(
   billingDay: number,
   now: Date,
+  cadence?: SubscriptionCadenceOptions,
 ): Date {
   const parts = kyivParts(now.getTime());
   const y = parts.year;
   const m = parts.month - 1;
   const today = parts.day;
+  const step =
+    SUBSCRIPTION_PERIOD_MONTHS[normalizeSubscriptionPeriod(cadence?.period)];
+  const anchor = normalizeBillingMonth(cadence?.billingMonth);
+  if (step > 1 && anchor !== undefined) {
+    const todayDate = new Date(y, m, today);
+    for (let off = 0; off <= 12; off++) {
+      const idx = m + off;
+      if ((((idx - (anchor - 1)) % step) + step) % step !== 0) continue;
+      const dim = new Date(Date.UTC(y, idx + 1, 0)).getUTCDate();
+      const d = new Date(y, idx, Math.min(billingDay, dim));
+      if (d >= todayDate) return d;
+    }
+  }
   const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const daysInNextMonth = new Date(Date.UTC(y, m + 2, 0)).getUTCDate();
   let d = new Date(y, m, Math.min(billingDay, daysInMonth));
@@ -71,19 +113,37 @@ export function getSubscriptionNextBillingDate(
  * списання, ніж до попередньої: сервіс може зняти гроші на день-два
  * раніше, і таке списання закриває цикл, а запізніле списання минулого
  * циклу ні. `lastChargeSec` у секундах, як `Transaction.time`.
+ *
+ * `cadence` (необовʼязково) задає квартальну чи річну підписку. Без
+ * `billingMonth` якірний місяць береться з місяця `lastChargeSec`; без обох
+ * підписка рахується місячною.
  */
 export function getSubscriptionDueDate(
   billingDay: number,
   now: Date,
   lastChargeSec?: number | null,
+  cadence?: SubscriptionCadenceOptions,
 ): Date {
-  const due = getSubscriptionNextBillingDate(billingDay, now);
+  const period = normalizeSubscriptionPeriod(cadence?.period);
+  let resolved: SubscriptionCadenceOptions | undefined;
+  if (period !== "monthly") {
+    const billingMonth =
+      normalizeBillingMonth(cadence?.billingMonth) ??
+      (lastChargeSec != null
+        ? kyivParts(lastChargeSec * 1000).month
+        : undefined);
+    if (billingMonth !== undefined) resolved = { period, billingMonth };
+  }
+  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
   if (lastChargeSec == null) return due;
-  // Перша дата списання не раніше ніж за 31 день до `due` - це і є
-  // попередня: між сусідніми датами завжди 28-31 день.
+  // Перша дата списання не раніше ніж за один період (31 день для місячної,
+  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
+  // сусідніми датами завжди менше. Для місячної це 28-31 день.
+  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
   const prevDue = getSubscriptionNextBillingDate(
     billingDay,
-    new Date(due.getTime() - 31 * 86400000),
+    new Date(due.getTime() - lookbackDays * 86400000),
+    resolved,
   );
   const midpoint = (prevDue.getTime() + due.getTime()) / 2;
   if (lastChargeSec * 1000 < midpoint) return due;
@@ -97,6 +157,7 @@ export function getSubscriptionDueDate(
     new Date(
       Date.UTC(due.getFullYear(), due.getMonth(), due.getDate() + 1, 12),
     ),
+    resolved,
   );
 }
 
@@ -105,6 +166,10 @@ export interface FlowSubscriptionInput {
   id: string;
   name?: string | undefined;
   billingDay?: number | string | undefined;
+  /** Періодичність; відсутнє = місячна. */
+  period?: SubscriptionPeriod | undefined;
+  /** Якірний місяць 1-12 для квартальних і річних. */
+  billingMonth?: number | undefined;
   linkedTxId?: string | undefined;
   keyword?: string | undefined;
   currency?: string | undefined;
@@ -128,6 +193,49 @@ export interface FinykFlowScheduleInput {
   transactions: readonly FlowTxInput[];
   /** «Зараз», мс. Київський календар береться з нього. */
   nowMs: number;
+  /**
+   * Курси до гривні для валютних підписок (`FxRates`). Без них (або без
+   * курсу потрібної валюти) такий потік не має гривневої суми.
+   */
+  fxRates?: FxRates | null | undefined;
+}
+
+/**
+ * Сума потоку в копійках гривні для денної норми: поле розкладу, а коли його
+ * немає (потоки поза підписками/боргами) - гривневі `amount`. Валютний потік
+ * без гривневої суми дає `0` (він поза нормою; `fxMissing` каже про це UI).
+ */
+export function flowUahMinor(f: {
+  amount: number | null;
+  currency: string;
+  amountUahMinor?: number | null | undefined;
+}): number {
+  if (f.amountUahMinor !== undefined) return f.amountUahMinor ?? 0;
+  return typeof f.amount === "number" && f.currency === "₴"
+    ? Math.round(f.amount * 100)
+    : 0;
+}
+
+/**
+ * Підсумок потоків для денної норми: сума в копійках гривні і потоки з
+ * відомою валютною сумою, яким бракує курсу (вони НЕ в сумі, UI каже про це).
+ */
+export function summarizeFlowsUahMinor<
+  F extends {
+    id: string;
+    amount: number | null;
+    currency: string;
+    amountUahMinor?: number | null | undefined;
+    fxMissing?: boolean | undefined;
+  },
+>(flows: readonly F[]): { totalMinor: number; unconverted: F[] } {
+  let totalMinor = 0;
+  const unconverted: F[] = [];
+  for (const f of flows) {
+    totalMinor += flowUahMinor(f);
+    if (f.fxMissing) unconverted.push(f);
+  }
+  return { totalMinor, unconverted };
 }
 
 /** Один майбутній потік. Гроші в ГРИВНЯХ (`amount`), як у сховищі боргів. */
@@ -138,6 +246,13 @@ export interface FinykFlow {
   name: string | null;
   /** Гривні; `null`, коли суму підписки ще невідомо. */
   amount: number | null;
+  /**
+   * Сума потоку в КОПІЙКАХ гривні: гривневі як є, валютна підписка за курсом
+   * (`fxRates`, OD-29-5). `null`, коли суми немає чи курсу немає.
+   */
+  amountUahMinor?: number | null;
+  /** `true`: сума відома, але валюта не гривня й придатного курсу немає. */
+  fxMissing?: boolean;
   sign: "-" | "+";
   /** Символ валюти (`₴`, `$`). */
   currency: string;
@@ -170,9 +285,10 @@ export function buildFinykFlowSchedule({
   receivables = [],
   transactions,
   nowMs,
+  fxRates,
 }: FinykFlowScheduleInput): FinykFlowSchedule {
   const { year, month, day } = kyivParts(nowMs);
-  const todayStartMs = new Date(year, month - 1, day).getTime();
+  const today = new Date(year, month - 1, day);
   const txs = transactions as FlowTxInput[];
   // `dueDate` несе київський день у локальних полях, тож ключ читається з
   // них же (`deviceDayKey` — форматер локальних полів), а не через пояс.
@@ -186,14 +302,18 @@ export function buildFinykFlowSchedule({
       Number(sub.billingDay) || 1,
       new Date(Date.UTC(year, month - 1, day, 12)),
       lastTx?.time,
+      { period: sub.period, billingMonth: sub.billingMonth },
     );
+    const amountUahMinor = getSubscriptionChargeUahMinor(sub, txs, fxRates);
     return {
       id: `sub-${sub.id}`,
       name: sub.name || null,
       amount,
+      amountUahMinor,
+      fxMissing: amount !== null && amountUahMinor === null,
       sign: "-",
       currency,
-      daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+      daysLeft: localCalendarDaysBetween(dueDate, today),
       dueDate,
       dueDayKey: dayKeyOf(dueDate),
     };
@@ -208,9 +328,11 @@ export function buildFinykFlowSchedule({
         id: `debt-${d.id}`,
         name: d.name || null,
         amount: remaining,
+        amountUahMinor: Math.round(remaining * 100),
+        fxMissing: false,
         sign: "-",
         currency: "₴",
-        daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+        daysLeft: localCalendarDaysBetween(dueDate, today),
         dueDate,
         dueDayKey: dayKeyOf(dueDate),
       };
@@ -225,9 +347,11 @@ export function buildFinykFlowSchedule({
         id: `recv-${r.id}`,
         name: r.name || null,
         amount: remaining,
+        amountUahMinor: Math.round(remaining * 100),
+        fxMissing: false,
         sign: "+",
         currency: "₴",
-        daysLeft: kyivCalendarDaysBetween(dueDate.getTime(), todayStartMs),
+        daysLeft: localCalendarDaysBetween(dueDate, today),
         dueDate,
         dueDayKey: dayKeyOf(dueDate),
       };

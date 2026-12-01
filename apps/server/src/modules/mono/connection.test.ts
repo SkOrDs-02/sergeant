@@ -11,7 +11,12 @@ vi.mock("../../db.js", () => ({
   // pool resolves to an empty row-set so the deferred backfill is a no-op
   // (Vitest otherwise reports "No 'pool' export is defined" as an
   // unhandled exception even though every test itself passes).
-  pool: { query: vi.fn().mockResolvedValue({ rows: [] }) },
+  pool: {
+    query: vi.fn().mockResolvedValue({ rows: [] }),
+    // `connect` ставиться у beforeEach: клієнт транзакції запису `connect`
+    // делегує у той самий `query`-мок (BEGIN/lock/COMMIT видно в `dbQuery`).
+    connect: vi.fn(),
+  },
 }));
 
 vi.mock("../../obs/logger.js", () => ({
@@ -72,6 +77,14 @@ import {
   disconnectHandler,
   syncStateHandler,
 } from "./connection.js";
+import {
+  acquireBackfillLease,
+  __resetBackfillLeases,
+} from "./backfillGuard.js";
+import { refreshJarsFromMono, __resetJarsRefreshThrottle } from "./jars.js";
+import { pool as _pool } from "../../db.js";
+
+const poolQuery = (_pool as unknown as { query: Mock }).query;
 
 const dbQuery = _query as unknown as Mock;
 
@@ -136,6 +149,10 @@ beforeEach(() => {
   mockEnv.MONO_TOKEN_ENC_KEY =
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
   mockEnv.PUBLIC_API_BASE_URL = "https://api.example.com";
+  (_pool as unknown as { connect: Mock }).connect.mockResolvedValue({
+    query: (...args: unknown[]) => dbQuery(...args),
+    release: vi.fn(),
+  });
 });
 
 describe("connectHandler", () => {
@@ -164,6 +181,41 @@ describe("connectHandler", () => {
       status: 400,
       code: "VALIDATION",
       message: "Invalid or missing token",
+    });
+  });
+
+  it("undefined body: 400 ValidationError, не 500", async () => {
+    const req = {
+      method: "POST",
+      user: { id: "user_1" },
+    } as unknown as Request;
+    await expect(connectHandler(req, makeRes())).rejects.toMatchObject({
+      name: "ValidationError",
+      status: 400,
+    });
+  });
+
+  it("збій запису підключення після реєстрації вебхука: вебхук знімається, помилка летить далі", async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ accounts: [] }),
+      }) // client-info
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => "" }) // register
+      .mockResolvedValueOnce({ ok: true, status: 200 }); // compensation
+    dbQuery.mockResolvedValueOnce({ rows: [] }); // збережені id: порожньо
+    dbQuery.mockRejectedValueOnce(new Error("db down"));
+
+    await expect(
+      connectHandler(makeReq({ token: "valid_token_123" }), makeRes()),
+    ).rejects.toThrow("db down");
+
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    const [url, init] = mockFetch.mock.calls[2]!;
+    expect(url).toBe("https://api.monobank.ua/personal/webhook");
+    expect(JSON.parse((init as { body: string }).body)).toEqual({
+      webHookUrl: "",
     });
   });
 
@@ -219,13 +271,75 @@ describe("connectHandler", () => {
     expect(res.body.status).toBe("active");
     expect(res.body.accountsCount).toBe(2);
 
-    // 1 connection upsert + 2 account upserts = 3 DB calls
-    expect(dbQuery).toHaveBeenCalledTimes(3);
+    // 1 читання збережених id (історія іншого клієнта) + BEGIN + advisory-лок
+    // + повторне читання id під локом + 1 connection upsert + 2 account
+    // upserts + COMMIT = 8 DB calls
+    expect(dbQuery).toHaveBeenCalledTimes(8);
+    const sqls = dbQuery.mock.calls.map((c) => String(c[0]));
+    expect(sqls[1]).toBe("BEGIN");
+    expect(sqls[2]).toMatch(/pg_advisory_xact_lock\(hashtext\('mono_user'\)/);
+    expect(sqls[sqls.length - 1]).toBe("COMMIT");
 
     // Verify webhook registration was called
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const webhookCall = mockFetch.mock.calls[1]!;
     expect(webhookCall[0]!).toBe("https://api.monobank.ua/personal/webhook");
+  });
+
+  it("повторний connect: скасовує старий бекфіл (старий токен) і запускає новий з новим токеном", async () => {
+    __resetBackfillLeases();
+    // Старий бекфіл ще йде: він тримає оренду й токен із замикання.
+    const oldLease = acquireBackfillLease("user_1")!;
+    expect(oldLease.aborted).toBe(false);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ accounts: [{ id: "acc_1", currencyCode: 980 }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    poolQuery.mockClear();
+
+    const res = makeRes();
+    await connectHandler(makeReq({ token: "valid_personal_token_12345" }), res);
+    expect(res.statusCode).toBe(200);
+
+    // Старий запуск скасовано, оренда звільнена.
+    expect(oldLease.aborted).toBe(true);
+
+    // Новий запуск стартував (не `skipped_busy`): він перечитує токен
+    // підключення з БД, тобто бере НОВИЙ токен, а не замикання старого.
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    expect(poolQuery).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT token_ciphertext"),
+      ["user_1"],
+    );
+    __resetBackfillLeases();
+  });
+
+  it("після connect банки вважаються свіжими: перше читання jars не йде в client-info вдруге", async () => {
+    __resetBackfillLeases();
+    __resetJarsRefreshThrottle();
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ accounts: [{ id: "acc_1", currencyCode: 980 }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+
+    await connectHandler(
+      makeReq({ token: "valid_personal_token_12345" }),
+      makeRes(),
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+
+    await refreshJarsFromMono("user_1");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    __resetBackfillLeases();
+    __resetJarsRefreshThrottle();
   });
 
   it("connects successfully: also upserts jars from client-info (goal-progress-auto-sync)", async () => {
@@ -256,8 +370,10 @@ describe("connectHandler", () => {
     expect(res.statusCode).toBe(200);
     // 1 connection upsert + 1 account upsert + 1 jar upsert
     // + 1 прибирання закритих банок (data-33)
-    // + 1 реконсиляція заглушок-привидів (міграція 119) = 5 DB calls
-    expect(dbQuery).toHaveBeenCalledTimes(5);
+    // + 1 реконсиляція заглушок-привидів (міграція 119)
+    // + 1 читання збережених id (історія іншого клієнта) + те саме під локом
+    // + BEGIN + advisory-лок + COMMIT = 10 DB calls
+    expect(dbQuery).toHaveBeenCalledTimes(10);
     const jarUpsertCall = dbQuery.mock.calls.find((c) =>
       String(c[0]).includes("INSERT INTO mono_jar"),
     );
@@ -331,7 +447,128 @@ describe("connectHandler", () => {
     ).toBe(false);
   });
 
+  describe("історія іншого клієнта (MONO_HISTORY_FROM_OTHER_CLIENT)", () => {
+    function clientInfoOk(body: unknown) {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => body });
+    }
+
+    it("рахунки не перетинаються зі збереженими: 409, нічого не пишемо, вебхук не реєструємо", async () => {
+      clientInfoOk({
+        accounts: [{ id: "new_acc" }],
+        jars: [{ id: "new_jar" }],
+      });
+      dbQuery.mockResolvedValueOnce({
+        rows: [{ id: "old_acc" }, { id: "old_jar" }],
+      });
+
+      let caught: unknown;
+      try {
+        await connectHandler(
+          makeReq({ token: "valid_personal_token_12345" }),
+          makeRes(),
+        );
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toMatchObject({
+        status: 409,
+        code: "MONO_HISTORY_FROM_OTHER_CLIENT",
+      });
+      expect((caught as Error).message).toMatch(/історія іншого підключення/);
+      // Лише client-info: реєстрації вебхука не було.
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      // Лише одне читання збережених id: жодного INSERT/UPSERT.
+      expect(dbQuery).toHaveBeenCalledTimes(1);
+      expect(String(dbQuery.mock.calls[0]![0])).toMatch(/^\s*SELECT/);
+    });
+
+    it("client-info без рахунків і банок за наявної історії: 502 MONO_UPSTREAM_EMPTY, не 409, нічого не пишемо", async () => {
+      clientInfoOk({ accounts: [], jars: [] });
+      dbQuery.mockResolvedValueOnce({ rows: [{ id: "old_acc" }] });
+
+      let caught: unknown;
+      try {
+        await connectHandler(
+          makeReq({ token: "valid_personal_token_12345" }),
+          makeRes(),
+        );
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toMatchObject({
+        status: 502,
+        code: "MONO_UPSTREAM_EMPTY",
+        message: "Monobank не повернув рахунки. Спробуй трохи пізніше.",
+      });
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(dbQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it("історія змінилась між перевіркою і записом: під локом 409, відкат і вебхук знімається", async () => {
+      clientInfoOk({ accounts: [{ id: "new_acc" }] });
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: async () => ({}) }) // register
+        .mockResolvedValueOnce({ ok: true, status: 200 }); // compensation
+      dbQuery.mockResolvedValueOnce({ rows: [] }); // перша перевірка: порожньо
+      dbQuery.mockResolvedValueOnce({}); // BEGIN
+      dbQuery.mockResolvedValueOnce({}); // lock
+      dbQuery.mockResolvedValueOnce({ rows: [{ id: "old_acc" }] }); // під локом
+      dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+
+      await expect(
+        connectHandler(
+          makeReq({ token: "valid_personal_token_12345" }),
+          makeRes(),
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: "MONO_HISTORY_FROM_OTHER_CLIENT",
+      });
+      const sqls = dbQuery.mock.calls.map((c) => String(c[0]));
+      expect(sqls).toContain("ROLLBACK");
+      expect(sqls.some((q) => /INSERT INTO mono_connection/.test(q))).toBe(
+        false,
+      );
+      expect(
+        JSON.parse((mockFetch.mock.calls[2]![1] as { body: string }).body),
+      ).toEqual({
+        webHookUrl: "",
+      });
+    });
+
+    it("рахунки перетинаються (перевипуск токена того самого клієнта): connect проходить", async () => {
+      clientInfoOk({ accounts: [{ id: "old_acc" }, { id: "extra_acc" }] });
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+      dbQuery.mockResolvedValueOnce({ rows: [{ id: "old_acc" }] });
+      dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+
+      const res = makeRes();
+      await connectHandler(
+        makeReq({ token: "valid_personal_token_12345" }),
+        res,
+      );
+      expect(res.statusCode).toBe(200);
+    });
+
+    it("перетин лише по банках теж вважається тим самим клієнтом", async () => {
+      clientInfoOk({ accounts: [{ id: "x" }], jars: [{ id: "old_jar" }] });
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+      dbQuery.mockResolvedValueOnce({ rows: [{ id: "old_jar" }] });
+      dbQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+
+      const res = makeRes();
+      await connectHandler(
+        makeReq({ token: "valid_personal_token_12345" }),
+        res,
+      );
+      expect(res.statusCode).toBe(200);
+    });
+  });
+
   it("throws ExternalServiceError(502) when webhook registration fails", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] }); // збережені id: порожньо
     mockFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -383,6 +620,7 @@ describe("connectHandler", () => {
   });
 
   it("throws AppError(504) when webhook registration fetch times out", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] }); // збережені id: порожньо
     mockFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -423,6 +661,44 @@ describe("disconnectHandler", () => {
       status: 401,
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("не-2xx на зняття вебхука: попередження без токена і тіла, підключення все одно видаляється", async () => {
+    const { encryptToken } = await import("./crypto.js");
+    const { logger } = await import("../../obs/logger.js");
+    const enc = encryptToken(
+      "secret_token_value_xyz",
+      mockEnv.MONO_TOKEN_ENC_KEY,
+    );
+    dbQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          token_ciphertext: enc.ciphertext,
+          token_iv: enc.iv,
+          token_tag: enc.tag,
+        },
+      ],
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      text: async () => "bank internal body",
+    });
+    dbQuery.mockResolvedValueOnce({ rows: [] });
+
+    const res = makeRes();
+    await disconnectHandler(makeReq(), res);
+
+    expect(res.statusCode).toBe(200);
+    const warns = (logger.warn as unknown as Mock).mock.calls.map((c) =>
+      JSON.stringify(c[0]),
+    );
+    const w = warns.find((x) => x.includes("mono_webhook_unregister_failed"));
+    expect(w).toBeDefined();
+    expect(w).toContain("500");
+    expect(w).not.toContain("secret_token_value_xyz");
+    expect(w).not.toContain("bank internal body");
+    expect(dbQuery).toHaveBeenCalledTimes(2);
   });
 
   it("disconnects: decrypts token, unregisters webhook, deletes connection", async () => {
@@ -618,6 +894,64 @@ describe("syncStateHandler", () => {
 //
 // Гейт `token_check_due` рахує САМ SQL, тож тести підставляють його
 // прямо в рядок — так само, як його поверне Postgres.
+describe("syncStateHandler — hasStoredHistory", () => {
+  const req = { method: "GET", user: { id: "user_1" } } as unknown as Request;
+
+  it("відключено, історія є: disconnected + hasStoredHistory=true", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] }); // немає mono_connection
+    dbQuery.mockResolvedValueOnce({ rows: [{ has_history: true }] });
+    const res = makeRes();
+    await syncStateHandler(req, res);
+    expect(res.body.status).toBe("disconnected");
+    expect(res.body.accountsCount).toBe(0);
+    expect((res.body as { hasStoredHistory?: boolean }).hasStoredHistory).toBe(
+      true,
+    );
+  });
+
+  it("відключено, історії немає: hasStoredHistory=false", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] });
+    dbQuery.mockResolvedValueOnce({ rows: [{ has_history: false }] });
+    const res = makeRes();
+    await syncStateHandler(req, res);
+    expect((res.body as { hasStoredHistory?: boolean }).hasStoredHistory).toBe(
+      false,
+    );
+  });
+
+  it("збій службового читання не валить відповідь: поле відсутнє", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] });
+    dbQuery.mockRejectedValueOnce(new Error("db down"));
+    const res = makeRes();
+    await syncStateHandler(req, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.status).toBe("disconnected");
+    expect("hasStoredHistory" in res.body).toBe(false);
+  });
+
+  it("підключено: hasStoredHistory береться з того ж запиту, що й accountsCount", async () => {
+    dbQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          status: "active",
+          webhook_registered_at: "2026-04-25T10:00:00Z",
+          last_event_at: "2026-04-25T12:00:00Z",
+          last_backfill_at: null,
+        },
+      ],
+    });
+    dbQuery.mockResolvedValueOnce({
+      rows: [{ count: "2", has_history: true }],
+    });
+    const res = makeRes();
+    await syncStateHandler(req, res);
+    expect(res.body.accountsCount).toBe(2);
+    expect((res.body as { hasStoredHistory?: boolean }).hasStoredHistory).toBe(
+      true,
+    );
+  });
+});
+
 describe("syncStateHandler — перевірка живості токена", () => {
   const CONN_BASE = {
     status: "active",

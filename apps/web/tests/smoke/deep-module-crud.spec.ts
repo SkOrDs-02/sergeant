@@ -120,18 +120,20 @@ async function expandTodayAndExpect(
   // зʼїсти одиночний клік — тому expand+assert атомарно ретраяться.
   await expect(async () => {
     const toggle = page.getByRole("button", {
-      name: /(Розгорнути|Згорнути) Сьогодні/,
+      // Назва = видимий текст («Сьогодні · N …»), без прихованого хвоста
+      // (TransactionDayHeader: WCAG 2.5.3, aria-label немає).
+      name: /^Сьогодні( |$)/,
     });
     // Власний таймаут на пошук перемикача. Без нього `getAttribute` чекає
     // без кінця, коли групи «Сьогодні» немає взагалі: перша ж ітерація
     // `toPass` висить до дедлайну, і звіт каже лише «Timeout … while
     // waiting on the predicate», без останньої помилки (retry на #1377).
     // З таймаутом ітерації крутяться далі, а падіння називає локатор.
-    const name =
-      (await toggle.getAttribute("aria-label", { timeout: 1500 })) ??
-      (await toggle.textContent({ timeout: 1500 })) ??
-      "";
-    if (name.includes("Розгорнути")) await toggle.dispatchEvent("click");
+    // Стан - з `aria-expanded`, а не з тексту назви.
+    const expanded = await toggle.getAttribute("aria-expanded", {
+      timeout: 1500,
+    });
+    if (expanded === "false") await toggle.dispatchEvent("click");
     // `exact` — не косметика. «DCRUD кава» є ПРЕФІКСОМ «DCRUD кава
     // оновлено», яке цей же тест створює нижче, а `getByText` без `exact`
     // збігається підрядком. У чистому прогоні колізії немає (на момент
@@ -203,9 +205,9 @@ test.describe("@critical deep module CRUD browser loop", () => {
 
     // Знахідка B6 (браузерний аудит 2026-08-05): день щойно доданого
     // ручного запису тепер розгортається сам, тож безумовний клік по
-    // «Розгорнути Сьогодні» більше не знаходить кнопки — вона вже
-    // «Згорнути Сьогодні». `expandTodayAndExpect` ідемпотентний: клікає
-    // лише коли група справді згорнута, тому працює для обох станів.
+    // заголовку дня більше не потрібен: кнопка вже `aria-expanded="true"`.
+    // `expandTodayAndExpect` ідемпотентний: клікає лише коли група справді
+    // згорнута (`aria-expanded="false"`), тому працює для обох станів.
     await expandTodayAndExpect(page, name);
 
     // Той самий підрядковий капкан, що й у `expandTodayAndExpect` вище:

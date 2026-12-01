@@ -14,7 +14,7 @@
 /**
  * Canonical domain-entity keys managed by `finykStorage.ts` on web
  * and its mobile twin. These are the only keys exposed through the
- * typed `getTransactions` / `getCategories` / `getBudget` API.
+ * typed `getTransactions` / `getCategories` API.
  */
 export const FINYK_STORAGE_KEYS = Object.freeze({
   transactions: "finyk_manual_expenses_v1",

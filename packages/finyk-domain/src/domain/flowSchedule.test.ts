@@ -187,3 +187,31 @@ describe("ключі", () => {
     );
   });
 });
+
+describe("daysLeft у поясі UTC+3 без переходу часу", () => {
+  it("20.10 -> 28.10 дає 8", () => {
+    const prev = process.env["TZ"];
+    process.env["TZ"] = "Europe/Istanbul";
+    try {
+      const s = buildFinykFlowSchedule({
+        subscriptions: [{ id: "a", billingDay: 28, expectedAmount: 10_000 }],
+        manualDebts: [
+          {
+            id: "d",
+            name: "x",
+            amount: 0,
+            totalAmount: 100,
+            dueDate: "2026-10-28",
+          },
+        ],
+        transactions: [],
+        nowMs: Date.parse("2026-10-20T12:00:00+03:00"),
+      });
+      expect(s.subscriptionFlows[0]?.daysLeft).toBe(8);
+      expect(s.debtOutFlows[0]?.daysLeft).toBe(8);
+    } finally {
+      if (prev === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = prev;
+    }
+  });
+});

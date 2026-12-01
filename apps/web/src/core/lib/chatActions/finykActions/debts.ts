@@ -6,6 +6,7 @@ import { FINYK_COLD_CACHE_MESSAGE, warmFinykCache } from "./warmCache";
 import { validatePositiveAmount } from "./amountValidation";
 import { formatNumberUk, generatePrefixedId } from "@sergeant/shared";
 import { calcDebtRemaining } from "@sergeant/finyk-domain/utils";
+import { isDebtArchived } from "@sergeant/finyk-domain/domain/debtEngine";
 import { triggerManualExpenseDeleteSqliteMirror } from "../../../../modules/finyk/lib/sqliteWriter";
 import type {
   CreateDebtAction,
@@ -103,6 +104,9 @@ export function markDebtPaid(action: MarkDebtPaidAction): ChatActionResult {
   if (idx < 0) return `Борг не знайдено (id:${id}).`;
 
   const debt = { ...debts[idx]! };
+  if (isDebtArchived(debt)) {
+    return `Борг "${debt.name}" уже закрито й перенесено в архів.`;
+  }
   // Залишок рахуємо так само, як чат-контекст і UI (`txLinks` → сума).
   // Борг із нульовим залишком не погашаємо вдруге: без цього «закрий мої
   // борги» створювало б другу ручну витрату на ту саму суму.

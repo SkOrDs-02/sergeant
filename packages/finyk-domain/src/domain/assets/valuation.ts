@@ -280,17 +280,96 @@ interface OvdpLot {
   cost: number;
 }
 
-/** Лоти облігацій на дату: купівлі мінус продажі (FIFO, з пропорційною ціною). */
-export function ovdpLots(
+/** Вартість одного лота на день (амортизація до номіналу), без накопиченого купона. */
+function ovdpLotValue(params: OvdpParams, lot: OvdpLot, day: number): number {
+  const nominal = Number(params.nominalMinor) || 0;
+  const maturityDay = dayNumber(params.maturityDate);
+  const face = nominal * lot.count;
+  if (maturityDay === null || day >= maturityDay || maturityDay <= lot.day) {
+    return face;
+  }
+  const clean = Math.max(
+    0,
+    lot.cost - lot.count * ovdpAccruedPerBond(params, lot.day),
+  );
+  return clean + ((face - clean) * (day - lot.day)) / (maturityDay - lot.day);
+}
+
+/**
+ * Допуск розпізнавання кількості: відхилення суми від `n × вартість однієї`
+ * не більше 3% вартості однієї облігації на кожну облігацію.
+ */
+const OVDP_COUNT_TOLERANCE = 0.03;
+
+/**
+ * Скільки облігацій відповідає поверненню без `count`: сума / вартість однієї
+ * (з накопиченим купоном) у день повернення. Знімає облігації ЛИШЕ коли сума
+ * однозначно відповідає цілій кількості `n ≥ 1` у межах допуску (3% вартості
+ * однієї на облігацію) і `n` не більше, ніж є в лотах; у день погашення
+ * приймається і вартість з останнім купоном (погашення + купон разом).
+ * Купон (частка облігації), довільна сума, сума більша за все, що є, і
+ * продаж за ціною, далекою від розрахункової, не розпізнаються: `null`
+ * (кількість не знімається, вартість не змінюється; UI має запитати кількість).
+ */
+function estimateOvdpWithdrawalCount(
+  params: OvdpParams | undefined,
+  lots: readonly OvdpLot[],
+  day: number,
+  proceeds: number,
+): number | null {
+  const held = lots.reduce((n, l) => n + l.count, 0);
+  if (held <= 0 || proceeds <= 0) return null;
+  const nominal = Number(params?.nominalMinor) || 0;
+  // Без номіналу вартість облігації не визначена: як і внесок, нічого не знімаємо.
+  if (nominal <= 0) return null;
+  const candidates: number[] = [];
+  let perBond = nominal;
+  if (params) {
+    const total =
+      lots.reduce(
+        (v, l) => (l.count > 0 ? v + ovdpLotValue(params, l, day) : v),
+        0,
+      ) +
+      held * ovdpAccruedPerBond(params, day);
+    if (total > 0) perBond = total / held;
+    const maturityDay = dayNumber(params.maturityDate);
+    if (maturityDay !== null && day >= maturityDay) {
+      const perYear =
+        Number(params.couponsPerYear) || DEFAULT_OVDP_COUPONS_PER_YEAR;
+      const net = 1 - (Number(params.taxPct) || 0) / 100;
+      candidates.push(
+        nominal +
+          ((nominal * (Number(params.couponRatePct) / 100)) / perYear) * net,
+      );
+    }
+  }
+  candidates.unshift(perBond);
+  for (const pb of candidates) {
+    if (!(pb > 0)) continue;
+    const n = Math.round(proceeds / pb);
+    if (n < 1 || n > held) continue;
+    if (Math.abs(proceeds - n * pb) <= OVDP_COUNT_TOLERANCE * pb * n) return n;
+  }
+  return null;
+}
+
+function explicitCount(e: AssetEvent): number {
+  const c = Math.floor(Number(e.count));
+  return c > 0 ? c : 0;
+}
+
+/** Лоти на день `todayDay`; зупиняється перед `stopAt` (для ознаки неоднозначності). */
+function buildOvdpLots(
   asset: Pick<ManualAsset, "events" | "ovdp">,
-  today: string,
+  todayDay: number,
+  stopAt?: AssetEvent,
 ): OvdpLot[] {
   const nominal = Number(asset.ovdp?.nominalMinor) || 0;
-  const todayDay = dayNumber(today) ?? Number.POSITIVE_INFINITY;
   const lots: OvdpLot[] = [];
   for (const e of sortedAssetEvents(asset)) {
     const day = dayNumber(e.date) as number;
     if (day > todayDay) break;
+    if (stopAt && (e === stopAt || (e.id && e.id === stopAt.id))) break;
     if (e.type === "contribution") {
       const cost = amountOf(e);
       const count =
@@ -300,8 +379,19 @@ export function ovdpLots(
             ? Math.max(1, Math.round(cost / nominal))
             : 0;
       if (count > 0) lots.push({ day, count, cost });
-    } else if (e.type === "withdrawal" && Number(e.count) > 0) {
-      let left = Math.floor(Number(e.count));
+    } else if (e.type === "withdrawal") {
+      // Повернення без `count` (привʼязане до банківської операції): кількість
+      // виводиться з суми, лише коли вона однозначно відповідає цілій кількості
+      // облігацій (див. estimateOvdpWithdrawalCount). Купон чи довільна сума
+      // облігацій не знімають: так «4 з 10 за 4 600» не розпізнається (потрібна
+      // явна кількість), а «4 за 4 000» дає 4. Явний `count` має пріоритет.
+      const explicit = explicitCount(e);
+      let left =
+        explicit > 0
+          ? explicit
+          : (estimateOvdpWithdrawalCount(asset.ovdp, lots, day, amountOf(e)) ??
+            0);
+      if (left <= 0) continue;
       for (const lot of lots) {
         if (left <= 0) break;
         const take = Math.min(left, lot.count);
@@ -312,6 +402,33 @@ export function ovdpLots(
     }
   }
   return lots.filter((l) => l.count > 0);
+}
+
+/** Лоти облігацій на дату: купівлі мінус продажі (FIFO, з пропорційною ціною). */
+export function ovdpLots(
+  asset: Pick<ManualAsset, "events" | "ovdp">,
+  today: string,
+): OvdpLot[] {
+  return buildOvdpLots(asset, dayNumber(today) ?? Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Ознака для UI: повернення без `count` не вдалося розпізнати (сума не
+ * відповідає цілій кількості облігацій), тож вартість його не враховує і
+ * варто попросити кількість. `false` для не-повернень, повернень з кількістю
+ * і подій без суми.
+ */
+export function isOvdpWithdrawalCountAmbiguous(
+  asset: Pick<ManualAsset, "events" | "ovdp">,
+  event: AssetEvent,
+): boolean {
+  if (event.type !== "withdrawal") return false;
+  if (explicitCount(event) > 0) return false;
+  const proceeds = amountOf(event);
+  const day = dayNumber(event.date);
+  if (proceeds <= 0 || day === null) return false;
+  const lots = buildOvdpLots(asset, day, event);
+  return estimateOvdpWithdrawalCount(asset.ovdp, lots, day, proceeds) === null;
 }
 
 /**
@@ -356,23 +473,12 @@ export function ovdpValueMinor(
   if (!params || todayDay === null || maturityDay === null) {
     return Math.max(0, assetInvestedMinor(asset, today));
   }
-  const nominal = Number(params.nominalMinor) || 0;
   const lots = ovdpLots(asset, today);
   let value = 0;
   let count = 0;
   for (const lot of lots) {
     count += lot.count;
-    const face = nominal * lot.count;
-    if (todayDay >= maturityDay || maturityDay <= lot.day) {
-      value += face;
-      continue;
-    }
-    const clean = Math.max(
-      0,
-      lot.cost - lot.count * ovdpAccruedPerBond(params, lot.day),
-    );
-    value +=
-      clean + ((face - clean) * (todayDay - lot.day)) / (maturityDay - lot.day);
+    value += ovdpLotValue(params, lot, todayDay);
   }
   if (count > 0) value += count * ovdpAccruedPerBond(params, todayDay);
   return Math.round(value);

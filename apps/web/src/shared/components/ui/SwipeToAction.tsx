@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   type ReactNode,
+  type KeyboardEvent,
   type TouchEvent,
 } from "react";
 import { cn } from "@shared/lib/ui/cn";
@@ -32,6 +33,32 @@ export interface SwipeToActionProps {
   showHint?: boolean | undefined;
   /** Custom hint text */
   hintText?: string | undefined;
+  /**
+   * Доступна назва кнопки дії (desktop, без свайпу) для `onSwipeLeft` /
+   * `onSwipeRight`. За замовчуванням береться з `rightLabel` / `leftLabel`,
+   * якщо це рядок; інакше кнопка не показується.
+   */
+  rightActionLabel?: string | undefined;
+  leftActionLabel?: string | undefined;
+}
+
+/**
+ * Дії без свайпу потрібні там, де свайпу немає: миша, клавіатура. Під
+ * `pointer: coarse` (палець) кнопки сховані, а підказка про свайп показується
+ * лише там. Без `matchMedia` (SSR, jsdom) вважаємо пристрій дотиковим.
+ */
+function isCoarsePointer(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return true;
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+  );
 }
 
 function SwipeToActionImpl({
@@ -40,11 +67,13 @@ function SwipeToActionImpl({
   onSwipeRight,
   leftLabel = <Icon name="check" size={18} aria-hidden />,
   rightLabel = <Icon name="trash" size={18} aria-hidden />,
-  leftColor = "bg-success",
-  rightColor = "bg-danger",
+  leftColor = "bg-success-strong",
+  rightColor = "bg-danger-strong",
   disabled = false,
   showHint = false,
   hintText,
+  rightActionLabel,
+  leftActionLabel,
 }: SwipeToActionProps) {
   const [offset, setOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -60,7 +89,8 @@ function SwipeToActionImpl({
 
   // Show hint for first-time users
   useEffect(() => {
-    if (!showHint || disabled) return undefined;
+    // На desktop (fine pointer) свайпу немає: підказка там збиває з пантелику.
+    if (!showHint || disabled || !isCoarsePointer()) return undefined;
     const shown = safeReadLS(SWIPE_HINT_STORAGE_KEY);
     if (!shown) {
       // Show hint after a short delay
@@ -180,6 +210,22 @@ function SwipeToActionImpl({
     reset();
   }, [reset]);
 
+  // Клавіатурний шлях: Delete на рядку виконує ліву (деструктивну) дію.
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      if (disabled || e.key !== "Delete" || !onSwipeLeft) return;
+      if (isEditableTarget(e.target) || e.defaultPrevented) return;
+      e.preventDefault();
+      onSwipeLeft();
+    },
+    [disabled, onSwipeLeft],
+  );
+
+  const rightName =
+    rightActionLabel ?? (typeof rightLabel === "string" ? rightLabel : null);
+  const leftName =
+    leftActionLabel ?? (typeof leftLabel === "string" ? leftLabel : null);
+
   const showLeft = offset < 0 && onSwipeLeft;
   const showRight = offset > 0 && onSwipeRight;
 
@@ -190,13 +236,20 @@ function SwipeToActionImpl({
       : "Свайпни для дії";
 
   return (
-    <div className="relative overflow-hidden rounded-panel">
-      {/* First-time swipe hint */}
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- слухач лише перехоплює Delete від сфокусованих нащадків; сам контейнер не інтерактивний
+    <div
+      className="group/swipe relative overflow-hidden rounded-panel"
+      onKeyDown={onKeyDown}
+    >
+      {/* First-time swipe hint: усередині контейнера (раніше стояла в
+          `-top-8` і повністю обрізалась `overflow-hidden`). Поверх нижнього
+          краю рядка, не перехоплює дотики. */}
       {hintVisible && (
         <div
+          role="status"
           className={cn(
-            "absolute inset-x-0 -top-8 z-10 flex items-center justify-center gap-1.5",
-            "text-style-caption text-muted",
+            "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1.5 py-1",
+            "bg-panel/90 text-style-caption text-muted",
             "motion-safe:animate-fade-in",
           )}
         >
@@ -204,6 +257,7 @@ function SwipeToActionImpl({
             name="arrow-left"
             size="xs"
             className="motion-safe:animate-pulse"
+            aria-hidden
           />
           <span>{hintText || defaultHintText}</span>
         </div>
@@ -263,6 +317,44 @@ function SwipeToActionImpl({
       >
         {children}
       </div>
+      {/* Дії для миші й клавіатури (де свайпу немає): з'являються на
+          наведення/фокус рядка, на дотикових пристроях сховані. */}
+      {!disabled && (onSwipeLeft || onSwipeRight) && (
+        <div
+          className={cn(
+            "absolute inset-y-0 right-2 z-10 flex items-center gap-1",
+            "pointer-coarse:hidden opacity-0 transition-opacity",
+            "group-hover/swipe:opacity-100 group-focus-within/swipe:opacity-100",
+          )}
+        >
+          {onSwipeRight && leftName && (
+            <button
+              type="button"
+              aria-label={leftName}
+              title={leftName}
+              onClick={onSwipeRight}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
+            >
+              <Icon name="check" size="md" aria-hidden />
+            </button>
+          )}
+          {onSwipeLeft && rightName && (
+            <button
+              type="button"
+              aria-label={rightName}
+              title={rightName}
+              onClick={onSwipeLeft}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
+            >
+              <Icon
+                name={/прихов/i.test(rightName) ? "eye-off" : "trash"}
+                size="md"
+                aria-hidden
+              />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type {
   TxSplit,
 } from "@sergeant/finyk-domain/domain/types";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
+import { CASH_ACCOUNT_ID } from "@sergeant/finyk-domain/constants";
 import type { ManualExpenseLinkSnapshot } from "../../hooks/manualExpenseDebtLinks";
 
 // Ukrainian one / few / many noun plural for "операція" (operation/transaction)
@@ -39,7 +40,7 @@ export interface UseTransactionSelectionParams {
     ((id: string) => ManualExpenseLinkSnapshot[] | void) | undefined;
   addManualExpense:
     | ((
-        expense: Omit<ManualExpense, "id">,
+        expense: Omit<ManualExpense, "id"> & { id?: string },
         restoredLinks?: readonly ManualExpenseLinkSnapshot[],
       ) => void)
     | undefined;
@@ -215,13 +216,14 @@ export function useTransactionSelection({
     // resurrects the record under its original kind instead of silently
     // defaulting back to expense.
     const isIncome = Number(tx.amount || 0) > 0;
-    // Без `id` навмисно: знімок існує лише заради undo, а `addManualExpense`
-    // без нього згенерує НОВИЙ ідентифікатор. Історично зі старим id
-    // операція відхилялась на сервері як `tombstoned` — те саме, що лікує
-    // `restoreManualExpense` для другого шляху undo (повний розбір там).
-    // Серверне правило знято, старий id теж доїхав би, але тримати новий
-    // дешевше й безпечніше на старому сервері за проксі.
-    const snapshot: Omit<ManualExpense, "id"> = {
+    // Знімок несе `id`: undo повертає запис під тим самим id, і
+    // `addManualExpense` за ним знаходить ПОВНИЙ запис, який
+    // `removeManualExpense` зберіг у сховищі (разом з `account`, якого рядок
+    // списку не має: інакше готівкова витрата поверталась би «Без рахунку»).
+    // Поля нижче — лише запасний варіант, якщо знімка в сховищі нема;
+    // готівку відновлюємо з `accountId` рядка.
+    const snapshot: Omit<ManualExpense, "id"> & { id: string } = {
+      id: String(manualId),
       date: tx.time
         ? new Date(tx.time * 1000).toISOString()
         : // eslint-disable-next-line no-restricted-syntax -- UTC wall-clock fallback when tx.time is missing, not a day-boundary calc.
@@ -230,6 +232,7 @@ export function useTransactionSelection({
       amount: Math.abs(Number(tx.amount || 0) / 100),
       category: String(legacyCategory || tx.categoryId || "інше"),
       kind: isIncome ? "income" : "expense",
+      ...(tx.accountId === CASH_ACCOUNT_ID ? { account: "cash" as const } : {}),
     };
     // Привʼязки до боргів, зняті разом із записом, повертаються під
     // `manual_<newId>` (`data-24`): інакше undo гасив би борг уже без платежу.

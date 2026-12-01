@@ -73,6 +73,10 @@ export async function selectPullPage(
   // окремого round-trip. `fl LEFT JOIN sized` дає щонайменше один рядок і
   // для порожньої сторінки, тож межу видно завжди. Прострочений курсор
   // (`$2 < floor_id`) не читає журнал узагалі (умова в `page`).
+  // `finyk_prefs` повертається і автору (виняток із origin-фільтра): його оп у
+  // журналі несе повний ЗЛИТИЙ знімок рядка, і клієнт мусить побачити, що сервер
+  // прийняв чи відсіяв за LWW (P1); поверх знімка він кладе власні ще не
+  // відправлені дельти. Стереже `syncV2Pull.finykPrefsOrigin.test.ts`.
   // eslint-disable-next-line no-restricted-syntax -- інтерполюється лише константа `SYNC_OP_LOG_FLOOR_SQL` з нашого коду; усі значення - $-параметри.
   const result = await pool.query<PullRow>(
     `WITH fl AS (
@@ -85,7 +89,7 @@ export async function selectPullPage(
           AND id > $2
           AND $2 >= (SELECT floor_id FROM fl)
           AND status = 'applied'
-          AND origin_device_id IS DISTINCT FROM $3
+          AND (origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
           AND (tx_id IS NULL OR tx_id < pg_snapshot_xmin(pg_current_snapshot()))
         ORDER BY id ASC
         LIMIT $4

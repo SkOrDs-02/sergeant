@@ -73,6 +73,17 @@ describe("createMonoWebhookEndpoints", () => {
     expect(result).toEqual(accounts);
   });
 
+  it("transactions віддає deletedIds (надгробки) без змін", async () => {
+    const fetchMock: FetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [], nextCursor: null, deletedIds: ["tx_hold_1"] }),
+    );
+    const endpoints = createMonoWebhookEndpoints(createHttpClient());
+    const page = await endpoints.transactions({});
+    expect(page.deletedIds).toEqual(["tx_hold_1"]);
+  });
+
   it("transactions calls GET /api/mono/transactions with params", async () => {
     const fetchMock: FetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -200,5 +211,73 @@ describe("createMonoWebhookEndpoints", () => {
     const [url, init] = firstCall(fetchMock) as [string, RequestInit];
     expect(url).toContain("/mono/disconnect");
     expect(init.method).toBe("POST");
+  });
+  it("deleteData calls DELETE /api/mono/data і віддає лічильники як number", async () => {
+    const fetchMock: FetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ok: true,
+        accountsDeleted: 2,
+        transactionsDeleted: 340,
+        jarsDeleted: 1,
+      }),
+    );
+
+    const endpoints = createMonoWebhookEndpoints(createHttpClient());
+    const res = await endpoints.deleteData();
+
+    const [url, init] = firstCall(fetchMock) as [string, RequestInit];
+    expect(url).toContain("/mono/data");
+    expect(init.method).toBe("DELETE");
+    expect(res).toEqual({
+      ok: true,
+      accountsDeleted: 2,
+      transactionsDeleted: 340,
+      jarsDeleted: 1,
+    });
+    expect(typeof res.transactionsDeleted).toBe("number");
+  });
+
+  it("deleteData: 409 MONO_STILL_CONNECTED піднімається як помилка з code", async () => {
+    const fetchMock: FetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: "Спершу відключи Monobank, потім видаляй історію.",
+          code: "MONO_STILL_CONNECTED",
+        },
+        { status: 409 },
+      ),
+    );
+
+    const endpoints = createMonoWebhookEndpoints(createHttpClient());
+    await expect(endpoints.deleteData()).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it("syncState віддає hasStoredHistory (опційне поле)", async () => {
+    const fetchMock: FetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        status: "disconnected",
+        webhookActive: false,
+        lastEventAt: null,
+        lastBackfillAt: null,
+        accountsCount: 0,
+        connectedAt: null,
+        hasStoredHistory: true,
+      }),
+    );
+
+    const endpoints = createMonoWebhookEndpoints(createHttpClient());
+    const state = await endpoints.syncState();
+    expect(state.hasStoredHistory).toBe(true);
   });
 });

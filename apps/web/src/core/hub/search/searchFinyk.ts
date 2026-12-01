@@ -15,6 +15,7 @@ import { formatMoney, formatMoneyFromKopecks } from "@sergeant/shared";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
+import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
 import { finykTransactionPath } from "@finyk/lib/finykRouter";
 import { type Hit, localDateKey, pushScored } from "./searchTypes";
 
@@ -34,7 +35,11 @@ interface FinykSub {
 
 const MODULE_LABEL = "Фінік";
 
-function shortSubtitle(amountMinor: number, time: number): string {
+function shortSubtitle(
+  amountMinor: number,
+  time: number,
+  hidden: boolean,
+): string {
   const amount = (Number.isFinite(amountMinor) ? amountMinor : 0) / 100;
   // `time` у секундах (банк, ручні записи); мілісекунди лишились у старих
   // знімках дзеркала.
@@ -42,7 +47,11 @@ function shortSubtitle(amountMinor: number, time: number): string {
     time > 1e10
       ? localDateKey(new Date(time))
       : localDateKey(new Date(time * 1000));
-  return `${formatMoney(amount, { signed: true, maxFractionDigits: 2 })} · ${date}`;
+  const money = maskAmount(
+    formatMoney(amount, { signed: true, maxFractionDigits: 2 }),
+    hidden,
+  );
+  return `${money} · ${date}`;
 }
 
 function txHit(
@@ -51,8 +60,9 @@ function txHit(
   amountMinor: number,
   time: number,
   extra: readonly string[],
+  hidden: boolean,
 ): { hit: Omit<Hit, "_score">; display: string } {
-  const display = shortSubtitle(amountMinor, time);
+  const display = shortSubtitle(amountMinor, time, hidden);
   const searchable = extra.filter(Boolean).join(" ");
   return {
     display,
@@ -77,6 +87,9 @@ export function searchFinyk(tokens: string[]): Hit[] {
   const notes = cache.txNotes ?? {};
   const tags = cache.txTags ?? {};
   const displayById = new Map<string, string>();
+  // «Приховати суми»: у підписах хітів маска замість суми; пошук за текстом
+  // (назва, нотатка, тег) лишається робочим.
+  const hidden = isFinykBalanceHidden();
 
   // Ручні записи: окремий ліміт, щоб довга банківська історія їх не витіснила.
   const manualHits: Hit[] = [];
@@ -89,6 +102,7 @@ export function searchFinyk(tokens: string[]): Hit[] {
       tx.amount,
       tx.time,
       [notes[tx.id] ?? "", ...(tags[tx.id] ?? [])],
+      hidden,
     );
     displayById.set(hit.id, display);
     if (pushScored(manualHits, hit, tokens, 10)) break;
@@ -107,6 +121,7 @@ export function searchFinyk(tokens: string[]): Hit[] {
         Number(tx.amount),
         time,
         [tx.comment ?? "", notes[id] ?? "", ...(tags[id] ?? [])],
+        hidden,
       );
       displayById.set(hit.id, display);
       if (pushScored(bankHits, hit, tokens, 20)) break;
@@ -129,7 +144,7 @@ export function searchFinyk(tokens: string[]): Hit[] {
           module: "finyk",
           moduleLabel: MODULE_LABEL,
           title: s.name || "Підписка",
-          subtitle: `Підписка · ${amt ? formatMoneyFromKopecks(amt) : ""}`,
+          subtitle: `Підписка · ${amt ? maskAmount(formatMoneyFromKopecks(amt), hidden) : ""}`,
           icon: "refresh-cw",
           target: { kind: "module", moduleId: "finyk" },
         },
@@ -164,5 +179,6 @@ export function finykManualSearchSnapshot(): string {
   const tags = Object.entries(cache.txTags ?? {})
     .map(([id, t]) => `${id}${t.join(",")}`)
     .join("|");
-  return `m:${manual},tn:${notes},tt:${tags}`;
+  // Режим «Приховати суми» теж у сигналі: інакше LRU віддасть підписи зі старим режимом.
+  return `m:${manual},tn:${notes},tt:${tags},h:${isFinykBalanceHidden() ? 1 : 0}`;
 }

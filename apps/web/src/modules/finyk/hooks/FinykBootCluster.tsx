@@ -11,6 +11,7 @@
 import { LOCAL_ANON_USER_ID } from "../../../core/auth/localIdentity";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { useMonobankWebhook } from "./useMonobankWebhook";
+import { useMonoBackfillProgress } from "./useMonoBackfillProgress";
 import { useFinykDualWriteBoot } from "./useFinykDualWriteBoot";
 import { useFinykSqliteReadBoot } from "./useFinykSqliteReadBoot";
 import { useFinykMonoMirrorBoot } from "./useFinykMonoMirrorBoot";
@@ -22,9 +23,19 @@ export default function FinykBootCluster(): null {
   const userId = useLocalUserId();
   // Bank webhooks land on the server. Refresh their local mirror on every
   // authenticated route, not only when FinykApp happens to be mounted.
-  useMonobankWebhook({
-    enabled: userId !== null && userId !== LOCAL_ANON_USER_ID,
+  const authed = userId !== null && userId !== LOCAL_ANON_USER_ID;
+  const { webhookSyncState } = useMonobankWebhook({
+    enabled: authed,
     loadJars: false,
+  });
+  // Сигнал «історія банку оновилась» мусить жити, коли людина пішла з
+  // налаштувань. Опитує лише поки сервер каже `running` (раз на 2 с), у
+  // стані idle це один запит на монтування; банк не підключений: без запиту.
+  useMonoBackfillProgress({
+    enabled:
+      authed &&
+      webhookSyncState != null &&
+      webhookSyncState.status !== "disconnected",
   });
   useFinykDualWriteBoot();
   useFinykSqliteReadBoot();

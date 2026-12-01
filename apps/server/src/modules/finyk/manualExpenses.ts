@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
-import { toKyivISODate } from "@sergeant/shared";
+import {
+  ManualExpenseCreateResponseSchema,
+  toKyivISODate,
+} from "@sergeant/shared";
 import pool from "../../db.js";
 import { parseBody } from "../../http/validate.js";
 import { ManualExpenseCreateSchema } from "../../http/schemas.js";
@@ -117,7 +120,7 @@ export async function createManualExpense(
   // серверному `updated_at = now()` як `lww_conflict` (benign) при дрейфі
   // годинника. Оп пишемо в ТІЙ САМІЙ транзакції, що й рядок.
   const client = await pool.connect();
-  let expense: ReturnType<typeof serializeManualExpense>;
+  let responseBody: ReturnType<typeof ManualExpenseCreateResponseSchema.parse>;
   try {
     await client.query("BEGIN");
     // data-12: user-lock sync_op_log до INSERT (емісія опа нижче).
@@ -147,8 +150,13 @@ export async function createManualExpense(
         },
       ),
     ]);
+    // Hard Rule #3: відповідь проходить спільну схему ДО COMMIT, щоб збій
+    // серіалізації відкотив транзакцію, а не лишив запис без відповіді.
+    responseBody = ManualExpenseCreateResponseSchema.parse({
+      ok: true,
+      expense: serializeManualExpense(created),
+    });
     await client.query("COMMIT");
-    expense = serializeManualExpense(created);
   } catch (err) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
@@ -156,7 +164,7 @@ export async function createManualExpense(
     client.release();
   }
 
-  res.status(201).json({ ok: true, expense });
+  res.status(201).json(responseBody);
   // Push ліміту Фініка (Ф-4 (б)) після COMMIT: витрата могла перетнути
   // 80 % чи 100 %. Не кидає; відповідь уже віддано.
   void runFinykLimitPushQuietly(

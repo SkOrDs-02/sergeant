@@ -38,13 +38,18 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { query as _query } from "../../db.js";
-import { upsertJars, refreshJarsFromMono } from "./jars.js";
+import {
+  upsertJars,
+  refreshJarsFromMono,
+  __resetJarsRefreshThrottle,
+} from "./jars.js";
 import { encryptToken } from "./crypto.js";
 
 const dbQuery = _query as unknown as Mock;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  __resetJarsRefreshThrottle();
   mockEnv.MONO_TOKEN_ENC_KEY =
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 });
@@ -317,5 +322,34 @@ describe("refreshJarsFromMono", () => {
     expect(
       dbQuery.mock.calls.some((c) => String(c[0]).includes("DELETE")),
     ).toBe(false);
+  });
+});
+
+describe("refreshJarsFromMono: троттл", () => {
+  it("друге оновлення в межах 65 с не ходить ні в БД, ні в Monobank", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [] }); // немає підключення
+    await refreshJarsFromMono("user_throttle");
+    expect(dbQuery).toHaveBeenCalledTimes(1);
+
+    await refreshJarsFromMono("user_throttle");
+    await refreshJarsFromMono("user_throttle");
+    expect(dbQuery).toHaveBeenCalledTimes(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("інший користувач не тротлиться; після інтервалу оновлення знову дозволене", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      dbQuery.mockResolvedValue({ rows: [] });
+      await refreshJarsFromMono("u_a");
+      await refreshJarsFromMono("u_b");
+      expect(dbQuery).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(Date.now() + 66_000);
+      await refreshJarsFromMono("u_a");
+      expect(dbQuery).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

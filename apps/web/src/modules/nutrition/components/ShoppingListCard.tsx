@@ -10,7 +10,10 @@ import type {
   ShoppingItemWithCalc,
 } from "@sergeant/nutrition-domain";
 import { Card } from "@shared/components/ui/Card";
-import { EmptyState } from "@shared/components/ui/EmptyState";
+import {
+  EmptyState,
+  FirstCloudPullGate,
+} from "@shared/components/ui/EmptyState";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
@@ -562,7 +565,10 @@ export function ShoppingListCard({
         )}
 
         {!hasItems && !shoppingBusy && (
-          <EmptyState compact title="Список покупок порожній" />
+          // Перший pull: список ще їде з хмари, «порожній» був би неправдою.
+          <FirstCloudPullGate compact>
+            <EmptyState compact title="Список покупок порожній" />
+          </FirstCloudPullGate>
         )}
 
         <button

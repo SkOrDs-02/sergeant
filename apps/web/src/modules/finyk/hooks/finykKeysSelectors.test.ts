@@ -35,7 +35,7 @@ describe("finykKeys — module namespace containment", () => {
     const dynamicKeys = [
       finykKeys.proactiveAdvice("2026-05", "food"),
       finykKeys.monoTransactionsDb("a", "b", "c"),
-      finykKeys.monoWebhookTransactions(),
+      finykKeys.monoWebhookTransactions("2026-01-01|2026-02-01"),
     ];
     for (const key of dynamicKeys) {
       expect(key[0]).toBe(FINYK_ROOT);
@@ -64,6 +64,12 @@ describe("finykKeys — module namespace containment", () => {
     const prefix = finykKeys.monoWebhookTransactionsPrefix;
     const bucketed = finykKeys.monoWebhookTransactions("from=2026-01-01");
     expect(bucketed.slice(0, prefix.length)).toEqual([...prefix]);
+  });
+
+  it("the parameterless 'all' bucket is NOT a prefix of real range buckets (invalidate via Prefix)", () => {
+    const all = finykKeys.monoWebhookTransactions();
+    const real = finykKeys.monoWebhookTransactions("2026-01-01|2026-02-01");
+    expect(real.slice(0, all.length)).not.toEqual([...all]);
   });
 
   it("monoTransactionsDb fans out to distinct keys per (from,to,accountId)", () => {

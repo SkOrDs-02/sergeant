@@ -30,6 +30,11 @@ export interface UpsertJarsOptions {
    * порожнім списком НЕ є: викликач передає `false`.
    */
   authoritative?: boolean;
+  /**
+   * Виділений клієнт відкритої транзакції (`connect` пише все під advisory-
+   * локом, `userLock.ts`). Без нього йде через пул, як раніше.
+   */
+  client?: { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 }
 
 /**
@@ -47,6 +52,15 @@ export async function upsertJars(
   options: UpsertJarsOptions = {},
 ): Promise<void> {
   const authoritative = options.authoritative === true;
+  const txClient = options.client;
+  const run = async (
+    sql: string,
+    params: unknown[],
+    meta: { op: string },
+  ): Promise<void> => {
+    if (txClient) await txClient.query(sql, params);
+    else await query(sql, params, meta);
+  };
 
   // Порожній неавторитетний `jars[]` — «невідомо, що там у Mono»: поле
   // відсутнє у відповіді, а не явно порожнє. Видаляти за такого нічого, а
@@ -56,7 +70,7 @@ export async function upsertJars(
   if (jars.length === 0 && !authoritative) return;
 
   for (const jar of jars) {
-    await query(
+    await run(
       `INSERT INTO mono_jar
          (user_id, mono_jar_id, send_id, title, description, currency_code,
           balance, goal, last_seen_at)
@@ -89,7 +103,7 @@ export async function upsertJars(
   // капітал вдруге. Цілі, привʼязані до такої банки, клієнт уже переживає
   // (`jarsById.get` дає undefined). Працює й для явно порожнього `jars[]`.
   if (authoritative) {
-    await query(
+    await run(
       `DELETE FROM mono_jar
         WHERE user_id = $1
           AND NOT (mono_jar_id = ANY($2::text[]))`,
@@ -117,7 +131,7 @@ export async function upsertJars(
   //
   // `is_jar = FALSE` у WHERE робить UPDATE no-op-ом у сталому стані —
   // жодного запису, коли реконсилювати нічого.
-  await query(
+  await run(
     `UPDATE mono_account a
         SET is_jar = TRUE
        FROM mono_jar j
@@ -146,9 +160,45 @@ export async function upsertJars(
  * a 500; the handler falls back to whatever `mono_jar` already has from the
  * last successful refresh.
  */
+/**
+ * Троттл оновлення банок: client-info у Monobank має ліміт 1 запит / 60 с на
+ * токен, а `GET /api/mono/jars` міг ходити туди на кожне читання (до 15 с
+ * очікування). Мітка (in-memory) ставиться синхронно на спробі, також
+ * невдалій, щоб паралельні читання не множили запити. Запас 5 с до ліміту.
+ */
+export const MONO_JARS_REFRESH_MIN_INTERVAL_MS = 65_000;
+const jarsRefreshedAt = new Map<string, number>();
+
+/** Test-only. */
+export function __resetJarsRefreshThrottle(): void {
+  jarsRefreshedAt.clear();
+}
+
+/**
+ * Позначає банки свіжими «зараз»: викликається після запиту, що вже оновив
+ * їх (`connect`), щоб наступне читання не ходило в client-info повторно.
+ */
+export function markJarsRefreshed(userId: string): void {
+  jarsRefreshedAt.set(userId, Date.now());
+}
+
 export async function refreshJarsFromMono(userId: string): Promise<void> {
   const ring = monoKeyRing();
   if (!ring) return;
+
+  const now = Date.now();
+  const last = jarsRefreshedAt.get(userId);
+  if (last !== undefined && now - last < MONO_JARS_REFRESH_MIN_INTERVAL_MS) {
+    return;
+  }
+  if (jarsRefreshedAt.size > 5_000) {
+    for (const [id, at] of jarsRefreshedAt) {
+      if (now - at >= MONO_JARS_REFRESH_MIN_INTERVAL_MS) {
+        jarsRefreshedAt.delete(id);
+      }
+    }
+  }
+  jarsRefreshedAt.set(userId, now);
 
   try {
     const connResult = await query<MonoTokenRow>(

@@ -18,10 +18,12 @@
  * condition `useAllInsights` uses, instead of routing through that hook.
  */
 
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { useNavigate } from "react-router-dom";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
+import { maskAmountsInText, useBalanceHidden } from "../lib/balanceVisibility";
 import { useCoffeeLimitInsight } from "../hooks/useCoffeeLimitInsight";
 import { useBudgetOverrunInsight } from "../hooks/useBudgetOverrunInsight";
 import { useRecurringDetectedInsight } from "../hooks/useRecurringDetectedInsight";
@@ -59,6 +61,8 @@ interface FinykInsightsBlockProps {
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
   excludedTxIds?: ReadonlySet<string> | undefined;
+  /** Підтверджені повернення: ліміти й «кава» рахуються як на Плануванні. */
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 export function FinykInsightsBlock({
@@ -71,9 +75,11 @@ export function FinykInsightsBlock({
   txSplits,
   customCategories = [],
   excludedTxIds,
+  refundCredits,
 }: FinykInsightsBlockProps) {
   const navigate = useNavigate();
   const askAiDisabled = useAskAiQuotaExhausted();
+  const hidden = useBalanceHidden();
 
   const overrunInsight = useBudgetOverrunInsight({
     budgets,
@@ -81,6 +87,7 @@ export function FinykInsightsBlock({
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   });
 
   const coffeeInsight = useCoffeeLimitInsight({
@@ -88,6 +95,7 @@ export function FinykInsightsBlock({
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   });
 
   const recurringInsight = useRecurringDetectedInsight({
@@ -129,7 +137,13 @@ export function FinykInsightsBlock({
           key={insight.id}
           id={insight.id}
           title={insight.title}
-          subtitle={insight.subtitle}
+          // Підзаголовки інсайтів несуть суми рядками з хуків: у режимі
+          // «Приховати суми» суми маскуються, текст без сум лишається.
+          subtitle={
+            insight.subtitle
+              ? maskAmountsInText(insight.subtitle, hidden)
+              : insight.subtitle
+          }
           onActivate={() => handleActivate(insight)}
           onAskAi={() =>
             emitHubBus("openChat", {

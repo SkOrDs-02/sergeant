@@ -22,6 +22,15 @@ export interface FinykLoginScreenProps {
   onBackToHub?: () => void;
   /** Opens sign-in when the connect failed only because there is no account. */
   onOpenAuth?: () => void;
+  /**
+   * 409 `MONO_HISTORY_FROM_OTHER_CLIENT`: на акаунті лишилась історія іншого
+   * підключення. Показує пояснення і дві дії: видалити стару історію та
+   * підключити з тим самим токеном (без повторного вводу) або скасувати.
+   */
+  historyConflict?: boolean;
+  resolvingHistoryConflict?: boolean;
+  onResolveHistoryConflict?: () => void;
+  onDismissHistoryConflict?: () => void;
   /** Override the back-button label. Defaults to "Назад до хабу" (top-level use). */
   backLabel?: string;
 }
@@ -48,8 +57,13 @@ export function FinykLoginScreen({
   onContinueWithoutBank,
   onBackToHub,
   onOpenAuth,
+  historyConflict = false,
+  resolvingHistoryConflict = false,
+  onResolveHistoryConflict,
+  onDismissHistoryConflict,
   backLabel = "Назад до хабу",
 }: FinykLoginScreenProps) {
+  const conflictCopy = messages.finyk.monoDisconnect.conflict;
   const [showTokenVisible, setShowTokenVisible] = useState(false);
 
   const {
@@ -246,6 +260,42 @@ export function FinykLoginScreen({
                 </p>
               </div>
             ))}
+          {historyConflict && (
+            <div
+              className="mt-3 text-style-label bg-panel border border-warning/40 rounded-lg px-3 py-2.5 space-y-2"
+              role="alert"
+              data-testid="mono-history-conflict"
+            >
+              <p className="font-semibold text-text">{conflictCopy.title}</p>
+              <p className="text-style-caption text-muted">
+                {conflictCopy.body}
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  variant="solid"
+                  tone="danger"
+                  className="w-full min-h-[44px]"
+                  disabled={resolvingHistoryConflict}
+                  loading={resolvingHistoryConflict}
+                  onClick={onResolveHistoryConflict}
+                >
+                  {resolvingHistoryConflict
+                    ? conflictCopy.working
+                    : conflictCopy.deleteAndConnect}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full min-h-[44px]"
+                  disabled={resolvingHistoryConflict}
+                  onClick={onDismissHistoryConflict}
+                >
+                  {conflictCopy.cancel}
+                </Button>
+              </div>
+            </div>
+          )}
           {/* Server-level error (from useApiForm) or parent-provided error */}
           {(serverError || (error && !authError)) && (
             <p

@@ -136,11 +136,10 @@ describe("Strong CSV: крайні випадки", () => {
     expect(draft.workouts[0]!.items[0]!.sets[0]!.weightKg).toBe(0);
   });
 
-  it("дробова дистанція не округлюється при імпорті й рахується", () => {
-    const { draft, result } = build(
+  it("без обраної одиниці дистанція читається як метри й округлюється до метра", () => {
+    const { result } = build(
       [H, "2024-03-04 07:00:00,Run,30m,Run,1,0,0,5.2,1500,"].join("\n"),
     );
-    expect(draft.fractionalDistanceRows).toBe(1);
-    expect(result.next.workouts[0]!.items[0]!.sets![0]!["distanceM"]).toBe(5.2);
+    expect(result.next.workouts[0]!.items[0]!.sets![0]!["distanceM"]).toBe(5);
   });
 });

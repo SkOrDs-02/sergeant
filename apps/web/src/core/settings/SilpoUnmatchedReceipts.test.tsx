@@ -127,6 +127,8 @@ describe("SilpoUnmatchedReceipts", () => {
     expect(draft.amount).toBe(150.5);
     expect(draft.category).toBe("food");
     expect(draft.kind).toBe("expense");
+    // Джерело запису - чек, а не ручний ввід (аналітика й активація).
+    expect(addManualExpense.mock.calls[0]?.[2]).toEqual({ source: "receipt" });
 
     // Sheet closes after save — its "Скасувати" footer button disappears.
     expect(

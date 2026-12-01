@@ -14,6 +14,7 @@ import {
   filterToKyivMonth,
 } from "../lib/monthWindow";
 import { isMonoNotConnectedError } from "../lib/monoBankErrors";
+import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 interface AnalyticsPeriodDataInput {
   period: AnalyticsPeriod;
@@ -89,7 +90,12 @@ export function useAnalyticsPeriodData({
   //    заради «Порівняння», не малює червону плашку над періодом, що
   //    завантажився нормально.
   const [fetchErrors, setFetchErrors] = useState<Record<string, string>>({});
-  const fetchingRef = useRef(new Set<string>());
+  // Місяць → епоха історії, з якою стартував fetch. Відповідь із застарілою
+  // епохою (бекфіл завершився посеред польоту) у кеш не потрапляє.
+  const fetchingRef = useRef(new Map<string, number>());
+  // Епоха «історія банку оновилась»: після бекфілу кеш місяців скидається.
+  const historyEpoch = useMonoHistoryEpoch();
+  const epochRef = useRef(historyEpoch);
 
   const fetchError =
     periodMonths.map((m) => fetchErrors[m]).find(Boolean) ?? null;
@@ -103,18 +109,20 @@ export function useAnalyticsPeriodData({
   // міняється лише від реальних змін.
   const ensureMonth = useCallback(
     (key: string) => {
-      if (fetchingRef.current.has(key)) return;
+      if (fetchingRef.current.get(key) === historyEpoch) return;
       if (monthCache[key]) return;
       // Місяць уже впав — не перезапускаємо самі. Перезапуск робить
       // «Повторити», і лише він (див. цикл в описі `fetchErrors`).
       if (fetchErrors[key]) return;
-      fetchingRef.current.add(key);
+      const startedEpoch = historyEpoch;
+      fetchingRef.current.set(key, startedEpoch);
       void Promise.resolve().then(() => {
         setLoading(true);
       });
       const [y, m] = key.split("-").map(Number) as [number, number];
       fetchMonth(y, m - 1)
         .then((txs) => {
+          if (epochRef.current !== startedEpoch) return;
           setMonthCache((prev) => ({ ...prev, [key]: txs }));
           // Успіх гасить плашку саме цього місяця — доти вона лишалась на
           // екрані навіть після того, як дані приїхали.
@@ -126,6 +134,7 @@ export function useAnalyticsPeriodData({
           });
         })
         .catch((err: unknown) => {
+          if (epochRef.current !== startedEpoch) return;
           if (isMonoNotConnectedError(err)) {
             // Банку просто немає — це порожній місяць, а не збій. Кладемо
             // порожній зріз у кеш, щоб секції показали empty-state, а не
@@ -143,15 +152,24 @@ export function useAnalyticsPeriodData({
           }));
         })
         .finally(() => {
-          fetchingRef.current.delete(key);
+          if (fetchingRef.current.get(key) === startedEpoch) {
+            fetchingRef.current.delete(key);
+          }
           // Keep the loading indicator on while any other month fetch is
           // still in flight; flipping to `false` unconditionally would
           // hide loading whenever the first parallel fetch resolves.
           setLoading(fetchingRef.current.size > 0);
         });
     },
-    [fetchMonth, monthCache, fetchErrors],
+    [fetchMonth, monthCache, fetchErrors, historyEpoch],
   );
+
+  useEffect(() => {
+    if (epochRef.current === historyEpoch) return;
+    epochRef.current = historyEpoch;
+    setMonthCache({});
+    setFetchErrors({});
+  }, [historyEpoch]);
 
   // «Повторити» = зняти позначки провалу і викинути кеш усіх місяців
   // періоду й порівняння. Обидва `set*` віддають НОВІ обʼєкти, тож

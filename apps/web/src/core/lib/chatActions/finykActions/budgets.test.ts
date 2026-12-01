@@ -347,6 +347,33 @@ describe("updateBudget", () => {
     expect(saved[0]).toMatchObject({ categoryId: "transport", limit: 1500 });
   });
 
+  it("не поповнює архівну ціль і не створює дубль", () => {
+    seedCache({
+      budgets: [
+        {
+          id: "g1",
+          type: "goal",
+          name: "Авто",
+          targetAmount: 50000,
+          savedAmount: 0,
+          contributions: [],
+          archivedAt: "2026-11-01",
+        },
+      ],
+    });
+    const out = updateBudget(
+      ub({
+        scope: "goal",
+        name: "Авто",
+        target_amount: 50000,
+        saved_amount: 100,
+      }),
+    );
+    expect(typeof out).toBe("string");
+    expect(out as string).toContain("в архіві");
+    expect(writes.has("finyk_budgets")).toBe(false);
+  });
+
   it("rejects scope='goal' without a name", () => {
     expect(updateBudget(ub({ scope: "goal", target_amount: 1000 }))).toContain(
       "потрібне name",

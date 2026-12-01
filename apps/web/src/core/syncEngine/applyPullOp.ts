@@ -588,7 +588,13 @@ export async function applyPullOp(
   localDeviceId: string,
   options: ApplyPullOptions = {},
 ): Promise<ApplyPullOutcome> {
-  if (op.origin_device_id !== null && op.origin_device_id === localDeviceId) {
+  // `finyk_prefs` сервер повертає і автору (P1): запис несе злитий знімок, за
+  // яким клієнт збігається з сервером, тож власний оп НЕ пропускається.
+  if (
+    op.origin_device_id !== null &&
+    op.origin_device_id === localDeviceId &&
+    op.table !== "finyk_prefs"
+  ) {
     return "skipped";
   }
 
@@ -599,6 +605,17 @@ export async function applyPullOp(
   if (op.table === "finyk_tx_notes") {
     const deleted = await applyTxNotesPullDelete(client, op, userId);
     if (deleted !== null) return deleted;
+  }
+
+  // P1: запис, переписаний сервером зі злиттям, дає повний злитий знімок +
+  // локальні неспушені дельти; сирий запис (старий сервер) іде генеричним
+  // LWW-upsert, як раніше.
+  if (op.table === "finyk_prefs") {
+    // Динамічно: обробник тягне формат дельти, якому нема місця в eager-бандлі.
+    const { applyFinykPrefsDeltaPull } =
+      await import("./applyPullFinykPrefs.js");
+    const merged = await applyFinykPrefsDeltaPull(client, op, userId);
+    if (merged !== null) return merged;
   }
 
   const special = SPECIAL_HANDLERS[op.table];

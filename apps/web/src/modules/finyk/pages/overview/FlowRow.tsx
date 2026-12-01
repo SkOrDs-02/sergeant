@@ -73,6 +73,11 @@ export const FlowRow = memo(function FlowRow({
           <span className="text-style-caption text-muted font-normal">
             {messages.finyk.planning.amountUnknown}
           </span>
+        ) : flow.currency === "" ? (
+          // Валюта невідома: число без символу вводило б в оману.
+          <span className="text-style-caption text-muted font-normal">
+            {messages.finyk.subscriptionPlan.unknownCurrencyAmount}
+          </span>
         ) : (
           <Money
             amount={negative ? -flow.amount : flow.amount}

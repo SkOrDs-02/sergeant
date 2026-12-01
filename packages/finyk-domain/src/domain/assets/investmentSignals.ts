@@ -42,7 +42,7 @@ const INCOME_PHRASES: ReadonlyArray<[RegExp, InvestmentKind]> = [
 ];
 
 /** «Скасування. Купівля облігацій» обробляє `refundMatching.ts`, не активи. */
-const CANCELLATION_RE = /^\s*скасування\b/iu;
+const CANCELLATION_RE = /^\s*скасування(?![\p{L}\p{N}_])/iu;
 
 export function investmentSignalOf(
   tx: InvestmentSignalTx,

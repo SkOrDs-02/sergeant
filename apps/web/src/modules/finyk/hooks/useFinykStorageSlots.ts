@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { MerchantRule } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { CashOnHandState } from "@sergeant/finyk-domain/domain/cashOnHand";
-import { readJSON, readRaw, finykStorageManager } from "../lib/finykStorage";
+import { readJSON, finykStorageManager } from "../lib/finykStorage";
+import { isFinykBalanceHidden } from "../lib/balanceVisibility";
 import { useReadonlyPersist, reportSilentError } from "./useStorage.persist";
 import { getCachedFinykSqliteState } from "../lib/sqliteReader";
 import { useFinykSqliteReadTick } from "../lib/sqliteReadGate";
@@ -198,8 +199,10 @@ export function useFinykStorageSlots(): FinykStorageSlots {
   // (UI shows balances unless user toggled off). Raw-string LS shape
   // (`"0"` / `"1"`), не JSON, тож беремо ручну useState + readRaw
   // замість useReadonlyPersist (який readJSON-ить).
+  // Початкове значення — дзеркало першого кадру (`balanceVisibility`), а не
+  // мертвий LS-ключ: інакше людина, що ховає суми, бачить їх до прогріву кешу.
   const [showBalance, setShowBalance] = useState<boolean>(
-    () => readRaw("finyk_show_balance_v1", "1") !== "0",
+    () => !isFinykBalanceHidden(),
   );
   const networthSnapshotRef = useRef<NetworthSnap>(
     readJSON<NetworthSnap>("finyk_networth_last_snap", {

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReceiptDraft } from "@sergeant/api-client";
 import { BulkReceiptsProgress } from "./BulkReceiptsProgress";
+import * as balanceVisibility from "../../lib/balanceVisibility";
 import type { BatchReceiptItem } from "../../hooks/useBulkReceiptsImport";
 
 function draft(): ReceiptDraft {
@@ -178,5 +179,24 @@ describe("BulkReceiptsProgress", () => {
     );
     expect(labels).toContain("Хобі");
     expect(labels).not.toContain("Оренда");
+  });
+
+  it("ховає суму чека, коли суми приховано", () => {
+    const spy = vi
+      .spyOn(balanceVisibility, "useBalanceHidden")
+      .mockReturnValue(true);
+    render(
+      <BulkReceiptsProgress
+        items={[item()]}
+        isProcessing={false}
+        isSaving={false}
+        onSetCategory={vi.fn()}
+        onToggleIncluded={vi.fn()}
+        onSaveAll={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("••••")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("150,75");
+    spy.mockRestore();
   });
 });

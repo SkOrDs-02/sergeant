@@ -170,14 +170,34 @@ describe("FinykScanEntryPoints", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     const { onOpenAuth } = renderEntryPoints();
     pickSource("Чек");
+    // Спершу підтвердження, а не мовчазний перехід на вхід.
+    expect(onOpenAuth).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
     expect(onOpenAuth).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("receipt-scan-sheet")).not.toBeInTheDocument();
+  });
+
+  it("«Не зараз» у підтвердженні не веде на вхід", () => {
+    useAuthOptionalMock.mockReturnValue({ user: null });
+    const { onOpenAuth } = renderEntryPoints();
+    pickSource("Чек");
+    fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+    expect(onOpenAuth).not.toHaveBeenCalled();
+  });
+
+  it("анонім бачить підпис «Потрібен акаунт» на «Чек» і «Документи»", () => {
+    useAuthOptionalMock.mockReturnValue({ user: null });
+    renderEntryPoints();
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(screen.getAllByText("Потрібен акаунт")).toHaveLength(2);
   });
 
   it("анонім, який тапає «Документи», теж отримує onOpenAuth", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     const { onOpenAuth } = renderEntryPoints();
     pickSource("Документи");
+    expect(onOpenAuth).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
     expect(onOpenAuth).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("bulk-import-sheet")).not.toBeInTheDocument();
   });

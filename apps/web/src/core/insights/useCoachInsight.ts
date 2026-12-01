@@ -23,7 +23,10 @@ import { workoutTonnageKg } from "@sergeant/fizruk-domain";
 import { averageKcalGoalForDays } from "@sergeant/nutrition-domain";
 import { newAdviceId } from "../observability/adviceTelemetry";
 import { failedCopy } from "@shared/i18n/failedCopy";
-import { finykExpenseCategoryLabel } from "./finykCategoryLabel";
+import {
+  finykExpenseCategoryLabel,
+  finykRefundCategoryLabel,
+} from "./finykCategoryLabel";
 
 /* eslint-disable sergeant-design/prefer-kyiv-time, @typescript-eslint/no-non-null-assertion --
    prefer-kyiv-time: the "today" / week-window math intentionally reads
@@ -137,8 +140,14 @@ function buildDateContext(
 }
 
 function aggregateCurrentSnapshot(): CoachSnapshot {
-  const { txs, excludedTxIds, txSplits, txCategories, customCategories } =
-    readFinykStatsContext();
+  const {
+    txs,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits,
+  } = readFinykStatsContext();
 
   const now = new Date();
   const mondayOffset = (now.getDay() + 6) % 7;
@@ -168,6 +177,10 @@ function aggregateCurrentSnapshot(): CoachSnapshot {
       cleanCategoryLabel(
         finykExpenseCategoryLabel(tx, txCategories, customCategories),
       ),
+    // Підтверджені повернення тижня зменшують свою категорію (2026-11-29).
+    refundCredits,
+    refundCategoryKey: (id) =>
+      cleanCategoryLabel(finykRefundCategoryLabel(id, customCategories)),
   });
 
   const topCategories = Object.entries(aggregate.byCategory)

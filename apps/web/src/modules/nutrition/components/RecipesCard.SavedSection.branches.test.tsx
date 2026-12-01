@@ -5,7 +5,11 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import { SavedSection } from "./RecipesCard.SavedSection";
 
 describe("SavedSection", () => {
@@ -229,5 +233,48 @@ describe("SavedSection — порції: макроси на одну порці
       />,
     );
     expect(screen.queryByText(/ккал/)).toBeNull();
+  });
+});
+
+describe("SavedSection під час першого pull (prod-2026-11-30)", () => {
+  afterEach(() => markFirstPullSettled());
+
+  function renderEmpty() {
+    return render(
+      <SavedSection
+        saved={[]}
+        savedBusy={false}
+        savedOpen
+        setSavedOpen={vi.fn()}
+        openSavedId={null}
+        setOpenSavedId={vi.fn()}
+        portionById={{}}
+        setPortionById={vi.fn()}
+        logModeById={{}}
+        setLogModeById={vi.fn()}
+        gramsById={{}}
+        setGramsById={vi.fn()}
+        onNewDish={vi.fn()}
+        onEdit={vi.fn()}
+        onAddToLog={vi.fn()}
+        onDeleteClick={vi.fn()}
+        fmtMacro={(v) => String(v)}
+      />,
+    );
+  }
+
+  it("порожня книга під час pull показує завантаження, а не заклик", () => {
+    markFirstPullPending();
+    renderEmpty();
+    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.queryByText(/Збережені рецепти зʼявляться тут/)).toBeNull();
+  });
+
+  it("після pull порожня книга показує звичайну підказку", () => {
+    markFirstPullSettled();
+    renderEmpty();
+    expect(
+      screen.getByText(/Збережені рецепти зʼявляться тут/),
+    ).toBeInTheDocument();
   });
 });

@@ -197,4 +197,46 @@ describe("TxRowMetaChips", () => {
 
     expect(screen.queryByTestId("category-swatch")).toBeNull();
   });
+
+  // Канон finyk § 4: для ручної операції вибрана категорія — явний факт.
+  it("ручна витрата з явно вибраною «Інше» показує звичайний чип, а не червоне «без категорії»", () => {
+    render(
+      <TxRowMetaChips
+        tx={{ ...TX, amount: -5000, _manual: true }}
+        catId="other"
+        catName="Інше"
+        isIncome={false}
+        overrideCatId={null}
+        existingSplitsCount={0}
+        isCreditCard={false}
+        account={undefined}
+        accountName={null}
+      />,
+    );
+
+    expect(screen.getByText("Інше")).toBeInTheDocument();
+    expect(screen.queryByText(/без категорії/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("category-swatch")).toBeInTheDocument();
+    expect(screen.getByText("Інше")).not.toHaveClass("text-danger-strong");
+  });
+
+  it("банківська операція без визначеної категорії лишає червоне «без категорії»", () => {
+    render(
+      <TxRowMetaChips
+        tx={{ ...TX, amount: -5000, _manual: false }}
+        catId="other"
+        catName="Інше"
+        isIncome={false}
+        overrideCatId={null}
+        existingSplitsCount={0}
+        isCreditCard={false}
+        account={undefined}
+        accountName={null}
+      />,
+    );
+
+    expect(screen.getByText(/без категорії/i)).toHaveClass(
+      "text-danger-strong",
+    );
+  });
 });

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import type { FetchBankRange } from "./useMonthlyTrend";
 
 /**
@@ -15,12 +16,15 @@ export function useCashHistoryBackfill(
   cashCreatedAt: number | undefined,
   fetchRange?: FetchBankRange,
 ): void {
+  // Після бекфілу історії банку дотягуємо діапазон наново.
+  const historyEpoch = useMonoHistoryEpoch();
   useEffect(() => {
     if (!fetchRange || cashCreatedAt === undefined) return;
+    void historyEpoch;
     fetchRange(
       new Date(cashCreatedAt).toISOString(),
       // eslint-disable-next-line no-restricted-syntax -- UTC-мить «зараз» як межа діапазону, не київська доба
       new Date().toISOString(),
     ).catch(() => {});
-  }, [cashCreatedAt, fetchRange]);
+  }, [cashCreatedAt, fetchRange, historyEpoch]);
 }

@@ -51,6 +51,19 @@ export function readReceiptLinks(): ReceiptLinkMap {
 }
 
 /**
+ * Прибирає лінк видаленого запису (сирота після видалення ручної витрати).
+ * Нічого не пише, якщо лінка немає. Повертає актуальну карту.
+ */
+export function removeReceiptLink(txRef: string): ReceiptLinkMap {
+  const existing = readReceiptLinks();
+  if (!Object.prototype.hasOwnProperty.call(existing, txRef)) return existing;
+  const next = { ...existing };
+  delete next[txRef];
+  safeWriteLS(RECEIPT_LINKS_KEY, next);
+  return next;
+}
+
+/**
  * Записує один лінк і повертає оновлену карту (для синхронного React
  * `setState` викликачем — без другого читання).
  *

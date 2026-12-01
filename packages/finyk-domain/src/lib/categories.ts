@@ -1,9 +1,13 @@
 import {
+  BRAND_FIRST_KEYWORDS,
   CATEGORY_RESOLUTION_ORDER,
   INCOME_CATEGORIES,
+  LEFT_BOUNDARY_KEYWORDS,
   MCC_CATEGORIES,
   P2P_TRANSFER_ID,
   P2P_TRANSFER_MCCS,
+  RIGHT_BOUNDARY_KEYWORDS,
+  SPECIFIC_FIRST_IDS,
 } from "../constants";
 import {
   findMerchantRule,
@@ -11,6 +15,7 @@ import {
   type MerchantRuleKind,
   type MerchantRuleTxLike,
 } from "./merchantRules.js";
+import { REFUND_CATEGORY_PREFIX } from "./refundNet.js";
 import {
   legacyManualCategoryId,
   MANUAL_EXPENSE_TAXONOMY,
@@ -156,7 +161,7 @@ export function getIncomeCategory(
   }
   const d = desc.toLowerCase();
   for (const cat of INCOME_CATEGORIES as readonly CategoryLike[]) {
-    if ((cat.keywords ?? []).some((k: string) => d.includes(k)))
+    if ((cat.keywords ?? []).some((k: string) => keywordMatches(d, k)))
       return getIncomeCategory("", cat.id, customCategories);
   }
   return getIncomeCategory("", "in_other", customCategories);
@@ -186,6 +191,92 @@ function keywordHaystack(desc: string): string {
   return JAR_TOP_UP_RE.test(desc) ? "" : desc.toLowerCase();
 }
 
+const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u;
+// Лише літери: цифри після кореня («WOG123») межі слова не ламають.
+const LETTER_RUN_RE = /^\p{L}*/u;
+
+/** Ключове слово до цієї довжини (символів) має закінчуватись на межі слова. */
+const SHORT_KEYWORD_MAX_LENGTH = 3;
+
+/** Ключове слово до цієї довжини має починатись на межі слова. */
+const LEFT_BOUNDARY_MAX_LENGTH = 4;
+
+/**
+ * Закінчення, які дозволені після короткого кореня («газ» → «газу», «газом»),
+ * але не дають чужих слів («газета», «газон»).
+ */
+const SHORT_KEYWORD_SUFFIXES: ReadonlySet<string> = new Set([
+  "",
+  "а",
+  "у",
+  "и",
+  "і",
+  "е",
+  "є",
+  "ї",
+  "ю",
+  "м",
+  "ом",
+  "ем",
+  "ам",
+  "ах",
+  "ів",
+  "ою",
+  "ові",
+  "s",
+]);
+
+/**
+ * Чи містить `haystack` (уже в нижньому регістрі) ключове слово.
+ *
+ * AI-CONTEXT (2026-11-29): `includes` ловив слово всередині чужого: «Газета»
+ * → «газ» (комунальні), «Асоціація» → «соц» (пенсія), «Виноград» → «вино»,
+ * «Кафедра» → «кафе». Тому для КОРОТКИХ коренів (до 4 символів) обовʼязкова
+ * ЛІВА межа (перед збігом не літера й не цифра). ПРАВА межа (далі лише
+ * дозволене відмінкове закінчення, див. `SHORT_KEYWORD_SUFFIXES`) потрібна
+ * кореням до 3 символів і явному списку `RIGHT_BOUNDARY_KEYWORDS`. Довші
+ * корені межі не мають і ловляться всередині складеного слова («Нафтогаз»,
+ * «Київводоканал»), а закінчення приймають («продукт» → «продукти»). Короткі
+ * корені, що мусять ловити складені назви, мають у каталозі явні довші слова
+ * («нафтогаз», «київгаз»). Цифри після кореня не міняють правої межі
+ * («WOG123»). `\b` тут не працює: під прапорцем `u` він бачить кирилицю як
+ * не-слово, тож межі міряються Unicode-класами. Ключове слово, що саме
+ * починається чи закінчується пробілом/пунктуацією («зп », «h&m»), відповідну
+ * межу вже несе в собі.
+ */
+export function keywordMatches(haystack: string, keyword: string): boolean {
+  if (!keyword) return false;
+  const length = Array.from(keyword).length;
+  const first = keyword.charAt(0);
+  const last = keyword.charAt(keyword.length - 1);
+  const needLeft =
+    LETTER_OR_DIGIT_RE.test(first) &&
+    (length <= LEFT_BOUNDARY_MAX_LENGTH || LEFT_BOUNDARY_KEYWORDS.has(keyword));
+  const needRight =
+    LETTER_OR_DIGIT_RE.test(last) &&
+    (length <= SHORT_KEYWORD_MAX_LENGTH ||
+      RIGHT_BOUNDARY_KEYWORDS.has(keyword));
+  let from = 0;
+  for (;;) {
+    const at = haystack.indexOf(keyword, from);
+    if (at < 0) return false;
+    from = at + 1;
+    if (
+      needLeft &&
+      at > 0 &&
+      LETTER_OR_DIGIT_RE.test(haystack.charAt(at - 1))
+    ) {
+      continue;
+    }
+    if (needRight) {
+      const rest = haystack.slice(at + keyword.length);
+      const run = LETTER_RUN_RE.exec(rest)?.[0] ?? "";
+      if (!SHORT_KEYWORD_SUFFIXES.has(run)) continue;
+    }
+    return true;
+  }
+}
+
 export function getCategory(
   desc = "",
   mcc = 0,
@@ -199,10 +290,32 @@ export function getCategory(
     if (found) return found;
   }
   const haystack = keywordHaystack(desc);
-  for (const cat of CATEGORY_RESOLUTION_ORDER as readonly CategoryLike[]) {
+  // Два проходи: MCC банку — сильніший доказ за слово в описі, тож спершу
+  // MCC по ВСІХ категоріях, і лише потім слова («Apple Store» з MCC 5732 —
+  // «Покупки», а не «Підписки» за словом «apple»; «Магазин одягу» з MCC 5651
+  // — «Покупки», а не «Продукти» за словом «магазин»). Порядок категорій
+  // `CATEGORY_RESOLUTION_ORDER` лишається тай-брейком усередині кожного проходу.
+  //
+  // Виняток: вужчі категорії (`SPECIFIC_FIRST_IDS`: тварини, дім, подарунки)
+  // несуть докази точніші за широкий MCC супермаркету чи аптеки, тож їхні
+  // ключові слова йдуть ПЕРЕД MCC («Зоомагазин» з MCC 5411 — «Тварини»).
+  const resolutionOrder = CATEGORY_RESOLUTION_ORDER as readonly CategoryLike[];
+  const hasKeyword = (cat: CategoryLike) =>
+    (cat.keywords ?? []).some((k: string) => keywordMatches(haystack, k));
+  for (const cat of resolutionOrder) {
+    if (SPECIFIC_FIRST_IDS.has(cat.id) && hasKeyword(cat)) return cat;
+  }
+  // Точні брендові слова (підписки) сильніші за широкий MCC магазину ПЗ.
+  for (const brand of BRAND_FIRST_KEYWORDS) {
+    if (!brand.keywords.some((k) => keywordMatches(haystack, k))) continue;
+    const cat = resolutionOrder.find((c) => c.id === brand.id);
+    if (cat) return cat;
+  }
+  for (const cat of resolutionOrder) {
     if ((cat.mccs ?? []).includes(mcc)) return cat;
-    if ((cat.keywords ?? []).some((k: string) => haystack.includes(k)))
-      return cat;
+  }
+  for (const cat of resolutionOrder) {
+    if (hasKeyword(cat)) return cat;
   }
   // Слабка підказка в самому кінці: код card-to-card переказу без жодного
   // іншого доказу (ні MCC каталогу, ні ключового слова) — це «Перекази
@@ -340,6 +453,18 @@ export function getExpenseCategoryForTransaction(
   );
 }
 
+/**
+ * Мітка підтвердженого повернення. Не категорія зі списку вибору: маркер
+ * `refund:<кат>` у `finyk_tx_cats` позначає надходження, яке не дохід, і без
+ * цієї гілки його опис («повернення») матчився б на «Кешбек».
+ */
+const REFUND_INCOME_CATEGORY: CategoryLike = MANUAL_INCOME_CATEGORIES.find(
+  (c) => c.id === "refund",
+) ?? {
+  id: "refund",
+  label: "Повернення",
+};
+
 /** Категорія НАДХОДЖЕННЯ; порядок джерел той самий, що у витрати. */
 export function getIncomeCategoryForTransaction(
   transaction: CategorizedTransactionLike,
@@ -347,6 +472,9 @@ export function getIncomeCategoryForTransaction(
   customCategories: CategoryLikeInput = [],
   merchantRules?: MerchantRuleIndex | null,
 ): CategoryLike {
+  if (overrideId?.startsWith(REFUND_CATEGORY_PREFIX)) {
+    return REFUND_INCOME_CATEGORY;
+  }
   const ruleId = overrideId
     ? null
     : getMerchantRuleCategoryId(

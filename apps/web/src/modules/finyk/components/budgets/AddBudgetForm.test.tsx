@@ -46,7 +46,7 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
     const submit = screen.getByRole("button", { name: "Додати" });
     expect(submit).toBeDisabled();
     expect(
-      screen.getByText("Обери категорію та вкажи позитивну суму ліміту."),
+      screen.getByText("Обери категорію та вкажи суму ліміту більше нуля."),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
@@ -65,7 +65,7 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
     const submit = screen.getByRole("button", { name: "Додати" });
     expect(submit).toBeDisabled();
     expect(
-      screen.getByText("Заповни назву та вкажи позитивну суму цілі."),
+      screen.getByText("Заповни назву та вкажи суму цілі більше нуля."),
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Назва цілі"), {
@@ -197,6 +197,36 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
       ).toBeInTheDocument();
     });
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("тижневий ліміт на категорію з місячним дозволений з попередженням, той самий період блокується", async () => {
+    const existing: Budget[] = [
+      {
+        id: "b1",
+        type: "limit",
+        categoryId: "food",
+        limit: 1000,
+        period: "month",
+      } as Budget,
+    ];
+    const { onSubmit } = setup(existing);
+    fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
+      target: { value: "food" },
+    });
+    fireEvent.change(screen.getByLabelText("Ліміт"), {
+      target: { value: "500" },
+    });
+    fireEvent.change(screen.getByLabelText("Період"), {
+      target: { value: "week" },
+    });
+    expect(
+      screen.getByText(/витрати йдуть в обидва ліміти/),
+    ).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole("form", { name: "Новий ліміт бюджету" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryIds: ["food"], period: "week" }),
+    );
   });
 
   it("builds a multi-category limit: chips, optional name, combo payload", async () => {

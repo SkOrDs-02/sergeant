@@ -120,6 +120,10 @@ export function NutritionDashboard({
   // Холодний старт: поки перший pull іде, порожній тиждень і «0 прийомів» не
   // правда, а ще не доїхали дані (data-59/60, як у Рутині).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
+  // Hero без жодного запису під час першого pull: нулі макросів, залишок
+  // «N ккал · лишилось» і заклик «Задати ціль» читались би як факт, хоча
+  // записи й цілі ще їдуть з хмари (prod-2026-11-30). Тоді тире, без CTA.
+  const heroLoading = firstPullLoading && summary.loggedMealTypesCount === 0;
 
   const hasGoal = (prefs.dailyTargetKcal || todayGoal.kcal || 0) > 0;
 
@@ -294,7 +298,7 @@ export function NutritionDashboard({
         className="min-w-0 text-text"
       >
         <p className="text-style-overline text-nutrition-tint-label">
-          {firstPullLoading && summary.loggedMealTypesCount === 0
+          {heroLoading
             ? coreMessages.firstCloudPull.loadingTitle
             : `Сьогодні · ${summary.loggedMealTypesCount} ${pluralUa(
                 summary.loggedMealTypesCount,
@@ -313,29 +317,29 @@ export function NutritionDashboard({
           <MealStrip
             onPickMeal={onPickMeal}
             segments={segments}
-            goalKcal={hasGoal ? kcalGoal : null}
+            goalKcal={hasGoal && !heroLoading ? kcalGoal : null}
             remainingLabel={remainingLabel}
             macros={[
               {
                 label: "Білки",
-                consumed: protein.consumed,
+                consumed: heroLoading ? null : protein.consumed,
                 goal: protein.goal,
                 unit: "г",
               },
               {
                 label: "Жири",
-                consumed: fat.consumed,
+                consumed: heroLoading ? null : fat.consumed,
                 goal: fat.goal,
                 unit: "г",
               },
               {
                 label: "Вугл.",
-                consumed: carbs.consumed,
+                consumed: heroLoading ? null : carbs.consumed,
                 goal: carbs.goal,
                 unit: "г",
               },
             ]}
-            onSetGoal={onGoToDailyPlan ?? onGoToLog}
+            onSetGoal={heroLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)}
             // Канон §5.2: підпис «Записано N із 4» від цілі не залежить.
             incompleteNote={
               isIncompleteDay && summary.loggedMealTypesCount > 0

@@ -18,7 +18,7 @@ import {
   triggerManualExpenseDeleteSqliteMirror,
 } from "../../../../modules/finyk/lib/sqliteWriter";
 import { emitFinykExpenseRoutineAutoMark } from "../../../../modules/finyk/lib/routineAutoMark";
-import { parseKyivDate } from "@shared/lib/time/kyivTime";
+import { chatExpenseDayKey, chatExpenseInstant } from "./chatExpenseInstant";
 import { formatNumberUk } from "@sergeant/shared";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import type {
@@ -39,6 +39,15 @@ type ManualExpenseRow = {
 };
 
 /**
+ * Підказка моделі в результаті запису (людині її не показують,
+ * `chatDisplayText.ts`): id ручного запису буває будь-якого формату, тож без
+ * неї модель на «видали ту, що щойно додав» приймала серверний UUID за
+ * банківську операцію і ховала її замість видалити (prod-2026-11-30, P7c).
+ */
+export const MANUAL_RECORD_MODEL_HINT =
+  " (для моделі: це ручний запис, на «видали» бери delete_transaction з цим id, не hide_transaction)";
+
+/**
  * Подія «записана витрата» для автовідмітки Рутини (рішення founder-а
  * 2026-11-18): витрата з чату записана самою людиною, як і з форми. Явна дата
  * `YYYY-MM-DD` уже є день-ключем, без неї день бере годинник пристрою
@@ -49,9 +58,7 @@ export function emitChatExpenseRoutineAutoMark(
   date: string | undefined,
   recordedAt: Date = new Date(),
 ): void {
-  emitFinykExpenseRoutineAutoMark(
-    date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : recordedAt,
-  );
+  emitFinykExpenseRoutineAutoMark(chatExpenseDayKey(date) ?? recordedAt);
 }
 
 export function createTransaction(
@@ -68,11 +75,8 @@ export function createTransaction(
   // Рутини має бути днем, коли людина записала витрату, а не днем, коли
   // відпрацював запис (різниця видна біля півночі).
   const recordedAt = new Date();
-  const nowIso = recordedAt.toISOString();
-  const isoDate =
-    date && /^\d{4}-\d{2}-\d{2}$/.test(date)
-      ? (parseKyivDate(date)?.toISOString() ?? nowIso)
-      : nowIso;
+  // Як форма ручної витрати: сьогодні — час запису, не київська північ.
+  const isoDate = chatExpenseInstant(date, recordedAt);
   const cache = warmFinykCache();
   if (!cache) return FINYK_COLD_CACHE_MESSAGE;
   const customC = cache.customCategories;
@@ -104,7 +108,7 @@ export function createTransaction(
   }
   const label = categoryLabel ? ` (${categoryLabel})` : "";
   const human = txType === "income" ? "Дохід" : "Витрату";
-  const result = `${human} ${formatNumberUk(amt)} грн${description ? ` "${description.trim()}"` : ""}${label} записано (id:${manualId})`;
+  const result = `${human} ${formatNumberUk(amt)} грн${description ? ` "${description.trim()}"` : ""}${label} записано (id:${manualId})${MANUAL_RECORD_MODEL_HINT}`;
   // Undo видаляє щойно додану транзакцію за `manualId`. Якщо юзер
   // паралельно встиг видалити її іншим шляхом — ідемпотентно
   // нічого не робимо (а не throw): двічі натиснений undo не має

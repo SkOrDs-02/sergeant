@@ -16,6 +16,7 @@ import {
 import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
 import { formatNumberUk } from "@sergeant/shared";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import { stripRefundMarker } from "@sergeant/finyk-domain/lib/refundCredits";
 import { getCachedFinykSqliteState } from "../../../../modules/finyk/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
 import type {
@@ -149,7 +150,8 @@ function readSearchTransactions(): FinykSearchTx[] {
       amount: Number.isFinite(amount) ? amount : 0,
       description: String(tx.description || ""),
       // Як у списку Операцій: override живе під `manual_<id>`, інакше поле запису.
-      category: txCategories[manualLinkKey(id)] || tx.category || "",
+      category:
+        stripRefundMarker(txCategories[manualLinkKey(id)]) || tx.category || "",
       type: tx.type,
       source: "manual",
     };
@@ -163,7 +165,7 @@ function readSearchTransactions(): FinykSearchTx[] {
       date: toIsoDay(tx.date || tx.time),
       amount: Number.isFinite(amount) ? amount : 0,
       description: String(tx.description || tx.merchant || ""),
-      category: txCategories[id] || tx.category || "",
+      category: stripRefundMarker(txCategories[id]) || tx.category || "",
       type: tx.type,
       source: "bank",
     };
@@ -213,7 +215,13 @@ function formatTxList(items: FinykSearchTx[]): string {
       const category = tx.category ? ` · ${tx.category}` : "";
       const desc = tx.description ? ` · ${tx.description}` : "";
       const source = txSourceOf(tx);
-      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}`;
+      // Позначка «вручну» — єдиний сигнал моделі, що запис можна видалити
+      // (`delete_transaction`), а не лише приховати: id ручного запису буває
+      // будь-якого формату (`m_…`, `mx_…`, серверний UUID), тож за префіксом
+      // модель їх не розрізнить (прогін prod-2026-11-30, P7c). Той самий формат
+      // чекають кейси стенда (`toolSelectionCases/followUp.ts`).
+      const origin = source === "manual" ? " · вручну" : "";
+      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}${origin}`;
     })
     .join("; ");
 }

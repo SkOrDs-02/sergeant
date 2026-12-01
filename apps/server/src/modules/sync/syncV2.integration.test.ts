@@ -3297,6 +3297,76 @@ describe("syncV2Push: finyk apply-функції (PR #035)", () => {
     },
     TIMEOUT_MS,
   );
+
+  it(
+    "finyk_prefs: після запису v2-дельтою повний рядок без дельти відхиляється client_outdated, решта батча їде",
+    async (ctx) => {
+      if (!dockerAvailable || !testPool) return ctx.skip();
+      await ensureUser("u-fp-old");
+
+      const push = async (ops: unknown[]) => {
+        const res = makeRes();
+        await syncV2Push(makeReq({ userId: "u-fp-old", body: { ops } }), res);
+        return res.body as {
+          accepted: number;
+          results: Array<{ status: string; reason?: string }>;
+        };
+      };
+      const readPrefs = async () =>
+        (
+          await testPool!.query<{ prefs_json: unknown; updated_at: Date }>(
+            `SELECT prefs_json, updated_at FROM finyk_prefs WHERE user_id = $1`,
+            ["u-fp-old"],
+          )
+        ).rows[0]!;
+
+      // Новий клієнт пише дельтою: у рядку зʼявляються мітки `_sync`.
+      const first = await push([
+        {
+          table: "finyk_prefs",
+          op: "update" as const,
+          row: {
+            user_id: "u-fp-old",
+            prefs_delta: { v: 2, excluded: { add: ["tx-1"], remove: [] } },
+          },
+          client_ts: isoNow(-2_000),
+          idempotency_key: "fp-old-delta",
+        },
+      ]);
+      expect(first.accepted).toBe(1);
+      const before = await readPrefs();
+      expect(JSON.stringify(before.prefs_json)).toContain("_sync");
+
+      // Мішаний батч: стара вкладка (повний рядок) + сусідня таблиця.
+      const mixed = await push([
+        {
+          table: "finyk_prefs",
+          op: "update" as const,
+          row: { user_id: "u-fp-old", prefs_json: { defaultCurrency: "USD" } },
+          client_ts: isoNow(),
+          idempotency_key: "fp-old-legacy",
+        },
+        {
+          table: "finyk_hidden_accounts",
+          op: "insert" as const,
+          row: { user_id: "u-fp-old", account_id: "acc-1" },
+          client_ts: isoNow(),
+          idempotency_key: "fp-old-sibling",
+        },
+      ]);
+      expect(mixed.results[0]).toMatchObject({
+        status: "rejected",
+        reason: "client_outdated",
+      });
+      expect(mixed.results[1]!.status).toBe("applied");
+
+      // Відхилений оп нічого не змінив у рядку.
+      const after = await readPrefs();
+      expect(after.prefs_json).toEqual(before.prefs_json);
+      expect(after.updated_at.getTime()).toBe(before.updated_at.getTime());
+    },
+    TIMEOUT_MS,
+  );
 });
 
 // ---------------------------------------------------------------------

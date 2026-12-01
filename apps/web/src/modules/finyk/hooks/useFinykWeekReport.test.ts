@@ -24,6 +24,7 @@ import {
   __setFinykSqliteStateCacheForTests,
   clearFinykSqliteCache,
 } from "../lib/sqliteReader";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 import { useFinykWeekReport } from "./useFinykWeekReport";
 
 function tx(id: string, amount: number, daysAgo: number, mcc = 5411) {
@@ -53,6 +54,10 @@ describe("useFinykWeekReport", () => {
 
   afterEach(() => {
     clearFinykSqliteCache();
+    // Дзеркало першого кадру «приховано» живе в localStorage і переживає
+    // очищення SQLite-кешу: без цього наступні тести успадковують «••••».
+    __resetBalanceFirstPaintMirrorForTests();
+    localStorage.clear();
     vi.useRealTimers();
   });
 

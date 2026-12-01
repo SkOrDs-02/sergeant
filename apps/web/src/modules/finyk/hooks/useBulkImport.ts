@@ -82,26 +82,36 @@ export function useImportStatementPreview() {
   });
 }
 
+/** Спільний контракт write-through: `opts.source` (джерело запису для
+ * аналітики) уже є в `ManualExpenseWriteThroughStorage`. */
+export type ImportWriteThroughStorage = ManualExpenseWriteThroughStorage;
+
 export interface UseImportCommitOptions {
-  storage: ManualExpenseWriteThroughStorage;
+  storage: ImportWriteThroughStorage;
 }
 
 /** Пише один рядок локально, якщо його там ще немає. Повертає `true`,
  * коли запис реально відбувся (для `locallyWrittenIds` / undo). */
 function writeThroughRow(
-  storage: ManualExpenseWriteThroughStorage,
+  storage: ImportWriteThroughStorage,
   id: string,
   row: ImportCommitRequest["rows"][number],
 ): boolean {
   if (hasLocalManualExpense(storage, id)) return false;
-  storage.addManualExpense({
-    id,
-    date: row.date,
-    description: row.description.trim() || FALLBACK_DESCRIPTION,
-    amount: row.amountKopiykas / 100,
-    category: row.category,
-    kind: row.direction,
-  });
+  // `source: "import"`: рядок імпорту виписки не є ручним вводом — без цього
+  // 300 рядків давали 300 подій «ручна витрата» і подію активації.
+  storage.addManualExpense(
+    {
+      id,
+      date: row.date,
+      description: row.description.trim() || FALLBACK_DESCRIPTION,
+      amount: row.amountKopiykas / 100,
+      category: row.category,
+      kind: row.direction,
+    },
+    undefined,
+    { source: "import" },
+  );
   return true;
 }
 
@@ -112,7 +122,7 @@ function writeThroughRow(
  * жодного — інакше позиції зсуваються.
  */
 async function writeThroughViaBatchFetch(
-  storage: ManualExpenseWriteThroughStorage,
+  storage: ImportWriteThroughStorage,
   batchId: number,
   rows: ImportCommitRequest["rows"],
   response: ImportCommitResponse,
@@ -140,7 +150,7 @@ async function writeThroughViaBatchFetch(
 }
 
 async function writeThroughCommittedRows(
-  storage: ManualExpenseWriteThroughStorage,
+  storage: ImportWriteThroughStorage,
   batchId: number,
   rows: ImportCommitRequest["rows"],
   response: ImportCommitResponse,
@@ -221,7 +231,7 @@ export function useImportCommit({ storage }: UseImportCommitOptions) {
 }
 
 export interface UseImportBatchUndoOptions {
-  storage: ManualExpenseWriteThroughStorage;
+  storage: ImportWriteThroughStorage;
 }
 
 export interface ImportBatchUndoParams {

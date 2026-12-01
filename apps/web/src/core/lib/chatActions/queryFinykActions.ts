@@ -19,7 +19,16 @@ import {
   type CategoryLike,
   type TxSplitsLike,
 } from "@sergeant/finyk-domain/utils";
+import {
+  applyRefundCreditsToUahBuckets,
+  collectRefundCredits,
+  type RefundCredit,
+} from "@sergeant/finyk-domain/lib/refundCredits";
+import { sanitizeTxSplitList } from "@sergeant/finyk-domain/lib/transactions";
+import { txSplitsFor } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import { INTERNAL_TRANSFER_ID } from "@sergeant/finyk-domain/constants";
 import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
+import { stripRefundMarker } from "@sergeant/finyk-domain/lib/refundCredits";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { clamp, isoOrUndef, normalizeText, round } from "./queryArgs";
 import { getCachedFinykSqliteState } from "../../../modules/finyk/lib/sqliteReader";
@@ -150,7 +159,12 @@ function readQueryTransactions(): FinykSearchTx[] {
         date: toIsoDay(dateField(tx)),
         amount: Number.isFinite(amount) ? amount : 0,
         description: String(tx.description || tx.merchant || ""),
-        category: txCategories[id] || tx.categoryId || tx.category || "",
+        // Маркер повернення (`refund:<кат>`) не категорія: ні моделі, ні UI.
+        category:
+          stripRefundMarker(txCategories[id]) ||
+          tx.categoryId ||
+          tx.category ||
+          "",
         mcc: Number.isFinite(mcc) ? mcc : 0,
         type: tx.type,
         source,
@@ -350,6 +364,76 @@ function groupKeyFor(
   }
 }
 
+// ─── повернення (2026-11-29) ────────────────────────────────────────────────
+
+/** Підтверджені повернення, чий київський день потрапляє в `[from, to]`. */
+function readRefundCreditsInRange(from: string, to: string): RefundCredit[] {
+  const sqlite = getCachedFinykSqliteState();
+  return collectRefundCredits({
+    transactions: getVisibleFinykMonoMirrorState().transactions as never,
+    txCategories: sqlite.txCategories,
+    excludedStatTxIds: sqlite.excludedStatTxIds,
+    hiddenTxIds: sqlite.hiddenTransactions,
+  }).filter((c) => {
+    const day = getKyivDayKey(c.timeMs);
+    return day >= from && day <= to;
+  });
+}
+
+/**
+ * Скільки повернення реально знімає з витрат `rows` (канонічне правило:
+ * по категорії, не нижче нуля), розкладено по id категорій, копійки.
+ */
+function refundAppliedFor(
+  rows: readonly FinykSearchTx[],
+  credits: readonly RefundCredit[],
+  txSplits: TxSplitsLike,
+  customCats: unknown[],
+): { appliedMinor: number; byCategory: Record<string, number> } {
+  if (credits.length === 0) return { appliedMinor: 0, byCategory: {} };
+  const buckets: Record<string, number> = {};
+  for (const tx of rows) {
+    const parts =
+      txSource(tx) === "bank"
+        ? sanitizeTxSplitList(txSplitsFor(txSplits, tx.id))
+        : [];
+    if (parts.length > 0) {
+      for (const p of parts) {
+        if (!p.categoryId || p.categoryId === INTERNAL_TRANSFER_ID) continue;
+        buckets[p.categoryId] = (buckets[p.categoryId] ?? 0) + (p.amount ?? 0);
+      }
+      continue;
+    }
+    const id = resolveTxCategory(tx, customCats).id;
+    buckets[id] = (buckets[id] ?? 0) + txAmountGrn(tx, txSplits);
+  }
+  const net = applyRefundCreditsToUahBuckets(buckets, credits);
+  return { appliedMinor: net.appliedMinor, byCategory: net.appliedMinorByKey };
+}
+
+/**
+ * Знімає знятість із груп `sum` (гривні): спершу з ключа, у який потрапляє
+ * саме повернення (`preferred`, копійки), решту з найбільших груп. Підсумок
+ * груп = чисті витрати.
+ */
+function takeFromGroups(
+  groups: Map<string, { sum: number; count: number }>,
+  preferred: Map<string, number>,
+  appliedMinor: number,
+): void {
+  let left = appliedMinor;
+  const take = (key: string, capMinor: number) => {
+    const g = groups.get(key);
+    if (!g || left <= 0) return;
+    const n = Math.min(Math.round(g.sum * 100), capMinor, left);
+    g.sum = (Math.round(g.sum * 100) - n) / 100;
+    left -= n;
+  };
+  for (const [key, cap] of preferred) take(key, cap);
+  const bySum = [...groups.entries()].sort((a, b) => b[1].sum - a[1].sum);
+  for (const [key] of bySum) take(key, left);
+}
+
 // ─── executors ──────────────────────────────────────────────────────────────
 
 export function queryTransactions(
@@ -465,6 +549,45 @@ export function aggregateSpending(
     month: "місяцями",
     merchant: "мерчантами",
   };
+  // Повернення періоду (лише для витрат) зменшують свою категорію, не нижче нуля.
+  if (direction === "expense") {
+    const credits = readRefundCreditsInRange(from, to);
+    const applied = refundAppliedFor(rows, credits, txSplits, customCats);
+    if (applied.appliedMinor > 0) {
+      total -= applied.appliedMinor / 100;
+      if (groupBy === "category") {
+        const idToLabel = new Map<string, string>();
+        for (const tx of rows) {
+          idToLabel.set(
+            resolveTxCategory(tx, customCats).id,
+            categoryLabel(tx, customCats),
+          );
+        }
+        for (const [id, minor] of Object.entries(applied.byCategory)) {
+          const g = groups.get(idToLabel.get(id) ?? id);
+          if (g) g.sum = Math.max(0, g.sum - minor / 100);
+        }
+      } else {
+        const preferred = new Map<string, number>();
+        for (const c of credits) {
+          const key = groupKeyFor(
+            {
+              id: c.txId,
+              date: getKyivDayKey(c.timeMs),
+              amount: 0,
+              description: "",
+              source: "bank",
+            } as FinykSearchTx,
+            groupBy,
+            customCats,
+          );
+          preferred.set(key, (preferred.get(key) ?? 0) + c.amountMinor);
+        }
+        takeFromGroups(groups, preferred, applied.appliedMinor);
+      }
+    }
+  }
+
   const sorted = [...groups.entries()]
     .sort((a, b) => b[1].sum - a[1].sum)
     .slice(0, top)
@@ -495,9 +618,20 @@ export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
     const inRange = all.filter((tx) => tx.date >= from && tx.date <= to);
     if (metric === "count") return inRange.length;
     const direction: TxDirection = metric === "income" ? "income" : "expense";
-    return inRange
-      .filter((tx) => txDirection(tx) === direction)
-      .reduce((sum, tx) => sum + txAmountGrn(tx, txSplits), 0);
+    const rows = inRange.filter((tx) => txDirection(tx) === direction);
+    const gross = rows.reduce((sum, tx) => sum + txAmountGrn(tx, txSplits), 0);
+    if (direction !== "expense") return gross;
+    // Витрати періоду мінус знятість повернень цього періоду (по категоріях).
+    return (
+      gross -
+      refundAppliedFor(
+        rows,
+        readRefundCreditsInRange(from, to),
+        txSplits,
+        readCustomCats(),
+      ).appliedMinor /
+        100
+    );
   };
 
   const a = roundGrn(measure(aFrom, aTo));

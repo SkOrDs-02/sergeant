@@ -26,6 +26,8 @@ import {
   type RecipeLogMode,
 } from "../lib/recipeLogging";
 import { parsePortionFactor } from "./RecipesCard.helpers";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
+import { coreMessages } from "@shared/i18n/uk.core";
 
 /** «2» → «2», «1.5» → «1,5»: десяткова кома, як усюди в інтерфейсі. */
 function formatFactor(factor: number): string {
@@ -75,6 +77,7 @@ export function SavedSection({
   onDeleteClick,
   fmtMacro,
 }: SavedSectionProps) {
+  const firstPullLoading = useFirstCloudPullPhase() === "loading";
   return (
     <Card as="section" padding="md">
       <button
@@ -119,6 +122,12 @@ export function SavedSection({
                 Спробувати ще раз
               </Button>
             </div>
+          ) : saved.length === 0 && firstPullLoading ? (
+            // Порожня книга під час першого pull ще не означає «рецептів
+            // немає»: збережені їдуть з хмари (prod-2026-11-30).
+            <p role="status" className="text-style-body text-muted">
+              {coreMessages.firstCloudPull.loadingTitle}
+            </p>
           ) : saved.length === 0 ? (
             <div className="text-style-body text-muted">
               {

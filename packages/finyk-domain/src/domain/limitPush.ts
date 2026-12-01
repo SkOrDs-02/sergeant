@@ -13,6 +13,7 @@
  * ISO-тиждень з понеділка. Разовий ліміт (`one_time`) не має періоду, і
  * ключ дедупу на ньому зник би через 45 днів ретенції журналу: у push не йде.
  */
+import { collectRefundCredits } from "../lib/refundCredits.js";
 import { kyivMondayStartMs, toKyivISODate } from "@sergeant/shared";
 import {
   calcLimitBudgetSpent,
@@ -142,6 +143,13 @@ export function prepareFinykLimitSpendContext({
 }
 
 export interface FinykLimitProgressInput extends FinykLimitSpendContextInput {
+  /**
+   * `finyk_excluded_stat_txs` і приховані: разом з маркером у `txCategories`
+   * вони дають підтверджені повернення, що зменшують ліміт (2026-11-29). Без
+   * них повернення не рахуються, і push розійдеться з екраном Планування.
+   */
+  excludedStatTxIds?: readonly string[] | null | undefined;
+  hiddenTxIds?: readonly string[] | null | undefined;
   budgets: readonly Budget[] | null | undefined;
   txSplits?: TxSplitsMap | undefined;
   nowMs: number;
@@ -172,6 +180,12 @@ export function calcFinykLimitProgress(
   const { budgets, txSplits = {}, customCategories = [], nowMs } = input;
   const ctx = prepareFinykLimitSpendContext(input);
   const now = new Date(nowMs);
+  const refundCredits = collectRefundCredits({
+    transactions: input.transactions,
+    txCategories: input.txCategories,
+    excludedStatTxIds: input.excludedStatTxIds,
+    hiddenTxIds: input.hiddenTxIds,
+  });
   const out: FinykLimitProgress[] = [];
   for (const budget of getLimitBudgets(budgets)) {
     const periodKey = finykLimitPeriodKey(budget, nowMs);
@@ -183,6 +197,7 @@ export function calcFinykLimitProgress(
       txSplits,
       customCategories,
       now,
+      refundCredits,
     });
     const usage = calculateLimitUsage(budget, spent);
     out.push({

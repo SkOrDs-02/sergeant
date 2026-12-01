@@ -15,6 +15,7 @@
 
 import { parseFizrukWorkouts } from "@shared/lib/ui/parseFizrukWorkouts";
 import { calcFinykSpendingByDate } from "@finyk/utils";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import { calcNutritionPeriodAverages } from "@sergeant/nutrition-domain";
 import { addDays, dateKeyFromDate } from "@sergeant/routine-domain";
@@ -234,6 +235,11 @@ export interface SpendingInputs {
   txList: FinykTx[];
   excludedTxIds: string[] | Set<string>;
   txSplits: Record<string, unknown[]>;
+  /** Ефективна мапа категорій і власні категорії: кредит знаходить свою категорію. */
+  txCategories?: Record<string, string> | undefined;
+  customCategories?: readonly unknown[] | undefined;
+  /** Підтверджені повернення (`readFinykStatsContext`): знімають свою категорію за період. */
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 /**
@@ -250,6 +256,9 @@ export function aggregateSpending(
   return calcFinykSpendingByDate(inputs.txList, {
     excludedTxIds: inputs.excludedTxIds,
     txSplits: inputs.txSplits,
+    txCategories: inputs.txCategories,
+    customCategories: inputs.customCategories,
+    refundCredits: inputs.refundCredits,
     dateSet: new Set(dates),
     localDateKeyFn: toKyivISODate,
   });

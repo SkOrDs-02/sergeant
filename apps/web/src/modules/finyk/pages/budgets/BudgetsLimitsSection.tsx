@@ -8,6 +8,7 @@ import {
   calcLimitPace,
   calculateLimitUsage,
   formatLimitBudgetLabel,
+  isSameLimitCategorySet,
   limitBudgetCategoryIds,
   limitBudgetCategoryKey,
   shouldShowProactiveAdvice,
@@ -39,6 +40,8 @@ export interface BudgetsLimitsSectionProps {
   editIdx: number | null;
   setEditIdx: Dispatch<SetStateAction<number | null>>;
   customCategories: Category[] | undefined;
+  /** Усі категорії витрат — пікер набору категорій у редагуванні ліміту. */
+  expenseCategoryList?: readonly { id: string; label?: string }[] | undefined;
   calcSpent: (b: Budget) => number;
   /** Розбивка факту по категоріях ліміту — для комбо-карток. */
   calcBreakdown: (b: LimitBudget) => { categoryId: string; spent: number }[];
@@ -71,6 +74,7 @@ export function BudgetsLimitsSection({
   editIdx,
   setEditIdx,
   customCategories,
+  expenseCategoryList = [],
   calcSpent,
   calcBreakdown,
   proactiveItems,
@@ -241,34 +245,51 @@ export function BudgetsLimitsSection({
                 onBeginEdit={() => {
                   if (globalIdx >= 0) setEditIdx(globalIdx);
                 }}
-                onChangeLimit={(nextLimit) =>
+                expenseCategoryList={expenseCategoryList}
+                existingBudgets={budgets}
+                onCancel={() => setEditIdx(null)}
+                onSave={(draft) => {
                   setBudgets((bs) =>
-                    bs.map((x, j) =>
-                      j === globalIdx ? { ...x, limit: Number(nextLimit) } : x,
-                    ),
-                  )
-                }
-                onChangePeriod={(period) =>
-                  setBudgets((bs) =>
-                    bs.map((x, j) =>
-                      j === globalIdx
-                        ? {
-                            ...x,
-                            period,
-                            ...(period === "one_time" &&
-                            x.type === "limit" &&
-                            !x.createdAt
-                              ? {
-                                  // eslint-disable-next-line no-restricted-syntax -- UTC creation instant; period math converts it to Kyiv boundaries
-                                  createdAt: new Date().toISOString(),
-                                }
-                              : {}),
-                          }
-                        : x,
-                    ),
-                  )
-                }
-                onSave={() => setEditIdx(null)}
+                    bs.map((x, j) => {
+                      if (j !== globalIdx || x.type !== "limit") return x;
+                      // AI-DANGER: порівнюємо з ЗБЕРЕЖЕНИМ набором (як і картка
+                      // при ініціалізації чернетки), а не з `limitBudgetCategoryIds`:
+                      // той на читанні додає «Техніку» до старого «Покупки». Зі
+                      // списком-читанням зміна лише суми виглядала б зміною
+                      // категорій і писала `categoryTaxonomyVersion: 2`, мовчки
+                      // звужуючи охоплення ліміту.
+                      const savedCategoryIds =
+                        Array.isArray(x.categoryIds) && x.categoryIds.length > 0
+                          ? x.categoryIds
+                          : [x.categoryId];
+                      const categoriesChanged = !isSameLimitCategorySet(
+                        savedCategoryIds,
+                        draft.categoryIds,
+                      );
+                      return {
+                        ...x,
+                        limit: draft.limit,
+                        period: draft.period,
+                        ...(categoriesChanged
+                          ? {
+                              categoryId: draft.categoryIds[0] ?? "",
+                              categoryIds: draft.categoryIds,
+                              // Набір обрано зі списку нових категорій
+                              // (Shopping і Tech розділені).
+                              categoryTaxonomyVersion: 2 as const,
+                            }
+                          : {}),
+                        ...(draft.period === "one_time" && !x.createdAt
+                          ? {
+                              // eslint-disable-next-line no-restricted-syntax -- UTC creation instant; period math converts it to Kyiv boundaries
+                              createdAt: new Date().toISOString(),
+                            }
+                          : {}),
+                      };
+                    }),
+                  );
+                  setEditIdx(null);
+                }}
                 onDelete={() => {
                   const removed = b;
                   const removedIdx = globalIdx;

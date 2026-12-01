@@ -264,6 +264,22 @@ describe("goalProgressRule", () => {
     expect(recs[0]?.body).toContain("150");
   });
 
+  it("ігнорує архівні цілі", () => {
+    const ctx = baseCtx({
+      budgets: [
+        {
+          id: "g1",
+          type: "goal",
+          name: "Авто",
+          targetAmount: 1000,
+          savedAmount: 850,
+          archivedAt: "2026-11-01",
+        },
+      ],
+    });
+    expect(goalProgressRule.evaluate(ctx)).toEqual([]);
+  });
+
   it("ігнорує вже досягнуті цілі", () => {
     const ctx = baseCtx({
       budgets: [

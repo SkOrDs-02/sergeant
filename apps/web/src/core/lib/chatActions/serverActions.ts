@@ -28,6 +28,7 @@ import {
 import { isApiError, type ApiError } from "@sergeant/api-client";
 import { validateTransactionInput } from "./finykActions/transactionInputValidation";
 import {
+  MANUAL_RECORD_MODEL_HINT,
   createTransaction as createTransactionLocal,
   emitChatExpenseRoutineAutoMark,
 } from "./finykActions/transactions";
@@ -39,7 +40,10 @@ import type {
   RecallMemoryResponse,
 } from "@sergeant/shared";
 import { formatNumberUk } from "@sergeant/shared";
-import { parseKyivDate } from "@shared/lib/time/kyivTime";
+import {
+  chatExpenseDayKey,
+  chatExpenseInstant,
+} from "./finykActions/chatExpenseInstant";
 import type {
   ChatAction,
   ChatActionResult,
@@ -216,21 +220,30 @@ async function handleCreateTransaction(
   if (type === "income") {
     return withChatWriteConfirm(() => createTransactionLocal(action));
   }
+  // Мить фіксуємо до запиту: день події — коли людина записала витрату.
+  const recordedAt = new Date();
+  const dayKey = chatExpenseDayKey(date);
   try {
     const { expense } = await apiClient.finyk.createManualExpense({
       // LS та tool-input історично у гривнях; API — у копійках (Hard Rule #1).
       amount: Math.round(Math.abs(amt) * 100),
       category: category?.trim() || "other",
       ...(description?.trim() ? { note: description.trim() } : {}),
-      ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
+      ...(dayKey ? { date: dayKey } : {}),
     });
     // LS-дзеркало через канонічний finykStorage-wrapper: списки/статистика
     // читають blob синхронно, без рефетчу. `amount` — у ГРИВНЯХ і legacy-поле
     // `category` поруч із канонічним `categoryId`: blob історично тримає
     // shape із `finykActions/transactions.ts#createTransaction`, і його
     // читачі очікують саме його.
-    const isoDate =
-      parseKyivDate(expense.date)?.toISOString() ?? new Date().toISOString();
+    // Сервер зберігає лише день (`YYYY-MM-DD`), тож київська північ із нього
+    // давала «00:00» кожній витраті з чату (prod-2026-11-30). Мить — як у
+    // формі: сьогодні реальний час, інший день без часу, названий час моделі
+    // поважаємо. День — той, який підтвердив сервер.
+    const isoDate = chatExpenseInstant(
+      dayKey && date ? date : expense.date,
+      recordedAt,
+    );
     const entry: Transaction & { category: string } = {
       id: expense.id,
       amount: Math.abs(amt),
@@ -261,12 +274,12 @@ async function handleCreateTransaction(
     finykChatMirrorManualExpenses(prevManual, nextManual);
     // Сервер прийняв запис — витрату записано; подію для Рутини шлемо тут,
     // офлайн-фолбек шле її сам у `createTransactionLocal` після запису.
-    emitChatExpenseRoutineAutoMark(date);
+    emitChatExpenseRoutineAutoMark(date, recordedAt);
     const meta = category?.trim()
       ? resolveExpenseCategoryMeta(category.trim(), getCategories())
       : undefined;
     const label = meta?.label || category?.trim() || "";
-    return `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})`;
+    return `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})${MANUAL_RECORD_MODEL_HINT}`;
   } catch (err) {
     // 4xx (крім 401) — сервер відхилив САМ запис (валідація, межі, тариф):
     // локальний фолбек обійшов би ці межі, а sync донiс би запис на сервер,

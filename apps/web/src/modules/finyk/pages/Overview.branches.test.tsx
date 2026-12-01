@@ -31,6 +31,7 @@ vi.mock("../../../core/durability/LocalOnlyDataBanner", () => ({
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LocalOnlyDataBanner } from "../../../core/durability/LocalOnlyDataBanner";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
 const KYIV = new Date("2026-06-15T09:00:00Z");
 
@@ -172,6 +173,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
   vi.useRealTimers();
   cleanup();
 });
@@ -353,5 +355,34 @@ describe("Overview page (branches)", () => {
     expect(
       screen.queryByRole("button", { name: "Перевірити підключення" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("відключений банк зі збереженою історією: спокійний рядок замість банера застарілості", () => {
+    vi.mocked(useLocalUserId).mockReturnValueOnce("real-user-1");
+    const onOpenSettings = vi.fn();
+    const staleLastEventAt = new Date(
+      KYIV.getTime() - 10 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    renderOverview({
+      mono: buildMono({
+        realTx: [mkTx("t1", -1000)],
+        bankDisconnectedWithHistory: true,
+        historyAsOf: new Date("2026-06-01T09:00:00Z"),
+        webhookSyncState: {
+          status: "active",
+          webhookActive: true,
+          lastEventAt: staleLastEventAt,
+          lastBackfillAt: null,
+          accountsCount: 1,
+        },
+      }),
+      onOpenSettings,
+    });
+    expect(
+      screen.getByText(/Банк відключено · дані станом на/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Дані не оновлювались/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Налаштування" }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 });

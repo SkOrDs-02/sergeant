@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMonoDebt } from "../utils";
 import { isUahAccount } from "@sergeant/finyk-domain/lib/accounts";
 import {
@@ -6,6 +6,8 @@ import {
   countExcludedManualAssets,
   filterVisibleAccounts,
 } from "@sergeant/finyk-domain/domain/assets/aggregates";
+import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
+import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
 import { toDomainAsset } from "../lib/manualAssetAdapter";
 import { computeFinykSchedule, startOfToday } from "../lib/upcomingSchedule";
 import { useDebtAutoLink } from "../hooks/useDebtAutoLink";
@@ -14,6 +16,10 @@ import type { AssetKind } from "./AssetKindChoice";
 import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
+import {
+  EMPTY_NEW_SUBSCRIPTION,
+  type NewSubscriptionFields,
+} from "../lib/subscriptionFormSave";
 
 // AI-NOTE: Props mirror the original Assets component signature from FinykApp.
 // The original component was untyped; we use loose structural types here to
@@ -55,8 +61,19 @@ type StorageSlice = Pick<
       | "cashBalanceMinor"
       | "createCashOnHand"
       | "setCashActualAmount"
+      // Мутації для «Внести платіж» (IW3 п.1); без них кнопки платежу немає.
+      | "addManualExpense"
+      | "removeManualExpense"
     >
-  >;
+  > & {
+    // Рух готівки у зворотний бік (IW3 п.6): `useStorage` ці поля поки не
+    // віддає (див. `lib/cashFlowOptions.ts`), тож тут вони лише опційні.
+    cashFlowOptions?: CashFlowOptions | undefined;
+    cashDepositTxIds?: ReadonlySet<string> | undefined;
+    toggleCashIgnoreDeposit?: ((txId: string) => void) | undefined;
+    setCashFlowOption?:
+      ((key: CashFlowOptionKey, value: boolean) => void) | undefined;
+  };
 
 type AccountLike = Partial<MonoAccount> & {
   id?: string | undefined;
@@ -91,6 +108,8 @@ export type AssetsProps = {
   showBalance?: boolean;
   initialOpenDebt?: boolean;
   initialOpenSubscriptions?: boolean;
+  /** Відкрити оверлей підключення Monobank (порожня група карток). */
+  onConnectBank?: (() => void) | undefined;
 };
 
 export type SectionOpenState = {
@@ -176,19 +195,9 @@ export function useAssetsState({
     note: "",
     dueDate: "",
   });
-  const [newSub, setNewSub] = useState<{
-    name: string;
-    emoji: string;
-    keyword: string;
-    billingDay: string | number;
-    currency: string;
-  }>({
-    name: "",
-    emoji: "\u{1F4F1}",
-    keyword: "",
-    billingDay: "",
-    currency: "UAH",
-  });
+  const [newSub, setNewSub] = useState<NewSubscriptionFields>(
+    EMPTY_NEW_SUBSCRIPTION,
+  );
   type TxPicker =
     | { type: "sub"; subId: string }
     | { type: "recv"; id: string }
@@ -196,6 +205,9 @@ export function useAssetsState({
     | { type: "monoDebt"; id: string }
     | null;
   const [txPicker, setTxPicker] = useState<TxPicker>(null);
+  // Актив, до поля курсу якого треба дістатись (дія «Вказати курс» на
+  // банері виключеного валютного активу, IW3 п.7).
+  const [rateFocusAssetId, setRateFocusAssetId] = useState<string | null>(null);
   const [open, setOpen] = useState<SectionOpenState>({
     subscriptions: initialOpenSubscriptions,
     assets: false,
@@ -303,6 +315,15 @@ export function useAssetsState({
       setShowAssetForm(true);
     }
   };
+  const clearRateFocus = useCallback(() => setRateFocusAssetId(null), []);
+  const openFxRateEditor = () => {
+    const target = manualAssets
+      .filter((a) => a["status"] !== "closed")
+      .find((a) => countExcludedManualAssets([toDomainAsset(a)]) > 0);
+    if (!target) return;
+    setOpen((v) => ({ ...v, assets: true }));
+    setRateFocusAssetId(target.id);
+  };
   const openDebtForm = () => {
     setOpen((v) => ({ ...v, liabilities: true }));
     setEditingDebtId(null);
@@ -355,6 +376,12 @@ export function useAssetsState({
     cashBalanceMinor,
     createCashOnHand: storage.createCashOnHand,
     setCashActualAmount: storage.setCashActualAmount,
+    cashFlowOptions: storage.cashFlowOptions,
+    cashDepositTxIds: storage.cashDepositTxIds,
+    toggleCashIgnoreDeposit: storage.toggleCashIgnoreDeposit,
+    setCashFlowOption: storage.setCashFlowOption,
+    addManualExpense: storage.addManualExpense,
+    removeManualExpense: storage.removeManualExpense,
     jars: jars ?? [],
     jarsTotal,
     transactions: linkableTransactions,
@@ -437,6 +464,10 @@ export function useAssetsState({
     // Transaction picker
     txPicker,
     setTxPicker,
+
+    rateFocusAssetId,
+    clearRateFocus,
+    openFxRateEditor,
 
     // Quick-action openers
     openSubscriptionForm,

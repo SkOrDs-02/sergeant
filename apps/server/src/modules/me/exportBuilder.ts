@@ -15,6 +15,7 @@
  */
 import type { Pool, PoolClient } from "pg";
 import { decryptHealthText } from "../../lib/healthTextCrypto.js";
+import { stripPrefsRowMeta } from "../sync/finyk/prefsMerge.js";
 
 type Queryable = Pick<Pool | PoolClient, "query">;
 type Row = Record<string, unknown>;
@@ -313,13 +314,15 @@ export async function fetchModuleTables(
               } = r as Row;
               return rest as Row;
             })
-          : table === "fizruk_injuries"
-            ? rows.map((r) =>
-                typeof r["note"] === "string"
-                  ? { ...r, note: decryptHealthText(r["note"]) }
-                  : r,
-              )
-            : rows;
+          : table === "finyk_prefs"
+            ? rows.map((r) => stripPrefsRowMeta(r))
+            : table === "fizruk_injuries"
+              ? rows.map((r) =>
+                  typeof r["note"] === "string"
+                    ? { ...r, note: decryptHealthText(r["note"]) }
+                    : r,
+                )
+              : rows;
       return [table, rowArray(out)] as const;
     }),
   );

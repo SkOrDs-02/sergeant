@@ -19,6 +19,8 @@
  * обчислювальний код замість дублювання статистики.
  */
 import { calcCategorySpent } from "@sergeant/finyk-domain";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
+import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { isWorkingSet } from "@sergeant/fizruk-domain";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import {
@@ -27,6 +29,7 @@ import {
   formatNumberUk,
 } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
@@ -219,9 +222,11 @@ function loadFinykSpending(): {
   splits: Record<string, unknown>;
   txCategories: Record<string, string>;
   customCategories: unknown[];
+  refundCredits: RefundCredit[];
 } {
   const ctx = readFinykStatsContext();
   return {
+    refundCredits: ctx.refundCredits,
     txs: ctx.txs.filter((t) => !ctx.excludedTxIds.has(t.id || "")),
     splits: ctx.txSplits,
     txCategories: ctx.txCategories,
@@ -237,7 +242,7 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
   // були порожні назавжди — жодна курована пара з Фініком не могла
   // заговорити (знахідка F7 репетиції бета-прогону,
   // docs/work/specs/audits/2026-08-07-beta-rehearsal-run.md).
-  const { txs, splits } = loadFinykSpending();
+  const { txs, splits, refundCredits } = loadFinykSpending();
   for (const t of txs) {
     if (!t.time) continue;
     if (sign === "spending" && t.amount < 0) {
@@ -245,6 +250,30 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
     } else if (sign === "income" && t.amount > 0) {
       addTo(out, getKyivDayKey(t.time * 1000), t.amount / 100);
     }
+  }
+  if (sign === "spending" && refundCredits.length > 0) {
+    // Повернення рахується на рівні МІСЯЦЯ й категорії (2026-11-29), а знятість
+    // розкладається по днях місяця: ряд сумується в ту саму суму, що в Огляді.
+    const {
+      txs: all,
+      splits: allSplits,
+      txCategories,
+      customCategories,
+    } = loadFinykSpending();
+    netMonthlyRefunds(
+      out,
+      refundCredits,
+      (monthKey, credits) =>
+        netSpendWithRefunds({
+          transactions: all.filter(
+            (t) => !!t.time && dayMonth(t.time * 1000) === monthKey,
+          ),
+          txSplits: allSplits,
+          txCategories,
+          customCategories,
+          refundCredits: credits,
+        }).appliedTotalMinor,
+    );
   }
   return out;
 }
@@ -267,7 +296,8 @@ function readFinyk(sign: "spending" | "income"): Map<string, number> {
  */
 function readFinykCategory(categoryId: string): Map<string, number> {
   const out = new Map<string, number>();
-  const { txs, splits, txCategories, customCategories } = loadFinykSpending();
+  const { txs, splits, txCategories, customCategories, refundCredits } =
+    loadFinykSpending();
 
   // Групуємо по днях, а суму за категорією рахує `calcCategorySpent` —
   // їй байдуже, скільки транзакцій у масиві.
@@ -289,6 +319,26 @@ function readFinykCategory(categoryId: string): Map<string, number> {
       customCategories,
     );
     if (spent > 0) out.set(day, spent);
+  }
+  // Повернення цієї категорії: місяць і категорія, не день (2026-11-29).
+  const catCredits = refundCredits.filter((c) => c.categoryId === categoryId);
+  if (catCredits.length > 0) {
+    netMonthlyRefunds(out, catCredits, (monthKey, credits) => {
+      const monthTxs = txs.filter(
+        (t) => !!t.time && t.amount < 0 && dayMonth(t.time * 1000) === monthKey,
+      );
+      const spentMinor = Math.round(
+        calcCategorySpent(
+          monthTxs as never,
+          categoryId,
+          txCategories,
+          splits,
+          customCategories,
+        ) * 100,
+      );
+      const creditMinor = credits.reduce((n, c) => n + c.amountMinor, 0);
+      return Math.min(spentMinor, creditMinor);
+    });
   }
   return out;
 }

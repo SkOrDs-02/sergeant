@@ -13,9 +13,10 @@
  */
 
 import { useMemo } from "react";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
 import type { Insight } from "@shared/lib/insights/types";
-import { getKyivDateParts } from "@shared/lib/time/kyivTime";
+import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import type {
   Transaction,
   TxSplitsMap,
@@ -57,6 +58,7 @@ function monthlyCategorySpend(
   txCategories: Record<string, string | undefined>,
   txSplits: TxSplitsMap,
   customCategories: readonly { id: string; label?: string | undefined }[],
+  refundCredits?: readonly RefundCredit[] | undefined,
 ): number {
   // Kyiv-anchored clamp (§1.8: a host-local `new Date(y, m-1, 1)` bound
   // put late-month transactions outside their month on devices west of
@@ -69,6 +71,8 @@ function monthlyCategorySpend(
     txCategories,
     txSplits,
     customCategories,
+    // Повернення рахується в місяці повернення (Київ), як у Планування.
+    refundCredits?.filter((c) => getKyivDayKey(c.timeMs).slice(0, 7) === month),
   );
 }
 
@@ -78,6 +82,7 @@ interface UseCoffeeLimitInsightArgs {
   txSplits: TxSplitsMap;
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 export function useCoffeeLimitInsight({
@@ -85,6 +90,7 @@ export function useCoffeeLimitInsight({
   txCategories,
   txSplits,
   customCategories = [],
+  refundCredits,
 }: UseCoffeeLimitInsightArgs): Insight | null {
   return useMemo(() => {
     if (!transactions.length) return null;
@@ -100,6 +106,7 @@ export function useCoffeeLimitInsight({
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     );
     const lastMonthSpend = monthlyCategorySpend(
       transactions,
@@ -108,6 +115,7 @@ export function useCoffeeLimitInsight({
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     );
 
     if (
@@ -135,5 +143,5 @@ export function useCoffeeLimitInsight({
       // the "Встановити ліміт?" action navigates with full context.
       showOn: "both",
     };
-  }, [transactions, txCategories, txSplits, customCategories]);
+  }, [transactions, txCategories, txSplits, customCategories, refundCredits]);
 }

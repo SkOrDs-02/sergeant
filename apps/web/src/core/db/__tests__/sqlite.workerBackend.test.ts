@@ -67,6 +67,7 @@ function fakeWorkerConnection(dbName = "sergeant-anon.db") {
     imported: false,
     exec: vi.fn(async () => {}),
     run: vi.fn(async () => {}),
+    batch: async () => {},
     all: vi.fn(async () => [] as unknown[]),
     diagnostics: vi.fn(async () => ({ capacity: 24, fileCount: 2 })),
     close: vi.fn(async () => {}),

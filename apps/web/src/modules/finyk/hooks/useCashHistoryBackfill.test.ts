@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import { useCashHistoryBackfill } from "./useCashHistoryBackfill";
 
 describe("useCashHistoryBackfill", () => {
@@ -16,5 +17,13 @@ describe("useCashHistoryBackfill", () => {
     const fetchRange = vi.fn().mockResolvedValue([]);
     renderHook(() => useCashHistoryBackfill(undefined, fetchRange));
     expect(fetchRange).not.toHaveBeenCalled();
+  });
+
+  it("після бекфілу історії банку (епоха) дотягує діапазон наново", () => {
+    const fetchRange = vi.fn().mockResolvedValue([]);
+    renderHook(() => useCashHistoryBackfill(Date.UTC(2026, 4, 10), fetchRange));
+    expect(fetchRange).toHaveBeenCalledTimes(1);
+    act(() => bumpMonoHistoryEpoch());
+    expect(fetchRange).toHaveBeenCalledTimes(2);
   });
 });

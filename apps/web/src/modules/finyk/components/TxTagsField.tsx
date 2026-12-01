@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   addTxTag,
   MAX_TAGS_PER_TX,
@@ -22,6 +22,7 @@ export function TxTagsField({
   known,
   onChange,
   flush = false,
+  onPendingTextChange,
 }: {
   tags: readonly string[];
   known: readonly TagSummary[];
@@ -32,11 +33,27 @@ export function TxTagsField({
    * збігатися. Без прапорця — картковий вигляд аркуша деталей.
    */
   flush?: boolean;
+  /**
+   * Повідомляє батька про набраний, але не доданий текст тегу: форма при
+   * збереженні додає його як тег, а не губить.
+   */
+  onPendingTextChange?: (text: string) => void;
 }) {
   const listId = useId();
   const labelId = useId();
   const [draft, setDraft] = useState("");
   const full = tags.length >= MAX_TAGS_PER_TX;
+
+  useEffect(() => {
+    onPendingTextChange?.(draft);
+  }, [draft, onPendingTextChange]);
+  // Розмонтування (закрили аркуш, змінили ключ) не лишає в батька привидного тексту.
+  useEffect(
+    () => () => {
+      onPendingTextChange?.("");
+    },
+    [onPendingTextChange],
+  );
 
   const submit = () => {
     const next = addTxTag(tags, draft, known);

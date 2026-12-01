@@ -169,17 +169,17 @@ events:
       status: LIVE,
       category: core_value,
       source: frontend,
-      locations:
-        [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts:61],
-      properties: [source, amount_kop, category],
+      locations: [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts],
+      # source: manual | import | receipt (`ManualEntrySource`); мета-поля
+      # `readSignalContext("finyk")` додаються поверх.
+      properties: [source, category, hasDescription],
     }
   - {
       name: expense_deleted,
       status: LIVE,
       category: core_value,
       source: frontend,
-      locations:
-        [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts:82],
+      locations: [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts],
       properties: [source],
     }
   - {
@@ -231,8 +231,7 @@ events:
       status: LIVE,
       category: activation,
       source: frontend,
-      locations:
-        [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts:73],
+      locations: [apps/web/src/modules/finyk/hooks/useFinykStorageMutations.ts],
     }
   - {
       name: first_insight_seen,

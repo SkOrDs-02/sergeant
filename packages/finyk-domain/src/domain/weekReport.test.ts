@@ -86,4 +86,39 @@ describe("buildWeekReport", () => {
     );
     expect(report.limit?.budget.id).toBe("b2");
   });
+
+  it("повернення знімає категорію, підсумок і тижневий ліміт того ж тижня", () => {
+    const budgets = [
+      {
+        id: "b1",
+        type: "limit",
+        categoryId: "food",
+        limit: 5_000,
+        period: "week",
+      },
+    ] as Budget[];
+    const txs = [tx("f1", -100_000, "2026-09-18T09:00:00Z", 5411)];
+    const refundCredits = [
+      {
+        txId: "r1",
+        timeMs: new Date("2026-09-19T09:00:00Z").getTime(),
+        amountMinor: 40_000,
+        categoryId: "food",
+      },
+      // Поза обома вікнами: не впливає.
+      {
+        txId: "r0",
+        timeMs: new Date("2026-08-01T09:00:00Z").getTime(),
+        amountMinor: 99_000,
+        categoryId: "food",
+      },
+    ];
+    const base = buildWeekReport(txs, { now, budgets });
+    const net = buildWeekReport(txs, { now, budgets, refundCredits });
+    expect(base.total?.spentMinor).toBe(100_000);
+    expect(net.total?.spentMinor).toBe(60_000);
+    expect(net.top).toMatchObject({ categoryId: "food", spentMinor: 60_000 });
+    expect(base.limit?.spent).toBe(1_000);
+    expect(net.limit?.spent).toBe(600);
+  });
 });

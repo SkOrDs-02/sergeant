@@ -28,6 +28,7 @@ import { Money } from "@shared/components/ui/Money";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
 import { cn } from "@shared/lib/ui/cn";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
 import { useSilpoReceipts } from "@finyk/hooks/useSilpoReceipts";
 import { useSilpoRelinkReceipt } from "@finyk/hooks/useSilpoMutations";
 
@@ -71,6 +72,7 @@ export function SilpoReceiptPickerSheet({
     { enabled: open },
   );
   const relink = useSilpoRelinkReceipt();
+  const hidden = useBalanceHidden();
 
   const candidates = useMemo(() => {
     const txMs = new Date(transactionDateIso).getTime();
@@ -134,7 +136,11 @@ export function SilpoReceiptPickerSheet({
               >
                 <span className="min-w-0">
                   <span className="block text-style-body tabular-nums text-text">
-                    <Money amount={receipt.totalKop / 100} kopecks />
+                    {hidden ? (
+                      HIDDEN_AMOUNT_MASK
+                    ) : (
+                      <Money amount={receipt.totalKop / 100} kopecks />
+                    )}
                   </span>
                   <span className="block text-style-caption text-subtle">
                     {formatReceiptDate(receipt.purchasedAt)}
