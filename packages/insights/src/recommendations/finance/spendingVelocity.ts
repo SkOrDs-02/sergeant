@@ -14,6 +14,7 @@
 import type { Rule } from "../types.js";
 import {
   financeExcludedTxIds,
+  refundNetOptions,
   isManualExpenseExcluded,
   type FinanceContext,
 } from "../financeContext.js";
@@ -48,6 +49,7 @@ export const spendingVelocityRule: Rule<FinanceContext> = {
         end: endMs,
         excludedTxIds,
         txSplits: ctx.txSplits ?? {},
+        ...refundNetOptions(ctx),
       }).totalSpent;
       let manual = 0;
       for (const me of ctx.manualExpenses) {

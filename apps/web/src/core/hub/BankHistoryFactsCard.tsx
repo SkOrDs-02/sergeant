@@ -141,7 +141,7 @@ export function useBankHistoryFactLines(enabled: boolean): string[] {
   });
   const serverConnectedAt = syncState ? syncState.connectedAt : undefined;
   const mirror = useFinykMirrorTransactions();
-  const { statTransactions, slots } = useFinykStatTransactions();
+  const { statTransactions, slots, refundCredits } = useFinykStatTransactions();
   const { txCategories, txSplits, customCategories } = slots;
   const hidden = isFinykBalanceHidden();
   return useMemo(() => {
@@ -156,6 +156,7 @@ export function useBankHistoryFactLines(enabled: boolean): string[] {
       txSplits,
       customCategories,
       historyStartKey: getFinykBankHistoryStart(),
+      refundCredits,
     });
     return formatBankHistoryFacts(facts, hidden);
   }, [
@@ -166,6 +167,7 @@ export function useBankHistoryFactLines(enabled: boolean): string[] {
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
     hidden,
   ]);
 }

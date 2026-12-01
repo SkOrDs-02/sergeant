@@ -25,6 +25,7 @@
 import type { Rule } from "../types.js";
 import {
   financeExcludedTxIds,
+  refundNetOptions,
   isManualExpenseExcluded,
   type FinanceContext,
 } from "../financeContext.js";
@@ -78,6 +79,7 @@ export function evaluateDailyPace(ctx: FinanceContext): DailyPaceSignal | null {
       end,
       excludedTxIds,
       txSplits: ctx.txSplits ?? {},
+      ...refundNetOptions(ctx),
     }).totalSpent;
 
   let todayManual = 0;

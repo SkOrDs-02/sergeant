@@ -155,3 +155,76 @@ describe("buildBankHistoryFacts: поріг від початку дзеркал
     expect(facts.third?.kind).toBe("largest");
   });
 });
+
+describe("buildBankHistoryFacts × повернення", () => {
+  const txs = [
+    tx("a", -100_000, "2026-11-10", "Rozetka", 5732),
+    tx("b", -20_000, "2026-11-11", "АТБ", 5411),
+  ];
+  const cats = { a: "shopping", b: "food" };
+  const credit = (amountMinor: number, day: string) => ({
+    txId: "r1",
+    timeMs: Date.parse(`${day}T10:00:00Z`),
+    amountMinor,
+    categoryId: "shopping",
+  });
+
+  it("без повернень: те саме, з порожнім списком теж", () => {
+    const plain = buildBankHistoryFacts(txs, {
+      nowMs: NOW,
+      txCategories: cats,
+    });
+    expect(
+      buildBankHistoryFacts(txs, {
+        nowMs: NOW,
+        txCategories: cats,
+        refundCredits: [],
+      }),
+    ).toEqual(plain);
+    expect(plain.topCategory?.spent).toBe(1000);
+  });
+
+  it("повернення знімає свою категорію, відсоток від чистого знаменника", () => {
+    const facts = buildBankHistoryFacts(txs, {
+      nowMs: NOW,
+      txCategories: cats,
+      refundCredits: [credit(90_000, "2026-11-12")],
+    });
+    // shopping 1000 − 900 = 100; food 200 → найбільша food, 200 з 300 = 67 %
+    expect(facts.topCategory?.spent).toBe(200);
+    expect(facts.topCategory?.pct).toBe(67);
+  });
+
+  it("повернення в іншому місяці не знімає витрату місяця покупки", () => {
+    const facts = buildBankHistoryFacts(txs, {
+      nowMs: NOW,
+      txCategories: cats,
+      refundCredits: [credit(90_000, "2026-12-02")],
+    });
+    // у грудні витрат shopping немає: кредит нічого не знімає
+    expect(facts.topCategory?.spent).toBe(1000);
+  });
+
+  it("день-середнє тижня відображає знятість", () => {
+    const hist = "2026-08-01";
+    const withRefund = buildBankHistoryFacts(txs, {
+      nowMs: NOW,
+      txCategories: cats,
+      historyStartKey: hist,
+      refundCredits: [credit(90_000, "2026-11-12")],
+    });
+    const plain = buildBankHistoryFacts(txs, {
+      nowMs: NOW,
+      txCategories: cats,
+      historyStartKey: hist,
+    });
+    expect(plain.third?.kind).toBe("weekday");
+    expect(withRefund.third?.kind).toBe("weekday");
+    if (
+      plain.third?.kind === "weekday" &&
+      withRefund.third?.kind === "weekday"
+    ) {
+      expect(withRefund.third.avgMinor).toBeLessThan(plain.third.avgMinor);
+    }
+  });
+});

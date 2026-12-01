@@ -84,6 +84,8 @@ export const FlowRow = memo(function FlowRow({
             signed
             symbol={flow.currency}
             tone="inherit"
+            // Як на картці підписки: 9,99 $ не округлюється до 10 $.
+            maxFractionDigits={2}
           />
         )}
       </div>

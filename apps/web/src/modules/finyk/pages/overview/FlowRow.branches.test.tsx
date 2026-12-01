@@ -34,6 +34,22 @@ describe("FlowRow (branches)", () => {
     expect(container.textContent).toMatch(/−1\u00a0500\u202f₴/);
   });
 
+  it("валютна сума з копійками не округлюється (як картка підписки)", () => {
+    const { container } = render(
+      <FlowRow flow={mkFlow({ amount: 9.99, currency: "$" })} showAmount />,
+    );
+    expect(container.textContent).toMatch(/−9,99\u202f\$/);
+    expect(container.textContent).not.toMatch(/−10\u202f/);
+  });
+
+  it("гривневі цілі суми лишаються без копійок", () => {
+    const { container } = render(
+      <FlowRow flow={mkFlow({ amount: 200 })} showAmount />,
+    );
+    expect(container.textContent).toMatch(/−200\u202f₴/);
+    expect(container.textContent).not.toMatch(/200,00/);
+  });
+
   it("нормалізує дефіс продюсера в справжній мінус", () => {
     const { container } = render(
       <FlowRow flow={mkFlow({ amount: 1500, sign: "-" })} showAmount />,
