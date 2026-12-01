@@ -268,7 +268,11 @@ export function useManualExpenseSessionDraft(
   open: boolean,
   isEditing: boolean,
   input: ManualExpenseSessionDraftInput,
-): { markSaved: () => void; getGuardRev: () => string | null } {
+): {
+  markSaved: () => void;
+  getGuardRev: () => string | null;
+  getGuardKey: () => string | null;
+} {
   const {
     description,
     amount,
@@ -330,6 +334,8 @@ export function useManualExpenseSessionDraft(
   const unmountingRef = useRef(false);
   /** Ревізія, яку записала ця форма (після неї охорону ревізій знято). */
   const ownRevRef = useRef<string | null>(null);
+  /** Зміст, який форма записала під `ownRevRef` (для чернетки замку). */
+  const ownKeyRef = useRef<string | null>(null);
 
   // Охорона від запису «застарілої» чернетки: форма відновила чернетку, а
   // інша вкладка її вже зберегла чи стерла (або замінила). Без змін після
@@ -350,6 +356,7 @@ export function useManualExpenseSessionDraft(
     (snap: ManualExpenseSessionDraft, b: ManualExpenseDraftBaseline | null) => {
       if (!mayWrite(snap, b)) return;
       ownRevRef.current = persistDraft(snap);
+      ownKeyRef.current = manualExpenseDraftContentKey(snap);
     },
     [mayWrite],
   );
@@ -384,6 +391,7 @@ export function useManualExpenseSessionDraft(
     if (!open || isEditing) return undefined;
     savedRef.current = false;
     ownRevRef.current = null;
+    ownKeyRef.current = null;
     return () => {
       // `latest.current` ще тримає останній стан відкритої форми.
       // eslint-disable-next-line react-hooks/exhaustive-deps -- читаємо ref саме в cleanup: потрібен останній стан відкритої форми, а не знімок на момент монтування ефекту
@@ -433,5 +441,19 @@ export function useManualExpenseSessionDraft(
     [latest],
   );
 
-  return { markSaved, getGuardRev };
+  /**
+   * Зміст, який форма востаннє записала в сховище чи відновила з нього під
+   * ревізією {@link getGuardRev}. Чернетка замку несе його поруч із ревізією:
+   * ввід, що не встиг до debounce, відрізняється від нього й тому вважається
+   * новим після повернення з замку.
+   */
+  const getGuardKey = useCallback(
+    (): string | null =>
+      ownRevRef.current !== null
+        ? ownKeyRef.current
+        : (latest.current.baseline?.restoredKey ?? null),
+    [latest],
+  );
+
+  return { markSaved, getGuardRev, getGuardKey };
 }
