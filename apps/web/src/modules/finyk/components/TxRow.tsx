@@ -1,5 +1,6 @@
 import { formatTimeHm } from "@shared/lib/time/formatDate";
 import { txEpochMs } from "../lib/monthWindow";
+import { isExpenseDayPlaceholder } from "./manualExpenseForm";
 import { memo, useMemo } from "react";
 import {
   getExpenseCategoryForTransaction,
@@ -204,13 +205,18 @@ function TxRowImpl({
         )}
 
         <div className="shrink-0 ml-2 text-right">
-          {tx.time != null && (
-            <time className="block text-style-caption text-subtle">
-              {formatTimeHm(new Date(txEpochMs(tx) ?? 0), {
-                timeZone: "Europe/Kyiv",
-              })}
-            </time>
-          )}
+          {/* Запис заднім числом несе лише день (штамп 12:00 UTC): вигаданий
+              час «14:00» не показуємо. */}
+          {tx.time != null &&
+            !(
+              tx._manual === true && isExpenseDayPlaceholder(txEpochMs(tx) ?? 0)
+            ) && (
+              <time className="block text-style-caption text-subtle">
+                {formatTimeHm(new Date(txEpochMs(tx) ?? 0), {
+                  timeZone: "Europe/Kyiv",
+                })}
+              </time>
+            )}
           <div
             className={cn(
               "text-style-body font-medium tabular-nums",
@@ -239,7 +245,7 @@ function TxRowImpl({
           </div>
           {foreignCode !== null && (
             <div className="text-style-caption text-muted">
-              Курс ще не підтягнувся
+              Сума у валюті картки: курс ще завантажується
             </div>
           )}
           {converted !== null && (

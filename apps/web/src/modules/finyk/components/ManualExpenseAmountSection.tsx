@@ -20,10 +20,16 @@ import { Input } from "@shared/components/ui/Input";
 import { Label } from "@shared/components/ui/FormField";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import { parseExpenseSpeech, formatMoney } from "@sergeant/shared";
-import { canonicalizeAmountInput } from "@shared/lib/format/amount";
+import {
+  canonicalizeAmountInput,
+  formatMinorAsInput,
+} from "@shared/lib/format/amount";
 import { groupIntegerDigits } from "@shared/lib/format/digitGrouping";
 import { useGroupedAmountField } from "@shared/hooks/useGroupedAmountField";
-import type { ExpenseFormValues } from "./manualExpenseForm";
+import {
+  fixLeadingDecimalAmount,
+  type ExpenseFormValues,
+} from "./manualExpenseForm";
 
 interface AmountSuggestion {
   value: number;
@@ -45,6 +51,13 @@ interface ManualExpenseAmountSectionProps {
    * cursor back to the amount field for the next item.
    */
   focusRef?: MutableRefObject<(() => void) | null>;
+  /**
+   * Фокус у полі при відкритті (форма додавання): без цього фокус-пастка
+   * аркуша ставила його на «Закрити», і до суми було три Tab.
+   */
+  autoFocusOnOpen?: boolean;
+  /** Enter у полі суми зберігає форму. */
+  onEnterSubmit?: () => void;
 }
 
 export function ManualExpenseAmountSection({
@@ -57,17 +70,35 @@ export function ManualExpenseAmountSection({
   register,
   setValue,
   focusRef,
+  autoFocusOnOpen = false,
+  onEnterSubmit,
 }: ManualExpenseAmountSectionProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingFocusRef = useRef(false);
 
-  // Publish a focus callback to the parent (batch entry re-focus).
+  // Publish a focus callback to the parent (batch entry re-focus). Поки
+  // триває сабміт, поле `disabled` і фокус на нього не стає, тож запит
+  // відкладається до кінця сабміту (ефект нижче).
   useEffect(() => {
     if (!focusRef) return;
-    focusRef.current = () => inputRef.current?.focus();
+    focusRef.current = () => {
+      const el = inputRef.current;
+      if (!el) return;
+      if (el.disabled) {
+        pendingFocusRef.current = true;
+        return;
+      }
+      el.focus();
+    };
     return () => {
       focusRef.current = null;
     };
   }, [focusRef]);
+  useEffect(() => {
+    if (isSubmitting || !pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    inputRef.current?.focus();
+  }, [isSubmitting]);
   // RHF owns the field ref; keep a local handle too so the batch-entry
   // re-focus callback above can drive the input directly.
   const amountReg = useGroupedAmountField(register("amount"));
@@ -111,7 +142,10 @@ export function ManualExpenseAmountSection({
             aria-hidden
             className="text-style-display font-mono tabular-nums text-text leading-none mb-2 select-none"
           >
-            {formatMoney(amountNumeric)}
+            {/* Копійки не округлюємо: 318,49 ₴, а не «318 ₴» (канон § 6.1). */}
+            {formatMoney(amountNumeric, {
+              minFractionDigits: Number.isInteger(amountNumeric) ? 0 : 2,
+            })}
           </div>
         ) : null}
         <Input
@@ -125,6 +159,7 @@ export function ManualExpenseAmountSection({
           placeholder="0"
           maxLength={20}
           showCharCount={false}
+          {...(autoFocusOnOpen ? { "data-autofocus": "" } : {})}
           error={!!amountError}
           disabled={isSubmitting}
           helperText={amountError ?? undefined}
@@ -133,13 +168,24 @@ export function ManualExpenseAmountSection({
             amountReg.ref(el);
             inputRef.current = el;
           }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              onEnterSubmit &&
+              !isSubmitting &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              onEnterSubmit();
+            }
+          }}
           onBlur={(e) => {
             // «Виправити й показати результат»: « 12,50 » → 12.50. На
             // UA-клавіатурі кома — норма, тож показуємо, як зрозуміли,
             // замість inline-помилки. Невалідний ввід лишаємо як є —
             // помилка валідації має пояснювати саме те, що набрали.
             const canonical = groupIntegerDigits(
-              canonicalizeAmountInput(e.target.value),
+              canonicalizeAmountInput(fixLeadingDecimalAmount(e.target.value)),
             );
             if (canonical !== e.target.value) {
               setValue("amount", canonical, {
@@ -178,7 +224,10 @@ export function ManualExpenseAmountSection({
           if (parsed.amount != null) {
             setValue(
               "amount",
-              groupIntegerDigits(String(Math.round(parsed.amount))),
+              // Копійки зберігаємо: «59,90» → 59.90, а не 60.
+              groupIntegerDigits(
+                formatMinorAsInput(Math.round(parsed.amount * 100)),
+              ),
               {
                 shouldDirty: true,
                 shouldValidate: Boolean(amountError),

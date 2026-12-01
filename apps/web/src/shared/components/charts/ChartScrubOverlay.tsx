@@ -31,9 +31,16 @@ interface ChartScrubOverlayProps {
   flipNearEdge: boolean;
 }
 
-const TOOLTIP_W = 70;
-const TOOLTIP_H = 28;
+// Шрифти в одиницях viewBox: при типовому масштабі графіків (~1.0) це ≥12px на
+// екрані; раніше було 8 і 7 (≈7,7px). Плашка росте разом із шрифтом.
+const LABEL_FONT = 12.5;
+const SUB_FONT = 12;
+const TOOLTIP_MIN_W = 70;
+const TOOLTIP_H = 38;
 const TOOLTIP_EDGE_MARGIN = 8;
+// Середня ширина жирного символа ≈ 0.62 em; +12 одиниць на поля.
+const CHAR_W = LABEL_FONT * 0.62;
+const TOOLTIP_PAD = 12;
 
 export function ChartScrubOverlay({
   x,
@@ -47,6 +54,12 @@ export function ChartScrubOverlay({
   flipNearEdge,
 }: ChartScrubOverlayProps) {
   if (x === undefined) return null;
+
+  const longest = Math.max(label.length, subLabel?.length ?? 0);
+  const TOOLTIP_W = Math.max(
+    TOOLTIP_MIN_W,
+    Math.ceil(longest * CHAR_W + TOOLTIP_PAD),
+  );
 
   // Flip tooltip when too close to right edge
   const flipLeft =
@@ -101,10 +114,10 @@ export function ChartScrubOverlay({
         />
         <text
           x={tooltipX + TOOLTIP_W / 2}
-          y={tooltipY + (subLabel ? 9 : 13)}
+          y={tooltipY + (subLabel ? 12 : TOOLTIP_H / 2)}
           textAnchor="middle"
           dominantBaseline="middle"
-          fontSize="8"
+          fontSize={LABEL_FONT}
           fontWeight="700"
           fill="white"
         >
@@ -113,10 +126,10 @@ export function ChartScrubOverlay({
         {subLabel && (
           <text
             x={tooltipX + TOOLTIP_W / 2}
-            y={tooltipY + 21}
+            y={tooltipY + 27}
             textAnchor="middle"
             dominantBaseline="middle"
-            fontSize="7"
+            fontSize={SUB_FONT}
             fill="white"
             opacity="0.75"
           >

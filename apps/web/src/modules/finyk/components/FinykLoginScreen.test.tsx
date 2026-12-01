@@ -122,4 +122,49 @@ describe("FinykLoginScreen", () => {
       .find((b) => b.getAttribute("type") === "submit");
     expect(submit).toBeDisabled();
   });
+
+  describe("409 MONO_HISTORY_FROM_OTHER_CLIENT", () => {
+    it("показує пояснення і дві дії, коли на акаунті лишилась чужа історія", () => {
+      const onResolve = vi.fn();
+      const onDismiss = vi.fn();
+      render(
+        <FinykLoginScreen
+          {...baseProps()}
+          historyConflict
+          onResolveHistoryConflict={onResolve}
+          onDismissHistoryConflict={onDismiss}
+        />,
+      );
+      expect(
+        screen.getByText("На акаунті лишилась стара історія Monobank"),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Видалити стару історію і підключити",
+        }),
+      );
+      expect(onResolve).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("під час видалення обидві дії заблоковані", () => {
+      render(
+        <FinykLoginScreen
+          {...baseProps()}
+          historyConflict
+          resolvingHistoryConflict
+        />,
+      );
+      expect(
+        screen.getByText(/Видаляю і підключаю/).closest("button"),
+      ).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Скасувати" })).toBeDisabled();
+    });
+
+    it("без конфлікту блок не показується", () => {
+      render(<FinykLoginScreen {...baseProps()} />);
+      expect(screen.queryByTestId("mono-history-conflict")).toBeNull();
+    });
+  });
 });

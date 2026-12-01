@@ -118,6 +118,10 @@ export interface ManualExpenseMoreFieldsProps {
   /** День запису для підказки про межу готівки; для надходження — `undefined`. */
   date: string | undefined;
   isSubmitting: boolean;
+  /** Набраний, але не доданий текст тегу (див. `TxTagsField`). */
+  onPendingTagTextChange?: (text: string) => void;
+  /** Зміна ключа перемонтовує поле тегів і чистить його чернетку (після «додати ще»). */
+  tagFieldKey?: number;
 }
 
 /**
@@ -147,18 +151,26 @@ export function ManualExpenseMoreFields(props: ManualExpenseMoreFieldsProps) {
     >
       {isEditing && props.onTagsChange && (
         <TxTagsField
+          key={props.tagFieldKey ?? 0}
           tags={props.tags ?? []}
           known={knownTags ?? []}
           onChange={props.onTagsChange}
           flush
+          {...(props.onPendingTagTextChange
+            ? { onPendingTextChange: props.onPendingTagTextChange }
+            : {})}
         />
       )}
       {!isEditing && knownTags && (
         <TxTagsField
+          key={props.tagFieldKey ?? 0}
           tags={props.draftTags}
           known={knownTags}
           onChange={props.onDraftTagsChange}
           flush
+          {...(props.onPendingTagTextChange
+            ? { onPendingTextChange: props.onPendingTagTextChange }
+            : {})}
         />
       )}
       {onCreateCash && (

@@ -3,7 +3,14 @@ import {
   INTERNAL_TRANSFER_ID,
 } from "../../../modules/finyk/constants";
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain";
+import { filterRefundCreditsByWindow } from "@sergeant/finyk-domain/lib/refundCredits";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
+import {
+  isGoalArchived,
+  limitBudgetCategoryIds,
+  sumGoalContributions,
+} from "@sergeant/finyk-domain/domain/budget";
+import { isDebtArchived } from "@sergeant/finyk-domain/domain/debtEngine";
 import {
   getExpenseCategoryForTransaction,
   getIncomeCategoryForTransaction,
@@ -79,10 +86,9 @@ function appendBalanceLines(lines: string[], d: AllData): void {
     monoAccounts,
     d.hiddenAccounts,
   );
-  const manualDebtTotal = d.manualDebts.reduce(
-    (s, debt) => s + calcDebtRemaining(debt, d.transactions),
-    0,
-  );
+  const manualDebtTotal = d.manualDebts
+    .filter((debt) => !isDebtArchived(debt))
+    .reduce((s, debt) => s + calcDebtRemaining(debt, d.transactions), 0);
   lines.push(`[Баланс карток] ${fmt(balance)} грн`);
   lines.push(`[Борг кредитки] ${fmt(monoDebt)} грн`);
   if (manualDebtTotal > 0)
@@ -124,10 +130,21 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
     return Number.isFinite(ms) && ms >= monthStart && ms < monthEnd;
   });
 
+  // Підтверджені повернення місяця (2026-11-29): як у Звітах і лімітах.
+  const monthCredits = filterRefundCreditsByWindow(
+    d.refundCredits,
+    monthStart,
+    monthEnd,
+  );
   const aggregate = calcFinykPeriodAggregate(monthTx, {
     start: monthStart,
     end: monthEnd,
     txSplits: d.txSplits,
+    // Категорії потрібні кредиту: канонічний кошик (ті самі, що в
+    // `[Категорії витрат]` нижче), інакше [Витрати місяця] розійшлись би.
+    txCategories: d.txCategories,
+    customCategories: d.customCategories,
+    refundCredits: monthCredits,
   });
   const spent = aggregate.totalSpent;
   const income = aggregate.totalIncome;
@@ -156,6 +173,7 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
         d.txCategories,
         d.txSplits,
         d.customCategories,
+        monthCredits,
       ),
     }))
     .filter((c) => c.spent > 0)
@@ -198,7 +216,9 @@ function appendMonthlyTotals(lines: string[], d: AllData, now: Date): void {
 }
 
 function appendDebtLines(lines: string[], d: AllData): void {
-  const active = d.manualDebts.filter((x) => Number(x.totalAmount) > 0);
+  const active = d.manualDebts.filter(
+    (x) => Number(x.totalAmount) > 0 && !isDebtArchived(x),
+  );
   if (active.length === 0) return;
   lines.push(
     `[Деталі боргів] ${active
@@ -212,7 +232,9 @@ function appendDebtLines(lines: string[], d: AllData): void {
 }
 
 function appendReceivableLines(lines: string[], d: AllData): void {
-  const recv = d.receivables.filter((r) => Number(r.amount) > 0);
+  const recv = d.receivables.filter(
+    (r) => Number(r.amount) > 0 && !isDebtArchived(r),
+  );
   if (recv.length === 0) return;
   lines.push(
     `[Мені винні] ${recv
@@ -225,8 +247,19 @@ function appendReceivableLines(lines: string[], d: AllData): void {
   );
 }
 
+/**
+ * Збережений ліміт несе й поля комбо-ліміту та версії таксономії; вужчий
+ * `BudgetLimit` чат-контексту їх не оголошує, але в рантаймі вони є.
+ */
+type StoredBudgetLimit = BudgetLimit & {
+  categoryIds?: string[];
+  categoryTaxonomyVersion?: 2;
+};
+
 function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
-  const limits = d.budgets.filter((b): b is BudgetLimit => b.type === "limit");
+  const limits = d.budgets.filter(
+    (b): b is StoredBudgetLimit => b.type === "limit",
+  );
   if (limits.length > 0) {
     // AI-CONTEXT (W1-CANON-AGG, стадія 2c — хвіст): `[Ліміти]` лишався
     // єдиним рядком цього файла, що сумував ВЕСЬ mono-mirror проти
@@ -243,6 +276,11 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
     const { year, month } = getKyivDateParts(now);
     const monthStart = new Date(year, month - 1, 1).getTime();
     const monthEnd = new Date(year, month, 1).getTime();
+    const monthCredits = filterRefundCreditsByWindow(
+      d.refundCredits,
+      monthStart,
+      monthEnd,
+    );
     const monthTx = d.statTx.filter((t) => {
       const ms = txTimeMs(t.time);
       return Number.isFinite(ms) && ms >= monthStart && ms < monthEnd;
@@ -255,12 +293,16 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
             b.categoryId,
             d.customCategories,
           );
+          // Охоплення ліміту, а не сирий `categoryId`: чинний ліміт
+          // «Покупки» зберігає «Техніку» (`limitBudgetCategoryIds`), як і
+          // на сторінці Бюджетів.
           const spent = calcLimitCategorySpent(
             monthTx,
-            b.categoryId,
+            limitBudgetCategoryIds(b),
             d.txCategories,
             d.txSplits,
             d.customCategories,
+            monthCredits,
           );
           return `${cat?.label || b.categoryId}: ${fmt(spent)}/${fmt(b.limit)} грн`;
         })
@@ -268,7 +310,10 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
     );
   }
 
-  const goals = d.budgets.filter((b): b is BudgetGoal => b.type === "goal");
+  // Архівні цілі в контекст не потрапляють: чат не має пропонувати їх поповнити.
+  const goals = d.budgets.filter(
+    (b): b is BudgetGoal => b.type === "goal" && !isGoalArchived(b),
+  );
   if (goals.length > 0) {
     lines.push(
       `[Цілі] ${goals.map((b) => `${b.name}: ${fmt(goalSavedAmount(b))}/${fmt(b.targetAmount)} грн`).join(", ")}`,
@@ -281,10 +326,7 @@ function appendBudgetLines(lines: string[], d: AllData, now: Date): void {
 // (contributions). Апгрейд — протягнути jar-баланс сюди, коли знадобиться.
 function goalSavedAmount(goal: BudgetGoal): number {
   if (Array.isArray(goal.contributions) && goal.contributions.length > 0) {
-    return goal.contributions.reduce(
-      (s, c) => s + (Number(c?.amountUah) || 0),
-      0,
-    );
+    return sumGoalContributions(goal.contributions);
   }
   return goal.savedAmount || 0;
 }

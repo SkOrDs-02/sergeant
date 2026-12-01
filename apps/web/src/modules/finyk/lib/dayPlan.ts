@@ -1,5 +1,8 @@
 import { calculateFinykDayPlan } from "@sergeant/finyk-domain/domain/dayPlan";
+import { summarizeFlowsUahMinor } from "@sergeant/finyk-domain/domain/flowSchedule";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { calcFinykSpendingTotal } from "@sergeant/finyk-domain/lib/spending";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { TxSplitsMap } from "@sergeant/finyk-domain/domain/types";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import {
@@ -17,7 +20,18 @@ type DayPlanInput = Pick<
   planExpense: number;
   excludedTxIds?: Set<string> | string[];
   txSplits?: TxSplitsMap;
+  /** Ефективна мапа категорій і власні категорії: кредит знаходить свою категорію. */
+  txCategories?: Record<string, string | undefined> | undefined;
+  customCategories?: readonly unknown[] | undefined;
   nowMs: number;
+  /**
+   * Курси до гривні для валютних підписок (OD-29-5, рішення власника
+   * 2026-11-29). Без курсу потрібної валюти така підписка поза нормою, а
+   * результат каже про це в `unconvertedSubscriptions`.
+   */
+  fxRates?: FxRates | null | undefined;
+  /** Підтверджені повернення: зменшують витрати місяця повернення. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   /** The subscription/debt picker may hold more history than the month list. */
   scheduleTransactions?:
     readonly UseFlowScheduleParams["transactions"][number][] | undefined;
@@ -36,19 +50,48 @@ export function getFinykDayPlan({
   planExpense,
   excludedTxIds = [],
   txSplits = {},
+  txCategories,
+  customCategories,
   nowMs,
+  fxRates,
+  refundCredits,
 }: DayPlanInput) {
   const parts = getKyivDateParts(nowMs);
   const dayKey = getKyivDayKey(nowMs);
   const monthTx = filterToKyivMonth(transactions, dayKey.slice(0, 7));
-  const todaySpent = calcFinykSpendingTotal(
-    monthTx.filter((tx) => {
-      const ms = txEpochMs(tx);
-      return ms != null && getKyivDayKey(ms) === dayKey;
-    }),
-    { excludedTxIds, txSplits },
+  // Норма береться на початок дня й не рухається протягом доби (ADR-0079),
+  // тож витрати ДО сьогодні рахуються окремо від сьогоднішніх і повернення
+  // ділиться так само: повернення сьогодні зменшує лише сьогоднішній факт
+  // (не нижче нуля), а не минулі дні. Місяць - київський.
+  const monthKey = dayKey.slice(0, 7);
+  const isToday = (tx: (typeof monthTx)[number]) => {
+    const ms = txEpochMs(tx);
+    return ms != null && getKyivDayKey(ms) === dayKey;
+  };
+  const monthCredits = (refundCredits ?? []).filter(
+    (c) => getKyivDayKey(c.timeMs).slice(0, 7) === monthKey,
   );
-  const spent = calcFinykSpendingTotal(monthTx, { excludedTxIds, txSplits });
+  const todaySpent = calcFinykSpendingTotal(monthTx.filter(isToday), {
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits: monthCredits.filter(
+      (c) => getKyivDayKey(c.timeMs) === dayKey,
+    ),
+  });
+  const spentBeforeToday = calcFinykSpendingTotal(
+    monthTx.filter((tx) => !isToday(tx)),
+    {
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: monthCredits.filter(
+        (c) => getKyivDayKey(c.timeMs) < dayKey,
+      ),
+    },
+  );
   const flows = getFlowSchedule({
     subscriptions,
     manualDebts,
@@ -57,23 +100,21 @@ export function getFinykDayPlan({
     kyivYear: parts.year,
     kyivMonth: parts.month - 1,
     kyivDay: parts.day,
+    fxRates,
   });
   const monthEnd = new Date(parts.year, parts.month, 0);
   const inMonth = (f: { dueDate: Date }) => f.dueDate <= monthEnd;
-  const sumMinor = (list: readonly { amount: number | null }[]) =>
-    list.reduce(
-      (sum, f) =>
-        sum + (typeof f.amount === "number" ? Math.round(f.amount * 100) : 0),
-      0,
-    );
-  // Заплановані списання — спільний предикат із рядком «спишеться» на хабі
-  // (`selectPlannedOutflows`, OD-26 Ф-4): не дублюй фільтр тут.
-  const outflowsMinor = sumMinor(selectPlannedOutflows(flows).filter(inMonth));
-  const inflowsMinor = sumMinor(
+  // Гривневі потоки як є, валютні підписки за курсом (`amountUahMinor`);
+  // валютна підписка без курсу в суму не входить, а лічильник нижче каже UI.
+  const outflows = summarizeFlowsUahMinor(
+    selectPlannedOutflows(flows).filter(inMonth),
+  );
+  const outflowsMinor = outflows.totalMinor;
+  const inflowsMinor = summarizeFlowsUahMinor(
     flows.debtInFlows.filter(
       (f) => f.sign === "+" && f.daysLeft >= 0 && inMonth(f),
     ),
-  );
+  ).totalMinor;
   const daysInMonth = new Date(
     Date.UTC(parts.year, parts.month, 0),
   ).getUTCDate();
@@ -83,8 +124,7 @@ export function getFinykDayPlan({
   const remainingDays = daysInMonth - parts.day + 1;
   const dayPlanMinor = calculateFinykDayPlan({
     planExpenseMinor: Math.round(planExpense * 100),
-    spentBeforeTodayMinor:
-      Math.round(spent * 100) - Math.round(todaySpent * 100),
+    spentBeforeTodayMinor: Math.round(spentBeforeToday * 100),
     recurringOutMinor: outflowsMinor,
     recurringInMinor: inflowsMinor,
     remainingDays,
@@ -93,5 +133,7 @@ export function getFinykDayPlan({
     dayPlan: dayPlanMinor === null ? null : dayPlanMinor / 100,
     todaySpent,
     remainingDays,
+    /** Валютні підписки місяця, яким бракує курсу: поза нормою. */
+    unconvertedSubscriptions: outflows.unconverted.length,
   };
 }

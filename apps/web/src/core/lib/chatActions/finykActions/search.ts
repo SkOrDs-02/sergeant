@@ -16,6 +16,7 @@ import {
 import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
 import { formatNumberUk } from "@sergeant/shared";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import { stripRefundMarker } from "@sergeant/finyk-domain/lib/refundCredits";
 import { getCachedFinykSqliteState } from "../../../../modules/finyk/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
 import type {
@@ -149,7 +150,8 @@ function readSearchTransactions(): FinykSearchTx[] {
       amount: Number.isFinite(amount) ? amount : 0,
       description: String(tx.description || ""),
       // Як у списку Операцій: override живе під `manual_<id>`, інакше поле запису.
-      category: txCategories[manualLinkKey(id)] || tx.category || "",
+      category:
+        stripRefundMarker(txCategories[manualLinkKey(id)]) || tx.category || "",
       type: tx.type,
       source: "manual",
     };
@@ -163,7 +165,7 @@ function readSearchTransactions(): FinykSearchTx[] {
       date: toIsoDay(tx.date || tx.time),
       amount: Number.isFinite(amount) ? amount : 0,
       description: String(tx.description || tx.merchant || ""),
-      category: txCategories[id] || tx.category || "",
+      category: stripRefundMarker(txCategories[id]) || tx.category || "",
       type: tx.type,
       source: "bank",
     };

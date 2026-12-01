@@ -19,7 +19,7 @@
  * суму, якої в сховищі ще немає. Рішення «чи показувати місток і в якій
  * ролі» — чиста `decideManualDebtLink` у `./manualDebtLink`.
  */
-import { useState, useId, useMemo, useEffect, useRef } from "react";
+import { useState, useId, useMemo, useRef } from "react";
 import { useApiForm } from "@shared/forms";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { toKyivISODate } from "@sergeant/shared";
@@ -29,7 +29,6 @@ import {
   DATE_WARN_MESSAGE,
 } from "@shared/lib/time/dateBounds";
 import {
-  CANONICAL_TO_MANUAL_LABEL,
   type FrequentCategory,
   type FrequentMerchant,
 } from "@sergeant/finyk-domain/domain/personalization";
@@ -44,22 +43,18 @@ import type {
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import type { TxSplit, TxSplitsMap } from "@sergeant/finyk-domain/domain/types";
 import {
-  CATEGORY_DISPLAY,
-  CATEGORY_SLUGS,
-  DEFAULT_CATEGORY,
-  upgradeCategory,
-  upgradeCategoryAllowingCustom,
-  type CategoryDisplay,
-} from "./manualExpenseCategories";
-import {
-  INCOME_CATEGORY_SLUGS,
-  incomeCategoryDisplay,
-  upgradeIncomeCategory,
-} from "./manualIncomeCategories";
+  baselineAfterLockRestore,
+  buildCategoryView,
+  emptyExpenseValues,
+  freshEntryState,
+  makeDraftBaseline,
+  manualSheetTitle,
+  resolveSavedCategory,
+} from "./manualExpenseSheetHelpers";
 import {
   buildAmountSuggestions,
   expenseAmountHryvnia,
-  expenseFormSchema,
+  makeExpenseFormSchema,
   getFrequentCategorySlugs,
   sortCategoriesByFrequency,
   toExpenseInstant,
@@ -74,18 +69,22 @@ import { useManualCategoryHydration } from "./useManualCategoryHydration";
 import { ManualExpenseKindTabs } from "./ManualExpenseKindTabs";
 import { ManualExpenseDateSection } from "./ManualExpenseDateSection";
 import { ManualExpenseFooter } from "./ManualExpenseFooter";
+import { ManualExpenseRestoredNotice } from "./ManualExpenseRestoredNotice";
 import { ManualExpenseMoreFields } from "./ManualExpenseMoreSection";
 import { type ManualAccount } from "./ManualExpenseAccountSection";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import { DebtTxLinkSection } from "./DebtTxLinkSection";
-import type { TagSummary } from "@sergeant/finyk-domain/domain/tags";
+import { addTxTag, type TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import { decideManualDebtLink } from "./manualDebtLink";
 import { useManualCustomCategories } from "./useManualCustomCategories";
+import { useManualExpenseOpenInit } from "./useManualExpenseOpenInit";
 import { useManualExpenseLockDraft } from "./useManualExpenseLockDraft";
 import {
-  manualExpenseOpenKey,
-  onlyFrequentCategoriesChanged,
-} from "./manualExpenseOpenKey";
+  clearManualExpenseSessionDraft,
+  useManualExpenseSessionDraft,
+  type ManualExpenseDraftBaseline,
+} from "./useManualExpenseSessionDraft";
+import { manualExpenseOpenKey } from "./manualExpenseOpenKey";
 
 // Re-exported for backward-compat with existing importers / tests.
 export {
@@ -141,6 +140,12 @@ interface ManualExpenseSheetProps {
   frequentMerchants?: FrequentMerchant[];
   initialCategory?: string | null;
   initialDescription?: string | null;
+  /** Prefill «Дублювати»: тип, рахунок і теги оригіналу (лише створення). */
+  initialKind?: ManualExpenseKind | null | undefined;
+  initialAccount?: ManualAccount | undefined;
+  initialTags?: readonly string[] | null | undefined;
+  /** «Дублювати» запис, що редагується: показується лише в редагуванні. */
+  onDuplicate?: (() => void) | undefined;
   /**
    * Привʼязана сума в гривнях для нового (не edit-mode) запису — напр.
    * «Створити витрату» з чека Сільпо без транзакції. Ігнорується в
@@ -148,10 +153,10 @@ interface ManualExpenseSheetProps {
    * редагування). Число, не рядок: викликач знає суму з БД/API, а не з
    * форми.
    */
-  initialAmount?: number | null;
+  initialAmount?: number | null | undefined;
   /** Дата ("YYYY-MM-DD") для того самого prefill-сценарію, що й
    * `initialAmount`. */
-  initialDate?: string | null;
+  initialDate?: string | null | undefined;
   /**
    * Категорії, які користувач завів сам. Вбудований набір
    * (`CATEGORY_SLUGS`) про них не знає, тож без цього пропа щойно
@@ -216,6 +221,10 @@ export function ManualExpenseSheet({
   initialDescription,
   initialAmount,
   initialDate,
+  initialKind,
+  initialAccount,
+  initialTags,
+  onDuplicate,
   customCategories = [],
   receiptId = null,
   txSplits,
@@ -241,7 +250,6 @@ export function ManualExpenseSheet({
   const expenseId = initialExpense?.id ? String(initialExpense.id) : null;
   const [kind, setKind] = useState<ManualExpenseKind>("expense");
   const [account, setAccount] = useState<ManualAccount>(null);
-  const showAccount = onCreateCashOnHand !== undefined;
 
   // Власні категорії — лише витратні (див. проп). Тримаємо їх окремим
   // мемо, щоб `customIds` був стабільним для нормалізації нижче.
@@ -257,49 +265,68 @@ export function ManualExpenseSheet({
   // field register a focus callback so the next item starts amount-first.
   const keepOpenRef = useRef(false);
   const batchFocusRef = useRef<(() => void) | null>(null);
+  // Пакетний ввід: після «Зберегти й додати ще» не перескидаємо форму, коли
+  // лише доїхали часті категорії (інакше дата й категорія вертались у дефолт).
+  const batchSessionRef = useRef(false);
+  // Набраний, але не доданий текст тегу (див. `TxTagsField`) і ключ, що
+  // перемонтовує поле тегів, щоб очистити його чернетку.
+  const [pendingTag, setPendingTag] = useState("");
+  const [tagFieldKey, setTagFieldKey] = useState(0);
+  // Категорія й дата, від яких рахується «брудність» форми для чернетки.
+  const [baseline, setBaseline] = useState<ManualExpenseDraftBaseline | null>(
+    null,
+  );
+  // Чернетку відновлено з памʼяті сесії: який тип запису показати в рядку.
+  const [restoredKind, setRestoredKind] = useState<ManualExpenseKind | null>(
+    null,
+  );
+
+  const resetTagField = () => {
+    setDraftTags([]);
+    setPendingTag("");
+    setTagFieldKey((k) => k + 1);
+  };
+
+  const unchangedDate =
+    isEditing && initialExpense?.date
+      ? toKyivISODate(initialExpense.date)
+      : null;
+  const expenseSchema = useMemo(
+    () => makeExpenseFormSchema(unchangedDate),
+    [unchangedDate],
+  );
 
   const { register, submit, reset, setValue, watch, formState, isSubmitting } =
     useApiForm<ExpenseFormValues, void>({
-      schema: expenseFormSchema,
-      defaultValues: {
-        description: "",
-        amount: "",
-        category: DEFAULT_CATEGORY,
-        date: toKyivISODate(),
-      },
+      // Старий запис із датою з майбутнього зберігається без зміни дати.
+      schema: expenseSchema,
+      defaultValues: emptyExpenseValues(),
       onSubmit: async (values) => {
-        const trimmedDesc = values.description.trim();
-        // Branch fully per-kind (rather than indexing a union display map
-        // with a union slug) so each `display[slug]` lookup stays narrowly
-        // typed against its own taxonomy.
-        const slug: string =
-          kind === "income"
-            ? (() => {
-                const s = customIncomeIds.has(values.category)
-                  ? values.category
-                  : upgradeIncomeCategory(values.category);
-                return s;
-              })()
-            : (() => {
-                // `upgradeCategory` звів би id власної категорії до
-                // `DEFAULT_CATEGORY` — саме тут обрана людиною категорія
-                // тихо ставала «Інше».
-                const s = upgradeCategoryAllowingCustom(
-                  values.category,
-                  customIds,
-                );
-                return s;
-              })();
         hapticSuccess();
+        // Набраний, але не доданий тег не губимо: додаємо його як тег.
+        const withPendingTag = (base: readonly string[]) =>
+          addTxTag(base, pendingTag, knownTags ?? []);
+        const savedDraftTags = isEditing
+          ? draftTags
+          : withPendingTag(draftTags);
+        if (isEditing && onTagsChange && pendingTag.trim() !== "") {
+          const merged = withPendingTag(tags ?? []);
+          if (merged.length !== (tags ?? []).length) onTagsChange(merged);
+        }
         onSave?.({
           ...(initialExpense?.id ? { id: String(initialExpense.id) } : {}),
-          description: trimmedDesc,
+          description: values.description.trim(),
           // Локальний blob Фініка досі зберігає гривні (див.
           // domain-invariants.md § Money) — парсер лише гарантує, що сюди
           // не доїде `1e9`, `12.345` чи відʼємне.
           amount: expenseAmountHryvnia(values.amount),
           // Write path: always emit slug (Era 3).
-          category: slug,
+          category: resolveSavedCategory(
+            kind,
+            values.category,
+            customIds,
+            customIncomeIds,
+          ),
           // Редагування без зміни дня лишає записану мить: інакше кожне
           // виправлення суми переставляло б час запису на час правки.
           date:
@@ -308,10 +335,12 @@ export function ManualExpenseSheet({
               ? initialExpense.date
               : toExpenseInstant(values.date || toKyivISODate()),
           kind,
-          ...(showAccount ? { account } : {}),
-          ...(!isEditing && draftTags.length > 0 ? { tags: draftTags } : {}),
+          ...(onCreateCashOnHand !== undefined ? { account } : {}),
+          ...(!isEditing && savedDraftTags.length > 0
+            ? { tags: savedDraftTags }
+            : {}),
         });
-        setDraftTags([]);
+        resetTagField();
 
         // UX-15: "Додати ще" keeps the sheet open for rapid batch entry.
         // We reset only the per-item fields (description + amount) and keep
@@ -321,17 +350,29 @@ export function ManualExpenseSheet({
         // it's consumed then immediately cleared for the next submit.
         if (keepOpenRef.current) {
           keepOpenRef.current = false;
+          batchSessionRef.current = true;
+          clearManualExpenseSessionDraft();
+          // Обрані категорія й дата лишаються «типовими» для пачки записів.
+          setBaseline(
+            makeDraftBaseline(
+              {
+                ...emptyExpenseValues(),
+                category: values.category,
+                date: values.date,
+              },
+              account,
+            ),
+          );
           reset({
-            description: "",
-            amount: "",
+            ...emptyExpenseValues(),
             category: values.category,
             date: values.date,
           });
           setDescFocused(false);
           setAiAppliedCategory(null);
-          batchFocusRef.current?.();
           return;
         }
+        markSaved();
         onClose();
       },
     });
@@ -380,126 +421,60 @@ export function ManualExpenseSheet({
       initialDescription,
       initialAmount,
       initialDate,
+      initialKind,
+      initialAccount,
+      initialTags?.join(","),
     ],
     frequentCategories.map((c) => c.id).join(","),
   );
-  const [prevOpenInitKey, setPrevOpenInitKey] = useState("");
   const [draftTags, setDraftTags] = useState<readonly string[]>([]);
 
-  useEffect(() => {
-    if (!open) {
-      // Чистимо форму синхронно, ще до відкладеного скиду ключа нижче.
-      //
-      // Скид `prevOpenInitKey` навмисно лишається в мікротаску (синхронний
-      // `setState` тут ловить `react-hooks/set-state-in-effect`), але саме
-      // через цю відкладеність він міг не встигнути до наступного відкриття:
-      // тоді `openInitKey === prevOpenInitKey`, ранній `return` нижче зʼїдав
-      // `reset()`, і аркуш відкривався з недобитою чернеткою — поле суми
-      // лишалося заповненим, а новий ввід дописувався в кінець («50000» +
-      // «50000» = «5000050000», browser QA 2026-08-04, F-009). `reset()` —
-      // метод react-hook-form, не React-стан, тож він тут дозволений і
-      // прибирає чернетку незалежно від того, чи виграв мікротаск гонку.
-      reset({
-        description: "",
-        amount: "",
-        category: DEFAULT_CATEGORY,
-        date: toKyivISODate(),
-      });
-      void Promise.resolve().then(() => {
-        setPrevOpenInitKey("");
-        setDraftTags([]);
-      });
-      return;
-    }
-    if (openInitKey === prevOpenInitKey) return;
-    // Пізні часті категорії не скидають уже заповнену форму (і чернетку).
-    const filled = description.trim() !== "" || amount !== "";
-    if (filled && onlyFrequentCategoriesChanged(prevOpenInitKey, openInitKey)) {
-      void Promise.resolve().then(() => setPrevOpenInitKey(openInitKey));
-      return;
-    }
-
-    void Promise.resolve().then(() => {
-      setPrevOpenInitKey(openInitKey);
-
-      if (initialExpense?.id) {
-        const initialKind = resolveManualExpenseKind(initialExpense);
-        setKind(initialKind);
-        setAccount(initialExpense.account === "cash" ? "cash" : null);
-        reset({
-          description: String(initialExpense.description || ""),
-          amount:
-            initialExpense.amount != null ? String(initialExpense.amount) : "",
-          category:
-            initialKind === "income"
-              ? customIncomeIds.has(String(initialExpense.category ?? ""))
-                ? String(initialExpense.category)
-                : upgradeIncomeCategory(initialExpense.category)
-              : upgradeCategoryAllowingCustom(
-                  initialExpense.category,
-                  customIds,
-                ),
-          date: initialExpense.date
-            ? toKyivISODate(initialExpense.date)
-            : toKyivISODate(),
-        });
-      } else {
-        setKind("expense");
-        setAccount(cashOnHandExists ? defaultAccount : null);
-        // Не `CategorySlug`: власна категорія за визначенням поза union-ом.
-        let startCategory: string = DEFAULT_CATEGORY;
-        if (initialCategory) {
-          startCategory = upgradeCategoryAllowingCustom(
-            initialCategory,
-            customIds,
-          );
-        } else if (frequentCategories.length > 0) {
-          const top = frequentCategories[0];
-          if (top) {
-            const manualLabel =
-              typeof top.manualLabel === "string" ? top.manualLabel : null;
-            const canonicalLabel = top.id
-              ? CANONICAL_TO_MANUAL_LABEL[top.id]
-              : null;
-            const topSlug = manualLabel ?? canonicalLabel;
-            const upgradedTopSlug = topSlug ? upgradeCategory(topSlug) : null;
-            if (upgradedTopSlug && CATEGORY_SLUGS.includes(upgradedTopSlug)) {
-              startCategory = upgradedTopSlug;
-            }
-          }
-        }
-        reset({
-          description:
-            typeof initialDescription === "string" ? initialDescription : "",
-          amount: initialAmount != null ? String(initialAmount) : "",
-          category: startCategory,
-          date: initialDate || toKyivISODate(),
-        });
-      }
-      setDescFocused(false);
-      setAiAppliedCategory(null);
-    });
-  }, [
+  useManualExpenseOpenInit({
     open,
     openInitKey,
-    prevOpenInitKey,
+    keepDraftUnderLock,
     initialExpense,
     initialCategory,
     initialDescription,
     initialAmount,
     initialDate,
+    initialKind,
+    initialAccount,
+    initialTags,
     frequentCategories,
-    description,
-    amount,
-    // Гвардія `openInitKey === prevOpenInitKey` вище робить цю залежність
-    // безкоштовною: зміна набору власних категорій перезапустить ефект,
-    // він побачить незмінений ключ і вийде, не чіпаючи чернетку форми.
     customIds,
     customIncomeIds,
-    reset,
     cashOnHandExists,
     defaultAccount,
-  ]);
+    description,
+    amount,
+    reset,
+    batchSessionRef,
+    setKind,
+    setAccount,
+    setDraftTags,
+    setRestoredKind,
+    setBaseline,
+    setDescFocused,
+    setAiAppliedCategory,
+  });
+
+  const { markSaved, getGuardRev } = useManualExpenseSessionDraft(
+    open,
+    isEditing,
+    {
+      description,
+      amount,
+      category,
+      date,
+      kind,
+      account,
+      draftTags,
+      pendingTag,
+      knownTags,
+      baseline,
+    },
+  );
 
   useManualExpenseLockDraft(keepDraftUnderLock, open, isEditing, {
     values: {
@@ -511,7 +486,15 @@ export function ManualExpenseSheet({
       account,
       tags: draftTags,
     },
-    restore: { reset, setKind, setAccount, setDraftTags },
+    restore: {
+      reset,
+      setKind,
+      setAccount,
+      setDraftTags,
+      onRestored: (restored) =>
+        setBaseline((b) => baselineAfterLockRestore(b, restored)),
+    },
+    getSessionRev: getGuardRev,
   });
 
   const sortedCategories = useMemo(
@@ -563,43 +546,15 @@ export function ManualExpenseSheet({
 
   const isIncome = kind === "income";
 
-  // Підписи власних категорій. `tag` — та сама іконка, що й у вбудованого
-  // «Інше»: власної категорія не має, а заводити тут другий словник іконок
-  // поруч із канонічним не варто. Порожній `label` навмисно пропускаємо —
-  // фолбек `display[slug]?.label ?? slug` на місці рендера чесніший за
-  // порожній рядок у списку.
-  const customCategoryDisplay: Readonly<Record<string, CategoryDisplay>> =
-    Object.fromEntries(
-      customExpenseCategories
-        .filter((c) => c.label)
-        .map((c) => [c.id, { iconName: "tag" as const, label: c.label ?? "" }]),
-    );
-
-  // Без `useMemo`: React Compiler не зміг зберегти ручну мемоізацію на
-  // гілці з достроковими return-ами (`react-hooks/preserve-manual-memoization`),
-  // а сам він це кешує краще. Обчислення — спред двох невеликих обʼєктів.
-  const categoryDisplay: Readonly<Record<string, CategoryDisplay>> = isIncome
-    ? incomeCategoryDisplay(customIncomeCategories)
-    : { ...CATEGORY_DISPLAY, ...customCategoryDisplay };
-
-  // Normalise the watched category value so comparison against slug list is
-  // stable even if a legacy value slips through. Income has a fixed 5-slug
-  // taxonomy (§3, fab-and-manual-income spec) — no frequency sort.
-  const categorySlug = category
-    ? isIncome
-      ? customIncomeIds.has(category)
-        ? category
-        : upgradeIncomeCategory(category)
-      : upgradeCategoryAllowingCustom(category, customIds)
-    : "";
-
-  // Спільна пошукова шторка показує весь активний набір категорій.
-  // Власні йдуть у хвіст: частотне сортування рахується лише по вбудованих
-  // (`sortCategoriesByFrequency` — перестановка `CATEGORY_SLUGS`), тож
-  // вмішувати їх у той порядок означало б вигадати їм ранг.
-  const categorySlugs: string[] = isIncome
-    ? [...INCOME_CATEGORY_SLUGS, ...customIncomeCategories.map((c) => c.id)]
-    : [...sortedCategories, ...customExpenseCategories.map((c) => c.id)];
+  const { categoryDisplay, categorySlug, categorySlugs } = buildCategoryView({
+    isIncome,
+    category,
+    sortedCategories,
+    customExpenseCategories,
+    customIncomeCategories,
+    customIds,
+    customIncomeIds,
+  });
 
   // Merchant-driven quick amounts / description hints are expense-only —
   // they come from banking-merchant history and have no income analogue.
@@ -638,13 +593,36 @@ export function ManualExpenseSheet({
   // still surfaces errors and does NOT reset/stay in a misleading state.
   const handleSubmitKeepOpen = () => {
     keepOpenRef.current = true;
-    void submit().then(() => {
-      // If validation failed, `onSubmit` never ran, so the ref would leak
-      // into the next (normal) submit. Clear it defensively here.
-      if (Object.keys(formState.errors).length > 0) {
-        keepOpenRef.current = false;
-      }
+    // `onSubmit` споживає прапорець лише на валідній формі. Невдала валідація
+    // лишала його `true`, і наступне звичайне «Додати» очищало аркуш замість
+    // закриття. `finally` знімає його за будь-якого результату (раніше
+    // перевірка читала `formState.errors` із замикання попереднього рендера).
+    void submit().finally(() => {
+      // Прапорець уже знятий — отже, `onSubmit` відпрацював (запис збережено).
+      const saved = !keepOpenRef.current;
+      keepOpenRef.current = false;
+      // Фокус — після сабміту: поки він іде, поле `disabled` і фокус не прийме.
+      if (saved) batchFocusRef.current?.();
     });
+  };
+
+  // «Очистити» в рядку відновленої чернетки: порожня форма додавання.
+  const handleClearRestored = () => {
+    clearManualExpenseSessionDraft();
+    setRestoredKind(null);
+    setKind("expense");
+    const fresh = freshEntryState({
+      frequentCategories,
+      customIds,
+      cashOnHandExists,
+      defaultAccount,
+    });
+    setAccount(fresh.account);
+    resetTagField();
+    setAiAppliedCategory(null);
+    setBaseline(fresh.baseline);
+    reset(fresh.values);
+    batchFocusRef.current?.();
   };
 
   // A kind change invalidates the old taxonomy category. The required empty
@@ -682,13 +660,7 @@ export function ManualExpenseSheet({
         }
       : null;
 
-  const sheetTitle = isEditing
-    ? isIncome
-      ? "Редагувати надходження"
-      : "Редагувати витрату"
-    : isIncome
-      ? "Додати надходження"
-      : "Додати витрату";
+  const sheetTitle = manualSheetTitle(isEditing, isIncome);
 
   return (
     <Sheet
@@ -707,10 +679,18 @@ export function ManualExpenseSheet({
           onSubmit={handleSubmit}
           onSubmitKeepOpen={handleSubmitKeepOpen}
           onDelete={handleDelete}
+          onDuplicate={onDuplicate ?? null}
         />
       }
     >
       <div className="space-y-3">
+        {restoredKind !== null && !isEditing ? (
+          <ManualExpenseRestoredNotice
+            kind={restoredKind}
+            disabled={isSubmitting}
+            onClear={handleClearRestored}
+          />
+        ) : null}
         <ManualExpenseKindTabs
           isIncome={isIncome}
           isSubmitting={isSubmitting}
@@ -730,6 +710,8 @@ export function ManualExpenseSheet({
           register={register}
           setValue={setValue}
           focusRef={batchFocusRef}
+          autoFocusOnOpen={!isEditing}
+          onEnterSubmit={handleSubmit}
         />
 
         <ManualExpenseCategorySection
@@ -755,6 +737,7 @@ export function ManualExpenseSheet({
           setAiAppliedCategory={setAiAppliedCategory}
           register={register}
           setValue={setValue}
+          descriptionLength={description.length}
         />
 
         <ManualExpenseDateSection
@@ -783,6 +766,8 @@ export function ManualExpenseSheet({
               defaultAccount={defaultAccount}
               date={kind === "income" ? undefined : date}
               isSubmitting={isSubmitting}
+              onPendingTagTextChange={setPendingTag}
+              tagFieldKey={tagFieldKey}
             />
           }
         />

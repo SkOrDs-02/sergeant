@@ -99,6 +99,20 @@ describe("matchReceiptToMono", () => {
     expect(call).toBe(2); // і сильний, і слабкий (обидва порожні) перевірені
   });
 
+  it("перевірка finyk_tx_receipt_links скоупиться на користувача через receipts (mono_tx_id унікальний лише в парі з user_id)", async () => {
+    let call = 0;
+    const client = mockClient(async (sql) => {
+      call += 1;
+      const normalized = sql.replace(/\s+/g, " ");
+      expect(normalized).toMatch(
+        /FROM finyk_tx_receipt_links l JOIN receipts lr ON lr\.id = l\.receipt_id WHERE lr\.user_id = t\.user_id AND l\.tx_kind = 'mono' AND l\.tx_ref = t\.mono_tx_id/,
+      );
+      return { rows: [] };
+    });
+    await matchReceiptToMono(client, { ...BASE_INPUT, fiscalNum: "fn-1" });
+    expect(call).toBe(2);
+  });
+
   it("обидва запити виключають mono-транзакції, вже привʼязані до Сільпо-чека (NOT EXISTS silpo_tx_receipt_links, §1.14)", async () => {
     let call = 0;
     const client = mockClient(async (sql) => {

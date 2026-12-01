@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { pluralUa } from "@sergeant/shared";
 import type { FinykTxTagsSlice } from "../../hooks/useFinykTxTags";
 import type { UseTransactionSelectionResult } from "./useTransactionSelection";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { messages } from "@shared/i18n/uk";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
+import { manualCountPhrase } from "./useBatchManualActions";
 import { TxTagsField } from "../../components/TxTagsField";
 import { mergeExpenseCategoryDefinitions } from "../../constants";
 import { stripLeadingEmoji } from "../../components/txRowHelpers";
@@ -17,6 +20,13 @@ export interface TransactionsBatchToolbarProps {
   allSelectedHidden?: boolean;
   onApplyUnhide?: () => void;
   onApplyExclude: () => void;
+  /** Усі вибрані вже виключені явно: «Не враховувати» стає «Повернути у статистику». */
+  allSelectedExcluded?: boolean;
+  onApplyInclude?: (() => void) | undefined;
+  /** «Видалити N ручні»: лише ручні записи вибору; без колбека кнопки немає. */
+  manualDelete?: { count: number; onRequest: () => void } | undefined;
+  /** «Дублювати» для одного вибраного ручного запису; без колбека кнопки немає. */
+  onDuplicate?: (() => void) | undefined;
   batchCatPicker: boolean;
   onCloseCatPicker: () => void;
   onApplyCategory: (catId: string) => void;
@@ -34,6 +44,14 @@ export interface TransactionsBatchToolbarProps {
 }
 
 const NO_TAGS: readonly string[] = [];
+const opsCopy = finykOpsMessages.batch;
+
+/** «до 1 / 21 операції», «до 2 / 5 операцій» (родовий відмінок). */
+const OPERATIONS_GENITIVE = {
+  one: "операції",
+  few: "операцій",
+  many: "операцій",
+} as const;
 
 /**
  * Floating bottom toolbar that appears while the user is in batch
@@ -57,6 +75,10 @@ export function TransactionsBatchToolbar({
   allSelectedHidden = false,
   onApplyUnhide,
   onApplyExclude,
+  allSelectedExcluded = false,
+  onApplyInclude,
+  manualDelete,
+  onDuplicate,
   batchCatPicker,
   onCloseCatPicker,
   onApplyCategory,
@@ -117,14 +139,47 @@ export function TransactionsBatchToolbar({
                 >
                   {allSelectedHidden ? "Показати" : "Приховати"}
                 </button>
-                <button
-                  type="button"
-                  onClick={onApplyExclude}
-                  aria-label="Не враховувати у статистиці"
-                  className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[40px] transition-colors hover:border-muted"
-                >
-                  Не враховувати
-                </button>
+                {allSelectedExcluded && onApplyInclude ? (
+                  <button
+                    type="button"
+                    onClick={onApplyInclude}
+                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[40px] transition-colors hover:border-muted"
+                  >
+                    {opsCopy.includeInStats}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onApplyExclude}
+                    aria-label="Не враховувати у статистиці"
+                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[40px] transition-colors hover:border-muted"
+                  >
+                    Не враховувати
+                  </button>
+                )}
+                {onDuplicate && selectedSize === 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onDuplicate}
+                  >
+                    {opsCopy.duplicate}
+                  </Button>
+                )}
+                {manualDelete && manualDelete.count > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={manualDelete.onRequest}
+                  >
+                    {opsCopy.deleteManual.replace(
+                      "{n} {noun}",
+                      manualCountPhrase(manualDelete.count),
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
             <div className="mt-2 rounded-panel border border-line bg-panel px-3 py-2 text-style-body text-muted">
@@ -142,10 +197,18 @@ export function TransactionsBatchToolbar({
                   </>
                 )}
               </p>
-              <p className="mt-1">
-                <strong className="text-text">Не враховувати</strong>: залишить
-                операції у списку, але не включатиме їх у підсумки та графіки.
-              </p>
+              {allSelectedExcluded && onApplyInclude ? (
+                <p className="mt-1">{opsCopy.includeHint}</p>
+              ) : (
+                <p className="mt-1">
+                  <strong className="text-text">Не враховувати</strong>:
+                  залишить операції у списку, але не включатиме їх у підсумки та
+                  графіки.
+                </p>
+              )}
+              {manualDelete && manualDelete.count > 0 && (
+                <p className="mt-1">{opsCopy.deleteHint}</p>
+              )}
             </div>
           </div>
         </div>
@@ -177,7 +240,7 @@ export function TransactionsBatchToolbar({
         open={batchCatPicker}
         onClose={onCloseCatPicker}
         title="Вибрати категорію"
-        description={`Застосується до ${selectedSize} операц${selectedSize === 1 ? "ії" : "ій"}`}
+        description={`Застосується до ${selectedSize} ${pluralUa(selectedSize, OPERATIONS_GENITIVE)}`}
         panelClassName="finyk-sheet"
         zIndex={70}
         bodyClassName="px-4 pb-6 flex flex-col gap-1"

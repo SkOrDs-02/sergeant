@@ -10,12 +10,22 @@ import { getAccountVisual } from "../lib/accountVisual";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { DebtForm } from "./AssetsForm";
+import { Button } from "@shared/components/ui/Button";
+import { messages } from "@shared/i18n";
+import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
+import { isArchived, withArchived, withoutArchived } from "../lib/debtArchive";
+import { useDebtPaymentFlow } from "./useDebtPaymentFlow";
+import { useState } from "react";
 import type { useAssetsState } from "./useAssetsState";
 
 type State = ReturnType<typeof useAssetsState>;
 
+const t = messages.finyk.debtAssets;
+
 export function AssetsLiabilitiesSection({ state }: { state: State }) {
   const toast = useToast();
+  const payment = useDebtPaymentFlow(state);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const {
     transactions,
     manualDebts,
@@ -34,8 +44,81 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
     showBalance,
   } = state;
 
+  const activeDebts = manualDebts.filter((d) => !isArchived(d));
+  const archivedDebts = manualDebts.filter(isArchived);
+  const setArchived = (id: string, archived: boolean, name: string) => {
+    const day = localTodayKey();
+    setManualDebts((ds) =>
+      ds.map((x) =>
+        x.id === id
+          ? archived
+            ? withArchived(x, day)
+            : withoutArchived(x)
+          : x,
+      ),
+    );
+    showUndoToast(toast, {
+      msg: (archived ? t.archivedToast : t.restoredToast).replace(
+        "{name}",
+        name,
+      ),
+      onUndo: () =>
+        setManualDebts((ds) =>
+          ds.map((x) =>
+            x.id === id
+              ? archived
+                ? withoutArchived(x)
+                : withArchived(x, day)
+              : x,
+          ),
+        ),
+    });
+  };
+
   const liabilitiesEmpty =
     monoDebtAccounts.length === 0 && manualDebts.length === 0 && !showDebtForm;
+
+  const renderDebt = (d: (typeof manualDebts)[number], archived: boolean) => (
+    <DebtCard
+      key={d.id}
+      name={d.name ?? ""}
+      emoji={d.emoji ?? ""}
+      onEdit={() => {
+        setEditingDebtId(d.id);
+        setNewDebt({
+          name: d.name ?? "",
+          emoji: d.emoji ?? "",
+          totalAmount: String(d.totalAmount ?? d.amount ?? ""),
+          dueDate: d.dueDate ?? "",
+          autoLinkKeyword: d.autoLinkKeyword ?? "",
+        });
+        setShowDebtForm(true);
+      }}
+      remaining={calcDebtRemaining(d, transactions)}
+      paid={getDebtPaid(d, transactions)}
+      total={getDebtEffectiveTotal(d, transactions)}
+      dueDate={d.dueDate}
+      showBalance={showBalance}
+      onDelete={() => {
+        const removed = d;
+        setManualDebts((ds) => ds.filter((x) => x.id !== removed.id));
+        showUndoToast(toast, {
+          msg: `Видалено пасив «${removed.name}»`,
+          onUndo: () => setManualDebts((ds) => [...ds, removed]),
+        });
+      }}
+      onLink={() => setTxPicker({ id: d.id, type: "debt" })}
+      linkedCount={d.linkedTxIds?.length || 0}
+      archived={archived}
+      onAddPayment={
+        payment.available
+          ? () => payment.open({ kind: "debt", item: d })
+          : undefined
+      }
+      onArchive={() => setArchived(d.id, true, d.name ?? "")}
+      onRestore={() => setArchived(d.id, false, d.name ?? "")}
+    />
+  );
 
   return (
     <div className="mb-3 space-y-0">
@@ -117,39 +200,18 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
           />
         );
       })}
-      {manualDebts.map((d) => (
-        <DebtCard
-          key={d.id}
-          name={d.name ?? ""}
-          emoji={d.emoji ?? ""}
-          onEdit={() => {
-            setEditingDebtId(d.id);
-            setNewDebt({
-              name: d.name ?? "",
-              emoji: d.emoji ?? "",
-              totalAmount: String(d.totalAmount ?? d.amount ?? ""),
-              dueDate: d.dueDate ?? "",
-              autoLinkKeyword: d.autoLinkKeyword ?? "",
-            });
-            setShowDebtForm(true);
-          }}
-          remaining={calcDebtRemaining(d, transactions)}
-          paid={getDebtPaid(d, transactions)}
-          total={getDebtEffectiveTotal(d, transactions)}
-          dueDate={d.dueDate}
-          showBalance={showBalance}
-          onDelete={() => {
-            const removed = d;
-            setManualDebts((ds) => ds.filter((x) => x.id !== removed.id));
-            showUndoToast(toast, {
-              msg: `Видалено пасив «${removed.name}»`,
-              onUndo: () => setManualDebts((ds) => [...ds, removed]),
-            });
-          }}
-          onLink={() => setTxPicker({ id: d.id, type: "debt" })}
-          linkedCount={d.linkedTxIds?.length || 0}
-        />
-      ))}
+      {activeDebts.map((d) => renderDebt(d, false))}
+      {archivedDebts.length > 0 && (
+        <Button
+          variant="text"
+          onClick={() => setArchivedOpen((v) => !v)}
+          aria-expanded={archivedOpen}
+        >
+          {t.archivedGroup.replace("{n}", String(archivedDebts.length))}
+        </Button>
+      )}
+      {archivedOpen && archivedDebts.map((d) => renderDebt(d, true))}
+      {payment.sheet}
     </div>
   );
 }

@@ -38,6 +38,23 @@ describe("HeroCard", () => {
     );
     expect(screen.queryByText("Сьогодні ще можна")).not.toBeInTheDocument();
   });
+  it("says why a foreign-currency subscription is left out of the day plan", () => {
+    const base = {
+      networth: 0,
+      monoTotal: 0,
+      totalDebt: 0,
+      daysInMonth: 31,
+      daysPassed: 10,
+      todayRemaining: 100,
+      dayBudget: 100,
+    };
+    const { rerender } = render(<HeroCard {...base} />);
+    expect(screen.queryByTestId("hero-day-plan-no-rate")).toBeNull();
+    rerender(<HeroCard {...base} unconvertedSubscriptions={1} />);
+    expect(screen.getByTestId("hero-day-plan-no-rate")).toHaveTextContent(
+      "Підписки у валюті не враховано: курсу немає.",
+    );
+  });
   it("keeps the monthly percentage and overrun status in plain text", () => {
     render(
       <HeroCard

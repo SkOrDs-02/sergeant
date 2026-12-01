@@ -23,6 +23,10 @@ import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { cn } from "@shared/lib/ui/cn";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import type { ManualAsset } from "../../hooks/useStorage";
+import {
+  HIDDEN_AMOUNT_MASK,
+  useBalanceHidden,
+} from "../../lib/balanceVisibility";
 import { SavingsAssetForm } from "../SavingsAssetForm";
 import type {
   SavingsAssetDraft,
@@ -97,6 +101,7 @@ export function AssetLinkSuggestions({
   onOpenTransaction?: (s: AssetLinkSuggestion) => void;
 }) {
   const [creating, setCreating] = useState<AssetLinkSuggestion | null>(null);
+  const hidden = useBalanceHidden();
   if (suggestions.length === 0 && !creating) return null;
   return (
     <div className="space-y-2" data-testid="finyk-asset-link-suggestions">
@@ -108,10 +113,12 @@ export function AssetLinkSuggestions({
           <Card key={s.tx.id} className="space-y-2">
             <p className="text-style-label text-text">{titleOf(s)}</p>
             {(() => {
-              const amount = `${formatNumberUk(
-                Math.abs(Number(s.tx.amount)) / 100,
-                { minimumFractionDigits: 2, maximumFractionDigits: 2 },
-              )} ₴`;
+              const amount = hidden
+                ? HIDDEN_AMOUNT_MASK
+                : `${formatNumberUk(Math.abs(Number(s.tx.amount)) / 100, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })} ₴`;
               const when = txWhen(s);
               const body = (
                 <span className="min-w-0 flex-1">
@@ -136,7 +143,7 @@ export function AssetLinkSuggestions({
                     .replace("{tx}", desc)
                     .replace("{when}", when)}
                   className={cn(
-                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 py-1 text-left",
+                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left",
                     "focus-ring pointer-coarse:min-h-[44px] hover:bg-panel",
                   )}
                 >

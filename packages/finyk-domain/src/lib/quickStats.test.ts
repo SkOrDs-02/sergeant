@@ -102,4 +102,57 @@ describe("computeFinykQuickStats", () => {
     ]);
     expect(todayPoints.reduce((s, [, a]) => s + a, 0)).toBe(todaySpent);
   });
+
+  it("повернення сьогодні: лінія закінчується на todaySpent, без від'ємних накопичених", () => {
+    const transactions = [
+      { ...spend("s1", Date.UTC(2026, 6, 23, 7, 0, 0), 1000), id: "s1" },
+    ];
+    const input = {
+      transactions,
+      txCategories: { s1: "food" },
+      refundCredits: [
+        {
+          txId: "r1",
+          timeMs: Date.UTC(2026, 6, 23, 9, 0, 0), // Kyiv 12:00 → хв 720
+          amountMinor: 30_000,
+          categoryId: "food",
+        },
+      ],
+      todayStartMs,
+      todayEndMs,
+      monthStartMs,
+    };
+    const { todaySpent, todayPoints } = computeFinykQuickStats(input);
+    expect(todaySpent).toBe(700);
+    expect(todayPoints).toEqual([
+      [600, 1000],
+      [720, -300],
+    ]);
+    let acc = 0;
+    for (const [, a] of todayPoints) {
+      acc += a;
+      expect(acc).toBeGreaterThanOrEqual(0);
+    }
+    expect(acc).toBe(todaySpent);
+  });
+
+  it("повернення більше за витрату: знімається лише застосоване", () => {
+    const { todaySpent, todayPoints } = computeFinykQuickStats({
+      transactions: [spend("s1", Date.UTC(2026, 6, 23, 7, 0, 0), 100)],
+      txCategories: { s1: "food" },
+      refundCredits: [
+        {
+          txId: "r1",
+          timeMs: Date.UTC(2026, 6, 23, 9, 0, 0),
+          amountMinor: 50_000,
+          categoryId: "food",
+        },
+      ],
+      todayStartMs,
+      todayEndMs,
+      monthStartMs,
+    });
+    expect(todaySpent).toBe(0);
+    expect(todayPoints.reduce((s, [, a]) => s + a, 0)).toBe(0);
+  });
 });

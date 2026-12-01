@@ -75,4 +75,12 @@ describe("FlowRow (branches)", () => {
     expect(screen.getByText("Оренда")).toBeInTheDocument();
     expect(screen.getByText("1 числа")).toBeInTheDocument();
   });
+
+  it("потік без валюти показує підпис замість числа без символу", () => {
+    const { container } = render(
+      <FlowRow flow={mkFlow({ amount: 1500, currency: "" })} showAmount />,
+    );
+    expect(container.textContent).toContain("сума у валюті картки");
+    expect(container.textContent).not.toMatch(/1\u00a0500/);
+  });
 });

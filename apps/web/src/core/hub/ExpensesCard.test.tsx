@@ -57,9 +57,9 @@ const fakeSqliteCache: { value: SqliteFinykCache } = {
   value: emptySqliteCache(),
 };
 
-vi.mock("@finyk/lib/sqliteReader", async (importOriginal) => {
+vi.mock("@finyk/lib/sqliteCacheState", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@finyk/lib/sqliteReader")>();
+    await importOriginal<typeof import("@finyk/lib/sqliteCacheState")>();
   return {
     ...actual,
     getCachedFinykSqliteState: () => fakeSqliteCache.value,

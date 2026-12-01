@@ -921,7 +921,10 @@ describe("Transactions page shell", () => {
       storage: { overrideCategory },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Розгорнути четвер, 4 червня/i }),
+      screen.getByRole("button", {
+        name: /четвер, 4 червня/i,
+        expanded: false,
+      }),
     );
     fireEvent.click(screen.getByText("Сільпо"));
 
@@ -964,7 +967,10 @@ describe("Transactions page shell", () => {
       onEditManualExpense,
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /Розгорнути четвер, 4 червня/i }),
+      screen.getByRole("button", {
+        name: /четвер, 4 червня/i,
+        expanded: false,
+      }),
     );
     fireEvent.click(screen.getByText("Сільпо"));
 

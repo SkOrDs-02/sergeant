@@ -178,6 +178,8 @@ export interface BudgetGoal {
   savedAmount?: number;
   contributions?: GoalContribution[];
   linkedJarId?: string;
+  /** День переносу цілі в архів (`YYYY-MM-DD`); немає = активна. */
+  archivedAt?: string | undefined;
 }
 
 export type Budget = BudgetLimit | BudgetGoal;
@@ -198,6 +200,8 @@ export interface Debt {
     string,
     { role: "source" | "increase" | "payment"; amount: number; auto?: boolean }
   >;
+  /** День переносу погашеного боргу в архів (`YYYY-MM-DD`). */
+  archivedAt?: string | undefined;
 }
 
 export interface Receivable {
@@ -205,6 +209,8 @@ export interface Receivable {
   name: string;
   amount: number;
   linkedTxIds: string[];
+  /** День переносу погашеної дебіторки в архів (`YYYY-MM-DD`). */
+  archivedAt?: string | undefined;
 }
 
 export interface MonthlyPlan {

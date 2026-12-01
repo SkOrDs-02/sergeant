@@ -16,7 +16,7 @@ import { toDomainAsset } from "../lib/manualAssetAdapter";
 import { messages } from "@shared/i18n";
 import { FinanceItemHeading } from "../components/FinanceItemHeading";
 import type { ManualAsset } from "../hooks/useStorage";
-import { SavingsAssetDetails } from "./SavingsAssetDetails";
+import { SavingsAssetDetails, type AssetChange } from "./SavingsAssetDetails";
 
 const kinds = messages.finyk.savingsAssets.kinds;
 
@@ -33,14 +33,17 @@ export function ManualAssetRow({
   showBalance: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onChange: (next: ManualAsset) => void;
+  onChange: (next: AssetChange) => void;
 }) {
   const a = toDomainAsset(asset);
   const kind = assetKindOf(a);
   const currency = String(a.currency ?? "UAH");
   const typed = kind !== "other";
   const valueMajor = typed ? assetValueMinor(a, today) / 100 : Number(a.amount);
-  const meta = typed ? `${kinds[kind]} · ${currency}` : currency;
+  // «₴»/«$»/«€» замість коду валюти (IW3 п.7); невідома валюта лишається кодом.
+  const meta = typed
+    ? `${kinds[kind]} · ${getManualAssetCurrencySymbol(currency)}`
+    : getManualAssetCurrencySymbol(currency);
   return (
     <div className="border-t border-line py-4 first:border-t-0 first:pt-0 last:pb-0">
       <FinanceItemHeading

@@ -38,6 +38,13 @@ const unauthorized = {
   },
 } as const;
 
+const tooManyRequests = {
+  description: "Too many requests — rate-limit перевищено.",
+  content: {
+    "application/json": { schema: namedSchemas.ApiError },
+  },
+} as const;
+
 /**
  * 502 AI_BAD_OUTPUT: модель відповіла не-JSON, обірвано чи порожньо (AI-
  * ендпоінти Харчування). Спільний конверт `ApiError`; квота повертається, але
@@ -1228,7 +1235,7 @@ export const paths: ZodOpenApiPathsObject = {
             ),
         }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/webhook/{secret}": {
@@ -1248,7 +1255,7 @@ export const paths: ZodOpenApiPathsObject = {
       requestParams: {
         path: z.object({ secret: z.string() }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/connect": {
@@ -1264,6 +1271,15 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "409": {
+          description:
+            "`MONO_HISTORY_FROM_OTHER_CLIENT`: на акаунті лишилась історія іншого " +
+            "підключення Monobank (рахунки нового токена не перетинаються зі " +
+            "збереженими). Нічого не записано й вебхук не зареєстровано; " +
+            "видали історію (DELETE /api/mono/data) або підключи той самий банк.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": tooManyRequests,
       },
     },
   },
@@ -1280,6 +1296,33 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
+      },
+    },
+  },
+  "/api/mono/data": {
+    delete: {
+      summary:
+        "Видалити збережену банківську історію Mono (рахунки, операції, банки)",
+      description:
+        "Явна дія людини (рішення власника 2026-11-29): лише коли підключення " +
+        "вже відключено. Ручні витрати, чеки й клієнтські оверлеї не чіпає.",
+      tags: ["mono"],
+      security: cookieOrBearer,
+      responses: {
+        "200": {
+          description: "Історію видалено; лічильники видалених рядків.",
+          content: {
+            "application/json": { schema: namedSchemas.MonoDeleteDataResponse },
+          },
+        },
+        "401": unauthorized,
+        "409": {
+          description:
+            "`MONO_STILL_CONNECTED`: підключення ще є, спершу POST /api/mono/disconnect.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": tooManyRequests,
       },
     },
   },
@@ -1296,6 +1339,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1312,6 +1356,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1328,6 +1373,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1346,6 +1392,7 @@ export const paths: ZodOpenApiPathsObject = {
         },
         "400": validationError,
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1363,6 +1410,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1380,6 +1428,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },

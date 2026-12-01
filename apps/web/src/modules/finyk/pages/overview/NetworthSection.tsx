@@ -6,6 +6,8 @@ import { ChartFallback } from "../../components/charts/ChartFallback";
 
 interface NetworthSectionProps {
   networthHistory: ReadonlyArray<{ month: string; networth: number }>;
+  /** Режим «Приховати суми»: графік маскує підписи значень. */
+  showBalance?: boolean;
 }
 
 /**
@@ -14,6 +16,7 @@ interface NetworthSectionProps {
  */
 const NetworthSectionImpl = function NetworthSection({
   networthHistory,
+  showBalance = true,
 }: NetworthSectionProps) {
   if (networthHistory.length >= 2) {
     return (
@@ -28,7 +31,7 @@ const NetworthSectionImpl = function NetworthSection({
           </span>
         </div>
         <Suspense fallback={<ChartFallback className="h-20" />}>
-          <NetworthChart data={networthHistory} />
+          <NetworthChart data={networthHistory} showBalance={showBalance} />
         </Suspense>
       </Card>
     );

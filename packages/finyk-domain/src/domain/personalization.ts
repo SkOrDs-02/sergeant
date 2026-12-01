@@ -19,6 +19,7 @@ import {
 import { MANUAL_EXPENSE_TAXONOMY } from "../lib/manualTaxonomy.js";
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { foldApostrophes } from "@sergeant/shared";
+import { resolveManualExpenseKind } from "./transactions.js";
 import type { Category, Transaction } from "./types";
 
 /** Manual-витрата як зберігається у localStorage (`finyk_manual_expenses_v1`). */
@@ -295,6 +296,9 @@ export function getFrequentCategories(
   const manualList = Array.isArray(manualExpenses) ? manualExpenses : [];
   for (const me of manualList) {
     if (!me) continue;
+    // Ручне надходження («Зарплата 50 000») не витрата: частих категорій
+    // і мерчантів для швидкого додавання воно не формує.
+    if (resolveManualExpenseKind(me) === "income") continue;
     const ts = toManualTs(me);
     if (!inWindow(ts)) continue;
     const canonicalId = manualCategoryToCanonicalId(me.category, me.date);
@@ -407,6 +411,9 @@ export function getFrequentMerchants(
   const manualList = Array.isArray(manualExpenses) ? manualExpenses : [];
   for (const me of manualList) {
     if (!me) continue;
+    // Ручне надходження («Зарплата 50 000») не витрата: частих категорій
+    // і мерчантів для швидкого додавання воно не формує.
+    if (resolveManualExpenseKind(me) === "income") continue;
     const ts = toManualTs(me);
     if (!inWindow(ts)) continue;
     const canonicalId = manualCategoryToCanonicalId(me.category, me.date);

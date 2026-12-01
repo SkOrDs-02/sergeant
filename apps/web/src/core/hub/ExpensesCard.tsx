@@ -231,12 +231,22 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
     // й тижневий дайджест і коуч, тож готівкові витрати входять у Звіти.
     // Раніше та сама людина бачила в дайджесті одне число, а в цій картці —
     // менше на суму всього ручного світу.
-    const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
+    const {
+      txs,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits,
+    } = readFinykStatsContext();
 
     const inputs: SpendingInputs = {
       txList: txs as SpendingInputs["txList"],
       excludedTxIds,
       txSplits: txSplits as Record<string, unknown[]>,
+      txCategories,
+      customCategories,
+      refundCredits,
     };
 
     // Гроші ріжуться за Києвом (f6): вікна «до сьогодні» — `w.money`, не

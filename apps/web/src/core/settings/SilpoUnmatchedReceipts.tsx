@@ -35,7 +35,11 @@ export interface SilpoUnmatchedReceiptsProps {
   /** Same gate as the rest of the card — only fetch once actually
    * `"connected"` (no point querying receipts otherwise). */
   enabled: boolean;
-  addManualExpense: (expense: ManualExpenseDraft) => void;
+  addManualExpense: (
+    expense: ManualExpenseDraft,
+    restoredLinks?: undefined,
+    opts?: { source?: "manual" | "import" | "receipt" },
+  ) => unknown;
 }
 
 function formatReceiptDate(iso: string): string {
@@ -102,7 +106,9 @@ export function SilpoUnmatchedReceipts({
           open
           onClose={() => setOpenReceiptId(null)}
           onSave={(expense) => {
-            addManualExpense(expense);
+            // Витрата зі Сільпо-чека, а не ручний ввід: без `source` вона
+            // давала б подію «ручна витрата» й активацію.
+            addManualExpense(expense, undefined, { source: "receipt" });
             setOpenReceiptId(null);
           }}
           // "food" (не «groceries» — той самий кошик, але legacy-слаг, якого

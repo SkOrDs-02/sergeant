@@ -7,16 +7,19 @@
  * (`max-lines: 600`). No React.
  */
 import { z } from "zod";
+import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
 import {
-  amountStringSchema,
-  amountStringToHryvnia,
-} from "@shared/lib/format/amountSchema";
+  AMOUNT_ERROR_MESSAGE,
+  normalizeAmountInput,
+  parseAmountToMinor,
+} from "@shared/lib/format/amount";
 import {
   classifyDateBound,
   DATE_INVALID_MESSAGE,
 } from "@shared/lib/time/dateBounds";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { toKyivISODate } from "@sergeant/shared";
+import { messages } from "@shared/i18n/uk";
 import {
   CANONICAL_TO_MANUAL_LABEL,
   type FrequentCategory,
@@ -80,30 +83,69 @@ export function buildAmountSuggestions(
   return [...frequent, ...quick].slice(0, MAX_AMOUNT_CHIPS);
 }
 
+/**
+ * «,5» і «.5» читаємо як 0,50: людина з UA-клавіатури починає дріб із коми, а
+ * спільний парсер вимагає цифру перед роздільником. Інші входи не чіпаємо —
+ * вони лишаються під канонічними текстами помилок парсера.
+ */
+export function fixLeadingDecimalAmount(raw: string): string {
+  const normalized = normalizeAmountInput(raw);
+  return /^[+-]?\.\d/.test(normalized)
+    ? normalized.replace(/^([+-]?)\./, "$10.")
+    : raw;
+}
+
 // `amount` зберігається як string (бо Input value="" легше описується як
 // string); межі й нормалізація — у спільному `parseAmountToMinor`.
 // description / category / date — string-поля; category стає порожньою
-// після зміни типу й вимагає нового вибору. `date` перевіряється лише на
-// жорстке вікно — мʼяке вікно рендериться як попередження в аркуші.
-export const expenseFormSchema = z.object({
-  description: z.string().max(NAME_MAX_LEN),
-  // Без власного повідомлення — канонічні тексти парсера вже точні
-  // («Вкажи суму» для порожнього, «Сума має бути більше 0» для нуля).
-  amount: amountStringSchema(),
-  category: z.string().min(1, "Обери категорію"),
-  date: z
-    .string()
-    .refine(
-      (v) => v === "" || classifyDateBound(v) !== "invalid",
-      DATE_INVALID_MESSAGE,
-    ),
-});
+// після зміни типу й вимагає нового вибору. `date`: жорстке вікно плюс
+// «не пізніше сьогодні» (запис із майбутньою датою недосяжний у списку, бо
+// перемикач місяців уперед не йде); мʼяке вікно рендериться як попередження
+// в аркуші.
+/**
+ * `unchangedDate` — день уже збереженого запису в режимі редагування: старі
+ * записи з майбутньою датою (з часів до заборони) можна зберегти без зміни дати;
+ * будь-яка інша дата мусить бути не з майбутнього.
+ */
+export const makeExpenseFormSchema = (unchangedDate: string | null = null) =>
+  z.object({
+    description: z.string().max(NAME_MAX_LEN),
+    // Канонічні тексти парсера вже точні («Вкажи суму» для порожнього,
+    // «Сума має бути більше 0» для нуля).
+    amount: z.string().superRefine((value, ctx) => {
+      const parsed = parseAmountToMinor(fixLeadingDecimalAmount(value));
+      if (!parsed.ok) {
+        ctx.addIssue({
+          code: "custom",
+          message: AMOUNT_ERROR_MESSAGE[parsed.error],
+        });
+      }
+    }),
+    category: z.string().min(1, "Обери категорію"),
+    date: z
+      .string()
+      .refine(
+        (v) => v === "" || classifyDateBound(v) !== "invalid",
+        DATE_INVALID_MESSAGE,
+      )
+      .refine(
+        (v) =>
+          v === "" ||
+          classifyDateBound(v) === "invalid" ||
+          v <= toKyivISODate() ||
+          v === unchangedDate,
+        messages.finyk.manualExpenseSheet.dateFuture,
+      ),
+  });
 
 /**
  * Гривні для write-path. Схема вже гарантує валідність, тож нуль тут —
  * недосяжна гілка, а не тиха втрата даних.
  */
-export const expenseAmountHryvnia = amountStringToHryvnia;
+export const expenseAmountHryvnia = (value: string): number =>
+  amountStringToHryvnia(fixLeadingDecimalAmount(value));
+
+export const expenseFormSchema = makeExpenseFormSchema();
 
 export type ExpenseFormValues = z.infer<typeof expenseFormSchema>;
 

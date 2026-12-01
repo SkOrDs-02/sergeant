@@ -23,8 +23,15 @@ import { Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { formatMinorAsInput } from "@shared/lib/format/amount";
 import { finykTxFiltersMessages as copy } from "@shared/i18n/uk.finykTxFilters";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { accountLabel, type LabelledAccount } from "../../lib/accountLabel";
 import { formatFoundOperations } from "./TransactionsSearchField";
+import {
+  snapshotHasConditions,
+  type SavedTxFilterRange,
+  type TxFilterSnapshot,
+} from "./savedTxFilters";
 import {
   EMPTY_TX_ADVANCED_FILTERS,
   filterTransactionsByAdvanced,
@@ -39,6 +46,25 @@ import {
 } from "./transactionAdvancedFilters";
 
 const ALL = "__all";
+const rangeCopy = finykOpsMessages.dateRange;
+const savedCopy = finykOpsMessages.saved;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const MIN_DAY_KEY = "2000-01-01";
+
+/** Діапазон дат із двох полів: обидва порожні це «без діапазону». */
+type RangeDraft =
+  | { ok: true; range: SavedTxFilterRange | null }
+  | { ok: false; error: "invalid" | "order" | "future" };
+
+function readRangeDraft(from: string, to: string, today: string): RangeDraft {
+  if (from === "" && to === "") return { ok: true, range: null };
+  if (!DAY_KEY.test(from) || !DAY_KEY.test(to) || from < MIN_DAY_KEY) {
+    return { ok: false, error: "invalid" };
+  }
+  if (from > today || to > today) return { ok: false, error: "future" };
+  if (from > to) return { ok: false, error: "order" };
+  return { ok: true, range: { fromKey: from, toKey: to } };
+}
 
 export interface TransactionsFiltersSheetProps {
   value: TxAdvancedFilters;
@@ -48,7 +74,14 @@ export interface TransactionsFiltersSheetProps {
   monthTx: readonly Transaction[];
   tags: TxTagsMap | undefined;
   accounts: readonly LabelledAccount[];
-  onApply: (next: TxAdvancedFilters) => void;
+  /** Діапазон дат, що діє зараз (`from`/`to` в URL). */
+  range?: SavedTxFilterRange | null;
+  /** Вкладка-тип чи категорія, що діє зараз: потрапляє у збережений фільтр. */
+  tab?: string;
+  onApply: (next: TxAdvancedFilters, range: SavedTxFilterRange | null) => void;
+  /** Зберегти поточну чернетку під назвою; без колбека блоку збереження немає. */
+  onSaveFilter?:
+    ((name: string, snapshot: TxFilterSnapshot) => void) | undefined;
   onClose: () => void;
 }
 
@@ -58,7 +91,10 @@ export function TransactionsFiltersSheet({
   monthTx,
   tags,
   accounts,
+  range = null,
+  tab = "all",
   onApply,
+  onSaveFilter,
   onClose,
 }: TransactionsFiltersSheetProps) {
   const fromId = useId();
@@ -73,6 +109,18 @@ export function TransactionsFiltersSheet({
   );
   const [accountKey, setAccountKey] = useState(value.accountKey);
   const [tagKey, setTagKey] = useState(value.tagKey);
+  const todayKey = getKyivDayKey();
+  const rangeFromId = useId();
+  const rangeToId = useId();
+  const saveNameId = useId();
+  const [rangeFrom, setRangeFrom] = useState(range?.fromKey ?? "");
+  const [rangeTo, setRangeTo] = useState(range?.toKey ?? "");
+  const [saveName, setSaveName] = useState("");
+  const rangeDraft = readRangeDraft(rangeFrom, rangeTo, todayKey);
+  const rangeChanged =
+    rangeDraft.ok &&
+    (rangeDraft.range?.fromKey !== range?.fromKey ||
+      rangeDraft.range?.toKey !== range?.toKey);
 
   const from = parseAmountBound(fromRaw);
   const to = parseAmountBound(toRaw);
@@ -82,13 +130,18 @@ export function TransactionsFiltersSheet({
     from.minor !== null &&
     to.minor !== null &&
     from.minor > to.minor;
-  const valid = from.ok && to.ok && !orderError;
+  const valid = from.ok && to.ok && !orderError && rangeDraft.ok;
 
   const draft: TxAdvancedFilters = {
     minKop: from.ok ? from.minor : null,
     maxKop: to.ok ? to.minor : null,
     accountKey,
     tagKey,
+  };
+  const snapshot: TxFilterSnapshot = {
+    tab,
+    advanced: draft,
+    range: rangeDraft.ok ? rangeDraft.range : null,
   };
   const previewCount = filterTransactionsByAdvanced(
     baseList,
@@ -145,6 +198,8 @@ export function TransactionsFiltersSheet({
               setToRaw("");
               setAccountKey(null);
               setTagKey(null);
+              setRangeFrom("");
+              setRangeTo("");
             }}
           >
             {copy.reset}
@@ -153,9 +208,18 @@ export function TransactionsFiltersSheet({
             variant="solid"
             className="flex-1"
             disabled={!valid}
-            onClick={() => onApply(valid ? draft : EMPTY_TX_ADVANCED_FILTERS)}
+            onClick={() =>
+              valid && rangeDraft.ok
+                ? onApply(draft, rangeDraft.range)
+                : onApply(EMPTY_TX_ADVANCED_FILTERS, null)
+            }
           >
-            {copy.apply.replace("{count}", formatFoundOperations(previewCount))}
+            {rangeChanged
+              ? rangeCopy.applyNoCount
+              : copy.apply.replace(
+                  "{count}",
+                  formatFoundOperations(previewCount),
+                )}
           </Button>
         </div>
       }
@@ -207,6 +271,40 @@ export function TransactionsFiltersSheet({
         )}
       </fieldset>
 
+      <fieldset className="space-y-2">
+        <legend className="text-style-label text-text mb-2">
+          {rangeCopy.legend}
+        </legend>
+        <div className="grid grid-cols-2 gap-2">
+          <Input
+            id={rangeFromId}
+            type="date"
+            label={rangeCopy.from}
+            max={todayKey}
+            value={rangeFrom}
+            error={!rangeDraft.ok}
+            onChange={(event) => setRangeFrom(event.target.value)}
+          />
+          <Input
+            id={rangeToId}
+            type="date"
+            label={rangeCopy.to}
+            max={todayKey}
+            value={rangeTo}
+            error={!rangeDraft.ok}
+            onChange={(event) => setRangeTo(event.target.value)}
+          />
+        </div>
+        {!rangeDraft.ok && (
+          <p
+            className="text-style-caption text-danger-strong dark:text-danger"
+            role="alert"
+          >
+            {rangeCopy[rangeDraft.error]}
+          </p>
+        )}
+      </fieldset>
+
       {/* Один рахунок нічого не розрізає: секція мовчить, як «За рахунками»
           в Аналітиці. Обраний рахунок лишається видимим, щоб його зняти. */}
       {accountKeys.length > 1 || value.accountKey !== null ? (
@@ -245,6 +343,29 @@ export function TransactionsFiltersSheet({
             value={tagKey ?? ALL}
             onChange={(v) => setTagKey(v === ALL ? null : v)}
           />
+        </section>
+      ) : null}
+
+      {onSaveFilter ? (
+        <section className="space-y-2">
+          <Input
+            id={saveNameId}
+            label={savedCopy.nameLabel}
+            maxLength={savedCopy.nameMax}
+            autoComplete="off"
+            value={saveName}
+            onChange={(event) => setSaveName(event.target.value)}
+          />
+          <Button
+            disabled={!valid || !snapshotHasConditions(snapshot)}
+            onClick={() => {
+              if (!valid || !snapshotHasConditions(snapshot)) return;
+              onSaveFilter(saveName.trim() || savedCopy.unnamed, snapshot);
+              setSaveName("");
+            }}
+          >
+            {savedCopy.save}
+          </Button>
         </section>
       ) : null}
     </Sheet>

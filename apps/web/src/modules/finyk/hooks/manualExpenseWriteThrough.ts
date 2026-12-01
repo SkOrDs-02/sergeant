@@ -23,7 +23,11 @@ export interface ManualExpenseWriteThroughStorage {
       kind: "expense" | "income";
     },
     restoredLinks?: undefined,
-    opts?: { userAction?: boolean },
+    opts?: {
+      userAction?: boolean;
+      /** Звідки запис (лише для аналітики; за замовчуванням `"manual"`). */
+      source?: "manual" | "import" | "receipt";
+    },
   ) => unknown;
   /** Дзеркало server-side undo (`useImportBatchUndo`): коли `commitImport`
    * записав рядки локально (write-through), а користувач одразу натиснув

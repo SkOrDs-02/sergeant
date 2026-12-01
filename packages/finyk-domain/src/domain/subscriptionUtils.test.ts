@@ -196,6 +196,7 @@ describe("getSubscriptionAmountMeta", () => {
         time: 1_700_000_000,
         description: "Netflix",
         currencyCode: CURRENCY.USD as number,
+        operationAmount: -1500_00, // рахунок у тій самій валюті
       },
     ];
     const meta = getSubscriptionAmountMeta(
@@ -203,6 +204,67 @@ describe("getSubscriptionAmountMeta", () => {
       transactions,
     );
     expect(meta.amount).toBe(1500);
+    expect(meta.currency).toBe("$");
+  });
+});
+
+describe("D1: найновіше списання перемагає привʼязане", () => {
+  const sep = Date.parse("2026-09-05T10:00:00+03:00") / 1000;
+  const nov = Date.parse("2026-11-03T10:00:00+02:00") / 1000;
+  const txs = [
+    { id: "sep", amount: -199_00, time: sep, description: "Spotify" },
+    { id: "nov", amount: -249_00, time: nov, description: "Spotify" },
+  ];
+
+  it("новіше списання за keyword бʼє привʼязане старе", () => {
+    const meta = getSubscriptionAmountMeta(
+      { linkedTxId: "sep", keyword: "spotify" },
+      txs,
+    );
+    expect(meta.amount).toBe(249);
+    expect(meta.lastTx?.id).toBe("nov");
+  });
+
+  it("привʼязане лишається, коли воно найновіше або keyword немає", () => {
+    expect(
+      getLastTxForSubscription({ linkedTxId: "sep", keyword: "spotify" }, [
+        txs[0]!,
+      ])?.id,
+    ).toBe("sep");
+    expect(getLastTxForSubscription({ linkedTxId: "sep" }, txs)?.id).toBe(
+      "sep",
+    );
+  });
+});
+
+describe("D1: валюта суми = валюта рахунку", () => {
+  it("гривневий рахунок із валютною покупкою показує ₴", () => {
+    const meta = getSubscriptionAmountMeta({ keyword: "netflix" }, [
+      {
+        id: "n",
+        amount: -41500,
+        operationAmount: -999,
+        currencyCode: 840,
+        time: 1,
+        description: "Netflix",
+      },
+    ]);
+    expect(meta.amount).toBe(415);
+    expect(meta.currency).toBe("₴");
+  });
+
+  it("відома валюта рахунку з accountCurrencyCode дає її символ", () => {
+    const meta = getSubscriptionAmountMeta({ keyword: "netflix" }, [
+      {
+        id: "n",
+        amount: -999,
+        operationAmount: -41500,
+        currencyCode: 980,
+        accountCurrencyCode: 840,
+        time: 1,
+        description: "Netflix",
+      },
+    ]);
     expect(meta.currency).toBe("$");
   });
 });

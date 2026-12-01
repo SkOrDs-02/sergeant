@@ -85,9 +85,12 @@ function dueName(charge: FinykDueCharge): string {
 
 function dueAmount(charge: FinykDueCharge): string | null {
   if (charge.amountMinor === null) return null;
-  return formatMoneyFromKopecks(charge.amountMinor, {
-    symbol: charge.currency || "₴",
-  });
+  // Порожня валюта = домен не знає, у чому сума (мінорні одиниці картки, не
+  // гривня): без символу сума вводила б в оману, а «₴» за замовчуванням
+  // прибрехав би. Показуємо лише те, що знаємо.
+  const symbol = charge.currency.trim();
+  if (!symbol) return null;
+  return formatMoneyFromKopecks(charge.amountMinor, { symbol });
 }
 
 /**

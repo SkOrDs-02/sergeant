@@ -135,6 +135,41 @@ describe("calcFinykLimitProgress", () => {
     expect(p!.reached).toEqual([80]);
   });
 
+  it("підтверджене повернення зменшує ліміт, пороги падають разом із ним", () => {
+    const refund = {
+      id: "r1",
+      amount: 30_000, // 300 грн
+      time: Math.floor(Date.parse("2026-07-12T10:00:00+03:00") / 1000),
+      description: "Магазин",
+    };
+    const base = {
+      budgets: [foodLimit],
+      transactions: [expense("1", "2026-07-03", 850, "food"), refund] as never,
+      nowMs: NOW,
+    };
+    // Без маркера надходження не чіпає ліміт: 850 з 1000, поріг 80.
+    expect(calcFinykLimitProgress(base)[0]!).toMatchObject({
+      spentMinor: 85_000,
+      reached: [80],
+    });
+    // Маркер + явне виключення: 550 з 1000, порогів немає.
+    const [p] = calcFinykLimitProgress({
+      ...base,
+      excludedTxIds: ["r1"],
+      txCategories: { r1: "refund:food" },
+      excludedStatTxIds: ["r1"],
+    });
+    expect(p).toMatchObject({ spentMinor: 55_000, reached: [] });
+    // Без явного виключення (скасоване «Повернути у статистику») кредиту немає.
+    expect(
+      calcFinykLimitProgress({
+        ...base,
+        txCategories: { r1: "refund:food" },
+        excludedStatTxIds: [],
+      })[0]!.spentMinor,
+    ).toBe(85_000);
+  });
+
   it("прихована чи виключена зі статистики операція не рахується", () => {
     const tx = [
       expense("1", "2026-07-03", 500, "food"),

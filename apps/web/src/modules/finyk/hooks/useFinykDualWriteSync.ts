@@ -46,7 +46,18 @@
  * setters never touch the read-tick) and keeps triggering as before.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+import {
+  getInitialPullVersion,
+  subscribeInitialPull,
+} from "../../../core/syncEngine/initialPullState";
+import {
+  deferFinykPrefsChange,
+  hasDeferredFinykPrefs,
+  isFinykPrefsWritable,
+} from "../lib/prefsWriteGate";
+import { flushDeferredFinykPrefs } from "../lib/sqliteWriter/chatBridge.js";
 
 import {
   diffFinykDualWriteOps,
@@ -70,6 +81,20 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
   const initialisedRef = useRef(false);
   const sqliteCacheTick = useFinykSqliteReadTick();
   const prevTickRef = useRef(sqliteCacheTick);
+  // Підписка на завершення першого pull: гейт `isFinykPrefsWritable` читає
+  // модульний стан, а ефект мусить перезапуститись, коли він змінився.
+  const initialPullVersion = useSyncExternalStore(
+    subscribeInitialPull,
+    getInitialPullVersion,
+    getInitialPullVersion,
+  );
+
+  // Після першого pull відкладена зміна prefs накладається на свіжий рядок.
+  useEffect(() => {
+    if (hasDeferredFinykPrefs() && isFinykPrefsWritable()) {
+      void flushDeferredFinykPrefs();
+    }
+  }, [initialPullVersion, sqliteCacheTick]);
 
   useEffect(() => {
     if (!isFinykDualWriteRegistered()) {
@@ -133,6 +158,45 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
       prevRef.current = next;
       return;
     }
+    // P1: залогінений користувач, чия копія ще не наздогнала акаунт (немає
+    // завершеного першого pull і локального рядка prefs): prefs-зріз не
+    // відправляємо, інакше повний знімок із порожніми правилами/готівкою/планом
+    // затер би хмарний рядок (старий бекенд) на всіх пристроях. База prefs
+    // НЕ рухається, а сама зміна відкладається (`deferFinykPrefsChange`) і
+    // після pull накладається дельтою `база -> нове значення`.
+    if (!isFinykPrefsWritable()) {
+      // Зміну не губимо: тримаємо `база -> нове значення` і накладаємо після
+      // першого pull (див. `prefsWriteGate.ts`).
+      if (next.prefs) deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
+      const rowsOnly: FinykDualWriteState = {
+        ...next,
+        prefs: prevRef.current.prefs,
+      };
+      if (diffFinykDualWriteOps(prevRef.current, rowsOnly).length > 0) {
+        triggerFinykDualWrite(prevRef.current, rowsOnly);
+      }
+      // База сдвигається разом зі слотом: зміну тримає відкладена дельта, і
+      // після pull вона йде ОДИН раз (не повторним діфом проти старої бази).
+      prevRef.current = next;
+      return;
+    }
+    // Відкладена зміна ще не злита (prefs уже доступні, але ефект вище не
+    // встиг її скинути): нова правка додається до неї, а не обганяє її. Інакше
+    // правка рахунку готівки пішла б у чергу РАНІШЕ за його створення, і сервер
+    // відкинув би її як правку неіснуючого рахунку.
+    if (hasDeferredFinykPrefs()) {
+      if (next.prefs) deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
+      const rowsOnly: FinykDualWriteState = {
+        ...next,
+        prefs: prevRef.current.prefs,
+      };
+      if (diffFinykDualWriteOps(prevRef.current, rowsOnly).length > 0) {
+        triggerFinykDualWrite(prevRef.current, rowsOnly);
+      }
+      prevRef.current = next;
+      void flushDeferredFinykPrefs();
+      return;
+    }
     // `useFinykStorageSlots` returns a fresh object literal on every
     // render, so this effect fires on every render — including the ones
     // it causes itself: `triggerFinykDualWrite` always ends with
@@ -148,5 +212,5 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     }
     triggerFinykDualWrite(prevRef.current, next);
     prevRef.current = next;
-  }, [slots, showBalance, sqliteCacheTick]);
+  }, [slots, showBalance, sqliteCacheTick, initialPullVersion]);
 }

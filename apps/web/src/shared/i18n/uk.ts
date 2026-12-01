@@ -44,6 +44,8 @@ import { coreMessages } from "./uk.core";
 export const messages = {
   collection: {
     finykCategoriesDescription: "Категорії для операцій, сплітів і лімітів.",
+    finykHideAmountsDescription:
+      "Баланс, бюджети, аналітика й суми операцій показують «••••». Те саме на головному.",
     categoryKindLabel: "Тип категорій",
     categoryNameLabel: "Назва нової категорії",
     categoryDeleteLabel: "Видалити категорію: {name}",

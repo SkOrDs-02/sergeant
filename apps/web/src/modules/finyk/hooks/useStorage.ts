@@ -7,7 +7,6 @@ import { writeJSON } from "../lib/finykStorage";
 import { toKyivISODate } from "@sergeant/shared";
 import { useFinykStorageSlots } from "./useFinykStorageSlots";
 import { useFinykStorageMutations } from "./useFinykStorageMutations";
-import { useFinykBackupSync } from "./useFinykBackupSync";
 import { useFinykMerchantRules } from "./useFinykMerchantRules";
 import { useFinykTxTags } from "./useFinykTxTags";
 import { useFinykDualWriteBoot } from "./useFinykDualWriteBoot";
@@ -39,31 +38,26 @@ export type {
  *     і повертає bundle із значеннями + setter-ами.
  *   - `useFinykStorageMutations` — мутаційні методи (toggle/add/remove/
  *     update). Чисті по відношенню до React state — лише setters з slots.
- *   - `useFinykBackupSync` — експорт/імпорт JSON, sync-URL.
+ *   - `useFinykBackupSync` — більше не підключений (експорт/імпорт прибрано як мертвий код); лишився `applyData` із тестом.
  *
  * Публічний контракт повертає обʼєкт із плоскою формою — як до
  * декомпозиції — щоб `FinykApp.tsx` і `core/settings/FinykSection.tsx`
  * не змінювалися (initiative 0001 — module decomposition).
  */
-export function useStorage({
-  toast,
-}: {
-  /**
-   * Shared toast API used for import feedback. Using the full API (not a
-   * `(msg, type) => void` adapter) keeps `warning`/`info`/`action` variants
-   * available — Finyk's storage flow only needs `success`/`error` today,
-   * but other callers can adopt the same hook without a new signature.
-   */
-  toast?: {
-    success: (msg: string) => number;
-    error: (msg: string) => number;
-  };
-} = {}) {
+export function useStorage(
+  // `toast` лишився в сигнатурі для сумісності з викликачем (`FinykApp`):
+  // імпорт файлу, якому він слугував, прибрано разом із `importData`.
+  _options: {
+    toast?: {
+      success: (msg: string) => number;
+      error: (msg: string) => number;
+    };
+  } = {},
+) {
   const slots = useFinykStorageSlots();
   const mutations = useFinykStorageMutations(slots);
   const merchantRulesApi = useFinykMerchantRules(slots);
   const txTagsApi = useFinykTxTags(slots);
-  const backupSync = useFinykBackupSync(slots, toast);
 
   // Mirror every slot mutation into SQLite (best-effort). `FinykBootGate`
   // in `RootLayout` installs the same context app-wide so the hub AI
@@ -205,16 +199,21 @@ export function useStorage({
   // рахунку стали переказом на готівку і теж виходять зі статистики. Те саме
   // правило `buildFinykExcludedTxIds` застосовує поза модулем.
   const cash = useFinykCashOnHand(slots, bankTxs);
-  const { cashTransferTxIds } = cash;
+  const { cashTransferTxIds, cashFlowExcludedTxIds } = cash;
   const excludedTxIds = useMemo(() => {
-    if (cancelledTxIds.size === 0 && cashTransferTxIds.size === 0) {
+    if (
+      cancelledTxIds.size === 0 &&
+      cashTransferTxIds.size === 0 &&
+      cashFlowExcludedTxIds.size === 0
+    ) {
       return excludedBase;
     }
     const merged = new Set(excludedBase);
     for (const id of cancelledTxIds) merged.add(id);
     for (const id of cashTransferTxIds) merged.add(id);
+    for (const id of cashFlowExcludedTxIds) merged.add(id);
     return merged;
-  }, [excludedBase, cancelledTxIds, cashTransferTxIds]);
+  }, [excludedBase, cancelledTxIds, cashTransferTxIds, cashFlowExcludedTxIds]);
 
   const saveNetworthSnapshot = (networth: number) => {
     const today = toKyivISODate();
@@ -264,13 +263,15 @@ export function useStorage({
     setLinkedTxRole: mutations.setLinkedTxRole,
     hiddenTxIds,
     hideTx: mutations.hideTx,
-    exportData: backupSync.exportData,
-    importData: backupSync.importData,
     excludedTxIds,
     cancelledTxIds,
     cashOnHand: cash.cashOnHand,
     cashBalanceMinor: cash.cashBalanceMinor,
     cashTransferTxIds,
+    cashFlowOptions: cash.cashFlowOptions,
+    cashDepositTxIds: cash.cashDepositTxIds,
+    toggleCashIgnoreDeposit: cash.toggleCashIgnoreDeposit,
+    setCashFlowOption: cash.setCashFlowOption,
     createCashOnHand: cash.createCashOnHand,
     setCashActualAmount: cash.setCashActualAmount,
     toggleCashCountAsExpense: cash.toggleCashCountAsExpense,

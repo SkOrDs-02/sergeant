@@ -109,7 +109,13 @@ function RoleSheet({
       title={copy.roleSheetTitle}
       description={
         tx
-          ? `${tx.description || copy.noDescription} · ${formatNumberUk(amount)} ₴`
+          ? `${tx.description || copy.noDescription} · ${formatNumberUk(
+              amount,
+              {
+                minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+                maximumFractionDigits: 2,
+              },
+            )} ₴`
           : undefined
       }
     >
@@ -197,6 +203,11 @@ export function AssetsDebtTxPicker({
     ? calcDebtRemaining(item as Debt, allTransactions as TxRowTx[])
     : calcReceivableRemaining(item as Receivable, allTransactions as TxRowTx[]);
 
+  // Копійки показуємо завжди парою: «2 500,50 ₴», а не «2 500,5 ₴» (IW3 п.7).
+  const kopecks = [paid, total ?? 0, remaining].some(
+    (n) => !Number.isInteger(n),
+  );
+
   const roleOf = (tx: TxRowTx): LinkedTxRole | null =>
     getLinkedTxRole(item, tx.id, allTransactions as TxRowTx[], kind);
 
@@ -250,14 +261,16 @@ export function AssetsDebtTxPicker({
               <Money
                 amount={isDebt ? -remaining : remaining}
                 signed
+                kopecks={kopecks}
                 tone="inherit"
               />{" "}
               {copy.remainingSuffix}
             </div>
             <div className="text-style-caption text-subtle mt-1">
               {/* Символ один раз на пару: «сплачено X з Y ₴». */}
-              {copy.paidPrefix} <Money amount={paid} symbol="" />{" "}
-              {copy.paidJoiner} <Money amount={total ?? 0} />
+              {isDebt ? copy.paidPrefix : copy.receivedPrefix}{" "}
+              <Money amount={paid} symbol="" kopecks={kopecks} />{" "}
+              {copy.paidJoiner} <Money amount={total ?? 0} kopecks={kopecks} />
             </div>
           </Card>
           {controls}

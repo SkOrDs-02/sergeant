@@ -18,10 +18,17 @@ export interface ManualExpenseLockDraft {
   kind: ManualExpenseKind;
   account: ManualAccount;
   tags: readonly string[];
+  /**
+   * Ревізія сесійної чернетки, за якою охоронялась форма в момент блокування:
+   * рядок, або `null` — чернетки сесії форма не мала. Відсутнє в старих записах.
+   */
+  sessionRev?: string | null | undefined;
 }
 
 interface Options {
-  values: ManualExpenseLockDraft;
+  values: Omit<ManualExpenseLockDraft, "sessionRev">;
+  /** Поточна охоронна ревізія форми (читається в момент знімка). */
+  getSessionRev?: () => string | null;
   restore: {
     reset: (v: {
       description: string;
@@ -32,6 +39,11 @@ interface Options {
     setKind: (v: ManualExpenseKind) => void;
     setAccount: (v: ManualAccount) => void;
     setDraftTags: Dispatch<SetStateAction<readonly string[]>>;
+    /**
+     * Форму заповнила чернетка замку. Дістає відновлені значення, щоб сесійна
+     * чернетка не писала їх назад без нового вводу людини.
+     */
+    onRestored?: (restored: ManualExpenseLockDraft) => void;
   };
 }
 
@@ -39,16 +51,30 @@ export function useManualExpenseLockDraft(
   enabled: boolean,
   open: boolean,
   isEditing: boolean,
-  { values, restore }: Options,
+  { values, restore, getSessionRev }: Options,
 ): void {
   const { description, amount, category, date, kind, account, tags } = values;
   const dirty = description.trim() !== "" || amount !== "";
-  const snapshot = useMemo(
+  const snapshot = useMemo<ManualExpenseLockDraft | null>(
     () =>
       open && !isEditing && dirty
-        ? { description, amount, category, date, kind, account, tags }
+        ? {
+            description,
+            amount,
+            category,
+            date,
+            kind,
+            account,
+            tags,
+            // Лінивий геттер: знімок читається у момент віддачі бази іншій
+            // вкладці чи розмонтування, а ревізія змінюється без рендеру.
+            get sessionRev() {
+              return getSessionRev ? getSessionRev() : undefined;
+            },
+          }
         : null,
     [
+      getSessionRev,
       open,
       isEditing,
       dirty,
@@ -83,6 +109,7 @@ export function useManualExpenseLockDraft(
         category: restored.category,
         date: restored.date,
       });
+      restore.onRestored?.(restored);
     });
     // Відновлення рівно раз на відкриття; сеттери стабільні.
     // eslint-disable-next-line react-hooks/exhaustive-deps

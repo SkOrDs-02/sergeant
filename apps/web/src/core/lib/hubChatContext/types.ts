@@ -83,6 +83,13 @@ export interface AllData {
   monoDebtLinked: Record<string, unknown>;
   statTx: Transaction[];
   excludedIds: Set<string>;
+  /** Підтверджені повернення: зменшують витрати місяця повернення. */
+  refundCredits?: Array<{
+    txId: string;
+    timeMs: number;
+    amountMinor: number;
+    categoryId: string;
+  }>;
 }
 
 export interface NutritionMeal {

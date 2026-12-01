@@ -199,7 +199,10 @@ describe("Transactions page (branches)", () => {
   function enterSelectModeWithExpandedDay() {
     fireEvent.click(screen.getByRole("button", { name: "Вибрати" }));
     fireEvent.click(
-      screen.getByRole("button", { name: /Розгорнути четвер, 4 червня/i }),
+      screen.getByRole("button", {
+        name: /четвер, 4 червня/i,
+        expanded: false,
+      }),
     );
   }
 
@@ -213,7 +216,7 @@ describe("Transactions page (branches)", () => {
       mono: { realTx: [SAMPLE_TX, SAMPLE_TX_2] },
     });
     enterSelectModeWithExpandedDay();
-    fireEvent.click(screen.getAllByRole("button", { name: "Вибрати" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Вибрати: / })[0]!);
     expect(screen.getByText("1 обрано")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Категорія" }),
@@ -235,7 +238,7 @@ describe("Transactions page (branches)", () => {
       storage: { hideTx },
     });
     enterSelectModeWithExpandedDay();
-    fireEvent.click(screen.getByRole("button", { name: "Вибрати" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Вибрати: / }));
     clickBatchToolbarButton("Приховати");
     expect(hideTx).toHaveBeenCalledWith("tx-1");
     expect(mockToast.show).toHaveBeenCalled();
@@ -248,7 +251,7 @@ describe("Transactions page (branches)", () => {
       storage: { toggleExcludeFromStats },
     });
     enterSelectModeWithExpandedDay();
-    fireEvent.click(screen.getByRole("button", { name: "Вибрати" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Вибрати: / }));
     clickBatchToolbarButton("Не враховувати у статистиці");
     expect(toggleExcludeFromStats).toHaveBeenCalledWith("tx-1");
     expect(mockToast.show).toHaveBeenCalled();
@@ -266,7 +269,7 @@ describe("Transactions page (branches)", () => {
       },
     });
     enterSelectModeWithExpandedDay();
-    fireEvent.click(screen.getByRole("button", { name: "Вибрати" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Вибрати: / }));
     fireEvent.click(screen.getByRole("button", { name: "Категорія" }));
     expect(
       screen.getByRole("dialog", { name: "Вибрати категорію" }),
@@ -281,6 +284,6 @@ describe("Transactions page (branches)", () => {
     renderTransactions({
       mono: { realTx: [SAMPLE_TX], loadingTx: true },
     });
-    expect(screen.getByText("⟳ оновлення…")).toBeInTheDocument();
+    expect(screen.getByText("Оновлюю…")).toBeInTheDocument();
   });
 });

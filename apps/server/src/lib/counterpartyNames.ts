@@ -53,6 +53,7 @@ const SQL_COUNTERPARTY_NAMES = `SELECT DISTINCT counter_name
     WHERE user_id = $1
       AND counter_name IS NOT NULL
       AND counter_edrpou IS NULL
+      AND deleted_at IS NULL
       AND time > NOW() - INTERVAL '365 days'
     LIMIT 1000`;
 

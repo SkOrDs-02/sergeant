@@ -260,6 +260,39 @@ describe("appendFinanceLines", () => {
     expect(out).toContain("Відпустка");
   });
 
+  it("архівна ціль і архівний борг у контекст не потрапляють", () => {
+    const out = joined(
+      baseData({
+        budgets: [
+          {
+            id: "b2",
+            type: "goal",
+            name: "Відпустка",
+            targetAmount: 30000,
+            savedAmount: 10000,
+            archivedAt: "2026-11-01",
+          },
+        ],
+        manualDebts: [
+          {
+            id: "d1",
+            name: "АрхівнийБорг",
+            amount: 500,
+            totalAmount: 500,
+            dueDate: "",
+            emoji: "",
+            linkedTxIds: [],
+            archivedAt: "2026-11-01",
+          },
+        ],
+      }),
+      NOW,
+    );
+    expect(out).not.toContain("[Цілі]");
+    expect(out).not.toContain("Відпустка");
+    expect(out).not.toContain("АрхівнийБорг");
+  });
+
   it("budget limits are windowed to the current month (стадія 2c — хвіст)", () => {
     // `[Ліміти]` лишався єдиним рядком файла, що рахував МІСЯЧНИЙ ліміт по
     // ВСЬОМУ mono-mirror: витрата за травень тягнулась у червневе «спожито»,
@@ -287,6 +320,47 @@ describe("appendFinanceLines", () => {
     // сума 9 250 (у будь-якому пробільному форматуванні) не має зʼявитись.
     expect(limitLine).toMatch(/\b250\s*\//);
     expect(limitLine?.replace(/\s/g, "")).not.toContain("9250");
+  });
+
+  it("чинний ліміт «Покупки» рахує й «Техніку» (охоплення ліміту, а не сирий categoryId)", () => {
+    // Дати ПІСЛЯ переходу таксономії (2026-09-01, `preservePreCutoverTechCategory`
+    // у finyk-domain/lib/categories.ts): до нього техніка й так резолвиться в
+    // «Покупки», тож тест проходив би і зі старим кодом.
+    const after = new Date("2026-10-15T12:00:00Z");
+    const october = Math.floor(after.getTime() / 1000) - 100;
+    const data = (extra: Record<string, unknown>) =>
+      baseData({
+        budgets: [
+          {
+            id: "b1",
+            type: "limit",
+            categoryId: "shopping",
+            limit: 50000,
+            ...extra,
+          },
+        ],
+        txCategories: { "t-tech": "tech", "t-shop": "shopping" },
+        statTx: [
+          {
+            id: "t-tech",
+            amount: -100000,
+            time: october,
+            description: "Laptop",
+          },
+          { id: "t-shop", amount: -20000, time: october, description: "Shop" },
+        ],
+      });
+    const line = (extra: Record<string, unknown>) =>
+      joined(data(extra), after)
+        .split("\n")
+        .find((l) => l.startsWith("[Ліміти]"))
+        ?.replace(/\s/g, "");
+    // Чинний ліміт без версії таксономії: 1 000 (техніка) + 200 (покупки).
+    expect(line({})).toMatch(/1200\//);
+    // Ліміт зі свіжою таксономією (версія 2): техніка окрема, лишається 200.
+    const v2 = line({ categoryTaxonomyVersion: 2 });
+    expect(v2).toMatch(/200\//);
+    expect(v2).not.toMatch(/1200\//);
   });
 
   it("emits monthly plan and subscriptions", () => {

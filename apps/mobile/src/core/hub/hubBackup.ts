@@ -22,7 +22,9 @@
 import { STORAGE_KEYS } from "@sergeant/shared";
 import {
   normalizeFinykBackup,
+  normalizeFinykBackupWithReport,
   type FinykBackup,
+  type FinykBackupReport,
 } from "@sergeant/finyk-domain/backup";
 
 import { safeReadStringLS, safeWriteLS } from "@/lib/storage";
@@ -94,7 +96,16 @@ export function isHubBackupPayload(
   );
 }
 
-export function applyHubBackupPayload(parsed: unknown): void {
+/**
+ * Що довелося виправити/відкинути в секції Фініка під час імпорту.
+ * `undefined`, коли секції не було або вона не читається взагалі.
+ */
+export interface ApplyHubBackupResult {
+  finyk?: FinykBackupReport | undefined;
+}
+
+export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
+  const result: ApplyHubBackupResult = {};
   if (!isHubBackupPayload(parsed)) {
     throw new Error("Некоректний файл резервної копії Hub.");
   }
@@ -102,8 +113,9 @@ export function applyHubBackupPayload(parsed: unknown): void {
   // Finyk — normalize then dual-write through the canonical slice helpers.
   if (parsed.finyk && typeof parsed.finyk === "object") {
     try {
-      const normalized = normalizeFinykBackup(parsed.finyk) as FinykBackup;
-      persistFinykNormalizedToStorage(normalized);
+      const { backup, report } = normalizeFinykBackupWithReport(parsed.finyk);
+      result.finyk = report;
+      persistFinykNormalizedToStorage(backup as FinykBackup);
     } catch {
       // Backup payload not parseable as Finyk shape — skip. Other
       // modules still apply.
@@ -164,4 +176,5 @@ export function applyHubBackupPayload(parsed: unknown): void {
       safeWriteLS(STORAGE_KEYS.LAST_MODULE, h.lastModule);
     }
   }
+  return result;
 }

@@ -57,10 +57,10 @@ describe("categoryBucketIds", () => {
       "cafe",
       "restaurant",
     ]);
-    expect([...categoryBucketIds("shopping")].sort()).toEqual([
-      "shopping",
-      "tech",
-    ]);
+    // «Техніка» окремий кошик (рішення 2026-09-09): чинні ліміти «Покупки»
+    // тримають її через набір id ліміту (`limitBudgetCategoryIds`), а не кошик.
+    expect([...categoryBucketIds("shopping")].sort()).toEqual(["shopping"]);
+    expect([...categoryBucketIds("tech")].sort()).toEqual(["tech"]);
   });
 
   it("leaves a category without manual aliases alone", () => {

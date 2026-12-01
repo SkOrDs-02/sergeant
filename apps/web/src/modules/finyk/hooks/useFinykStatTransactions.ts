@@ -2,6 +2,7 @@
  * Last validated: 2026-09-25
  * Status: Active
  */
+import { useRefundCredits } from "./useRefundCredits";
 import { useMemo } from "react";
 import { getVisibleFinykMonoMirrorState } from "../lib/monoMirrorReader";
 import { useFinykMonoMirrorTick } from "../lib/monoMirrorGate";
@@ -97,5 +98,13 @@ export function useFinykStatTransactions() {
     () => ({ ...slots, txCategories: effectiveTxCategories }),
     [slots, effectiveTxCategories],
   );
-  return { statTransactions, slots: readSlots };
+  // Підтверджені повернення (2026-11-29): з повного списку (саме повернення
+  // виключене зі статистики), за ЯВНИМИ override-ами, де лежить маркер.
+  const refundCredits = useRefundCredits({
+    transactions: mergedTransactions,
+    txCategories: slots.txCategories,
+    excludedStatTxIds: slots.excludedStatTxIds,
+    hiddenTxIds: slots.hiddenTxIds,
+  });
+  return { statTransactions, slots: readSlots, refundCredits };
 }

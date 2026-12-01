@@ -23,6 +23,7 @@ import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { getOnboardingGoals } from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { MonoStalenessBanner } from "./overview/MonoStalenessBanner";
+import { MonoDisconnectedLine } from "./overview/MonoDisconnectedLine";
 import { LocalOnlyDataBanner } from "../../../core/durability/LocalOnlyDataBanner";
 import { useMonoStaleness } from "./overview/useMonoStaleness";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
@@ -108,8 +109,14 @@ export function Overview({
   // Над Оглядом щонайбільше один системний сигнал: «дані можуть зникнути
   // назавжди» важливіше за «банк мовчить».
   const showLocalOnlyBanner = localUserId !== null && !isSynced;
+  // Відключений банк зі збереженою історією: спокійний рядок замість банера
+  // застарілості (тиша тут очікувана, а не збій).
+  const showDisconnectedLine = mono.bankDisconnectedWithHistory === true;
   const showStalenessBanner =
-    !showLocalOnlyBanner && monoStaleness.stale && monoStaleness.days !== null;
+    !showLocalOnlyBanner &&
+    !showDisconnectedLine &&
+    monoStaleness.stale &&
+    monoStaleness.days !== null;
 
   // Ручні витрати живуть лише в SQLite-кеші, який прогрівається асинхронно:
   // до прогріву `hasAnyData` хибно false і блимав би порожній стан.
@@ -182,6 +189,13 @@ export function Overview({
                 банку не оновлювались N днів». */}
               <LocalOnlyDataBanner onSignIn={onOpenAuth} />
 
+              {showDisconnectedLine && (
+                <MonoDisconnectedLine
+                  historyAsOf={mono.historyAsOf ?? null}
+                  onOpenSettings={onOpenSettings}
+                />
+              )}
+
               {showStalenessBanner && monoStaleness.days !== null && (
                 <MonoStalenessBanner
                   days={monoStaleness.days}
@@ -213,6 +227,7 @@ export function Overview({
                     dayBudget={d.dayBudget}
                     todayRemaining={d.todayRemaining}
                     todaySpent={d.todaySpent}
+                    unconvertedSubscriptions={d.unconvertedSubscriptions}
                     dailySpend={d.dailySpend}
                     todayKey={d.todayKey}
                     spent={d.spent}
@@ -262,10 +277,14 @@ export function Overview({
                     txCategories={d.txCategories}
                     txSplits={d.txSplits}
                     customCategories={d.customCategories}
+                    refundCredits={d.refundCredits}
                     excludedTxIds={storage.excludedTxIds}
                   />
 
-                  <NetworthSection networthHistory={d.networthHistory} />
+                  <NetworthSection
+                    networthHistory={d.networthHistory}
+                    showBalance={showBalance}
+                  />
 
                   {d.nonUahManualAssetCount > 0 && (
                     <div className="rounded-panel px-4 py-3 border bg-panel border-warning/20">

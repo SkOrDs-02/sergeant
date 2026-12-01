@@ -30,6 +30,7 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import { Budgets } from "./Budgets";
 import type { BudgetsMonoSlice, BudgetsStorageSlice } from "./Budgets";
 import type { Budget, Transaction } from "@sergeant/finyk-domain/domain/types";
+import { __resetBalanceFirstPaintMirrorForTests } from "../../lib/balanceVisibility";
 
 const KYIV = new Date("2026-06-15T09:00:00Z");
 
@@ -108,6 +109,7 @@ describe("Budgets page", () => {
     vi.clearAllMocks();
   });
   afterEach(() => {
+    __resetBalanceFirstPaintMirrorForTests();
     vi.useRealTimers();
   });
 

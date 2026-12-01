@@ -99,9 +99,7 @@ describe("FinykManualExpenseConflictBanner", () => {
     const onDismissAll = vi.fn();
     render(<FinykManualExpenseConflictBanner onDismissAll={onDismissAll} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Відхилити попередження/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Зрозуміло/i }));
 
     expect(onDismissAll).toHaveBeenCalledTimes(1);
     // Override cuts off the default path — store must remain untouched
@@ -119,9 +117,7 @@ describe("FinykManualExpenseConflictBanner", () => {
     render(<FinykManualExpenseConflictBanner />);
     expect(screen.getByRole("status")).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Відхилити попередження/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Зрозуміло/i }));
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });

@@ -36,6 +36,7 @@ const REASON_LABEL: Record<string, string> = {
   clock_skew: "годинник пристрою сильно розходиться з сервером",
   op_not_supported: "застаріла версія застосунку",
   table_not_allowed: "застаріла версія застосунку",
+  client_outdated: "застаріла версія застосунку",
   duplicate: "дубль уже прийнятого запису",
   stale_increment: "надто давній запис, сервер уже не може його звірити",
 };

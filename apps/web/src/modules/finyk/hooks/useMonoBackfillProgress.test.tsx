@@ -12,7 +12,7 @@
  * not the wire.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { MonoBackfillProgress } from "@shared/api";
@@ -35,7 +35,9 @@ vi.mock("@shared/api", async () => {
 });
 
 import { monoWebhookApi } from "@shared/api";
+import { finykKeys } from "@shared/lib/api/queryKeys";
 import { useMonoBackfillProgress } from "./useMonoBackfillProgress";
+import { getMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 const mockedProgress = monoWebhookApi.backfillProgress as unknown as ReturnType<
   typeof vi.fn
@@ -126,6 +128,42 @@ describe("useMonoBackfillProgress", () => {
     expect(result.current.progress?.transactionsProcessed).toBe(42);
   });
 
+  it("on completion invalidates real bucketed tx queries (prefix), once per run even with two mounts", async () => {
+    mockedProgress.mockResolvedValue(
+      idleSnapshot({
+        status: "completed",
+        startedAt: "2026-01-15T10:00:00.000Z",
+        completedAt: "2026-01-15T10:05:00.000Z",
+      }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const bucketKey = finykKeys.monoWebhookTransactions(
+      "2026-01-01|2026-02-01",
+    );
+    client.setQueryData(bucketKey, []);
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const first = renderHook(() => useMonoBackfillProgress(), { wrapper });
+    const second = renderHook(() => useMonoBackfillProgress(), { wrapper });
+    await waitFor(() => expect(first.result.current.isCompleted).toBe(true));
+    await waitFor(() => expect(second.result.current.isCompleted).toBe(true));
+
+    await waitFor(() =>
+      expect(client.getQueryState(bucketKey)?.isInvalidated).toBe(true),
+    );
+    const txCalls = spy.mock.calls.filter(
+      ([f]) =>
+        JSON.stringify(f?.queryKey) ===
+        JSON.stringify(finykKeys.monoWebhookTransactionsPrefix),
+    );
+    expect(txCalls).toHaveLength(1);
+  });
+
   it("does not fetch when disabled", () => {
     const { result } = renderHook(
       () => useMonoBackfillProgress({ enabled: false }),
@@ -135,5 +173,56 @@ describe("useMonoBackfillProgress", () => {
     expect(result.current.progress).toBeNull();
     expect(result.current.isIdle).toBe(true);
     expect(mockedProgress).not.toHaveBeenCalled();
+  });
+
+  it("піднімає епоху історії при завершенні, при новому прогоні і при failed", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const e0 = getMonoHistoryEpoch();
+    mockedProgress.mockResolvedValue(
+      idleSnapshot({
+        status: "completed",
+        startedAt: "2026-02-01T10:00:00.000Z",
+        completedAt: "2026-02-01T10:05:00.000Z",
+      }),
+    );
+    const { result } = renderHook(() => useMonoBackfillProgress(), { wrapper });
+    await waitFor(() => expect(result.current.isCompleted).toBe(true));
+    await waitFor(() => expect(getMonoHistoryEpoch()).toBe(e0 + 1));
+
+    // Другий прогін з новим startedAt.
+    mockedProgress.mockResolvedValue(
+      idleSnapshot({
+        status: "completed",
+        startedAt: "2026-02-02T10:00:00.000Z",
+        completedAt: "2026-02-02T10:05:00.000Z",
+      }),
+    );
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: finykKeys.monoBackfillProgress,
+      });
+    });
+    await waitFor(() => expect(getMonoHistoryEpoch()).toBe(e0 + 2));
+
+    // failed теж сигналізує.
+    mockedProgress.mockResolvedValue(
+      idleSnapshot({
+        status: "failed",
+        startedAt: "2026-02-03T10:00:00.000Z",
+        lastError: "x",
+      }),
+    );
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: finykKeys.monoBackfillProgress,
+      });
+    });
+    await waitFor(() => expect(result.current.isFailed).toBe(true));
+    await waitFor(() => expect(getMonoHistoryEpoch()).toBe(e0 + 3));
   });
 });

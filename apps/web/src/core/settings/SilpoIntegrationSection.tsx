@@ -46,7 +46,11 @@ interface SilpoIntegrationSectionProps {
    * `FinykSection` (already the owner of the finyk storage hook for this
    * settings page) so the unmatched-receipt CTA writes through the same
    * manual-expense path as the rest of finyk, not a parallel one. */
-  addManualExpense: (expense: ManualExpenseDraft) => void;
+  addManualExpense: (
+    expense: ManualExpenseDraft,
+    restoredLinks?: undefined,
+    opts?: { source?: "manual" | "import" | "receipt" },
+  ) => unknown;
 }
 
 const COPY = {

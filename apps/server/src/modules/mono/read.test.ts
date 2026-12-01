@@ -351,6 +351,90 @@ describe("jarsHandler", () => {
 });
 
 describe("transactionsHandler", () => {
+  beforeEach(() => {
+    // Другий запит сторінки (надгробки `deletedIds`) за замовчуванням порожній.
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ rows: [] });
+  });
+
+  function oneRow(id: string, time: string) {
+    return {
+      userId: "user_1",
+      monoAccountId: "acc1",
+      monoTxId: id,
+      time: new Date(time),
+      amount: -100,
+      operationAmount: -100,
+      currencyCode: 980,
+      mcc: null,
+      originalMcc: null,
+      hold: false,
+      description: "t",
+      comment: null,
+      cashbackAmount: null,
+      commissionRate: null,
+      balance: 1,
+      receiptId: null,
+      invoiceId: null,
+      counterEdrpou: null,
+      counterIban: null,
+      counterName: null,
+      categorySlug: null,
+      categoryOverridden: false,
+      source: "webhook",
+      receivedAt: new Date("2025-01-15T00:00:00Z"),
+    };
+  }
+
+  it("deletedIds: надгробки soft-deleted у межах сторінки; на останній сторінці нижньої межі немає", async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [oneRow("tx_1", "2025-01-15T12:00:00Z")],
+    });
+    queryMock.mockResolvedValueOnce({ rows: [{ id: "tx_x" }, { id: "tx_y" }] });
+
+    const res = makeRes();
+    await transactionsHandler(makeReq({ accountId: "acc1" }), res);
+
+    const body = res.body as { deletedIds?: string[]; nextCursor: unknown };
+    expect(body.deletedIds).toEqual(["tx_x", "tx_y"]);
+    expect(body.nextCursor).toBeNull();
+    const [sql, params] = queryMock.mock.calls.at(-1)!;
+    expect(String(sql)).toMatch(/t\.deleted_at IS NOT NULL/);
+    // нижньої межі (останній елемент сторінки) немає: сторінка остання
+    expect(String(sql)).not.toMatch(/mono_tx_id >= /);
+    expect(params).toEqual(["user_1", "acc1", 500]);
+  });
+
+  it("deletedIds: сторінка з наступною має нижню межу = останній елемент (включно), курсор = верхня", async () => {
+    const rows = [
+      oneRow("tx_3", "2025-01-15T12:00:00Z"),
+      oneRow("tx_2", "2025-01-15T11:00:00Z"),
+    ];
+    queryMock.mockResolvedValueOnce({ rows });
+    queryMock.mockResolvedValueOnce({ rows: [] });
+
+    const res = makeRes();
+    await transactionsHandler(
+      makeReq({ limit: "1", cursor: "2025-01-16T00:00:00.000Z:tx_9" }),
+      res,
+    );
+
+    const body = res.body as { deletedIds?: string[]; nextCursor: string };
+    expect(body.deletedIds).toBeUndefined();
+    expect(body.nextCursor).toBe("2025-01-15T12:00:00.000Z:tx_3");
+    const [sql, params] = queryMock.mock.calls.at(-1)!;
+    expect(String(sql)).toMatch(/t\.mono_tx_id < /);
+    expect(String(sql)).toMatch(/t\.mono_tx_id >= /);
+    expect(params).toEqual([
+      "user_1",
+      "2025-01-16T00:00:00.000Z",
+      "tx_9",
+      "2025-01-15T12:00:00.000Z",
+      "tx_3",
+      500,
+    ]);
+  });
+
   it("returns transactions with cursor pagination", async () => {
     const rows = Array.from({ length: 51 }, (_, i) => ({
       userId: "user_1",

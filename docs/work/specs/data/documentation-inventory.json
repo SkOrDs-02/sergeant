@@ -3987,6 +3987,13 @@
       "canonical_owner": "docs/work/specs/audits/2026-11-25-copy-visual-audit.md"
     },
     {
+      "old_path": "docs/work/specs/audits/2026-11-29-finyk-full-review.md",
+      "new_path": "docs/work/specs/audits/2026-11-29-finyk-full-review.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/2026-11-29-finyk-full-review.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "new_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "action": "keep",

@@ -10,6 +10,8 @@ vi.mock("../../../core/observability/analytics", () => ({
   ANALYTICS_EVENTS: {
     EXPENSE_ADDED: "expense_added",
     EXPENSE_DELETED: "expense_deleted",
+    INCOME_ADDED: "income_added",
+    INCOME_DELETED: "income_deleted",
     FIRST_EXPENSE_ADDED: "first_expense_added",
   },
 }));
@@ -79,6 +81,7 @@ function makeSlots(initial: Partial<Record<string, unknown>> = {}) {
     setCustomCategories: makeSetter("customCategories"),
     manualExpenses: state["manualExpenses"],
     setManualExpenses: makeSetter("manualExpenses"),
+    excludedStatTxIds: state["excludedStatTxIds"],
     setExcludedStatTxIds: makeSetter("excludedStatTxIds"),
     setDismissedRecurring: makeSetter("dismissedRecurring"),
   } as unknown as FinykStorageSlots;
@@ -243,10 +246,7 @@ describe("addManualExpense", () => {
     expect(secondFired).toHaveLength(1);
   });
 
-  it("не губить дані undo: відновлення отримує НОВИЙ id", () => {
-    // Сервер уже позначив старий рядок видаленим. Повернення під тим самим
-    // id прилітає в тумбстоун і відхиляється — запис є локально й нема на
-    // сервері (`SERGEANT-WEB-Q`). Тому знімок відновлюється як новий запис.
+  it("undo повертає запис під ТИМ САМИМ id і з рахунком (готівка)", () => {
     const { slots, state } = makeSlots();
     const { result } = renderMutations(slots);
 
@@ -255,21 +255,232 @@ describe("addManualExpense", () => {
       amount: 250,
       description: "Кава",
       category: "cafe",
+      account: "cash",
     });
     result.current.removeManualExpense("exp-1");
     expect(state["manualExpenses"]).toHaveLength(0);
 
-    result.current.restoreManualExpense(original);
+    // Знімок «із рядка списку»: без `account` (регресія swipe-undo).
+    const { account: _a, ...partial } = original;
+    void _a;
+    result.current.restoreManualExpense(partial);
 
-    const restored = (state["manualExpenses"] as { id: string }[])[0]!;
-    expect(state["manualExpenses"]).toHaveLength(1);
-    expect(restored.id).not.toBe("exp-1");
-    // Для людини нічого не змінилось — той самий запис, інший внутрішній id.
-    expect(restored).toMatchObject({
-      amount: 250,
-      description: "Кава",
-      category: "cafe",
+    expect(state["manualExpenses"]).toEqual([
+      {
+        id: "exp-1",
+        amount: 250,
+        description: "Кава",
+        category: "cafe",
+        kind: "expense",
+        account: "cash",
+        date: original.date,
+      },
+    ]);
+  });
+
+  it("addManualExpense з id видаленого запису (swipe-undo) бере повний запис зі знімка", () => {
+    const { slots, state } = makeSlots();
+    const { result } = renderMutations(slots);
+    result.current.addManualExpense({
+      id: "exp-2",
+      amount: 80,
+      account: "cash",
     });
+    result.current.removeManualExpense("exp-2");
+
+    result.current.addManualExpense({ id: "exp-2", amount: 80 });
+
+    expect(state["manualExpenses"]).toEqual([
+      expect.objectContaining({ id: "exp-2", account: "cash" }),
+    ]);
+  });
+
+  it("повторний undo не дублює запис", () => {
+    const { slots, state } = makeSlots();
+    const { result } = renderMutations(slots);
+    const e = result.current.addManualExpense({ id: "exp-3", amount: 1 });
+    result.current.removeManualExpense("exp-3");
+    result.current.restoreManualExpense(e);
+    result.current.restoreManualExpense(e);
+    expect(state["manualExpenses"]).toHaveLength(1);
+  });
+
+  it("undo не шле подію додавання і не ставить прапорець воронки", () => {
+    const { slots } = makeSlots();
+    const { result } = renderMutations(slots);
+    const e = result.current.addManualExpense({ id: "exp-4", amount: 1 });
+    result.current.removeManualExpense("exp-4");
+    vi.mocked(trackEvent).mockClear();
+    result.current.restoreManualExpense(e);
+    expect(trackEvent).not.toHaveBeenCalled();
+  });
+
+  describe("сироти видаленого запису (теги, розбивка, нотатка, лінк чека)", () => {
+    const orphanSlots = () =>
+      makeSlots({
+        txTags: { manual_exp: ["їжа"], other: ["x"] },
+        txSplits: { exp: [{ categoryId: "a", amount: 1 }] },
+        txNotes: { manual_exp: "нотатка" },
+        manualExpenses: [
+          { id: "exp", date: "d", description: "", amount: 1, category: "x" },
+        ],
+      });
+
+    function withSetTags(
+      slots: FinykStorageSlots,
+      state: Record<string, unknown>,
+    ) {
+      (slots as { setTxTags: unknown }).setTxTags = (next: unknown): void => {
+        const prev = state["txTags"];
+        state["txTags"] =
+          typeof next === "function"
+            ? (next as (p: unknown) => unknown)(prev)
+            : next;
+      };
+      (slots as { txTags: unknown }).txTags = state["txTags"];
+      (slots as { txNotes: unknown }).txNotes = state["txNotes"];
+      (slots as { txSplits: unknown }).txSplits = state["txSplits"];
+    }
+
+    it("не чистяться одразу, чистяться після вікна undo, інші ключі цілі", () => {
+      vi.useFakeTimers();
+      try {
+        const { slots, state } = orphanSlots();
+        withSetTags(slots, state);
+        const { result } = renderMutations(slots);
+
+        result.current.removeManualExpense("exp");
+        expect(state["txTags"]).toHaveProperty("manual_exp");
+
+        vi.advanceTimersByTime(10_000);
+        expect(state["txTags"]).toEqual({ other: ["x"] });
+        expect(state["txSplits"]).toEqual({});
+        expect(state["txNotes"]).toEqual({});
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("undo у вікні скасовує чистку: теги лишаються", () => {
+      vi.useFakeTimers();
+      try {
+        const { slots, state } = orphanSlots();
+        withSetTags(slots, state);
+        const { result } = renderMutations(slots);
+
+        result.current.removeManualExpense("exp");
+        result.current.restoreManualExpense({ id: "exp" });
+        vi.advanceTimersByTime(10_000);
+
+        expect(state["txTags"]).toHaveProperty("manual_exp");
+        expect(state["txSplits"]).toHaveProperty("exp");
+        expect(state["txNotes"]).toHaveProperty("manual_exp");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("undo ПІСЛЯ чистки (пауза тосту) повертає сиріт зі знімка", () => {
+      vi.useFakeTimers();
+      try {
+        const { slots, state } = orphanSlots();
+        withSetTags(slots, state);
+        const { result } = renderMutations(slots);
+
+        result.current.removeManualExpense("exp");
+        vi.advanceTimersByTime(10_000);
+        result.current.restoreManualExpense({ id: "exp" });
+
+        expect(state["txTags"]).toEqual({
+          other: ["x"],
+          manual_exp: ["їжа"],
+        });
+        expect(state["txSplits"]).toHaveProperty("exp");
+        expect(state["txNotes"]).toEqual({ manual_exp: "нотатка" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("повернутий запис не втрачає теги при наступному видаленні іншого", () => {
+      const { slots, state } = orphanSlots();
+      withSetTags(slots, state);
+      (state["manualExpenses"] as unknown[]).push({
+        id: "exp2",
+        date: "d",
+        description: "",
+        amount: 1,
+        category: "x",
+      });
+      const { result } = renderMutations(slots);
+
+      result.current.removeManualExpense("exp");
+      result.current.restoreManualExpense({ id: "exp" });
+      result.current.removeManualExpense("exp2");
+
+      expect(state["txTags"]).toHaveProperty("manual_exp");
+    });
+
+    it("наступне видалення одразу чистить попередні відкладені сироти", () => {
+      const { slots, state } = orphanSlots();
+      withSetTags(slots, state);
+      (state["manualExpenses"] as unknown[]).push({
+        id: "exp2",
+        date: "d",
+        description: "",
+        amount: 1,
+        category: "x",
+      });
+      const { result } = renderMutations(slots);
+
+      result.current.removeManualExpense("exp");
+      result.current.removeManualExpense("exp2");
+      expect(state["txTags"]).toEqual({ other: ["x"] });
+    });
+  });
+
+  it("source імпорту/чека: подія з цим source, воронка першої витрати не спрацьовує", () => {
+    const { slots } = makeSlots();
+    const { result } = renderMutations(slots);
+
+    result.current.addManualExpense({ amount: 1 }, undefined, {
+      source: "import",
+    });
+    result.current.addManualExpense({ amount: 2 }, undefined, {
+      userAction: true,
+      source: "receipt",
+    });
+
+    const added = vi
+      .mocked(trackEvent)
+      .mock.calls.filter((c) => c[0] === "expense_added");
+    expect(added.map((c) => (c[1] as { source: string }).source)).toEqual([
+      "import",
+      "receipt",
+    ]);
+    expect(
+      vi
+        .mocked(trackEvent)
+        .mock.calls.some((c) => c[0] === "first_expense_added"),
+    ).toBe(false);
+    expect(localStorage.getItem("finyk_first_expense_seen_v1")).toBeNull();
+  });
+
+  it("видалення щойно доданого надходження шле INCOME_DELETED (замикання рендера ще порожнє)", () => {
+    const { slots } = makeSlots();
+    const { result } = renderMutations(slots);
+    const e = result.current.addManualExpense({
+      amount: 100,
+      kind: "income",
+    });
+    vi.mocked(trackEvent).mockClear();
+
+    result.current.removeManualExpense(e.id);
+
+    expect(trackEvent).toHaveBeenCalledWith(
+      "income_deleted",
+      expect.objectContaining({ source: "manual" }),
+    );
   });
 
   it("coerces a provided id to string", () => {
@@ -361,6 +572,29 @@ describe("toggle helpers", () => {
     expect(state["excludedStatTxIds"]).toEqual(["t1"]);
     result.current.toggleExcludeFromStats("t1");
     expect(state["excludedStatTxIds"]).toEqual([]);
+  });
+
+  it("«Повернути у статистику» знімає маркер повернення й повертає попередню категорію", () => {
+    const { slots, state } = makeSlots({
+      excludedStatTxIds: ["r1", "r2"],
+      txCategories: {
+        r1: "refund:shopping|prev:salary",
+        r2: "refund:food",
+        keep: "food",
+      },
+    });
+    const { result } = renderMutations(slots);
+    result.current.toggleExcludeFromStats("r1");
+    result.current.toggleExcludeFromStats("r2");
+    expect(state["excludedStatTxIds"]).toEqual([]);
+    expect(state["txCategories"]).toEqual({ r1: "salary", keep: "food" });
+  });
+
+  it("звичайне «Не враховувати» не чіпає категорії", () => {
+    const { slots, state } = makeSlots({ txCategories: { t1: "food" } });
+    const { result } = renderMutations(slots);
+    result.current.toggleExcludeFromStats("t1");
+    expect(state["txCategories"]).toEqual({ t1: "food" });
   });
 
   it("toggleMonoDebtTx toggles a tx under an account", () => {
@@ -639,7 +873,7 @@ describe("привʼязки ручного запису до боргу (data-2
     expect(state["manualDebts"]).toBe(debts);
   });
 
-  it("restoreManualExpense повертає привʼязку під manual_<новий id>", () => {
+  it("restoreManualExpense повертає привʼязку під manual_<той самий id>", () => {
     const first = makeSlots({
       manualExpenses: [expense],
       manualDebts: [
@@ -671,7 +905,7 @@ describe("привʼязки ручного запису до боргу (data-2
     );
 
     const restored = (second.state["manualExpenses"] as { id: string }[])[0]!;
-    expect(restored.id).not.toBe("X");
+    expect(restored.id).toBe("X");
     const debt = (second.state["manualDebts"] as LinkedDebtShape[])[0]!;
     expect(debt.linkedTxIds).toEqual([`manual_${restored.id}`]);
     expect(debt.txLinks).toEqual({

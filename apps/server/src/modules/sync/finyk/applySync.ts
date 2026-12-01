@@ -9,6 +9,13 @@ import type { SyncV2Op } from "../../../http/schemas.js";
 import { parseOptionalDate, toJsonbParam } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import { applyIfNewer, readJsonbField } from "../applySync-helpers.js";
+import { applyFinykPrefsDelta } from "./applyPrefsDelta.js";
+import {
+  FINYK_PREFS_DELTA_FIELD,
+  FINYK_PREFS_META_KEY,
+  hasMeta,
+  parseFinykPrefsDelta,
+} from "./prefsMerge.js";
 
 // data-15: soft-delete-таблиці без UUID-PK живуть в окремому модулі
 // (`max-lines`, Hard Rule #18); реекспорт тримає імпорти реєстру незмінними.
@@ -209,11 +216,18 @@ export async function applyFinykPerRowBlob(
   return { status: "applied" };
 }
 
+/**
+ * Причина відмови для повного рядка `finyk_prefs` без `prefs_delta`, коли на
+ * сервері вже є злиті мітки. Нова вкладка бачить її і просить оновити сторінку.
+ */
+export const FINYK_PREFS_CLIENT_OUTDATED = "client_outdated";
+
 export async function applyFinykPrefs(
   client: PoolClient,
   op: SyncV2Op,
   userId: string,
   clientTs: Date,
+  ctx?: { originDeviceId: string | null },
 ): Promise<AppliedStatus> {
   if (op.op === "delete") {
     return { status: "rejected", reason: "delete_not_supported" };
@@ -226,21 +240,73 @@ export async function applyFinykPrefs(
   if (row["user_id"] !== userId) {
     return { status: "rejected", reason: "user_id_mismatch" };
   }
+  const originDeviceId = ctx?.originDeviceId ?? null;
 
-  const existing = await client.query<{ updated_at: Date }>(
-    `SELECT updated_at FROM finyk_prefs WHERE user_id = $1`,
-    [userId],
-  );
+  // P1 (аудит): оп із `prefs_delta` зливається по полях/елементах, а не
+  // замінює рядок. Без дельти (старі клієнти, mobile) працює шлях нижче.
+  const delta = parseFinykPrefsDelta(row[FINYK_PREFS_DELTA_FIELD]);
+  if (delta) {
+    return applyFinykPrefsDelta(
+      client,
+      op,
+      userId,
+      clientTs,
+      delta,
+      originDeviceId,
+    );
+  }
+
+  const existing = await client.query<{
+    updated_at: Date;
+    prefs_json?: unknown;
+  }>(`SELECT updated_at, prefs_json FROM finyk_prefs WHERE user_id = $1`, [
+    userId,
+  ]);
   if (existing.rows.length > 0) {
     if (existing!.rows[0]!.updated_at.getTime() >= clientTs.getTime()) {
       return { status: "rejected", reason: "lww_conflict" };
     }
   }
 
+  // Мітки LWW веде лише сервер: клієнтський `_sync` не приймається ніколи
+  // (зламаний клієнт із `floor` = 9e15 заблокував би всі дельти назавжди).
+  //
+  // Рішення власника 2026-11-29 («блокувати запис і просити оновити»): щойно
+  // рядок має мітки (його вже писав клієнт із `prefs_delta`), повний знімок
+  // без дельти (стара вкладка до оновлення) НЕ застосовується. Сервер не знає
+  // бази старого клієнта, тож будь-яке злиття знімка або повертало б старий
+  // стан, або мовчки губило б правки. Відмова термінальна для самого опа
+  // (старий клієнт ставить `rejected` без повторів, див. запис журналу sync),
+  // нічого не пишеться, решта батча не зачеплена. Користувачі без міток
+  // (жоден новий клієнт ще не писав) ідуть старим шляхом нижче: інакше всі
+  // не перезавантажені вкладки зламались би в момент деплою бекенду.
+  const existingPrefs = existing.rows[0]?.prefs_json;
+  if (hasMeta(existingPrefs)) {
+    return { status: "rejected", reason: FINYK_PREFS_CLIENT_OUTDATED };
+  }
+
   // Mobile-writer не шле `prefs_json` зовсім. Відсутній ключ лишає серверне
   // значення (як і pull на клієнті: upsert лише з присутніх колонок), інакше
   // пуш prefs із мобайла стирав би правила мерчантів і готівку в PG.
-  const prefsJsonPatch = toJsonbParam(row["prefs_json"]);
+  let prefsJsonPatch = toJsonbParam(row["prefs_json"]);
+  if (prefsJsonPatch !== null) {
+    const parsed: unknown = JSON.parse(prefsJsonPatch);
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      FINYK_PREFS_META_KEY in (parsed as Record<string, unknown>)
+    ) {
+      const { [FINYK_PREFS_META_KEY]: _omit, ...rest } = parsed as Record<
+        string,
+        unknown
+      >;
+      void _omit;
+      prefsJsonPatch = JSON.stringify(rest);
+      // У журнал теж не йде чужий `_sync`.
+      row["prefs_json"] = prefsJsonPatch;
+    }
+  }
   const prefsJson = prefsJsonPatch ?? "{}";
   const monthlyPlanJson = toJsonbParam(row["monthly_plan_json"]) ?? "{}";
   const showBalance =

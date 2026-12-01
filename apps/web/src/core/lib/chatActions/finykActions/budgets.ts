@@ -9,7 +9,10 @@ import {
   unknownCategoryMessage,
 } from "./entityLookup";
 import { validatePositiveAmount } from "./amountValidation";
-import { sumGoalContributions } from "@sergeant/finyk-domain/domain/budget";
+import {
+  isGoalArchived,
+  sumGoalContributions,
+} from "@sergeant/finyk-domain/domain/budget";
 import {
   formatNumberUk,
   generatePrefixedId,
@@ -192,6 +195,10 @@ export function updateBudget(action: UpdateBudgetAction): ChatActionResult {
         b.type === "goal" &&
         (b as BudgetGoal).name.trim().toLowerCase() === goalName.toLowerCase(),
     );
+    if (idx >= 0 && isGoalArchived(budgets[idx])) {
+      // Архівну ціль не поповнюємо мовчки й не дублюємо новою.
+      return `Ціль "${goalName}" в архіві: поповнити її не можна. Повернути з архіву можна у Фініку.`;
+    }
     if (idx >= 0) {
       // Як UI-внесок: легасі `savedAmount` спершу стає першим записом логу
       // (так само, як `migrateGoalSavedAmountToContribution` у домені).

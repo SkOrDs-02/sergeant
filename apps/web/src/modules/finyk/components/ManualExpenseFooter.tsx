@@ -16,6 +16,7 @@
  */
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 
 const copy = messages.finyk.manualExpenseSheet;
 
@@ -33,6 +34,8 @@ export interface ManualExpenseFooterProps {
   onSubmit: () => void;
   onSubmitKeepOpen: () => void;
   onDelete: (() => void) | null;
+  /** «Дублювати» запис, що редагується; `null`/відсутнє: кнопки немає. */
+  onDuplicate?: (() => void) | null;
 }
 
 export function ManualExpenseFooter({
@@ -44,6 +47,7 @@ export function ManualExpenseFooter({
   onSubmit,
   onSubmitKeepOpen,
   onDelete,
+  onDuplicate = null,
 }: ManualExpenseFooterProps) {
   return (
     <div className="space-y-2">
@@ -80,6 +84,16 @@ export function ManualExpenseFooter({
           disabled={isSubmitting || storageLoading}
         >
           {copy.saveAndAddMore}
+        </Button>
+      ) : null}
+      {isEditing && onDuplicate ? (
+        <Button
+          variant="ghost"
+          className="w-full"
+          onClick={onDuplicate}
+          disabled={isSubmitting}
+        >
+          {finykOpsMessages.batch.duplicate}
         </Button>
       ) : null}
       {isEditing && onDelete ? (

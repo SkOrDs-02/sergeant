@@ -288,3 +288,78 @@ describe("SwipeToAction — mobile gesture regressions", () => {
     expect(queryByText("Потягни картку")).toBeNull();
   });
 });
+
+describe("SwipeToAction — підказка і дії без свайпу", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("підказка лежить усередині контейнера, а не в обрізаному -top-8", () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const { getByText, container } = render(
+      <SwipeToAction onSwipeLeft={vi.fn()} showHint hintText="Потягни картку">
+        <div>tx</div>
+      </SwipeToAction>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    const hint = getByText("Потягни картку").parentElement as HTMLElement;
+    expect(container.firstChild).toContainElement(hint);
+    expect(hint.className).not.toContain("-top-8");
+    expect(hint.className).toContain("bottom-0");
+  });
+
+  it("на fine pointer (desktop) підказка про свайп не показується", () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const { queryByText } = render(
+      <SwipeToAction onSwipeLeft={vi.fn()} showHint hintText="Потягни картку">
+        <div>tx</div>
+      </SwipeToAction>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(queryByText("Потягни картку")).toBeNull();
+  });
+
+  it("кнопка дії з aria-label викликає onSwipeLeft", () => {
+    const onSwipeLeft = vi.fn();
+    const { getByRole } = render(
+      <SwipeToAction onSwipeLeft={onSwipeLeft} rightLabel="Приховати">
+        <div>tx</div>
+      </SwipeToAction>,
+    );
+    fireEvent.click(getByRole("button", { name: "Приховати" }));
+    expect(onSwipeLeft).toHaveBeenCalledTimes(1);
+  });
+
+  it("без рядкового підпису кнопки немає", () => {
+    const { queryByRole } = render(
+      <SwipeToAction onSwipeLeft={vi.fn()} rightLabel={<span>x</span>}>
+        <div>tx</div>
+      </SwipeToAction>,
+    );
+    expect(queryByRole("button")).toBeNull();
+  });
+
+  it("Delete на рядку виконує ліву дію; у полі вводу — ні", () => {
+    const onSwipeLeft = vi.fn();
+    const { getByText, container } = render(
+      <SwipeToAction onSwipeLeft={onSwipeLeft}>
+        <div>
+          <button type="button">row</button>
+          <input aria-label="поле" />
+        </div>
+      </SwipeToAction>,
+    );
+    fireEvent.keyDown(getByText("row"), { key: "Delete" });
+    expect(onSwipeLeft).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(container.querySelector("input")!, { key: "Delete" });
+    expect(onSwipeLeft).toHaveBeenCalledTimes(1);
+  });
+});

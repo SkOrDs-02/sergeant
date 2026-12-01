@@ -28,6 +28,42 @@ describe("buildSpendLine", () => {
     expect(line.now.y).toBeLessThan(54);
   });
 
+  const ys = (path: string) =>
+    [...path.matchAll(/V(-?[\d.]+)/g)].map((m) => Number(m[1]));
+
+  it("scales by the cumulative peak when a refund follows a spend", () => {
+    const line = buildSpendLine(
+      [
+        [600, 1000],
+        [720, -300],
+      ],
+      800,
+      null,
+    );
+    for (const y of ys(line.path)) {
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(56);
+    }
+    // Кінець на 700 нижче піку 1000.
+    expect(line.now.y).toBeGreaterThan(ys(line.path)[0]!);
+  });
+
+  it("keeps the line inside the box when the refund equals the spend", () => {
+    const line = buildSpendLine(
+      [
+        [600, 1000],
+        [720, -1000],
+      ],
+      800,
+      null,
+    );
+    for (const y of ys(line.path)) {
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(56);
+    }
+    expect(line.now.y).toBeCloseTo(54, 5);
+  });
+
   it("keeps an overspent day inside the box", () => {
     const line = buildSpendLine([[13 * 60, 900]], 14 * 60, 300);
     expect(line.now.y).toBeGreaterThanOrEqual(0);

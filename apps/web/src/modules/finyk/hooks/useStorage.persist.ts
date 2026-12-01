@@ -7,6 +7,19 @@ export function reportSilentError(scope: string, error: unknown) {
   logger.warn(`[finyk] ${scope}`, error);
 }
 
+/**
+ * Опис значення зі сховища БЕЗ вмісту: у проді логер кладе обʼєкти в
+ * breadcrumb Sentry, а тут лежать борги з назвами й сумами.
+ */
+export function describeStoredShape(value: unknown): string {
+  if (value === null) return "type=null";
+  if (Array.isArray(value)) return `type=array size=${value.length}`;
+  if (typeof value === "object") {
+    return `type=object size=${Object.keys(value as object).length}`;
+  }
+  return `type=${typeof value}`;
+}
+
 // Визначаємо "очікувану форму" за дефолтом: array / plain-object / скаляр.
 // Це дозволяє тихо відкинути пошкоджений JSON у localStorage (наприклад,
 // коли ключ випадково був перезаписаний іншим модулем або ручною правкою)
@@ -36,7 +49,10 @@ export function usePersist<T>(
   const [val, setVal] = useState<T>(() => {
     const stored = readJSON(key, defaultVal);
     if (!matchesShape(stored, defaultVal)) {
-      reportSilentError(`usePersist shape mismatch ("${key}")`, stored);
+      reportSilentError(
+        `usePersist shape mismatch ("${key}")`,
+        describeStoredShape(stored),
+      );
       return defaultVal;
     }
     return stored as T;
@@ -64,7 +80,10 @@ export function useReadonlyPersist<T>(
   const [val, setVal] = useState<T>(() => {
     const stored = readJSON(key, defaultVal);
     if (!matchesShape(stored, defaultVal)) {
-      reportSilentError(`useReadonlyPersist shape mismatch ("${key}")`, stored);
+      reportSilentError(
+        `useReadonlyPersist shape mismatch ("${key}")`,
+        describeStoredShape(stored),
+      );
       return defaultVal;
     }
     return stored as T;

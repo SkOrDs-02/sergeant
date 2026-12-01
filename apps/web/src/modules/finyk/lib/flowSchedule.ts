@@ -25,6 +25,7 @@ import {
   selectPlannedOutflows as selectDomainPlannedOutflows,
   type FinykFlow,
 } from "@sergeant/finyk-domain/domain/flowSchedule";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { pluralDays } from "@sergeant/shared";
 import type { useStorage } from "../hooks/useStorage";
 import type { FlowItem } from "../pages/overview/FlowRow";
@@ -36,6 +37,10 @@ export type ScheduledFlow = FlowItem & {
   id: string;
   daysLeft: number;
   dueDate: Date;
+  /** Сума в копійках гривні (валютна підписка за курсом); `null` без курсу. */
+  amountUahMinor?: number | null | undefined;
+  /** Валютна сума відома, а курсу немає: потік поза «Можна сьогодні». */
+  fxMissing?: boolean | undefined;
 };
 
 /** Скільки днів наперед показують «Найближчі платежі» (константа домену). */
@@ -56,6 +61,8 @@ export interface UseFlowScheduleParams {
   kyivYear: number;
   kyivMonth: number;
   kyivDay: number;
+  /** Курси до гривні для валютних підписок (`lib/fxRates.ts`). */
+  fxRates?: FxRates | null | undefined;
 }
 
 /** Доменний потік → рядок екрана: підпис днів і запасна назва з i18n. */
@@ -70,6 +77,8 @@ const toScheduledFlow = (f: FinykFlow, fallbackTitle: string) => ({
   hint: formatDaysLeft(f.daysLeft),
   currency: f.currency,
   dueDate: f.dueDate,
+  amountUahMinor: f.amountUahMinor,
+  fxMissing: f.fxMissing,
 });
 
 /**
@@ -84,6 +93,7 @@ export function getFlowSchedule({
   kyivYear,
   kyivMonth,
   kyivDay,
+  fxRates,
 }: UseFlowScheduleParams) {
   // Полудень UTC київської дати: у Києві це той самий день за будь-якого
   // часового поясу пристрою.
@@ -93,6 +103,7 @@ export function getFlowSchedule({
     receivables,
     transactions,
     nowMs: Date.UTC(kyivYear, kyivMonth, kyivDay, 12),
+    fxRates,
   });
 
   const subscriptionFlows = schedule.subscriptionFlows.map((f) =>

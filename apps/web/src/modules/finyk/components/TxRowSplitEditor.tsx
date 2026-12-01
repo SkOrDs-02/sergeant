@@ -15,6 +15,7 @@ import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
 import { Input } from "@shared/components/ui/Input";
 import { SPLIT_INPUT_CLASS, stripLeadingEmoji } from "./txRowHelpers";
+import { maskAmount, useBalanceHidden } from "../lib/balanceVisibility";
 
 interface SplitCategoryOption {
   id: string;
@@ -86,6 +87,8 @@ export function TxRowSplitEditor({
   onDelete,
   onClose,
 }: TxRowSplitEditorProps) {
+  // Суми в режимі «Приховувати суми» маскуються й тут (IW3 п.8).
+  const hidden = useBalanceHidden();
   // Escape закриває лише відкритий список, а не весь аркуш, чия пастка
   // фокуса слухає `document`.
   const closePickerOnEscape = (e: KeyboardEvent) => {
@@ -96,7 +99,9 @@ export function TxRowSplitEditor({
   return (
     <div className="pb-3 px-2 space-y-2">
       <div className="text-style-caption text-subtle">
-        Розподіл · {formatMoney(totalAmt, { minFractionDigits: 2 })} всього
+        Розподіл ·{" "}
+        {maskAmount(formatMoney(totalAmt, { minFractionDigits: 2 }), hidden)}{" "}
+        всього
       </div>
       {draftSplits.map((sp, i) => (
         <div key={i} className="relative flex items-center gap-2">
@@ -190,7 +195,7 @@ export function TxRowSplitEditor({
             Суми збігаються
           </span>
         ) : (
-          `Залишок: ${formatMoney(remaining, { minFractionDigits: 2 })}`
+          `Залишок: ${maskAmount(formatMoney(remaining, { minFractionDigits: 2 }), hidden)}`
         )}
       </div>
       <button

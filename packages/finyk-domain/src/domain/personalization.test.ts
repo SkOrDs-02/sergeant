@@ -285,3 +285,51 @@ describe("getFrequentMerchants", () => {
     expect(res).toHaveLength(3);
   });
 });
+
+describe("ручні надходження не формують частих витрат", () => {
+  const now = new Date("2025-03-15T12:00:00Z");
+  const day = (n: number) =>
+    new Date(now.getTime() - n * 86400000).toISOString();
+  const entries = [
+    manual({
+      id: "s1",
+      date: day(1),
+      description: "Зарплата",
+      amount: 50000,
+      category: "salary",
+      kind: "income",
+    }),
+    manual({
+      id: "s2",
+      date: day(2),
+      description: "Зарплата",
+      amount: 50000,
+      category: "salary",
+      kind: "income",
+    }),
+    manual({
+      id: "f1",
+      date: day(3),
+      description: "АТБ",
+      amount: 200,
+      category: "food",
+    }),
+    manual({
+      id: "f2",
+      date: day(4),
+      description: "АТБ",
+      amount: 150,
+      category: "food",
+    }),
+  ];
+
+  it("категорії: зарплата не очолює список", () => {
+    const top = getFrequentCategories([], entries, { now });
+    expect(top.map((c) => c.id)).toEqual(["food"]);
+  });
+
+  it("мерчанти: «Зарплата» не потрапляє в часті", () => {
+    const top = getFrequentMerchants([], entries, { now });
+    expect(top.map((m) => m.key)).toEqual(["атб"]);
+  });
+});
