@@ -20,6 +20,7 @@ import type {
   SqliteWorkerDiagnostics,
   SqliteWorkerRequest,
   SqliteWorkerResponse,
+  SqliteWorkerUnknownKindName,
 } from "./sqliteProtocol";
 
 type Sqlite3Static = Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -129,6 +130,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             grewBy,
             diagnostics: diagnostics(),
             imported,
+            batch: true,
           },
         };
       }
@@ -145,6 +147,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             grewBy: 0,
             diagnostics: null,
             imported: false,
+            batch: true,
           },
         };
       }
@@ -171,6 +174,31 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
           kind: "all",
           rows: Array.isArray(rows) ? rows : [],
         };
+      }
+      case "batch": {
+        const target = requireDb();
+        // `BEGIN` поза `try`: якщо транзакцію вже відкрив інший писар
+        // (міграції, перенос анонімних даних), пакет падає цілим, а
+        // `ROLLBACK` у `catch` відкотив би ЧУЖУ транзакцію.
+        target.exec("BEGIN IMMEDIATE");
+        try {
+          for (const statement of request.statements) {
+            target.exec({
+              sql: statement.sql,
+              bind: statement.bind as BindArg,
+            });
+          }
+          target.exec("COMMIT");
+        } catch (err) {
+          try {
+            target.exec("ROLLBACK");
+          } catch {
+            // Транзакції вже немає (SQLite сам відкотив на фатальній
+            // помилці): віддаємо первинну помилку.
+          }
+          throw err;
+        }
+        return { id, ok: true, kind: "batch" };
       }
       case "diagnostics":
         return { id, ok: true, kind: "diagnostics", result: diagnostics() };
@@ -205,6 +233,15 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
         );
         return { id, ok: true, kind: "prune", result };
       }
+      default:
+        throw unknownKindError((request as { kind?: unknown }).kind);
     }
   };
+}
+
+/** Помилка на невідомий `kind`: відповідь замість мовчання. */
+export function unknownKindError(kind: unknown): Error {
+  const err = new Error(`sqlite-worker: unknown kind ${JSON.stringify(kind)}`);
+  err.name = "SqliteWorkerUnknownKind" satisfies SqliteWorkerUnknownKindName;
+  return err;
 }

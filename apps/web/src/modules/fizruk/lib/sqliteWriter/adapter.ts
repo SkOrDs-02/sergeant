@@ -9,8 +9,16 @@ import {
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { logger as webLogger } from "@shared/lib";
 
-import { enqueueOutboxUpsert } from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
-import { fireSyncOutboxUpsert } from "../../../../core/syncEngine/fireSyncOutboxUpsert.js";
+import { supportsAtomicBatch } from "../../../../core/db/sqliteBatch.js";
+import {
+  enqueueOutboxUpsert,
+  type OutboxUpsertInput,
+} from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
+import {
+  createStagedWriteClient,
+  noteStagedRow,
+  stagedRowIds,
+} from "../../../../core/syncEngine/stagedWriteClient.js";
 import {
   softDeleteCustomActivity,
   upsertCustomActivity,
@@ -71,10 +79,22 @@ import { liveRowUnchanged } from "./adapter.unchanged.js";
  *   hand-written: the workout-delete cascade fans out across two child
  *   tables in one op (including a `workout_item_id IN (SELECT …)` subquery
  *   for sets), a shape `buildReconcileChildren` doesn't model.
- * - Sync-v2 outbox bridge: registry tables (`fizruk_workouts`,
- *   `fizruk_workout_items`, `fizruk_workout_sets`, `fizruk_custom_exercises`,
- *   `fizruk_custom_activities`, `fizruk_measurements`) fire `enqueueOutboxUpsert` after each local write
- *   (fire-and-forget; failures are swallowed per R2).
+ * - Sync-v2 outbox bridge: кожен локальний запис синк-таблиці ставить свій
+ *   оп `enqueueOutboxUpsert` (awaited; помилка ковтається на місці).
+ * - Атомарність (FULL-20261129-FIZRUK-14): на клієнті з `batch` (база у
+ *   воркері) усі записи одного виклику, і рядки, і оп-и черги, збираються в
+ *   пакет (`stagedWriteClient.ts`) і комітяться однією транзакцією. Збій
+ *   коміту або постановки в чергу не лишає ні рядка, ні опа: результат
+ *   `errored = ops.length`, журнал лишається для реплею.
+ * - Читання в пакеті НЕ бачать його ж записів. `liveRowUnchanged` читає
+ *   рядок до того, як виклик його пише. Каскади видалення (`reconcile`,
+ *   `softDeleteWorkout`) збирають id читанням, тому кожен записаний у пакеті
+ *   рядок позначається (`noteStagedRow`), і каскад відкидає такі id
+ *   (`stagedRowIds`): вправа, перенесена з тренування A в B, де B оброблено
+ *   раніше за A, не отримує tombstone ні сама, ні її підходи. Сам `UPDATE`
+ *   каскаду за предикатом її не чіпає: на коміті в неї вже інший батько й
+ *   `updated_at = clientTs`. Новий обробник, що читає рядок, записаний
+ *   раніше в тому ж виклику, мусить діяти так само.
  */
 
 export type { ApplyDualWriteOptions, ApplyDualWriteResult, DualWriteLogger };
@@ -130,7 +150,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     "daily-log-upsert": async (client, op, rt) => {
       await upsertDailyLog(client, op.entry, rt);
       const e = op.entry;
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_daily_log",
         op: "insert",
@@ -151,7 +171,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     },
     "daily-log-delete": async (client, op, rt) => {
       await softDeleteDailyLog(client, op.entryId, rt);
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_daily_log",
         op: "delete",
@@ -162,7 +182,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     },
     "monthly-plan-set": async (client, op, rt) => {
       await setMonthlyPlan(client, op.monthlyPlan, rt);
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_monthly_plan",
         op: "insert",
@@ -181,7 +201,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     "workout-template-upsert": async (client, op, rt) => {
       await upsertWorkoutTemplate(client, op.template, rt);
       const t = op.template;
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_workout_templates",
         op: "insert",
@@ -200,7 +220,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     },
     "workout-template-delete": async (client, op, rt) => {
       await softDeleteWorkoutTemplate(client, op.templateId, rt);
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_workout_templates",
         op: "delete",
@@ -212,7 +232,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     "injury-upsert": async (client, op, rt) => {
       await upsertInjury(client, op.injury, rt);
       const i = op.injury;
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_injuries",
         op: "insert",
@@ -233,7 +253,7 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     },
     "injury-delete": async (client, op, rt) => {
       await softDeleteInjury(client, op.injuryId, rt);
-      fireSyncOutboxUpsert(client, {
+      await queueOutbox(client, {
         userId: rt.userId,
         table: "fizruk_injuries",
         op: "delete",
@@ -250,12 +270,40 @@ export async function applyFizrukDualWriteOps(
   ops: readonly FizrukDualWriteOp[],
   options: ApplyDualWriteOptions,
 ): Promise<ApplyDualWriteResult> {
-  return applyOps(client, ops, {
+  const logger = options.logger ?? DEFAULT_LOGGER;
+  const runtime = {
     userId: options.userId,
     clientTs: options.clientTs,
-    logger: options.logger ?? DEFAULT_LOGGER,
+    logger,
     replay: options.replay,
-  });
+  };
+  if (ops.length === 0 || !supportsAtomicBatch(client)) {
+    return applyOps(client, ops, runtime);
+  }
+  const staged = createStagedWriteClient(client);
+  const result = await applyOps(staged, ops, runtime);
+  try {
+    await staged.commit();
+    return result;
+  } catch (err) {
+    logger("warn", "dual-write batch rolled back", {
+      ops: ops.length,
+      statements: staged.size,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { applied: 0, errored: ops.length, skipped: 0 };
+  }
+}
+
+/** Оп у чергу синку; помилка ковтається тут (у пакеті вона його псує). */
+function queueOutbox(
+  client: SqliteMigrationClient,
+  input: Omit<OutboxUpsertInput, "idempotencyKey">,
+): Promise<unknown> {
+  return enqueueOutboxUpsert(client, {
+    ...input,
+    idempotencyKey: crypto.randomUUID(),
+  }).catch(() => {});
 }
 
 // -----------------------------------------------------------------------
@@ -329,6 +377,7 @@ async function upsertWorkout(
       clientTs,
       clientTs,
     ]);
+    noteStagedRow(client, "fizruk_workouts", w.id);
 
     await enqueueOutboxUpsert(client, {
       userId,
@@ -431,6 +480,7 @@ async function upsertWorkoutItem(
       clientTs,
       itemMeasureColumn(item),
     ]);
+    noteStagedRow(client, "fizruk_workout_items", item.id);
 
     await enqueueOutboxUpsert(client, {
       userId,
@@ -499,7 +549,12 @@ async function softDeleteWorkout(
      WHERE workout_id = ? AND user_id = ? AND deleted_at IS NULL`,
     [workoutId, userId],
   );
-  const itemIds = cascadeItemRows.map((r) => r.id);
+  // Вправа, яку цей самий пакет уже переписав (перенесла в інше тренування),
+  // каскаду не належить: читання пакета її запису не бачать (див. шапку).
+  const movedItems = stagedRowIds(client, "fizruk_workout_items");
+  const itemIds = cascadeItemRows
+    .map((r) => r.id)
+    .filter((id) => !movedItems.has(id));
 
   let cascadeSetIds: string[] = [];
   if (itemIds.length > 0) {
@@ -510,7 +565,10 @@ async function softDeleteWorkout(
          AND user_id = ? AND deleted_at IS NULL`,
       [...itemIds, userId],
     );
-    cascadeSetIds = cascadeSetRows.map((r) => r.id);
+    const writtenSets = stagedRowIds(client, "fizruk_workout_sets");
+    cascadeSetIds = cascadeSetRows
+      .map((r) => r.id)
+      .filter((id) => !writtenSets.has(id));
   }
 
   // Soft-delete the workout itself.

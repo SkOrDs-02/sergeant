@@ -308,6 +308,61 @@ describe("startWorkout", () => {
   });
 });
 
+// Факт для FULL-20261129-FIZRUK-13: схема тулу не має поля вправ, тож
+// виконавець стартує порожню активну сесію (таймер іде без вправ). Рішення
+// власника 2026-11-29 стосується інтерфейсу модуля; чат лишився як є.
+describe("startWorkout: порожня сесія (зафіксовано)", () => {
+  it("без вправ створює активне тренування без жодної вправи й ставить вказівник", () => {
+    mockReadWorkouts.mockReturnValue([]);
+    mockReadLS.mockReturnValue(null);
+    const result = startWorkout({ name: "start_workout", input: {} });
+    const persisted = mockPersist.mock.calls[0]![0] as Workout[];
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]).toMatchObject({ endedAt: null, items: [] });
+    expect(mockLsSet).toHaveBeenCalledWith(
+      "fizruk_active_workout_id_v1",
+      persisted[0]!.id,
+    );
+    expect(result).toMatch(/^Тренування розпочато о \d{2}:\d{2}/);
+  });
+});
+
+describe("logSet: вказівник сесії", () => {
+  it("застарілий вказівник на завершене тренування не дописує в нього підходи", () => {
+    const finished = makeWorkout({
+      id: "w_done",
+      endedAt: "2026-04-20T10:00:00.000Z",
+    });
+    const open = makeWorkout({ id: "w_open", endedAt: null });
+    mockReadWorkouts.mockReturnValue([finished, open]);
+    mockReadLS.mockReturnValue("w_done");
+    logSet({
+      name: "log_set",
+      input: { exercise_name: "Squat", reps: 5, weight_kg: 60, sets: 1 },
+    });
+    const persisted = mockPersist.mock.calls[0]![0] as Workout[];
+    expect(persisted.find((w) => w.id === "w_done")!.items).toHaveLength(0);
+    expect(persisted.find((w) => w.id === "w_open")!.items).toHaveLength(1);
+  });
+
+  it("застарілий вказівник без незавершених тренувань відкриває нове", () => {
+    const finished = makeWorkout({
+      id: "w_done",
+      endedAt: "2026-04-20T10:00:00.000Z",
+    });
+    mockReadWorkouts.mockReturnValue([finished]);
+    mockReadLS.mockReturnValue("w_done");
+    const result = logSet({
+      name: "log_set",
+      input: { exercise_name: "Squat", reps: 5, weight_kg: 60, sets: 1 },
+    });
+    expect(result).toContain("Нове тренування розпочато");
+    const persisted = mockPersist.mock.calls[0]![0] as Workout[];
+    expect(persisted).toHaveLength(2);
+    expect(persisted.find((w) => w.id === "w_done")!.items).toHaveLength(0);
+  });
+});
+
 // ─── finishWorkout ────────────────────────────────────────────────────────────
 
 describe("finishWorkout", () => {

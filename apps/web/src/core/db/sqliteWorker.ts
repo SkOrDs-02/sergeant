@@ -20,7 +20,10 @@
  * Воркер нічого не вирішує сам: вибір бекенда, фолбек і діагностика живуть
  * на боці клієнта (`sqliteWorkerClient.ts`). Тут лише виконання.
  */
-import { createSqliteWorkerHandler } from "./sqliteWorkerHandler";
+import {
+  createSqliteWorkerHandler,
+  unknownKindError,
+} from "./sqliteWorkerHandler";
 import type {
   SqliteWorkerErrorPayload,
   SqliteWorkerRequest,
@@ -49,20 +52,20 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set([
   "exec",
   "run",
   "all",
+  "batch",
   "diagnostics",
   "close",
   "wipe",
   "prune",
 ]);
 
-function isRequest(value: unknown): value is SqliteWorkerRequest {
+/** Форма запиту: числовий `id` і рядковий `kind` (відомий чи ні). */
+function isRequestShaped(
+  value: unknown,
+): value is { readonly id: number; readonly kind: string } {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as { id?: unknown; kind?: unknown };
-  return (
-    typeof candidate.id === "number" &&
-    typeof candidate.kind === "string" &&
-    KNOWN_KINDS.has(candidate.kind)
-  );
+  return typeof candidate.id === "number" && typeof candidate.kind === "string";
 }
 
 /**
@@ -88,8 +91,19 @@ self.onmessage = (event: MessageEvent<unknown>) => {
   // доходило б до `handle()` і падало з `id: undefined`, тобто відповіддю,
   // яку клієнт нікуди не може віднести. Такі повідомлення просто
   // ігноруються — жоден наш виклик на них не чекає.
-  if (!isRequest(request)) return;
-  handle(request).then(
+  if (!isRequestShaped(request)) return;
+  // Невідомий `kind` (клієнт новіший за воркер) — відповідь помилкою, а не
+  // мовчання: виклик без таймауту інакше висів би вічно разом із чергою
+  // записів модуля.
+  if (!KNOWN_KINDS.has(request.kind)) {
+    self.postMessage({
+      id: request.id,
+      ok: false,
+      error: toPayload(unknownKindError(request.kind)),
+    } satisfies SqliteWorkerResponse);
+    return;
+  }
+  handle(request as SqliteWorkerRequest).then(
     (response) => self.postMessage(response),
     (err: unknown) =>
       self.postMessage({

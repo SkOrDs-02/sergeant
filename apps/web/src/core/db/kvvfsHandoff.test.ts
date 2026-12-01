@@ -37,6 +37,9 @@ function fakeConnection(tables: Record<string, string[]>): {
     run: vi.fn(async (sql: string, bind: readonly unknown[]) => {
       executed.push({ sql, bind });
     }),
+    batch: async (statements) => {
+      executed.push(...statements);
+    },
     all: vi.fn(async (sql: string, bind: readonly unknown[]) => {
       if (sql.includes("sqlite_master")) {
         return Object.keys(tables).map((name) => ({ name }));
