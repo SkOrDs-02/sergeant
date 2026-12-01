@@ -163,6 +163,23 @@ function normalizeGoalReason(
   };
 }
 
+/**
+ * Ключі, значення яких `normalizeNutritionPrefs` ВИВОДИТЬ з інших ключів сирого
+ * входу, коли власного немає: «джерело» -> залежні ключі.
+ *  - `dailyTargetKcal` -> `adaptiveGoalEnabled` (є ручна ціль -> `false`, немає -> `true`);
+ *  - `kitchenEquipmentCustom` -> `kitchenEquipment` (свій прилад, що збігся з чипом,
+ *    переноситься в список `owned`).
+ * Потрібна синк-патчу: щоб серверне злиття (лише надіслані ключі) дало те саме, що
+ * бачить автор, патч з ключем-джерелом несе й залежний ключ, якого немає в сирому `prev`.
+ * Додаєш виведення в нормалізацію - додай рядок сюди.
+ */
+export const NUTRITION_PREFS_DERIVED_KEYS: Readonly<
+  Record<string, readonly string[]>
+> = {
+  dailyTargetKcal: ["adaptiveGoalEnabled"],
+  kitchenEquipmentCustom: ["kitchenEquipment"],
+};
+
 export function normalizeNutritionPrefs(p: unknown): NutritionPrefs {
   if (!p || typeof p !== "object" || Array.isArray(p))
     return defaultNutritionPrefs();

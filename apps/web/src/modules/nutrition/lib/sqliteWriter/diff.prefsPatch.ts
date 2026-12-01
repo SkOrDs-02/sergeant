@@ -1,4 +1,7 @@
-import { normalizeNutritionPrefs } from "@sergeant/nutrition-domain";
+import {
+  NUTRITION_PREFS_DERIVED_KEYS,
+  normalizeNutritionPrefs,
+} from "@sergeant/nutrition-domain";
 import {
   NUTRITION_PREFS_MERGE_FIELD,
   type NutritionPrefsSyncRow,
@@ -101,6 +104,18 @@ export function computePrefsPatch(
       if (!jsonEqual(p[k], v)) keys[k] = v;
     } else if (!jsonEqual(shown[k], v)) {
       keys[k] = v;
+    }
+  }
+  // AI-CONTEXT: залежний ключ (виводиться з джерела, див.
+  // `NUTRITION_PREFS_DERIVED_KEYS`), якого немає в сирому `prev`, їде разом із
+  // джерелом, навіть коли збігається з показаним: сервер зливає лише надіслані
+  // ключі, і без нього інший пристрій вивів би його з нової цілі інакше.
+  for (const [source, dependents] of Object.entries(
+    NUTRITION_PREFS_DERIVED_KEYS,
+  )) {
+    if (!(source in keys)) continue;
+    for (const d of dependents) {
+      if (d in n && !(d in p) && !(d in keys)) keys[d] = n[d];
     }
   }
   return {

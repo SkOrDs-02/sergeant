@@ -39,7 +39,12 @@ function rewriteRowAsFullSnapshot(
  */
 export const ACTIVE_PANTRY_TS_KEY = "@active_pantry_id";
 
+/** Без прототипу: ключі `constructor` / `__proto__` / `toString` не колізять із `Object.prototype`. */
 type KeyTsMap = Record<string, number>;
+
+function newKeyTsMap(): KeyTsMap {
+  return Object.create(null) as KeyTsMap;
+}
 
 interface LockedPrefsRow {
   prefs_json: unknown;
@@ -63,7 +68,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  */
 function materializeKeyTs(row: LockedPrefsRow): KeyTsMap {
   if (row.key_ts_valid === true && isPlainObject(row.prefs_key_ts)) {
-    const out: KeyTsMap = {};
+    const out = newKeyTsMap();
     for (const [k, v] of Object.entries(row.prefs_key_ts)) {
       const n = Number(v);
       if (Number.isFinite(n)) out[k] = n;
@@ -71,7 +76,7 @@ function materializeKeyTs(row: LockedPrefsRow): KeyTsMap {
     return out;
   }
   const ms = row.updated_at.getTime();
-  const out: KeyTsMap = {};
+  const out = newKeyTsMap();
   if (isPlainObject(row.prefs_json)) {
     for (const k of Object.keys(row.prefs_json)) out[k] = ms;
   }
@@ -181,7 +186,7 @@ export async function applyNutritionPrefs(
     const keyTs = stampAll(
       isPlainObject(blob) ? Object.keys(blob) : [],
       clientMs,
-      {},
+      newKeyTsMap(),
     );
     await client.query(
       `INSERT INTO nutrition_prefs
@@ -202,7 +207,7 @@ export async function applyNutritionPrefs(
     const blob: unknown = JSON.parse(prefsJson);
     const keys = new Set<string>(isPlainObject(blob) ? Object.keys(blob) : []);
     for (const k of Object.keys(materializeKeyTs(current))) keys.add(k);
-    const keyTs = stampAll(keys, clientMs, {});
+    const keyTs = stampAll(keys, clientMs, newKeyTsMap());
     const res = await client.query(
       `UPDATE nutrition_prefs
          SET prefs_json       = $1::jsonb,
@@ -222,16 +227,20 @@ export async function applyNutritionPrefs(
   // Злиття по ключах. Рядок заблоковано `FOR UPDATE`, тож карта й запис
   // узгоджені. Порівняння строге: рівна мітка → відхилено.
   const keyTs = materializeKeyTs(current);
-  const accepted: Record<string, unknown> = {};
+  const accepted: Record<string, unknown> = Object.create(null);
   for (const [k, v] of Object.entries(patch)) {
-    if (clientMs > (keyTs[k] ?? -Infinity)) {
+    const prevMs = Object.hasOwn(keyTs, k) ? keyTs[k]! : -Infinity;
+    if (clientMs > prevMs) {
       accepted[k] = v;
       keyTs[k] = clientMs;
     }
   }
   const pantryOk =
     "active_pantry_id" in row &&
-    clientMs > (keyTs[ACTIVE_PANTRY_TS_KEY] ?? -Infinity);
+    clientMs >
+      (Object.hasOwn(keyTs, ACTIVE_PANTRY_TS_KEY)
+        ? keyTs[ACTIVE_PANTRY_TS_KEY]!
+        : -Infinity);
   if (pantryOk) keyTs[ACTIVE_PANTRY_TS_KEY] = clientMs;
   if (Object.keys(accepted).length === 0 && !pantryOk) {
     return { status: "rejected", reason: "lww_conflict" };

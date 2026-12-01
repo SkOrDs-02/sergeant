@@ -3,6 +3,7 @@ import { createElement, useEffect, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import {
+  NUTRITION_PREFS_DERIVED_KEYS,
   normalizeNutritionPrefs,
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
@@ -297,6 +298,44 @@ describe("computePrefsPatch (data-04)", () => {
       });
     });
 
+    it("блокер: сирий prev без цілі й adaptiveGoalEnabled, автокалібрування пише ціль -> патч несе і adaptiveGoalEnabled", () => {
+      const prevObj = { waterGoalMl: 2000 };
+      expect(normalizeNutritionPrefs(prevObj).adaptiveGoalEnabled).toBe(true);
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            dailyTargetKcal: 2250,
+            adaptiveGoalEnabled: true,
+          }),
+        )?.keys ?? {};
+      expect(keys["dailyTargetKcal"]).toBe(2250);
+      expect(keys["adaptiveGoalEnabled"]).toBe(true);
+    });
+
+    it("ручна ціль при показаному true -> патч несе adaptiveGoalEnabled:false разом із ціллю", () => {
+      const prevObj = { waterGoalMl: 2000 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, dailyTargetKcal: 2400 }),
+        )?.keys ?? {};
+      expect(keys["dailyTargetKcal"]).toBe(2400);
+      expect(keys["adaptiveGoalEnabled"]).toBe(false);
+    });
+
+    it("ручна ціль при показаному false (prev без adaptiveGoalEnabled) -> патч несе adaptiveGoalEnabled:false", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(rawPrev(prevObj), normNext({ dailyTargetKcal: 2300 }))
+          ?.keys ?? {};
+      expect(keys).toEqual({
+        dailyTargetKcal: 2300,
+        adaptiveGoalEnabled: false,
+      });
+    });
+
     it("prev без dailyTargetKcal, зміна іншого ключа -> adaptiveGoalEnabled немає", () => {
       const prevObj = { goal: "balanced" };
       const keys =
@@ -351,7 +390,15 @@ describe("computePrefsPatch (data-04)", () => {
         if (!eq(shown[k], nextN[k])) expect(k in pk).toBe(true);
         for (const j of Object.keys(nextN)) {
           const ref = j in prevObj ? prevObj[j] : shown[j];
-          expect(j in pk, `i=${i} key=${j}`).toBe(!eq(ref, nextN[j]));
+          // Залежний ключ (виводиться з ключа-джерела) їде разом із джерелом.
+          const withSource =
+            !(j in prevObj) &&
+            Object.entries(NUTRITION_PREFS_DERIVED_KEYS).some(
+              ([src, deps]) => deps.includes(j) && src in pk,
+            );
+          expect(j in pk, `i=${i} key=${j}`).toBe(
+            !eq(ref, nextN[j]) || withSource,
+          );
         }
       }
     });

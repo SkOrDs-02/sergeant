@@ -373,4 +373,46 @@ describe("applyNutritionPrefs: LWW по ключах (міграція 181)", ()
       "@active_pantry_id": TS.getTime(),
     });
   });
+  it("ключі constructor / __proto__ / toString у патчі застосовуються і мають мітки", async () => {
+    const fake = new FakeClient(
+      { updated_at: OLDER, prefs_json: {}, key_ts_valid: false },
+      [{ prefs_json: { ok: 1 } }],
+    );
+    const o = op({
+      user_id: "u1",
+      prefs_json:
+        '{"constructor":1,"__proto__":2,"toString":3,"hasOwnProperty":4}',
+      prefs_merge: true,
+    });
+    const res = await applyNutritionPrefs(asClient(fake), o, "u1", TS);
+    expect(res.status).toBe("applied");
+    const upd = lastUpdate(fake);
+    const accepted = JSON.parse(upd.params[0] as string) as Record<
+      string,
+      unknown
+    >;
+    for (const k of [
+      "constructor",
+      "__proto__",
+      "toString",
+      "hasOwnProperty",
+    ]) {
+      expect(Object.hasOwn(accepted, k)).toBe(true);
+    }
+    expect(accepted["constructor"]).toBe(1);
+    expect(accepted["toString"]).toBe(3);
+    const stamps = JSON.parse(upd.params[5] as string) as Record<
+      string,
+      number
+    >;
+    for (const k of [
+      "constructor",
+      "__proto__",
+      "toString",
+      "hasOwnProperty",
+    ]) {
+      expect(Object.hasOwn(stamps, k)).toBe(true);
+      expect(stamps[k]).toBe(TS.getTime());
+    }
+  });
 });
