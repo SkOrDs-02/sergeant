@@ -1,6 +1,6 @@
 # Hard rules — enforcement matrix
 
-> **Last validated:** 2026-11-30 by docs:hard-rules-generate. **Next review:** 2027-02-28.
+> **Last validated:** 2026-12-01 by docs:hard-rules-generate. **Next review:** 2027-03-01.
 > **Status:** Active
 
 <!-- AUTO-GENERATED FILE. Do not edit by hand. Source: `docs/governance/governance/hard-rules.json`. Regenerate via `pnpm hard-rules:generate`. -->

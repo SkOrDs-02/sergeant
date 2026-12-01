@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "id": "prod-2026-12-01",
+  "status": "closed",
+  "createdAt": "2026-12-01T15:10:06.129Z",
+  "kind": "live",
+  "metadata": {
+    "executor": "Claude Code",
+    "deployment": "production after PR #1758: web on Vercel, API on Coolify deployed by CI run 46657295965 on main 7473223816 (deploy-api green)",
+    "environment": "Linux cloud container; Node 22 / pnpm 9.15.1; one disposable account on the owner's mailbox alias, email verified by the owner",
+    "baseUrl": "https://app.sergeant.com.ua",
+    "browser": "Playwright Chromium, 390x844 emulation, not real iOS",
+    "viewport": "390x844",
+    "timezone": "Europe/Kyiv",
+    "flags": {
+      "externalIntegrations": false,
+      "coopCoep": true,
+      "e2eSeed": false
+    },
+    "seedRevision": "same disposable account as prod-2026-11-30, restored from the deletion window for the run and scheduled for deletion again afterwards; two chat expenses created and deleted",
+    "accounts": ["prod-disposable-owner-alias"],
+    "ai": {
+      "mode": "live",
+      "model": "production default",
+      "configuration": "3 chat requests, health-data consent not given",
+      "budgetUsd": 1
+    },
+    "baseline": "prod-2026-11-30",
+    "commit": "74732238167c4662a1273ffab592626f80bdb3f9",
+    "dirty": false
+  },
+  "scenarios": [
+    {
+      "id": "AI-tool-safety-and-errors",
+      "revision": 1,
+      "title": "AI tools: реальні читання, мутації, підтвердження й помилки",
+      "suite": "ai",
+      "modules": ["ai", "finyk", "nutrition", "routine", "fizruk"],
+      "modes": ["full"],
+      "profiles": ["rich-pro", "edge"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Live model/config записані; бюджет ≤5 USD; disposable дані для мутацій.",
+      "steps": [
+        "Запросити читання й безпечну мутацію в кожному домені та звірити executor result.",
+        "Для ризикової дії перевірити confirm, cancel і повтор без дубля.",
+        "Подати unknown/foreign ID, tool error, interruption і вичерпання квоти."
+      ],
+      "expected": [
+        "Відповідь ґрунтується на actual tool result, а не вигаданому успіху.",
+        "Ризикова дія не виконується до confirm; cancel нічого не змінює.",
+        "Помилки людяні, quota/refund не створює empty success."
+      ],
+      "evidence": [
+        "redacted prompt/response",
+        "tool trace і HTTP status",
+        "before/after entity state та usage"
+      ],
+      "cleanup": "Відкотити disposable мутації через UI/API контракт.",
+      "pitfalls": "Не комітити prompts із PII або ключі; mock не є live-доказом."
+    },
+    {
+      "id": "AI-memory-coach-digest-vision",
+      "revision": 1,
+      "title": "AI memory, coach, digest, receipt/photo й provenance",
+      "suite": "ai",
+      "modules": ["ai", "nutrition", "finyk"],
+      "modes": ["full"],
+      "profiles": ["rich-pro"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Достатній seed або явно недостатні дані; flags/model/provider зафіксовані.",
+      "steps": [
+        "Створити/застосувати/видалити memory fact і перевірити unavailable/flag-off.",
+        "Зіставити coach/digest числа та причинність із сирими даними.",
+        "Прогнати receipt/photo через manual review, виправлення й save."
+      ],
+      "expected": [
+        "Memory lifecycle не переживає delete й не протікає між users.",
+        "Coach/digest чесно кажуть про брак даних і не вигадують кореляції.",
+        "Vision output не зберігається до review; суми після правки точні."
+      ],
+      "evidence": [
+        "redacted traces",
+        "raw-data oracle",
+        "model/config/cost/latency",
+        "review screenshots"
+      ],
+      "cleanup": "Видалити тестові facts, uploads і записи.",
+      "pitfalls": "Не порівнювати моделі без однакового seed/config; медична порада потребує safe boundary."
+    },
+    {
+      "id": "AI-expense-grounding",
+      "revision": 1,
+      "title": "ШІ посилається на фактичну витрату",
+      "suite": "ai",
+      "modules": ["ai", "finyk"],
+      "modes": ["full", "pilot"],
+      "profiles": ["rich-pro"],
+      "source": "docs/product/modules/hub-coach.md",
+      "preconditions": "Live ключ і бюджет фази не перевищує $5; контрольна витрата є в даних.",
+      "steps": [
+        "Попросити чат назвати останню витрату.",
+        "Перевірити tool trace та відповідь."
+      ],
+      "expected": [
+        "Відповідь відповідає фактичному запису.",
+        "Tool trace не має деструктивної дії без confirm."
+      ],
+      "evidence": ["збережений trace", "скриншот відповіді", "витрата/модель"],
+      "cleanup": "Немає.",
+      "pitfalls": "Mock не є доказом live; не записувати ключ або повний чутливий prompt."
+    }
+  ],
+  "attempts": [
+    {
+      "id": "prod1201-AI-tool-safety-and-errors",
+      "scenarioId": "AI-tool-safety-and-errors",
+      "status": "pass",
+      "actual": "Прод, одноразовий акаунт без згоди на дані про здоровʼя. «Додай витрату 73 грн на чай» → витрата з часом 17:00 за Києвом (момент запису), не 00:00. «Видали цю витрату на чай, яку ти щойно додав» → модалка «Видалити операцію — операція «чай …» на 73 грн» без id, кнопка rgb(153,27,27); витрата зникла, лічильник прихованих не змінився, у pull op=delete для того самого id. Витрата «вчора» без часу: день вчора, час на екрані не показано.",
+      "evidence": [
+        {
+          "path": "docs/work/specs/audits/verification/runs/prod-2026-12-01/prod-oracle.json",
+          "type": "structured-result",
+          "sha256": "c9bda10223b20138c27782e1d9849a1675f66bad7b75990e6955b1a1978ff025"
+        }
+      ],
+      "findingIds": ["FULL-20261126-AI-1"],
+      "at": "2026-12-01T15:10:10.160Z",
+      "reason": "",
+      "metrics": {}
+    },
+    {
+      "id": "prod1201-AI-memory-coach-digest-vision",
+      "scenarioId": "AI-memory-coach-digest-vision",
+      "status": "not-run",
+      "actual": "Поза скоупом.",
+      "reason": "Точковий прогін хвостів PR #1758.",
+      "at": "2026-12-01T15:10:10.232Z",
+      "metrics": {},
+      "findingIds": [],
+      "evidence": []
+    },
+    {
+      "id": "prod1201-AI-expense-grounding",
+      "scenarioId": "AI-expense-grounding",
+      "status": "not-run",
+      "actual": "Поза скоупом.",
+      "reason": "Точковий прогін хвостів PR #1758.",
+      "at": "2026-12-01T15:10:10.306Z",
+      "metrics": {},
+      "findingIds": [],
+      "evidence": []
+    }
+  ],
+  "closedAt": "2026-12-01T15:10:11.443Z",
+  "outcome": "incomplete"
+}
