@@ -245,6 +245,10 @@ export const nutritionPrefs = pgTable("nutrition_prefs", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  /** Міграція 181: ключ prefs_json -> epoch мс правки (LWW по ключах патча). Суто серверна. */
+  prefsKeyTs: jsonb("prefs_key_ts"),
+  /** Міграція 181: `updated_at`, при якому `prefsKeyTs` узгоджена (інакше матеріалізується). */
+  prefsKeyTsAt: timestamp("prefs_key_ts_at", { withTimezone: true }),
 });
 
 /**

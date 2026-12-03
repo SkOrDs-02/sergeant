@@ -379,6 +379,23 @@ describe("buildMeExport: первинні записи поза чотирма �
     }
   });
 
+  it("службові мітки LWW nutrition_prefs (prefs_key_ts*) не потрапляють у файл", async () => {
+    const tables = seed();
+    tables["nutrition_prefs"] = [
+      {
+        user_id: "user-A",
+        prefs_json: { dailyTargetKcal: 2100 },
+        prefs_key_ts: { dailyTargetKcal: 1 },
+        prefs_key_ts_at: T0,
+        updated_at: T0,
+      },
+    ];
+    const result = await build(fakeDb(tables));
+    const json = JSON.stringify(result);
+    expect(json).toContain("dailyTargetKcal");
+    expect(json).not.toContain("prefs_key_ts");
+  });
+
   it("BIGINT і NUMERIC приходять числами, а не рядками (Hard Rule #1)", async () => {
     const { data } = await build(fakeDb(seed()));
 

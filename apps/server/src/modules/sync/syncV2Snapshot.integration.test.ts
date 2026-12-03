@@ -378,6 +378,22 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     });
   });
 
+  it("nutrition_prefs: серверні мітки LWW (prefs_key_ts*) не потрапляють у знімок", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    await testPool!.query(
+      `INSERT INTO nutrition_prefs
+         (user_id, prefs_json, prefs_key_ts, prefs_key_ts_at)
+       VALUES ($1, '{"a":1}', '{"a":1}', NOW())`,
+      [u],
+    );
+    const page = await snapshotPage(u, { tables: ["nutrition_prefs"] });
+    const row = page.ops.find((o) => o.table === "nutrition_prefs")!.row;
+    expect(row["prefs_json"]).toEqual({ a: 1 });
+    expect(row).not.toHaveProperty("prefs_key_ts");
+    expect(row).not.toHaveProperty("prefs_key_ts_at");
+  });
+
   it("обходить УСІ таблиці реєстру sync (PK з каталогу) без помилок", async (ctx) => {
     if (!ready) return ctx.skip();
     const { SYNC_V2_SUPPORTED_TABLES } = await import("./syncV2.js");

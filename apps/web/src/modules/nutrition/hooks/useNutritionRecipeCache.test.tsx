@@ -128,6 +128,7 @@ describe("useNutritionRecipeCache", () => {
             menuSubTab: "recipes" as MenuSubTab,
             recipeCacheKey: p.key,
             equipmentKey: p.eq,
+            recipesCount: 2,
             ...setters,
           }),
         { initialProps: { key: "a", eq: "" } },
@@ -140,6 +141,31 @@ describe("useNutritionRecipeCache", () => {
         recipesRaw: "",
       });
       rerender({ key: "a", eq: "" });
+      expect(result.current.equipmentChanged).toBe(false);
+    });
+
+    it("новий акаунт: добірки немає, зміна списку підказки не ставить", () => {
+      readMock.mockReturnValue(null);
+      const setters = {
+        setRecipes: vi.fn(),
+        setRecipesRaw: vi.fn(),
+        setRecipesTried: vi.fn(),
+      };
+      const { result, rerender } = renderHook(
+        (p: { key: string; eq: string }) =>
+          useNutritionRecipeCache({
+            activePage: "menu" as NutritionPage,
+            menuSubTab: "recipes" as MenuSubTab,
+            recipeCacheKey: p.key,
+            equipmentKey: p.eq,
+            recipesCount: 0,
+            ...setters,
+          }),
+        { initialProps: { key: "a", eq: "" } },
+      );
+      rerender({ key: "b", eq: "airfryer" });
+      expect(result.current.equipmentChanged).toBe(false);
+      rerender({ key: "c", eq: "airfryer,oven" });
       expect(result.current.equipmentChanged).toBe(false);
     });
 
@@ -189,6 +215,7 @@ describe("useNutritionRecipeCache", () => {
               recipeCacheKey: p.key,
               equipmentKey: p.eq,
               equipmentReady: p.ready,
+              recipesCount: 2,
               ...setters,
             }),
           { initialProps: { page, ready, eq, key } },
@@ -231,6 +258,89 @@ describe("useNutritionRecipeCache", () => {
         });
         expect(setters.setRecipes).toHaveBeenCalledWith([]);
         expect(result.current.equipmentChanged).toBe(true);
+      });
+    });
+
+    describe("підказка і разовий вибір (С1, повтор)", () => {
+      type P = {
+        key: string;
+        list: string;
+        pref: string;
+        tried: boolean;
+        n?: number;
+      };
+      function setup() {
+        readMock.mockReturnValue(null);
+        const setters = {
+          setRecipes: vi.fn(),
+          setRecipesRaw: vi.fn(),
+          setRecipesTried: vi.fn(),
+        };
+        const hook = renderHook(
+          (p: P) =>
+            useNutritionRecipeCache({
+              activePage: "menu" as NutritionPage,
+              menuSubTab: "recipes" as MenuSubTab,
+              recipeCacheKey: p.key,
+              equipmentKey: p.list,
+              preferredKey: p.pref,
+              recipesTried: p.tried,
+              recipesCount: p.n ?? 2,
+              ...setters,
+            }),
+          {
+            initialProps: {
+              key: "k0",
+              list: "a",
+              pref: "",
+              tried: false,
+            } as P,
+          },
+        );
+        return hook;
+      }
+
+      it("список -> генерація -> лише разовий вибір: підказки немає", () => {
+        const { result, rerender } = setup();
+        rerender({ key: "k1", list: "b", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(true);
+        // генерація завершилась: добірка під нову техніку з'явилась
+        rerender({ key: "k1", list: "b", pref: "", tried: true });
+        expect(result.current.equipmentChanged).toBe(false);
+        // змінюємо лише разовий вибір: очищення без підказки
+        rerender({ key: "k2", list: "b", pref: "grill", tried: false });
+        expect(result.current.equipmentChanged).toBe(false);
+        // і його скидання теж
+        rerender({ key: "k1", list: "b", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(false);
+      });
+
+      it("контроль: лише разовий вибір без зміни списку підказки не дає", () => {
+        const { result, rerender } = setup();
+        rerender({ key: "k2", list: "a", pref: "grill", tried: false });
+        expect(result.current.equipmentChanged).toBe(false);
+      });
+
+      it("список -> без генерації -> разовий вибір: підказка лишається", () => {
+        const { result, rerender } = setup();
+        rerender({ key: "k1", list: "b", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(true);
+        rerender({ key: "k2", list: "b", pref: "grill", tried: false });
+        expect(result.current.equipmentChanged).toBe(true);
+        rerender({ key: "k1", list: "b", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(true);
+      });
+
+      it("список -> повернення добірки з кешу: підказка знята", () => {
+        const { result, rerender } = setup();
+        rerender({ key: "k1", list: "b", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(true);
+        readMock.mockReturnValue({
+          recipes: [{ id: "x", title: "Курка" }],
+          recipesRaw: "",
+        });
+        rerender({ key: "k0", list: "a", pref: "", tried: false });
+        expect(result.current.equipmentChanged).toBe(false);
       });
     });
 

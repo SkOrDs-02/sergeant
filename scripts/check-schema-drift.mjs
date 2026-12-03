@@ -558,6 +558,18 @@ function isWhitelisted(table, column) {
 // mirror, ensure the SQLite counterpart uses the same `<name>_json` convention and
 // add both sides here.
 const PG_SQLITE_CROSS_WHITELIST = [
+  // nutrition_prefs — серверні мітки LWW по ключах патча (міграція 181);
+  // клієнт їх не бачить (вирізані зі snapshot, pull і журнал будують рядок самі).
+  {
+    table: "nutrition_prefs",
+    column: "prefs_key_ts",
+    reason: "Server-only per-key LWW map (migration 181); not synced to client",
+  },
+  {
+    table: "nutrition_prefs",
+    column: "prefs_key_ts_at",
+    reason: "Server-only per-key LWW consistency marker (migration 181)",
+  },
   // finyk_prefs — JSONB array columns renamed to *_json in SQLite
   {
     table: "finyk_prefs",

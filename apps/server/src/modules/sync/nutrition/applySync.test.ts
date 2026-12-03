@@ -247,7 +247,13 @@ describe("applyNutritionPrefs", () => {
 
     const insert = lastQuery(fake);
     expect(insert.sql).toContain("INSERT INTO nutrition_prefs");
-    expect(insert.params).toEqual(["user-1", "{}", null, clientTs, clientTs]);
+    expect(insert.params).toEqual([
+      "user-1",
+      "{}",
+      null,
+      clientTs,
+      JSON.stringify({ "@active_pantry_id": clientTs.getTime() }),
+    ]);
   });
 });
 
