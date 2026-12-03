@@ -459,33 +459,15 @@ export function ManualExpenseSheet({
     setAiAppliedCategory,
   });
 
-  const { markSaved, getGuardRev } = useManualExpenseSessionDraft(
+  const formValues = { description, amount, category, date, kind, account };
+  const { markSaved, getGuardRev, getGuardKey } = useManualExpenseSessionDraft(
     open,
     isEditing,
-    {
-      description,
-      amount,
-      category,
-      date,
-      kind,
-      account,
-      draftTags,
-      pendingTag,
-      knownTags,
-      baseline,
-    },
+    { ...formValues, draftTags, pendingTag, knownTags, baseline },
   );
 
   useManualExpenseLockDraft(keepDraftUnderLock, open, isEditing, {
-    values: {
-      description,
-      amount,
-      category,
-      date,
-      kind,
-      account,
-      tags: draftTags,
-    },
+    values: { ...formValues, tags: draftTags },
     restore: {
       reset,
       setKind,
@@ -495,6 +477,7 @@ export function ManualExpenseSheet({
         setBaseline((b) => baselineAfterLockRestore(b, restored)),
     },
     getSessionRev: getGuardRev,
+    getSessionKey: getGuardKey,
   });
 
   const sortedCategories = useMemo(

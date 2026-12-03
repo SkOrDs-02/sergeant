@@ -25,7 +25,6 @@
 import type { Rule } from "../types.js";
 import {
   financeExcludedTxIds,
-  isManualExpenseExcluded,
   type FinanceContext,
 } from "../financeContext.js";
 import {
@@ -34,8 +33,8 @@ import {
   kyivHour,
   toKyivISODate,
 } from "@sergeant/shared";
-import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain/lib/spending";
 import { shiftDayKey } from "@sergeant/finyk-domain/domain/weekSlices";
+import { paceWindowSpend } from "./paceSpend.js";
 import { DAILY_PACE_REC_ID } from "./paceSignals.js";
 
 const MIN_PREV7_SUM = 700;
@@ -70,32 +69,9 @@ export function evaluateDailyPace(ctx: FinanceContext): DailyPaceSignal | null {
   const weekAgoMs = kyivDayStartMs(shiftDayKey(todayKey, -7));
   const excludedTxIds = financeExcludedTxIds(ctx);
 
-  // Банк — через канонічний агрегатор (враховує спліти й виключені id),
-  // ручні витрати — окремо, calcFinykPeriodAggregate їх не бачить.
-  const bankSpend = (start: number, end: number): number =>
-    calcFinykPeriodAggregate(ctx.transactions, {
-      start,
-      end,
-      excludedTxIds,
-      txSplits: ctx.txSplits ?? {},
-    }).totalSpent;
-
-  let todayManual = 0;
-  let prev7Manual = 0;
-  for (const me of ctx.manualExpenses) {
-    if (isManualExpenseExcluded(excludedTxIds, me)) continue;
-    const ts = new Date(me.date).getTime();
-    if (!Number.isFinite(ts)) continue;
-    const abs = Math.abs(Number(me.amount) || 0);
-    if (ts >= todayMs) {
-      if (ts < tomorrowMs) todayManual += abs;
-    } else if (ts >= weekAgoMs) {
-      prev7Manual += abs;
-    }
-  }
-
-  const todaySpend = bankSpend(todayMs, tomorrowMs) + todayManual;
-  const prev7Spend = bankSpend(weekAgoMs, todayMs) + prev7Manual;
+  // Банк і ручні витрати, з кредитами повернень в одному агрегаті (paceSpend).
+  const todaySpend = paceWindowSpend(ctx, excludedTxIds, todayMs, tomorrowMs);
+  const prev7Spend = paceWindowSpend(ctx, excludedTxIds, weekAgoMs, todayMs);
 
   if (prev7Spend < MIN_PREV7_SUM) return null;
   if (todaySpend < MIN_TODAY_SUM) return null;

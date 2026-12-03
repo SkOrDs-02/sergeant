@@ -57,7 +57,12 @@ export function baselineAfterLockRestore(
   return {
     ...b,
     restoredRev: rev,
-    restoredKey: manualExpenseDraftContentKey(restored),
+    // Ввід, що не встиг до debounce, відрізняється від `sessionKey` і тому
+    // вважається новим; без поля (старі записи) — зміст самої чернетки замку.
+    restoredKey:
+      typeof restored.sessionKey === "string"
+        ? restored.sessionKey
+        : manualExpenseDraftContentKey(restored),
   };
 }
 

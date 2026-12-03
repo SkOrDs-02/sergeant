@@ -23,12 +23,19 @@ export interface ManualExpenseLockDraft {
    * рядок, або `null` — чернетки сесії форма не мала. Відсутнє в старих записах.
    */
   sessionRev?: string | null | undefined;
+  /**
+   * Зміст форми (`manualExpenseDraftContentKey`), який збігався зі сховищем під
+   * `sessionRev`: останнє записане чи відновлене. Відсутнє в старих записах.
+   */
+  sessionKey?: string | null | undefined;
 }
 
 interface Options {
-  values: Omit<ManualExpenseLockDraft, "sessionRev">;
+  values: Omit<ManualExpenseLockDraft, "sessionRev" | "sessionKey">;
   /** Поточна охоронна ревізія форми (читається в момент знімка). */
   getSessionRev?: () => string | null;
+  /** Зміст, записаний під цією ревізією (див. `sessionKey`). */
+  getSessionKey?: () => string | null;
   restore: {
     reset: (v: {
       description: string;
@@ -51,7 +58,7 @@ export function useManualExpenseLockDraft(
   enabled: boolean,
   open: boolean,
   isEditing: boolean,
-  { values, restore, getSessionRev }: Options,
+  { values, restore, getSessionRev, getSessionKey }: Options,
 ): void {
   const { description, amount, category, date, kind, account, tags } = values;
   const dirty = description.trim() !== "" || amount !== "";
@@ -71,10 +78,14 @@ export function useManualExpenseLockDraft(
             get sessionRev() {
               return getSessionRev ? getSessionRev() : undefined;
             },
+            get sessionKey() {
+              return getSessionKey ? getSessionKey() : undefined;
+            },
           }
         : null,
     [
       getSessionRev,
+      getSessionKey,
       open,
       isEditing,
       dirty,

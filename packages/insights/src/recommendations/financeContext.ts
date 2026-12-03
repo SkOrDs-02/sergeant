@@ -6,6 +6,7 @@ import {
   limitBudgetCategoryIds,
   type LimitUsageEntry,
 } from "@sergeant/finyk-domain/domain/budget";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundNet";
 import type { TxSplitsLike } from "@sergeant/finyk-domain/lib/transactions";
 
 export interface Transaction {
@@ -70,6 +71,13 @@ export interface FinanceContext {
   excludedTxIds?: ReadonlySet<string>;
   /** Спліт-мапа транзакцій (id → частини за категоріями), для getTxStatAmount/calcFinykPeriodAggregate. */
   txSplits?: TxSplitsLike;
+  /**
+   * Підтверджені повернення (`finyk_excluded_stat_txs` + маркер
+   * `refund:<cat>` у `finyk_tx_cats`). Правила темпу (`spendingVelocity`,
+   * `dailyVsWeeklyPace`) віднімають їх так само, як План/Огляд: по категорії
+   * `max(0, витрати − кредити)` у вікні. Без поля чи порожнє: числа без змін.
+   */
+  refundCredits?: readonly RefundCredit[];
   thisMonthTx: Transaction[];
   /**
    * Стан кожного ліміту з `calcLimitUsages` (finyk-domain): той самий
@@ -124,4 +132,27 @@ export function isManualExpenseExcluded(
 ): boolean {
   const id = manualExpenseTxId(me);
   return id !== null && excluded.has(id);
+}
+
+/**
+ * Опції нетто-повернень для `calcFinykPeriodAggregate`: кредити плюс мапи, за
+ * якими резолвиться категорія. Без кредитів повертає порожній обʼєкт, тож
+ * агрегатор рахує сирий підсумок так само, як до повернень.
+ */
+export function refundNetOptions(
+  ctx: Pick<
+    FinanceContext,
+    "refundCredits" | "txCategories" | "customCategories"
+  >,
+): {
+  refundCredits?: readonly RefundCredit[];
+  txCategories?: Record<string, string>;
+  customCategories?: readonly { id: string; label: string }[];
+} {
+  if (!ctx.refundCredits || ctx.refundCredits.length === 0) return {};
+  return {
+    refundCredits: ctx.refundCredits,
+    txCategories: ctx.txCategories,
+    customCategories: ctx.customCategories,
+  };
 }

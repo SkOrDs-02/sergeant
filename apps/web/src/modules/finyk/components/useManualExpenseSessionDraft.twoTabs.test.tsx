@@ -214,7 +214,11 @@ describe("чернетка ручної витрати: дві вкладки", 
     });
 
     /** Вкладка повернулась з замку ПІСЛЯ того, як сховище вже оновила інша. */
-    function openLockTabRestored(sessionRev: string | null, amount = "77") {
+    function openLockTabRestored(
+      sessionRev: string | null,
+      amount = "77",
+      sessionKey?: string | null,
+    ) {
       const init = initNewEntry({
         initialCategory: null,
         initialDescription: null,
@@ -226,7 +230,7 @@ describe("чернетка ручної витрати: дві вкладки", 
         defaultAccount: null,
         lockDraftPending: true,
       });
-      const restored = { ...lockValues, amount, sessionRev };
+      const restored = { ...lockValues, amount, sessionRev, sessionKey };
       const input: ManualExpenseSessionDraftInput = {
         ...lockValues,
         amount,
@@ -256,7 +260,11 @@ describe("чернетка ручної витрати: дві вкладки", 
       expect(rawDraft()).toBeNull();
 
       // B розблокувалась з чернетки замку, що несе ревізію сесійної чернетки.
-      const tabB = openLockTabRestored("rev-1");
+      const tabB = openLockTabRestored(
+        "rev-1",
+        "77",
+        manualExpenseDraftContentKey(lockValues),
+      );
       await new Promise((r) =>
         setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
       );
@@ -264,6 +272,33 @@ describe("чернетка ручної витрати: дві вкладки", 
       tabB.close();
       expect(rawDraft()).toBeNull();
       expect(peekManualExpenseSessionDraft()).toBeNull();
+    });
+
+    it("ввід A, що не встиг до debounce, після гонки з B не губиться: пишеться при закритті", async () => {
+      // A записала 55 (rev-A1), потім ввела 57 без запису й пішла під замок.
+      // B встигла відновити 55 і переписала ревізію (rev-B1).
+      seed("55", "rev-B1");
+      const sessionKey = manualExpenseDraftContentKey({
+        ...lockValues,
+        amount: "55",
+      });
+      const tabA = openLockTabRestored("rev-A1", "57", sessionKey);
+      await new Promise((r) =>
+        setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
+      );
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("57");
+      tabA.close();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("57");
+    });
+
+    it("ввід A без sessionKey (старий запис) і чужа ревізія: лишається заблокованим", async () => {
+      seed("55", "rev-B1");
+      const tabA = openLockTabRestored("rev-A1", "57");
+      await new Promise((r) =>
+        setTimeout(r, MANUAL_EXPENSE_DRAFT_DEBOUNCE_MS + 150),
+      );
+      tabA.close();
+      expect(peekManualExpenseSessionDraft()?.amount).toBe("55");
     });
 
     it("чернетка замку без сесійної ревізії (форма не писала), порожнє сховище: закриття зберігає форму", () => {
