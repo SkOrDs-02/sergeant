@@ -4001,6 +4001,13 @@
       "canonical_owner": "docs/work/specs/audits/ai-abuse-2026-08-05.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/work/specs/audits/ai-layer-2026-12-03.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/ai-layer-2026-12-03.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
       "new_path": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
       "action": "keep",
@@ -5282,6 +5289,20 @@
       "canonical_owner": "docs/work/specs/planning/model-eval-2026-08-25.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/work/specs/planning/model-eval-2026-12-03-zdr.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03-zdr.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/work/specs/planning/model-eval-2026-12-03.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03.md"
+    },
+    {
       "old_path": "docs/work/specs/planning/nutrition-my-products.md",
       "new_path": "docs/work/specs/planning/nutrition-my-products.md",
       "action": "keep",
@@ -5378,6 +5399,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/planning/vision-eval-2026-08-25.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/work/specs/planning/vision-eval-2026-12-03.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/planning/vision-eval-2026-12-03.md"
     },
     {
       "old_path": "docs/work/specs/pr-body-validator-template-race.md",
