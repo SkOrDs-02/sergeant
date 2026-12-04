@@ -66,11 +66,14 @@ const QUERY_TOOLS: ReadonlySet<string> = new Set([
   "query_workouts",
   "exercise_progress",
   "training_stats",
+  "query_body_log",
   // Routine + Nutrition (PR3)
   "query_habits",
   "habit_correlation",
   "query_nutrition",
   "nutrition_averages",
+  "query_pantry",
+  "query_shopping_list",
 ]);
 
 /**
@@ -82,6 +85,8 @@ const DELETION_TOOLS: ReadonlySet<string> = new Set([
   "delete_transaction",
   "forget",
   "clear_pantry",
+  "delete_habit",
+  "delete_meal",
 ]);
 
 /** Чи інструмент справді щось видаляє (червона кнопка лише для таких). */
@@ -112,6 +117,10 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "recurring_expense",
   "export_report",
   "import_monobank_range",
+  "update_transaction",
+  "delete_debt",
+  "delete_receivable",
+  "settle_receivable",
   // Routine
   "mark_habit_done",
   "create_habit",
@@ -124,6 +133,10 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "pause_habit",
   "reorder_habits",
   "habit_stats",
+  "delete_habit",
+  "skip_habit",
+  "add_habit_note",
+  "remove_reminder",
   // Nutrition
   "log_water",
   "log_meal",
@@ -135,6 +148,11 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "suggest_meal",
   "copy_meal_from_date",
   "plan_meals_for_day",
+  "delete_meal",
+  "update_meal",
+  "add_to_pantry",
+  "check_shopping_item",
+  "remove_shopping_item",
   // Fizruk
   "start_workout",
   "log_set",
@@ -146,6 +164,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "suggest_workout",
   "copy_workout",
   "compare_progress",
+  "delete_workout",
   // Cross-module
   "morning_briefing",
   "weekly_summary",
@@ -162,6 +181,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "convert_units",
   "save_note",
   "list_notes",
+  "delete_note",
   "export_module_data",
   // Memory
   "remember",

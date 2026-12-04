@@ -11,6 +11,7 @@ import {
 import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
 import type {
   FizrukData,
+  MeasurementEntry,
   Workout as DomainWorkout,
 } from "@sergeant/fizruk-domain";
 import type { Workout } from "../types";
@@ -131,6 +132,12 @@ export function persistFizrukCustomExercises(
 export function readFizrukDailyLog(): FizrukDailyLogEntryLike[] {
   const cache = getCachedFizrukSqliteState();
   return cache.refreshedAt === null ? [] : cache.dailyLog;
+}
+
+/** Заміри з того самого SQLite-кешу, що читає Фізрук (холодний кеш = `[]`). */
+export function readFizrukMeasurements(): MeasurementEntry[] {
+  const cache = getCachedFizrukSqliteState();
+  return cache.refreshedAt === null ? [] : cache.measurements;
 }
 
 /**

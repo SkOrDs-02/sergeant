@@ -20,7 +20,7 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   const workouts = readFizrukWorkouts();
   const completed = workouts.filter((w) => w.endedAt);
   if (completed.length === 0) {
-    return `Немає історії тренувань. Рекомендую почати з full-body тренування: присідання, жим лежачи, тяга, підтягування.${focus ? ` (фокус: ${focus})` : ""}`;
+    return `Немає завершених тренувань: історії для поради немає.${focus ? ` Бажаний фокус: ${focus}.` : ""}`;
   }
   const muscleLastTrained: Record<string, number> = {};
   for (const w of completed) {
@@ -73,7 +73,7 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   }
   parts.push(`Всього завершених: ${completed.length}`);
   if (focus) parts.push(`Бажаний фокус: ${focus}`);
-  return parts.join(". ") + ". Рекомендацію сформовано на основі цих даних.";
+  return parts.join(". ") + ".";
 }
 
 export function compareProgress(

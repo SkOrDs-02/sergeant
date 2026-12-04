@@ -1,11 +1,16 @@
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { readFizrukWorkouts } from "./fizrukActions/shared";
+import {
+  readFizrukDailyLog,
+  readFizrukMeasurements,
+  readFizrukWorkouts,
+} from "./fizrukActions/shared";
 import { clamp, clampDays, normalizeText, round } from "./queryArgs";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import { isWorkingSet, workoutTonnageKg } from "@sergeant/fizruk-domain";
 import type { ChatAction, ChatActionResult } from "./types";
 import { itemTonnageKg } from "@sergeant/fizruk-domain/lib/workoutStats";
 import { formatNumberUk } from "@sergeant/shared";
+import { formatDateShort } from "@shared/lib/time/formatDate";
 
 /**
  * Read-only "talk to your data" виконавці для Фізрука (PR2 talk-to-your-data).
@@ -36,6 +41,11 @@ interface ExerciseProgressAction {
 interface TrainingStatsAction {
   name: "training_stats";
   input: { period_days?: number | string; top?: number | string };
+}
+
+interface QueryBodyLogAction {
+  name: "query_body_log";
+  input: { metric?: string; period_days?: number | string };
 }
 
 const DAY_MS = 86_400_000;
@@ -108,7 +118,7 @@ export function queryWorkouts(action: QueryWorkoutsAction): ChatActionResult {
     .map((w) => {
       const names = w.items.map((it) => it.nameUk).join(", ") || "без вправ";
       const sets = w.items.reduce((s, it) => s + workingSets(it).length, 0);
-      return `${dayLabel(w)}: ${names} · ${sets} підх. · ${formatNumberUk(round(workoutVolume(w)))} кг×повт`;
+      return `${dayLabel(w)} (id:${w.id}): ${names} · ${sets} підх. · ${formatNumberUk(round(workoutVolume(w)))} кг×повт`;
     })
     .join("; ");
   const more =
@@ -216,6 +226,76 @@ export function trainingStats(action: TrainingStatsAction): ChatActionResult {
   ].join("\n");
 }
 
+type BodyMetric = {
+  label: string;
+  unit: string;
+  /** Поле у замірах (`MeasurementEntry`) і/або в щоденному журналі. */
+  measurement?: string;
+  log?: string;
+};
+
+const BODY_METRICS: Readonly<Record<string, BodyMetric>> = {
+  weight: {
+    label: "Вага",
+    unit: "кг",
+    measurement: "weightKg",
+    log: "weightKg",
+  },
+  body_fat: { label: "Відсоток жиру", unit: "%", measurement: "bodyFatPct" },
+  waist: { label: "Талія", unit: "см", measurement: "waistCm" },
+  chest: { label: "Груди", unit: "см", measurement: "chestCm" },
+  hips: { label: "Стегна", unit: "см", measurement: "hipsCm" },
+  neck: { label: "Шия", unit: "см", measurement: "neckCm" },
+  sleep: { label: "Сон", unit: "год", log: "sleepHours" },
+  energy: { label: "Енергія", unit: "/5", log: "energyLevel" },
+  mood: { label: "Настрій", unit: "/5", log: "moodScore" },
+};
+
+/** Динаміка показника тіла: заміри + щоденний журнал (вага, сон, енергія, настрій). */
+export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
+  const key = normalizeText(action.input?.metric);
+  const metric = BODY_METRICS[key];
+  if (!metric) {
+    return `Невідомий показник "${key}". Доступні: ${Object.keys(BODY_METRICS).join(", ")}.`;
+  }
+  const days = clampDays(action.input?.period_days, 30);
+  const cutoff = Date.now() - days * DAY_MS;
+  const points: Array<{ ts: number; value: number }> = [];
+  const collect = (rows: ReadonlyArray<object>, field?: string) => {
+    if (!field) return;
+    for (const item of rows) {
+      const row = item as Record<string, unknown>;
+      const ts = new Date(String(row["at"] ?? "")).getTime();
+      const value = Number(row[field]);
+      if (row[field] == null || !Number.isFinite(ts) || ts < cutoff) continue;
+      if (Number.isFinite(value)) points.push({ ts, value });
+    }
+  };
+  collect(readFizrukMeasurements(), metric.measurement);
+  collect(readFizrukDailyLog(), metric.log);
+  if (points.length === 0) {
+    return `Немає записів "${metric.label.toLowerCase()}" за останні ${days} днів.`;
+  }
+  points.sort((a, b) => a.ts - b.ts);
+  const values = points.map((p) => p.value);
+  const first = values[0] ?? 0;
+  const last = values[values.length - 1] ?? 0;
+  const diff = last - first;
+  const fmt = (n: number) => formatNumberUk(n, { maximumFractionDigits: 1 });
+  const lines = [
+    `${metric.label} за ${days} днів (${points.length} записів):`,
+    `Перший: ${fmt(first)} ${metric.unit} → останній: ${fmt(last)} ${metric.unit} (${diff >= 0 ? "+" : ""}${fmt(diff)})`,
+    `Мін: ${fmt(Math.min(...values))} | макс: ${fmt(Math.max(...values))} ${metric.unit}`,
+  ];
+  const recent = points.slice(-7);
+  if (recent.length > 1) {
+    lines.push(
+      `Останні: ${recent.map((p) => `${formatDateShort(new Date(p.ts))} ${fmt(p.value)}`).join("; ")}`,
+    );
+  }
+  return lines.join("\n");
+}
+
 /**
  * Доменний router для read-only fizruk query-tools. Повертає `undefined` для
  * нерелевантних дій, щоб `hubChatActions.dispatch` пішов далі по ланцюгу.
@@ -230,6 +310,8 @@ export function handleQueryFizrukAction(
       return exerciseProgress(action as ExerciseProgressAction);
     case "training_stats":
       return trainingStats(action as TrainingStatsAction);
+    case "query_body_log":
+      return queryBodyLog(action as QueryBodyLogAction);
     default:
       return undefined;
   }

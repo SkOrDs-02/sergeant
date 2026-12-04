@@ -84,4 +84,28 @@ export const ROUTINE_CASES: ToolCase[] = [
     user: "Чи менше я витрачаю в дні, коли роблю ранкову зарядку?",
     accept: ["habit_correlation"],
   },
+  {
+    name: "видалити звичку",
+    user: "Видали звичку «Читання 20 хвилин» остаточно, разом з історією",
+    accept: ["delete_habit"],
+    expectArgs: { delete_habit: { habit_id: "hab_reading" } },
+  },
+  {
+    name: "не зміг через хворобу",
+    user: "Сьогодні не зміг зробити зарядку, захворів",
+    accept: ["skip_habit"],
+    expectArgs: { skip_habit: { habit_id: "hab_morning" } },
+  },
+  {
+    name: "нотатка до звички",
+    user: "Допиши до сьогоднішнього читання нотатку: дочитав розділ про сон",
+    accept: ["add_habit_note"],
+    expectArgs: { add_habit_note: { habit_id: "hab_reading" } },
+  },
+  {
+    name: "прибрати нагадування",
+    user: "Прибери нагадування о 9:00 зі звички пити воду",
+    accept: ["remove_reminder"],
+    expectArgs: { remove_reminder: { habit_id: "hab_water", time: "09:00" } },
+  },
 ];

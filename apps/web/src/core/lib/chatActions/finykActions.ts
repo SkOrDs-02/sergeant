@@ -7,7 +7,10 @@ import {
 import {
   createDebt,
   createReceivable,
+  deleteDebt,
+  deleteReceivable,
   markDebtPaid,
+  settleReceivable,
 } from "./finykActions/debts";
 import { importMonobankRange } from "./finykActions/monobank";
 import { exportReport } from "./finykActions/report";
@@ -21,6 +24,7 @@ import {
   deleteTransaction,
   hideTransaction,
   splitTransaction,
+  updateTransaction,
 } from "./finykActions/transactions";
 import type {
   AddAssetAction,
@@ -31,6 +35,8 @@ import type {
   CreateDebtAction,
   CreateReceivableAction,
   CreateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
   DeleteTransactionAction,
   ExportReportAction,
   FindTransactionAction,
@@ -40,8 +46,10 @@ import type {
   RecurringExpenseAction,
   SetBudgetLimitAction,
   SetMonthlyPlanAction,
+  SettleReceivableAction,
   SplitTransactionAction,
   UpdateBudgetAction,
+  UpdateTransactionAction,
 } from "./types";
 
 /**
@@ -76,6 +84,14 @@ export function handleFinykAction(
       return createTransaction(action as CreateTransactionAction);
     case "delete_transaction":
       return deleteTransaction(action as DeleteTransactionAction);
+    case "update_transaction":
+      return updateTransaction(action as UpdateTransactionAction);
+    case "delete_debt":
+      return deleteDebt(action as DeleteDebtAction);
+    case "delete_receivable":
+      return deleteReceivable(action as DeleteReceivableAction);
+    case "settle_receivable":
+      return settleReceivable(action as SettleReceivableAction);
     case "update_budget":
       return updateBudget(action as UpdateBudgetAction);
     case "mark_debt_paid":

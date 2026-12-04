@@ -587,7 +587,7 @@ describe("log_measurement", () => {
       name: "log_measurement",
       input: { weight_kg: 78.5, waist_cm: 82, chest_cm: 100 },
     });
-    expect(msg).toContain("weightKg=78.5");
+    expect(msg).toContain("вага 78,5 кг");
     // measurements is tombstoned — assert via the dual-write payload, not LS.
     const next = vi.mocked(triggerFizrukDualWrite).mock.calls.at(-1)?.[1];
     const arr = next?.measurements ?? [];

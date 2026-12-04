@@ -171,7 +171,7 @@ describe("create_habit", () => {
     // Фолбек лишається (звичка таки створюється), але вже НЕ мовчазний.
     expect(out).toContain("щодня");
     expect(out).toContain("«flexible»");
-    expect(out).toContain("Рутина");
+    expect(out).toContain("weekly_target");
   });
 
   it("PR-R9: stays silent when the recurrence was applied", () => {

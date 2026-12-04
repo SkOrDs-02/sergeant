@@ -12,13 +12,14 @@ import {
 } from "./crossActions/financeAnalytics";
 import { convertUnits, setGoal } from "./crossActions/goalAndUtility";
 import { forget, myProfile, remember } from "./crossActions/memoryHandlers";
-import { listNotes, saveNote } from "./crossActions/noteHandlers";
+import { deleteNote, listNotes, saveNote } from "./crossActions/noteHandlers";
 import type {
   CategoryBreakdownAction,
   ChatAction,
   ChatActionResult,
   CompareWeeksAction,
   ConvertUnitsAction,
+  DeleteNoteAction,
   DetectAnomaliesAction,
   ExportModuleDataAction,
   ForgetAction,
@@ -62,6 +63,8 @@ export function handleCrossAction(
       return saveNote(action as SaveNoteAction);
     case "list_notes":
       return listNotes(action as ListNotesAction);
+    case "delete_note":
+      return deleteNote(action as DeleteNoteAction);
     case "remember":
       return remember(action as RememberAction);
     case "forget":

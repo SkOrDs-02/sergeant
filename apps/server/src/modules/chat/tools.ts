@@ -122,6 +122,11 @@ const NON_HEALTH_NUTRITION_TOOLS: ReadonlySet<string> = new Set([
   "add_to_shopping_list",
   "consume_from_pantry",
   "clear_pantry",
+  "add_to_pantry",
+  "check_shopping_item",
+  "remove_shopping_item",
+  "query_pantry",
+  "query_shopping_list",
 ]);
 
 /**

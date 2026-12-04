@@ -63,6 +63,8 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       "clear_pantry",
       // B21/B22 (рішення власника 2026-09-29): канали ін'єкції з чужого тексту.
       "create_transaction",
+      // Видаляє звичку разом з усією історією; undo є, але підтвердження до дії.
+      "delete_habit",
       "delete_transaction",
       "export_module_data",
       "forget",

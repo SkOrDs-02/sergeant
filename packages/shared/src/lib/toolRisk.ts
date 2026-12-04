@@ -82,6 +82,12 @@ export const TOOL_RISK: Readonly<Record<string, ToolRisk>> = {
   // тож деструктивний РЕЖИМ звичайного інструмента пройшов би повз нього.
   clear_pantry: "destructive",
 
+  // Видаляє звичку разом з УСІЄЮ історією відміток, нотаток і «не зміг».
+  // Undo-знімок є (відновлює все), але історія, яку людина накопичувала
+  // місяцями, не той випадок, де «виконати й скасувати» достатньо: підтвердження
+  // до дії, а не після. `archive_habit` лишається м'яким шляхом без втрат.
+  delete_habit: "destructive",
+
   // AI-CONTEXT (B21/B22, рішення власника 2026-09-29): три інструменти НЕ
   // незворотні в буквальному сенсі, але вимагають згоди, бо це канали, якими
   // ін'єкція з чужого тексту (призначення платежу Monobank у блоці
@@ -96,6 +102,14 @@ export const TOOL_RISK: Readonly<Record<string, ToolRisk>> = {
   remember: "destructive",
   create_transaction: "destructive",
   export_module_data: "destructive",
+
+  // AI-CONTEXT (2026-12-03): видалення з робочим `undo`, що повертає знімок
+  // (борг, дебіторка, тренування, нотатка). Незворотним було б без знімка,
+  // тож за рішенням #8 це reversible: без модалу, з тостом «скасувати».
+  delete_debt: "reversible",
+  delete_receivable: "reversible",
+  delete_workout: "reversible",
+  delete_note: "reversible",
 
   // Додає id у список прихованих. Зворотна дія існує в UI Фініка.
   hide_transaction: "reversible",

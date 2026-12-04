@@ -106,6 +106,15 @@ const EditHabitInputSchema = z.object({
   emoji: z.string().optional(),
   recurrence: z.string().optional(),
   weekdays: z.array(z.number()).optional(),
+  time_of_day: z.string().optional(),
+  weekly_target: numOrStr.optional(),
+});
+
+const DeleteHabitInputSchema = z.object({ habit_id: z.string().min(1) });
+
+const DeleteMealInputSchema = z.object({
+  date: z.string().min(1),
+  meal_id: z.string().min(1),
 });
 
 const CompleteHabitForDateInputSchema = z.object({
@@ -121,6 +130,7 @@ const LogMealInputSchema = z.object({
   protein_g: numOrStr.optional(),
   fat_g: numOrStr.optional(),
   carbs_g: numOrStr.optional(),
+  date: z.string().optional(),
 });
 
 const LogWaterInputSchema = z.object({
@@ -221,6 +231,10 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "split_transaction",
   "recurring_expense",
   "export_report",
+  "update_transaction",
+  "delete_debt",
+  "delete_receivable",
+  "settle_receivable",
   // fizruk
   "plan_workout",
   "log_set",
@@ -232,6 +246,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "suggest_workout",
   "copy_workout",
   "compare_progress",
+  "delete_workout",
   "calculate_1rm",
   // routine
   "mark_habit_done",
@@ -245,6 +260,10 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "habit_stats",
   "set_habit_schedule",
   "pause_habit",
+  "delete_habit",
+  "skip_habit",
+  "add_habit_note",
+  "remove_reminder",
   "habit_trend",
   // nutrition
   "log_meal",
@@ -257,6 +276,11 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "suggest_meal",
   "copy_meal_from_date",
   "plan_meals_for_day",
+  "delete_meal",
+  "update_meal",
+  "add_to_pantry",
+  "check_shopping_item",
+  "remove_shopping_item",
   // cross
   "morning_briefing",
   "weekly_summary",
@@ -270,6 +294,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "get_daily_series",
   "save_note",
   "list_notes",
+  "delete_note",
   "export_module_data",
   "remember",
   "forget",
@@ -295,9 +320,12 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "query_workouts",
   "exercise_progress",
   "training_stats",
+  "query_body_log",
   // nutrition
   "query_nutrition",
   "nutrition_averages",
+  "query_pantry",
+  "query_shopping_list",
   // async (server-side) — ASYNC_CHAT_ACTION_NAMES in serverActions.ts
   "recall_memory",
 ]);
@@ -322,7 +350,9 @@ const MUTATOR_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   archive_habit: ArchiveHabitInputSchema,
   edit_habit: EditHabitInputSchema,
   complete_habit_for_date: CompleteHabitForDateInputSchema,
+  delete_habit: DeleteHabitInputSchema,
   // nutrition
+  delete_meal: DeleteMealInputSchema,
   log_meal: LogMealInputSchema,
   log_water: LogWaterInputSchema,
   add_to_shopping_list: AddToShoppingListInputSchema,

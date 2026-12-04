@@ -5,6 +5,7 @@ import {
   suggestWorkout,
   weightChart,
 } from "./fizrukActions/analytics";
+import { deleteWorkout } from "./fizrukActions/deleteWorkout";
 import { logWellbeing } from "./fizrukActions/wellbeing";
 import {
   copyWorkout,
@@ -19,6 +20,7 @@ import type {
   ChatActionResult,
   CompareProgressAction,
   CopyWorkoutAction,
+  DeleteWorkoutAction,
   FinishWorkoutAction,
   LogMeasurementAction,
   LogSetAction,
@@ -49,6 +51,8 @@ export function handleFizrukAction(
       return startWorkout(action as StartWorkoutAction);
     case "finish_workout":
       return finishWorkout(action as FinishWorkoutAction);
+    case "delete_workout":
+      return deleteWorkout(action as DeleteWorkoutAction);
     case "log_measurement":
       return logMeasurement(action as LogMeasurementAction);
     case "log_wellbeing":

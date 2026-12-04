@@ -19,6 +19,8 @@ export interface LogMealAction {
     meal_type?: string;
     /** «ГГ:ХХ»; без нього — поточний час пристрою. */
     time?: string;
+    /** YYYY-MM-DD за календарем пристрою; без нього — сьогодні. */
+    date?: string;
   };
 }
 
@@ -99,6 +101,45 @@ export interface PlanMealsForDayAction {
     meals_count?: number | string;
     preferences?: string;
   };
+}
+
+export interface DeleteMealAction {
+  name: "delete_meal";
+  input: { date: string; meal_id: string };
+}
+
+export interface UpdateMealAction {
+  name: "update_meal";
+  input: {
+    date: string;
+    meal_id: string;
+    name?: string;
+    kcal?: number | string;
+    protein_g?: number | string;
+    fat_g?: number | string;
+    carbs_g?: number | string;
+    meal_type?: string;
+  };
+}
+
+export interface AddToPantryAction {
+  name: "add_to_pantry";
+  input: {
+    name: string;
+    qty?: number | string;
+    unit?: string;
+    place?: string;
+  };
+}
+
+export interface CheckShoppingItemAction {
+  name: "check_shopping_item";
+  input: { name: string; checked?: boolean };
+}
+
+export interface RemoveShoppingItemAction {
+  name: "remove_shopping_item";
+  input: { name: string };
 }
 
 // ─── Domain entities (зберігаються в localStorage) ──────────────────────────

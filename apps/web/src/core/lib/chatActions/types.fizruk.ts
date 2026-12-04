@@ -48,6 +48,11 @@ export interface FinishWorkoutAction {
   input: { workout_id?: string };
 }
 
+export interface DeleteWorkoutAction {
+  name: "delete_workout";
+  input: { workout_id: string };
+}
+
 export interface LogMeasurementAction {
   name: "log_measurement";
   input: Record<string, number | string | undefined>;

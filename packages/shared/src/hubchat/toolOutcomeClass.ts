@@ -65,6 +65,10 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   split_transaction: "state-mutating",
   recurring_expense: "state-mutating",
   export_report: "advice",
+  update_transaction: "state-mutating",
+  delete_debt: "state-mutating",
+  delete_receivable: "state-mutating",
+  settle_receivable: "state-mutating",
 
   // ── Query Finyk (read-only) ──────────────────────────────────────
   query_transactions: "advice",
@@ -82,11 +86,13 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   suggest_workout: "advice",
   copy_workout: "state-mutating",
   compare_progress: "advice",
+  delete_workout: "state-mutating",
 
   // ── Query Fizruk (read-only) ──────────────────────────────────────
   query_workouts: "advice",
   exercise_progress: "advice",
   training_stats: "advice",
+  query_body_log: "advice",
 
   // ── Routine ──────────────────────────────────────────────────────
   mark_habit_done: "state-mutating",
@@ -100,6 +106,10 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   habit_stats: "advice",
   set_habit_schedule: "state-mutating",
   pause_habit: "state-mutating",
+  delete_habit: "state-mutating",
+  skip_habit: "state-mutating",
+  add_habit_note: "state-mutating",
+  remove_reminder: "state-mutating",
 
   // ── Query Routine (read-only) ─────────────────────────────────────
   query_habits: "advice",
@@ -118,10 +128,17 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   // Попри назву — лише рахує ккал/розподіл і повертає текст-рекомендацію,
   // жодного daily-plan запису не створює (`nutritionActions.ts`).
   plan_meals_for_day: "advice",
+  delete_meal: "state-mutating",
+  update_meal: "state-mutating",
+  add_to_pantry: "state-mutating",
+  check_shopping_item: "state-mutating",
+  remove_shopping_item: "state-mutating",
 
   // ── Query Nutrition (read-only) ───────────────────────────────────
   query_nutrition: "advice",
   nutrition_averages: "advice",
+  query_pantry: "advice",
+  query_shopping_list: "advice",
 
   // ── Cross-module ───────────────────────────────────────────────────
   morning_briefing: "advice",
@@ -141,6 +158,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   save_note: "state-mutating",
   list_notes: "advice",
   export_module_data: "advice",
+  delete_note: "state-mutating",
 
   // ── Memory ───────────────────────────────────────────────────────
   remember: "state-mutating",

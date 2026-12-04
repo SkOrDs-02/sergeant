@@ -32,6 +32,10 @@ import type {
   SplitTransactionAction,
   RecurringExpenseAction,
   ExportReportAction,
+  UpdateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
+  SettleReceivableAction,
 } from "./types.finyk";
 import type {
   PlanWorkoutAction,
@@ -45,6 +49,7 @@ import type {
   CopyWorkoutAction,
   CompareProgressAction,
   Calculate1rmAction,
+  DeleteWorkoutAction,
 } from "./types.fizruk";
 import type {
   MarkHabitDoneAction,
@@ -59,6 +64,10 @@ import type {
   SetHabitScheduleAction,
   PauseHabitAction,
   HabitTrendAction,
+  DeleteHabitAction,
+  SkipHabitAction,
+  AddHabitNoteAction,
+  RemoveReminderAction,
 } from "./types.routine";
 import type {
   LogMealAction,
@@ -71,6 +80,11 @@ import type {
   SuggestMealAction,
   CopyMealFromDateAction,
   PlanMealsForDayAction,
+  DeleteMealAction,
+  UpdateMealAction,
+  AddToPantryAction,
+  CheckShoppingItemAction,
+  RemoveShoppingItemAction,
 } from "./types.nutrition";
 import type {
   MorningBriefingAction,
@@ -90,6 +104,7 @@ import type {
   ForgetAction,
   MyProfileAction,
   RecallMemoryAction,
+  DeleteNoteAction,
 } from "./types.cross";
 
 // Result-shape для handler-ів.
@@ -118,6 +133,10 @@ export type {
   SplitTransactionAction,
   RecurringExpenseAction,
   ExportReportAction,
+  UpdateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
+  SettleReceivableAction,
   // Domain entities
   BudgetLimit,
   BudgetGoal,
@@ -141,6 +160,7 @@ export type {
   CopyWorkoutAction,
   CompareProgressAction,
   Calculate1rmAction,
+  DeleteWorkoutAction,
   // Domain entities
   WorkoutSet,
   WorkoutItem,
@@ -161,6 +181,10 @@ export type {
   SetHabitScheduleAction,
   PauseHabitAction,
   HabitTrendAction,
+  DeleteHabitAction,
+  SkipHabitAction,
+  AddHabitNoteAction,
+  RemoveReminderAction,
 } from "./types.routine";
 
 export type {
@@ -175,6 +199,11 @@ export type {
   SuggestMealAction,
   CopyMealFromDateAction,
   PlanMealsForDayAction,
+  DeleteMealAction,
+  UpdateMealAction,
+  AddToPantryAction,
+  CheckShoppingItemAction,
+  RemoveShoppingItemAction,
   // Domain entities
   NutritionMeal,
   NutritionDay,
@@ -199,6 +228,7 @@ export type {
   ForgetAction,
   MyProfileAction,
   RecallMemoryAction,
+  DeleteNoteAction,
 } from "./types.cross";
 
 /**
@@ -226,6 +256,10 @@ export type ChatAction =
   | SplitTransactionAction
   | RecurringExpenseAction
   | ExportReportAction
+  | UpdateTransactionAction
+  | DeleteDebtAction
+  | DeleteReceivableAction
+  | SettleReceivableAction
   // fizruk
   | PlanWorkoutAction
   | LogSetAction
@@ -238,6 +272,7 @@ export type ChatAction =
   | CopyWorkoutAction
   | CompareProgressAction
   | Calculate1rmAction
+  | DeleteWorkoutAction
   // routine
   | MarkHabitDoneAction
   | CreateHabitAction
@@ -251,6 +286,10 @@ export type ChatAction =
   | SetHabitScheduleAction
   | PauseHabitAction
   | HabitTrendAction
+  | DeleteHabitAction
+  | SkipHabitAction
+  | AddHabitNoteAction
+  | RemoveReminderAction
   // nutrition
   | LogMealAction
   | LogWaterAction
@@ -262,6 +301,11 @@ export type ChatAction =
   | SuggestMealAction
   | CopyMealFromDateAction
   | PlanMealsForDayAction
+  | DeleteMealAction
+  | UpdateMealAction
+  | AddToPantryAction
+  | CheckShoppingItemAction
+  | RemoveShoppingItemAction
   // cross
   | MorningBriefingAction
   | WeeklySummaryAction
@@ -280,4 +324,5 @@ export type ChatAction =
   | ForgetAction
   | MyProfileAction
   | RecallMemoryAction
+  | DeleteNoteAction
   | { name: string; input: Record<string, unknown> };

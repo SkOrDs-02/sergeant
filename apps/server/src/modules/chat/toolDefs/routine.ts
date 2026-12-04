@@ -15,7 +15,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "mark_habit_done",
     description:
-      "Відмітити звичку як виконану на сьогодні (або на вказану дату). ID звички беріть з блоку [Рутина сьогодні].",
+      "Відмітити звичку виконаною сьогодні (або на дату) — звичайний шлях «я це зробив». ID звички з блоку [Рутина сьогодні].",
     strict: true,
     input_schema: {
       type: "object",
@@ -81,7 +81,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "complete_habit_for_date",
     description:
-      "Позначити або зняти позначку виконання звички на конкретну дату YYYY-MM-DD. Якщо completed=false — знімає позначку; default=true.",
+      "Для минулої дати або зняття відмітки: позначити чи зняти виконання звички на дату YYYY-MM-DD. completed=false знімає; default=true.",
     input_schema: {
       type: "object",
       properties: {
@@ -133,7 +133,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "edit_habit",
     description:
-      "Редагувати існуючу звичку: змінити назву, іконку, розклад. Передавати лише ті поля, які змінюються.",
+      "Редагувати існуючу звичку: назву, іконку, розклад, час доби, «N разів на тиждень». Передавати лише ті поля, які змінюються.",
     input_schema: {
       type: "object",
       properties: {
@@ -154,6 +154,15 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
           description:
             "Нові дні тижня 0-6 для weekly, тиждень починається з понеділка (0 — понеділок, 1 — вівторок, …, 6 — неділя). Узгоджено з set_habit_schedule. Опційно.",
           items: { type: "number" },
+        },
+        time_of_day: {
+          type: "string",
+          description: "Новий час доби HH:MM (опційно)",
+        },
+        weekly_target: {
+          type: "number",
+          description:
+            "Скільки разів на тиждень, ціле 1-7 (опційно): робить звичку гнучкою, діє з наступного понеділка",
         },
       },
       required: ["habit_id"],
@@ -243,6 +252,72 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
       // тримає strict-grammar-бюджет: кожен optional-параметр коштує гілку в
       // граматиці (`strict-normalize.test.ts`).
       required: ["habit_id", "from"],
+    },
+  },
+  {
+    name: "delete_habit",
+    description:
+      "Видалити звичку разом з усією історією відміток. Лише коли людина просить саме видалити; прибрати зі списку без втрати історії — archive_habit.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+      },
+      required: ["habit_id"],
+    },
+  },
+  {
+    name: "skip_habit",
+    description:
+      "Позначити день «не зміг» з причиною (не провал, серію не ламає) або зняти таку позначку (clear=true). Без date — сьогодні.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        date: {
+          type: "string",
+          description: "День YYYY-MM-DD за календарем пристрою (опційно)",
+        },
+        reason: {
+          type: "string",
+          enum: ["sick", "travel", "busy", "rest", "other"],
+          description: "Причина (опційно, default other)",
+        },
+        clear: {
+          type: "boolean",
+          description: "true=зняти позначку «не зміг»",
+        },
+      },
+      required: ["habit_id"],
+    },
+  },
+  {
+    name: "add_habit_note",
+    description:
+      "Дописати нотатку до дня звички («як пройшло»). Без date — сьогодні. Нова нотатка замінює попередню за цей день.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        date: {
+          type: "string",
+          description: "День YYYY-MM-DD за календарем пристрою (опційно)",
+        },
+        note: { type: "string", description: "Текст нотатки, до 500 символів" },
+      },
+      required: ["habit_id", "note"],
+    },
+  },
+  {
+    name: "remove_reminder",
+    description: "Прибрати час нагадування HH:MM зі звички.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        time: { type: "string", description: "Час HH:MM, який прибрати" },
+      },
+      required: ["habit_id", "time"],
     },
   },
 ];

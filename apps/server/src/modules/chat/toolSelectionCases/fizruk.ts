@@ -74,4 +74,14 @@ export const FIZRUK_CASES: ToolCase[] = [
     user: "Повтори моє останнє тренування сьогодні",
     accept: ["copy_workout"],
   },
+  {
+    name: "видалити тренування",
+    user: "Видали вчорашнє тренування, я його запустив помилково",
+    accept: ["delete_workout", "query_workouts"],
+  },
+  {
+    name: "динаміка заміру тіла",
+    user: "Як змінювалась моя талія за останній місяць?",
+    accept: ["query_body_log"],
+  },
 ];

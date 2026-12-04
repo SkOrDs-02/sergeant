@@ -22,9 +22,9 @@ beforeEach(() => {
 // ─── suggestWorkout ───────────────────────────────────────────────────────────
 
 describe("suggestWorkout", () => {
-  it("returns beginner recommendation when no history", () => {
+  it("reports no history without a canned recommendation", () => {
     const result = suggestWorkout({ name: "suggest_workout", input: {} });
-    expect(result).toContain("full-body");
+    expect(result).toContain("історії для поради немає");
   });
 
   it("includes focus when provided with no history", () => {
@@ -62,7 +62,7 @@ describe("suggestWorkout", () => {
       { startedAt: RECENT, endedAt: null, items: [] },
     ] as unknown as ReturnType<typeof readFizrukWorkouts>);
     const result = suggestWorkout({ name: "suggest_workout", input: {} });
-    expect(result).toContain("full-body");
+    expect(result).toContain("історії для поради немає");
   });
 });
 

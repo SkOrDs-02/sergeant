@@ -158,8 +158,15 @@ import { ADVICE_BOUNDARY_RULE } from "../../../lib/adviceBoundary.js";
  *   але агрегація…». Рядок забороняв лише id, тож назви інструментів і
  *   аргументів формально лишались дозволеними. Одноразова cache-prefix
  *   invalidation прийнята (ADR-0039).
+ *
+ * v28 (2026-12-03): у рядку «Бракує id» перелік джерел id виправлено.
+ * Стояло `query_*, aggregate_*, compare_*`, але агрегати й порівняння id не
+ * повертають узагалі, а справжні джерела (`find_transaction`, `my_profile`
+ * для `forget`, `list_notes`) названі не були. Того ж дня реєстр виріс із 77
+ * до 95 інструментів (правка й видалення записів, читання комори, списку
+ * покупок і замірів), тож списки імен по модулях подовшали.
  */
-export const SYSTEM_PROMPT_VERSION = "v27";
+export const SYSTEM_PROMPT_VERSION = "v28";
 
 // AI-CONTEXT: модульний label у промпті відрізняється від `CAPABILITY_MODULE_META.title`,
 // бо UI показує "Фінік", а промпту історично подавали "Фінанси" (тон-нейтральніше для
@@ -333,7 +340,7 @@ export const NUMBER_SANITY_RULE = `- Звір числа перед перека
 export const SCOPE_RULE = `- Працюєш лише з даними цих 4 модулів. Просять інше (код, математику, переклад, загальні знання), коротко відмов.`;
 
 export const NO_INVENTED_ARGS_RULE = `- Інструменти, що змінюють дані, викликай ЛИШЕ з id із блоку ДАНІ. Не вигадуй id і дати.
-- Бракує id: спершу read-інструмент (query_*, aggregate_*, compare_*), потім запис.
+- Бракує id: спершу read-інструмент (find_transaction, query_*, my_profile, list_notes), потім запис.
 - Read дав кілька кандидатів: покажи список і перепитай; один збіг: дій одразу.`;
 
 function formatToolEntry(c: AssistantCapability): string | null {

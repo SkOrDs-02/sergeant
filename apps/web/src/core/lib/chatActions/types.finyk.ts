@@ -92,6 +92,32 @@ export interface DeleteTransactionAction {
   input: { tx_id: string };
 }
 
+export interface UpdateTransactionAction {
+  name: "update_transaction";
+  input: {
+    tx_id: string;
+    amount?: number | string;
+    description?: string;
+    date?: string;
+    category?: string;
+  };
+}
+
+export interface DeleteDebtAction {
+  name: "delete_debt";
+  input: { debt_id: string };
+}
+
+export interface DeleteReceivableAction {
+  name: "delete_receivable";
+  input: { receivable_id: string };
+}
+
+export interface SettleReceivableAction {
+  name: "settle_receivable";
+  input: { receivable_id: string; amount?: number | string; note?: string };
+}
+
 export interface UpdateBudgetAction {
   name: "update_budget";
   input: {
@@ -156,6 +182,9 @@ export interface BudgetLimit {
   id: string;
   type: "limit";
   categoryId: string;
+  /** Повний набір категорій (комбо-ліміт); `categoryId` = перша з них. */
+  categoryIds?: string[];
+  categoryTaxonomyVersion?: 2;
   limit: number;
   period?: "month" | "week" | "one_time";
   createdAt?: string;
@@ -209,6 +238,11 @@ export interface Receivable {
   name: string;
   amount: number;
   linkedTxIds: string[];
+  /** Знімок ролі й суми привʼязки (як у `Debt.txLinks`). */
+  txLinks?: Record<
+    string,
+    { role: "source" | "increase" | "payment"; amount: number }
+  >;
   /** День переносу погашеної дебіторки в архів (`YYYY-MM-DD`). */
   archivedAt?: string | undefined;
 }

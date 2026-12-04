@@ -15,7 +15,7 @@ export interface MorningBriefingAction {
 
 export interface WeeklySummaryAction {
   name: "weekly_summary";
-  input: { include_recommendations?: boolean };
+  input: Record<string, never>;
 }
 
 // ─── Goal / progress ───────────────────────────────────────────────────────
@@ -95,6 +95,11 @@ export interface SaveNoteAction {
 export interface ListNotesAction {
   name: "list_notes";
   input: { tag?: string; limit?: number | string };
+}
+
+export interface DeleteNoteAction {
+  name: "delete_note";
+  input: { note_id: string };
 }
 
 export interface ExportModuleDataAction {

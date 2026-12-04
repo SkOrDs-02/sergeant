@@ -38,6 +38,36 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "query_body_log",
+    description:
+      "Динаміка показника тіла за період: вага, заміри (талія, груди, стегна, шия, % жиру), сон, енергія, настрій. Read-only. Для 'як змінювалась талія', 'скільки я спав'. Повертає перше, останнє, мін, макс і останні записи.",
+    input_schema: {
+      type: "object",
+      properties: {
+        metric: {
+          type: "string",
+          enum: [
+            "weight",
+            "body_fat",
+            "waist",
+            "chest",
+            "hips",
+            "neck",
+            "sleep",
+            "energy",
+            "mood",
+          ],
+          description: "Показник",
+        },
+        period_days: {
+          type: "number",
+          description: "За скільки днів, 1-365 (опційно, default 30)",
+        },
+      },
+      required: ["metric"],
+    },
+  },
+  {
     name: "exercise_progress",
     description:
       "Динаміка прогресу в конкретній вправі (макс. вага, обʼєм, повтори) за період у Фізруці. Read-only. Для 'як змінилась моя жим лежачи за місяць?'. Повертає зміну від першої до останньої сесії та найкращі показники.",

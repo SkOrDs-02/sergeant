@@ -73,9 +73,20 @@ export const UTILITY_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "delete_note",
+    description: "Видалити нотатку за id (id є в list_notes).",
+    input_schema: {
+      type: "object",
+      properties: {
+        note_id: { type: "string", description: "ID нотатки" },
+      },
+      required: ["note_id"],
+    },
+  },
+  {
     name: "export_module_data",
     description:
-      "Експортувати дані модуля у текстовому форматі. 'Експортуй всі тренування' або 'покажи всі звички'",
+      "Показати дані модуля текстом або JSON. Кожен блок обрізається до ~3000 символів (позначка «обрізано»), тож це не повний бекап. 'Експортуй всі тренування'",
     input_schema: {
       type: "object",
       properties: {
@@ -85,7 +96,7 @@ export const UTILITY_TOOLS: AnthropicTool[] = [
         },
         format: {
           type: "string",
-          description: "Формат: text (default), json, csv",
+          description: "Формат: text (default) або json",
         },
       },
       required: ["module"],

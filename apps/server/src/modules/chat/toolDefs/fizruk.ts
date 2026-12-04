@@ -140,6 +140,18 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "delete_workout",
+    description:
+      "Видалити тренування за id (id є в query_workouts). Активне тренування спершу заверши.",
+    input_schema: {
+      type: "object",
+      properties: {
+        workout_id: { type: "string", description: "ID тренування" },
+      },
+      required: ["workout_id"],
+    },
+  },
+  {
     name: "log_measurement",
     description:
       "Записати антропометрію у Фізрук/Заміри. Можна передавати лише ті поля, які виміряні. Додає новий запис у журнал замірів (не перезаписує попередні). Якщо передано weight_kg — вага йде в те саме джерело істини ваги тіла, що й log_wellbeing і log_weight, тож КБЖВ-цілі оновляться незалежно від обраного інструмента.",
@@ -154,6 +166,8 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
         hips_cm: { type: "number", description: "Стегна (обхват) см" },
         bicep_l_cm: { type: "number", description: "Біцепс лівий см" },
         bicep_r_cm: { type: "number", description: "Біцепс правий см" },
+        forearm_l_cm: { type: "number", description: "Передпліччя ліве см" },
+        forearm_r_cm: { type: "number", description: "Передпліччя праве см" },
         thigh_l_cm: { type: "number", description: "Стегно лівий см" },
         thigh_r_cm: { type: "number", description: "Стегно правий см" },
         calf_l_cm: { type: "number", description: "Литка лівий см" },

@@ -84,10 +84,13 @@ describe("chat toolDefs registry shape", () => {
       "aggregate_spending",
       "compare_periods",
       "query_workouts",
+      "query_body_log",
       "exercise_progress",
       "training_stats",
       "query_nutrition",
       "nutrition_averages",
+      "query_pantry",
+      "query_shopping_list",
       "query_habits",
       "habit_correlation",
     ]);

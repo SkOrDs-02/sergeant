@@ -159,4 +159,36 @@ export const FINYK_CASES: ToolCase[] = [
     // саме, поки виконавець рахує від сьогодні.
     expectArgs: { export_report: { period: ["week", "custom"] } },
   },
+  {
+    name: "правка ручної витрати",
+    user: "Ту витрату на 250 грн, що я вручну записав сьогодні, виправ на 275",
+    accept: ["update_transaction", "find_transaction"],
+  },
+  {
+    name: "видалити помилковий борг",
+    user: "Видали запис про борг Олегу, я його створив помилково",
+    // Як і в «погашення боргу»: id живе в блоці боргів, без нього модель
+    // чесно шукає деінде, і стенд рахував би це промахом.
+    dataExtra:
+      "\n\n[Деталі боргів] Олег: залишок 1500 грн (сума з виникненнями 1500 грн, id:d_oleg01)",
+    accept: ["delete_debt"],
+    expectArgs: { delete_debt: { debt_id: "d_oleg01" } },
+  },
+  {
+    name: "видалити помилкову дебіторку",
+    user: "Прибери запис, що Марина мені винна: він створений випадково",
+    // Формат рядка: `appendReceivableLines` у `hubChatContext/finance.ts`.
+    dataExtra:
+      "\n\n[Мені винні] Марина: залишок 800 грн (ефективна сума 800 грн, id:r_marina01)",
+    accept: ["delete_receivable"],
+    expectArgs: { delete_receivable: { receivable_id: "r_marina01" } },
+  },
+  {
+    name: "дебіторку повернули",
+    user: "Марина віддала мені 800 грн, які була винна",
+    dataExtra:
+      "\n\n[Мені винні] Марина: залишок 800 грн (ефективна сума 800 грн, id:r_marina01)",
+    accept: ["settle_receivable"],
+    expectArgs: { settle_receivable: { receivable_id: "r_marina01" } },
+  },
 ];

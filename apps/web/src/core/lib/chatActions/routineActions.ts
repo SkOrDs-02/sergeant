@@ -18,6 +18,8 @@ import {
   applyPauseHabitBetween,
   applyResumeHabitFrom,
   applyToggleHabitCompletion,
+  habitDraftToPatch,
+  habitToDraft,
   normalizeHabit,
   resolveHabitGlyph,
   upgradeHabitGlyph,
@@ -50,6 +52,7 @@ import { afterChatCheckIn } from "../../../modules/routine/lib/habitCheckIn";
 import { noteManualCompletionChange } from "../../../modules/routine/lib/routineCounterStorage";
 import { undoChatCheckIn, undoChatUncheck } from "./routineCheckInUndo";
 import { habitStatsAction, reorderHabitsAction } from "./routineOrderStats";
+import { handleRoutineExtraAction } from "./routineExtraActions";
 
 // Undo тримає id (а не повний snapshot), щоб не переписувати інші зміни,
 // які могли статися між створенням і undo (інша звичка, completions).
@@ -63,7 +66,14 @@ function removeCreatedHabit(createdId: string): void {
 }
 
 // Поля, які пише кожен тул: undo повертає рівно їх (`routineUndo.ts`).
-const EDIT_HABIT_FIELDS = ["name", "emoji", "recurrence", "weekdays"] as const;
+const EDIT_HABIT_FIELDS = [
+  "name",
+  "emoji",
+  "recurrence",
+  "weekdays",
+  "timeOfDay",
+  "weeklyTargetHistory",
+] as const;
 const SCHEDULE_FIELDS = ["recurrence", "weekdays"] as const;
 const PAUSE_FIELDS = ["pauseIntervals", "paused"] as const;
 
@@ -158,7 +168,7 @@ export function handleRoutineAction(
       // називати вголос, а не ховати (знахідка PR-R9 огляду 2026-09-13).
       const recNote =
         recurrence && !allowedRec.has(recurrence)
-          ? ` Розклад «${recurrence}» через чат не ставлю, тож звичка поки щоденна. Постав гнучкий розклад у модулі «Рутина».`
+          ? ` Розклад «${recurrence}» через create_habit не ставлю, тож звичка поки щоденна. Для «N разів на тиждень» виклич edit_habit з weekly_target.`
           : "";
       // Mon-first 0..6 — passthrough без remap; anchor задає опис `weekdays`
       // у `apps/server/src/modules/chat/toolDefs/routine.ts` (audit E-5).
@@ -363,9 +373,15 @@ export function handleRoutineAction(
       return { result, confirm, undo: () => removeCreatedHabit(createdId) };
     }
     case "edit_habit": {
-      const { habit_id, name, emoji, recurrence, weekdays } = (
-        action as EditHabitAction
-      ).input;
+      const {
+        habit_id,
+        name,
+        emoji,
+        recurrence,
+        weekdays,
+        time_of_day: timeOfDayRaw,
+        weekly_target: weeklyTargetRaw,
+      } = (action as EditHabitAction).input;
       const id = normalizeHabitId(habit_id);
       if (!id) return "Потрібен habit_id.";
       const state = loadRoutineState();
@@ -428,6 +444,32 @@ export function handleRoutineAction(
         }
         updated.weekdays = valid;
         changes.push(`дні → [${valid.join(",")}]`);
+      }
+      // Час доби: HH:MM, як у `create_habit`/`create_reminder`.
+      if (timeOfDayRaw != null && String(timeOfDayRaw).trim() !== "") {
+        const tod = normalizeTimeOfDay(timeOfDayRaw);
+        if (!tod) {
+          return "Час має бути у форматі HH:MM, від 00:00 до 23:59. Нічого не змінено.";
+        }
+        updated.timeOfDay = tod;
+        changes.push(`час → ${tod}`);
+      }
+      // «N разів на тиждень»: гнучка звичка. Історію цілі веде домен
+      // (`habitDraftToPatch`): зміна діє з наступного понеділка.
+      if (weeklyTargetRaw != null && String(weeklyTargetRaw).trim() !== "") {
+        const target = Number(weeklyTargetRaw);
+        if (!Number.isInteger(target) || target < 1 || target > 7) {
+          return "Тижнева ціль має бути цілим числом 1-7. Нічого не змінено.";
+        }
+        const patch = habitDraftToPatch({
+          ...habitToDraft(habit),
+          recurrence: "flexible",
+          weeklyTarget: target,
+        });
+        updated.recurrence = "flexible";
+        updated.weekdays = [];
+        updated.weeklyTargetHistory = patch.weeklyTargetHistory;
+        changes.push(`${target} на тиждень`);
       }
       if (changes.length === 0) return `Немає змін для оновлення.${recNote}`;
       // Доменна нормалізація перед записом, як у решти шляхів запису.
@@ -550,6 +592,6 @@ export function handleRoutineAction(
     }
     // ── Утиліти ────────────────────────────────────────────────
     default:
-      return undefined;
+      return handleRoutineExtraAction(action);
   }
 }

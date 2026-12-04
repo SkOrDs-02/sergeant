@@ -17,7 +17,12 @@ import {
  */
 const range = (from: string, to: string): string =>
   formatDayRangeUk(from, to, { todayKey: getKyivDayKey() });
-import { loadNutritionLog } from "@nutrition/lib/nutritionStorage";
+import {
+  loadNutritionLog,
+  loadPantries,
+} from "@nutrition/lib/nutritionStorage";
+import { loadShoppingList } from "@nutrition/lib/shoppingListStorage";
+import { buildPlacedItems, matchFoodName } from "@sergeant/nutrition-domain";
 import { formatNumberUk } from "@sergeant/shared";
 import type {
   ChatAction,
@@ -162,7 +167,9 @@ export function queryNutrition(action: QueryNutritionAction): ChatActionResult {
   const list = shown
     .map(
       (m) =>
-        `${m.day}: ${m.name || "Без назви"} · ${formatNumberUk(round(mealKcal(m)))} ккал`,
+        // id першим у формі `<id>: <дата> · …`: модель бере його для
+        // delete_meal/update_meal, а `stripTechnicalIds` ховає від людини.
+        `${m.id ? `${m.id}: ` : ""}${m.day} · ${m.name || "Без назви"} · ${formatNumberUk(round(mealKcal(m)))} ккал`,
     )
     .join("; ");
   const more =
@@ -251,6 +258,67 @@ export function nutritionAverages(
   return lines.join("\n");
 }
 
+interface QueryPantryAction {
+  name: "query_pantry";
+  input: { query?: string; place?: string };
+}
+
+/** Стеля рядків у відповіді: комора може бути на сотні позицій. */
+const PANTRY_LIST_LIMIT = 60;
+
+export function queryPantry(action: QueryPantryAction): ChatActionResult {
+  const query = matchFoodName(action.input?.query ?? "");
+  const place = String(action.input?.place ?? "").trim();
+  const pantries = loadPantries();
+  if (place && !pantries.some((p) => p.id === place)) {
+    return `Місце "${place}" не знайдено в коморі. Доступні: ${pantries.map((p) => p.id).join(", ")}.`;
+  }
+  const names = new Map(pantries.map((p) => [p.id, p.name]));
+  const items = buildPlacedItems(pantries).filter(
+    (it) =>
+      (!place || it.pantryId === place) &&
+      (!query || matchFoodName(it.name).includes(query)),
+  );
+  if (items.length === 0) {
+    return query || place
+      ? "У коморі за цим запитом нічого немає."
+      : "Комора порожня.";
+  }
+  const shown = items.slice(0, PANTRY_LIST_LIMIT);
+  const lines = shown.map((it) => {
+    const qty =
+      it.qty != null && Number.isFinite(it.qty)
+        ? ` ${formatNumberUk(it.qty)}${it.unit ? ` ${it.unit}` : ""}`
+        : "";
+    return `${it.name}${qty} [${names.get(it.pantryId) ?? it.pantryId}]`;
+  });
+  const more =
+    items.length > shown.length
+      ? ` (показано ${shown.length} з ${items.length})`
+      : "";
+  return `У коморі ${items.length} поз.${more}: ${lines.join("; ")}`;
+}
+
+export function queryShoppingList(): ChatActionResult {
+  const { categories } = loadShoppingList();
+  const total = categories.reduce((n, c) => n + c.items.length, 0);
+  if (total === 0) return "Список покупок порожній.";
+  const left = categories.reduce(
+    (n, c) => n + c.items.filter((it) => !it.checked).length,
+    0,
+  );
+  const parts = categories.map((c) => {
+    const items = c.items
+      .map(
+        (it) =>
+          `${it.checked ? "[✓] " : ""}${it.name}${it.quantity ? ` (${it.quantity})` : ""}`,
+      )
+      .join(", ");
+    return `${c.name}: ${items}`;
+  });
+  return `Список покупок: ${total} поз., лишилось купити ${left}. ${parts.join("; ")}`;
+}
+
 /**
  * Доменний router для read-only nutrition query-tools. Повертає `undefined` для
  * нерелевантних дій, щоб `hubChatActions.dispatch` пішов далі по ланцюгу.
@@ -263,6 +331,10 @@ export function handleQueryNutritionAction(
       return queryNutrition(action as QueryNutritionAction);
     case "nutrition_averages":
       return nutritionAverages(action as NutritionAveragesAction);
+    case "query_pantry":
+      return queryPantry(action as QueryPantryAction);
+    case "query_shopping_list":
+      return queryShoppingList();
     default:
       return undefined;
   }

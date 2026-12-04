@@ -148,4 +148,48 @@ export const NUTRITION_CASES: ToolCase[] = [
     user: "Яка моя середня калорійність за останній тиждень?",
     accept: ["nutrition_averages"],
   },
+  {
+    name: "видалити прийом їжі",
+    user: "Видали з журналу вчорашню вечерю, я її не їв",
+    // Блок ДАНІ не несе вчорашніх id, тож розвідка `query_nutrition` слушна.
+    accept: ["delete_meal", "query_nutrition"],
+    turns: [
+      {
+        result:
+          "Прийомів за вчора: 1, разом 620 ккал: m_ev1: 2026-07-29 · Вечеря, плов · 620 ккал",
+        accept: ["delete_meal"],
+      },
+    ],
+  },
+  {
+    name: "виправити калорії запису",
+    user: "Той сніданок сьогодні був не 300, а 450 ккал, виправ",
+    accept: ["update_meal", "query_nutrition"],
+  },
+  {
+    name: "що в коморі",
+    user: "Що в мене зараз лежить у холодильнику?",
+    accept: ["query_pantry"],
+  },
+  {
+    name: "список покупок",
+    user: "Що мені ще треба купити?",
+    accept: ["query_shopping_list"],
+  },
+  {
+    name: "покласти в комору",
+    user: "Купив 2 літри молока, поклади в комору",
+    accept: ["add_to_pantry"],
+    expectArgs: { add_to_pantry: { qty: 2 } },
+  },
+  {
+    name: "відмітити покупку",
+    user: "Познач у списку покупок хліб як куплений",
+    accept: ["check_shopping_item"],
+  },
+  {
+    name: "прибрати зі списку покупок",
+    user: "Прибери каву зі списку покупок, передумав",
+    accept: ["remove_shopping_item"],
+  },
 ];

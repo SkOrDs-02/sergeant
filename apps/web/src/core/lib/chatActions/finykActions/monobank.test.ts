@@ -48,7 +48,10 @@ describe("importMonobankRange", () => {
     const result = importMonobankRange(makeAction("2026-01-01", "2026-01-31"));
     expect(result).toContain("2026-01-01");
     expect(result).toContain("2026-01-31");
-    expect(result).toContain("Оновиться при відкритті Фініка");
+    // Слухача події в застосунку немає: відповідь чесно каже про ручний крок.
+    expect(result).toContain("автоматично не запускається");
+    expect(result).toContain("вручну у Фініку");
+    expect(result).not.toContain("прийнято");
   });
 
   it("однаковий діапазон через рік теж приймається", () => {

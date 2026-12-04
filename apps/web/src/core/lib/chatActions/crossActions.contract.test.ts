@@ -42,7 +42,11 @@ describe("morning_briefing", () => {
 
   it("happy: contains greeting and date", () => {
     const out = call({ name: "morning_briefing", input: {} });
-    expect(out).toContain("Доброго ранку");
+    // Привітання залежить від години пристрою (ранок/день/вечір/ніч).
+    expect(out).toMatch(
+      /^(Доброї ночі|Доброго ранку|Добрий день|Добрий вечір)\./,
+    );
+    expect(out).toContain("Сьогодні");
   });
 
   it("shape: result is a non-empty string suitable for tool_result", () => {

@@ -44,7 +44,9 @@ import {
   chatExpenseDayKey,
   chatExpenseInstant,
 } from "./finykActions/chatExpenseInstant";
+import { handleAddRecipe } from "./nutritionRecipeAction";
 import type {
+  AddRecipeAction,
   ChatAction,
   ChatActionResult,
   CreateTransactionAction,
@@ -315,6 +317,8 @@ export async function handleAsyncChatAction(
       return handleRecallMemory(action as RecallMemoryAction);
     case "create_transaction":
       return handleCreateTransaction(action as CreateTransactionAction);
+    case "add_recipe":
+      return handleAddRecipe(action as AddRecipeAction);
     default:
       return undefined;
   }
@@ -327,4 +331,5 @@ export async function handleAsyncChatAction(
 export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "recall_memory",
   "create_transaction",
+  "add_recipe",
 ]);

@@ -20,7 +20,10 @@
  * а не омана.
  */
 
-import { categoryLabelFor } from "../../lib/hubChatActionCardsHelpers";
+import {
+  categoryLabelFor,
+  habitNameFor,
+} from "../../lib/hubChatActionCardsHelpers";
 import {
   finykTransactionLabel,
   normalizeFinykId,
@@ -116,8 +119,15 @@ export function summarizeDestructiveToolInput(
           : "text";
       return `модуль ${mod}, формат ${format}`;
     }
+    case "delete_habit": {
+      const rawId = input["habit_id"];
+      const id = typeof rawId === "string" ? rawId.trim() : "";
+      // Назва звички з локального стану; сирий id людині не показуємо.
+      const label = id ? habitNameFor(id) : undefined;
+      return label ? `звичка «${label}» разом з історією` : undefined;
+    }
     case "clear_pantry":
-      return "усі позиції активної комори";
+      return "усі позиції комори, у всіх місцях";
     default:
       return undefined;
   }

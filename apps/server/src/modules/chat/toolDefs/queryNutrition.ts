@@ -65,4 +65,25 @@ export const QUERY_NUTRITION_TOOLS: AnthropicTool[] = [
       },
     },
   },
+  {
+    name: "query_pantry",
+    description:
+      "Що є в коморі: позиції з кількістю й місцем. Read-only. Для 'що в мене в холодильнику?', 'чи є гречка?'. Опційні фільтри за назвою й місцем.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Текст у назві (опційно)" },
+        place: {
+          type: "string",
+          description: "ID місця: home, fridge, freezer тощо (опційно)",
+        },
+      },
+    },
+  },
+  {
+    name: "query_shopping_list",
+    description:
+      "Поточний список покупок за категоріями, з позначками куплено. Read-only. Для 'що мені купити?'.",
+    input_schema: { type: "object", properties: {} },
+  },
 ];

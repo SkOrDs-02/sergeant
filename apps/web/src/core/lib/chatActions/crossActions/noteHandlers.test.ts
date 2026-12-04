@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { saveNote, listNotes } from "./noteHandlers";
+import { deleteNote, saveNote, listNotes } from "./noteHandlers";
 import type { ListNotesAction, SaveNoteAction } from "../types.cross";
 
 const store: Record<string, unknown> = {};
@@ -168,5 +168,56 @@ describe("listNotes", () => {
     }));
     const result = listNotes(makeListAction());
     expect(result).toContain("і ще 2");
+  });
+});
+
+describe("deleteNote", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    for (const k of Object.keys(store)) delete store[k];
+  });
+
+  const mk = (id: string, text: string) => ({
+    id,
+    text,
+    tag: "other",
+    createdAt: "2026-06-01T10:00:00Z",
+  });
+  const del = (note_id: string) =>
+    deleteNote({ name: "delete_note", input: { note_id } });
+
+  it("видаляє нотатку і undo повертає її на місце", () => {
+    store["hub_notes_v1"] = [
+      mk("n1", "Перша"),
+      mk("n2", "Друга"),
+      mk("n3", "Третя"),
+    ];
+    const out = del("n2") as { result: string; undo: () => void };
+    expect(out.result).toContain("Друга");
+    expect(
+      (store["hub_notes_v1"] as Array<{ id: string }>).map((n) => n.id),
+    ).toEqual(["n1", "n3"]);
+    out.undo();
+    expect(
+      (store["hub_notes_v1"] as Array<{ id: string }>).map((n) => n.id),
+    ).toEqual(["n1", "n2", "n3"]);
+  });
+
+  it("відмовляє на невідомому id", () => {
+    store["hub_notes_v1"] = [mk("n1", "Перша")];
+    expect(del("zzz")).toContain("не знайдено");
+    expect(del("")).toContain("Потрібен note_id");
+  });
+
+  it("list_notes друкує id і обмежує limit", () => {
+    store["hub_notes_v1"] = Array.from({ length: 60 }, (_, i) =>
+      mk(`n${i}`, `T${i}`),
+    );
+    const out = listNotes({
+      name: "list_notes",
+      input: { limit: 9999 },
+    } as ListNotesAction);
+    expect(out).toContain("id:n0");
+    expect(out).toContain("і ще 10");
   });
 });

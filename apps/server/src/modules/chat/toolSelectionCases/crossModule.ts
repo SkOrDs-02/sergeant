@@ -26,7 +26,7 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
   {
     name: "динаміка ваги",
     user: "Покажи як змінювалась моя вага за останній місяць",
-    accept: ["weight_chart", "get_daily_series"],
+    accept: ["weight_chart", "get_daily_series", "query_body_log"],
   },
   {
     name: "підозрілі витрати",
@@ -115,5 +115,10 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
     name: "що я їв раніше (сирі дані, не памʼять)",
     user: "Нагадай, що я їв позавчора",
     accept: ["query_nutrition"],
+  },
+  {
+    name: "видалити нотатку",
+    user: "Видали нотатку про лікаря",
+    accept: ["delete_note", "list_notes"],
   },
 ];
