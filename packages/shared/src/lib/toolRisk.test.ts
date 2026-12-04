@@ -69,6 +69,9 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       "export_module_data",
       "forget",
       "remember",
+      // 2026-12-04: «скасуй останнє». Гейт знімає лише веб і лише на пряме
+      // прохання людини в першому ході (`hub/chat/undoRequest.ts`).
+      "undo_last_action",
     ]);
   });
 

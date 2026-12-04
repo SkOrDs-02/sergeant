@@ -286,6 +286,16 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "apply_receipt_to_pantry",
+    description:
+      "Продукти зі зсканованого чека в комору, куплене закреслити в списку покупок. receipt_id з list_finyk_items kind=receipts. Один раз на чек.",
+    input_schema: {
+      type: "object",
+      properties: { receipt_id: { type: "number" } },
+      required: ["receipt_id"],
+    },
+  },
+  {
     name: "check_shopping_item",
     description:
       "Відмітити позицію списку покупок купленою або зняти позначку. Шукає за назвою.",

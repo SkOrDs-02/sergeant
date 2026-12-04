@@ -1862,6 +1862,94 @@ export const paths: ZodOpenApiPathsObject = {
     },
   },
 
+  // ────────────────────── Одноразові нагадування з чату ─────────────────────
+  "/api/reminders": {
+    post: {
+      summary: "Створити одноразове нагадування (пуш у заданий момент)",
+      description:
+        "`due_at` - абсолютний момент (ISO-8601 з поясом), у майбутньому і не далі ніж за рік. " +
+        "До 50 активних нагадувань на людину (409 REMINDER_LIMIT). `push_ready: false` - немає push-підписки.",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      requestBody: {
+        content: {
+          "application/json": { schema: namedSchemas.ChatReminderCreate },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Збережено.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderCreateResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": { description: "Немає сесії." },
+        "409": {
+          description: "Ліміт активних нагадувань (code REMINDER_LIMIT).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": {
+          description: "Too many requests.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+    get: {
+      summary: "Перелік власних нагадувань",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      responses: {
+        "200": {
+          description: "Нагадування, відсортовані за `due_at`.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderListResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": { description: "Немає сесії." },
+      },
+    },
+  },
+  "/api/reminders/{id}": {
+    delete: {
+      summary: "Скасувати нагадування (ідемпотентно)",
+      description:
+        "Лише своє. pending -> cancelled; повторний виклик теж 200. Уже надіслане - 409 REMINDER_ALREADY_SENT.",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+          description: "`id` з відповіді `POST /api/reminders`.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Нагадування у статусі cancelled.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderCancelResponse,
+            },
+          },
+        },
+        "401": { description: "Немає сесії." },
+        "404": { description: "Немає такого нагадування (або воно не твоє)." },
+        "409": {
+          description: "Уже надіслано (code REMINDER_ALREADY_SENT).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+
   // ────────────────────── Billing (Stripe checkout MVP) ─────────────────────
   "/api/billing/checkout": {
     post: {

@@ -142,6 +142,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   delete_meal: "state-mutating",
   update_meal: "state-mutating",
   add_to_pantry: "state-mutating",
+  apply_receipt_to_pantry: "state-mutating",
   check_shopping_item: "state-mutating",
   remove_shopping_item: "state-mutating",
   delete_recipe: "state-mutating",
@@ -175,6 +176,12 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   delete_note: "state-mutating",
   set_profile: "state-mutating",
   notification_settings: "state-mutating",
+  undo_last_action: "state-mutating",
+  set_one_time_reminder: "state-mutating",
+  // Попри режим `list`, що лише читає, інструмент мутуючий: `action=cancel`
+  // скасовує нагадування на сервері вже на виконанні (картка не залежить від
+  // синтезу).
+  one_time_reminders: "state-mutating",
 
   // ── Memory ───────────────────────────────────────────────────────
   remember: "state-mutating",

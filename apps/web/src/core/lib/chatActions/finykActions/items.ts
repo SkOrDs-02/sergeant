@@ -4,6 +4,8 @@
 import { formatNumberUk } from "@sergeant/shared";
 import { rawManualId } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
+import { readReceiptLinks } from "../../../../modules/finyk/lib/receiptLinks";
+import { isReceiptPantryApplied } from "../../../../modules/nutrition/lib/receiptPantry";
 import { finykChatWrite } from "./dualWriteBridge";
 import { finykTransactionLabel, normalizeFinykId } from "./entityLookup";
 import { FINYK_COLD_CACHE_MESSAGE, warmFinykCache } from "./warmCache";
@@ -14,7 +16,13 @@ import type {
   ListFinykItemsAction,
 } from "../types";
 
-const KINDS = ["subscriptions", "assets", "merchant_rules", "hidden"] as const;
+const KINDS = [
+  "subscriptions",
+  "assets",
+  "merchant_rules",
+  "hidden",
+  "receipts",
+] as const;
 const LIST_CAP = 30;
 
 interface SubRow {
@@ -45,11 +53,29 @@ function capped(rows: string[], total: number): string {
   return `${rows.join("; ")}${more}`;
 }
 
+/**
+ * Чеки, зіскановані на цьому пристрої (`txRef → receiptId`, локальний кеш
+ * розгортки): id для `apply_receipt_to_pantry`. Найновіші id першими.
+ */
+function listReceipts(): string {
+  const entries = Object.entries(readReceiptLinks()).sort(
+    (a, b) => b[1] - a[1],
+  );
+  if (entries.length === 0)
+    return "Чеків, зісканованих на цьому пристрої, немає.";
+  const rows = entries.slice(0, LIST_CAP).map(([txRef, receiptId]) => {
+    const label = finykTransactionLabel(txRef);
+    return `чек id:${receiptId}${label ? ` ${label}` : ""}${isReceiptPantryApplied(receiptId) ? " · уже в коморі" : ""}`;
+  });
+  return `Чеки: ${capped(rows, entries.length)}. (для моделі: щоб покласти продукти чека в комору й закреслити куплене в списку покупок, виклич apply_receipt_to_pantry з цим receipt_id)`;
+}
+
 export function listFinykItems(action: ListFinykItemsAction): ChatActionResult {
   const kind = String(action.input?.kind ?? "").trim();
   if (!(KINDS as readonly string[]).includes(kind)) {
     return `Потрібен kind: ${KINDS.join(", ")}.`;
   }
+  if (kind === "receipts") return listReceipts();
   const cache = warmFinykCache();
   if (!cache) return FINYK_COLD_CACHE_MESSAGE;
 

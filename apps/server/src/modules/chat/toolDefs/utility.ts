@@ -140,4 +140,50 @@ export const UTILITY_TOOLS: AnthropicTool[] = [
       },
     },
   },
+  {
+    name: "undo_last_action",
+    description:
+      "Скасувати останню дію, яку чат виконав у цій сесії. Лише на пряме прохання: 'скасуй останнє', 'відміни це'. Не для скасування підписки чи запису за назвою.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "set_one_time_reminder",
+    description:
+      "Разовий пуш у заданий день і час: 'нагадай у п'ятницю о 18:00 сплатити оренду'. Щоденний час звички це create_reminder, не цей. Без часу від людини не вгадуй, спитай.",
+    input_schema: {
+      type: "object",
+      properties: {
+        text: {
+          type: "string",
+          description: "Що нагадати, до 280 символів",
+        },
+        due_at: {
+          type: "string",
+          description:
+            "Місцевий час людини YYYY-MM-DDTHH:mm без пояса (напр. '2026-12-11T18:00'). Дату й день тижня бери з [Сьогодні], годину з [Зараз].",
+        },
+      },
+      required: ["text", "due_at"],
+    },
+  },
+  {
+    name: "one_time_reminders",
+    description:
+      "Заплановані разові нагадування: action=list показує їх з id, action=cancel скасовує за reminder_id (id спершу з list). Час звички прибирає remove_reminder.",
+    input_schema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["list", "cancel"],
+          description: "list або cancel",
+        },
+        reminder_id: {
+          type: "string",
+          description: "id з list, лише для cancel",
+        },
+      },
+      required: ["action"],
+    },
+  },
 ];

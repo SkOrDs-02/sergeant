@@ -346,7 +346,12 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // які раніше не мали пакту; росте й `expectedRoutes`. На провайдері не
     // реплеяться (Anthropic/vision-стаби): поведінку тримають
     // `modules/nutrition/*.test.ts`.
-    expect(pact.interactions).toHaveLength(105);
+    // 111, не 105: +6 інтеракцій на 3 НОВИХ маршрутах одноразових нагадувань
+    // з чату (`/reminders`: POST x3, GET x1, DELETE x2; росте й
+    // `expectedRoutes`). На провайдері не реплеяться (потрібні стан
+    // підписок і таблиця `chat_reminders`): поведінку тримає
+    // `modules/reminders/chatReminders.test.ts`.
+    expect(pact.interactions).toHaveLength(111);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -445,6 +450,10 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "GET /api/v2/sync/state-hash",
       // ручний Premium з пейволу: 2 інтеракції / 1 новий маршрут
       "POST /api/v1/billing/manual-access",
+      // одноразові нагадування з чату: 6 інтеракцій / 3 маршрути
+      "POST /api/v1/reminders",
+      "GET /api/v1/reminders",
+      "DELETE /api/v1/reminders/7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
     ]);
     const actualRoutes = new Set(
       pact.interactions.map((i) => `${i.request.method} ${i.request.path}`),

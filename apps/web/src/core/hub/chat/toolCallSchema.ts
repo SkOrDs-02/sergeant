@@ -291,6 +291,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "delete_recipe",
   "log_recipe",
   "add_to_pantry",
+  "apply_receipt_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
   // cross
@@ -313,6 +314,9 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "my_profile",
   "set_profile",
   "notification_settings",
+  "undo_last_action",
+  "set_one_time_reminder",
+  "one_time_reminders",
   // talk-to-your-data read-only query tools (PR #3598). Defined server-side
   // in `apps/server/src/modules/chat/toolDefs/query*.ts` and dispatched by the
   // `handleQuery*Action` executors through `hubChatActions.dispatch`. They are

@@ -183,6 +183,34 @@ export const NUTRITION_CASES: ToolCase[] = [
     expectArgs: { add_to_pantry: { qty: 2 } },
   },
   {
+    name: "продукти з чека в комору",
+    user: "Поклади в комору продукти з чека, який я щойно відсканував",
+    // id чека в блоці ДАНІ немає: спершу читання, потім застосування.
+    accept: ["list_finyk_items"],
+    // Аргумент перевіряється на другому ході: id береться з результату читання.
+    expectArgs: { apply_receipt_to_pantry: { receipt_id: 42 } },
+    turns: [
+      {
+        result:
+          "Чеки: чек id:42 Сільпо, 540 грн; чек id:41 АТБ, 120 грн · уже в коморі. (для моделі: щоб покласти продукти чека в комору й закреслити куплене в списку покупок, виклич apply_receipt_to_pantry з цим receipt_id)",
+        accept: ["apply_receipt_to_pantry"],
+      },
+    ],
+  },
+  {
+    name: "куплене з чека викреслити зі списку",
+    user: "Додай куплене з останнього чека в комору і викресли його зі списку покупок",
+    accept: ["list_finyk_items"],
+    expectArgs: { apply_receipt_to_pantry: { receipt_id: 57 } },
+    turns: [
+      {
+        result:
+          "Чеки: чек id:57 АТБ, 310 грн. (для моделі: щоб покласти продукти чека в комору й закреслити куплене в списку покупок, виклич apply_receipt_to_pantry з цим receipt_id)",
+        accept: ["apply_receipt_to_pantry"],
+      },
+    ],
+  },
+  {
     name: "відмітити покупку",
     user: "Познач у списку покупок хліб як куплений",
     accept: ["check_shopping_item"],

@@ -160,6 +160,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "delete_meal",
   "update_meal",
   "add_to_pantry",
+  "apply_receipt_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
   "delete_recipe",
@@ -204,6 +205,9 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "my_profile",
   "set_profile",
   "notification_settings",
+  "undo_last_action",
+  "set_one_time_reminder",
+  "one_time_reminders",
   "recall_memory",
   // Query / analytics ("talk to your data", PR1-3) — rendered as a
   // structured DataResultCard (see QUERY_TOOLS).

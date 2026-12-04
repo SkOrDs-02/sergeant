@@ -94,6 +94,7 @@ import type {
   DeleteMealAction,
   UpdateMealAction,
   AddToPantryAction,
+  ApplyReceiptToPantryAction,
   CheckShoppingItemAction,
   RemoveShoppingItemAction,
   QueryRecipesAction,
@@ -121,7 +122,13 @@ import type {
   DeleteNoteAction,
   SetProfileAction,
   NotificationSettingsAction,
+  UndoLastActionAction,
 } from "./types.cross";
+
+import type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
 
 // Result-shape для handler-ів.
 export type {
@@ -229,6 +236,7 @@ export type {
   DeleteMealAction,
   UpdateMealAction,
   AddToPantryAction,
+  ApplyReceiptToPantryAction,
   CheckShoppingItemAction,
   RemoveShoppingItemAction,
   QueryRecipesAction,
@@ -238,6 +246,11 @@ export type {
   NutritionMeal,
   NutritionDay,
 } from "./types.nutrition";
+
+export type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
 
 export type {
   MorningBriefingAction,
@@ -261,6 +274,7 @@ export type {
   DeleteNoteAction,
   SetProfileAction,
   NotificationSettingsAction,
+  UndoLastActionAction,
 } from "./types.cross";
 
 /**
@@ -347,6 +361,7 @@ export type ChatAction =
   | DeleteMealAction
   | UpdateMealAction
   | AddToPantryAction
+  | ApplyReceiptToPantryAction
   | CheckShoppingItemAction
   | RemoveShoppingItemAction
   | QueryRecipesAction
@@ -373,4 +388,7 @@ export type ChatAction =
   | DeleteNoteAction
   | SetProfileAction
   | NotificationSettingsAction
+  | UndoLastActionAction
+  | SetOneTimeReminderAction
+  | OneTimeRemindersAction
   | { name: string; input: Record<string, unknown> };

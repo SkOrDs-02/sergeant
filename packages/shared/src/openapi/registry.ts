@@ -4,6 +4,7 @@ import * as schemas from "../schemas/api";
 import * as receiptSchemas from "../schemas/receipts";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
+import * as reminderSchemas from "../schemas/reminders";
 import * as finykSchemas from "../schemas/finyk";
 import * as syncSnapshotSchemas from "../schemas/syncSnapshot";
 
@@ -408,6 +409,33 @@ const FeedbackSubmitResponse = schemas.FeedbackSubmitResponseSchema.meta({
   description:
     "Відповідь на POST /api/v1/feedback — `id` рядка у feedback_entries (bigint скоерсено в number).",
 });
+const ChatReminderCreate = reminderSchemas.ChatReminderCreateSchema.meta({
+  id: "ChatReminderCreate",
+  description:
+    "POST /api/reminders — одноразове нагадування: текст 1..280 і абсолютний момент `due_at` (ISO з поясом).",
+});
+const ChatReminder = reminderSchemas.ChatReminderDtoSchema.meta({
+  id: "ChatReminder",
+  description:
+    "Нагадування: id (uuid-рядок), дати ISO-рядками, status pending|sent|cancelled.",
+});
+const ChatReminderCreateResponse =
+  reminderSchemas.ChatReminderCreateResponseSchema.meta({
+    id: "ChatReminderCreateResponse",
+    description:
+      "Відповідь POST /api/reminders: `reminder` і `push_ready` (false — немає жодної push-підписки).",
+  });
+const ChatReminderListResponse =
+  reminderSchemas.ChatReminderListResponseSchema.meta({
+    id: "ChatReminderListResponse",
+    description: "Відповідь GET /api/reminders: власні нагадування за часом.",
+  });
+const ChatReminderCancelResponse =
+  reminderSchemas.ChatReminderCancelResponseSchema.meta({
+    id: "ChatReminderCancelResponse",
+    description:
+      "Відповідь DELETE /api/reminders/:id: нагадування зі status cancelled.",
+  });
 const BillingCheckoutRequest = schemas.BillingCheckoutRequestSchema.meta({
   id: "BillingCheckoutRequest",
   description: "POST /api/billing/checkout — Stripe Checkout session request.",
@@ -673,6 +701,11 @@ export const namedSchemas = {
   WaitlistSubmitResponse,
   FeedbackSubmit,
   FeedbackSubmitResponse,
+  ChatReminderCreate,
+  ChatReminder,
+  ChatReminderCreateResponse,
+  ChatReminderListResponse,
+  ChatReminderCancelResponse,
   BillingCheckoutRequest,
   BillingCheckoutResponse,
   BillingStatusResponse,

@@ -20,6 +20,7 @@
  * а не омана.
  */
 
+import { peekUndoEntry } from "../../lib/chatActions/undoStack";
 import {
   categoryLabelFor,
   habitNameFor,
@@ -128,6 +129,11 @@ export function summarizeDestructiveToolInput(
     }
     case "clear_pantry":
       return "усі позиції комори, у всіх місцях";
+    case "undo_last_action": {
+      // Показуємо, ЩО саме відкотиться: людина бачить дію, а не слово «скасувати».
+      const top = peekUndoEntry();
+      return top && !top.consumed ? `скасувати: ${top.summary}` : undefined;
+    }
     default:
       return undefined;
   }

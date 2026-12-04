@@ -55,6 +55,7 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "delete_meal" ||
     name === "update_meal" ||
     name === "add_to_pantry" ||
+    name === "apply_receipt_to_pantry" ||
     name === "check_shopping_item" ||
     name === "remove_shopping_item" ||
     name === "delete_recipe" ||
@@ -190,6 +191,7 @@ export function iconFor(name: string): string | undefined {
     case "update_meal":
       return "edit";
     case "add_to_pantry":
+    case "apply_receipt_to_pantry":
       return "plus-circle";
     case "check_shopping_item":
       return "check";
@@ -241,6 +243,11 @@ export function iconFor(name: string): string | undefined {
       return "file-text";
     case "remove_reminder":
     case "notification_settings":
+      return "bell";
+    case "undo_last_action":
+      return "refresh-cw";
+    case "set_one_time_reminder":
+    case "one_time_reminders":
       return "bell";
     case "mark_all_habits_done":
       return "check-circle";
@@ -466,6 +473,8 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Прийом їжі виправлено${failedSuffix}`;
     case "add_to_pantry":
       return `Продукт додано в комору${failedSuffix}`;
+    case "apply_receipt_to_pantry":
+      return `Продукти з чека в коморі${failedSuffix}`;
     case "check_shopping_item":
       return `Позицію списку покупок оновлено${failedSuffix}`;
     case "remove_shopping_item":
@@ -592,6 +601,12 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Профіль оновлено${failedSuffix}`;
     case "notification_settings":
       return `Нагадування${failedSuffix}`;
+    case "undo_last_action":
+      return `Скасування${failedSuffix}`;
+    case "set_one_time_reminder":
+      return `Разове нагадування${failedSuffix}`;
+    case "one_time_reminders":
+      return `Разові нагадування${failedSuffix}`;
     case "recall_memory":
       return `Спогад${failedSuffix}`;
     // Query / analytics ("talk to your data", PR1-3)

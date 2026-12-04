@@ -140,4 +140,20 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
       notification_settings: { setting: "routine_reminders" },
     },
   },
+  {
+    name: "скасувати останню дію чату",
+    user: "Скасуй останнє",
+    accept: ["undo_last_action"],
+  },
+  {
+    name: "скасувати після помилки",
+    user: "Ой, не те, відміни",
+    accept: ["undo_last_action"],
+  },
+  {
+    // Негативний: «скасуй» тут про підписку, а не про відкат дії чату.
+    name: "скасувати підписку, а не відкат",
+    user: "Скасуй підписку Netflix",
+    accept: ["edit_subscription", "list_finyk_items"],
+  },
 ];

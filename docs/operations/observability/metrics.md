@@ -309,13 +309,14 @@ Join-pattern із `app_build_info` (один gauge=1 на інстанс із л
 
 ## 6a. Очікування на першому ході чату
 
-| Metric                               | Type      | Labels                            | Emitter                                                                                                     |
-| ------------------------------------ | --------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `ai_first_token_ms`                  | Histogram | `provider` · `model` · `endpoint` | [chatStream.ts](../../../apps/server/src/modules/chat/chatStream.ts) — SSE тура синтезу                     |
-| `chat_first_turn_phase_ms`           | Histogram | `phase`                           | [chat.ts](../../../apps/server/src/modules/chat/chat.ts) — перший хід, JSON і стрім                         |
-| `chat_first_turn_first_visible_ms`   | Histogram | `kind` · `source`                 | [chatFirstTurnStream.ts](../../../apps/server/src/modules/chat/chatFirstTurnStream.ts) — стрім першого ходу |
-| `chat_first_turn_silent_retry_total` | Counter   | `reason`                          | [chatFirstTurnStream.ts](../../../apps/server/src/modules/chat/chatFirstTurnStream.ts) — стрім першого ходу |
-| `chat_synthesis_empty_retry_total`   | Counter   | `outcome`                         | [chatStreamEmptyRetry.ts](../../../apps/server/src/modules/chat/chatStreamEmptyRetry.ts) — тур синтезу      |
+| Metric                               | Type      | Labels                                                       | Emitter                                                                                                                                                |
+| ------------------------------------ | --------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ai_first_token_ms`                  | Histogram | `provider` · `model` · `endpoint`                            | [chatStream.ts](../../../apps/server/src/modules/chat/chatStream.ts) — SSE тура синтезу                                                                |
+| `chat_first_turn_phase_ms`           | Histogram | `phase`                                                      | [chat.ts](../../../apps/server/src/modules/chat/chat.ts) — перший хід, JSON і стрім                                                                    |
+| `chat_first_turn_first_visible_ms`   | Histogram | `kind` · `source`                                            | [chatFirstTurnStream.ts](../../../apps/server/src/modules/chat/chatFirstTurnStream.ts) — стрім першого ходу                                            |
+| `chat_first_turn_silent_retry_total` | Counter   | `reason`                                                     | [chatFirstTurnStream.ts](../../../apps/server/src/modules/chat/chatFirstTurnStream.ts) — стрім першого ходу                                            |
+| `chat_tool_scope_total`              | Counter   | `outcome` (`scoped`\|`escalated`\|`escalation_late`\|`full`) | [chatFirstTurnUpstream.ts](../../../apps/server/src/modules/chat/chatFirstTurnUpstream.ts) — вибірковий реєстр першого ходу (`CHAT_TOOL_SCOPE=screen`) |
+| `chat_synthesis_empty_retry_total`   | Counter   | `outcome`                                                    | [chatStreamEmptyRetry.ts](../../../apps/server/src/modules/chat/chatStreamEmptyRetry.ts) — тур синтезу                                                 |
 
 **Ці метрики міряють різні шляхи, і плутати їх — головна пастка секції.**
 `/api/chat` має два ходи. До 2026-11-18 стрімився лише **другий** — синтез

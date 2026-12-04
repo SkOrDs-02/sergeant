@@ -131,13 +131,19 @@ export const QUERY_FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "list_finyk_items",
     description:
-      "Список із id: підписки, активи, правила продавців, приховані й виключені зі статистики операції. Read-only. id бери звідси для edit_subscription, edit_asset, merchant_rule, hide_transaction restore.",
+      "Список із id: підписки, активи, правила продавців, приховані й виключені зі статистики операції, чеки (receipts). Read-only. id бери звідси для edit_subscription, edit_asset, merchant_rule, hide_transaction restore, apply_receipt_to_pantry.",
     input_schema: {
       type: "object",
       properties: {
         kind: {
           type: "string",
-          enum: ["subscriptions", "assets", "merchant_rules", "hidden"],
+          enum: [
+            "subscriptions",
+            "assets",
+            "merchant_rules",
+            "hidden",
+            "receipts",
+          ],
           description: "Що показати",
         },
       },

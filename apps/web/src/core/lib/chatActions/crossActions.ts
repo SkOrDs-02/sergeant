@@ -13,6 +13,7 @@ import {
 import { convertUnits, setGoal } from "./crossActions/goalAndUtility";
 import { forget, myProfile, remember } from "./crossActions/memoryHandlers";
 import { deleteNote, listNotes, saveNote } from "./crossActions/noteHandlers";
+import { undoLastAction } from "./crossActions/undoHandlers";
 import { notificationSettings, setProfile } from "./profileActions";
 import type {
   CategoryBreakdownAction,
@@ -82,6 +83,8 @@ export function handleCrossAction(
       return exportModuleData(action as ExportModuleDataAction);
     case "compare_weeks":
       return compareWeeks(action as CompareWeeksAction);
+    case "undo_last_action":
+      return undoLastAction();
     default:
       return undefined;
   }

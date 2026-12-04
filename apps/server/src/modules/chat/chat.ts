@@ -14,7 +14,6 @@ import {
   refundQuotaOnUpstreamFailure,
 } from "./chatShared.js";
 import { streamAnthropicToSse } from "./chatStream.js";
-import { callAnthropicWithContinuation } from "./chatUpstream.js";
 import { callSynthesisJson } from "./chatSynthesisJson.js";
 import { deterministicSynthesisFallback } from "./synthesisFallback.js";
 import { synthesisToolChoiceFields } from "./chatStreamEmptyRetry.js";
@@ -29,9 +28,10 @@ import {
 import {
   type FirstTurnSse,
   replayFirstTurnFromCache,
-  streamFirstTurnToSse,
 } from "./chatFirstTurnStream.js";
 import { SYSTEM_PROMPT_VERSION } from "./tools.js";
+import { recordToolScope, toolScopeScreen } from "./chatToolScope.js";
+import { runFirstTurnUpstream } from "./chatFirstTurnUpstream.js";
 import {
   applyMessagesCacheBreakpoint,
   buildSynthesisToolsPayload,
@@ -58,7 +58,7 @@ import { prepareToolResults } from "./prepareToolResults.js";
 import { shadowVerifyNumbers } from "./numberVerify/shadow.js";
 import { validateToolCallsRawProvenance } from "./validateToolCallsRaw.js";
 import { als } from "../../obs/requestContext.js";
-import { makeAiProviderError, ValidationError } from "../../obs/errors.js";
+import { ValidationError } from "../../obs/errors.js";
 import {
   chatFirstTurnPhaseMs,
   chatToolIterationCapHitTotal,
@@ -323,7 +323,8 @@ export default async function handler(
     stream,
     preset,
     round_trip_ticket,
-    second_tool_round;
+    second_tool_round,
+    active_module;
   try {
     ({
       context = "",
@@ -334,6 +335,7 @@ export default async function handler(
       preset,
       round_trip_ticket,
       second_tool_round,
+      active_module,
     } = parseBody(ChatRequestSchema, req));
   } catch (e) {
     await refundQuotaOnUpstreamFailure(req);
@@ -792,6 +794,7 @@ export default async function handler(
       env.CHAT_MODEL_FIRST_TURN,
       activeModules,
       healthConsent,
+      active_module,
     ),
     // 3-й cache breakpoint: кешуємо префікс історії діалогу, щоб наступний
     // тур читав попередні повідомлення з кешу замість повного re-білінгу.
@@ -806,49 +809,38 @@ export default async function handler(
   // кадри йдуть людині під час генерації, а все нижче (M7, кеш, квиток,
   // звірка чисел) працює на зібраній відповіді, як у JSON-шляху.
   let sse: FirstTurnSse | undefined;
+  // Вибірковий реєстр і ескалація `more_tools` - `chatFirstTurnUpstream.ts`.
+  const scoped =
+    toolScopeScreen(env.CHAT_MODEL_FIRST_TURN, active_module) !== null;
   const upstreamStartedAt = Date.now();
   try {
-    if (stream) {
-      const streamed = await streamFirstTurnToSse({
-        req,
-        res,
-        apiKey,
-        payload: firstTurnPayload,
-        signal: clientAbort.signal,
-        traceId: chatTraceId,
-        userId: ledgerUserId,
-        promptVersion: SYSTEM_PROMPT_VERSION,
-        attemptTimeoutMs: CHAT_ATTEMPT_TIMEOUT_MS,
-        totalTimeoutMs: CHAT_TOTAL_TIMEOUT_MS,
-        handlerStartedAt,
-      });
-      // Потік уже закрито кадром `err` (або клієнт пішов): квоту вирішив модуль.
-      if (streamed.outcome !== "ok") return;
-      content = streamed.content;
-      sse = streamed.sse;
-    } else {
-      const { response, data } = await callAnthropicWithContinuation(
-        apiKey,
-        firstTurnPayload,
-        {
-          timeoutMs: CHAT_ATTEMPT_TIMEOUT_MS,
-          maxTotalMs: CHAT_TOTAL_TIMEOUT_MS,
-          retryOnTimeout: true,
-          endpoint: "chat",
-          signal: clientAbort.signal,
-          promptVersion: SYSTEM_PROMPT_VERSION,
-          traceId: chatTraceId,
-          ...(ledgerUserId !== undefined ? { userId: ledgerUserId } : {}),
-        },
-      );
-      if (!response?.ok) {
-        throw makeAiProviderError({
-          rawProviderMessage: data?.error?.message,
-          status: response?.status,
-        });
-      }
-      content = data?.content || [];
-    }
+    const up = await runFirstTurnUpstream({
+      req,
+      res,
+      apiKey,
+      payload: firstTurnPayload,
+      fullPayload: () => ({
+        ...firstTurnPayload,
+        tools: buildToolsPayload(
+          env.CHAT_MODEL_FIRST_TURN,
+          activeModules,
+          healthConsent,
+        ),
+      }),
+      scoped,
+      stream,
+      signal: clientAbort.signal,
+      traceId: chatTraceId,
+      userId: ledgerUserId,
+      handlerStartedAt,
+      attemptTimeoutMs: CHAT_ATTEMPT_TIMEOUT_MS,
+      totalTimeoutMs: CHAT_TOTAL_TIMEOUT_MS,
+    });
+    // Потік уже закрито: збій із кадром `err` (або клієнт пішов): квоту вирішив модуль.
+    if (up.outcome !== "ok") return;
+    content = up.content;
+    sse = up.sse;
+    if (env.CHAT_TOOL_SCOPE === "screen") recordToolScope(up.toolScopeOutcome);
   } catch (e) {
     await refundQuotaOnUpstreamFailure(req);
     throw e;

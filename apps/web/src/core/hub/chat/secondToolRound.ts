@@ -12,28 +12,45 @@ import type { ChatResponse } from "@sergeant/api-client";
 import {
   ANALYTICS_EVENTS,
   getToolModule,
+  isStateMutatingTool,
   requiresConfirmation,
 } from "@sergeant/shared";
 import { logger } from "@shared/lib";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { executeActions } from "../../lib/hubChatActions";
 import { stripTechnicalIds } from "../../lib/chatDisplayText";
+import { pushUndoEntry, runEntryUndo } from "../../lib/chatActions/undoStack";
 import { trackEvent } from "../../observability/analytics";
 import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
 import { keepReplayableToolBlocks } from "./replayableToolBlocks";
 import { parseToolCalls, type ToolCallEnvelope } from "./toolCallSchema";
+import { isUndoRequest } from "./undoRequest";
 import type { UseDestructiveConfirmResult } from "./useDestructiveConfirm";
 
 type ExecutedActionResult = Awaited<ReturnType<typeof executeActions>>[number];
 type ConfirmRequest = UseDestructiveConfirmResult["request"];
 type ToastApi = Parameters<typeof showUndoToast>[0];
 
-/** Пункти діалогу підтвердження для незворотних викликів батча (порожньо — діалогу немає). */
+/**
+ * Пункти діалогу підтвердження для незворотних викликів батча (порожньо —
+ * діалогу немає).
+ *
+ * `userMessage` передає ТІЛЬКИ перший хід: `undo_last_action` обходить діалог,
+ * лише коли повідомлення людини саме є проханням скасувати. Другий раунд
+ * (після `tool_result` із чужим текстом) повідомлення не передає, тож гейт
+ * там діє завжди.
+ */
 export function destructiveConfirmItems(
   toolCalls: readonly ToolCallEnvelope[],
+  opts: { userMessage?: string } = {},
 ): Array<{ name: string; summary?: string }> {
   return toolCalls
-    .filter((tc) => requiresConfirmation(tc.name))
+    .filter((tc) => {
+      if (tc.name === "undo_last_action" && isUndoRequest(opts.userMessage)) {
+        return false;
+      }
+      return requiresConfirmation(tc.name);
+    })
     .map((tc) => {
       const summary = summarizeDestructiveToolInput(
         tc.name,
@@ -60,9 +77,27 @@ export function reportExecutedTools(
     });
   }
   for (const r of results) {
-    if (!r.undo) continue;
     // Результат пишеться для моделі й несе `(id:…)`; людині — без.
-    showUndoToast(toast, { msg: stripTechnicalIds(r.result), onUndo: r.undo });
+    const text = stripTechnicalIds(r.result);
+    // Стек для «скасуй останнє»: КОЖНА мутуюча дія, і та, що відкату не має
+    // (інакше відкотилась би попередня). `ok === false` нічого не змінила.
+    const entry =
+      r.ok !== false &&
+      r.name !== "undo_last_action" &&
+      isStateMutatingTool(r.name)
+        ? pushUndoEntry({
+            tool: r.name,
+            summary: text.length > 100 ? `${text.slice(0, 99)}…` : text,
+            undo: r.undo ?? null,
+          })
+        : null;
+    if (!r.undo) continue;
+    const undo = r.undo;
+    // Тост і стек ділять одноразовість через запис стека.
+    showUndoToast(toast, {
+      msg: text,
+      onUndo: entry ? () => void runEntryUndo(entry) : undo,
+    });
   }
 }
 

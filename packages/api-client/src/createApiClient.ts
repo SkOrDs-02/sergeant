@@ -53,6 +53,10 @@ import {
   type TranscribeEndpoints,
 } from "./endpoints/transcribe";
 import { createSilpoEndpoints, type SilpoEndpoints } from "./endpoints/silpo";
+import {
+  createRemindersEndpoints,
+  type RemindersEndpoints,
+} from "./endpoints/reminders";
 
 export type ApiClientConfig = HttpClientConfig;
 
@@ -85,6 +89,7 @@ export interface ApiClient {
   weeklyDigest: WeeklyDigestEndpoints;
   transcribe: TranscribeEndpoints;
   silpo: SilpoEndpoints;
+  reminders: RemindersEndpoints;
 }
 
 export function createApiClient(config: ApiClientConfig = {}): ApiClient {
@@ -108,5 +113,6 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     weeklyDigest: createWeeklyDigestEndpoints(http),
     transcribe: createTranscribeEndpoints(http),
     silpo: createSilpoEndpoints(http),
+    reminders: createRemindersEndpoints(http),
   };
 }

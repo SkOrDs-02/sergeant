@@ -68,7 +68,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "create_reminder",
     description:
-      "Додати час нагадування HH:MM до звички у Рутині. ID звички — з блоку [Рутина сьогодні]. Ідемпотентно: якщо такий час вже є — не дублюється.",
+      "Додати щоденний час нагадування HH:MM до звички у Рутині. Разове нагадування з датою це set_one_time_reminder. ID звички — з блоку [Рутина сьогодні]. Ідемпотентно: якщо такий час вже є — не дублюється.",
     input_schema: {
       type: "object",
       properties: {
@@ -114,7 +114,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "add_calendar_event",
     description:
-      "Додати разову подію в календар Рутини (реалізовано як звичка recurrence='once' на одну дату). Корисно для нагадувань про зустріч, день народження тощо.",
+      "Додати разову подію в календар Рутини (реалізовано як звичка recurrence='once' на одну дату). Для зустрічі чи ДН у календарі, без пуша. Пуш у момент це set_one_time_reminder.",
     input_schema: {
       type: "object",
       properties: {
@@ -321,7 +321,8 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   },
   {
     name: "remove_reminder",
-    description: "Прибрати час нагадування HH:MM зі звички.",
+    description:
+      "Прибрати час нагадування HH:MM зі звички. Разове нагадування скасовує one_time_reminders.",
     input_schema: {
       type: "object",
       properties: {

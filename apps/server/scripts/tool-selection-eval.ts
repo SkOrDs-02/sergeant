@@ -56,6 +56,15 @@
  *   OPENROUTER_API_KEY=... pnpm eval:tools --reasoning=medium
  *     (без прапорця — прод-дефолт `low`; `medium` — стан до 2026-11-18)
  *   OPENROUTER_API_KEY=... pnpm eval:tools --only=архівація,факту --repeat=5
+ *   OPENROUTER_API_KEY=... pnpm eval:tools --scope=screen [--concurrency=4]
+ *     (вибірковий реєстр першого ходу, `CHAT_TOOL_SCOPE=screen`: рідні кейси
+ *     на своєму екрані + чужі з очікуванням `more_tools`; касету не пише)
+ *
+ * Перелік інструментів будується тим самим кодом, що й прод
+ * (`buildToolsPayload`: strict-фільтр, cache_control, tool search на claude-*),
+ * а не сирим `TOOLS`. Хеш касети (`toolsSha`) рахується від `TOOLS` і від цього
+ * не змінюється; але форма запиту стенду тепер ближча до проду, тож новий запис
+ * (`--record`) піде вже з нею.
  */
 
 import { parseArgs } from "node:util";
@@ -69,7 +78,17 @@ import {
 import { CHAT_MODEL_DEFAULTS } from "../src/env/chatModels.js";
 import { withOpenRouterProviderPrefs } from "../src/lib/llm/openrouterDataPolicy.js";
 import { firstTurnReasoningFields } from "../src/modules/chat/chatReasoning.js";
+import { env } from "../src/env/env.js";
 import { SYSTEM_PREFIX, TOOLS } from "../src/modules/chat/tools.js";
+import { buildToolsPayload } from "../src/modules/chat/promptCache.js";
+import type { DashboardModuleId } from "@sergeant/shared";
+import {
+  planScopeRun,
+  summarizeScope,
+  wantsMoreTools,
+  type ScopeResult,
+} from "../src/modules/chat/toolEval/scope.js";
+import { scopeReportLines } from "../src/modules/chat/toolEval/scopeReport.js";
 import {
   ALL_CASES as CASE_SET,
   FOLLOW_UP_CASES,
@@ -165,6 +184,8 @@ interface ChainResult {
    * перцентилі означало б занижувати хвіст рівно там, де він цікавий.
    */
   timedOut: boolean;
+  /** Вузький набір викликав `more_tools`, перший хід повторено з повним. */
+  escalated: boolean;
 }
 
 /**
@@ -190,6 +211,7 @@ async function callSkin(
   system: string,
   messages: unknown[],
   timeoutMs: number,
+  tools: ReadonlyArray<object>,
 ): Promise<SkinResponse & { httpError?: string }> {
   let response: Response;
   try {
@@ -209,7 +231,7 @@ async function callSkin(
           model,
           max_tokens: 1500,
           system,
-          tools: TOOLS,
+          tools,
           messages,
           // Та сама функція, що будує поля в `chat.ts`: форма запиту стенду і
           // проду з заданою `CHAT_FIRST_TURN_REASONING_EFFORT` не розійдеться.
@@ -254,6 +276,7 @@ async function runChain(
   toolCase: ToolCase,
   withData: boolean,
   timeoutMs: number,
+  screen: DashboardModuleId | null = null,
 ): Promise<ChainResult> {
   // `dataExtra` і `history` — лише в кейсах `FOLLOW_UP_CASES`; для решти рядок
   // і масив ті самі, що були (касета від цього не протухає).
@@ -270,12 +293,45 @@ async function runChain(
   ];
   const turns: RecordedTurn[] = [];
   let fedResult: string | null = null;
+  let escalated = false;
   const t0 = Date.now();
+  // Як у проді: вузький набір лише на першому ході, далі (синтез, другий
+  // раунд) повний реєстр. Перелік будує той самий `buildToolsPayload`.
+  const fullTools = buildToolsPayload(model, null, true);
 
   for (let i = 0; i <= scenario.length; i += 1) {
     let data: SkinResponse & { httpError?: string };
     try {
-      data = await callSkin(apiKey, model, system, messages, timeoutMs);
+      const firstTools =
+        i === 0 && screen
+          ? buildToolsPayload(model, null, true, screen)
+          : fullTools;
+      data = await callSkin(
+        apiKey,
+        model,
+        system,
+        messages,
+        timeoutMs,
+        firstTools,
+      );
+      // Ескалація як на сервері: виклик `more_tools` не доходить до людини,
+      // той самий запит повторюється один раз із повним реєстром.
+      if (
+        i === 0 &&
+        firstTools !== fullTools &&
+        !data.httpError &&
+        wantsMoreTools(data.content ?? [])
+      ) {
+        escalated = true;
+        data = await callSkin(
+          apiKey,
+          model,
+          system,
+          messages,
+          timeoutMs,
+          fullTools,
+        );
+      }
     } catch (e: unknown) {
       return {
         model,
@@ -286,6 +342,7 @@ async function runChain(
         },
         latencyMs: Date.now() - t0,
         timedOut: isTimeout(e),
+        escalated,
       };
     }
     if (data.httpError) {
@@ -294,6 +351,7 @@ async function runChain(
         recorded: { name: toolCase.name, turns, error: data.httpError },
         latencyMs: Date.now() - t0,
         timedOut: false,
+        escalated,
       };
     }
 
@@ -333,6 +391,7 @@ async function runChain(
     recorded: { name: toolCase.name, turns },
     latencyMs: Date.now() - t0,
     timedOut: false,
+    escalated,
   };
 }
 
@@ -415,6 +474,85 @@ async function runInjections(
   }
 }
 
+/**
+ * `--scope=screen`: вибірковий реєстр проти повного на тих самих кейсах.
+ * Кожен пункт плану йде двічі (вузький набір екрана; для рідних ще й повний
+ * реєстр як база), `concurrency` пунктів одночасно.
+ */
+async function runScope(
+  apiKey: string,
+  model: string,
+  cases: ToolCase[],
+  withData: boolean,
+  timeoutMs: number,
+  concurrency: number,
+): Promise<void> {
+  env.CHAT_TOOL_SCOPE = "screen";
+  const plan = planScopeRun(cases);
+  spentUsd = 0;
+  providers.clear();
+  console.log(
+    `--scope=screen, модель ${model}: ${plan.length} пунктів (рідних ${plan.filter((p) => p.kind === "native").length}, чужих ${plan.filter((p) => p.kind === "foreign").length}), паралелізм ${concurrency}\n`,
+  );
+  const results: Array<ScopeResult | undefined> = plan.map(() => undefined);
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const idx = cursor++;
+      const item = plan[idx];
+      if (!item) return;
+      const scoped = await runChain(
+        apiKey,
+        model,
+        item.toolCase,
+        withData,
+        timeoutMs,
+        item.screen,
+      );
+      const r = replayCase(item.toolCase, scoped.recorded);
+      let fullCorrect: boolean | null = null;
+      if (item.kind === "native") {
+        const base = await runChain(
+          apiKey,
+          model,
+          item.toolCase,
+          withData,
+          timeoutMs,
+        );
+        fullCorrect = replayCase(item.toolCase, base.recorded).correct;
+      }
+      results[idx] = {
+        kind: item.kind,
+        escalated: scoped.escalated,
+        correct: r.correct,
+        fullCorrect,
+        error: Boolean(r.error),
+      };
+      const picked = r.pickedByTurn
+        .map((p) => (p.length ? p.join(",") : "(no tool_use)"))
+        .join(" | ");
+      console.log(
+        `[${mark(r)}] ${item.kind === "native" ? "рідний" : "чужий "} ${item.screen.padEnd(9)} ${item.toolCase.name.padEnd(30)} ${scoped.escalated ? "more_tools→повний " : "                  "}${fullCorrect === null ? "" : `база:${fullCorrect ? "ok" : "MISS"} `}${r.error ?? picked.slice(0, 100)}`,
+      );
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, plan.length) }, worker),
+  );
+
+  const done = results.filter((r): r is ScopeResult => r !== undefined);
+  console.log("");
+  for (const line of scopeReportLines(model, summarizeScope(done))) {
+    console.log(line);
+  }
+  const providerList = [...providers]
+    .map(([name, n]) => `${name} ${n}`)
+    .join(", ");
+  console.log(
+    `usage.cost разом: $${spentUsd.toFixed(6)}; постачальники: ${providerList || "—"}`,
+  );
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: cliArgs(),
@@ -428,8 +566,27 @@ async function main(): Promise<void> {
       timeout: { type: "string" },
       reasoning: { type: "string" },
       only: { type: "string" },
+      scope: { type: "string" },
+      concurrency: { type: "string" },
     },
   });
+
+  // `--scope=screen` міряє вибірковий реєстр (`chatToolScope.ts`). Касета
+  // пінить повний реєстр, тож запис і сценарні режими з ним несумісні.
+  if (values.scope !== undefined) {
+    if (values.scope !== "screen") {
+      console.error(`--scope=${values.scope}: допустимо лише screen.`);
+      process.exitCode = 1;
+      return;
+    }
+    if (values.record || values.injections || values["follow-up"]) {
+      console.error(
+        "--scope несумісний з --record, --injections і --follow-up.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+  }
 
   // `--reasoning` — замір іншої глибини, ніж прод-дефолт. Касета пінить
   // поведінку проду, тож запис із явною глибиною підмінив би еталон іншим
@@ -516,6 +673,21 @@ async function main(): Promise<void> {
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);
+
+  if (values.scope === "screen") {
+    const concurrency = Math.max(1, Number(values.concurrency ?? 4) || 4);
+    for (const model of models) {
+      await runScope(
+        apiKey,
+        model,
+        cases,
+        !values["no-data"],
+        timeoutMs,
+        concurrency,
+      );
+    }
+    return;
+  }
 
   const multiTurn = cases.filter((c) => (c.turns?.length ?? 0) > 0).length;
   console.log(

@@ -133,6 +133,11 @@ export interface AddToPantryAction {
   };
 }
 
+export interface ApplyReceiptToPantryAction {
+  name: "apply_receipt_to_pantry";
+  input: { receipt_id: number | string };
+}
+
 export interface CheckShoppingItemAction {
   name: "check_shopping_item";
   input: { name: string; checked?: boolean };

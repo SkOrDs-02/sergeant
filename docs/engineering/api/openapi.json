@@ -4379,6 +4379,167 @@
         }
       }
     },
+    "/api/reminders": {
+      "post": {
+        "summary": "Створити одноразове нагадування (пуш у заданий момент)",
+        "description": "`due_at` - абсолютний момент (ISO-8601 з поясом), у майбутньому і не далі ніж за рік. До 50 активних нагадувань на людину (409 REMINDER_LIMIT). `push_ready: false` - немає push-підписки.",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatReminderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Збережено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          },
+          "409": {
+            "description": "Ліміт активних нагадувань (code REMINDER_LIMIT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Перелік власних нагадувань",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Нагадування, відсортовані за `due_at`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          }
+        }
+      }
+    },
+    "/api/reminders/{id}": {
+      "delete": {
+        "summary": "Скасувати нагадування (ідемпотентно)",
+        "description": "Лише своє. pending -> cancelled; повторний виклик теж 200. Уже надіслане - 409 REMINDER_ALREADY_SENT.",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "`id` з відповіді `POST /api/reminders`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Нагадування у статусі cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderCancelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          },
+          "404": {
+            "description": "Немає такого нагадування (або воно не твоє)."
+          },
+          "409": {
+            "description": "Уже надіслано (code REMINDER_ALREADY_SENT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/billing/checkout": {
       "post": {
         "summary": "Створити Stripe Checkout session для Plus/Pro",
@@ -6474,6 +6635,10 @@
           },
           "second_tool_round": {
             "type": "boolean"
+          },
+          "active_module": {
+            "type": "string",
+            "enum": ["finyk", "fizruk", "routine", "nutrition"]
           }
         },
         "description": "POST /api/chat — Anthropic-чат із tool-results і опційним streaming."
@@ -8454,6 +8619,23 @@
         "required": ["category", "message"],
         "description": "POST /api/v1/feedback — in-app віджет фідбеку (головний багрепорт-канал бети)."
       },
+      "ChatReminderCreate": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["body", "due_at"],
+        "description": "POST /api/reminders — одноразове нагадування: текст 1..280 і абсолютний момент `due_at` (ISO з поясом)."
+      },
       "BillingCheckoutRequest": {
         "type": "object",
         "properties": {
@@ -9293,6 +9475,17 @@
                   "additionalProperties": {}
                 }
               },
+              "chatReminders": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
               "privat": {
                 "default": {
                   "connection": null
@@ -9470,6 +9663,7 @@
               "feedback",
               "emailUnsubscribes",
               "waitlist",
+              "chatReminders",
               "privat",
               "silpo",
               "billing",
@@ -11346,6 +11540,135 @@
         "required": ["ok", "id"],
         "additionalProperties": false,
         "description": "Відповідь на POST /api/v1/feedback — `id` рядка у feedback_entries (bigint скоерсено в number)."
+      },
+      "ChatReminderCreateResponse": {
+        "type": "object",
+        "properties": {
+          "reminder": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "sent", "cancelled"]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "body",
+              "due_at",
+              "status",
+              "created_at",
+              "sent_at"
+            ],
+            "additionalProperties": false
+          },
+          "push_ready": {
+            "type": "boolean"
+          }
+        },
+        "required": ["reminder", "push_ready"],
+        "additionalProperties": false,
+        "description": "Відповідь POST /api/reminders: `reminder` і `push_ready` (false — немає жодної push-підписки)."
+      },
+      "ChatReminderListResponse": {
+        "type": "object",
+        "properties": {
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "due_at": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["pending", "sent", "cancelled"]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "id",
+                "body",
+                "due_at",
+                "status",
+                "created_at",
+                "sent_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["reminders"],
+        "additionalProperties": false,
+        "description": "Відповідь GET /api/reminders: власні нагадування за часом."
+      },
+      "ChatReminderCancelResponse": {
+        "type": "object",
+        "properties": {
+          "reminder": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "sent", "cancelled"]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "body",
+              "due_at",
+              "status",
+              "created_at",
+              "sent_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["reminder"],
+        "additionalProperties": false,
+        "description": "Відповідь DELETE /api/reminders/:id: нагадування зі status cancelled."
       },
       "BillingCheckoutResponse": {
         "type": "object",

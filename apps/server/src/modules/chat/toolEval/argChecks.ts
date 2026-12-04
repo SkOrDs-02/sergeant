@@ -221,7 +221,10 @@ function propertyViolations(
       detail: `${JSON.stringify(raw)} поза enum [${prop.enum.join(", ")}]`,
     });
   }
-  const dateTime = expectsFormat(prop, DATE_TIME_MARKER);
+  const dateTime =
+    expectsFormat(prop, DATE_TIME_MARKER) ||
+    // Той самий формат із хвилинами малими літерами (`set_one_time_reminder`).
+    expectsFormat(prop, "YYYY-MM-DDTHH:mm");
   if (
     typeof raw === "string" &&
     expectsFormat(prop, "YYYY-MM-DD") &&

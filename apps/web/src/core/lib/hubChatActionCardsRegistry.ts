@@ -351,6 +351,10 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
   consume_from_pantry: (input) => stringField(input, "name"),
   add_to_pantry: (input) =>
     joinParts([stringField(input, "name"), stringField(input, "unit")]),
+  apply_receipt_to_pantry: (input) => {
+    const id = numberField(input, "receipt_id");
+    return id === undefined ? undefined : `Чек ${id}`;
+  },
   check_shopping_item: (input) => stringField(input, "name"),
   remove_shopping_item: (input) => stringField(input, "name"),
   update_meal: (input) =>
@@ -542,6 +546,18 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
   forget: () => "Запис видалено з памʼяті",
 
   my_profile: () => "Профіль користувача",
+
+  undo_last_action: () => "Остання дія чату",
+
+  set_one_time_reminder: (input) =>
+    joinParts([
+      stringField(input, "text"),
+      stringField(input, "due_at")?.replace("T", " "),
+    ]),
+  one_time_reminders: (input) =>
+    input["action"] === "cancel"
+      ? "Скасування разового нагадування"
+      : "Заплановані разові нагадування",
 
   recall_memory: (input) => stringField(input, "query") || "Пошук у памʼяті",
 };

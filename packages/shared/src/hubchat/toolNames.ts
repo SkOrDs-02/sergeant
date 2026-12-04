@@ -126,6 +126,7 @@ export const NUTRITION_TOOL_NAMES = [
   "delete_meal",
   "update_meal",
   "add_to_pantry",
+  "apply_receipt_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
   "delete_recipe",
@@ -162,6 +163,9 @@ export const UTILITY_TOOL_NAMES = [
   "delete_note",
   "set_profile",
   "notification_settings",
+  "undo_last_action",
+  "set_one_time_reminder",
+  "one_time_reminders",
 ] as const;
 
 export const MEMORY_TOOL_NAMES = [

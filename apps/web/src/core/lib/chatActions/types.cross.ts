@@ -145,3 +145,8 @@ export interface RecallMemoryAction {
     sources?: string[];
   };
 }
+
+export interface UndoLastActionAction {
+  name: "undo_last_action";
+  input: Record<string, never>;
+}
