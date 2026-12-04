@@ -40,7 +40,68 @@ export interface LogSetAction {
 
 export interface StartWorkoutAction {
   name: "start_workout";
-  input: { note?: string; date?: string; time?: string };
+  input: {
+    note?: string;
+    date?: string;
+    time?: string;
+    /** Шаблон з `list_fizruk_items`: тоді тренування стартує зараз із його вправ. */
+    template_id?: string;
+  };
+}
+
+export interface LogWorkoutAction {
+  name: "log_workout";
+  input: {
+    date?: string;
+    time?: string;
+    duration_min?: number | string;
+    note?: string;
+    exercises?: Array<{
+      name: string;
+      sets?: number | string;
+      reps?: number | string;
+      weight_kg?: number | string;
+      duration_sec?: number | string;
+      distance_m?: number | string;
+    }>;
+  };
+}
+
+export interface EditSetAction {
+  name: "edit_set";
+  input: {
+    workout_id: string;
+    /** Назва вправи або `item:` id з `query_workouts` із `workout_id`. */
+    exercise: string;
+    /** Номер підходу з 1. */
+    set_number: number | string;
+    weight_kg?: number | string;
+    reps?: number | string;
+    duration_sec?: number | string;
+    distance_m?: number | string;
+    remove?: boolean;
+  };
+}
+
+export interface SaveWorkoutTemplateAction {
+  name: "save_workout_template";
+  input: { workout_id: string; name: string };
+}
+
+export interface MarkInjuryAction {
+  name: "mark_injury";
+  input: {
+    /** `mark` (default) або `clear`. */
+    action?: "mark" | "clear" | string;
+    site?: string;
+    injury_id?: string;
+    note?: string;
+  };
+}
+
+export interface ListFizrukItemsAction {
+  name: "list_fizruk_items";
+  input: { kind?: string };
 }
 
 export interface FinishWorkoutAction {

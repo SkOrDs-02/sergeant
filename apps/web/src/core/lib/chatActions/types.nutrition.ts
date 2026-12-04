@@ -27,6 +27,7 @@ export interface LogMealAction {
 export interface LogWaterAction {
   name: "log_water";
   input: {
+    /** Відʼємне зменшує день (не нижче 0). */
     amount_ml: number | string;
     date?: string;
   };
@@ -140,6 +141,26 @@ export interface CheckShoppingItemAction {
 export interface RemoveShoppingItemAction {
   name: "remove_shopping_item";
   input: { name: string };
+}
+
+export interface QueryRecipesAction {
+  name: "query_recipes";
+  input: { query?: string };
+}
+
+export interface DeleteRecipeAction {
+  name: "delete_recipe";
+  input: { recipe_id: string };
+}
+
+export interface LogRecipeAction {
+  name: "log_recipe";
+  input: {
+    recipe_id: string;
+    servings?: number | string;
+    meal_type?: string;
+    date?: string;
+  };
 }
 
 // ─── Domain entities (зберігаються в localStorage) ──────────────────────────

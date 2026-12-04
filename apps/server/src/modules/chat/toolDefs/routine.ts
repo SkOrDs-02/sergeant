@@ -133,7 +133,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "edit_habit",
     description:
-      "Редагувати існуючу звичку: назву, іконку, розклад, час доби, «N разів на тиждень». Передавати лише ті поля, які змінюються.",
+      "Редагувати існуючу звичку: назву, іконку, розклад, час доби, «N разів на тиждень», категорію, теги. Передавати лише ті поля, які змінюються.",
     input_schema: {
       type: "object",
       properties: {
@@ -163,6 +163,17 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
           type: "number",
           description:
             "Скільки разів на тиждень, ціле 1-7 (опційно): робить звичку гнучкою, діє з наступного понеділка",
+        },
+        category: {
+          type: "string",
+          description:
+            "Категорія звички за назвою (опційно); нової назви створює категорію, порожній рядок знімає",
+        },
+        tags: {
+          type: "array",
+          description:
+            "Повний список тегів за назвами (опційно); нові створюються, [] знімає всі",
+          items: { type: "string" },
         },
       },
       required: ["habit_id"],
@@ -319,5 +330,11 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
       },
       required: ["habit_id", "time"],
     },
+  },
+  {
+    name: "mark_all_habits_done",
+    description:
+      "Відмітити виконаними ВСІ заплановані на сьогодні й ще не виконані звички за один виклик. Для 'познач усе на сьогодні'. Одну звичку відмічає mark_habit_done.",
+    input_schema: { type: "object", properties: {} },
   },
 ];

@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  __setFinykSqliteStateCacheForTests,
+  clearFinykSqliteCache,
+} from "../../../../modules/finyk/lib/sqliteReader";
+
+vi.mock("./dualWriteBridge", () => ({
+  finykChatWrite: vi.fn(() => Promise.resolve(true)),
+}));
+
+import { finykChatWrite } from "./dualWriteBridge";
+import { editAsset, editSubscription, listFinykItems } from "./items";
+import type { ChatActionUndoableResult } from "../types";
+
+const write = vi.mocked(finykChatWrite);
+
+function seed(extra: Record<string, unknown> = {}): void {
+  __setFinykSqliteStateCacheForTests({
+    subscriptions: [
+      { id: "s1", name: "Netflix", amount: 250, dayOfMonth: 5 },
+      { id: "s2", name: "Спортзал", expectedAmount: 80000, billingDay: 10 },
+    ],
+    manualAssets: [
+      { id: "a1", name: "Депозит", amount: 50000, currency: "UAH" },
+    ],
+    merchantRules: [],
+    hiddenTransactions: [],
+    ...extra,
+  } as never);
+}
+
+const list = (kind: string) =>
+  listFinykItems({ name: "list_finyk_items", input: { kind } } as never);
+const sub = (input: Record<string, unknown>) =>
+  editSubscription({ name: "edit_subscription", input } as never);
+const asset = (input: Record<string, unknown>) =>
+  editAsset({ name: "edit_asset", input } as never);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  seed();
+});
+afterEach(() => clearFinykSqliteCache());
+
+describe("listFinykItems", () => {
+  it("підписки з id, сумою і днем (гривні й копійки)", () => {
+    const out = list("subscriptions") as string;
+    expect(out).toContain("Netflix (id:s1)");
+    expect(out).toContain("Спортзал (id:s2)");
+    expect(out).toContain("800");
+  });
+
+  it("активи з id", () => {
+    expect(list("assets")).toContain("Депозит (id:a1)");
+  });
+
+  it("порожні списки кажуть про це прямо", () => {
+    seed({ subscriptions: [], manualAssets: [] });
+    expect(list("subscriptions")).toBe("Підписок немає.");
+    expect(list("assets")).toContain("немає");
+    expect(list("merchant_rules")).toContain("немає");
+    expect(list("hidden")).toContain("немає");
+  });
+
+  it("приховані й виключені перелічені окремо", () => {
+    seed({ hiddenTransactions: ["tx1"], excludedStatTxIds: ["tx2"] });
+    const out = list("hidden") as string;
+    expect(out).toContain("Приховані: tx1");
+    expect(out).toContain("Не враховуються в статистиці: tx2");
+  });
+
+  it("невідомий kind", () => {
+    expect(list("zzz")).toContain("Потрібен kind");
+  });
+});
+
+describe("editSubscription", () => {
+  it("гривневу суму пише в amount, копійкову в expectedAmount", () => {
+    sub({ sub_id: "s1", amount: 300 });
+    sub({ sub_id: "s2", amount: 900 });
+    const first = write.mock.calls[0]![1] as Array<Record<string, unknown>>;
+    expect(first.find((s) => s["id"] === "s1")!["amount"]).toBe(300);
+    const second = write.mock.calls[1]![1] as Array<Record<string, unknown>>;
+    expect(second.find((s) => s["id"] === "s2")!["expectedAmount"]).toBe(90000);
+  });
+
+  it("remove видаляє, undo повертає", () => {
+    const out = sub({ sub_id: "s1", remove: true }) as ChatActionUndoableResult;
+    expect(write.mock.calls[0]![1]).toHaveLength(1);
+    seed({ subscriptions: [{ id: "s2", name: "Спортзал" }] });
+    out.undo?.();
+    expect((write.mock.calls[1]![1] as unknown[]).length).toBe(2);
+  });
+
+  it("відмови без запису", () => {
+    expect(sub({ sub_id: "nope", amount: 1 })).toContain("Не знайшов підписку");
+    expect(sub({ sub_id: "s1" })).toContain("Не вказано");
+    expect(sub({ sub_id: "s1", amount: -5 })).toContain("додатною");
+    expect(sub({ sub_id: "s1", day_of_month: 40 })).toContain("від 1 до 31");
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("editAsset", () => {
+  it("змінює суму, undo повертає попередній стан", () => {
+    const out = asset({
+      asset_id: "a1",
+      amount: 60000,
+    }) as ChatActionUndoableResult;
+    const saved = write.mock.calls[0]![1] as Array<Record<string, unknown>>;
+    expect(saved[0]!["amount"]).toBe(60000);
+    out.undo?.();
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it("видаляє актив", () => {
+    asset({ asset_id: "a1", remove: true });
+    expect(write.mock.calls[0]![1]).toEqual([]);
+  });
+
+  it("відмови без запису", () => {
+    expect(asset({ asset_id: "x", amount: 1 })).toContain("Не знайшов актив");
+    expect(asset({ asset_id: "a1" })).toContain("Не вказано");
+    expect(asset({ asset_id: "a1", amount: 0 })).toContain("додатною");
+    expect(write).not.toHaveBeenCalled();
+  });
+});

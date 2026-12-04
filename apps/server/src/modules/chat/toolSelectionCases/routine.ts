@@ -108,4 +108,23 @@ export const ROUTINE_CASES: ToolCase[] = [
     accept: ["remove_reminder"],
     expectArgs: { remove_reminder: { habit_id: "hab_water", time: "09:00" } },
   },
+  {
+    name: "познач усе на сьогодні",
+    user: "Я сьогодні все зробив, познач усі звички на сьогодні",
+    accept: ["mark_all_habits_done"],
+  },
+  {
+    name: "категорія звички",
+    user: "Постав звичці «Читання 20 хвилин» категорію «Розвиток»",
+    accept: ["edit_habit"],
+    expectArgs: {
+      edit_habit: { habit_id: "hab_reading", category: "Розвиток" },
+    },
+  },
+  {
+    name: "теги звички",
+    user: "Додай ранковій зарядці тег «ранок»",
+    accept: ["edit_habit"],
+    expectArgs: { edit_habit: { habit_id: "hab_morning" } },
+  },
 ];

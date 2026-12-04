@@ -5,6 +5,9 @@ import {
 import { anchoredCompletionBounds } from "../../../modules/routine/lib/dayAnchor";
 import {
   SKIP_REASONS,
+  applyToggleHabitCompletion,
+  habitScheduledOnDate,
+  isFlexibleHabit,
   applyClearHabitSkip,
   applyDeleteHabit,
   applyRestoreHabit,
@@ -14,8 +17,11 @@ import {
   snapshotHabit,
   type SkipReason,
 } from "@sergeant/routine-domain";
+import type { RoutineState } from "@sergeant/routine-domain";
 import { persistRoutineState } from "./routinePersistence";
 import { habitFieldsUndo } from "./routineUndo";
+import { undoChatCheckIn } from "./routineCheckInUndo";
+import { afterChatCheckIn } from "../../../modules/routine/lib/habitCheckIn";
 import {
   isDateKey,
   normalizeHabitId,
@@ -195,6 +201,72 @@ export function removeReminder(
   };
 }
 
+/**
+ * «Познач усе на сьогодні»: усі заплановані на сьогодні (день пристрою,
+ * ADR-0078) і ще не виконані звички за один виклик. Гнучкі («N разів на
+ * тиждень») і лічильники без дня-цілі не чіпаємо, а день «не зміг» не
+ * перетираємо: це рішення людини, а не пропуск.
+ */
+export function markAllHabitsDone(): ChatActionResult {
+  const bounds = anchoredCompletionBounds();
+  const today = bounds.todayKey;
+  const initial = loadRoutineState();
+  const marked: { id: string; name: string }[] = [];
+  const kept: string[] = [];
+  const left: string[] = [];
+  const afterStep: Array<[RoutineState, RoutineState, string]> = [];
+  let state = initial;
+  let alreadyDone = 0;
+  for (const habit of initial.habits) {
+    if (!habitScheduledOnDate(habit, today, { pausedFrom: today })) continue;
+    const label = habit.name || habit.id;
+    if (isFlexibleHabit(habit) || (habit.countTarget ?? 0) > 0) {
+      left.push(label);
+      continue;
+    }
+    if (initial.completions[habit.id]?.includes(today)) {
+      alreadyDone += 1;
+      continue;
+    }
+    if (initial.skips?.[habit.id]?.[today]) {
+      kept.push(label);
+      continue;
+    }
+    const next = applyToggleHabitCompletion(state, habit.id, today, bounds);
+    if (next === state) continue;
+    afterStep.push([state, next, habit.id]);
+    state = next;
+    marked.push({ id: habit.id, name: label });
+  }
+  if (marked.length === 0) {
+    const tail = left.length
+      ? ` Не чіпав (гнучкі чи лічильники): ${left.join(", ")}.`
+      : "";
+    return alreadyDone > 0 || kept.length > 0
+      ? `На сьогодні (${today}) нових відміток немає: усе заплановане вже виконано чи позначено «не зміг».${tail}`
+      : `На сьогодні (${today}) немає запланованих звичок для відмітки.${tail}`;
+  }
+  const confirm = persistRoutineState(state);
+  for (const [before, after, id] of afterStep) {
+    afterChatCheckIn(before, after, id, today);
+  }
+  const parts = [
+    `Відмічено ${marked.length} (${today}): ${marked.map((m) => m.name).join(", ")}`,
+  ];
+  if (alreadyDone > 0) parts.push(`уже були виконані: ${alreadyDone}`);
+  if (kept.length > 0) parts.push(`«не зміг» не чіпав: ${kept.join(", ")}`);
+  if (left.length > 0)
+    parts.push(`гнучкі чи лічильники пропущено: ${left.join(", ")}`);
+  return {
+    result: parts.join(". "),
+    confirm,
+    undo: () => {
+      for (const m of [...marked].reverse())
+        undoChatCheckIn(m.id, today, undefined);
+    },
+  };
+}
+
 export function handleRoutineExtraAction(
   action: ChatAction,
 ): ChatActionResult | undefined {
@@ -205,6 +277,8 @@ export function handleRoutineExtraAction(
       return skipHabit((action as SkipHabitAction).input);
     case "add_habit_note":
       return addHabitNote((action as AddHabitNoteAction).input);
+    case "mark_all_habits_done":
+      return markAllHabitsDone();
     case "remove_reminder":
       return removeReminder((action as RemoveReminderAction).input);
     default:

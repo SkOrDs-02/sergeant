@@ -12,7 +12,8 @@ import {
   markDebtPaid,
   settleReceivable,
 } from "./finykActions/debts";
-import { importMonobankRange } from "./finykActions/monobank";
+import { annotateTransaction, merchantRule } from "./finykActions/annotate";
+import { editAsset, editSubscription } from "./finykActions/items";
 import { exportReport } from "./finykActions/report";
 import {
   batchCategorize,
@@ -40,8 +41,11 @@ import type {
   DeleteTransactionAction,
   ExportReportAction,
   FindTransactionAction,
+  EditAssetAction,
+  EditSubscriptionAction,
   HideTransactionAction,
-  ImportMonobankRangeAction,
+  AnnotateTransactionAction,
+  MerchantRuleAction,
   MarkDebtPaidAction,
   RecurringExpenseAction,
   SetBudgetLimitAction,
@@ -98,8 +102,14 @@ export function handleFinykAction(
       return markDebtPaid(action as MarkDebtPaidAction);
     case "add_asset":
       return addAsset(action as AddAssetAction);
-    case "import_monobank_range":
-      return importMonobankRange(action as ImportMonobankRangeAction);
+    case "annotate_transaction":
+      return annotateTransaction(action as AnnotateTransactionAction);
+    case "merchant_rule":
+      return merchantRule(action as MerchantRuleAction);
+    case "edit_subscription":
+      return editSubscription(action as EditSubscriptionAction);
+    case "edit_asset":
+      return editAsset(action as EditAssetAction);
     case "split_transaction":
       return splitTransaction(action as SplitTransactionAction);
     case "recurring_expense":

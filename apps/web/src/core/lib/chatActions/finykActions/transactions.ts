@@ -20,6 +20,7 @@ import {
 import { emitFinykExpenseRoutineAutoMark } from "../../../../modules/finyk/lib/routineAutoMark";
 import { chatExpenseDayKey, chatExpenseInstant } from "./chatExpenseInstant";
 import { resolveManualExpenseId } from "./manualCategory";
+import { setTransactionVisibility } from "./visibility";
 import { formatNumberUk } from "@sergeant/shared";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import type {
@@ -141,6 +142,13 @@ export function hideTransaction(
   action: HideTransactionAction,
 ): ChatActionResult {
   const txId = normalizeFinykId(action.input.tx_id);
+  const mode = String(action.input.mode ?? "hide")
+    .trim()
+    .toLowerCase();
+  if (mode === "restore" || mode === "exclude") {
+    if (!txId) return "Потрібен tx_id.";
+    return setTransactionVisibility(txId, mode);
+  }
   const cache = warmFinykCache();
   if (!cache) return FINYK_COLD_CACHE_MESSAGE;
   if (!finykTransactionExists(txId)) return unknownTransactionMessage(txId);

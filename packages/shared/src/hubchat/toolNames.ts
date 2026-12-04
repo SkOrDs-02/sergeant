@@ -49,12 +49,17 @@ export const FINYK_TOOL_NAMES = [
   "delete_debt",
   "delete_receivable",
   "settle_receivable",
+  "annotate_transaction",
+  "merchant_rule",
+  "edit_subscription",
+  "edit_asset",
 ] as const;
 
 export const QUERY_FINYK_TOOL_NAMES = [
   "query_transactions",
   "aggregate_spending",
   "compare_periods",
+  "list_finyk_items",
 ] as const;
 
 export const FIZRUK_TOOL_NAMES = [
@@ -69,6 +74,10 @@ export const FIZRUK_TOOL_NAMES = [
   "copy_workout",
   "compare_progress",
   "delete_workout",
+  "log_workout",
+  "edit_set",
+  "save_workout_template",
+  "mark_injury",
 ] as const;
 
 export const QUERY_FIZRUK_TOOL_NAMES = [
@@ -76,6 +85,7 @@ export const QUERY_FIZRUK_TOOL_NAMES = [
   "exercise_progress",
   "training_stats",
   "query_body_log",
+  "list_fizruk_items",
 ] as const;
 
 export const ROUTINE_TOOL_NAMES = [
@@ -94,6 +104,7 @@ export const ROUTINE_TOOL_NAMES = [
   "skip_habit",
   "add_habit_note",
   "remove_reminder",
+  "mark_all_habits_done",
 ] as const;
 
 export const QUERY_ROUTINE_TOOL_NAMES = [
@@ -117,6 +128,8 @@ export const NUTRITION_TOOL_NAMES = [
   "add_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
+  "delete_recipe",
+  "log_recipe",
 ] as const;
 
 export const QUERY_NUTRITION_TOOL_NAMES = [
@@ -124,6 +137,7 @@ export const QUERY_NUTRITION_TOOL_NAMES = [
   "nutrition_averages",
   "query_pantry",
   "query_shopping_list",
+  "query_recipes",
 ] as const;
 
 export const CROSS_MODULE_TOOL_NAMES = [
@@ -146,6 +160,8 @@ export const UTILITY_TOOL_NAMES = [
   "list_notes",
   "export_module_data",
   "delete_note",
+  "set_profile",
+  "notification_settings",
 ] as const;
 
 export const MEMORY_TOOL_NAMES = [

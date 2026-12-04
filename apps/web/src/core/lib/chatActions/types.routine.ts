@@ -52,6 +52,10 @@ export interface EditHabitAction {
     time_of_day?: string;
     /** 1-7 разів на тиждень; робить звичку гнучкою (`flexible`). */
     weekly_target?: number | string;
+    /** Категорія за назвою; `""` знімає. */
+    category?: string;
+    /** Повний список тегів за назвами; `[]` знімає всі. */
+    tags?: string[];
   };
 }
 
@@ -93,6 +97,11 @@ export interface SkipHabitAction {
 export interface AddHabitNoteAction {
   name: "add_habit_note";
   input: { habit_id: string; date?: string; note: string };
+}
+
+export interface MarkAllHabitsDoneAction {
+  name: "mark_all_habits_done";
+  input: Record<string, never>;
 }
 
 export interface RemoveReminderAction {

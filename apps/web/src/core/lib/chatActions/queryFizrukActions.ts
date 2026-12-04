@@ -7,7 +7,13 @@ import {
 import { clamp, clampDays, normalizeText, round } from "./queryArgs";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import { isWorkingSet, workoutTonnageKg } from "@sergeant/fizruk-domain";
-import type { ChatAction, ChatActionResult } from "./types";
+import { listFizrukItems } from "./fizrukActions/listItems";
+import { workoutDetail } from "./fizrukActions/workoutDetail";
+import type {
+  ChatAction,
+  ChatActionResult,
+  ListFizrukItemsAction,
+} from "./types";
 import { itemTonnageKg } from "@sergeant/fizruk-domain/lib/workoutStats";
 import { formatNumberUk } from "@sergeant/shared";
 import { formatDateShort } from "@shared/lib/time/formatDate";
@@ -26,6 +32,7 @@ import { formatDateShort } from "@shared/lib/time/formatDate";
 interface QueryWorkoutsAction {
   name: "query_workouts";
   input: {
+    workout_id?: string;
     period_days?: number | string;
     exercise?: string;
     muscle?: string;
@@ -97,6 +104,8 @@ function dayLabel(w: Workout): string {
 
 export function queryWorkouts(action: QueryWorkoutsAction): ChatActionResult {
   const input = action.input;
+  const workoutId = String(input.workout_id ?? "").trim();
+  if (workoutId) return workoutDetail(workoutId);
   const days = clampDays(input.period_days, 30);
   const exercise = normalizeText(input.exercise);
   const muscle = normalizeText(input.muscle);
@@ -312,6 +321,8 @@ export function handleQueryFizrukAction(
       return trainingStats(action as TrainingStatsAction);
     case "query_body_log":
       return queryBodyLog(action as QueryBodyLogAction);
+    case "list_fizruk_items":
+      return listFizrukItems(action as ListFizrukItemsAction);
     default:
       return undefined;
   }

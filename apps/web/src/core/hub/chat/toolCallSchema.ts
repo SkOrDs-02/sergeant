@@ -56,6 +56,7 @@ const ChangeCategoryInputSchema = z.object({
 
 const HideTransactionInputSchema = z.object({
   tx_id: z.string().min(1),
+  mode: z.string().optional(),
 });
 
 const SetBudgetLimitInputSchema = z.object({
@@ -235,6 +236,10 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "delete_debt",
   "delete_receivable",
   "settle_receivable",
+  "annotate_transaction",
+  "merchant_rule",
+  "edit_subscription",
+  "edit_asset",
   // fizruk
   "plan_workout",
   "log_set",
@@ -248,6 +253,10 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "compare_progress",
   "delete_workout",
   "calculate_1rm",
+  "log_workout",
+  "edit_set",
+  "save_workout_template",
+  "mark_injury",
   // routine
   "mark_habit_done",
   "create_habit",
@@ -264,6 +273,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "skip_habit",
   "add_habit_note",
   "remove_reminder",
+  "mark_all_habits_done",
   "habit_trend",
   // nutrition
   "log_meal",
@@ -278,6 +288,8 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "plan_meals_for_day",
   "delete_meal",
   "update_meal",
+  "delete_recipe",
+  "log_recipe",
   "add_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
@@ -299,6 +311,8 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "remember",
   "forget",
   "my_profile",
+  "set_profile",
+  "notification_settings",
   // talk-to-your-data read-only query tools (PR #3598). Defined server-side
   // in `apps/server/src/modules/chat/toolDefs/query*.ts` and dispatched by the
   // `handleQuery*Action` executors through `hubChatActions.dispatch`. They are
@@ -313,6 +327,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "query_transactions",
   "aggregate_spending",
   "compare_periods",
+  "list_finyk_items",
   // routine
   "query_habits",
   "habit_correlation",
@@ -321,10 +336,12 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "exercise_progress",
   "training_stats",
   "query_body_log",
+  "list_fizruk_items",
   // nutrition
   "query_nutrition",
   "nutrition_averages",
   "query_pantry",
+  "query_recipes",
   "query_shopping_list",
   // async (server-side) — ASYNC_CHAT_ACTION_NAMES in serverActions.ts
   "recall_memory",

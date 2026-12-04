@@ -122,6 +122,21 @@ export interface MyProfileAction {
   input: { category?: string };
 }
 
+export interface SetProfileAction {
+  name: "set_profile";
+  input: {
+    height_cm?: number | string;
+    birth_date?: string;
+    sex?: string;
+    activity_level?: string;
+  };
+}
+
+export interface NotificationSettingsAction {
+  name: "notification_settings";
+  input: { setting?: string; enabled?: boolean };
+}
+
 export interface RecallMemoryAction {
   name: "recall_memory";
   input: {

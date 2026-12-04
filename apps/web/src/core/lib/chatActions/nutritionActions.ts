@@ -90,6 +90,18 @@ function normalizeMealTime(raw: unknown): string | null {
   return `${String(hours).padStart(2, "0")}:${match[2]}`;
 }
 
+/** Лог води з новою сумою дня; нуль чи менше прибирає ключ дня. */
+function withWaterDay(
+  log: ReturnType<typeof loadWaterLog>,
+  dateKey: string,
+  total: number,
+): ReturnType<typeof loadWaterLog> {
+  if (total > 0) return { ...log, [dateKey]: total };
+  const { [dateKey]: _removed, ...rest } = log;
+  void _removed;
+  return rest;
+}
+
 export function handleNutritionAction(
   action: ChatAction,
 ): ChatActionResult | undefined {
@@ -187,8 +199,8 @@ export function handleNutritionAction(
     }
     case "log_water": {
       const { amount_ml, date: waterDate } = (action as LogWaterAction).input;
-      const ml = Math.floor(Number(amount_ml));
-      if (!Number.isFinite(ml) || ml <= 0) {
+      const raw = Math.trunc(Number(amount_ml));
+      if (!Number.isFinite(raw) || raw === 0) {
         return "Некоректна кількість води.";
       }
       const today = todayISODate();
@@ -196,27 +208,29 @@ export function handleNutritionAction(
         waterDate && /^\d{4}-\d{2}-\d{2}$/.test(waterDate) ? waterDate : today;
       const log = loadWaterLog();
       const prev = Number(log[dateKey]) || 0;
+      // Відʼємне значення зменшує день, але не нижче нуля: реально знято
+      // `ml`, а не запитане, тож undo повертає рівно знятий обсяг.
+      if (raw < 0 && prev === 0) {
+        return `За ${dateKey} води не записано, зменшувати нічого.`;
+      }
+      const ml = raw < 0 ? -Math.min(prev, -raw) : raw;
       const total = prev + ml;
       // data-04: до гідратації запис відхиляється — не рапортуємо успіх.
-      if (!saveWaterLog({ ...log, [dateKey]: total })) {
+      if (!saveWaterLog(withWaterDay(log, dateKey, total))) {
         return NUTRITION_STILL_LOADING;
       }
       return {
-        result: `Додано ${formatNumberUk(ml)} мл води (разом за ${dateKey}: ${formatNumberUk(total)} мл)`,
+        result:
+          ml > 0
+            ? `Додано ${formatNumberUk(ml)} мл води (разом за ${dateKey}: ${formatNumberUk(total)} мл)`
+            : `Зменшено воду на ${formatNumberUk(-ml)} мл (разом за ${dateKey}: ${formatNumberUk(total)} мл)`,
         // Undo віднімає рівно свої ml від поточного значення, а не
         // відновлює prev — інакше паралельні +log_water між додаванням
-        // і undo втратилися б. Якщо після віднімання лишился 0 — чистимо key.
+        // і undo втратилися б. Якщо після віднімання лишився 0 — чистимо key.
         undo: () => {
           const cur = loadWaterLog();
-          const cv = Number(cur[dateKey]) || 0;
-          const after = cv - ml;
-          if (after <= 0) {
-            const { [dateKey]: _removed, ...rest } = cur;
-            void _removed;
-            saveWaterLog(rest);
-          } else {
-            saveWaterLog({ ...cur, [dateKey]: after });
-          }
+          const after = (Number(cur[dateKey]) || 0) - ml;
+          saveWaterLog(withWaterDay(cur, dateKey, after));
         },
       };
     }

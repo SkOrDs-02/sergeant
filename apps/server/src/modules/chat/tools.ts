@@ -144,6 +144,8 @@ export const HEALTH_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
     (n) => !NON_HEALTH_NUTRITION_TOOLS.has(n),
   ),
   "weight_chart",
+  // Зріст, дата народження, стать і активність: біометрія профілю.
+  "set_profile",
   // Ціль «схуднути на 5 кг» = вага + калорії + тренування в одному виклику.
   "set_goal",
 ]);

@@ -70,10 +70,6 @@ export const TOOL_RISK: Readonly<Record<string, ToolRisk>> = {
   // випадок, коли модель САМА вирішила показати превʼю.
   batch_categorize: "destructive",
 
-  // Стирає місячні кеші транзакцій за весь діапазон дат. Дані відновлювані
-  // повторним синком з банку, але поки банк недоступний — їх просто немає.
-  import_monobank_range: "destructive",
-
   // Стирає ВСІ позиції активної комори за один виклик. `undo` немає:
   // виконавець не зберігає знімок, а відновити перелік продуктів людина
   // може лише вручну. Пара `consume_from_pantry` (не-деструктивний) плюс
@@ -111,7 +107,15 @@ export const TOOL_RISK: Readonly<Record<string, ToolRisk>> = {
   delete_workout: "reversible",
   delete_note: "reversible",
 
-  // Додає id у список прихованих. Зворотна дія існує в UI Фініка.
+  // AI-CONTEXT (2026-12-04, L15): правка з прапором `remove` видаляє підписку,
+  // актив чи підхід. Кожна гілка повертає `undo` зі знімком, тож це так само
+  // reversible, без модалу. Каталог показує бейдж «ризиковий».
+  edit_subscription: "reversible",
+  edit_asset: "reversible",
+  edit_set: "reversible",
+
+  // Додає id у список прихованих або виключених зі статистики; той самий
+  // інструмент із `mode=restore` повертає (2026-12-04) і UI Фініка теж.
   hide_transaction: "reversible",
 
   // Той самий інструмент приймає `archived: false` — тобто вміє себе

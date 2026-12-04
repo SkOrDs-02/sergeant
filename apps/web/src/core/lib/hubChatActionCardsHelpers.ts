@@ -28,6 +28,11 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "delete_debt" ||
     name === "delete_receivable" ||
     name === "settle_receivable" ||
+    name === "annotate_transaction" ||
+    name === "merchant_rule" ||
+    name === "edit_subscription" ||
+    name === "edit_asset" ||
+    name === "list_finyk_items" ||
     // Query / analytics ("talk to your data", PR1)
     name === "query_transactions" ||
     name === "aggregate_spending" ||
@@ -52,11 +57,14 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "add_to_pantry" ||
     name === "check_shopping_item" ||
     name === "remove_shopping_item" ||
+    name === "delete_recipe" ||
+    name === "log_recipe" ||
     // Query / analytics ("talk to your data", PR3)
     name === "query_nutrition" ||
     name === "nutrition_averages" ||
     name === "query_pantry" ||
-    name === "query_shopping_list"
+    name === "query_shopping_list" ||
+    name === "query_recipes"
   ) {
     return "nutrition";
   }
@@ -73,6 +81,11 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "copy_workout" ||
     name === "compare_progress" ||
     name === "delete_workout" ||
+    name === "log_workout" ||
+    name === "edit_set" ||
+    name === "save_workout_template" ||
+    name === "mark_injury" ||
+    name === "list_fizruk_items" ||
     // Query / analytics ("talk to your data", PR2)
     name === "query_workouts" ||
     name === "query_body_log" ||
@@ -98,6 +111,7 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "skip_habit" ||
     name === "add_habit_note" ||
     name === "remove_reminder" ||
+    name === "mark_all_habits_done" ||
     // Query / analytics ("talk to your data", PR3)
     name === "query_habits" ||
     name === "habit_correlation"
@@ -117,6 +131,8 @@ export function iconFor(name: string): string | undefined {
     case "change_category":
     case "delete_transaction":
     case "update_transaction":
+    case "annotate_transaction":
+    case "merchant_rule":
     case "hide_transaction":
     case "set_budget_limit":
     case "update_budget":
@@ -136,7 +152,13 @@ export function iconFor(name: string): string | undefined {
     case "delete_note":
       return "trash";
     case "add_asset":
+    case "edit_asset":
       return "piggy-bank";
+    case "edit_subscription":
+      return "calendar";
+    case "list_finyk_items":
+    case "list_fizruk_items":
+      return "search";
     case "export_report":
       return "file-text";
     case "get_daily_series":
@@ -159,7 +181,12 @@ export function iconFor(name: string): string | undefined {
     case "clear_pantry":
     case "delete_meal":
     case "delete_habit":
+    case "delete_recipe":
       return "trash";
+    case "log_recipe":
+      return "utensils";
+    case "query_recipes":
+      return "book-open";
     case "update_meal":
       return "edit";
     case "add_to_pantry":
@@ -178,7 +205,13 @@ export function iconFor(name: string): string | undefined {
     case "copy_workout":
       return "dumbbell";
     case "log_set":
+    case "log_workout":
+    case "edit_set":
       return "activity";
+    case "save_workout_template":
+      return "dumbbell";
+    case "mark_injury":
+      return "alert-triangle";
     case "finish_workout":
       return "flag";
     case "log_measurement":
@@ -207,7 +240,10 @@ export function iconFor(name: string): string | undefined {
     case "add_habit_note":
       return "file-text";
     case "remove_reminder":
+    case "notification_settings":
       return "bell";
+    case "mark_all_habits_done":
+      return "check-circle";
     case "archive_habit":
       return "archive";
     case "reorder_habits":
@@ -245,6 +281,7 @@ export function iconFor(name: string): string | undefined {
     case "forget":
       return "brain";
     case "my_profile":
+    case "set_profile":
       return "user";
     case "recall_memory":
       return "search";
@@ -370,7 +407,17 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
     case "settle_receivable":
       return `Повернення записано${failedSuffix}`;
     case "hide_transaction":
-      return `Операцію приховано${failedSuffix}`;
+      return `Видимість операції змінено${failedSuffix}`;
+    case "annotate_transaction":
+      return `Нотатку чи теги збережено${failedSuffix}`;
+    case "merchant_rule":
+      return `Правило магазину оновлено${failedSuffix}`;
+    case "edit_subscription":
+      return `Підписку оновлено${failedSuffix}`;
+    case "edit_asset":
+      return `Актив оновлено${failedSuffix}`;
+    case "list_finyk_items":
+      return `Налаштування Фініка${failedSuffix}`;
     case "set_budget_limit":
     case "update_budget":
       return `Бюджет оновлено${failedSuffix}`;
@@ -423,6 +470,12 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Позицію списку покупок оновлено${failedSuffix}`;
     case "remove_shopping_item":
       return `Позицію прибрано зі списку покупок${failedSuffix}`;
+    case "delete_recipe":
+      return `Рецепт видалено${failedSuffix}`;
+    case "log_recipe":
+      return `Рецепт записано як прийом їжі${failedSuffix}`;
+    case "query_recipes":
+      return `Рецепти${failedSuffix}`;
     // Fizruk
     case "start_workout":
       return `Тренування стартувало${failedSuffix}`;
@@ -446,6 +499,16 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Порівняння прогресу${failedSuffix}`;
     case "delete_workout":
       return `Тренування видалено${failedSuffix}`;
+    case "log_workout":
+      return `Тренування записано${failedSuffix}`;
+    case "edit_set":
+      return `Підхід оновлено${failedSuffix}`;
+    case "save_workout_template":
+      return `Шаблон збережено${failedSuffix}`;
+    case "mark_injury":
+      return `Травму оновлено${failedSuffix}`;
+    case "list_fizruk_items":
+      return `Шаблони, програми, травми${failedSuffix}`;
     // Routine
     case "mark_habit_done":
       // Не «створено»: обидві дії ділили один заголовок, тож відмітка
@@ -482,6 +545,8 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Нотатку до звички збережено${failedSuffix}`;
     case "remove_reminder":
       return `Нагадування прибрано${failedSuffix}`;
+    case "mark_all_habits_done":
+      return `Звички на сьогодні відмічено${failedSuffix}`;
     // Cross-module
     case "morning_briefing":
       return `Ранковий брифінг${failedSuffix}`;
@@ -523,6 +588,10 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Забуто${failedSuffix}`;
     case "my_profile":
       return `Профіль${failedSuffix}`;
+    case "set_profile":
+      return `Профіль оновлено${failedSuffix}`;
+    case "notification_settings":
+      return `Нагадування${failedSuffix}`;
     case "recall_memory":
       return `Спогад${failedSuffix}`;
     // Query / analytics ("talk to your data", PR1-3)

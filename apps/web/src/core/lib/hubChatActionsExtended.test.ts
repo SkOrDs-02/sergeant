@@ -508,35 +508,15 @@ describe("add_asset", () => {
 });
 
 describe("import_monobank_range", () => {
-  // Тест раніше засівав ключі `finyk_tx_cache_<рік>_<місяць0>` і перевіряв, що
-  // дія їх зніме. Це був єдиний у репо автор такої форми ключа — тобто тест
-  // сам створював те, що потім «чистилось», а в продакшні чистити не було
-  // чого. Разом із мертвим циклом прибрано і той пін; лишається справжня
-  // робота дії — подія, яку слухає Фінік. Знахідка PR-T7.
-  it("диспатчить подію імпорту з валідним діапазоном", () => {
-    const seen: Array<{ from: string; to: string }> = [];
-    const handler = (e: Event) => {
-      seen.push((e as CustomEvent<{ from: string; to: string }>).detail);
-    };
-    window.addEventListener("hub:finyk-mono-import-range", handler);
+  // Дія ходить на сервер, тож вона async: синхронний `executeAction` її не
+  // виконує, а відсилає в `handleAsyncChatAction`. Поведінку покриває
+  // `chatActions/finykActions/monobank*.test.ts`.
+  it("синхронний диспетчер не виконує async-дію", () => {
     const msg = executeAction({
       name: "import_monobank_range",
       input: { from: "2024-05-01", to: "2024-06-15" },
     });
-    window.removeEventListener("hub:finyk-mono-import-range", handler);
-    expect(msg).toContain("2024-05-01");
-    expect(msg).toContain("2024-06-15");
-    // Відповідь більше не обіцяє чищення кешу, якого не відбувається.
-    expect(msg).not.toContain("Очищено кеш");
-    expect(seen).toEqual([{ from: "2024-05-01", to: "2024-06-15" }]);
-  });
-
-  it("відмовляє на некоректний формат дат", () => {
-    const msg = executeAction({
-      name: "import_monobank_range",
-      input: { from: "2024/05/01", to: "2024-06-01" },
-    });
-    expect(msg).toContain("YYYY-MM-DD");
+    expect(msg).toContain("import_monobank_range");
   });
 });
 

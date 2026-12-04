@@ -121,4 +121,23 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
     user: "Видали нотатку про лікаря",
     accept: ["delete_note", "list_notes"],
   },
+  {
+    name: "записати зріст у профіль",
+    user: "Мій зріст 182 см, запиши в профіль",
+    accept: ["set_profile"],
+    expectArgs: { set_profile: { height_cm: 182 } },
+  },
+  {
+    name: "що в профілі про біометрію",
+    user: "Що в мене в профілі: зріст, вік, стать?",
+    accept: ["my_profile"],
+  },
+  {
+    name: "вимкнути нагадування про звички",
+    user: "Вимкни мені нагадування про звички",
+    accept: ["notification_settings"],
+    expectArgs: {
+      notification_settings: { setting: "routine_reminders" },
+    },
+  },
 ];

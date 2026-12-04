@@ -13,6 +13,7 @@ import {
 import { convertUnits, setGoal } from "./crossActions/goalAndUtility";
 import { forget, myProfile, remember } from "./crossActions/memoryHandlers";
 import { deleteNote, listNotes, saveNote } from "./crossActions/noteHandlers";
+import { notificationSettings, setProfile } from "./profileActions";
 import type {
   CategoryBreakdownAction,
   ChatAction,
@@ -26,9 +27,11 @@ import type {
   GetDailySeriesAction,
   ListNotesAction,
   MyProfileAction,
+  NotificationSettingsAction,
   RememberAction,
   SaveNoteAction,
   SetGoalAction,
+  SetProfileAction,
   SpendingTrendAction,
 } from "./types";
 
@@ -71,6 +74,10 @@ export function handleCrossAction(
       return forget(action as ForgetAction);
     case "my_profile":
       return myProfile(action as MyProfileAction);
+    case "set_profile":
+      return setProfile((action as SetProfileAction).input);
+    case "notification_settings":
+      return notificationSettings((action as NotificationSettingsAction).input);
     case "export_module_data":
       return exportModuleData(action as ExportModuleDataAction);
     case "compare_weeks":

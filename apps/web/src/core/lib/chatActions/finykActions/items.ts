@@ -1,0 +1,237 @@
+// Читання й правка налаштувань Фініка з чату: підписки, активи, правила
+// мерчантів, приховані й виключені зі статистики операції (L15 аудиту
+// 2026-12-03). Усі id, які потребують записи, віддає `list_finyk_items`.
+import { formatNumberUk } from "@sergeant/shared";
+import { rawManualId } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
+import { finykChatWrite } from "./dualWriteBridge";
+import { finykTransactionLabel, normalizeFinykId } from "./entityLookup";
+import { FINYK_COLD_CACHE_MESSAGE, warmFinykCache } from "./warmCache";
+import type {
+  ChatActionResult,
+  EditAssetAction,
+  EditSubscriptionAction,
+  ListFinykItemsAction,
+} from "../types";
+
+const KINDS = ["subscriptions", "assets", "merchant_rules", "hidden"] as const;
+const LIST_CAP = 30;
+
+interface SubRow {
+  id: string;
+  name?: string;
+  amount?: unknown;
+  expectedAmount?: unknown;
+  dayOfMonth?: unknown;
+  billingDay?: unknown;
+  [k: string]: unknown;
+}
+
+function subAmountUah(sub: SubRow): number | null {
+  const direct = Number(sub.amount);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const minor = Number(sub.expectedAmount);
+  return Number.isFinite(minor) && minor > 0 ? minor / 100 : null;
+}
+
+function subDay(sub: SubRow): number | null {
+  const day = Number(sub.dayOfMonth ?? sub.billingDay);
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
+function capped(rows: string[], total: number): string {
+  const more =
+    total > rows.length ? ` (показано ${rows.length} з ${total})` : "";
+  return `${rows.join("; ")}${more}`;
+}
+
+export function listFinykItems(action: ListFinykItemsAction): ChatActionResult {
+  const kind = String(action.input?.kind ?? "").trim();
+  if (!(KINDS as readonly string[]).includes(kind)) {
+    return `Потрібен kind: ${KINDS.join(", ")}.`;
+  }
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+
+  if (kind === "subscriptions") {
+    const subs = cache.subscriptions as SubRow[];
+    if (subs.length === 0) return "Підписок немає.";
+    const rows = subs.slice(0, LIST_CAP).map((s) => {
+      const amount = subAmountUah(s);
+      const day = subDay(s);
+      return `${s.name || "без назви"} (id:${s.id})${amount !== null ? ` · ${formatNumberUk(amount)} грн` : ""}${day ? ` · ${day}-го числа` : ""}`;
+    });
+    return `Підписки: ${capped(rows, subs.length)}`;
+  }
+  if (kind === "assets") {
+    const assets = cache.manualAssets;
+    if (assets.length === 0) return "Ручних активів немає.";
+    const rows = assets
+      .slice(0, LIST_CAP)
+      .map(
+        (a) =>
+          `${a.name || "без назви"} (id:${a.id}) · ${formatNumberUk(Number(a.amount) || 0)} ${a.currency || "UAH"}`,
+      );
+    return `Активи: ${capped(rows, assets.length)}`;
+  }
+  if (kind === "merchant_rules") {
+    const rules = cache.merchantRules ?? [];
+    if (rules.length === 0) return "Правил магазинів немає.";
+    const rows = rules.slice(0, LIST_CAP).map((r) => {
+      const cat =
+        resolveExpenseCategoryMeta(r.categoryId, cache.customCategories)
+          ?.label || r.categoryId;
+      return `${r.label} (id:${r.id}) → ${cat}`;
+    });
+    return `Правила магазинів: ${capped(rows, rules.length)}`;
+  }
+  const hidden = cache.hiddenTransactions;
+  const excluded = cache.excludedStatTxIds ?? [];
+  if (hidden.length === 0 && excluded.length === 0) {
+    return "Прихованих і виключених зі статистики операцій немає.";
+  }
+  const line = (key: string) => {
+    const label = finykTransactionLabel(rawManualId(key));
+    return `${key}${label ? ` ${label}` : ""}`;
+  };
+  const parts: string[] = [];
+  if (hidden.length > 0) {
+    parts.push(
+      `Приховані: ${capped(hidden.slice(0, LIST_CAP).map(line), hidden.length)}`,
+    );
+  }
+  if (excluded.length > 0) {
+    parts.push(
+      `Не враховуються в статистиці: ${capped(excluded.slice(0, LIST_CAP).map(line), excluded.length)}`,
+    );
+  }
+  return `${parts.join(". ")}. (для моделі: щоб повернути, hide_transaction з mode=restore і цим id)`;
+}
+
+export function editSubscription(
+  action: EditSubscriptionAction,
+): ChatActionResult {
+  const id = normalizeFinykId(action.input.sub_id);
+  if (!id) return "Потрібен sub_id (id з list_finyk_items).";
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+  const subs = cache.subscriptions as SubRow[];
+  const prev = subs.find((s) => s.id === id);
+  if (!prev) {
+    return `Не знайшов підписку (id:${id}). (для моделі: перелічи їх через list_finyk_items kind=subscriptions і візьми id звідти)`;
+  }
+  const title = prev.name || "без назви";
+  if (action.input.remove === true) {
+    void finykChatWrite(
+      "finyk_subs",
+      subs.filter((s) => s.id !== id),
+    );
+    return {
+      result: `Підписку «${title}» видалено (id:${id})`,
+      undo: () => {
+        const cur = (warmFinykCache()?.subscriptions ?? []) as SubRow[];
+        if (cur.some((s) => s.id === id)) return;
+        void finykChatWrite("finyk_subs", [...cur, prev]);
+      },
+    };
+  }
+  const { name, amount, day_of_month } = action.input;
+  const patch: Record<string, unknown> = {};
+  const changed: string[] = [];
+  if (typeof name === "string" && name.trim()) {
+    patch["name"] = name.trim();
+    changed.push("назва");
+  }
+  if (amount != null && amount !== "") {
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) return "Сума має бути додатною.";
+    // Підписка з UI тримає очікувану суму в копійках, створена чатом гривні в `amount`.
+    if (prev.amount !== undefined) patch["amount"] = amt;
+    else patch["expectedAmount"] = Math.round(amt * 100);
+    changed.push(`сума ${formatNumberUk(amt)} грн`);
+  }
+  if (day_of_month != null && day_of_month !== "") {
+    const day = Number(day_of_month);
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      return "День місяця має бути від 1 до 31.";
+    }
+    patch["billingDay"] = day;
+    if (prev.dayOfMonth !== undefined) patch["dayOfMonth"] = day;
+    changed.push(`день ${day}`);
+  }
+  if (changed.length === 0) {
+    return "Не вказано, що змінити: потрібне хоч одне з name, amount, day_of_month або remove=true.";
+  }
+  void finykChatWrite(
+    "finyk_subs",
+    subs.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+  );
+  return {
+    result: `Підписку «${title}» оновлено: ${changed.join(", ")} (id:${id})`,
+    undo: () => {
+      const cur = (warmFinykCache()?.subscriptions ?? []) as SubRow[];
+      void finykChatWrite(
+        "finyk_subs",
+        cur.map((s) => (s.id === id ? prev : s)),
+      );
+    },
+  };
+}
+
+export function editAsset(action: EditAssetAction): ChatActionResult {
+  const id = normalizeFinykId(action.input.asset_id);
+  if (!id) return "Потрібен asset_id (id з list_finyk_items).";
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+  const assets = cache.manualAssets;
+  const prev = assets.find((a) => a.id === id);
+  if (!prev) {
+    return `Не знайшов актив (id:${id}). (для моделі: перелічи їх через list_finyk_items kind=assets і візьми id звідти)`;
+  }
+  const title = prev.name || "без назви";
+  if (action.input.remove === true) {
+    void finykChatWrite(
+      "finyk_assets",
+      assets.filter((a) => a.id !== id),
+    );
+    return {
+      result: `Актив «${title}» видалено (id:${id})`,
+      undo: () => {
+        const cur = warmFinykCache()?.manualAssets ?? [];
+        if (cur.some((a) => a.id === id)) return;
+        void finykChatWrite("finyk_assets", [...cur, prev]);
+      },
+    };
+  }
+  const { name, amount } = action.input;
+  const patch: Record<string, unknown> = {};
+  const changed: string[] = [];
+  if (typeof name === "string" && name.trim()) {
+    patch["name"] = name.trim();
+    changed.push("назва");
+  }
+  if (amount != null && amount !== "") {
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0)
+      return "Сума активу має бути додатною.";
+    patch["amount"] = amt;
+    changed.push(`сума ${formatNumberUk(amt)} ${prev.currency || "UAH"}`);
+  }
+  if (changed.length === 0) {
+    return "Не вказано, що змінити: потрібне хоч одне з name, amount або remove=true.";
+  }
+  void finykChatWrite(
+    "finyk_assets",
+    assets.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+  );
+  return {
+    result: `Актив «${title}» оновлено: ${changed.join(", ")} (id:${id})`,
+    undo: () => {
+      const cur = warmFinykCache()?.manualAssets ?? [];
+      void finykChatWrite(
+        "finyk_assets",
+        cur.map((a) => (a.id === id ? prev : a)),
+      );
+    },
+  };
+}

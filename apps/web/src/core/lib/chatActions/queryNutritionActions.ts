@@ -22,6 +22,7 @@ import {
   loadPantries,
 } from "@nutrition/lib/nutritionStorage";
 import { loadShoppingList } from "@nutrition/lib/shoppingListStorage";
+import { loadWaterLog } from "@nutrition/lib/waterStorage";
 import { buildPlacedItems, matchFoodName } from "@sergeant/nutrition-domain";
 import { formatNumberUk } from "@sergeant/shared";
 import type {
@@ -132,6 +133,20 @@ function mealKcal(m: NutritionMeal): number {
 
 // ─── executors ──────────────────────────────────────────────────────────────
 
+/**
+ * Випита вода по днях періоду (лише дні з записом, до 7 останніх): модель
+ * бере з неї суму дня для `log_water` з відʼємним значенням. Порожньо, якщо
+ * води за період не записано.
+ */
+function waterNote(from: string, to: string): string {
+  const days = Object.entries(loadWaterLog())
+    .filter(([day, ml]) => day >= from && day <= to && Number(ml) > 0)
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .slice(0, 7)
+    .map(([day, ml]) => `${day} ${formatNumberUk(Number(ml))} мл`);
+  return days.length > 0 ? ` Вода: ${days.join("; ")}.` : "";
+}
+
 export function queryNutrition(action: QueryNutritionAction): ChatActionResult {
   const input = action.input;
   const query = normalizeText(input.query);
@@ -149,7 +164,7 @@ export function queryNutrition(action: QueryNutritionAction): ChatActionResult {
 
   if (matched.length === 0) {
     const flt = query ? ` (${query})` : "";
-    return `Прийомів їжі${flt} за ${range(from, to)} не знайдено.`;
+    return `Прийомів їжі${flt} за ${range(from, to)} не знайдено.${waterNote(from, to)}`;
   }
 
   const totals = matched.reduce(
@@ -177,7 +192,9 @@ export function queryNutrition(action: QueryNutritionAction): ChatActionResult {
       ? ` (показано ${shown.length} з ${matched.length})`
       : "";
 
-  return `Прийомів за ${range(from, to)}: ${matched.length}, разом ${formatNumberUk(round(totals.kcal))} ккал (Б ${formatNumberUk(round(totals.protein))}г · Ж ${formatNumberUk(round(totals.fat))}г · В ${formatNumberUk(round(totals.carbs))}г)${more}: ${list}`;
+  const water = waterNote(from, to);
+  const waterTail = water ? `.${water}` : "";
+  return `Прийомів за ${range(from, to)}: ${matched.length}, разом ${formatNumberUk(round(totals.kcal))} ккал (Б ${formatNumberUk(round(totals.protein))}г · Ж ${formatNumberUk(round(totals.fat))}г · В ${formatNumberUk(round(totals.carbs))}г)${more}: ${list}${waterTail}`;
 }
 
 export function nutritionAverages(

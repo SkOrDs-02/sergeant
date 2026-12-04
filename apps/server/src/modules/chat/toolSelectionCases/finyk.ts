@@ -191,4 +191,72 @@ export const FINYK_CASES: ToolCase[] = [
     accept: ["settle_receivable"],
     expectArgs: { settle_receivable: { receivable_id: "r_marina01" } },
   },
+  {
+    name: "повернути приховану операцію",
+    user: "Поверни у статистику операцію в АТБ, яку я колись приховав",
+    accept: ["hide_transaction", "list_finyk_items"],
+    turns: [
+      {
+        result:
+          "Приховані операції (1):\n- АТБ · 250 грн · 2026-11-20 (id:tx_atb77)",
+        accept: ["hide_transaction"],
+      },
+    ],
+    expectArgs: { hide_transaction: { tx_id: "tx_atb77", mode: "restore" } },
+  },
+  {
+    name: "нотатка до операції",
+    user: "До кави за 120 грн додай нотатку «зустріч з Олею»",
+    accept: ["annotate_transaction", "find_transaction"],
+    turns: [
+      {
+        result:
+          "Знайдено 1: tx_9f21 — 2026-07-29, 120 грн, «кава», категорія cat_food_out.",
+        accept: ["annotate_transaction"],
+      },
+    ],
+    expectArgs: { annotate_transaction: { tx_id: "tx_9f21" } },
+  },
+  {
+    name: "правило категорії для продавця",
+    user: "Завжди клади покупки в Сільпо в продукти",
+    accept: ["merchant_rule", "find_transaction"],
+    turns: [
+      {
+        result:
+          "Знайдено 1: tx_s551 — 2026-11-30, 340 грн, «Сільпо», категорія cat_other.",
+        accept: ["merchant_rule"],
+      },
+    ],
+    expectArgs: { merchant_rule: { tx_id: "tx_s551" } },
+  },
+  {
+    name: "змінити суму підписки",
+    user: "Netflix тепер коштує 300 грн, виправ у підписках",
+    accept: ["edit_subscription", "list_finyk_items"],
+    turns: [
+      {
+        result: "Підписки (1):\n- Netflix (id:sub_nf01) · 250 грн · 5-го числа",
+        accept: ["edit_subscription"],
+      },
+    ],
+    expectArgs: { edit_subscription: { sub_id: "sub_nf01" } },
+  },
+  {
+    name: "змінити актив",
+    user: "Мій депозит тепер 60000 грн, онови",
+    accept: ["edit_asset", "list_finyk_items"],
+    turns: [
+      {
+        result: "Активи (1):\n- Депозит (id:as_dep01) · 50 000 UAH",
+        accept: ["edit_asset"],
+      },
+    ],
+    expectArgs: { edit_asset: { asset_id: "as_dep01" } },
+  },
+  {
+    name: "перелік підписок",
+    user: "Які в мене зараз підписки?",
+    accept: ["list_finyk_items"],
+  },
 ];

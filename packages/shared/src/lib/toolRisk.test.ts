@@ -68,7 +68,6 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       "delete_transaction",
       "export_module_data",
       "forget",
-      "import_monobank_range",
       "remember",
     ]);
   });

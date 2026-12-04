@@ -102,4 +102,42 @@ export const UTILITY_TOOLS: AnthropicTool[] = [
       required: ["module"],
     },
   },
+  {
+    name: "set_profile",
+    description:
+      "Записати біометрію профілю: зріст, дату народження, стать, рівень активності. Лише названі поля. Читати: my_profile. Вагу пише log_weight.",
+    input_schema: {
+      type: "object",
+      properties: {
+        height_cm: { type: "number", description: "Зріст, см (80-260)" },
+        birth_date: {
+          type: "string",
+          description: "Дата народження YYYY-MM-DD",
+        },
+        sex: { type: "string", enum: ["male", "female"] },
+        activity_level: {
+          type: "string",
+          enum: ["sedentary", "light", "moderate", "active", "very_active"],
+          description: "Рівень активності",
+        },
+      },
+    },
+  },
+  {
+    name: "notification_settings",
+    description:
+      "Нагадування: без enabled показує стан тумблерів, з enabled вмикає чи вимикає один. Вмикання потребує дозволу браузера на сповіщення.",
+    input_schema: {
+      type: "object",
+      properties: {
+        setting: {
+          type: "string",
+          enum: ["routine_reminders", "streak_alert", "nutrition_reminder"],
+          description:
+            "routine_reminders: звички; streak_alert: серія під загрозою; nutrition_reminder: їжа",
+        },
+        enabled: { type: "boolean" },
+      },
+    },
+  },
 ];

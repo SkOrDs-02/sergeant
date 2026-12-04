@@ -34,6 +34,11 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
           description:
             "Максимум тренувань у списку, 1-50 (опційно, default 15)",
         },
+        workout_id: {
+          type: "string",
+          description:
+            "ID тренування: покаже всі підходи з id вправ (для edit_set)",
+        },
       },
     },
   },
@@ -103,6 +108,22 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
             "Скільки топ-вправ і топ-мʼязів повернути, 1-20 (опційно, default 8)",
         },
       },
+    },
+  },
+  {
+    name: "list_fizruk_items",
+    description:
+      "Шаблони тренувань (id для start_workout template_id), вбудовані програми (лише перегляд) і травми з id та датами. Read-only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["templates", "programs", "injuries"],
+          description: "Що показати",
+        },
+      },
+      required: ["kind"],
     },
   },
 ];

@@ -190,6 +190,12 @@ export const FINYK_TOOLS: AnthropicTool[] = [
       type: "object",
       properties: {
         tx_id: { type: "string", description: "ID операції" },
+        mode: {
+          type: "string",
+          enum: ["hide", "exclude", "restore"],
+          description:
+            "hide (за замовчуванням) приховує; exclude лише не рахує в статистиці; restore повертає приховану чи виключену операцію",
+        },
       },
       required: ["tx_id"],
     },
@@ -381,7 +387,7 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "import_monobank_range",
     description:
-      "Передати запит на імпорт Монобанку за період YYYY-MM-DD..YYYY-MM-DD. Імпорт сам НЕ запускається (слухача події немає): скажи користувачу оновити Монобанк вручну у Фініку.",
+      "Підтягнути операції Монобанку за період YYYY-MM-DD..YYYY-MM-DD із сервера (те, що банк уже надіслав). У банка нову історію НЕ запитує. Результат каже чесно: скільки додано, чи немає зʼєднання, чи помилка. Перескажи його як є.",
     input_schema: {
       type: "object",
       properties: {
@@ -461,6 +467,69 @@ export const FINYK_TOOLS: AnthropicTool[] = [
           description: "Кінцева дата YYYY-MM-DD (для period='custom')",
         },
       },
+    },
+  },
+  {
+    name: "annotate_transaction",
+    description:
+      "Нотатка і теги до операції. note задає нотатку (порожній рядок прибирає), tags замінює список тегів. Хоч одне поле.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tx_id: { type: "string", description: "ID операції" },
+        note: { type: "string", description: "Нотатка" },
+        tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "Теги, повний список",
+        },
+      },
+      required: ["tx_id"],
+    },
+  },
+  {
+    name: "merchant_rule",
+    description:
+      "Правило категорії для продавця. З tx_id і category_id створює чи оновлює правило за цією банківською операцією. З rule_id (з list_finyk_items) видаляє правило.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tx_id: { type: "string", description: "ID банківської операції" },
+        category_id: { type: "string", description: "ID категорії" },
+        rule_id: { type: "string", description: "ID правила для видалення" },
+        remove: { type: "boolean", description: "true видаляє правило" },
+      },
+    },
+  },
+  {
+    name: "edit_subscription",
+    description:
+      "Змінити або видалити підписку (id з list_finyk_items): name, amount в грн, day_of_month. remove=true видаляє.",
+    input_schema: {
+      type: "object",
+      properties: {
+        sub_id: { type: "string", description: "ID підписки" },
+        name: { type: "string", description: "Нова назва" },
+        amount: { type: "number", description: "Нова сума в грн" },
+        day_of_month: { type: "number", description: "День списання 1-31" },
+        remove: { type: "boolean", description: "true видаляє" },
+      },
+      required: ["sub_id"],
+    },
+  },
+  {
+    name: "edit_asset",
+    description:
+      "Змінити або видалити актив (id з list_finyk_items): name, amount в грн. remove=true видаляє.",
+    input_schema: {
+      type: "object",
+      properties: {
+        asset_id: { type: "string", description: "ID активу" },
+        name: { type: "string", description: "Нова назва" },
+        amount: { type: "number", description: "Нова сума в грн" },
+        remove: { type: "boolean", description: "true видаляє" },
+      },
+      required: ["asset_id"],
     },
   },
 ];

@@ -4,14 +4,14 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
   {
     name: "log_water",
     description:
-      "Додати випиту воду в журнал Харчування. Використовуй коли користувач каже 'я випив X мл/склянку води'. Одна склянка ≈ 250 мл.",
+      "Додати випиту воду в журнал Харчування: 'я випив X мл/склянку'. Склянка ≈ 250 мл. Відʼємне число зменшує день (не нижче 0): щоб скинути, передай мінус сума дня з query_nutrition.",
     strict: true,
     input_schema: {
       type: "object",
       properties: {
         amount_ml: {
           type: "number",
-          description: "Кількість випитої води в мілілітрах (напр. 250, 500)",
+          description: "Мілілітри (250, 500). Відʼємне зменшує день.",
         },
         date: {
           type: "string",
@@ -167,7 +167,7 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
   {
     name: "suggest_meal",
     description:
-      "Порадити їжу на основі того що залишилось від денної цілі по макронутрієнтах. Наприклад: 'Що зʼїсти щоб добити білок?'. Без заданої цілі повертає лише зʼїдене.",
+      "Порадити їжу на основі того що залишилось від денної цілі по макронутрієнтах. Наприклад: 'Що зʼїсти щоб добити білок?'. Без цілі бере оцінку норми з біометрії профілю (set_profile), інакше лише зʼїдене.",
     input_schema: {
       type: "object",
       properties: {
@@ -213,7 +213,7 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
         target_kcal: {
           type: "number",
           description:
-            "Цільові калорії на день (опційно, береться з щоденного плану)",
+            "Цільові калорії на день (опційно, з щоденного плану або профілю)",
         },
         meals_count: {
           type: "number",
@@ -310,6 +310,43 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
         name: { type: "string", description: "Назва позиції" },
       },
       required: ["name"],
+    },
+  },
+  {
+    name: "delete_recipe",
+    description:
+      "Видалити рецепт з книги рецептів. recipe_id бери з query_recipes. Є кнопка скасування.",
+    input_schema: {
+      type: "object",
+      properties: {
+        recipe_id: { type: "string", description: "ID рецепта" },
+      },
+      required: ["recipe_id"],
+    },
+  },
+  {
+    name: "log_recipe",
+    description:
+      "Записати збережений рецепт як прийом їжі: КБЖВ рецепта на порцію помножені на порції. recipe_id бери з query_recipes.",
+    input_schema: {
+      type: "object",
+      properties: {
+        recipe_id: { type: "string", description: "ID рецепта" },
+        servings: {
+          type: "number",
+          description: "Скільки порцій зʼїдено (default 1)",
+        },
+        meal_type: {
+          type: "string",
+          enum: ["breakfast", "lunch", "dinner", "snack"],
+          description: "Прийом, якщо назвала людина (опційно)",
+        },
+        date: {
+          type: "string",
+          description: "День YYYY-MM-DD, лише якщо назвала людина (опційно)",
+        },
+      },
+      required: ["recipe_id"],
     },
   },
 ];

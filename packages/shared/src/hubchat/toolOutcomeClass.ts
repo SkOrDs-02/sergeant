@@ -69,11 +69,16 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   delete_debt: "state-mutating",
   delete_receivable: "state-mutating",
   settle_receivable: "state-mutating",
+  annotate_transaction: "state-mutating",
+  merchant_rule: "state-mutating",
+  edit_subscription: "state-mutating",
+  edit_asset: "state-mutating",
 
   // ── Query Finyk (read-only) ──────────────────────────────────────
   query_transactions: "advice",
   aggregate_spending: "advice",
   compare_periods: "advice",
+  list_finyk_items: "advice",
 
   // ── Fizruk ───────────────────────────────────────────────────────
   plan_workout: "state-mutating",
@@ -87,12 +92,17 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   copy_workout: "state-mutating",
   compare_progress: "advice",
   delete_workout: "state-mutating",
+  log_workout: "state-mutating",
+  edit_set: "state-mutating",
+  save_workout_template: "state-mutating",
+  mark_injury: "state-mutating",
 
   // ── Query Fizruk (read-only) ──────────────────────────────────────
   query_workouts: "advice",
   exercise_progress: "advice",
   training_stats: "advice",
   query_body_log: "advice",
+  list_fizruk_items: "advice",
 
   // ── Routine ──────────────────────────────────────────────────────
   mark_habit_done: "state-mutating",
@@ -110,6 +120,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   skip_habit: "state-mutating",
   add_habit_note: "state-mutating",
   remove_reminder: "state-mutating",
+  mark_all_habits_done: "state-mutating",
 
   // ── Query Routine (read-only) ─────────────────────────────────────
   query_habits: "advice",
@@ -133,12 +144,15 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   add_to_pantry: "state-mutating",
   check_shopping_item: "state-mutating",
   remove_shopping_item: "state-mutating",
+  delete_recipe: "state-mutating",
+  log_recipe: "state-mutating",
 
   // ── Query Nutrition (read-only) ───────────────────────────────────
   query_nutrition: "advice",
   nutrition_averages: "advice",
   query_pantry: "advice",
   query_shopping_list: "advice",
+  query_recipes: "advice",
 
   // ── Cross-module ───────────────────────────────────────────────────
   morning_briefing: "advice",
@@ -159,6 +173,8 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   list_notes: "advice",
   export_module_data: "advice",
   delete_note: "state-mutating",
+  set_profile: "state-mutating",
+  notification_settings: "state-mutating",
 
   // ── Memory ───────────────────────────────────────────────────────
   remember: "state-mutating",

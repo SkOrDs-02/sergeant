@@ -44,12 +44,18 @@ import {
   chatExpenseDayKey,
   chatExpenseInstant,
 } from "./finykActions/chatExpenseInstant";
+import { importMonobankRange } from "./finykActions/monobank";
 import { handleAddRecipe } from "./nutritionRecipeAction";
+import { deleteRecipe, logRecipe, queryRecipes } from "./nutritionRecipeTools";
 import type {
   AddRecipeAction,
   ChatAction,
   ChatActionResult,
   CreateTransactionAction,
+  DeleteRecipeAction,
+  ImportMonobankRangeAction,
+  LogRecipeAction,
+  QueryRecipesAction,
   RecallMemoryAction,
 } from "./types";
 
@@ -317,8 +323,16 @@ export async function handleAsyncChatAction(
       return handleRecallMemory(action as RecallMemoryAction);
     case "create_transaction":
       return handleCreateTransaction(action as CreateTransactionAction);
+    case "import_monobank_range":
+      return importMonobankRange(action as ImportMonobankRangeAction);
     case "add_recipe":
       return handleAddRecipe(action as AddRecipeAction);
+    case "query_recipes":
+      return queryRecipes((action as QueryRecipesAction).input);
+    case "delete_recipe":
+      return deleteRecipe((action as DeleteRecipeAction).input);
+    case "log_recipe":
+      return logRecipe((action as LogRecipeAction).input);
     default:
       return undefined;
   }
@@ -331,5 +345,9 @@ export async function handleAsyncChatAction(
 export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "recall_memory",
   "create_transaction",
+  "import_monobank_range",
   "add_recipe",
+  "query_recipes",
+  "delete_recipe",
+  "log_recipe",
 ]);

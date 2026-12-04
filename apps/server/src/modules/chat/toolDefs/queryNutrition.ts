@@ -81,6 +81,17 @@ export const QUERY_NUTRITION_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "query_recipes",
+    description:
+      "Збережені рецепти з id, порціями й КБЖВ на порцію. Read-only. Для 'які в мене рецепти?', перед delete_recipe чи log_recipe.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Текст у назві (опційно)" },
+      },
+    },
+  },
+  {
     name: "query_shopping_list",
     description:
       "Поточний список покупок за категоріями, з позначками куплено. Read-only. Для 'що мені купити?'.",

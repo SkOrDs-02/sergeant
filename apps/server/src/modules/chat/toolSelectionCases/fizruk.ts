@@ -84,4 +84,58 @@ export const FIZRUK_CASES: ToolCase[] = [
     user: "Як змінювалась моя талія за останній місяць?",
     accept: ["query_body_log"],
   },
+  {
+    name: "тренування заднім числом",
+    user: "Вчора я зробив жим лежачи 3 підходи по 8 разів на 80 кг. Запиши",
+    accept: ["log_workout"],
+  },
+  {
+    name: "виправити підхід",
+    user: "У вчорашньому жимі другий підхід був 85 кг, а не 80. Виправ",
+    accept: ["edit_set", "query_workouts"],
+    turns: [
+      {
+        result:
+          "Тренування 2026-12-03 (id:w_1203, завершене): Жим лежачи (item:it_bp1): №1 80 кг × 8 повт; №2 80 кг × 8 повт; №3 80 кг × 8 повт",
+        accept: ["edit_set"],
+      },
+    ],
+    expectArgs: { edit_set: { workout_id: "w_1203", set_number: 2 } },
+  },
+  {
+    name: "зберегти шаблон",
+    user: "Збережи вчорашнє тренування як шаблон «Груди»",
+    accept: ["save_workout_template", "query_workouts"],
+    turns: [
+      {
+        result:
+          "Тренувань: 1. Тренування 2026-07-29 (id:w_0729): Жим лежачи 3×8",
+        accept: ["save_workout_template"],
+      },
+    ],
+    expectArgs: { save_workout_template: { workout_id: "w_0729" } },
+  },
+  {
+    name: "старт за шаблоном",
+    user: "Почни тренування за моїм шаблоном «Груди»",
+    accept: ["start_workout", "list_fizruk_items"],
+    turns: [
+      {
+        result:
+          "Шаблони (1):\n- Груди (id:tpl_chest) · 3 вправ: Жим, Розводка, Віджимання",
+        accept: ["start_workout"],
+      },
+    ],
+    expectArgs: { start_workout: { template_id: "tpl_chest" } },
+  },
+  {
+    name: "позначити травму",
+    user: "У мене розболілося ліве коліно, познач травму",
+    accept: ["mark_injury"],
+  },
+  {
+    name: "перелік травм",
+    user: "Які в мене зараз активні травми?",
+    accept: ["list_fizruk_items"],
+  },
 ];

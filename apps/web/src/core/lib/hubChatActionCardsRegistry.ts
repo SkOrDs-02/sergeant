@@ -356,6 +356,29 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
   update_meal: (input) =>
     joinParts([stringField(input, "name"), stringField(input, "date")]),
   delete_meal: (input) => stringField(input, "date"),
+  log_recipe: (input) =>
+    joinParts([
+      stringField(input, "date"),
+      numberField(input, "servings") !== undefined
+        ? `${formatNumberUk(numberField(input, "servings") as number)} порц.`
+        : undefined,
+    ]),
+  set_profile: (input) =>
+    joinParts([
+      numberField(input, "height_cm") !== undefined
+        ? `${formatNumberUk(numberField(input, "height_cm") as number)} см`
+        : undefined,
+      stringField(input, "birth_date"),
+    ]),
+  notification_settings: (input) =>
+    joinParts([
+      stringField(input, "setting"),
+      typeof input["enabled"] === "boolean"
+        ? input["enabled"]
+          ? "увімкнено"
+          : "вимкнено"
+        : undefined,
+    ]),
 
   set_daily_plan: (input) => {
     const kcal = numberField(input, "kcal");
@@ -536,6 +559,7 @@ const QUERY_TOOLS_FOR_PASSTHROUGH: ReadonlySet<string> = new Set([
   "nutrition_averages",
   "query_pantry",
   "query_shopping_list",
+  "query_recipes",
 ]);
 
 /**

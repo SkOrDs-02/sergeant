@@ -62,11 +62,13 @@ const QUERY_TOOLS: ReadonlySet<string> = new Set([
   "query_transactions",
   "aggregate_spending",
   "compare_periods",
+  "list_finyk_items",
   // Fizruk (PR2)
   "query_workouts",
   "exercise_progress",
   "training_stats",
   "query_body_log",
+  "list_fizruk_items",
   // Routine + Nutrition (PR3)
   "query_habits",
   "habit_correlation",
@@ -74,6 +76,7 @@ const QUERY_TOOLS: ReadonlySet<string> = new Set([
   "nutrition_averages",
   "query_pantry",
   "query_shopping_list",
+  "query_recipes",
 ]);
 
 /**
@@ -87,6 +90,7 @@ const DELETION_TOOLS: ReadonlySet<string> = new Set([
   "clear_pantry",
   "delete_habit",
   "delete_meal",
+  "delete_recipe",
 ]);
 
 /** Чи інструмент справді щось видаляє (червона кнопка лише для таких). */
@@ -121,6 +125,10 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "delete_debt",
   "delete_receivable",
   "settle_receivable",
+  "annotate_transaction",
+  "merchant_rule",
+  "edit_subscription",
+  "edit_asset",
   // Routine
   "mark_habit_done",
   "create_habit",
@@ -137,6 +145,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "skip_habit",
   "add_habit_note",
   "remove_reminder",
+  "mark_all_habits_done",
   // Nutrition
   "log_water",
   "log_meal",
@@ -153,6 +162,8 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "add_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
+  "delete_recipe",
+  "log_recipe",
   // Fizruk
   "start_workout",
   "log_set",
@@ -165,6 +176,10 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "copy_workout",
   "compare_progress",
   "delete_workout",
+  "log_workout",
+  "edit_set",
+  "save_workout_template",
+  "mark_injury",
   // Cross-module
   "morning_briefing",
   "weekly_summary",
@@ -187,6 +202,8 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "remember",
   "forget",
   "my_profile",
+  "set_profile",
+  "notification_settings",
   "recall_memory",
   // Query / analytics ("talk to your data", PR1-3) — rendered as a
   // structured DataResultCard (see QUERY_TOOLS).

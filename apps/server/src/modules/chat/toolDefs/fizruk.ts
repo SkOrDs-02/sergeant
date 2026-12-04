@@ -103,11 +103,14 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
     name: "start_workout",
     description:
       "Розпочати нове тренування зараз (або з вказаного часу). Зберігає як активне у Фізруку, щоб наступні log_set підходи записувались у нього. Якщо вже є активне — лише повідомляє про нього (ідемпотентно).",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
         note: { type: "string", description: "Коротка нотатка / назва" },
+        template_id: {
+          type: "string",
+          description: "ID шаблону з list_fizruk_items: старт за шаблоном",
+        },
         date: {
           type: "string",
           description: "Дата YYYY-MM-DD (опційно, default — сьогодні)",
@@ -259,6 +262,86 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
           description: "Період для порівняння в днях (default 30)",
         },
       },
+    },
+  },
+  {
+    name: "log_workout",
+    description:
+      "Записати завершене тренування заднім числом одним викликом: дата, вправи й підходи. Майбутня дата не дозволена (для неї plan_workout).",
+    input_schema: {
+      type: "object",
+      properties: {
+        date: { type: "string", description: "Дата YYYY-MM-DD" },
+        time: {
+          type: "string",
+          description: "Час початку HH:MM, якщо названо",
+        },
+        duration_min: { type: "number", description: "Тривалість, хв" },
+        note: { type: "string", description: "Нотатка" },
+        exercises: {
+          type: "array",
+          description: "Вправи",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Назва вправи" },
+              sets: { type: "number", description: "Кількість підходів" },
+              reps: { type: "number", description: "Повторів у підході" },
+              weight_kg: { type: "number", description: "Вага, кг" },
+              duration_sec: { type: "number", description: "Секунди" },
+              distance_m: { type: "number", description: "Метри" },
+            },
+            required: ["name"],
+          },
+        },
+      },
+      required: ["exercises"],
+    },
+  },
+  {
+    name: "edit_set",
+    description:
+      "Змінити або видалити один підхід у тренуванні. workout_id і exercise (назва або item:id) бери з query_workouts з workout_id. set_number з 1. remove=true видаляє.",
+    input_schema: {
+      type: "object",
+      properties: {
+        workout_id: { type: "string", description: "ID тренування" },
+        exercise: { type: "string", description: "Назва вправи або item:id" },
+        set_number: { type: "number", description: "Номер підходу з 1" },
+        weight_kg: { type: "number", description: "Нова вага, кг" },
+        reps: { type: "number", description: "Нові повтори" },
+        duration_sec: { type: "number", description: "Нові секунди" },
+        distance_m: { type: "number", description: "Нові метри" },
+        remove: { type: "boolean", description: "true видаляє підхід" },
+      },
+      required: ["workout_id", "exercise", "set_number"],
+    },
+  },
+  {
+    name: "save_workout_template",
+    description: "Зберегти тренування як шаблон. workout_id з query_workouts.",
+    input_schema: {
+      type: "object",
+      properties: {
+        workout_id: { type: "string", description: "ID тренування" },
+        name: { type: "string", description: "Назва шаблону" },
+      },
+      required: ["workout_id", "name"],
+    },
+  },
+  {
+    name: "mark_injury",
+    description:
+      "Позначити травму зони (action=mark) або зняти її (action=clear). site: id чи назва зони; для clear можна injury_id з list_fizruk_items. Активні травми враховує suggest_workout.",
+    input_schema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["mark", "clear"] },
+        site: { type: "string", description: "Зона: id або назва" },
+        injury_id: { type: "string", description: "ID травми" },
+        note: { type: "string", description: "Нотатка" },
+      },
+      required: ["action"],
     },
   },
 ];

@@ -79,6 +79,8 @@ interface RoutineHabit {
   emoji?: string | undefined;
   archived?: boolean | undefined;
   paused?: boolean | undefined;
+  categoryId?: string | null | undefined;
+  tagIds?: string[] | undefined;
 }
 
 /**
@@ -100,6 +102,8 @@ function readRoutine(): {
   habits: Habit[];
   completions: Record<string, string[]>;
   skips: Record<string, Record<string, HabitSkip>>;
+  categories: { id: string; name: string }[];
+  tags: { id: string; name: string }[];
 } {
   const state = loadRoutineState();
   const habits = Array.isArray(state.habits) ? state.habits : [];
@@ -109,7 +113,13 @@ function readRoutine(): {
       : {};
   const skips =
     state.skips && typeof state.skips === "object" ? state.skips : {};
-  return { habits, completions, skips };
+  return {
+    habits,
+    completions,
+    skips,
+    categories: Array.isArray(state.categories) ? state.categories : [],
+    tags: Array.isArray(state.tags) ? state.tags : [],
+  };
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -175,7 +185,7 @@ function scopeLabel(targets: RoutineHabit[]): string {
 export function queryHabits(action: QueryHabitsAction): ChatActionResult {
   const filter = normalizeText(action.input.habit);
   const days = clampDays(action.input.period_days, 30);
-  const { habits, completions, skips } = readRoutine();
+  const { habits, completions, skips, categories, tags } = readRoutine();
 
   if (habits.length === 0) return "Немає звичок у журналі Рутини.";
 
@@ -242,6 +252,16 @@ export function queryHabits(action: QueryHabitsAction): ChatActionResult {
   if (best && worst) {
     lines.push(
       `Найкращий день: ${best.label} (${formatNumberUk(round(best.rate * 100))}%), найгірший: ${worst.label} (${formatNumberUk(round(worst.rate * 100))}%)`,
+    );
+  }
+  const only = targets.length === 1 ? targets[0] : undefined;
+  if (only) {
+    const catName = categories.find((c) => c.id === only.categoryId)?.name;
+    const tagNames = (only.tagIds ?? [])
+      .map((id) => tags.find((t) => t.id === id)?.name)
+      .filter(Boolean);
+    lines.push(
+      `Категорія: ${catName ?? "немає"}; теги: ${tagNames.length > 0 ? tagNames.join(", ") : "немає"}`,
     );
   }
   if (missedDays.length > 0) {

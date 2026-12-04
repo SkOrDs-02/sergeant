@@ -55,7 +55,58 @@ export interface CreateReceivableAction {
 
 export interface HideTransactionAction {
   name: "hide_transaction";
-  input: { tx_id: string };
+  input: {
+    tx_id: string;
+    /** `hide` (default), `exclude` (лишити видимою, не рахувати) або `restore`. */
+    mode?: "hide" | "exclude" | "restore" | string;
+  };
+}
+
+export interface AnnotateTransactionAction {
+  name: "annotate_transaction";
+  input: {
+    tx_id: string;
+    /** Нова нотатка; порожній рядок прибирає. */
+    note?: string;
+    /** Повний новий список тегів; порожній масив прибирає. */
+    tags?: string[];
+  };
+}
+
+export interface MerchantRuleAction {
+  name: "merchant_rule";
+  input: {
+    tx_id?: string;
+    category_id?: string;
+    rule_id?: string;
+    remove?: boolean;
+  };
+}
+
+export interface EditSubscriptionAction {
+  name: "edit_subscription";
+  input: {
+    sub_id: string;
+    name?: string;
+    amount?: number | string;
+    day_of_month?: number | string;
+    remove?: boolean;
+  };
+}
+
+export interface EditAssetAction {
+  name: "edit_asset";
+  input: {
+    asset_id: string;
+    name?: string;
+    amount?: number | string;
+    remove?: boolean;
+  };
+}
+
+export interface ListFinykItemsAction {
+  name: "list_finyk_items";
+  input: { kind?: string };
 }
 
 export interface SetBudgetLimitAction {

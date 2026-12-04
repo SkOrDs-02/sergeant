@@ -53,6 +53,7 @@ import { noteManualCompletionChange } from "../../../modules/routine/lib/routine
 import { undoChatCheckIn, undoChatUncheck } from "./routineCheckInUndo";
 import { habitStatsAction, reorderHabitsAction } from "./routineOrderStats";
 import { handleRoutineExtraAction } from "./routineExtraActions";
+import { applyHabitCategoryTags } from "./routineCategoryTags";
 
 // Undo тримає id (а не повний snapshot), щоб не переписувати інші зміни,
 // які могли статися між створенням і undo (інша звичка, completions).
@@ -73,6 +74,8 @@ const EDIT_HABIT_FIELDS = [
   "weekdays",
   "timeOfDay",
   "weeklyTargetHistory",
+  "categoryId",
+  "tagIds",
 ] as const;
 const SCHEDULE_FIELDS = ["recurrence", "weekdays"] as const;
 const PAUSE_FIELDS = ["pauseIntervals", "paused"] as const;
@@ -381,6 +384,8 @@ export function handleRoutineAction(
         weekdays,
         time_of_day: timeOfDayRaw,
         weekly_target: weeklyTargetRaw,
+        category,
+        tags,
       } = (action as EditHabitAction).input;
       const id = normalizeHabitId(habit_id);
       if (!id) return "Потрібен habit_id.";
@@ -404,16 +409,10 @@ export function handleRoutineAction(
         updated.emoji = nextGlyph;
         changes.push(`іконка → ${nextGlyph}`);
       }
-      // Тут фолбеку не було взагалі: непідтриманий розклад просто не
-      // потрапляв у `changes`, тож прохання зникало безслідно — а якщо
-      // поруч ішла інша зміна, відповідь ще й рапортувала успіх. Нотатка
-      // йде ОКРЕМО від `changes`, щоб не вмикати запис там, де насправді
-      // нічого не змінилось.
-      //
-      // AI-CONTEXT: набір тут ВУЖЧИЙ, ніж у `create_habit` вище — там є ще
-      // `once`. Асиметрія навмисно не вирівнюється цією правкою: додати
-      // `once` в редагування означає лишити звичку без дати, а це вже
-      // зміна поведінки, не чесності.
+      // Непідтриманий розклад не мовчить: нотатка йде ОКРЕМО від `changes`,
+      // щоб не вмикати запис там, де нічого не змінилось.
+      // AI-CONTEXT: набір ВУЖЧИЙ, ніж у `create_habit` (там є ще `once`):
+      // `once` в редагуванні лишив би звичку без дати, а це зміна поведінки.
       let recNote = "";
       if (recurrence) {
         const allowedRec = new Set(["daily", "weekdays", "weekly", "monthly"]);
@@ -471,11 +470,14 @@ export function handleRoutineAction(
         updated.weeklyTargetHistory = patch.weeklyTargetHistory;
         changes.push(`${target} на тиждень`);
       }
+      const ct = applyHabitCategoryTags(state, updated, { category, tags });
+      if (typeof ct === "string") return ct;
+      changes.push(...ct.changes);
       if (changes.length === 0) return `Немає змін для оновлення.${recNote}`;
       // Доменна нормалізація перед записом, як у решти шляхів запису.
       const normalized = normalizeHabit(updated);
       habits[hIdx] = normalized;
-      const confirm = persistRoutineState({ ...state, habits });
+      const confirm = persistRoutineState({ ...ct.state, habits });
       return {
         result: `Звичку "${updated.name || id}" оновлено: ${changes.join(", ")}.${wdNote}${recNote}`,
         confirm,
