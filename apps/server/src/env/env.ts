@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { aiRoutingEnvShape } from "./aiRoutingEnv.js";
-import { CHAT_VIA_OPENROUTER_DEFAULT, defaultChatModel } from "./chatModels.js";
+import {
+  CHAT_VIA_OPENROUTER_DEFAULT,
+  COACH_TIER_MODEL_DEFAULT,
+  defaultChatModel,
+} from "./chatModels.js";
 import { parseKeyRing } from "../lib/keyRing.js";
 // Хелпери винесені в `./envHelpers.js` цією гілкою; main паралельно
 // забрав LLM_*-ключі у `aiRoutingEnvShape` (PR #634), тож
@@ -271,11 +275,9 @@ const envSchema = z.object({
 
   AI_PRO_FLOOR_CHAT_MODEL: stringWithDefault(defaultChatModel("floor")),
 
-  AI_PRO_STANDARD_COACH_MODEL: stringWithDefault(
-    "google/gemini-2.5-flash-lite",
-  ),
+  AI_PRO_STANDARD_COACH_MODEL: stringWithDefault(COACH_TIER_MODEL_DEFAULT),
 
-  AI_PRO_FLOOR_COACH_MODEL: stringWithDefault("google/gemini-2.5-flash-lite"),
+  AI_PRO_FLOOR_COACH_MODEL: stringWithDefault(COACH_TIER_MODEL_DEFAULT),
 
   SSE_HEARTBEAT_MS: coerceInt.positive().default(15_000),
 

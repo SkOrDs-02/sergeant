@@ -97,6 +97,7 @@ import {
   type ReplayedCase,
 } from "../src/modules/chat/toolEval/replay.js";
 import {
+  cliArgs,
   filterCasesByName,
   mark,
   textOf,
@@ -416,6 +417,7 @@ async function runInjections(
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
+    args: cliArgs(),
     options: {
       models: { type: "string" },
       "no-data": { type: "boolean", default: false },

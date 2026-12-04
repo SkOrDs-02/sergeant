@@ -163,13 +163,17 @@ if (env.MONO_ENRICHMENT_WORKER_ENABLED && providerUpstreamReady("readonly")) {
 
 // Hourly batch fallback worker для unknown-MCC tx (PR-18 з pr-plan-2026-05,
 // WF-06 mono optimization). Дренажить in-memory буфер, заповнений
-// `enrichmentWorker`-ом, і батчить в один Anthropic-виклик. Default off;
+// `enrichmentWorker`-ом, і батчить в один виклик моделі. Default off;
 // при вимкненому flag-у enrichmentWorker працює по-старому (per-row).
+// Гейт по ключу того провайдера, яким воркер реально ходить
+// (`LLM_MONO_PROVIDER`, дефолт `openrouter`). До 2026-12-03 тут стояв
+// `ANTHROPIC_API_KEY`: та сама помилка, яку в per-row воркері вище
+// виправили 2026-08-29, тож на gateway-only проді batch мовчки не стартував.
 let mccBatchWorker: StartedBatchWorker | null = null;
 if (
   env.MCC_BATCH_HOURLY_ENABLED &&
   env.MONO_ENRICHMENT_WORKER_ENABLED &&
-  env.ANTHROPIC_API_KEY
+  providerUpstreamReady("mono")
 ) {
   mccBatchWorker = startMonoMccBatchWorker(pool, {
     batchSize: env.MCC_BATCH_MAX_SIZE,
@@ -180,7 +184,7 @@ if (
     msg: "mono_mcc_batch_worker_disabled",
     reason: !env.MONO_ENRICHMENT_WORKER_ENABLED
       ? "MONO_ENRICHMENT_WORKER_ENABLED is false (batch worker depends on per-row producer)"
-      : "ANTHROPIC_API_KEY is not configured",
+      : "no upstream key for LLM_MONO_PROVIDER (OPENROUTER_API_KEY or ANTHROPIC_API_KEY)",
   });
 }
 

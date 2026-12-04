@@ -252,15 +252,21 @@ const VISION_CANDIDATES: Candidate[] = [
     env.OPENROUTER_VISION_MODEL,
     env.NUTRITION_MODEL,
   ),
+  // Оновлено 2026-12-03. Доти тут стояли `anthropic/claude-haiku-4.5`
+  // ($1/$5, у прогоні того дня ×12,65 від бази: за такої ціни це не
+  // кандидат) і `z-ai/glm-4.7-flash`, який приймає лише текст і тому
+  // відсіювався фільтром модальностей у кожному прогоні, не давши жодного
+  // числа. Haiku 5.5 і Luna — ті самі кандидати в наступники flash-lite, що
+  // в `docs/work/research/2026-11-19-openrouter-new-models.md` § 2.6.
   {
     provider: "openrouter",
-    model: "anthropic/claude-haiku-4.5",
-    label: "OpenRouter Claude Haiku 4.5",
+    model: "anthropic/claude-haiku-5.5",
+    label: "OpenRouter Claude Haiku 5.5",
   },
   {
     provider: "openrouter",
-    model: "z-ai/glm-4.7-flash",
-    label: "OpenRouter GLM 4.7 Flash",
+    model: "openai/gpt-6-luna",
+    label: "OpenRouter GPT-6 Luna",
   },
 ];
 

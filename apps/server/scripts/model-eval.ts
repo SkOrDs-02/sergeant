@@ -47,6 +47,7 @@
 
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { cliArgs } from "../src/modules/chat/toolEval/cliHelpers.js";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,6 +63,7 @@ import {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
+    args: cliArgs(),
     options: {
       "dry-run": { type: "boolean", default: false },
       // Гейт B44 фейлить прогін, коли кандидат резолвиться не у власного
