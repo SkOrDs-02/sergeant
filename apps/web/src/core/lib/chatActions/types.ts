@@ -59,6 +59,7 @@ import type {
   EditSetAction,
   SaveWorkoutTemplateAction,
   MarkInjuryAction,
+  SetActiveProgramAction,
   ListFizrukItemsAction,
 } from "./types.fizruk";
 import type {
@@ -100,6 +101,8 @@ import type {
   QueryRecipesAction,
   DeleteRecipeAction,
   LogRecipeAction,
+  QueryFoodsAction,
+  FavoriteFoodAction,
 } from "./types.nutrition";
 import type {
   MorningBriefingAction,
@@ -193,6 +196,7 @@ export type {
   EditSetAction,
   SaveWorkoutTemplateAction,
   MarkInjuryAction,
+  SetActiveProgramAction,
   ListFizrukItemsAction,
   // Domain entities
   WorkoutSet,
@@ -242,6 +246,8 @@ export type {
   QueryRecipesAction,
   DeleteRecipeAction,
   LogRecipeAction,
+  QueryFoodsAction,
+  FavoriteFoodAction,
   // Domain entities
   NutritionMeal,
   NutritionDay,
@@ -328,6 +334,7 @@ export type ChatAction =
   | EditSetAction
   | SaveWorkoutTemplateAction
   | MarkInjuryAction
+  | SetActiveProgramAction
   | ListFizrukItemsAction
   // routine
   | MarkHabitDoneAction
@@ -367,6 +374,8 @@ export type ChatAction =
   | QueryRecipesAction
   | DeleteRecipeAction
   | LogRecipeAction
+  | QueryFoodsAction
+  | FavoriteFoodAction
   // cross
   | MorningBriefingAction
   | WeeklySummaryAction

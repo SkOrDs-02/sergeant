@@ -131,8 +131,12 @@ describe("SYSTEM_PREFIX — registry-driven", () => {
   //
   // v29 (2026-12-04): +10 інструментів Фініка й Фізрука подовжили їхні списки
   // імен: 1551 → 1627. Baseline перебазовано на факт, запас 1.03.
-  it("token budget: stays within 103% of baseline (~1627 tokens)", () => {
-    const BASELINE_TOKENS = 1627;
+  //
+  // v32 (2026-12-06): +6 імен (разові нагадування, чек у комору, пошук
+  // продукту, улюблені, активна програма): 1627 → 1682. Baseline перебазовано
+  // на факт, запас 1.03.
+  it("token budget: stays within 103% of baseline (~1682 tokens)", () => {
+    const BASELINE_TOKENS = 1682;
     const BUDGET = Math.round(BASELINE_TOKENS * 1.03);
     const approxTokens = Math.round(SYSTEM_PREFIX.length / 3.5);
     expect(

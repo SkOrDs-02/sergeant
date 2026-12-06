@@ -7,6 +7,7 @@ import {
 vi.mock("./shared", () => ({
   readFizrukTemplates: vi.fn(() => []),
   readFizrukInjuries: vi.fn(() => []),
+  readFizrukWorkouts: vi.fn(() => []),
 }));
 
 import { readFizrukInjuries, readFizrukTemplates } from "./shared";
@@ -51,9 +52,9 @@ describe("listFizrukItems", () => {
     expect(out).toContain("Зняті нещодавно");
   });
 
-  it("програми показує як лише для перегляду", () => {
+  it("програми віддають id для set_active_program", () => {
     const out = run("programs") as string;
     expect(out).toContain("id:");
-    expect(out).toContain("лише показує");
+    expect(out).toContain("set_active_program");
   });
 });

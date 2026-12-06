@@ -351,7 +351,11 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // `expectedRoutes`). На провайдері не реплеяться (потрібні стан
     // підписок і таблиця `chat_reminders`): поведінку тримає
     // `modules/reminders/chatReminders.test.ts`.
-    expect(pact.interactions).toHaveLength(111);
+    // 112, не 111: +1 інтеракція на НОВОМУ маршруті позначки «чек уже в
+    // коморі» (`POST /finyk/receipts/501/pantry-applied`, міграція 183). На
+    // провайдері не реплеїться, як і решта чек-скану: поведінку тримає
+    // `modules/finyk/receipts/pantryApplied.test.ts`.
+    expect(pact.interactions).toHaveLength(112);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -409,6 +413,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/finyk/receipts/analyze",
       "POST /api/v1/finyk/receipts",
       "GET /api/v1/finyk/receipts/501",
+      "POST /api/v1/finyk/receipts/501/pantry-applied",
       "POST /api/v1/finyk/import/screenshot/analyze",
       "POST /api/v1/finyk/import/statement/preview",
       "POST /api/v1/finyk/import/commit",

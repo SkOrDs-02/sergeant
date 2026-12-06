@@ -111,6 +111,11 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
           type: "string",
           description: "ID шаблону з list_fizruk_items: старт за шаблоном",
         },
+        program_day: {
+          type: "boolean",
+          description:
+            "true: старт сьогоднішнього дня активної програми (kind=programs показує день)",
+        },
         date: {
           type: "string",
           description: "Дата YYYY-MM-DD (опційно, default — сьогодні)",
@@ -342,6 +347,17 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
         note: { type: "string", description: "Нотатка" },
       },
       required: ["action"],
+    },
+  },
+  {
+    name: "set_active_program",
+    description:
+      "Зробити програму тренувань активною або зняти активну. program_id з list_fizruk_items kind=programs; без program_id (або null) знімає. Дні програми не редагуються.",
+    input_schema: {
+      type: "object",
+      properties: {
+        program_id: { type: "string", description: "ID програми" },
+      },
     },
   },
 ];

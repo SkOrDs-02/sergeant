@@ -3,31 +3,22 @@ import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import {
   ACTIVE_WORKOUT_KEY,
   buildPlannedSets,
-  collectStrengthSessionPoints,
-  computeNextSetAging,
-  latestClearedInjuryAtForExercise,
   normalizeWorkoutProgramRef,
   programExercisePlan,
   measureToItemType,
   resolveExerciseMeasure,
-  progressionTopSet,
   recoveryConflictsForExercise,
-  suggestNextSet,
-  epley1rmClamped,
   type InjuryMark,
   type ProgramSessionPlan,
   type WorkoutProgramRef,
 } from "@sergeant/fizruk-domain";
-import {
-  collectExerciseHistory,
-  type Workout,
-  type WorkoutItem,
-} from "@sergeant/fizruk-domain/domain";
+import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain/domain";
 import {
   findExerciseById,
   type InjurySiteId,
 } from "@sergeant/fizruk-domain/data";
 import { safeWriteLS } from "@shared/lib/storage/storage";
+import { programStartWeightKg } from "../lib/programStartWeight";
 import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 
 interface Exercise {
@@ -51,56 +42,6 @@ interface WorkoutsApi {
     id: string;
   };
   addItem: (workoutId: string, item: Partial<WorkoutItem>) => string;
-}
-
-/**
- * Вага першого підходу вправи програми.
- *
- * Без режиму повернення — як і раніше: максимум останньої сесії + крок
- * програми. У режимі повернення (пауза понад поріг або свіже зняття
- * позначки травми) крок програми НЕ додається, а вага береться з тієї самої
- * підказки, що й у тренуванні (`computeNextSetAging` + `suggestNextSet`):
- * канон §6 і журнал 2026-08-31 — «у режимі повернення вагу не підвищує».
- * Раніше старт програми додавав крок до старого максимуму навіть після
- * пів року паузи (аудит 2026-11-17, §3.4).
- */
-function programStartWeightKg(
-  ex: Exercise,
-  workouts: readonly Workout[],
-  progressionKg: number,
-  injuryMarks: readonly InjuryMark[],
-): number {
-  if (progressionKg <= 0) return 0;
-  const lastWorkoutWithEx = workouts.find((wo) =>
-    (wo.items || []).some((it) => it.exerciseId === ex.id),
-  );
-  if (!lastWorkoutWithEx) return 0;
-  const item = lastWorkoutWithEx.items?.find((it) => it.exerciseId === ex.id);
-  const maxWeight = Math.max(
-    0,
-    ...(item?.sets || []).map((s) => s.weightKg || 0),
-  );
-  if (maxWeight <= 0) return 0;
-
-  const top = progressionTopSet(item?.sets);
-  if (top) {
-    const aging = computeNextSetAging({
-      lastBest1rm: epley1rmClamped(top),
-      lastSessionAt: lastWorkoutWithEx.startedAt ?? null,
-      sessions: collectStrengthSessionPoints(
-        collectExerciseHistory(workouts, ex.id),
-      ),
-      injuryClearedAt: latestClearedInjuryAtForExercise(ex, injuryMarks),
-    });
-    if (aging.returnMode) {
-      const soft = suggestNextSet(top, {
-        exercise: findExerciseById(ex.id) ?? ex,
-        aging,
-      });
-      return soft ? Math.min(soft.weightKg, maxWeight) : maxWeight;
-    }
-  }
-  return Math.round((maxWeight + progressionKg) * 2) / 2;
 }
 
 /**

@@ -92,6 +92,22 @@ export const QUERY_NUTRITION_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "query_foods",
+    description:
+      "Пошук продукту в базі (власні, вбудовані й онлайн) з id, КБЖВ на 100 г і позначкою улюбленого. Read-only. Для 'скільки калорій у гречці?', перед favorite_food.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Назва продукту" },
+        limit: {
+          type: "number",
+          description: "Максимум результатів, 1-20 (опційно, default 8)",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
     name: "query_shopping_list",
     description:
       "Поточний список покупок за категоріями, з позначками куплено. Read-only. Для 'що мені купити?'.",

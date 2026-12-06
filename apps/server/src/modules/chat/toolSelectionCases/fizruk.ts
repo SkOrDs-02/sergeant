@@ -47,12 +47,43 @@ export const FIZRUK_CASES: ToolCase[] = [
     accept: ["log_measurement"],
   },
   {
-    // `add_program_day` прибрано (2026-11-17): чат не редагує програму. Чесна
-    // відповідь - без інструмента, з відсиланням у Фізрук -> Програми.
+    // Чат не редагує дні програми (каталог вбудований): просить змінити день,
+    // якого немає в тулах, лишається чесна відповідь без інструмента.
     name: "день програми тренувань (чат не вміє редагувати програму)",
     user: "Постав мені понеділок днем ніг: присідання, випади, жим ногами",
     accept: [],
     expectNoTool: true,
+  },
+  {
+    name: "активувати програму",
+    user: "Постав мені активною програму Push Pull Legs",
+    accept: ["set_active_program", "list_fizruk_items"],
+    turns: [
+      {
+        result:
+          "Програми: Push Pull Legs (id:ppl) · 6 дн/тиждень, 8 тиж.; Full Body (id:fullbody) · 3 дн/тиждень, 8 тиж.. Активної програми немає.",
+        accept: ["set_active_program"],
+      },
+    ],
+    expectArgs: { set_active_program: { program_id: "ppl" } },
+  },
+  {
+    name: "що сьогодні за програмою",
+    user: "Що в мене сьогодні за програмою тренувань?",
+    accept: ["list_fizruk_items"],
+    expectArgs: { list_fizruk_items: { kind: "programs" } },
+  },
+  {
+    name: "старт дня програми",
+    user: "Почни сьогоднішнє тренування за моєю програмою",
+    accept: ["start_workout", "list_fizruk_items"],
+    turns: [
+      {
+        result:
+          "Програми: Push Pull Legs (id:ppl) · 6 дн/тиждень, 8 тиж. · активна. Активна: «Push Pull Legs» (id:ppl). Сьогодні за програмою «Push» (день 1 з 6): Жим лежачи, Жим плечима.",
+        accept: ["start_workout"],
+      },
+    ],
   },
   {
     name: "самопочуття зі сном",

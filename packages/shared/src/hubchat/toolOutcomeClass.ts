@@ -96,6 +96,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   edit_set: "state-mutating",
   save_workout_template: "state-mutating",
   mark_injury: "state-mutating",
+  set_active_program: "state-mutating",
 
   // ── Query Fizruk (read-only) ──────────────────────────────────────
   query_workouts: "advice",
@@ -147,6 +148,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   remove_shopping_item: "state-mutating",
   delete_recipe: "state-mutating",
   log_recipe: "state-mutating",
+  favorite_food: "state-mutating",
 
   // ── Query Nutrition (read-only) ───────────────────────────────────
   query_nutrition: "advice",
@@ -154,6 +156,7 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   query_pantry: "advice",
   query_shopping_list: "advice",
   query_recipes: "advice",
+  query_foods: "advice",
 
   // ── Cross-module ───────────────────────────────────────────────────
   morning_briefing: "advice",

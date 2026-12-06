@@ -168,6 +168,16 @@ export interface LogRecipeAction {
   };
 }
 
+export interface QueryFoodsAction {
+  name: "query_foods";
+  input: { query: string; limit?: number | string };
+}
+
+export interface FavoriteFoodAction {
+  name: "favorite_food";
+  input: { action: "add" | "remove" | "list"; food_id?: string };
+}
+
 // ─── Domain entities (зберігаються в localStorage) ──────────────────────────
 
 export interface NutritionMeal {

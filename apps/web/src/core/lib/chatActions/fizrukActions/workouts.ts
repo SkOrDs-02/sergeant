@@ -19,6 +19,7 @@ import {
   buildWorkoutItemFromExercise,
   createChatExerciseResolver,
 } from "./exerciseResolve";
+import { startWorkoutFromProgramDay } from "./chatPrograms";
 import { startWorkoutFromTemplate } from "./workoutTemplates";
 import {
   buildChatSets,
@@ -323,6 +324,9 @@ export function logSet(action: LogSetAction): ChatActionResult {
 
 export function startWorkout(action: StartWorkoutAction): ChatActionResult {
   if (action.input?.template_id) return startWorkoutFromTemplate(action);
+  if (action.input?.program_day === true) {
+    return startWorkoutFromProgramDay(action);
+  }
   const { note, date, time } = action.input || {};
   const today = deviceDayKey();
   const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;

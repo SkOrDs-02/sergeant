@@ -8,6 +8,7 @@ import {
 import { deleteWorkout } from "./fizrukActions/deleteWorkout";
 import { editSet } from "./fizrukActions/editSet";
 import { markInjury } from "./fizrukActions/injuries";
+import { setActiveProgram } from "./fizrukActions/chatPrograms";
 import { logWorkout } from "./fizrukActions/logWorkout";
 import { saveWorkoutTemplate } from "./fizrukActions/workoutTemplates";
 import { logWellbeing } from "./fizrukActions/wellbeing";
@@ -33,6 +34,7 @@ import type {
   LogWorkoutAction,
   MarkInjuryAction,
   SaveWorkoutTemplateAction,
+  SetActiveProgramAction,
   PlanWorkoutAction,
   StartWorkoutAction,
   SuggestWorkoutAction,
@@ -69,6 +71,8 @@ export function handleFizrukAction(
       return saveWorkoutTemplate(action as SaveWorkoutTemplateAction);
     case "mark_injury":
       return markInjury(action as MarkInjuryAction);
+    case "set_active_program":
+      return setActiveProgram(action as SetActiveProgramAction);
     case "log_measurement":
       return logMeasurement(action as LogMeasurementAction);
     case "log_wellbeing":

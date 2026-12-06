@@ -46,6 +46,8 @@ export interface StartWorkoutAction {
     time?: string;
     /** Шаблон з `list_fizruk_items`: тоді тренування стартує зараз із його вправ. */
     template_id?: string;
+    /** `true`: стартувати день активної програми (курсор програми). */
+    program_day?: boolean;
   };
 }
 
@@ -97,6 +99,12 @@ export interface MarkInjuryAction {
     injury_id?: string;
     note?: string;
   };
+}
+
+export interface SetActiveProgramAction {
+  name: "set_active_program";
+  /** Порожнє або відсутнє знімає активну програму. */
+  input: { program_id?: string | null | undefined };
 }
 
 export interface ListFizrukItemsAction {

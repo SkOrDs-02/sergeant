@@ -78,6 +78,7 @@ export const FIZRUK_TOOL_NAMES = [
   "edit_set",
   "save_workout_template",
   "mark_injury",
+  "set_active_program",
 ] as const;
 
 export const QUERY_FIZRUK_TOOL_NAMES = [
@@ -131,6 +132,7 @@ export const NUTRITION_TOOL_NAMES = [
   "remove_shopping_item",
   "delete_recipe",
   "log_recipe",
+  "favorite_food",
 ] as const;
 
 export const QUERY_NUTRITION_TOOL_NAMES = [
@@ -139,6 +141,7 @@ export const QUERY_NUTRITION_TOOL_NAMES = [
   "query_pantry",
   "query_shopping_list",
   "query_recipes",
+  "query_foods",
 ] as const;
 
 export const CROSS_MODULE_TOOL_NAMES = [

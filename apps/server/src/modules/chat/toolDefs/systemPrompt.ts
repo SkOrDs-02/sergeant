@@ -178,8 +178,12 @@ import { ADVICE_BOUNDARY_RULE } from "../../../lib/adviceBoundary.js";
  * v31 (2026-12-04): +`set_one_time_reminder`, `one_time_reminders` (разові
  *   нагадування пушем) і `apply_receipt_to_pantry` (чек Фініка в комору): три
  *   імені в списках «Утиліти» і «Харчування». Текст правил не мінявся.
+ *
+ * v32 (2026-12-06): +`query_foods`, `favorite_food` (пошук продукту й улюблені)
+ *   і `set_active_program` (активна програма тренувань): три імені в списках
+ *   «Харчування» і «Фізрук». Текст правил не мінявся.
  */
-export const SYSTEM_PROMPT_VERSION = "v31";
+export const SYSTEM_PROMPT_VERSION = "v32";
 
 // AI-CONTEXT: модульний label у промпті відрізняється від `CAPABILITY_MODULE_META.title`,
 // бо UI показує "Фінік", а промпту історично подавали "Фінанси" (тон-нейтральніше для

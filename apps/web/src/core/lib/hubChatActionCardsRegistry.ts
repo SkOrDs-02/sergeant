@@ -576,6 +576,7 @@ const QUERY_TOOLS_FOR_PASSTHROUGH: ReadonlySet<string> = new Set([
   "query_pantry",
   "query_shopping_list",
   "query_recipes",
+  "query_foods",
 ]);
 
 /**

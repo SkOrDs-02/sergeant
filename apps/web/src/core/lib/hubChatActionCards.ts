@@ -77,6 +77,7 @@ const QUERY_TOOLS: ReadonlySet<string> = new Set([
   "query_pantry",
   "query_shopping_list",
   "query_recipes",
+  "query_foods",
 ]);
 
 /**
@@ -165,6 +166,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "remove_shopping_item",
   "delete_recipe",
   "log_recipe",
+  "favorite_food",
   // Fizruk
   "start_workout",
   "log_set",
@@ -181,6 +183,7 @@ const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "edit_set",
   "save_workout_template",
   "mark_injury",
+  "set_active_program",
   // Cross-module
   "morning_briefing",
   "weekly_summary",

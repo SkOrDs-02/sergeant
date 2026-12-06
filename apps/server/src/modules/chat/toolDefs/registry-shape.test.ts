@@ -93,6 +93,7 @@ describe("chat toolDefs registry shape", () => {
       "nutrition_averages",
       "query_pantry",
       "query_recipes",
+      "query_foods",
       "query_shopping_list",
       "query_habits",
       "habit_correlation",

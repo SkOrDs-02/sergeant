@@ -257,6 +257,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "edit_set",
   "save_workout_template",
   "mark_injury",
+  "set_active_program",
   // routine
   "mark_habit_done",
   "create_habit",
@@ -290,6 +291,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "update_meal",
   "delete_recipe",
   "log_recipe",
+  "favorite_food",
   "add_to_pantry",
   "apply_receipt_to_pantry",
   "check_shopping_item",
@@ -346,6 +348,7 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "nutrition_averages",
   "query_pantry",
   "query_recipes",
+  "query_foods",
   "query_shopping_list",
   // async (server-side) — ASYNC_CHAT_ACTION_NAMES in serverActions.ts
   "recall_memory",

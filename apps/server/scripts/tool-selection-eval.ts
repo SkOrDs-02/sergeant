@@ -49,6 +49,8 @@
  * Usage:
  *   OPENROUTER_API_KEY=... pnpm eval:tools
  *   OPENROUTER_API_KEY=... pnpm eval:tools --record
+ *   OPENROUTER_API_KEY=... pnpm eval:tools --record --retry-errors
+ *     (дозапис: у мережу йдуть лише кейси, що впали транспортом)
  *   OPENROUTER_API_KEY=... pnpm eval:tools --models=anthropic/claude-haiku-4.5
  *   OPENROUTER_API_KEY=... pnpm eval:tools --repeat=5 --timeout=45000
  *   OPENROUTER_API_KEY=... pnpm eval:tools --follow-up --repeat=5
@@ -100,6 +102,8 @@ import { summarizeLatency } from "../src/modules/chat/toolEval/latency.js";
 import { wrapAndScanToolResults } from "../src/modules/chat/toolOutputWrapping.js";
 import {
   buildManifest,
+  loadCassette,
+  manifestMismatches,
   saveCassette,
   type RecordedCase,
   type RecordedTurn,
@@ -560,6 +564,7 @@ async function main(): Promise<void> {
       models: { type: "string" },
       "no-data": { type: "boolean", default: false },
       record: { type: "boolean", default: false },
+      "retry-errors": { type: "boolean", default: false },
       injections: { type: "boolean", default: false },
       "follow-up": { type: "boolean", default: false },
       repeat: { type: "string" },
@@ -701,9 +706,35 @@ async function main(): Promise<void> {
     ? 1
     : Math.max(1, Number(values.repeat ?? 1) || 1);
 
+  if (values["retry-errors"] && !values.record) {
+    console.error("--retry-errors працює лише разом із --record.");
+    process.exitCode = 1;
+    return;
+  }
+
   for (const model of models) {
     const replayed: ReplayedCase[] = [];
     const recorded: RecordedCase[] = [];
+    // `--record --retry-errors`: записані без помилки кейси лишаються з касети,
+    // у мережу йдуть лише ті, що впали транспортом (402, 5xx, таймаут). Лише
+    // коли касета записана з ЦЬОГО дерева: інакше «збережений» запис був би
+    // відповіддю на інший реєстр чи промпт.
+    const kept = new Map<string, RecordedCase>();
+    if (values["retry-errors"]) {
+      const prev = loadCassette(model);
+      const drift = prev ? manifestMismatches(prev.manifest) : ["касети немає"];
+      if (!prev || drift.length > 0) {
+        console.error(
+          `--retry-errors: касета не від поточного дерева (${drift.join("; ")}). Потрібен повний --record.`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      for (const c of prev.cases) if (!c.error) kept.set(c.name, c);
+      console.log(
+        `Дозапис: ${kept.size} кейсів лишаються з касети, ${cases.length - kept.size} ідуть у мережу.\n`,
+      );
+    }
     // Латентності лише УСПІШНИХ спроб. Таймаут дає число, що дорівнює стелі,
     // тож у перцентилях він поводиться як швидка відповідь тим більше, чим
     // нижча стеля — рівно навпаки до сенсу.
@@ -715,15 +746,22 @@ async function main(): Promise<void> {
 
     for (const toolCase of cases) {
       for (let i = 0; i < repeats; i += 1) {
-        const chain = await runChain(
-          apiKey,
-          model,
-          toolCase,
-          !values["no-data"],
-          timeoutMs,
-        );
+        const keptCase = kept.get(toolCase.name);
+        const chain = keptCase
+          ? { recorded: keptCase, timedOut: false, latencyMs: 0 }
+          : await runChain(
+              apiKey,
+              model,
+              toolCase,
+              !values["no-data"],
+              timeoutMs,
+            );
         const r = replayCase(toolCase, chain.recorded);
         replayed.push(r);
+        if (keptCase) {
+          recorded.push(chain.recorded);
+          continue;
+        }
         attempts += 1;
         if (chain.timedOut) timeouts += 1;
         else latencies.push(chain.latencyMs);

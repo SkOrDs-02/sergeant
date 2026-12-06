@@ -47,6 +47,7 @@ import {
 import { importMonobankRange } from "./finykActions/monobank";
 import { handleAddRecipe } from "./nutritionRecipeAction";
 import { deleteRecipe, logRecipe, queryRecipes } from "./nutritionRecipeTools";
+import { favoriteFood, queryFoods } from "./nutritionFoodTools";
 import { applyReceiptToPantryChat } from "./receiptPantryAction";
 import { oneTimeReminders, setOneTimeReminder } from "./chatReminderActions";
 import type {
@@ -60,7 +61,9 @@ import type {
   ChatActionResult,
   CreateTransactionAction,
   DeleteRecipeAction,
+  FavoriteFoodAction,
   ImportMonobankRangeAction,
+  QueryFoodsAction,
   LogRecipeAction,
   QueryRecipesAction,
   RecallMemoryAction,
@@ -340,6 +343,10 @@ export async function handleAsyncChatAction(
       return deleteRecipe((action as DeleteRecipeAction).input);
     case "log_recipe":
       return logRecipe((action as LogRecipeAction).input);
+    case "query_foods":
+      return queryFoods((action as QueryFoodsAction).input);
+    case "favorite_food":
+      return favoriteFood((action as FavoriteFoodAction).input);
     case "apply_receipt_to_pantry":
       return applyReceiptToPantryChat(action as ApplyReceiptToPantryAction);
     case "set_one_time_reminder":
@@ -363,6 +370,8 @@ export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "query_recipes",
   "delete_recipe",
   "log_recipe",
+  "query_foods",
+  "favorite_food",
   "apply_receipt_to_pantry",
   "set_one_time_reminder",
   "one_time_reminders",

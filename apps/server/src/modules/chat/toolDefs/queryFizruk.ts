@@ -113,7 +113,7 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
   {
     name: "list_fizruk_items",
     description:
-      "Шаблони тренувань (id для start_workout template_id), вбудовані програми (лише перегляд) і травми з id та датами. Read-only.",
+      "Шаблони тренувань (id для start_workout template_id), вбудовані програми з активною та її днем сьогодні (id для set_active_program і start_workout program_day) і травми з id та датами. Read-only.",
     input_schema: {
       type: "object",
       properties: {

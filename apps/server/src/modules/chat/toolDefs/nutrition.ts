@@ -359,4 +359,24 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
       required: ["recipe_id"],
     },
   },
+  {
+    name: "favorite_food",
+    description:
+      "Улюблені продукти: add позначає, remove знімає позначку, list показує список. food_id бери з query_foods. Є кнопка скасування.",
+    input_schema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["add", "remove", "list"],
+          description: "Що зробити",
+        },
+        food_id: {
+          type: "string",
+          description: "ID продукту з query_foods (для add і remove)",
+        },
+      },
+      required: ["action"],
+    },
+  },
 ];

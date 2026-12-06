@@ -65,7 +65,9 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "nutrition_averages" ||
     name === "query_pantry" ||
     name === "query_shopping_list" ||
-    name === "query_recipes"
+    name === "query_recipes" ||
+    name === "query_foods" ||
+    name === "favorite_food"
   ) {
     return "nutrition";
   }
@@ -86,6 +88,7 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "edit_set" ||
     name === "save_workout_template" ||
     name === "mark_injury" ||
+    name === "set_active_program" ||
     name === "list_fizruk_items" ||
     // Query / analytics ("talk to your data", PR2)
     name === "query_workouts" ||
@@ -188,6 +191,10 @@ export function iconFor(name: string): string | undefined {
       return "utensils";
     case "query_recipes":
       return "book-open";
+    case "query_foods":
+      return "search";
+    case "favorite_food":
+      return "heart";
     case "update_meal":
       return "edit";
     case "add_to_pantry":
@@ -205,6 +212,7 @@ export function iconFor(name: string): string | undefined {
     case "start_workout":
     case "plan_workout":
     case "copy_workout":
+    case "set_active_program":
       return "dumbbell";
     case "log_set":
     case "log_workout":
@@ -485,6 +493,10 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Рецепт записано як прийом їжі${failedSuffix}`;
     case "query_recipes":
       return `Рецепти${failedSuffix}`;
+    case "query_foods":
+      return `Пошук продуктів${failedSuffix}`;
+    case "favorite_food":
+      return `Улюблені продукти${failedSuffix}`;
     // Fizruk
     case "start_workout":
       return `Тренування стартувало${failedSuffix}`;
@@ -516,6 +528,8 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Шаблон збережено${failedSuffix}`;
     case "mark_injury":
       return `Травму оновлено${failedSuffix}`;
+    case "set_active_program":
+      return `Програму оновлено${failedSuffix}`;
     case "list_fizruk_items":
       return `Шаблони, програми, травми${failedSuffix}`;
     // Routine

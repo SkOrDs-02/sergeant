@@ -1,8 +1,10 @@
 // Читання шаблонів, програм і травм Фізрука для чату (L15 аудиту
 // 2026-12-03). Віддає id, які потрібні `start_workout` (template_id),
-// `mark_injury` (injury_id) і `save_workout_template`.
-import { BUILTIN_PROGRAMS, FizrukData } from "@sergeant/fizruk-domain";
+// `mark_injury` (injury_id), `set_active_program` (program_id) і
+// `save_workout_template`.
+import { FizrukData } from "@sergeant/fizruk-domain";
 import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
+import { describePrograms } from "./chatPrograms";
 import { siteLabel } from "./injuries";
 import { readFizrukInjuries, readFizrukTemplates } from "./shared";
 import type { ChatActionResult, ListFizrukItemsAction } from "../types";
@@ -47,12 +49,7 @@ export function listFizrukItems(
   }
 
   if (kind === "programs") {
-    const activeId = cache.programs?.activeProgramId ?? null;
-    const rows = BUILTIN_PROGRAMS.map(
-      (p) =>
-        `${p.name} (id:${p.id}) · ${p.days} дн/тиждень, ${p.durationWeeks} тиж.${p.id === activeId ? " · активна" : ""}`,
-    );
-    return `Програми: ${rows.join("; ")}. (для моделі: чат лише показує програми; запускати чи міняти активну можна в Фізруку, а тренування за шаблоном стартує start_workout із template_id)`;
+    return describePrograms();
   }
 
   const injuries = readFizrukInjuries();
