@@ -11,7 +11,12 @@ import { useToast } from "@shared/hooks/useToast";
 import { useOnlineStatus } from "@shared/hooks/useOnlineStatus";
 import { useRegisterDirtyState } from "@shared/hooks/useRegisterDirtyState";
 import { initialChatInput, useChatInputDraft } from "./chatInputDraft";
-import { billingKeys, chatKeys, hubKeys } from "@shared/lib/api/queryKeys";
+import {
+  billingKeys,
+  chatKeys,
+  chatReminderKeys,
+  hubKeys,
+} from "@shared/lib/api/queryKeys";
 import { perfMark, perfEnd } from "@shared/lib/ui/perf";
 import {
   CONTEXT_TTL_MS,
@@ -663,6 +668,10 @@ export function useChatSend({
           queryClient.invalidateQueries({
             queryKey: hubKeys.preview("finyk"),
           });
+          // Разові нагадування з чату: список у налаштуваннях сповіщень живе
+          // в RQ, тож після туру з інструментами його позначаємо застарілим
+          // (відновлює лише змонтований запит).
+          queryClient.invalidateQueries({ queryKey: chatReminderKeys.all });
           scheduleContextBuild("after-tools", true);
           replyLength = uncardedText.length + followUpText.length;
         } else {
