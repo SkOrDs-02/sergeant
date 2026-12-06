@@ -100,6 +100,8 @@ export interface HubBusEvents {
       id: number;
       store: string;
       purchasedAt: string;
+      /** Серверна позначка «вже в коморі» (міграція 183). */
+      pantryAppliedAt?: string | null | undefined;
       items: ReadonlyArray<{
         id: number;
         name: string;

@@ -7,12 +7,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   getReceipt: vi.fn(),
+  markApplied: vi.fn(() => Promise.resolve({})),
   persistPantries: vi.fn(() => true),
   persistShoppingList: vi.fn(() => true),
 }));
 
 vi.mock("../../../shared/api", () => ({
-  apiClient: { finyk: { getReceipt: h.getReceipt } },
+  apiClient: {
+    finyk: {
+      getReceipt: h.getReceipt,
+      markReceiptPantryApplied: h.markApplied,
+    },
+  },
 }));
 vi.mock("../../../modules/nutrition/lib/nutritionStorage", () => ({
   loadPantries: () => [{ id: "home", name: "Комора", items: [], text: "" }],
@@ -77,6 +83,7 @@ beforeEach(() => {
   h.getReceipt.mockResolvedValue({ receipt });
   h.persistPantries.mockClear();
   h.persistShoppingList.mockClear();
+  h.markApplied.mockClear();
 });
 
 describe("apply_receipt_to_pantry", () => {
@@ -97,6 +104,21 @@ describe("apply_receipt_to_pantry", () => {
     expect(out).toContain("уже додано в комору");
     expect(h.getReceipt).not.toHaveBeenCalled();
     expect(h.persistPantries).not.toHaveBeenCalled();
+  });
+
+  it("після запису ставить серверну позначку", async () => {
+    await act(21);
+    expect(h.markApplied).toHaveBeenCalledWith(21);
+  });
+
+  it("чек, застосований на іншому пристрої, вдруге не кладе", async () => {
+    h.getReceipt.mockResolvedValueOnce({
+      receipt: { ...receipt, pantryAppliedAt: "2026-12-05T10:00:00.000Z" },
+    });
+    const out = await act(21);
+    expect(out).toContain("з іншого пристрою");
+    expect(h.persistPantries).not.toHaveBeenCalled();
+    expect(h.markApplied).not.toHaveBeenCalled();
   });
 
   it("некоректний id і недоступний чек - чесні відповіді", async () => {

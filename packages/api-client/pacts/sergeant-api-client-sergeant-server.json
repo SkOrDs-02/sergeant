@@ -3301,6 +3301,32 @@
       }
     },
     {
+      "description": "a POST /api/v1/finyk/receipts/501/pantry-applied request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 owns receipt 501"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/finyk/receipts/501/pantry-applied"
+      },
+      "response": {
+        "body": {
+          "alreadyApplied": false,
+          "pantryAppliedAt": "2026-12-05T10:00:00.000Z"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/v1/finyk/receipts/analyze request",
       "providerStates": [
         {

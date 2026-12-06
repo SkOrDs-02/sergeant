@@ -22,6 +22,10 @@ import {
   buildReceiptPantryRows,
   isReceiptPantryApplied,
 } from "../../../modules/nutrition/lib/receiptPantry";
+import {
+  isReceiptAppliedAnywhere,
+  reportReceiptPantryApplied,
+} from "../../../modules/nutrition/lib/receiptPantryServerMark";
 import type { ApplyReceiptToPantryAction, ChatActionResult } from "./types";
 
 const LIST_CAP = 12;
@@ -49,6 +53,9 @@ export async function applyReceiptToPantryChat(
   } catch {
     return `Не вдалося отримати чек id:${id}. (для моделі: перелічи чеки через list_finyk_items kind=receipts і візьми id звідти)`;
   }
+  if (isReceiptAppliedAnywhere(receipt)) {
+    return `Чек id:${id} уже додано в комору з іншого пристрою, повторно не додаю.`;
+  }
   const rows = buildReceiptPantryRows({
     items: receipt.items,
     pantries: loadPantries(),
@@ -68,6 +75,7 @@ export async function applyReceiptToPantryChat(
       ? NUTRITION_STILL_LOADING
       : `У чеку id:${id} нема що додавати.`;
   }
+  reportReceiptPantryApplied(receipt.id);
   const crossed =
     out.crossedOut.length > 0
       ? ` Закреслено в списку покупок: ${capped(out.crossedOut)}.`

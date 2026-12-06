@@ -72,7 +72,8 @@ async function findExistingReceipt(
   // існуючий рядок, а не впасти «драйвер-аномалією».
   const { rows } = await client.query<ReceiptRow>(
     `SELECT id, user_id, source, fiscal_num, store_name, store_tax_id,
-            purchased_at, total_kopiykas, created_at, updated_at
+            purchased_at, total_kopiykas, created_at, updated_at,
+            pantry_applied_at
        FROM receipts
       WHERE user_id = $1 AND fiscal_num = $2`,
     [userId, fiscalNum],
@@ -125,7 +126,8 @@ async function findExistingVisionReceiptByClientScanId(
 ): Promise<ReceiptRow | undefined> {
   const { rows } = await client.query<ReceiptRow>(
     `SELECT id, user_id, source, fiscal_num, store_name, store_tax_id,
-            purchased_at, total_kopiykas, created_at, updated_at
+            purchased_at, total_kopiykas, created_at, updated_at,
+            pantry_applied_at
        FROM receipts
       WHERE user_id = $1
         AND source = 'vision'
@@ -340,7 +342,8 @@ export default async function saveReceiptHandler(
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
          ON CONFLICT (user_id, fiscal_num) WHERE fiscal_num IS NOT NULL DO NOTHING
          RETURNING id, user_id, source, fiscal_num, store_name, store_tax_id,
-                   purchased_at, total_kopiykas, created_at, updated_at`,
+                   purchased_at, total_kopiykas, created_at, updated_at,
+            pantry_applied_at`,
         [
           userId,
           body.source,
@@ -401,7 +404,8 @@ export default async function saveReceiptHandler(
                (user_id, source, fiscal_num, store_name, store_tax_id, purchased_at, total_kopiykas, raw_payload)
              VALUES ($1, $2, NULL, $3, $4, $5, $6, $7::jsonb)
              RETURNING id, user_id, source, fiscal_num, store_name, store_tax_id,
-                       purchased_at, total_kopiykas, created_at, updated_at`,
+                       purchased_at, total_kopiykas, created_at, updated_at,
+            pantry_applied_at`,
             [
               userId,
               body.source,

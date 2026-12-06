@@ -1581,6 +1581,38 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/finyk/receipts/{id}/pantry-applied": {
+    post: {
+      summary: "Позначити, що продукти чека вже в коморі (ідемпотентно)",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "integer", minimum: 1 },
+          description: "`receipts.id`.",
+        },
+      ],
+      responses: {
+        "200": {
+          description:
+            "Момент першого застосування; alreadyApplied:true, якщо позначка вже стояла.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ReceiptPantryAppliedResponse,
+            },
+          },
+        },
+        "401": unauthorized,
+        "404": {
+          description: "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
 
   // ────────────────────── Масове ведення (/api/finyk/import/*) ──────────────
   // Спека: `docs/work/specs/receipt-scan.md` § Фаза 2.

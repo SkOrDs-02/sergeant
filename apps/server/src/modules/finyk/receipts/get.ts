@@ -31,7 +31,8 @@ export default async function getReceiptHandler(
 
   const { rows } = await pool.query<ReceiptRow>(
     `SELECT id, user_id, source, fiscal_num, store_name, store_tax_id,
-            purchased_at, total_kopiykas, created_at, updated_at
+            purchased_at, total_kopiykas, created_at, updated_at,
+            pantry_applied_at
        FROM receipts
       WHERE id = $1 AND user_id = $2`,
     [receiptId, userId],

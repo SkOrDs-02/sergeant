@@ -533,6 +533,12 @@ const ReceiptGetResponse = receiptSchemas.ReceiptGetResponseSchema.meta({
   id: "ReceiptGetResponse",
   description: "Відповідь GET /api/finyk/receipts/{id}.",
 });
+const ReceiptPantryAppliedResponse =
+  receiptSchemas.ReceiptPantryAppliedResponseSchema.meta({
+    id: "ReceiptPantryAppliedResponse",
+    description:
+      "Відповідь POST /api/finyk/receipts/{id}/pantry-applied: момент першого застосування чека до комори.",
+  });
 
 // ────────────────────── Масове ведення (/api/finyk/import/*) ──────────────
 const ImportScreenshotAnalyzeRequest =
@@ -725,6 +731,7 @@ export const namedSchemas = {
   ReceiptSaveRequest,
   ReceiptSaveResponse,
   ReceiptGetResponse,
+  ReceiptPantryAppliedResponse,
   ImportScreenshotAnalyzeRequest,
   ImportScreenshotAnalyzeResponse,
   ImportStatementPreviewRequest,

@@ -15,10 +15,11 @@
  *
  * AI-CONTEXT: запис іде через `persistPantries` + `replenish`-події
  * (ADR-0077), нічого не мутує в журналі. Повторне застосування чека
- * відсікає локальна позначка на пристрої ({@link isReceiptPantryApplied}):
- * без нової колонки на сервері це все, що можна зробити, тож на другому
- * пристрої той самий чек запропонується ще раз (дубль покупки злиття в
- * комору відкидає за ключем джерела: назва + кількість + день покупки).
+ * відсікає локальна позначка на пристрої ({@link isReceiptPantryApplied}),
+ * а між пристроями серверна `receipts.pantry_applied_at` (міграція 183,
+ * `receiptPantryServerMark.ts`). Якщо серверну позначку поставити не вдалось,
+ * дубль покупки злиття в комору відкидає за ключем джерела: назва +
+ * кількість + день покупки.
  */
 import {
   DEFAULT_PLACE_ID,
@@ -63,6 +64,8 @@ export interface FinykReceiptLike {
   store: string;
   purchasedAt: string;
   items: readonly FinykReceiptItemLike[];
+  /** Серверна позначка «вже в коморі» (міграція 183); старий API не віддає. */
+  pantryAppliedAt?: string | null | undefined;
 }
 
 /** Ключ позначки «чек уже застосовано до комори» (device-local). */

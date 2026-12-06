@@ -575,6 +575,16 @@ const ISOLATION_CASES: IsolationCase[] = [
     statuses: [404],
   },
   {
+    route: "POST /api/finyk/receipts/:id/pantry-applied",
+    act: ({ app, ids }) =>
+      asA(
+        request(app)
+          .post(`/api/finyk/receipts/${ids.bReceiptId}/pantry-applied`)
+          .set(MUTATING),
+      ),
+    statuses: [404],
+  },
+  {
     route: "POST /api/finyk/receipts",
     // Той самий fiscalNum, що в Б. Ідемпотентність скоуплена по user_id, тож
     // А отримує СВІЙ чек, а не чек Б.

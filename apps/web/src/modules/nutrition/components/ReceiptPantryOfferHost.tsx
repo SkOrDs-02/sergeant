@@ -23,9 +23,9 @@ import { readActiveModules } from "@shared/lib/modules/moduleFacts";
 import { lazyDefault } from "../../../core/lib/lazyImport";
 import {
   countEdibleReceiptItems,
-  isReceiptPantryApplied,
   type FinykReceiptLike,
 } from "../lib/receiptPantry";
+import { isReceiptAppliedAnywhere } from "../lib/receiptPantryServerMark";
 
 const ReceiptPantrySheet = lazyDefault(() => import("./ReceiptPantrySheet"));
 
@@ -46,7 +46,7 @@ export default function ReceiptPantryOfferHost(): ReactElement | null {
     () =>
       onHubBus("receiptPantryOffer", ({ receipt: next }) => {
         if (!readActiveModules().includes("nutrition")) return;
-        if (isReceiptPantryApplied(next.id)) return;
+        if (isReceiptAppliedAnywhere(next)) return;
         const n = countEdibleReceiptItems(next.items);
         if (n === 0) return;
         const word = pluralUa(n, {

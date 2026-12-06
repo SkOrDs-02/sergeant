@@ -16,6 +16,7 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
 import { ReceiptRows } from "./ReceiptReplenishRows";
+import { reportReceiptPantryApplied } from "../lib/receiptPantryServerMark";
 import {
   applyReceiptToPantry,
   buildReceiptPantryRows,
@@ -102,6 +103,7 @@ export function ReceiptPantrySheet({
         );
         return;
       }
+      reportReceiptPantryApplied(receipt.id);
       toast.success(
         [
           COPY.addedToast.replace("{n}", String(out.added.length)),

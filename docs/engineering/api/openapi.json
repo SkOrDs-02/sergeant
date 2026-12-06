@@ -3877,6 +3877,64 @@
         }
       }
     },
+    "/api/finyk/receipts/{id}/pantry-applied": {
+      "post": {
+        "summary": "Позначити, що продукти чека вже в коморі (ідемпотентно)",
+        "tags": ["finyk"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "`receipts.id`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Момент першого застосування; alreadyApplied:true, якщо позначка вже стояла.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPantryAppliedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finyk/import/screenshot/analyze": {
       "post": {
         "summary": "Vision-розпізнавання скріна банкінгу — draft БЕЗ запису в БД",
@@ -10891,6 +10949,9 @@
               },
               "updatedAt": {
                 "type": "string"
+              },
+              "pantryAppliedAt": {
+                "type": ["string", "null"]
               }
             },
             "required": [
@@ -11023,6 +11084,9 @@
               },
               "updatedAt": {
                 "type": "string"
+              },
+              "pantryAppliedAt": {
+                "type": ["string", "null"]
               }
             },
             "required": [
@@ -11044,6 +11108,20 @@
         "required": ["receipt"],
         "additionalProperties": false,
         "description": "Відповідь GET /api/finyk/receipts/{id}."
+      },
+      "ReceiptPantryAppliedResponse": {
+        "type": "object",
+        "properties": {
+          "pantryAppliedAt": {
+            "type": "string"
+          },
+          "alreadyApplied": {
+            "type": "boolean"
+          }
+        },
+        "required": ["pantryAppliedAt", "alreadyApplied"],
+        "additionalProperties": false,
+        "description": "Відповідь POST /api/finyk/receipts/{id}/pantry-applied: момент першого застосування чека до комори."
       },
       "ImportScreenshotAnalyzeResponse": {
         "type": "object",
