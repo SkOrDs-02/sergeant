@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@sergeant/api-client";
 import { chatReminderKeys } from "@shared/lib/api/queryKeys";
 import { ChatRemindersSetting } from "./ChatRemindersSetting";
 
@@ -119,5 +120,19 @@ describe("ChatRemindersSetting", () => {
     listMock.mockResolvedValue({ reminders: [] });
     fireEvent.click(screen.getByRole("button", { name: "Повторити" }));
     expect(await screen.findByText(/нагадай о 18:00/)).toBeTruthy();
+  });
+
+  it("shows the sign-in hint instead of an error for a guest (401)", async () => {
+    listMock.mockRejectedValueOnce(
+      new ApiError({
+        kind: "http",
+        status: 401,
+        message: "unauthorized",
+        url: "/api/v1/reminders",
+      }),
+    );
+    renderSetting();
+    expect(await screen.findByText(/після входу в акаунт/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Повторити" })).toBeNull();
   });
 });

@@ -15,9 +15,10 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type {
-  ChatReminderDto,
-  ChatReminderListResponse,
+import {
+  isApiError,
+  type ChatReminderDto,
+  type ChatReminderListResponse,
 } from "@sergeant/api-client";
 import { Button } from "@shared/components/ui/Button";
 import { apiClient } from "@shared/api";
@@ -116,6 +117,12 @@ export function ChatRemindersSetting({
       <p className="text-style-caption text-subtle" aria-live="polite">
         {copy.chatRemindersLoading}
       </p>
+    );
+  } else if (isApiError(query.error) && query.error.status === 401) {
+    // Гість без акаунта: нагадувань на сервері немає і бути не може, тож
+    // помилка з «Повторити» тут збивала б з пантелику.
+    body = (
+      <p className="text-style-caption text-muted">{copy.nudgesAuthRequired}</p>
     );
   } else if (query.isError) {
     body = (
