@@ -126,6 +126,27 @@ afterAll(async () => {
   await shutdownIntegrationHarness();
 }, INTEGRATION_TIMEOUT_MS);
 
+/**
+ * Зашифрований конверт у форматі клієнта (`encryptJsonToBlob`). Сервер з
+ * часу `NutritionBackupBlobSchema` приймає лише його: довільний JSON-blob
+ * дає 400, через що ці кейси червоніли. `data_b64` розрізняє версії.
+ */
+function envelope(dataB64 = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="): {
+  v: 1;
+  alg: string;
+  salt_b64: string;
+  iv_b64: string;
+  data_b64: string;
+} {
+  return {
+    v: 1,
+    alg: "PBKDF2-SHA256/AES-256-GCM",
+    salt_b64: "AAECAwQFBgcICQoLDA0ODw==",
+    iv_b64: "AAECAwQFBgcICQoL",
+    data_b64: dataB64,
+  };
+}
+
 // ── tests ────────────────────────────────────────────────────────────────────
 
 describe("nutrition backup upload → download (integration)", () => {
@@ -135,7 +156,7 @@ describe("nutrition backup upload → download (integration)", () => {
       if (!dockerAvailable || !pool) return ctx.skip();
       const userId = "backup-integ-user-a";
       await seedIntegrationUser(pool, userId);
-      const blob = { meals: [{ name: "Вівсянка", kcal: 300 }], version: "1" };
+      const blob = envelope();
 
       // 1. Upload.
       const uploadRes = makeRes();
@@ -169,7 +190,7 @@ describe("nutrition backup upload → download (integration)", () => {
       const userB = "backup-integ-user-b2";
       await seedIntegrationUser(pool, userA);
       await seedIntegrationUser(pool, userB);
-      const blob = { secret: "only for A" };
+      const blob = envelope("T05MWV9GT1JfQV9PTkxZX0ZPUl9BX09OTFk=");
 
       // Upload as user A.
       const uploadRes = makeRes();
@@ -192,28 +213,28 @@ describe("nutrition backup upload → download (integration)", () => {
       if (!dockerAvailable || !pool) return ctx.skip();
       const userId = "backup-integ-user-c";
       await seedIntegrationUser(pool, userId);
+      const v2 = envelope("VkVSU0lPTl9UV09fVkVSU0lPTl9UV09fMg==");
 
       await uploadHandler(
-        makeReq(userId, { blob: { version: "1" } }, "tok-c"),
+        makeReq(
+          userId,
+          { blob: envelope("VkVSU0lPTl9PTkVfVkVSU0lPTl9PTkVfMQ==") },
+          "tok-c",
+        ),
         makeRes(),
       );
-      await uploadHandler(
-        makeReq(userId, { blob: { version: "2" } }, "tok-c"),
-        makeRes(),
-      );
+      await uploadHandler(makeReq(userId, { blob: v2 }, "tok-c"), makeRes());
 
-      const { rows } = await pool.query<{ payload: { version: string } }>(
+      const { rows } = await pool.query<{ payload: unknown }>(
         `SELECT payload FROM nutrition_backups WHERE user_id = $1`,
         [userId],
       );
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.payload).toEqual({ version: "2" });
+      expect(rows[0]!.payload).toEqual(v2);
 
       const downloadRes = makeRes();
       await downloadHandler(makeReq(userId, {}, "tok-c"), downloadRes);
-      expect((downloadRes.body as { blob: unknown }).blob).toEqual({
-        version: "2",
-      });
+      expect((downloadRes.body as { blob: unknown }).blob).toEqual(v2);
     },
     INTEGRATION_TIMEOUT_MS,
   );
