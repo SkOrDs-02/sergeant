@@ -2685,6 +2685,13 @@
       "canonical_owner": "docs/start/agents/agent-workflows.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/start/agents/codebase-graph.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/start/agents/codebase-graph.md"
+    },
+    {
       "old_path": "docs/start/agents/codex-capabilities.md",
       "new_path": "docs/start/agents/codex-capabilities.md",
       "action": "keep",
@@ -2741,7 +2748,7 @@
       "canonical_owner": "docs/start/agents/orchestration-guide.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/agents/owner-working-protocol.md",
       "new_path": "docs/start/agents/owner-working-protocol.md",
       "action": "keep",
       "genre": "reference",
