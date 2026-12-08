@@ -267,9 +267,14 @@ Owner-скіли за routing-таблицею AGENTS.md: `sergeant-module-ai` (
 - `packages/shared/src/schemas/api.ts` + `packages/api-client`: запит і
   відповідь `recognize`, contract-тест (Hard Rule #3);
   `pnpm api:generate-openapi`.
-- Eval-набір: `apps/server/src/modules/attachments/eval/` — фікстури
-  (дозволені власником файли), еталонний JSON і скрипт
-  `pnpm eval:attachments`, що проганяє модель за замовчуванням і запасну.
+- Eval: розширення наявного стенда
+  `pnpm --filter @sergeant/server eval:vision`
+  (`apps/server/scripts/eval/`, сусід — кейси Фініка `vision.finyk.ts`) новим набором `vision.attachments.ts`, що проганяє
+  модель за замовчуванням і запасну. Фікстури вже в репо:
+  `apps/server/src/__fixtures__/attachments-eval/` (скріни GymUp
+  власника, синтетичні файли з повним еталоном у `expected.json`, реальні
+  фото чеків і їжі з Wikimedia Commons з ліцензіями в `README.md`).
+  Еталон для `real/` складається першим кроком PR-1.
 
 ### PR-2. Веб: скріпка, картки, історія
 
@@ -351,7 +356,8 @@ Owner-скіли за routing-таблицею AGENTS.md: `sergeant-module-ai` (
 
 ## Верифікація (обовʼязково)
 
-1. **Eval:** `pnpm eval:attachments` на фікстурах з репо. Очікування: на
+1. **Eval:** `pnpm --filter @sergeant/server eval:vision` на наборі
+   вкладень. Очікування: на
    6 скрінах GymUp — 1 запис `workout`, 5 вправ, 20 підходів 1:1 з
    еталоном, дата `2026-11-30`, тривалість 3497 с, усі `checks` ок,
    `catalogId` = `bench_press_barbell`, `leg_press`, `cable_curl`,

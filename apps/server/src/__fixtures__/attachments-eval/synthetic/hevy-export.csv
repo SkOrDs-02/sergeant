@@ -1,0 +1,16 @@
+title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Bench Press (Barbell),,,0,warmup,40,12,,,
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Bench Press (Barbell),,,1,normal,70,8,,,7
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Bench Press (Barbell),,,2,normal,75,6,,,8
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Bench Press (Barbell),,,3,failure,75,5,,,9.5
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Overhead Press (Dumbbell),,,0,normal,20,10,,,7
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Overhead Press (Dumbbell),,,1,normal,22.5,8,,,8
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Triceps Pushdown (Cable),,,0,normal,30,12,,,
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Triceps Pushdown (Cable),,,1,normal,32.5,10,,,
+Push Day,"2 Dec 2026, 18:05","2 Dec 2026, 19:10",,Triceps Pushdown (Cable),,,2,dropset,25,8,,,
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Squat (Barbell),,,0,warmup,60,8,,,
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Squat (Barbell),,,1,normal,100,5,,,8
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Squat (Barbell),,,2,normal,100,5,,,8.5
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Leg Press,,,0,normal,180,10,,,7
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Leg Press,,,1,normal,200,8,,,8
+Leg Day,"4 Dec 2026, 08:30","4 Dec 2026, 09:25",,Plank,,,0,normal,,,,60,
