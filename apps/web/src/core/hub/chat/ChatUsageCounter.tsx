@@ -25,6 +25,9 @@ export function ChatUsageCounter() {
     <span
       role="status"
       aria-label={ariaLabel}
+      // VIS-2: на 390px пігулка обрізається («0/5 запи…»); title показує
+      // повне значення зрячим мишею, aria-label лишається для скрінрідерів.
+      title={ariaLabel}
       data-testid="chat-usage-counter"
       className={cn(
         // `min-w-0 truncate` замість `shrink-0 whitespace-nowrap`: на 393px

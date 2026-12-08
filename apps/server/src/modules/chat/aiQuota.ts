@@ -579,10 +579,10 @@ export async function consumeToolQuota(
       return { ...result, reason: "limit" };
     }
     try {
-      const sessionUser2 = await safeSessionUser(req);
-      const subjectType2 = sessionUser2 ? "user" : "anon";
+      // B9: сесію вже резолвлено на вході функції; другий
+      // `getSessionUser` лише заради лейбла метрики був зайвим.
       aiCostConsumedTotal.inc(
-        { subject_type: subjectType2, bucket_type: "tool" },
+        { subject_type: sessionUser ? "user" : "anon", bucket_type: "tool" },
         toolCost(),
       );
     } catch {
