@@ -1,12 +1,7 @@
-/* eslint-disable sergeant-design/no-raw-storage-key --
-   Chat-action executor (outside React): tx splits stay on LS; bank transactions
-   now come from the Mono mirror reader (Dual-write teardown Phase 3). */
 import { getKyivDateParts, parseKyivDate } from "@shared/lib/time/kyivTime";
 import { formatDateNumeric, KYIV_TIME_ZONE } from "@shared/lib/time/formatDate";
-import { ls } from "../../hubChatUtils";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
-import { getCachedFinykSqliteState } from "../../../../modules/finyk/lib/sqliteReader";
-import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
+import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import type { ExportReportAction, ChatActionResult } from "../types";
 import { formatNumberUk, kyivDayEndMs, kyivDayStartMs } from "@sergeant/shared";
 
@@ -17,7 +12,10 @@ export function exportReport(action: ExportReportAction): ChatActionResult {
   let toDate = now;
   if (period === "week") {
     fromDate = new Date(now.getTime() - 7 * 86400000);
-  } else if (period === "custom" && from && to) {
+  } else if (period === "custom") {
+    if (!from || !to) {
+      return "Для period=custom потрібні обидві дати from і to у форматі YYYY-MM-DD. Уточни діапазон у користувача.";
+    }
     // Межі діапазону — київські доби: від 00:00 дня `from` до 23:59:59.999
     // дня `to` за Києвом (гроші, ADR-0078). `new Date("…T00:00:00")` читав би
     // їх за годинником пристрою, тож підпис «Звіт за …» (він у Києві) на
@@ -33,24 +31,17 @@ export function exportReport(action: ExportReportAction): ChatActionResult {
   }
   const fromTs = fromDate.getTime();
   const toTs = toDate.getTime();
-  const mirrorTxs = getVisibleFinykMonoMirrorState().transactions as Array<{
-    id: string;
-    amount: number;
-    description?: string;
-    mcc?: number;
-    time?: number;
-  }>;
-  const reportSplits = ls<Record<string, unknown>>("finyk_tx_splits", {});
-  const txs = mirrorTxs.filter((t) => {
+  // Банк + ручні записи (канон finyk §5), без прихованих і «не в
+  // статистиці»: той самий всесвіт, що в Оглядах і дайджесті.
+  const fin = readFinykStatsContext();
+  const filtered = fin.txs.filter((t) => {
     const ts = (t.time || 0) * 1000;
-    return ts >= fromTs && ts <= toTs;
+    return ts >= fromTs && ts <= toTs && !fin.excludedTxIds.has(t.id || "");
   });
-  const hiddenTxIds = getCachedFinykSqliteState().hiddenTransactions;
-  const filtered = txs.filter((t) => !hiddenTxIds.includes(t.id));
   const expenses = filtered.filter((t) => t.amount < 0);
   const income = filtered.filter((t) => t.amount > 0);
   const totalExpense = expenses.reduce(
-    (s, t) => s + getTxStatAmount(t, reportSplits),
+    (s, t) => s + getTxStatAmount(t, fin.txSplits),
     0,
   );
   const totalIncome = income.reduce((s, t) => s + t.amount / 100, 0);

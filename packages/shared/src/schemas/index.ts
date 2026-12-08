@@ -4,5 +4,6 @@ export * from "./finyk";
 export * from "./import";
 export * from "./nutrition";
 export * from "./receipts";
+export * from "./reminders";
 export * from "./silpo";
 export * from "./syncSnapshot";

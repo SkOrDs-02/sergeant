@@ -201,6 +201,97 @@ describe("openRouterProviderPrefs", () => {
   });
 });
 
+describe("OPENROUTER_ZDR (env)", () => {
+  const parse = (raw: Record<string, string>) =>
+    z
+      .object({
+        OPENROUTER_ZDR: aiRoutingEnvShape.OPENROUTER_ZDR,
+        OPENROUTER_ZDR_EXCLUDE_MODELS:
+          aiRoutingEnvShape.OPENROUTER_ZDR_EXCLUDE_MODELS,
+      })
+      .parse(raw);
+
+  it("незадана або порожня → off, винятки за дефолтом", () => {
+    expect(parse({})).toEqual({
+      OPENROUTER_ZDR: "off",
+      OPENROUTER_ZDR_EXCLUDE_MODELS: ["google/gemini-2.5-flash-lite"],
+    });
+    expect(parse({ OPENROUTER_ZDR: "  " }).OPENROUTER_ZDR).toBe("off");
+  });
+
+  it("on без урахування регістру; сміття валить старт", () => {
+    expect(parse({ OPENROUTER_ZDR: " ON " }).OPENROUTER_ZDR).toBe("on");
+    expect(() => parse({ OPENROUTER_ZDR: "yes" })).toThrow();
+  });
+
+  it("список винятків: нормалізація, дублікати, порожнє значення знімає винятки", () => {
+    expect(
+      parse({ OPENROUTER_ZDR_EXCLUDE_MODELS: " A/b , a/b,c/d " })
+        .OPENROUTER_ZDR_EXCLUDE_MODELS,
+    ).toEqual(["a/b", "c/d"]);
+    expect(
+      parse({ OPENROUTER_ZDR_EXCLUDE_MODELS: "" })
+        .OPENROUTER_ZDR_EXCLUDE_MODELS,
+    ).toEqual([]);
+  });
+});
+
+describe("openRouterProviderPrefs під OPENROUTER_ZDR", () => {
+  const EXCL = ["google/gemini-2.5-flash-lite"];
+
+  it("off або відсутнє поле env → zdr немає (поведінка до прапорця)", () => {
+    expect(
+      openRouterProviderPrefs("deny", "fp8", IGN, "z-ai/glm-5.2", "off", EXCL),
+    ).toEqual({ data_collection: "deny", quantizations: Q8, ignore: IGN });
+    expect(
+      openRouterProviderPrefs(
+        "deny",
+        "fp8",
+        IGN,
+        "z-ai/glm-5.2",
+        undefined,
+        undefined,
+      ),
+    ).not.toHaveProperty("zdr");
+  });
+
+  it("on → zdr: true для моделі поза винятками", () => {
+    expect(
+      openRouterProviderPrefs("deny", "fp8", IGN, "z-ai/glm-5.2", "on", EXCL),
+    ).toEqual({
+      data_collection: "deny",
+      quantizations: Q8,
+      ignore: IGN,
+      zdr: true,
+    });
+  });
+
+  it("on + модель у винятках (регістр не важливий) → без zdr, deny лишається", () => {
+    expect(
+      openRouterProviderPrefs(
+        "deny",
+        "fp8",
+        IGN,
+        "Google/Gemini-2.5-Flash-Lite",
+        "on",
+        EXCL,
+      ),
+    ).toEqual({ data_collection: "deny", quantizations: Q8, ignore: IGN });
+  });
+
+  it("on тримає deny навіть при аварійному allow", () => {
+    expect(
+      openRouterProviderPrefs("allow", "off", [], "z-ai/glm-5.2", "on", EXCL),
+    ).toEqual({ data_collection: "deny", zdr: true });
+  });
+
+  it("on без відомої моделі → zdr шлеться (суворіший варіант)", () => {
+    expect(
+      openRouterProviderPrefs("deny", "off", [], undefined, "on", EXCL),
+    ).toEqual({ data_collection: "deny", zdr: true });
+  });
+});
+
 describe("openRouterZdrProviderPrefs", () => {
   it("zdr + deny незалежно від відкату даних, плюс квантизація й обхід за дефолтом", () => {
     expect(openRouterZdrProviderPrefs("fp8", IGN)).toEqual({
@@ -407,6 +498,7 @@ describe("noteOpenRouterDataPolicyRejection", () => {
       dataCollection: "deny",
       quantizationFloor: "fp8",
       ignoredProviders: ["baidu"],
+      zdr: false,
     });
     expect(JSON.stringify(entry)).not.toContain("No endpoints");
   });
@@ -425,6 +517,7 @@ describe("noteOpenRouterDataPolicyRejection", () => {
     expect(entry).toMatchObject({
       reason: "ignored",
       ignoredProviders: ["baidu"],
+      zdr: false,
     });
     expect(JSON.stringify(entry)).not.toContain("settings/privacy");
   });

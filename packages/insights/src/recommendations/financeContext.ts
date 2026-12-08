@@ -33,6 +33,11 @@ export interface Budget {
   /** Власна назва комбо-ліміту. */
   label?: string;
   limit?: number;
+  /**
+   * Версія таксономії ліміту. `2` = новий ліміт «Покупки» без неявної
+   * «Техніки»; без поля канон finyk-domain дописує `tech` (UNIFY 2.28).
+   */
+  categoryTaxonomyVersion?: 2;
 }
 
 /** Набір категорій ліміту з фолбеком на legacy `categoryId` (канон finyk-domain). */
@@ -41,6 +46,9 @@ export function budgetCategoryIds(budget: Budget): string[] {
     categoryId: budget.categoryId ?? "",
     ...(budget.categoryIds !== undefined
       ? { categoryIds: budget.categoryIds }
+      : {}),
+    ...(budget.categoryTaxonomyVersion !== undefined
+      ? { categoryTaxonomyVersion: budget.categoryTaxonomyVersion }
       : {}),
   });
 }

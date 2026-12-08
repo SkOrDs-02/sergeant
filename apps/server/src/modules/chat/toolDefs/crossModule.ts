@@ -4,7 +4,7 @@ export const CROSS_MODULE_TOOLS: AnthropicTool[] = [
   {
     name: "morning_briefing",
     description:
-      "Ранковий брифінг по всіх модулях: заплановані тренування, звички на сьогодні, бюджет, калорії. Відповідає структурованим текстом.",
+      "Брифінг на сьогодні: заплановані тренування, звички на сьогодні, калорії. Лише ці блоки (бюджету немає; ліміти дивись у контексті). Повертає текст.",
     strict: true,
     input_schema: {
       type: "object",
@@ -14,16 +14,10 @@ export const CROSS_MODULE_TOOLS: AnthropicTool[] = [
   {
     name: "weekly_summary",
     description:
-      "Тижневий підсумок по всіх модулях: фінанси, тренування, звички, харчування. Повертає текстовий звіт.",
+      "Тижневий підсумок: витрати, тренування, звички, харчування. Повертає цифри без рекомендацій.",
     input_schema: {
       type: "object",
-      properties: {
-        include_recommendations: {
-          type: "boolean",
-          description:
-            "Чи додавати рекомендації на наступний тиждень (default true)",
-        },
-      },
+      properties: {},
     },
   },
   {

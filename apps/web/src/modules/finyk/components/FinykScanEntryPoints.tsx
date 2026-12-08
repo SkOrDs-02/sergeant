@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { Spinner } from "@shared/components/ui/Spinner";
 import { useToast } from "@shared/hooks/useToast";
+import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { messages } from "@shared/i18n/uk";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain";
 import type { ManualExpenseWriteThroughStorage } from "../hooks/manualExpenseWriteThrough";
@@ -155,12 +156,14 @@ export function FinykScanEntryPoints({
               onClose={() => setShowReceiptScan(false)}
               storage={storage}
               onReceiptLinked={onReceiptLinked}
-              onSaved={(alreadyExists) => {
+              onSaved={(alreadyExists, receipt) => {
                 if (alreadyExists) {
                   toast.info("Цей чек уже збережено.");
                 } else {
                   toast.success("Чек збережено.");
                 }
+                // Їжа сама вирішує, чи пропонувати «додати в комору».
+                if (receipt) emitHubBus("receiptPantryOffer", { receipt });
               }}
               customCategories={customCategories}
             />

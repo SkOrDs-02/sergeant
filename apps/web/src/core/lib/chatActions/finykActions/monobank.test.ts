@@ -1,4 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const syncState = vi.fn();
+const fetchAll = vi.fn();
+let userId: string | null = "user_abc";
+
+vi.mock("@shared/api", () => ({
+  monoWebhookApi: { syncState: (...a: unknown[]) => syncState(...a) },
+}));
+vi.mock("../../../db/sqlite", () => ({
+  readActiveSqliteUserId: () => userId,
+  getSqliteDb: vi.fn(),
+}));
+vi.mock("../../../../modules/finyk/hooks/monoTransactionsLoader", () => ({
+  fetchAllMonoTransactionsWithMeta: (...a: unknown[]) => fetchAll(...a),
+}));
+
 import { importMonobankRange } from "./monobank";
 import type { ImportMonobankRangeAction } from "../types.finyk";
 
@@ -11,67 +27,89 @@ function makeAction(from: unknown, to: unknown) {
   } as ImportMonobankRangeAction;
 }
 
-describe("importMonobankRange", () => {
+describe("importMonobankRange: валідація і чесні відмови", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    userId = "user_abc";
+    syncState.mockResolvedValue({ status: "active" });
   });
 
-  it("returns error for invalid from date format", () => {
-    const result = importMonobankRange(makeAction("2026/01/01", "2026-01-31"));
-    expect(result).toContain("YYYY-MM-DD");
+  it.each([
+    ["2026/01/01", "2026-01-31"],
+    ["2026-01-01", "31-01-2026"],
+    ["", ""],
+    [null, null],
+  ])("некоректний формат %s .. %s", async (from, to) => {
+    expect(await importMonobankRange(makeAction(from, to))).toContain(
+      "YYYY-MM-DD",
+    );
+    expect(syncState).not.toHaveBeenCalled();
   });
 
-  it("returns error for invalid to date format", () => {
-    const result = importMonobankRange(makeAction("2026-01-01", "31-01-2026"));
-    expect(result).toContain("YYYY-MM-DD");
+  it("from > to", async () => {
+    expect(
+      await importMonobankRange(makeAction("2026-03-01", "2026-01-01")),
+    ).toContain("Некоректний");
   });
 
-  it("returns error when from > to", () => {
-    const result = importMonobankRange(makeAction("2026-03-01", "2026-01-01"));
-    expect(result).toContain("Некоректний");
+  it("період довший за рік відхиляється", async () => {
+    const out = await importMonobankRange(
+      makeAction("2024-01-01", "2026-01-01"),
+    );
+    expect(out).toContain("завеликий");
+    expect(fetchAll).not.toHaveBeenCalled();
   });
 
-  it("returns error for empty strings", () => {
-    const result = importMonobankRange(makeAction("", ""));
-    expect(result).toContain("YYYY-MM-DD");
+  it("без входу в акаунт", async () => {
+    userId = null;
+    const out = await importMonobankRange(
+      makeAction("2026-01-01", "2026-01-31"),
+    );
+    expect(out).toContain("без входу");
+    expect(fetchAll).not.toHaveBeenCalled();
   });
 
-  // Чотири тести тут пінили фразу «N міс.» — лічильник місяців, кеш яких
-  // нібито очищено. Вони мокали `safeRemoveLS` і НІКОЛИ не перевіряли, що
-  // його викликано, тобто пінили саме твердження, а не роботу. Роботи й не
-  // було: ключів `finyk_tx_cache_<рік>_<місяць0>` не пише ніхто, крім тесту
-  // в `hubChatActionsExtended.test.ts`, який сам їх засівав. Знахідка PR-T7.
-  //
-  // Замість лічильника перевіряємо контракт, який справді існує: діапазон
-  // прийнято і названо назад людині.
-  it("приймає валідний діапазон і називає його у відповіді", () => {
-    const result = importMonobankRange(makeAction("2026-01-01", "2026-01-31"));
-    expect(result).toContain("2026-01-01");
-    expect(result).toContain("2026-01-31");
-    expect(result).toContain("Оновиться при відкритті Фініка");
+  it("банк не підключено", async () => {
+    syncState.mockResolvedValue({ status: "disconnected" });
+    const out = await importMonobankRange(
+      makeAction("2026-01-01", "2026-01-31"),
+    );
+    expect(out).toContain("не підключено");
+    expect(fetchAll).not.toHaveBeenCalled();
   });
 
-  it("однаковий діапазон через рік теж приймається", () => {
-    const result = importMonobankRange(makeAction("2025-11-01", "2026-01-31"));
-    expect(result).toContain("2025-11-01");
-    expect(result).toContain("2026-01-31");
+  it("токен недійсний", async () => {
+    syncState.mockResolvedValue({ status: "invalid" });
+    const out = await importMonobankRange(
+      makeAction("2026-01-01", "2026-01-31"),
+    );
+    expect(out).toContain("Токен");
+    expect(fetchAll).not.toHaveBeenCalled();
   });
 
-  it("один день — валідний діапазон", () => {
-    const result = importMonobankRange(makeAction("2026-06-15", "2026-06-15"));
-    expect(result).toContain("2026-06-15");
+  it("стан підключення не отримано", async () => {
+    syncState.mockRejectedValue(new Error("net"));
+    const out = await importMonobankRange(
+      makeAction("2026-01-01", "2026-01-31"),
+    );
+    expect(out).toContain("Не вдалося перевірити");
+    expect(fetchAll).not.toHaveBeenCalled();
   });
 
-  it("відповідь більше не обіцяє чищення кешу", () => {
-    // Пряма протилежність знятим пінам: обіцянка була неправдою, і саме її
-    // тримали тести. Тепер вона заборонена.
-    const result = importMonobankRange(makeAction("2026-01-01", "2026-03-31"));
-    expect(result).not.toContain("Очищено кеш");
-    expect(result).not.toMatch(/\d+ міс/);
+  it("сервер не віддав операції", async () => {
+    fetchAll.mockRejectedValue(new Error("500"));
+    const out = await importMonobankRange(
+      makeAction("2026-01-01", "2026-01-31"),
+    );
+    expect(out).toContain("Сервер не віддав");
   });
 
-  it("handles null values as empty strings", () => {
-    const result = importMonobankRange(makeAction(null, null));
-    expect(result).toContain("YYYY-MM-DD");
+  it("запит іде з межами періоду, верхня межа виключна", async () => {
+    fetchAll.mockRejectedValue(new Error("stop"));
+    await importMonobankRange(makeAction("2026-01-10", "2026-01-10"));
+    const arg = fetchAll.mock.calls[0]?.[0] as { from: string; to: string };
+    const span = new Date(arg.to).getTime() - new Date(arg.from).getTime();
+    expect(span).toBeGreaterThanOrEqual(23 * 3_600_000);
+    expect(span).toBeLessThanOrEqual(25 * 3_600_000);
   });
 });

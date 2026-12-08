@@ -26,7 +26,7 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
   {
     name: "динаміка ваги",
     user: "Покажи як змінювалась моя вага за останній місяць",
-    accept: ["weight_chart", "get_daily_series"],
+    accept: ["weight_chart", "get_daily_series", "query_body_log"],
   },
   {
     name: "підозрілі витрати",
@@ -115,5 +115,45 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
     name: "що я їв раніше (сирі дані, не памʼять)",
     user: "Нагадай, що я їв позавчора",
     accept: ["query_nutrition"],
+  },
+  {
+    name: "видалити нотатку",
+    user: "Видали нотатку про лікаря",
+    accept: ["delete_note", "list_notes"],
+  },
+  {
+    name: "записати зріст у профіль",
+    user: "Мій зріст 182 см, запиши в профіль",
+    accept: ["set_profile"],
+    expectArgs: { set_profile: { height_cm: 182 } },
+  },
+  {
+    name: "що в профілі про біометрію",
+    user: "Що в мене в профілі: зріст, вік, стать?",
+    accept: ["my_profile"],
+  },
+  {
+    name: "вимкнути нагадування про звички",
+    user: "Вимкни мені нагадування про звички",
+    accept: ["notification_settings"],
+    expectArgs: {
+      notification_settings: { setting: "routine_reminders" },
+    },
+  },
+  {
+    name: "скасувати останню дію чату",
+    user: "Скасуй останнє",
+    accept: ["undo_last_action"],
+  },
+  {
+    name: "скасувати після помилки",
+    user: "Ой, не те, відміни",
+    accept: ["undo_last_action"],
+  },
+  {
+    // Негативний: «скасуй» тут про підписку, а не про відкат дії чату.
+    name: "скасувати підписку, а не відкат",
+    user: "Скасуй підписку Netflix",
+    accept: ["edit_subscription", "list_finyk_items"],
   },
 ];

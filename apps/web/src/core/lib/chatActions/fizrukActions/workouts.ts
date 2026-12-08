@@ -19,6 +19,8 @@ import {
   buildWorkoutItemFromExercise,
   createChatExerciseResolver,
 } from "./exerciseResolve";
+import { startWorkoutFromProgramDay } from "./chatPrograms";
+import { startWorkoutFromTemplate } from "./workoutTemplates";
 import {
   buildChatSets,
   measureForChatSet,
@@ -73,7 +75,7 @@ const ACTIVE_KEY = "fizruk_active_workout_id_v1";
  * `NaN` на неможливій даті (2026-02-30) чи годині (24:00): викликач віддає
  * «Некоректна дата або час», а не мовчки пише сміття.
  */
-function deviceWallClockTs(dayKey: string, hhmm: string): number {
+export function deviceWallClockTs(dayKey: string, hhmm: string): number {
   const [y = NaN, mo = NaN, d = NaN] = dayKey.split("-").map(Number);
   const [rawH, rawM] = hhmm.split(":");
   const hours = Number(rawH);
@@ -182,7 +184,10 @@ export function planWorkout(action: PlanWorkoutAction): ChatActionResult {
 }
 
 /** Явний тип виміру й похідний старий `type` (дзеркало ставить викликач). */
-function withMeasure(item: WorkoutItem, measure: ExerciseMeasure): WorkoutItem {
+export function withMeasure(
+  item: WorkoutItem,
+  measure: ExerciseMeasure,
+): WorkoutItem {
   return { ...item, measure, type: measureToItemType(measure) };
 }
 
@@ -318,6 +323,10 @@ export function logSet(action: LogSetAction): ChatActionResult {
 }
 
 export function startWorkout(action: StartWorkoutAction): ChatActionResult {
+  if (action.input?.template_id) return startWorkoutFromTemplate(action);
+  if (action.input?.program_day === true) {
+    return startWorkoutFromProgramDay(action);
+  }
   const { note, date, time } = action.input || {};
   const today = deviceDayKey();
   const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;

@@ -148,13 +148,55 @@ describe("log_meal", () => {
     expect(out).toContain("500");
   });
 
-  it("error: empty name uses fallback (not thrown)", () => {
+  it("error: empty name is rejected, nothing is written", () => {
     const out = call({
       name: "log_meal",
       input: { name: "", kcal: 200 },
     });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Без назви");
+    expect(out).toContain("назва");
+    expect(persistNutritionLog).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, "abc", -5, 20_000])(
+    "error: kcal %s is rejected, nothing is written",
+    (kcal) => {
+      const out = call({
+        name: "log_meal",
+        input: { name: "Борщ", kcal: kcal as number },
+      });
+      expect(out).toContain("мають бути");
+      expect(persistNutritionLog).not.toHaveBeenCalled();
+    },
+  );
+
+  it("date: пише на названий минулий день і каже про це", () => {
+    const out = call({
+      name: "log_meal",
+      input: { name: "Борщ", kcal: 300, date: "2026-04-20" },
+    });
+    expect(out).toContain("2026-04-20");
+    expect(dayMeals("2026-04-20")).toHaveLength(1);
+    expect(dayMeals("2026-04-22")).toHaveLength(0);
+  });
+
+  it("date: майбутня чи криво записана дата відхиляється", () => {
+    const future = call({
+      name: "log_meal",
+      input: { name: "Борщ", kcal: 300, date: "2026-04-25" },
+    });
+    expect(future).toContain("майбутній");
+    const bad = call({
+      name: "log_meal",
+      input: { name: "Борщ", kcal: 300, date: "вчора" },
+    });
+    expect(bad).toContain("YYYY-MM-DD");
+    expect(persistNutritionLog).not.toHaveBeenCalled();
+  });
+
+  it("data-04: persist відхилено — відповідає «ще завантажуються»", () => {
+    vi.mocked(persistNutritionLog).mockReturnValueOnce(false);
+    const out = call({ name: "log_meal", input: { name: "Борщ", kcal: 300 } });
+    expect(out).toContain("ще завантажуються");
   });
 
   it("canonical: meal lands in the SQLite-backed store via persistNutritionLog", () => {
@@ -282,43 +324,6 @@ describe("log_water", () => {
     });
     expect(typeof out).toBe("string");
     expect(out.length).toBeGreaterThan(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// add_recipe
-// ---------------------------------------------------------------------------
-describe("add_recipe", () => {
-  it("happy: adds recipe", () => {
-    const out = call({
-      name: "add_recipe",
-      input: {
-        title: "Борщ",
-        ingredients: ["буряк", "капуста"],
-        servings: 4,
-      },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Борщ");
-    expect(out).toContain("збережено");
-  });
-
-  it("error: empty title returns error", () => {
-    const out = call({
-      name: "add_recipe",
-      input: { title: "" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("назв");
-  });
-
-  it("shape: result is a non-empty string", () => {
-    const out = call({
-      name: "add_recipe",
-      input: { title: "Каша" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Рецепт");
   });
 });
 
@@ -769,12 +774,21 @@ describe("log_weight", () => {
 // ---------------------------------------------------------------------------
 describe("suggest_meal", () => {
   it("happy: returns meal suggestion based on prefs", () => {
+    mem.prefs = { dailyTargetKcal: 2000, dailyTargetProtein_g: 120 };
     const out = call({
       name: "suggest_meal",
       input: {},
     });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Рекомендацію");
+    expect(out).toMatch(/Залишилось: 2\s000 ккал/);
+    expect(out).toContain("Залишилось білка: 120 г");
+  });
+
+  it("без цілі: каже, що ціль не задана, і не вигадує залишок", () => {
+    const out = call({ name: "suggest_meal", input: {} });
+    expect(out).toContain("Ціль не задана");
+    expect(out).not.toContain("Залишилось");
+    expect(out).not.toContain("2 000");
+    expect(out).not.toContain("Рекомендацію сформовано");
   });
 
   it("happy: includes focus when provided", () => {
@@ -894,22 +908,27 @@ describe("plan_meals_for_day", () => {
   });
 
   it("happy: uses defaults when no input", () => {
+    mem.prefs = { dailyTargetKcal: 1800 };
     const out = call({
       name: "plan_meals_for_day",
       input: {},
     });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Планую");
+    expect(out).toMatch(/Планую 3 прийомів на 1\s800/);
+  });
+
+  it("без цілі в застосунку й у запиті: чесна відмова замість 2000 ккал", () => {
+    const out = call({ name: "plan_meals_for_day", input: {} });
+    expect(out).toContain("не задано");
+    expect(out).not.toContain("2 000");
   });
 
   it("shape: result is a non-empty string with recommendation", () => {
     const out = call({
       name: "plan_meals_for_day",
-      input: { preferences: "вегетаріанська" },
+      input: { preferences: "вегетаріанська", target_kcal: 1900 },
     });
-    expect(typeof out).toBe("string");
     expect(out).toContain("вегетаріанська");
-    expect(out).toContain("Рекомендацію");
+    expect(out).not.toContain("Рекомендацію сформовано");
   });
 });
 

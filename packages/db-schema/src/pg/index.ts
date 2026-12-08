@@ -6,6 +6,7 @@ export { userProfile, userAvatars } from "./profile.js";
 export { syncAuditLog } from "./syncAuditLog.js";
 export { syncOpLog, syncOpLogFloor } from "./syncOpLog.js";
 export { pushSubscriptions } from "./pushSubscriptions.js";
+export { chatReminders } from "./chatReminders.js";
 export {
   routineEntries,
   routineStreaks,

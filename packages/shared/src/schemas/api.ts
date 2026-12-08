@@ -326,6 +326,7 @@ export const MeExportResponseSchema = z.object({
     feedback: z.array(ExportRecordSchema).default([]),
     emailUnsubscribes: z.array(ExportRecordSchema).default([]),
     waitlist: z.array(ExportRecordSchema).default([]),
+    chatReminders: z.array(ExportRecordSchema).default([]),
     privat: z
       .object({ connection: ExportRecordSchema.nullable() })
       .default({ connection: null }),
@@ -547,7 +548,10 @@ export const UserProfileResponseSchema = z.object({
 });
 export type UserProfileResponse = z.infer<typeof UserProfileResponseSchema>;
 
-/** Модерація: чат-повідомлення. */
+/**
+ * Схема чат-повідомлення: лише форма і довжина. Модерації змісту тут немає
+ * (A8): межу тримають квота й гейти чату на сервері, а не ця схема.
+ */
 export const ChatMessage = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(8000),
@@ -754,6 +758,15 @@ export const ChatRequestSchema = z.object({
    * мобайл) сервер другого раунду не робить, поведінка як до 2026-11-19.
    */
   second_tool_round: z.boolean().optional(),
+  /**
+   * Модуль екрана, з якого відкрито чат (finyk|nutrition|fizruk|routine).
+   * Лише підказка для вибіркового реєстру інструментів першого ходу
+   * (`CHAT_TOOL_SCOPE=screen`, `chatToolScope.ts`): сервер ним нічого не
+   * дозволяє й не забороняє, а інструменти інших модулів лишаються досяжними
+   * через `more_tools`. З хаба / загального чату поля немає. Старий клієнт без
+   * поля працює як раніше (повний реєстр).
+   */
+  active_module: z.enum(DASHBOARD_MODULE_IDS).optional(),
 });
 
 /**

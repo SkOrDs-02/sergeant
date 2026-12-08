@@ -44,6 +44,64 @@
       }
     },
     {
+      "description": "a DELETE /api/v1/reminders/:id request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 has one pending reminder"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "DELETE",
+        "path": "/api/v1/reminders/7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e"
+      },
+      "response": {
+        "body": {
+          "reminder": {
+            "body": "Сплатити оренду",
+            "created_at": "2098-12-01T10:00:00.000Z",
+            "due_at": "2099-01-09T16:00:00.000Z",
+            "id": "7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
+            "sent_at": null,
+            "status": "cancelled"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a DELETE /api/v1/reminders/:id request (sent)",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 has one already sent reminder"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "DELETE",
+        "path": "/api/v1/reminders/7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e"
+      },
+      "response": {
+        "body": {
+          "code": "REMINDER_ALREADY_SENT",
+          "error": "Нагадування вже надіслано"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 409
+      }
+    },
+    {
       "description": "a DELETE /api/v1/silpo/receipts/link/mono-tx-1 request (no body)",
       "providerStates": [
         {
@@ -1403,6 +1461,45 @@
           ],
           "exist_next_page": false,
           "status": "SUCCESS"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a GET /api/v1/reminders?status=pending request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 has one pending reminder"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/v1/reminders",
+        "query": {
+          "status": [
+            "pending"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "reminders": [
+            {
+              "body": "Сплатити оренду",
+              "created_at": "2098-12-01T10:00:00.000Z",
+              "due_at": "2099-01-09T16:00:00.000Z",
+              "id": "7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
+              "sent_at": null,
+              "status": "pending"
+            }
+          ]
         },
         "headers": {
           "Content-Type": "application/json",
@@ -3204,6 +3301,32 @@
       }
     },
     {
+      "description": "a POST /api/v1/finyk/receipts/501/pantry-applied request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 owns receipt 501"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/finyk/receipts/501/pantry-applied"
+      },
+      "response": {
+        "body": {
+          "alreadyApplied": false,
+          "pantryAppliedAt": "2026-12-05T10:00:00.000Z"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/v1/finyk/receipts/analyze request",
       "providerStates": [
         {
@@ -3933,6 +4056,116 @@
           "content-type": "application/json"
         },
         "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/reminders request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 has a push subscription"
+        }
+      ],
+      "request": {
+        "body": {
+          "body": "Сплатити оренду",
+          "due_at": "2099-01-09T18:00:00+02:00"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/reminders"
+      },
+      "response": {
+        "body": {
+          "push_ready": true,
+          "reminder": {
+            "body": "Сплатити оренду",
+            "created_at": "2098-12-01T10:00:00.000Z",
+            "due_at": "2099-01-09T16:00:00.000Z",
+            "id": "7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
+            "sent_at": null,
+            "status": "pending"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/reminders request (no push)",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 has no push subscription"
+        }
+      ],
+      "request": {
+        "body": {
+          "body": "Сплатити оренду",
+          "due_at": "2099-01-09T16:00:00Z"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/reminders"
+      },
+      "response": {
+        "body": {
+          "push_ready": false,
+          "reminder": {
+            "body": "Сплатити оренду",
+            "created_at": "2098-12-01T10:00:00.000Z",
+            "due_at": "2099-01-09T16:00:00.000Z",
+            "id": "7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
+            "sent_at": null,
+            "status": "pending"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/reminders request over the limit",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 already has 50 pending reminders"
+        }
+      ],
+      "request": {
+        "body": {
+          "body": "Ще одне",
+          "due_at": "2099-01-09T16:00:00Z"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/reminders"
+      },
+      "response": {
+        "body": {
+          "code": "REMINDER_LIMIT",
+          "error": "Забагато активних нагадувань"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 409
       }
     },
     {

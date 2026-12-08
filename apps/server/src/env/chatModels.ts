@@ -43,6 +43,20 @@ export function chatViaOpenRouter(): boolean {
   return Boolean(process.env["OPENROUTER_API_KEY"]);
 }
 
+/**
+ * Дефолт коуча на standard- і floor-тирі (через шлюз): ЄДИНЕ джерело.
+ *
+ * Читають дві сторони: zod-поля `AI_PRO_STANDARD_COACH_MODEL` /
+ * `AI_PRO_FLOOR_COACH_MODEL` у `env.ts` і ран-таймний `tierModel()` у
+ * `modules/chat/aiQuotaTierModels.ts` (той свідомо читає `process.env`).
+ * Доки рядок стояв у двох місцях, вони розійшлись: 2026-08-26 ран-тайм
+ * перейшов на `gemini-3.5-flash-lite` (рішення власника за коуч-стендом,
+ * 8/8 і нуль порушень голосу), а схема лишилась на `gemini-2.5-flash-lite`.
+ * Прод це не зачепило, але стенд `eval:models` бере кандидата «current
+ * standard tier» зі схеми, тож три місяці міряв модель, якої в проді немає.
+ */
+export const COACH_TIER_MODEL_DEFAULT = "google/gemini-3.5-flash-lite";
+
 type ChatModelSlot = "firstTurn" | "synthesis" | "standard" | "floor";
 
 /**
@@ -177,3 +191,12 @@ export function defaultChatModel(slot: ChatModelSlot): string {
     chatViaOpenRouter() ? "openrouter" : "anthropic"
   ];
 }
+
+/**
+ * Усі моделі, що стоять у слотах чату під шлюзом, без повторів (перший хід і
+ * floor ділять одну). Стенд `eval:stream` бере цей список за замовчуванням,
+ * тож заміна моделі в слоті одразу міняє й те, що перевіряє стенд.
+ */
+export const PROD_CHAT_MODELS: readonly string[] = [
+  ...new Set(Object.values(CHAT_MODEL_DEFAULTS).map((slot) => slot.openrouter)),
+];

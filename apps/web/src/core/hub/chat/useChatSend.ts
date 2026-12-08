@@ -11,7 +11,12 @@ import { useToast } from "@shared/hooks/useToast";
 import { useOnlineStatus } from "@shared/hooks/useOnlineStatus";
 import { useRegisterDirtyState } from "@shared/hooks/useRegisterDirtyState";
 import { initialChatInput, useChatInputDraft } from "./chatInputDraft";
-import { billingKeys, chatKeys, hubKeys } from "@shared/lib/api/queryKeys";
+import {
+  billingKeys,
+  chatKeys,
+  chatReminderKeys,
+  hubKeys,
+} from "@shared/lib/api/queryKeys";
 import { perfMark, perfEnd } from "@shared/lib/ui/perf";
 import {
   CONTEXT_TTL_MS,
@@ -416,11 +421,16 @@ export function useChatSend({
         // С-1 (а): перший хід стрімиться. Текст іде в бульбашку, поки модель
         // пише, крок — щойно вона обрала інструмент; дії лише після `final`.
         const seenTools: string[] = [];
+        const screenModule = getActiveModule();
         const data = await requestFirstTurn(
           {
             context,
             messages: history,
             ...(turnPreset ? { preset: turnPreset } : {}),
+            // Підказка серверу для вибіркового реєстру інструментів: лише з
+            // екрана модуля, з хаба поля немає. Читаємо на момент відправки,
+            // а не з mount-мемо: чат міг пережити навігацію між модулями.
+            ...(screenModule ? { active_module: screenModule } : {}),
           },
           {
             signal,
@@ -470,7 +480,9 @@ export function useChatSend({
           // ПЕРЕД виконанням. Гейт стоїть тут, а не всередині хендлерів:
           // хендлери — чисті функції над сховищем, у них немає UI, і
           // підтвердження в кожному з них розповзлось би шістьма копіями.
-          const confirmItems = destructiveConfirmItems(toolCalls);
+          const confirmItems = destructiveConfirmItems(toolCalls, {
+            userMessage: msg,
+          });
           if (
             confirmItems.length > 0 &&
             !(await requestDestructiveConfirm(confirmItems))
@@ -656,6 +668,10 @@ export function useChatSend({
           queryClient.invalidateQueries({
             queryKey: hubKeys.preview("finyk"),
           });
+          // Разові нагадування з чату: список у налаштуваннях сповіщень живе
+          // в RQ, тож після туру з інструментами його позначаємо застарілим
+          // (відновлює лише змонтований запит).
+          queryClient.invalidateQueries({ queryKey: chatReminderKeys.all });
           scheduleContextBuild("after-tools", true);
           replyLength = uncardedText.length + followUpText.length;
         } else {

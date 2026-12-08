@@ -87,4 +87,16 @@ export const sergeantMessages = {
   finykAlertsToggleLabel: "Ліміти й платежі Фініка",
   finykAlertsToggleDescription:
     "Сповіщу, коли ліміт вибрано на 80 % і 100 %, і напередодні регулярного платежу. У тихі години прийде після їх кінця.",
+  // Підгрупа «Нагадування з чату» у сповіщеннях (разові нагадування чату).
+  chatRemindersTitle: "Нагадування з чату",
+  chatRemindersLoading: "Завантажую нагадування…",
+  chatRemindersLoadError: "Не вдалося завантажити нагадування.",
+  chatRemindersRetry: "Повторити",
+  chatRemindersEmpty:
+    "Заплановано нічого. Напиши в чаті: нагадай о 18:00 купити хліб",
+  chatRemindersCancel: "Скасувати",
+  chatRemindersCancelAria: "Скасувати нагадування:",
+  chatRemindersCancelError: "Не вдалося скасувати нагадування. Спробуй ще раз.",
+  chatRemindersPushOff:
+    "Пуші на цьому пристрої вимкнені, тож нагадування не спрацюють. Увімкни push вище.",
 };
