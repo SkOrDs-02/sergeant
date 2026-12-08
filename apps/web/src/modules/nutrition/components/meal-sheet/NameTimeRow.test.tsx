@@ -100,6 +100,23 @@ describe("NameTimeRow", () => {
     );
   });
 
+  it("дає полю часу місце на 12-годинний формат («09:52 PM»)", () => {
+    // browser-QA 2026-12-08: при трекові 7rem і px-4 «PM» обрізалось до «Р».
+    // 9rem і px-3 вміщують «09:52 PM» з годинником навіть на 320px.
+    const field = vi.fn(() => vi.fn());
+    const { container } = render(
+      <NameTimeRow
+        form={makeForm({ time: "21:52" })}
+        field={field}
+        setForm={vi.fn()}
+      />,
+    );
+    expect(container.querySelector(".grid")?.className).toContain(
+      "grid-cols-[minmax(0,1fr)_9rem]",
+    );
+    expect(screen.getByLabelText("Час").className).toMatch(/(^|\s)px-3(\s|$)/);
+  });
+
   it("routes name input changes through the field setter", () => {
     const setName = vi.fn();
     const field = vi.fn((key: string) => (key === "name" ? setName : vi.fn()));
