@@ -547,7 +547,10 @@ export const UserProfileResponseSchema = z.object({
 });
 export type UserProfileResponse = z.infer<typeof UserProfileResponseSchema>;
 
-/** Модерація: чат-повідомлення. */
+/**
+ * Схема чат-повідомлення: лише форма і довжина. Модерації змісту тут немає
+ * (A8): межу тримають квота й гейти чату на сервері, а не ця схема.
+ */
 export const ChatMessage = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(8000),
