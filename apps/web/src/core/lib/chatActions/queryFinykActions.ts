@@ -40,7 +40,12 @@ import {
   txSourceOf,
   type FinykSearchTx,
 } from "./finykActions/search";
-import type { ChatAction, ChatActionResult } from "./types";
+import { listFinykItems } from "./finykActions/items";
+import type {
+  ChatAction,
+  ChatActionResult,
+  ListFinykItemsAction,
+} from "./types";
 
 /**
  * Read-only "talk to your data" виконавці для Фініка (PR1 talk-to-your-data).
@@ -663,6 +668,8 @@ export function handleQueryFinykAction(
       return aggregateSpending(action as AggregateSpendingAction);
     case "compare_periods":
       return comparePeriods(action as ComparePeriodsAction);
+    case "list_finyk_items":
+      return listFinykItems(action as ListFinykItemsAction);
     default:
       return undefined;
   }

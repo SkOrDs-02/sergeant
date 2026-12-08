@@ -6,12 +6,17 @@ import { FINYK_COLD_CACHE_MESSAGE, warmFinykCache } from "./warmCache";
 import { validatePositiveAmount } from "./amountValidation";
 import { formatNumberUk, generatePrefixedId } from "@sergeant/shared";
 import { calcDebtRemaining } from "@sergeant/finyk-domain/utils";
+import { calcReceivableRemaining } from "@sergeant/finyk-domain/domain/debtEngine";
 import { isDebtArchived } from "@sergeant/finyk-domain/domain/debtEngine";
 import { triggerManualExpenseDeleteSqliteMirror } from "../../../../modules/finyk/lib/sqliteWriter";
+import { normalizeFinykId } from "./entityLookup";
 import type {
   CreateDebtAction,
   CreateReceivableAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
   MarkDebtPaidAction,
+  SettleReceivableAction,
   Debt,
   Receivable,
   ChatActionResult,
@@ -172,6 +177,136 @@ export function markDebtPaid(action: MarkDebtPaidAction): ChatActionResult {
         };
       });
       if (debtsChanged) void finykChatWrite("finyk_debts", nextDebts);
+    },
+  };
+}
+
+/**
+ * Видалення боргу. Платежі (ручні витрати погашення) лишаються: це реальні
+ * витрати, борг лише перестає їх тримати. Undo повертає запис боргу з усіма
+ * привʼязками.
+ */
+export function deleteDebt(action: DeleteDebtAction): ChatActionResult {
+  const id = normalizeFinykId(action.input?.debt_id);
+  if (!id) return "Потрібен debt_id.";
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+  const debts = cache.manualDebts as Debt[];
+  const removed = debts.find((d) => d.id === id);
+  if (!removed) return `Борг не знайдено (id:${id}).`;
+  void finykChatWrite(
+    "finyk_debts",
+    debts.filter((d) => d.id !== id),
+  );
+  return {
+    result: `Борг "${removed.name}" видалено (id:${id}). Платежі лишились у витратах.`,
+    undo: () => {
+      const cur = (warmFinykCache()?.manualDebts ?? []) as Debt[];
+      if (cur.some((d) => d.id === id)) return;
+      void finykChatWrite("finyk_debts", [...cur, removed]);
+    },
+  };
+}
+
+/** Видалення дебіторки: дзеркало `deleteDebt`. */
+export function deleteReceivable(
+  action: DeleteReceivableAction,
+): ChatActionResult {
+  const id = normalizeFinykId(action.input?.receivable_id);
+  if (!id) return "Потрібен receivable_id.";
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+  const list = cache.receivables as Receivable[];
+  const removed = list.find((r) => r.id === id);
+  if (!removed) return `Дебіторку не знайдено (id:${id}).`;
+  void finykChatWrite(
+    "finyk_recv",
+    list.filter((r) => r.id !== id),
+  );
+  return {
+    result: `Дебіторку "${removed.name}" видалено (id:${id}).`,
+    undo: () => {
+      const cur = (warmFinykCache()?.receivables ?? []) as Receivable[];
+      if (cur.some((r) => r.id === id)) return;
+      void finykChatWrite("finyk_recv", [...cur, removed]);
+    },
+  };
+}
+
+/**
+ * Дебіторка повернена (повністю чи частково): дзеркало `markDebtPaid`, але
+ * гроші приходять, тож створюємо РУЧНИЙ ДОХІД і привʼязуємо його роллю
+ * `payment`. Запис не видаляється при повному поверненні: залишок рахується
+ * з привʼязок, як в UI.
+ */
+export function settleReceivable(
+  action: SettleReceivableAction,
+): ChatActionResult {
+  const { amount, note } = action.input || {};
+  const id = normalizeFinykId(action.input?.receivable_id);
+  if (!id) return "Потрібен receivable_id.";
+  const cache = warmFinykCache();
+  if (!cache) return FINYK_COLD_CACHE_MESSAGE;
+  const list = [...(cache.receivables as Receivable[])];
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx < 0) return `Дебіторку не знайдено (id:${id}).`;
+  const recv: Receivable = { ...list[idx]! };
+  if (isDebtArchived(recv)) {
+    return `Дебіторку "${recv.name}" уже закрито й перенесено в архів.`;
+  }
+  const remaining = calcReceivableRemaining(recv as never);
+  if (remaining <= 0 && Number(recv.amount) > 0) {
+    return `Дебіторку "${recv.name}" уже закрито.`;
+  }
+  const payAmount =
+    amount != null && Number.isFinite(Number(amount))
+      ? Math.abs(Number(amount))
+      : remaining || Number(recv.amount) || 0;
+  if (payAmount <= 0) return "Сума повернення має бути додатною.";
+  const txId = `m_${crypto.randomUUID()}`;
+  const manualExpenses: ManualExpenseRow[] = [...cache.manualExpenses];
+  manualExpenses.unshift({
+    id: txId,
+    date: new Date().toISOString(),
+    description: (note && String(note).trim()) || `Повернення: ${recv.name}`,
+    amount: payAmount,
+    category: "",
+    type: "income",
+  });
+  void finykChatWrite("finyk_manual_expenses_v1", manualExpenses);
+  recv.linkedTxIds = [...(recv.linkedTxIds || []), txId];
+  recv.txLinks = {
+    ...(recv.txLinks ?? {}),
+    [txId]: { role: "payment", amount: payAmount },
+  };
+  const closed = calcReceivableRemaining(recv as never) <= 0;
+  list[idx] = recv;
+  void finykChatWrite("finyk_recv", list);
+  return {
+    result: `Повернено ${formatNumberUk(payAmount)} грн по "${recv.name}"${closed ? ", дебіторку закрито" : ""} (tx:${txId})`,
+    undo: () => {
+      const fresh = warmFinykCache();
+      if (!fresh) return;
+      const curExpenses = fresh.manualExpenses as ManualExpenseRow[];
+      const nextExpenses = curExpenses.filter((e) => e.id !== txId);
+      if (nextExpenses.length !== curExpenses.length) {
+        void finykChatWrite("finyk_manual_expenses_v1", nextExpenses);
+      }
+      triggerManualExpenseDeleteSqliteMirror(txId);
+      const curList = fresh.receivables as Receivable[];
+      let changed = false;
+      const nextList = curList.map((r) => {
+        if (r.id !== id || !(r.linkedTxIds || []).includes(txId)) return r;
+        changed = true;
+        const { [txId]: _removed, ...restLinks } = r.txLinks ?? {};
+        const { txLinks: _prev, ...restRecv } = r;
+        return {
+          ...restRecv,
+          linkedTxIds: (r.linkedTxIds || []).filter((lid) => lid !== txId),
+          ...(Object.keys(restLinks).length > 0 ? { txLinks: restLinks } : {}),
+        };
+      });
+      if (changed) void finykChatWrite("finyk_recv", nextList);
     },
   };
 }

@@ -4,13 +4,20 @@ import {
   EMPTY_FIZRUK_DUAL_WRITE_STATE,
   extractCustomExerciseSnapshots,
   extractDailyLogSnapshots,
+  extractInjurySnapshots,
   extractWorkoutSnapshots,
+  extractWorkoutTemplateSnapshots,
   peekFizrukDualWriteState,
   type FizrukDailyLogEntryLike,
 } from "../../../../modules/fizruk/lib/fizrukDualWriteState";
-import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
+import {
+  getCachedFizrukSqliteState,
+  type CachedInjury,
+  type CachedWorkoutTemplate,
+} from "../../../../modules/fizruk/lib/sqliteReader";
 import type {
   FizrukData,
+  MeasurementEntry,
   Workout as DomainWorkout,
 } from "@sergeant/fizruk-domain";
 import type { Workout } from "../types";
@@ -133,6 +140,12 @@ export function readFizrukDailyLog(): FizrukDailyLogEntryLike[] {
   return cache.refreshedAt === null ? [] : cache.dailyLog;
 }
 
+/** Заміри з того самого SQLite-кешу, що читає Фізрук (холодний кеш = `[]`). */
+export function readFizrukMeasurements(): MeasurementEntry[] {
+  const cache = getCachedFizrukSqliteState();
+  return cache.refreshedAt === null ? [] : cache.measurements;
+}
+
 /**
  * Persist the daily-log list through the dual-write pipeline — mirror of
  * `useDailyLog.persist`, minus the intent ref: chat-екшени пишуть один раз
@@ -179,6 +192,54 @@ export function deleteFizrukDailyLogEntry(
         ),
       },
     );
+  } catch {
+    /* trigger is fire-and-forget — never propagate */
+  }
+}
+
+/** Шаблони з того самого SQLite-кешу, що читає Фізрук (холодний кеш = `[]`). */
+export function readFizrukTemplates(): CachedWorkoutTemplate[] {
+  const cache = getCachedFizrukSqliteState();
+  return cache.refreshedAt === null ? [] : cache.workoutTemplates;
+}
+
+/** Позначки травм (разом зі знятими) з SQLite-кешу; холодний кеш = `[]`. */
+export function readFizrukInjuries(): CachedInjury[] {
+  const cache = getCachedFizrukSqliteState();
+  return cache.refreshedAt === null ? [] : cache.injuries;
+}
+
+/**
+ * Записати список шаблонів тим самим шляхом, що `useWorkoutTemplates.persist`
+ * (зріз `workoutTemplates`). Fire-and-forget; a no-op pre-auth.
+ */
+export function persistFizrukTemplates(
+  templates: readonly CachedWorkoutTemplate[],
+): void {
+  const prevDualWrite =
+    peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+  try {
+    triggerFizrukDualWrite(prevDualWrite, {
+      ...prevDualWrite,
+      workoutTemplates: extractWorkoutTemplateSnapshots(templates),
+    });
+  } catch {
+    /* trigger is fire-and-forget — never propagate */
+  }
+}
+
+/**
+ * Записати позначки травм тим самим шляхом, що `useInjuries.persist` (зріз
+ * `injuries`). Fire-and-forget; a no-op pre-auth.
+ */
+export function persistFizrukInjuries(rows: readonly CachedInjury[]): void {
+  const prevDualWrite =
+    peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+  try {
+    triggerFizrukDualWrite(prevDualWrite, {
+      ...prevDualWrite,
+      injuries: extractInjurySnapshots(rows),
+    });
   } catch {
     /* trigger is fire-and-forget — never propagate */
   }

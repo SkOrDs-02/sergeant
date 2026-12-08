@@ -13,12 +13,14 @@
 import { useNutritionDualWriteBoot } from "./useNutritionDualWriteBoot";
 import { useNutritionSqliteReadBoot } from "./useNutritionSqliteReadBoot";
 import { useNutritionQuickStatsBoot } from "./useNutritionQuickStatsBoot";
+import type { ReactElement } from "react";
+import ReceiptPantryOfferHost from "../components/ReceiptPantryOfferHost";
 import { useOnboardingDoneOnRealEntry } from "../../../core/onboarding/useOnboardingDoneOnRealEntry";
 
-export default function NutritionBootCluster(): null {
+export default function NutritionBootCluster(): ReactElement {
   useOnboardingDoneOnRealEntry("nutrition");
   useNutritionDualWriteBoot();
   useNutritionSqliteReadBoot();
   useNutritionQuickStatsBoot();
-  return null;
+  return <ReceiptPantryOfferHost />;
 }

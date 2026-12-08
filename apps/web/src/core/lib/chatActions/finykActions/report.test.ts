@@ -109,6 +109,36 @@ describe("exportReport", () => {
     expect(result).toContain("Операцій: 1");
   });
 
+  it("includes manual (cash) expenses in the report", () => {
+    mockGetCached.mockReturnValue({
+      hiddenTransactions: [],
+      manualExpenses: [
+        {
+          id: "m1",
+          amount: 250,
+          category: "food",
+          description: "Ринок",
+          date: new Date(TX_EPOCH_SEC * 1000).toISOString(),
+        },
+      ],
+    } as unknown as ReturnType<typeof getCachedFinykSqliteState>);
+    const result = exportReport({
+      name: "export_report",
+      input: { period: "week" },
+    }) as string;
+    expect(result).toContain("Витрати: 250 грн");
+    expect(result).toContain("Операцій: 1");
+  });
+
+  it("refuses period=custom without from/to instead of silently using month", () => {
+    const result = exportReport({
+      name: "export_report",
+      input: { period: "custom", from: "2026-04-01" },
+    }) as string;
+    expect(result).toContain("from і to");
+    expect(result).not.toContain("Звіт за");
+  });
+
   it("uses current month range by default", () => {
     const result = exportReport({ name: "export_report", input: {} }) as string;
     const year = new Date().getFullYear().toString();

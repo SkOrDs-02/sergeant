@@ -240,6 +240,8 @@ interface SeedIds {
   bReceiptId: number;
   /** `silpo_receipt_items.id` позиції чека Сільпо Б. */
   bSilpoItemId: number;
+  /** `chat_reminders.id` разового нагадування Б. */
+  bReminderId: string;
 }
 
 interface Ctx {
@@ -329,6 +331,43 @@ const ISOLATION_CASES: IsolationCase[] = [
     route: "DELETE /api/ai-memory",
     // «Стерти все» від А не зачіпає Б (це перевіряє знімок БД Б).
     act: ({ app }) => asA(request(app).delete("/api/ai-memory").set(MUTATING)),
+  },
+  // ── chat_reminders (разові нагадування з чату) ──
+  {
+    route: "GET /api/reminders",
+    act: ({ app }) => asA(request(app).get("/api/reminders")),
+    expectsOwn: true,
+  },
+  {
+    route: "POST /api/reminders",
+    // Нове нагадування лягає А; рядок Б не змінюється (знімок БД Б).
+    act: ({ app }) =>
+      asA(
+        request(app)
+          .post("/api/reminders")
+          .set(MUTATING)
+          .send({
+            body: "ізоляція: власне нагадування",
+            due_at: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+          }),
+      ),
+    statuses: [200],
+    verify: async ({ pool }) => {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM chat_reminders WHERE user_id = $1`,
+        [USER_A],
+      );
+      expect(rows).toHaveLength(2);
+    },
+  },
+  {
+    route: "DELETE /api/reminders/:id",
+    // Б-шний id від імені А: 404, нагадування Б лишається pending.
+    act: ({ app, ids }) =>
+      asA(
+        request(app).delete(`/api/reminders/${ids.bReminderId}`).set(MUTATING),
+      ),
+    statuses: [404],
   },
   // ── AI-квота (ai_usage_daily) ──
   {
@@ -533,6 +572,16 @@ const ISOLATION_CASES: IsolationCase[] = [
     route: "GET /api/finyk/receipts/:id",
     act: ({ app, ids }) =>
       asA(request(app).get(`/api/finyk/receipts/${ids.bReceiptId}`)),
+    statuses: [404],
+  },
+  {
+    route: "POST /api/finyk/receipts/:id/pantry-applied",
+    act: ({ app, ids }) =>
+      asA(
+        request(app)
+          .post(`/api/finyk/receipts/${ids.bReceiptId}/pantry-applied`)
+          .set(MUTATING),
+      ),
     statuses: [404],
   },
   {
@@ -965,6 +1014,10 @@ const B_SNAPSHOT_QUERIES: ReadonlyArray<readonly [string, string]> = [
     `SELECT to_jsonb(t) AS r FROM receipts t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
   ],
   [
+    "chat_reminders",
+    `SELECT to_jsonb(t) AS r FROM chat_reminders t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
+  ],
+  [
     "receipt_items",
     `SELECT to_jsonb(i) AS r FROM receipt_items i JOIN receipts t ON t.id = i.receipt_id WHERE t.user_id = $1 ORDER BY to_jsonb(i)::text`,
   ],
@@ -1077,6 +1130,15 @@ async function seed(pool: Pool): Promise<SeedIds> {
   ]);
   await insertMemory(pool, USER_A, `${A_OWN} memory`);
   const bMemoryId = await insertMemory(pool, USER_B, `${B_SECRET} memory`);
+  // Разові нагадування з чату: по одному на користувача, обидва в майбутньому.
+  const reminders = await pool.query<{ id: string; user_id: string }>(
+    `INSERT INTO chat_reminders (user_id, body, due_at)
+     VALUES ($1, $3, now() + interval '1 day'), ($2, $4, now() + interval '1 day')
+     RETURNING id, user_id`,
+    [USER_A, USER_B, `${A_OWN} reminder`, `${B_SECRET} reminder`],
+  );
+  const bReminderId = reminders.rows.find((r) => r.user_id === USER_B)?.id;
+  if (!bReminderId) throw new Error("seed: нагадування Б не створено");
   await pool.query(
     `INSERT INTO coach_memory (user_id, data) VALUES ($1, $3::jsonb), ($2, $4::jsonb)`,
     [
@@ -1278,6 +1340,7 @@ async function seed(pool: Pool): Promise<SeedIds> {
     bBatchId: Number(batch.rows[0]!.id),
     bReceiptId,
     bSilpoItemId: Number(silpoItem.rows[0]!.id),
+    bReminderId,
   };
 }
 

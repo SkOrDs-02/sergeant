@@ -273,6 +273,13 @@ export const PII_STRING_PATTERNS: ReadonlyArray<{
     pattern: /\bsk-or-v1-[A-Za-z0-9_-]{16,}/g,
     replacement: "[openrouter-key redacted]",
   },
+  {
+    name: "voyage-api-key",
+    // B18: Voyage AI `pa-<base64url>` (ключ AI-пам'яті). Поріг 32 символи
+    // після префікса, щоб не різати звичайні слова на кшталт `pa-system`.
+    pattern: /\bpa-[A-Za-z0-9_-]{32,}/g,
+    replacement: "[voyage-key redacted]",
+  },
 ];
 
 export function scrubPIIString(value: string): string {

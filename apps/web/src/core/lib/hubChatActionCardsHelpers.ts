@@ -24,6 +24,15 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "recurring_expense" ||
     name === "export_report" ||
     name === "import_monobank_range" ||
+    name === "update_transaction" ||
+    name === "delete_debt" ||
+    name === "delete_receivable" ||
+    name === "settle_receivable" ||
+    name === "annotate_transaction" ||
+    name === "merchant_rule" ||
+    name === "edit_subscription" ||
+    name === "edit_asset" ||
+    name === "list_finyk_items" ||
     // Query / analytics ("talk to your data", PR1)
     name === "query_transactions" ||
     name === "aggregate_spending" ||
@@ -43,9 +52,22 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "suggest_meal" ||
     name === "copy_meal_from_date" ||
     name === "plan_meals_for_day" ||
+    name === "delete_meal" ||
+    name === "update_meal" ||
+    name === "add_to_pantry" ||
+    name === "apply_receipt_to_pantry" ||
+    name === "check_shopping_item" ||
+    name === "remove_shopping_item" ||
+    name === "delete_recipe" ||
+    name === "log_recipe" ||
     // Query / analytics ("talk to your data", PR3)
     name === "query_nutrition" ||
-    name === "nutrition_averages"
+    name === "nutrition_averages" ||
+    name === "query_pantry" ||
+    name === "query_shopping_list" ||
+    name === "query_recipes" ||
+    name === "query_foods" ||
+    name === "favorite_food"
   ) {
     return "nutrition";
   }
@@ -61,8 +83,16 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "suggest_workout" ||
     name === "copy_workout" ||
     name === "compare_progress" ||
+    name === "delete_workout" ||
+    name === "log_workout" ||
+    name === "edit_set" ||
+    name === "save_workout_template" ||
+    name === "mark_injury" ||
+    name === "set_active_program" ||
+    name === "list_fizruk_items" ||
     // Query / analytics ("talk to your data", PR2)
     name === "query_workouts" ||
+    name === "query_body_log" ||
     name === "exercise_progress" ||
     name === "training_stats"
   ) {
@@ -81,6 +111,11 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "edit_habit" ||
     name === "reorder_habits" ||
     name === "habit_stats" ||
+    name === "delete_habit" ||
+    name === "skip_habit" ||
+    name === "add_habit_note" ||
+    name === "remove_reminder" ||
+    name === "mark_all_habits_done" ||
     // Query / analytics ("talk to your data", PR3)
     name === "query_habits" ||
     name === "habit_correlation"
@@ -99,6 +134,9 @@ export function iconFor(name: string): string | undefined {
     case "batch_categorize":
     case "change_category":
     case "delete_transaction":
+    case "update_transaction":
+    case "annotate_transaction":
+    case "merchant_rule":
     case "hide_transaction":
     case "set_budget_limit":
     case "update_budget":
@@ -110,9 +148,21 @@ export function iconFor(name: string): string | undefined {
     case "create_debt":
     case "create_receivable":
     case "mark_debt_paid":
+    case "settle_receivable":
       return "landmark";
+    case "delete_debt":
+    case "delete_receivable":
+    case "delete_workout":
+    case "delete_note":
+      return "trash";
     case "add_asset":
+    case "edit_asset":
       return "piggy-bank";
+    case "edit_subscription":
+      return "calendar";
+    case "list_finyk_items":
+    case "list_fizruk_items":
+      return "search";
     case "export_report":
       return "file-text";
     case "get_daily_series":
@@ -133,7 +183,27 @@ export function iconFor(name: string): string | undefined {
     case "consume_from_pantry":
       return "check";
     case "clear_pantry":
+    case "delete_meal":
+    case "delete_habit":
+    case "delete_recipe":
       return "trash";
+    case "log_recipe":
+      return "utensils";
+    case "query_recipes":
+      return "book-open";
+    case "query_foods":
+      return "search";
+    case "favorite_food":
+      return "heart";
+    case "update_meal":
+      return "edit";
+    case "add_to_pantry":
+    case "apply_receipt_to_pantry":
+      return "plus-circle";
+    case "check_shopping_item":
+      return "check";
+    case "remove_shopping_item":
+      return "minus-circle";
     case "set_daily_plan":
       return "target";
     case "suggest_meal":
@@ -142,13 +212,21 @@ export function iconFor(name: string): string | undefined {
     case "start_workout":
     case "plan_workout":
     case "copy_workout":
+    case "set_active_program":
       return "dumbbell";
     case "log_set":
+    case "log_workout":
+    case "edit_set":
       return "activity";
+    case "save_workout_template":
+      return "dumbbell";
+    case "mark_injury":
+      return "alert-triangle";
     case "finish_workout":
       return "flag";
     case "log_measurement":
     case "log_weight":
+    case "query_body_log":
       return "weighing-scale";
     case "log_wellbeing":
       return "smile";
@@ -167,6 +245,20 @@ export function iconFor(name: string): string | undefined {
       return "calendar";
     case "pause_habit":
       return "pause-circle";
+    case "skip_habit":
+      return "x-circle";
+    case "add_habit_note":
+      return "file-text";
+    case "remove_reminder":
+    case "notification_settings":
+      return "bell";
+    case "undo_last_action":
+      return "refresh-cw";
+    case "set_one_time_reminder":
+    case "one_time_reminders":
+      return "bell";
+    case "mark_all_habits_done":
+      return "check-circle";
     case "archive_habit":
       return "archive";
     case "reorder_habits":
@@ -204,6 +296,7 @@ export function iconFor(name: string): string | undefined {
     case "forget":
       return "brain";
     case "my_profile":
+    case "set_profile":
       return "user";
     case "recall_memory":
       return "search";
@@ -220,7 +313,10 @@ export function iconFor(name: string): string | undefined {
     case "query_transactions":
     case "query_workouts":
     case "query_nutrition":
+    case "query_pantry":
       return "search";
+    case "query_shopping_list":
+      return "shopping-cart";
     default:
       return undefined;
   }
@@ -317,8 +413,26 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Категорію змінено${failedSuffix}`;
     case "delete_transaction":
       return `Операцію видалено${failedSuffix}`;
+    case "update_transaction":
+      return `Операцію оновлено${failedSuffix}`;
+    case "delete_debt":
+      return `Борг видалено${failedSuffix}`;
+    case "delete_receivable":
+      return `Дебіторку видалено${failedSuffix}`;
+    case "settle_receivable":
+      return `Повернення записано${failedSuffix}`;
     case "hide_transaction":
-      return `Операцію приховано${failedSuffix}`;
+      return `Видимість операції змінено${failedSuffix}`;
+    case "annotate_transaction":
+      return `Нотатку чи теги збережено${failedSuffix}`;
+    case "merchant_rule":
+      return `Правило магазину оновлено${failedSuffix}`;
+    case "edit_subscription":
+      return `Підписку оновлено${failedSuffix}`;
+    case "edit_asset":
+      return `Актив оновлено${failedSuffix}`;
+    case "list_finyk_items":
+      return `Налаштування Фініка${failedSuffix}`;
     case "set_budget_limit":
     case "update_budget":
       return `Бюджет оновлено${failedSuffix}`;
@@ -361,6 +475,28 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Прийом їжі скопійовано${failedSuffix}`;
     case "plan_meals_for_day":
       return `План харчування на день${failedSuffix}`;
+    case "delete_meal":
+      return `Прийом їжі видалено${failedSuffix}`;
+    case "update_meal":
+      return `Прийом їжі виправлено${failedSuffix}`;
+    case "add_to_pantry":
+      return `Продукт додано в комору${failedSuffix}`;
+    case "apply_receipt_to_pantry":
+      return `Продукти з чека в коморі${failedSuffix}`;
+    case "check_shopping_item":
+      return `Позицію списку покупок оновлено${failedSuffix}`;
+    case "remove_shopping_item":
+      return `Позицію прибрано зі списку покупок${failedSuffix}`;
+    case "delete_recipe":
+      return `Рецепт видалено${failedSuffix}`;
+    case "log_recipe":
+      return `Рецепт записано як прийом їжі${failedSuffix}`;
+    case "query_recipes":
+      return `Рецепти${failedSuffix}`;
+    case "query_foods":
+      return `Пошук продуктів${failedSuffix}`;
+    case "favorite_food":
+      return `Улюблені продукти${failedSuffix}`;
     // Fizruk
     case "start_workout":
       return `Тренування стартувало${failedSuffix}`;
@@ -382,6 +518,20 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Тренування скопійовано${failedSuffix}`;
     case "compare_progress":
       return `Порівняння прогресу${failedSuffix}`;
+    case "delete_workout":
+      return `Тренування видалено${failedSuffix}`;
+    case "log_workout":
+      return `Тренування записано${failedSuffix}`;
+    case "edit_set":
+      return `Підхід оновлено${failedSuffix}`;
+    case "save_workout_template":
+      return `Шаблон збережено${failedSuffix}`;
+    case "mark_injury":
+      return `Травму оновлено${failedSuffix}`;
+    case "set_active_program":
+      return `Програму оновлено${failedSuffix}`;
+    case "list_fizruk_items":
+      return `Шаблони, програми, травми${failedSuffix}`;
     // Routine
     case "mark_habit_done":
       // Не «створено»: обидві дії ділили один заголовок, тож відмітка
@@ -410,6 +560,16 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Порядок звичок оновлено${failedSuffix}`;
     case "habit_stats":
       return `Статистика звички${failedSuffix}`;
+    case "delete_habit":
+      return `Звичку видалено${failedSuffix}`;
+    case "skip_habit":
+      return `Позначку «не зміг» оновлено${failedSuffix}`;
+    case "add_habit_note":
+      return `Нотатку до звички збережено${failedSuffix}`;
+    case "remove_reminder":
+      return `Нагадування прибрано${failedSuffix}`;
+    case "mark_all_habits_done":
+      return `Звички на сьогодні відмічено${failedSuffix}`;
     // Cross-module
     case "morning_briefing":
       return `Ранковий брифінг${failedSuffix}`;
@@ -440,6 +600,8 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Нотатку збережено${failedSuffix}`;
     case "list_notes":
       return `Список нотаток${failedSuffix}`;
+    case "delete_note":
+      return `Нотатку видалено${failedSuffix}`;
     case "export_module_data":
       return `Експорт даних${failedSuffix}`;
     // Memory
@@ -449,6 +611,16 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Забуто${failedSuffix}`;
     case "my_profile":
       return `Профіль${failedSuffix}`;
+    case "set_profile":
+      return `Профіль оновлено${failedSuffix}`;
+    case "notification_settings":
+      return `Нагадування${failedSuffix}`;
+    case "undo_last_action":
+      return `Скасування${failedSuffix}`;
+    case "set_one_time_reminder":
+      return `Разове нагадування${failedSuffix}`;
+    case "one_time_reminders":
+      return `Разові нагадування${failedSuffix}`;
     case "recall_memory":
       return `Спогад${failedSuffix}`;
     // Query / analytics ("talk to your data", PR1-3)
@@ -460,6 +632,8 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Порівняння періодів${failedSuffix}`;
     case "query_workouts":
       return `Тренування за запитом${failedSuffix}`;
+    case "query_body_log":
+      return `Журнал тіла${failedSuffix}`;
     case "exercise_progress":
       return `Прогрес вправи${failedSuffix}`;
     case "training_stats":
@@ -472,6 +646,10 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Харчування за запитом${failedSuffix}`;
     case "nutrition_averages":
       return `Середнє харчування${failedSuffix}`;
+    case "query_pantry":
+      return `Комора${failedSuffix}`;
+    case "query_shopping_list":
+      return `Список покупок${failedSuffix}`;
     default:
       return name;
   }

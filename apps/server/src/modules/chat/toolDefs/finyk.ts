@@ -124,6 +124,53 @@ export const FINYK_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "delete_debt",
+    description:
+      "Видалити запис боргу (помилково створений). Платежі лишаються у витратах. Не для погашення: тоді mark_debt_paid.",
+    input_schema: {
+      type: "object",
+      properties: {
+        debt_id: {
+          type: "string",
+          description: "ID боргу з блоку [Деталі боргів]",
+        },
+      },
+      required: ["debt_id"],
+    },
+  },
+  {
+    name: "delete_receivable",
+    description:
+      "Видалити запис дебіторки (помилково створений). Не для повернення грошей: тоді settle_receivable.",
+    input_schema: {
+      type: "object",
+      properties: {
+        receivable_id: {
+          type: "string",
+          description: "ID дебіторки з блоку [Мені винні]",
+        },
+      },
+      required: ["receivable_id"],
+    },
+  },
+  {
+    name: "settle_receivable",
+    description:
+      "Записати, що мені повернули гроші по дебіторці (повністю чи частково): створює ручний дохід і привʼязує до запису. Без суми закриває залишок.",
+    input_schema: {
+      type: "object",
+      properties: {
+        receivable_id: {
+          type: "string",
+          description: "ID дебіторки з блоку [Мені винні]",
+        },
+        amount: { type: "number", description: "Сума в грн (опційно)" },
+        note: { type: "string", description: "Нотатка (опційно)" },
+      },
+      required: ["receivable_id"],
+    },
+  },
+  {
     name: "create_receivable",
     description: "Додати дебіторку (мені хтось винен).",
     input_schema: {
@@ -143,6 +190,12 @@ export const FINYK_TOOLS: AnthropicTool[] = [
       type: "object",
       properties: {
         tx_id: { type: "string", description: "ID операції" },
+        mode: {
+          type: "string",
+          enum: ["hide", "exclude", "restore"],
+          description:
+            "hide (за замовчуванням) приховує; exclude лише не рахує в статистиці; restore повертає приховану чи виключену операцію",
+        },
       },
       required: ["tx_id"],
     },
@@ -239,6 +292,22 @@ export const FINYK_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "update_transaction",
+    description:
+      "Змінити ручну операцію Фініка: суму, опис, дату чи категорію (хоч одне поле). Лише записи з форми чи create_transaction; банківські не редагуються (для них change_category, split_transaction, hide_transaction).",
+    input_schema: {
+      type: "object",
+      properties: {
+        tx_id: { type: "string", description: "ID ручної операції" },
+        amount: { type: "number", description: "Нова сума в грн" },
+        description: { type: "string", description: "Новий опис" },
+        date: { type: "string", description: "Нова дата YYYY-MM-DD" },
+        category: { type: "string", description: "ID нової категорії" },
+      },
+      required: ["tx_id"],
+    },
+  },
+  {
     name: "update_budget",
     description:
       "Оновити або створити бюджет: або ліміт на категорію (scope='limit'), або ціль заощаджень (scope='goal'). Для ліміту потрібні category_id + limit. Для цілі — name + target_amount, опціонально saved_amount. Ідемпотентно (upsert).",
@@ -277,7 +346,7 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "mark_debt_paid",
     description:
-      "Відмітити борг як (частково чи повністю) сплачений. Створює ручну витрату-погашення на вказану суму (якщо не задано — на суму боргу) і лінкує її до боргу (linkedTxIds). Якщо повна сума покрита — борг вважається закритим. ID боргу беріть з блоку [Борги].",
+      "Відмітити борг як (частково чи повністю) сплачений. Створює ручну витрату-погашення на вказану суму (якщо не задано — на суму боргу) і лінкує її до боргу (linkedTxIds). Якщо повна сума покрита — борг вважається закритим. ID боргу бери з блоку [Деталі боргів].",
     input_schema: {
       type: "object",
       properties: {
@@ -318,7 +387,7 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "import_monobank_range",
     description:
-      "Попросити Фінік перезавантажити операції з Монобанку за період YYYY-MM-DD..YYYY-MM-DD. Очищує кеш відповідних місяців і диспатчить подію, на яку реагує модуль Фінік. Сам імпорт виконується коли користувач відкриє Фінік (потрібен токен).",
+      "Підтягнути операції Монобанку за період YYYY-MM-DD..YYYY-MM-DD із сервера (те, що банк уже надіслав). У банка нову історію НЕ запитує. Результат каже чесно: скільки додано, чи немає зʼєднання, чи помилка. Перескажи його як є.",
     input_schema: {
       type: "object",
       properties: {
@@ -380,14 +449,14 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "export_report",
     description:
-      "Згенерувати текстовий звіт по фінансах за період. Повертає markdown-форматований звіт.",
+      "Короткий звіт по фінансах за період (банк і ручні записи): дохід, витрати, баланс, кількість операцій. Звичайний текст у кілька рядків, не markdown.",
     input_schema: {
       type: "object",
       properties: {
         period: {
           type: "string",
           description:
-            "'week' (тиждень), 'month' (місяць), 'custom' (кастомний)",
+            "'week' (тиждень), 'month' (місяць), 'custom' (потрібні from і to)",
         },
         from: {
           type: "string",
@@ -398,6 +467,69 @@ export const FINYK_TOOLS: AnthropicTool[] = [
           description: "Кінцева дата YYYY-MM-DD (для period='custom')",
         },
       },
+    },
+  },
+  {
+    name: "annotate_transaction",
+    description:
+      "Нотатка і теги до операції. note задає нотатку (порожній рядок прибирає), tags замінює список тегів. Хоч одне поле.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tx_id: { type: "string", description: "ID операції" },
+        note: { type: "string", description: "Нотатка" },
+        tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "Теги, повний список",
+        },
+      },
+      required: ["tx_id"],
+    },
+  },
+  {
+    name: "merchant_rule",
+    description:
+      "Правило категорії для продавця. З tx_id і category_id створює чи оновлює правило за цією банківською операцією. З rule_id (з list_finyk_items) видаляє правило.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tx_id: { type: "string", description: "ID банківської операції" },
+        category_id: { type: "string", description: "ID категорії" },
+        rule_id: { type: "string", description: "ID правила для видалення" },
+        remove: { type: "boolean", description: "true видаляє правило" },
+      },
+    },
+  },
+  {
+    name: "edit_subscription",
+    description:
+      "Змінити або видалити підписку (id з list_finyk_items): name, amount в грн, day_of_month. remove=true видаляє.",
+    input_schema: {
+      type: "object",
+      properties: {
+        sub_id: { type: "string", description: "ID підписки" },
+        name: { type: "string", description: "Нова назва" },
+        amount: { type: "number", description: "Нова сума в грн" },
+        day_of_month: { type: "number", description: "День списання 1-31" },
+        remove: { type: "boolean", description: "true видаляє" },
+      },
+      required: ["sub_id"],
+    },
+  },
+  {
+    name: "edit_asset",
+    description:
+      "Змінити або видалити актив (id з list_finyk_items): name, amount в грн. remove=true видаляє.",
+    input_schema: {
+      type: "object",
+      properties: {
+        asset_id: { type: "string", description: "ID активу" },
+        name: { type: "string", description: "Нова назва" },
+        amount: { type: "number", description: "Нова сума в грн" },
+        remove: { type: "boolean", description: "true видаляє" },
+      },
+      required: ["asset_id"],
     },
   },
 ];

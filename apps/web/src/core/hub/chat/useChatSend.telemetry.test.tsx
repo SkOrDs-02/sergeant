@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -174,5 +174,33 @@ describe("useChatSend — телеметрія воронки HubChat", () => {
 
     expect(eventsNamed(ANALYTICS_EVENTS.HUBCHAT_MESSAGE_SENT)).toHaveLength(0);
     expect(sendMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("useChatSend — active_module у запиті першого ходу", () => {
+  afterEach(() => {
+    window.location.hash = "";
+  });
+
+  it("чат на екрані модуля шле active_module (вибірковий реєстр на сервері)", async () => {
+    window.location.hash = "#/nutrition";
+    sendMock.mockResolvedValue({ text: "ок" });
+    const { result } = renderSend();
+    await act(async () => {
+      await result.current.send("що в коморі");
+    });
+    expect(sendMock.mock.calls[0]?.[0]).toMatchObject({
+      active_module: "nutrition",
+    });
+  });
+
+  it("з хаба поля немає", async () => {
+    window.location.hash = "";
+    sendMock.mockResolvedValue({ text: "ок" });
+    const { result } = renderSend();
+    await act(async () => {
+      await result.current.send("привіт");
+    });
+    expect(sendMock.mock.calls[0]?.[0]).not.toHaveProperty("active_module");
   });
 });

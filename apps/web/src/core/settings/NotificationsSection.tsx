@@ -35,6 +35,7 @@ import {
 import { useServerPreference } from "./useServerPreference";
 import { QuietHoursSettings } from "./QuietHoursSettings";
 import { MonoPushSetting } from "./MonoPushSetting";
+import { ChatRemindersSetting } from "./ChatRemindersSetting";
 
 const sergeantCopy = messages.sergeant;
 
@@ -406,6 +407,8 @@ export function NotificationsSection() {
           </div>
         )}
       </SettingsSubGroup>
+
+      <ChatRemindersSetting pushSubscribed={pushSubscribed} />
 
       <MonoPushSetting
         pref={pushMonoTransactions}

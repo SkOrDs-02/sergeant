@@ -209,6 +209,17 @@ function clampLimit(value: unknown, fallback: number, max: number): number {
   return Math.min(max, Math.max(1, Math.floor(parsed)));
 }
 
+/** Нотатка (до 80 символів) і теги операції; порожньо, коли їх немає. */
+function annotationsOf(tx: FinykSearchTx): string {
+  const sqlite = getCachedFinykSqliteState();
+  const key = txSourceOf(tx) === "manual" ? manualLinkKey(tx.id) : tx.id;
+  const note = sqlite.txNotes?.[key]?.trim();
+  const tags = sqlite.txTags?.[key] ?? [];
+  const shortNote =
+    note && note.length > 80 ? `${note.slice(0, 79).trimEnd()}…` : note;
+  return `${shortNote ? ` · нотатка: ${shortNote}` : ""}${tags.length > 0 ? ` · теги: ${tags.join(", ")}` : ""}`;
+}
+
 function formatTxList(items: FinykSearchTx[]): string {
   return items
     .map((tx) => {
@@ -221,7 +232,7 @@ function formatTxList(items: FinykSearchTx[]): string {
       // модель їх не розрізнить (прогін prod-2026-11-30, P7c). Той самий формат
       // чекають кейси стенда (`toolSelectionCases/followUp.ts`).
       const origin = source === "manual" ? " · вручну" : "";
-      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}${origin}`;
+      return `${tx.id}: ${tx.date || "без дати"} · ${formatNumberUk(toDisplayAmount(tx, source))} грн${desc}${category}${origin}${annotationsOf(tx)}`;
     })
     .join("; ");
 }

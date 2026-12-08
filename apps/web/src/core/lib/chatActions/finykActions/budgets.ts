@@ -10,6 +10,7 @@ import {
 } from "./entityLookup";
 import { validatePositiveAmount } from "./amountValidation";
 import {
+  findLimitCategoryOverlaps,
   isGoalArchived,
   sumGoalContributions,
 } from "@sergeant/finyk-domain/domain/budget";
@@ -48,6 +49,56 @@ function buildAiContribution(saved: number): GoalContribution[] {
   ];
 }
 
+/**
+ * Ліміт «рівно на одну категорію». Комбо-ліміт («Їжа + Кафе») несе
+ * `categoryIds` з 2+ елементів і лише ПЕРШУ категорію в `categoryId`, тож
+ * збіг за `categoryId` перезаписував би комбо як одно-категорійний (канон
+ * finyk §4: перетин дозволений, дубль лише для точно такого набору).
+ */
+function findSingleCategoryLimitIdx(
+  budgets: readonly Budget[],
+  categoryId: string,
+): number {
+  return budgets.findIndex(
+    (b) =>
+      b.type === "limit" &&
+      b.categoryId === categoryId &&
+      ((b as BudgetLimit).categoryIds?.length ?? 0) <= 1,
+  );
+}
+
+/** Новий одно-категорійний ліміт у тій самій формі, що створює UI. */
+function newSingleCategoryLimit(
+  categoryId: string,
+  limit: number,
+  period: "month" | "week" | "one_time",
+): BudgetLimit {
+  return {
+    id: generatePrefixedId("b"),
+    type: "limit",
+    categoryId,
+    categoryIds: [categoryId],
+    categoryTaxonomyVersion: 2,
+    limit,
+    period,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Примітка, якщо категорія вже входить у ІНШИЙ (комбо) ліміт. */
+function overlapNote(
+  budgets: readonly Budget[],
+  categoryId: string,
+  selfId: string,
+): string {
+  const others = findLimitCategoryOverlaps([categoryId], budgets as never, {
+    excludeBudgetId: selfId,
+  });
+  return others.length > 0
+    ? ". Ця категорія входить ще й в інший ліміт: витрати рахуються в обох"
+    : "";
+}
+
 export function setBudgetLimit(action: SetBudgetLimitAction): ChatActionResult {
   const { limit, period = "month" } = action.input;
   const categoryId = normalizeFinykId(action.input.category_id);
@@ -62,24 +113,19 @@ export function setBudgetLimit(action: SetBudgetLimitAction): ChatActionResult {
   // лишається недоторканим знімком (undo), мутації йдуть у глибокій копії.
   const prevBudgets = cache.budgets as Budget[];
   const budgets = structuredClone(prevBudgets);
-  const idx = budgets.findIndex(
-    (b) => b.type === "limit" && b.categoryId === categoryId,
-  );
+  const idx = findSingleCategoryLimitIdx(budgets, categoryId);
+  let selfId: string;
   if (idx >= 0) {
     (budgets[idx] as BudgetLimit).limit = limitN;
     (budgets[idx] as BudgetLimit).period = period;
     if (period === "one_time" && !(budgets[idx] as BudgetLimit).createdAt) {
       (budgets[idx] as BudgetLimit).createdAt = new Date().toISOString();
     }
+    selfId = (budgets[idx] as BudgetLimit).id;
   } else {
-    budgets.push({
-      id: generatePrefixedId("b"),
-      type: "limit",
-      categoryId,
-      limit: limitN,
-      period,
-      createdAt: new Date().toISOString(),
-    });
+    const created = newSingleCategoryLimit(categoryId, limitN, period);
+    budgets.push(created);
+    selfId = created.id;
   }
   void finykChatWrite("finyk_budgets", budgets);
   const cat = resolveExpenseCategoryMeta(categoryId, cache.customCategories);
@@ -89,7 +135,7 @@ export function setBudgetLimit(action: SetBudgetLimitAction): ChatActionResult {
       : period === "one_time"
         ? "одноразово"
         : "на місяць";
-  const result = `Ліміт ${cat?.label || categoryId} встановлено: ${formatNumberUk(limitN)}\u202F₴ ${periodLabel}`;
+  const result = `Ліміт ${cat?.label || categoryId} встановлено: ${formatNumberUk(limitN)}\u202F₴ ${periodLabel}${overlapNote(budgets, categoryId, selfId)}`;
   return {
     result,
     undo: () => void finykChatWrite("finyk_budgets", prevBudgets),
@@ -156,22 +202,20 @@ export function updateBudget(action: UpdateBudgetAction): ChatActionResult {
     const limitN = limitCheck.value;
     if (!finykCategoryExists(categoryId))
       return unknownCategoryMessage(categoryId);
-    const idx = budgets.findIndex(
-      (b) => b.type === "limit" && b.categoryId === categoryId,
-    );
+    const idx = findSingleCategoryLimitIdx(budgets, categoryId);
+    let selfId: string;
     if (idx >= 0) {
       (budgets[idx] as BudgetLimit).limit = limitN;
+      selfId = (budgets[idx] as BudgetLimit).id;
     } else {
-      budgets.push({
-        id: generatePrefixedId("b"),
-        type: "limit",
-        categoryId,
-        limit: limitN,
-      });
+      // Новий ліміт: з періодом і `createdAt`, як з форми (раніше без них).
+      const created = newSingleCategoryLimit(categoryId, limitN, "month");
+      budgets.push(created);
+      selfId = created.id;
     }
     void finykChatWrite("finyk_budgets", budgets);
     const cat = resolveExpenseCategoryMeta(categoryId, cache.customCategories);
-    const result = `Ліміт ${cat?.label || categoryId} оновлено: ${formatNumberUk(limitN)}\u202F₴`;
+    const result = `Ліміт ${cat?.label || categoryId} оновлено: ${formatNumberUk(limitN)}\u202F₴${overlapNote(budgets, categoryId, selfId)}`;
     return {
       result,
       undo: () => void finykChatWrite("finyk_budgets", prevBudgets),

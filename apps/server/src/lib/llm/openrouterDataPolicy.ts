@@ -32,6 +32,12 @@
  * (`openRouterZdrProviderPrefs`), де власник погодив субпроцесора саме за
  * умови ZDR.
  *
+ * З 2026-12-03 ZDR для решти моделей вмикається прапорцем `OPENROUTER_ZDR=on`
+ * (дефолт `off`): замір того дня показав ZDR-ендпойнти в шести з семи
+ * прод-моделей. Модель без такого ендпойнта (`OPENROUTER_ZDR_EXCLUDE_MODELS`,
+ * дефолт `google/gemini-2.5-flash-lite`) поля `zdr` не отримує і йде під
+ * `data_collection=deny`, як раніше.
+ *
  * Хелпер стоїть у двох транспортах (`lib/anthropic.ts` для `/messages`,
  * `lib/llm/provider.ts` для `/chat/completions`) і в стендах, що будують тіло
  * самі. Повноту стереже `lib/openrouterDataPolicyCoverage.test.ts`: новий
@@ -45,6 +51,7 @@ import {
   OPENROUTER_IGNORE_PROVIDERS_DEFAULT,
   type OpenRouterDataCollection,
   type OpenRouterQuantizationFloor,
+  type OpenRouterZdrMode,
 } from "../../env/aiRoutingEnv.js";
 import { logger } from "../../obs/logger.js";
 import { openRouterNoEndpointsTotal } from "../../obs/metrics.js";
@@ -99,6 +106,24 @@ function ignoreFor(
 }
 
 /**
+ * `zdr: true` лише коли прапорець рівно `on` і модель не у винятках.
+ * Fail-open до попередньої поведінки: тестові моки env без поля дають `off`
+ * (ZDR опційний, пропуск не має міняти маршрут). Без `model` (caller не знає
+ * моделі) під `on` поле шлеться: суворіший варіант.
+ */
+function zdrFor(
+  mode: OpenRouterZdrMode | undefined,
+  exclude: readonly string[] | undefined,
+  model: string | undefined,
+): Pick<OpenRouterProviderPrefs, "zdr"> {
+  if (mode !== "on") return {};
+  if (model !== undefined && (exclude ?? []).includes(model.toLowerCase())) {
+    return {};
+  }
+  return { zdr: true };
+}
+
+/**
  * `provider` для тіла запиту за поточними режимами. Три перемикачі
  * незалежні: `OPENROUTER_DATA_COLLECTION=allow` прибирає лише
  * `data_collection`, `OPENROUTER_QUANTIZATION_FLOOR=off` — лише
@@ -115,11 +140,19 @@ export function openRouterProviderPrefs(
   floor:
     OpenRouterQuantizationFloor | undefined = env.OPENROUTER_QUANTIZATION_FLOOR,
   ignore: readonly string[] | undefined = env.OPENROUTER_IGNORE_PROVIDERS,
+  model?: string,
+  zdrMode: OpenRouterZdrMode | undefined = env.OPENROUTER_ZDR,
+  zdrExclude: readonly string[] | undefined = env.OPENROUTER_ZDR_EXCLUDE_MODELS,
 ): OpenRouterProviderPrefs | undefined {
+  const zdr = zdrFor(zdrMode, zdrExclude, model);
   const prefs: OpenRouterProviderPrefs = {
-    ...(mode === "allow" ? {} : { data_collection: "deny" as const }),
+    // Під ZDR `deny` лишається і при аварійному `allow`, як у Jev.
+    ...(mode === "allow" && !zdr.zdr
+      ? {}
+      : { data_collection: "deny" as const }),
     ...quantizationsFor(floor),
     ...ignoreFor(ignore),
+    ...zdr,
   };
   return Object.keys(prefs).length > 0 ? prefs : undefined;
 }
@@ -164,6 +197,7 @@ export function withOpenRouterProviderPrefs<T extends Record<string, unknown>>(
     mode ?? env.OPENROUTER_DATA_COLLECTION,
     floor ?? env.OPENROUTER_QUANTIZATION_FLOOR,
     ignore ?? env.OPENROUTER_IGNORE_PROVIDERS,
+    typeof body["model"] === "string" ? body["model"] : undefined,
   );
   if (!prefs) return body;
   const existing = body["provider"];
@@ -270,6 +304,9 @@ export function noteOpenRouterDataPolicyRejection(
     quantizationFloor: prefs?.quantizations ? "fp8" : "off",
     // Слаги постачальників, не дані користувача.
     ignoredProviders: prefs?.ignore ?? [],
+    zdr:
+      openRouterProviderPrefs(undefined, undefined, undefined, ctx.model)
+        ?.zdr === true,
   });
   return true;
 }

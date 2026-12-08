@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mirror = vi.hoisted(() => ({
   mirrorFinykChatDualWrite: vi.fn(async () => true),
   mirrorFinykChatMonthlyPlan: vi.fn(async () => true),
+  mirrorFinykChatPrefs: vi.fn(async () => true),
 }));
 vi.mock("../../../../modules/finyk/lib/sqliteWriter/chatBridge", () => mirror);
 
@@ -218,5 +219,52 @@ describe("finykChatWrite: підтвердження довговічності 
     });
     expect(writes).toHaveLength(1);
     await expect(writes[0]).resolves.toBe(false);
+  });
+});
+
+describe("finykChatWrite: нові ключі нотаток, тегів, виключень і правил", () => {
+  it("нотатки йдуть слайсом, а не LS-only", () => {
+    seedFinykCache({ txNotes: {} });
+    void finykChatWrite("finyk_tx_notes", { tx1: "кава з Олею" });
+    expect(mirror.mirrorFinykChatDualWrite).toHaveBeenCalledTimes(1);
+    expect(getCachedFinykSqliteState().txNotes).toEqual({ tx1: "кава з Олею" });
+  });
+
+  it("теги йдуть слайсом і патчать кеш", () => {
+    seedFinykCache({ txTags: {} });
+    void finykChatWrite("finyk_tx_tags", { tx1: ["подарунок"] });
+    expect(mirror.mirrorFinykChatDualWrite).toHaveBeenCalledTimes(1);
+    expect(getCachedFinykSqliteState().txTags).toEqual({ tx1: ["подарунок"] });
+  });
+
+  it("виключені зі статистики пишуться полем prefs зі знімком prev", () => {
+    seedFinykCache({ excludedStatTxIds: ["a"] });
+    void finykChatWrite("finyk_excluded_stat_txs", ["a", "b"]);
+    expect(mirror.mirrorFinykChatPrefs).toHaveBeenCalledWith(
+      { excludedStatTxIdsJson: '["a","b"]' },
+      { excludedStatTxIdsJson: '["a"]' },
+    );
+    expect(getCachedFinykSqliteState().excludedStatTxIds).toEqual(["a", "b"]);
+  });
+
+  it("правила продавців пишуться полем prefsJson", () => {
+    seedFinykCache({ merchantRules: [] });
+    void finykChatWrite("finyk_merchant_rules", []);
+    expect(mirror.mirrorFinykChatPrefs).toHaveBeenCalledTimes(1);
+    const [patch, prev] = mirror.mirrorFinykChatPrefs.mock
+      .calls[0] as unknown as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+    expect(Object.keys(patch)).toEqual(["prefsJson"]);
+    expect(Object.keys(prev)).toEqual(["prefsJson"]);
+  });
+
+  it("віддає результат дзеркала prefs (false не маскується)", async () => {
+    seedFinykCache({ excludedStatTxIds: [] });
+    mirror.mirrorFinykChatPrefs.mockResolvedValueOnce(false);
+    await expect(
+      finykChatWrite("finyk_excluded_stat_txs", ["x"]),
+    ).resolves.toBe(false);
   });
 });

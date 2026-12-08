@@ -419,7 +419,7 @@ describe("isRiskyTool", () => {
     expect(isRiskyTool("hide_transaction")).toBe(true);
     expect(isRiskyTool("forget")).toBe(true);
     expect(isRiskyTool("archive_habit")).toBe(true);
-    expect(isRiskyTool("import_monobank_range")).toBe(true);
+    expect(isRiskyTool("edit_subscription")).toBe(true);
   });
 
   it("звичайні tools — не risky", () => {

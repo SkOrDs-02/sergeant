@@ -6,6 +6,7 @@ import {
   upsertMemoryFact,
   writeMemoryEntries,
 } from "../../../profile/memoryBank";
+import { biometricsProfile } from "../profileActions";
 import type {
   ChatActionResult,
   ForgetAction,
@@ -76,22 +77,34 @@ export function forget(action: ForgetAction): string {
 
 export function myProfile(action: MyProfileAction): string {
   const { category } = (action as MyProfileAction).input || {};
-  if (!isMemoryBankReady()) return MEMORY_NOT_READY;
-  const profile = readMemoryEntries();
-  if (profile.length === 0) return "Профіль памʼяті порожній.";
   const cat = category?.trim().toLowerCase();
+  // Біометрія профілю (зріст, вік, стать, активність) належить до категорії
+  // «Здоровʼя»: без згоди на дані про здоровʼя `healthGate` вирізає ці рядки.
+  const bio = !cat || cat === "health" ? biometricsProfile() : null;
+  const ready = isMemoryBankReady();
+  if (!ready && !bio?.anySet) return MEMORY_NOT_READY;
+  const profile = ready ? readMemoryEntries() : [];
+  const note = bio?.note ? ` ${bio.note}` : "";
+  if (profile.length === 0 && !bio?.anySet) {
+    return `Профіль памʼяті порожній.${note}`;
+  }
   const filtered = cat
     ? profile.filter((entry) => entry.category.toLowerCase() === cat)
     : profile;
-  if (filtered.length === 0) {
+  if (filtered.length === 0 && !bio?.anySet) {
     return `У профілі немає записів для категорії "${category}".`;
   }
-  const parts = [`Профіль користувача (${filtered.length}):`];
+  const parts = [
+    `Профіль користувача (${filtered.length + (bio?.lines.length ?? 0)}):`,
+  ];
   for (const entry of filtered) {
     const meta = CATEGORY_META[entry.category];
     parts.push(
       `  - [${meta?.label ?? entry.category}] ${entry.fact} (id:${entry.id})`,
     );
   }
+  parts.push(...(bio?.lines ?? []));
+  if (bio?.note) parts.push(bio.note);
+  if (!ready) parts.push("Памʼять ще завантажується, факти поки не видно.");
   return parts.join("\n");
 }
