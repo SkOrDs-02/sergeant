@@ -2734,7 +2734,7 @@
       "title": "Пороги відновлення 20/44 години, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -2745,6 +2745,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: useCoachInsight.ts:224 і useWeeklyDigest.ts:282 рахують 20/44 год, канонічний computeRecoveryBy не імпортують. Рішення власника 2026-11-22 (перевести на канон) не виконано; потрібен каталог м'язів і журнал самопочуття поза React."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "Гілка claude/project-thread-2hcz6c: overallRecoveryLabel у fizruk-domain (recoveryCompute.ts) виводить підпис зі статусів computeRecoveryBy (червоний → «Відновлення», жовтий → «Часткове відновлення», усі зелені → «Готовий до тренування»); useCoachInsight і useWeeklyDigest беруть його замість порогів 20/44 год. Тести recoveryCompute.test.ts і useCoachInsight.snapshot.test.ts."
         }
       ]
     },
