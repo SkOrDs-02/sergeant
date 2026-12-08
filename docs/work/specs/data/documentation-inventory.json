@@ -2685,7 +2685,7 @@
       "canonical_owner": "docs/start/agents/agent-workflows.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/agents/codebase-graph.md",
       "new_path": "docs/start/agents/codebase-graph.md",
       "action": "keep",
       "genre": "reference",
