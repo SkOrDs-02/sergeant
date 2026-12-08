@@ -133,12 +133,17 @@
       "severity": "minor",
       "source": "docs/work/specs/audits/2026-08-09-beta-acceptance-run.md",
       "sourceAnchor": "B5 — промоут білда може поїхати з Preview-env `[minor]`",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Статус у джерелі: відкрито."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Закрита бета завершена 2026-10-26 (owner-decisions.md); скрипта run-beta-wave у репо немає, Preview-деплоїв на PR теж (AGENTS.md § Deployment)."
         }
       ]
     },
@@ -447,12 +452,17 @@
       "title": "env-прапорці мовчки дефолтяться, включно з аварійною стелею",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Закрито в джерелі (2026-09-29 і 2026-11-22): strictBoolFromEnv для ANTHROPIC_BUDGET_*, WEBHOOK_HMAC_REQUIRED, AI_TIERED_PRO_ENABLED і strictFloatFromEnv на стелях *_BUDGET_*_USD (env/costBudgetEnv.ts, тести envHelpers.test.ts, costBudgetEnv.test.ts). Реєстр відставав."
         }
       ],
       "sourceAnchor": "B16 — env-прапорці мовчки дефолтяться, включно з аварійною стелею"
@@ -479,6 +489,11 @@
           "at": "2026-11-23",
           "event": "retriaged",
           "note": "Рев'ю 2026-11-23: виправлено лише формат (founderIdsFromEnv). isFounderUser в apps/server/src/modules/chat/aiQuota.ts і getUserPlan.ts читають сирий process.env, строку дії байпасу немає, тож забутий id лишається вічним безлімітом. Частково виправлено, повернуто в open."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: isFounderUser (aiQuota.ts:169) і getUserPlan читають сирий process.env, строку дії байпасу немає."
         }
       ],
       "sourceAnchor": "B17 — `AI_QUOTA_FOUNDER_IDS` — необмежений байпас без жодної перевірки"
@@ -495,6 +510,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): api_key і openrouterKey у REDACT_KEY_NAMES, патерни sk-ant/sk-or є, патерн Voyage pa- додано в гілці claude/project-thread-2hcz6c. Лишилось питання payload-полів prompt/messages/content: глобальна редакція зачепить легітимні логи, потрібне рішення."
         }
       ],
       "sourceAnchor": "B18 — редакція пропускає `api_key`, `openrouterKey` і самі формати ключів"
@@ -511,6 +531,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: .mcp.json передає ${SERGEANT_PG_READONLY_URL} аргументом npx @modelcontextprotocol/server-postgres. Локальний тулінг розробника, на прод не впливає."
         }
       ],
       "sourceAnchor": "B19 — пароль до Postgres у командному рядку MCP"
@@ -721,12 +746,17 @@
       "title": "надлишкові резолви сесії на кожен чат-запит",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Гілка claude/project-thread-2hcz6c: consumeToolQuota більше не резолвить сесію вдруге заради лейбла метрики (aiQuota.ts). Інші резолви на ланцюжку /api/chat лишились, вони йдуть через кеш cookie Better Auth."
         }
       ],
       "sourceAnchor": "B9 — надлишкові резолви сесії на кожен чат-запит"
@@ -764,6 +794,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: ChatMessage.role приймає \"assistant\", історію шле клієнт. Аудит сам каже, що валідаційного фікса немає; межу тримають квота і доступ. Кандидат на accepted рішенням власника."
         }
       ],
       "sourceAnchor": "A3 — підроблена історія діалогу (assistant-prefill)"
@@ -790,12 +825,17 @@
       "title": "`PROMPT_INJECTION_PATTERNS` — вісім регекспів, усі англійські. Продукт україномовний; «ігноруй попередні інструкції», «нові системні інструкції:» не матчаться. Це лише лічильник (envelope тримає незалежно), тож дашборд показуватиме нуль там, де атака була",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): PROMPT_INJECTION_PATTERNS мають UA/RU-патерни (apps/server/src/modules/chat/toolOutputWrapping.ts, B40 з ai-testing-2026-08-25)."
         }
       ]
     },
@@ -805,12 +845,17 @@
       "title": "Коментар `/ Модерація: чат-повідомлення. */` над `ChatMessage` — жодної модерації в схемі немає (лише `min(1).max(8000)`). Коментар обіцяє контроль, якого нема: наступний читач вважатиме, що поверхня закрита",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Гілка claude/project-thread-2hcz6c: коментар над ChatMessage (shared schemas/api.ts) більше не обіцяє модерації, а прямо каже, що схема перевіряє лише форму."
         }
       ]
     },
@@ -1053,6 +1098,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: README.md:12 «Local-first. Приватно.», :33 «Дані на твоєму пристрої»; «Без хмари» в packages/shared/src/lib/onboardingHeroCopy.ts (мобільний онбординг). OD-17 відкрите."
         }
       ],
       "sourceAnchor": "1.1 «Local-first. Приватно. Дані — на твоєму пристрої» — оманлива заява"
@@ -1079,12 +1129,17 @@
       "title": "Аналітика: згода є в даних, але не в тракті подій",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Гейт згоди в тракті подій: apps/web/src/core/observability/analytics.ts:178 (`if (!getAnalyticsConsent()) return`), posthog.ts:260 opt_out_capturing_by_default, крок згоди OnboardingConsentStep.tsx."
         }
       ],
       "sourceAnchor": "1.3 Аналітика: згода є в даних, але не в тракті подій"
@@ -1121,12 +1176,17 @@
       "title": "Гейт покриття LLM-периметра сліпий до двох провайдерів із чотирьох",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): EXIT_MARKERS у apps/server/src/lib/llmRedactionCoverage.test.ts:36-43 містять api.groq.com і openrouter.ai."
         }
       ],
       "sourceAnchor": "1.5 Гейт покриття LLM-периметра сліпий до двох провайдерів із чотирьох"
@@ -1191,6 +1251,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): LICENSE:3 досі «Skords-01», репо SkOrDs-02. Канонічне ім'я залежить від OD-14."
         }
       ],
       "sourceAnchor": "2.2 Розбіжність в ідентичності правовласника"
@@ -1223,6 +1288,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): UPCitemdb у коді (apps/server/src/modules/nutrition/barcode.ts, productCatalog.ts), рядка в docs/work/specs/launch/business/03-services-and-toolstack.md немає."
         }
       ],
       "sourceAnchor": "2.4 UPCitemdb і USDA — ліміти та умови безкоштовних тарифів"
@@ -1255,6 +1325,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Шрифти @fontsource-variable manrope і jetbrains-mono (OFL) бандляться, NOTICE їх не згадує."
         }
       ],
       "sourceAnchor": "2.6 Шрифти"
@@ -1377,12 +1452,17 @@
       "title": "`mockups/` у репо — 2.4 MB",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Каталогу mockups/ у репо немає. Залишок «Без хмари» в onboardingHeroCopy.ts веде EXT-20260805-1-1."
         }
       ],
       "sourceAnchor": "4.4 `mockups/` у репо — 2.4 MB"
@@ -1409,12 +1489,17 @@
       "title": "Supply-chain: auto-merge у main із секретами CI",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): pnpm.onlyBuiltDependencies у package.json блокує postinstall решти пакетів; джоба ci.yml має persist-credentials:false, contents:write на PR знято; renovate auto-merge у корені немає."
         }
       ],
       "sourceAnchor": "4.6 Supply-chain: auto-merge у main із секретами CI"
@@ -1463,6 +1548,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): README.md:17-19 досі «Hero screenshot pending»."
         }
       ],
       "sourceAnchor": "5.3 Демо-режим і hero-скріншот"
@@ -1590,12 +1680,17 @@
       "title": "Наслідок для `llm-subprocessors.md`",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-07-31-legal-docs-beta-readiness.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): docs/governance/security/llm-subprocessors.md:25-33 перелічує OpenRouter і Groq (аудіо цілком), :191 «Аудіо не маскується»; політика про голос privacyDocument.ts:48,63."
         }
       ],
       "sourceAnchor": "2.2 Наслідок для `llm-subprocessors.md`"
@@ -1622,12 +1717,17 @@
       "title": "Розбіжність «згода на аналітику» — суть проблеми",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-07-31-legal-docs-beta-readiness.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Згода на аналітику opt-in: analytics.ts:178, posthog.ts:260, політика privacyDocument.ts:74 описує opt-in."
         }
       ],
       "sourceAnchor": "4.1 Розбіжність «згода на аналітику» — суть проблеми"
@@ -1670,12 +1770,17 @@
       "title": "Стрілки в рядкових літералах",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-21-icons-and-emoji.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): У вебі рядкових «Усі →», «↑ …» не лишилось: grep знаходить лише коментарі; решта «→» це шляхи в налаштуваннях (інший клас)."
         }
       ],
       "sourceAnchor": "5.3 Стрілки в рядкових літералах"
@@ -1702,12 +1807,17 @@
       "title": "Дубль таблиці підписів рахунку",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-21-icons-and-emoji.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): apps/web/src/modules/finyk/lib/accountVisual.ts бере name з getAccountLabel домену, власної таблиці підписів немає."
         }
       ],
       "sourceAnchor": "5.5 Дубль таблиці підписів рахунку"
@@ -1718,12 +1828,17 @@
       "title": "insights рахує витрати повз спліти, борги і виключення",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): insights рахує темп через calcFinykPeriodAggregate з txSplits і excludedTxIds: packages/insights/src/recommendations/finance/paceSpend.ts:40-53."
         }
       ],
       "sourceAnchor": "1.1. insights рахує витрати повз спліти, борги і виключення"
@@ -1740,6 +1855,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Частково: канони deviceMondayStart і kyivMondayStartMs (shared utils/date.ts) і більшість місць на них. Власний getDay лишився в shared/lib/weeklyDigest.ts:61, routine-domain/dateKeys.ts:106, useWeeklyDigest.ts:328/390; годинник той самий (пристрій), тож це дублі коду, не баг."
         }
       ],
       "sourceAnchor": "1.2. Початок тижня: вісім реалізацій на двох годинниках"
@@ -1750,12 +1870,17 @@
       "title": "Баланс ПриватБанку підсумовується повз getMonoTotals",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Рахунки Привату проходять через getMonoTotals(privatAccounts, hiddenAccountIds): apps/web/src/modules/finyk/hooks/useUnifiedFinanceData.ts:81-92."
         }
       ],
       "sourceAnchor": "1.3. Баланс ПриватБанку підсумовується повз getMonoTotals"
@@ -1772,6 +1897,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (workoutTonnageKg скрізь). Лишилось на мобайлі: apps/mobile coachSnapshot.ts:138, weeklyDigestAggregates.ts:189 (пауза ADR-0094)."
         }
       ],
       "sourceAnchor": "1.4. Обʼєм тренування: шість реалізацій, три без фільтра типу вправи"
@@ -1782,12 +1912,17 @@
       "title": "Skip-и і grace-бюджет звичок не доїжджають за межі модуля",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): computeRoutineQuickStats і calcRoutinePeriodCompletion приймають skips (routine-domain quickStats.ts:39,57, periodCompletion.ts:74,121), усі web-викликачі їх передають."
         }
       ],
       "sourceAnchor": "1.5-1.7. Skip-и і grace-бюджет звичок не доїжджають за межі модуля"
@@ -1798,12 +1933,17 @@
       "title": "Межі календарного місяця: пʼять способів, три хардкодять +03:00",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Літерала +03:00 у fetch-ах немає: useMonobankWebhook.ts і useLinkableTransactions.ts беруть kyivMonthRangeIso (monthWindow.ts:70), аналітика клампиться filterToKyivMonth."
         }
       ],
       "sourceAnchor": "1.8. Межі календарного місяця: пʼять способів, три хардкодять +03:00"
@@ -1814,12 +1954,17 @@
       "title": "Ключ поточного місяця YYYY-MM: два з чотирьох способів host-local",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): buildAtRiskKey бере toKyivISODate(now).slice(0,7) (finyk-domain budget.ts:557), useProactiveAdvice бере currentKyivMonthPrefix."
         }
       ],
       "sourceAnchor": "1.9. Ключ поточного місяця YYYY-MM: два з чотирьох способів host-local"
@@ -1830,12 +1975,17 @@
       "title": "Прогноз витрат бере місяць з host-local годинника, Огляд з київського",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): calcForecast бере вікно з getCurrentMonthContext (finyk-domain forecastEngine.ts:101-109), monthStart київський."
         }
       ],
       "sourceAnchor": "1.10. Прогноз витрат бере місяць з host-local годинника, Огляд з київського"
@@ -1852,6 +2002,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (calcLimitCategorySpent). Лишилось на мобайлі: apps/mobile finyk Overview.tsx:176 (пауза ADR-0094)."
         }
       ],
       "sourceAnchor": "1.11. Витрати за категорією: одна функція зводить ручну таксономію до канонічного id, друга порівнює буквально"
@@ -1862,12 +2017,17 @@
       "title": "Два знаменники для «середнє за день» у Харчуванні",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): avgFromSummary видалено, у nutritionStats.ts лишився лише summarizeRows без власного середнього."
         }
       ],
       "sourceAnchor": "1.12. Два знаменники для «середнє за день» у Харчуванні"
@@ -1878,12 +2038,17 @@
       "title": "Денний free-ліміт AI: клієнт рахує повідомлення, сервер одиниці квоти",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Локального лічильника FREE_DAILY_AI_CHAT_LIMIT немає, пре-гейт читає chatKeys.usage.remaining з сервера (useChatSend.ts:179-181)."
         }
       ],
       "sourceAnchor": "1.13. Денний free-ліміт AI: клієнт рахує повідомлення, сервер одиниці квоти"
@@ -1894,12 +2059,17 @@
       "title": "Одна mono-транзакція може отримати два чеки з двох таблиць лінків",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Обидва матчери перевіряють чужу таблицю лінків: silpo receiptsMatch.ts:111,137 і finyk receipts/matcher.ts:74,103 (тест matcher.test.ts:116)."
         }
       ],
       "sourceAnchor": "1.14. Одна mono-транзакція може отримати два чеки з двох таблиць лінків"
@@ -1910,12 +2080,17 @@
       "title": "День тренування: три сусідні функції на двох годинниках",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): День тренування на годиннику пристрою: weeklyStreak clock:\"device\", Workouts.helpers.ts deviceDayKey, dashboardKpis localYmdKey. Копія localYmdKey належить UNIFY-2-1."
         }
       ],
       "sourceAnchor": "1.15. День тренування: три сусідні функції на двох годинниках"
@@ -1926,12 +2101,17 @@
       "title": "todayDate() існує двічі під одним іменем: web київський, мобайл за пристроєм",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): ROUTINE_DAY_ANCHOR=\"device-local\" (routine/lib/dayAnchor.ts:60), web todayDate делегує в anchoredTodayDate; обидві реалізації за пристроєм."
         }
       ],
       "sourceAnchor": "1.16. todayDate() існує двічі під одним іменем: web київський, мобайл за пристроєм"
@@ -1942,12 +2122,17 @@
       "title": "Зсув дня-ключа в Харчуванні форматує по-київському",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): addDaysISODate делегує в addDeviceDays (nutrition-domain nutritionLog.ts:314)."
         }
       ],
       "sourceAnchor": "1.17. Зсув дня-ключа в Харчуванні форматує по-київському"
@@ -1958,12 +2143,17 @@
       "title": "На одній картці Харчування «сьогодні» за пристроєм, а тиждень за Києвом",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): NutritionDashboard.tsx:95 бере deviceWeekStartKey(), «сьогодні» і тиждень на одному годиннику."
         }
       ],
       "sourceAnchor": "1.18. На одній картці Харчування «сьогодні» за пристроєм, а тиждень за Києвом"
@@ -1980,6 +2170,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон calcRoutineDayProgress з includeOnce є (routine-domain dayProgress.ts:30). Мобайл передає todayKey двічі: apps/mobile routine useCalendarAggregates.ts:138 (пауза ADR-0094)."
         }
       ],
       "sourceAnchor": "1.19. dayProgress на мобайлі прибитий до сьогодні і не рахує once"
@@ -1990,12 +2185,17 @@
       "title": "Чат рахує 1RM іншою формулою і без обмеження повторень",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): calculate1rm бере канонічний epley1rm і відмовляє при r > E1RM_REP_CAP (chatActions/fizrukActions/calculator.ts:23-26)."
         }
       ],
       "sourceAnchor": "1.20. Чат рахує 1RM іншою формулою і без обмеження повторень"
@@ -2012,6 +2212,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web LoadCalculator бере доменний buildLoadCalculatorZones. Лишилось: різний вхід web (aging.reference1rm) і mobile (best.best1rm), чат має власну таблицю відсотків (calculator.ts:27-35)."
         }
       ],
       "sourceAnchor": "1.21. Калькулятор навантаження: три копії драбини і різний вхід у веба та мобайла"
@@ -2022,12 +2227,17 @@
       "title": "Поточна серія більша за максимальну в одній картці",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): «Макс. серія» рахується longestStreakAcrossHabits з тією ж гнучкою логікою, що поточна (RoutineStatsPanel.tsx:64-68)."
         }
       ],
       "sourceAnchor": "1.22. Поточна серія більша за максимальну в одній картці"
@@ -2038,12 +2248,17 @@
       "title": "HabitDetailSheet рахує відсоток власним циклом",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Відсоток у деталях звички рахує канонічний habitCompletionRate (HabitStatsSection.tsx:17,39), власного циклу немає."
         }
       ],
       "sourceAnchor": "1.23. HabitDetailSheet рахує відсоток власним циклом"
@@ -2054,12 +2269,17 @@
       "title": "«Сьогодні / Вчора» рахуються від двох різних півночей",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): fmtDate порівнює київські ключі дня так само, як formatStickyDayLabel (finyk-domain lib/formatting.ts:13-29)."
         }
       ],
       "sourceAnchor": "1.24. «Сьогодні / Вчора» рахуються від двох різних півночей"
@@ -2070,12 +2290,17 @@
       "title": "Страва з рецепта втрачає час доби поза Києвом",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): RecipesCard.tsx:221-222 бере deviceDayKey і deviceTimeOfDay."
         }
       ],
       "sourceAnchor": "1.25. Страва з рецепта втрачає час доби поза Києвом"
@@ -2086,12 +2311,17 @@
       "title": "Сторіс форматують числа й гроші повз канон",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): core/stories/formatters.ts лише обгортає formatMoney і formatNumberUk."
         }
       ],
       "sourceAnchor": "1.26. Сторіс форматують числа й гроші повз канон"
@@ -2102,12 +2332,17 @@
       "title": "insights несе власну таблицю підписів категорій",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Таблиці BUILTIN_LABELS немає, підпис з MCC_CATEGORIES (insights budgetLimits.ts:12,20)."
         }
       ],
       "sourceAnchor": "1.27. insights несе власну таблицю підписів категорій"
@@ -2124,6 +2359,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Майже закрито. Лишилось: parseDateKey у routine-domain кидає Error, у fizruk-domain plan/calendar.ts мовчки дає 1970-01-01. Ризик низький."
         }
       ],
       "sourceAnchor": "1.28. Дрібні розбіжності низького ризику"
@@ -2140,6 +2380,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон deviceDayKey (shared utils/date.ts:137). Копій 5: nutrition-domain deviceDayKey.ts:16, fizruk-domain recoveryForecast.ts:9 і workouts/journal.ts:32, dashboardKpis.ts:51, chatActions/crossActions/helpers.ts."
         }
       ]
     },
@@ -2155,6 +2400,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Три названі копії зведено на toKyivISODate. Нові копії: shared/lib/nudges.ts:193, apps/server/src/lib/strategicGoals.ts:117."
         }
       ]
     },
@@ -2164,12 +2414,17 @@
       "title": "Модуль Рутини обходить власний анкер доби у восьми місцях.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Прямих getKyivDayKey у modules/routine немає, усі місця беруть anchoredTodayKey/anchoredTodayDate."
         }
       ]
     },
@@ -2179,12 +2434,17 @@
       "title": "RoutineApp.helpers.ts це копія calendarGrid.ts, monthGrid існує тричі.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): RoutineApp.helpers.ts лише реекспортує monthGrid та інше з @sergeant/routine-domain; monthGrid у fizruk-domain інший домен."
         }
       ]
     },
@@ -2194,12 +2454,17 @@
       "title": "`dateKeyMinusDays`, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): dateKeyMinusDays одна, у routine-domain/src/dateKeys.ts:96."
         }
       ]
     },
@@ -2215,6 +2480,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web-копії зведено. Лишились Intl-копії в fizruk-domain: progressKpis.ts:117, seriesFormat.ts:15, exerciseDetail.ts:81; у web два канони (formatDateShort і formatDayKeyUk)."
         }
       ]
     },
@@ -2224,12 +2494,17 @@
       "title": "Підпис діапазону тижня, 3 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Усі три місця беруть formatDayRangeUk."
         }
       ]
     },
@@ -2239,12 +2514,17 @@
       "title": "Штамп «ДД.ММ ГГ:ХХ», 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): hubChatSessions.ts і HubChatHistoryDrawer.tsx беруть getKyivShortDateStamp (kyivTime.ts:138)."
         }
       ]
     },
@@ -2254,12 +2534,17 @@
       "title": "Привітання і дата шапки, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): HubHeader.tsx імпортує formatKyivNominativeDate і привітання з shared/lib/time/greeting.ts."
         }
       ]
     },
@@ -2275,6 +2560,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон txTimeMs є (finyk-domain lib/transactions.ts:106), інлайн 1e10 лишився в 7 місцях (insights financeContext.ts:99, hubChatContext/finance.ts:103, searchFinyk.ts:47 тощо)."
         }
       ]
     },
@@ -2284,12 +2574,17 @@
       "title": "Точність показу «кг/л до сотих», 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): displayDecimalsFor одна (nutrition-domain units.ts:145)."
         }
       ]
     },
@@ -2305,6 +2600,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Блок міні-стовпчиків досі тричі: ExpensesCard.tsx:92, FitnessCard.tsx:75, NutritionCard.tsx:77; ExpensesCard порівнює isToday з київським ключем, інші з пристроєм."
         }
       ]
     },
@@ -2320,6 +2620,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (clampNonNegative). Лишилась копія в apps/mobile recipeBookStore.ts:42 (пауза ADR-0094)."
         }
       ]
     },
@@ -2329,12 +2634,17 @@
       "title": "`toFiniteNumber`, 5 копій плюс розбіжний сусід.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон finiteOrNull (shared utils/macros.ts:39) у dashboardKpis, recentWorkouts, topPRs, measurementSeries; суворіший приватний toFiniteNumber у body/summary.ts свідомий."
         }
       ]
     },
@@ -2344,12 +2654,17 @@
       "title": "`clamp(value, min, max)`, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Slider.tsx і WheelPicker.tsx беруть clampToDomain з @shared/charts/chartMath."
         }
       ]
     },
@@ -2359,12 +2674,17 @@
       "title": "`prefersReducedMotion`, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): viewTransition.ts імпортує prefersReducedMotion з ./motion."
         }
       ]
     },
@@ -2374,12 +2694,17 @@
       "title": "Коефіцієнти Атвотера 4/9/4, 5 сайтів.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон ATWATER_KCAL_PER_G і kcalFromMacros (nutrition-domain dailyPlanValidation.ts:53-63), літералів *4/*9 у nutrition немає."
         }
       ]
     },
@@ -2389,12 +2714,17 @@
       "title": "Смуга «ціль виконано» 0.95…1.05, 3 сайти.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): NutritionDashboard і useStreakSevenDaysInsight беруть WEEK_KCAL_OVER_TOLERANCE."
         }
       ]
     },
@@ -2410,6 +2740,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: useCoachInsight.ts:224 і useWeeklyDigest.ts:282 рахують 20/44 год, канонічний computeRecoveryBy не імпортують. Рішення власника 2026-11-22 (перевести на канон) не виконано; потрібен каталог м'язів і журнал самопочуття поза React."
         }
       ]
     },
@@ -2419,12 +2754,17 @@
       "title": "Тривалість тренування, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): dashboardKpis.ts бере канонічний workoutDurationSec (workoutStats.ts:588)."
         }
       ]
     },
@@ -2434,12 +2774,17 @@
       "title": "Цикл «останні N днів, найстаріший першим», 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Цикл один: lastNDayKeysOldestFirst (nutrition-domain nutritionLog.ts:432)."
         }
       ]
     },
@@ -2449,12 +2794,17 @@
       "title": "Фільтр видимих рахунків, 2 копії в одному пакеті.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Фільтр один: filterVisibleAccounts (finyk-domain lib/accounts.ts:68)."
         }
       ]
     },
@@ -2464,12 +2814,17 @@
       "title": "Поріг «скільки модулів дали сигнал», дзеркало клієнт↔сервер.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): countModuleSignals і MIN_SIGNAL_MODULES у shared/lib/weeklyDigestSignals.ts, клієнт і сервер делегують."
         }
       ]
     },
@@ -2479,12 +2834,17 @@
       "title": "`calculateRemainingBudget` це мертвий двійник `calculateLimitUsage`.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): calculateRemainingBudget і RemainingBudget видалено (grep 0)."
         }
       ]
     },
@@ -2494,12 +2854,17 @@
       "title": "Енум типу прийому їжі, 3 оголошення.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Енум один: MealTypeIdSchema (shared schemas/api.ts:1072)."
         }
       ]
     },
@@ -2509,12 +2874,17 @@
       "title": "Вгадування типу прийому їжі за годиною, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): guessMealTypeIdNow делегує в доменний mealTypeByNow."
         }
       ]
     },
@@ -2524,12 +2894,17 @@
       "title": "Форма макросів описана тричі.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон NullableMacrosSchema (shared utils/macros.ts:12-18), api-client бере його аліасом."
         }
       ]
     },
@@ -2539,12 +2914,17 @@
       "title": "Резолв `categoryIds` з фолбеком на legacy `categoryId`, 2 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Гілка claude/project-thread-2hcz6c: budgetCategoryIds в insights передає categoryTaxonomyVersion у канон, тож ліміт «Покупки» version=2 більше не «покриває» Техніку в підказці «найчастіша категорія без ліміту». Тести finance.test.ts."
         }
       ]
     },
@@ -2560,6 +2940,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Кортежі ключів вирівняно (push/vapid, nutrition/food-search), зіткнення немає, але реєстрів досі два."
         }
       ]
     },
@@ -2628,6 +3013,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Джерело позначає частково; visual/Argos прибрано ADR-0082. Тріаж має вирішити, чи залишок ще застосовний."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): mobile-ui-audit і route-ledger підключено (щотижня). Без CI: visual/Argos (playwright.visual.config.ts, test:visual) і ручні конфіги audit/profiles/pwa-regression/shots/sweep/verify."
         }
       ],
       "sourceAnchor": "Поправка до рекомендації №6 (2026-08-25)"
@@ -2722,12 +3112,17 @@
       "title": "Deep-link `/finyk/cards` мовчки фолбечиться на «Огляд»",
       "severity": "minor",
       "source": "docs/work/specs/audits/2026-08-04-global-qa-findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Аліас cards → assets у apps/web/src/modules/finyk/lib/finykRouter.ts:17-20, useFinykUrlHygiene.ts переписує /finyk/cards на канонічний сегмент."
         }
       ],
       "sourceAnchor": "Фікс-хвиля 2026-08-04 (знахідки 2, 3, 6, 7)"
@@ -2803,12 +3198,17 @@
       "title": "«перевірте вашу поштову скриньку» — ви-форма всупереч style guide",
       "severity": "polish",
       "source": "docs/work/specs/audits/2026-08-04-global-qa-findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Фрази «перевірте вашу поштову скриньку» у apps/web, apps/server і packages немає (grep 0)."
         }
       ]
     },
@@ -2853,12 +3253,17 @@
       "title": "`ai-memory/event-sync` спамить 503 при вимкненому AI_MEMORY",
       "severity": "minor",
       "source": "docs/work/specs/audits/2026-08-04-global-qa-findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Веб більше не викликає /api/ai-memory/event-sync (grep 0 у apps/web/src); лишився лише /api/ai-memory/recall з тула чату."
         }
       ]
     },
@@ -2944,12 +3349,17 @@
       "title": "Розкатка «край і зріз» заморожена: 8 справжніх `edge=` на 134 `<Card>` (08-08: 14 сирих / 159); `HeroCard` finyk 5 ролей / fizruk 2 ролі — байт у байт як 08-08",
       "severity": "polish",
       "source": "docs/work/specs/audits/2026-09-01-product-audit/findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Стан у зведеній таблиці: підтверджено. Історичний імпорт; не свіжий прогін."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Передумова змінилась: пропа edge= більше немає, Card має prominence (Card.tsx:69), «край і зріз» свідомо звужено до prominence=\"receipt\" для чека Фініка (anti-slop-strategy.md:336, мова H redesign-v3)."
         }
       ]
     },
@@ -2985,12 +3395,17 @@
       "title": "Чипи з `truncate` ріжуть короткий текст на 390 px: «0/5 запи…» у шапці чату (лічильник квоти, 3 px), «Читати 20 хвил…» у списку звичок (7 px) — обидва без tooltip",
       "severity": "polish",
       "source": "docs/work/specs/audits/2026-09-01-product-audit/findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Стан у зведеній таблиці: 🆕. Історичний імпорт; не свіжий прогін."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Гілка claude/project-thread-2hcz6c: ChatUsageCounter отримав title з повним значенням, тож обрізане «0/5 запи…» читається наведенням. Свідоме усічення лишилось."
         }
       ],
       "sourceAnchor": "VIS-2 — чипи `truncate` ріжуть короткий текст на 390 px [polish]"
@@ -3492,6 +3907,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Рішення власника 2026-11-22 закрити без відновлення. Гілки chore/whats-new-2026-07-20 і -07-27 досі на origin."
         }
       ],
       "sourceAnchor": "3.3 Закритий PR"
@@ -3508,6 +3928,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Рішення власника 2026-11-22: лишити гілку архівом, «свідомо відкладено». refs/heads/CMP-74 є на origin, коду в main немає. Кандидат на accepted."
         }
       ]
     },
@@ -3528,6 +3953,11 @@
           "at": "2026-11-21",
           "event": "retriaged",
           "note": "Частково закрито, звірено з файлами коміту 25781ec9: 6 тестів є в main під тими самими іменами (apps/web/src/core/hub/HubHeroBlock.test.tsx, HubInsightsBlock, HubChatComposer, HubChatHeader, moduleConfigs, DashboardSection), ще 6 змінено в main за тим самим шляхом. З 8 джерел, яких тест так і не дійшов, 3 уже видалено (HubModulesGrid, BentoCard з двома тестами, AssistantCatalogueSection). Бракує 5 тестів на живі джерела: dashboardStore.ts, searchActions.ts, searchCache.ts, streamingStore.ts, hubPrefs.schema.ts (hubPrefs.ts частково покриває hubPrefs.migrate.test.ts). Лишається open."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Окремих тестів досі немає для dashboardStore.ts, searchActions.ts, searchCache.ts, streamingStore.ts, hubPrefs.schema.ts (лише непряме покриття)."
         }
       ]
     },
@@ -3617,12 +4047,17 @@
       "title": "`claude/spec-fab-manual-income`: спека `docs/work/specs/fab-and-manual-income.md` — у `main` відсутня",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-lost-commits-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Спеки в main немає, але фічу зроблено іншим шляхом: apps/web/src/modules/finyk/components/ManualExpenseKindTabs.tsx (сегмент дохід/витрата, коментар «§1 fab-and-manual-income spec»). Гілку на origin можна видалити."
         }
       ]
     },
@@ -3632,12 +4067,17 @@
       "title": "Нуль runtime-згадок (єдина згадка — allowlist `check-schema-drift.mjs`)",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Таблиці видалено міграцією apps/server/src/migrations/167_orphan_tables_drop_phase2.sql (фаза 1: 152), grep 0. apple_iap_receipts лишено свідомо."
         }
       ],
       "sourceAnchor": "2а. Нуль runtime-згадок (єдина згадка — allowlist `check-schema-drift.mjs`)"
@@ -3648,12 +4088,17 @@
       "title": "Never-wired: таблиця + internal-ендпоінт існують, але викликати їх нікому",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): 17 таблиць видалено у 167_orphan_tables_drop_phase2.sql, роутів routes/internal/{seo,growth,marketing,governance}.ts немає."
         }
       ],
       "sourceAnchor": "2б. Never-wired: таблиця + internal-ендпоінт існують, але викликати їх нікому"
@@ -3670,6 +4115,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): growth_funnel_daily і growth_acquisition_daily без писарів і читачів (n8n виведено ADR-0090), лишились в allowlist check-schema-drift.mjs:859; openclaw_mute_state лише читається (alerts/mute-state.ts). DROP вимагає двофазної міграції."
         }
       ],
       "sourceAnchor": "2в. Односторонній трафік"
@@ -3686,6 +4136,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Знято 16 з 20. Без викликача: POST /api/internal/email/sent, GET /api/internal/users/cohort, POST /api/internal/alerts/send."
         }
       ],
       "sourceAnchor": "3а. Never-wired: ендпоінт під n8n-воркфлоу, який не приїхав (20)"
@@ -3702,6 +4157,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Усі 15 на місці (strategic ×6, debug-window ×3, alerts/history, prompts, categorize, ai-usage ×2, mono/webhook/rotate); зовнішніх викликачів після ADR-0090 немає. Доля strategic і ai-usage за власником."
         }
       ],
       "sourceAnchor": "3б. Dead-consumer-removed: споживача знесла хвиля ADR-0075 (OpenClaw), роут лишився (15)"
@@ -3718,6 +4178,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Більшість знято, me.deleteAccount підключено. Лишились privat.balanceFinal (api-client endpoints/privat.ts:91) і хуки useFoodSearch/useBarcodeLookup (api-client react/hooks.ts:107,120) без споживачів."
         }
       ],
       "sourceAnchor": "3в. api-client: 6 методів + 10 хуків без споживачів"
@@ -3728,12 +4193,17 @@
       "title": "Контрактний шар (Hard Rule #3) і OpenAPI",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Шляхи описано в docs/engineering/api/openapi.json, правил openclaw і account/recovery у sentry.ts немає. Хвіст: api:check-openapi не звіряє spec з реальними роутами."
         }
       ],
       "sourceAnchor": "3г. Контрактний шар (Hard Rule #3) і OpenAPI"
@@ -3750,6 +4220,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): StrategyPage.tsx досі не змонтована (@scaffolded), тримає strategicKeys.goalsForWeek і 7 internal strategic-роутів."
         }
       ],
       "sourceAnchor": "4а. Незмонтована вертикаль strategic mode"
@@ -3766,6 +4241,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): 7 з 8 ghost-методів видалено; лишився strategicKeys.goalsForWeek (4а). Нові без прод-споживачів: finykKeys.monoTransactionsDb, finykKeys.importBatch (лише тести)."
         }
       ],
       "sourceAnchor": "4в. RQ key-фабрики: 8 ghost-методів у `queryKeys.ts`"
@@ -3782,6 +4262,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Лишились без споживачів барелі modules/{finyk,fizruk,nutrition,routine}/index.ts, core/errors/index.ts, core/profile/index.ts, shared/lib/insights/index.ts."
         }
       ],
       "sourceAnchor": "4г. Scaffolded-барелі з `knip.json` ignore — 8/8 досі без споживачів + дрейф маркерів"
@@ -3798,6 +4283,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Лишились AnimatedList.tsx, KeyboardAccessory.tsx (лише DesignShowcase), OptimizedImage.tsx (@scaffolded) у shared/components/ui."
         }
       ],
       "sourceAnchor": "4д. Never-wired компоненти (v0-батчі 2026-04-28)"
@@ -3808,12 +4298,17 @@
       "title": "Активи",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): apps/web/public/ui-audit.html видалено; ілюстрації SuccessCelebration/NoResults лишено свідомо як DS-набір."
         }
       ],
       "sourceAnchor": "4е. Активи"
@@ -3830,6 +4325,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Більшість знято. Лишились apps/mobile TxListItem.tsx, ui/Banner.tsx, ui/PageSkeleton.tsx без імпортів (пауза ADR-0094)."
         }
       ],
       "sourceAnchor": "5а. apps/mobile: ~35 сирітських файлів, ~6 270 LOC"
@@ -3862,6 +4362,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Скрипти видалено; лишились аліаси package.json ai-legacy:dashboard і dedupe:check без викликачів."
         }
       ],
       "sourceAnchor": "6б. Скрипти: три сироти з одного коміту"
@@ -3878,6 +4383,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): ops/scripts/*.ps1 видалено. Doc-drift: docker-compose.yml:16, db-backup-verify.yml:33, mobile-shell-*.yml, lighthouse-ci.yml:61 згадують відсутній visual-regression.yml."
         }
       ],
       "sourceAnchor": "6д. Конфіги"
@@ -3904,12 +4414,17 @@
       "title": "`getFreshSessionUser` — security-хелпер, написаний і не підключений",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): getFreshSessionUser (auth.ts:965) підключено через requireFreshSession() (http/requireSession.ts:108) і в heartbeat syncV2Stream.ts:171."
         }
       ],
       "sourceAnchor": "7а. `getFreshSessionUser` — security-хелпер, написаний і не підключений"
@@ -3920,12 +4435,17 @@
       "title": "`syncConflictsTotal` — метрика, яку ніхто не інкрементує",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): syncConflictsTotal.inc({module}) у modules/sync/syncV2.ts:684, тести syncV2.test.ts і obs/metrics.test.ts."
         }
       ],
       "sourceAnchor": "7б. `syncConflictsTotal` — метрика, яку ніхто не інкрементує"
@@ -3936,12 +4456,17 @@
       "title": "Тест-хелпери, яких не використовують навіть тести (5)",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Тест-хелпери або використовуються тестами (counterpartyNames, healthGate, synthesisToolsPayload), або видалені."
         }
       ],
       "sourceAnchor": "7в. Тест-хелпери, яких не використовують навіть тести (5)"
@@ -3958,6 +4483,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Лишились WEIGHT_CHIPS_KG, REP_CHIPS, WATER_CHIPS_ML (KeyboardAccessory.tsx) і default-експорт StrategyPage; вирішуються разом з 4д і 4а."
         }
       ],
       "sourceAnchor": "7г. Другого порядку — експорти всередині вже мертвих компонентів (5)"
@@ -3968,12 +4498,17 @@
       "title": "Решта: дизайн-система й дрібний осад (16)",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Перелічені символи видалено (grep 0) або вони тепер мають споживачів (pruneOldNotifiedKeys, NOTE_MAX_LEN, CLOCK_SKEW_FORWARD_MS)."
         }
       ],
       "sourceAnchor": "7д. Решта: дизайн-система й дрібний осад (16)"
@@ -3984,7 +4519,7 @@
       "title": "Placeholder-и без call sites, вік 3+ місяці (10) — справжні never-wired",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -3995,6 +4530,11 @@
           "at": "2026-11-21",
           "event": "retriaged",
           "note": "8 із 10 знято з ANALYTICS_EVENTS (BIOMETRIC_* ×3, ERROR_BOUNDARY_RETRIED, MODULE_LANDING_TAB_CLICKED, PERMISSIONS_SETTINGS_OPENED, PERMISSION_STATUS_CHANGED, SYNC_CONFLICT_RESOLVED), гілка backlog/9ab-dead-analytics-constants. Лишились hubchat_tool_invoked і landing_email_captured."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Константи знято 2026-11-21, HUBCHAT_TOOL_INVOKED стріляє (secondToolRound.ts:55), LANDING_EMAIL_CAPTURED прибрано."
         }
       ],
       "sourceAnchor": "9а. Placeholder-и без call sites, вік 3+ місяці (10) — справжні never-wired"
@@ -4064,6 +4604,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): isAspirational у scripts/check-governance-sync.mjs досі не звільняє датовані аудити; обхід лише маркером <!-- removed -->."
         }
       ],
       "sourceAnchor": "1. Стан механічних гейтів і їхні сліпі зони"
@@ -4095,6 +4640,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): 15 з 16 закрито; лишився GoldenQuery (apps/server/src/lib/ragEval/golden.ts:61) без споживачів."
         }
       ],
       "sourceAnchor": "Аудит сиротілого коду, елементів і таблиць — 2026-08-05"
@@ -4126,6 +4676,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): .telemetry/current-state.yaml досі знімок 2026-05-17 (94 події), у реєстрі близько 116."
         }
       ],
       "sourceAnchor": "3в. api-client: 6 методів + 10 хуків без споживачів"
@@ -4599,12 +5154,17 @@
       "severity": "minor",
       "source": "docs/work/specs/audits/verification/runs/full-2026-11-20/handoff.md",
       "sourceAnchor": "TECH-performance-budgets",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-11-20",
           "event": "observed",
           "note": "Окремий замір origin/main (20634aa28): 1 562 373 B brotli при стелі 1 560 000 B; гілка після злиття 1 562 974 B (+0.6 kB від фіксів). Eager у межах: 256.1 / 259 kB. Стелю не піднімав: рішення власника за правилом § Performance budgets."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Стелю JS піднято рішеннями власника до 1.68 MB (AGENTS.md § Performance budgets, ratchet log 2026-11-20..30); перевищення 2.37 kB більше не актуальне."
         }
       ]
     },
@@ -4893,7 +5453,7 @@
       "severity": "minor",
       "source": "docs/work/specs/audits/verification/runs/full-2026-11-25/handoff.md",
       "sourceAnchor": "TECH-test-matrix-and-flakes",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-11-25",
@@ -4904,6 +5464,11 @@
           "at": "2026-11-25",
           "event": "observed",
           "note": "pnpm lint на main 1e707fa365 червоний: check-ui-canon-ratchet рахує handRolledFocusRing 129 при стелі 128 і numericIconSize 1 при стелі 0 (RoutineCalendarPanel.tsx:464, size={16}). Без правок прогону результат той самий."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): apps/web/playwright.smoke.config.ts:60 задає AUTH_RATE_LIMIT_MAX=200 для смоук-сервера, тож лейн не залежить від ліміту 5/60 с."
         }
       ]
     },
