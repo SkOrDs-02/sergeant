@@ -625,12 +625,17 @@
       "title": "mobile показує ✅ для дій, яких не сталося",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "B5 — mobile показує ✅ для дій, яких не сталося"
@@ -641,12 +646,17 @@
       "title": "mobile шле порожній `context`",
       "severity": "unrated",
       "source": "docs/work/specs/audits/ai-pipeline-2026-08-05.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "B6 — mobile шле порожній `context`"
@@ -1340,12 +1350,17 @@
       "title": "Оплата цифрового контенту повз IAP",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "3.1 Оплата цифрового контенту повз IAP"
@@ -1356,12 +1371,17 @@
       "title": "Privacy Nutrition Labels vs фактичний збір даних",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "3.2 Privacy Nutrition Labels vs фактичний збір даних"
@@ -1372,12 +1392,17 @@
       "title": "Видалення акаунта",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "3.3 Видалення акаунта"
@@ -1738,12 +1763,17 @@
       "title": "Мобільні емодзі-пікери Фініка — головний залишок",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-21-icons-and-emoji.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "5.1 Мобільні емодзі-пікери Фініка — головний залишок"
@@ -1754,12 +1784,17 @@
       "title": "Мобільні емодзі поза Фініком",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-21-icons-and-emoji.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "5.2 Мобільні емодзі поза Фініком"
@@ -1791,12 +1826,17 @@
       "title": "Мертві поля `emoji`",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-21-icons-and-emoji.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "5.4 Мертві поля `emoji`"
@@ -1891,7 +1931,7 @@
       "title": "Обʼєм тренування: шість реалізацій, три без фільтра типу вправи",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -1902,6 +1942,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (workoutTonnageKg скрізь). Лишилось на мобайлі: apps/mobile coachSnapshot.ts:138, weeklyDigestAggregates.ts:189 (пауза ADR-0094)."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "1.4. Обʼєм тренування: шість реалізацій, три без фільтра типу вправи"
@@ -1996,7 +2041,7 @@
       "title": "Витрати за категорією: одна функція зводить ручну таксономію до канонічного id, друга порівнює буквально",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -2007,6 +2052,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (calcLimitCategorySpent). Лишилось на мобайлі: apps/mobile finyk Overview.tsx:176 (пауза ADR-0094)."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "1.11. Витрати за категорією: одна функція зводить ручну таксономію до канонічного id, друга порівнює буквально"
@@ -2164,7 +2214,7 @@
       "title": "dayProgress на мобайлі прибитий до сьогодні і не рахує once",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -2175,6 +2225,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Канон calcRoutineDayProgress з includeOnce є (routine-domain dayProgress.ts:30). Мобайл передає todayKey двічі: apps/mobile routine useCalendarAggregates.ts:138 (пауза ADR-0094)."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "1.19. dayProgress на мобайлі прибитий до сьогодні і не рахує once"
@@ -2614,7 +2669,7 @@
       "title": "`clamp0`, 4 копії.",
       "severity": "unrated",
       "source": "docs/work/specs/audits/unification-modules.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -2625,6 +2680,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Web закрито (clampNonNegative). Лишилась копія в apps/mobile recipeBookStore.ts:42 (пауза ADR-0094)."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ]
     },
@@ -3442,12 +3502,17 @@
       "title": "Mobile: емодзі-як-дані та залишок декоративних емодзі",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-09-01-anti-slop-audit.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "§4а та header: єдиний відкритий F7; частина закрита 2026-09-03. Перетинається з ICONS-20260821-5-1/5-2; джерела мають різний периметр, не зливаються автоматично."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ]
     },
@@ -4324,7 +4389,7 @@
       "title": "apps/mobile: ~35 сирітських файлів, ~6 270 LOC",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -4335,6 +4400,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Більшість знято. Лишились apps/mobile TxListItem.tsx, ui/Banner.tsx, ui/PageSkeleton.tsx без імпортів (пауза ADR-0094)."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "5а. apps/mobile: ~35 сирітських файлів, ~6 270 LOC"
@@ -4345,12 +4415,17 @@
       "title": "Спільні пакети очима mobile",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-orphaned-code-audit.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Тематичний кластер із джерела; актуальність і членство потребують тріажу на поточному commit. Це не нове відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ],
       "sourceAnchor": "5г. Спільні пакети очима mobile"
@@ -4716,7 +4791,7 @@
       "title": "Застарілий Expo SDK",
       "severity": "unrated",
       "source": "docs/work/specs/audits/security-comprehensive-2026-08-04.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -4727,6 +4802,11 @@
           "at": "2026-11-22",
           "event": "decision",
           "note": "Відкладено 2026-11-22: мобільний контур на паузі (ADR-0094), міграцію Expo SDK не плануємо до рішення власника про зняття паузи. Ризик лишається, статус open."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ]
     },
@@ -4776,7 +4856,7 @@
       "title": "Мобільна SQLite без шифрування",
       "severity": "unrated",
       "source": "docs/work/specs/audits/security-comprehensive-2026-08-04.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
@@ -4787,6 +4867,11 @@
           "at": "2026-11-22",
           "event": "decision",
           "note": "Відкладено 2026-11-22: мобільний контур на паузі (ADR-0094), шифрування мобільної SQLite не плануємо до рішення власника про зняття паузи. Ризик лишається, статус open."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "Рішення власника 2026-12-08: мобільні залишки відкласти до зняття паузи ADR-0094; перелік у docs/work/specs/tech-debt/mobile.md § «Знахідки аудитів, відкладені до розморожування»."
         }
       ]
     },
