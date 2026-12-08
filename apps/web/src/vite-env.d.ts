@@ -78,7 +78,8 @@ interface ImportMetaEnv {
    * `shared/components/ui/voice/resolveVoiceProvider.ts#isVoiceInputEnabled`:
    * непередбачувана поведінка на iOS standalone-PWA (гейт WebKit-бага
    * стоїть лише на Web-Speech-шляху, не на Groq) і вартість
-   * `/api/transcribe` — $1.00/добу/юзер без plan-gate.
+   * `/api/transcribe` — $1.00/добу/юзер (на час вимкнення без plan-gate;
+   * відтоді роут закрито за `requireFeature("ai.voice")`, лише Pro).
    */
   readonly VITE_ENABLE_VOICE_INPUT?: string;
 

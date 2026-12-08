@@ -45,12 +45,21 @@ export const FINYK_TOOL_NAMES = [
   "split_transaction",
   "recurring_expense",
   "export_report",
+  "update_transaction",
+  "delete_debt",
+  "delete_receivable",
+  "settle_receivable",
+  "annotate_transaction",
+  "merchant_rule",
+  "edit_subscription",
+  "edit_asset",
 ] as const;
 
 export const QUERY_FINYK_TOOL_NAMES = [
   "query_transactions",
   "aggregate_spending",
   "compare_periods",
+  "list_finyk_items",
 ] as const;
 
 export const FIZRUK_TOOL_NAMES = [
@@ -64,12 +73,20 @@ export const FIZRUK_TOOL_NAMES = [
   "suggest_workout",
   "copy_workout",
   "compare_progress",
+  "delete_workout",
+  "log_workout",
+  "edit_set",
+  "save_workout_template",
+  "mark_injury",
+  "set_active_program",
 ] as const;
 
 export const QUERY_FIZRUK_TOOL_NAMES = [
   "query_workouts",
   "exercise_progress",
   "training_stats",
+  "query_body_log",
+  "list_fizruk_items",
 ] as const;
 
 export const ROUTINE_TOOL_NAMES = [
@@ -84,6 +101,11 @@ export const ROUTINE_TOOL_NAMES = [
   "habit_stats",
   "set_habit_schedule",
   "pause_habit",
+  "delete_habit",
+  "skip_habit",
+  "add_habit_note",
+  "remove_reminder",
+  "mark_all_habits_done",
 ] as const;
 
 export const QUERY_ROUTINE_TOOL_NAMES = [
@@ -102,11 +124,24 @@ export const NUTRITION_TOOL_NAMES = [
   "suggest_meal",
   "copy_meal_from_date",
   "plan_meals_for_day",
+  "delete_meal",
+  "update_meal",
+  "add_to_pantry",
+  "apply_receipt_to_pantry",
+  "check_shopping_item",
+  "remove_shopping_item",
+  "delete_recipe",
+  "log_recipe",
+  "favorite_food",
 ] as const;
 
 export const QUERY_NUTRITION_TOOL_NAMES = [
   "query_nutrition",
   "nutrition_averages",
+  "query_pantry",
+  "query_shopping_list",
+  "query_recipes",
+  "query_foods",
 ] as const;
 
 export const CROSS_MODULE_TOOL_NAMES = [
@@ -128,6 +163,12 @@ export const UTILITY_TOOL_NAMES = [
   "save_note",
   "list_notes",
   "export_module_data",
+  "delete_note",
+  "set_profile",
+  "notification_settings",
+  "undo_last_action",
+  "set_one_time_reminder",
+  "one_time_reminders",
 ] as const;
 
 export const MEMORY_TOOL_NAMES = [

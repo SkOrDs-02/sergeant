@@ -385,6 +385,7 @@ export async function buildMeExport(
       feedback: extra.feedback,
       emailUnsubscribes: extra.emailUnsubscribes,
       waitlist: extra.waitlist,
+      chatReminders: extra.chatReminders,
       billing: {
         subscriptions: rowArray(subscriptions.rows),
       },

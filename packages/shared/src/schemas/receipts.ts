@@ -282,6 +282,10 @@ export const ReceiptSchema = z.object({
   link: ReceiptLinkSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Момент, коли продукти чека поклали в комору (міграція 183); `null` =
+   * ще ні. Optional: фронт викочується раніше за бекенд, і старий API цього
+   * поля не віддає. */
+  pantryAppliedAt: z.string().nullable().optional(),
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
@@ -301,3 +305,14 @@ export type ReceiptSaveResponse = z.infer<typeof ReceiptSaveResponseSchema>;
 // ────────────────────── GET /api/finyk/receipts/:id ───────────────────────
 export const ReceiptGetResponseSchema = z.object({ receipt: ReceiptSchema });
 export type ReceiptGetResponse = z.infer<typeof ReceiptGetResponseSchema>;
+
+// ─────────── POST /api/finyk/receipts/:id/pantry-applied ───────────
+/** Ідемпотентна позначка «чек застосовано до комори»: повторний виклик
+ * повертає момент ПЕРШОГО застосування, `alreadyApplied: true`. */
+export const ReceiptPantryAppliedResponseSchema = z.object({
+  pantryAppliedAt: z.string(),
+  alreadyApplied: z.boolean(),
+});
+export type ReceiptPantryAppliedResponse = z.infer<
+  typeof ReceiptPantryAppliedResponseSchema
+>;

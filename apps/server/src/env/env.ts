@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { aiRoutingEnvShape } from "./aiRoutingEnv.js";
-import { CHAT_VIA_OPENROUTER_DEFAULT, defaultChatModel } from "./chatModels.js";
+import {
+  CHAT_VIA_OPENROUTER_DEFAULT,
+  COACH_TIER_MODEL_DEFAULT,
+  defaultChatModel,
+} from "./chatModels.js";
 import { parseKeyRing } from "../lib/keyRing.js";
 // Хелпери винесені в `./envHelpers.js` цією гілкою; main паралельно
 // забрав LLM_*-ключі у `aiRoutingEnvShape` (PR #634), тож
@@ -203,6 +207,25 @@ const envSchema = z.object({
     z.enum(["off", "shadow", "enforce"]).default("shadow"),
   ),
 
+  /**
+   * Вибірковий реєстр інструментів першого ходу (`chat/chatToolScope.ts`):
+   *
+   *   `off`    - дефолт: повний реєстр (як було);
+   *   `screen` - коли клієнт передав `active_module` і модель БЕЗ tool search
+   *              (шлюзові gemini/deepseek/glm), моделі йдуть інструменти цього
+   *              модуля + крос-модульні + utility + memory + мета-інструмент
+   *              `more_tools`; виклик `more_tools` сервер не віддає клієнту, а
+   *              один раз повторює хід із повним реєстром.
+   *
+   * На `claude-*` (tool search) не діє: зміна набору ламає кеш префікса.
+   * Регістр і пробіли не важливі; будь-що інше валить старт.
+   * Умова зняття - `docs/engineering/architecture/feature-flags.md`.
+   */
+  CHAT_TOOL_SCOPE: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
+    z.enum(["off", "screen"]).default("off"),
+  ),
+
   CHAT_CACHE_TTL_1H: boolFromEnv(true),
 
   CHAT_RESPONSE_CACHE_TTL_MS: intFromEnv(60_000),
@@ -271,11 +294,9 @@ const envSchema = z.object({
 
   AI_PRO_FLOOR_CHAT_MODEL: stringWithDefault(defaultChatModel("floor")),
 
-  AI_PRO_STANDARD_COACH_MODEL: stringWithDefault(
-    "google/gemini-2.5-flash-lite",
-  ),
+  AI_PRO_STANDARD_COACH_MODEL: stringWithDefault(COACH_TIER_MODEL_DEFAULT),
 
-  AI_PRO_FLOOR_COACH_MODEL: stringWithDefault("google/gemini-2.5-flash-lite"),
+  AI_PRO_FLOOR_COACH_MODEL: stringWithDefault(COACH_TIER_MODEL_DEFAULT),
 
   SSE_HEARTBEAT_MS: coerceInt.positive().default(15_000),
 
@@ -634,6 +655,14 @@ const envSchema = z.object({
    * вимикати не треба. Вимкнений крок нічого не читає й не пише.
    */
   ROUTINE_STREAK_RISK_PUSH_ENABLED: boolFromEnv(true),
+
+  /**
+   * Тижневий підсумок пушем (понеділок вранці за поясом пристрою,
+   * `lib/reminders/weeklyDigestPush.ts`). Дефолт `false`: власник вмикає сам.
+   * Працює лише під `REMINDER_SWEEP_ENABLED`; адресат - люди з opt-in
+   * `user_preferences.sergeant_nudges` і push-підпискою.
+   */
+  WEEKLY_DIGEST_PUSH_ENABLED: boolFromEnv(false),
 
   MCC_BATCH_HOURLY_ENABLED: boolFromEnv(false),
 

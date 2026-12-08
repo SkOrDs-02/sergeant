@@ -10,6 +10,7 @@ import lookupReceiptHandler from "../modules/finyk/receipts/lookup.js";
 import analyzeReceiptHandler from "../modules/finyk/receipts/analyze.js";
 import saveReceiptHandler from "../modules/finyk/receipts/save.js";
 import getReceiptHandler from "../modules/finyk/receipts/get.js";
+import markReceiptPantryAppliedHandler from "../modules/finyk/receipts/pantryApplied.js";
 import screenshotAnalyzeHandler from "../modules/finyk/import/screenshotAnalyze.js";
 import statementPreviewHandler from "../modules/finyk/import/statementPreview.js";
 import commitImportHandler from "../modules/finyk/import/commit.js";
@@ -166,6 +167,17 @@ export function createFinykRouter(): Router {
       windowMs: 60_000,
     }),
     getReceiptHandler,
+  );
+  // Позначка «продукти чека вже в коморі» (міграція 183): ідемпотентна,
+  // клієнт кличе після успішного запису в комору.
+  r.post(
+    "/api/finyk/receipts/:id/pantry-applied",
+    rateLimitExpress({
+      key: "finyk:receipts-pantry-applied",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    markReceiptPantryAppliedHandler,
   );
 
   r.post(

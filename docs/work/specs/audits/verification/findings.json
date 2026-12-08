@@ -4914,7 +4914,7 @@
       "severity": "major",
       "source": "docs/work/specs/audits/verification/runs/full-2026-11-25/handoff.md",
       "sourceAnchor": "AI-tool-safety-and-errors",
-      "status": "fixed-pending-verification",
+      "status": "verified",
       "history": [
         {
           "at": "2026-11-26",
@@ -4930,8 +4930,17 @@
           "at": "2026-11-30",
           "event": "retested",
           "note": "Прод, прогін prod-2026-11-30 (docs/work/specs/audits/verification/runs/prod-2026-11-30/handoff.md): на прохання видалити витрату модель приховала її зі статистики без діалогу; шлях delete_transaction не пройдено. Статус не змінено."
+        },
+        {
+          "at": "2026-12-01",
+          "event": "retested",
+          "note": "Прод, прогін prod-2026-12-01 (docs/work/specs/audits/verification/runs/prod-2026-12-01/handoff.md): після PR #1758 «видали» щойно додану через чат витрату веде у видалення з підтвердженням (підпис операції без id, червона кнопка), у pull op=delete, приховування немає."
         }
-      ]
+      ],
+      "verification": {
+        "runId": "prod-2026-12-01",
+        "attemptId": "prod1201-AI-tool-safety-and-errors"
+      }
     },
     {
       "id": "FULL-20261126-AI-2",
@@ -5094,6 +5103,11 @@
           "at": "2026-11-30",
           "event": "retested",
           "note": "Прод, прогін prod-2026-11-30 (docs/work/specs/audits/verification/runs/prod-2026-11-30/handoff.md): пройдено поле ккал (17), тиждень Пн-Нд, «Завантажую з хмари…», кнопку «Видалити вправу», нейтральну модалку створення. Статус не змінено."
+        },
+        {
+          "at": "2026-12-01",
+          "event": "retested",
+          "note": "Прод, прогін prod-2026-12-01 (docs/work/specs/audits/verification/runs/prod-2026-12-01/handoff.md): на холодному старті Огляд і Меню Їжі під «Завантажую з хмари…» без «0 г», «Задати ціль», «Записано 0 із 4»; витрата з чату має час запису, не 00:00. Статус не змінено: решта пунктів знахідки (ковзні вікна, тиждень Пн-Нд тощо) у цьому прогоні не перевірялись."
         }
       ]
     },

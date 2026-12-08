@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.19.0",
+  "current": "8.20.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -998,6 +998,22 @@
       "releasedAt": "2026-12-01",
       "changes": [
         "sergeant-module-sync: журнал рішень (злиття патча nutrition_prefs по ключах, міграція 181; рядок журналу після злиття несе фактичну активну комору)"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.19.1": {
+      "releasedAt": "2026-12-04",
+      "changes": [
+        "bump from 8.19.0 -> 8.19.1: typo / link / freshness-only change"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.20.0": {
+      "releasedAt": "2026-12-05",
+      "changes": [
+        "bump from 8.19.1 -> 8.20.0: AGENTS.md modified; skill file added/modified"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

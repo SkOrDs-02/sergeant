@@ -20,7 +20,11 @@
  * а не омана.
  */
 
-import { categoryLabelFor } from "../../lib/hubChatActionCardsHelpers";
+import { peekUndoEntry } from "../../lib/chatActions/undoStack";
+import {
+  categoryLabelFor,
+  habitNameFor,
+} from "../../lib/hubChatActionCardsHelpers";
 import {
   finykTransactionLabel,
   normalizeFinykId,
@@ -116,8 +120,20 @@ export function summarizeDestructiveToolInput(
           : "text";
       return `модуль ${mod}, формат ${format}`;
     }
+    case "delete_habit": {
+      const rawId = input["habit_id"];
+      const id = typeof rawId === "string" ? rawId.trim() : "";
+      // Назва звички з локального стану; сирий id людині не показуємо.
+      const label = id ? habitNameFor(id) : undefined;
+      return label ? `звичка «${label}» разом з історією` : undefined;
+    }
     case "clear_pantry":
-      return "усі позиції активної комори";
+      return "усі позиції комори, у всіх місцях";
+    case "undo_last_action": {
+      // Показуємо, ЩО саме відкотиться: людина бачить дію, а не слово «скасувати».
+      const top = peekUndoEntry();
+      return top && !top.consumed ? `скасувати: ${top.summary}` : undefined;
+    }
     default:
       return undefined;
   }

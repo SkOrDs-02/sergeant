@@ -257,7 +257,7 @@ export function appendNutritionLines(lines: string[], now: Date): void {
           .slice(0, 6)
           .map(
             (m) =>
-              `${m.name || "?"} (${Math.round(m?.macros?.kcal ?? 0)} ккал)`,
+              `${m.name || "?"} (${Math.round(m?.macros?.kcal ?? 0)} ккал${m.id ? `, id:${m.id}` : ""})`,
           )
           .join(", ");
         lines.push(`[Харчування прийоми] ${mealList}`);

@@ -1,4 +1,3 @@
-import { logger } from "@shared/lib";
 import {
   formatNumberUk,
   generatePrefixedId,
@@ -10,13 +9,15 @@ import {
   canonicalFoodKey,
   deviceTimeOfDay,
   isMealTypeId,
+  isValidDayKey,
   matchFoodName,
   mealTypeByHour,
   mealTypeByNow,
   todayISODate,
 } from "@sergeant/nutrition-domain";
 import { mealGramsFromInput, pantryOfferHint } from "./nutritionPantryOffer";
-import { saveRecipeToBook } from "../../../modules/nutrition/lib/recipeBook";
+import { suggestMealText, planMealsText } from "./nutritionAdvice";
+import { handleNutritionExtraAction } from "./nutritionExtraActions";
 import { recordBodyWeight } from "../../profile/recordBodyWeight";
 import {
   deleteFizrukDailyLogEntry,
@@ -35,7 +36,6 @@ import {
   appendNutritionPantryEvent,
   loadNutritionLog,
   loadLatestNutritionPrefs,
-  loadNutritionPrefs,
   loadPantries,
   patchNutritionPrefs,
   persistNutritionLog,
@@ -56,7 +56,6 @@ import {
 import type {
   LogMealAction,
   LogWaterAction,
-  AddRecipeAction,
   AddToShoppingListAction,
   ConsumeFromPantryAction,
   SetDailyPlanAction,
@@ -67,6 +66,9 @@ import type {
   ChatAction,
   ChatActionResult,
 } from "./types";
+
+/** Стеля ккал одного запису: вище це майже напевно помилка вводу. */
+const MAX_MEAL_KCAL = 10_000;
 
 /** «1 позицію / 2 позиції / 5 позицій» у підсумку очищення комори. */
 const PANTRY_ITEM_FORMS: UaPluralForms = {
@@ -88,6 +90,18 @@ function normalizeMealTime(raw: unknown): string | null {
   return `${String(hours).padStart(2, "0")}:${match[2]}`;
 }
 
+/** Лог води з новою сумою дня; нуль чи менше прибирає ключ дня. */
+function withWaterDay(
+  log: ReturnType<typeof loadWaterLog>,
+  dateKey: string,
+  total: number,
+): ReturnType<typeof loadWaterLog> {
+  if (total > 0) return { ...log, [dateKey]: total };
+  const { [dateKey]: _removed, ...rest } = log;
+  void _removed;
+  return rest;
+}
+
 export function handleNutritionAction(
   action: ChatAction,
 ): ChatActionResult | undefined {
@@ -102,7 +116,27 @@ export function handleNutritionAction(
         amount_g,
         meal_type,
         time,
+        date: mealDate,
       } = (action as LogMealAction).input;
+      const mealName = String(name ?? "").trim();
+      if (!mealName) return "Потрібна назва страви.";
+      const kcalN = kcal == null || kcal === "" ? NaN : Number(kcal);
+      if (!Number.isFinite(kcalN) || kcalN < 0 || kcalN > MAX_MEAL_KCAL) {
+        return `Калорії мають бути числом від 0 до ${formatNumberUk(MAX_MEAL_KCAL)}. Уточни в людини й повтори, нічого не записано.`;
+      }
+      // День запису: device-local (ADR-0078), як і в `log_water`. Без `date`
+      // запис іде на сьогодні; невалідна чи майбутня дата не мовчки
+      // перетворюється на «сьогодні», бо це був би запис не в той день.
+      const todayKey = todayISODate();
+      let dayKey = todayKey;
+      if (mealDate != null && String(mealDate).trim() !== "") {
+        const d = String(mealDate).trim();
+        if (!isValidDayKey(d)) return "Дата має бути у форматі YYYY-MM-DD.";
+        if (d > todayKey) {
+          return "Не можу записати їжу на майбутній день. Назви сьогоднішню чи минулу дату.";
+        }
+        dayKey = d;
+      }
       const grams = mealGramsFromInput(amount_g);
       // Без явного прийому й часу запис ставав «Перекусом о 00:00»:
       // `normalizeMeal` бере `snack` і порожній час за замовчуванням
@@ -119,16 +153,19 @@ export function handleNutritionAction(
         : named
           ? mealTypeByHour(Number(named.slice(0, 2)))
           : mealTypeByNow(now);
-      const todayKey = todayISODate();
       const mealId = generatePrefixedId("m");
+      const macroNum = (v: unknown): number => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      };
       // `addLogEntry` runs the entry through `normalizeMeal`, filling the
       // canonical Meal shape (mealType/source/macroSource/…) the chat input
       // omits. `persistNutritionLog` mirrors to SQLite via the dual-write
       // pipeline so the module UI (which reads the warm cache) sees it.
-      persistNutritionLog(
-        addLogEntry(loadNutritionLog(), todayKey, {
+      const saved = persistNutritionLog(
+        addLogEntry(loadNutritionLog(), dayKey, {
           id: mealId,
-          name: name || "Без назви",
+          name: mealName,
           amount_g: grams,
           mealType,
           time: mealTime,
@@ -136,15 +173,18 @@ export function handleNutritionAction(
           // такому запису поле ваги з пропорційним перерахунком.
           macroSource: "chatAI",
           macros: {
-            kcal: Number(kcal) || 0,
-            protein_g: Number(protein_g) || 0,
-            fat_g: Number(fat_g) || 0,
-            carbs_g: Number(carbs_g) || 0,
+            kcal: kcalN,
+            protein_g: macroNum(protein_g),
+            fat_g: macroNum(fat_g),
+            carbs_g: macroNum(carbs_g),
           },
         }),
       );
+      // data-04: до гідратації запис відхиляється — не рапортуємо успіх.
+      if (!saved) return NUTRITION_STILL_LOADING;
       // Пропозиція списати з комори — факт для моделі, не тост (2026-11-19).
-      const result = `Прийом їжі "${name || "Без назви"}" записано: ${formatNumberUk(Math.round(Number(kcal) || 0))} ккал${pantryOfferHint(name || "", grams)}`;
+      const dayNote = dayKey === todayKey ? "" : ` (${dayKey})`;
+      const result = `Прийом їжі "${mealName}" записано${dayNote}: ${formatNumberUk(Math.round(kcalN))} ккал${pantryOfferHint(mealName, grams)}`;
       return {
         result,
         // `removeLogEntry` is idempotent (filters by id, drops the day when it
@@ -152,15 +192,15 @@ export function handleNutritionAction(
         // no-op, so this is safe to call twice.
         undo: () => {
           persistNutritionLog(
-            removeLogEntry(loadNutritionLog(), todayKey, mealId),
+            removeLogEntry(loadNutritionLog(), dayKey, mealId),
           );
         },
       };
     }
     case "log_water": {
       const { amount_ml, date: waterDate } = (action as LogWaterAction).input;
-      const ml = Math.floor(Number(amount_ml));
-      if (!Number.isFinite(ml) || ml <= 0) {
+      const raw = Math.trunc(Number(amount_ml));
+      if (!Number.isFinite(raw) || raw === 0) {
         return "Некоректна кількість води.";
       }
       const today = todayISODate();
@@ -168,84 +208,31 @@ export function handleNutritionAction(
         waterDate && /^\d{4}-\d{2}-\d{2}$/.test(waterDate) ? waterDate : today;
       const log = loadWaterLog();
       const prev = Number(log[dateKey]) || 0;
+      // Відʼємне значення зменшує день, але не нижче нуля: реально знято
+      // `ml`, а не запитане, тож undo повертає рівно знятий обсяг.
+      if (raw < 0 && prev === 0) {
+        return `За ${dateKey} води не записано, зменшувати нічого.`;
+      }
+      const ml = raw < 0 ? -Math.min(prev, -raw) : raw;
       const total = prev + ml;
       // data-04: до гідратації запис відхиляється — не рапортуємо успіх.
-      if (!saveWaterLog({ ...log, [dateKey]: total })) {
+      if (!saveWaterLog(withWaterDay(log, dateKey, total))) {
         return NUTRITION_STILL_LOADING;
       }
       return {
-        result: `Додано ${formatNumberUk(ml)} мл води (разом за ${dateKey}: ${formatNumberUk(total)} мл)`,
+        result:
+          ml > 0
+            ? `Додано ${formatNumberUk(ml)} мл води (разом за ${dateKey}: ${formatNumberUk(total)} мл)`
+            : `Зменшено воду на ${formatNumberUk(-ml)} мл (разом за ${dateKey}: ${formatNumberUk(total)} мл)`,
         // Undo віднімає рівно свої ml від поточного значення, а не
         // відновлює prev — інакше паралельні +log_water між додаванням
-        // і undo втратилися б. Якщо після віднімання лишился 0 — чистимо key.
+        // і undo втратилися б. Якщо після віднімання лишився 0 — чистимо key.
         undo: () => {
           const cur = loadWaterLog();
-          const cv = Number(cur[dateKey]) || 0;
-          const after = cv - ml;
-          if (after <= 0) {
-            const { [dateKey]: _removed, ...rest } = cur;
-            void _removed;
-            saveWaterLog(rest);
-          } else {
-            saveWaterLog({ ...cur, [dateKey]: after });
-          }
+          const after = (Number(cur[dateKey]) || 0) - ml;
+          saveWaterLog(withWaterDay(cur, dateKey, after));
         },
       };
-    }
-    case "add_recipe": {
-      const {
-        title,
-        ingredients,
-        steps,
-        servings,
-        time_minutes,
-        kcal,
-        protein_g,
-        fat_g,
-        carbs_g,
-      } = (action as AddRecipeAction).input;
-      const t = (title || "").trim();
-      if (!t) return "Потрібна назва рецепту.";
-      const payload = {
-        title: t,
-        servings:
-          servings != null && Number.isFinite(Number(servings))
-            ? Number(servings)
-            : null,
-        timeMinutes:
-          time_minutes != null && Number.isFinite(Number(time_minutes))
-            ? Number(time_minutes)
-            : null,
-        ingredients: Array.isArray(ingredients)
-          ? ingredients.map((x) => String(x)).filter(Boolean)
-          : [],
-        steps: Array.isArray(steps)
-          ? steps.map((x) => String(x)).filter(Boolean)
-          : [],
-        tips: [],
-        macros: {
-          kcal:
-            kcal != null && Number.isFinite(Number(kcal)) ? Number(kcal) : null,
-          protein_g:
-            protein_g != null && Number.isFinite(Number(protein_g))
-              ? Number(protein_g)
-              : null,
-          fat_g:
-            fat_g != null && Number.isFinite(Number(fat_g))
-              ? Number(fat_g)
-              : null,
-          carbs_g:
-            carbs_g != null && Number.isFinite(Number(carbs_g))
-              ? Number(carbs_g)
-              : null,
-        },
-      };
-      void saveRecipeToBook(payload).catch((err: unknown) => {
-        // fire-and-forget, але повний silent не хочемо — збої збереження
-        // рецепту у книгу з чату були невидимі для UX/саппорту.
-        logger.warn("[hubChat] saveRecipeToBook failed", err);
-      });
-      return `Рецепт "${t}" збережено в книгу рецептів.`;
     }
     case "add_to_shopping_list": {
       const { name, quantity, note, category } = (
@@ -535,38 +522,8 @@ export function handleNutritionAction(
         undo: () => deleteFizrukDailyLogEntry(entry),
       };
     }
-    // ── Фізрук v2 ──────────────────────────────────────────────
-    case "suggest_meal": {
-      const { focus, meal_type } = (action as SuggestMealAction).input || {};
-      const nutritionLog = loadNutritionLog();
-      const nutritionPrefs = loadNutritionPrefs();
-      const todayKey = todayISODate();
-      const todayData = nutritionLog[todayKey];
-      const meals = Array.isArray(todayData?.meals) ? todayData.meals : [];
-      const eaten = {
-        kcal: meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0),
-        protein: meals.reduce((s, m) => s + (m?.macros?.protein_g ?? 0), 0),
-        fat: meals.reduce((s, m) => s + (m?.macros?.fat_g ?? 0), 0),
-        carbs: meals.reduce((s, m) => s + (m?.macros?.carbs_g ?? 0), 0),
-      };
-      const target = {
-        kcal: nutritionPrefs.dailyTargetKcal || 2000,
-        protein: nutritionPrefs.dailyTargetProtein_g || 120,
-      };
-      const remaining = {
-        kcal: Math.max(0, target.kcal - eaten.kcal),
-        protein: Math.max(0, target.protein - eaten.protein),
-      };
-      const parts: string[] = [
-        `Зʼїдено сьогодні: ${formatNumberUk(Math.round(eaten.kcal))} ккал, ${formatNumberUk(Math.round(eaten.protein))}г білка`,
-        `Залишилось: ${formatNumberUk(Math.round(remaining.kcal))} ккал, ${formatNumberUk(Math.round(remaining.protein))}г білка`,
-      ];
-      if (focus) parts.push(`Фокус: ${focus}`);
-      if (meal_type) parts.push(`Тип прийому: ${meal_type}`);
-      return (
-        parts.join(". ") + ". Рекомендацію сформовано на основі цих даних."
-      );
-    }
+    case "suggest_meal":
+      return suggestMealText((action as SuggestMealAction).input || {});
     case "copy_meal_from_date": {
       const { source_date, meal_index } = (action as CopyMealFromDateAction)
         .input;
@@ -612,29 +569,10 @@ export function handleNutritionAction(
         },
       };
     }
-    case "plan_meals_for_day": {
-      const { target_kcal, meals_count, preferences } =
-        (action as PlanMealsForDayAction).input || {};
-      const nutritionPrefs = loadNutritionPrefs();
-      const targetKcal =
-        Number(target_kcal) || nutritionPrefs.dailyTargetKcal || 2000;
-      const count = Number(meals_count) || 3;
-      const parts: string[] = [
-        `Планую ${count} прийомів на ${formatNumberUk(targetKcal)} ккал/день`,
-        `Приблизно ${formatNumberUk(Math.round(targetKcal / count))} ккал на прийом`,
-      ];
-      if (preferences) parts.push(`Побажання: ${preferences}`);
-      if (nutritionPrefs.dailyTargetProtein_g) {
-        parts.push(
-          `Ціль білка: ${formatNumberUk(nutritionPrefs.dailyTargetProtein_g)}г/день`,
-        );
-      }
-      return (
-        parts.join(". ") + ". Рекомендацію сформовано на основі цих даних."
-      );
-    }
+    case "plan_meals_for_day":
+      return planMealsText((action as PlanMealsForDayAction).input || {});
     // ── Кросмодульні ───────────────────────────────────────────
     default:
-      return undefined;
+      return handleNutritionExtraAction(action);
   }
 }

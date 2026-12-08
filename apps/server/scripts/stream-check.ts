@@ -46,12 +46,14 @@
 
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { cliArgs } from "../src/modules/chat/toolEval/cliHelpers.js";
 
 import {
   CHAT_FIRST_TURN_REASONING_EFFORT_DEFAULT,
   CHAT_FIRST_TURN_REASONING_EFFORTS,
   type ChatFirstTurnReasoningEffort,
 } from "../src/env/aiRoutingEnv.js";
+import { PROD_CHAT_MODELS } from "../src/env/chatModels.js";
 import { withOpenRouterProviderPrefs } from "../src/lib/llm/openrouterDataPolicy.js";
 import { firstTurnReasoningFields } from "../src/modules/chat/chatReasoning.js";
 import { SYSTEM_PREFIX, TOOLS } from "../src/modules/chat/tools.js";
@@ -316,6 +318,7 @@ async function checkStream(
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
+    args: cliArgs(),
     options: {
       models: { type: "string" },
       "first-turn": { type: "boolean" },
@@ -368,10 +371,11 @@ async function main(): Promise<void> {
     return;
   }
 
-  const models = (
-    values.models ??
-    "anthropic/claude-sonnet-5,anthropic/claude-haiku-4.5,google/gemini-2.5-flash-lite"
-  )
+  // Без `--models` стенд перевіряє рівно ті моделі, що стоять у слотах чату.
+  // Доти тут був зашитий список (`claude-sonnet-5`, `claude-haiku-4.5`,
+  // `gemini-2.5-flash-lite`), і жодна з трьох у проді чат не обслуговувала:
+  // зелений прогін без прапорця нічого не казав про прод-форму стріму.
+  const models = (values.models ?? PROD_CHAT_MODELS.join(","))
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean);

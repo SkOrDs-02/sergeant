@@ -617,11 +617,14 @@ export async function coachInsight(req: Request, res: Response): Promise<void> {
     const prompt = buildCoachInsightPrompt({ snapshot, memory });
 
     // Pro tiered degradation: resolveProTier picks the OpenRouter model for
-    // this Pro user's daily tier (premium gpt-5.1 → standard gemini-lite →
-    // floor free). Free/anon тут лишаються на premium — на відміну від чату,
-    // який 2026-08-06 перевели на standard. Причина в співвідношенні: у чаті
-    // це −$0.014 на повідомлення, а тут розрив gpt-5.1 → gemini-lite
-    // найбільший за якістю і дає лише ~$0.0035 на виклик. Обґрунтування — в
+    // this Pro user's daily tier (premium `claude-sonnet-4.6` → standard і
+    // floor `gemini-3.5-flash-lite`; моделі в `aiQuotaTierModels.ts`).
+    // Free/anon тут лишаються на premium — на відміну від чату, який
+    // 2026-08-06 перевели на standard. Причина в співвідношенні: у чаті це
+    // −$0.014 на повідомлення, а тут розрив premium → standard найбільший за
+    // якістю і дає лише ~$0.0035 на виклик (оцінка 2026-08, рахована ще для
+    // пари gpt-5.1 → gemini-2.5-flash-lite; для нинішньої пари не
+    // перераховувалась). Обґрунтування — в
     // `aiQuota.ts::unpaid`.
     const tier = await resolveProTier(req, res, "coach");
 

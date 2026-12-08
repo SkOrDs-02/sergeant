@@ -134,16 +134,20 @@ function visionUpstreamReady(): boolean {
  * gateway-only проді мовчки не стартував.
  */
 export function providerUpstreamReady(
-  path: Exclude<LlmPath, "vision">,
+  // `mono` — не HTTP-шлях (тому його немає в `LlmPath`), а погодинний
+  // batch-воркер MCC: він ходить через `LLM_MONO_PROVIDER`.
+  path: Exclude<LlmPath, "vision"> | "mono",
 ): boolean {
   const provider =
-    path === "coach"
-      ? env.LLM_COACH_PROVIDER
-      : path === "digest"
-        ? env.LLM_DIGEST_PROVIDER
-        : path === "readonly"
-          ? env.LLM_READONLY_PROVIDER
-          : env.LLM_NUTRITION_PROVIDER;
+    path === "mono"
+      ? env.LLM_MONO_PROVIDER
+      : path === "coach"
+        ? env.LLM_COACH_PROVIDER
+        : path === "digest"
+          ? env.LLM_DIGEST_PROVIDER
+          : path === "readonly"
+            ? env.LLM_READONLY_PROVIDER
+            : env.LLM_NUTRITION_PROVIDER;
   if (provider === "stub") return true;
   if (provider === "openrouter") return Boolean(env.OPENROUTER_API_KEY);
   return Boolean(env.ANTHROPIC_API_KEY);

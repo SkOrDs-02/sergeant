@@ -255,3 +255,41 @@ for (const outcome of [
 ]) {
   routineStreakRiskPushTotal.inc({ outcome }, 0);
 }
+
+/**
+ * Доставка одноразових нагадувань з чату (`lib/reminders/chatReminderSweep.ts`).
+ * Лейбл лише `outcome` (sent | late | expired | deduped | error): id і тексти
+ * нагадувань у метрику не кладемо (кардинальність, Hard Rule #21).
+ */
+export const chatReminderPushTotal = new client.Counter({
+  name: "chat_reminder_push_total",
+  help: "Chat one-shot reminder deliveries by outcome",
+  labelNames: ["outcome"],
+  registers: [register],
+});
+
+for (const outcome of ["sent", "late", "expired", "deduped", "error"]) {
+  chatReminderPushTotal.inc({ outcome }, 0);
+}
+
+/**
+ * Тижневий підсумок пушем (`lib/reminders/weeklyDigestPush.ts`). Лейбл лише
+ * `outcome`.
+ */
+export const weeklyDigestPushTotal = new client.Counter({
+  name: "weekly_digest_push_total",
+  help: "Weekly digest push evaluations by outcome",
+  labelNames: ["outcome"],
+  registers: [register],
+});
+
+for (const outcome of [
+  "sent_ready",
+  "sent_invite",
+  "cap_exhausted",
+  "quiet_hours",
+  "deduped",
+  "error",
+]) {
+  weeklyDigestPushTotal.inc({ outcome }, 0);
+}

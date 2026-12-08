@@ -55,8 +55,12 @@ describe("TOOL_OUTCOME_CLASS — AI-6 рішення 3 (single source of truth)"
     expect(getToolOutcomeClass("set_goal")).toBe("state-mutating");
   });
 
-  it("registry size matches the documented 77 canonical tools", () => {
-    expect(ALL_HUBCHAT_TOOL_NAMES.length).toBe(77);
-    expect(Object.keys(TOOL_OUTCOME_CLASS).length).toBe(77);
+  it("every registered tool has exactly one outcome class", () => {
+    // Було «рівно 95»: число кожен раз правили вручну в кожній гілці, що
+    // додає інструменти. Інваріант — збіг реєстру з класифікацією.
+    expect(ALL_HUBCHAT_TOOL_NAMES.length).toBeGreaterThanOrEqual(101);
+    expect(Object.keys(TOOL_OUTCOME_CLASS).length).toBe(
+      ALL_HUBCHAT_TOOL_NAMES.length,
+    );
   });
 });

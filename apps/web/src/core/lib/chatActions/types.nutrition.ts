@@ -19,12 +19,15 @@ export interface LogMealAction {
     meal_type?: string;
     /** «ГГ:ХХ»; без нього — поточний час пристрою. */
     time?: string;
+    /** YYYY-MM-DD за календарем пристрою; без нього — сьогодні. */
+    date?: string;
   };
 }
 
 export interface LogWaterAction {
   name: "log_water";
   input: {
+    /** Відʼємне зменшує день (не нижче 0). */
     amount_ml: number | string;
     date?: string;
   };
@@ -99,6 +102,80 @@ export interface PlanMealsForDayAction {
     meals_count?: number | string;
     preferences?: string;
   };
+}
+
+export interface DeleteMealAction {
+  name: "delete_meal";
+  input: { date: string; meal_id: string };
+}
+
+export interface UpdateMealAction {
+  name: "update_meal";
+  input: {
+    date: string;
+    meal_id: string;
+    name?: string;
+    kcal?: number | string;
+    protein_g?: number | string;
+    fat_g?: number | string;
+    carbs_g?: number | string;
+    meal_type?: string;
+  };
+}
+
+export interface AddToPantryAction {
+  name: "add_to_pantry";
+  input: {
+    name: string;
+    qty?: number | string;
+    unit?: string;
+    place?: string;
+  };
+}
+
+export interface ApplyReceiptToPantryAction {
+  name: "apply_receipt_to_pantry";
+  input: { receipt_id: number | string };
+}
+
+export interface CheckShoppingItemAction {
+  name: "check_shopping_item";
+  input: { name: string; checked?: boolean };
+}
+
+export interface RemoveShoppingItemAction {
+  name: "remove_shopping_item";
+  input: { name: string };
+}
+
+export interface QueryRecipesAction {
+  name: "query_recipes";
+  input: { query?: string };
+}
+
+export interface DeleteRecipeAction {
+  name: "delete_recipe";
+  input: { recipe_id: string };
+}
+
+export interface LogRecipeAction {
+  name: "log_recipe";
+  input: {
+    recipe_id: string;
+    servings?: number | string;
+    meal_type?: string;
+    date?: string;
+  };
+}
+
+export interface QueryFoodsAction {
+  name: "query_foods";
+  input: { query: string; limit?: number | string };
+}
+
+export interface FavoriteFoodAction {
+  name: "favorite_food";
+  input: { action: "add" | "remove" | "list"; food_id?: string };
 }
 
 // ─── Domain entities (зберігаються в localStorage) ──────────────────────────

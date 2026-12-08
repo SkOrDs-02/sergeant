@@ -188,6 +188,33 @@ export async function mirrorFinykChatMonthlyPlan(
   monthlyPlanJson: string,
   prevMonthlyPlanJson?: string,
 ): Promise<boolean> {
+  return mirrorFinykChatPrefs(
+    { monthlyPlanJson },
+    prevMonthlyPlanJson !== undefined
+      ? { monthlyPlanJson: prevMonthlyPlanJson }
+      : {},
+  );
+}
+
+/**
+ * Точкова зміна полів `finyk_prefs` з чату: план, список «не враховувати в
+ * статистиці» (`excludedStatTxIdsJson`) і `prefs_json` з правилами мерчантів
+ * (`prefsJson`). Решту полів рядка беремо з кешу, тож чат не затирає їх
+ * дефолтами. `prev` — знімок змінюваних полів ДО оптимістичного патча кешу
+ * (див. `finykChatWrite`): без нього база для diff-а вже містила б нове
+ * значення, і апсерт зник би як no-op.
+ */
+export type FinykChatPrefsPatch = Partial<
+  Pick<
+    FinykPrefsSnapshot,
+    "monthlyPlanJson" | "excludedStatTxIdsJson" | "prefsJson"
+  >
+>;
+
+export async function mirrorFinykChatPrefs(
+  patch: FinykChatPrefsPatch,
+  prev: FinykChatPrefsPatch = {},
+): Promise<boolean> {
   const rt = await resolveChatDualWriteRuntime();
   if (!rt) return false;
 
@@ -208,27 +235,31 @@ export async function mirrorFinykChatMonthlyPlan(
 
   const base: FinykPrefsSnapshot = {
     monthlyPlanJson:
-      prevMonthlyPlanJson ?? safeStringify(cache.monthlyPlan ?? {}, "{}"),
+      prev.monthlyPlanJson ?? safeStringify(cache.monthlyPlan ?? {}, "{}"),
     showBalance: cache.showBalance ?? true,
-    excludedStatTxIdsJson: safeStringify(cache.excludedStatTxIds ?? [], "[]"),
+    excludedStatTxIdsJson:
+      prev.excludedStatTxIdsJson ??
+      safeStringify(cache.excludedStatTxIds ?? [], "[]"),
     dismissedRecurringJson: safeStringify(cache.dismissedRecurring ?? [], "[]"),
-    // Чат знає лише місячний план, а `prefs_json` пишеться дослівно: без
+    // Чат знає лише частину полів, а `prefs_json` пишеться дослівно: без
     // правил із кешу цей апсерт обнулив би їх разом із планом.
-    prefsJson: serializePrefsJson(cache.merchantRules, cache.cashOnHand),
+    prefsJson:
+      prev.prefsJson ??
+      serializePrefsJson(cache.merchantRules, cache.cashOnHand),
   };
 
   // До першого pull prefs не відправляємо (правило `prefsWriteGate`), але й не
   // губимо: зміна відкладається і накладається дельтою після pull.
   if (!isFinykPrefsWritable()) {
-    // Патч лише плану накладається на вже відкладену зміну, а не замінює її.
-    deferFinykPrefsPatch(base, { monthlyPlanJson });
+    // Патч накладається на вже відкладену зміну, а не замінює її.
+    deferFinykPrefsPatch(base, patch);
     watchInitialPullForDeferred();
     return true;
   }
 
   const ops = diffFinykDualWriteOps(
     stateWithSlice("prefs", base),
-    stateWithSlice("prefs", { ...base, monthlyPlanJson }),
+    stateWithSlice("prefs", { ...base, ...patch }),
   );
   return applyOpsAndRefresh(rt, ops);
 }

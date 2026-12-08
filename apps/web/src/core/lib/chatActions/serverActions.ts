@@ -44,10 +44,28 @@ import {
   chatExpenseDayKey,
   chatExpenseInstant,
 } from "./finykActions/chatExpenseInstant";
+import { importMonobankRange } from "./finykActions/monobank";
+import { handleAddRecipe } from "./nutritionRecipeAction";
+import { deleteRecipe, logRecipe, queryRecipes } from "./nutritionRecipeTools";
+import { favoriteFood, queryFoods } from "./nutritionFoodTools";
+import { applyReceiptToPantryChat } from "./receiptPantryAction";
+import { oneTimeReminders, setOneTimeReminder } from "./chatReminderActions";
 import type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
+import type {
+  AddRecipeAction,
+  ApplyReceiptToPantryAction,
   ChatAction,
   ChatActionResult,
   CreateTransactionAction,
+  DeleteRecipeAction,
+  FavoriteFoodAction,
+  ImportMonobankRangeAction,
+  QueryFoodsAction,
+  LogRecipeAction,
+  QueryRecipesAction,
   RecallMemoryAction,
 } from "./types";
 
@@ -315,6 +333,26 @@ export async function handleAsyncChatAction(
       return handleRecallMemory(action as RecallMemoryAction);
     case "create_transaction":
       return handleCreateTransaction(action as CreateTransactionAction);
+    case "import_monobank_range":
+      return importMonobankRange(action as ImportMonobankRangeAction);
+    case "add_recipe":
+      return handleAddRecipe(action as AddRecipeAction);
+    case "query_recipes":
+      return queryRecipes((action as QueryRecipesAction).input);
+    case "delete_recipe":
+      return deleteRecipe((action as DeleteRecipeAction).input);
+    case "log_recipe":
+      return logRecipe((action as LogRecipeAction).input);
+    case "query_foods":
+      return queryFoods((action as QueryFoodsAction).input);
+    case "favorite_food":
+      return favoriteFood((action as FavoriteFoodAction).input);
+    case "apply_receipt_to_pantry":
+      return applyReceiptToPantryChat(action as ApplyReceiptToPantryAction);
+    case "set_one_time_reminder":
+      return setOneTimeReminder(action as SetOneTimeReminderAction);
+    case "one_time_reminders":
+      return oneTimeReminders(action as OneTimeRemindersAction);
     default:
       return undefined;
   }
@@ -327,4 +365,14 @@ export async function handleAsyncChatAction(
 export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "recall_memory",
   "create_transaction",
+  "import_monobank_range",
+  "add_recipe",
+  "query_recipes",
+  "delete_recipe",
+  "log_recipe",
+  "query_foods",
+  "favorite_food",
+  "apply_receipt_to_pantry",
+  "set_one_time_reminder",
+  "one_time_reminders",
 ]);

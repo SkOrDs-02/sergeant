@@ -131,6 +131,39 @@ describe("setBudgetLimit", () => {
     expect(saved[0]!.limit).toBe(2000);
   });
 
+  it("не перезаписує комбо-ліміт, перша категорія якого збігається, а створює окремий з попередженням", () => {
+    seedCache({
+      budgets: [
+        {
+          id: "combo",
+          type: "limit",
+          categoryId: "food",
+          categoryIds: ["food", "restaurant"],
+          limit: 9000,
+        },
+      ],
+    });
+    const out = setBudgetLimit({
+      name: "set_budget_limit",
+      input: { category_id: "food", limit: 3000 },
+    });
+    assertUndoable(out);
+    const saved = writes.get("finyk_budgets") as Array<{
+      id: string;
+      limit: number;
+      categoryIds?: string[];
+      period?: string;
+      createdAt?: string;
+    }>;
+    expect(saved).toHaveLength(2);
+    expect(saved.find((b) => b.id === "combo")!.limit).toBe(9000);
+    const created = saved.find((b) => b.id !== "combo")!;
+    expect(created.categoryIds).toEqual(["food"]);
+    expect(created.period).toBe("month");
+    expect(created.createdAt).toBeTruthy();
+    expect(out.result).toContain("входить ще й в інший ліміт");
+  });
+
   it("B39: undo restores the previous limit on an existing budget", () => {
     seedCache({
       budgets: [
@@ -313,6 +346,22 @@ describe("setMonthlyPlan", () => {
 });
 
 describe("updateBudget", () => {
+  it("scope=limit створює ліміт з періодом і createdAt (раніше без них)", () => {
+    seedCache({ budgets: [] });
+    const out = updateBudget(
+      ub({ scope: "limit", category_id: "food", limit: 1500 }),
+    );
+    assertUndoable(out);
+    const saved = writes.get("finyk_budgets") as Array<{
+      period?: string;
+      createdAt?: string;
+      categoryIds?: string[];
+    }>;
+    expect(saved[0]!.period).toBe("month");
+    expect(saved[0]!.createdAt).toBeTruthy();
+    expect(saved[0]!.categoryIds).toEqual(["food"]);
+  });
+
   it("rejects scope='limit' without a category_id", () => {
     expect(updateBudget(ub({ scope: "limit", limit: 100 }))).toContain(
       "потрібен category_id",

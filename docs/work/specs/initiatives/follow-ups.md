@@ -1,6 +1,6 @@
 # Initiative follow-ups
 
-> **Last validated:** 2026-11-30 by @Skords-01. **Next review:** 2027-02-28.
+> **Last validated:** 2026-12-01 by @Skords-01. **Next review:** 2027-03-01.
 > **Status:** Active
 
 <!-- AUTO-GENERATED FILE. Do not edit by hand. Regenerate via `pnpm docs:gen-initiative-followups`. -->

@@ -77,9 +77,11 @@ vi.mock("./config.js", () => ({
     role: "test",
   },
 }));
-vi.mock("./db.js", () => ({
-  pool: { end: vi.fn(async () => undefined) },
-}));
+vi.mock("./db.js", () => {
+  const pool = { end: vi.fn(async () => undefined) };
+  // `routes/reminders.ts` бере пул дефолтним імпортом.
+  return { pool, default: pool };
+});
 vi.mock("./env.js", () => ({
   env: indexMocks.env,
 }));
