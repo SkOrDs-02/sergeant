@@ -1,6 +1,7 @@
 import { cn } from "@shared/lib/ui/cn";
 import { fieldFocus } from "@shared/components/ui/Input";
 import { Tooltip } from "@shared/components/ui/Tooltip";
+import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
 import { useSpeech } from "../hooks/useSpeech";
@@ -207,6 +208,10 @@ export function ChatInput({
       ) : null}
       <button
         type="button"
+        // Кнопку тапають з відкритою клавіатурою: без цього `mousedown`
+        // гасив фокус поля, аркуш чату падав на висоту клавіатури до
+        // `mouseup`, і перший тап губився (`keepFieldFocus.ts`).
+        {...keepFieldFocusProps}
         onClick={onSend}
         disabled={loading || !input.trim() || !online}
         className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
