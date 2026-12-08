@@ -354,3 +354,38 @@ export function isFullyRecovered(
 ): boolean {
   return row?.status === "green" && row?.lastAt != null;
 }
+
+/** Підпис загального стану відновлення для карток хаба (коуч, дайджест). */
+export type OverallRecoveryLabel =
+  | "Немає даних"
+  | "Відновлення"
+  | "Часткове відновлення"
+  | "Готовий до тренування";
+
+/**
+ * Один підпис «як тіло» поверх канонічної помʼязової моделі.
+ *
+ * AI-CONTEXT: (UNIFY 2.19, рішення власника 2026-11-22) хаб раніше рахував
+ * власну спрощену модель «годин від старту останнього тренування» (20/44 год)
+ * і розходився з модулем Фізрука. Тепер підпис виводиться з тих самих
+ * статусів `computeRecoveryBy`: хоч один червоний мʼяз → «Відновлення»,
+ * жовтий → «Часткове відновлення», усі навантажені зелені → «Готовий».
+ * Без завершених тренувань → «Немає даних».
+ */
+export function overallRecoveryLabel(
+  workouts: Array<Partial<Workout>> = [],
+  musclesUk: Record<string, string> = {},
+  nowMs: number = Date.now(),
+  dailyLogEntries: Array<Partial<DailyLogEntry>> = [],
+): OverallRecoveryLabel {
+  const completed = (workouts || []).filter((w) => w?.endedAt);
+  if (completed.length === 0) return "Немає даних";
+  const by = computeRecoveryBy(completed, musclesUk, nowMs, dailyLogEntries);
+  let yellow = false;
+  for (const m of Object.values(by)) {
+    if (m.lastAt == null) continue;
+    if (m.status === "red") return "Відновлення";
+    if (m.status === "yellow") yellow = true;
+  }
+  return yellow ? "Часткове відновлення" : "Готовий до тренування";
+}

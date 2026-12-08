@@ -55,7 +55,11 @@ import {
   averageKcalGoalForDays,
   calcNutritionPeriodAverages,
 } from "@sergeant/nutrition-domain";
-import { itemTonnageKg, workoutTonnageKg } from "@sergeant/fizruk-domain";
+import {
+  itemTonnageKg,
+  overallRecoveryLabel,
+  workoutTonnageKg,
+} from "@sergeant/fizruk-domain";
 import { formatDayRangeUk } from "@shared/lib/time/dayKeyLabel";
 import type { MonthlyPlan } from "@finyk/hooks/useStorage.types";
 import { failedCopy } from "@shared/i18n/failedCopy";
@@ -269,19 +273,16 @@ export function aggregateFizruk(weekKey: string): FizrukAggregate | null {
     .slice(0, 3)
     .map(([name, vol]) => ({ name, totalVolume: Math.round(vol) }));
 
-  const allCompleted = workouts.filter((w) => w.endedAt);
-  const sorted = [...allCompleted].sort(
-    (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
+  // UNIFY 2.19: підпис з канонічної помʼязової моделі Фізрука, а не
+  // власних порогів 20/44 год (рішення власника 2026-11-22).
+  const recoveryLabel = overallRecoveryLabel(
+    workouts,
+    // Підписи мʼязів підпису не потрібні, а каталог важкий для хаба:
+    // id мʼязів модель бере з самих тренувань.
+    {},
+    Date.now(),
+    fizruk.dailyLog.map((e) => ({ ...e })),
   );
-  const last = sorted[0];
-  let recoveryLabel = "Немає даних";
-  if (last) {
-    const hoursAgo =
-      (Date.now() - new Date(last.startedAt).getTime()) / 3_600_000;
-    if (hoursAgo < 20) recoveryLabel = "Відновлення";
-    else if (hoursAgo < 44) recoveryLabel = "Часткове відновлення";
-    else recoveryLabel = "Готовий до тренування";
-  }
 
   return {
     workoutsCount: weekWorkouts.length,
