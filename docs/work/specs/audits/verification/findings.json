@@ -3213,12 +3213,17 @@
       "title": "Понадлімітна сума витрати: `aria-invalid` без видимого тексту, submit no-op",
       "severity": "minor",
       "source": "docs/work/specs/audits/2026-08-04-global-qa-findings.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): схема суми витрати дає видиму помилку «Максимальна сума: 10 000 000 ₴» (AMOUNT_ERROR_MESSAGE too-large, apps/web/src/shared/lib/format/amount.ts:35) через helperText у ManualExpenseAmountSection.tsx:165; поле обмежене maxLength 20."
         }
       ]
     },
@@ -3254,6 +3259,11 @@
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "retriaged",
+          "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): «Quick Start» лишився тільки в коментарі (LogPastWorkoutSheet.tsx:9), aria-label «Деталі: …» бере назву звички (RoutineCalendarPanel.tsx:363). Лишились нативні input type=date/time (10 місць): їхні підписи Month/Day/Year і AM/PM залежать від мови браузера, не сторінки (html lang=\"uk\"). Потрібна перевірка в браузері або свій пікер."
         }
       ]
     },
