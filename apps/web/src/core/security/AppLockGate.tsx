@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Suspense } from "react";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { lazyImport } from "../lib/lazyImport";
 import type { AppLockProps } from "./AppLock";
@@ -28,14 +28,11 @@ function LockCurtain() {
   );
 }
 
+// AI-NOTE: без прогріву на `checking`: цей стан проходить кожен холодний
+// старт, і з PIN, і без, тож прогрів тягнув би чанк усім. Чанк лежить у
+// precache сервіс-воркера, і завіса стоїть, поки він вантажиться.
 export function AppLockGate(props: AppLockProps) {
   const { state } = props;
-
-  // Холодний старт із PIN: поки креденшел перевіряється, гріємо чанк екрана
-  // PIN, щоб після `checking` він уже був у памʼяті.
-  useEffect(() => {
-    if (state === "checking") LazyAppLock.preload();
-  }, [state]);
 
   if (state === "idle") return null;
   if (state === "checking") return <LockCurtain />;
