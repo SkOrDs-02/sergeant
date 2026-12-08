@@ -2741,6 +2741,13 @@
       "canonical_owner": "docs/start/agents/orchestration-guide.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/start/agents/owner-working-protocol.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/start/agents/owner-working-protocol.md"
+    },
+    {
       "old_path": "docs/start/agents/playbook-routing-evals.json",
       "new_path": "docs/start/agents/playbook-routing-evals.json",
       "action": "keep",
