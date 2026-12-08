@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { cn } from "@shared/lib/ui/cn";
 import { AssistantMessageBody } from "@shared/components/AssistantMessageBody";
 import { speak } from "../lib/hubChatSpeech";
+import { stripAssistantIdLeaks } from "../lib/chatDisplayText";
 import type { ChatMessage as ChatMessageData } from "../lib/hubChatUtils";
 import type {
   ChatActionCard,
@@ -235,7 +236,9 @@ function ConfirmCard({ card }: { card: ChatActionCard }) {
 }
 
 function ChatMessageImpl({ message, onSpeak, onRetry }: ChatMessageProps) {
-  const { role, text, cards } = message;
+  const { role, cards } = message;
+  const text =
+    role === "assistant" ? stripAssistantIdLeaks(message.text) : message.text;
   const interrupted = message.interrupted === true;
   const retryText =
     typeof message.retryText === "string" ? message.retryText : "";

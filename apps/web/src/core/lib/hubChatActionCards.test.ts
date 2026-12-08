@@ -41,6 +41,30 @@ describe("buildActionCard", () => {
     expect(card?.title).toMatch(/не вийшло/);
   });
 
+  it("відмови undo_last_action дають failed-картку, а не «Виконано»", () => {
+    const refusals = [
+      "Скасовувати нічого: чат у цій сесії ще нічого не змінював або це було понад 15 хвилин тому.",
+      "Остання дія застаріла (понад 15 хв): Звичку відмічено. Не відкочую.",
+      "Остання дія вже скасована: Воду записано. Попередню не чіпав.",
+      "Остання дія не має автоматичного відкату: Підхід записано. Попередні дії не чіпав.",
+    ];
+    for (const result of refusals) {
+      const card = buildActionCard({
+        name: "undo_last_action",
+        input: {},
+        result,
+      });
+      expect(card?.status, result).toBe("failed");
+      expect(card?.title).toBe("Скасування, не вийшло");
+    }
+    const done = buildActionCard({
+      name: "undo_last_action",
+      input: {},
+      result: "Скасовано: Воду записано.",
+    });
+    expect(done?.status).toBe("completed");
+  });
+
   it("title для morning_briefing/weekly_summary містить failedSuffix при failed", () => {
     const morning = buildActionCard({
       name: "morning_briefing",

@@ -31,6 +31,7 @@ import {
   MANUAL_RECORD_MODEL_HINT,
   createTransaction as createTransactionLocal,
   emitChatExpenseRoutineAutoMark,
+  undoManualExpenseCreate,
 } from "./finykActions/transactions";
 import { withChatWriteConfirm } from "./chatWrites";
 import { finykChatMirrorManualExpenses } from "./finykActions/dualWriteBridge";
@@ -222,9 +223,10 @@ function rejectedByServerMessage(err: ApiError): string {
  * (server-of-record + локальне LS-дзеркало для миттєвого UI), доходи та
  * offline-fallback лишаються на legacy LS-обробнику.
  *
- * Server-шлях не дає undo: DELETE-ендпоінта для manual-expenses ще немає,
- * тож «скасувати» означало б розсинхрон LS ↔ DB. Fallback-шлях зберігає
- * undo від `createTransactionLocal`.
+ * Undo обох шляхів однаковий (`undoManualExpenseCreate`): той самий
+ * soft-delete, яким `delete_transaction` прибирає серверний запис, sync
+ * доносить `deleted_at` у `finyk_manual_expenses`. До 2026-12-08 серверний
+ * шлях undo не мав, і «скасуй» після «запиши каву» відмовляв (живий QA чату).
  */
 async function handleCreateTransaction(
   action: CreateTransactionAction,
@@ -297,7 +299,10 @@ async function handleCreateTransaction(
       ? resolveExpenseCategoryMeta(category.trim(), getCategories())
       : undefined;
     const label = meta?.label || category?.trim() || "";
-    return `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})${MANUAL_RECORD_MODEL_HINT}`;
+    return {
+      result: `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})${MANUAL_RECORD_MODEL_HINT}`,
+      undo: () => undoManualExpenseCreate(expense.id),
+    };
   } catch (err) {
     // 4xx (крім 401) — сервер відхилив САМ запис (валідація, межі, тариф):
     // локальний фолбек обійшов би ці межі, а sync донiс би запис на сервер,

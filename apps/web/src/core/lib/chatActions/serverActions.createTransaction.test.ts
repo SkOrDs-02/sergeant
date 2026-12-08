@@ -28,6 +28,7 @@ vi.mock("../../../modules/finyk/lib/sqliteWriter", () => ({
 }));
 
 import { handleAsyncChatAction } from "./serverActions";
+import { triggerManualExpenseDeleteSqliteMirror } from "../../../modules/finyk/lib/sqliteWriter";
 import {
   finykChatMirrorManualExpenses,
   finykChatWrite,
@@ -117,6 +118,27 @@ describe("create_transaction · автовідмітка Рутини", () => {
     await run({ type: "income", amount: 5000 });
     await flush();
     expect(autoMarks).toEqual([]);
+  });
+});
+
+describe("create_transaction · undo серверного шляху", () => {
+  it("витрата на сервері повертає undo, що прибирає саме цей запис", async () => {
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "srv-1", date: "2026-11-18" },
+    });
+    const out = await handleAsyncChatAction({
+      name: "create_transaction",
+      input: { amount: 80, description: "хліб" },
+    } as unknown as ChatAction);
+    if (out == null || typeof out === "string") {
+      throw new Error("очікував результат з undo");
+    }
+    expect(out.result).toContain("записано на сервері");
+    expect(typeof out.undo).toBe("function");
+    out.undo?.();
+    expect(
+      vi.mocked(triggerManualExpenseDeleteSqliteMirror),
+    ).toHaveBeenCalledWith("srv-1");
   });
 });
 
