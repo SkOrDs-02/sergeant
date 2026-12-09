@@ -8,8 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 interface MigrateOptions {
   onTransferStart?: () => void;
 }
-const migrate =
-  vi.fn<(options?: MigrateOptions) => Promise<{ migratedRows: number }>>();
+const migrate = vi.fn<
+  (options?: MigrateOptions) => Promise<{
+    migratedRows: number;
+    sourceRows?: number;
+  }>
+>();
 const success = vi.fn();
 const warning = vi.fn();
 const bootReader = vi.fn(async () => ({ pullOnce: vi.fn() }));
@@ -52,6 +56,15 @@ vi.mock("../db/sqlite.js", () => ({
     return switchSqliteUser();
   },
 }));
+const trackHandoff = vi.hoisted(() => vi.fn());
+vi.mock("./anonymousLeftoversOnLogout", () => ({
+  trackAnonymousHandoff: (userId: string, run: Promise<unknown>) => {
+    trackHandoff(userId, run);
+    run.catch(() => undefined);
+  },
+}));
+const captureException = vi.hoisted(() => vi.fn());
+vi.mock("../observability/sentry", () => ({ captureException }));
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({ success, warning }),
 }));
@@ -86,7 +99,10 @@ describe("AnonymousDataMigrationProvider", () => {
     warning.mockReset();
     bootReader.mockClear();
     bootWriter.mockClear();
-    switchSqliteUser.mockClear();
+    switchSqliteUser.mockReset();
+    switchSqliteUser.mockResolvedValue(undefined);
+    captureException.mockClear();
+    trackHandoff.mockClear();
     repairOutbox.mockClear();
     bootOrder.length = 0;
     localStorage.clear();
@@ -100,23 +116,72 @@ describe("AnonymousDataMigrationProvider", () => {
       expect(markAnonPartitionCleanIfUnchanged(null)).toBe(true);
     }
 
-    it("renders children at once without probing or opening the anonymous partition", async () => {
+    it("renders children only after the user partition is active, without probing or opening the anonymous one", async () => {
       setClean();
       renderAt("/", <p>app</p>);
-      expect(screen.getByText("app")).toBeTruthy();
+      expect(await screen.findByText("app")).toBeTruthy();
       await waitFor(() => expect(bootWriter).toHaveBeenCalled());
       expect(migrate).not.toHaveBeenCalled();
       expect(bootOrder).not.toContain("switch:null");
+      expect(bootOrder[0]).toBe("switch:user-1");
       expect(success).not.toHaveBeenCalled();
       expect(
         performance.getEntriesByName("anon-gate:probe-skipped"),
+      ).toHaveLength(1);
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
       ).toHaveLength(1);
       expect(performance.getEntriesByName("anon-gate:fast-path")).toHaveLength(
         1,
       );
     });
 
-    it("boots sync exactly once under StrictMode, then repairs the outbox in the background", async () => {
+    it("keeps children and the ready flag back until switchSqliteUser resolves, showing the hub skeleton instead of the panel", async () => {
+      setClean();
+      let release!: () => void;
+      switchSqliteUser.mockImplementation(
+        () => new Promise<void>((done) => (release = done)),
+      );
+      const seen: boolean[] = [];
+      function Probe() {
+        seen.push(useAnonymousDataMigrationReady());
+        return <p>app</p>;
+      }
+      renderAt("/", <Probe />);
+      // Довше за PROBE_GRACE_MS: панелі «Завантаження…» з`являтись не мусить.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, PROBE_GRACE_MS + 100));
+      });
+      expect(screen.queryByText("app")).not.toBeInTheDocument();
+      expect(seen).toEqual([]);
+      // Скелетон хабу є, панелі переносу (`<main><section><p role=status>`) нема.
+      expect(document.querySelector("[aria-busy='true']")).not.toBeNull();
+      expect(document.querySelector("main section [role='status']")).toBeNull();
+      expect(bootReader).not.toHaveBeenCalled();
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
+      ).toHaveLength(0);
+      await act(async () => {
+        release();
+        await Promise.resolve();
+      });
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(seen.every(Boolean)).toBe(true);
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
+      ).toHaveLength(1);
+    });
+
+    it("falls back to the full probe when the partition switch fails", async () => {
+      setClean();
+      switchSqliteUser.mockRejectedValueOnce(new Error("opfs"));
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app</p>);
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(migrate).toHaveBeenCalledTimes(1);
+    });
+
+    it("switches once, repairs the outbox BEFORE booting reader/writer, exactly one boot under StrictMode", async () => {
       setClean();
       render(
         <StrictMode>
@@ -127,25 +192,42 @@ describe("AnonymousDataMigrationProvider", () => {
           </MemoryRouter>
         </StrictMode>,
       );
-      await waitFor(() => expect(repairOutbox).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(bootWriter).toHaveBeenCalledTimes(1));
+      expect(repairOutbox).toHaveBeenCalledTimes(1);
       expect(repairOutbox).toHaveBeenCalledWith("user-1");
       expect(bootReader).toHaveBeenCalledTimes(1);
-      expect(bootWriter).toHaveBeenCalledTimes(1);
       expect(switchSqliteUser).toHaveBeenCalledTimes(1);
       expect(bootOrder).toEqual([
         "switch:user-1",
+        "repair",
         "reader",
         "writer",
-        "repair",
       ]);
       expect(migrate).not.toHaveBeenCalled();
     });
 
-    it("keeps the app usable when the background repair fails to boot sync", async () => {
+    it("tracks the handoff like the empty full-path branch, so logout skips the anonymous partition", async () => {
       setClean();
-      switchSqliteUser.mockRejectedValueOnce(new Error("boom"));
+      let release!: () => void;
+      switchSqliteUser.mockImplementation(
+        () => new Promise<void>((done) => (release = done)),
+      );
       renderAt("/", <p>app</p>);
-      expect(screen.getByText("app")).toBeTruthy();
+      await waitFor(() => expect(trackHandoff).toHaveBeenCalledTimes(1));
+      expect(trackHandoff.mock.calls[0]?.[0]).toBe("user-1");
+      const run = trackHandoff.mock.calls[0]?.[1] as Promise<unknown>;
+      await act(async () => {
+        release();
+        await run;
+      });
+      await screen.findByText("app");
+    });
+
+    it("keeps the app usable when the background repair is a no-op failure", async () => {
+      setClean();
+      repairOutbox.mockRejectedValueOnce(new Error("boom"));
+      renderAt("/", <p>app</p>);
+      expect(await screen.findByText("app")).toBeTruthy();
       await waitFor(() => expect(repairOutbox).toHaveBeenCalled());
     });
 
@@ -192,6 +274,27 @@ describe("AnonymousDataMigrationProvider", () => {
       expect(migrate).toHaveBeenCalledTimes(1);
       expect(repairOutbox).not.toHaveBeenCalled();
     });
+  });
+
+  it("reports a stale CLEAN token that led to the full path when rows are found", async () => {
+    const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+    migrate.mockResolvedValue({ migratedRows: 2, sourceRows: 2 });
+    renderAt("/", <p>app</p>);
+    await screen.findByText("app");
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException.mock.calls[0]?.[1]).toMatchObject({
+      tags: { area: "anon-gate", shadow: "stale-clean" },
+    });
+  });
+
+  it("stays silent on the full path when the stale CLEAN found no rows", async () => {
+    const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+    migrate.mockResolvedValue({ migratedRows: 0, sourceRows: 0 });
+    renderAt("/", <p>app</p>);
+    await screen.findByText("app");
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it.each([

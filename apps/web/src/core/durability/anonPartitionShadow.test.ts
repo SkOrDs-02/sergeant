@@ -11,11 +11,18 @@ vi.mock("../db/sqlite.js", () => ({
 }));
 
 const preflight = vi.fn<() => Promise<"empty" | "probe">>();
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock("../observability/sentry", () => sentry);
+
 vi.mock("./anonymousPartitionPreflight.js", () => ({
   preflightAnonymousRows: () => preflight(),
 }));
 
-import { peekAnonymousPartition } from "./anonPartitionShadow";
+import {
+  AnonPartitionStaleCleanError,
+  peekAnonymousPartition,
+  reportStaleClean,
+} from "./anonPartitionShadow";
 import {
   __resetAnonPartitionStateForTests,
   markAnonPartitionCleanIfUnchanged,
@@ -29,7 +36,11 @@ beforeEach(() => {
   preflight.mockReset();
   sqlite.activeUserId = null;
   sqlite.getSqliteDb.mockReset();
-  sqlite.getSqliteDb.mockResolvedValue({ migrationClient: () => ({}) });
+  sqlite.getSqliteDb.mockResolvedValue({
+    vfs: "opfs-sahpool",
+    migrationClient: () => ({}),
+  });
+  sentry.captureException.mockReset();
 });
 
 describe("peekAnonymousPartition", () => {
@@ -79,6 +90,17 @@ describe("peekAnonymousPartition", () => {
     expect(readAnonPartitionState()).toBe("unknown");
   });
 
+  it("does not trust an empty in-memory database (follower tab)", async () => {
+    sqlite.getSqliteDb.mockResolvedValue({
+      vfs: "memory",
+      migrationClient: () => ({}),
+    });
+    preflight.mockResolvedValue("empty");
+    await peekAnonymousPartition();
+    expect(preflight).not.toHaveBeenCalled();
+    expect(readAnonPartitionState()).toBe("unknown");
+  });
+
   it("skips the database entirely when the flag is already clean", async () => {
     markAnonPartitionCleanIfUnchanged(null);
     await peekAnonymousPartition();
@@ -89,5 +111,31 @@ describe("peekAnonymousPartition", () => {
     sqlite.getSqliteDb.mockRejectedValue(new Error("opfs"));
     await expect(peekAnonymousPartition()).resolves.toBeUndefined();
     expect(readAnonPartitionState()).toBe("unknown");
+  });
+});
+
+describe("reportStaleClean", () => {
+  it("reports a clean token followed by found rows, with the stale-clean tags", () => {
+    reportStaleClean(`clean:${Date.now()}:n`, 2);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+    const [error, ctx] = sentry.captureException.mock.calls[0] ?? [];
+    expect(error).toBeInstanceOf(AnonPartitionStaleCleanError);
+    expect(ctx).toMatchObject({
+      tags: { area: "anon-gate", shadow: "stale-clean" },
+    });
+  });
+
+  it("reports a stale (>7d) clean token too: it leads to the full path", () => {
+    reportStaleClean(`clean:${Date.now() - 9 * 86_400_000}:n`, 1);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["clean token, no rows", `clean:${Date.now()}:n`, 0],
+    ["dirty token with rows", "dirty:n", 3],
+    ["no token with rows", null, 3],
+  ])("stays silent for %s", (_name, token, rows) => {
+    reportStaleClean(token, rows);
+    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 });

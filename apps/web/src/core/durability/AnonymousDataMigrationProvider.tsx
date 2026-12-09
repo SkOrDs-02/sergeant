@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-08-01
+ * Last validated: 2026-12-09
  * Status: Active
  */
 import {
@@ -38,12 +38,17 @@ import {
 } from "./anonymousDataMigration.js";
 import { repairStuckOutboxForUser } from "./anonymousOutboxRepair.js";
 import { trackAnonymousHandoff } from "./anonymousLeftoversOnLogout";
-import { readAnonPartitionState } from "./anonPartitionState";
+import {
+  readAnonPartitionState,
+  readAnonPartitionToken,
+} from "./anonPartitionState";
+import { PageLoader } from "../app/PageLoader";
 import { markSyncBootPending } from "../syncEngine/initialPullState";
 import {
   ANON_PEEK_DELAY_MS,
   markAnonGate,
   peekAnonymousPartition,
+  reportStaleClean,
 } from "./anonPartitionShadow";
 
 interface MigrationGateValue {
@@ -184,10 +189,15 @@ function readDeferred(userId: string): boolean {
  * лягли б у анонімну базу. Виклик ідемпотентний (early-return на тому ж
  * ключі), тож на успішному шляху це no-op.
  */
-async function bootSyncForUser(userId: string): Promise<void> {
+async function bootSyncForUser(
+  userId: string,
+  { switchPartition = true }: { switchPartition?: boolean } = {},
+): Promise<void> {
   try {
-    const sqlite = await import("../db/sqlite.js");
-    await sqlite.switchSqliteUser(userId);
+    if (switchPartition) {
+      const sqlite = await import("../db/sqlite.js");
+      await sqlite.switchSqliteUser(userId);
+    }
     const sync = await import("../syncEngine/singleton.js");
     await Promise.all([
       sync.bootSyncEngineReader(),
@@ -205,20 +215,48 @@ const fastPathInFlight = new Map<string, Promise<void>>();
 /**
  * Швидкий шлях (спека `anonymous-migration-fast-path.md`, PR3): прапорець
  * CLEAN доводить, що анонімних рядків нема, тож розвідки нема: анонімний файл
- * не відкривається, `switchSqliteUser(null)` не викликається. Синк
- * піднімається рівно один раз (інваріант 6), а лагодження застряглих рядків
- * черги їде у фоні вже ПІСЛЯ boot-у, коли активна партиція користувацька.
+ * не відкривається, `switchSqliteUser(null)` не викликається.
+ *
+ * AI-DANGER: перемикання на партицію користувача робимо САМІ й дітей не
+ * рендеримо, доки воно не завершилось. `activeUserKey` стартує з `anon`, а
+ * `AuthContext` партицію не перемикає (лише скидає на виході), тож діти, що
+ * зрендерились би раніше, читали б і писали в анонімну партицію й анонімний
+ * KV (його записи потім перетирають налаштування акаунта, `kvStoreBoot.ts`).
+ * `switchSqliteUser` також перечитує KV warm-cache.
+ *
+ * Повертає проміс саме перемикання: гейт чекає на нього, а ремонт черги й
+ * boot синку їдуть далі у фоні, у порядку повного шляху (перемикання,
+ * ремонт, reader/writer; інваріант 6: синк піднімається рівно раз).
  * Single-flight на користувача: StrictMode запускає ефект двічі підряд.
+ *
+ * Handoff позначаємо так само, як порожня гілка повного шляху: CLEAN довів,
+ * що за цим акаунтом нема ні рядків, ні claim, тож вихід не платить за
+ * зайве перемикання на анонімну партицію (`anonymousLeftoversOnLogout`).
+ * Збій перемикання знімає позначку.
  */
-function runFastPath(userId: string): void {
-  if (fastPathInFlight.has(userId)) return;
+function runFastPath(userId: string): Promise<void> {
+  const existing = fastPathInFlight.get(userId);
+  if (existing) return existing;
+  markAnonGate("anon-gate:probe-skipped");
   markSyncBootPending();
-  const run = bootSyncForUser(userId)
-    .then(() => repairStuckOutboxForUser(userId))
+  const switched = import("../db/sqlite.js").then((sqlite) =>
+    sqlite.switchSqliteUser(userId),
+  );
+  trackAnonymousHandoff(userId, switched);
+  const background = switched
+    .then(async () => {
+      await repairStuckOutboxForUser(userId);
+      await bootSyncForUser(userId, { switchPartition: false });
+    })
+    .catch(() => {
+      // Збій перемикання бачить гейт через `switched` і йде повною розвідкою.
+    })
     .finally(() => {
       fastPathInFlight.delete(userId);
     });
-  fastPathInFlight.set(userId, run);
+  void background;
+  fastPathInFlight.set(userId, switched);
+  return switched;
 }
 
 function runSingleFlight(
@@ -314,14 +352,12 @@ function AuthenticatedMigrationGate({
    * повторний вхід того самого користувача перемонтує гейт (`key`) і читає
    * прапорець наново.
    */
-  const [fastPath] = useState(() => {
+  const [fastPath, setFastPath] = useState(() => {
     const clean = readAnonPartitionState() === "clean";
     if (clean) markAnonGate("anon-gate:authenticated");
     return clean;
   });
-  const [state, setState] = useState<"running" | "ready" | "failed">(
-    fastPath ? "ready" : "running",
-  );
+  const [state, setState] = useState<"running" | "ready" | "failed">("running");
   /**
    * `offline` — браузер сам сказав, що інтерфейсу немає, і текст помилки
    * транспортний. Це не той самий випадок, що «перенос зламався»: користувач
@@ -355,8 +391,11 @@ function AuthenticatedMigrationGate({
     // Синк для цього користувача вже вирішено стартувати: до першого рішення
     // reader-а модулі не малюють порожній стан (FULL-20261126-ROUTINE-1/6).
     markSyncBootPending();
+    // Сирий токен ДО розвідки: `clean:` + знайдені рядки = сторож (M1).
+    const tokenBefore = readAnonPartitionToken();
     void runSingleFlight(userId, () => setTransferring(true))
       .then((result) => {
+        reportStaleClean(tokenBefore, result.sourceRows);
         setState("ready");
         if (result.migratedRows > 0 && !successToastUsers.has(userId)) {
           successToastUsers.add(userId);
@@ -395,23 +434,38 @@ function AuthenticatedMigrationGate({
 
   useEffect(() => {
     if (fastPath) {
-      // Ефект стартує після коміту, у якому діти вже відрендерені.
-      markAnonGate("anon-gate:probe-skipped");
-      markAnonGate("anon-gate:children-rendered");
-      try {
-        performance.measure(
-          "anon-gate:fast-path",
-          "anon-gate:authenticated",
-          "anon-gate:children-rendered",
-        );
-      } catch {
-        // Без User Timing вимір просто не зʼявиться.
-      }
-      runFastPath(userId);
-      return;
+      let cancelled = false;
+      runFastPath(userId).then(
+        () => {
+          if (!cancelled) setState("ready");
+        },
+        () => {
+          // Перемикання не вдалось: повна розвідка покаже збій панеллю.
+          if (!cancelled) setFastPath(false);
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
     }
     kickoff();
+    return undefined;
   }, [fastPath, kickoff, userId]);
+
+  // Позначки User Timing: діти вже в DOM після коміту зі `state === "ready"`.
+  useEffect(() => {
+    if (!fastPath || state !== "ready") return;
+    markAnonGate("anon-gate:children-rendered");
+    try {
+      performance.measure(
+        "anon-gate:fast-path",
+        "anon-gate:authenticated",
+        "anon-gate:children-rendered",
+      );
+    } catch {
+      // Без User Timing вимір просто не зʼявиться.
+    }
+  }, [fastPath, state]);
 
   // Страховка на випадок повільної розвідки: якщо вона не вклалась у
   // {@link PROBE_GRACE_MS}, показуємо панель, щоб порожній екран не виглядав
@@ -447,7 +501,7 @@ function AuthenticatedMigrationGate({
   // маршрут узагалі не потребує профільних даних). Показуємо тонку смугу
   // замість повного екрана: застосунок працює, а факт «дані ще не в профілі»
   // лишається на очах, поки не зникне сам.
-  const showDeferredNotice = !isReady && (deferred || !blocking);
+  const showDeferredNotice = !isReady && !fastPath && (deferred || !blocking);
 
   // Панель показуємо, лише коли є що сказати: почався справжній перенос, він
   // впав, або розвідка затягнулась понад {@link PROBE_GRACE_MS}. Доти рендер
@@ -455,6 +509,17 @@ function AuthenticatedMigrationGate({
   // невідмінним від звичайного буту застосунку.
   const showProgressPanel =
     transferring || state === "failed" || probeGraceElapsed;
+
+  // Швидкий шлях: перемикання партиції зазвичай коротке, тож замість
+  // порожнього полотна чи панелі (її таймера тут нема) показуємо скелетон
+  // хабу (рішення власника Q6). Діти не рендеряться: див. `runFastPath`.
+  if (!isReady && blocking && fastPath) {
+    return (
+      <MigrationGateContext.Provider value={value}>
+        <PageLoader />
+      </MigrationGateContext.Provider>
+    );
+  }
 
   if (!isReady && blocking && !deferred && !showProgressPanel) {
     return (

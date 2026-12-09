@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-07-28
+ * Last validated: 2026-12-09
  * Status: Active
  *
  * One-shot handoff of anonymous local-first rows to the first authenticated
@@ -814,7 +814,8 @@ async function runMigration(
   tracker.step = "open-source-partition";
   const sqlite = await import("../db/sqlite.js");
   await sqlite.switchSqliteUser(null);
-  const sourceClient = (await sqlite.getSqliteDb()).migrationClient();
+  const sourceHandle = await sqlite.getSqliteDb();
+  const sourceClient = sourceHandle.migrationClient();
   tracker.step = "preflight";
   let snapshot: SnapshotRow[] = [];
   // Токен ДО доказу: анонімний запис посеред розвідки зірве CLEAN нижче.
@@ -829,7 +830,9 @@ async function runMigration(
     snapshot = await snapshotAnonymousRows(sourceClient);
   }
   if (snapshot.length === 0) {
-    anonState.markAnonPartitionCleanIfUnchanged(stateToken);
+    // AI-DANGER: порожня памʼятева база (послідовник) нічого не доводить.
+    if (sourceHandle.vfs === "opfs-sahpool")
+      anonState.markAnonPartitionCleanIfUnchanged(stateToken);
     await sqlite.switchSqliteUser(targetUserId);
     // Переносити нічого, але привиди від спроб ДО стадії 2.4 могли
     // лишитись — саме сюди потрапляє пристрій із уже завершеним переносом.
@@ -923,9 +926,14 @@ async function runMigration(
 
   tracker.step = "cleanup";
   await sqlite.switchSqliteUser(null);
-  const cleanupClient = (await sqlite.getSqliteDb()).migrationClient();
-  await deleteSourceRows(cleanupClient, snapshot, claim.batch_id);
-  anonState.markAnonPartitionCleanIfUnchanged(stateToken);
+  const cleanupHandle = await sqlite.getSqliteDb();
+  await deleteSourceRows(
+    cleanupHandle.migrationClient(),
+    snapshot,
+    claim.batch_id,
+  );
+  if (cleanupHandle.vfs === "opfs-sahpool")
+    anonState.markAnonPartitionCleanIfUnchanged(stateToken);
   await sqlite.switchSqliteUser(targetUserId);
   await rekeyStuckOutboxRows(
     (await sqlite.getSqliteDb()).migrationClient(),

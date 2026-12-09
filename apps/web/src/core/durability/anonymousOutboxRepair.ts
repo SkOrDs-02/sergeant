@@ -17,10 +17,11 @@ export async function repairStuckOutboxForUser(userId: string): Promise<void> {
   try {
     const sqlite = await import("../db/sqlite.js");
     if (sqlite.readActiveSqliteUserId() !== userId) return;
-    await rekeyStuckOutboxRows(
-      (await sqlite.getSqliteDb()).migrationClient(),
-      userId,
-    );
+    const handle = await sqlite.getSqliteDb();
+    // `getSqliteDb()` міг завершитись уже після перемикання (вихід, інший
+    // акаунт): звіряємо партицію ще раз, щоб не лагодити чужу чергу.
+    if (sqlite.readActiveSqliteUserId() !== userId) return;
+    await rekeyStuckOutboxRows(handle.migrationClient(), userId);
   } catch {
     // Прибирання після успіху: збій не має шкодити старту.
   }

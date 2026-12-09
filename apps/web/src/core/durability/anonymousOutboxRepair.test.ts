@@ -37,6 +37,15 @@ describe("repairStuckOutboxForUser", () => {
     expect(rekey).not.toHaveBeenCalled();
   });
 
+  it("does nothing when the partition switched while the handle was opening", async () => {
+    sqlite.getSqliteDb.mockImplementation(async () => {
+      sqlite.active = null;
+      return { migrationClient: () => ({}) };
+    });
+    await repairStuckOutboxForUser("user-1");
+    expect(rekey).not.toHaveBeenCalled();
+  });
+
   it("never throws", async () => {
     sqlite.getSqliteDb.mockRejectedValue(new Error("boom"));
     await expect(repairStuckOutboxForUser("user-1")).resolves.toBeUndefined();
