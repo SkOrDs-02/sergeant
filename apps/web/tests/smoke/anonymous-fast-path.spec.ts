@@ -48,6 +48,34 @@ async function gateMarks(page: Page, name: string): Promise<number> {
   return page.evaluate((n) => performance.getEntriesByName(n).length, name);
 }
 
+/**
+ * Спостерігач панелі переносу (`<main><section><p role=status>`): ставимо до
+ * навігації, прапорець `__migrationPanelSeen` живе в поточному документі.
+ * Скелетон хабу (`div[aria-busy]`) цим селектором НЕ ловиться.
+ */
+async function watchMigrationPanel(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __migrationPanelSeen?: boolean };
+    const check = () => {
+      if (document.querySelector("main section [role='status']")) {
+        w.__migrationPanelSeen = true;
+      }
+    };
+    new MutationObserver(check).observe(document, {
+      childList: true,
+      subtree: true,
+    });
+  });
+}
+
+function migrationPanelSeen(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __migrationPanelSeen?: boolean })
+        .__migrationPanelSeen === true,
+  );
+}
+
 async function openSignUpForm(page: Page, email: string, password: string) {
   await waitForServiceWorkerActivated(page);
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
@@ -106,6 +134,7 @@ test("анонімний бут без даних: peek ставить CLEAN, р
 }) => {
   test.setTimeout(150_000);
   const errors = await collectPageErrors(page);
+  await watchMigrationPanel(page);
   await seedFTUX(page, "post-ftux", { extra: { finyk_manual_only_v1: "1" } });
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
   await waitForClean(page);
@@ -125,6 +154,10 @@ test("анонімний бут без даних: peek ставить CLEAN, р
     .poll(() => gateMarks(page, "anon-gate:probe-skipped"), { timeout: 30_000 })
     .toBeGreaterThan(0);
   expect(await gateMarks(page, "anon-gate:fast-path")).toBeGreaterThan(0);
+  expect(
+    await migrationPanelSeen(page),
+    "панель «Завантаження…» не мусить зʼявлятись на швидкому шляху",
+  ).toBe(false);
   await expect(
     page.getByTestId("toast-tray").getByText(SUCCESS_TOAST_TEXT),
   ).toHaveCount(0);
@@ -141,8 +174,13 @@ test("анонімна витрата: прапорець DIRTY, швидкий 
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
   await waitForClean(page);
 
+  const tokenBefore = await readFlag(page);
   await addAnonymousExpense(page, title);
-  expect(await readFlag(page)).toMatch(/^dirty:/);
+  const tokenAfter = await readFlag(page);
+  expect(tokenAfter).toMatch(/^dirty:/);
+  expect(tokenAfter, "токен мусить змінитись після анонімного запису").not.toBe(
+    tokenBefore,
+  );
 
   const { email, password } = credentials("fastpath_dirty");
   await openSignUpForm(page, email, password);
@@ -161,6 +199,8 @@ test("анонімна витрата: прапорець DIRTY, швидкий 
   await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "finyk");
   await expandTodayAndExpect(page, title);
+  // Після переносу CLEAN повернено, тож перезавантаження йде швидким шляхом.
+  expect(await gateMarks(page, "anon-gate:probe-skipped")).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -207,5 +247,23 @@ test("вихід, анонімна витрата, інший акаунт: ви
   await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "finyk");
   await expandTodayAndExpect(page, title);
+  expect(await gateMarks(page, "anon-gate:probe-skipped")).toBeGreaterThan(0);
+
+  // Перший акаунт витрати НЕ бачить: анонімний запис після його виходу не
+  // мусить прилипнути до нього.
+  await page.goto("/profile", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Вийти", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Вийти", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/sign-in/, { timeout: 30_000 });
+  await page.fill("#auth-email", first.email);
+  await page.fill("#auth-password", first.password);
+  await page.getByRole("button", { name: "Увійти", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+  await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
+  await waitForInitialSqliteRefresh(page, "finyk");
+  await expect(page.getByText(title)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
