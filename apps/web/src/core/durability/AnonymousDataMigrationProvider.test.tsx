@@ -229,6 +229,7 @@ describe("AnonymousDataMigrationProvider", () => {
       renderAt("/", <p>app</p>);
       expect(await screen.findByText("app")).toBeTruthy();
       await waitFor(() => expect(repairOutbox).toHaveBeenCalled());
+      await waitFor(() => expect(bootWriter).toHaveBeenCalled());
     });
 
     it("a write after render turns the NEXT mount into the full path", async () => {

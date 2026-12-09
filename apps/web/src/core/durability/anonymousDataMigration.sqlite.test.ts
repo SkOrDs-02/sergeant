@@ -656,6 +656,22 @@ describe("anonymous partition state flag (fast path PR2)", () => {
     expect(readAnonPartitionState()).toBe("clean");
   });
 
+  it("does not mark clean after cleanup on an in-memory partition (follower tab)", async () => {
+    markAnonPartitionDirty();
+    seed();
+    boundary.writer.flushNow.mockImplementation(async () => {
+      await acknowledge();
+    });
+    boundary.vfs = "memory";
+    try {
+      await migrateAnonymousDataToProfile(USER);
+    } finally {
+      boundary.vfs = "opfs-sahpool";
+    }
+    expect(claim()["status"]).toBe("completed");
+    expect(readAnonPartitionState()).toBe("dirty");
+  });
+
   it("stays dirty when an anonymous write lands during the transfer", async () => {
     markAnonPartitionDirty();
     seed();

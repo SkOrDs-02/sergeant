@@ -187,7 +187,8 @@ function readDeferred(userId: string): boolean {
  * впав посеред cleanup-фази, активна партиція могла лишитись анонімною, а
  * runtime резолвить клієнта на кожному тіку — тоді серверні рядки юзера
  * лягли б у анонімну базу. Виклик ідемпотентний (early-return на тому ж
- * ключі), тож на успішному шляху це no-op.
+ * ключі), тож на успішному шляху це no-op. Швидкий шлях передає
+ * `switchPartition: false`: він уже перемкнув партицію сам, до рендера дітей.
  */
 async function bootSyncForUser(
   userId: string,
@@ -237,15 +238,15 @@ const fastPathInFlight = new Map<string, Promise<void>>();
 function runFastPath(userId: string): Promise<void> {
   const existing = fastPathInFlight.get(userId);
   if (existing) return existing;
-  markAnonGate("anon-gate:probe-skipped");
   markSyncBootPending();
-  const switched = import("../db/sqlite.js").then((sqlite) =>
-    sqlite.switchSqliteUser(userId),
-  );
+  const switched = import("../db/sqlite.js")
+    .then((sqlite) => sqlite.switchSqliteUser(userId))
+    .then(() => markAnonGate("anon-gate:probe-skipped"));
   trackAnonymousHandoff(userId, switched);
   const background = switched
     .then(async () => {
-      await repairStuckOutboxForUser(userId);
+      // Інваріант 6: синк піднімається навіть тоді, коли ремонт черги впав.
+      await repairStuckOutboxForUser(userId).catch(() => undefined);
       await bootSyncForUser(userId, { switchPartition: false });
     })
     .catch(() => {
