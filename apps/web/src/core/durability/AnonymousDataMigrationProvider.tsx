@@ -36,13 +36,14 @@ import {
   migrateAnonymousDataToProfile,
   type AnonymousMigrationResult,
 } from "./anonymousDataMigration.js";
+import { repairStuckOutboxForUser } from "./anonymousOutboxRepair.js";
 import { trackAnonymousHandoff } from "./anonymousLeftoversOnLogout";
 import { readAnonPartitionState } from "./anonPartitionState";
 import { markSyncBootPending } from "../syncEngine/initialPullState";
 import {
   ANON_PEEK_DELAY_MS,
+  markAnonGate,
   peekAnonymousPartition,
-  reportAnonPartitionShadow,
 } from "./anonPartitionShadow";
 
 interface MigrationGateValue {
@@ -199,6 +200,27 @@ async function bootSyncForUser(userId: string): Promise<void> {
   }
 }
 
+const fastPathInFlight = new Map<string, Promise<void>>();
+
+/**
+ * Швидкий шлях (спека `anonymous-migration-fast-path.md`, PR3): прапорець
+ * CLEAN доводить, що анонімних рядків нема, тож розвідки нема: анонімний файл
+ * не відкривається, `switchSqliteUser(null)` не викликається. Синк
+ * піднімається рівно один раз (інваріант 6), а лагодження застряглих рядків
+ * черги їде у фоні вже ПІСЛЯ boot-у, коли активна партиція користувацька.
+ * Single-flight на користувача: StrictMode запускає ефект двічі підряд.
+ */
+function runFastPath(userId: string): void {
+  if (fastPathInFlight.has(userId)) return;
+  markSyncBootPending();
+  const run = bootSyncForUser(userId)
+    .then(() => repairStuckOutboxForUser(userId))
+    .finally(() => {
+      fastPathInFlight.delete(userId);
+    });
+  fastPathInFlight.set(userId, run);
+}
+
 function runSingleFlight(
   userId: string,
   onTransferStart?: () => void,
@@ -285,7 +307,21 @@ function AuthenticatedMigrationGate({
   blocking: boolean;
 }) {
   const { success, warning } = useToast();
-  const [state, setState] = useState<"running" | "ready" | "failed">("running");
+  /**
+   * Швидкий шлях: CLEAN прочитано СИНХРОННО на маунті (не старший за 7 діб,
+   * `anonPartitionState.ts`). UNKNOWN, DIRTY, нечитане сховище = повна
+   * розвідка (fail-safe, інваріант 2). Рішення фіксується на маунті гейта:
+   * повторний вхід того самого користувача перемонтує гейт (`key`) і читає
+   * прапорець наново.
+   */
+  const [fastPath] = useState(() => {
+    const clean = readAnonPartitionState() === "clean";
+    if (clean) markAnonGate("anon-gate:authenticated");
+    return clean;
+  });
+  const [state, setState] = useState<"running" | "ready" | "failed">(
+    fastPath ? "ready" : "running",
+  );
   /**
    * `offline` — браузер сам сказав, що інтерфейсу немає, і текст помилки
    * транспортний. Це не той самий випадок, що «перенос зламався»: користувач
@@ -310,12 +346,6 @@ function AuthenticatedMigrationGate({
   const [deferred, setDeferred] = useState(() => readDeferred(userId));
   const [transferring, setTransferring] = useState(false);
   const [probeGraceElapsed, setProbeGraceElapsed] = useState(false);
-  /**
-   * Прогноз прапорця ДО розвідки (тіньовий режим, PR2 спеки
-   * `anonymous-migration-fast-path.md`): поведінку не змінює, лише
-   * звіряється з результатом нижче.
-   */
-  const [predictedState] = useState(() => readAnonPartitionState());
 
   // Свідомо БЕЗ синхронного setState — інакше `react-hooks/set-state-in-effect`
   // ловить каскадний ререндер на маунті. Початковий стан уже `"running"`, тож
@@ -327,7 +357,6 @@ function AuthenticatedMigrationGate({
     markSyncBootPending();
     void runSingleFlight(userId, () => setTransferring(true))
       .then((result) => {
-        reportAnonPartitionShadow(predictedState, result.sourceRows);
         setState("ready");
         if (result.migratedRows > 0 && !successToastUsers.has(userId)) {
           successToastUsers.add(userId);
@@ -362,19 +391,36 @@ function AuthenticatedMigrationGate({
       .finally(() => {
         void bootSyncForUser(userId);
       });
-  }, [predictedState, success, userId]);
+  }, [success, userId]);
 
   useEffect(() => {
+    if (fastPath) {
+      // Ефект стартує після коміту, у якому діти вже відрендерені.
+      markAnonGate("anon-gate:probe-skipped");
+      markAnonGate("anon-gate:children-rendered");
+      try {
+        performance.measure(
+          "anon-gate:fast-path",
+          "anon-gate:authenticated",
+          "anon-gate:children-rendered",
+        );
+      } catch {
+        // Без User Timing вимір просто не зʼявиться.
+      }
+      runFastPath(userId);
+      return;
+    }
     kickoff();
-  }, [kickoff]);
+  }, [fastPath, kickoff, userId]);
 
   // Страховка на випадок повільної розвідки: якщо вона не вклалась у
   // {@link PROBE_GRACE_MS}, показуємо панель, щоб порожній екран не виглядав
   // як зависання. Швидкий шлях (переносити нема чого) до цього не доходить.
   useEffect(() => {
+    if (fastPath) return;
     const timer = setTimeout(() => setProbeGraceElapsed(true), PROBE_GRACE_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [fastPath]);
 
   const retry = useCallback(() => {
     setState("running");
@@ -533,4 +579,5 @@ export function useAnonymousDataMigrationReady(): boolean {
 export function __resetAnonymousMigrationSingleFlightForTests(): void {
   inFlightByUser.clear();
   successToastUsers.clear();
+  fastPathInFlight.clear();
 }

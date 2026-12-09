@@ -275,7 +275,7 @@ function rekeySharedLocalIds(
  *
  * @returns скільки рядків полагоджено — для діагностики, не для рішень.
  */
-async function rekeyStuckOutboxRows(
+export async function rekeyStuckOutboxRows(
   client: SqliteMigrationClient,
   userId: string,
 ): Promise<number> {

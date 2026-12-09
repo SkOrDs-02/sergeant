@@ -2,59 +2,26 @@
  * Last validated: 2026-11-25
  * Status: Active
  *
- * Тіньовий режим прапорця анонімної партиції і опортуністичний peek
- * (спека `anonymous-migration-fast-path.md`, PR2). Поведінку гейта тут не
- * змінено: повна розвідка йде на кожному вході, як і раніше. Прапорець лише
- * прогнозує її результат, а розбіжності «CLEAN, але рядки є» йдуть у
- * Sentry. PR3 вмикає швидкий шлях лише після того, як таких розбіжностей
- * на реальному трафіку не буде.
+ * Опортуністичний peek анонімної партиції і позначки User Timing гейта
+ * (спека `anonymous-migration-fast-path.md`, PR2/PR3). Peek ставить CLEAN,
+ * коли анонімна партиція й так відкрита; гейт на CLEAN іде швидким шляхом
+ * (`AnonymousDataMigrationProvider.tsx`). Тіньову звірку PR2
+ * (`AnonPartitionStaleCleanError`) знято в PR3: на швидкому шляху розвідки
+ * нема, тож порівнювати нема з чим.
  */
-import { addSentryBreadcrumb, captureException } from "../observability/sentry";
 import { preflightAnonymousRows } from "./anonymousPartitionPreflight.js";
 import {
   markAnonPartitionCleanIfUnchanged,
   readAnonPartitionState,
   readAnonPartitionToken,
-  type AnonPartitionState,
 } from "./anonPartitionState.js";
 
-/** Прапорець сказав CLEAN, а повна розвідка знайшла анонімні рядки. */
-export class AnonPartitionStaleCleanError extends Error {
-  override name = "AnonPartitionStaleCleanError";
-}
-
-function mark(name: string): void {
+/** Позначка User Timing; без User Timing просто не зʼявиться. */
+export function markAnonGate(name: string): void {
   try {
     performance.mark(name);
   } catch {
     // Без User Timing позначка просто не зʼявиться.
-  }
-}
-
-/**
- * Звірити прогноз прапорця, прочитаний ДО розвідки, з її результатом.
- * Ідентифікаторів і вмісту рядків тут немає: лише стан і кількість.
- */
-export function reportAnonPartitionShadow(
-  predicted: AnonPartitionState,
-  sourceRows: number,
-): void {
-  addSentryBreadcrumb({
-    category: "storage",
-    level: "info",
-    message: "anon-gate: shadow verdict",
-    data: { predicted, found: sourceRows > 0 },
-  });
-  if (predicted === "clean" && sourceRows === 0) {
-    mark("anon-gate:shadow-would-skip");
-  }
-  if (predicted === "clean" && sourceRows > 0) {
-    captureException(
-      new AnonPartitionStaleCleanError(
-        `flag predicted clean, probe found ${sourceRows} anonymous rows`,
-      ),
-      { level: "warning", tags: { area: "anon-gate", shadow: "stale-clean" } },
-    );
   }
 }
 
@@ -88,7 +55,8 @@ export async function peekAnonymousPartition(): Promise<void> {
     if ((await preflightAnonymousRows(handle.migrationClient())) !== "empty")
       return;
     if (sqlite.readActiveSqliteUserId() !== null) return;
-    if (markAnonPartitionCleanIfUnchanged(token)) mark("anon-gate:peek-clean");
+    if (markAnonPartitionCleanIfUnchanged(token))
+      markAnonGate("anon-gate:peek-clean");
   } catch {
     // Peek лише оптимізація: збій лишає стан як був.
   }

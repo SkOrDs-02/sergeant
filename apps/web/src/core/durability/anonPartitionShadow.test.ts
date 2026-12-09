@@ -1,13 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const captureException = vi.fn();
-const addSentryBreadcrumb = vi.fn();
-vi.mock("../observability/sentry", () => ({
-  captureException: (...args: unknown[]) => captureException(...args),
-  addSentryBreadcrumb: (...args: unknown[]) => addSentryBreadcrumb(...args),
-}));
-
 const sqlite = vi.hoisted(() => ({
   activeUserId: null as string | null,
   getSqliteDb: vi.fn(),
@@ -22,11 +15,7 @@ vi.mock("./anonymousPartitionPreflight.js", () => ({
   preflightAnonymousRows: () => preflight(),
 }));
 
-import {
-  AnonPartitionStaleCleanError,
-  peekAnonymousPartition,
-  reportAnonPartitionShadow,
-} from "./anonPartitionShadow";
+import { peekAnonymousPartition } from "./anonPartitionShadow";
 import {
   __resetAnonPartitionStateForTests,
   markAnonPartitionCleanIfUnchanged,
@@ -37,34 +26,10 @@ import {
 beforeEach(() => {
   localStorage.clear();
   __resetAnonPartitionStateForTests();
-  captureException.mockReset();
-  addSentryBreadcrumb.mockReset();
   preflight.mockReset();
   sqlite.activeUserId = null;
   sqlite.getSqliteDb.mockReset();
   sqlite.getSqliteDb.mockResolvedValue({ migrationClient: () => ({}) });
-});
-
-describe("reportAnonPartitionShadow", () => {
-  it("reports a stale CLEAN when the probe found rows", () => {
-    reportAnonPartitionShadow("clean", 3);
-    expect(captureException).toHaveBeenCalledTimes(1);
-    expect(captureException.mock.calls[0]?.[0]).toBeInstanceOf(
-      AnonPartitionStaleCleanError,
-    );
-  });
-
-  it.each([
-    ["clean", 0],
-    ["dirty", 3],
-    ["dirty", 0],
-    ["unknown", 5],
-    ["unknown", 0],
-  ] as const)("stays quiet for %s with %i rows", (predicted, rows) => {
-    reportAnonPartitionShadow(predicted, rows);
-    expect(captureException).not.toHaveBeenCalled();
-    expect(addSentryBreadcrumb).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("peekAnonymousPartition", () => {

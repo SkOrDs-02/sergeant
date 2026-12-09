@@ -15,6 +15,7 @@ const warning = vi.fn();
 const bootReader = vi.fn(async () => ({ pullOnce: vi.fn() }));
 const bootWriter = vi.fn(async () => ({ flushNow: vi.fn() }));
 const switchSqliteUser = vi.fn(async () => {});
+const repairOutbox = vi.fn(async (_userId: string) => {});
 // Порядок викликів між модулями — партиція мусить перемкнутись ДО boot-у,
 // інакше тік синку покладе серверні рядки в анонімну базу.
 const bootOrder: string[] = [];
@@ -28,6 +29,12 @@ vi.mock("../auth/AuthContext", () => ({
 vi.mock("./anonymousDataMigration.js", () => ({
   migrateAnonymousDataToProfile: (_userId: string, options?: MigrateOptions) =>
     migrate(options),
+}));
+vi.mock("./anonymousOutboxRepair.js", () => ({
+  repairStuckOutboxForUser: (userId: string) => {
+    bootOrder.push("repair");
+    return repairOutbox(userId);
+  },
 }));
 vi.mock("../syncEngine/singleton.js", () => ({
   bootSyncEngineReader: () => {
@@ -50,6 +57,7 @@ vi.mock("@shared/hooks/useToast", () => ({
 }));
 
 import {
+  ANON_PARTITION_STATE_KEY,
   __resetAnonPartitionStateForTests,
   markAnonPartitionCleanIfUnchanged,
   markAnonPartitionDirty,
@@ -79,6 +87,7 @@ describe("AnonymousDataMigrationProvider", () => {
     bootReader.mockClear();
     bootWriter.mockClear();
     switchSqliteUser.mockClear();
+    repairOutbox.mockClear();
     bootOrder.length = 0;
     localStorage.clear();
     performance.clearMarks();
@@ -86,19 +95,124 @@ describe("AnonymousDataMigrationProvider", () => {
     __resetAnonymousMigrationSingleFlightForTests();
   });
 
-  it("shadow mode: judges the flag read BEFORE the probe, without changing behaviour", async () => {
-    markAnonPartitionCleanIfUnchanged(null);
-    migrate.mockImplementation(async () => {
-      // Розвідка сама міняє прапорець; прогноз мусить бути знятий ДО неї.
-      markAnonPartitionDirty();
-      return { migratedRows: 0, sourceRows: 0 } as { migratedRows: number };
+  describe("fast path (CLEAN)", () => {
+    function setClean(): void {
+      expect(markAnonPartitionCleanIfUnchanged(null)).toBe(true);
+    }
+
+    it("renders children at once without probing or opening the anonymous partition", async () => {
+      setClean();
+      renderAt("/", <p>app</p>);
+      expect(screen.getByText("app")).toBeTruthy();
+      await waitFor(() => expect(bootWriter).toHaveBeenCalled());
+      expect(migrate).not.toHaveBeenCalled();
+      expect(bootOrder).not.toContain("switch:null");
+      expect(success).not.toHaveBeenCalled();
+      expect(
+        performance.getEntriesByName("anon-gate:probe-skipped"),
+      ).toHaveLength(1);
+      expect(performance.getEntriesByName("anon-gate:fast-path")).toHaveLength(
+        1,
+      );
     });
+
+    it("boots sync exactly once under StrictMode, then repairs the outbox in the background", async () => {
+      setClean();
+      render(
+        <StrictMode>
+          <MemoryRouter initialEntries={["/"]}>
+            <AnonymousDataMigrationProvider>
+              <p>app</p>
+            </AnonymousDataMigrationProvider>
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      await waitFor(() => expect(repairOutbox).toHaveBeenCalledTimes(1));
+      expect(repairOutbox).toHaveBeenCalledWith("user-1");
+      expect(bootReader).toHaveBeenCalledTimes(1);
+      expect(bootWriter).toHaveBeenCalledTimes(1);
+      expect(switchSqliteUser).toHaveBeenCalledTimes(1);
+      expect(bootOrder).toEqual([
+        "switch:user-1",
+        "reader",
+        "writer",
+        "repair",
+      ]);
+      expect(migrate).not.toHaveBeenCalled();
+    });
+
+    it("keeps the app usable when the background repair fails to boot sync", async () => {
+      setClean();
+      switchSqliteUser.mockRejectedValueOnce(new Error("boom"));
+      renderAt("/", <p>app</p>);
+      expect(screen.getByText("app")).toBeTruthy();
+      await waitFor(() => expect(repairOutbox).toHaveBeenCalled());
+    });
+
+    it("a write after render turns the NEXT mount into the full path", async () => {
+      setClean();
+      const first = renderAt("/", <p>app</p>);
+      await waitFor(() => expect(bootWriter).toHaveBeenCalled());
+      markAnonPartitionDirty();
+      first.unmount();
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app2</p>);
+      await screen.findByText("app2");
+      expect(migrate).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [
+        "a stale CLEAN (older than 7 days)",
+        () => {
+          const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+          localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+        },
+      ],
+      [
+        "a corrupted value",
+        () => {
+          localStorage.setItem(ANON_PARTITION_STATE_KEY, "clean:oops");
+        },
+      ],
+      [
+        "a CLEAN dated in the future",
+        () => {
+          localStorage.setItem(
+            ANON_PARTITION_STATE_KEY,
+            `clean:${Date.now() + 60_000}:n`,
+          );
+        },
+      ],
+    ])("falls back to the full probe for %s", async (_name, arrange) => {
+      arrange();
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app</p>);
+      await screen.findByText("app");
+      expect(migrate).toHaveBeenCalledTimes(1);
+      expect(repairOutbox).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["UNKNOWN", () => {}],
+    ["DIRTY", () => markAnonPartitionDirty()],
+  ])("%s: runs the full probe and blocks children", async (_name, arrange) => {
+    arrange();
+    let resolve!: (value: { migratedRows: number }) => void;
+    migrate.mockImplementation(() => new Promise((done) => (resolve = done)));
     renderAt("/", <p>app</p>);
-    expect(await screen.findByText("app")).toBeTruthy();
+    expect(screen.queryByText("app")).not.toBeInTheDocument();
     expect(migrate).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolve({ migratedRows: 0 });
+      await Promise.resolve();
+    });
+    await screen.findByText("app");
     expect(
-      performance.getEntriesByName("anon-gate:shadow-would-skip"),
-    ).toHaveLength(1);
+      performance.getEntriesByName("anon-gate:probe-skipped"),
+    ).toHaveLength(0);
+    expect(repairOutbox).not.toHaveBeenCalled();
   });
 
   it("blocks module children and runs one migration under StrictMode", async () => {
