@@ -49,7 +49,8 @@ async function gateMarks(page: Page, name: string): Promise<number> {
 }
 
 /**
- * Спостерігач панелі переносу (`<main><section><p role=status>`): ставимо до
+ * Спостерігач панелі переносу (`main > section > p[role=status]`; дитячі `role=status` у застосунку є й
+ * в інших місцях, наприклад картка поради): ставимо до
  * навігації, прапорець `__migrationPanelSeen` живе в поточному документі.
  * Скелетон хабу (`div[aria-busy]`) цим селектором НЕ ловиться.
  */
@@ -57,7 +58,7 @@ async function watchMigrationPanel(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as { __migrationPanelSeen?: boolean };
     const check = () => {
-      if (document.querySelector("main section [role='status']")) {
+      if (document.querySelector("main > section > p[role='status']")) {
         w.__migrationPanelSeen = true;
       }
     };
