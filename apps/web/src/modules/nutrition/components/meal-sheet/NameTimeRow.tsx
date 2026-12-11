@@ -76,7 +76,10 @@ export function NameTimeRow({
             ? // Обидва треки явні: `1fr` без `minmax(0,…)` має floor
               // min-content, а `auto` під поле часу брав ширину з контента —
               // рівно два канали, якими нативний контрол розпирає рядок.
-              "grid grid-cols-[minmax(0,1fr)_7rem] gap-3"
+              // 9rem, а не 7rem: у 12-годинному форматі «09:52 PM» з
+              // годинником не влазило й «PM» різалось до «Р» (browser-QA
+              // 2026-12-08); 9rem разом із px-3 у полі вміщує його на 320px.
+              "grid grid-cols-[minmax(0,1fr)_9rem] gap-3"
             : "grid grid-cols-1 gap-3"
         }
       >
@@ -116,6 +119,7 @@ export function NameTimeRow({
                 (див. `grid-cols` вище) і внеску контента не має взагалі.
                 Рецепт: docs/start/instructions/fix-mobile-horizontal-overflow.md */}
             <TimeField
+              className="px-3"
               value={form.time}
               onChange={(e) => field("time")(e.target.value)}
               aria-label="Час"

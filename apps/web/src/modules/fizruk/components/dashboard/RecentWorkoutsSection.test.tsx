@@ -59,6 +59,19 @@ describe("RecentWorkoutsSection", () => {
     expect(screen.getByText("1 500 кг×повт")).toBeDefined();
   });
 
+  it("тренування коротше за хвилину підписане так само, як у журналі: «менше хвилини»", () => {
+    // browser-QA 2026-12-08: те саме 31-секундне тренування було «1 хв» тут
+    // і «менше хвилини» в журналі (`formatHistoryDuration`).
+    render(
+      <RecentWorkoutsSection
+        recent={[row({ durationSec: 31 })]}
+        onSeeAll={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/менше хвилини/)).toBeDefined();
+    expect(screen.queryByText(/1\s*хв/)).toBeNull();
+  });
+
   it("uses '—' placeholders when duration or tonnage is zero/invalid", () => {
     const onSeeAll = vi.fn();
     const recent = [row({ durationSec: 0, tonnageKg: 0 })];

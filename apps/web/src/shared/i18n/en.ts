@@ -5,6 +5,7 @@ import { publicStatusEn } from "./en.publicStatus";
 import { nutritionTdeeEn } from "./en.nutritionTdee";
 import { nowPileEn } from "./en.hubNow";
 import { hubNewcomerEn } from "./en.hubNewcomer";
+import { checkEmailEn } from "./en.authCheckEmail";
 
 /**
  * Full English catalog. Top-level keys present here REPLACE the same
@@ -41,11 +42,7 @@ export const messagesEn: Partial<{
     passwordTooLong: "Password is too long.",
     emailNotVerified:
       "Your email hasn't been verified yet. Open the link in the email I sent to this address.",
-    checkEmailTitle: "Check your inbox",
-    checkEmailSentTo: "I sent an email to",
-    checkEmailBody: "Open the link in it to continue.",
-    checkEmailSpamHint: "No email after a few minutes? Check your spam folder.",
-    checkEmailBack: "Back to sign in",
+    ...checkEmailEn,
     providerNotFound: "This sign-in provider is not configured.",
     sessionFailure: "Sign-in failed. Please try again.",
 

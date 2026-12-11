@@ -294,6 +294,17 @@ describe("HubBottomNav", () => {
       expect(signIn).not.toHaveAttribute("aria-selected");
     });
 
+    it("«Налаштування» лишається останньою колонкою і в гостя: Профіль перед Опціями", () => {
+      // Вхід гостя рендериться поза tablist, тобто в DOM після «Налаштувань».
+      // Порядок колонок той самий, що в залогіненого, тримає `order-last`
+      // на «Налаштуваннях» (browser-QA 2026-12-08: «Опції, Профіль»).
+      renderNav({ onShowAuth: vi.fn() });
+      const settings = screen.getByRole("tab", { name: /Налаштування/ });
+      expect(settings.className).toMatch(/(^|\s)order-last(\s|$)/);
+      const signIn = screen.getByRole("button", { name: /Профіль/ });
+      expect(signIn.className).not.toMatch(/order-/);
+    });
+
     it("вхід «Профіль» гостя відсутній коли showProfile=true (залогінений)", () => {
       const onShowAuth = vi.fn();
       renderNav({ onShowAuth, showProfile: true });

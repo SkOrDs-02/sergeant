@@ -527,6 +527,13 @@ export const coreMessages = {
     checkEmailBody: "Відкрий посилання з нього, щоб продовжити.",
     checkEmailSpamHint: "Листа немає за кілька хвилин? Зазирни в «Спам».",
     checkEmailBack: "Повернутися до входу",
+    // Повторний лист. Відповідь однакова для будь-якої адреси (сервер не
+    // каже, чи є акаунт), тож і текст після надсилання один.
+    checkEmailResend: "Надіслати лист ще раз",
+    checkEmailResending: "Надсилаю…",
+    checkEmailResent: "Надіслав ще раз. Перевір пошту за хвилину.",
+    checkEmailResendWait: "Ще раз можна за {seconds} с",
+    checkEmailResendFailed: "Не вдалося надіслати лист. Спробуй пізніше.",
     providerNotFound: "Цей спосіб входу недоступний. Спробуй інший.",
     sessionFailure: "Не вдалося завершити вхід. Спробуй ще раз.",
 
