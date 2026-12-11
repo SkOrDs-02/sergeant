@@ -1258,8 +1258,32 @@ export function placeForFood(name: unknown): string {
   return CATEGORY_TO_PLACE[categorizeFood(head).id] ?? DEFAULT_PLACE_ID;
 }
 
+/**
+ * Рішення кешу про категорію назви (id категорії каталогу) або `undefined`,
+ * якщо рішення немає. Нормалізацію ключа (`name_norm`) робить викликач.
+ */
+export type CategoryDecisionLookup = (name: string) => string | undefined;
+
+/**
+ * Категорія з урахуванням рішення кешу (рівень 2 спеки): рішення береться
+ * ЛИШЕ там, де `basisNeedsModel(basis)`. Корпус, правило форми й порожня
+ * назва кешем не перекриваються: там категорію дала людина, а модель
+ * могла відповісти що завгодно. Невідомий id (чужа версія каталогу)
+ * відкидається, лишається детермінована категорія.
+ */
+export function categorizeFoodWithDecision(
+  name: unknown,
+  decide?: CategoryDecisionLookup,
+): FoodCategory {
+  const { category, basis } = categorizeFoodWithBasis(name);
+  if (!decide || !basisNeedsModel(basis)) return category;
+  const id = decide(String(name));
+  return (id ? BY_ID.get(id) : undefined) ?? category;
+}
+
 export function groupItemsByCategory<T extends { name?: unknown }>(
   items: readonly T[] | unknown,
+  decide?: CategoryDecisionLookup,
 ): Array<GroupedCategoryBucket<T>> {
   const buckets = new Map<string, GroupedCategoryBucket<T>>();
   for (const cat of FOOD_CATEGORIES) buckets.set(cat.id, { cat, items: [] });
@@ -1267,7 +1291,7 @@ export function groupItemsByCategory<T extends { name?: unknown }>(
 
   const arr = (Array.isArray(items) ? items : []) as readonly T[];
   arr.forEach((it, idx) => {
-    const cat = categorizeFood(it?.name);
+    const cat = categorizeFoodWithDecision(it?.name, decide);
     buckets.get(cat.id)?.items.push({ item: it, idx });
   });
 

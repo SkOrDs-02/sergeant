@@ -17,6 +17,7 @@ import {
   basisNeedsModel,
   categorizeFood,
   categorizeFoodWithBasis,
+  categorizeFoodWithDecision,
   groupItemsByCategory,
 } from "./foodCategories.js";
 
@@ -971,5 +972,63 @@ describe("фаза Б, версія каталогу", () => {
       ALL_FOOD_CATEGORIES.map((c) => c.id).join(","),
       "Змінився склад категорій: підніми PANTRY_CATALOG_VERSION у packages/shared/src/data/pantryCategories.ts і додай знімок нової версії",
     ).toBe(CATALOG_SNAPSHOT_BY_VERSION[FOOD_CATALOG_VERSION]);
+  });
+});
+
+// Рівень 2 (рішення кешу) застосовується лише там, де модель питають.
+describe("фаза Б, застосування рішення кешу", () => {
+  it("рішення міняє категорію назви без підстави-корпусу", () => {
+    // «Нут» лишається в «Іншому» (basis none), кеш каже «бобові».
+    expect(categorizeFood("Нут").id).toBe("other");
+    expect(categorizeFoodWithDecision("Нут", () => "legumes").id).toBe(
+      "legumes",
+    );
+  });
+
+  it("рішення над ключовими словами (keywords) теж діє", () => {
+    const base = categorizeFoodWithBasis("Слойка з індичкою");
+    expect(base.basis).toBe("keywords");
+    expect(
+      categorizeFoodWithDecision("Слойка з індичкою", () => "ready_meals").id,
+    ).toBe("ready_meals");
+  });
+
+  it("корпус кешем не перекривається", () => {
+    expect(categorizeFoodWithBasis("Молоко").basis).toBe("corpus");
+    expect(categorizeFoodWithDecision("Молоко", () => "sweets_snacks").id).toBe(
+      "dairy_eggs",
+    );
+  });
+
+  it("правило форми кешем не перекривається", () => {
+    const base = categorizeFoodWithBasis("Горіхи в шоколаді");
+    expect(base.basis).toBe("form-rule");
+    expect(
+      categorizeFoodWithDecision("Горіхи в шоколаді", () => "nuts_seeds").id,
+    ).toBe(base.category.id);
+  });
+
+  it("невідомий id відкидається, лишається детермінована категорія", () => {
+    expect(categorizeFoodWithDecision("Нут", () => "not_a_category").id).toBe(
+      "other",
+    );
+  });
+
+  it("без рішення поведінка не змінилась", () => {
+    expect(categorizeFoodWithDecision("Нут", () => undefined).id).toBe("other");
+    expect(categorizeFoodWithDecision("Нут").id).toBe("other");
+  });
+
+  it("groupItemsByCategory переносить спірну позицію в групу з рішення", () => {
+    const items = [{ name: "Нут" }, { name: "Молоко" }];
+    const groups = groupItemsByCategory(items, (n) =>
+      n === "Нут" ? "legumes" : "sweets_snacks",
+    );
+    const byId = Object.fromEntries(
+      groups.map((g) => [g.cat.id, g.items.map((x) => x.item.name)]),
+    );
+    expect(byId["legumes"]).toEqual(["Нут"]);
+    expect(byId["dairy_eggs"]).toEqual(["Молоко"]);
+    expect(byId["other"]).toBeUndefined();
   });
 });
