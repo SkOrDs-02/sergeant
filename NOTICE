@@ -8,3 +8,10 @@ https://github.com/yuhonas/free-exercise-db
 
 Таблиця відповідностей і скрипт оновлення:
 scripts/fizruk/fetch-exercise-images.mjs
+
+Шрифти
+
+Застосунок бандлить шрифти Manrope і JetBrains Mono через пакети
+@fontsource-variable/manrope і @fontsource-variable/jetbrains-mono.
+Ліцензія: SIL Open Font License 1.1.
+Текст ліцензії: https://openfontlicense.org/open-font-license-official-text/
