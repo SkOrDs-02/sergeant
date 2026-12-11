@@ -1,7 +1,5 @@
 import type { HttpClient } from "../httpClient";
 import type {
-  PantryCategoryMirrorEntry as SharedPantryCategoryMirrorEntry,
-  PantryCategoryMirrorResponse as SharedPantryCategoryMirrorResponse,
   PantryCategoryResolveEntry as SharedPantryCategoryResolveEntry,
   PantryCategoryResolveResponse as SharedPantryCategoryResolveResponse,
   PantryCategorySource as SharedPantryCategorySource,
@@ -233,17 +231,6 @@ export type NutritionCategorySource = SharedPantryCategorySource;
 export type NutritionCategoryResolveEntry = SharedPantryCategoryResolveEntry;
 export type NutritionCategoryResolveResponse =
   SharedPantryCategoryResolveResponse;
-export type NutritionCategoryMirrorEntry = SharedPantryCategoryMirrorEntry;
-export type NutritionCategoryMirrorResponse =
-  SharedPantryCategoryMirrorResponse;
-
-/** Курсор дзеркала: нулі й порожній рядок означають повне читання. */
-export interface NutritionCategoryMirrorParams {
-  afterMs?: number;
-  afterName?: string;
-  limit?: number;
-  signal?: AbortSignal;
-}
 
 // backup-upload / backup-download
 export interface NutritionBackupUploadResponse {
@@ -297,15 +284,13 @@ export interface NutritionEndpoints {
   /**
    * Спитати спільний кеш категорій про назви (до 30 за запит). Не списує
    * AI-квоту; відсутні рішення сервер добуває у фоні й віддає `pending`.
+   * `poll: true` для повторних опитів після `pending`: лічильник зустрічей
+   * не росте (§3 спеки).
    */
   resolveCategoryCache: (
-    body: { names: string[] },
+    body: { names: string[]; poll?: boolean },
     opts?: NutritionRequestOptions,
   ) => Promise<NutritionCategoryResolveResponse>;
-  /** Сторінка дзеркала спільного кешу для офлайн-читання. */
-  categoryCacheMirror: (
-    params?: NutritionCategoryMirrorParams,
-  ) => Promise<NutritionCategoryMirrorResponse>;
   backupUpload: (body: {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
@@ -373,18 +358,6 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
         "/api/nutrition/category-cache/resolve",
         body,
         opts,
-      ),
-    categoryCacheMirror: (params) =>
-      http.get<NutritionCategoryMirrorResponse>(
-        "/api/nutrition/category-cache",
-        {
-          query: {
-            afterMs: params?.afterMs ?? 0,
-            afterName: params?.afterName ?? "",
-            ...(params?.limit !== undefined ? { limit: params.limit } : {}),
-          },
-          signal: params?.signal,
-        },
       ),
     backupUpload: (body) =>
       postNutrition<NutritionBackupUploadResponse>(

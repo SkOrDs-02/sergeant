@@ -3,17 +3,15 @@
 // Consumer contract: спільний кеш рішень моделі про категорію товару комори
 // (фаза Б спеки `docs/work/specs/pantry-categorization-ai.md`).
 //
-//   POST /api/nutrition/category-cache/resolve  { names } -> { catalogVersion, entries }
-//   GET  /api/nutrition/category-cache?afterMs&afterName&limit -> { catalogVersion, entries, nextCursor }
+//   POST /api/nutrition/category-cache/resolve  { names, poll? } -> { catalogVersion, entries }
 //
 // Why this contract: клієнт застосовує відповідь мовчки (§8 спеки), тож дрейф
 // форми не дає видимого збою, а лише тихо ламає групування комори. Три
-// статуси `resolved | pending | skipped` розрізняє дискримінант `status`;
-// `resolvedAtMs` це число (epoch мс), а не рядок і не bigint, бо за ним
-// клієнт тримає курсор дельта-читання.
+// статуси `resolved | pending | skipped` розрізняє дискримінант `status`.
+// Дзеркала кешу немає свідомо: вільні назви несуть персональні дані.
 //
-// Response types: `NutritionCategoryResolveResponse` і
-// `NutritionCategoryMirrorResponse` виведені зі схем `@sergeant/shared`.
+// Response type: `NutritionCategoryResolveResponse` виведений зі схем
+// `@sergeant/shared`.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PactV4 } from "@pact-foundation/pact";
@@ -91,83 +89,6 @@ describe("contract @ pantry category cache", CONTRACT_SUITE_OPTIONS, () => {
           "source",
           "status",
         ]);
-      });
-  });
-
-  it("mirror: сторінка з курсором, resolvedAtMs це число (nutrition persona)", async () => {
-    await pact
-      .addInteraction()
-      .given(
-        "authenticated user-pact-001; shared category cache has more rows after the cursor",
-      )
-      .uponReceiving("a GET /api/nutrition/category-cache first page request")
-      .withRequest("GET", "/api/v1/nutrition/category-cache", (req) => {
-        req.headers({ accept: "application/json" });
-        req.query({ afterMs: "0", afterName: "", limit: "2" });
-      })
-      .willRespondWith(200, (res) => {
-        res.headers({ "content-type": "application/json" });
-        res.jsonBody({
-          catalogVersion: 1,
-          entries: [
-            {
-              nameNorm: "горох",
-              categoryId: "legumes",
-              source: "human",
-              resolvedAtMs: 1764583200123,
-            },
-            {
-              nameNorm: "нут",
-              categoryId: "legumes",
-              source: "ai",
-              resolvedAtMs: 1764583260456,
-            },
-          ],
-          nextCursor: { afterMs: 1764583260456, afterName: "нут" },
-        });
-      })
-      .executeTest(async (mockServer) => {
-        const http = createHttpClient({ baseUrl: mockServer.url });
-        const nutrition = createNutritionEndpoints(http);
-        const out = await nutrition.categoryCacheMirror({ limit: 2 });
-
-        expect(out.entries).toHaveLength(2);
-        expect(typeof out.entries[0]!.resolvedAtMs).toBe("number");
-        expect(out.nextCursor).toEqual({
-          afterMs: 1764583260456,
-          afterName: "нут",
-        });
-      });
-  });
-
-  it("mirror: остання сторінка після курсора має nextCursor null (nutrition persona)", async () => {
-    await pact
-      .addInteraction()
-      .given("authenticated user-pact-001; shared category cache is exhausted")
-      .uponReceiving("a GET /api/nutrition/category-cache last page request")
-      .withRequest("GET", "/api/v1/nutrition/category-cache", (req) => {
-        req.headers({ accept: "application/json" });
-        req.query({
-          afterMs: "1764583260456",
-          afterName: "нут",
-          limit: "2",
-        });
-      })
-      .willRespondWith(200, (res) => {
-        res.headers({ "content-type": "application/json" });
-        res.jsonBody({ catalogVersion: 1, entries: [], nextCursor: null });
-      })
-      .executeTest(async (mockServer) => {
-        const http = createHttpClient({ baseUrl: mockServer.url });
-        const nutrition = createNutritionEndpoints(http);
-        const out = await nutrition.categoryCacheMirror({
-          afterMs: 1764583260456,
-          afterName: "нут",
-          limit: 2,
-        });
-
-        expect(out.entries).toEqual([]);
-        expect(out.nextCursor).toBeNull();
       });
   });
 });
