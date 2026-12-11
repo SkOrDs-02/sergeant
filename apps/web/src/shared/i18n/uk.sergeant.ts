@@ -93,7 +93,7 @@ export const sergeantMessages = {
   chatRemindersLoadError: "Не вдалося завантажити нагадування.",
   chatRemindersRetry: "Повторити",
   chatRemindersEmpty:
-    "Заплановано нічого. Напиши в чаті: нагадай о 18:00 купити хліб",
+    "Нічого не заплановано. Напиши в чаті: нагадай о 18:00 купити хліб",
   chatRemindersCancel: "Скасувати",
   chatRemindersCancelAria: "Скасувати нагадування:",
   chatRemindersCancelError: "Не вдалося скасувати нагадування. Спробуй ще раз.",

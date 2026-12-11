@@ -135,6 +135,16 @@ describe("ChatInput", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
+  it("тап по «Надіслати» не забирає фокус у поля, тож клавіатура не закривається", () => {
+    // Без цього `mousedown` гасив фокус поля, аркуш чату падав на висоту
+    // клавіатури ще до `mouseup`, і перший тап по кнопці губився
+    // (browser-QA 2026-12-08, той самий клас, що `keepFieldFocus`).
+    render(<TestWrapper input="привіт" />);
+    const btn = screen.getByRole("button", { name: "Надіслати" });
+    const allowed = fireEvent.mouseDown(btn);
+    expect(allowed).toBe(false);
+  });
+
   it("pressing Enter in the input calls onSend when online", () => {
     const onSend = vi.fn();
     render(<TestWrapper input="test" onSend={onSend} online={true} />);

@@ -3,7 +3,7 @@
  * Status: Active
  */
 import { ModuleAccentContext } from "@shared/components/layout/ModuleAccentProvider";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ModuleShell,
   StorageErrorBanner,
@@ -181,6 +181,10 @@ function FizrukAppBody({
     navigate("workouts");
     setQuickStartRequest((n) => n + 1);
   };
+  const handleQuickStartHandled = useCallback(
+    () => setQuickStartRequest(0),
+    [],
+  );
   usePwaAction(pwaAction, onPwaActionConsumed, {
     start_workout: openStartSheet,
   });
@@ -304,6 +308,7 @@ function FizrukAppBody({
               todaySession={todaySession}
               restSession={restSession}
               quickStartRequest={quickStartRequest}
+              onQuickStartHandled={handleQuickStartHandled}
               onNavigate={(target, options) =>
                 options ? navigate(target, options) : navigate(target)
               }
