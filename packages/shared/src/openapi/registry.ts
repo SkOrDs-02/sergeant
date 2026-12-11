@@ -176,6 +176,16 @@ const ParsePantry = schemas.ParsePantrySchema.meta({
   id: "ParsePantry",
   description: "POST /api/nutrition/parse-pantry — вільний текст коморою.",
 });
+const PantryCategoryResolve = schemas.PantryCategoryResolveSchema.meta({
+  id: "PantryCategoryResolve",
+  description:
+    "POST /api/nutrition/category-cache/resolve — назви товарів, про які питаємо спільний кеш категорій.",
+});
+const PantryCategoryMirrorQuery = schemas.PantryCategoryMirrorQuerySchema.meta({
+  id: "PantryCategoryMirrorQuery",
+  description:
+    "Query для GET /api/nutrition/category-cache (keyset-курсор дзеркала).",
+});
 const BackupUpload = schemas.BackupUploadSchema.meta({
   id: "BackupUpload",
   description: "POST /api/nutrition/backup-upload — зашифрований blob.",
@@ -659,6 +669,8 @@ export const namedSchemas = {
   AnalyzePhoto,
   RefinePhoto,
   ParsePantry,
+  PantryCategoryResolve,
+  PantryCategoryMirrorQuery,
   BackupUpload,
   RecommendRecipes,
   DayPlan,
