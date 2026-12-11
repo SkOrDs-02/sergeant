@@ -17,7 +17,11 @@ vi.mock("@shared/api", () => ({
 }));
 
 import { FOOD_CATALOG_VERSION } from "@sergeant/nutrition-domain";
-import { safeRemoveLS } from "@shared/lib/storage/storage";
+import {
+  safeRemoveLS,
+  safeWriteLS,
+  webKVStore,
+} from "@shared/lib/storage/storage";
 import {
   PANTRY_CATEGORY_ASKED_KEY,
   PANTRY_CATEGORY_DECISIONS_KEY,
@@ -70,5 +74,26 @@ describe("usePantryCategoryRefine", () => {
     renderHook(() => usePantryCategoryRefine(["Нут"]));
     await flushIdle();
     expect(resolveMock).not.toHaveBeenCalled();
+  });
+
+  it("зовнішня зміна ключа рішень (onChange) оновлює пошук", () => {
+    let listener: (() => void) | undefined;
+    const spy = vi
+      .spyOn(webKVStore, "onChange")
+      .mockImplementation((key, l) => {
+        if (key === PANTRY_CATEGORY_DECISIONS_KEY) {
+          listener = () => l(null);
+        }
+        return () => {};
+      });
+    const { result } = renderHook(() => usePantryCategoryRefine([]));
+    expect(result.current).toBeUndefined();
+    safeWriteLS(PANTRY_CATEGORY_DECISIONS_KEY, {
+      v: FOOD_CATALOG_VERSION,
+      d: { нут: "legumes" },
+    });
+    act(() => listener?.());
+    expect(result.current?.("Нут")).toBe("legumes");
+    spy.mockRestore();
   });
 });

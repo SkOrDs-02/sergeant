@@ -206,4 +206,102 @@ describe("фоновий планувальник категорій", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(readDecisions()).toEqual({});
   });
+  it("назва довша за ліміт сервера не потрапляє в запит, решта пачки йде", async () => {
+    const { refiner, calls } = setup();
+    refiner.enqueue(["Нут", `Горох ${"а".repeat(121)}`, "Квасоля"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.names.sort()).toEqual(["Квасоля", "Нут"]);
+    expect(calls[0]?.names.every((n) => n.trim().length <= 120)).toBe(true);
+  });
+
+  it("4xx (крім 429) остаточний: пачку не крутимо знову, наступні йдуть", async () => {
+    const calls: Body[] = [];
+    const { refiner } = setup({
+      resolve: async (body) => {
+        calls.push(body);
+        if (calls.length === 1) {
+          throw Object.assign(new Error("400"), { status: 400 });
+        }
+        return respond(
+          body.names.map((name) => ({ status: "resolved", name })),
+        );
+      },
+    });
+    refiner.enqueue(["Нут"]);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(calls).toHaveLength(1);
+    refiner.enqueue(["Нут", "Квасоля"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.names).toEqual(["Квасоля"]);
+  });
+
+  it("enqueue під час роботи не губить пробудження", async () => {
+    let release: () => void = () => {};
+    const calls: Body[] = [];
+    const { refiner } = setup({
+      resolve: (body) => {
+        calls.push(body);
+        if (calls.length === 1) {
+          return new Promise((res) => {
+            release = () =>
+              res(
+                respond(
+                  body.names.map((name) => ({ status: "resolved", name })),
+                ),
+              );
+          });
+        }
+        return Promise.resolve(
+          respond(body.names.map((name) => ({ status: "resolved", name }))),
+        );
+      },
+    });
+    refiner.enqueue(["Нут"]);
+    await vi.advanceTimersByTimeAsync(0);
+    refiner.enqueue(["Квасоля"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(1);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.names).toEqual(["Квасоля"]);
+  });
+
+  it("відповідь після виходу з сесії нічого не пише", async () => {
+    let session = true;
+    const { refiner } = setup({
+      hasSession: () => session,
+      resolve: async (body) => {
+        session = false;
+        return respond(
+          body.names.map((name) => ({ status: "resolved", name })),
+        );
+      },
+    });
+    refiner.enqueue(["Нут"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readDecisions()).toEqual({});
+    expect(readAsked()).toEqual({});
+  });
+
+  it("відповідь зіставляється з клієнтським ключем, а не з серверним nameNorm", async () => {
+    const { refiner } = setup({
+      resolve: async (body) =>
+        ({
+          catalogVersion: FOOD_CATALOG_VERSION,
+          entries: body.names.map((name) => ({
+            status: "resolved",
+            name,
+            nameNorm: "серверний-ключ",
+            categoryId: "legumes",
+            source: "ai",
+          })),
+        }) as never,
+    });
+    refiner.enqueue(["Нут"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readDecisions()).toEqual({ нут: "legumes" });
+  });
 });

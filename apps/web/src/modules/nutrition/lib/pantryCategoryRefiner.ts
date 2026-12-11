@@ -16,6 +16,8 @@
  *    йдуть з `poll: true` і лічильник не крутять;
  *  - `pending` перепитується з експоненційним backoff і стелею спроб за
  *    сесію; є ще персистентна стеля на назву за всі сесії;
+ *  - назви довші за `PANTRY_CATEGORY_NAME_MAX_LEN` не шлемо взагалі, а 4xx
+ *    (крім 429) вважаємо остаточним: пачка відкидається до кінця сесії;
  *  - 429 і мережеві збої мовчки: без тосту, без повтору в циклі, назви
  *    лишаються на детермінованій категорії й питаються пізніше;
  *  - офлайн і анонім нічого не шлють (ендпоінт вимагає сесію).
@@ -26,6 +28,7 @@ import {
   categorizeFoodWithBasis,
   ALL_FOOD_CATEGORIES,
 } from "@sergeant/nutrition-domain";
+import { PANTRY_CATEGORY_NAME_MAX_LEN } from "@sergeant/shared";
 import type { NutritionCategoryResolveResponse as PantryCategoryResolveResponse } from "@sergeant/api-client";
 import {
   bumpPolls,
@@ -71,6 +74,18 @@ export interface PantryCategoryRefiner {
   dispose(): void;
 }
 
+/** 4xx крім 429: повтор того самого тіла дасть ту саму відповідь. */
+function isPermanentClientError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const status = (err as { status?: unknown }).status;
+  return (
+    typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 429
+  );
+}
+
 function rateLimitWaitMs(err: unknown): number | null {
   if (!err || typeof err !== "object") return null;
   const e = err as { status?: unknown; retryAfterMs?: unknown };
@@ -95,6 +110,8 @@ export function createPantryCategoryRefiner(
   /** nameNorm → оригінальна назва для запиту, що ще не отримала рішення. */
   const fresh = new Map<string, string>();
   const polling = new Map<string, string>();
+  /** Назви з остаточною відмовою сервера (4xx): до кінця сесії не шлемо. */
+  const rejected = new Set<string>();
   /** Опитування `pending` у цій сесії. */
   const sessionPolls = new Map<string, number>();
   let timer: unknown = null;
@@ -103,6 +120,7 @@ export function createPantryCategoryRefiner(
   let blockedUntil = 0;
   let disposed = false;
   let pollReadyAt = 0;
+  let rerun = false;
 
   function schedule(ms: number): void {
     if (disposed || timer !== null) return;
@@ -122,25 +140,34 @@ export function createPantryCategoryRefiner(
   function applyResponse(
     res: PantryCategoryResolveResponse,
     isPoll: boolean,
+    batchKeys: readonly string[],
   ): void {
+    if (disposed || !deps.hasSession()) return;
     if (res.catalogVersion !== FOOD_CATALOG_VERSION) return;
+    // Сервер повертає записи в порядку запиту: зіставляємо з клієнтським
+    // ключем за індексом, а не за серверним `nameNorm`.
+    const sameOrder = res.entries.length === batchKeys.length;
+    const keyOf = (i: number, name: string): string =>
+      (sameOrder ? batchKeys[i] : undefined) ?? decisionKey(name);
     const decided: Array<{ nameNorm: string; categoryId: string }> = [];
     const pendingNorms: string[] = [];
     const doneNorms: string[] = [];
-    for (const e of res.entries) {
+    res.entries.forEach((e, i) => {
+      const key = keyOf(i, e.name);
+      if (!key) return;
       if (e.status === "resolved") {
         if (KNOWN_CATEGORY_IDS.has(e.categoryId)) {
-          decided.push({ nameNorm: e.nameNorm, categoryId: e.categoryId });
+          decided.push({ nameNorm: key, categoryId: e.categoryId });
         }
-        doneNorms.push(e.nameNorm);
+        doneNorms.push(key);
       } else if (e.status === "pending") {
-        pendingNorms.push(e.nameNorm);
-        if (!polling.has(e.nameNorm)) polling.set(e.nameNorm, e.name);
+        pendingNorms.push(key);
+        if (!polling.has(key)) polling.set(key, e.name);
       } else {
         // skipped: повторювати немає сенсу
-        doneNorms.push(e.nameNorm);
+        doneNorms.push(key);
       }
-    }
+    });
     recordDecisions(decided);
     if (!isPoll) markAsked([...pendingNorms, ...doneNorms], now());
     if (isPoll) bumpPolls(pendingNorms);
@@ -155,11 +182,20 @@ export function createPantryCategoryRefiner(
       names: entries.map(([, name]) => name),
       ...(isPoll ? { poll: true } : {}),
     });
-    applyResponse(res, isPoll);
+    applyResponse(
+      res,
+      isPoll,
+      entries.map(([k]) => k),
+    );
   }
 
   async function run(): Promise<void> {
-    if (running || disposed) return;
+    if (disposed) return;
+    if (running) {
+      // Пробудження під час роботи не губимо: після виходу запустимось знову.
+      rerun = true;
+      return;
+    }
     if (!deps.isOnline() || !deps.hasSession()) return;
     const wait = blockedUntil - now();
     if (wait > 0) {
@@ -178,6 +214,10 @@ export function createPantryCategoryRefiner(
           sentFresh = true;
           failures = 0;
         } catch (err) {
+          if (isPermanentClientError(err)) {
+            for (const [k] of batch) rejected.add(k);
+            continue;
+          }
           for (const [k, v] of batch) fresh.set(k, v);
           handleFailure(err);
           return;
@@ -185,10 +225,12 @@ export function createPantryCategoryRefiner(
       }
       // 2. Опитування pending з backoff: перший опит не раніше за паузу
       // після першого питання (сервер ще питає модель у фоні).
+      const askedNow = readAsked();
       const due = [...polling.entries()].filter(
         ([k]) =>
+          !rejected.has(k) &&
           (sessionPolls.get(k) ?? 0) < REFINER_MAX_POLLS_PER_SESSION &&
-          (readAsked()[k]?.p ?? 0) < REFINER_MAX_POLLS_LIFETIME,
+          (askedNow[k]?.p ?? 0) < REFINER_MAX_POLLS_LIFETIME,
       );
       if (due.length === 0) {
         polling.clear();
@@ -210,6 +252,13 @@ export function createPantryCategoryRefiner(
           await sendBatch(batch, true);
           failures = 0;
         } catch (err) {
+          if (isPermanentClientError(err)) {
+            for (const [k] of batch) {
+              rejected.add(k);
+              polling.delete(k);
+            }
+            continue;
+          }
           handleFailure(err);
           return;
         }
@@ -220,6 +269,10 @@ export function createPantryCategoryRefiner(
       }
     } finally {
       running = false;
+      if (rerun) {
+        rerun = false;
+        schedule(0);
+      }
     }
   }
 
@@ -245,6 +298,8 @@ export function createPantryCategoryRefiner(
         if (typeof name !== "string") continue;
         const key = decisionKey(name);
         if (!key || !/\p{L}/u.test(key)) continue;
+        if (name.trim().length > PANTRY_CATEGORY_NAME_MAX_LEN) continue;
+        if (rejected.has(key)) continue;
         if (decisions[key]) continue;
         if (!basisNeedsModel(categorizeFoodWithBasis(name).basis)) continue;
         const prior = asked[key];

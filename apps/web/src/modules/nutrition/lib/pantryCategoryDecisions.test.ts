@@ -67,4 +67,17 @@ describe("стор рішень кешу", () => {
     expect(readAsked()["нут"]?.p).toBe(2);
     expect(readAsked()["горох"]?.p).toBe(0);
   });
+
+  it("markAsked і bumpPolls не пишуть, коли нічого не змінилось", () => {
+    markAsked(["нут"], 100);
+    const before = store.get(PANTRY_CATEGORY_ASKED_KEY);
+    store.delete(PANTRY_CATEGORY_ASKED_KEY);
+    store.set("sentinel", 1);
+    markAsked([], 1);
+    bumpPolls(["немає"]);
+    expect(store.has(PANTRY_CATEGORY_ASKED_KEY)).toBe(false);
+    store.set(PANTRY_CATEGORY_ASKED_KEY, before);
+    markAsked(["нут"], 999);
+    expect(store.get(PANTRY_CATEGORY_ASKED_KEY)).toEqual(before);
+  });
 });

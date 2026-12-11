@@ -23,10 +23,14 @@
  * повторне відкриття комори не накручувало лічильник зустрічей на сервері
  * (поріг промоції 3, §4): без `poll` про назву питаємо рівно один раз.
  */
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { buildProductSearchKey } from "@sergeant/shared";
 import { FOOD_CATALOG_VERSION } from "@sergeant/nutrition-domain";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import {
+  safeReadLS,
+  safeWriteLS,
+  webKVStore,
+} from "@shared/lib/storage/storage";
 import { useStorageReady } from "../../../core/db/storageReady";
 
 export const PANTRY_CATEGORY_DECISIONS_KEY =
@@ -143,10 +147,13 @@ export function recordDecisions(
 export function markAsked(nameNorms: readonly string[], now: number): void {
   if (nameNorms.length === 0) return;
   const a = readAsked();
+  let changed = false;
   for (const k of nameNorms) {
     if (!k || a[k]) continue;
     a[k] = { at: now, p: 0 };
+    changed = true;
   }
+  if (!changed) return;
   const record: AskedRecord = {
     v: FOOD_CATALOG_VERSION,
     a: trimOldest(a, MAX_ASKED),
@@ -158,10 +165,15 @@ export function markAsked(nameNorms: readonly string[], now: number): void {
 export function bumpPolls(nameNorms: readonly string[]): void {
   if (nameNorms.length === 0) return;
   const a = readAsked();
+  let changed = false;
   for (const k of nameNorms) {
     const cur = a[k];
-    if (cur) a[k] = { at: cur.at, p: cur.p + 1 };
+    if (cur) {
+      a[k] = { at: cur.at, p: cur.p + 1 };
+      changed = true;
+    }
   }
+  if (!changed) return;
   const record: AskedRecord = { v: FOOD_CATALOG_VERSION, a };
   safeWriteLS(PANTRY_CATEGORY_ASKED_KEY, record);
 }
@@ -181,6 +193,9 @@ export function useCategoryDecisionLookup():
     () => revision,
     () => revision,
   );
+  // Зовнішня зміна ключа (інша вкладка, перезавантаження SQLite-кешу після
+  // буту) теж перечитує рішення.
+  useEffect(() => webKVStore.onChange(PANTRY_CATEGORY_DECISIONS_KEY, bump), []);
   return useMemo(() => {
     const decisions = readDecisions();
     if (Object.keys(decisions).length === 0) return undefined;
