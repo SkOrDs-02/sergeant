@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import {
   rateLimitExpress,
   requireAiQuota,
@@ -7,10 +7,18 @@ import {
   setModule,
 } from "../http/index.js";
 import chatHandler from "../modules/chat/chat.js";
+import { hasRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
 import chatUsageHandler from "../modules/chat/usage.js";
 
 export function createChatRouter(): Router {
   const r = Router();
+  const chatRateLimit = rateLimitExpress({
+    key: "api:chat",
+    limit: 60,
+    windowMs: 60_000,
+    cost: () => 10,
+    sustained: { limit: 20, windowMs: 5 * 60_000 },
+  });
   r.get(
     "/api/chat/usage",
     setModule("chat"),
@@ -58,13 +66,19 @@ export function createChatRouter(): Router {
     // 5 minutes is STRICTER than the old flat 6/min-forever rate (30/5min
     // in the steady state), so the abuse ceiling over that horizon did not
     // weaken — see `RateLimitOptions.sustained` for the composition model.
-    rateLimitExpress({
-      key: "api:chat",
-      limit: 60,
-      windowMs: 60_000,
-      cost: () => 10,
-      sustained: { limit: 20, windowMs: 5 * 60_000 },
-    }),
+    //
+    // Продовження ходу з квитком (синтез після інструмента) лімітом не
+    // рахується: людина бачить один хід, а не два запити (рішення власника
+    // 2026-12-08, живий QA чату). Межу тримає одноразовий квиток, див.
+    // `hasRoundTripTicket`.
+    (req, res, next) => {
+      const userId = (req as Request & { user?: { id?: unknown } }).user?.id;
+      if (typeof userId === "string" && hasRoundTripTicket(req, userId)) {
+        next();
+        return;
+      }
+      void chatRateLimit(req, res, next);
+    },
     // Ключ ТОГО транспорту, яким піде запит: під шлюзом Anthropic-ключ не
     // потрібен і не використовується (`pickTransport` бере
     // `OPENROUTER_API_KEY`). Див. докстрінг `requireChatUpstreamKey`.

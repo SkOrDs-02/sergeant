@@ -4,7 +4,9 @@ import {
   consumeRoundTripTicket,
   __resetRoundTripTickets,
   __roundTripTicketStoreSize,
+  hasRoundTripTicket,
 } from "./chatRoundTripTicket.js";
+import type { Request } from "express";
 
 beforeEach(() => {
   __resetRoundTripTickets();
@@ -62,5 +64,41 @@ describe("chatRoundTripTicket — AI-5 continuation authorization", () => {
     vi.setSystemTime(now + 121_000); // TTL = 120s
     expect(consumeRoundTripTicket({ ticket, userId: "u-1" })).toBe(false);
     vi.useRealTimers();
+  });
+});
+
+describe("hasRoundTripTicket — продовження ходу поза rate limit (2026-12-08)", () => {
+  const continuation = (ticket: string) =>
+    ({
+      body: {
+        round_trip_ticket: ticket,
+        tool_results: [{ tool_use_id: "t1", content: "ok" }],
+        tool_calls_raw: [{ type: "tool_use", id: "t1" }],
+      },
+    }) as unknown as Request;
+
+  it("живий квиток свого користувача → true, і квиток не погашається", () => {
+    const ticket = issueRoundTripTicket({ userId: "u-1" });
+    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(true);
+    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(true);
+    expect(consumeRoundTripTicket({ ticket, userId: "u-1" })).toBe(true);
+    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(false);
+  });
+
+  it("чужий, вигаданий або прострочений квиток → false", () => {
+    vi.useFakeTimers();
+    const ticket = issueRoundTripTicket({ userId: "u-1" });
+    expect(hasRoundTripTicket(continuation(ticket), "u-2")).toBe(false);
+    expect(hasRoundTripTicket(continuation("forged"), "u-1")).toBe(false);
+    vi.advanceTimersByTime(121_000);
+    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(false);
+  });
+
+  it("квиток без форми продовження (порожні tool_results) → false", () => {
+    const ticket = issueRoundTripTicket({ userId: "u-1" });
+    const req = {
+      body: { round_trip_ticket: ticket, tool_results: [], tool_calls_raw: [] },
+    } as unknown as Request;
+    expect(hasRoundTripTicket(req, "u-1")).toBe(false);
   });
 });
