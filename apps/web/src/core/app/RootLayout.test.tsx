@@ -46,7 +46,7 @@
  *     in-memory pub-sub caches (no SQLite I/O of its own — see its
  *     source), and is a no-op here because the mocked boots above never
  *     fire the cache-refresh notifications it listens for.
- *   - `AppLock` — heavy PIN/biometric UI, covered by `AppLock.test.tsx` /
+ *   - `AppLockGate` (лінивий `AppLock`) — heavy PIN/biometric UI, covered by `AppLock.test.tsx` /
  *     `AppLockContext.test.tsx`.
  *   - `HubChatOverlay` — heavy chat/AI overlay, covered by
  *     `HubChatOverlay.test.tsx`.
@@ -159,8 +159,8 @@ const { appLockPropsRef } = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock("../security/AppLock", () => ({
-  AppLock: (props: {
+vi.mock("../security/AppLockGate", () => ({
+  AppLockGate: (props: {
     state: string;
     onSetupCancel: () => void;
     onChangeCancel: () => void;

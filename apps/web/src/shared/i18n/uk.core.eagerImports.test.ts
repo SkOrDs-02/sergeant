@@ -42,6 +42,7 @@ const EAGER_SURFACES = [
   "../../core/hub/now/ClosedTodayPile.tsx",
   "../../core/hub/settingsSectionsCatalog.ts",
   "../../core/security/AppLock.tsx",
+  "../../core/security/AppLockGate.tsx",
   "../components/ui/Toast.tsx",
 ] as const;
 
