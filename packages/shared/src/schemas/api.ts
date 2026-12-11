@@ -1811,30 +1811,17 @@ export const BarcodeQuerySchema = z.object({
 export const PANTRY_CATEGORY_RESOLVE_MAX_NAMES = 30;
 /** Довша за це назва товару не їжа, а сміття (і не влізе в `name_norm`). */
 export const PANTRY_CATEGORY_NAME_MAX_LEN = 120;
-/** Скільки записів дзеркала віддає одна сторінка. */
-export const PANTRY_CATEGORY_MIRROR_MAX_LIMIT = 500;
-
 /** POST /api/nutrition/category-cache/resolve */
 export const PantryCategoryResolveSchema = z.object({
   names: z
     .array(z.string().trim().min(1).max(PANTRY_CATEGORY_NAME_MAX_LEN))
     .min(1)
     .max(PANTRY_CATEGORY_RESOLVE_MAX_NAMES),
-});
-
-/**
- * GET /api/nutrition/category-cache. Keyset-курсор за `(resolved_at, name_norm)`:
- * клієнт передає курсор попередньої сторінки або нулі для повного читання.
- */
-export const PantryCategoryMirrorQuerySchema = z.object({
-  afterMs: z.coerce.number().int().min(0).default(0),
-  afterName: z.string().max(200).default(""),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(PANTRY_CATEGORY_MIRROR_MAX_LIMIT)
-    .default(200),
+  /**
+   * `true` для повторного опитування назв, що вже повернулись `pending`:
+   * лічильник зустрічей не росте, бо це та сама зустріч (§3 спеки).
+   */
+  poll: z.boolean().optional(),
 });
 
 // ────────────────────── Mono webhook integration (Track A/B/C) ──────────────

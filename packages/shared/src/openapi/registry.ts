@@ -181,11 +181,6 @@ const PantryCategoryResolve = schemas.PantryCategoryResolveSchema.meta({
   description:
     "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій.",
 });
-const PantryCategoryMirrorQuery = schemas.PantryCategoryMirrorQuerySchema.meta({
-  id: "PantryCategoryMirrorQuery",
-  description:
-    "Query для GET /api/nutrition/category-cache (keyset-курсор дзеркала).",
-});
 const BackupUpload = schemas.BackupUploadSchema.meta({
   id: "BackupUpload",
   description: "POST /api/nutrition/backup-upload — зашифрований blob.",
@@ -670,7 +665,6 @@ export const namedSchemas = {
   RefinePhoto,
   ParsePantry,
   PantryCategoryResolve,
-  PantryCategoryMirrorQuery,
   BackupUpload,
   RecommendRecipes,
   DayPlan,

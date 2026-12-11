@@ -6,14 +6,12 @@ import {
   FoodSearchProductSchema,
   FoodSearchSuccessSchema,
   FoodSearchErrorSchema,
-  PantryCategoryMirrorResponseSchema,
   PantryCategoryResolveEntrySchema,
   PantryCategoryResolveResponseSchema,
 } from "./nutrition";
 import {
   PANTRY_CATEGORY_NAME_MAX_LEN,
   PANTRY_CATEGORY_RESOLVE_MAX_NAMES,
-  PantryCategoryMirrorQuerySchema,
   PantryCategoryResolveSchema,
 } from "./api";
 
@@ -310,23 +308,16 @@ describe("спільний кеш категорій комори (фаза Б)"
     expect(parsed).toEqual({ names: ["Нут"] });
   });
 
-  it("mirror query: дефолти й coerce з рядків", () => {
-    expect(PantryCategoryMirrorQuerySchema.parse({})).toEqual({
-      afterMs: 0,
-      afterName: "",
-      limit: 200,
+  it("resolve: poll необов'язковий булевий, не-булеве відхиляється", () => {
+    expect(PantryCategoryResolveSchema.parse({ names: ["Нут"] })).toEqual({
+      names: ["Нут"],
     });
     expect(
-      PantryCategoryMirrorQuerySchema.parse({
-        afterMs: "1764583260456",
-        limit: "50",
-      }),
-    ).toMatchObject({ afterMs: 1764583260456, limit: 50 });
+      PantryCategoryResolveSchema.parse({ names: ["Нут"], poll: true }).poll,
+    ).toBe(true);
     expect(
-      PantryCategoryMirrorQuerySchema.safeParse({ limit: "0" }).success,
-    ).toBe(false);
-    expect(
-      PantryCategoryMirrorQuerySchema.safeParse({ afterMs: "-5" }).success,
+      PantryCategoryResolveSchema.safeParse({ names: ["Нут"], poll: "yes" })
+        .success,
     ).toBe(false);
   });
 
@@ -360,34 +351,5 @@ describe("спільний кеш категорій комори (фаза Б)"
         entries: [],
       }).success,
     ).toBe(true);
-  });
-
-  it("дзеркало: resolvedAtMs це число, nextCursor може бути null", () => {
-    const ok = PantryCategoryMirrorResponseSchema.safeParse({
-      catalogVersion: 1,
-      entries: [
-        {
-          nameNorm: "нут",
-          categoryId: "legumes",
-          source: "human",
-          resolvedAtMs: 1764583260456,
-        },
-      ],
-      nextCursor: null,
-    });
-    expect(ok.success).toBe(true);
-    const bad = PantryCategoryMirrorResponseSchema.safeParse({
-      catalogVersion: 1,
-      entries: [
-        {
-          nameNorm: "нут",
-          categoryId: "legumes",
-          source: "human",
-          resolvedAtMs: "1764583260456",
-        },
-      ],
-      nextCursor: null,
-    });
-    expect(bad.success).toBe(false);
   });
 });

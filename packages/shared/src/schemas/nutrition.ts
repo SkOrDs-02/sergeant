@@ -255,30 +255,3 @@ export const PantryCategoryResolveResponseSchema = z.object({
 export type PantryCategoryResolveResponse = z.infer<
   typeof PantryCategoryResolveResponseSchema
 >;
-
-/** Запис дзеркала: `resolvedAtMs` це epoch-мілісекунди (число, не bigint). */
-export const PantryCategoryMirrorEntrySchema = z.object({
-  nameNorm: z.string(),
-  categoryId: z.string(),
-  source: PantryCategorySourceSchema,
-  resolvedAtMs: z.number().int(),
-});
-export type PantryCategoryMirrorEntry = z.infer<
-  typeof PantryCategoryMirrorEntrySchema
->;
-
-/**
- * GET /api/nutrition/category-cache: сторінка дзеркала для офлайн-читання.
- * `nextCursor` `null` означає «дочитано»; інакше його значення йде в наступний
- * запит як `afterMs` і `afterName`.
- */
-export const PantryCategoryMirrorResponseSchema = z.object({
-  catalogVersion: z.number().int(),
-  entries: z.array(PantryCategoryMirrorEntrySchema),
-  nextCursor: z
-    .object({ afterMs: z.number().int(), afterName: z.string() })
-    .nullable(),
-});
-export type PantryCategoryMirrorResponse = z.infer<
-  typeof PantryCategoryMirrorResponseSchema
->;

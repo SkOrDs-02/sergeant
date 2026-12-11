@@ -948,19 +948,6 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
-  "/api/nutrition/category-cache": {
-    get: {
-      summary: "Сторінка дзеркала спільного кешу категорій (офлайн-читання)",
-      tags: ["nutrition"],
-      security: cookieOrBearer,
-      requestParams: { query: namedSchemas.PantryCategoryMirrorQuery },
-      responses: {
-        "200": okEmpty,
-        "400": validationError,
-        "401": unauthorized,
-      },
-    },
-  },
   "/api/nutrition/recommend-recipes": {
     post: {
       summary: "Рекомендувати рецепти за коморою + preferences",
