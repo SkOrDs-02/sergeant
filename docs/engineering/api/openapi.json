@@ -7465,7 +7465,7 @@
           }
         },
         "required": ["names"],
-        "description": "POST /api/nutrition/category-cache/resolve — назви товарів, про які питаємо спільний кеш категорій."
+        "description": "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій."
       },
       "RecommendRecipes": {
         "type": "object",

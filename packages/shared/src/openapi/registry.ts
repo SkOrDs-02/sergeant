@@ -179,7 +179,7 @@ const ParsePantry = schemas.ParsePantrySchema.meta({
 const PantryCategoryResolve = schemas.PantryCategoryResolveSchema.meta({
   id: "PantryCategoryResolve",
   description:
-    "POST /api/nutrition/category-cache/resolve — назви товарів, про які питаємо спільний кеш категорій.",
+    "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій.",
 });
 const PantryCategoryMirrorQuery = schemas.PantryCategoryMirrorQuerySchema.meta({
   id: "PantryCategoryMirrorQuery",

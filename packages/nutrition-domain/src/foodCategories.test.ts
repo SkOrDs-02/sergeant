@@ -869,7 +869,7 @@ describe("перезамір А′ — виправлені баги катег�
 // Фаза Б, гейт 1: підстава відповідає реальності. Без цього гейта тригер
 // моделі поїде мовчки: веб питатиме про те, що вирішив корпус, або
 // пропускатиме те, що вирішили самі ключові слова.
-describe("фаза Б — підстава рішення (categorizeFoodWithBasis)", () => {
+describe("фаза Б, підстава рішення (categorizeFoodWithBasis)", () => {
   it.each([
     ["Молоко Яготинське", "corpus", "dairy_eggs"],
     ["Батон нарізний", "corpus", "grains"],
@@ -955,7 +955,7 @@ describe("фаза Б — підстава рішення (categorizeFoodWithBas
 
 // Версія каталогу ключує кеш рішень моделі разом із `name_norm`: змінився
 // СКЛАД категорій, а версія ні, і кеш віддасть відповіді на старе питання.
-describe("фаза Б — версія каталогу", () => {
+describe("фаза Б, версія каталогу", () => {
   /** Знімок id за версіями. Нова версія додає рядок, старі не чіпають. */
   const CATALOG_SNAPSHOT_BY_VERSION: Record<number, string> = {
     1: "sweets_snacks,drinks,ready_meals,sauces,spreads,nuts_seeds,canned,vegetables,legumes,fruits,alcohol,fish,meat,dairy_eggs,grains,sports,pantry,other",
