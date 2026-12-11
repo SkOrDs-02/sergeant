@@ -304,4 +304,81 @@ describe("фоновий планувальник категорій", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(readDecisions()).toEqual({ нут: "legumes" });
   });
+
+  it("назва, повторно поставлена під час її запиту, не йде вдруге", async () => {
+    let release!: () => void;
+    const calls: Body[] = [];
+    const resolve = vi.fn(async (body: Body) => {
+      calls.push(body);
+      if (calls.length === 1) {
+        await new Promise<void>((r) => {
+          release = r;
+        });
+      }
+      return respond(body.names.map((name) => ({ status: "resolved", name })));
+    });
+    const refiner = createPantryCategoryRefiner({
+      resolve,
+      isOnline: () => true,
+      hasSession: () => true,
+    });
+    refiner.enqueue(["Нут"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(1);
+    refiner.enqueue(["Нут", "Сочевиця"]);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    const asked = calls.flatMap((c) => c.names);
+    expect(asked.filter((n) => n === "Нут")).toHaveLength(1);
+    expect(asked).toContain("Сочевиця");
+  });
+
+  it("вихід із сесії під час пачки зупиняє решту пачок і зберігає їх", async () => {
+    let session = true;
+    const calls: Body[] = [];
+    const resolve = vi.fn(async (body: Body) => {
+      calls.push(body);
+      session = false;
+      return respond(body.names.map((name) => ({ status: "pending", name })));
+    });
+    const refiner = createPantryCategoryRefiner({
+      resolve,
+      isOnline: () => true,
+      hasSession: () => session,
+    });
+    const names = Array.from({ length: 31 }, (_, i) => `Нут${"а".repeat(i)}`);
+    refiner.enqueue(names);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.names).toHaveLength(REFINER_BATCH_SIZE);
+    // Сесія повернулась: невідіслана 31-ша назва йде першим питанням. Відповідь
+    // на першу пачку після виходу відкинута, тож ті назви теж питаються знову.
+    session = true;
+    refiner.enqueue(names);
+    await vi.advanceTimersByTimeAsync(0);
+    const later = calls.slice(1);
+    expect(later.flatMap((c) => c.names)).toContain(names[30]);
+    expect(later.every((c) => c.poll === undefined)).toBe(true);
+  });
+
+  it("dispose під час пачки зупиняє решту пачок", async () => {
+    const calls: Body[] = [];
+    let refinerRef: { dispose: () => void } | null = null;
+    const resolve = vi.fn(async (body: Body) => {
+      calls.push(body);
+      refinerRef?.dispose();
+      return respond(body.names.map((name) => ({ status: "pending", name })));
+    });
+    const refiner = createPantryCategoryRefiner({
+      resolve,
+      isOnline: () => true,
+      hasSession: () => true,
+    });
+    refinerRef = refiner;
+    refiner.enqueue(
+      Array.from({ length: 31 }, (_, i) => `Нут${"а".repeat(i)}`),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveLength(1);
+  });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ user: { id: "u1" } as unknown }));
 const online = vi.hoisted(() => ({ value: true }));
@@ -26,15 +26,27 @@ import {
   PANTRY_CATEGORY_ASKED_KEY,
   PANTRY_CATEGORY_DECISIONS_KEY,
 } from "../lib/pantryCategoryDecisions";
+import {
+  markStorageBooting,
+  markStorageReady,
+} from "../../../core/db/storageReady";
 import { usePantryCategoryRefine } from "./usePantryCategoryRefine";
 
-async function flushIdle() {
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 400));
+// Керований планувальник простою: тест сам вирішує, коли «браузер вільний»,
+// замість фіксованої паузи, що не чекає на фонову роботу.
+const idleQueue: Array<() => void> = [];
+
+function runIdle() {
+  const queued = idleQueue.splice(0);
+  act(() => {
+    for (const fn of queued) fn();
   });
 }
 
 beforeEach(() => {
+  idleQueue.length = 0;
+  vi.stubGlobal("requestIdleCallback", (fn: () => void) => idleQueue.push(fn));
+  vi.stubGlobal("cancelIdleCallback", () => {});
   safeRemoveLS(PANTRY_CATEGORY_DECISIONS_KEY);
   safeRemoveLS(PANTRY_CATEGORY_ASKED_KEY);
   auth.user = { id: "u1" };
@@ -52,28 +64,48 @@ beforeEach(() => {
   }));
 });
 
+afterEach(() => {
+  // Розмонтувати до зняття заглушок: прибирання ефекту кличе cancelIdleCallback.
+  cleanup();
+  markStorageReady();
+  vi.unstubAllGlobals();
+});
+
 describe("usePantryCategoryRefine", () => {
   it("перший рендер без запиту; після нього рішення стає синхронним пошуком", async () => {
     const { result } = renderHook(() => usePantryCategoryRefine(["Нут"]));
     expect(resolveMock).not.toHaveBeenCalled();
     expect(result.current).toBeUndefined();
-    await flushIdle();
+    expect(idleQueue).toHaveLength(1);
+    runIdle();
+    await waitFor(() => expect(result.current?.("Нут")).toBe("legumes"));
     expect(resolveMock).toHaveBeenCalledTimes(1);
-    expect(result.current?.("Нут")).toBe("legumes");
   });
 
   it("анонім не шле запитів", async () => {
     auth.user = null;
     renderHook(() => usePantryCategoryRefine(["Нут"]));
-    await flushIdle();
+    // Ефект виходить ще до планування: фонової роботи немає зовсім.
+    expect(idleQueue).toHaveLength(0);
     expect(resolveMock).not.toHaveBeenCalled();
   });
 
   it("офлайн не шле запитів", async () => {
     online.value = false;
     renderHook(() => usePantryCategoryRefine(["Нут"]));
-    await flushIdle();
+    expect(idleQueue).toHaveLength(0);
     expect(resolveMock).not.toHaveBeenCalled();
+  });
+
+  it("до готовності сховища не планує запит, після неї планує", async () => {
+    act(() => markStorageBooting());
+    const { result } = renderHook(() => usePantryCategoryRefine(["Нут"]));
+    expect(idleQueue).toHaveLength(0);
+    act(() => markStorageReady());
+    expect(idleQueue).toHaveLength(1);
+    runIdle();
+    await waitFor(() => expect(result.current?.("Нут")).toBe("legumes"));
+    expect(resolveMock).toHaveBeenCalledTimes(1);
   });
 
   it("зовнішня зміна ключа рішень (onChange) оновлює пошук", () => {

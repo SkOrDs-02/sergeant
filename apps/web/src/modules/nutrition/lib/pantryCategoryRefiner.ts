@@ -114,6 +114,12 @@ export function createPantryCategoryRefiner(
   const rejected = new Set<string>();
   /** Опитування `pending` у цій сесії. */
   const sessionPolls = new Map<string, number>();
+  /**
+   * Ключі першого питання, що зараз у запиті. До `markAsked` вони не в
+   * `fresh` і не в журналі питань, тож без цього `enqueue` під час запиту
+   * поставив би їх у чергу вдруге.
+   */
+  const inFlight = new Set<string>();
   let timer: unknown = null;
   let running = false;
   let failures = 0;
@@ -189,6 +195,12 @@ export function createPantryCategoryRefiner(
     );
   }
 
+  /** Перевіряється перед КОЖНИМ запитом: за час очікування відповіді могли
+   * вийти з акаунта, втратити мережу або розмонтувати комору. */
+  function canSend(): boolean {
+    return !disposed && deps.isOnline() && deps.hasSession();
+  }
+
   async function run(): Promise<void> {
     if (disposed) return;
     if (running) {
@@ -207,8 +219,14 @@ export function createPantryCategoryRefiner(
       // 1. Перше питання (без poll): назви, яких ми ще не питали.
       let sentFresh = false;
       while (fresh.size > 0) {
+        // Невідіслане лишається у `fresh`: після повернення мережі чи сесії
+        // `enqueue` або таймер запустять `run` знову.
+        if (!canSend()) return;
         const batch = [...fresh.entries()].slice(0, REFINER_BATCH_SIZE);
-        for (const [k] of batch) fresh.delete(k);
+        for (const [k] of batch) {
+          fresh.delete(k);
+          inFlight.add(k);
+        }
         try {
           await sendBatch(batch, false);
           sentFresh = true;
@@ -221,6 +239,8 @@ export function createPantryCategoryRefiner(
           for (const [k, v] of batch) fresh.set(k, v);
           handleFailure(err);
           return;
+        } finally {
+          for (const [k] of batch) inFlight.delete(k);
         }
       }
       // 2. Опитування pending з backoff: перший опит не раніше за паузу
@@ -244,6 +264,7 @@ export function createPantryCategoryRefiner(
         return;
       }
       for (let i = 0; i < due.length; i += REFINER_BATCH_SIZE) {
+        if (!canSend()) return;
         const batch = due.slice(i, i + REFINER_BATCH_SIZE);
         for (const [k] of batch) {
           sessionPolls.set(k, (sessionPolls.get(k) ?? 0) + 1);
@@ -299,7 +320,7 @@ export function createPantryCategoryRefiner(
         const key = decisionKey(name);
         if (!key || !/\p{L}/u.test(key)) continue;
         if (name.trim().length > PANTRY_CATEGORY_NAME_MAX_LEN) continue;
-        if (rejected.has(key)) continue;
+        if (rejected.has(key) || inFlight.has(key)) continue;
         if (decisions[key]) continue;
         if (!basisNeedsModel(categorizeFoodWithBasis(name).basis)) continue;
         const prior = asked[key];

@@ -22,7 +22,10 @@ import backupUpload from "../modules/nutrition/backup-upload.js";
 import backupDownload from "../modules/nutrition/backup-download.js";
 import dayPlan from "../modules/nutrition/day-plan.js";
 import shoppingList from "../modules/nutrition/shopping-list.js";
-import { resolveCategoryCacheHandler } from "../modules/nutrition/category-cache.js";
+import {
+  resolveCategoryCacheHandler,
+  resolveNamesCost,
+} from "../modules/nutrition/category-cache.js";
 
 /**
  * Усі `/api/nutrition/*` endpoint-и мають спільний set guard-ів:
@@ -213,10 +216,7 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       // у запиті, тож 300 запитів на IP це вдесятеро більше за реальне
       // добове використання одного користувача.
       ipLimit: 300,
-      cost: (req) => {
-        const names = (req.body as { names?: unknown } | undefined)?.names;
-        return Array.isArray(names) ? names.length : 1;
-      },
+      cost: resolveNamesCost,
     }),
     resolveCategoryCacheHandler,
   );

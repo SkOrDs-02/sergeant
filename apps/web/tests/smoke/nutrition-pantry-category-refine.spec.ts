@@ -44,6 +44,8 @@ interface State {
   calls: Call[];
   /** Усі запити до resolve, зокрема перервані (`abort`). */
   requests: number;
+  /** Назви з перерваних запитів: доводять, що планувальник відпрацював. */
+  abortedNames: string[];
 }
 
 async function mockResolve(page: Page, state: State) {
@@ -53,7 +55,10 @@ async function mockResolve(page: Page, state: State) {
       poll?: boolean;
     };
     state.requests += 1;
-    if (state.mode === "abort") return route.abort("internetdisconnected");
+    if (state.mode === "abort") {
+      state.abortedNames.push(...body.names);
+      return route.abort("internetdisconnected");
+    }
     state.calls.push({
       names: body.names,
       poll: body.poll === true,
@@ -117,7 +122,12 @@ test("@critical комора: рендер не чекає мережі, спі�
 }) => {
   test.setTimeout(120_000);
   await seedFTUX(page, "post-ftux");
-  const state: State = { mode: "limit", calls: [], requests: 0 };
+  const state: State = {
+    mode: "limit",
+    calls: [],
+    requests: 0,
+    abortedNames: [],
+  };
   await mockResolve(page, state);
 
   // Посів: сервер відповідає 429, тож нічого не зберігається ні як рішення,
@@ -130,6 +140,8 @@ test("@critical комора: рендер не чекає мережі, спі�
   await expect(inSection(page, "Молочні та яйця", "Молоко")).toBeVisible();
   // 429: рівно один запит (повтору в циклі немає) і жодного тосту.
   await expect.poll(() => state.requests, { timeout: 15_000 }).toBe(1);
+  // Планувальник уже відпрацював (запит вище), тож пауза міряє саме повтор:
+  // backoff без Retry-After це секунди, а Retry-After тут 600 с.
   await page.waitForTimeout(3_000);
   expect(state.requests, "429 не крутиться в циклі").toBe(1);
   await expect(
@@ -184,6 +196,15 @@ test("@critical комора: рендер не чекає мережі, спі�
   await expect(
     inSection(page, "Готова кулінарія", "Слойка з індичкою"),
   ).toBeVisible();
-  await page.waitForTimeout(3_000);
-  expect(state.requests, "рішення локальні, мережа не потрібна").toBe(0);
+  // Сигнал того, що фоновий планувальник після перезавантаження справді
+  // відпрацював: нова спірна позиція йде в запит, а вирішені назви ні. Без
+  // нього «0 запитів» могло б означати, що планувальник ще не встиг стартувати.
+  await addPantryItem(page, "Слойка з сиром");
+  await expect
+    .poll(() => state.abortedNames, { timeout: 30_000 })
+    .toContain("Слойка з сиром");
+  expect(
+    state.abortedNames.filter((n) => n !== "Слойка з сиром"),
+    "рішення локальні, вирішені назви мережа не питає",
+  ).toEqual([]);
 });

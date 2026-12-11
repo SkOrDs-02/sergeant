@@ -11,12 +11,15 @@
  * малюється детермінованою категорією, а відповідь лише додає рішення в стор,
  * і позиція мовчки переїжджає (§8).
  *
- * Анонім (немає `auth.user`) і офлайн нічого не шлють. Відсутній провайдер
+ * Анонім (немає `auth.user`) і офлайн нічого не шлють. До готовності сховища
+ * (`useStorageReady`) теж нічого: стор рішень і журнал питань ще порожні, і
+ * вже вирішені назви пішли б на сервер повторно. Відсутній провайдер
  * автентифікації (ізольовані юніт-тести) теж вважається «без сесії».
  */
 import { useEffect, useRef } from "react";
 import { useAuthOptional } from "../../../core/auth/AuthContext";
 import { useOnlineStatus } from "@shared/hooks/useOnlineStatus";
+import { useStorageReady } from "../../../core/db/storageReady";
 import { useCategoryDecisionLookup } from "../lib/pantryCategoryDecisions";
 import type { PantryCategoryRefiner } from "../lib/pantryCategoryRefiner";
 
@@ -35,6 +38,7 @@ export function usePantryCategoryRefine(names: readonly string[]) {
   const lookup = useCategoryDecisionLookup();
   const auth = useAuthOptional();
   const online = useOnlineStatus();
+  const storageReady = useStorageReady();
   const hasSession = Boolean(auth?.user);
   const sessionRef = useRef(hasSession);
   const onlineRef = useRef(online);
@@ -49,7 +53,7 @@ export function usePantryCategoryRefine(names: readonly string[]) {
   }, [hasSession, online]);
 
   useEffect(() => {
-    if (!hasSession || !online || names.length === 0) return;
+    if (!storageReady || !hasSession || !online || names.length === 0) return;
     let cancelled = false;
     const handle = whenIdle(() => {
       void import("../lib/pantryCategoryRefiner")
@@ -76,7 +80,7 @@ export function usePantryCategoryRefine(names: readonly string[]) {
     };
     // `names` відстежується через `namesKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [namesKey, hasSession, online]);
+  }, [namesKey, hasSession, online, storageReady]);
 
   useEffect(
     () => () => {

@@ -2162,6 +2162,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -2172,13 +2173,11 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {},
-                  "additionalProperties": {}
+                  "$ref": "#/components/schemas/PantryCategoryResolveResponse"
                 }
               }
             }
@@ -10219,6 +10218,91 @@
         "required": ["memories"],
         "additionalProperties": false,
         "description": "Відповідь POST /api/ai-memory/recall — масив результатів (може бути порожнім)."
+      },
+      "PantryCategoryResolveResponse": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "resolved"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    },
+                    "categoryId": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["ai", "human"]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "name",
+                    "nameNorm",
+                    "categoryId",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "skipped"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["catalogVersion", "entries"],
+        "additionalProperties": false,
+        "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
       },
       "PushSendSummary": {
         "type": "object",

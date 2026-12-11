@@ -37,6 +37,16 @@ import { getPantryCategoryResolver } from "./pantryCategoryResolver.js";
 /** У назві без жодної літери («123», «%%») категорії нема, модель не питаємо. */
 const HAS_LETTER = /\p{L}/u;
 
+/**
+ * Ціна запиту для добового бакета назв. Рахує лише тіло, що пройшло схему:
+ * невалідний запит (31 назва, порожній рядок) коштує 1 і далі отримує 400 від
+ * обробника, а не з'їдає з квоти стільки, скільки рядків у сирому тілі.
+ */
+export function resolveNamesCost(req: Request): number {
+  const parsed = PantryCategoryResolveSchema.safeParse(req.body ?? {});
+  return parsed.success ? parsed.data.names.length : 1;
+}
+
 export async function resolveCategoryCacheHandler(
   req: Request,
   res: Response,

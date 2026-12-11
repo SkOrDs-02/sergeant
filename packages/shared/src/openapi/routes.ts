@@ -937,12 +937,21 @@ export const paths: ZodOpenApiPathsObject = {
       tags: ["nutrition"],
       security: cookieOrBearer,
       requestBody: {
+        required: true,
         content: {
           "application/json": { schema: namedSchemas.PantryCategoryResolve },
         },
       },
       responses: {
-        "200": okEmpty,
+        "200": {
+          description:
+            "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.PantryCategoryResolveResponse,
+            },
+          },
+        },
         "400": validationError,
         "401": unauthorized,
       },

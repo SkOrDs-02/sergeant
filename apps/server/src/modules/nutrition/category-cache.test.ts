@@ -14,7 +14,10 @@ vi.mock("./pantryCategoryResolver.js", () => ({
   getPantryCategoryResolver: () => ({ schedule }),
 }));
 
-import { resolveCategoryCacheHandler } from "./category-cache.js";
+import {
+  resolveCategoryCacheHandler,
+  resolveNamesCost,
+} from "./category-cache.js";
 
 interface TestRes {
   statusCode: number;
@@ -205,5 +208,20 @@ describe("POST resolve", () => {
       1,
       { countEncounter: true },
     ]);
+  });
+});
+
+describe("resolveNamesCost", () => {
+  const req = (body: unknown) => ({ body }) as Request;
+
+  it("валідне тіло коштує стільки, скільки в ньому назв", () => {
+    expect(resolveNamesCost(req({ names: ["Нут", "Горох", "Сіль"] }))).toBe(3);
+  });
+
+  it("невалідне тіло коштує 1, а не кількість сирих рядків", () => {
+    const tooMany = Array.from({ length: 31 }, (_, i) => `Назва ${i}`);
+    expect(resolveNamesCost(req({ names: tooMany }))).toBe(1);
+    expect(resolveNamesCost(req({ names: ["Нут", "   "] }))).toBe(1);
+    expect(resolveNamesCost(req(undefined))).toBe(1);
   });
 });
