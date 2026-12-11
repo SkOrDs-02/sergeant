@@ -33,10 +33,10 @@
 -- або ручним прогоном) чи `human` (підтверджено або виправлено людиною).
 -- `model_response` це сирий JSON відповіді моделі для аудиту: людині, яка
 -- вирішує, чи комітити рішення в корпус, треба бачити, на чому воно стоїть.
--- `resolved_at` (TIMESTAMPTZ(3): Postgres сам округлює до мілісекунд, тож
--- курсор клієнта в мілісекундах збігається із збереженим значенням) задає порядок дельта-читання
--- дзеркала клієнта: ставиться при створенні запису й при зміні категорії, а
--- НЕ при кожній зустрічі, інакше кожне читання перетягувало б усе.
+-- `resolved_at` (TIMESTAMPTZ(3)) це момент створення запису чи зміни
+-- категорії, НЕ кожної зустрічі; потрібен кураторству й аудиту. Дзеркала
+-- таблиці для клієнтів немає свідомо: вільні назви несуть персональні дані,
+-- тож читання за курсором і індексу під нього тут нема.
 --
 -- Additive, одна фаза, ідемпотентно (`IF NOT EXISTS`).
 
@@ -63,10 +63,6 @@ CREATE TABLE IF NOT EXISTS pantry_category_cache (
   CONSTRAINT pantry_category_cache_encounters_check
     CHECK (encounters >= 1)
 );
-
--- Дельта-читання дзеркала: «що змінилось після (resolved_at, name_norm)».
-CREATE INDEX IF NOT EXISTS pantry_category_cache_delta_idx
-  ON pantry_category_cache (catalog_version, resolved_at, name_norm);
 
 -- Черга кураторства: записи `ai`, найчастіші першими.
 CREATE INDEX IF NOT EXISTS pantry_category_cache_promotion_idx

@@ -1,24 +1,20 @@
-// Ендпоінти спільного кешу категорій (фаза Б): резолв і дзеркало. Шар БД і
+// Ендпоінт спільного кешу категорій (фаза Б): резолв. Шар БД і
 // резолвер підмінені (2 vi.mock), модель недосяжна за побудовою.
 import type { Request, Response } from "express";
 import { PantryCategoryResolveResponseSchema } from "@sergeant/shared/schemas";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { lookupAndCount, readMirrorPage, schedule } = vi.hoisted(() => ({
+const { lookupAndCount, schedule } = vi.hoisted(() => ({
   lookupAndCount: vi.fn(),
-  readMirrorPage: vi.fn(),
   schedule: vi.fn(),
 }));
 
-vi.mock("./pantryCategoryCache.js", () => ({ lookupAndCount, readMirrorPage }));
+vi.mock("./pantryCategoryCache.js", () => ({ lookupAndCount }));
 vi.mock("./pantryCategoryResolver.js", () => ({
   getPantryCategoryResolver: () => ({ schedule }),
 }));
 
-import {
-  mirrorCategoryCacheHandler,
-  resolveCategoryCacheHandler,
-} from "./category-cache.js";
+import { resolveCategoryCacheHandler } from "./category-cache.js";
 
 interface TestRes {
   statusCode: number;
@@ -113,7 +109,9 @@ describe("POST resolve", () => {
       "12345",
     ]);
     // Назва без літер у модель не йде й у кеш не питається.
-    expect(lookupAndCount).toHaveBeenCalledWith(["нут", "горох"], 1);
+    expect(lookupAndCount).toHaveBeenCalledWith(["нут", "горох"], 1, {
+      countEncounter: true,
+    });
     expect(schedule).toHaveBeenCalledTimes(1);
     expect(schedule).toHaveBeenCalledWith("нут");
   });
@@ -124,17 +122,51 @@ describe("POST resolve", () => {
       req({ body: { names: ["Нут", "  нут ", "НУТ"] } }),
       res,
     );
-    expect(lookupAndCount).toHaveBeenCalledWith(["нут"], 1);
+    expect(lookupAndCount).toHaveBeenCalledWith(["нут"], 1, {
+      countEncounter: true,
+    });
     expect(schedule).toHaveBeenCalledTimes(1);
     const parsed = PantryCategoryResolveResponseSchema.parse(res.body);
     expect(parsed.entries).toHaveLength(3);
     expect(parsed.entries.every((e) => e.status === "pending")).toBe(true);
   });
 
+  it("poll: true не рахує зустріч, але хіти й черга працюють як завжди", async () => {
+    lookupAndCount.mockResolvedValue(
+      new Map([["горох", entry("горох", "legumes", "human")]]),
+    );
+    const res = makeRes();
+    await resolveCategoryCacheHandler(
+      req({ body: { names: ["Горох", "Нут"], poll: true } }),
+      res,
+    );
+    expect(lookupAndCount).toHaveBeenCalledWith(["горох", "нут"], 1, {
+      countEncounter: false,
+    });
+    const parsed = PantryCategoryResolveResponseSchema.parse(res.body);
+    expect(parsed.entries.map((e) => e.status)).toEqual([
+      "resolved",
+      "pending",
+    ]);
+    expect(schedule).toHaveBeenCalledExactlyOnceWith("нут");
+  });
+
+  it("poll: false і відсутній poll рахують зустріч", async () => {
+    await resolveCategoryCacheHandler(
+      req({ body: { names: ["Нут"], poll: false } }),
+      makeRes(),
+    );
+    expect(lookupAndCount).toHaveBeenLastCalledWith(["нут"], 1, {
+      countEncounter: true,
+    });
+  });
+
   it("версія каталогу йде і в запит до БД, і у відповідь", async () => {
     const res = makeRes();
     await resolveCategoryCacheHandler(req({ body: { names: ["Нут"] } }), res);
-    expect(lookupAndCount).toHaveBeenCalledWith(["нут"], 1);
+    expect(lookupAndCount).toHaveBeenCalledWith(["нут"], 1, {
+      countEncounter: true,
+    });
     expect((res.body as { catalogVersion: number }).catalogVersion).toBe(1);
   });
 
@@ -145,6 +177,7 @@ describe("POST resolve", () => {
     ["31 назва", { names: Array.from({ length: 31 }, (_, i) => `товар ${i}`) }],
     ["задовга назва", { names: ["я".repeat(121)] }],
     ["не рядок", { names: [42] }],
+    ["poll не булеве", { names: ["Нут"], poll: "yes" }],
   ])("400: %s", async (_label, body) => {
     await expect(
       resolveCategoryCacheHandler(req({ body }), makeRes()),
@@ -167,56 +200,10 @@ describe("POST resolve", () => {
     );
     expect(JSON.stringify(res.body)).not.toContain("user_secret_42");
     // Шар БД не отримує нічого, крім назв і версії.
-    expect(lookupAndCount.mock.calls[0]).toEqual([["нут"], 1]);
-  });
-});
-
-describe("GET дзеркало", () => {
-  it("дефолти курсора, форма сторінки й nextCursor", async () => {
-    readMirrorPage.mockResolvedValue({
-      entries: [entry("горох", "legumes")],
-      nextCursor: { afterMs: 1_700_000_000_000, afterName: "горох" },
-    });
-    const res = makeRes();
-    await mirrorCategoryCacheHandler(req({ query: {} }), res);
-    expect(readMirrorPage).toHaveBeenCalledWith(
+    expect(lookupAndCount.mock.calls[0]).toEqual([
+      ["нут"],
       1,
-      { afterMs: 0, afterName: "" },
-      200,
-    );
-    expect(res.body).toEqual({
-      catalogVersion: 1,
-      entries: [entry("горох", "legumes")],
-      nextCursor: { afterMs: 1_700_000_000_000, afterName: "горох" },
-    });
-  });
-
-  it("курсор і ліміт беруться з query-рядків", async () => {
-    readMirrorPage.mockResolvedValue({ entries: [], nextCursor: null });
-    const res = makeRes();
-    await mirrorCategoryCacheHandler(
-      req({
-        query: { afterMs: "1700000000000", afterName: "нут", limit: "50" },
-      }),
-      res,
-    );
-    expect(readMirrorPage).toHaveBeenCalledWith(
-      1,
-      { afterMs: 1_700_000_000_000, afterName: "нут" },
-      50,
-    );
-    expect((res.body as { nextCursor: unknown }).nextCursor).toBeNull();
-  });
-
-  it.each([
-    ["limit 0", { limit: "0" }],
-    ["limit 501", { limit: "501" }],
-    ["від'ємний курсор", { afterMs: "-1" }],
-    ["не число", { afterMs: "abc" }],
-  ])("400: %s", async (_label, query) => {
-    await expect(
-      mirrorCategoryCacheHandler(req({ query }), makeRes()),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(readMirrorPage).not.toHaveBeenCalled();
+      { countEncounter: true },
+    ]);
   });
 });

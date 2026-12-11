@@ -355,14 +355,15 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // коморі» (`POST /finyk/receipts/501/pantry-applied`, міграція 183). На
     // провайдері не реплеїться, як і решта чек-скану: поведінку тримає
     // `modules/finyk/receipts/pantryApplied.test.ts`.
-    // 115, не 112: +3 інтеракції на 2 НОВИХ маршрутах спільного кешу
-    // категорій комори (фаза Б pantry-categorization-ai: `POST
-    // /nutrition/category-cache/resolve` x1, `GET /nutrition/category-cache` x2:
-    // перша й остання сторінки); росте й `expectedRoutes`. На провайдері не
-    // реплеяться (потрібні таблиця кешу й резолвер моделі): поведінку тримають
+    // 113, не 112: +1 інтеракція на НОВОМУ маршруті спільного кешу категорій
+    // комори (фаза Б pantry-categorization-ai: `POST
+    // /nutrition/category-cache/resolve`); росте й `expectedRoutes`. Дзеркала
+    // (`GET`) немає свідомо: вільні назви несуть персональні дані. На
+    // провайдері не реплеїться (потрібні таблиця кешу й резолвер моделі):
+    // поведінку тримають
     // `modules/nutrition/category-cache.test.ts` і
     // `pantryCategoryCache.integration.test.ts`.
-    expect(pact.interactions).toHaveLength(115);
+    expect(pact.interactions).toHaveLength(113);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -390,9 +391,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/nutrition/recommend-recipes",
       "POST /api/v1/nutrition/week-plan",
       "POST /api/v1/nutrition/shopping-list",
-      // спільний кеш категорій комори, фаза Б (3 інтеракції / 2 маршрути)
+      // спільний кеш категорій комори, фаза Б (1 інтеракція / 1 маршрут)
       "POST /api/v1/nutrition/category-cache/resolve",
-      "GET /api/v1/nutrition/category-cache",
       // billing + privat + finyk consumer expansion (10)
       "GET /api/v1/billing/providers",
       "GET /api/v1/billing/status",

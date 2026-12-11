@@ -4,11 +4,19 @@
  *
  *  - `POST /api/nutrition/category-cache/resolve`: клієнт питає про назви, які
  *    не вирішив корпус (`basisNeedsModel` у `@sergeant/nutrition-domain`).
- *    Знайдене повертаємо одразу й зараховуємо зустріч; відсутнє ставимо в
+ *    Знайдене повертаємо одразу й зараховуємо зустріч (крім опитів із
+ *    `poll: true`); відсутнє ставимо в
  *    асинхронну чергу моделі й повертаємо `pending`. Моделі відповідь не
  *    чекає ніколи (§1, рівень 3 не на шляху рендера).
- *  - `GET /api/nutrition/category-cache`: сторінка дзеркала, щоб після першої
- *    синхронізації рівень 2 працював офлайн.
+ *
+ * Дзеркала кешу для офлайну НЕМАЄ свідомо: вільні назви несуть персональні
+ * дані («Тест на вагітність»), і віддавати кожному користувачу назви всіх
+ * інших не можна. Клієнт отримує лише відповідь на власні назви; офлайн
+ * забезпечує локальний стор результатів його ж `resolve` (етап 2).
+ *
+ * Клієнт застосовує рішення кешу лише для назв, де `basisNeedsModel(basis)`
+ * істинне (`@sergeant/nutrition-domain`): кеш не перекриває категорію, яку
+ * вже дав корпус чи сильні ключові слова.
  *
  * Роутер ставить сесію й ліміти; AI-квоту НЕ списує (див. `pantryCategoryResolver`).
  * Кеш спільний і без посилань на користувача, тож `req.user` тут не читається.
@@ -17,15 +25,13 @@ import type { Request, Response } from "express";
 import { buildProductSearchKey } from "@sergeant/shared";
 import { PANTRY_CATALOG_VERSION } from "@sergeant/shared/data/pantryCategories";
 import {
-  PantryCategoryMirrorQuerySchema,
-  PantryCategoryMirrorResponseSchema,
   PantryCategoryResolveResponseSchema,
   PantryCategoryResolveSchema,
   type PantryCategoryResolveEntry,
 } from "@sergeant/shared/schemas";
-import { parseBody, parseQuery } from "../../http/validate.js";
+import { parseBody } from "../../http/validate.js";
 import { logger } from "../../obs/logger.js";
-import { lookupAndCount, readMirrorPage } from "./pantryCategoryCache.js";
+import { lookupAndCount } from "./pantryCategoryCache.js";
 import { getPantryCategoryResolver } from "./pantryCategoryResolver.js";
 
 /** У назві без жодної літери («123», «%%») категорії нема, модель не питаємо. */
@@ -35,7 +41,7 @@ export async function resolveCategoryCacheHandler(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const { names } = parseBody(PantryCategoryResolveSchema, req);
+  const { names, poll } = parseBody(PantryCategoryResolveSchema, req);
 
   const keyed = names.map((name) => ({
     name,
@@ -47,7 +53,11 @@ export async function resolveCategoryCacheHandler(
     ),
   ];
 
-  const hits = await lookupAndCount(askable, PANTRY_CATALOG_VERSION);
+  // `poll: true` (повторний опит після `pending`) лічильник зустрічей не
+  // збільшує: це та сама зустріч, а не нова.
+  const hits = await lookupAndCount(askable, PANTRY_CATALOG_VERSION, {
+    countEncounter: poll !== true,
+  });
 
   const resolver = getPantryCategoryResolver();
   for (const nameNorm of askable) {
@@ -85,28 +95,6 @@ export async function resolveCategoryCacheHandler(
     PantryCategoryResolveResponseSchema.parse({
       catalogVersion: PANTRY_CATALOG_VERSION,
       entries,
-    }),
-  );
-}
-
-export async function mirrorCategoryCacheHandler(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const { afterMs, afterName, limit } = parseQuery(
-    PantryCategoryMirrorQuerySchema,
-    req,
-  );
-  const page = await readMirrorPage(
-    PANTRY_CATALOG_VERSION,
-    { afterMs, afterName },
-    limit,
-  );
-  res.status(200).json(
-    PantryCategoryMirrorResponseSchema.parse({
-      catalogVersion: PANTRY_CATALOG_VERSION,
-      entries: page.entries,
-      nextCursor: page.nextCursor,
     }),
   );
 }

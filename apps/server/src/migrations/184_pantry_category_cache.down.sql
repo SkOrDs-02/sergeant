@@ -4,5 +4,4 @@
 -- моделі губляться й перераховуються наступними запитами; детермінований шар
 -- про таблицю не знає.
 DROP INDEX IF EXISTS pantry_category_cache_promotion_idx;
-DROP INDEX IF EXISTS pantry_category_cache_delta_idx;
 DROP TABLE IF EXISTS pantry_category_cache;

@@ -64,9 +64,9 @@ describe("184 - форма (статичний лейн)", () => {
     );
   });
 
-  it("down прибирає рівно свою таблицю й два індекси", () => {
+  it("down прибирає рівно свою таблицю й один індекс", () => {
     expect(down).toMatch(/DROP TABLE IF EXISTS pantry_category_cache/);
     expect(down.match(/DROP TABLE/gi)).toHaveLength(1);
-    expect(down.match(/DROP INDEX IF EXISTS/gi)).toHaveLength(2);
+    expect(down.match(/DROP INDEX IF EXISTS/gi)).toHaveLength(1);
   });
 });

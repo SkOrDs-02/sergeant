@@ -22,10 +22,7 @@ import backupUpload from "../modules/nutrition/backup-upload.js";
 import backupDownload from "../modules/nutrition/backup-download.js";
 import dayPlan from "../modules/nutrition/day-plan.js";
 import shoppingList from "../modules/nutrition/shopping-list.js";
-import {
-  mirrorCategoryCacheHandler,
-  resolveCategoryCacheHandler,
-} from "../modules/nutrition/category-cache.js";
+import { resolveCategoryCacheHandler } from "../modules/nutrition/category-cache.js";
 
 /**
  * Усі `/api/nutrition/*` endpoint-и мають спільний set guard-ів:
@@ -211,21 +208,17 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       key: "nutrition:category-resolve:names-daily",
       limit: 600,
       windowMs: 24 * 60 * 60_000,
+      // Другий бакет за IP (M9): N акаунтів з однієї машини не множать
+      // добову стелю назв на N. Рахує запити (cost 1), не назви: до 30 назв
+      // у запиті, тож 300 запитів на IP це вдесятеро більше за реальне
+      // добове використання одного користувача.
+      ipLimit: 300,
       cost: (req) => {
         const names = (req.body as { names?: unknown } | undefined)?.names;
         return Array.isArray(names) ? names.length : 1;
       },
     }),
     resolveCategoryCacheHandler,
-  );
-  r.get(
-    "/api/nutrition/category-cache",
-    rateLimitExpress({
-      key: "nutrition:category-mirror",
-      limit: 30,
-      windowMs: 60_000,
-    }),
-    mirrorCategoryCacheHandler,
   );
   r.post(
     "/api/nutrition/backup-upload",

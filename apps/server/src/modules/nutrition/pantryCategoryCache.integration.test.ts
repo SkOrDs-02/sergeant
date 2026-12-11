@@ -7,13 +7,11 @@
  * Що доводить:
  *  - ключ `(name_norm, catalog_version)`: інша версія каталогу не бачить чужих
  *    рішень, рішення не перезаписується (`ON CONFLICT DO NOTHING`);
- *  - лічильник зустрічей росте на читанні, а `resolved_at` при цьому не рухається
- *    (інакше дельта-читання дзеркала перетягувало б усе щоразу);
- *  - курсор дзеркала не губить і не дублює рядки, зокрема з однаковим
- *    `resolved_at` (мілісекундна точність колонки);
+ *  - лічильник зустрічей росте на читанні, крім повторних опитувань (`poll`);
+ *    `resolved_at` при цьому не рухається;
  *  - у таблиці немає колонок про користувача (§3 спеки);
  *  - Гейт 3 наскрізно: п'ять паралельних запитів однієї назви дають один виклик
- *    моделі й один рядок у кеші.
+ *    моделі й один рядок у кеші, а пізніший запит бачить рядок і не питає удруге.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
@@ -167,63 +165,36 @@ describe("pantry_category_cache (integration)", () => {
     ).toBe(true);
   });
 
-  it("readMirrorPage: сторінки без втрат і дублів, зокрема за рівного resolved_at", async (ctx) => {
+  it("lookupAndCount з countEncounter:false (poll) читає, але не рахує зустріч", async (ctx) => {
     if (!dockerAvailable || !pool) return ctx.skip();
     await reset(pool);
-    const names = Array.from({ length: 7 }, (_, i) => `товар ${i}`);
-    // Усі сім рядків з ОДНАКОВИМ resolved_at: порядок і курсор тримає name_norm.
-    for (const n of names) {
-      await pool.query(
-        `INSERT INTO pantry_category_cache
-                (name_norm, catalog_version, category_id, source, resolved_at)
-         VALUES ($1, 1, 'other', 'ai', '2026-12-01T10:00:00.123Z')`,
-        [n],
-      );
-    }
-    // Чужа версія в дзеркало не потрапляє.
-    await pool.query(
-      `INSERT INTO pantry_category_cache
-              (name_norm, catalog_version, category_id, source)
-       VALUES ('чужа версія', 2, 'other', 'ai')`,
-    );
-
-    const seen: string[] = [];
-    let cursor = { afterMs: 0, afterName: "" };
-    let pages = 0;
-    for (;;) {
-      const page = await cache.readMirrorPage(1, cursor, 3);
-      seen.push(...page.entries.map((e) => e.nameNorm));
-      pages += 1;
-      if (!page.nextCursor) break;
-      cursor = page.nextCursor;
-      expect(pages).toBeLessThan(10);
-    }
-    expect(pages).toBe(3);
-    expect(seen).toEqual([...names].sort());
-    expect(new Set(seen).size).toBe(7);
+    await cache.storeAiResolution({
+      nameNorm: "нут",
+      catalogVersion: 1,
+      categoryId: "legumes",
+      modelResponse: {},
+    });
+    const got = await cache.lookupAndCount(["нут", "невідомий"], 1, {
+      countEncounter: false,
+    });
+    expect([...got.keys()]).toEqual(["нут"]);
+    expect((await row(pool, "нут"))?.["encounters"]).toBe(1);
+    await cache.lookupAndCount(["нут"], 1);
+    expect((await row(pool, "нут"))?.["encounters"]).toBe(2);
   });
 
-  it("readMirrorPage: дельта після курсора віддає лише новіше", async (ctx) => {
+  it("cacheEntryExists: є лише за точним ключем (назва плюс версія)", async (ctx) => {
     if (!dockerAvailable || !pool) return ctx.skip();
     await reset(pool);
-    await pool.query(
-      `INSERT INTO pantry_category_cache (name_norm, catalog_version, category_id, source, resolved_at)
-       VALUES ('старий', 1, 'other', 'ai', '2026-12-01T10:00:00.000Z'),
-              ('новий', 1, 'meat', 'human', '2026-12-02T10:00:00.456Z')`,
-    );
-    const since = Date.parse("2026-12-01T10:00:00.000Z");
-    const page = await cache.readMirrorPage(
-      1,
-      { afterMs: since, afterName: "старий" },
-      10,
-    );
-    expect(page.entries.map((e) => e.nameNorm)).toEqual(["новий"]);
-    expect(page.entries[0]).toMatchObject({
-      categoryId: "meat",
-      source: "human",
-      resolvedAtMs: Date.parse("2026-12-02T10:00:00.456Z"),
+    await cache.storeAiResolution({
+      nameNorm: "нут",
+      catalogVersion: 1,
+      categoryId: "legumes",
+      modelResponse: {},
     });
-    expect(page.nextCursor).toBeNull();
+    expect(await cache.cacheEntryExists("нут", 1)).toBe(true);
+    expect(await cache.cacheEntryExists("нут", 2)).toBe(false);
+    expect(await cache.cacheEntryExists("горох", 1)).toBe(false);
   });
 
   it("CHECK-и відсікають чужий source, порожню назву й нульовий лічильник", async (ctx) => {
@@ -258,6 +229,8 @@ describe("pantry_category_cache (integration)", () => {
     const resolver = resolverMod.createPantryCategoryResolver({
       ask,
       store: cache.storeAiResolution,
+      exists: cache.cacheEntryExists,
+      consumeHourlyCall: async () => true,
       budgetBreached: () => false,
       now: Date.now,
       catalogVersion: 1,
@@ -279,5 +252,15 @@ describe("pantry_category_cache (integration)", () => {
     const hit = await cache.lookupAndCount(["слойка з індичкою"], 1);
     expect(hit.get("слойка з індичкою")?.categoryId).toBe("ready_meals");
     expect(ask).toHaveBeenCalledTimes(1);
+
+    // Запит Б промахнувся, поки А ще йшла; тепер А записала й зняла inFlight.
+    // Нова задача для тієї самої назви бачить рядок у БД і модель не питає.
+    expect(resolver.schedule("слойка з індичкою")).toBe("scheduled");
+    await resolver.idle();
+    expect(ask).toHaveBeenCalledTimes(1);
+    const { rows: after } = await pool.query(
+      `SELECT count(*)::int AS n FROM pantry_category_cache`,
+    );
+    expect(after[0].n).toBe(1);
   });
 });
