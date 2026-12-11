@@ -43,6 +43,10 @@ const EXTRACTION_PROMPTS = new Map([
   ["nutrition/analyze-photo.ts", "оцінює КБЖВ із фото, повертає числа"],
   ["nutrition/refine-photo.ts", "уточнює попередню оцінку фото"],
   ["nutrition/shopping-list.ts", "групує позиції списку покупок"],
+  [
+    "nutrition/pantryCategoryModel.ts",
+    "визначає категорію товару за назвою, повертає id категорії каталогу; відповідь іде в кеш, а не до користувача",
+  ],
   ["mono/batchEnrichmentWorker.ts", "категоризує транзакції, JSON-вихід"],
   [
     "finyk/receipts/prompts.ts",
