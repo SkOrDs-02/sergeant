@@ -39,12 +39,20 @@ function limited(route: Route) {
   });
 }
 
-async function mockResolve(page: Page, state: { mode: Mode; calls: Call[] }) {
+interface State {
+  mode: Mode;
+  calls: Call[];
+  /** Усі запити до resolve, зокрема перервані (`abort`). */
+  requests: number;
+}
+
+async function mockResolve(page: Page, state: State) {
   await page.route(RESOLVE, async (route) => {
     const body = route.request().postDataJSON() as {
       names: string[];
       poll?: boolean;
     };
+    state.requests += 1;
     if (state.mode === "abort") return route.abort("internetdisconnected");
     state.calls.push({
       names: body.names,
@@ -109,7 +117,7 @@ test("@critical комора: рендер не чекає мережі, спі�
 }) => {
   test.setTimeout(120_000);
   await seedFTUX(page, "post-ftux");
-  const state: { mode: Mode; calls: Call[] } = { mode: "limit", calls: [] };
+  const state: State = { mode: "limit", calls: [], requests: 0 };
   await mockResolve(page, state);
 
   // Посів: сервер відповідає 429, тож нічого не зберігається ні як рішення,
@@ -120,6 +128,16 @@ test("@critical комора: рендер не чекає мережі, спі�
   await addPantryItem(page, "Молоко");
   await expect(inSection(page, "Інше", "Нут")).toBeVisible();
   await expect(inSection(page, "Молочні та яйця", "Молоко")).toBeVisible();
+  // 429: рівно один запит (повтору в циклі немає) і жодного тосту.
+  await expect.poll(() => state.requests, { timeout: 15_000 }).toBe(1);
+  await page.waitForTimeout(3_000);
+  expect(state.requests, "429 не крутиться в циклі").toBe(1);
+  await expect(
+    page.getByRole("status").filter({ hasText: /категор|ліміт|запит/i }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("alert").filter({ hasText: /категор|ліміт|запит/i }),
+  ).toHaveCount(0);
 
   // Гейт 2: свіжий старт, кеш рішень порожній. Запит іде ЛИШЕ після рендера.
   state.mode = "resolve";
@@ -155,13 +173,17 @@ test("@critical комора: рендер не чекає мережі, спі�
   // і перший кадр уже із правильними групами.
   state.mode = "abort";
   state.calls = [];
+  state.requests = 0;
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(inSection(page, "Бобові", "Нут")).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(
+    page.getByRole("button", { name: "Редагувати Нут" }),
+  ).toBeVisible({ timeout: 30_000 });
+  // Перша поява рядка вже у правильній групі (рішення з локального стору).
+  await expect(inSection(page, "Інше", "Нут")).toHaveCount(0);
+  await expect(inSection(page, "Бобові", "Нут")).toBeVisible();
   await expect(
     inSection(page, "Готова кулінарія", "Слойка з індичкою"),
   ).toBeVisible();
   await page.waitForTimeout(3_000);
-  expect(state.calls, "рішення локальні, мережа не потрібна").toEqual([]);
+  expect(state.requests, "рішення локальні, мережа не потрібна").toBe(0);
 });
