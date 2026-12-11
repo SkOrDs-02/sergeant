@@ -50,11 +50,6 @@ export const pantryCategoryCache = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.nameNorm, table.catalogVersion] }),
-    index("pantry_category_cache_delta_idx").on(
-      table.catalogVersion,
-      table.resolvedAt,
-      table.nameNorm,
-    ),
     index("pantry_category_cache_promotion_idx")
       .on(table.catalogVersion, sql`${table.encounters} DESC`)
       .where(sql`${table.source} = 'ai'`),
