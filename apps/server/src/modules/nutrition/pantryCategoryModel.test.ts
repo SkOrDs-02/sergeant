@@ -3,6 +3,8 @@
 import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
 import { describe, expect, it } from "vitest";
 import {
+  auditModelName,
+  PANTRY_CATEGORY_PROMPT_VERSION,
   PANTRY_CATEGORY_SYSTEM,
   parseModelAnswer,
 } from "./pantryCategoryModel.js";
@@ -18,6 +20,7 @@ describe("parseModelAnswer", () => {
       categoryId: "ready_meals",
       audit: {
         model: "google/gemini-2.5-flash-lite",
+        promptVersion: PANTRY_CATEGORY_PROMPT_VERSION,
         category: "ready_meals",
         confidence: 0.9,
         reason: "Слойка це випічка.",
@@ -34,12 +37,28 @@ describe("parseModelAnswer", () => {
     expect(out.ok && out.categoryId).toBe("legumes");
   });
 
-  it("«other» входить в перелік і приймається", () => {
+  it("«other» з упевненістю від 0.5 приймається", () => {
     const out = parseModelAnswer(
-      '{"category":"other","confidence":0.1,"reason":"Не їжа"}',
+      '{"category":"other","confidence":0.8,"reason":"Не їжа"}',
       "m",
     );
     expect(out.ok && out.categoryId).toBe("other");
+  });
+
+  it.each([
+    ["нижче порогу", '{"category":"other","confidence":0.3,"reason":"?"}'],
+    ["без числа", '{"category":"other","reason":"?"}'],
+    ["число не число", '{"category":"other","confidence":"так"}'],
+  ])("«other» %s відкидається як low_confidence_other", (_l, text) => {
+    expect(parseModelAnswer(text, "m")).toEqual({
+      ok: false,
+      failure: "low_confidence_other",
+    });
+  });
+
+  it("низька впевненість не заважає іншим категоріям", () => {
+    const out = parseModelAnswer('{"category":"meat","confidence":0.2}', "m");
+    expect(out.ok && out.categoryId).toBe("meat");
   });
 
   it.each([
@@ -74,6 +93,39 @@ describe("parseModelAnswer", () => {
     );
     expect(out.ok && String(out.audit["reason"]).length).toBe(200);
     expect(out.ok && String(out.audit["raw"]).length).toBe(600);
+  });
+});
+
+describe("auditModelName", () => {
+  const base = {
+    openrouterNutritionModel: "google/gemini-2.5-flash-lite",
+    openrouterModel: "global/override",
+    nutritionModel: "claude-haiku-4-5",
+  };
+  it("OpenRouter: модель шляху, далі глобальна, далі NUTRITION_MODEL", () => {
+    expect(auditModelName({ provider: "openrouter", ...base })).toBe(
+      "google/gemini-2.5-flash-lite",
+    );
+    expect(
+      auditModelName({
+        provider: "openrouter",
+        ...base,
+        openrouterNutritionModel: "",
+      }),
+    ).toBe("global/override");
+    expect(
+      auditModelName({
+        provider: "openrouter",
+        ...base,
+        openrouterNutritionModel: "",
+        openrouterModel: "",
+      }),
+    ).toBe("claude-haiku-4-5");
+  });
+  it("Anthropic: NUTRITION_MODEL, навіть якщо OpenRouter-модель задана", () => {
+    expect(auditModelName({ provider: "anthropic", ...base })).toBe(
+      "claude-haiku-4-5",
+    );
   });
 });
 

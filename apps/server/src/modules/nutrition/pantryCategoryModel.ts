@@ -8,6 +8,12 @@
  * Модель не вигадує категорій і не вигадує продуктів. Причина не показується
  * користувачу: вона лежить у `model_response` для ревʼю кураторства.
  *
+ * `reason` і `raw` це НЕДОВІРЕНІ дані: їх породжує модель із назви, яку ввів
+ * користувач, тож назва може нести промпт-ін'єкцію. Вони лежать у
+ * `model_response` лише для ревʼю людиною й ніколи не стають інструкцією,
+ * HTML чи запитом: не виводити їх без екранування, не віддавати клієнту, не
+ * підставляти в наступні промпти.
+ *
  * Приватність (§7): у модель їде ЛИШЕ назва. Ані користувача, ані решти
  * чека, ані кількості; `userId` в `invokeLLM` свідомо не передається.
  */
@@ -16,6 +22,17 @@ import { env } from "../../env/env.js";
 import { extractJsonFromText } from "../../http/jsonSafe.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
 import { JSON_TEXT_STYLE_RULE } from "../../lib/prompt-builders.js";
+
+/**
+ * Версія промпту й меж категорій, що лягає в `model_response.promptVersion`.
+ * Зміна тексту промпту чи меж категорій ПІДІЙМАЄ це число: тоді скрипт
+ * промоції й кураторства може вибірково перепитати рішення старих версій
+ * (спека, § Стан виконання).
+ */
+export const PANTRY_CATEGORY_PROMPT_VERSION = 1;
+
+/** Нижче цієї впевненості «other» не береться: назва без сенсу, не відповідь. */
+export const OTHER_MIN_CONFIDENCE = 0.5;
 
 export type CategoryId = keyof typeof PANTRY_CATEGORY_LABELS;
 
@@ -60,7 +77,13 @@ export type ModelFailure =
   /** Не JSON або без поля категорії. */
   | "bad_output"
   /** Категорія поза переліком каталогу: відкидаємо. */
-  | "out_of_catalog";
+  | "out_of_catalog"
+  /**
+   * «other» без впевненості (< `OTHER_MIN_CONFIDENCE` чи без числа): модель
+   * здалась, а не відповіла, і така відповідь не повинна перекривати
+   * детерміновану категорію з ключових слів. Як відкинута, в кеш не йде.
+   */
+  | "low_confidence_other";
 
 export type ModelAnswer =
   | {
@@ -100,6 +123,12 @@ export function parseModelAnswer(text: string, model: string): ModelAnswer {
     typeof rawConfidence === "number" && Number.isFinite(rawConfidence)
       ? Math.min(1, Math.max(0, rawConfidence))
       : null;
+  if (
+    category === "other" &&
+    (confidence === null || confidence < OTHER_MIN_CONFIDENCE)
+  ) {
+    return { ok: false, failure: "low_confidence_other" };
+  }
   const reason =
     typeof obj["reason"] === "string"
       ? obj["reason"].trim().slice(0, REASON_MAX)
@@ -109,12 +138,32 @@ export function parseModelAnswer(text: string, model: string): ModelAnswer {
     categoryId: category,
     audit: {
       model,
+      promptVersion: PANTRY_CATEGORY_PROMPT_VERSION,
       category,
       confidence,
       reason,
       raw: text.trim().slice(0, RAW_TEXT_MAX),
     },
   };
+}
+
+/**
+ * Яка модель реально відповідає: на OpenRouter її задає
+ * `OPENROUTER_NUTRITION_MODEL` (далі `OPENROUTER_MODEL`), інакше
+ * `NUTRITION_MODEL` (як у `OpenRouterProvider`: `modelOverride || opts.model`).
+ */
+export function auditModelName(cfg: {
+  provider: string;
+  openrouterNutritionModel?: string | undefined;
+  openrouterModel?: string | undefined;
+  nutritionModel: string;
+}): string {
+  if (cfg.provider === "openrouter") {
+    return (
+      cfg.openrouterNutritionModel || cfg.openrouterModel || cfg.nutritionModel
+    );
+  }
+  return cfg.nutritionModel;
 }
 
 /** Чи дотягнеться виклик до реальної моделі (не заглушки без ключа). */
@@ -141,7 +190,12 @@ export async function askModelForCategory(
     anthropicApiKey: env.ANTHROPIC_API_KEY,
     openrouterModel: env.OPENROUTER_NUTRITION_MODEL,
   });
-  const model = env.OPENROUTER_NUTRITION_MODEL || env.NUTRITION_MODEL;
+  const model = auditModelName({
+    provider: env.LLM_NUTRITION_PROVIDER,
+    openrouterNutritionModel: env.OPENROUTER_NUTRITION_MODEL,
+    openrouterModel: env.OPENROUTER_MODEL,
+    nutritionModel: env.NUTRITION_MODEL,
+  });
   const result = await invokeLLM(provider, {
     model: env.NUTRITION_MODEL,
     maxTokens: MODEL_MAX_TOKENS,
