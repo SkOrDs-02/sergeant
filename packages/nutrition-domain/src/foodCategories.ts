@@ -1,5 +1,8 @@
 import { GENERIC_FOODS } from "@sergeant/shared/data/genericFoods";
-import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
+import {
+  PANTRY_CATALOG_VERSION,
+  PANTRY_CATEGORY_LABELS,
+} from "@sergeant/shared/data/pantryCategories";
 import { DEFAULT_PLACE_ID } from "./nutritionPantries.js";
 
 export interface FoodCategory {
@@ -713,6 +716,13 @@ export const ALL_FOOD_CATEGORIES: readonly FoodCategory[] = [
 const BY_ID = new Map(ALL_FOOD_CATEGORIES.map((c) => [c.id, c]));
 
 /**
+ * Версія каталогу категорій: ключ кешу рішень моделі разом із `name_norm`.
+ * Значення живе в `@sergeant/shared` (його читає й сервер), тут лише
+ * реекспорт для веб-споживача.
+ */
+export const FOOD_CATALOG_VERSION: number = PANTRY_CATALOG_VERSION;
+
+/**
  * Хвіст «зі смаком …» / «з ароматом …» несе слова чужих категорій:
  * «Чипси креветкові зі смаком **соусу** чилі». Голова назви — це продукт,
  * хвіст — маркетинг, тож хвіст відрізається до будь-якого зіставлення.
@@ -1119,20 +1129,53 @@ function normalizeInput(name: string): string {
 }
 
 /**
+ * Чим саме вирішено категорію назви. Ці значення читає веб (фонове
+ * дозапитування кешу рішень моделі, фаза Б спеки) і серверний кеш не бачить,
+ * тож перелік закритий і стабільний:
+ *
+ *  - `corpus`: назву вирішив кураторський корпус, категорію проставила
+ *    людина; модель не питаємо НІКОЛИ (§2 спеки: інакше вона тихо переписала б
+ *    кураторські рішення машинними);
+ *  - `form-rule`: спрацювало правило форми («у шоколаді», «у тісті», «гі»,
+ *    «арахісове масло»), теж рішення власника; модель не питаємо з тієї ж
+ *    причини, що й для корпусу (відступ від букви §2, див. «Стан виконання»);
+ *  - `keywords`: категорію дали лише ключові слова (хоч один збіг: «один збіг
+ *    не консенсус», §2); питаємо модель;
+ *  - `none`: не відгукнувся ніхто, виходить «Інше»; питаємо модель;
+ *  - `empty`: назва порожня чи не рядок, питати нема про що.
+ */
+export type FoodCategoryBasis =
+  "corpus" | "form-rule" | "keywords" | "none" | "empty";
+
+export interface CategorizedFood {
+  category: FoodCategory;
+  basis: FoodCategoryBasis;
+}
+
+/** Чи є сенс питати модель про назву з такою підставою (виправлений §2). */
+export function basisNeedsModel(basis: FoodCategoryBasis): boolean {
+  return basis === "keywords" || basis === "none";
+}
+
+/**
  * Каскад: правила форми → кураторський корпус → ключові слова.
  *
  * Корпус вище за ключові слова, бо в ньому категорія проставлена людиною, а
  * ключові слова лише вгадують. Ключові слова лишаються для брендових назв із
  * чека, яких у корпусі немає й ніколи не буде.
+ *
+ * Те саме, що `categorizeFood`, але разом із підставою рішення.
  */
-export function categorizeFood(name: unknown): FoodCategory {
+export function categorizeFoodWithBasis(name: unknown): CategorizedFood {
   const raw = normalizeInput(String(name || ""));
-  if (!raw) return OTHER;
+  if (!raw) return { category: OTHER, basis: "empty" };
 
   const head = raw.replace(FLAVOUR_TAIL, "").trim() || raw;
 
   const fromRule = matchFormRule(head);
-  if (fromRule) return BY_ID.get(fromRule) ?? OTHER;
+  if (fromRule) {
+    return { category: BY_ID.get(fromRule) ?? OTHER, basis: "form-rule" };
+  }
 
   const tokens = locateTokens(head);
   const fromCorpus = matchCorpus(indexTokens(head));
@@ -1151,10 +1194,20 @@ export function categorizeFood(name: unknown): FoodCategory {
         !ADJECTIVE_TOKEN.test(fromKeywords.token)) &&
       corpusAt !== undefined &&
       fromKeywords.at < corpusAt;
-    if (!headWins) return BY_ID.get(fromCorpus.catId) ?? OTHER;
+    if (!headWins) {
+      return {
+        category: BY_ID.get(fromCorpus.catId) ?? OTHER,
+        basis: "corpus",
+      };
+    }
   }
 
-  return fromKeywords?.cat ?? OTHER;
+  if (fromKeywords) return { category: fromKeywords.cat, basis: "keywords" };
+  return { category: OTHER, basis: "none" };
+}
+
+export function categorizeFood(name: unknown): FoodCategory {
+  return categorizeFoodWithBasis(name).category;
 }
 
 /**

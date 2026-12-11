@@ -12,8 +12,11 @@ import {
   ALL_FOOD_CATEGORIES,
   CORPUS_CATEGORY_TO_ID,
   CORPUS_SLUG_TO_ID,
+  FOOD_CATALOG_VERSION,
   FOOD_CATEGORIES,
+  basisNeedsModel,
   categorizeFood,
+  categorizeFoodWithBasis,
   groupItemsByCategory,
 } from "./foodCategories.js";
 
@@ -860,5 +863,113 @@ describe("перезамір А′ — виправлені баги катег�
       );
       expect(bad).toEqual([]);
     });
+  });
+});
+
+// Фаза Б, гейт 1: підстава відповідає реальності. Без цього гейта тригер
+// моделі поїде мовчки: веб питатиме про те, що вирішив корпус, або
+// пропускатиме те, що вирішили самі ключові слова.
+describe("фаза Б — підстава рішення (categorizeFoodWithBasis)", () => {
+  it.each([
+    ["Молоко Яготинське", "corpus", "dairy_eggs"],
+    ["Батон нарізний", "corpus", "grains"],
+    ["Слойка з індичкою", "keywords", "meat"],
+    ["Пампушка часникова", "keywords", "vegetables"],
+    ["Батарейка Премія", "none", "other"],
+    ["Нут", "none", "other"],
+    ["Мигдаль у шоколаді", "form-rule", "sweets_snacks"],
+    ["Сосиска в тісті", "form-rule", "ready_meals"],
+    ["", "empty", "other"],
+    ["   ", "empty", "other"],
+  ] as const)("%s → %s / %s", (name, basis, categoryId) => {
+    const out = categorizeFoodWithBasis(name);
+    expect(out.basis).toBe(basis);
+    expect(out.category.id).toBe(categoryId);
+  });
+
+  // Приклад гейта 1 зі спеки («Слойка з індичкою та сиром» = keyword-tie) за
+  // виправленим тригером §2 уже не діє: однослівний корпусний запис «сир»
+  // вирішує всю назву, тож підстава `corpus`, і модель не питається. Тест
+  // фіксує це, щоб розбіжність зі спекою була видна, а не успадкована мовчки.
+  it("слойка з сиром вирішується однослівним корпусним «сир»: підстава corpus", () => {
+    const out = categorizeFoodWithBasis("Слойка з індичкою та сиром фета ГП");
+    expect(out.basis).toBe("corpus");
+    expect(out.category.id).toBe("dairy_eggs");
+  });
+
+  it("не рядок читається як порожня назва", () => {
+    expect(categorizeFoodWithBasis(null).basis).toBe("empty");
+    expect(categorizeFoodWithBasis(undefined).basis).toBe("empty");
+  });
+
+  it("explicit-голова ключових слів, що перебила корпус, дає підставу keywords", () => {
+    // «Чипси Lays Сметана і цибуля»: корпусне «сметана» програє голові «чипси».
+    const out = categorizeFoodWithBasis("Чипси Lays Сметана і цибуля");
+    expect(out.basis).toBe("keywords");
+    expect(out.category.id).toBe("sweets_snacks");
+  });
+
+  it("брат не міняє категорію: рівно та сама, що в categorizeFood", () => {
+    const names = [
+      ...GENERIC_FOODS.map((f) => f.name),
+      "Пампушка часникова",
+      "Слойка з індичкою",
+      "Нут",
+      "Батарейка Премія",
+      "Паприка мелена",
+      "Згущ. молоко",
+      "Кеш'ю смажені",
+    ];
+    for (const name of names) {
+      expect(categorizeFoodWithBasis(name).category.id, name).toBe(
+        categorizeFood(name).id,
+      );
+    }
+  });
+
+  it("весь корпус GENERIC_FOODS: підстава corpus або keywords/form-rule, ніколи none", () => {
+    const none = GENERIC_FOODS.filter(
+      (f) => categorizeFoodWithBasis(f.name).basis === "none",
+    ).map((f) => f.name);
+    expect(none).toEqual([]);
+  });
+
+  it("питаємо модель лише про keywords і none", () => {
+    expect(basisNeedsModel("keywords")).toBe(true);
+    expect(basisNeedsModel("none")).toBe(true);
+    expect(basisNeedsModel("corpus")).toBe(false);
+    expect(basisNeedsModel("form-rule")).toBe(false);
+    expect(basisNeedsModel("empty")).toBe(false);
+  });
+
+  it("назви корпусу переважно вирішує корпус, а не ключові слова", () => {
+    const notCorpus = GENERIC_FOODS.filter(
+      (f) => categorizeFoodWithBasis(f.name).basis === "keywords",
+    ).map((f) => f.name);
+    // Корпус не повинен «випадати» у ключові слова на власних назвах, крім
+    // зафіксованих винятків: голова ключового слова стоїть раніше за корпусний
+    // збіг (приклад вище). Знімок ловить дрейф, а не оцінює його.
+    expect(notCorpus.length).toBeLessThan(GENERIC_FOODS.length * 0.1);
+  });
+});
+
+// Версія каталогу ключує кеш рішень моделі разом із `name_norm`: змінився
+// СКЛАД категорій, а версія ні, і кеш віддасть відповіді на старе питання.
+describe("фаза Б — версія каталогу", () => {
+  /** Знімок id за версіями. Нова версія додає рядок, старі не чіпають. */
+  const CATALOG_SNAPSHOT_BY_VERSION: Record<number, string> = {
+    1: "sweets_snacks,drinks,ready_meals,sauces,spreads,nuts_seeds,canned,vegetables,legumes,fruits,alcohol,fish,meat,dairy_eggs,grains,sports,pantry,other",
+  };
+
+  it("версія натуральне число", () => {
+    expect(Number.isInteger(FOOD_CATALOG_VERSION)).toBe(true);
+    expect(FOOD_CATALOG_VERSION).toBeGreaterThan(0);
+  });
+
+  it("склад категорій збігається зі знімком поточної версії", () => {
+    expect(
+      ALL_FOOD_CATEGORIES.map((c) => c.id).join(","),
+      "Змінився склад категорій: підніми PANTRY_CATALOG_VERSION у packages/shared/src/data/pantryCategories.ts і додай знімок нової версії",
+    ).toBe(CATALOG_SNAPSHOT_BY_VERSION[FOOD_CATALOG_VERSION]);
   });
 });
