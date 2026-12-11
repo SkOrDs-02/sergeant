@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  DELETE_STALE_SQL,
   formatTable,
   parseArgs,
   readCurrentPromptVersion,
   sanitizeUntrusted,
   selectStale,
+  toPublicRow,
   toReviewRow,
 } from "../nutrition/pantry-category-promotion.mjs";
 
@@ -14,6 +16,7 @@ test("sanitizeUntrusted прибирає керівні символи й обр
   assert.equal(sanitizeUntrusted("a\nb\u0000c‮d"), "a b c d");
   assert.equal(sanitizeUntrusted("x".repeat(500), 10), "xxxxxxxxxx…");
   assert.equal(sanitizeUntrusted(42), "");
+  assert.equal(sanitizeUntrusted("a\ufeffb\u061cc\u00add"), "a b c d");
 });
 
 test("parseArgs: dry-run за замовчуванням, --apply лише з --reset-stale", () => {
@@ -94,4 +97,18 @@ test("formatTable друкує недовірене причину як JSON-р�
   ]);
   assert.match(out, /"a\\"b"/);
   assert.equal(formatTable([]), "Черга порожня.\n");
+});
+
+test("toPublicRow прибирає сирий ключ БД", () => {
+  const pub = toPublicRow({ key: "нут\u202e", nameNorm: "нут", encounters: 1 });
+  assert.equal("key" in pub, false);
+  assert.equal(pub.nameNorm, "нут");
+});
+
+test("DELETE перевіряє версію промпту в самій БД і не чіпає human", () => {
+  assert.match(DELETE_STALE_SQL, /source = 'ai'/);
+  assert.match(
+    DELETE_STALE_SQL,
+    /COALESCE\(\(model_response->>'promptVersion'\)::int, 0\) < \$3/,
+  );
 });

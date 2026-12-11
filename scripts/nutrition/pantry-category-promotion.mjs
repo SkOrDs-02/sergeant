@@ -44,7 +44,7 @@ export function sanitizeUntrusted(value, max = FIELD_MAX) {
   if (typeof value !== "string") return "";
   const flat = value.replace(
     // eslint-disable-next-line no-control-regex
-    /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g,
+    /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g,
     " ",
   );
   const trimmed = flat.replace(/\s+/g, " ").trim();
@@ -115,6 +115,18 @@ export function selectStale(rows, currentPromptVersion) {
   );
 }
 
+/** Рядок для `--json`: сирий ключ БД (`key`) у вивід не потрапляє. */
+export function toPublicRow(row) {
+  // eslint-disable-next-line no-unused-vars
+  const { key, ...rest } = row;
+  return rest;
+}
+
+/** Видалення застарілого `ai`-запису; перевіряє версію промпту ще й у БД. */
+export const DELETE_STALE_SQL = `DELETE FROM pantry_category_cache
+            WHERE name_norm = $1 AND catalog_version = $2 AND source = 'ai'
+              AND COALESCE((model_response->>'promptVersion')::int, 0) < $3`;
+
 export function formatTable(rows) {
   if (rows.length === 0) return "Черга порожня.\n";
   const head =
@@ -165,11 +177,11 @@ async function main() {
       }
       let removed = 0;
       for (const r of stale) {
-        const res = await client.query(
-          `DELETE FROM pantry_category_cache
-            WHERE name_norm = $1 AND catalog_version = $2 AND source = 'ai'`,
-          [r.key, r.catalogVersion],
-        );
+        const res = await client.query(DELETE_STALE_SQL, [
+          r.key,
+          r.catalogVersion,
+          current,
+        ]);
         removed += res.rowCount ?? 0;
       }
       process.stdout.write(`Видалено: ${removed}.\n`);
@@ -177,7 +189,9 @@ async function main() {
     }
 
     process.stdout.write(
-      args.json ? `${JSON.stringify(rows, null, 2)}\n` : formatTable(rows),
+      args.json
+        ? `${JSON.stringify(rows.map(toPublicRow), null, 2)}\n`
+        : formatTable(rows),
     );
   } finally {
     await client.end();
