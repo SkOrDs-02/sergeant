@@ -18,9 +18,20 @@ function setup(over: Partial<ResolverDeps> = {}) {
   const clock = { t: 1_000_000 };
   const ask = vi.fn<ResolverDeps["ask"]>(async () => OK_MEAT);
   const store = vi.fn<ResolverDeps["store"]>(async () => true);
+  // Глобальний бакет години: той самий принцип, що в `getPerTargetRateLimit`
+  // (фіксоване вікно, `count > limit` блокує), на керованому годиннику.
+  const buckets = new Map<number, number>();
+  const consumeHourlyCall = vi.fn(async (limit: number) => {
+    const w = Math.floor(clock.t / 3_600_000);
+    const n = (buckets.get(w) ?? 0) + 1;
+    buckets.set(w, n);
+    return n <= limit;
+  });
   const deps: ResolverDeps = {
     ask,
     store,
+    exists: vi.fn(async () => false),
+    consumeHourlyCall,
     budgetBreached: () => false,
     now: () => clock.t,
     catalogVersion: 7,
@@ -32,6 +43,8 @@ function setup(over: Partial<ResolverDeps> = {}) {
     resolver: createPantryCategoryResolver(deps),
     ask: deps.ask as Mock<ResolverDeps["ask"]>,
     store: deps.store as Mock<ResolverDeps["store"]>,
+    exists: deps.exists as Mock<ResolverDeps["exists"]>,
+    consumeHourlyCall,
     clock,
   };
 }
@@ -56,13 +69,13 @@ describe("резолвер: успіх", () => {
 
   it("schedule повертається одразу: модель не чекається", async () => {
     let release: (a: ModelAnswer) => void = () => {};
-    const { resolver, store } = setup({
-      ask: () => new Promise<ModelAnswer>((r) => (release = r)),
-    });
+    const ask = vi.fn(() => new Promise<ModelAnswer>((r) => (release = r)));
+    const { resolver, store } = setup({ ask });
     expect(resolver.schedule("нут")).toBe("scheduled");
     // Модель ще не відповіла, а виклик уже повернувся.
     expect(store).not.toHaveBeenCalled();
     expect(resolver.stats()).toEqual({ running: 1, queued: 0 });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     release(OK_MEAT);
     await resolver.idle();
     expect(store).toHaveBeenCalledTimes(1);
@@ -93,6 +106,7 @@ describe("гейт 3: одна назва дає рівно один викли�
     expect(resolver.schedule("б")).toBe("scheduled");
     expect(resolver.schedule("б")).toBe("in_flight");
     expect(resolver.stats()).toEqual({ running: 1, queued: 1 });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     release(OK_MEAT);
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
     release(OK_MEAT);
@@ -102,20 +116,22 @@ describe("гейт 3: одна назва дає рівно один викли�
 });
 
 describe("§6: деградація не пише в кеш", () => {
-  it.each(["unavailable", "bad_output", "out_of_catalog"] as const)(
-    "%s: у кеш нічого, назва на охолодженні",
-    async (failure) => {
-      const { resolver, store, ask } = setup({
-        ask: vi.fn(async () => ({ ok: false as const, failure })),
-      });
-      resolver.schedule("нут");
-      await resolver.idle();
-      expect(store).not.toHaveBeenCalled();
-      // Охолодження: повторний запит одразу не б'є модель.
-      expect(resolver.schedule("нут")).toBe("deferred");
-      expect(ask).toHaveBeenCalledTimes(1);
-    },
-  );
+  it.each([
+    "unavailable",
+    "bad_output",
+    "out_of_catalog",
+    "low_confidence_other",
+  ] as const)("%s: у кеш нічого, назва на охолодженні", async (failure) => {
+    const { resolver, store, ask } = setup({
+      ask: vi.fn(async () => ({ ok: false as const, failure })),
+    });
+    resolver.schedule("нут");
+    await resolver.idle();
+    expect(store).not.toHaveBeenCalled();
+    // Охолодження: повторний запит одразу не б'є модель.
+    expect(resolver.schedule("нут")).toBe("deferred");
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
 
   it("кидок моделі = недоступність, без падіння й без запису", async () => {
     const { resolver, store } = setup({
@@ -192,26 +208,45 @@ describe("запобіжники витрат", () => {
     });
     resolver.schedule("а");
     resolver.schedule("б");
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     breached = true;
     release(OK_MEAT);
     await resolver.idle();
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
-  it("годинна стеля викликів: понад неї deferred, за годину знову можна", async () => {
+  it("годинна стеля викликів: понад неї deferred, наступної години знову можна", async () => {
     const { resolver, ask, clock } = setup({
       limits: { ...DEFAULT_RESOLVER_LIMITS, maxCallsPerHour: 2 },
     });
+    clock.t = 0;
     resolver.schedule("а");
     await resolver.idle();
     resolver.schedule("б");
     await resolver.idle();
-    expect(resolver.schedule("в")).toBe("deferred");
+    resolver.schedule("в");
+    await resolver.idle();
     expect(ask).toHaveBeenCalledTimes(2);
-    clock.t += 3_600_001;
+    // «в» не питали, назва на охолодженні як після недоступності.
+    expect(resolver.schedule("в")).toBe("deferred");
+    clock.t += DEFAULT_RESOLVER_LIMITS.unavailableCooldownMs + 1;
+    // Те саме вікно години: бакет усе ще повний.
+    resolver.schedule("в");
+    await resolver.idle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    clock.t = 3_600_001;
     expect(resolver.schedule("в")).toBe("scheduled");
     await resolver.idle();
     expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it("стеля годин живе поза процесом: ліміт передається в спільний бакет", async () => {
+    const { resolver, consumeHourlyCall } = setup({
+      limits: { ...DEFAULT_RESOLVER_LIMITS, maxCallsPerHour: 7 },
+    });
+    resolver.schedule("а");
+    await resolver.idle();
+    expect(consumeHourlyCall).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it("черга обмежена: зайве відкидається, клієнт перепитає", () => {
@@ -241,5 +276,32 @@ describe("запобіжники витрат", () => {
     for (const n of ["а", "б", "в", "г", "д"]) resolver.schedule(n);
     await resolver.idle();
     expect(peak).toBe(2);
+  });
+});
+
+describe("гейт 3 між запитами (m6)", () => {
+  it("рішення зʼявилось, поки назва чекала: модель не питаємо удруге", async () => {
+    // Запит Б промахнувся в кеші, задача А встигла записати й зняти inFlight;
+    // `schedule` для Б ставить нову задачу, але наявність рядка її зупиняє.
+    const { resolver, ask, store, exists, consumeHourlyCall } = setup();
+    resolver.schedule("нут"); // задача А
+    await resolver.idle();
+    expect(store).toHaveBeenCalledTimes(1);
+    exists.mockResolvedValue(true); // у БД рядок уже є
+    expect(resolver.schedule("нут")).toBe("scheduled"); // запит Б
+    await resolver.idle();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledTimes(1);
+    // Наявну назву годинна стеля не їсть.
+    expect(consumeHourlyCall).toHaveBeenCalledTimes(1);
+  });
+
+  it("перевірка наявності падає: назва на охолодженні, модель не питаємо", async () => {
+    const { resolver, ask, exists } = setup();
+    exists.mockRejectedValue(new Error("db down"));
+    resolver.schedule("нут");
+    await resolver.idle();
+    expect(ask).not.toHaveBeenCalled();
+    expect(resolver.schedule("нут")).toBe("deferred");
   });
 });

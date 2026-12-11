@@ -15,7 +15,9 @@
  *  - Фонова категоризація НЕ списує AI-дії користувача (рішення виконавця,
  *    «Стан виконання» спеки): користувач її не запускав і не бачить. Замість
  *    квоти діють три запобіжники проти витрат: денний стоп Anthropic-бюджету,
- *    годинна стеля викликів на процес і мала паралельність.
+ *    персистентна глобальна годинна стеля викликів (спільна для всіх
+ *    реплік через rate-limit інфраструктуру, а не лічильник процесу) і мала
+ *    паралельність.
  *
  * AI-DANGER: назви товарів у логи не пишемо ніколи (Hard Rule #21, §7): лише
  * лічильники й причини.
@@ -23,7 +25,8 @@
 import { PANTRY_CATALOG_VERSION } from "@sergeant/shared/data/pantryCategories";
 import { isAnthropicBudgetHardExceeded } from "../../obs/anthropicBudgetGuard.js";
 import { logger } from "../../obs/logger.js";
-import { storeAiResolution } from "./pantryCategoryCache.js";
+import { getPerTargetRateLimit } from "../../http/rateLimit.js";
+import { cacheEntryExists, storeAiResolution } from "./pantryCategoryCache.js";
 import {
   askModelForCategory,
   type ModelAnswer,
@@ -34,7 +37,7 @@ export interface ResolverLimits {
   concurrency: number;
   /** Скільки назв чекає в черзі; решта відкидається (клієнт перепитає). */
   maxQueue: number;
-  /** Стеля викликів моделі за годину на процес. */
+  /** Стеля викликів моделі за годину на ВЕСЬ продукт (усі репліки). */
   maxCallsPerHour: number;
   /** Охолодження після збою доступності. */
   unavailableCooldownMs: number;
@@ -56,6 +59,17 @@ export const DEFAULT_RESOLVER_LIMITS: ResolverLimits = {
 export interface ResolverDeps {
   ask: (nameNorm: string) => Promise<ModelAnswer>;
   store: typeof storeAiResolution;
+  /**
+   * Чи вже є рішення за ключем: Гейт 3 між запитами. Запит Б міг промахнутись
+   * у кеші, поки задача А ще йшла; коли А записала й зняла `inFlight`, Б не
+   * повинен питати модель удруге.
+   */
+  exists: (nameNorm: string, catalogVersion: number) => Promise<boolean>;
+  /**
+   * Списати один виклик моделі з персистентного глобального бакета години.
+   * `false`: стеля вичерпана.
+   */
+  consumeHourlyCall: (limit: number) => Promise<boolean>;
   budgetBreached: () => boolean;
   now: () => number;
   catalogVersion: number;
@@ -85,7 +99,6 @@ export function createPantryCategoryResolver(
   const inFlight = new Map<string, Promise<void>>();
   const queue: string[] = [];
   const cooldownUntil = new Map<string, number>();
-  const callTimes: number[] = [];
   let running = 0;
   let idleWaiters: Array<() => void> = [];
 
@@ -106,14 +119,6 @@ export function createPantryCategoryResolver(
     cooldownUntil.set(nameNorm, deps.now() + ms);
   }
 
-  function hourlyCapReached(): boolean {
-    const cutoff = deps.now() - 3_600_000;
-    while (callTimes.length > 0 && (callTimes[0] ?? 0) <= cutoff) {
-      callTimes.shift();
-    }
-    return callTimes.length >= limits.maxCallsPerHour;
-  }
-
   function notifyIdle(): void {
     if (running === 0 && queue.length === 0) {
       const waiters = idleWaiters;
@@ -125,12 +130,26 @@ export function createPantryCategoryResolver(
   async function resolveOne(nameNorm: string): Promise<void> {
     // Стеля й бюджет перевіряються в момент виклику, не лише при постановці:
     // назва могла простояти в черзі.
-    if (deps.budgetBreached() || hourlyCapReached()) {
+    if (deps.budgetBreached()) {
       startCooldown(nameNorm, limits.unavailableCooldownMs);
-      logger.warn({ msg: "pantry_category.deferred", reason: "budget_or_cap" });
+      logger.warn({ msg: "pantry_category.deferred", reason: "budget" });
       return;
     }
-    callTimes.push(deps.now());
+    // Гейт 3 між запитами: рішення могло зʼявитись, поки назва чекала в черзі.
+    try {
+      if (await deps.exists(nameNorm, deps.catalogVersion)) return;
+    } catch {
+      startCooldown(nameNorm, limits.unavailableCooldownMs);
+      logger.warn({ msg: "pantry_category.deferred", reason: "exists_failed" });
+      return;
+    }
+    // Списання з бакета йде ПІСЛЯ перевірки наявності: уже вирішені назви
+    // годинну стелю не їдять.
+    if (!(await deps.consumeHourlyCall(limits.maxCallsPerHour))) {
+      startCooldown(nameNorm, limits.unavailableCooldownMs);
+      logger.warn({ msg: "pantry_category.deferred", reason: "hourly_cap" });
+      return;
+    }
     let answer: ModelAnswer;
     try {
       answer = await deps.ask(nameNorm);
@@ -187,7 +206,7 @@ export function createPantryCategoryResolver(
       if (inCooldown(nameNorm) || queue.length >= limits.maxQueue) {
         return "deferred";
       }
-      if (deps.budgetBreached() || hourlyCapReached()) return "deferred";
+      if (deps.budgetBreached()) return "deferred";
       queue.push(nameNorm);
       // Посів `inFlight` до `pump`, щоб повторний `schedule` у тому ж тіку
       // бачив назву; `pump` замінить запис справжнім промісом.
@@ -203,6 +222,24 @@ export function createPantryCategoryResolver(
   };
 }
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * Глобальний персистентний бакет викликів моделі: Redis, далі Postgres, далі
+ * памʼять процесу (`getPerTargetRateLimit`), фіксоване вікно за годиною.
+ * Підмінити лічильник процесу було потрібно, бо перезапуск обнулив би стелю,
+ * а N реплік дали б N×стелю.
+ */
+export async function consumeGlobalHourlyCall(limit: number): Promise<boolean> {
+  const windowIndex = Math.floor(Date.now() / HOUR_MS);
+  const rl = await getPerTargetRateLimit(
+    "pantry-category:model-calls:hour",
+    `global:${windowIndex}`,
+    { limit, windowMs: HOUR_MS },
+  );
+  return rl.ok;
+}
+
 let singleton: PantryCategoryResolver | null = null;
 
 /** Продовий резолвер: реальна модель, реальна БД, дефолтні ліміти. */
@@ -210,6 +247,8 @@ export function getPantryCategoryResolver(): PantryCategoryResolver {
   singleton ??= createPantryCategoryResolver({
     ask: askModelForCategory,
     store: storeAiResolution,
+    exists: cacheEntryExists,
+    consumeHourlyCall: consumeGlobalHourlyCall,
     budgetBreached: isAnthropicBudgetHardExceeded,
     now: Date.now,
     catalogVersion: PANTRY_CATALOG_VERSION,
