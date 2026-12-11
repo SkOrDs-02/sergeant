@@ -24,6 +24,7 @@ import { PantryAmbiguousQtyPrompt } from "./PantryAmbiguousQtyPrompt";
 import { PantrySourceTabs, type PantryInputMode } from "./PantrySourceTabs";
 import type { PantryParsePreview as PantryParsePreviewData } from "../hooks/useNutritionPantries";
 import { groupItemsByCategory } from "../lib/foodCategories";
+import { usePantryCategoryRefine } from "../hooks/usePantryCategoryRefine";
 import type { FoodCategory } from "../lib/foodCategories";
 import type { PantryItem } from "../lib/pantryTextParser";
 import type { PantryItemSource } from "@sergeant/nutrition-domain";
@@ -249,8 +250,18 @@ function InventoryCard({
   // Групування рахується по ПОВНОМУ списку, а фільтр звужує вже його.
   // Інакше `idx` усередині категорії перестав би бути глобальною адресою
   // позиції, і редагування правило б чужий продукт.
+  const itemNames = useMemo(
+    () =>
+      effectiveItems
+        .map((it) => it?.name)
+        .filter((n): n is string => typeof n === "string" && n !== ""),
+    [effectiveItems],
+  );
+  // Рівень 2: локальні рішення кешу; рівень 3 (фонове дозапитування) стартує
+  // після першого рендера і рендер не блокує.
+  const decide = usePantryCategoryRefine(itemNames);
   const groups = useMemo(() => {
-    const all = groupItemsByCategory<PantryItemView>(effectiveItems);
+    const all = groupItemsByCategory<PantryItemView>(effectiveItems, decide);
     if (!placeFilter) return all;
     return all
       .map((g) => ({
@@ -258,7 +269,7 @@ function InventoryCard({
         items: g.items.filter(({ item }) => item?.pantryId === placeFilter),
       }))
       .filter((g) => g.items.length > 0);
-  }, [effectiveItems, placeFilter]);
+  }, [effectiveItems, placeFilter, decide]);
 
   const visibleCount = useMemo(
     () => groups.reduce((sum, g) => sum + g.items.length, 0),

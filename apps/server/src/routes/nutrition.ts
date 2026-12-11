@@ -22,6 +22,10 @@ import backupUpload from "../modules/nutrition/backup-upload.js";
 import backupDownload from "../modules/nutrition/backup-download.js";
 import dayPlan from "../modules/nutrition/day-plan.js";
 import shoppingList from "../modules/nutrition/shopping-list.js";
+import {
+  resolveCategoryCacheHandler,
+  resolveNamesCost,
+} from "../modules/nutrition/category-cache.js";
 
 /**
  * Усі `/api/nutrition/*` endpoint-и мають спільний set guard-ів:
@@ -187,6 +191,34 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
     }),
     ...aiText,
     shoppingList,
+  );
+  // Спільний кеш категорій комори (фаза Б спеки pantry-categorization-ai).
+  // Фонова категоризація НЕ списує AI-дії користувача: він її не запускав і не
+  // бачить (§8, тихе уточнення). Тому тут немає `requireAiQuota` і
+  // `requireLlmUpstream`: без ключа моделі кеш-хіти віддаються як завжди, а
+  // відсутні лишаються `pending`. Витрати стримують бюджет-стоп, годинна
+  // стеля викликів і паралельність резолвера (`pantryCategoryResolver.ts`), а
+  // тут: хвилинний бакет запитів і добовий бакет НАЗВ (cost = кількість
+  // назв), щоб один акаунт не прогнав через модель тисячі вигаданих рядків.
+  r.post(
+    "/api/nutrition/category-cache/resolve",
+    rateLimitExpress({
+      key: "nutrition:category-resolve",
+      limit: 20,
+      windowMs: 60_000,
+    }),
+    rateLimitExpress({
+      key: "nutrition:category-resolve:names-daily",
+      limit: 600,
+      windowMs: 24 * 60 * 60_000,
+      // Другий бакет за IP (M9): N акаунтів з однієї машини не множать
+      // добову стелю назв на N. Рахує запити (cost 1), не назви: до 30 назв
+      // у запиті, тож 300 запитів на IP це вдесятеро більше за реальне
+      // добове використання одного користувача.
+      ipLimit: 300,
+      cost: resolveNamesCost,
+    }),
+    resolveCategoryCacheHandler,
   );
   r.post(
     "/api/nutrition/backup-upload",

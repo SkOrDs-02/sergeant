@@ -1,5 +1,10 @@
 import type { HttpClient } from "../httpClient";
 import type {
+  PantryCategoryResolveEntry as SharedPantryCategoryResolveEntry,
+  PantryCategoryResolveResponse as SharedPantryCategoryResolveResponse,
+  PantryCategorySource as SharedPantryCategorySource,
+} from "@sergeant/shared/schemas";
+import type {
   EquipmentInput,
   MealTypeId,
   NullableMacros,
@@ -219,6 +224,14 @@ export interface NutritionParsePantryResponse {
   rawText: string | null;
 }
 
+// category-cache (фаза Б спеки pantry-categorization-ai): спільний кеш рішень
+// моделі про категорію товару комори. Типи виведені зі схем `@sergeant/shared`
+// (Hard Rule #3), які сервер парсить перед `res.json()`.
+export type NutritionCategorySource = SharedPantryCategorySource;
+export type NutritionCategoryResolveEntry = SharedPantryCategoryResolveEntry;
+export type NutritionCategoryResolveResponse =
+  SharedPantryCategoryResolveResponse;
+
 // backup-upload / backup-download
 export interface NutritionBackupUploadResponse {
   ok: true;
@@ -268,6 +281,16 @@ export interface NutritionEndpoints {
     body: unknown,
     opts?: NutritionRequestOptions,
   ) => Promise<NutritionParsePantryResponse>;
+  /**
+   * Спитати спільний кеш категорій про назви (до 30 за запит). Не списує
+   * AI-квоту; відсутні рішення сервер добуває у фоні й віддає `pending`.
+   * `poll: true` для повторних опитів після `pending`: лічильник зустрічей
+   * не росте (§3 спеки).
+   */
+  resolveCategoryCache: (
+    body: { names: string[]; poll?: boolean },
+    opts?: NutritionRequestOptions,
+  ) => Promise<NutritionCategoryResolveResponse>;
   backupUpload: (body: {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
@@ -327,6 +350,12 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
     parsePantry: (body, opts) =>
       postNutrition<NutritionParsePantryResponse>(
         "/api/nutrition/parse-pantry",
+        body,
+        opts,
+      ),
+    resolveCategoryCache: (body, opts) =>
+      postNutrition<NutritionCategoryResolveResponse>(
+        "/api/nutrition/category-cache/resolve",
         body,
         opts,
       ),

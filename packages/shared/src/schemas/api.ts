@@ -1801,6 +1801,29 @@ export const BarcodeQuerySchema = z.object({
   barcode: z.string().trim().min(1, "Штрихкод не може бути порожнім").max(32),
 });
 
+// ────────────────────── Pantry category cache (фаза Б) ──────────────────────
+//
+// Спільний кеш рішень моделі про категорію товару комори. Спека
+// `docs/work/specs/pantry-categorization-ai.md` § Фаза Б. У тілі запиту лише
+// НАЗВИ (§7): ані користувача, ані чека, ані кількості.
+
+/** Скільки назв клієнт може спитати одним запитом резолву. */
+export const PANTRY_CATEGORY_RESOLVE_MAX_NAMES = 30;
+/** Довша за це назва товару не їжа, а сміття (і не влізе в `name_norm`). */
+export const PANTRY_CATEGORY_NAME_MAX_LEN = 120;
+/** POST /api/nutrition/category-cache/resolve */
+export const PantryCategoryResolveSchema = z.object({
+  names: z
+    .array(z.string().trim().min(1).max(PANTRY_CATEGORY_NAME_MAX_LEN))
+    .min(1)
+    .max(PANTRY_CATEGORY_RESOLVE_MAX_NAMES),
+  /**
+   * `true` для повторного опитування назв, що вже повернулись `pending`:
+   * лічильник зустрічей не росте, бо це та сама зустріч (§3 спеки).
+   */
+  poll: z.boolean().optional(),
+});
+
 // ────────────────────── Mono webhook integration (Track A/B/C) ──────────────
 //
 // SSOT for the `/api/mono/*` HTTP contract per AGENTS.md Hard Rule #3.
