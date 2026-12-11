@@ -235,6 +235,38 @@ describe("chat route — B31 rate-limit ordering", () => {
   });
 });
 
+describe("chat route — продовження з квитком поза rate limit", () => {
+  it("запит із живим квитком не проходить per-user ліміт роутера", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    anthropicMessagesMock.mockResolvedValue({
+      response: { ok: true, status: 200 } as unknown as Response,
+      data: { content: [{ type: "text", text: "Готово" }] },
+    });
+    const createApp = await loadCreateApp();
+    const app = createApp();
+    // Після `loadCreateApp` (`vi.resetModules`), щоб сховище квитків було тим
+    // самим екземпляром модуля, що й у застосунку.
+    const { issueRoundTripTicket } =
+      await import("../modules/chat/chatRoundTripTicket.js");
+    const ticket = issueRoundTripTicket({ userId: "u1" });
+    await request(app)
+      .post("/api/chat")
+      .set("X-Requested-With", "XMLHttpRequest")
+      .set("Authorization", "Bearer test-session")
+      .send({
+        messages: [{ role: "user", content: "Запиши каву" }],
+        round_trip_ticket: ticket,
+        tool_results: [{ tool_use_id: "t1", content: "записано" }],
+        tool_calls_raw: [
+          { type: "tool_use", id: "t1", name: "log_water", input: {} },
+        ],
+      });
+
+    // Лише pre-parse IP-ліміт (B28); per-user ліміт роутера пропущено.
+    expect(rateLimitExpressCalls).toEqual([{ hasUser: false }]);
+  });
+});
+
 describe("chat route — key guard", () => {
   it("POST /api/chat → 503 без ANTHROPIC_API_KEY", async () => {
     const createApp = await loadCreateApp();

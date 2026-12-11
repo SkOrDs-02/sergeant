@@ -118,18 +118,26 @@ export function createTransaction(
   // дати "не вдалось повернути".
   return {
     result,
-    undo: () => {
-      const current = warmFinykCache()?.manualExpenses ?? [];
-      const next = current.filter((tx) => tx.id !== manualId);
-      if (next.length !== current.length) {
-        void finykChatWrite("finyk_manual_expenses_v1", next);
-      }
-      // Keep SQLite in step with the LS undo so the row stops showing up
-      // in the overlay read. Soft-delete is idempotent — safe to fire
-      // even if the LS entry was already removed elsewhere.
-      triggerManualExpenseDeleteSqliteMirror(manualId);
-    },
+    undo: () => undoManualExpenseCreate(manualId),
   };
+}
+
+/**
+ * Відкат щойно створеного ручного запису: той самий шлях, що й
+ * `delete_transaction` (LS-рядок геть, soft-delete у SQLite, далі sync доносить
+ * `deleted_at` на сервер). Спільний для офлайн-фолбеку і серверного шляху
+ * `create_transaction`.
+ */
+export function undoManualExpenseCreate(manualId: string): void {
+  const current = warmFinykCache()?.manualExpenses ?? [];
+  const next = current.filter((tx) => tx.id !== manualId);
+  if (next.length !== current.length) {
+    void finykChatWrite("finyk_manual_expenses_v1", next);
+  }
+  // Keep SQLite in step with the LS undo so the row stops showing up
+  // in the overlay read. Soft-delete is idempotent — safe to fire
+  // even if the LS entry was already removed elsewhere.
+  triggerManualExpenseDeleteSqliteMirror(manualId);
 }
 
 /** ` «Кава» на 120 грн` для речення «Операцію… видалено»; порожньо без підпису. */

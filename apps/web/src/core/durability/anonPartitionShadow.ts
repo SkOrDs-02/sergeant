@@ -1,29 +1,25 @@
 /**
- * Last validated: 2026-11-25
+ * Last validated: 2026-12-09
  * Status: Active
  *
- * Тіньовий режим прапорця анонімної партиції і опортуністичний peek
- * (спека `anonymous-migration-fast-path.md`, PR2). Поведінку гейта тут не
- * змінено: повна розвідка йде на кожному вході, як і раніше. Прапорець лише
- * прогнозує її результат, а розбіжності «CLEAN, але рядки є» йдуть у
- * Sentry. PR3 вмикає швидкий шлях лише після того, як таких розбіжностей
- * на реальному трафіку не буде.
+ * Опортуністичний peek анонімної партиції і позначки User Timing гейта
+ * (спека `anonymous-migration-fast-path.md`, PR2/PR3). Peek ставить CLEAN,
+ * коли анонімна партиція й так відкрита; гейт на CLEAN іде швидким шляхом
+ * (`AnonymousDataMigrationProvider.tsx`). На повному шляху лишається
+ * дешевий сторож протухлого CLEAN ({@link reportStaleClean}): на швидкому
+ * шляху розвідки нема, а повний шлях з сирим токеном `clean:` означає, що
+ * CLEAN протух (старший за 7 діб) або DIRTY-хук пропустив запис.
  */
-import { addSentryBreadcrumb, captureException } from "../observability/sentry";
+import { captureException } from "../observability/sentry";
 import { preflightAnonymousRows } from "./anonymousPartitionPreflight.js";
 import {
   markAnonPartitionCleanIfUnchanged,
   readAnonPartitionState,
   readAnonPartitionToken,
-  type AnonPartitionState,
 } from "./anonPartitionState.js";
 
-/** Прапорець сказав CLEAN, а повна розвідка знайшла анонімні рядки. */
-export class AnonPartitionStaleCleanError extends Error {
-  override name = "AnonPartitionStaleCleanError";
-}
-
-function mark(name: string): void {
+/** Позначка User Timing; без User Timing просто не зʼявиться. */
+export function markAnonGate(name: string): void {
   try {
     performance.mark(name);
   } catch {
@@ -31,31 +27,29 @@ function mark(name: string): void {
   }
 }
 
+/** Токен `clean:` на повному шляху, а розвідка знайшла анонімні рядки. */
+export class AnonPartitionStaleCleanError extends Error {
+  override name = "AnonPartitionStaleCleanError";
+}
+
 /**
- * Звірити прогноз прапорця, прочитаний ДО розвідки, з її результатом.
- * Ідентифікаторів і вмісту рядків тут немає: лише стан і кількість.
+ * `rawToken` - {@link readAnonPartitionToken} ДО розвідки. Токен `clean:`
+ * (навіть протухлий, що веде на повний шлях) при знайдених рядках означає,
+ * що DIRTY-хук пропустив запис: шлемо в Sentry. Ідентифікаторів і вмісту
+ * рядків тут немає: лише кількість.
  */
-export function reportAnonPartitionShadow(
-  predicted: AnonPartitionState,
+export function reportStaleClean(
+  rawToken: string | null,
   sourceRows: number,
 ): void {
-  addSentryBreadcrumb({
-    category: "storage",
-    level: "info",
-    message: "anon-gate: shadow verdict",
-    data: { predicted, found: sourceRows > 0 },
-  });
-  if (predicted === "clean" && sourceRows === 0) {
-    mark("anon-gate:shadow-would-skip");
-  }
-  if (predicted === "clean" && sourceRows > 0) {
-    captureException(
-      new AnonPartitionStaleCleanError(
-        `flag predicted clean, probe found ${sourceRows} anonymous rows`,
-      ),
-      { level: "warning", tags: { area: "anon-gate", shadow: "stale-clean" } },
-    );
-  }
+  if (rawToken === null || !rawToken.startsWith("clean:")) return;
+  if (sourceRows <= 0) return;
+  captureException(
+    new AnonPartitionStaleCleanError(
+      `flag said clean, probe found ${sourceRows} anonymous rows`,
+    ),
+    { level: "warning", tags: { area: "anon-gate", shadow: "stale-clean" } },
+  );
 }
 
 /** Затримка peek після анонімного буту: не конкурувати з першим рендером. */
@@ -69,6 +63,11 @@ export const ANON_PEEK_DELAY_MS = 3000;
  * AI-DANGER: перевіряємо, що активна саме анонімна партиція, до і після
  * відкриття бази: інакше preflight ішов би по файлу акаунта. Якщо посеред
  * peek стався вхід, хендл закриється, запит кине, і стан не зміниться.
+ *
+ * AI-DANGER: доказ валідний лише на персистентній партиції
+ * (`handle.vfs === "opfs-sahpool"`). Вкладка-послідовник (пул тримає лідер)
+ * відкриває `:memory:`-базу: вона порожня за визначенням, а анонімні рядки
+ * лежать у файлі лідера. CLEAN із такого доказу пустив би вхід повз перенос.
  *
  * Відхилення від таблиці переходів спеки: peek ставить CLEAN і з DIRTY, не
  * лише з UNKNOWN. Доказ той самий, що в повної розвідки для переходу
@@ -85,10 +84,12 @@ export async function peekAnonymousPartition(): Promise<void> {
     const token = readAnonPartitionToken();
     const handle = await sqlite.getSqliteDb();
     if (sqlite.readActiveSqliteUserId() !== null) return;
+    if (handle.vfs !== "opfs-sahpool") return;
     if ((await preflightAnonymousRows(handle.migrationClient())) !== "empty")
       return;
     if (sqlite.readActiveSqliteUserId() !== null) return;
-    if (markAnonPartitionCleanIfUnchanged(token)) mark("anon-gate:peek-clean");
+    if (markAnonPartitionCleanIfUnchanged(token))
+      markAnonGate("anon-gate:peek-clean");
   } catch {
     // Peek лише оптимізація: збій лишає стан як був.
   }

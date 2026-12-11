@@ -1102,7 +1102,7 @@
       "title": "«Local-first. Приватно. Дані — на твоєму пристрої» — оманлива заява",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -1113,6 +1113,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Досі: README.md:12 «Local-first. Приватно.», :33 «Дані на твоєму пристрої»; «Без хмари» в packages/shared/src/lib/onboardingHeroCopy.ts (мобільний онбординг). OD-17 відкрите."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "OD-17 (рішення власника 2026-12-08): README більше не каже «Local-first. Приватно.» і «Дані на твоєму пристрої»; описано офлайн-запис, синк із сервером і ШІ-провайдерів. Бейджі «Без хмари» лишились лише в мобільному онбордингу (анонімний режим, мобайл на паузі)."
         }
       ],
       "sourceAnchor": "1.1 «Local-first. Приватно. Дані — на твоєму пристрої» — оманлива заява"
@@ -1239,12 +1244,17 @@
       "title": "MIT-ліцензія на комерційний продукт із публічним репо",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "OD-18 (рішення власника 2026-12-08): MIT замінено на «усі права захищено» (LICENSE, README § License); версії до 2026-12-08 лишаються під MIT."
         }
       ],
       "sourceAnchor": "2.1 MIT-ліцензія на комерційний продукт із публічним репо"
@@ -1255,7 +1265,7 @@
       "title": "Розбіжність в ідентичності правовласника",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -1266,6 +1276,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): LICENSE:3 досі «Skords-01», репо SkOrDs-02. Канонічне ім'я залежить від OD-14."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "LICENSE тепер називає правовласника SkOrDs-02 (як репо). Повне ім'я ФОП з'явиться разом із реквізитами за OD-14."
         }
       ],
       "sourceAnchor": "2.2 Розбіжність в ідентичності правовласника"
@@ -1329,7 +1344,7 @@
       "title": "Шрифти",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-external-critique-surface.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -1340,6 +1355,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Шрифти @fontsource-variable manrope і jetbrains-mono (OFL) бандляться, NOTICE їх не згадує."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "NOTICE доповнено атрибуцією Manrope і JetBrains Mono (SIL OFL 1.1)."
         }
       ],
       "sourceAnchor": "2.6 Шрифти"
@@ -1609,12 +1629,17 @@
       "title": "Реквізити контролера",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-07-31-legal-docs-beta-readiness.md",
-      "status": "open",
+      "status": "accepted",
       "history": [
         {
           "at": "2026-09-05",
           "event": "imported",
           "note": "Актуальність потребує тріажу; імпорт історичного спостереження, без нового відтворення."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "decision",
+          "note": "OD-14 (рішення власника 2026-12-08): реквізити ФОП і юридичний висновок після публічного запуску, до ввімкнення оплат. Плейсхолдер у legalShared.ts:21 лишається до того часу."
         }
       ],
       "sourceAnchor": "5.2 Реквізити контролера"
@@ -3981,7 +4006,7 @@
       "title": "PR #324 закритий без мерджу: whats-new 2026-07-20",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-lost-commits-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -3992,6 +4017,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Рішення власника 2026-11-22 закрити без відновлення. Гілки chore/whats-new-2026-07-20 і -07-27 досі на origin."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "Гілки chore/whats-new-2026-07-20 (21a54bed384b), -07-27 (580825d09c04) і -08-10 (327d27c02c4d) видалено з GitHub 2026-12-08 за рішенням власника."
         }
       ],
       "sourceAnchor": "3.3 Закритий PR"
@@ -4002,7 +4032,7 @@
       "title": "`CMP-74`: `feat(web): trial_day7 paywall surface + A/B feature flag + i18n` — 11 файлів, +754. У `main` немає ні `TrialDay7Paywall.tsx`, ні `billing/featureFlags.ts`, ні growth-experiment-доку `01-paywall-day7-benefit-socialproof.md`",
       "severity": "unrated",
       "source": "docs/work/specs/audits/2026-08-05-lost-commits-audit.md",
-      "status": "open",
+      "status": "fixed-pending-verification",
       "history": [
         {
           "at": "2026-09-05",
@@ -4013,6 +4043,11 @@
           "at": "2026-12-08",
           "event": "retriaged",
           "note": "Тріаж кодом 2026-12-08 (main 5970f0e0): Рішення власника 2026-11-22: лишити гілку архівом, «свідомо відкладено». refs/heads/CMP-74 є на origin, коду в main немає. Кандидат на accepted."
+        },
+        {
+          "at": "2026-12-08",
+          "event": "fixed",
+          "note": "Гілку CMP-74 (f6da2548f2f0) видалено з GitHub 2026-12-08 за рішенням власника; відновлення: git push <url> f6da2548f2f03d4f7690a96bb81c10b41c84b70b:refs/heads/CMP-74."
         }
       ]
     },

@@ -159,7 +159,7 @@ export const TOAST_INSET_VAR = "--sgt-toast-inset";
 
 /**
  * Банер згоди на аналітику (`AnalyticsConsentBanner`). Публікує сам банер,
- * доки змонтований; `CornerAction` піднімається над ним, щоб кнопка
- * «Ні, дякую» не опинялась під кнопкою дії.
+ * доки змонтований; `CornerAction` і трей тостів піднімаються над ним, щоб
+ * кнопки «Дозволити / Ні, дякую» не опинялись під кнопкою дії чи тостом.
  */
 export const CONSENT_BANNER_INSET_VAR = "--sgt-consent-banner-inset";

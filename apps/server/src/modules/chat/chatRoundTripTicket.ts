@@ -182,6 +182,18 @@ export function tryConsumeRoundTripTicket(
   req: Request,
   userId: string,
 ): boolean {
+  const raw = continuationTicket(req);
+  if (raw === null) return false;
+  const round = redeemRoundTripTicket({ ticket: raw, userId });
+  if (round === null) return false;
+  // С-2 (б): запит, оплачений квитком другого раунду, третього раунду не
+  // отримує (`chatSecondRound.ts`).
+  (req as Request & WithRoundTripRound).aiRoundTripRound = round;
+  return true;
+}
+
+/** Квиток із запиту форми «продовження ходу» (`tool_results` + `tool_calls_raw`), інакше `null`. */
+function continuationTicket(req: Request): string | null {
   const body = req.body as
     | {
         round_trip_ticket?: unknown;
@@ -190,17 +202,31 @@ export function tryConsumeRoundTripTicket(
       }
     | undefined;
   const raw = body?.round_trip_ticket;
-  if (typeof raw !== "string" || raw.length === 0) return false;
+  if (typeof raw !== "string" || raw.length === 0) return null;
   const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
   if (!nonEmpty(body?.tool_results) || !nonEmpty(body?.tool_calls_raw)) {
-    return false;
+    return null;
   }
-  const round = redeemRoundTripTicket({ ticket: raw, userId });
-  if (round === null) return false;
-  // С-2 (б): запит, оплачений квитком другого раунду, третього раунду не
-  // отримує (`chatSecondRound.ts`).
-  (req as Request & WithRoundTripRound).aiRoundTripRound = round;
-  return true;
+  return raw;
+}
+
+/**
+ * Чи несе запит живий квиток цього користувача, БЕЗ погашення. Потрібне
+ * rate-limit-у `/api/chat` (рішення власника 2026-12-08): хід з інструментом
+ * це два HTTP-запити (інструмент і синтез), і 6 запитів на хвилину зупиняли
+ * людину на 4-5 швидких діях поспіль. Запит-продовження з квитком лімітом не
+ * рахується, бо квиток видає лише перший тур, який сам пройшов ліміт, і
+ * квиток одноразовий: на один оплачений хід припадає щонайбільше один
+ * безкоштовний для ліміту запит (два з другим раундом). Погашає квиток
+ * пізніше `requireAiQuota`; запит, що прослизнув лімітом, але квиток не
+ * погасив (гонка двох запитів з одним квитком), списує квоту як звичайний.
+ */
+export function hasRoundTripTicket(req: Request, userId: string): boolean {
+  const raw = continuationTicket(req);
+  if (raw === null) return false;
+  const now = Date.now();
+  const rec = store.get(raw);
+  return rec !== undefined && rec.expiresAt > now && rec.userId === userId;
 }
 
 /** Test-only: повний ресет між тест-кейсами (module-level Map). */

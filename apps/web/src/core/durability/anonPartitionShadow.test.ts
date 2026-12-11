@@ -1,13 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const captureException = vi.fn();
-const addSentryBreadcrumb = vi.fn();
-vi.mock("../observability/sentry", () => ({
-  captureException: (...args: unknown[]) => captureException(...args),
-  addSentryBreadcrumb: (...args: unknown[]) => addSentryBreadcrumb(...args),
-}));
-
 const sqlite = vi.hoisted(() => ({
   activeUserId: null as string | null,
   getSqliteDb: vi.fn(),
@@ -18,6 +11,9 @@ vi.mock("../db/sqlite.js", () => ({
 }));
 
 const preflight = vi.fn<() => Promise<"empty" | "probe">>();
+const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock("../observability/sentry", () => sentry);
+
 vi.mock("./anonymousPartitionPreflight.js", () => ({
   preflightAnonymousRows: () => preflight(),
 }));
@@ -25,7 +21,7 @@ vi.mock("./anonymousPartitionPreflight.js", () => ({
 import {
   AnonPartitionStaleCleanError,
   peekAnonymousPartition,
-  reportAnonPartitionShadow,
+  reportStaleClean,
 } from "./anonPartitionShadow";
 import {
   __resetAnonPartitionStateForTests,
@@ -37,34 +33,14 @@ import {
 beforeEach(() => {
   localStorage.clear();
   __resetAnonPartitionStateForTests();
-  captureException.mockReset();
-  addSentryBreadcrumb.mockReset();
   preflight.mockReset();
   sqlite.activeUserId = null;
   sqlite.getSqliteDb.mockReset();
-  sqlite.getSqliteDb.mockResolvedValue({ migrationClient: () => ({}) });
-});
-
-describe("reportAnonPartitionShadow", () => {
-  it("reports a stale CLEAN when the probe found rows", () => {
-    reportAnonPartitionShadow("clean", 3);
-    expect(captureException).toHaveBeenCalledTimes(1);
-    expect(captureException.mock.calls[0]?.[0]).toBeInstanceOf(
-      AnonPartitionStaleCleanError,
-    );
+  sqlite.getSqliteDb.mockResolvedValue({
+    vfs: "opfs-sahpool",
+    migrationClient: () => ({}),
   });
-
-  it.each([
-    ["clean", 0],
-    ["dirty", 3],
-    ["dirty", 0],
-    ["unknown", 5],
-    ["unknown", 0],
-  ] as const)("stays quiet for %s with %i rows", (predicted, rows) => {
-    reportAnonPartitionShadow(predicted, rows);
-    expect(captureException).not.toHaveBeenCalled();
-    expect(addSentryBreadcrumb).toHaveBeenCalledTimes(1);
-  });
+  sentry.captureException.mockReset();
 });
 
 describe("peekAnonymousPartition", () => {
@@ -114,6 +90,17 @@ describe("peekAnonymousPartition", () => {
     expect(readAnonPartitionState()).toBe("unknown");
   });
 
+  it("does not trust an empty in-memory database (follower tab)", async () => {
+    sqlite.getSqliteDb.mockResolvedValue({
+      vfs: "memory",
+      migrationClient: () => ({}),
+    });
+    preflight.mockResolvedValue("empty");
+    await peekAnonymousPartition();
+    expect(preflight).not.toHaveBeenCalled();
+    expect(readAnonPartitionState()).toBe("unknown");
+  });
+
   it("skips the database entirely when the flag is already clean", async () => {
     markAnonPartitionCleanIfUnchanged(null);
     await peekAnonymousPartition();
@@ -124,5 +111,31 @@ describe("peekAnonymousPartition", () => {
     sqlite.getSqliteDb.mockRejectedValue(new Error("opfs"));
     await expect(peekAnonymousPartition()).resolves.toBeUndefined();
     expect(readAnonPartitionState()).toBe("unknown");
+  });
+});
+
+describe("reportStaleClean", () => {
+  it("reports a clean token followed by found rows, with the stale-clean tags", () => {
+    reportStaleClean(`clean:${Date.now()}:n`, 2);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+    const [error, ctx] = sentry.captureException.mock.calls[0] ?? [];
+    expect(error).toBeInstanceOf(AnonPartitionStaleCleanError);
+    expect(ctx).toMatchObject({
+      tags: { area: "anon-gate", shadow: "stale-clean" },
+    });
+  });
+
+  it("reports a stale (>7d) clean token too: it leads to the full path", () => {
+    reportStaleClean(`clean:${Date.now() - 9 * 86_400_000}:n`, 1);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["clean token, no rows", `clean:${Date.now()}:n`, 0],
+    ["dirty token with rows", "dirty:n", 3],
+    ["no token with rows", null, 3],
+  ])("stays silent for %s", (_name, token, rows) => {
+    reportStaleClean(token, rows);
+    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 });

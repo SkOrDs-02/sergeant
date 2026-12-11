@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { hasTechnicalIds, stripTechnicalIds } from "./chatDisplayText";
+import {
+  hasTechnicalIds,
+  stripAssistantIdLeaks,
+  stripTechnicalIds,
+} from "./chatDisplayText";
 
 describe("stripTechnicalIds", () => {
   it("прибирає окремі дужки (id:…) і (tx:…)", () => {
@@ -63,5 +67,20 @@ describe("stripTechnicalIds", () => {
   it("не чіпає текст без технічних id", () => {
     const text = "Додано 250 мл води (разом за 2026-11-18: 1 000 мл)";
     expect(stripTechnicalIds(text)).toBe(text);
+  });
+});
+
+describe("stripAssistantIdLeaks", () => {
+  it("прибирає (id:…), який модель переписала у відповідь", () => {
+    expect(
+      stripAssistantIdLeaks(
+        "Можу видалити той «Хліб» (id:2f5e40ab-0222-4a47-935d-10438acd9c5c), якщо скажеш.",
+      ),
+    ).toBe("Можу видалити той «Хліб», якщо скажеш.");
+  });
+
+  it("не чіпає рядок, схожий на елемент списку операцій", () => {
+    const text = "Кава: 2026-12-08 · 250 грн";
+    expect(stripAssistantIdLeaks(text)).toBe(text);
   });
 });
