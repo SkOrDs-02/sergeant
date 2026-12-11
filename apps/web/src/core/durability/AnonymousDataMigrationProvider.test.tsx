@@ -8,16 +8,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 interface MigrateOptions {
   onTransferStart?: () => void;
 }
-const migrate =
-  vi.fn<(options?: MigrateOptions) => Promise<{ migratedRows: number }>>();
+const migrate = vi.fn<
+  (options?: MigrateOptions) => Promise<{
+    migratedRows: number;
+    sourceRows?: number;
+  }>
+>();
 const success = vi.fn();
 const warning = vi.fn();
-const bootReader = vi.fn(async () => ({ pullOnce: vi.fn() }));
-const bootWriter = vi.fn(async () => ({ flushNow: vi.fn() }));
-const switchSqliteUser = vi.fn(async () => {});
-// Порядок викликів між модулями — партиція мусить перемкнутись ДО boot-у,
-// інакше тік синку покладе серверні рядки в анонімну базу.
-const bootOrder: string[] = [];
+const runFastPath = vi.hoisted(() =>
+  vi.fn<(userId: string) => Promise<void>>(),
+);
+const bootSyncForUser = vi.hoisted(() =>
+  vi.fn<
+    (userId: string, options?: { switchPartition?: boolean }) => Promise<void>
+  >(),
+);
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -29,27 +35,18 @@ vi.mock("./anonymousDataMigration.js", () => ({
   migrateAnonymousDataToProfile: (_userId: string, options?: MigrateOptions) =>
     migrate(options),
 }));
-vi.mock("../syncEngine/singleton.js", () => ({
-  bootSyncEngineReader: () => {
-    bootOrder.push("reader");
-    return bootReader();
-  },
-  bootSyncEngineWriter: () => {
-    bootOrder.push("writer");
-    return bootWriter();
-  },
-}));
-vi.mock("../db/sqlite.js", () => ({
-  switchSqliteUser: (userId: string | null) => {
-    bootOrder.push(`switch:${String(userId)}`);
-    return switchSqliteUser();
-  },
-}));
+// Перемикання партиції, ремонт черги й boot синку живуть в `anonGateSync`
+// (його порядок і single-flight покриває `anonGateSync.test.ts`); тут лише
+// контракт гейта навколо них.
+vi.mock("./anonGateSync", () => ({ runFastPath, bootSyncForUser }));
+const captureException = vi.hoisted(() => vi.fn());
+vi.mock("../observability/sentry", () => ({ captureException }));
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({ success, warning }),
 }));
 
 import {
+  ANON_PARTITION_STATE_KEY,
   __resetAnonPartitionStateForTests,
   markAnonPartitionCleanIfUnchanged,
   markAnonPartitionDirty,
@@ -76,29 +73,188 @@ describe("AnonymousDataMigrationProvider", () => {
     migrate.mockReset();
     success.mockReset();
     warning.mockReset();
-    bootReader.mockClear();
-    bootWriter.mockClear();
-    switchSqliteUser.mockClear();
-    bootOrder.length = 0;
+    runFastPath.mockReset();
+    runFastPath.mockResolvedValue(undefined);
+    bootSyncForUser.mockReset();
+    bootSyncForUser.mockResolvedValue(undefined);
+    captureException.mockClear();
     localStorage.clear();
     performance.clearMarks();
     __resetAnonPartitionStateForTests();
     __resetAnonymousMigrationSingleFlightForTests();
   });
 
-  it("shadow mode: judges the flag read BEFORE the probe, without changing behaviour", async () => {
-    markAnonPartitionCleanIfUnchanged(null);
-    migrate.mockImplementation(async () => {
-      // Розвідка сама міняє прапорець; прогноз мусить бути знятий ДО неї.
-      markAnonPartitionDirty();
-      return { migratedRows: 0, sourceRows: 0 } as { migratedRows: number };
+  describe("fast path (CLEAN)", () => {
+    function setClean(): void {
+      expect(markAnonPartitionCleanIfUnchanged(null)).toBe(true);
+    }
+
+    it("renders children after runFastPath resolves, without probing the full migration", async () => {
+      setClean();
+      renderAt("/", <p>app</p>);
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(runFastPath).toHaveBeenCalledWith("user-1");
+      expect(migrate).not.toHaveBeenCalled();
+      expect(success).not.toHaveBeenCalled();
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
+      ).toHaveLength(1);
+      expect(performance.getEntriesByName("anon-gate:fast-path")).toHaveLength(
+        1,
+      );
     });
+
+    it("keeps children and the ready flag back until runFastPath resolves, showing the hub skeleton instead of the panel", async () => {
+      setClean();
+      let release!: () => void;
+      runFastPath.mockImplementation(
+        () => new Promise<void>((done) => (release = done)),
+      );
+      const seen: boolean[] = [];
+      function Probe() {
+        seen.push(useAnonymousDataMigrationReady());
+        return <p>app</p>;
+      }
+      renderAt("/", <Probe />);
+      // Довше за PROBE_GRACE_MS: панелі «Завантаження…» з`являтись не мусить.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, PROBE_GRACE_MS + 100));
+      });
+      expect(screen.queryByText("app")).not.toBeInTheDocument();
+      expect(seen).toEqual([]);
+      // Скелетон хабу є, панелі переносу (`<main><section><p role=status>`) нема.
+      expect(document.querySelector("[aria-busy='true']")).not.toBeNull();
+      expect(document.querySelector("main section [role='status']")).toBeNull();
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
+      ).toHaveLength(0);
+      await act(async () => {
+        release();
+        await Promise.resolve();
+      });
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(seen.every(Boolean)).toBe(true);
+      expect(
+        performance.getEntriesByName("anon-gate:children-rendered"),
+      ).toHaveLength(1);
+    });
+
+    it("falls back to the full probe when the fast path (partition switch) fails", async () => {
+      setClean();
+      runFastPath.mockRejectedValueOnce(new Error("opfs"));
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app</p>);
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(migrate).toHaveBeenCalledTimes(1);
+      // Повний шлях після фолбека сам піднімає синк (з перемиканням).
+      await waitFor(() =>
+        expect(bootSyncForUser).toHaveBeenCalledWith("user-1"),
+      );
+    });
+
+    it("renders children under StrictMode on the fast path without running the full probe", async () => {
+      setClean();
+      render(
+        <StrictMode>
+          <MemoryRouter initialEntries={["/"]}>
+            <AnonymousDataMigrationProvider>
+              <p>app</p>
+            </AnonymousDataMigrationProvider>
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      expect(await screen.findByText("app")).toBeTruthy();
+      expect(runFastPath).toHaveBeenCalledWith("user-1");
+      expect(migrate).not.toHaveBeenCalled();
+      // Boot синку швидкого шляху їде всередині `runFastPath`, не з гейта.
+      expect(bootSyncForUser).not.toHaveBeenCalled();
+    });
+
+    it("a write after render turns the NEXT mount into the full path", async () => {
+      setClean();
+      const first = renderAt("/", <p>app</p>);
+      await first.findByText("app");
+      markAnonPartitionDirty();
+      first.unmount();
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app2</p>);
+      await screen.findByText("app2");
+      expect(migrate).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [
+        "a stale CLEAN (older than 7 days)",
+        () => {
+          const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+          localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+        },
+      ],
+      [
+        "a corrupted value",
+        () => {
+          localStorage.setItem(ANON_PARTITION_STATE_KEY, "clean:oops");
+        },
+      ],
+      [
+        "a CLEAN dated in the future",
+        () => {
+          localStorage.setItem(
+            ANON_PARTITION_STATE_KEY,
+            `clean:${Date.now() + 60_000}:n`,
+          );
+        },
+      ],
+    ])("falls back to the full probe for %s", async (_name, arrange) => {
+      arrange();
+      migrate.mockResolvedValue({ migratedRows: 0 });
+      renderAt("/", <p>app</p>);
+      await screen.findByText("app");
+      expect(migrate).toHaveBeenCalledTimes(1);
+      expect(runFastPath).not.toHaveBeenCalled();
+    });
+  });
+
+  it("reports a stale CLEAN token that led to the full path when rows are found", async () => {
+    const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+    migrate.mockResolvedValue({ migratedRows: 2, sourceRows: 2 });
     renderAt("/", <p>app</p>);
-    expect(await screen.findByText("app")).toBeTruthy();
+    await screen.findByText("app");
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException.mock.calls[0]?.[1]).toMatchObject({
+      tags: { area: "anon-gate", shadow: "stale-clean" },
+    });
+  });
+
+  it("stays silent on the full path when the stale CLEAN found no rows", async () => {
+    const at = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(ANON_PARTITION_STATE_KEY, `clean:${at}:n`);
+    migrate.mockResolvedValue({ migratedRows: 0, sourceRows: 0 });
+    renderAt("/", <p>app</p>);
+    await screen.findByText("app");
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["UNKNOWN", () => {}],
+    ["DIRTY", () => markAnonPartitionDirty()],
+  ])("%s: runs the full probe and blocks children", async (_name, arrange) => {
+    arrange();
+    let resolve!: (value: { migratedRows: number }) => void;
+    migrate.mockImplementation(() => new Promise((done) => (resolve = done)));
+    renderAt("/", <p>app</p>);
+    expect(screen.queryByText("app")).not.toBeInTheDocument();
     expect(migrate).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolve({ migratedRows: 0 });
+      await Promise.resolve();
+    });
+    await screen.findByText("app");
     expect(
-      performance.getEntriesByName("anon-gate:shadow-would-skip"),
-    ).toHaveLength(1);
+      performance.getEntriesByName("anon-gate:probe-skipped"),
+    ).toHaveLength(0);
+    expect(runFastPath).not.toHaveBeenCalled();
   });
 
   it("blocks module children and runs one migration under StrictMode", async () => {
@@ -224,10 +380,7 @@ describe("AnonymousDataMigrationProvider", () => {
     // Навмисно «хоча б раз», а не точний лічильник: boot — fire-and-forget у
     // `finally`, тож повторний виклик нешкідливий (обидва boot-и повертають
     // наявний runtime), а рахувати виклики означало б ловити чужі хвости.
-    await waitFor(() => {
-      expect(bootReader).toHaveBeenCalled();
-      expect(bootWriter).toHaveBeenCalled();
-    });
+    await waitFor(() => expect(bootSyncForUser).toHaveBeenCalledWith("user-1"));
   });
 
   // data-46: анонімні рядки зарезервовані незавершеним переносом іншого
@@ -254,26 +407,19 @@ describe("AnonymousDataMigrationProvider", () => {
     renderAt("/", <div>module content</div>);
 
     await screen.findByRole("button", { name: "Повторити" });
-    await waitFor(() => {
-      expect(bootReader).toHaveBeenCalled();
-      expect(bootWriter).toHaveBeenCalled();
-    });
+    await waitFor(() => expect(bootSyncForUser).toHaveBeenCalledWith("user-1"));
   });
 
-  it("switches the sqlite partition to the user before booting sync", async () => {
-    // Якщо перенос упав посеред cleanup-фази, активна партиція могла лишитись
-    // анонімною. Runtime резолвить клієнта на кожному тіку, тож boot до
-    // перемикання поклав би серверні рядки юзера в анонімну базу.
+  it("boots sync with the partition switch on the full path (switchPartition is not disabled)", async () => {
+    // Порядок «перемикання партиції, потім reader/writer» перевіряє
+    // `anonGateSync.test.ts`; тут гейт мусить викликати boot БЕЗ
+    // `switchPartition: false`, інакше повний шлях лишив би партицію анонімною.
     migrate.mockRejectedValue(new Error("boom"));
     renderAt("/", <div>module content</div>);
 
-    await waitFor(() => expect(bootWriter).toHaveBeenCalled());
-    const firstSwitch = bootOrder.indexOf("switch:user-1");
-    const firstReader = bootOrder.indexOf("reader");
-    const firstWriter = bootOrder.indexOf("writer");
-    expect(firstSwitch).toBeGreaterThanOrEqual(0);
-    expect(firstSwitch).toBeLessThan(firstReader);
-    expect(firstSwitch).toBeLessThan(firstWriter);
+    await waitFor(() => expect(bootSyncForUser).toHaveBeenCalled());
+    expect(bootSyncForUser).toHaveBeenCalledWith("user-1");
+    expect(bootSyncForUser.mock.calls[0]?.[1]).toBeUndefined();
   });
 
   it("keeps the gate closed on failure and retries explicitly", async () => {

@@ -466,7 +466,7 @@ async function createSyncSharedContext(): Promise<SyncSharedContext> {
   // КРИТИЧНО: клієнт НЕ можна захопити один раз на boot. `main.tsx`
   // викликає `bootSyncEngineWriter` до того, як `AuthContext` резолвить
   // сесію, тож boot-овий `getSqliteDb()` відкриває **anon**-партицію.
-  // Пізніше `setSqliteUser(userId)` ЗАКРИВАЄ цей handle і перемикає
+  // Пізніше гейт переносу (`switchSqliteUser(userId)`) ЗАКРИВАЄ цей handle і перемикає
   // синглтон на per-user БД — куди dual-write і кладе outbox-рядки.
   // Захоплений client лишався б навічно прикутим до закритої anon-БД:
   // drain читав би порожнечу (або кидав на закритому handle) і жоден
