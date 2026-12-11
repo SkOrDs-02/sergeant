@@ -232,6 +232,98 @@
       }
     },
     {
+      "description": "a GET /api/nutrition/category-cache first page request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared category cache has more rows after the cursor"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/v1/nutrition/category-cache",
+        "query": {
+          "afterMs": [
+            "0"
+          ],
+          "afterName": [
+            ""
+          ],
+          "limit": [
+            "2"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "catalogVersion": 1,
+          "entries": [
+            {
+              "categoryId": "legumes",
+              "nameNorm": "горох",
+              "resolvedAtMs": 1764583200123,
+              "source": "human"
+            },
+            {
+              "categoryId": "legumes",
+              "nameNorm": "нут",
+              "resolvedAtMs": 1764583260456,
+              "source": "ai"
+            }
+          ],
+          "nextCursor": {
+            "afterMs": 1764583260456,
+            "afterName": "нут"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a GET /api/nutrition/category-cache last page request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared category cache is exhausted"
+        }
+      ],
+      "request": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/v1/nutrition/category-cache",
+        "query": {
+          "afterMs": [
+            "1764583260456"
+          ],
+          "afterName": [
+            "нут"
+          ],
+          "limit": [
+            "2"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "catalogVersion": 1,
+          "entries": [],
+          "nextCursor": null
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a GET /api/v1/barcode?barcode=4820010840443 request",
       "providerStates": [
         {
@@ -2279,6 +2371,59 @@
             "count": 2,
             "hash": "8ac097dbf7f5de27825122df9c32a5bc1a07202b53747e8a21da40a341eaa80d"
           }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/nutrition/category-cache/resolve request with three names",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared category cache has 'горох' (human) and lacks 'нут'"
+        }
+      ],
+      "request": {
+        "body": {
+          "names": [
+            "Горох",
+            "Нут",
+            "12345"
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/category-cache/resolve"
+      },
+      "response": {
+        "body": {
+          "catalogVersion": 1,
+          "entries": [
+            {
+              "categoryId": "legumes",
+              "name": "Горох",
+              "nameNorm": "горох",
+              "source": "human",
+              "status": "resolved"
+            },
+            {
+              "name": "Нут",
+              "nameNorm": "нут",
+              "status": "pending"
+            },
+            {
+              "name": "12345",
+              "nameNorm": "12345",
+              "status": "skipped"
+            }
+          ]
         },
         "headers": {
           "Content-Type": "application/json",
