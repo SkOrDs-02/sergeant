@@ -1,7 +1,7 @@
 # SPEC: кухонна техніка в рецептах і планах харчування
 
-> **Last touched:** 2026-12-01 by @claude. **Next review:** 2027-07-22.
-> **Status:** Active
+> **Last touched:** 2026-12-12 by @claude (статус Implemented: код у `main` з [#1751](https://github.com/SkOrDs-02/sergeant/pull/1751); раніше 2026-12-01). **Next review:** 2027-07-22.
+> **Status:** Implemented - код у `main` з 2026-11-30 ([#1751](https://github.com/SkOrDs-02/sergeant/pull/1751)), три прогони з реальною моделлю на стенді пройшли ([handoff](./audits/verification/runs/nutrition-2026-11-29/handoff.md) § Кухонна техніка). Наживо не повторено: синк техніки на двох пристроях після виправлення, підказка на холодному старті, перевірка на проді.
 
 ## Проблема
 
