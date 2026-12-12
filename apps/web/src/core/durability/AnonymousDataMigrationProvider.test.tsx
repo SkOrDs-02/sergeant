@@ -79,7 +79,10 @@ describe("AnonymousDataMigrationProvider", () => {
     bootSyncForUser.mockResolvedValue(undefined);
     captureException.mockClear();
     localStorage.clear();
+    // Виміри живуть окремо від позначок: без clearMeasures вимір
+    // `anon-gate:fast-path` з попереднього тесту дає зайвий запис.
     performance.clearMarks();
+    performance.clearMeasures();
     __resetAnonPartitionStateForTests();
     __resetAnonymousMigrationSingleFlightForTests();
   });
@@ -96,9 +99,13 @@ describe("AnonymousDataMigrationProvider", () => {
       expect(runFastPath).toHaveBeenCalledWith("user-1");
       expect(migrate).not.toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
-      expect(
-        performance.getEntriesByName("anon-gate:children-rendered"),
-      ).toHaveLength(1);
+      // Позначку ставить пасивний ефект після коміту, і текст у DOM може
+      // з'явитись раніше за нього, тож чекаємо саме на позначку.
+      await waitFor(() =>
+        expect(
+          performance.getEntriesByName("anon-gate:children-rendered"),
+        ).toHaveLength(1),
+      );
       expect(performance.getEntriesByName("anon-gate:fast-path")).toHaveLength(
         1,
       );
@@ -134,9 +141,11 @@ describe("AnonymousDataMigrationProvider", () => {
       });
       expect(await screen.findByText("app")).toBeTruthy();
       expect(seen.every(Boolean)).toBe(true);
-      expect(
-        performance.getEntriesByName("anon-gate:children-rendered"),
-      ).toHaveLength(1);
+      await waitFor(() =>
+        expect(
+          performance.getEntriesByName("anon-gate:children-rendered"),
+        ).toHaveLength(1),
+      );
     });
 
     it("falls back to the full probe when the fast path (partition switch) fails", async () => {
