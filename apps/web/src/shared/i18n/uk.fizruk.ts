@@ -245,6 +245,7 @@ export const fizrukPageMessages = {
     time: "Час",
     noteTitle: "Нотатки до тренування",
     notePlaceholder: "Нотатка",
+    noteDictate: "Надиктувати нотатку",
     noteHint: "необовʼязково",
     warmupAdd: "Додати",
     // Той самий родовий відмінок, що й `setsGenitive*`: «0 з 1 вправи»,

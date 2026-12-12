@@ -15,6 +15,7 @@ import {
   FirstCloudPullGate,
 } from "@shared/components/ui/EmptyState";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { DictateButton } from "@shared/components/ui/voice/DictateButton";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { Input } from "@shared/components/ui/Input";
@@ -263,6 +264,7 @@ export function ShoppingListCard({
   );
   const sourceLabelId = useId();
   const [manualItemName, setManualItemName] = useState("");
+  const [voiceError, setVoiceError] = useState("");
   const trimmedManualName = manualItemName.trim();
   const handleAddManualItem = () => {
     if (!trimmedManualName) return;
@@ -352,6 +354,17 @@ export function ShoppingListCard({
             maxLength={NAME_MAX_LEN}
             disabled={pantryBar.syncing}
           />
+          <DictateButton
+            module="nutrition"
+            label="Надиктувати покупку"
+            promptHint="Список покупок: молоко, хліб, яйця, сир кисломолочний, куряче філе."
+            disabled={pantryBar.syncing}
+            onText={(text) => {
+              setVoiceError("");
+              setManualItemName(text.slice(0, NAME_MAX_LEN));
+            }}
+            onError={setVoiceError}
+          />
           <Button
             type="button"
             variant="solid"
@@ -365,6 +378,14 @@ export function ShoppingListCard({
             {ma.addCta}
           </Button>
         </div>
+        {voiceError && (
+          <p
+            role="alert"
+            className="text-style-caption text-danger-strong dark:text-danger"
+          >
+            {voiceError}
+          </p>
+        )}
 
         <div>
           <div id={sourceLabelId} className="text-style-label text-muted mb-1">

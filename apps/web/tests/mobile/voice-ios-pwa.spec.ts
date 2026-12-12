@@ -139,4 +139,25 @@ test.describe("голос в iOS standalone-PWA", () => {
     expect(calls[0]?.module).toBe("hub");
     expect(await webSpeechStarts(page)).toBe(0);
   });
+
+  test("комора: надиктована назва лягає в поле без крапки Whisper", async ({
+    page,
+  }) => {
+    const calls = await boot(page, "Молоко.");
+    await page.goto("/nutrition/pantry", { waitUntil: "domcontentloaded" });
+    const name = page.getByPlaceholder("Продукт", { exact: true });
+    await name.waitFor({ state: "visible", timeout: 15_000 });
+
+    await page.getByRole("button", { name: "Надиктувати продукт" }).click();
+    const stop = page.getByRole("button", { name: "Зупинити запис" });
+    await expect(stop).toBeVisible();
+    await page.waitForTimeout(1500);
+    await stop.click();
+
+    await expect(name).toHaveValue("Молоко", { timeout: 10_000 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.module).toBe("nutrition");
+    expect(await webSpeechStarts(page)).toBe(0);
+    await page.screenshot({ path: test.info().outputPath("pantry-voice.png") });
+  });
 });
