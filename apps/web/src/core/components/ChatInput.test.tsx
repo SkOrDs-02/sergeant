@@ -17,6 +17,7 @@ vi.mock("../lib/hubChatSpeech", () => ({
 vi.mock("../hooks/useSpeech", () => ({
   useSpeech: vi.fn(() => ({
     listening: false,
+    uploading: false,
     toggle: vi.fn(),
     supported: false,
   })),
@@ -88,6 +89,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_ENABLE_VOICE_INPUT", "1");
   vi.mocked(useSpeech).mockReturnValue({
     listening: false,
+    uploading: false,
     toggle: vi.fn(),
     supported: false,
   });
@@ -194,6 +196,7 @@ describe("ChatInput", () => {
   it("shows mic button when speech is supported and not speaking", () => {
     vi.mocked(useSpeech).mockReturnValue({
       listening: false,
+      uploading: false,
       toggle: vi.fn(),
       supported: true,
     });
@@ -209,6 +212,7 @@ describe("ChatInput", () => {
     vi.stubEnv("VITE_ENABLE_VOICE_INPUT", "");
     vi.mocked(useSpeech).mockReturnValue({
       listening: false,
+      uploading: false,
       toggle: vi.fn(),
       supported: true,
     });
