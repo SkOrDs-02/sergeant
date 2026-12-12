@@ -25,7 +25,7 @@ import { useOpenSignIn } from "../auth/useOpenSignIn";
 import { useActivationV2Boot } from "../activation";
 import { NpsSurveyGate } from "../feedback/useNpsSurveyTrigger";
 import { AnalyticsConsentGate } from "../observability/AnalyticsConsentGate";
-import { AppLock } from "../security/AppLock";
+import { AppLockGate } from "../security/AppLockGate";
 import { usePendingDeletion } from "../profile/usePendingDeletion";
 import { useAppLockContext } from "../security/AppLockContext";
 import { isPrivateContentHidden } from "../security/useAppLock";
@@ -286,7 +286,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           keyboard/SR users jump straight to the page's <main id="main">.
           Module/Hub shells no longer render their own (would duplicate). */}
       <SkipLink />
-      <AppLock
+      <AppLockGate
         state={appLock.state}
         onUnlock={appLock.unlock}
         onSavePin={appLock.savePin}

@@ -1,4 +1,5 @@
 /** @status Active */
+import { coreMessages } from "./uk.core";
 
 /**
  * Копія розділу «Конфіденційність» у налаштуваннях + privacy-чип у хабі.
@@ -28,7 +29,8 @@ export const privacyMessages = {
     currentPinSubtitle: "Введи поточний PIN",
     confirmTitle: "Підтвердь PIN",
     confirmSubtitle: "Введи PIN ще раз",
-    checking: "Перевіряю блокування…",
+    // Той самий рядок, що й завіса `AppLockGate` (eager, `uk.core`).
+    checking: coreMessages.appLock.checking,
     unlockTitle: "Введи PIN",
     pinMismatch: "PIN-коди не збігаються. Спробуй ще раз.",
     pinWrong: "Неправильний PIN. Спробуй ще раз.",
