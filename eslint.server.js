@@ -164,6 +164,7 @@ export const serverBlocks = [
       "apps/server/src/modules/finyk/receipts/prompts.ts",
       "apps/server/src/modules/nutrition/analyze-photo.ts",
       "apps/server/src/modules/nutrition/day-plan.ts",
+      "apps/server/src/modules/nutrition/pantryCategoryModel.ts",
       "apps/server/src/modules/nutrition/parse-pantry.ts",
       "apps/server/src/modules/nutrition/recommend-recipes.ts",
       "apps/server/src/modules/nutrition/refine-photo.ts",

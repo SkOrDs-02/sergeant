@@ -6,7 +6,14 @@ import {
   FoodSearchProductSchema,
   FoodSearchSuccessSchema,
   FoodSearchErrorSchema,
+  PantryCategoryResolveEntrySchema,
+  PantryCategoryResolveResponseSchema,
 } from "./nutrition";
+import {
+  PANTRY_CATEGORY_NAME_MAX_LEN,
+  PANTRY_CATEGORY_RESOLVE_MAX_NAMES,
+  PantryCategoryResolveSchema,
+} from "./api";
 
 describe("BarcodeProductSchema", () => {
   it("accepts a fully-populated OFF product", () => {
@@ -263,5 +270,86 @@ describe("FoodSearchErrorSchema", () => {
       }).error,
     ).toMatch(/таймаут/);
     expect(() => FoodSearchErrorSchema.parse({ error: "" })).toThrow();
+  });
+});
+
+describe("спільний кеш категорій комори (фаза Б)", () => {
+  it("resolve: приймає 1..30 назв і обрізає пробіли", () => {
+    expect(
+      PantryCategoryResolveSchema.parse({ names: ["  Нут  ", "Горох"] }).names,
+    ).toEqual(["Нут", "Горох"]);
+    expect(
+      PantryCategoryResolveSchema.safeParse({
+        names: Array.from(
+          { length: PANTRY_CATEGORY_RESOLVE_MAX_NAMES },
+          (_, i) => `т${i}`,
+        ),
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["порожній масив", { names: [] }],
+    ["31 назва", { names: Array.from({ length: 31 }, (_, i) => `т${i}`) }],
+    ["порожня назва", { names: ["  "] }],
+    [
+      "задовга назва",
+      { names: ["я".repeat(PANTRY_CATEGORY_NAME_MAX_LEN + 1)] },
+    ],
+  ])("resolve відхиляє: %s", (_label, body) => {
+    expect(PantryCategoryResolveSchema.safeParse(body).success).toBe(false);
+  });
+
+  it("resolve не приймає зайвих полів користувача: вони відкидаються мовчки", () => {
+    const parsed = PantryCategoryResolveSchema.parse({
+      names: ["Нут"],
+      userId: "u1",
+    });
+    expect(parsed).toEqual({ names: ["Нут"] });
+  });
+
+  it("resolve: poll необов'язковий булевий, не-булеве відхиляється", () => {
+    expect(PantryCategoryResolveSchema.parse({ names: ["Нут"] })).toEqual({
+      names: ["Нут"],
+    });
+    expect(
+      PantryCategoryResolveSchema.parse({ names: ["Нут"], poll: true }).poll,
+    ).toBe(true);
+    expect(
+      PantryCategoryResolveSchema.safeParse({ names: ["Нут"], poll: "yes" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("відповідь резолву розрізняє три статуси за дискримінантом", () => {
+    for (const entry of [
+      {
+        status: "resolved",
+        name: "Нут",
+        nameNorm: "нут",
+        categoryId: "legumes",
+        source: "ai",
+      },
+      { status: "pending", name: "Нут", nameNorm: "нут" },
+      { status: "skipped", name: "1", nameNorm: "1" },
+    ]) {
+      expect(PantryCategoryResolveEntrySchema.safeParse(entry).success).toBe(
+        true,
+      );
+    }
+    // resolved без категорії це не resolved.
+    expect(
+      PantryCategoryResolveEntrySchema.safeParse({
+        status: "resolved",
+        name: "Нут",
+        nameNorm: "нут",
+      }).success,
+    ).toBe(false);
+    expect(
+      PantryCategoryResolveResponseSchema.safeParse({
+        catalogVersion: 1,
+        entries: [],
+      }).success,
+    ).toBe(true);
   });
 });
