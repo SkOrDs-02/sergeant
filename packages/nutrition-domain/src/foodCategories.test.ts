@@ -968,11 +968,13 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(none).toEqual([]);
   });
 
-  it("питаємо модель лише про corpus-partial, keywords і none", () => {
+  // Рішення власника 2026-12-13: модель над корпусом, межі власника вище моделі.
+  it("питаємо модель про все, крім меж власника й порожньої назви", () => {
+    expect(basisNeedsModel("corpus")).toBe(true);
     expect(basisNeedsModel("corpus-partial")).toBe(true);
     expect(basisNeedsModel("keywords")).toBe(true);
     expect(basisNeedsModel("none")).toBe(true);
-    expect(basisNeedsModel("corpus")).toBe(false);
+    expect(basisNeedsModel("corpus-boundary")).toBe(false);
     expect(basisNeedsModel("form-rule")).toBe(false);
     expect(basisNeedsModel("empty")).toBe(false);
   });
@@ -1035,10 +1037,27 @@ describe("фаза Б, застосування рішення кешу", () => 
     );
   });
 
-  it("корпус кешем не перекривається", () => {
-    expect(categorizeFoodWithBasis("Молоко").basis).toBe("corpus");
-    expect(categorizeFoodWithDecision("Молоко", () => "sweets_snacks").id).toBe(
-      "dairy_eggs",
+  it("повний збіг корпусу рішення моделі перекриває", () => {
+    expect(categorizeFoodWithBasis("Сардина в олії").basis).toBe("corpus");
+    expect(
+      categorizeFoodWithDecision("Сардина в олії", () => "canned").id,
+    ).toBe("canned");
+  });
+
+  it.each([
+    ["Згущене молоко", "pantry"],
+    ["Круасан", "sweets_snacks"],
+    ["Мед", "pantry"],
+  ] as const)("межа власника %s кешем не перекривається", (name, id) => {
+    expect(categorizeFoodWithBasis(name).basis).toMatch(
+      /^(corpus-boundary|form-rule)$/,
+    );
+    expect(categorizeFoodWithDecision(name, () => "dairy_eggs").id).toBe(id);
+  });
+
+  it("слабкий збіг із записом межі власника йде до моделі", () => {
+    expect(categorizeFoodWithBasis("Круасан з шинкою та сиром").basis).toBe(
+      "corpus-partial",
     );
   });
 
@@ -1064,7 +1083,7 @@ describe("фаза Б, застосування рішення кешу", () => 
   it("groupItemsByCategory переносить спірну позицію в групу з рішення", () => {
     const items = [{ name: "Нут" }, { name: "Молоко" }];
     const groups = groupItemsByCategory(items, (n) =>
-      n === "Нут" ? "legumes" : "sweets_snacks",
+      n === "Нут" ? "legumes" : undefined,
     );
     const byId = Object.fromEntries(
       groups.map((g) => [g.cat.id, g.items.map((x) => x.item.name)]),

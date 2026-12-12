@@ -76,7 +76,11 @@ async function mockResolve(page: Page, state: State) {
           status: "resolved",
           name,
           nameNorm: name.toLowerCase(),
-          categoryId: name.startsWith("Нут") ? "legumes" : "ready_meals",
+          categoryId: name.startsWith("Нут")
+            ? "legumes"
+            : name.startsWith("Молоко")
+              ? "dairy_eggs"
+              : "ready_meals",
           source: "ai",
         })),
       }),
@@ -164,11 +168,13 @@ test("@critical комора: рендер не чекає мережі, спі�
     call.rowsRendered,
     "рядки комори вже стояли до запиту",
   ).toBeGreaterThan(0);
-  // Корпус не питаємо; перше питання без poll. Користувач смоуку спільний
+  // Модель питаємо й про корпус (рішення власника 2026-12-13), межі власника
+  // ні; перше питання без poll. Користувач смоуку спільний
   // для всіх спеків, і в коморі можуть лишитись чужі позиції (наприклад
   // «DCRUD йогурт» з deep-module-crud), тож звіряємо лише свої назви.
   const own = ["Нут", "Слойка з індичкою", "Молоко"];
   expect(call.names.filter((n) => own.includes(n)).sort()).toEqual([
+    "Молоко",
     "Нут",
     "Слойка з індичкою",
   ]);
