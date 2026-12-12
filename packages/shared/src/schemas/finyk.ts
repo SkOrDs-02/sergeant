@@ -1,5 +1,5 @@
 // Zod-схеми доменних сутностей модуля ФІНІК.
-// Використовуються typedStore та валідацією finykStorage.getBudget(), щоб
+// Використовуються typedStore та валідацією читання бюджетів зі сховища, щоб
 // ловити биті дані на read-time замість crash'у пізніше по ланцюжку.
 
 import { z } from "zod";
@@ -10,7 +10,7 @@ export const BudgetTypeSchema = z.enum(["limit", "goal"]);
 // Goal-бюджети не мають ліміту (у формі `limit` лишається "" після spread
 // з initial-state у Budgets.jsx), тому `limit` опціональний. Preprocess
 // нормалізує "" / null / NaN до undefined — без цього legacy goal-записи
-// мовчки відфільтровувалися б у `getBudget()`.
+// мовчки відфільтровувалися б під час читання бюджетів.
 const optionalNumberSchema = z.preprocess((v) => {
   if (v === "" || v === null || v === undefined) return undefined;
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined;

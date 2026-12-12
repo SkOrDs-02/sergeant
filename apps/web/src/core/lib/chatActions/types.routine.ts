@@ -49,6 +49,13 @@ export interface EditHabitAction {
     emoji?: string;
     recurrence?: string;
     weekdays?: number[];
+    time_of_day?: string;
+    /** 1-7 разів на тиждень; робить звичку гнучкою (`flexible`). */
+    weekly_target?: number | string;
+    /** Категорія за назвою; `""` знімає. */
+    category?: string;
+    /** Повний список тегів за назвами; `[]` знімає всі. */
+    tags?: string[];
   };
 }
 
@@ -75,4 +82,29 @@ export interface PauseHabitAction {
 export interface HabitTrendAction {
   name: "habit_trend";
   input: { habit_id?: string; period_days?: number | string };
+}
+
+export interface DeleteHabitAction {
+  name: "delete_habit";
+  input: { habit_id: string };
+}
+
+export interface SkipHabitAction {
+  name: "skip_habit";
+  input: { habit_id: string; date?: string; reason?: string; clear?: boolean };
+}
+
+export interface AddHabitNoteAction {
+  name: "add_habit_note";
+  input: { habit_id: string; date?: string; note: string };
+}
+
+export interface MarkAllHabitsDoneAction {
+  name: "mark_all_habits_done";
+  input: Record<string, never>;
+}
+
+export interface RemoveReminderAction {
+  name: "remove_reminder";
+  input: { habit_id: string; time: string };
 }

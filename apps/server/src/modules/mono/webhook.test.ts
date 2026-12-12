@@ -121,6 +121,9 @@ function makeHeaderReq(headerSecret: string, body?: unknown): Request {
   } as unknown as Request;
 }
 
+/** Відповідь перевірки «підключення з цим секретом досі активне» під локом. */
+const ACTIVE_CONN = { rows: [{ "?column?": 1 }], rowCount: 1 };
+
 interface ClientMock {
   query: Mock;
   release: Mock;
@@ -141,13 +144,20 @@ function makeClient(): ClientMock {
  */
 function queueHappyPathClient(
   client: ClientMock,
-  opts: { inserted: boolean; withBalance?: boolean; withEnrichment?: boolean },
+  opts: {
+    inserted: boolean;
+    wasDeleted?: boolean;
+    withBalance?: boolean;
+    withEnrichment?: boolean;
+  },
 ): void {
   client.query
     .mockResolvedValueOnce({}) // BEGIN
+    .mockResolvedValueOnce({}) // advisory lock
+    .mockResolvedValueOnce(ACTIVE_CONN) // підключення досі активне
     .mockResolvedValueOnce({}) // SAVEPOINT
     .mockResolvedValueOnce({
-      rows: [{ inserted: opts.inserted }],
+      rows: [{ inserted: opts.inserted, was_deleted: opts.wasDeleted }],
       rowCount: 1,
     }) // upsert
     .mockResolvedValueOnce({}); // RELEASE
@@ -221,23 +231,26 @@ describe("webhookHandler", () => {
       expect.any(Number),
     );
 
-    // Транзакція виконує 8 client.query-викликів: BEGIN + SAVEPOINT + upsert
+    // Транзакція виконує 10 client.query-викликів: BEGIN + lock + перевірка
+    // підключення + SAVEPOINT + upsert
     // + RELEASE + UPDATE balance + UPDATE connection + INSERT outbox + COMMIT.
-    expect(client.query).toHaveBeenCalledTimes(8);
+    expect(client.query).toHaveBeenCalledTimes(10);
     expect(client!.query.mock.calls[0]![0]).toBe("BEGIN");
-    expect(client!.query.mock.calls[1]![0]).toMatch(/^SAVEPOINT/);
-    expect(client!.query.mock.calls[2]![0]).toMatch(
+    expect(client!.query.mock.calls[1]![0]).toMatch(/pg_advisory_xact_lock/);
+    expect(client!.query.mock.calls[2]![0]).toMatch(/FROM mono_connection/);
+    expect(client!.query.mock.calls[3]![0]).toMatch(/^SAVEPOINT/);
+    expect(client!.query.mock.calls[4]![0]).toMatch(
       /INSERT INTO mono_transaction/,
     );
-    expect(client!.query.mock.calls[3]![0]).toMatch(/^RELEASE SAVEPOINT/);
-    expect(client!.query.mock.calls[4]![0]).toMatch(
+    expect(client!.query.mock.calls[5]![0]).toMatch(/^RELEASE SAVEPOINT/);
+    expect(client!.query.mock.calls[6]![0]).toMatch(
       /UPDATE mono_account[\s\S]+SET balance/,
     );
-    expect(client!.query.mock.calls[5]![0]).toMatch(/UPDATE mono_connection/);
-    expect(client!.query.mock.calls[6]![0]).toMatch(
+    expect(client!.query.mock.calls[7]![0]).toMatch(/UPDATE mono_connection/);
+    expect(client!.query.mock.calls[8]![0]).toMatch(
       /INSERT INTO mono_ai_enrichment_queue/,
     );
-    expect(client!.query.mock.calls[7]![0]).toBe("COMMIT");
+    expect(client!.query.mock.calls[9]![0]).toBe("COMMIT");
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
@@ -390,7 +403,7 @@ describe("webhookHandler", () => {
     await webhookHandler(makeReq(VALID_SECRET), res);
     expect(res.statusCode).toBe(200);
 
-    const balanceCall = client.query.mock.calls[4]!;
+    const balanceCall = client.query.mock.calls[6]!;
     const sql = String(balanceCall[0]);
     expect(sql).toMatch(/UPDATE mono_account/);
     expect(sql).toMatch(/EXISTS\s*\(\s*SELECT 1 FROM mono_transaction/);
@@ -541,9 +554,9 @@ describe("webhookHandler", () => {
     await webhookHandler(makeReq(VALID_SECRET), res);
     expect(res.statusCode).toBe(200);
 
-    // Третій client.query-call — це сам upsert (після BEGIN, SAVEPOINT);
+    // П'ятий client.query-call — це сам upsert (після BEGIN, lock, перевірки, SAVEPOINT);
     // останній параметр — categorySlug.
-    const upsertCall = client.query.mock.calls[2]!;
+    const upsertCall = client.query.mock.calls[4]!;
     const params = upsertCall[1]!;
     expect(params[params.length - 1]).toBe("restaurant");
   });
@@ -569,7 +582,7 @@ describe("webhookHandler", () => {
     await webhookHandler(makeReq(VALID_SECRET, unknownMccPayload), res);
     expect(res.statusCode).toBe(200);
 
-    const params = client!.query.mock.calls[2]![1];
+    const params = client!.query.mock.calls[4]![1];
     expect(params[params.length - 1]).toBeNull();
   });
 
@@ -584,7 +597,7 @@ describe("webhookHandler", () => {
     const res = makeRes();
     await webhookHandler(makeReq(VALID_SECRET), res);
 
-    const sql = client!.query.mock.calls[2]![0] as string;
+    const sql = client!.query.mock.calls[4]![0] as string;
     // Sanity-check, що SQL містить захист category_overridden.
     expect(sql).toMatch(/category_overridden/);
     expect(sql).toMatch(/category_slug = CASE/);
@@ -597,6 +610,8 @@ describe("webhookHandler", () => {
     const client = makeClient();
     client.query
       .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({}) // advisory lock
+      .mockResolvedValueOnce(ACTIVE_CONN) // підключення досі активне
       .mockResolvedValueOnce({}) // SAVEPOINT
       .mockRejectedValueOnce(new Error("DB gone")) // upsert fails
       .mockResolvedValueOnce({}); // ROLLBACK (catch path)
@@ -623,6 +638,8 @@ describe("webhookHandler", () => {
     const client = makeClient();
     client.query
       .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({}) // advisory lock
+      .mockResolvedValueOnce(ACTIVE_CONN) // підключення досі активне
       .mockResolvedValueOnce({}) // SAVEPOINT
       .mockRejectedValueOnce(fkErr) // first upsert attempt
       .mockResolvedValueOnce({}) // ROLLBACK TO SAVEPOINT
@@ -685,6 +702,8 @@ describe("webhookHandler", () => {
     const client = makeClient();
     client.query
       .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({}) // advisory lock
+      .mockResolvedValueOnce(ACTIVE_CONN) // підключення досі активне
       .mockResolvedValueOnce({}) // SAVEPOINT
       .mockRejectedValueOnce(otherErr) // upsert fails with non-FK code
       .mockResolvedValueOnce({}); // ROLLBACK
@@ -699,8 +718,88 @@ describe("webhookHandler", () => {
     expect(counter.inc).not.toHaveBeenCalledWith({
       status: "account_autocreated",
     });
-    // BEGIN, SAVEPOINT, fail, ROLLBACK — рівно 4 виклики, ніяких retry.
-    expect(client.query).toHaveBeenCalledTimes(4);
+    // BEGIN, lock, перевірка, SAVEPOINT, fail, ROLLBACK — рівно 6 викликів, ніяких retry.
+    expect(client.query).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe("webhookHandler - воскресіння soft-deleted операції", () => {
+  it("upsert скидає deleted_at і читає попередній стан у RETURNING", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const client = makeClient();
+    queueHappyPathClient(client, { inserted: false, wasDeleted: true });
+    pool.connect.mockResolvedValue(client);
+
+    await webhookHandler(makeReq(VALID_SECRET), makeRes());
+
+    const sql = String(client.query.mock.calls[4]![0]);
+    expect(sql).toMatch(/deleted_at = NULL/);
+    expect(sql).toMatch(/AS was_deleted/);
+  });
+
+  it("було soft-deleted, подія проведення (hold не true): push іде, як для нової", async () => {
+    dbQuery
+      .mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] })
+      .mockResolvedValueOnce({ rows: [] }); // налаштування push: дефолти
+    const client = makeClient();
+    queueHappyPathClient(client, { inserted: false, wasDeleted: true });
+    pool.connect.mockResolvedValue(client);
+
+    await webhookHandler(makeReq(VALID_SECRET), makeRes());
+    await Promise.resolve();
+
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("було soft-deleted, але подія сама холд: push не йде", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const client = makeClient();
+    queueHappyPathClient(client, { inserted: false, wasDeleted: true });
+    pool.connect.mockResolvedValue(client);
+    const payload = validPayload();
+    (payload.data.statementItem as Record<string, unknown>)["hold"] = true;
+
+    await webhookHandler(makeReq(VALID_SECRET, payload), makeRes());
+    await Promise.resolve();
+
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("повтор доставки видимого рядка (was_deleted = false): push не йде", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const client = makeClient();
+    queueHappyPathClient(client, { inserted: false, wasDeleted: false });
+    pool.connect.mockResolvedValue(client);
+
+    await webhookHandler(makeReq(VALID_SECRET), makeRes());
+    await Promise.resolve();
+
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("webhookHandler - гонка з відключенням і видаленням даних", () => {
+  it("підключення зникло між пошуком секрету і записом: відкат, 200, жодного запису", async () => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const client = makeClient();
+    client.query
+      .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({}) // advisory lock
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // підключення нема
+      .mockResolvedValueOnce({}); // ROLLBACK
+    pool.connect.mockResolvedValue(client);
+
+    const res = makeRes();
+    await webhookHandler(makeReq(VALID_SECRET), res);
+    await Promise.resolve();
+
+    expect(res.statusCode).toBe(200);
+    const sqls = client.query.mock.calls.map((c) => String(c[0]));
+    expect(sqls).toContain("ROLLBACK");
+    expect(sqls).not.toContain("COMMIT");
+    expect(sqls.some((q) => /INSERT INTO mono_/.test(q))).toBe(false);
+    expect(client.release).toHaveBeenCalledTimes(1);
+    expect(sendPushMock).not.toHaveBeenCalled();
   });
 });
 

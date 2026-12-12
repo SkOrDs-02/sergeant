@@ -3,7 +3,7 @@
  * Status: Active
  */
 import { PullToRefresh } from "@shared/components/ui/PullToRefresh";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { Button } from "@shared/components/ui/Button";
 import { DataState } from "@shared/components/ui/DataState";
@@ -81,6 +81,12 @@ interface WorkoutsProps {
    * запиту, має відкритись знову на другому.
    */
   quickStartRequest?: number | undefined;
+  /**
+   * Сторінка відкрила аркуш на запит. Власник лічильника скидає його в 0,
+   * щоб повторне монтування сторінки (повернення з іншої вкладки) не
+   * відкривало аркуш знову.
+   */
+  onQuickStartHandled?: (() => void) | undefined;
 }
 
 export function Workouts({
@@ -92,6 +98,7 @@ export function Workouts({
   onOpenRoutine,
   programStart,
   quickStartRequest = 0,
+  onQuickStartHandled,
 }: WorkoutsProps = {}) {
   const o = useWorkoutsOrchestrator({
     requestedWorkoutId: workoutId,
@@ -140,12 +147,19 @@ export function Workouts({
   // Зовнішній запит відкрити аркуш — «стан, похідний від пропа»: реагуємо на
   // зміну лічильника прямо в рендері (той самий патерн, що `prevOpen` у
   // `CommandPaletteUI`), без ефекту, який би ставив стан після коміту.
-  const [seenQuickStartRequest, setSeenQuickStartRequest] =
-    useState(quickStartRequest);
+  // Старт з 0, а не з поточного значення: кнопка на Огляді спершу веде
+  // сюди, і сторінка монтується, коли лічильник уже 1. Початкове значення
+  // з пропа вважало цей запит побаченим, і аркуш відкривався лише з другого
+  // тапу (browser-QA 2026-12-08). Повторне монтування аркуш не відкриває,
+  // бо власник скидає обслужений запит у 0 (`onQuickStartHandled`).
+  const [seenQuickStartRequest, setSeenQuickStartRequest] = useState(0);
   if (quickStartRequest !== seenQuickStartRequest) {
     setSeenQuickStartRequest(quickStartRequest);
     if (quickStartRequest > 0) setQuickStartOpen(true);
   }
+  useEffect(() => {
+    if (quickStartRequest > 0) onQuickStartHandled?.();
+  }, [quickStartRequest, onQuickStartHandled]);
   // Каталог у сесії — аркуш із «+ Вправа», а не хвіст сторінки (спека
   // `fizruk-active-session.md`, рішення 4).
   const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);

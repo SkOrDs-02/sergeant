@@ -40,6 +40,17 @@ export function stripTechnicalIds(text: string): string {
     .replace(TX_LIST_ID_RE, "$1");
 }
 
+/**
+ * Страховка для ВІДПОВІДІ моделі: промпт забороняє id (`VOICE_RULE`, v21), але
+ * модель інколи переписує `(id:…)` з результату інструмента в текст людині
+ * (живий QA чату 2026-12-08: «Можу видалити той «Хліб» (id:2f5e…)»). Тут лише
+ * дужкові форми: форма елемента списку (`<id>: 2026-… · `) у тексті моделі
+ * зачепила б звичайне «Кава: 2026-12-08 · 250 грн».
+ */
+export function stripAssistantIdLeaks(text: string): string {
+  return text.replace(STANDALONE_ID_RE, "").replace(TRAILING_ID_RE, "");
+}
+
 /** Чи несе результат виконавця технічний id бодай в одній із форм вище. */
 export function hasTechnicalIds(text: string): boolean {
   return stripTechnicalIds(text) !== text;

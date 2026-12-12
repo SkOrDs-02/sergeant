@@ -65,4 +65,52 @@ export const QUERY_NUTRITION_TOOLS: AnthropicTool[] = [
       },
     },
   },
+  {
+    name: "query_pantry",
+    description:
+      "Що є в коморі: позиції з кількістю й місцем. Read-only. Для 'що в мене в холодильнику?', 'чи є гречка?'. Опційні фільтри за назвою й місцем.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Текст у назві (опційно)" },
+        place: {
+          type: "string",
+          description: "ID місця: home, fridge, freezer тощо (опційно)",
+        },
+      },
+    },
+  },
+  {
+    name: "query_recipes",
+    description:
+      "Збережені рецепти з id, порціями й КБЖВ на порцію. Read-only. Для 'які в мене рецепти?', перед delete_recipe чи log_recipe.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Текст у назві (опційно)" },
+      },
+    },
+  },
+  {
+    name: "query_foods",
+    description:
+      "Пошук продукту в базі (власні, вбудовані й онлайн) з id, КБЖВ на 100 г і позначкою улюбленого. Read-only. Для 'скільки калорій у гречці?', перед favorite_food.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Назва продукту" },
+        limit: {
+          type: "number",
+          description: "Максимум результатів, 1-20 (опційно, default 8)",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "query_shopping_list",
+    description:
+      "Поточний список покупок за категоріями, з позначками куплено. Read-only. Для 'що мені купити?'.",
+    input_schema: { type: "object", properties: {} },
+  },
 ];

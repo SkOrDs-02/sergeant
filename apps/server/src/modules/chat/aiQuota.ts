@@ -579,10 +579,10 @@ export async function consumeToolQuota(
       return { ...result, reason: "limit" };
     }
     try {
-      const sessionUser2 = await safeSessionUser(req);
-      const subjectType2 = sessionUser2 ? "user" : "anon";
+      // B9: сесію вже резолвлено на вході функції; другий
+      // `getSessionUser` лише заради лейбла метрики був зайвим.
       aiCostConsumedTotal.inc(
-        { subject_type: subjectType2, bucket_type: "tool" },
+        { subject_type: sessionUser ? "user" : "anon", bucket_type: "tool" },
         toolCost(),
       );
     } catch {
@@ -655,7 +655,7 @@ export async function resolveProTier(
    *
    * **Лише `chat`.** Коуч лишається на premium, і це не непослідовність, а
    * рахунок: у чаті деградація premium→standard це `glm-5.2`→`deepseek-v4-flash`
-   * і −$0.014 на повідомлення, а в коуча — `gpt-5.1`→`gemini-2.5-flash-lite`,
+   * і −$0.014 на повідомлення, а в коуча (на час рішення) — `gpt-5.1`→`gemini-2.5-flash-lite`,
    * тобто НАЙБІЛЬШИЙ розрив у якості за НАЙМЕНШУ економію (~$0.0035 на виклик,
    * ≈$0.05 на Free-юзера в місяць). Коуч до того ж не має plan-gate
    * (`routes/coach.ts` — лише session+ключ+квота), тож це поверхня, яку Free

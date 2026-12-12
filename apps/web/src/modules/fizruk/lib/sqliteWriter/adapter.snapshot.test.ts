@@ -49,6 +49,14 @@
  * interleaving fire-and-forget викликів. Sorted-diff проти попереднього
  * знімка: 32 → 32 записи, мультимножини рівні, змінився лише порядок.
  *
+ * Зміщення 2026-11-30 (FULL-20261129-FIZRUK-14): `daily-log`, `monthly-plan`,
+ * `workout-template` і `injury` ставлять оп у чергу з `await`, а не
+ * fire-and-forget (у пакеті пізній оп після коміту загубився б), тож їхні
+ * INSERT у `sync_op_outbox` стоять одразу за своїм рядком. Sorted-diff:
+ * 32 → 32 записи, мультимножини рівні, змінився лише порядок. Recording-клієнт
+ * не має `batch`, тож знімок фіксує покроковий шлях; атомарний перевіряє
+ * `__tests__/adapter.atomicOutbox.test.ts`.
+ *
  * AI-DANGER: не оновлюй `__snapshots__/adapter.snapshot.test.ts.snap`
  * «щоб тест пройшов» — розберись, чому SQL змінився.
  */

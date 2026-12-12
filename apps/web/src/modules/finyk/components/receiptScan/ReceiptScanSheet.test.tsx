@@ -611,7 +611,9 @@ describe("ReceiptScanSheet — save (alreadyExists handling)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(false, expect.anything()),
+    );
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -636,7 +638,9 @@ describe("ReceiptScanSheet — save (alreadyExists handling)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(true));
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(true, expect.anything()),
+    );
     expect(onClose).toHaveBeenCalled();
   });
 

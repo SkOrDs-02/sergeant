@@ -42,6 +42,7 @@ vi.mock("@shared/hooks/useToast", () => ({
 }));
 
 import { AIDigestSection } from "./AIDigestSection";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsSection } from "./NotificationsSection";
 
 const NUDGES = "Повідомлення від Сержанта";
@@ -195,7 +196,11 @@ describe("NotificationsSection після PR-S8", () => {
 
   it("не містить тумблера «Повідомлення від Сержанта»", () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(
+      <QueryClientProvider client={new QueryClient()}>
+        <NotificationsSection />
+      </QueryClientProvider>,
+    );
     expect(screen.queryByRole("switch", { name: NUDGES })).toBeNull();
   });
 });

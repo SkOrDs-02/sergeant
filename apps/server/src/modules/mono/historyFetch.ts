@@ -18,12 +18,25 @@ import { logger } from "../../obs/logger.js";
 import { categorizeMcc } from "./mccCategories.js";
 import type { KeyRing } from "../../lib/keyRing.js";
 import { decryptAndLazyReencrypt, type MonoTokenRow } from "./tokenStore.js";
+import {
+  acquireBackfillLease,
+  BackfillAbortedError,
+  releaseBackfillLease,
+  throwIfAborted,
+  type BackfillLease,
+} from "./backfillGuard.js";
 import { formatNumberUk, toKyivISODate } from "@sergeant/shared";
+import {
+  beginBackgroundBackfillProgress,
+  finishBackgroundBackfillProgress,
+  updateBackgroundBackfillProgress,
+} from "./backfill.js";
 import {
   MONO_STATEMENT_PAGE_SIZE,
   monoHistoryWindows,
   nextStatementPageTo,
 } from "./statementWindows.js";
+import { reconcileCancelledHolds } from "./holdReconcile.js";
 
 const MONO_API_TIMEOUT_MS = 15_000;
 /** Monobank personal statement rate limit: 1 req / 60 s per token. */
@@ -118,7 +131,12 @@ async function upsertTransactions(
             cashback_amount, commission_rate, balance, receipt_id, invoice_id,
             counter_edrpou, counter_iban, counter_name, raw, source, category_slug)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'backfill',$22)
-         ON CONFLICT (user_id, mono_tx_id) DO NOTHING
+         -- Наявний рядок не оновлюємо, але якщо його було позначено скасованим
+         -- (holdReconcile.ts), а виписка його віддала, воскрешаємо. Тоді
+         -- RETURNING дає inserted=false, лічильник вставок не зростає.
+         ON CONFLICT (user_id, mono_tx_id) DO UPDATE
+           SET deleted_at = NULL
+           WHERE mono_transaction.deleted_at IS NOT NULL
          RETURNING (xmax = 0) AS inserted`,
         [
           userId,
@@ -189,7 +207,15 @@ export async function fetchAccountStatement(
     throw new Error(`Monobank statement ${res.status}: ${body.slice(0, 200)}`);
   }
   const raw: unknown = await res.json();
-  if (!Array.isArray(raw)) return { items: [], rawTimes: [], dropped: 0 };
+  if (!Array.isArray(raw)) {
+    // 2xx без масиву: невідома форма, не «порожня виписка». `dropped: 1`
+    // робить вікно НЕповним (звірка холдів пропускається).
+    logger.warn({
+      msg: "mono_backfill_statement_not_array",
+      monoAccountId,
+    });
+    return { items: [], rawTimes: [], dropped: 1 };
+  }
   const items: BackfillItem[] = [];
   const rawTimes: number[] = [];
   for (const row of raw as unknown[]) {
@@ -215,6 +241,7 @@ export async function runMonoHistoryBackfill(
   accounts: BackfillAccount[],
   encryptedToken: BackfillConnectionRow,
   ring: KeyRing,
+  lease?: BackfillLease,
 ): Promise<void> {
   // Decrypt under the row's recorded key version + lazily re-encrypt if it's
   // a legacy/stale-version row (best-effort; never throws on the write).
@@ -227,12 +254,19 @@ export async function runMonoHistoryBackfill(
   const paced = async () => {
     if (requests > 0) await _sleep(BETWEEN_REQUESTS_DELAY_MS);
     requests++;
+    // Підключення могли відключити під час паузи: токен більше не чинний.
+    throwIfAborted(lease);
   };
 
+  let failedAccounts = 0;
+  let lastAccountError: unknown;
   for (const account of accounts) {
     let fetched = 0;
     let inserted = 0;
     let dropped = 0;
+    updateBackgroundBackfillProgress(userId, lease, {
+      currentAccountId: account.id,
+    });
     try {
       // Вікна й сторінки від нових до старих; помилка зупиняє лише цей
       // рахунок, тож його покриття лишається суцільним від «зараз» назад.
@@ -241,6 +275,11 @@ export async function runMonoHistoryBackfill(
         // Межа сторінки включна (`nextStatementPageTo`): операції на ній
         // приходять двічі, рахуємо кожну один раз.
         const seen = new Set<string>();
+        // Звірка холдів (`holdReconcile.ts`) лише для вікна, завантаженого
+        // повністю: гортання скінчилось неповною сторінкою і жоден рядок
+        // вікна не відкинуто схемою.
+        let windowComplete = false;
+        let windowDropped = 0;
         for (let page = 0; page < MAX_PAGES; page++) {
           await paced();
           const statement = await fetchAccountStatement(
@@ -256,10 +295,19 @@ export async function runMonoHistoryBackfill(
           // там рахується двічі: лічильник це сигнал «щось відкидаємо», а не
           // точний облік унікальних операцій.
           dropped += statement.dropped;
+          windowDropped += statement.dropped;
           inserted += await upsertTransactions(userId, account.id, fresh);
+          // Прогрес рахує оброблені операції (як у ручного бекфілу), а не
+          // лише нові вставки.
+          updateBackgroundBackfillProgress(userId, lease, {
+            transactionsDelta: fresh.length,
+          });
           // Повнота сторінки і межа наступної за СИРИМИ рядками (`data-65`):
           // відкинутий схемою рядок не обриває гортання.
-          if (statement.rawTimes.length < MONO_STATEMENT_PAGE_SIZE) break;
+          if (statement.rawTimes.length < MONO_STATEMENT_PAGE_SIZE) {
+            windowComplete = true;
+            break;
+          }
           const nextTo = nextStatementPageTo(
             statement.rawTimes,
             pageTo,
@@ -267,6 +315,27 @@ export async function runMonoHistoryBackfill(
           );
           if (nextTo === null) break;
           pageTo = nextTo;
+        }
+        // Збій звірки не валить бекфіл: операції вже збережено.
+        try {
+          await reconcileCancelledHolds(
+            (sql, params) => pool.query(sql, params),
+            {
+              userId,
+              accountId: account.id,
+              windowFrom: window.from,
+              windowTo: window.to,
+              seenIds: seen,
+              complete: windowComplete && windowDropped === 0,
+            },
+          );
+        } catch (err) {
+          logger.warn({
+            msg: "mono_hold_reconcile_failed",
+            userId,
+            monoAccountId: account.id,
+            err: err instanceof Error ? err.message : String(err),
+          });
         }
       }
       logger.info({
@@ -278,6 +347,13 @@ export async function runMonoHistoryBackfill(
         dropped,
       });
     } catch (err) {
+      // Відключення зупиняє весь бекфіл, а не лише поточний рахунок.
+      if (err instanceof BackfillAbortedError) {
+        logger.info({ msg: "mono_backfill_aborted", userId });
+        return;
+      }
+      failedAccounts++;
+      lastAccountError = err;
       logger.warn({
         msg: "mono_backfill_account_error",
         userId,
@@ -297,6 +373,9 @@ export async function runMonoHistoryBackfill(
       });
     }
     totalInserted += inserted;
+    updateBackgroundBackfillProgress(userId, lease, {
+      accountsProcessedDelta: 1,
+    });
   }
 
   await pool
@@ -314,6 +393,16 @@ export async function runMonoHistoryBackfill(
     accounts: accounts.length,
     totalInserted,
   });
+
+  // Помилка кожного рахунку (відкликаний токен, ліміт банку) не має
+  // виглядати як «завантажено»: тоді статус `failed`.
+  finishBackgroundBackfillProgress(
+    userId,
+    lease,
+    accounts.length > 0 && failedAccounts === accounts.length
+      ? { kind: "failed", err: lastAccountError }
+      : { kind: "completed" },
+  );
 }
 
 /**
@@ -327,6 +416,19 @@ export function scheduleHistoryBackfill(
 ): void {
   if (accountIds.length === 0) return;
 
+  // Один бекфіл на користувача: ручний `POST /api/mono/backfill` або вже
+  // запущений фоновий (повторний `connect`) тримає оренду, тож другий не
+  // стартує і не з'їдає ліміт виписки Monobank.
+  const lease = acquireBackfillLease(userId);
+  if (!lease) {
+    logger.info({ msg: "mono_backfill_schedule_skipped_busy", userId });
+    return;
+  }
+
+  // Видимий прогрес одразу, ще до першого запиту: `backfill-progress` покаже
+  // `running`, а ручний `POST /backfill` отримає 429 з пояснюваним станом.
+  beginBackgroundBackfillProgress(userId, accountIds.length, lease);
+
   setImmediate(() => {
     pool
       .query<BackfillConnectionRow>(
@@ -336,20 +438,29 @@ export function scheduleHistoryBackfill(
       )
       .then((result) => {
         const row = result.rows[0];
-        if (!row) return;
+        if (!row) {
+          finishBackgroundBackfillProgress(userId, lease, { kind: "clear" });
+          return;
+        }
         return runMonoHistoryBackfill(
           userId,
           accountIds.map((id) => ({ id })),
           row,
           ring,
+          lease,
         );
       })
       .catch((err: unknown) => {
+        finishBackgroundBackfillProgress(userId, lease, {
+          kind: "failed",
+          err,
+        });
         logger.warn({
           msg: "mono_backfill_schedule_error",
           userId,
           err: err instanceof Error ? err.message : String(err),
         });
-      });
+      })
+      .finally(() => releaseBackfillLease(userId, lease));
   });
 }

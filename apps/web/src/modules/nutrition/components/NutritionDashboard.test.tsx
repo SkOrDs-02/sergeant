@@ -255,6 +255,68 @@ describe("NutritionDashboard", () => {
     );
   });
 
+  it("поки перший pull іде, hero не показує «0 г» і «Задати ціль» (prod-2026-11-30)", () => {
+    markFirstPullPending();
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={{} as never}
+        prefs={{ waterGoalMl: 2000 } as never}
+        onGoToDailyPlan={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Задати ціль" })).toBeNull();
+    expect(screen.queryByText(/^0\s*г$/)).toBeNull();
+    expect(
+      screen.getByRole("img", { name: "Білки: Завантажую з хмари…" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("поки перший pull іде, відома ціль не дає залишку «лишилось» від нуля", () => {
+    markFirstPullPending();
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={{} as never}
+        prefs={GOAL_PREFS}
+      />,
+    );
+    expect(screen.queryByText(/лишилось/)).toBeNull();
+    expect(screen.queryByText(/Записано 0 із 4/)).toBeNull();
+    expect(screen.getByText("— / 120 г")).toBeInTheDocument();
+  });
+
+  it("перший pull з уже записаним прийомом показує факти, як звичайно", () => {
+    markFirstPullPending();
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={logWith(1000, 50, 20, 100)}
+        prefs={GOAL_PREFS}
+      />,
+    );
+    expect(screen.getByText(/^Сьогодні ·/)).toBeInTheDocument();
+    expect(screen.getByText("50 / 120 г")).toBeInTheDocument();
+  });
+
+  it("після першого pull hero знову показує нулі й «Задати ціль»", () => {
+    markFirstPullSettled();
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={{} as never}
+        prefs={{ waterGoalMl: 2000 } as never}
+        onGoToDailyPlan={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Задати ціль" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("0 г").length).toBe(3);
+    expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
+  });
+
   it("після першого pull порожній стан повертається", () => {
     markFirstPullSettled();
     render(

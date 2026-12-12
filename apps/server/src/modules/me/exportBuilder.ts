@@ -15,6 +15,7 @@
  */
 import type { Pool, PoolClient } from "pg";
 import { decryptHealthText } from "../../lib/healthTextCrypto.js";
+import { stripPrefsRowMeta } from "../sync/finyk/prefsMerge.js";
 
 type Queryable = Pick<Pool | PoolClient, "query">;
 type Row = Record<string, unknown>;
@@ -160,6 +161,7 @@ export const EXPORT_EXPLICIT_TABLES: readonly string[] = [
   "feedback_entries",
   "email_unsubscribes",
   "waitlist_entries",
+  "chat_reminders",
 ];
 
 /**
@@ -302,14 +304,26 @@ export async function fetchModuleTables(
       );
       // GDPR: людина забирає свій текст, а не шифротекст (spec
       // health-text-encryption). Legacy plaintext проходить без змін.
+      // Службові мітки LWW `nutrition_prefs` (міграція 181) не дані людини.
       const out =
-        table === "fizruk_injuries"
-          ? rows.map((r) =>
-              typeof r["note"] === "string"
-                ? { ...r, note: decryptHealthText(r["note"]) }
-                : r,
-            )
-          : rows;
+        table === "nutrition_prefs"
+          ? rows.map((r) => {
+              const {
+                prefs_key_ts: _ts,
+                prefs_key_ts_at: _tsAt,
+                ...rest
+              } = r as Row;
+              return rest as Row;
+            })
+          : table === "finyk_prefs"
+            ? rows.map((r) => stripPrefsRowMeta(r))
+            : table === "fizruk_injuries"
+              ? rows.map((r) =>
+                  typeof r["note"] === "string"
+                    ? { ...r, note: decryptHealthText(r["note"]) }
+                    : r,
+                )
+              : rows;
       return [table, rowArray(out)] as const;
     }),
   );
@@ -352,6 +366,10 @@ const EXTRA_SQL = {
                FROM waitlist_entries
               WHERE user_id = $1
               ORDER BY id`,
+  chatReminders: `SELECT id, body, due_at, status, created_at, sent_at
+                    FROM chat_reminders
+                   WHERE user_id = $1
+                   ORDER BY due_at, id`,
   monoJars: `SELECT mono_jar_id, send_id, title, description, currency_code,
                     balance, goal, last_seen_at
                FROM mono_jar
@@ -440,6 +458,7 @@ export interface ExtraExportSections {
   feedback: Row[];
   emailUnsubscribes: Row[];
   waitlist: Row[];
+  chatReminders: Row[];
   monoJars: Row[];
   privat: { connection: Row | null };
   silpo: {
@@ -469,6 +488,7 @@ export async function fetchExtraExportSections(
     feedback,
     emailUnsubscribes,
     waitlist,
+    chatReminders,
     monoJars,
     privatConnection,
     receipts,
@@ -485,6 +505,7 @@ export async function fetchExtraExportSections(
     q(EXTRA_SQL.feedback),
     q(EXTRA_SQL.emailUnsubscribes),
     q(EXTRA_SQL.waitlist),
+    q(EXTRA_SQL.chatReminders),
     q(EXTRA_SQL.monoJars),
     q(EXTRA_SQL.privatConnection),
     q(EXTRA_SQL.receipts),
@@ -503,6 +524,7 @@ export async function fetchExtraExportSections(
     feedback: coerceNumberColumns(feedback, ["id"]),
     emailUnsubscribes: coerceNumberColumns(emailUnsubscribes, ["id"]),
     waitlist: coerceNumberColumns(waitlist, ["id"]),
+    chatReminders: rowArray(chatReminders),
     monoJars: coerceNumberColumns(monoJars, ["balance", "goal"]),
     privat: {
       connection: privatConnection[0] ? { ...privatConnection[0] } : null,

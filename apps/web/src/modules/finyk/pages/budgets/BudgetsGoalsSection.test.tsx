@@ -19,8 +19,8 @@ vi.mock("../../components/budgets/GoalBudgetCard", () => ({
     onBeginEdit,
     onAddContribution,
     onDeleteContribution,
-    onChangeLinkedJar,
     onSave,
+    onCancel,
     onDelete,
   }: {
     budget: { id: string; name?: string };
@@ -28,8 +28,13 @@ vi.mock("../../components/budgets/GoalBudgetCard", () => ({
     onBeginEdit: () => void;
     onAddContribution: (amountUah: number, note?: string) => void;
     onDeleteContribution: (id: string) => void;
-    onChangeLinkedJar: (jarId: string) => void;
-    onSave: () => void;
+    onSave: (draft: {
+      name: string;
+      targetAmount: number;
+      targetDate: string;
+      linkedJarId: string;
+    }) => void;
+    onCancel: () => void;
     onDelete: () => void;
   }) => (
     <div
@@ -44,10 +49,19 @@ vi.mock("../../components/budgets/GoalBudgetCard", () => ({
       <button onClick={() => onDeleteContribution("mig_g1")}>
         delete-contribution-{budget.id}
       </button>
-      <button onClick={() => onChangeLinkedJar("jar-1")}>
+      <button
+        onClick={() =>
+          onSave({
+            name: "Нова назва",
+            targetAmount: 12000,
+            targetDate: "",
+            linkedJarId: "jar-1",
+          })
+        }
+      >
         change-jar-{budget.id}
       </button>
-      <button onClick={onSave}>save-{budget.id}</button>
+      <button onClick={onCancel}>cancel-{budget.id}</button>
       <button onClick={onDelete}>delete-{budget.id}</button>
     </div>
   ),
@@ -206,7 +220,7 @@ describe("BudgetsGoalsSection", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByText("save-g1"));
+    fireEvent.click(screen.getByText("change-jar-g1"));
     expect(setEditIdx).toHaveBeenCalledWith(null);
   });
 
@@ -271,7 +285,7 @@ describe("BudgetsGoalsSection", () => {
     ]);
   });
 
-  it("onChangeLinkedJar sets linkedJarId on the budget", () => {
+  it("onSave пише назву, суму, банку й прибирає порожню дату одним оновленням", () => {
     const goal = makeGoal("g1");
     const budgets = [goal] as unknown as Budget[];
     const setBudgets = vi.fn();
@@ -289,7 +303,33 @@ describe("BudgetsGoalsSection", () => {
     expect(setBudgets).toHaveBeenCalled();
     const updater = setBudgets.mock.calls[0]![0] as (bs: Budget[]) => Budget[];
     const result = updater(budgets);
-    expect(result[0]!).toMatchObject({ linkedJarId: "jar-1" });
+    expect(result[0]!).toMatchObject({
+      name: "Нова назва",
+      targetAmount: 12000,
+      linkedJarId: "jar-1",
+    });
+    expect(result[0]!).not.toHaveProperty("targetDate");
+    expect(setBudgets).toHaveBeenCalledTimes(1);
+  });
+
+  it("onCancel закриває редагування без запису", () => {
+    const goal = makeGoal("g1");
+    const setBudgets = vi.fn();
+    const setEditIdx = vi.fn();
+    render(
+      <BudgetsGoalsSection
+        {...buildProps({
+          goalsOpen: true,
+          goalBudgets: [goal],
+          budgets: [goal] as unknown as Budget[],
+          setBudgets,
+          setEditIdx,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("cancel-g1"));
+    expect(setEditIdx).toHaveBeenCalledWith(null);
+    expect(setBudgets).not.toHaveBeenCalled();
   });
 
   it("onDelete removes the goal and shows an undo toast", () => {

@@ -1,4 +1,6 @@
 import { getFinykDayPlan } from "../../lib/dayPlan";
+import { useRefundContext } from "../../hooks/useRefundContext";
+import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithRefunds";
 import type { UseFlowScheduleParams } from "../../lib/flowSchedule";
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
@@ -21,19 +23,17 @@ import {
   getGoalBudgets,
   getCurrentMonthContext,
   getMonthlyPlanUsage,
-  calculateTotalExpenseFact,
   filterTransactionsForLimitPeriod,
   limitBudgetCategoryIds,
   projectMonthEndSpend,
   calcLimitBudgetSpent,
+  refundCreditsForLimitPeriod,
 } from "@sergeant/finyk-domain/domain/budget";
 import { prepareFinykLimitSpendContext } from "@sergeant/finyk-domain/domain/limitPush";
 import {
-  filterStatTransactions,
   manualExpenseToTransaction,
   withManualExpenses,
 } from "@sergeant/finyk-domain/domain/transactions";
-import { getMonthlySummary } from "@sergeant/finyk-domain/domain/selectors";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import { MonthlyPlanCard } from "../../components/budgets/MonthlyPlanCard";
@@ -52,6 +52,7 @@ import { readSignalContext } from "../../../../core/observability/valueSignalAtt
 import { BudgetsLimitsSection } from "./BudgetsLimitsSection";
 import { BudgetsGoalsSection } from "./BudgetsGoalsSection";
 import { useProactiveAdvice } from "./useProactiveAdvice";
+import { useClearCatParam } from "./useClearCatParam";
 import { useBankHistoryTx } from "../../hooks/useBankHistoryTx";
 import type { NewBudgetDraft } from "../../components/budgets/AddBudgetForm";
 import type {
@@ -75,6 +76,14 @@ type MonthlyPlan = {
   expense: number | string;
   savings: number | string;
 };
+
+const EMPTY_LIST: readonly unknown[] = [];
+const EMPTY_JARS: MonoJarDto[] = [];
+const EMPTY_MANUAL_EXPENSES: ManualExpense[] = [];
+
+/** Що прокрутити й підсвітити, щойно відповідна секція розгорнута. */
+type PendingFocus =
+  { kind: "limit"; categoryId: string } | { kind: "goal"; id: string };
 
 /**
  * Slice of `useMonobank` (after `useUnifiedFinanceData` merging) that the
@@ -112,6 +121,9 @@ export interface BudgetsStorageSlice {
   manualDebts?: readonly unknown[];
   receivables?: readonly unknown[];
   manualExpenses?: ManualExpense[];
+  /** Підтверджені повернення: явне виключення + приховані (кредит повернення). */
+  excludedStatTxIds?: readonly string[] | undefined;
+  hiddenTxIds?: readonly string[] | undefined;
 }
 
 export interface BudgetsProps {
@@ -174,7 +186,7 @@ export function Budgets({
     if (monthlyPlanFirstRunHint) onDismissMonthlyPlanFirstRunHint?.();
   }, [monthlyPlanFirstRunHint, onDismissMonthlyPlanFirstRunHint]);
   const toast = useToast();
-  const { realTx: networkTx, loadingTx, jars = [] } = mono;
+  const { realTx: networkTx, loadingTx, jars = EMPTY_JARS } = mono;
   // Мережа дає лише поточний місяць: історію для вікон лімітів добирає дзеркало.
   const realTx = useBankHistoryTx(networkTx);
   const {
@@ -187,7 +199,7 @@ export function Budgets({
     merchantRuleIndex,
     txSplits,
     customCategories,
-    manualExpenses = [],
+    manualExpenses = EMPTY_MANUAL_EXPENSES,
   } = storage;
 
   const nowMs = useKyivDayNow();
@@ -258,16 +270,24 @@ export function Budgets({
     ],
   );
 
-  /** Month-clamped counterpart — for the monthly plan-vs-fact card only. */
-  const statTx = useMemo(
-    () => filterStatTransactions(txForStats, excludedTxIds),
-    [txForStats, excludedTxIds],
+  // Підтверджені повернення й курси для валютних підписок (2026-11-29).
+  const { refundCredits, monthCredits, fxRates } = useRefundContext(
+    realTx,
+    storage,
+    kyivMonthPrefix,
   );
-  const monthlySummary = useMemo(
-    () => getMonthlySummary(txForStats, { excludedTxIds, txSplits }),
-    [txForStats, excludedTxIds, txSplits],
-  );
-  const factIncome = monthlySummary.income;
+  const monthlySummary = useMonthlySummaryWithRefunds({
+    transactions: txForStats,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits: monthCredits,
+  });
+  // Похідні числа плану (факт, Δ, накопичення) — з точних копійок, а не з
+  // округлених гривень (канон finyk.md § 6.1): 2000,60 − 250,30 = 1750,30 →
+  // «−1 750», а не «−1 751». Округлює лише показ (`Money`).
+  const factIncome = monthlySummary.incomeMinor / 100;
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   // Тип, з яким відкриється `AddBudgetForm` — обирається пунктом
@@ -277,33 +297,49 @@ export function Budgets({
     () => buildExpenseCategoryList(customCategories, { excludeIncome: false }),
     [customCategories],
   );
+  const limitBudgets = useMemo(() => getLimitBudgets(budgets), [budgets]);
+  const goalBudgets = useMemo(() => getGoalBudgets(budgets), [budgets]);
   // Both branches read the unclamped list on purpose: limit budgets carry
   // their own period window (see `allStatTx`), and goal budgets accumulate
   // across the whole history — neither is a "цього місяця" number.
+  //
+  // Результат кешується по обʼєкту ліміту: секція рахує факт кожного ліміту
+  // тричі за рендер (лічильник «перевищено», картка, проактивна порада), а
+  // кожен підрахунок — прохід по всій історії. `limitBudgets` стабільні між
+  // рендерами (memo від `budgets`), тож кеш живе рівно доти, доки не змінились
+  // дані або «зараз».
+  const computeSpent = useCallback(
+    (budget: Budget): number =>
+      budget.type !== "limit"
+        ? calcCategorySpent(
+            allStatTx,
+            "",
+            txCategories,
+            txSplits,
+            customCategories,
+          )
+        : // `calcLimitBudgetSpent`, а не `calcCategorySpent`: ліміт живе в
+          // словнику MCC, а ручна витрата — у детальнішій ручній таксономії,
+          // і кілька її слагів (`groceries`, `cafe`, `tech`) мають ІНШИЙ
+          // канонічний id. Буквальне порівняння id давало нуль у ліміті при
+          // видимих витратах в Аналітиці — див. `./limitCategorySpend.ts`.
+          calcLimitBudgetSpent(budget, allStatTx, {
+            txCategories,
+            txSplits,
+            customCategories,
+            now,
+            refundCredits,
+          }),
+    [customCategories, now, allStatTx, txCategories, txSplits, refundCredits],
+  );
+  const limitSpentByBudget = useMemo(
+    () => new Map(limitBudgets.map((b) => [b, computeSpent(b)] as const)),
+    [limitBudgets, computeSpent],
+  );
   const calcSpent = useCallback(
-    (budget: Budget) => {
-      if (budget.type !== "limit") {
-        return calcCategorySpent(
-          allStatTx,
-          "",
-          txCategories,
-          txSplits,
-          customCategories,
-        );
-      }
-      // `calcLimitBudgetSpent`, а не `calcCategorySpent`: ліміт живе в
-      // словнику MCC, а ручна витрата — у детальнішій ручній таксономії,
-      // і кілька її слагів (`groceries`, `cafe`, `tech`) мають ІНШИЙ
-      // канонічний id. Буквальне порівняння id давало нуль у ліміті при
-      // видимих витратах в Аналітиці — див. `./limitCategorySpend.ts`.
-      return calcLimitBudgetSpent(budget, allStatTx, {
-        txCategories,
-        txSplits,
-        customCategories,
-        now,
-      });
-    },
-    [customCategories, now, allStatTx, txCategories, txSplits],
+    (budget: Budget): number =>
+      limitSpentByBudget.get(budget as LimitBudget) ?? computeSpent(budget),
+    [limitSpentByBudget, computeSpent],
   );
   // Розбивка факту комбо-ліміту по категоріях — те саме period-вікно, що й
   // calcSpent; секція викликає її лише для лімітів із 2+ категоріями.
@@ -315,20 +351,17 @@ export function Budgets({
         txCategories,
         txSplits,
         customCategories,
+        refundCreditsForLimitPeriod(refundCredits, budget, now),
       ),
-    [customCategories, now, allStatTx, txCategories, txSplits],
+    [customCategories, now, allStatTx, txCategories, txSplits, refundCredits],
   );
-  const limitBudgets = useMemo(() => getLimitBudgets(budgets), [budgets]);
-  const goalBudgets = useMemo(() => getGoalBudgets(budgets), [budgets]);
   const planIncome = Number(monthlyPlan?.income || 0);
   const planExpense = Number(monthlyPlan?.expense || 0);
   const planSavings = Number(monthlyPlan?.savings || 0);
 
-  const totalExpenseFact = useMemo(
-    () => calculateTotalExpenseFact(statTx, txSplits),
-    [statTx, txSplits],
-  );
-  const factSavings = factIncome - totalExpenseFact;
+  const totalExpenseFact = monthlySummary.spentMinor / 100;
+  const factSavings =
+    (monthlySummary.incomeMinor - monthlySummary.spentMinor) / 100;
   // Прогноз з точних копійок (Р7-Р8), не з округленого `totalExpenseFact`.
   const forecastExpense = projectMonthEndSpend(
     monthlySummary.spentMinor / 100,
@@ -363,33 +396,57 @@ export function Budgets({
   }, [setLimitsOpen]);
 
   // Якщо прийшов deep-link з Hub-інсайту (`#budgets?cat=…`), розгортаємо
-  // секцію лімітів і просимо потрібну картку проскролитись у вʼюпорт.
-  // Підсвітка живе коротко (3 с) — досить, щоб око зачепилось, але не
-  // лишається назавжди й не плутає, коли користувач уже з нею взаємодіяв.
+  // секцію лімітів ОДИН раз, просимо потрібну картку проскролитись у вʼюпорт
+  // і прибираємо `cat` з URL (replace, без запису в історії). Раніше ефект
+  // залежав від `limitsOpen` і розгортав секцію щоразу, тож її неможливо було
+  // згорнути. Той самий механізм підсвітки (3 с) обслуговує й щойно додані
+  // ліміт чи ціль.
   const limitCardRefs = useRef(new Map<string, HTMLDivElement | null>());
+  const goalCardRefs = useRef(new Map<string, HTMLDivElement | null>());
   const [highlightedCategoryId, setHighlightedCategoryId] = useState<
     string | null
   >(null);
+  const [highlightedGoalId, setHighlightedGoalId] = useState<string | null>(
+    null,
+  );
+  const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
+  const clearCatParam = useClearCatParam();
+  const handledFocusRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusLimitCategoryId) return;
-    if (!limitsOpen) setLimitsOpen(true);
-  }, [focusLimitCategoryId, limitsOpen, setLimitsOpen]);
+    if (!focusLimitCategoryId) {
+      handledFocusRef.current = null;
+      return;
+    }
+    if (handledFocusRef.current === focusLimitCategoryId) return;
+    handledFocusRef.current = focusLimitCategoryId;
+    setLimitsOpen(true);
+    setPendingFocus({ kind: "limit", categoryId: focusLimitCategoryId });
+    clearCatParam();
+  }, [focusLimitCategoryId, setLimitsOpen, clearCatParam]);
   useEffect(() => {
-    if (!focusLimitCategoryId) return;
-    if (!limitsOpen) return;
+    if (!pendingFocus) return;
+    if (!(pendingFocus.kind === "limit" ? limitsOpen : goalsOpen)) return;
     // Дочекатись рендеру картки після відкриття секції.
     const raf = requestAnimationFrame(() => {
-      const node = limitCardRefs.current.get(focusLimitCategoryId);
+      const node =
+        pendingFocus.kind === "limit"
+          ? limitCardRefs.current.get(pendingFocus.categoryId)
+          : goalCardRefs.current.get(pendingFocus.id);
       if (node) {
-        node.scrollIntoView({
+        node.scrollIntoView?.({
           behavior: motionScrollBehavior(),
           block: "center",
         });
-        setHighlightedCategoryId(focusLimitCategoryId);
+        if (pendingFocus.kind === "limit") {
+          setHighlightedCategoryId(pendingFocus.categoryId);
+        } else {
+          setHighlightedGoalId(pendingFocus.id);
+        }
       }
+      setPendingFocus(null);
     });
     return () => cancelAnimationFrame(raf);
-  }, [focusLimitCategoryId, limitsOpen]);
+  }, [pendingFocus, limitsOpen, goalsOpen]);
   useEffect(() => {
     if (!highlightedCategoryId) return;
     const t = setTimeout(
@@ -398,6 +455,11 @@ export function Budgets({
     );
     return () => clearTimeout(t);
   }, [highlightedCategoryId]);
+  useEffect(() => {
+    if (!highlightedGoalId) return;
+    const t = setTimeout(() => setHighlightedGoalId(null), HIGHLIGHT_CLEAR_MS);
+    return () => clearTimeout(t);
+  }, [highlightedGoalId]);
   const toggleGoals = useCallback(() => {
     setGoalsOpen((v) => !v);
   }, [setGoalsOpen]);
@@ -428,6 +490,7 @@ export function Budgets({
   // додаткової валідації.
   const handleAddBudget = useCallback(
     (draft: NewBudgetDraft) => {
+      const newId = crypto.randomUUID();
       setBudgets((b) => [
         ...b,
         draft.type === "goal"
@@ -435,11 +498,11 @@ export function Budgets({
             // більше не вводиться при створенні (goal-progress-auto-sync).
             {
               ...draft,
-              id: crypto.randomUUID(),
+              id: newId,
               savedAmount: 0,
               contributions: [],
             }
-          : { ...draft, id: crypto.randomUUID() },
+          : { ...draft, id: newId },
       ]);
       // Хвиля 2: подія переюзана як є — додані лише поля атрибуції петлі,
       // щоб «бюджет після сигналу про перевитрату» став вимірюваним без
@@ -455,8 +518,23 @@ export function Budgets({
         ...readSignalContext("finyk"),
       });
       setShowForm(false);
+      // Секції «Ліміти» / «Цілі» типово згорнуті: без розгортання новачок
+      // бачив би лише лічильник «(1)». Розгортаємо потрібну, прокручуємо до
+      // нового елемента й підсвічуємо його.
+      if (draft.type === "limit") {
+        setLimitsOpen(true);
+        setPendingFocus({
+          kind: "limit",
+          categoryId: draft.categoryIds[0] ?? draft.categoryId,
+        });
+        toast.success("Ліміт додано.");
+      } else {
+        setGoalsOpen(true);
+        setPendingFocus({ kind: "goal", id: newId });
+        toast.success("Ціль додано.");
+      }
     },
-    [setBudgets, setShowForm],
+    [setBudgets, setShowForm, setLimitsOpen, setGoalsOpen, toast],
   );
 
   const handleCancelForm = useCallback(() => {
@@ -474,6 +552,23 @@ export function Budgets({
     },
     [setFormType, setShowForm],
   );
+
+  // Форма зʼявляється внизу сторінки: без прокрутки й фокуса людина не бачила,
+  // що «Ліміт»/«Ціль» щось відкрили. Прокручуємо до форми й ставимо фокус на
+  // перше поле (без повторної прокрутки браузером).
+  const formWrapRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!showForm) return;
+    const el = formWrapRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({
+      behavior: motionScrollBehavior(),
+      block: "center",
+    });
+    el.querySelector<HTMLElement>(
+      "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+    )?.focus({ preventScroll: true });
+  }, [showForm, formType]);
 
   // DataState contract: `data === undefined` triggers the skeleton slot.
   // First-paint of the Budgets page treats "loading and no realTx yet" as
@@ -512,24 +607,57 @@ export function Budgets({
   // сьогодні» в Огляді (ADR-0079, рішення власника 2026-11-21, logic-44).
   // `safePerDay`/`daysLeft` з `getMonthlyPlanUsage` сюди не йдуть: там
   // стара формула без регулярних потоків і дні без сьогодні.
-  const { dayPlan, remainingDays } = getFinykDayPlan({
-    transactions: allTx,
-    // Розклад підписок/боргів — з того самого набору, що й `linkableTx` Огляду.
-    scheduleTransactions: withManualExpenses(
-      mono.transactions ?? networkTx,
+  //
+  // Мемо, бо `getFinykDayPlan` збирає розклад підписок і боргів з усієї
+  // історії й двічі проходить місяць; без нього він біг на кожен рендер
+  // сторінки (відкриття секції, чернетка форми, тост), а масиви
+  // `withManualExpenses` / `new Set(...)` щоразу були новими.
+  const subscriptions = storage.subscriptions;
+  const manualDebts = storage.manualDebts;
+  const receivables = storage.receivables;
+  const scheduleSourceTx = mono.transactions ?? networkTx;
+  const nowTimestamp = now.getTime();
+  const { dayPlan, remainingDays, unconvertedSubscriptions } = useMemo(
+    () =>
+      getFinykDayPlan({
+        transactions: allTx,
+        // Розклад підписок/боргів — з того самого набору, що й `linkableTx` Огляду.
+        scheduleTransactions: withManualExpenses(
+          scheduleSourceTx,
+          manualExpenses,
+        ),
+        planExpense,
+        excludedTxIds: new Set(excludedTxIds),
+        txSplits,
+        txCategories,
+        customCategories,
+        nowMs: nowTimestamp,
+        fxRates,
+        refundCredits,
+        subscriptions: (subscriptions ??
+          EMPTY_LIST) as UseFlowScheduleParams["subscriptions"],
+        manualDebts: (manualDebts ??
+          EMPTY_LIST) as UseFlowScheduleParams["manualDebts"],
+        receivables: (receivables ??
+          EMPTY_LIST) as UseFlowScheduleParams["receivables"],
+      }),
+    [
+      allTx,
+      scheduleSourceTx,
       manualExpenses,
-    ),
-    planExpense,
-    excludedTxIds: new Set(excludedTxIds),
-    txSplits,
-    nowMs: now.getTime(),
-    subscriptions: (storage.subscriptions ??
-      []) as UseFlowScheduleParams["subscriptions"],
-    manualDebts: (storage.manualDebts ??
-      []) as UseFlowScheduleParams["manualDebts"],
-    receivables: (storage.receivables ??
-      []) as UseFlowScheduleParams["receivables"],
-  });
+      planExpense,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      nowTimestamp,
+      subscriptions,
+      manualDebts,
+      receivables,
+      fxRates,
+      refundCredits,
+    ],
+  );
 
   return (
     // See comment in Overview.tsx — FinykApp's tab body is a vertical
@@ -567,6 +695,15 @@ export function Budgets({
               firstRunHint={monthlyPlanFirstRunHint}
             />
 
+            {unconvertedSubscriptions > 0 && (
+              <p
+                data-testid="plan-day-no-rate"
+                className="-mt-4 text-style-caption text-muted"
+              >
+                {messages.finykRedesign.dayPlanNoRate}
+              </p>
+            )}
+
             {planningSlot}
 
             <BudgetsLimitsSection
@@ -581,6 +718,7 @@ export function Budgets({
               editIdx={editIdx}
               setEditIdx={setEditIdx}
               customCategories={customCategories}
+              expenseCategoryList={expenseCategoryList}
               calcSpent={calcSpent}
               calcBreakdown={calcLimitBreakdown}
               proactiveItems={proactiveItems}
@@ -605,17 +743,21 @@ export function Budgets({
               now={now}
               toast={toast}
               jars={jars}
+              highlightedGoalId={highlightedGoalId}
+              goalCardRefs={goalCardRefs}
             />
 
             {showForm && (
-              <AddBudgetForm
-                existingBudgets={budgets}
-                expenseCategoryList={expenseCategoryList}
-                jars={jars}
-                initialType={formType}
-                onSubmit={handleAddBudget}
-                onCancel={handleCancelForm}
-              />
+              <div ref={formWrapRef}>
+                <AddBudgetForm
+                  existingBudgets={budgets}
+                  expenseCategoryList={expenseCategoryList}
+                  jars={jars}
+                  initialType={formType}
+                  onSubmit={handleAddBudget}
+                  onCancel={handleCancelForm}
+                />
+              </div>
             )}
             {/* «+ Додати» (`AddAction`, підпис `messages.actions.add`) -
                 кутова кнопка з аркушем «Підписка / Ліміт / Ціль»

@@ -1,22 +1,33 @@
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { useMemo } from "react";
-import { getSubscriptionAmountMeta } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import {
+  getSubscriptionAmountMeta,
+  getSubscriptionsTotals,
+} from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
 import { SubCard } from "../components/SubCard";
 import { MonthOutflowComb } from "../components/MonthOutflowComb";
 import type { CombEntry } from "../lib/monthOutflowComb";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
-import { Money } from "@shared/components/ui/Money";
 import { openHubModule } from "@shared/lib/modules/hubNav";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
 import { SubscriptionForm } from "./AssetsForm";
+import { SubscriptionsTotalsLine } from "./budgets/SubscriptionsTotalsLine";
 import type { useAssetsState } from "./useAssetsState";
 
 type State = ReturnType<typeof useAssetsState>;
 
-export function AssetsSubscriptionsSection({ state }: { state: State }) {
+export function AssetsSubscriptionsSection({
+  state,
+  fxRates,
+}: {
+  state: State;
+  /** Курси «Можна сьогодні»: те саме джерело для рядка сум підписок. */
+  fxRates?: FxRates | undefined;
+}) {
   const nowMs = useKyivDayNow();
   const {
     subscriptions,
@@ -28,9 +39,18 @@ export function AssetsSubscriptionsSection({ state }: { state: State }) {
     setNewSub,
     setTxPicker,
     showBalance,
-    subsMonthly,
   } = state;
   const toast = useToast();
+  // Підписки без місяця списання (квартал/рік): картка просить вказати його.
+  const needsMonthIds = useMemo(
+    () =>
+      new Set(
+        getSubscriptionsTotals(subscriptions, [
+          ...transactions,
+        ]).needsBillingMonth.map((s) => String(s.id)),
+      ),
+    [subscriptions, transactions],
+  );
 
   // Дні регулярних надходжень. Той самий рушій, що ловить підписки, але
   // з іншого боку потоку (`flow: "income"` — етап 2 гребеня). Окремий
@@ -78,14 +98,12 @@ export function AssetsSubscriptionsSection({ state }: { state: State }) {
         showBalance={showBalance}
         className="mb-2"
       />
-      <div className="mb-2 rounded-panel border border-line bg-panel px-4 py-3 flex items-center justify-between gap-3">
-        <span className="text-style-caption text-muted">
-          Витрати на підписки за місяць
-        </span>
-        <strong className="text-style-label tabular-nums text-muted">
-          {showBalance ? <Money amount={Math.round(subsMonthly)} /> : "••••"}
-        </strong>
-      </div>
+      <SubscriptionsTotalsLine
+        subscriptions={subscriptions}
+        transactions={transactions}
+        fxRates={fxRates}
+        showBalance={showBalance}
+      />
       {subscriptions.length > 0 && (
         <button
           type="button"
@@ -101,6 +119,7 @@ export function AssetsSubscriptionsSection({ state }: { state: State }) {
           sub={sub}
           transactions={transactions}
           showBalance={showBalance}
+          needsBillingMonth={needsMonthIds.has(String(sub.id))}
           onDelete={() => {
             const removed = sub;
             const removedIdx = i;

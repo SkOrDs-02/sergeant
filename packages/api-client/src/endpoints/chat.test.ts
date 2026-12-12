@@ -193,6 +193,31 @@ describe("createChatEndpoints.stream", () => {
     expect(ChatRequestSchema.parse(payload).second_tool_round).toBeUndefined();
   });
 
+  // Hard Rule #3 — `active_module`: модуль екрана для вибіркового реєстру
+  // інструментів (`CHAT_TOOL_SCOPE=screen`). Клієнт шле його дослівно, схема
+  // сервера приймає лише чотири модулі, а без поля (хаб, старий клієнт) запит
+  // валідний як раніше.
+  it("надсилає active_module дослівно; схема приймає лише модулі дашборда", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response("", { status: 200 }),
+    ) as FetchMock;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const http = createHttpClient({ baseUrl: "https://api.example.com" });
+    const chat = createChatEndpoints(http);
+    const body = { ...payload, active_module: "fizruk" as const, stream: true };
+    await chat.stream(body);
+
+    const [, init] = firstCall(fetchMock);
+    const sent = JSON.parse(String((init as RequestInit).body));
+    expect(sent).toEqual(body);
+    expect(ChatRequestSchema.parse(sent).active_module).toBe("fizruk");
+    expect(ChatRequestSchema.parse(payload).active_module).toBeUndefined();
+    expect(
+      ChatRequestSchema.safeParse({ ...payload, active_module: "hub" }).success,
+    ).toBe(false);
+  });
+
   it("passes through an AbortSignal on stream()", async () => {
     const fetchMock = vi.fn(
       async () => new Response("", { status: 200 }),

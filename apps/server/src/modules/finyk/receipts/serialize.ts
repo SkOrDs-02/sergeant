@@ -23,6 +23,8 @@ export interface ReceiptRow {
   total_kopiykas: unknown;
   created_at: Date | string;
   updated_at: Date | string;
+  /** Міграція 183; `undefined` у рядках, зібраних без SELECT (щойно вставлений чек). */
+  pantry_applied_at?: Date | string | null | undefined;
 }
 
 export interface ReceiptItemRow {
@@ -67,6 +69,8 @@ export interface SerializedReceipt {
   link: SerializedReceiptLink | null;
   createdAt: string;
   updatedAt: string;
+  /** Коли продукти чека поклали в комору; `null` = ще ні. */
+  pantryAppliedAt: string | null;
 }
 
 /**
@@ -149,5 +153,8 @@ export function serializeReceipt(
     link: link ? { txKind: link.tx_kind, txRef: link.tx_ref } : null,
     createdAt: isoOf(row.created_at),
     updatedAt: isoOf(row.updated_at),
+    pantryAppliedAt: row.pantry_applied_at
+      ? isoOf(row.pantry_applied_at)
+      : null,
   };
 }

@@ -167,26 +167,11 @@ describe("AssetsSubscriptionsSection", () => {
     expect(screen.queryByTestId("subscription-form")).toBeNull();
   });
 
-  it("shows the canonical monthly subscription total", () => {
-    render(<AssetsSubscriptionsSection state={makeState()} />);
-    expect(
-      screen.getByText("Витрати на підписки за місяць"),
-    ).toBeInTheDocument();
-    expect(
-      Array.from(document.querySelectorAll("span")).some((el) =>
-        /^1\u00a0250\u202f₴$/.test(el.textContent ?? ""),
-      ),
-    ).toBe(true);
-  });
-
-  it("keeps the monthly subscription summary neutral", () => {
-    const { container } = render(
-      <AssetsSubscriptionsSection state={makeState()} />,
-    );
-    const plaque = container.querySelector(".bg-panel");
-    expect(plaque).not.toBeNull();
-    expect(plaque!.querySelectorAll(".text-muted").length).toBeGreaterThan(0);
-    expect(plaque!.querySelector(".text-finyk-strong")).toBeNull();
+  it("shows the shared totals line instead of the old duplicate row", () => {
+    const state = makeState({ subscriptions: [makeSub("s1")] });
+    render(<AssetsSubscriptionsSection state={state} />);
+    expect(screen.getByTestId("subscriptions-totals")).toBeInTheDocument();
+    expect(screen.queryByText("Витрати на підписки за місяць")).toBeNull();
   });
 
   it("does NOT show the calendar link when there are no subscriptions", () => {

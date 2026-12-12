@@ -17,6 +17,7 @@ import {
 } from "@shared/hooks/useToast";
 import {
   BOTTOM_NAV_INSET_VAR,
+  CONSENT_BANNER_INSET_VAR,
   FAB_INSET_VAR,
   SESSION_DOCK_INSET_VAR,
   SHEET_FOOTER_INSET_VAR,
@@ -398,6 +399,11 @@ export function ToastContainer() {
   // 2026-11-18): тост на кілька секунд накривав «Додати» на Операціях
   // Фініка й у Харчуванні. Кнопка публікує свою виміряну смугу
   // (нав + відступ + власна висота) у `--sgt-fab-inset`, поки видима.
+  //
+  // І над банером згоди на аналітику (`--sgt-consent-banner-inset`): на
+  // першому запуску з телефона тост «Застосунок готовий до роботи офлайн»
+  // лягав рівно на «Дозволити / Ні, дякую» і кілька секунд забирав тапи
+  // (browser-QA 2026-12-08).
 
   // Показуємо лише видиме вікно — решта чекає у черзі в провайдері й
   // навіть не має запущеного таймера (див. `MAX_VISIBLE_TOASTS`).
@@ -442,7 +448,7 @@ export function ToastContainer() {
         "w-[min(92vw,24rem)]",
       )}
       style={{
-        bottom: `calc(max(env(safe-area-inset-bottom, 0px), var(${BOTTOM_NAV_INSET_VAR}, 0px), var(${WORKOUT_BANNER_INSET_VAR}, 0px), var(${SHEET_FOOTER_INSET_VAR}, 0px), var(${SESSION_DOCK_INSET_VAR}, 0px), var(${FAB_INSET_VAR}, 0px)) + 0.75rem)`,
+        bottom: `calc(max(env(safe-area-inset-bottom, 0px), var(${BOTTOM_NAV_INSET_VAR}, 0px), var(${WORKOUT_BANNER_INSET_VAR}, 0px), var(${SHEET_FOOTER_INSET_VAR}, 0px), var(${SESSION_DOCK_INSET_VAR}, 0px), var(${FAB_INSET_VAR}, 0px), var(${CONSENT_BANNER_INSET_VAR}, 0px)) + 0.75rem)`,
       }}
       data-testid="toast-tray"
       data-anchor="bottom"

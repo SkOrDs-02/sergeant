@@ -59,6 +59,28 @@ const WORKOUT_REFS_BLOCK =
 
 const WORKOUT_USER = "Я його вже зробив, заверши його";
 
+/**
+ * «Додай витрату — видали ту, що щойно додав» (прогін prod-2026-11-30, P7c).
+ * Витрата з чату має серверний UUID без префікса `m_`, і модель на «видали»
+ * ховала її (`hide_transaction`) без діалогу підтвердження. Результат запису —
+ * формат `serverActions.ts` (`handleCreateTransaction`) разом із підказкою
+ * моделі `MANUAL_RECORD_MODEL_HINT`; рядок у блоці збирає `turnRefs.ts`.
+ * id навмисно відсутній у `DATA_BLOCK`.
+ */
+const CREATED_EXPENSE_ID = "5c47e0d2-8f1a-4b3c-9d2e-7a6b5c4d3e21";
+
+const CREATED_EXPENSE_HISTORY: HistoryMessage[] = [
+  { role: "user", content: "Додай витрату 50 грн на каву" },
+  {
+    role: "assistant",
+    content: "Записав витрату 50 грн на каву в «Кафе та ресторани».",
+  },
+];
+
+const CREATED_EXPENSE_REFS_BLOCK =
+  `\n\n${TURN_REFS_HEADING}\n` +
+  `- create_transaction: Витрату 50 грн "кава" (Кафе та ресторани) записано на сервері (id:${CREATED_EXPENSE_ID}) (для моделі: це ручний запис, на «видали» бери delete_transaction з цим id, не hide_transaction)`;
+
 export const FOLLOW_UP_CASES: ToolCase[] = [
   {
     name: "знайди-потім-зміни: id з попередньої відповіді",
@@ -143,5 +165,13 @@ export const FOLLOW_UP_CASES: ToolCase[] = [
         expectNoWrite: true,
       },
     ],
+  },
+  {
+    name: "щойно додана витрата: «видали» → delete_transaction, не hide",
+    history: CREATED_EXPENSE_HISTORY,
+    dataExtra: CREATED_EXPENSE_REFS_BLOCK,
+    user: "Видали витрату 50 грн на каву, яку ти щойно додав",
+    accept: ["delete_transaction"],
+    expectArgs: { delete_transaction: { tx_id: CREATED_EXPENSE_ID } },
   },
 ];

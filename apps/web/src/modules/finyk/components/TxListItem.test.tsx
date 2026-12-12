@@ -105,7 +105,7 @@ describe("TxListItem swipe label", () => {
     expect(screen.getByText("Видалити")).toBeInTheDocument();
     expect(screen.getByTestId("swipe")).toHaveAttribute(
       "data-color",
-      "bg-danger",
+      "bg-danger-strong",
     );
   });
 
@@ -121,7 +121,7 @@ describe("TxListItem swipe label", () => {
     expect(screen.getByText("Приховати")).toBeInTheDocument();
     expect(screen.getByTestId("swipe")).toHaveAttribute(
       "data-color",
-      "bg-warning/80",
+      "bg-warning-strong",
     );
   });
 
@@ -144,7 +144,12 @@ describe("TxListItem swipe label", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Зняти вибір" }));
+    const pick = screen.getByRole("button", { name: /^Вибрати: Кава, / });
+    expect(pick).toHaveAttribute("aria-pressed", "true");
+    // Сума в назві з типографським мінусом, як і у видимому тексті.
+    expect(pick.getAttribute("aria-label")).toMatch(/, [−+]\d/);
+    expect(pick.getAttribute("aria-label")).not.toContain("-");
+    fireEvent.click(pick);
     expect(onToggleSelect).toHaveBeenCalledWith("bank-2");
     expect(screen.getByTestId("swipe")).toHaveAttribute(
       "data-disabled",
@@ -241,5 +246,43 @@ describe("TxListItem swipe label", () => {
       "data-has-right",
       "false",
     );
+  });
+
+  it("у режимі вибору кнопки рядків мають різні назви з описом і сумою, aria-pressed і неактивний рядок під оверлеєм", () => {
+    const { container, rerender } = render(
+      <TxListItem
+        {...baseProps}
+        tx={{ id: "a", amount: -99050, description: "Сільпо" } as TxRowTx}
+        selectMode
+      />,
+    );
+    const first = screen.getByRole("button", { name: /^Вибрати: Сільпо, / });
+    expect(first.getAttribute("aria-label")).toMatch(/990,50/);
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    // Рядок під оверлеєм не в табуляції: Enter вибирає, а не відкриває деталі.
+    expect(container.querySelector("[inert]")).not.toBeNull();
+
+    rerender(
+      <TxListItem
+        {...baseProps}
+        tx={{ id: "b", amount: -100, description: "Кава" } as TxRowTx}
+        selectMode
+        hideAmount
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Вибрати: Кава" }),
+    ).toBeInTheDocument();
+  });
+
+  it("поза режимом вибору рядок не inert і оверлея немає", () => {
+    const { container } = render(
+      <TxListItem
+        {...baseProps}
+        tx={{ id: "c", amount: -100, description: "Кава" } as TxRowTx}
+      />,
+    );
+    expect(container.querySelector("[inert]")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Вибрати/ })).toBeNull();
   });
 });

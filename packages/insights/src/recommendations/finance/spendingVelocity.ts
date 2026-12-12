@@ -14,12 +14,11 @@
 import type { Rule } from "../types.js";
 import {
   financeExcludedTxIds,
-  isManualExpenseExcluded,
   type FinanceContext,
 } from "../financeContext.js";
 import { formatNumberUk } from "@sergeant/shared";
-import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain/lib/spending";
 import { weekSliceWindows } from "@sergeant/finyk-domain/domain/weekSlices";
+import { paceWindowSpend } from "./paceSpend.js";
 import { evaluateDailyPace } from "./dailyVsWeeklyPace.js";
 import {
   WEEK_REPORT_ACTION,
@@ -40,25 +39,9 @@ export const spendingVelocityRule: Rule<FinanceContext> = {
 
     const excludedTxIds = financeExcludedTxIds(ctx);
 
-    // Банк — через канонічний агрегатор (враховує спліти й виключені id),
-    // ручні витрати — окремо, calcFinykPeriodAggregate їх не бачить.
-    const sumSpending = (startMs: number, endMs: number): number => {
-      const bank = calcFinykPeriodAggregate(ctx.transactions, {
-        start: startMs,
-        end: endMs,
-        excludedTxIds,
-        txSplits: ctx.txSplits ?? {},
-      }).totalSpent;
-      let manual = 0;
-      for (const me of ctx.manualExpenses) {
-        if (isManualExpenseExcluded(excludedTxIds, me)) continue;
-        const ts = new Date(me.date).getTime();
-        if (ts >= startMs && ts < endMs) {
-          manual += Math.abs(Number(me.amount) || 0);
-        }
-      }
-      return bank + manual;
-    };
+    // Банк і ручні витрати, з кредитами повернень в одному агрегаті (paceSpend).
+    const sumSpending = (startMs: number, endMs: number): number =>
+      paceWindowSpend(ctx, excludedTxIds, startMs, endMs);
 
     const thisSpend = sumSpending(current.startMs, current.endMs);
     const prevSpend = sumSpending(previous.startMs, previous.endMs);

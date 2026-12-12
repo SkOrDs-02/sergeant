@@ -12,6 +12,7 @@ import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { GoalNumberInput } from "./GoalNumberInput";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
+import { coreMessages } from "@shared/i18n/uk.core";
 import { Measure } from "@shared/components/ui/Measure";
 import { SkeletonMealCard } from "@shared/components/ui/Skeleton";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -183,6 +184,14 @@ export function DailyPlanCard({
               dayPlanBusy={dayPlanBusy}
             />
           </div>
+
+          {firstPullLoading && (
+            // Поля нижче заблоковані до кінця першого pull; без підпису вони
+            // виглядали порожніми «назавжди» (prod-2026-11-30).
+            <p role="status" className="text-style-caption text-muted">
+              {coreMessages.firstCloudPull.loadingTitle}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             {(

@@ -3,7 +3,7 @@
  * Операція з не-гривневої картки (спека finyk-fx-nbu.md): з курсом НБУ
  * показується в гривні з валютною сумою підписом і курсом у підказці; без
  * курсу - у валюті рахунку, не з ₴ на тому самому числі, з позначкою
- * «Курс ще не підтягнувся».
+ * «курс ще завантажується».
  */
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -27,7 +27,7 @@ describe("TxRow: картка не в гривні", () => {
     const { container } = render(<TxRow tx={mkTx()} />);
     expect(container.textContent).toContain("$");
     expect(container.textContent).not.toContain("₴");
-    expect(screen.getByText(/Курс ще не підтягнувся/)).toBeTruthy();
+    expect(screen.getByText(/курс ще завантажується/)).toBeTruthy();
   });
 
   it("з курсом НБУ: гривня в сумі, долари підписом, курс у підказці", () => {
@@ -46,7 +46,7 @@ describe("TxRow: картка не в гривні", () => {
     expect(text).toContain("₴");
     expect(text).toContain("$");
     expect(text.replace(/\s/g, "")).toContain("4150,00");
-    expect(screen.queryByText(/Курс ще не підтягнувся/)).toBeNull();
+    expect(screen.queryByText(/курс ще завантажується/)).toBeNull();
     expect(
       container.querySelector('[title="за курсом НБУ 41,50 ₴ на 24.11.2026"]'),
     ).toBeTruthy();
@@ -80,6 +80,6 @@ describe("TxRow: картка не в гривні", () => {
       />,
     );
     expect(container.textContent).toContain("₴");
-    expect(screen.queryByText(/Курс ще не підтягнувся/)).toBeNull();
+    expect(screen.queryByText(/курс ще завантажується/)).toBeNull();
   });
 });

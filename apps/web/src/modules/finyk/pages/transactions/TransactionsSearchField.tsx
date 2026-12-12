@@ -18,6 +18,10 @@ import {
 } from "@shared/components/ui/SearchClearButton";
 import { messages } from "@shared/i18n/uk";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
+import {
+  TransactionsScopeToggle,
+  type TransactionsScopeControl,
+} from "./TransactionsScopeToggle";
 
 const copy = messages.finyk.transactionsSearch;
 
@@ -40,6 +44,8 @@ export interface TransactionsSearchFieldProps {
   trailing?: ReactNode;
   /** Діють фільтри аркуша: рядок «Знайдено N» показується і без запиту. */
   narrowed?: boolean;
+  /** Перемикач «Шукати в усіх місяцях» (IW1); без нього рядка немає. */
+  scope?: TransactionsScopeControl | undefined;
 }
 
 export function TransactionsSearchField({
@@ -49,6 +55,7 @@ export function TransactionsSearchField({
   periodLabel,
   trailing,
   narrowed = false,
+  scope,
 }: TransactionsSearchFieldProps) {
   const active = query.trim() !== "";
   const count = formatFoundOperations(resultCount);
@@ -102,6 +109,9 @@ export function TransactionsSearchField({
             : copy.found.replace("{count}", count)}
         </p>
       ) : null}
+      {scope && (active || scope.all) && resultCount > 0 ? (
+        <TransactionsScopeToggle scope={scope} />
+      ) : null}
     </div>
   );
 }
@@ -110,9 +120,11 @@ export function TransactionsSearchField({
 export function TransactionsSearchEmpty({
   query,
   onClear,
+  scope,
 }: {
   query: string;
   onClear: () => void;
+  scope?: TransactionsScopeControl | undefined;
 }) {
   return (
     // `px-5`: у `EmptyState` немає бічного поля, без нього текст впритул
@@ -122,9 +134,12 @@ export function TransactionsSearchEmpty({
         title={copy.emptyTitle}
         description={copy.emptyDescription.replace("{query}", query.trim())}
         action={
-          <Button variant="outline" onClick={onClear}>
-            {copy.clear}
-          </Button>
+          <div className="flex flex-col items-center gap-2">
+            {scope ? <TransactionsScopeToggle scope={scope} /> : null}
+            <Button variant="outline" onClick={onClear}>
+              {copy.clear}
+            </Button>
+          </div>
         }
       />
     </div>

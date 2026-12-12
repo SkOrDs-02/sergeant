@@ -7,24 +7,17 @@ describe("finykNav", () => {
     expect(NAV_ITEMS).toEqual([
       { id: "overview", label: "Огляд" },
       { id: "transactions", label: "Операції" },
-      { id: "budgets", label: "Планування", visibleLabel: "План" },
-      { id: "analytics", label: "Аналітика", visibleLabel: "Аналіз" },
+      { id: "budgets", label: "План" },
+      { id: "analytics", label: "Аналіз" },
       { id: "assets", label: "Активи" },
     ]);
   });
 
-  // `label` — доступна назва, `visibleLabel` — лише те, що видно. Тест пінить
-  // саме РОЗХОДЖЕННЯ: зведення двох полів в одне зробило б таб «План»
-  // невідрізненним у скрінрідері, а тести навбара шукають його по повній
-  // назві. Обрізка ж гейтиться рендером — `tests/mobile/nav-label-fit.spec.ts`.
-  it("keeps the accessible label full wherever the visible one is shortened", () => {
-    const shortened = NAV_ITEMS.filter((item) => item.visibleLabel);
-    expect(shortened.length).toBeGreaterThan(0);
-    for (const item of shortened) {
-      expect(item.visibleLabel).not.toBe(item.label);
-      expect(item.label.length).toBeGreaterThan(
-        (item.visibleLabel ?? "").length,
-      );
+  // Одна назва на вкладку: доступна назва збігається з видимим підписом
+  // (GLOBAL-20260804-15), тож `visibleLabel` у Фініку не вживається.
+  it("uses one name per tab (no divergent visibleLabel)", () => {
+    for (const item of NAV_ITEMS) {
+      expect(item.visibleLabel).toBeUndefined();
     }
     expect(NAV_IDS).toEqual(NAV_ITEMS.map((item) => item.id));
     // `settings` прибрано з `NAV_ICONS` (аудит 2026-09-13, PR-F1): цей

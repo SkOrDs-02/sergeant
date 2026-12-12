@@ -16,6 +16,10 @@ import { Button } from "@shared/components/ui/Button";
 import { Select } from "@shared/components/ui/Select";
 import { Spinner } from "@shared/components/ui/Spinner";
 import { Money } from "@shared/components/ui/Money";
+import {
+  HIDDEN_AMOUNT_MASK,
+  useBalanceHidden,
+} from "../../lib/balanceVisibility";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain";
 import { CATEGORY_DISPLAY, CATEGORY_SLUGS } from "../manualExpenseCategories";
 import { expenseCustomCategories } from "../manualIncomeCategories";
@@ -78,6 +82,7 @@ function ItemRow({
   customCategories: readonly CustomCategoryInput[];
   disabled: boolean;
 }) {
+  const hidden = useBalanceHidden();
   const canEdit = item.status === "drafted";
   const unrecognized =
     canEdit && item.draft ? draftLooksUnrecognized(item.draft) : false;
@@ -135,7 +140,11 @@ function ItemRow({
           {canEdit && item.draft ? (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="text-style-caption tabular-nums text-muted">
-                <Money amount={item.draft.totalKopiykas / 100} kopecks />
+                {hidden ? (
+                  HIDDEN_AMOUNT_MASK
+                ) : (
+                  <Money amount={item.draft.totalKopiykas / 100} kopecks />
+                )}
               </span>
               <Select
                 size="sm"

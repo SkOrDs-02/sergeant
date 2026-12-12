@@ -401,5 +401,32 @@ describe("useTransactionSelection", () => {
       expect(addManualExpense).toHaveBeenCalledTimes(1);
       expect(addManualExpense.mock.calls[0]?.[1]).toEqual(links);
     });
+
+    it("знімок undo несе id запису і рахунок готівки (регресія «Без рахунку»)", () => {
+      const removeManualExpense = vi.fn().mockReturnValue([]);
+      const addManualExpense = vi.fn();
+      const toast = mkToast();
+      const { result } = renderHook(() =>
+        useTransactionSelection(
+          buildParams({ removeManualExpense, addManualExpense, toast }),
+        ),
+      );
+      const tx = {
+        ...mkTx("manual_m123", -10000),
+        manualId: "m123",
+        accountId: "cash_on_hand",
+      } as unknown as Transaction;
+      act(() => result.current.stableSwipeDeleteManual(tx));
+
+      const show = toast.show as unknown as ReturnType<typeof vi.fn>;
+      (show.mock.calls[0]?.[3] as { onClick: () => void }).onClick();
+
+      expect(addManualExpense.mock.calls[0]?.[0]).toMatchObject({
+        id: "m123",
+        account: "cash",
+        amount: 100,
+        kind: "expense",
+      });
+    });
   });
 });

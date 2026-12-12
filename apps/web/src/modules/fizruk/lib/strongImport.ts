@@ -16,6 +16,10 @@ import {
 import { sha256Hex } from "./sha256Hex";
 import { matchStrongExerciseName } from "./strongMatch";
 import type { StrongExerciseMatch } from "./strongMatch";
+import {
+  strongDistanceToMeters,
+  type StrongDistanceUnit,
+} from "./strongDistanceUnit";
 import type {
   FizrukDualWriteState,
   FizrukItemSnapshot,
@@ -31,6 +35,10 @@ import { triggerFizrukDualWrite } from "./sqliteWriter";
 
 export { matchStrongExerciseName } from "./strongMatch";
 export type { StrongExerciseMatch } from "./strongMatch";
+export {
+  guessStrongDistanceUnit,
+  type StrongDistanceUnit,
+} from "./strongDistanceUnit";
 
 export type StrongWeightUnit = "kg" | "lb";
 export type StrongImportItemType = "strength" | "time" | "distance";
@@ -94,11 +102,6 @@ export interface StrongWorkoutImportDraft {
   readonly skippedRestTimerRows: number;
   /** Рядки з нерозпізнаним `Set Order`: пропущені, імпорт не падає. */
   readonly skippedInvalidRows?: number;
-  /**
-   * Рядки з дробовою дистанцією. Одиниця в CSV не вказана, ми читаємо її як
-   * метри; сховище тримає цілі метри, тож дріб згладжується до метра.
-   */
-  readonly fractionalDistanceRows?: number;
   readonly setCount: number;
   readonly exerciseNames: readonly string[];
 }
@@ -131,9 +134,14 @@ interface StrongRow {
   rpe: string;
 }
 
+/**
+ * `distanceUnit`: одиниця колонки `Distance`. У файлі її немає, обирає
+ * людина (`StrongImportReview`); дефолт `m` лише для викликів без дистанцій.
+ */
 export function parseStrongWorkoutCsv(
   text: string,
   weightUnit: StrongWeightUnit,
+  distanceUnit: StrongDistanceUnit = "m",
 ): StrongWorkoutImportDraft {
   const rows = parseCsvRows(text);
   const cols = headerIndex(
@@ -153,7 +161,6 @@ export function parseStrongWorkoutCsv(
   >();
   let skippedRestTimerRows = 0;
   let skippedInvalidRows = 0;
-  let fractionalDistanceRows = 0;
   let setCount = 0;
   const exerciseNames = new Set<string>();
 
@@ -187,8 +194,10 @@ export function parseStrongWorkoutCsv(
       rows: [] as StrongImportSet[],
       order: workout.items.size,
     };
-    const distanceM = nonNegative(parseNumber(row.distance));
-    if (!Number.isInteger(distanceM)) fractionalDistanceRows += 1;
+    const distanceM = strongDistanceToMeters(
+      parseNumber(row.distance),
+      distanceUnit,
+    );
     // Рядки лишаються в порядку файлу: повторний блок тієї самої вправи в
     // одному тренуванні ДОДАЄТЬСЯ, а не затирає підходи з тим самим номером.
     item.rows.push({
@@ -233,10 +242,31 @@ export function parseStrongWorkoutCsv(
     workouts: parsedWorkouts,
     skippedRestTimerRows,
     skippedInvalidRows,
-    fractionalDistanceRows,
     setCount,
     exerciseNames: [...exerciseNames].sort((a, b) => a.localeCompare(b)),
   };
+}
+
+/**
+ * Ненульові значення колонки `Distance` у рядках-підходах, як у файлі (без
+ * перерахунку): за ними UI вирішує, чи питати одиницю, і підказує дефолт.
+ * Нечитаний файл дає порожній список: помилку покаже сам парсер.
+ */
+export function scanStrongDistances(text: string): number[] {
+  try {
+    const rows = parseCsvRows(text);
+    const cols = headerIndex(rows[0], WORKOUT_HEADER, "");
+    const out: number[] = [];
+    for (const raw of rows.slice(1)) {
+      const row = toWorkoutRow(raw, cols);
+      if (row.setOrder.trim() === "Rest Timer") continue;
+      const value = parseNumber(row.distance);
+      if (value > 0) out.push(value);
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 export function parseStrongWeightCsv(
@@ -580,8 +610,7 @@ function toSnapshotItem(
     weightKg: set.weightKg,
     reps: set.reps,
     ...(set.seconds > 0 ? { durationSec: Math.round(set.seconds) } : {}),
-    // Без `Math.round`: одиниця дистанції в CSV невідома, дріб не губимо тут
-    // (сховище тримає цілі метри й округлює на запису).
+    // Уже цілі метри: перерахунок з обраної одиниці округлює на парсингу.
     ...(set.distanceM > 0 ? { distanceM: set.distanceM } : {}),
     ...(set.rpe != null ? { rpe: set.rpe } : {}),
     ...(set.setType ? { setType: set.setType } : {}),

@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+/**
+ * `ReceiptPantrySheet`: позиції чека з чекбоксами, збіги зі списком
+ * покупок і запис лише після підтвердження.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ToastProvider } from "@shared/hooks/useToast";
+
+const state = vi.hoisted(() => ({
+  persistPantries: vi.fn(() => true),
+  persistShoppingList: vi.fn(() => true),
+}));
+
+vi.mock("../lib/nutritionStorage", () => ({
+  loadPantries: () => [{ id: "home", name: "Комора", items: [], text: "" }],
+  loadActivePantryId: () => "home",
+  persistPantries: state.persistPantries,
+  appendNutritionPantryEvent: vi.fn(),
+}));
+vi.mock("../lib/shoppingListStorage", () => ({
+  loadShoppingList: () => ({
+    categories: [
+      {
+        name: "Молочне",
+        items: [
+          { id: "s1", name: "Молоко", quantity: "", note: "", checked: false },
+        ],
+      },
+    ],
+  }),
+  persistShoppingList: state.persistShoppingList,
+}));
+
+import { ReceiptPantrySheet } from "./ReceiptPantrySheet";
+import { isReceiptPantryApplied } from "../lib/receiptPantry";
+
+const receipt = {
+  id: 11,
+  store: "Сільпо",
+  purchasedAt: "2026-12-03T10:00:00Z",
+  items: [
+    { id: 1, name: "Молоко Яготинське 2,6% 900г", qty: 1, priceKopiykas: 5000 },
+    { id: 2, name: "Пральний порошок Persil", qty: 1, priceKopiykas: 20000 },
+  ],
+};
+
+function renderSheet(onClose = vi.fn()) {
+  render(
+    <ToastProvider>
+      <ReceiptPantrySheet open onClose={onClose} receipt={receipt} />
+    </ToastProvider>,
+  );
+  return onClose;
+}
+
+beforeEach(() => {
+  state.persistPantries.mockClear();
+  state.persistShoppingList.mockClear();
+  localStorage.clear();
+});
+
+describe("ReceiptPantrySheet", () => {
+  it("показує їстівне з галочкою, збіг списку, і нічого не пише до підтвердження", () => {
+    renderSheet();
+    expect(screen.getByText(/Молоко Яготинське/)).toBeTruthy();
+    expect(screen.getByText("Додати продуктів у комору: 1")).toBeTruthy();
+    expect(screen.getByText("Закреслю в списку покупок")).toBeTruthy();
+    expect(state.persistPantries).not.toHaveBeenCalled();
+  });
+
+  it("підтвердження пише комору, закреслює список і закриває аркуш", () => {
+    const onClose = renderSheet();
+    fireEvent.click(screen.getByText("Додати продуктів у комору: 1"));
+    expect(state.persistPantries).toHaveBeenCalledTimes(1);
+    expect(state.persistShoppingList).toHaveBeenCalledTimes(1);
+    expect(isReceiptPantryApplied(11)).toBe(true);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("зняті всі галочки - кнопка неактивна", () => {
+    renderSheet();
+    fireEvent.click(screen.getByText(/Молоко Яготинське/));
+    const cta = screen.getByText("Додати продуктів у комору: 0");
+    expect((cta.closest("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+});

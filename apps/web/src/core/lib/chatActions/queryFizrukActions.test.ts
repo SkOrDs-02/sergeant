@@ -13,6 +13,10 @@ vi.mock("./fizrukActions/shared", async (orig) => {
   };
 });
 
+import {
+  __setFizrukSqliteCacheForTests,
+  clearFizrukSqliteCache,
+} from "../../../modules/fizruk/lib/sqliteReader";
 import { handleQueryFizrukAction } from "./queryFizrukActions";
 import type { ChatAction } from "./types";
 
@@ -106,6 +110,9 @@ describe("query_workouts", () => {
     const out = call({ name: "query_workouts", input: {} });
     expect(out).toContain("Тренувань за 30 днів: 3"); // w1,w2,w3 (not old, not planned)
     expect(out).toMatch(/обʼєм/i);
+    // id потрібні для copy_workout / finish_workout / delete_workout.
+    expect(out).toContain("(id:w1)");
+    expect(out).toContain("(id:w3)");
   });
 
   it("happy: filters by exercise", () => {
@@ -254,5 +261,44 @@ describe("handleQueryFizrukAction router", () => {
       input: { query: "АТБ" },
     } as ChatAction);
     expect(out).toBeUndefined();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// query_body_log
+// ─────────────────────────────────────────────────────────────────────────────
+describe("query_body_log", () => {
+  beforeEach(() => clearFizrukSqliteCache());
+  const iso = (daysAgo: number) =>
+    new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+
+  it("happy: вага зі замірів і журналу, перша/остання/мін/макс", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [{ id: "m1", at: iso(10), weightKg: 82 }] as never,
+      dailyLog: [{ id: "d1", at: iso(2), weightKg: 80.5 }] as never,
+    });
+    const out = call({ name: "query_body_log", input: { metric: "weight" } });
+    expect(out).toContain("Вага за 30 днів (2 записів)");
+    expect(out).toContain("82 кг → останній: 80,5 кг");
+    expect(out).toContain("Мін: 80,5");
+  });
+
+  it("happy: сон береться з журналу", () => {
+    __setFizrukSqliteCacheForTests({
+      dailyLog: [{ id: "d1", at: iso(1), sleepHours: 7 }] as never,
+    });
+    expect(
+      call({ name: "query_body_log", input: { metric: "sleep" } }),
+    ).toContain("Сон за 30 днів");
+  });
+
+  it("error: невідомий показник і порожній період", () => {
+    expect(
+      call({ name: "query_body_log", input: { metric: "foo" } }),
+    ).toContain("Невідомий показник");
+    __setFizrukSqliteCacheForTests({ measurements: [], dailyLog: [] });
+    expect(
+      call({ name: "query_body_log", input: { metric: "waist" } }),
+    ).toContain("Немає записів");
   });
 });

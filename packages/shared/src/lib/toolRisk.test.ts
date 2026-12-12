@@ -63,11 +63,15 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       "clear_pantry",
       // B21/B22 (рішення власника 2026-09-29): канали ін'єкції з чужого тексту.
       "create_transaction",
+      // Видаляє звичку разом з усією історією; undo є, але підтвердження до дії.
+      "delete_habit",
       "delete_transaction",
       "export_module_data",
       "forget",
-      "import_monobank_range",
       "remember",
+      // 2026-12-04: «скасуй останнє». Гейт знімає лише веб і лише на пряме
+      // прохання людини в першому ході (`hub/chat/undoRequest.ts`).
+      "undo_last_action",
     ]);
   });
 

@@ -69,6 +69,10 @@ const DISPATCHERS: ReadonlyArray<{
   { file: "nutritionActions.ts", fn: "handleNutritionAction" },
   { file: "queryNutritionActions.ts", fn: "handleQueryNutritionAction" },
   { file: "crossActions.ts", fn: "handleCrossAction" },
+  // Другорядні мутації Їжі/Рутини; `handleNutritionAction` /
+  // `handleRoutineAction` делегують їм у своїй `default`-гілці.
+  { file: "nutritionExtraActions.ts", fn: "handleNutritionExtraAction" },
+  { file: "routineExtraActions.ts", fn: "handleRoutineExtraAction" },
   // Async branch — `hubChatActions.executeAction(s)` routes names in
   // `ASYNC_CHAT_ACTION_NAMES` here BEFORE the sync `dispatch()` chain
   // above ever runs, so these cases never reach the sync dispatchers even

@@ -17,7 +17,10 @@
 import { useEffect, useRef } from "react";
 import { logger } from "@shared/lib";
 import { useAuth } from "../auth/AuthContext";
-import { hydrateActiveModules } from "./activeModulesSync";
+import {
+  hydrateActiveModules,
+  setActiveModulesAccountSync,
+} from "./activeModulesSync";
 
 export function useActiveModulesSync(): void {
   const { user } = useAuth();
@@ -25,6 +28,7 @@ export function useActiveModulesSync(): void {
   const hydratedForUserRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setActiveModulesAccountSync(userId !== null);
     if (!userId) {
       // Вийшли з акаунта — скидаємо guard, щоб НАСТУПНИЙ вхід (можливо
       // іншим акаунтом на спільному пристрої) гідратувався заново, а не

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { ManualAsset } from "../hooks/useStorage";
+import { ToastProvider } from "@shared/hooks/useToast";
 import { ManualAssetRow } from "./ManualAssetRow";
 import { SavingsAssetForm } from "./SavingsAssetForm";
 
@@ -72,16 +73,18 @@ describe("ManualAssetRow для рахунку-активу", () => {
   it("показує вартість, вкладене і пише подію в журнал", () => {
     const onChange = vi.fn();
     render(
-      <ManualAssetRow
-        asset={deposit}
-        today="2026-02-20"
-        showBalance
-        onEdit={vi.fn()}
-        onDelete={vi.fn()}
-        onChange={onChange}
-      />,
+      <ToastProvider>
+        <ManualAssetRow
+          asset={deposit}
+          today="2026-02-20"
+          showBalance
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onChange={onChange}
+        />
+      </ToastProvider>,
     );
-    expect(screen.getByText(/Депозит · UAH/)).toBeInTheDocument();
+    expect(screen.getByText(/Депозит · ₴/)).toBeInTheDocument();
     expect(
       screen.getByText(/15% річних · до 10\.04\.2026/),
     ).toBeInTheDocument();
@@ -110,14 +113,16 @@ describe("ManualAssetRow для рахунку-активу", () => {
   it("строк минув — актив можна закрити", () => {
     const onChange = vi.fn();
     render(
-      <ManualAssetRow
-        asset={deposit}
-        today="2026-04-10"
-        showBalance
-        onEdit={vi.fn()}
-        onDelete={vi.fn()}
-        onChange={onChange}
-      />,
+      <ToastProvider>
+        <ManualAssetRow
+          asset={deposit}
+          today="2026-04-10"
+          showBalance
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onChange={onChange}
+        />
+      </ToastProvider>,
     );
     const status = screen.getByRole("status");
     expect(within(status).getByText(/Строк минув/)).toBeInTheDocument();

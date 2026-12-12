@@ -50,6 +50,8 @@ let cache: SqliteMonoMirrorCache = EMPTY_CACHE;
 // earlier but finished later must not clobber a newer snapshot.
 let refreshSeq = 0;
 let publishedSeq = 0;
+/** Користувач, чиї дані зараз у `cache` (null: порожній або засіяний тестом). */
+let cacheUserId: string | null = null;
 
 /**
  * Last-non-empty snapshot of transactions. Preserved across refreshes so
@@ -128,9 +130,26 @@ export function getVisibleFinykMonoMirrorStateWithLastGood(): SqliteMonoMirrorCa
   return transactions === raw.transactions ? raw : { ...raw, transactions };
 }
 
+/**
+ * Скидає памʼятний кеш дзеркала після того, як рядки з SQLite видалено
+ * (`clearMonoMirror`). На відміну від `clearFinykMonoMirrorCache` (тільки для
+ * тестів) це продакшн-шлях: також скидає `lastGoodTransactions` (інакше
+ * `...WithLastGood` повертав би видалені операції) і «закриває» усі
+ * перечитування, що вже летять, щоб їхній запізнілий результат не
+ * повернув видалене.
+ */
+export function dropFinykMonoMirrorCache(): void {
+  cache = EMPTY_CACHE;
+  cacheUserId = null;
+  lastGoodTransactions = [];
+  refreshSeq += 1;
+  publishedSeq = refreshSeq;
+}
+
 /** Test-only escape hatch: clears the cache between specs. */
 export function clearFinykMonoMirrorCache(): void {
   cache = EMPTY_CACHE;
+  cacheUserId = null;
   lastGoodTransactions = [];
   refreshSeq = 0;
   publishedSeq = 0;
@@ -174,19 +193,97 @@ function parseJson<T>(json: string, fallback: T): T {
 }
 
 /**
+ * Підказка «пакет, щойно записаний у SQLite, нічого не змінив»: тоді повне
+ * перечитування і парсинг дзеркала зайві.
+ */
+export interface MonoMirrorRefreshHint {
+  /** Записані операції: збіг із кешем за id і JSON означає «без змін». */
+  transactions?: ReadonlyArray<Transaction>;
+  /** Записані рахунки: те саме за id і JSON. */
+  accounts?: ReadonlyArray<{ id: string; [k: string]: unknown }>;
+  /** Видалені рахунки: без операцій цих рахунків у кеші видалення порожнє. */
+  deletedAccountIds?: ReadonlyArray<string>;
+  /** Видалені операції (надгробки): кеш, що ще тримає їх, перечитується. */
+  deletedTransactionIds?: ReadonlyArray<string>;
+}
+
+function jsonSame(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Чи кеш уже містить усе, що описує підказка (тоді refresh можна пропустити). */
+function cacheAlreadyHolds(
+  hint: MonoMirrorRefreshHint,
+  userId: string,
+): boolean {
+  if (cache.refreshedAt === null) return false;
+  // Кеш чужого користувача (зміна акаунта в тій самій вкладці) не «тримає».
+  if (cacheUserId !== userId) return false;
+  // Інше перечитування ще в дорозі: кеш може скоро змінитись, пропуск небезпечний.
+  if (refreshSeq !== publishedSeq) return false;
+  const { transactions, accounts, deletedAccountIds, deletedTransactionIds } =
+    hint;
+  const hasBatch =
+    (transactions?.length ?? 0) > 0 ||
+    (accounts?.length ?? 0) > 0 ||
+    (deletedAccountIds?.length ?? 0) > 0 ||
+    (deletedTransactionIds?.length ?? 0) > 0;
+  if (!hasBatch) return false;
+
+  if (transactions && transactions.length > 0) {
+    const byId = new Map<string, Transaction>();
+    for (const t of cache.transactions) byId.set(t.id, t);
+    for (const t of transactions) {
+      if (!t.id) continue;
+      const cached = byId.get(t.id);
+      if (!cached || !jsonSame(cached, t)) return false;
+    }
+  }
+  if (accounts && accounts.length > 0) {
+    const byId = new Map<string, MonoAccountCacheEntry>();
+    for (const a of cache.accounts) byId.set(a.id, a);
+    for (const a of accounts) {
+      if (!a.id) continue;
+      const cached = byId.get(a.id);
+      if (!cached || !jsonSame(cached, a)) return false;
+    }
+  }
+  if (deletedAccountIds && deletedAccountIds.length > 0) {
+    const gone = new Set(deletedAccountIds);
+    for (const t of cache.transactions) {
+      const accountId = t.accountId ?? "";
+      if (gone.has(accountId)) return false;
+    }
+  }
+  if (deletedTransactionIds && deletedTransactionIds.length > 0) {
+    const gone = new Set(deletedTransactionIds);
+    for (const t of cache.transactions) {
+      if (gone.has(t.id)) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Refresh the Mono mirror cache from SQLite.
  *
  * Both queries run in parallel; failures bubble up so the caller (the
  * boot helper) can swallow them and fall back to LS reads.
+ *
+ * З `hint` перечитування пропускається (повертається той самий обʼєкт кешу),
+ * якщо кеш уже збігається з щойно записаним пакетом.
  */
 export async function refreshFinykMonoMirrorState(
   client: SqliteMigrationClient,
   userId: string,
+  hint?: MonoMirrorRefreshHint,
 ): Promise<SqliteMonoMirrorCache> {
+  if (userId && hint && cacheAlreadyHolds(hint, userId)) return cache;
   const seq = ++refreshSeq;
   if (!userId) {
     publishedSeq = seq;
     cache = EMPTY_CACHE;
+    cacheUserId = null;
     return cache;
   }
 
@@ -215,12 +312,14 @@ export async function refreshFinykMonoMirrorState(
     if (acc && typeof acc.id === "string") accounts.push(acc);
   }
 
+  if (seq <= publishedSeq) return cache;
+  // Після перевірки черги: запізнілий refresh (напр. запущений до видалення
+  // історії) не має воскрешати `lastGoodTransactions`.
   if (transactions.length > 0) {
     lastGoodTransactions = transactions;
   }
-
-  if (seq <= publishedSeq) return cache;
   publishedSeq = seq;
+  cacheUserId = userId;
   cache = {
     transactions,
     accounts,

@@ -203,6 +203,7 @@ export function buildFinanceContext(): FinanceContext {
     transferIds,
     excludedTxIds,
     txSplits,
+    refundCredits: stats.refundCredits,
     thisMonthTx,
     limitUsage,
     canonicalMonthSpend,

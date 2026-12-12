@@ -74,6 +74,96 @@ describe("useReceiptQrScanner", () => {
     );
   });
 
+  it("stops the stale run's stream when the scanner is closed and reopened before getUserMedia resolves", async () => {
+    const resolvers: Array<(s: MediaStream) => void> = [];
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+    decodeFromStreamMock.mockResolvedValue({ stop: vi.fn() });
+
+    const { result, rerender } = renderHook(
+      ({ active }) => useReceiptQrScanner({ active, onDetected: vi.fn() }),
+      { initialProps: { active: true } },
+    );
+    attachVideo(result);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    rerender({ active: false });
+    rerender({ active: true });
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+
+    const first = makeStream() as unknown as {
+      _track: { stop: ReturnType<typeof vi.fn> };
+    } & MediaStream;
+    const second = makeStream() as unknown as {
+      _track: { stop: ReturnType<typeof vi.fn> };
+    } & MediaStream;
+    await act(async () => {
+      resolvers[1]!(second);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      resolvers[0]!(first);
+      await Promise.resolve();
+    });
+
+    // Застарілий запуск мусить погасити СВІЙ потік і не чіпати потік поточного.
+    expect(first._track.stop).toHaveBeenCalled();
+    expect(second._track.stop).not.toHaveBeenCalled();
+  });
+
+  it("a stale zxing run that stops late does not blank the preview already owned by the new run", async () => {
+    const getUserMedia = vi.fn();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+    const first = makeStream();
+    const second = makeStream();
+    getUserMedia.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+
+    let finishFirst!: (c: { stop: () => void }) => void;
+    decodeFromStreamMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ stop: vi.fn() });
+
+    const { result, rerender } = renderHook(
+      ({ active }) => useReceiptQrScanner({ active, onDetected: vi.fn() }),
+      { initialProps: { active: true } },
+    );
+    attachVideo(result);
+    const videoEl = result.current.videoRef.current as HTMLVideoElement;
+    await waitFor(() => expect(decodeFromStreamMock).toHaveBeenCalledTimes(1));
+
+    rerender({ active: false });
+    rerender({ active: true });
+    await waitFor(() => expect(decodeFromStreamMock).toHaveBeenCalledTimes(2));
+    expect(videoEl.srcObject).toBe(second);
+
+    // Як справжній zxing: stop() старого запуску обнуляє спільне відео.
+    await act(async () => {
+      finishFirst({
+        stop: () => {
+          videoEl.srcObject = null;
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(videoEl.srcObject).toBe(second);
+  });
+
   it("does nothing when inactive", () => {
     const getUserMedia = vi.fn();
     vi.stubGlobal("navigator", {

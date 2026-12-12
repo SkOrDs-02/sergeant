@@ -57,8 +57,23 @@ describe("вхідні гейти воркера", () => {
     expect(posted).toHaveLength(0);
   });
 
-  it("мовчки відкидає повідомлення невідомої форми", async () => {
+  it("на невідомий kind відповідає помилкою з тим самим id, а не мовчить", async () => {
+    // Клієнт новіший за воркер (FULL-20261129-FIZRUK-14): без відповіді
+    // виклик без таймауту висів би вічно разом із чергою записів модуля.
     deliver("", { id: 9, kind: "drop-everything" });
+    await settled();
+
+    expect(posted).toEqual([
+      {
+        id: 9,
+        ok: false,
+        error: expect.objectContaining({ name: "SqliteWorkerUnknownKind" }),
+      },
+    ]);
+  });
+
+  it("мовчки відкидає повідомлення невідомої форми", async () => {
+    deliver("", { id: "9", kind: "exec" });
     deliver("", "не обʼєкт");
     deliver("", null);
     await settled();

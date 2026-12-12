@@ -7,9 +7,13 @@ import {
 import {
   createDebt,
   createReceivable,
+  deleteDebt,
+  deleteReceivable,
   markDebtPaid,
+  settleReceivable,
 } from "./finykActions/debts";
-import { importMonobankRange } from "./finykActions/monobank";
+import { annotateTransaction, merchantRule } from "./finykActions/annotate";
+import { editAsset, editSubscription } from "./finykActions/items";
 import { exportReport } from "./finykActions/report";
 import {
   batchCategorize,
@@ -21,6 +25,7 @@ import {
   deleteTransaction,
   hideTransaction,
   splitTransaction,
+  updateTransaction,
 } from "./finykActions/transactions";
 import type {
   AddAssetAction,
@@ -31,17 +36,24 @@ import type {
   CreateDebtAction,
   CreateReceivableAction,
   CreateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
   DeleteTransactionAction,
   ExportReportAction,
   FindTransactionAction,
+  EditAssetAction,
+  EditSubscriptionAction,
   HideTransactionAction,
-  ImportMonobankRangeAction,
+  AnnotateTransactionAction,
+  MerchantRuleAction,
   MarkDebtPaidAction,
   RecurringExpenseAction,
   SetBudgetLimitAction,
   SetMonthlyPlanAction,
+  SettleReceivableAction,
   SplitTransactionAction,
   UpdateBudgetAction,
+  UpdateTransactionAction,
 } from "./types";
 
 /**
@@ -76,14 +88,28 @@ export function handleFinykAction(
       return createTransaction(action as CreateTransactionAction);
     case "delete_transaction":
       return deleteTransaction(action as DeleteTransactionAction);
+    case "update_transaction":
+      return updateTransaction(action as UpdateTransactionAction);
+    case "delete_debt":
+      return deleteDebt(action as DeleteDebtAction);
+    case "delete_receivable":
+      return deleteReceivable(action as DeleteReceivableAction);
+    case "settle_receivable":
+      return settleReceivable(action as SettleReceivableAction);
     case "update_budget":
       return updateBudget(action as UpdateBudgetAction);
     case "mark_debt_paid":
       return markDebtPaid(action as MarkDebtPaidAction);
     case "add_asset":
       return addAsset(action as AddAssetAction);
-    case "import_monobank_range":
-      return importMonobankRange(action as ImportMonobankRangeAction);
+    case "annotate_transaction":
+      return annotateTransaction(action as AnnotateTransactionAction);
+    case "merchant_rule":
+      return merchantRule(action as MerchantRuleAction);
+    case "edit_subscription":
+      return editSubscription(action as EditSubscriptionAction);
+    case "edit_asset":
+      return editAsset(action as EditAssetAction);
     case "split_transaction":
       return splitTransaction(action as SplitTransactionAction);
     case "recurring_expense":

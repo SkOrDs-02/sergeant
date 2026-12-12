@@ -1,15 +1,28 @@
 /** @status Active */
 import { finykSavingsMessages } from "./uk.finykSavings";
+import { finykDebtAssetsMessages } from "./uk.finykDebtAssets";
 import { finykReceiptTotalMessages } from "./uk.finykReceiptTotal";
+import { finykMonoDisconnectMessages } from "./uk.finykMonoDisconnect";
 
 export const finykPageMessages = {
   ...finykSavingsMessages,
+  ...finykDebtAssetsMessages,
   ...finykReceiptTotalMessages,
+  ...finykMonoDisconnectMessages,
   // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): наявні входи модуля.
   addSources: {
     manual: { label: "Вручну", hint: "Сума, категорія і дата" },
     receipt: { label: "Чек", hint: "Фото чека з магазину" },
     import: { label: "Документи", hint: "Скріншоти банку й виписки" },
+    // Підпис на «Чек» і «Документи» для аноніма: обидва потребують акаунта.
+    accountRequiredHint: "Потрібен акаунт",
+  },
+  // Підтвердження перед переходом на вхід з пунктів, що потребують акаунта.
+  scanAccountGate: {
+    title: "Щоб сканувати чеки, увійди в акаунт",
+    description: "Після входу повернешся сюди й продовжиш.",
+    confirm: "Увійти",
+    cancel: "Не зараз",
   },
   // Тип нового активу у формі на «Активах» (redesign v3.2): «Мені винні» -
   // актив, тож це вибір у формі, а не окремий рядок аркуша «Додати».
@@ -61,6 +74,7 @@ export const finykPageMessages = {
     // нерозривним пробілом. Тут лишається саме слово.
     remainingSuffix: "залишок",
     paidPrefix: "Сплачено:",
+    receivedPrefix: "Отримано:",
     paidJoiner: "з",
     hints: {
       debtSource: "Причина боргу. Сума вже врахована.",
@@ -126,6 +140,55 @@ export const finykPageMessages = {
     addGoalLabel: "Ціль",
     addGoalDescription: "Накопичення на конкретну суму",
     addSubscriptionDescription: "Регулярний щомісячний платіж",
+  },
+  /**
+   * Періодичність підписки, підсумок і зміна ціни (пакет IW2). Місяці в
+   * називному відмінку: це підписи пунктів вибору, не частина речення.
+   */
+  subscriptionPlan: {
+    periodLabel: "Як часто списується",
+    monthly: "Щомісяця",
+    quarterly: "Щокварталу",
+    yearly: "Щороку",
+    monthLabelQuarterly: "Місяць першого списання",
+    monthLabelYearly: "Місяць списання",
+    monthRequired: "Обери місяць списання.",
+    totalsPrefix: "Підписки:",
+    totalsPerMonth: "на місяць",
+    totalsPerYear: "на рік",
+    totalsHidden: "Підписки: суми приховані",
+    excludedOne: "Ще 1 у валюті: без курсу, не входить у суму",
+    excludedMany: "Ще {count} у валюті: без курсу, не входять у суму",
+    noAmountOne: "Ще 1 без суми: не входить у суму",
+    noAmountMany: "Ще {count} без суми: не входять у суму",
+    unknownCurrencyAmount: "сума у валюті картки",
+    priceChanged: "Ціна змінилась: було {previous}, стало {current}",
+    priceChangedHidden: "Ціна змінилась, суми приховані",
+    priceChangedDate: "з {date}",
+    priceChangedAck: "Зрозуміло",
+    rareNext: "наступне списання близько {date}",
+  },
+  /** Зняття, архів і історія цілей накопичення (пакет IW2). */
+  goalPlan: {
+    withdraw: "Зняти з цілі",
+    withdrawAmountLabel: "Сума зняття",
+    withdrawSubmit: "Зняти",
+    withdrawTooMuch: "Більше, ніж відкладено вручну. Введи меншу суму.",
+    historyDeposit: "Поповнення",
+    historyWithdrawal: "Зняття",
+    deleteDepositAria: "Видалити поповнення від {date}",
+    deleteWithdrawalAria: "Видалити зняття від {date}",
+    deleteDepositAriaAmount: "Видалити поповнення {amount} від {date}",
+    deleteWithdrawalAriaAmount: "Видалити зняття {amount} від {date}",
+    removedDeposit: "Видалено поповнення",
+    removedWithdrawal: "Видалено зняття",
+    lastDay: "Сьогодні останній день",
+    achieved: "Ціль досягнута",
+    archive: "Перенести в архів",
+    unarchive: "Повернути з архіву",
+    archivedToast: "Ціль перенесено в архів",
+    unarchivedToast: "Ціль повернено з архіву",
+    archivedSection: "Досягнуті цілі",
   },
   networthSection: {
     title: "Динаміка капіталу",
@@ -302,6 +365,17 @@ export const finykPageMessages = {
    * тексти існують саме тому, що мовчазний перерахунок суми чи мовчазне
    * відвʼязування суперечать правилу модуля «нічого не пишеться мовчки».
    */
+  /** Банер конфлікту синхронізації ручних витрат (інформаційний). */
+  manualExpenseConflict: {
+    ariaLabel: "Конфлікти синхронізації витрат",
+    nounOne: "конфлікт",
+    nounFew: "конфлікти",
+    nounMany: "конфліктів",
+    titleSuffix: "синхронізації",
+    body: "На іншому пристрої збережено новішу версію цієї витрати, тож твою правку не застосовано. Актуальна версія вже в списку.",
+    dismiss: "Зрозуміло",
+  },
+
   /**
    * Аркуш ручної витрати/надходження. Рядки зʼїхали сюди при декомпозиції
    * аркуша (2026-09-12): доти файл цілком стояв в `eslint.i18n-allowlist`,
@@ -326,6 +400,12 @@ export const finykPageMessages = {
     save: "Зберегти",
     saveAndAddMore: "Зберегти й додати ще",
     delete: "Видалити",
+    // Дата не пізніше сьогодні: запис із майбутньою датою недосяжний у списку.
+    dateFuture: "Дата в майбутньому. Обери сьогоднішній день або раніше.",
+    // Чернетка незбереженого запису, відновлена при наступному відкритті.
+    restoredExpense: "Відновив незбережену витрату",
+    restoredIncome: "Відновив незбережене надходження",
+    restoredClear: "Очистити",
   },
   debtSplitSync: {
     amountUpdated: "Сплату по «{debt}» оновлено: {from} → {to}",
@@ -389,6 +469,11 @@ export const finykPageMessages = {
   },
   nonUahAssetHint:
     "Збережу, але в загальний капітал не додам: рахую лише гривневі активи.",
+  limitCategoryPicker: {
+    selectedAria: "Обрані категорії",
+    placeholderFirst: "Обери категорію",
+    placeholderMore: "Додай ще категорію",
+  },
   monoCards: {
     sectionTitle: "Картки Monobank",
     fallbackName: "Картка",
@@ -406,6 +491,8 @@ export const finykPageMessages = {
      */
     debtHintPrefix: "борг",
     debtHintSuffix: "(у Пасивах)",
+    /** Порожній список карток (немає банку): один рядок замість порожньої групи. */
+    emptyHint: "Monobank ще не підключено",
   },
   /** Нова підсекція «Активів» — банки Monobank (goal-progress-auto-sync §3). */
   monoJars: {
@@ -662,7 +749,19 @@ export const finykPageMessages = {
     historyLoading: "Завантажую історію: {done} з {total} місяців",
     emptyPeriod:
       "За цей період витрат ще немає. Додай першу або підключи Monobank.",
-    emptyPeriodMerchants: "Витрат за цей період ще не записано.",
+    // Три різні порожні стани «Категорій» і «Найбільших продавців» (текст іде
+    // в ЗАГОЛОВОК: `EmptyState compact` ховає опис): поточний
+    // період (витрати ще можуть зʼявитись), минулий (їх уже не буде) і
+    // порожньо через фільтр рахунку чи тегу (причина у фільтрі, а не в даних).
+    emptyCurrent: {
+      week: "Цього тижня витрат ще немає.",
+      month: "Цього місяця витрат ще немає.",
+      year: "Цього року витрат ще немає.",
+      range: "За цей період витрат ще немає.",
+    },
+    emptyPast: "За цей період витрат немає.",
+    emptyFiltered: "За цим фільтром нічого немає.",
+    resetFilter: "Скинути фільтр",
     // Дрил-даун з Аналітики за тиждень, рік чи діапазон (Р5.6).
     rangeChipAria: "Показати весь місяць",
     rangeChipClear: "Увесь місяць",

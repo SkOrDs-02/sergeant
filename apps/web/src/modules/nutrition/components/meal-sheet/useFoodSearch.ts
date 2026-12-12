@@ -2,7 +2,7 @@
  * Last validated: 2026-11-18
  * Status: Active
  */
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@shared/hooks";
 import { foodSearchApi } from "@shared/api";
@@ -113,9 +113,26 @@ export function useFoodSearch(foodQuery: string): UseFoodSearchResult {
   // ковтає свої помилки всередині й повертає `[]` за контрактом.
   const searchErr = off.isError ? OFF_SEARCH_FAILED : "";
 
+  const localReady = Boolean(trimmed) && localQuery === trimmed;
+  const offReady = Boolean(trimmed) && offQuery === trimmed;
+  const foodHits = useMemo(
+    () => (localReady ? (local.data ?? []) : []),
+    [localReady, local.data],
+  );
+  // Базова їжа є і в локальному засіві, і в серверній `generic_foods` під
+  // тим самим `gen_` id. Без цього фільтра «гречка» давала дві однакові
+  // пари рядків: локальні хіти і їхні копії під заголовком «Базовий
+  // продукт» (browser-QA 2026-12-08).
+  const offHits = useMemo(() => {
+    const raw = offReady ? (off.data ?? []) : [];
+    if (foodHits.length === 0) return raw;
+    const localIds = new Set(foodHits.map((p) => String(p.id)));
+    return raw.filter((p) => !localIds.has(String(p.id)));
+  }, [offReady, off.data, foodHits]);
+
   return {
-    foodHits: trimmed && localQuery === trimmed ? (local.data ?? []) : [],
-    offHits: trimmed && offQuery === trimmed ? (off.data ?? []) : [],
+    foodHits,
+    offHits,
     foodBusy: local.isFetching && localQuery.length > 0,
     offBusy: off.isFetching && offQuery.length >= OFF_MIN_LEN,
     searchSettled:

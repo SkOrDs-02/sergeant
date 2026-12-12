@@ -26,7 +26,12 @@ interface ManualExpenseDescriptionSectionProps {
   setAiAppliedCategory: Dispatch<SetStateAction<string | null>>;
   register: UseFormRegister<ExpenseFormValues>;
   setValue: UseFormSetValue<ExpenseFormValues>;
+  /** Поточна довжина назви: лічильник зʼявляється, коли ліміт близько. */
+  descriptionLength?: number;
 }
+
+/** Від скількох символів показуємо лічильник «N/200». */
+export const DESCRIPTION_COUNT_FROM = 160;
 
 export function ManualExpenseDescriptionSection({
   formId,
@@ -38,6 +43,7 @@ export function ManualExpenseDescriptionSection({
   setAiAppliedCategory,
   register,
   setValue,
+  descriptionLength = 0,
 }: ManualExpenseDescriptionSectionProps) {
   return (
     <div>
@@ -57,6 +63,23 @@ export function ManualExpenseDescriptionSection({
         })}
         onFocus={() => setDescFocused(true)}
       />
+      {/* Поле неконтрольоване (RHF), тож вбудований лічильник `Input` тут
+          застряг би на «0/200»: рахуємо довжину самі й показуємо лише коли
+          ліміт близько, щоб обрізання на 200 не було мовчазним. */}
+      {descriptionLength >= DESCRIPTION_COUNT_FROM ? (
+        <p
+          className={
+            descriptionLength >= NAME_MAX_LEN
+              ? "mt-1 text-right text-style-caption tabular-nums text-danger-strong dark:text-danger"
+              : "mt-1 text-right text-style-caption tabular-nums text-warning-strong dark:text-warning"
+          }
+          aria-live="polite"
+          aria-atomic="true"
+          aria-label={`${descriptionLength} з ${NAME_MAX_LEN} символів`}
+        >
+          {descriptionLength}/{NAME_MAX_LEN}
+        </p>
+      ) : null}
       {showMerchantHints && (
         <div
           id={`${formId}-merchants`}

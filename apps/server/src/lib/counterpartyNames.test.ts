@@ -50,6 +50,13 @@ describe("getCounterpartyNames", () => {
     expect(poolMock.query).toHaveBeenCalledTimes(1);
   });
 
+  it("запит не бере скасовані (soft-deleted) транзакції", async () => {
+    poolMock.query.mockResolvedValue({ rows: [] });
+    await getCounterpartyNames("u-del");
+    const sql = String(poolMock.query.mock.calls[0]?.[0]);
+    expect(sql).toContain("deleted_at IS NULL");
+  });
+
   it("returns an empty list for a missing user id without querying", async () => {
     expect(await getCounterpartyNames(null)).toEqual([]);
     expect(await getCounterpartyNames(undefined)).toEqual([]);

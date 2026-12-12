@@ -19,6 +19,7 @@
  */
 import {
   createSqliteWorkerHandler,
+  unknownKindError,
   type SqliteWorkerHandler,
 } from "../sqliteWorkerHandler";
 import type {
@@ -55,9 +56,22 @@ function toErrorResponse(id: number, err: unknown): SqliteWorkerResponse {
 /** Усі «воркери», створені після встановлення, по порядку. */
 export const inProcessWorkers: InProcessWorker[] = [];
 
+/**
+ * Імітація воркера старішої версії (FULL-20261129-FIZRUK-14):
+ * - `"no-batch-flag"` — відкриття без поля `batch` (воркер до пакетів);
+ * - `"batch-unknown"` — поле є, але `batch` відповідає «невідомий kind».
+ */
+export type InProcessWorkerLegacy = "no-batch-flag" | "batch-unknown";
+
+/** Усі запити, які отримали «воркери», за `kind`. */
+export const inProcessWorkerKinds: string[] = [];
+
 /** Ставить фейковий `Worker` на `globalThis`. Викликати в `beforeEach`. */
-export function installInProcessSqliteWorker(): void {
+export function installInProcessSqliteWorker(
+  options: { legacy?: InProcessWorkerLegacy } = {},
+): void {
   inProcessWorkers.length = 0;
+  inProcessWorkerKinds.length = 0;
   Object.defineProperty(globalThis, "Worker", {
     configurable: true,
     writable: true,
@@ -74,7 +88,8 @@ export function installInProcessSqliteWorker(): void {
         postMessage(data) {
           if (terminated) return;
           const request = clone(data);
-          void handle(request).then(
+          inProcessWorkerKinds.push(request.kind);
+          void legacyHandle(handle, request, options.legacy).then(
             (response) => {
               if (!terminated) worker.onmessage?.({ data: clone(response) });
             },
@@ -92,6 +107,23 @@ export function installInProcessSqliteWorker(): void {
       return worker;
     },
   });
+}
+
+async function legacyHandle(
+  handle: SqliteWorkerHandler,
+  request: SqliteWorkerRequest,
+  legacy: InProcessWorkerLegacy | undefined,
+): Promise<SqliteWorkerResponse> {
+  if (legacy === "batch-unknown" && request.kind === "batch") {
+    throw unknownKindError(request.kind);
+  }
+  const response = await handle(request);
+  if (legacy === "no-batch-flag" && response.ok && response.kind === "open") {
+    const { batch: _dropped, ...result } = response.result;
+    void _dropped;
+    return { ...response, result };
+  }
+  return response;
 }
 
 /** Прибирає фейковий `Worker`. Викликати в `afterEach`. */

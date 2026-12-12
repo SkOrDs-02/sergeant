@@ -76,7 +76,6 @@ describe("useStorage composition root", () => {
       "subscriptions",
       "addManualExpense",
       "toggleHideAccount",
-      "exportData",
       "excludedTxIds",
       "saveNetworthSnapshot",
       "showBalance",

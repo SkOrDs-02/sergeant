@@ -4,6 +4,10 @@ import { buildFinykExcludedTxIds } from "@sergeant/finyk-domain";
 import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { getLimitBudgets } from "@sergeant/finyk-domain/domain/budget";
+import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
+import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
+import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { latestFxRatesFromTransactions } from "../lib/fxRates";
 import { useFinykMonoMirrorTick } from "../lib/monoMirrorGate";
 import { getVisibleFinykMonoMirrorState } from "../lib/monoMirrorReader";
 import { useFinykSqliteReadTick } from "../lib/sqliteReadGate";
@@ -48,14 +52,31 @@ export function useFinykQuickStatsBoot(): void {
       assetTransferTxIds: assetTransferTxIds(storage.manualAssets),
     });
 
+    const allTx =
+      manualTxs.length > 0
+        ? [...mono.transactions, ...manualTxs]
+        : mono.transactions;
     writeFinykQuickStatsSnapshot({
       nowMs,
-      transactions:
-        manualTxs.length > 0
-          ? [...mono.transactions, ...manualTxs]
-          : mono.transactions,
+      transactions: allTx,
+      // Повернення (2026-11-29) і курси валютних підписок (OD-29-5): та сама
+      // норма на хабі, що й в Огляді.
+      refundCredits: collectRefundCredits({
+        transactions: allTx,
+        txCategories: storage.txCategories,
+        excludedStatTxIds: storage.excludedStatTxIds,
+        hiddenTxIds: storage.hiddenTransactions,
+      }),
+      fxRates: latestFxRatesFromTransactions(allTx),
       excludedTxIds,
       txSplits: storage.txSplits,
+      txCategories: withMerchantRuleOverrides(
+        allTx,
+        storage.txCategories,
+        buildMerchantRuleIndex(storage.merchantRules),
+        storage.customCategories,
+      ),
+      customCategories: storage.customCategories,
       planExpense: Number(storage.monthlyPlan?.expense || 0),
       limitsCount: getLimitBudgets(storage.budgets).length,
       subscriptions: storage.subscriptions,

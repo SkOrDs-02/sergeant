@@ -27,7 +27,7 @@ const fill = (tpl: string, vars: Record<string, string | number>) =>
  * лише тренування, був би неправдою.
  */
 export function useFinykWeekReport(enabled = true): string[] {
-  const { statTransactions, slots } = useFinykStatTransactions();
+  const { statTransactions, slots, refundCredits } = useFinykStatTransactions();
   const { budgets, txCategories, txSplits, customCategories } = slots;
   // Денний ключ у залежностях: вкладка хабу, відкрита через північ,
   // зсуває вікно тижня на першому ж рендері, а не лише зі зміною даних.
@@ -41,6 +41,7 @@ export function useFinykWeekReport(enabled = true): string[] {
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     });
     if (!report.hasRecords) return [copy.empty];
 
@@ -127,5 +128,6 @@ export function useFinykWeekReport(enabled = true): string[] {
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
   ]);
 }

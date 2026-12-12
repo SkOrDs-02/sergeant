@@ -86,6 +86,24 @@ describe("TransactionsBatchToolbar (branches)", () => {
     expect(screen.getByText("Застосується до 1 операції")).toBeInTheDocument();
   });
 
+  it.each([
+    [21, "Застосується до 21 операції"],
+    [2, "Застосується до 2 операцій"],
+    [5, "Застосується до 5 операцій"],
+    [11, "Застосується до 11 операцій"],
+  ])("правильна множина в аркуші категорій для %i", (n, text) => {
+    render(
+      <TransactionsBatchToolbar
+        {...buildProps({
+          selectMode: true,
+          selectedSize: n,
+          batchCatPicker: true,
+        })}
+      />,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it("uses plural copy in the category sheet when selectedSize>1", () => {
     render(
       <TransactionsBatchToolbar

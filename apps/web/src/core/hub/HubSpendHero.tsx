@@ -24,7 +24,7 @@ import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
 import { cn } from "@shared/lib/ui/cn";
-import { buildSpendLine, LINE_H, LINE_W } from "./spendHeroLine";
+import { buildSpendLine, LINE_H, LINE_W, placeNowLabel } from "./spendHeroLine";
 
 interface SpendSnapshot {
   todaySpent: number;
@@ -81,6 +81,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
   const firstPullPhase = useFirstCloudPullPhase();
 
   if (!view) return null;
+  const nowPlacement = placeNowLabel(view.line.now.x);
   // bv-first-pull-gaps: «0 ₴» на новому пристрої до кінця першого pull
   // виглядав як правдивий нуль дня. Поки операції ще їдуть з хмари, hero
   // показує той самий стан, що й порожні стани модулів.
@@ -188,10 +189,27 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
           className="fill-chart-finyk"
         />
       </svg>
-      <div className="mt-1 flex justify-between text-style-overline tnum text-finyk-tint-label">
-        <span>06:00</span>
-        <span className="text-text">{view.nowLabel}</span>
-        <span>23:00</span>
+      <div className="relative mt-1 text-style-overline tnum text-finyk-tint-label">
+        {/* Невидимий рядок тримає висоту: усі три мітки абсолютні. */}
+        <span className="invisible" aria-hidden>
+          00:00
+        </span>
+        {nowPlacement.showStart && (
+          <span className="absolute left-0 top-0">06:00</span>
+        )}
+        <span
+          className={cn(
+            "absolute top-0 whitespace-nowrap text-text",
+            nowPlacement.align === "center" && "-translate-x-1/2",
+            nowPlacement.align === "end" && "-translate-x-full",
+          )}
+          style={{ left: `${nowPlacement.leftPct}%` }}
+        >
+          {view.nowLabel}
+        </span>
+        {nowPlacement.showEnd && (
+          <span className="absolute right-0 top-0">23:00</span>
+        )}
       </div>
     </Card>
   );

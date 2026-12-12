@@ -45,7 +45,7 @@ interface AppliedMark {
 /**
  * Auth-контекст готовий, коли `/me` осів, а для залогіненого ще й SQLite
  * перемкнуто на його партицію: до того писачі поклали б рядки в анонімну
- * базу (`AuthContext` → `switchSqliteUser`).
+ * базу (перемикає гейт `AnonymousDataMigrationProvider` через `switchSqliteUser`).
  */
 function authReady(queryClient: QueryClient): boolean {
   const state = queryClient.getQueryState<MeResponse>(

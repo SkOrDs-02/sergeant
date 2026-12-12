@@ -8,22 +8,8 @@ vi.mock("../hubRoutineSync", () => ({
   notifyFinykRoutineCalendarSync: vi.fn(),
 }));
 
-const downloadJsonMock = vi.fn();
-vi.mock("@sergeant/shared", async () => {
-  const actual =
-    await vi.importActual<typeof import("@sergeant/shared")>(
-      "@sergeant/shared",
-    );
-  return {
-    ...actual,
-    downloadJson: (...args: unknown[]) => downloadJsonMock(...args),
-    toKyivISODate: () => "2026-06-23",
-  };
-});
-
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
 import { useFinykBackupSync } from "./useFinykBackupSync";
-import { FINYK_BACKUP_VERSION } from "../lib/finykBackup";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
 
 function makeSlots(initial: Partial<Record<string, unknown>> = {}) {
@@ -84,14 +70,13 @@ function makeSlots(initial: Partial<Record<string, unknown>> = {}) {
 }
 
 function render(slots: FinykStorageSlots, initialEntries = ["/finyk/assets"]) {
-  const toast = { success: vi.fn(() => 1), error: vi.fn(() => 2) };
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
   );
-  const { result } = renderHook(() => useFinykBackupSync(slots, toast), {
+  const { result } = renderHook(() => useFinykBackupSync(slots), {
     wrapper,
   });
-  return { result, toast };
+  return { result };
 }
 
 beforeEach(() => {
@@ -123,46 +108,6 @@ describe("applyData", () => {
     expect(state["txCategories"]).toEqual({ tx: "c" });
     expect(state["dismissedRecurring"]).toEqual(["k"]);
     expect(notifyFinykRoutineCalendarSync).toHaveBeenCalled();
-  });
-});
-
-describe("exportData", () => {
-  it("calls downloadJson with a versioned snapshot", async () => {
-    const { slots } = makeSlots({ budgets: [{ id: "b1" }] });
-    const { result } = render(slots);
-    await result.current.exportData();
-    expect(downloadJsonMock).toHaveBeenCalledWith(
-      "finyk-backup-2026-06-23.json",
-      expect.objectContaining({
-        version: FINYK_BACKUP_VERSION,
-        budgets: [{ id: "b1" }],
-      }),
-    );
-  });
-});
-
-describe("importData", () => {
-  function fileFrom(text: string): Blob {
-    return new Blob([text], { type: "application/json" });
-  }
-
-  it("resolves true and applies a valid backup", async () => {
-    const { slots, state } = makeSlots();
-    const { result, toast } = render(slots);
-    const ok = await result.current.importData(
-      fileFrom(JSON.stringify({ version: 1, budgets: [{ id: "x" }] })),
-    );
-    expect(ok).toBe(true);
-    expect(state["budgets"]).toEqual([{ id: "x" }]);
-    expect(toast.success).toHaveBeenCalled();
-  });
-
-  it("resolves false and toasts an error on malformed JSON", async () => {
-    const { slots } = makeSlots();
-    const { result, toast } = render(slots);
-    const ok = await result.current.importData(fileFrom("{not json"));
-    expect(ok).toBe(false);
-    expect(toast.error).toHaveBeenCalled();
   });
 });
 

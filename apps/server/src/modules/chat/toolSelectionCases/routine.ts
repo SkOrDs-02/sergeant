@@ -84,4 +84,89 @@ export const ROUTINE_CASES: ToolCase[] = [
     user: "Чи менше я витрачаю в дні, коли роблю ранкову зарядку?",
     accept: ["habit_correlation"],
   },
+  {
+    name: "видалити звичку",
+    user: "Видали звичку «Читання 20 хвилин» остаточно, разом з історією",
+    accept: ["delete_habit"],
+    expectArgs: { delete_habit: { habit_id: "hab_reading" } },
+  },
+  {
+    name: "не зміг через хворобу",
+    user: "Сьогодні не зміг зробити зарядку, захворів",
+    accept: ["skip_habit"],
+    expectArgs: { skip_habit: { habit_id: "hab_morning" } },
+  },
+  {
+    name: "нотатка до звички",
+    user: "Допиши до сьогоднішнього читання нотатку: дочитав розділ про сон",
+    accept: ["add_habit_note"],
+    expectArgs: { add_habit_note: { habit_id: "hab_reading" } },
+  },
+  {
+    name: "прибрати нагадування",
+    user: "Прибери нагадування о 9:00 зі звички пити воду",
+    accept: ["remove_reminder"],
+    expectArgs: { remove_reminder: { habit_id: "hab_water", time: "09:00" } },
+  },
+  {
+    name: "познач усе на сьогодні",
+    user: "Я сьогодні все зробив, познач усі звички на сьогодні",
+    accept: ["mark_all_habits_done"],
+  },
+  {
+    name: "категорія звички",
+    user: "Постав звичці «Читання 20 хвилин» категорію «Розвиток»",
+    accept: ["edit_habit"],
+    expectArgs: {
+      edit_habit: { habit_id: "hab_reading", category: "Розвиток" },
+    },
+  },
+  {
+    name: "теги звички",
+    user: "Додай ранковій зарядці тег «ранок»",
+    accept: ["edit_habit"],
+    expectArgs: { edit_habit: { habit_id: "hab_morning" } },
+  },
+  {
+    // Одноразовий пуш з датою. «Сьогодні» у блоці ДАНІ 2026-07-30 (четвер),
+    // тож найближча п'ятниця це 2026-07-31. Час місцевий, без пояса.
+    name: "разове нагадування з датою",
+    user: "Нагадай у п'ятницю о 18:00 сплатити оренду",
+    accept: ["set_one_time_reminder"],
+    expectArgs: {
+      set_one_time_reminder: {
+        due_at: ["2026-07-31T18:00", "2026-07-31T18:00:00"],
+      },
+    },
+  },
+  {
+    // Пара до попереднього: щоденний час при звичці лишається в
+    // `create_reminder`, а не їде в разове нагадування.
+    name: "щоденний час звички не разове нагадування",
+    user: "Нагадуй мені щодня о 8 ранку про склянку води",
+    accept: ["create_reminder", "edit_habit"],
+    expectArgs: { create_reminder: { habit_id: "hab_water", time: "08:00" } },
+  },
+  {
+    name: "список запланованих разових нагадувань",
+    user: "Які в мене заплановані нагадування на найближчі дні?",
+    accept: ["one_time_reminders"],
+    expectArgs: { one_time_reminders: { action: "list" } },
+  },
+  {
+    // id нагадування є лише в результаті `list`, тож перший хід це список, а
+    // другий має взяти id з результату, а не вигадати свій. `expectArgs` тут
+    // не ставимо: інструмент один на обидва режими, і очікування
+    // `action: "cancel"` зарахувало б першим ходом хибне порушення.
+    name: "скасування разового нагадування",
+    user: "Скасуй нагадування про оренду",
+    accept: ["one_time_reminders"],
+    turns: [
+      {
+        result:
+          "Заплановано (2): rem_41ab: 2026-07-31 18:00 «Сплатити оренду»; rem_52cd: 2026-08-02 09:00 «Подзвонити лікарю».",
+        accept: ["one_time_reminders"],
+      },
+    ],
+  },
 ];

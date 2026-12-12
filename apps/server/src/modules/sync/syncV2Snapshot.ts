@@ -10,6 +10,7 @@ import { logger } from "../../obs/logger.js";
 import { SYNC_V2_SUPPORTED_TABLES } from "./syncV2.js";
 import { pullByteBudget } from "./syncV2Pull.js";
 import { SYNC_OP_LOG_FLOOR_SQL } from "./syncOpLogFloor.js";
+import { stripPrefsRowMeta } from "./finyk/prefsMerge.js";
 
 /**
  * `GET /api/v2/sync/snapshot` (ADR-0105 §3.3, аудит 2026-10-01 `rel-06`).
@@ -226,6 +227,12 @@ export function aliasSnapshotRow(
   table: string,
   row: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (table === "nutrition_prefs") {
+    // Серверні мітки LWW по ключах (міграція 181) клієнтові не потрібні, а в
+    // його SQLite-схемі таких колонок немає.
+    const { prefs_key_ts: _ts, prefs_key_ts_at: _tsAt, ...rest } = row;
+    return rest;
+  }
   if (!DATA_TO_DATA_JSON_TABLES.has(table) || !("data" in row)) return row;
   const { data, ...rest } = row;
   return { ...rest, data_json: JSON.stringify(data ?? null) };
@@ -311,7 +318,12 @@ export async function readSnapshotPage(
       opts.budget,
     );
     for (const r of rows) {
-      const row = aliasSnapshotRow(table, decryptOpRowForPull(table, r.row));
+      const decrypted = decryptOpRowForPull(table, r.row);
+      // `_sync` (мітки LWW `finyk_prefs`) - внутрішній стан сервера.
+      const row = aliasSnapshotRow(
+        table,
+        table === "finyk_prefs" ? stripPrefsRowMeta(decrypted) : decrypted,
+      );
       ops.push({
         id: asOfOpId,
         table,

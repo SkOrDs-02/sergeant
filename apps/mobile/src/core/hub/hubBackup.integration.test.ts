@@ -314,6 +314,28 @@ describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
     );
   });
 
+  it("битий рядок Фініка не валить імпорт: решта відновлена, звіт повернено", () => {
+    const res = applyHubBackupPayload({
+      kind: HUB_BACKUP_KIND,
+      schemaVersion: HUB_BACKUP_SCHEMA_VERSION,
+      exportedAt: "2026-05-10T00:00:00.000Z",
+      finyk: {
+        version: 3,
+        budgets: [{ id: "b1", limit: null }],
+        subscriptions: [{ id: "s1", name: "N", billingDay: "" }],
+        manualExpenses: [
+          { id: "m1", amount: null },
+          { id: "m2", amount: "150,50" },
+        ],
+      },
+    });
+    expect(res.finyk?.dropped["manualExpenses"]).toBe(1);
+    expect(mockTriggerFinykDualWrite).toHaveBeenCalledTimes(1);
+    const [, next] = mockTriggerFinykDualWrite.mock.calls[0]!;
+    expect(next.budgets.map((b: { id: string }) => b.id)).toEqual(["b1"]);
+    expect(next.subscriptions.map((x: { id: string }) => x.id)).toEqual(["s1"]);
+  });
+
   it("кидає помилку для невалідного payload", () => {
     expect(() => applyHubBackupPayload({})).toThrow(
       "Некоректний файл резервної копії Hub.",

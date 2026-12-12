@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import * as schemas from "../schemas/api";
+import * as nutritionSchemas from "../schemas/nutrition";
 import * as receiptSchemas from "../schemas/receipts";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
+import * as reminderSchemas from "../schemas/reminders";
 import * as finykSchemas from "../schemas/finyk";
 import * as syncSnapshotSchemas from "../schemas/syncSnapshot";
 
@@ -175,6 +177,17 @@ const ParsePantry = schemas.ParsePantrySchema.meta({
   id: "ParsePantry",
   description: "POST /api/nutrition/parse-pantry — вільний текст коморою.",
 });
+const PantryCategoryResolve = schemas.PantryCategoryResolveSchema.meta({
+  id: "PantryCategoryResolve",
+  description:
+    "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій.",
+});
+const PantryCategoryResolveResponse =
+  nutritionSchemas.PantryCategoryResolveResponseSchema.meta({
+    id: "PantryCategoryResolveResponse",
+    description:
+      "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
+  });
 const BackupUpload = schemas.BackupUploadSchema.meta({
   id: "BackupUpload",
   description: "POST /api/nutrition/backup-upload — зашифрований blob.",
@@ -293,6 +306,11 @@ const MonoDisconnectResponse = schemas.MonoDisconnectResponseSchema.meta({
   id: "MonoDisconnectResponse",
   description: "Відповідь POST /api/mono/disconnect — `{ ok: true }`.",
 });
+const MonoDeleteDataResponse = schemas.MonoDeleteDataResponseSchema.meta({
+  id: "MonoDeleteDataResponse",
+  description:
+    "Відповідь DELETE /api/mono/data — `{ ok, accountsDeleted, transactionsDeleted, jarsDeleted }` (усі лічильники number).",
+});
 const MonoBackfillResponse = schemas.MonoBackfillResponseSchema.meta({
   id: "MonoBackfillResponse",
   description:
@@ -403,6 +421,33 @@ const FeedbackSubmitResponse = schemas.FeedbackSubmitResponseSchema.meta({
   description:
     "Відповідь на POST /api/v1/feedback — `id` рядка у feedback_entries (bigint скоерсено в number).",
 });
+const ChatReminderCreate = reminderSchemas.ChatReminderCreateSchema.meta({
+  id: "ChatReminderCreate",
+  description:
+    "POST /api/reminders — одноразове нагадування: текст 1..280 і абсолютний момент `due_at` (ISO з поясом).",
+});
+const ChatReminder = reminderSchemas.ChatReminderDtoSchema.meta({
+  id: "ChatReminder",
+  description:
+    "Нагадування: id (uuid-рядок), дати ISO-рядками, status pending|sent|cancelled.",
+});
+const ChatReminderCreateResponse =
+  reminderSchemas.ChatReminderCreateResponseSchema.meta({
+    id: "ChatReminderCreateResponse",
+    description:
+      "Відповідь POST /api/reminders: `reminder` і `push_ready` (false — немає жодної push-підписки).",
+  });
+const ChatReminderListResponse =
+  reminderSchemas.ChatReminderListResponseSchema.meta({
+    id: "ChatReminderListResponse",
+    description: "Відповідь GET /api/reminders: власні нагадування за часом.",
+  });
+const ChatReminderCancelResponse =
+  reminderSchemas.ChatReminderCancelResponseSchema.meta({
+    id: "ChatReminderCancelResponse",
+    description:
+      "Відповідь DELETE /api/reminders/:id: нагадування зі status cancelled.",
+  });
 const BillingCheckoutRequest = schemas.BillingCheckoutRequestSchema.meta({
   id: "BillingCheckoutRequest",
   description: "POST /api/billing/checkout — Stripe Checkout session request.",
@@ -500,6 +545,12 @@ const ReceiptGetResponse = receiptSchemas.ReceiptGetResponseSchema.meta({
   id: "ReceiptGetResponse",
   description: "Відповідь GET /api/finyk/receipts/{id}.",
 });
+const ReceiptPantryAppliedResponse =
+  receiptSchemas.ReceiptPantryAppliedResponseSchema.meta({
+    id: "ReceiptPantryAppliedResponse",
+    description:
+      "Відповідь POST /api/finyk/receipts/{id}/pantry-applied: момент першого застосування чека до комори.",
+  });
 
 // ────────────────────── Масове ведення (/api/finyk/import/*) ──────────────
 const ImportScreenshotAnalyzeRequest =
@@ -620,6 +671,8 @@ export const namedSchemas = {
   AnalyzePhoto,
   RefinePhoto,
   ParsePantry,
+  PantryCategoryResolve,
+  PantryCategoryResolveResponse,
   BackupUpload,
   RecommendRecipes,
   DayPlan,
@@ -647,6 +700,7 @@ export const namedSchemas = {
   MonoSyncState,
   MonoConnectResponse,
   MonoDisconnectResponse,
+  MonoDeleteDataResponse,
   MonoBackfillResponse,
   MonoBackfillProgress,
   SilpoSyncState,
@@ -667,6 +721,11 @@ export const namedSchemas = {
   WaitlistSubmitResponse,
   FeedbackSubmit,
   FeedbackSubmitResponse,
+  ChatReminderCreate,
+  ChatReminder,
+  ChatReminderCreateResponse,
+  ChatReminderListResponse,
+  ChatReminderCancelResponse,
   BillingCheckoutRequest,
   BillingCheckoutResponse,
   BillingStatusResponse,
@@ -686,6 +745,7 @@ export const namedSchemas = {
   ReceiptSaveRequest,
   ReceiptSaveResponse,
   ReceiptGetResponse,
+  ReceiptPantryAppliedResponse,
   ImportScreenshotAnalyzeRequest,
   ImportScreenshotAnalyzeResponse,
   ImportStatementPreviewRequest,

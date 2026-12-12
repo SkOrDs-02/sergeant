@@ -250,4 +250,24 @@ describe("useAssetsState", () => {
     expect(result.current.networth).toBe(10000 + 500);
     expect(result.current.totalAssets).toBe(10000 + 500);
   });
+
+  it("«Вказати курс»: цілиться в перший валютний актив без курсу й відкриває групу", () => {
+    const { result } = renderHook(() =>
+      useAssetsState({
+        mono: makeMono(),
+        storage: makeStorage({
+          manualAssets: [
+            { id: "uah", name: "Готівка", amount: 10, currency: "UAH" },
+            { id: "usd", name: "Долари", amount: 100, currency: "USD" },
+          ],
+        }),
+      }),
+    );
+    expect(result.current.rateFocusAssetId).toBeNull();
+    act(() => result.current.openFxRateEditor());
+    expect(result.current.rateFocusAssetId).toBe("usd");
+    expect(result.current.open.assets).toBe(true);
+    act(() => result.current.clearRateFocus());
+    expect(result.current.rateFocusAssetId).toBeNull();
+  });
 });

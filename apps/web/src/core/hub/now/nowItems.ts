@@ -21,6 +21,7 @@
  *           PR 1 не мав видимих змін.
  */
 import { Recommendations } from "@sergeant/insights";
+import { maskAmountsInText } from "@finyk/lib/balanceVisibility";
 import type { Rec } from "../../lib/recommendationEngine";
 import type { StatusColor } from "@sergeant/design-tokens";
 import type { Insight } from "@shared/lib/insights/types";
@@ -234,7 +235,9 @@ function fromInsight(insight: Insight): NowItem {
     module: insight.module ?? "hub",
     priority: insightPriority(insight.id),
     title: insight.title,
-    body: insight.subtitle || undefined,
+    // Підзаголовок порад Фініка містить суми («Це 1 234 ₴…»): у режимі
+    // «Приховати суми» їх маскуємо, решта тексту лишається.
+    body: insight.subtitle ? maskAmountsInText(insight.subtitle) : undefined,
     action: actionOfInsight(insight),
     askAiPrompt: insight.askAiPrompt,
     insightId: insight.id,

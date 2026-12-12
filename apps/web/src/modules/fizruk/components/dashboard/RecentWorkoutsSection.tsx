@@ -21,6 +21,7 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { formatShortDate } from "../../lib/dateFmt";
 import type { DashboardRecentWorkout } from "@sergeant/fizruk-domain/domain";
 import { fmtVolume } from "../../lib/numberFmt";
+import { formatHistoryDuration } from "../../lib/workoutHistoryRow";
 
 export interface RecentWorkoutsSectionProps {
   readonly recent: readonly DashboardRecentWorkout[];
@@ -36,17 +37,11 @@ function formatDateShort(iso: string | null): string {
 
 function formatDuration(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return "—";
-  // Підлога в одну хвилину. Без неї тренування коротше за 30 с підписувалось
-  // «0 хв» — запис існує, а тривалість у нього нульова (browser-QA
-  // 2026-09-02). Той самий гард уже стоїть у `WorkoutsHome`, і тримати їх
-  // різними не можна: обидві поверхні підписують ОДНЕ тренування, тож
-  // чесніше «< 1 хв» тут дало б розбіжність у двох місцях замість нуля в
-  // одному.
-  const mins = Math.max(1, Math.round(sec / 60));
-  if (mins < 60) return `${mins}\u202Fхв`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m === 0 ? `${h}\u202Fгод` : `${h}\u202Fгод ${m}\u202Fхв`;
+  // Один форматер із журналом тренувань (`formatHistoryDuration`): обидві
+  // поверхні підписують ОДНЕ тренування, тож коротке тепер «менше хвилини»
+  // і тут, а не «1 хв» проти «менше хвилини» (browser-QA 2026-12-08). Нуля
+  // «0 хв» (browser-QA 2026-09-02) так само немає.
+  return formatHistoryDuration(sec);
 }
 
 /**

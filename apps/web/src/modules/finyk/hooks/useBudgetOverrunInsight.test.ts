@@ -154,6 +154,78 @@ describe("useBudgetOverrunInsight", () => {
     expect(result.current?.showOn).toBe("hub");
   });
 
+  // Регресія W3-8: «Залишилось N днів» рахувалось до кінця МІСЯЦЯ для будь-якого
+  // періоду ліміту. Тижневий ліміт, перевищений у вівторок, казав «27 днів».
+  describe("дні до кінця періоду самого ліміту", () => {
+    const weekBudget = (): LimitBudget => ({
+      id: "bw",
+      type: "limit",
+      categoryId: "food",
+      limit: 1000,
+      period: "week",
+    });
+    const run = (budget: LimitBudget, timeSec: number) =>
+      renderHook(() =>
+        useBudgetOverrunInsight({
+          budgets: [budget],
+          transactions: [mkTx("t1", -120_000, timeSec)],
+          txCategories: { t1: "food" },
+          txSplits: {},
+        }),
+      ).result.current;
+
+    it("тижневий ліміт у вівторок: 5 днів, а не дні до кінця місяця", () => {
+      vi.setSystemTime(new Date("2026-06-16T09:00:00Z")); // вівторок
+      const insight = run(weekBudget(), JUNE_10_2026 + 6 * 86_400);
+      expect(insight!.subtitle).toContain("Залишилось 5 днів");
+      expect(insight!.subtitle).not.toContain("14");
+    });
+
+    it("у неділю тижневого ліміту — останній день, без «0 днів»", () => {
+      vi.setSystemTime(new Date("2026-06-21T09:00:00Z")); // неділя
+      const insight = run(weekBudget(), JUNE_10_2026 + 11 * 86_400);
+      expect(insight!.subtitle).toContain("Сьогодні останній день періоду");
+      expect(insight!.subtitle).not.toContain("0 днів");
+    });
+
+    it("разовий ліміт: рядка про дні немає", () => {
+      const insight = run(
+        {
+          id: "bo",
+          type: "limit",
+          categoryId: "food",
+          limit: 1000,
+          period: "one_time",
+          createdAt: "2026-06-01T00:00:00.000Z",
+        },
+        JUNE_10_2026,
+      );
+      expect(insight).not.toBeNull();
+      expect(insight!.subtitle).not.toContain("Залишилось");
+    });
+
+    it("місячний ліміт: дні до кінця місяця", () => {
+      const insight = run(mkBudget("bm", "food", 1000), JUNE_10_2026);
+      expect(insight!.subtitle).toContain("Залишилось 15 днів");
+    });
+
+    it("оновлюється після півночі (денний ключ у залежностях)", () => {
+      vi.setSystemTime(new Date("2026-06-16T09:00:00Z"));
+      const { result, rerender } = renderHook(() =>
+        useBudgetOverrunInsight({
+          budgets: [mkBudget("bm", "food", 1000)],
+          transactions: [mkTx("t1", -120_000)],
+          txCategories: { t1: "food" },
+          txSplits: {},
+        }),
+      );
+      expect(result.current!.subtitle).toContain("Залишилось 14 днів");
+      vi.setSystemTime(new Date("2026-06-17T09:00:00Z"));
+      rerender();
+      expect(result.current!.subtitle).toContain("Залишилось 13 днів");
+    });
+  });
+
   it("selects the worst offender when multiple budgets are overrun", () => {
     // food: 150% overrun; transport: 120% overrun — food should win.
     const txFood = mkTx("t1", -150_000); // 1500 UAH on food (limit 1000)

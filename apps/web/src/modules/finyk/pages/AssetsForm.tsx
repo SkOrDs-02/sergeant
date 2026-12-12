@@ -1,7 +1,7 @@
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
-import { MoneyInput } from "@shared/components/ui/MoneyInput";
+import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
 import { Money } from "@shared/components/ui/Money";
 import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
@@ -11,21 +11,29 @@ import {
   parseExpenseSpeech as parseExpenseVoice,
 } from "@sergeant/shared";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
-import type {
-  Debt,
-  Receivable,
-} from "@sergeant/finyk-domain/domain/debtEngine";
 import {
   getDebtOriginated,
   getDebtPaid,
   getDebtSourced,
+  type Debt,
+  type Receivable,
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import type { ManualAsset, Subscription } from "../hooks/useStorage";
-import { getLastTxForSubscription } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+
 import { DebtAutoLinkField } from "./DebtAutoLinkField";
 import { AssetKindChoice, type AssetKind } from "./AssetKindChoice";
 import { SavingsKindSwitch } from "./SavingsKindPicker";
 import { CancelButton } from "./FormCancelButton";
+import {
+  getLastTxForSubscription,
+  type SubscriptionPeriod,
+} from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { SubscriptionPeriodFields } from "../components/SubscriptionPeriodFields";
+import { messages } from "@shared/i18n";
+import {
+  EMPTY_NEW_SUBSCRIPTION,
+  buildSubscriptionFromForm,
+} from "../lib/subscriptionFormSave";
 import type { TxRowTx } from "../components/TxRow";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
 import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
@@ -34,12 +42,12 @@ import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 
 // Спільні межі сум (спека beta-input-boundaries): додає верхню стелю й
 // відсікання «1e9» до наявної вимоги «строго додатне».
-const isPositiveFinite = (value: string) => parseAmountToMinor(value).ok;
-
 const isValidBillingDay = (value: string | number) => {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 31;
 };
+
+const isPositiveFinite = (value: string) => parseAmountToMinor(value).ok;
 
 // ---------------------------------------------------------------------------
 // Subscription form
@@ -57,12 +65,19 @@ export function SubscriptionForm({
     keyword: string;
     billingDay: string | number;
     currency: string;
+    period?: SubscriptionPeriod | undefined;
+    billingMonth?: number | undefined;
   };
   setNewSub: React.Dispatch<React.SetStateAction<typeof newSub>>;
   setSubscriptions: React.Dispatch<React.SetStateAction<Subscription[]>>;
   setShowSubForm: (v: boolean) => void;
   transactions?: readonly TxRowTx[];
 }) {
+  const period = newSub.period ?? "monthly";
+  const monthMissing =
+    period !== "monthly" && newSub.billingMonth === undefined;
+  const baseValid =
+    newSub.name.trim() !== "" && isValidBillingDay(newSub.billingDay);
   const keywordMatch = newSub.keyword.trim()
     ? getLastTxForSubscription({ keyword: newSub.keyword }, [...transactions])
     : null;
@@ -119,48 +134,32 @@ export function SubscriptionForm({
           setNewSub((a) => ({ ...a, billingDay: Number(e.target.value) }))
         }
       />
-      {(!newSub.name.trim() || !isValidBillingDay(newSub.billingDay)) && (
+      <SubscriptionPeriodFields
+        period={period}
+        billingMonth={newSub.billingMonth}
+        onChange={(next) => setNewSub((a) => ({ ...a, ...next }))}
+      />
+      {(!baseValid || monthMissing) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни назву та вкажи день списання від 1 до 31.
+          {baseValid
+            ? messages.finyk.subscriptionPlan.monthRequired
+            : "Заповни назву та вкажи день списання від 1 до 31."}
         </p>
       )}
       <div className="flex gap-2">
         <Button
           className="flex-1"
           size="sm"
-          disabled={
-            !newSub.name.trim() || !isValidBillingDay(newSub.billingDay)
-          }
+          disabled={!baseValid || monthMissing}
           onClick={() => {
-            if (!newSub.name || !newSub.billingDay) return;
-            // The day-of-month <input type="number"> exposes min/max only as
-            // browser hints — keyboard/paste/programmatic entry bypasses them.
-            // Clamp to the calendar range so we never persist 0/99/NaN and
-            // render nonsense like "Через 18 днів · 0-го".
-            const parsedDay = Math.trunc(Number(newSub.billingDay));
-            if (
-              !Number.isFinite(parsedDay) ||
-              parsedDay < 1 ||
-              parsedDay > 31
-            ) {
-              return;
-            }
-            setSubscriptions((ss) => [
-              ...ss,
-              {
-                ...newSub,
-                id: crypto.randomUUID(),
-                billingDay: parsedDay,
-              } as Subscription,
-            ]);
+            const created = buildSubscriptionFromForm(
+              newSub,
+              crypto.randomUUID(),
+            );
+            if (!created) return;
+            setSubscriptions((ss) => [...ss, created as Subscription]);
             notifyFinykRoutineCalendarSync();
-            setNewSub({
-              name: "",
-              emoji: "\u{1F4F1}",
-              keyword: "",
-              billingDay: "",
-              currency: "UAH",
-            });
+            setNewSub(EMPTY_NEW_SUBSCRIPTION);
             setShowSubForm(false);
           }}
           tone="ink"
@@ -216,8 +215,9 @@ export function ReceivableForm({
         value={newRecv.name}
         onChange={(e) => setNewRecv((a) => ({ ...a, name: e.target.value }))}
       />
-      <MoneyInput
+      <MaxAmountMoneyInput
         aria-label="Сума у гривнях"
+
         placeholder="Сума ₴"
         value={newRecv.amount}
         onValueChange={(next) =>
@@ -252,7 +252,7 @@ export function ReceivableForm({
       </div>
       {(!newRecv.name.trim() || !isPositiveFinite(newRecv.amount)) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни імʼя та вкажи позитивну суму.
+          Заповни імʼя та вкажи суму більше нуля.
         </p>
       )}
       <div className="flex gap-2">
@@ -358,8 +358,9 @@ export function AssetForm({
               setNewAsset((a) => ({ ...a, name: e.target.value }))
             }
           />
-          <MoneyInput
+          <MaxAmountMoneyInput
             aria-label="Сума активу"
+
             placeholder="Сума"
             value={newAsset.amount}
             onValueChange={(next) =>
@@ -386,7 +387,7 @@ export function AssetForm({
           )}
           {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
             <p className="text-style-caption text-subtle" role="status">
-              Заповни назву та вкажи позитивну суму активу.
+              Заповни назву та вкажи суму активу більше нуля.
             </p>
           )}
           <div className="flex gap-2">
@@ -526,9 +527,10 @@ export function DebtForm({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="debt-initial-amount">Початкова сума боргу</Label>
-        <MoneyInput
+        <MaxAmountMoneyInput
           id="debt-initial-amount"
           aria-label="Початкова сума боргу у гривнях"
+
           placeholder="Початкова сума ₴"
           value={newDebt.totalAmount}
           onValueChange={(next) =>
@@ -590,7 +592,7 @@ export function DebtForm({
       />
       {(!newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни назву та вкажи позитивну суму пасиву.
+          Заповни назву та вкажи суму пасиву більше нуля.
         </p>
       )}
       <div className="flex gap-2">

@@ -207,6 +207,16 @@ describe("scrubPIIString", () => {
     );
   });
 
+  it("redacts Voyage `pa-` API keys but not short pa- words (B18)", () => {
+    const voyage = `pa-${"Ab3_-xYz9".repeat(5)}`;
+    expect(scrubPIIString(`voyage 401 key ${voyage}`)).toBe(
+      "voyage 401 key [voyage-key redacted]",
+    );
+    expect(scrubPIIString("pa-system and spa-day")).toBe(
+      "pa-system and spa-day",
+    );
+  });
+
   it("is a no-op for empty / non-string inputs", () => {
     expect(scrubPIIString("")).toBe("");
     expect(scrubPIIString("plain message with no PII")).toBe(
@@ -224,6 +234,7 @@ describe("scrubPIIString", () => {
       "bearer-token",
       "anthropic-api-key",
       "openrouter-api-key",
+      "voyage-api-key",
     ]);
   });
 });

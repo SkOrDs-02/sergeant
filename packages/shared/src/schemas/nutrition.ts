@@ -201,3 +201,57 @@ export const FoodSearchResponseSchema = z.union([
   FoodSearchErrorSchema,
 ]);
 export type FoodSearchResponse = z.infer<typeof FoodSearchResponseSchema>;
+
+// ────────────────────── Pantry category cache (фаза Б) ──────────────────────
+//
+// Спільний кеш рішень моделі про категорію товару комори (спека
+// `docs/work/specs/pantry-categorization-ai.md` § Фаза Б). Кеш не має
+// посилань на користувача, тож і відповіді їх не несуть.
+
+/** Хто ухвалив рішення: модель чи людина (кураторство). */
+export const PantryCategorySourceSchema = z.enum(["ai", "human"]);
+export type PantryCategorySource = z.infer<typeof PantryCategorySourceSchema>;
+
+/**
+ * Один рядок відповіді резолву, у порядку запиту:
+ *  - `resolved`: у кеші є рішення, клієнт застосовує його мовчки (§8);
+ *  - `pending`: рішення ще немає, сервер питає модель у фоні; клієнт лишає
+ *    детерміновану категорію й може спитати знову пізніше;
+ *  - `skipped`: сервер про цю назву модель не питає й не питатиме (у ній немає
+ *    жодної літери); повторювати запит немає сенсу.
+ *
+ * `categoryId` це id категорії каталогу `catalogVersion`: рядок, не enum, щоб
+ * сервер із новішим каталогом не ламав парсинг старого клієнта (клієнт
+ * відкидає відповідь іншої версії каталогу за `catalogVersion`).
+ */
+export const PantryCategoryResolveEntrySchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("resolved"),
+    name: z.string(),
+    nameNorm: z.string(),
+    categoryId: z.string(),
+    source: PantryCategorySourceSchema,
+  }),
+  z.object({
+    status: z.literal("pending"),
+    name: z.string(),
+    nameNorm: z.string(),
+  }),
+  z.object({
+    status: z.literal("skipped"),
+    name: z.string(),
+    nameNorm: z.string(),
+  }),
+]);
+export type PantryCategoryResolveEntry = z.infer<
+  typeof PantryCategoryResolveEntrySchema
+>;
+
+/** POST /api/nutrition/category-cache/resolve */
+export const PantryCategoryResolveResponseSchema = z.object({
+  catalogVersion: z.number().int(),
+  entries: z.array(PantryCategoryResolveEntrySchema),
+});
+export type PantryCategoryResolveResponse = z.infer<
+  typeof PantryCategoryResolveResponseSchema
+>;

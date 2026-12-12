@@ -15,6 +15,7 @@ import {
   DATE_INVALID_MESSAGE,
   classifyDateBound,
 } from "@shared/lib/time/dateBounds";
+import { chatExpenseDayKey } from "./chatExpenseInstant";
 import type { CreateTransactionAction } from "../types";
 
 /**
@@ -45,13 +46,10 @@ export function validateTransactionInput(
     };
   }
 
-  // Формат, що не схожий на YYYY-MM-DD, виконавці й раніше ігнорували
-  // (запис іде «сьогодні»); межі перевіряємо лише для календарного ключа.
-  if (
-    typeof date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    classifyDateBound(date) === "invalid"
-  ) {
+  // Формат, що не схожий на YYYY-MM-DD (з часом чи без), виконавці й раніше
+  // ігнорували (запис іде «сьогодні»); межі перевіряємо лише для дня.
+  const dayKey = chatExpenseDayKey(date);
+  if (dayKey && classifyDateBound(dayKey) === "invalid") {
     return {
       ok: false,
       message: `${DATE_INVALID_MESSAGE} Перевір рік і спробуй ще раз.`,

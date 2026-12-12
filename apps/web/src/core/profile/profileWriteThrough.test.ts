@@ -889,8 +889,8 @@ describe("L-8 regression: логаут → вхід відновлює банк 
     // This is the ORIGINAL L-8 bug, reproduced: local memory is gone and
     // the chat tool reports it empty.
     expect(readMemoryEntries()).toEqual([]);
-    expect(myProfile({ name: "my_profile", input: {} })).toBe(
-      "Профіль памʼяті порожній.",
+    expect(myProfile({ name: "my_profile", input: {} })).toMatch(
+      /^Профіль памʼяті порожній\./,
     );
 
     // 4. Re-login as the SAME user — boot reconcile runs against the
@@ -928,8 +928,8 @@ describe("L-8 regression: логаут → вхід відновлює банк 
     await reconcileMemoryBankWithServerProfile(NO_SERVER_ROW, USER_B);
 
     expect(readMemoryEntries()).toEqual([]);
-    expect(myProfile({ name: "my_profile", input: {} })).toBe(
-      "Профіль памʼяті порожній.",
+    expect(myProfile({ name: "my_profile", input: {} })).toMatch(
+      /^Профіль памʼяті порожній\./,
     );
     expect(mockUpdateProfile).not.toHaveBeenCalled();
   });
@@ -959,8 +959,8 @@ describe("priv-02: дані чужого ownerId на спільному при�
 
     setMemoryBankOwner(USER_B);
     expect(readMemoryEntries()).toEqual([]);
-    expect(myProfile({ name: "my_profile", input: {} })).toBe(
-      "Профіль памʼяті порожній.",
+    expect(myProfile({ name: "my_profile", input: {} })).toMatch(
+      /^Профіль памʼяті порожній\./,
     );
   });
 

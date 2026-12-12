@@ -7,8 +7,12 @@ import { FinanceItemHeading } from "./FinanceItemHeading";
 import { Money } from "@shared/components/ui/Money";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { formatDateShort } from "@shared/lib/time/formatDate";
+import { messages } from "@shared/i18n";
 
-function formatDueDate(dueDate: string | null | undefined) {
+const copy = messages.finyk.debtAssets;
+
+/** Дні до терміну: від'ємне — прострочено. `null`, коли дати немає. */
+function daysUntilDue(dueDate: string | null | undefined): number | null {
   if (!dueDate) return null;
   const parts = dueDate.split("-").map(Number);
   const y = parts[0] ?? 0;
@@ -19,12 +23,20 @@ function formatDueDate(dueDate: string | null | undefined) {
   // Compare against Kyiv-local today to respect Europe/Kyiv day boundaries.
   const todayParts = getKyivDateParts();
   const today = new Date(todayParts.year, todayParts.month - 1, todayParts.day);
-  const days = Math.ceil((date.getTime() - today.getTime()) / 86400000);
-  if (days < 0)
-    return `Прострочено на ${Math.abs(days)} ${pluralDays(Math.abs(days))}`;
-  if (days === 0) return "Сьогодні";
-  if (days === 1) return "Завтра";
-  return `Через ${days} ${pluralDays(days)}`;
+  return Math.ceil((date.getTime() - today.getTime()) / 86400000);
+}
+
+function formatDueText(days: number): string {
+  if (days < 0) {
+    return copy.overdue
+      .replace("{n}", String(Math.abs(days)))
+      .replace("{unit}", pluralDays(Math.abs(days)));
+  }
+  if (days === 0) return copy.dueToday;
+  if (days === 1) return copy.dueTomorrow;
+  return copy.dueIn
+    .replace("{n}", String(days))
+    .replace("{unit}", pluralDays(days));
 }
 
 function formatDueDateValue(dueDate: string | null | undefined) {
@@ -49,6 +61,14 @@ interface DebtCardProps {
   isReceivable?: boolean | undefined;
   dueDate?: string | null | undefined;
   showBalance?: boolean | undefined;
+  /** «Внести платіж» / «Отримав платіж»: відкриває форму платежу. */
+  onAddPayment?: (() => void) | undefined;
+  /** «Перенести в архів» (лише для погашеного запису). */
+  onArchive?: (() => void) | undefined;
+  /** «Повернути» з архіву. */
+  onRestore?: (() => void) | undefined;
+  /** Запис в архіві погашених: без дій платежу й терміну. */
+  archived?: boolean | undefined;
 }
 
 // Чиста картка боргу / заборгованості — рендер повністю керується пропсами,
@@ -65,13 +85,21 @@ function DebtCardComponent({
   isReceivable,
   dueDate,
   showBalance = true,
+  onAddPayment,
+  onArchive,
+  onRestore,
+  archived = false,
 }: DebtCardProps) {
   const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
-  const showKopecks = [remaining, paid, total].some(
+  const showKopecks = [remaining, paid, total, paid - total].some(
     (amount) => !Number.isInteger(amount),
   );
-  const dueText = formatDueDate(dueDate);
-  const isOverdue = dueText?.includes("Прострочено");
+  const overpaid = Math.max(0, Math.round((paid - total) * 100) / 100);
+  const settled = total > 0 && remaining <= 0;
+  // Погашеному запису нагадування про термін не потрібне.
+  const dueDays = settled ? null : daysUntilDue(dueDate);
+  const dueText = dueDays === null ? null : formatDueText(dueDays);
+  const isOverdue = dueDays !== null && dueDays < 0;
 
   return (
     <article
@@ -132,14 +160,26 @@ function DebtCardComponent({
         />
       </div>
       <div className="text-style-caption text-subtle mt-2">
-        {isReceivable ? "Отримано" : "Сплачено"}{" "}
+        {isReceivable ? copy.receivedLabel : copy.paidLabel}{" "}
         {showBalance ? (
           <>
-            <Money amount={paid} symbol="" kopecks={showKopecks} /> з{" "}
-            <Money amount={total} kopecks={showKopecks} />
+            <Money amount={paid} symbol="" kopecks={showKopecks} />{" "}
+            {copy.ofJoiner} <Money amount={total} kopecks={showKopecks} />
+            {overpaid > 0 && (
+              <>
+                {" · "}
+                {copy.overpaid}{" "}
+                <Money amount={overpaid} kopecks={showKopecks} />
+              </>
+            )}
           </>
         ) : (
           "••••"
+        )}
+        {settled && (
+          <span className="ml-2 font-medium text-success-strong dark:text-success">
+            {copy.settled}
+          </span>
         )}
       </div>
       {dueText && (
@@ -151,6 +191,45 @@ function DebtCardComponent({
         >
           {formatDueDateValue(dueDate)} · {dueText}
         </div>
+      )}
+      {onAddPayment && !archived && !settled && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onAddPayment}
+          aria-label={(isReceivable
+            ? copy.addReceiptAria
+            : copy.addPaymentAria
+          ).replace("{name}", name)}
+          className="mt-3 w-full"
+        >
+          {isReceivable ? copy.addReceipt : copy.addPayment}
+        </Button>
+      )}
+      {settled && !archived && onArchive && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onArchive}
+          aria-label={copy.archiveAria.replace("{name}", name)}
+          className="mt-2 w-full"
+        >
+          {copy.archive}
+        </Button>
+      )}
+      {archived && onRestore && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onRestore}
+          aria-label={copy.restoreAria.replace("{name}", name)}
+          className="mt-2 w-full"
+        >
+          {copy.restore}
+        </Button>
       )}
       {onLink && (
         <Button

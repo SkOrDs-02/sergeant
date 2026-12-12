@@ -21,6 +21,7 @@
  */
 
 import { useMemo } from "react";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import {
   calcLimitUsages,
   getCurrentMonthContext,
@@ -35,13 +36,44 @@ import type {
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import { formatNumberUk, pluralDays } from "@sergeant/shared";
+import {
+  formatNumberUk,
+  kyivDayStartMs,
+  kyivMondayStartMs,
+  pluralDays,
+  toKyivISODate,
+} from "@sergeant/shared";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Скільки днів лишилось до кінця періоду САМОГО ліміту (після сьогодні, як і
+ * `daysLeft` місяця). `null` — у разового ліміту кінця немає, рядок про дні
+ * не показуємо. Раніше всі періоди рахували дні до кінця місяця: тижневий
+ * ліміт, перевищений у вівторок, казав «Залишилось 27 днів» замість 5.
+ */
+export function daysLeftInLimitPeriod(
+  period: "month" | "week" | "one_time" | undefined,
+  now: Date,
+): number | null {
+  if (period === "one_time") return null;
+  if (period === "week") {
+    const sinceMonday = Math.round(
+      (kyivDayStartMs(toKyivISODate(now)) - kyivMondayStartMs(now)) / DAY_MS,
+    );
+    return Math.max(0, 6 - sinceMonday);
+  }
+  return getCurrentMonthContext(now).daysLeft;
+}
 
 interface UseBudgetOverrunInsightArgs {
   budgets: readonly Budget[];
   transactions: readonly Transaction[];
   txCategories: Record<string, string | undefined>;
   txSplits: TxSplitsMap;
+  /** Підтверджені повернення: ліміт рахується так само, як на сторінці Планування. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
 }
@@ -51,18 +83,23 @@ export function useBudgetOverrunInsight({
   transactions,
   txCategories,
   txSplits,
+  refundCredits,
   customCategories = [],
 }: UseBudgetOverrunInsightArgs): Insight | null {
+  // Дні до кінця періоду залежать від дня: без денного ключа в залежностях
+  // вкладка, відкрита через північ, показувала б учорашнє «залишилось N днів»
+  // (так само, як у `useBudgetPaceInsight`).
+  const dayKey = getKyivDayKey();
   return useMemo(() => {
+    void dayKey;
     if (!budgets.length || !transactions.length) return null;
-
-    const { daysLeft } = getCurrentMonthContext();
 
     let worst: LimitUsageEntry | null = null;
     for (const usage of calcLimitUsages(budgets, transactions, {
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     })) {
       if (!usage.overLimit) continue;
       if (!worst || usage.pctRaw > worst.pctRaw) worst = usage;
@@ -76,6 +113,8 @@ export function useBudgetOverrunInsight({
     // side, so a shared base is what keeps them from reading as a data bug.
     const pct = Math.round(pctRaw);
     const overage = Math.round(spent - limit);
+    // eslint-disable-next-line no-restricted-syntax -- wall-clock instant, passed straight into Kyiv-anchored period helpers
+    const daysLeft = daysLeftInLimitPeriod(budget.period, new Date());
     const catLabel =
       formatLimitBudgetLabel(
         budget,
@@ -86,7 +125,13 @@ export function useBudgetOverrunInsight({
       id: `finyk-budget-overrun-${budget.categoryId}`,
       module: "finyk",
       title: `${catLabel}: ${formatLimitUsedLabel(pctRaw)}`,
-      subtitle: `+${formatNumberUk(overage)}\u202F₴. Залишилось ${daysLeft} ${pluralDays(daysLeft)}.`,
+      subtitle: `+${formatNumberUk(overage)}\u202F₴.${
+        daysLeft === null
+          ? ""
+          : daysLeft === 0
+            ? " Сьогодні останній день періоду."
+            : ` Залишилось ${daysLeft} ${pluralDays(daysLeft)}.`
+      }`,
       askAiPrompt: `У Фініку категорія "${catLabel}" вже ${formatNumberUk(Math.round(spent))}\u202F₴ із бюджету ${formatNumberUk(Math.round(limit))}\u202F₴ (+${pct - 100}%). Це разовий сплеск чи тренд? Що підрізати?`,
       action: {
         type: "navigate",
@@ -98,5 +143,13 @@ export function useBudgetOverrunInsight({
       // where it's the only budget signal.
       showOn: "hub",
     };
-  }, [budgets, transactions, txCategories, txSplits, customCategories]);
+  }, [
+    budgets,
+    transactions,
+    txCategories,
+    txSplits,
+    customCategories,
+    refundCredits,
+    dayKey,
+  ]);
 }

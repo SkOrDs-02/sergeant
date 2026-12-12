@@ -1,7 +1,7 @@
 import { messages } from "@shared/i18n";
 import { txEpochMs } from "../../lib/monthWindow";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { useState, useMemo, type ReactNode } from "react";
+import { useCallback, useState, useMemo, type ReactNode } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { TxListItem } from "../../components/TxListItem";
 import type { TxRowTx } from "../../components/TxRow";
@@ -16,7 +16,8 @@ import {
 import { useCloudPullPending } from "@shared/hooks/useCloudPullPending";
 import { cn } from "@shared/lib/ui/cn";
 import { TransactionDayHeader } from "./TransactionDayHeader";
-import type { computeDaySummary } from "./transactionsLib";
+import { TransactionMonthHeader } from "./TransactionMonthHeader";
+import type { computeDaySummary, DaySummary } from "./transactionsLib";
 import type {
   Transaction,
   TxCategoriesMap,
@@ -26,8 +27,14 @@ import type { CustomCategoryInput } from "@sergeant/finyk-domain/constants";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { TxAccount } from "./Transactions";
 
+/** Стабільне посилання: `?? []` у пропсі `memo(TxListItem)` ламало б мемоізацію. */
+const NO_ACCOUNTS: readonly TxAccount[] = [];
+
 /** Typical rendered height of one `TxListItem` row, in px. */
 const ROW_HEIGHT_PX = 64;
+
+/** Typical rendered height of a `TransactionMonthHeader` row, in px. */
+const MONTH_HEADER_HEIGHT_PX = 40;
 
 /** Typical rendered height of a `TransactionDayHeader` row, in px. */
 const HEADER_HEIGHT_PX = 48;
@@ -90,6 +97,7 @@ function DayCardShell({
 
 /** Discriminated union for the flat render list fed to `VirtualList`. */
 type RenderRow =
+  | { kind: "month"; monthKey: string }
   | { kind: "header"; groupIndex: number; key: string; standalone: boolean }
   | {
       kind: "item";
@@ -123,6 +131,12 @@ export interface TransactionListProps {
   flatItems: Transaction[];
   collapsedKeys: Set<string>;
   daySummaries: Record<string, ReturnType<typeof computeDaySummary>>;
+  /**
+   * Режим «Шукати в усіх місяцях»: підсумок на місяць за ключем `YYYY-MM`.
+   * Задано, коли список по всій локальній історії, і тоді над першим днем
+   * кожного місяця стоїть заголовок місяця.
+   */
+  monthSummaries?: Record<string, DaySummary> | null | undefined;
   showBalance: boolean;
   toggleDay: (key: string) => void;
   // Row props pass-through:
@@ -183,6 +197,11 @@ export interface TransactionListProps {
   searchEmpty?: ReactNode;
   /** Провал жесту оновлення (хмарний пул відхилено): тост із «Повторити». */
   onRefreshError?: ((err: unknown) => void) | undefined;
+  /**
+   * Відкриває підключення Monobank. Показує кнопку в порожньому стані, де
+   * текст каже «підключи Monobank» (рішення власника 2026-11-29).
+   */
+  onConnectBank?: (() => void) | undefined;
 }
 
 /**
@@ -207,6 +226,7 @@ export function TransactionList({
   flatItems,
   collapsedKeys,
   daySummaries,
+  monthSummaries,
   showBalance,
   toggleDay,
   selectMode,
@@ -231,9 +251,21 @@ export function TransactionList({
   onRefresh,
   searchEmpty,
   onRefreshError,
+  onConnectBank,
 }: TransactionListProps) {
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const cloudPullPending = useCloudPullPending();
+  // Колбеки рядка стабільні між рендерами: `TxListItem` — `memo`, а
+  // інлайн-замикання `() => f(t)` робили кожен рядок «новим» на кожен рендер.
+  // Рядок сам передає свою операцію (`tx`) у колбек.
+  const handleOpenDetails = useCallback(
+    (tx: TxRowTx) => onOpenTransaction(tx as Transaction),
+    [onOpenTransaction],
+  );
+  const handleSwipeDeleteManual = useCallback(
+    (tx: TxRowTx) => onSwipeDeleteManual(tx as Transaction),
+    [onSwipeDeleteManual],
+  );
   // Read onboarding goals once per render — stable across the session.
 
   // Build a flat render list of alternating headers + item rows.
@@ -242,8 +274,16 @@ export function TransactionList({
   const renderRows = useMemo<RenderRow[]>(() => {
     const rows: RenderRow[] = [];
     let flatIdx = 0;
+    let lastMonth = "";
     groupedByDate.forEach((group, gi) => {
       const count = groupCounts[gi] ?? 0;
+      if (monthSummaries) {
+        const monthKey = group.key.slice(0, 7);
+        if (monthKey !== lastMonth) {
+          rows.push({ kind: "month", monthKey });
+          lastMonth = monthKey;
+        }
+      }
       // A collapsed day contributes only its header (count 0) → the header
       // becomes a self-contained rounded card (#13 Hybrid 1).
       rows.push({
@@ -266,7 +306,7 @@ export function TransactionList({
       }
     });
     return rows;
-  }, [groupedByDate, groupCounts, flatItems]);
+  }, [groupedByDate, groupCounts, flatItems, monthSummaries]);
 
   // Запас під кутову «Додати» дає лише нижній відступ контенту
   // (`page-tabbar-pad` нижче, разом зі смугою кнопки `--sgt-fab-inset`):
@@ -365,6 +405,12 @@ export function TransactionList({
           variant="compact"
           title={messages.finykRedesign.transactionsEmptyTitle}
           description={messages.finykRedesign.transactionsEmptyDescription}
+          {...(onConnectBank
+            ? {
+                onAction: onConnectBank,
+                actionLabel: messages.finykRedesign.connectMonobank,
+              }
+            : {})}
         />
       </div>
     ) : searchEmpty ? (
@@ -397,6 +443,7 @@ export function TransactionList({
               estimateSize={(index) => {
                 const row = renderRows[index];
                 if (!row) return ROW_HEIGHT_PX;
+                if (row.kind === "month") return MONTH_HEADER_HEIGHT_PX;
                 // Group-end rows carry the transparent day-gap (`pb`), so
                 // seed the estimate a touch taller to reduce first-paint jump.
                 if (row.kind === "header")
@@ -406,10 +453,29 @@ export function TransactionList({
               scrollElement={scrollParent}
               overscan={8}
               getItemKey={(_, row) =>
-                row.kind === "header" ? `h-${row.key}` : `i-${row.flatIndex}`
+                row.kind === "month"
+                  ? `m-${row.monthKey}`
+                  : row.kind === "header"
+                    ? `h-${row.key}`
+                    : `i-${row.tx.id}`
               }
             >
               {(row) => {
+                if (row.kind === "month") {
+                  return (
+                    <TransactionMonthHeader
+                      monthKey={row.monthKey}
+                      summary={
+                        monthSummaries?.[row.monthKey] ?? {
+                          total: 0,
+                          count: 0,
+                          statCount: 0,
+                        }
+                      }
+                      masked={!showBalance}
+                    />
+                  );
+                }
                 if (row.kind === "header") {
                   const group = groupedByDate[row.groupIndex];
                   if (!group) return <ListPlaceholder />;
@@ -466,14 +532,14 @@ export function TransactionList({
                       merchantRules={merchantRules}
                       txSplits={txSplits}
                       note={txNotes[t.id]}
-                      accounts={accounts ?? []}
+                      accounts={accounts ?? NO_ACCOUNTS}
                       hideAmount={!showBalance}
                       customCategories={customCategories}
                       hasReceipt={hasReceipt?.(t.id) ?? false}
                       onToggleSelect={onToggleSelect}
                       onSwipeHideTx={onSwipeHideTx}
-                      onSwipeDeleteManual={() => onSwipeDeleteManual(t)}
-                      onOpenDetails={() => onOpenTransaction(t)}
+                      onSwipeDeleteManual={handleSwipeDeleteManual}
+                      onOpenDetails={handleOpenDetails}
                     />
                   </DayCardShell>
                 );

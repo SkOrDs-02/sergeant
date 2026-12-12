@@ -73,7 +73,7 @@ describe("TransactionsHeader", () => {
 
   it("shows the hidden toggle when hiddenCount > 0", () => {
     renderHeader({ hiddenCount: 3 });
-    expect(screen.getByText("3 прих.")).toBeInTheDocument();
+    expect(screen.getByText("3 приховані")).toBeInTheDocument();
   });
 
   it("hides the hidden toggle when hiddenCount is zero", () => {
@@ -83,7 +83,7 @@ describe("TransactionsHeader", () => {
 
   it("toggles showHidden via setShowHidden when the hidden button is clicked", () => {
     const { setShowHidden } = renderHeader({ hiddenCount: 2 });
-    fireEvent.click(screen.getByText("2 прих."));
+    fireEvent.click(screen.getByText("2 приховані"));
     expect(setShowHidden).toHaveBeenCalledTimes(1);
     expect(typeof setShowHidden.mock.calls[0]?.[0]).toBe("function");
   });
@@ -116,5 +116,27 @@ describe("TransactionsHeader", () => {
   it("hides the inline hint once at least one row is selected", () => {
     renderHeader({ selectMode: true, selectedCount: 2 });
     expect(screen.queryByText("Обери операції")).not.toBeInTheDocument();
+  });
+
+  it("множина «прихованих» і повні слова в кнопці", () => {
+    const base = {
+      monthLabel: "Червень 2026",
+      isCurrentMonth: true,
+      goMonth: vi.fn(),
+      selectMode: false,
+      exitSelectMode: vi.fn(),
+      setSelectMode: vi.fn(),
+      setShowHidden: vi.fn(),
+    };
+    const { rerender } = render(
+      <TransactionsHeader {...base} showHidden={false} hiddenCount={1} />,
+    );
+    expect(screen.getByText("1 прихована")).toBeInTheDocument();
+    rerender(
+      <TransactionsHeader {...base} showHidden={false} hiddenCount={5} />,
+    );
+    expect(screen.getByText("5 прихованих")).toBeInTheDocument();
+    rerender(<TransactionsHeader {...base} showHidden hiddenCount={5} />);
+    expect(screen.getByText("Сховати приховані")).toBeInTheDocument();
   });
 });

@@ -51,3 +51,17 @@ export function measurementRangeMessage(
   if (value >= min && value <= max) return null;
   return `${meta.label} має бути від ${formatNumberUk(min)} до ${formatNumberUk(max)} ${meta.unit}. Перевір число і спробуй ще раз.`;
 }
+
+/**
+ * Людський підпис значення заміру («Вага 80 кг») для відповіді тула:
+ * внутрішні ключі (`weightKg=80`) моделі не показуємо. Для невідомого поля
+ * повертає `null`.
+ */
+export function measurementLabelValue(
+  field: string,
+  value: number,
+): string | null {
+  const meta = FIELDS[field];
+  if (!meta) return null;
+  return `${meta.label.toLowerCase()} ${formatNumberUk(value)} ${meta.unit}`;
+}

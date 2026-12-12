@@ -21,7 +21,9 @@ import type { Pool } from "pg";
 import { logger, serializeError } from "../../obs/logger.js";
 import { reminderSweepRunsTotal } from "../../obs/metrics.js";
 import { runFinykPushSweep } from "../../modules/finyk/push/sweep.js";
+import { runChatReminderSweep } from "./chatReminderSweep.js";
 import { runStreakRiskPushSweep } from "./streakRiskSweep.js";
+import { runWeeklyDigestPush } from "./weeklyDigestPush.js";
 import { pruneReminderLog, runReminderSweep } from "./sweep.js";
 
 export interface StartedReminderScheduler {
@@ -86,6 +88,11 @@ export function startReminderScheduler(pool: Pool): StartedReminderScheduler {
       // Зведення «Серія під загрозою» (20:00 пристрою) останнім: слоти стелі
       // спершу беруть нагадування звичок і Фінік. Не кидає: збої логує сам.
       await runStreakRiskPushSweep(pool, startedAt, prevSweepAt);
+      // Одноразові нагадування з чату: явний час людини, поза стелею й
+      // тихими годинами, тому порядок щодо стелі не важливий. Не кидає.
+      await runChatReminderSweep(pool, startedAt);
+      // Тижневий підсумок (понеділок вранці, за прапорцем env, дефолт off).
+      await runWeeklyDigestPush(pool, startedAt, prevSweepAt);
       // Прибирання привʼязане до київської години, а не до інтервалу: так
       // воно трапляється рівно раз на добу незалежно від рестартів.
       if (result.hm === PRUNE_AT_HM && lastPruneDayKey !== result.dayKey) {

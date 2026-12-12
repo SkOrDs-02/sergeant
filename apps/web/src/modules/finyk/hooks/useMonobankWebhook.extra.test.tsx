@@ -40,9 +40,15 @@ vi.mock("../../../core/observability/analytics", () => ({
 
 // The hook fetches via this loader, not monoWebhookApi.transactions directly.
 const fetchAllMonoTransactions = vi.fn();
+const truncatedFlag = vi.hoisted(() => ({ value: false }));
 vi.mock("./monoTransactionsLoader", () => ({
   fetchAllMonoTransactions: (...args: unknown[]) =>
     fetchAllMonoTransactions(...args),
+  fetchAllMonoTransactionsWithMeta: async (...args: unknown[]) => ({
+    transactions: await fetchAllMonoTransactions(...args),
+    truncated: Boolean(truncatedFlag.value),
+    deletedIds: [],
+  }),
 }));
 
 // These tests never hydrate a userId, so the mirror write-effects short-circuit
@@ -55,6 +61,7 @@ vi.mock("../lib/monoMirrorGate", () => ({
 import { monoWebhookApi } from "@shared/api";
 import { useMonobankWebhook } from "./useMonobankWebhook";
 import { finykKeys } from "@shared/lib/api/queryKeys";
+import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 const mockedSyncState = monoWebhookApi.syncState as unknown as ReturnType<
   typeof vi.fn
@@ -94,6 +101,7 @@ const DISCONNECTED_STATE = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  truncatedFlag.value = false;
   fetchAllMonoTransactions.mockResolvedValue([]);
   mockedAccounts.mockResolvedValue([]);
 });
@@ -126,6 +134,22 @@ describe("useMonobankWebhook — extra callbacks", () => {
       await result.current.refresh();
     });
     expect(result.current.error).toBe("");
+  });
+
+  it("returns a referentially stable result across rerenders without data change", async () => {
+    mockedSyncState.mockResolvedValue(ACTIVE_STATE);
+    const { result, rerender } = renderHook(() => useMonobankWebhook(), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.syncState.status).toBe("success");
+    });
+    await waitFor(() => expect(result.current.loadingTx).toBe(false));
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+    expect(result.current.realTx).toBe(first.realTx);
+    expect(result.current.jars).toBe(first.jars);
   });
 
   it("backfill posts to the server on success", async () => {
@@ -559,5 +583,59 @@ describe("useMonobankWebhook — syncState source field", () => {
       expect(result.current.syncState.status).toBe("success");
     });
     expect(result.current.syncState.source).toBe("none");
+  });
+});
+
+describe("useMonobankWebhook — бекфіл історії", () => {
+  it("після завершення бекфілу (епоха) historyTx відкритого місяця читається наново", async () => {
+    mockedSyncState.mockResolvedValue(ACTIVE_STATE);
+    const { result } = renderHook(() => useMonobankWebhook(), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.syncState.status).toBe("success");
+    });
+    await act(async () => {
+      await result.current.fetchMonth(2026, 4);
+    });
+    expect(result.current.historyTx).toHaveLength(0);
+
+    fetchAllMonoTransactions.mockResolvedValue([
+      {
+        monoTxId: "late",
+        monoAccountId: "acc1",
+        time: "2026-05-10T09:00:00Z",
+        amount: -100,
+        operationAmount: -100,
+        currencyCode: 980,
+        mcc: 5411,
+        description: "довантажено бекфілом",
+      },
+    ]);
+    act(() => bumpMonoHistoryEpoch());
+    await waitFor(() =>
+      expect(result.current.historyTx.map((t) => t.id)).toEqual(["late"]),
+    );
+  });
+
+  it("historyTruncated піднімається, коли діапазон обрізано на ліміті сторінок", async () => {
+    mockedSyncState.mockResolvedValue(ACTIVE_STATE);
+    const { result } = renderHook(() => useMonobankWebhook(), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.syncState.status).toBe("success");
+    });
+    expect(result.current.historyTruncated).toBe(false);
+    truncatedFlag.value = true;
+    await act(async () => {
+      await result.current.fetchMonth(2026, 4);
+    });
+    expect(result.current.historyTruncated).toBe(true);
+    truncatedFlag.value = false;
+    await act(async () => {
+      await result.current.fetchMonth(2026, 4);
+    });
+    expect(result.current.historyTruncated).toBe(false);
   });
 });

@@ -326,6 +326,7 @@ export const MeExportResponseSchema = z.object({
     feedback: z.array(ExportRecordSchema).default([]),
     emailUnsubscribes: z.array(ExportRecordSchema).default([]),
     waitlist: z.array(ExportRecordSchema).default([]),
+    chatReminders: z.array(ExportRecordSchema).default([]),
     privat: z
       .object({ connection: ExportRecordSchema.nullable() })
       .default({ connection: null }),
@@ -547,7 +548,10 @@ export const UserProfileResponseSchema = z.object({
 });
 export type UserProfileResponse = z.infer<typeof UserProfileResponseSchema>;
 
-/** Модерація: чат-повідомлення. */
+/**
+ * Схема чат-повідомлення: лише форма і довжина. Модерації змісту тут немає
+ * (A8): межу тримають квота й гейти чату на сервері, а не ця схема.
+ */
 export const ChatMessage = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(8000),
@@ -754,6 +758,15 @@ export const ChatRequestSchema = z.object({
    * мобайл) сервер другого раунду не робить, поведінка як до 2026-11-19.
    */
   second_tool_round: z.boolean().optional(),
+  /**
+   * Модуль екрана, з якого відкрито чат (finyk|nutrition|fizruk|routine).
+   * Лише підказка для вибіркового реєстру інструментів першого ходу
+   * (`CHAT_TOOL_SCOPE=screen`, `chatToolScope.ts`): сервер ним нічого не
+   * дозволяє й не забороняє, а інструменти інших модулів лишаються досяжними
+   * через `more_tools`. З хаба / загального чату поля немає. Старий клієнт без
+   * поля працює як раніше (повний реєстр).
+   */
+  active_module: z.enum(DASHBOARD_MODULE_IDS).optional(),
 });
 
 /**
@@ -1788,6 +1801,29 @@ export const BarcodeQuerySchema = z.object({
   barcode: z.string().trim().min(1, "Штрихкод не може бути порожнім").max(32),
 });
 
+// ────────────────────── Pantry category cache (фаза Б) ──────────────────────
+//
+// Спільний кеш рішень моделі про категорію товару комори. Спека
+// `docs/work/specs/pantry-categorization-ai.md` § Фаза Б. У тілі запиту лише
+// НАЗВИ (§7): ані користувача, ані чека, ані кількості.
+
+/** Скільки назв клієнт може спитати одним запитом резолву. */
+export const PANTRY_CATEGORY_RESOLVE_MAX_NAMES = 30;
+/** Довша за це назва товару не їжа, а сміття (і не влізе в `name_norm`). */
+export const PANTRY_CATEGORY_NAME_MAX_LEN = 120;
+/** POST /api/nutrition/category-cache/resolve */
+export const PantryCategoryResolveSchema = z.object({
+  names: z
+    .array(z.string().trim().min(1).max(PANTRY_CATEGORY_NAME_MAX_LEN))
+    .min(1)
+    .max(PANTRY_CATEGORY_RESOLVE_MAX_NAMES),
+  /**
+   * `true` для повторного опитування назв, що вже повернулись `pending`:
+   * лічильник зустрічей не росте, бо це та сама зустріч (§3 спеки).
+   */
+  poll: z.boolean().optional(),
+});
+
 // ────────────────────── Mono webhook integration (Track A/B/C) ──────────────
 //
 // SSOT for the `/api/mono/*` HTTP contract per AGENTS.md Hard Rule #3.
@@ -1964,10 +2000,17 @@ export type MonoTransactionDto = z.infer<typeof MonoTransactionDtoSchema>;
  * returns up to `limit` items (default 50, max 200) ordered by
  * `(time DESC, monoTxId DESC)`; `nextCursor` is non-null when more rows
  * are available and is consumed by `fetchAllMonoTransactions`.
+ *
+ * `deletedIds` (опційне, надгробки): `monoTxId` операцій, soft-deleted
+ * (скасований холд) у ключовому інтервалі ЦІЄЇ сторінки (див. `read.ts`
+ * `loadDeletedIds`). Відсутнє поле = немає надгробків. Інтервали сторінок не
+ * перетинаються, тож клієнт, що догорнув до `nextCursor = null`, збирає повний
+ * набір. Клієнт видаляє ці id зі свого дзеркала. Старі клієнти поле ігнорують.
  */
 export const MonoTransactionsPageSchema = z.object({
   data: z.array(MonoTransactionDtoSchema),
   nextCursor: z.string().nullable(),
+  deletedIds: z.array(z.string()).optional(),
 });
 export type MonoTransactionsPage = z.infer<typeof MonoTransactionsPageSchema>;
 
@@ -1991,6 +2034,15 @@ export const MonoSyncStateSchema = z.object({
    * Опційне: сервер до 2026-11-18 поля не віддає (фронт їде раніше).
    */
   connectedAt: z.string().nullable().optional(),
+  /**
+   * Чи лишилась у БД збережена банківська історія (рахунки, банки або
+   * операції `mono_*`), незалежно від того, чи підключення активне. Дозволяє
+   * відрізнити «відключено, історія є» (`status: "disconnected"` +
+   * `true`) від «відключено, історії немає» (`false`) і показати кнопку
+   * видалення старої історії. Опційне: старий сервер поля не віддає, клієнт
+   * тоді трактує його як невідоме.
+   */
+  hasStoredHistory: z.boolean().optional(),
 });
 export type MonoSyncState = z.infer<typeof MonoSyncStateSchema>;
 
@@ -2018,6 +2070,24 @@ export const MonoDisconnectResponseSchema = z.object({
 });
 export type MonoDisconnectResponse = z.infer<
   typeof MonoDisconnectResponseSchema
+>;
+
+/**
+ * Response of `DELETE /api/mono/data`: явне видалення збереженої банківської
+ * історії (рішення власника 2026-11-29: при відключенні людину питають,
+ * лишити історію чи видалити). Усі лічильники це `number` (Hard Rule #1).
+ * `accountsDeleted` рахує лише картки/рахунки, які людина бачила (без
+ * заглушок під банки); `jarsDeleted` це рядки `mono_jar`. Помилки:
+ * 409 `MONO_STILL_CONNECTED` (спершу `POST /api/mono/disconnect`).
+ */
+export const MonoDeleteDataResponseSchema = z.object({
+  ok: z.literal(true),
+  accountsDeleted: z.number().int().nonnegative(),
+  transactionsDeleted: z.number().int().nonnegative(),
+  jarsDeleted: z.number().int().nonnegative(),
+});
+export type MonoDeleteDataResponse = z.infer<
+  typeof MonoDeleteDataResponseSchema
 >;
 
 /**

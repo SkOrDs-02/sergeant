@@ -11,6 +11,8 @@
  * no React. Safe to import from tests and from the mobile app.
  */
 
+import { sanitizeCashOnHand } from "./domain/cashOnHand.js";
+import { isUnsafeMapKey, sanitizeTxSplitsMap } from "./lib/transactions.js";
 import { FINYK_BACKUP_STORAGE_KEYS } from "./storageKeys.js";
 
 /** Версія формату експорту JSON (бекап). */
@@ -97,6 +99,107 @@ function needObj(
   return v as Record<string, unknown>;
 }
 
+/**
+ * Скінченне число або числовий рядок → число; інакше `null`. Десяткова кома
+ * («150,50») читається як крапка, лише коли крапки в рядку немає.
+ */
+function finiteNumber(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim() !== "") {
+    const t = v.trim();
+    const n = Number(t.includes(".") ? t : t.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Звіт про точкові виправлення/відкидання вкладених значень. Ключі:
+ * `manualExpenses`, `budgets`, `subscriptions`, `monthlyPlan`, `txCategories`,
+ * `txSplits`, `cashOnHand` (рахунок записів або ключів).
+ */
+export interface FinykBackupReport {
+  /** Відкинуте повністю (запис, ключ мапи, поле `cashOnHand`). */
+  dropped: Record<string, number>;
+  /** Запис лишився, але значення поля виправлено або прибрано. */
+  fixed: Record<string, number>;
+}
+
+function bump(m: Record<string, number>, k: string): void {
+  m[k] = (m[k] ?? 0) + 1;
+}
+
+/**
+ * Копія мапи без небезпечних ключів (`__proto__`, `constructor`,
+ * `prototype`): `JSON.parse` створює `__proto__` власним ключем, і присвоєння
+ * `out["__proto__"] = …` у наївному копіюванні підмінило б прототип.
+ */
+function safeMapEntries(
+  src: Record<string, unknown>,
+): Array<[string, unknown]> {
+  return Object.entries(src).filter(([k]) => !isUnsafeMapKey(k));
+}
+
+/**
+ * Числові поля вкладених записів (аудит 2026-11-29): `limit` бюджету,
+ * `amount` ручної операції, `billingDay` підписки. Поблажливо до окремих
+ * значень (старі записи читаються зі SQLite як непрозорі блоби): сміття не
+ * кидає, а виправляється або відкидається точково, див. `report`.
+ */
+function normalizeNestedNumbers(
+  field: string,
+  items: unknown[],
+  report: FinykBackupReport,
+): unknown[] {
+  if (field === "budgets") {
+    return items.map((row) => {
+      const r = row as Record<string, unknown>;
+      if (r["limit"] === undefined) return row;
+      const n = finiteNumber(r["limit"]);
+      if (n !== null && n >= 0) {
+        return n === r["limit"] ? row : { ...r, limit: n };
+      }
+      bump(report.fixed, "budgets");
+      const { limit: _drop, ...rest } = r;
+      void _drop;
+      return r["type"] === "goal" ? rest : { ...rest, limit: 0 };
+    });
+  }
+  if (field === "manualExpenses") {
+    const out: unknown[] = [];
+    for (const row of items) {
+      const r = row as Record<string, unknown>;
+      if (r["amount"] === undefined) {
+        out.push(row);
+        continue;
+      }
+      const n = finiteNumber(r["amount"]);
+      if (n === null) {
+        bump(report.dropped, "manualExpenses");
+        continue;
+      }
+      out.push(n === r["amount"] ? row : { ...r, amount: n });
+    }
+    return out;
+  }
+  if (field === "subscriptions") {
+    return items.map((row) => {
+      const r = row as Record<string, unknown>;
+      if (r["billingDay"] === undefined) return row;
+      const n = finiteNumber(r["billingDay"]);
+      const day = n === null ? null : Math.floor(n);
+      if (day !== null && day >= 1 && day <= 31) {
+        return day === r["billingDay"] ? row : { ...r, billingDay: day };
+      }
+      bump(report.fixed, "subscriptions");
+      const { billingDay: _drop, ...rest } = r;
+      void _drop;
+      return rest;
+    });
+  }
+  return items;
+}
+
 /** Поля-масиви, де кожен елемент це рядок-id. */
 const STRING_ITEM_FIELDS: ReadonlySet<string> = new Set([
   "hiddenAccounts",
@@ -138,9 +241,23 @@ function checkArrayItems(field: string, items: unknown[]): void {
 
 /**
  * Перевіряє та нормалізує обʼєкт бекапу для застосування в сховище.
- * Підтримує version 1 (без категорій/сплітів) і 2 (повний набір).
+ * Підтримує version 1 (без категорій/сплітів), 2 (повний набір) і 3 (поточна,
+ * {@link FINYK_BACKUP_VERSION}: + нотатки, теги, правила мерчантів, готівка).
  */
 export function normalizeFinykBackup(parsed: unknown): FinykBackup {
+  return normalizeFinykBackupWithReport(parsed).backup;
+}
+
+/**
+ * Те саме, що {@link normalizeFinykBackup}, але разом зі звітом про те, що
+ * довелося виправити чи відкинути. Форма верхнього рівня перевіряється суворо
+ * (кидає), невалідні вкладені значення чистяться точково.
+ */
+export function normalizeFinykBackupWithReport(parsed: unknown): {
+  backup: FinykBackup;
+  report: FinykBackupReport;
+} {
+  const report: FinykBackupReport = { dropped: {}, fixed: {} };
   if (parsed == null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Файл має містити JSON-обʼєкт");
   }
@@ -183,13 +300,17 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     const v = needArr(obj[field], field);
     if (v) {
       checkArrayItems(field, v);
-      out[field] = v;
+      out[field] = normalizeNestedNumbers(field, v, report);
     }
   }
 
-  const cash = obj["cashOnHand"];
-  if (cash && typeof cash === "object" && !Array.isArray(cash)) {
-    out.cashOnHand = cash as Record<string, unknown>;
+  const cash = needObj(obj["cashOnHand"], "cashOnHand");
+  if (cash) {
+    // Той самий санітайзер, що читає сховище: форма, яку він відкине на
+    // читанні, не має потрапляти в бекап «тихо».
+    const state = sanitizeCashOnHand(cash);
+    if (state) out.cashOnHand = state as unknown as Record<string, unknown>;
+    else bump(report.dropped, "cashOnHand");
   }
 
   if (obj["monthlyPlan"] !== undefined && obj["monthlyPlan"] !== null) {
@@ -199,7 +320,20 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     ) {
       throw new Error("Поле «monthlyPlan» має бути обʼєктом");
     }
-    out.monthlyPlan = obj["monthlyPlan"] as Record<string, unknown>;
+    const plan: Record<string, unknown> = {};
+    for (const [k, v] of safeMapEntries(
+      obj["monthlyPlan"] as Record<string, unknown>,
+    )) {
+      // Суми плану - рядок (поле вводу) або число; null/обʼєкт/NaN → порожній
+      // рядок, як у `DEFAULT_FINYK_MONTHLY_PLAN`.
+      if (typeof v === "string" || finiteNumber(v) !== null) {
+        plan[k] = typeof v === "string" ? v : finiteNumber(v);
+      } else {
+        plan[k] = "";
+        bump(report.fixed, "monthlyPlan");
+      }
+    }
+    out.monthlyPlan = plan;
   }
 
   const OBJECT_FIELDS = [
@@ -209,27 +343,49 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
   ] as const;
   for (const field of OBJECT_FIELDS) {
     const v = needObj(obj[field], field);
-    if (v) out[field] = v;
+    if (!v) continue;
+    if (field === "txSplits") {
+      const arrays: Record<string, unknown> = {};
+      for (const [k, list] of safeMapEntries(v)) {
+        if (Array.isArray(list)) arrays[k] = list;
+        else bump(report.dropped, "txSplits");
+      }
+      out.txSplits = sanitizeTxSplitsMap(arrays);
+      continue;
+    }
+    const clean: Record<string, unknown> = {};
+    for (const [k, value] of safeMapEntries(v)) {
+      if (field === "txCategories" && typeof value !== "string") {
+        bump(report.dropped, "txCategories");
+        continue;
+      }
+      clean[k] = value;
+    }
+    out[field] = clean;
   }
 
   const notes = needObj(obj["txNotes"], "txNotes");
   if (notes) {
-    for (const note of Object.values(notes)) {
+    const clean: Record<string, string> = {};
+    for (const [k, note] of safeMapEntries(notes)) {
       if (typeof note !== "string") {
         throw new Error("Некоректний запис у txNotes");
       }
+      clean[k] = note;
     }
-    out.txNotes = notes as Record<string, string>;
+    out.txNotes = clean;
   }
 
   const tags = needObj(obj["txTags"], "txTags");
   if (tags) {
-    for (const list of Object.values(tags)) {
+    const clean: Record<string, string[]> = {};
+    for (const [k, list] of safeMapEntries(tags)) {
       if (!Array.isArray(list) || list.some((t) => typeof t !== "string")) {
         throw new Error("Некоректний запис у txTags");
       }
+      clean[k] = list as string[];
     }
-    out.txTags = tags as Record<string, string[]>;
+    out.txTags = clean;
   }
 
   if (obj["networthHistory"] !== undefined && obj["networthHistory"] !== null) {
@@ -280,5 +436,5 @@ export function normalizeFinykBackup(parsed: unknown): FinykBackup {
     );
   }
 
-  return out;
+  return { backup: out, report };
 }

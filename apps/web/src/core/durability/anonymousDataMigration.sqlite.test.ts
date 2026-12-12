@@ -24,6 +24,7 @@ import {
 const boundary = vi.hoisted(() => ({
   current: null as string | null,
   client: null as (() => SqliteMigrationClient) | null,
+  vfs: "opfs-sahpool" as "opfs-sahpool" | "memory",
   reader: { pullOnce: vi.fn<() => Promise<void>>() },
   writer: { flushNow: vi.fn<() => Promise<void>>() },
   bootReader: vi.fn(),
@@ -33,7 +34,10 @@ vi.mock("../db/sqlite.js", () => ({
   switchSqliteUser: async (user: string | null) => {
     boundary.current = user;
   },
-  getSqliteDb: async () => ({ migrationClient: () => boundary.client!() }),
+  getSqliteDb: async () => ({
+    vfs: boundary.vfs,
+    migrationClient: () => boundary.client!(),
+  }),
   readActiveSqliteVfs: () => "native-test-sqlite",
   readSqliteStorageDiagnostics: () => ({ fileCount: 3, capacity: 64 }),
 }));
@@ -629,6 +633,16 @@ describe("anonymous partition state flag (fast path PR2)", () => {
     expect(readAnonPartitionState()).toBe("clean");
   });
 
+  it("does not mark clean from an empty in-memory partition (follower tab)", async () => {
+    boundary.vfs = "memory";
+    try {
+      await migrateAnonymousDataToProfile(USER);
+    } finally {
+      boundary.vfs = "opfs-sahpool";
+    }
+    expect(readAnonPartitionState()).toBe("unknown");
+  });
+
   it("marks clean only after the source rows are deleted and the claim completed", async () => {
     markAnonPartitionDirty();
     seed();
@@ -640,6 +654,22 @@ describe("anonymous partition state flag (fast path PR2)", () => {
     expect(habits()).toEqual([]);
     expect(claim()["status"]).toBe("completed");
     expect(readAnonPartitionState()).toBe("clean");
+  });
+
+  it("does not mark clean after cleanup on an in-memory partition (follower tab)", async () => {
+    markAnonPartitionDirty();
+    seed();
+    boundary.writer.flushNow.mockImplementation(async () => {
+      await acknowledge();
+    });
+    boundary.vfs = "memory";
+    try {
+      await migrateAnonymousDataToProfile(USER);
+    } finally {
+      boundary.vfs = "opfs-sahpool";
+    }
+    expect(claim()["status"]).toBe("completed");
+    expect(readAnonPartitionState()).toBe("dirty");
   });
 
   it("stays dirty when an anonymous write lands during the transfer", async () => {

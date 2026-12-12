@@ -32,6 +32,15 @@ import type {
   SplitTransactionAction,
   RecurringExpenseAction,
   ExportReportAction,
+  UpdateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
+  SettleReceivableAction,
+  AnnotateTransactionAction,
+  MerchantRuleAction,
+  EditSubscriptionAction,
+  EditAssetAction,
+  ListFinykItemsAction,
 } from "./types.finyk";
 import type {
   PlanWorkoutAction,
@@ -45,6 +54,13 @@ import type {
   CopyWorkoutAction,
   CompareProgressAction,
   Calculate1rmAction,
+  DeleteWorkoutAction,
+  LogWorkoutAction,
+  EditSetAction,
+  SaveWorkoutTemplateAction,
+  MarkInjuryAction,
+  SetActiveProgramAction,
+  ListFizrukItemsAction,
 } from "./types.fizruk";
 import type {
   MarkHabitDoneAction,
@@ -59,6 +75,11 @@ import type {
   SetHabitScheduleAction,
   PauseHabitAction,
   HabitTrendAction,
+  DeleteHabitAction,
+  SkipHabitAction,
+  AddHabitNoteAction,
+  RemoveReminderAction,
+  MarkAllHabitsDoneAction,
 } from "./types.routine";
 import type {
   LogMealAction,
@@ -71,6 +92,17 @@ import type {
   SuggestMealAction,
   CopyMealFromDateAction,
   PlanMealsForDayAction,
+  DeleteMealAction,
+  UpdateMealAction,
+  AddToPantryAction,
+  ApplyReceiptToPantryAction,
+  CheckShoppingItemAction,
+  RemoveShoppingItemAction,
+  QueryRecipesAction,
+  DeleteRecipeAction,
+  LogRecipeAction,
+  QueryFoodsAction,
+  FavoriteFoodAction,
 } from "./types.nutrition";
 import type {
   MorningBriefingAction,
@@ -90,7 +122,16 @@ import type {
   ForgetAction,
   MyProfileAction,
   RecallMemoryAction,
+  DeleteNoteAction,
+  SetProfileAction,
+  NotificationSettingsAction,
+  UndoLastActionAction,
 } from "./types.cross";
+
+import type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
 
 // Result-shape для handler-ів.
 export type {
@@ -118,6 +159,15 @@ export type {
   SplitTransactionAction,
   RecurringExpenseAction,
   ExportReportAction,
+  UpdateTransactionAction,
+  DeleteDebtAction,
+  DeleteReceivableAction,
+  SettleReceivableAction,
+  AnnotateTransactionAction,
+  MerchantRuleAction,
+  EditSubscriptionAction,
+  EditAssetAction,
+  ListFinykItemsAction,
   // Domain entities
   BudgetLimit,
   BudgetGoal,
@@ -141,6 +191,13 @@ export type {
   CopyWorkoutAction,
   CompareProgressAction,
   Calculate1rmAction,
+  DeleteWorkoutAction,
+  LogWorkoutAction,
+  EditSetAction,
+  SaveWorkoutTemplateAction,
+  MarkInjuryAction,
+  SetActiveProgramAction,
+  ListFizrukItemsAction,
   // Domain entities
   WorkoutSet,
   WorkoutItem,
@@ -161,6 +218,11 @@ export type {
   SetHabitScheduleAction,
   PauseHabitAction,
   HabitTrendAction,
+  DeleteHabitAction,
+  SkipHabitAction,
+  AddHabitNoteAction,
+  RemoveReminderAction,
+  MarkAllHabitsDoneAction,
 } from "./types.routine";
 
 export type {
@@ -175,10 +237,26 @@ export type {
   SuggestMealAction,
   CopyMealFromDateAction,
   PlanMealsForDayAction,
+  DeleteMealAction,
+  UpdateMealAction,
+  AddToPantryAction,
+  ApplyReceiptToPantryAction,
+  CheckShoppingItemAction,
+  RemoveShoppingItemAction,
+  QueryRecipesAction,
+  DeleteRecipeAction,
+  LogRecipeAction,
+  QueryFoodsAction,
+  FavoriteFoodAction,
   // Domain entities
   NutritionMeal,
   NutritionDay,
 } from "./types.nutrition";
+
+export type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
 
 export type {
   MorningBriefingAction,
@@ -199,6 +277,10 @@ export type {
   ForgetAction,
   MyProfileAction,
   RecallMemoryAction,
+  DeleteNoteAction,
+  SetProfileAction,
+  NotificationSettingsAction,
+  UndoLastActionAction,
 } from "./types.cross";
 
 /**
@@ -226,6 +308,15 @@ export type ChatAction =
   | SplitTransactionAction
   | RecurringExpenseAction
   | ExportReportAction
+  | UpdateTransactionAction
+  | DeleteDebtAction
+  | DeleteReceivableAction
+  | SettleReceivableAction
+  | AnnotateTransactionAction
+  | MerchantRuleAction
+  | EditSubscriptionAction
+  | EditAssetAction
+  | ListFinykItemsAction
   // fizruk
   | PlanWorkoutAction
   | LogSetAction
@@ -238,6 +329,13 @@ export type ChatAction =
   | CopyWorkoutAction
   | CompareProgressAction
   | Calculate1rmAction
+  | DeleteWorkoutAction
+  | LogWorkoutAction
+  | EditSetAction
+  | SaveWorkoutTemplateAction
+  | MarkInjuryAction
+  | SetActiveProgramAction
+  | ListFizrukItemsAction
   // routine
   | MarkHabitDoneAction
   | CreateHabitAction
@@ -251,6 +349,11 @@ export type ChatAction =
   | SetHabitScheduleAction
   | PauseHabitAction
   | HabitTrendAction
+  | DeleteHabitAction
+  | SkipHabitAction
+  | AddHabitNoteAction
+  | RemoveReminderAction
+  | MarkAllHabitsDoneAction
   // nutrition
   | LogMealAction
   | LogWaterAction
@@ -262,6 +365,17 @@ export type ChatAction =
   | SuggestMealAction
   | CopyMealFromDateAction
   | PlanMealsForDayAction
+  | DeleteMealAction
+  | UpdateMealAction
+  | AddToPantryAction
+  | ApplyReceiptToPantryAction
+  | CheckShoppingItemAction
+  | RemoveShoppingItemAction
+  | QueryRecipesAction
+  | DeleteRecipeAction
+  | LogRecipeAction
+  | QueryFoodsAction
+  | FavoriteFoodAction
   // cross
   | MorningBriefingAction
   | WeeklySummaryAction
@@ -280,4 +394,10 @@ export type ChatAction =
   | ForgetAction
   | MyProfileAction
   | RecallMemoryAction
+  | DeleteNoteAction
+  | SetProfileAction
+  | NotificationSettingsAction
+  | UndoLastActionAction
+  | SetOneTimeReminderAction
+  | OneTimeRemindersAction
   | { name: string; input: Record<string, unknown> };

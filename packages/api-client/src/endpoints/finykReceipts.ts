@@ -3,6 +3,7 @@ import {
   ReceiptDraftResponseSchema,
   ReceiptGetResponseSchema,
   ReceiptLookupRequestSchema,
+  ReceiptPantryAppliedResponseSchema,
   ReceiptSaveRequestSchema,
   ReceiptSaveResponseSchema,
   z,
@@ -31,6 +32,8 @@ export const ReceiptSaveRequestBodySchema = ReceiptSaveRequestSchema;
 export const ReceiptDraftResponseBodySchema = ReceiptDraftResponseSchema;
 export const ReceiptSaveResponseBodySchema = ReceiptSaveResponseSchema;
 export const ReceiptGetResponseBodySchema = ReceiptGetResponseSchema;
+export const ReceiptPantryAppliedResponseBodySchema =
+  ReceiptPantryAppliedResponseSchema;
 
 export type ReceiptLookupRequest = z.infer<
   typeof ReceiptLookupRequestBodySchema
@@ -44,6 +47,9 @@ export type ReceiptDraftResponse = z.infer<
 >;
 export type ReceiptSaveResponse = z.infer<typeof ReceiptSaveResponseBodySchema>;
 export type ReceiptGetResponse = z.infer<typeof ReceiptGetResponseBodySchema>;
+export type ReceiptPantryAppliedResponse = z.infer<
+  typeof ReceiptPantryAppliedResponseBodySchema
+>;
 
 // Nested shapes referenced inside the response types above — re-exported
 // verbatim so callers (review-card / transaction-detail UI) can type
@@ -126,6 +132,16 @@ export interface FinykReceiptsEndpoints {
     id: number,
     opts?: Pick<RequestOptions, "signal">,
   ) => Promise<ReceiptGetResponse>;
+  /**
+   * `POST /api/finyk/receipts/:id/pantry-applied` — idempotent «receipt
+   * items already went to the pantry» mark, called AFTER a successful
+   * pantry write so another device does not apply the same receipt twice.
+   * `alreadyApplied: true` — the mark was there before this call.
+   */
+  markReceiptPantryApplied: (
+    id: number,
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<ReceiptPantryAppliedResponse>;
 }
 
 export function createFinykReceiptsEndpoints(
@@ -157,6 +173,14 @@ export function createFinykReceiptsEndpoints(
         signal,
       });
       return ReceiptGetResponseBodySchema.parse(raw);
+    },
+    markReceiptPantryApplied: async (id, { signal } = {}) => {
+      const raw = await http.post<unknown>(
+        `/api/finyk/receipts/${id}/pantry-applied`,
+        undefined,
+        { signal },
+      );
+      return ReceiptPantryAppliedResponseBodySchema.parse(raw);
     },
   };
 }

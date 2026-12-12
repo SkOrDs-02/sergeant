@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildSpendLine, DAY_FROM, DAY_TO, LINE_W } from "./spendHeroLine";
+import {
+  buildSpendLine,
+  DAY_FROM,
+  DAY_TO,
+  LINE_W,
+  placeNowLabel,
+} from "./spendHeroLine";
 
 describe("buildSpendLine", () => {
   it("starts at 06:00 on the bottom and ends at the now point", () => {
@@ -28,9 +34,73 @@ describe("buildSpendLine", () => {
     expect(line.now.y).toBeLessThan(54);
   });
 
+  const ys = (path: string) =>
+    [...path.matchAll(/V(-?[\d.]+)/g)].map((m) => Number(m[1]));
+
+  it("scales by the cumulative peak when a refund follows a spend", () => {
+    const line = buildSpendLine(
+      [
+        [600, 1000],
+        [720, -300],
+      ],
+      800,
+      null,
+    );
+    for (const y of ys(line.path)) {
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(56);
+    }
+    // Кінець на 700 нижче піку 1000.
+    expect(line.now.y).toBeGreaterThan(ys(line.path)[0]!);
+  });
+
+  it("keeps the line inside the box when the refund equals the spend", () => {
+    const line = buildSpendLine(
+      [
+        [600, 1000],
+        [720, -1000],
+      ],
+      800,
+      null,
+    );
+    for (const y of ys(line.path)) {
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(56);
+    }
+    expect(line.now.y).toBeCloseTo(54, 5);
+  });
+
   it("keeps an overspent day inside the box", () => {
     const line = buildSpendLine([[13 * 60, 900]], 14 * 60, 300);
     expect(line.now.y).toBeGreaterThanOrEqual(0);
     expect(line.planY!).toBeGreaterThan(line.now.y);
+  });
+});
+
+describe("placeNowLabel", () => {
+  const xAt = (minute: number) => buildSpendLine([], minute, null).now.x;
+
+  it("після 23:00 підпис займає місце мітки 23:00, а не стоїть по центру", () => {
+    const p = placeNowLabel(xAt(23 * 60 + 11));
+    expect(p).toEqual({
+      leftPct: 100,
+      align: "end",
+      showStart: true,
+      showEnd: false,
+    });
+  });
+
+  it("зранку підпис займає місце мітки 06:00", () => {
+    const p = placeNowLabel(xAt(6 * 60 + 30));
+    expect(p.align).toBe("start");
+    expect(p.showStart).toBe(false);
+    expect(p.showEnd).toBe(true);
+  });
+
+  it("вдень підпис стоїть під точкою, обидві крайні мітки видно", () => {
+    const p = placeNowLabel(xAt(14 * 60 + 30));
+    expect(p.align).toBe("center");
+    expect(p.leftPct).toBeCloseTo(50, 0);
+    expect(p.showStart && p.showEnd).toBe(true);
   });
 });

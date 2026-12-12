@@ -2,11 +2,14 @@ import { Card } from "@shared/components/ui/Card";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { pluralUa } from "@sergeant/shared";
 
+import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
 import { cn } from "@shared/lib/ui/cn";
 import { AssetsLiabilitiesBar } from "./AssetsBars";
 import type { useAssetsState } from "./useAssetsState";
+
+const debtAssets = messages.finyk.debtAssets;
 
 type State = ReturnType<typeof useAssetsState>;
 
@@ -16,8 +19,14 @@ export function AssetsNetworthCard({
   totalDebt,
   showBalance,
   nonUahManualAssetCount = 0,
+  onSetFxRate,
+  onAddAsset,
 }: Pick<State, "networth" | "totalAssets" | "totalDebt" | "showBalance"> & {
   nonUahManualAssetCount?: number;
+  /** «Вказати курс» на банері виключеного валютного активу. */
+  onSetFxRate?: (() => void) | undefined;
+  /** «Додати актив» під рядком-поясненням для порожнього капіталу. */
+  onAddAsset?: (() => void) | undefined;
 }) {
   const isEmpty = totalAssets + totalDebt === 0;
   const body = (
@@ -64,7 +73,25 @@ export function AssetsNetworthCard({
             nonUahManualAssetCount,
             messages.finyk.nonUahAssetsExcluded,
           )}
+          {onSetFxRate && (
+            <>
+              {" "}
+              <Button variant="text" size="sm" onClick={onSetFxRate}>
+                {debtAssets.fxExcludedAction}
+              </Button>
+            </>
+          )}
         </p>
+      )}
+      {isEmpty && onAddAsset && (
+        <div className="mt-2 space-y-1">
+          <p className="text-style-caption text-text">
+            {debtAssets.networthExplain}
+          </p>
+          <Button variant="text" size="sm" onClick={onAddAsset}>
+            {debtAssets.networthAddAsset}
+          </Button>
+        </div>
       )}
       {showBalance ? (
         <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 pt-4 border-t border-line text-style-label">

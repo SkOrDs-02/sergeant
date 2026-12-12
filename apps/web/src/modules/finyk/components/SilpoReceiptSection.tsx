@@ -28,6 +28,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
 import { messages } from "@shared/i18n/uk";
 import { formatReceiptQty } from "@shared/lib/format/receiptQty";
 import { suggestSplitsFromReceiptItems } from "@sergeant/finyk-domain/domain/receiptSplitSuggestion";
@@ -157,6 +158,7 @@ export function SilpoReceiptSection({
   existingSplitsCount = 0,
 }: SilpoReceiptSectionProps) {
   const copy = messages.finyk.silpoReceipt;
+  const hidden = useBalanceHidden();
   const navigate = useNavigate();
   // Свідомо БЕЗ `useToast`: ця секція рендериться в деталях кожної
   // витратної транзакції, а `ToastProvider` є не в кожному з тих дерев —
@@ -350,7 +352,11 @@ export function SilpoReceiptSection({
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums text-text">
-                    <Money amount={split.amount} kopecks />
+                    {hidden ? (
+                      HIDDEN_AMOUNT_MASK
+                    ) : (
+                      <Money amount={split.amount} kopecks />
+                    )}
                   </span>
                 </li>
               );
@@ -399,7 +405,11 @@ export function SilpoReceiptSection({
                   )}
                 </div>
                 <p className="shrink-0 tabular-nums text-text">
-                  <Money amount={item.priceKop / 100} kopecks />
+                  {hidden ? (
+                    HIDDEN_AMOUNT_MASK
+                  ) : (
+                    <Money amount={item.priceKop / 100} kopecks />
+                  )}
                 </p>
               </li>
             );

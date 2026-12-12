@@ -453,10 +453,12 @@ describe("FinykSection interactions", () => {
     });
     mockedDisconnect.mockResolvedValue(undefined);
     renderSection();
-    fireEvent.click(await screen.findByText("Відʼєднати"));
+    fireEvent.click(await screen.findByText("Відключити Monobank"));
 
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByText("Вийти"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Лишити історію" }),
+    );
     await waitFor(() => expect(mockedDisconnect).toHaveBeenCalledTimes(1));
   });
 
@@ -588,14 +590,16 @@ describe("FinykSection interactions", () => {
     mockedDisconnect.mockRejectedValue(new Error("Не вдалося відʼєднатися"));
     const { client } = renderSection();
 
-    fireEvent.click(await screen.findByText("Відʼєднати"));
+    fireEvent.click(await screen.findByText("Відключити Monobank"));
     const removeQueries = vi.spyOn(client, "removeQueries");
     fireEvent.click(
-      within(await screen.findByRole("alertdialog")).getByText("Вийти"),
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Лишити історію",
+      }),
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Не вдалося відʼєднатися",
+      "Не вдалося відключити Monobank. Спробуй ще раз.",
     );
     expect(removeQueries).not.toHaveBeenCalled();
     expect(client.getQueryData(finykKeys.monoSyncState)).toEqual(activeState);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { pluralUa } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n";
 import {
@@ -36,6 +37,13 @@ export interface TransactionsHeaderProps {
 
 const copy = messages.finyk.analyticsPage;
 
+/** «1 прихована», «3 приховані», «5 прихованих» (операція — жіночий рід). */
+const HIDDEN_FORMS = {
+  one: "прихована",
+  few: "приховані",
+  many: "прихованих",
+} as const;
+
 /**
  * Top header for the Transactions page: month switcher on the left,
  * action buttons (toggle-hidden / select-mode) on the right.
@@ -64,7 +72,7 @@ export function TransactionsHeader({
 }: TransactionsHeaderProps) {
   const [picking, setPicking] = useState(false);
   return (
-    // На 360 px навігація місяцем і три текст-кнопки («N прих.», «Експорт»,
+    // На 360 px навігація місяцем і три текст-кнопки («N приховані», «Експорт»,
     // «Вибрати») у ряд не вміщаються, тож дії переносяться під місяць.
     <div className="flex flex-wrap items-center justify-between gap-x-2 mb-3">
       <PeriodNav
@@ -106,10 +114,12 @@ export function TransactionsHeader({
           <>
             {hiddenCount > 0 && (
               <Button variant="text" onClick={() => setShowHidden((v) => !v)}>
-                {showHidden ? "Сховати прих." : `${hiddenCount} прих.`}
+                {showHidden
+                  ? "Сховати приховані"
+                  : `${hiddenCount} ${pluralUa(hiddenCount, HIDDEN_FORMS)}`}
               </Button>
             )}
-            {/* Експорт стоїть поруч із «прих.» і режимом вибору — у тому
+            {/* Експорт стоїть поруч із «приховані» і режимом вибору — у тому
                 самому кластері дій над видимим списком. Ховається разом із
                 ними в select-режимі: вивантажувати те, що людина зараз
                 перебирає, означало б віддати файл із проміжного стану. */}

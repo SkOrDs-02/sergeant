@@ -23,9 +23,11 @@
  */
 import { Suspense, useState } from "react";
 import { AddAction } from "@shared/components/ui/CornerAction";
+import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { Spinner } from "@shared/components/ui/Spinner";
 import { useToast } from "@shared/hooks/useToast";
+import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { messages } from "@shared/i18n/uk";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain";
 import type { ManualExpenseWriteThroughStorage } from "../hooks/manualExpenseWriteThrough";
@@ -91,38 +93,60 @@ export function FinykScanEntryPoints({
   const toast = useToast();
   const auth = useAuthOptional();
   const [showReceiptScan, setShowReceiptScan] = useState(false);
+  const [showAccountGate, setShowAccountGate] = useState(false);
+  // `null` is possible only in isolated component tests; the production
+  // tree always mounts AuthProvider, where a missing user means anonymous.
+  const isAnonymous = auth !== null && !auth.user;
   const requireAccount = (open: () => void) => {
-    // `null` is possible only in isolated component tests; the production
-    // tree always mounts AuthProvider, where a missing user means anonymous.
-    if (auth === null || auth.user) {
+    if (!isAnonymous) {
       open();
       return;
     }
-    toast.info("Для сканування чеків і документів увійди в акаунт.");
-    onOpenAuth();
+    // Не викидаємо на /sign-in мовчки: спершу пояснення й вибір.
+    setShowAccountGate(true);
   };
   const src = messages.finyk.addSources;
+  const gate = messages.finyk.scanAccountGate;
+  const hintFor = (hint: string) =>
+    isAnonymous ? src.accountRequiredHint : hint;
 
   return (
     <>
       {showCorner && (
         <AddAction
+          // Колонки Фініка `max-w-4xl`; без цього кнопка висить посеред списку.
+          className="max-w-4xl"
           sources={[
             { id: "manual", ...src.manual, onSelect: onAddExpense },
             {
               id: "receipt",
               ...src.receipt,
+              hint: hintFor(src.receipt.hint),
               onSelect: () => requireAccount(() => setShowReceiptScan(true)),
             },
             {
               id: "import",
               ...src.import,
+              hint: hintFor(src.import.hint),
               onSelect: () =>
                 requireAccount(() => onBulkImportOpenChange(true)),
             },
           ]}
         />
       )}
+
+      <ConfirmDialog
+        open={showAccountGate}
+        title={gate.title}
+        description={gate.description}
+        confirmLabel={gate.confirm}
+        cancelLabel={gate.cancel}
+        onConfirm={() => {
+          setShowAccountGate(false);
+          onOpenAuth();
+        }}
+        onCancel={() => setShowAccountGate(false)}
+      />
 
       {showReceiptScan && (
         <SectionErrorBoundary title="Не вдалось відкрити сканер чеків">
@@ -132,12 +156,14 @@ export function FinykScanEntryPoints({
               onClose={() => setShowReceiptScan(false)}
               storage={storage}
               onReceiptLinked={onReceiptLinked}
-              onSaved={(alreadyExists) => {
+              onSaved={(alreadyExists, receipt) => {
                 if (alreadyExists) {
                   toast.info("Цей чек уже збережено.");
                 } else {
                   toast.success("Чек збережено.");
                 }
+                // Їжа сама вирішує, чи пропонувати «додати в комору».
+                if (receipt) emitHubBus("receiptPantryOffer", { receipt });
               }}
               customCategories={customCategories}
             />

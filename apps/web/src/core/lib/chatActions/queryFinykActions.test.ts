@@ -701,3 +701,62 @@ describe("handleQueryFinykAction router", () => {
     expect(out).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Підтверджене повернення (рішення власника 2026-11-29)
+// ---------------------------------------------------------------------------
+describe("повернення в тулзах чату", () => {
+  const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+  function seedRefund(): void {
+    __setFinykSqliteStateCacheForTests({
+      txCategories: {
+        b_p: "shopping",
+        b_f: "food",
+        b_r: "refund:shopping|prev:salary",
+      },
+      excludedStatTxIds: ["b_r"],
+    });
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "b_p",
+          date: "2026-03-20",
+          time: sec("2026-03-20T12:00:00+02:00"),
+          description: "Shop",
+          amount: -100000,
+        },
+        {
+          id: "b_f",
+          date: "2026-04-12",
+          time: sec("2026-04-12T12:00:00+03:00"),
+          description: "Food",
+          amount: -200000,
+        },
+        {
+          id: "b_r",
+          date: "2026-04-10",
+          time: sec("2026-04-10T12:00:00+03:00"),
+          description: "Shop refund",
+          amount: 100000,
+        },
+      ] as never[],
+    });
+  }
+
+  it("надлишок повернення не зменшує інші категорії: квітень 2000", () => {
+    seedRefund();
+    const out = call({
+      name: "aggregate_spending",
+      input: { date_from: "2026-04-01", date_to: "2026-04-30" },
+    });
+    expect(out).toMatch(/2\s000 грн усього/);
+  });
+
+  it("маркер повернення не потрапляє до відповіді пошуку", () => {
+    seedRefund();
+    const out = call({ name: "query_transactions", input: { query: "b_r" } });
+    expect(out).toContain("b_r");
+    expect(out).not.toContain("refund:");
+    expect(out).not.toContain("prev:");
+  });
+});

@@ -346,7 +346,24 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // які раніше не мали пакту; росте й `expectedRoutes`. На провайдері не
     // реплеяться (Anthropic/vision-стаби): поведінку тримають
     // `modules/nutrition/*.test.ts`.
-    expect(pact.interactions).toHaveLength(105);
+    // 111, не 105: +6 інтеракцій на 3 НОВИХ маршрутах одноразових нагадувань
+    // з чату (`/reminders`: POST x3, GET x1, DELETE x2; росте й
+    // `expectedRoutes`). На провайдері не реплеяться (потрібні стан
+    // підписок і таблиця `chat_reminders`): поведінку тримає
+    // `modules/reminders/chatReminders.test.ts`.
+    // 112, не 111: +1 інтеракція на НОВОМУ маршруті позначки «чек уже в
+    // коморі» (`POST /finyk/receipts/501/pantry-applied`, міграція 183). На
+    // провайдері не реплеїться, як і решта чек-скану: поведінку тримає
+    // `modules/finyk/receipts/pantryApplied.test.ts`.
+    // 113, не 112: +1 інтеракція на НОВОМУ маршруті спільного кешу категорій
+    // комори (фаза Б pantry-categorization-ai: `POST
+    // /nutrition/category-cache/resolve`); росте й `expectedRoutes`. Дзеркала
+    // (`GET`) немає свідомо: вільні назви несуть персональні дані. На
+    // провайдері не реплеїться (потрібні таблиця кешу й резолвер моделі):
+    // поведінку тримають
+    // `modules/nutrition/category-cache.test.ts` і
+    // `pantryCategoryCache.integration.test.ts`.
+    expect(pact.interactions).toHaveLength(113);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -374,6 +391,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/nutrition/recommend-recipes",
       "POST /api/v1/nutrition/week-plan",
       "POST /api/v1/nutrition/shopping-list",
+      // спільний кеш категорій комори, фаза Б (1 інтеракція / 1 маршрут)
+      "POST /api/v1/nutrition/category-cache/resolve",
       // billing + privat + finyk consumer expansion (10)
       "GET /api/v1/billing/providers",
       "GET /api/v1/billing/status",
@@ -404,6 +423,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/finyk/receipts/analyze",
       "POST /api/v1/finyk/receipts",
       "GET /api/v1/finyk/receipts/501",
+      "POST /api/v1/finyk/receipts/501/pantry-applied",
       "POST /api/v1/finyk/import/screenshot/analyze",
       "POST /api/v1/finyk/import/statement/preview",
       "POST /api/v1/finyk/import/commit",
@@ -445,6 +465,10 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "GET /api/v2/sync/state-hash",
       // ручний Premium з пейволу: 2 інтеракції / 1 новий маршрут
       "POST /api/v1/billing/manual-access",
+      // одноразові нагадування з чату: 6 інтеракцій / 3 маршрути
+      "POST /api/v1/reminders",
+      "GET /api/v1/reminders",
+      "DELETE /api/v1/reminders/7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
     ]);
     const actualRoutes = new Set(
       pact.interactions.map((i) => `${i.request.method} ${i.request.path}`),
@@ -875,6 +899,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // без гривневої суми немає.
     queryMock.mockResolvedValueOnce({ rows: [] });
     queryMock.mockResolvedValueOnce({ rows: sqlRows });
+    queryMock.mockResolvedValueOnce({ rows: [] }); // надгробки deletedIds
 
     const app = createApp();
     const res = await request(app)
@@ -924,6 +949,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     }));
     queryMock.mockResolvedValueOnce({ rows: [] });
     queryMock.mockResolvedValueOnce({ rows: sqlRows });
+    queryMock.mockResolvedValueOnce({ rows: [] }); // надгробки deletedIds
 
     const app = createApp();
     const res = await request(app)

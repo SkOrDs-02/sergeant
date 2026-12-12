@@ -18,6 +18,7 @@
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { enqueueOutboxUpsert } from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
+import { stagedRowIds } from "../../../../core/syncEngine/stagedWriteClient.js";
 import { softDeleteRemovedChildren } from "./adapter.sql.js";
 
 export async function reconcileRemovedChildren(
@@ -35,12 +36,22 @@ export async function reconcileRemovedChildren(
     keepIds.length > 0
       ? ` AND id NOT IN (${keepIds.map(() => "?").join(",")})`
       : "";
-  const doomed = await client.all<{ id: string }>(
-    `SELECT id FROM ${tableName}
+  // AI-DANGER: у пакеті (`stagedWriteClient.ts`) читання не бачать його ж
+  // записів. Рядок, який пакет уже переписав раніше (вправа, перенесена з
+  // цього тренування в інше, оброблене першим), тут ще виглядає «нашим» і
+  // потрапив би під каскад разом зі своїми підходами. Сам `UPDATE` нижче
+  // його не зачепить (на коміті в нього вже інший батько й `updated_at` =
+  // `clientTs`), а от tombstone-и в черзі й апдейт осиротілих підходів за
+  // списком id зачепили б, тому такі id відкидаємо.
+  const written = stagedRowIds(client, tableName);
+  const doomed = (
+    await client.all<{ id: string }>(
+      `SELECT id FROM ${tableName}
       WHERE ${parentCol} = ? AND user_id = ? AND deleted_at IS NULL${notIn}
         AND updated_at < ?`,
-    [parentId, userId, ...keepIds, clientTs],
-  );
+      [parentId, userId, ...keepIds, clientTs],
+    )
+  ).filter(({ id }) => !written.has(id));
 
   await softDeleteRemovedChildren(
     client,
@@ -68,12 +79,15 @@ export async function reconcileRemovedChildren(
   if (tableName === "fizruk_workout_items" && doomed.length > 0) {
     const ph = doomed.map(() => "?").join(",");
     const doomedIds = doomed.map((d) => d.id);
-    const orphanSets = await client.all<{ id: string }>(
-      `SELECT id FROM fizruk_workout_sets
+    const writtenSets = stagedRowIds(client, "fizruk_workout_sets");
+    const orphanSets = (
+      await client.all<{ id: string }>(
+        `SELECT id FROM fizruk_workout_sets
         WHERE workout_item_id IN (${ph}) AND user_id = ?
           AND deleted_at IS NULL AND updated_at < ?`,
-      [...doomedIds, userId, clientTs],
-    );
+        [...doomedIds, userId, clientTs],
+      )
+    ).filter(({ id }) => !writtenSets.has(id));
     if (orphanSets.length > 0) {
       await client.run(
         `UPDATE fizruk_workout_sets

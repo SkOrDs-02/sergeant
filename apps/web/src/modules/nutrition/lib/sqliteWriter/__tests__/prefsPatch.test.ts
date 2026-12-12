@@ -3,6 +3,7 @@ import { createElement, useEffect, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import {
+  NUTRITION_PREFS_DERIVED_KEYS,
   normalizeNutritionPrefs,
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
@@ -172,6 +173,235 @@ describe("computePrefsPatch (data-04)", () => {
     });
     const keys = computePrefsPatch(mk(["oven"]), mk([]))?.keys ?? {};
     expect(keys["kitchenEquipment"]).toEqual([]);
+  });
+
+  describe("сирий prev: дефолти ключів, яких не було локально, не їдуть", () => {
+    const rawPrev = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(o),
+    });
+    const normNext = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(o)),
+    });
+
+    it("prev без kcal/шаблонів/води, зміна одного ключа -> лише він", () => {
+      const prevObj = { goal: "balanced", servings: 1 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, servings: 3 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ servings: 3 });
+    });
+
+    it("відсутній у prev ключ змінено на недефолтне -> ключ є", () => {
+      const prevObj = { goal: "balanced" };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, dailyTargetKcal: 2100 }),
+        )?.keys ?? {};
+      // Нормалізація сама вимикає адаптивну ціль при заданій ручній: теж недефолт.
+      expect(keys).toEqual({
+        dailyTargetKcal: 2100,
+        adaptiveGoalEnabled: false,
+      });
+    });
+
+    it("ключ був у prev і став дефолтом -> ключ є (явне скидання)", () => {
+      const prevObj = { waterGoalMl: 2500 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, waterGoalMl: 2000 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ waterGoalMl: 2000 });
+    });
+
+    it("prev порожній обʼєкт, одна недефолтна зміна -> лише вона", () => {
+      const keys =
+        computePrefsPatch(rawPrev({}), normNext({ reminderHour: 8 }))?.keys ??
+        {};
+      expect(keys).toEqual({ reminderHour: 8 });
+    });
+
+    it("техніка: ключі, яких не було в prev, їдуть парою", () => {
+      const keys =
+        computePrefsPatch(
+          rawPrev({}),
+          normNext({ kitchenEquipment: ["oven"], kitchenEquipmentCustom: [] }),
+        )?.keys ?? {};
+      expect(keys["kitchenEquipment"]).toEqual(["oven"]);
+      expect(keys["kitchenEquipmentCustom"]).toEqual([]);
+    });
+  });
+
+  describe("сирий prev: порівняння з показаним (normalize(prev)), не з дефолтами", () => {
+    const rawPrev = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(o),
+    });
+    const normNext = (o: Record<string, unknown>) => ({
+      ...base,
+      prefsJson: JSON.stringify(normalizeNutritionPrefs(o)),
+    });
+
+    it("блокер: ручна ціль без adaptiveGoalEnabled, вмикання автокалібрування -> ключ їде", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const shown = normalizeNutritionPrefs(prevObj);
+      expect(shown.adaptiveGoalEnabled).toBe(false);
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            adaptiveGoalEnabled: true,
+            adaptiveGoalLastUpdatedAt: null,
+          }),
+        )?.keys ?? {};
+      expect(keys["adaptiveGoalEnabled"]).toBe(true);
+      // `adaptiveGoalLastUpdatedAt: null` збігається з показаним: не їде.
+      expect("adaptiveGoalLastUpdatedAt" in keys).toBe(false);
+    });
+
+    it("вимкнений-за-замовчуванням тумблер + зміна adaptiveGoalLastUpdatedAt -> обидва", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            adaptiveGoalEnabled: true,
+            adaptiveGoalLastUpdatedAt: "2026-11-30T10:00:00.000Z",
+          }),
+        )?.keys ?? {};
+      expect(keys).toEqual({
+        adaptiveGoalEnabled: true,
+        adaptiveGoalLastUpdatedAt: "2026-11-30T10:00:00.000Z",
+      });
+    });
+
+    it("вмикання автокалібрування разом зі зміною цілі -> обидва ключі", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            dailyTargetKcal: 2300,
+            adaptiveGoalEnabled: true,
+          }),
+        )?.keys ?? {};
+      expect(keys).toEqual({
+        dailyTargetKcal: 2300,
+        adaptiveGoalEnabled: true,
+      });
+    });
+
+    it("блокер: сирий prev без цілі й adaptiveGoalEnabled, автокалібрування пише ціль -> патч несе і adaptiveGoalEnabled", () => {
+      const prevObj = { waterGoalMl: 2000 };
+      expect(normalizeNutritionPrefs(prevObj).adaptiveGoalEnabled).toBe(true);
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({
+            ...prevObj,
+            dailyTargetKcal: 2250,
+            adaptiveGoalEnabled: true,
+          }),
+        )?.keys ?? {};
+      expect(keys["dailyTargetKcal"]).toBe(2250);
+      expect(keys["adaptiveGoalEnabled"]).toBe(true);
+    });
+
+    it("ручна ціль при показаному true -> патч несе adaptiveGoalEnabled:false разом із ціллю", () => {
+      const prevObj = { waterGoalMl: 2000 };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, dailyTargetKcal: 2400 }),
+        )?.keys ?? {};
+      expect(keys["dailyTargetKcal"]).toBe(2400);
+      expect(keys["adaptiveGoalEnabled"]).toBe(false);
+    });
+
+    it("ручна ціль при показаному false (prev без adaptiveGoalEnabled) -> патч несе adaptiveGoalEnabled:false", () => {
+      const prevObj = { dailyTargetKcal: 2100 };
+      const keys =
+        computePrefsPatch(rawPrev(prevObj), normNext({ dailyTargetKcal: 2300 }))
+          ?.keys ?? {};
+      expect(keys).toEqual({
+        dailyTargetKcal: 2300,
+        adaptiveGoalEnabled: false,
+      });
+    });
+
+    it("prev без dailyTargetKcal, зміна іншого ключа -> adaptiveGoalEnabled немає", () => {
+      const prevObj = { goal: "balanced" };
+      const keys =
+        computePrefsPatch(
+          rawPrev(prevObj),
+          normNext({ ...prevObj, waterGoalMl: 2500 }),
+        )?.keys ?? {};
+      expect(keys).toEqual({ waterGoalMl: 2500 });
+      expect("adaptiveGoalEnabled" in keys).toBe(false);
+    });
+
+    it("property: патч = змінений відносно показаного/сирого, 200 пар", () => {
+      const pool: Record<string, unknown[]> = {
+        dailyTargetKcal: [1800, 2100],
+        waterGoalMl: [1500, 2000, 2500],
+        servings: [1, 2, 3],
+        reminderHour: [8, 12, 20],
+        adaptiveGoalEnabled: [true, false],
+        goal: ["balanced", "cut"],
+        timeMinutes: [25, 40],
+      };
+      const names = Object.keys(pool);
+      let seed = 12345;
+      const rnd = (n: number) => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return Math.floor((seed / 4294967296) * n);
+      };
+      const eq = (a: unknown, b: unknown) =>
+        JSON.stringify(a) === JSON.stringify(b);
+      for (let i = 0; i < 200; i += 1) {
+        const prevObj: Record<string, unknown> = {};
+        for (const nm of names) {
+          if (rnd(2) === 1) {
+            const vals = pool[nm]!;
+            prevObj[nm] = vals[rnd(vals.length)];
+          }
+        }
+        const k = names[rnd(names.length)]!;
+        const vals = pool[k]!;
+        const changed = vals[rnd(vals.length)];
+        const nextRaw = { ...prevObj, [k]: changed };
+        const shown = normalizeNutritionPrefs(prevObj) as unknown as Record<
+          string,
+          unknown
+        >;
+        const nextN = normalizeNutritionPrefs(nextRaw) as unknown as Record<
+          string,
+          unknown
+        >;
+        const patch = computePrefsPatch(rawPrev(prevObj), normNext(nextRaw));
+        const pk = patch?.keys ?? {};
+        if (!eq(shown[k], nextN[k])) expect(k in pk).toBe(true);
+        for (const j of Object.keys(nextN)) {
+          const ref = j in prevObj ? prevObj[j] : shown[j];
+          // Залежний ключ (виводиться з ключа-джерела) їде разом із джерелом.
+          const withSource =
+            !(j in prevObj) &&
+            Object.entries(NUTRITION_PREFS_DERIVED_KEYS).some(
+              ([src, deps]) => deps.includes(j) && src in pk,
+            );
+          expect(j in pk, `i=${i} key=${j}`).toBe(
+            !eq(ref, nextN[j]) || withSource,
+          );
+        }
+      }
+    });
   });
 
   it("без prev (перше створення) -> повна заміна", () => {

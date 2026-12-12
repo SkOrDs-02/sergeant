@@ -116,8 +116,30 @@ describe("logMeasurement", () => {
       input: { weight_kg: 82.5 },
     });
     expect(typeof result).toBe("string");
-    expect(result).toContain("weightKg=82.5");
+    expect(result).toContain("вага 82,5 кг");
     expect(mockTriggerDualWrite).toHaveBeenCalledOnce();
+  });
+
+  it("записує передпліччя і не показує внутрішні ключі у відповіді", () => {
+    const result = logMeasurement({
+      name: "log_measurement",
+      input: { forearm_l_cm: 28, waist_cm: 82 },
+    }) as string;
+    expect(result).toContain("ліве передпліччя 28 см");
+    expect(result).toContain("талія 82 см");
+    expect(result).not.toMatch(/Cm=|Kg=/);
+  });
+
+  // Аудит стверджував, що на холодному кеші запис «перезаписує» заміри.
+  // Хибно: `peekFizrukDualWriteState` будується з того самого кешу, тож
+  // холодний (порожній) prev дає лише upsert нового рядка, без delete.
+  it("на холодному кеші будує next лише з нового рядка (без видалень)", () => {
+    logMeasurement({ name: "log_measurement", input: { waist_cm: 80 } });
+    const arg = mockExtract.mock.calls[0]?.[0] as unknown as Array<{
+      waistCm?: number;
+    }>;
+    expect(arg).toHaveLength(1);
+    expect(arg[0]?.waistCm).toBe(80);
   });
 
   // W1-WEIGHT-SOT стадія 2: до цього патча мосту не було взагалі — тул
@@ -141,9 +163,9 @@ describe("logMeasurement", () => {
       name: "log_measurement",
       input: { weight_kg: 80, waist_cm: 90, body_fat_pct: 18 },
     });
-    expect(result).toContain("weightKg");
-    expect(result).toContain("waistCm");
-    expect(result).toContain("bodyFatPct");
+    expect(result).toContain("вага 80 кг");
+    expect(result).toContain("талія 90 см");
+    expect(result).toContain("відсоток жиру 18 %");
     expect(mockTriggerDualWrite).toHaveBeenCalledOnce();
   });
 
@@ -195,7 +217,7 @@ describe("logMeasurement", () => {
       name: "log_measurement",
       input: { neck_cm: 38 },
     });
-    expect(result).toContain("neckCm=38");
+    expect(result).toContain("шия 38 см");
   });
 
   // Канонічна межа MEASUREMENT_BOUNDS.weightKg = {20, 400} — сервер
@@ -225,7 +247,7 @@ describe("logMeasurement", () => {
         name: "log_measurement",
         input: { weight_kg: 20 },
       });
-      expect(result).toContain("weightKg=20");
+      expect(result).toContain("вага 20 кг");
       expect(mockTriggerDualWrite).toHaveBeenCalledOnce();
     });
 
@@ -234,7 +256,7 @@ describe("logMeasurement", () => {
         name: "log_measurement",
         input: { weight_kg: 400 },
       });
-      expect(result).toContain("weightKg=400");
+      expect(result).toContain("вага 400 кг");
       expect(mockTriggerDualWrite).toHaveBeenCalledOnce();
     });
 
@@ -295,7 +317,7 @@ describe("logMeasurement · межі MEASUREMENT_BOUNDS", () => {
     const result = logMeasurement(
       makeAction({ waist_cm: 300, body_fat_pct: 1, weight_kg: 20 }),
     );
-    expect(result).toContain("waistCm=300");
+    expect(result).toContain("талія 300 см");
     expect(mockTriggerDualWrite).toHaveBeenCalledOnce();
   });
 });

@@ -215,6 +215,13 @@ export const STORAGE_KEYS = {
    */
   FINYK_SHOW_BALANCE: "finyk_show_balance_v1",
   /**
+   * Дзеркало першого кадру для «Приховати суми» (web): пишеться ЛИШЕ одразу
+   * після оновлення SQLite-кешу Фініка (`refreshFinykSqliteState`), читається
+   * синхронно до прогріву кешу. `"0"` = суми приховано, `"1"` = показано.
+   * Не джерело правди (SQLite перекриває). Префікс `finyk_` — чиститься на виході.
+   */
+  FINYK_SHOW_BALANCE_FIRST_PAINT: "finyk_show_balance_fp_v1",
+  /**
    * @deprecated Stage 8 PR #057k-tombstone — use SQLite `finyk_hidden_accounts`.
    * @removeBy 2027-03-01
    */

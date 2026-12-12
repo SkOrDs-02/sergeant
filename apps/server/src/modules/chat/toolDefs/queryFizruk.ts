@@ -34,7 +34,42 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
           description:
             "Максимум тренувань у списку, 1-50 (опційно, default 15)",
         },
+        workout_id: {
+          type: "string",
+          description:
+            "ID тренування: покаже всі підходи з id вправ (для edit_set)",
+        },
       },
+    },
+  },
+  {
+    name: "query_body_log",
+    description:
+      "Динаміка показника тіла за період: вага, заміри (талія, груди, стегна, шия, % жиру), сон, енергія, настрій. Read-only. Для 'як змінювалась талія', 'скільки я спав'. Повертає перше, останнє, мін, макс і останні записи.",
+    input_schema: {
+      type: "object",
+      properties: {
+        metric: {
+          type: "string",
+          enum: [
+            "weight",
+            "body_fat",
+            "waist",
+            "chest",
+            "hips",
+            "neck",
+            "sleep",
+            "energy",
+            "mood",
+          ],
+          description: "Показник",
+        },
+        period_days: {
+          type: "number",
+          description: "За скільки днів, 1-365 (опційно, default 30)",
+        },
+      },
+      required: ["metric"],
     },
   },
   {
@@ -73,6 +108,22 @@ export const QUERY_FIZRUK_TOOLS: AnthropicTool[] = [
             "Скільки топ-вправ і топ-мʼязів повернути, 1-20 (опційно, default 8)",
         },
       },
+    },
+  },
+  {
+    name: "list_fizruk_items",
+    description:
+      "Шаблони тренувань (id для start_workout template_id), вбудовані програми з активною та її днем сьогодні (id для set_active_program і start_workout program_day) і травми з id та датами. Read-only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["templates", "programs", "injuries"],
+          description: "Що показати",
+        },
+      },
+      required: ["kind"],
     },
   },
 ];

@@ -43,6 +43,7 @@
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
+import { coreMessages } from "@shared/i18n/uk.core";
 import type { MealTypeId } from "@sergeant/nutrition-domain";
 import { formatNumberUk } from "@sergeant/shared";
 import { REMAINING_TODAY_LABEL } from "../lib/nextMealLabel";
@@ -63,7 +64,11 @@ export interface MealStripSegment {
 
 export interface MealStripMacro {
   label: string;
-  consumed: number;
+  /**
+   * `null` — спожите ще невідоме (перший pull свіжого пристрою ще йде):
+   * рендериться тире без одиниці, а не «0 г», бо нуль читався б як факт.
+   */
+  consumed: number | null;
   /** `0` means "no goal for this macro" — renders fact only (рішення 4). */
   goal: number;
   unit?: string;
@@ -314,6 +319,25 @@ export function MealStrip({
           // тож смуга суперечила числу над собою (знахідка PR-N7, аудит
           // 2026-09-13). Порожній трек читається як «цілі немає», і це
           // правда; число поруч несе сам факт спожитого.
+          if (m.consumed == null) {
+            // Перший pull ще йде: спожите невідоме. Тире замість «0 г» і
+            // порожній трек; ціль, якщо вже відома, лишається знаменником.
+            return (
+              <li key={m.label} className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
+                  <span>{m.label}</span>
+                  <span className="whitespace-nowrap">
+                    —{m.goal > 0 ? ` / ${m.goal} ${unit}` : ""}
+                  </span>
+                </div>
+                <div
+                  role="img"
+                  aria-label={`${m.label}: ${coreMessages.firstCloudPull.loadingTitle}`}
+                  className="h-[3px] rounded-[3px] bg-line overflow-hidden"
+                />
+              </li>
+            );
+          }
           const pct =
             m.goal > 0
               ? Math.min(100, Math.round((m.consumed / m.goal) * 100))

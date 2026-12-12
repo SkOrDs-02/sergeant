@@ -13,6 +13,8 @@ import {
   depositValueMinor,
   fundValueMinor,
   isAssetMatured,
+  isOvdpWithdrawalCountAmbiguous,
+  ovdpLots,
   ovdpCouponWindow,
   ovdpUpcomingCoupons,
   ovdpValueMinor,
@@ -278,5 +280,70 @@ describe("курс і капітал", () => {
       today: "2026-03-01",
     });
     expect(summary.manualAssetTotal).toBe(100);
+  });
+});
+
+describe("ОВДП: повернення без кількості", () => {
+  const params = {
+    nominalMinor: 100_000,
+    couponRatePct: 16,
+    couponsPerYear: 2,
+    maturityDate: "2027-01-01",
+    taxPct: 0,
+  };
+  const buy = () => ev("contribution", "2026-01-01", 970_000, { count: 10 });
+  const held = (events: AssetEvent[], today: string) =>
+    ovdpLots({ events, ovdp: params }, today).reduce((n, l) => n + l.count, 0);
+
+  it("купон 31,80 і 800 як повернення облігацій не знімає", () => {
+    for (const amt of [3_180, 80_000]) {
+      const w = ev("withdrawal", "2026-07-01", amt);
+      const a = { events: [buy(), w], ovdp: params };
+      expect(held(a.events, "2026-07-02")).toBe(10);
+      expect(isOvdpWithdrawalCountAmbiguous(a, w)).toBe(true);
+    }
+  });
+
+  it("повне погашення 10 000 і 10 800 (з купоном) знімає всі 10", () => {
+    for (const amt of [1_000_000, 1_080_000]) {
+      const w = ev("withdrawal", "2027-01-01", amt);
+      const a = { events: [buy(), w], ovdp: params };
+      expect(held(a.events, "2027-01-02")).toBe(0);
+      expect(isOvdpWithdrawalCountAmbiguous(a, w)).toBe(false);
+    }
+  });
+
+  it("продаж 4 з 10 за близькою до розрахункової ціною: 4; 4 600 неоднозначно", () => {
+    const ok = ev("withdrawal", "2026-09-01", 400_000);
+    expect(held([buy(), ok], "2026-09-02")).toBe(6);
+    const bad = ev("withdrawal", "2026-09-01", 460_000);
+    expect(held([buy(), bad], "2026-09-02")).toBe(10);
+    expect(
+      isOvdpWithdrawalCountAmbiguous(
+        { events: [buy(), bad], ovdp: params },
+        bad,
+      ),
+    ).toBe(true);
+  });
+
+  it("два повернення поспіль", () => {
+    const b = buy();
+    const w1 = ev("withdrawal", "2026-08-01", 300_000);
+    const w2 = ev("withdrawal", "2026-09-01", 300_000);
+    // 3 000 / ~1 010 = 2,97 -> 3 шт.; потім ще 3 шт.
+    expect(held([b, w1, w2], "2026-09-02")).toBe(4);
+  });
+
+  it("повернення більше, ніж є, нічого не знімає", () => {
+    const w = ev("withdrawal", "2026-09-01", 2_000_000);
+    expect(held([buy(), w], "2026-09-02")).toBe(10);
+  });
+
+  it("явний count має пріоритет", () => {
+    const w = ev("withdrawal", "2026-09-01", 460_000, { count: 4 });
+    expect(held([buy(), w], "2026-09-02")).toBe(6);
+    expect(
+      isOvdpWithdrawalCountAmbiguous({ events: [buy(), w], ovdp: params }, w),
+    ).toBe(false);
   });
 });

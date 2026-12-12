@@ -110,4 +110,35 @@ describe("AssetsMonoCards", () => {
       expect(screen.queryByText(/борг/)).toBeNull();
     });
   });
+
+  it("без банку: один рядок підказки й кнопка «Підключити Monobank» замість порожньої групи", () => {
+    const onConnectBank = vi.fn();
+    render(
+      <AssetsMonoCards
+        accounts={[]}
+        hiddenAccounts={[]}
+        toggleHideAccount={vi.fn()}
+        showBalance
+        onConnectBank={onConnectBank}
+      />,
+    );
+    expect(screen.getByText("Monobank ще не підключено")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Підключити Monobank" }),
+    );
+    expect(onConnectBank).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /налаштування/ })).toBeNull();
+  });
+
+  it("з картками підказки підключення немає", () => {
+    render(
+      <AssetsMonoCards
+        accounts={accounts}
+        hiddenAccounts={[]}
+        toggleHideAccount={vi.fn()}
+        showBalance
+      />,
+    );
+    expect(screen.queryByText(/зʼявляться тут/)).toBeNull();
+  });
 });

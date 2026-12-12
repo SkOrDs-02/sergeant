@@ -23,11 +23,27 @@
 /** Як повертати рядки: масивами значень чи обʼєктами по іменах колонок. */
 export type SqliteRowMode = "array" | "object";
 
+/** Стейтмент пакета {@link SqliteConnection.batch}. */
+export interface SqliteBatchStatement {
+  readonly sql: string;
+  readonly bind: readonly unknown[];
+}
+
 export interface SqliteConnection {
   /** SQL без параметрів і без результату (DDL, скрипти міграцій). */
   exec(sql: string): Promise<void>;
   /** SQL із параметрами, без результату. */
   run(sql: string, bind: readonly unknown[]): Promise<void>;
+  /**
+   * Кілька стейтментів однією транзакцією: або лягають усі, або жоден.
+   * Між ними не вклинюється жоден інший запит до цього зʼєднання.
+   */
+  batch(statements: readonly SqliteBatchStatement[]): Promise<void>;
+  /**
+   * `false` — `batch` не атомарний (воркер старішої версії): стейтменти
+   * йдуть по одному. Відсутнє поле означає «атомарний».
+   */
+  readonly supportsBatch?: boolean | undefined;
   /** SQL із параметрами, з рядками результату. */
   all(
     sql: string,

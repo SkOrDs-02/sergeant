@@ -133,7 +133,8 @@ export function useReceiptSave({
         },
         // Чек людина відсканувала сама: це записана витрата для Рутини.
         undefined,
-        { userAction: true },
+        // Скан чека: дія людини (Рутина), але не ручний ввід для аналітики.
+        { userAction: true, source: "receipt" },
       );
     },
   });

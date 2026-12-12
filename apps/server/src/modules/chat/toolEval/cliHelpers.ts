@@ -50,3 +50,16 @@ export function filterCasesByName(
   }
   return picked;
 }
+
+/**
+ * Аргументи CLI без розділювача `--`, який pnpm 9 передає скрипту дослівно.
+ *
+ * `pnpm eval:models -- --dry-run` саме так записано в докстрінгах стендів і в
+ * доках замірів, але `parseArgs` читає `--` як «далі лише позиційні» і падає
+ * з `ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL` на першому ж прапорці. Знімаємо
+ * лише провідний `--`: розділювач усередині списку лишається як був.
+ */
+export function cliArgs(argv: readonly string[] = process.argv): string[] {
+  const args = argv.slice(2);
+  return args[0] === "--" ? args.slice(1) : args;
+}

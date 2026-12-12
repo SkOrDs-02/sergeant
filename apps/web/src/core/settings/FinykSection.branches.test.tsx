@@ -295,11 +295,19 @@ describe("FinykSection branch gaps", () => {
   it("shows the Monobank disconnect title in the confirm modal", async () => {
     mockedSyncState.mockResolvedValue(ACTIVE);
     renderSection();
-    fireEvent.click(await screen.findByText("Відʼєднати"));
-    const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText("Вийти з Monobank?")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("Відключити Monobank"));
+    const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByText(/Операції з Monobank перестануть надходити/),
+      within(dialog).getByText("Відключення Monobank"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Нові операції з банку надходити не будуть/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Лишити історію" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Видалити операції банку" }),
     ).toBeInTheDocument();
   });
 

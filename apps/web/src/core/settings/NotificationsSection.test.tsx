@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { useState } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSettingsSection } from "../../test/helpers/collapsibleSection";
@@ -80,14 +81,32 @@ vi.mock("@shared/hooks/usePushNotifications", () => ({
 }));
 // Серверні налаштування (Сержант і стеля нагадувань) читаються з
 // `/api/me/preferences`; решта `@shared/api` лишається справжньою.
-vi.mock("@shared/api", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  meApi: meApiMock,
-}));
+vi.mock("@shared/api", async (importOriginal) => {
+  const original = await importOriginal<{ apiClient: object }>();
+  return {
+    ...original,
+    meApi: meApiMock,
+    // Підгрупа «Нагадування з чату» читає список: тут він порожній.
+    apiClient: {
+      ...original.apiClient,
+      reminders: { list: async () => ({ reminders: [] }) },
+    },
+  };
+});
 
 import { setActiveModules } from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsSection } from "./NotificationsSection";
+
+function WithQuery() {
+  const [client] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <NotificationsSection />
+    </QueryClientProvider>
+  );
+}
 
 // Шукаємо перемикач за підписом рядка, а не за позицією у дереві. Раніше
 // тут стояли індекси (routine: 0, fizruk: 1, …), і додавання четвертого
@@ -138,25 +157,25 @@ describe("NotificationsSection", () => {
   it("значення рядка: «Недоступно», коли браузер заблокував чи не вміє push", () => {
     const group = () => screen.getByRole("button", { name: "Сповіщення" });
     stubNotification("denied");
-    const { unmount } = renderSettingsSection(<NotificationsSection />);
+    const { unmount } = renderSettingsSection(<WithQuery />);
     expect(group()).toHaveAccessibleDescription("Недоступно");
     unmount();
 
     vi.unstubAllGlobals();
     vi.stubGlobal("Notification", undefined);
-    const second = renderSettingsSection(<NotificationsSection />);
+    const second = renderSettingsSection(<WithQuery />);
     expect(group()).toHaveAccessibleDescription("Недоступно");
     second.unmount();
 
     stubNotification("granted");
     pushState.subscribed = true;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(group()).toHaveAccessibleDescription("Push увімкнено");
   });
 
   it("shows the 'allow' button when permission is default", () => {
     stubNotification("default");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(screen.getByText("Не встановлено")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Дозволити" }),
@@ -165,7 +184,7 @@ describe("NotificationsSection", () => {
 
   it("shows the granted label and hides the allow button", () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(screen.getByText("Дозволено")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Дозволити" }),
@@ -175,7 +194,7 @@ describe("NotificationsSection", () => {
   it("requests permission and warns when denied", async () => {
     const reqFn = stubNotification("default");
     reqFn.mockResolvedValue("denied");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     fireEvent.click(screen.getByRole("button", { name: "Дозволити" }));
     await waitFor(() => expect(reqFn).toHaveBeenCalled());
     await waitFor(() => expect(toastWarningMock).toHaveBeenCalled());
@@ -183,7 +202,7 @@ describe("NotificationsSection", () => {
 
   it("enables the routine reminder pref once permission is granted", async () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("routine");
     await waitFor(() =>
       expect(updateRoutinePrefMock).toHaveBeenCalledWith(
@@ -196,7 +215,7 @@ describe("NotificationsSection", () => {
   it("does not enable routine reminders when permission is refused", async () => {
     const reqFn = stubNotification("default");
     reqFn.mockResolvedValue("denied");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("routine");
     await waitFor(() => expect(reqFn).toHaveBeenCalled());
     expect(updateRoutinePrefMock).not.toHaveBeenCalled();
@@ -205,7 +224,7 @@ describe("NotificationsSection", () => {
 
   it("toggles the fizruk reminder when permission is granted", async () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("fizruk");
     await waitFor(() =>
       expect(monthlyPlanState.setReminderEnabled).toHaveBeenCalledWith(true),
@@ -217,7 +236,7 @@ describe("NotificationsSection", () => {
     monthlyPlanState.reminderEnabled = true;
     monthlyPlanState.reminderHour = 8;
     monthlyPlanState.reminderMinute = 30;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const timeInput = document.querySelector(
       'input[type="time"]',
     ) as HTMLInputElement;
@@ -229,7 +248,7 @@ describe("NotificationsSection", () => {
   it("не скидає час плану на 00:00, коли пікер очищено", () => {
     stubNotification("granted");
     monthlyPlanState.reminderEnabled = true;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const timeInput = document.querySelector(
       'input[type="time"]',
     ) as HTMLInputElement;
@@ -247,7 +266,7 @@ describe("NotificationsSection", () => {
   it("тримає поле часу в межах рядка — жодного intrinsic-розпирання", () => {
     stubNotification("granted");
     monthlyPlanState.reminderEnabled = true;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const timeInput = document.querySelector(
       'input[type="time"]',
     ) as HTMLInputElement;
@@ -256,7 +275,7 @@ describe("NotificationsSection", () => {
 
   it("persists nutrition reminder pref on toggle", async () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("nutrition");
     await waitFor(() =>
       // Лише змінене поле: решту prefs бере з кешу `patchNutritionPrefs`.
@@ -269,7 +288,7 @@ describe("NotificationsSection", () => {
   it("data-04: до гідратації тумблер нагадування заблокований і нічого не пише", async () => {
     stubNotification("granted");
     nutritionHydration.value = false;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const toggle = screen.getByRole("switch", { name: SWITCH_LABEL.nutrition });
     expect(toggle).toBeDisabled();
     fireEvent.click(toggle);
@@ -283,7 +302,7 @@ describe("NotificationsSection", () => {
       reminderEnabled: true,
       reminderHour: 12,
     });
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const hourInput = document.querySelector(
       'input[type="number"]',
     ) as HTMLInputElement;
@@ -298,7 +317,7 @@ describe("NotificationsSection", () => {
       reminderEnabled: true,
       reminderHour: 12,
     });
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const hourInput = document.querySelector(
       'input[type="number"]',
     ) as HTMLInputElement;
@@ -308,7 +327,7 @@ describe("NotificationsSection", () => {
   it("does not enable the fizruk reminder when permission is refused", async () => {
     const reqFn = stubNotification("default");
     reqFn.mockResolvedValue("denied");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("fizruk");
     await waitFor(() => expect(reqFn).toHaveBeenCalled());
     expect(monthlyPlanState.setReminderEnabled).not.toHaveBeenCalled();
@@ -318,7 +337,7 @@ describe("NotificationsSection", () => {
   it("does not persist the nutrition reminder when permission is refused", async () => {
     const reqFn = stubNotification("default");
     reqFn.mockResolvedValue("denied");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     clickSwitch("nutrition");
     await waitFor(() => expect(reqFn).toHaveBeenCalled());
     expect(patchNutritionPrefsMock).not.toHaveBeenCalled();
@@ -331,7 +350,7 @@ describe("NotificationsSection", () => {
       reminderEnabled: true,
       reminderHour: 12,
     });
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const hourInput = document.querySelector(
       'input[type="number"]',
     ) as HTMLInputElement;
@@ -346,7 +365,7 @@ describe("NotificationsSection", () => {
       reminderEnabled: true,
       reminderHour: 12,
     });
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     const hourInput = document.querySelector(
       'input[type="number"]',
     ) as HTMLInputElement;
@@ -356,7 +375,7 @@ describe("NotificationsSection", () => {
 
   it("renders 'unsupported' when Notification is missing", () => {
     vi.stubGlobal("Notification", undefined);
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(screen.getByText("Не підтримується")).toBeInTheDocument();
   });
 
@@ -366,7 +385,7 @@ describe("NotificationsSection", () => {
   // push-підписки, тож обіцянка стала умовною.
   it("зберігає стелю нагадувань на сервері", async () => {
     stubNotification("granted");
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     await waitFor(() =>
       expect(screen.getByRole("radio", { name: "2" })).toBeChecked(),
     );
@@ -386,14 +405,14 @@ describe("NotificationsSection", () => {
     meApiMock.getPreferences
       .mockResolvedValueOnce(zero)
       .mockResolvedValueOnce(zero);
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(
       await screen.findByText(/Усі нагадування вимкнено/),
     ).toBeInTheDocument();
   });
 
   it("не обіцяє фонову доставку без push-підписки", () => {
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(
       screen.getAllByText(/увімкни push вище/).length,
     ).toBeGreaterThanOrEqual(3);
@@ -402,7 +421,7 @@ describe("NotificationsSection", () => {
 
   it("обіцяє фонову доставку, коли підписка є", () => {
     pushState.subscribed = true;
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(<WithQuery />);
     expect(
       screen.getAllByText(/Працює й при закритому застосунку/).length,
     ).toBeGreaterThanOrEqual(3);
@@ -439,7 +458,7 @@ describe("NotificationsSection", () => {
     it("звички: показує підказку встановлення, тумблер лишається вимкненим, тосту немає", async () => {
       setEnv({ ua: IPHONE_UA });
       vi.stubGlobal("Notification", undefined);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       expect(screen.queryByText(INSTALL_HINT)).toBeNull();
       clickSwitch("routine");
       expect(await screen.findByText(INSTALL_HINT)).toBeInTheDocument();
@@ -453,7 +472,7 @@ describe("NotificationsSection", () => {
     it("підказка названа за кроками iOS і доступна читалці без автозакриття", async () => {
       setEnv({ ua: IPHONE_UA });
       vi.stubGlobal("Notification", undefined);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       clickSwitch("routine");
       const hint = await screen.findByRole("status");
       expect(hint).toHaveTextContent("«Поділитися»");
@@ -465,7 +484,7 @@ describe("NotificationsSection", () => {
     it("тренування і їжа: той самий шлях, нічого не записується", async () => {
       setEnv({ ua: IPHONE_UA });
       vi.stubGlobal("Notification", undefined);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
 
       clickSwitch("fizruk");
       expect(await screen.findByText(INSTALL_HINT)).toBeInTheDocument();
@@ -484,7 +503,7 @@ describe("NotificationsSection", () => {
       setEnv({ ua: IPHONE_UA });
       vi.stubGlobal("Notification", undefined);
       routineState.routine = { prefs: { routineRemindersEnabled: true } };
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       clickSwitch("routine");
       await waitFor(() =>
         expect(updateRoutinePrefMock).toHaveBeenCalledWith(
@@ -498,7 +517,7 @@ describe("NotificationsSection", () => {
     it("встановлений PWA на iOS: старий шлях із запитом дозволу", async () => {
       setEnv({ ua: IPHONE_UA, standalone: true });
       stubNotification("granted");
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       clickSwitch("routine");
       await waitFor(() =>
         expect(updateRoutinePrefMock).toHaveBeenCalledWith(
@@ -519,7 +538,7 @@ describe("NotificationsSection", () => {
       });
       const reqFn = stubNotification("default");
       reqFn.mockResolvedValue("denied");
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       clickSwitch("routine");
       await waitFor(() => expect(reqFn).toHaveBeenCalled());
       expect(updateRoutinePrefMock).not.toHaveBeenCalled();
@@ -549,7 +568,7 @@ describe("NotificationsSection", () => {
     });
 
     it("старий сервер: підгруп «Тихі години» і «Операції Monobank» немає в DOM", async () => {
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       // Дочекались відповідей читання: стеля вже з сервера.
       await waitFor(() =>
         expect(screen.getByRole("radio", { name: "2" })).toBeChecked(),
@@ -571,7 +590,7 @@ describe("NotificationsSection", () => {
 
     it("новий сервер: підгрупи є, межі 22:00 і 08:00, обидва тумблери увімкнені", async () => {
       meApiMock.getPreferences.mockResolvedValue(NEW_SERVER as never);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
 
       expect(
         await screen.findByRole("switch", { name: "Тихі години" }),
@@ -585,7 +604,7 @@ describe("NotificationsSection", () => {
 
     it("межа, що збігається з другою, не зберігається і показує помилку", async () => {
       meApiMock.getPreferences.mockResolvedValue(NEW_SERVER as never);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       const start = await screen.findByLabelText("Початок");
 
       fireEvent.change(start, { target: { value: "08:00" } });
@@ -603,7 +622,7 @@ describe("NotificationsSection", () => {
         ...NEW_SERVER,
         quietHoursStartMin: 1380,
       } as never);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       const start = await screen.findByLabelText("Початок");
 
       fireEvent.change(start, { target: { value: "23:00" } });
@@ -620,7 +639,7 @@ describe("NotificationsSection", () => {
         ...NEW_SERVER,
         quietHoursEnabled: false,
       } as never);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
       expect(
         await screen.findByRole("switch", { name: "Тихі години" }),
       ).not.toBeChecked();
@@ -633,7 +652,7 @@ describe("NotificationsSection", () => {
         ...NEW_SERVER,
         pushMonoTransactions: false,
       } as never);
-      renderSettingsSection(<NotificationsSection />);
+      renderSettingsSection(<WithQuery />);
 
       fireEvent.click(
         await screen.findByRole("switch", { name: "Операції Monobank" }),
@@ -651,7 +670,7 @@ describe("NotificationsSection", () => {
 
       it("увімкнений за замовчуванням, коли Фінік активний", async () => {
         meApiMock.getPreferences.mockResolvedValue(NEW_SERVER as never);
-        renderSettingsSection(<NotificationsSection />);
+        renderSettingsSection(<WithQuery />);
         expect(await screen.findByRole("switch", { name: NAME })).toBeChecked();
       });
 
@@ -661,7 +680,7 @@ describe("NotificationsSection", () => {
           ...NEW_SERVER,
           pushFinykAlerts: false,
         } as never);
-        renderSettingsSection(<NotificationsSection />);
+        renderSettingsSection(<WithQuery />);
         fireEvent.click(await screen.findByRole("switch", { name: NAME }));
         await waitFor(() =>
           expect(meApiMock.updatePreferences).toHaveBeenCalledWith({
@@ -673,7 +692,7 @@ describe("NotificationsSection", () => {
       it("помилка запису відкочує стан і показує повідомлення", async () => {
         meApiMock.getPreferences.mockResolvedValue(NEW_SERVER as never);
         meApiMock.updatePreferences.mockRejectedValue(new Error("offline"));
-        renderSettingsSection(<NotificationsSection />);
+        renderSettingsSection(<WithQuery />);
         const toggle = await screen.findByRole("switch", { name: NAME });
         fireEvent.click(toggle);
         expect(
@@ -685,7 +704,7 @@ describe("NotificationsSection", () => {
       it("без Фініка тумблера немає, а Monobank лишається", async () => {
         setActiveModules(webKVStore, ["routine"]);
         meApiMock.getPreferences.mockResolvedValue(NEW_SERVER as never);
-        renderSettingsSection(<NotificationsSection />);
+        renderSettingsSection(<WithQuery />);
         expect(
           await screen.findByRole("switch", { name: "Операції Monobank" }),
         ).toBeInTheDocument();

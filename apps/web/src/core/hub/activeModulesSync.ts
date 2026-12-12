@@ -40,6 +40,19 @@ import { webKVStore } from "@shared/lib/storage/storage";
 let pickGeneration = 0;
 
 /**
+ * Чи є куди писати: вмикає boot-хук `useActiveModulesSync`, коли є
+ * користувач. Гість на візарді й у Налаштуваннях інакше слав PATCH і
+ * отримував 401 (browser-QA 2026-12-08). Вибір гостя не губиться: після
+ * входу `hydrateActiveModules` доливає локальний вибір, коли на сервері
+ * ще `null`.
+ */
+let accountSyncEnabled = false;
+
+export function setActiveModulesAccountSync(enabled: boolean): void {
+  accountSyncEnabled = enabled;
+}
+
+/**
  * Записати локальний вибір на акаунт. Fire-and-forget: локальний KV уже
  * оновлено викликачем, тож мережева помилка не має ні падати в UI, ні
  * відкочувати вибір — наступний boot усе одно доллє (`hydrate` нижче
@@ -47,6 +60,7 @@ let pickGeneration = 0;
  */
 export function pushActiveModules(ids: readonly DashboardModuleId[]): void {
   pickGeneration += 1;
+  if (!accountSyncEnabled) return;
   void meApi
     .updatePreferences({ activeModules: [...ids] })
     .catch((err: unknown) => {
@@ -57,6 +71,7 @@ export function pushActiveModules(ids: readonly DashboardModuleId[]): void {
 /** Скидання module-scoped стану між тестами. */
 export function __resetActiveModulesSyncForTests(): void {
   pickGeneration = 0;
+  accountSyncEnabled = false;
 }
 
 /**

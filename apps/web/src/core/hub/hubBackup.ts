@@ -7,6 +7,11 @@ import {
   type BackupRestoreMode,
 } from "@shared/lib/backup/restoreMode";
 import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { logger } from "@shared/lib/log/logger";
+import {
+  normalizeFinykBackupWithReport,
+  type FinykBackupReport,
+} from "@sergeant/finyk-domain/backup";
 import { chatLegacyHistorySlot } from "../security/aiAtRest";
 import { isDualWriteOutcomeClean } from "../durability/dualWriteJournal";
 import {
@@ -110,11 +115,17 @@ export function buildHubBackupPayload(
   options: HubBackupOptions = {},
 ): HubBackupPayload {
   const { includeChat = false } = options;
-  let finyk;
+  // Не губимо Фінік мовчки: якщо нормалізація все ж кинула, експортуємо сирі
+  // дані як є (копія з неідеальним записом краща за копію без Фініка).
+  const rawFinyk = readFinykBackupFromStorage();
+  let finyk: unknown;
   try {
-    finyk = normalizeFinykBackup(readFinykBackupFromStorage());
+    finyk = normalizeFinykBackup(rawFinyk);
   } catch {
-    finyk = {};
+    logger.warn(
+      "hubBackup: нормалізація Фініка не вдалась, експортую сирі дані",
+    );
+    finyk = rawFinyk;
   }
   const hub: Record<string, string> = {};
   const m = safeReadStringLS(HUB_MODULE_KEY);
@@ -251,6 +262,27 @@ function prepareFinykSection(
   return normalizeFinykBackup(withVer);
 }
 
+/**
+ * Що довелося виправити/відкинути в секції Фініка під час імпорту (порожні
+ * лічильники, коли файл чистий). `undefined`, коли секції Фініка не було.
+ */
+export interface ApplyHubBackupResult {
+  finyk?: FinykBackupReport | undefined;
+}
+
+/** Звіт про виправлене; не кидає (звіт не має ламати імпорт). */
+function finykReport(section: unknown): FinykBackupReport | undefined {
+  try {
+    const withVer =
+      section && typeof section === "object" && !("version" in section)
+        ? { ...section, version: 1 }
+        : section;
+    return normalizeFinykBackupWithReport(withVer).report;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ApplyHubBackupOptions {
   /**
    * `merge` (дефолт): лише додати відсутнє, нічого не видаляючи на пристрої й
@@ -280,13 +312,14 @@ export interface ApplyHubBackupOptions {
 export async function applyHubBackupPayload(
   parsed: unknown,
   { mode = "merge" }: ApplyHubBackupOptions = {},
-): Promise<void> {
+): Promise<ApplyHubBackupResult> {
   assertHubBackupPayload(parsed);
   // Фаза 1 «validate all»: кожна присутня секція нормалізується й
   // перевіряється БЕЗ запису. Інакше Фінік уже був би записаний (і поставлений
   // у синк), коли пізніший модуль відхиляє свою секцію: стан «наполовину» не
   // відкотити (аудит 2026-10-01, data-34).
   const finykNormalized = prepareFinykSection(parsed.finyk);
+  const finykRep = finykNormalized ? finykReport(parsed.finyk) : undefined;
   if (parsed.routine) validateRoutineBackupPayload(parsed.routine);
   if (parsed.fizruk) validateFizrukFullBackupPayload(parsed.fizruk);
   if (parsed.nutrition) validateNutritionBackupPayload(parsed.nutrition);
@@ -387,4 +420,5 @@ export async function applyHubBackupPayload(
       }
     }
   }
+  return { finyk: finykRep };
 }

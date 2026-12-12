@@ -239,6 +239,18 @@ export const aiMemoryKeys = {
   list: ["ai-memory", "list"] as const,
 };
 
+// ─── Одноразові нагадування з чату ─────────────────────────────────────────
+//
+// Backed by `GET /api/reminders` (`packages/api-client` → `reminders.list`).
+// Створює й скасовує їх чат (`chatActions/chatReminderActions.ts`), тож
+// будь-який екран, що покаже список, інвалідує `all` після змін; `list`
+// без `status` це «усі статуси».
+export const chatReminderKeys = {
+  all: ["chat-reminders"] as const,
+  list: (status?: "pending" | "sent" | "cancelled") =>
+    ["chat-reminders", "list", status ?? "all"] as const,
+};
+
 // ─── Token hashing helper ─────────────────────────────────────────────────
 //
 // Не використовуємо криптографічну стійкість — потрібне лише стабільне,

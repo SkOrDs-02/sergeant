@@ -233,6 +233,80 @@ describe("openSqliteInWorker", () => {
     expect((failure as SqliteWorkerError).resultCode).toBe(10);
   });
 
+  it("воркер без позначки batch: пакет іде стейтментами по одному", async () => {
+    installWorker(happyResponder());
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    expect(conn.supportsBatch).toBe(false);
+
+    await conn.batch([
+      { sql: "INSERT INTO t VALUES (?)", bind: [1] },
+      { sql: "INSERT INTO t VALUES (?)", bind: [2] },
+    ]);
+
+    expect(live?.seen.map((r) => r.kind)).toEqual(["open", "run", "run"]);
+  });
+
+  it("«невідомий kind» на batch: виклик не висить, запис іде покроково, batch вимкнено", async () => {
+    installWorker((request) => {
+      if (request.kind === "batch") {
+        return {
+          id: request.id,
+          ok: false,
+          error: {
+            name: "SqliteWorkerUnknownKind",
+            message: 'sqlite-worker: unknown kind "batch"',
+            resultCode: null,
+          },
+        };
+      }
+      const reply = happyResponder()(request);
+      return reply?.ok && reply.kind === "open"
+        ? { ...reply, result: { ...reply.result, batch: true } }
+        : reply;
+    });
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    expect(conn.supportsBatch).toBe(true);
+
+    const statements = [{ sql: "INSERT INTO t VALUES (?)", bind: [1] }];
+    await conn.batch(statements);
+    expect(conn.supportsBatch).toBe(false);
+    await conn.batch(statements);
+
+    expect(live?.seen.map((r) => r.kind)).toEqual([
+      "open",
+      "batch",
+      "run",
+      "run",
+    ]);
+  });
+
+  it("інша помилка batch не ховається за покроковим шляхом", async () => {
+    installWorker((request) => {
+      if (request.kind === "batch") {
+        return {
+          id: request.id,
+          ok: false,
+          error: {
+            name: "SQLite3Error",
+            message: "SQLITE_FULL",
+            resultCode: 13,
+          },
+        };
+      }
+      const reply = happyResponder()(request);
+      return reply?.ok && reply.kind === "open"
+        ? { ...reply, result: { ...reply.result, batch: true } }
+        : reply;
+    });
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+
+    await expect(
+      conn.batch([{ sql: "INSERT INTO t VALUES (1)", bind: [] }]),
+    ).rejects.toBeInstanceOf(SqliteWorkerError);
+    expect(conn.supportsBatch).toBe(true);
+    expect(live?.seen.map((r) => r.kind)).toEqual(["open", "batch"]);
+  });
+
   it("не мовчить, коли відкриття зависло", async () => {
     vi.useFakeTimers();
     installWorker(() => null);

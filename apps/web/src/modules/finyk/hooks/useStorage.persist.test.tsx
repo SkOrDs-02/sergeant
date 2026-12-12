@@ -59,10 +59,28 @@ describe("usePersist", () => {
     const { result } = renderHook(() => usePersist("finyk_bad_slot", {}));
 
     expect(result.current[0]).toEqual({});
+    // Лише тип і розмір: вміст (борги, назви, суми) у Sentry не їде.
     expect(warn).toHaveBeenCalledWith(
       '[finyk] usePersist shape mismatch ("finyk_bad_slot")',
-      ["not-object"],
+      "type=array size=1",
     );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("not-object");
+  });
+
+  it("does not leak stored content when useReadonlyPersist sees a shape mismatch", () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    localStorage.setItem(
+      "finyk_bad_ro",
+      JSON.stringify([{ name: "Борг Марічці", amount: 12345 }]),
+    );
+
+    renderHook(() => useReadonlyPersist("finyk_bad_ro", {}));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain("Марічці");
+    expect(logged).not.toContain("12345");
+    expect(logged).toContain("type=array size=1");
   });
 });
 

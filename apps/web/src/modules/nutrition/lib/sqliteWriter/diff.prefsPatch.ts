@@ -1,4 +1,8 @@
 import {
+  NUTRITION_PREFS_DERIVED_KEYS,
+  normalizeNutritionPrefs,
+} from "@sergeant/nutrition-domain";
+import {
   NUTRITION_PREFS_MERGE_FIELD,
   type NutritionPrefsSyncRow,
 } from "@sergeant/shared";
@@ -82,9 +86,37 @@ export function computePrefsPatch(
   for (const k of Object.keys(p)) {
     if (!(k in n)) return undefined;
   }
+  // AI-CONTEXT: `prev` СИРИЙ (неповний локальний рядок), `next` нормалізований.
+  // Ключ, якого в `prev` не було, порівнюємо з тим, що користувач БАЧИВ, тобто
+  // з `normalizeNutritionPrefs(prev)`, а не з дефолтами: нормалізація виводить
+  // частину значень з інших ключів (`adaptiveGoalEnabled` з `dailyTargetKcal`),
+  // і вмикання тумблера, що збігся з дефолтом, але не з показаним, мусить
+  // їхати. Не змінений відносно показаного ключ не шлемо: це дало б дефолту
+  // свіжу мітку на сервері (LWW по ключах) і затерло б значення іншого
+  // пристрою. Ключ, що БУВ у `prev`, порівнюється з сирим значенням (явне
+  // скидання на дефолт їде; нормалізація, яка «ремонтує» сміття, теж).
+  // Ключів техніки/улюблених нормалізація без входу не додає, тож для них
+  // `shown[k]` = undefined і перший запис їде.
+  const shown: Record<string, unknown> = { ...normalizeNutritionPrefs(p) };
   const keys: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(n)) {
-    if (!(k in p) || !jsonEqual(p[k], v)) keys[k] = v;
+    if (k in p) {
+      if (!jsonEqual(p[k], v)) keys[k] = v;
+    } else if (!jsonEqual(shown[k], v)) {
+      keys[k] = v;
+    }
+  }
+  // AI-CONTEXT: залежний ключ (виводиться з джерела, див.
+  // `NUTRITION_PREFS_DERIVED_KEYS`), якого немає в сирому `prev`, їде разом із
+  // джерелом, навіть коли збігається з показаним: сервер зливає лише надіслані
+  // ключі, і без нього інший пристрій вивів би його з нової цілі інакше.
+  for (const [source, dependents] of Object.entries(
+    NUTRITION_PREFS_DERIVED_KEYS,
+  )) {
+    if (!(source in keys)) continue;
+    for (const d of dependents) {
+      if (d in n && !(d in p) && !(d in keys)) keys[d] = n[d];
+    }
   }
   return {
     keys,

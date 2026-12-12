@@ -19,11 +19,17 @@ import {
   countModuleSignals,
   MIN_SIGNAL_MODULES,
 } from "@sergeant/shared";
-import { workoutTonnageKg } from "@sergeant/fizruk-domain";
+import {
+  overallRecoveryLabel,
+  workoutTonnageKg,
+} from "@sergeant/fizruk-domain";
 import { averageKcalGoalForDays } from "@sergeant/nutrition-domain";
 import { newAdviceId } from "../observability/adviceTelemetry";
 import { failedCopy } from "@shared/i18n/failedCopy";
-import { finykExpenseCategoryLabel } from "./finykCategoryLabel";
+import {
+  finykExpenseCategoryLabel,
+  finykRefundCategoryLabel,
+} from "./finykCategoryLabel";
 
 /* eslint-disable sergeant-design/prefer-kyiv-time, @typescript-eslint/no-non-null-assertion --
    prefer-kyiv-time: the "today" / week-window math intentionally reads
@@ -137,8 +143,14 @@ function buildDateContext(
 }
 
 function aggregateCurrentSnapshot(): CoachSnapshot {
-  const { txs, excludedTxIds, txSplits, txCategories, customCategories } =
-    readFinykStatsContext();
+  const {
+    txs,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits,
+  } = readFinykStatsContext();
 
   const now = new Date();
   const mondayOffset = (now.getDay() + 6) % 7;
@@ -168,6 +180,10 @@ function aggregateCurrentSnapshot(): CoachSnapshot {
       cleanCategoryLabel(
         finykExpenseCategoryLabel(tx, txCategories, customCategories),
       ),
+    // Підтверджені повернення тижня зменшують свою категорію (2026-11-29).
+    refundCredits,
+    refundCategoryKey: (id) =>
+      cleanCategoryLabel(finykRefundCategoryLabel(id, customCategories)),
   });
 
   const topCategories = Object.entries(aggregate.byCategory)
@@ -198,19 +214,16 @@ function aggregateCurrentSnapshot(): CoachSnapshot {
         (sum, w) => sum + workoutTonnageKg(w),
         0,
       );
-      const completed = allWorkouts.filter((w) => w.endedAt);
-      const last = [...completed].sort(
-        (a, b) =>
-          new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
-      )[0];
-      let recoveryLabel = "Немає даних";
-      if (last) {
-        const hoursAgo =
-          (Date.now() - new Date(last.startedAt).getTime()) / 3_600_000;
-        if (hoursAgo < 20) recoveryLabel = "Відновлення";
-        else if (hoursAgo < 44) recoveryLabel = "Часткове відновлення";
-        else recoveryLabel = "Готовий до тренування";
-      }
+      // UNIFY 2.19: підпис з канонічної помʼязової моделі Фізрука, а не
+      // власних порогів 20/44 год (рішення власника 2026-11-22).
+      const recoveryLabel = overallRecoveryLabel(
+        allWorkouts,
+        // Підписи мʼязів підпису не потрібні, а каталог важкий для хаба:
+        // id мʼязів модель бере з самих тренувань.
+        {},
+        Date.now(),
+        fizrukCache.dailyLog.map((e) => ({ ...e })),
+      );
       fizruk = {
         workoutsCount: weekWorkouts.length,
         totalVolume: Math.round(totalVolume),

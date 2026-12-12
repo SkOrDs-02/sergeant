@@ -28,7 +28,9 @@
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { isForeignAccountTx } from "./foreignAccountTx";
 import {
+  findCashFlowExcludedTxIds,
   findCashTransferTxIds,
+  type CashFlowOptions,
   type CashOnHandState,
 } from "../domain/cashOnHand.js";
 import { findCancelledTxIds } from "../domain/refundMatching.js";
@@ -97,6 +99,12 @@ export interface FinykExcludedTxIdsInput {
    */
   cashOnHand?: CashOnHandState | null | undefined;
   /**
+   * Опційні правила зворотного руху готівки (внесення на картку, часткові
+   * скасування): за ними ці операції теж виходять зі статистики. Без
+   * параметра нічого не змінюється.
+   */
+  cashFlowOptions?: CashFlowOptions | undefined;
+  /**
    * Операції, привʼязані до рахунків-активів як внесок чи повернення
    * (`assetTransferTxIds` у `domain/assets/savings.ts`): переказ у
    * відкладення, не витрата й не дохід (спека `finyk-savings-assets.md`).
@@ -149,6 +157,16 @@ export function buildFinykExcludedTxIds(
   for (const id of findCashTransferTxIds(
     input.transactions,
     input.cashOnHand,
+  )) {
+    out.add(id);
+  }
+
+  for (const id of findCashFlowExcludedTxIds(
+    input.transactions,
+    input.cashOnHand,
+    // Без явних опцій беремо збережені в стані готівки (усі споживачі
+    // отримують одне й те саме правило, див. `CashOnHandState.flowOptions`).
+    input.cashFlowOptions ?? input.cashOnHand?.flowOptions,
   )) {
     out.add(id);
   }

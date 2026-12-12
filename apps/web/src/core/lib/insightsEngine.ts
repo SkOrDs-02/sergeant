@@ -14,10 +14,9 @@
 import { txTimeMs } from "@sergeant/finyk-domain/lib/transactions";
 import { deviceDayKey, formatNumberUk, pluralUa } from "@sergeant/shared";
 import { bestRoutineMonth } from "@sergeant/routine-domain";
-import {
-  getTxStatAmount,
-  readFinykStatsContext,
-} from "../../modules/finyk/utils";
+import { readFinykStatsContext } from "../../modules/finyk/utils";
+import { filterRefundCreditsByWindow } from "@sergeant/finyk-domain/lib/refundCredits";
+import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { maskAmountsInText } from "@finyk/lib/balanceVisibility";
 import { loadRoutineState } from "../../modules/routine/lib/routineStorage";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
@@ -143,7 +142,14 @@ const WORKOUTS_GEN_FORMS = {
  */
 function activeWeeksSpendingInsight(): Insight | null {
   const workouts = parseFizrukWorkouts().filter((w) => w.endedAt);
-  const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
+  const {
+    txs,
+    excludedTxIds,
+    txSplits,
+    txCategories,
+    customCategories,
+    refundCredits,
+  } = readFinykStatsContext();
 
   if (workouts.length < 6) return null;
 
@@ -164,13 +170,23 @@ function activeWeeksSpendingInsight(): Insight | null {
       inWeek(new Date(w.startedAt).getTime()),
     ).length;
 
-    const spending = txs
-      .filter((tx) => {
+    // Тижневі витрати мінус повернення цього тижня по їхніх категоріях
+    // (2026-11-29): те саме нетто, що в дайджесті й Звітах.
+    const spending = netSpendWithRefunds({
+      transactions: txs.filter((tx) => {
         if (excludedTxIds.has(String(tx.id))) return false;
         const ts = txTimeMs(tx.time);
         return inWeek(ts) && (tx.amount ?? 0) < 0;
-      })
-      .reduce((s, tx) => s + getTxStatAmount(tx, txSplits), 0);
+      }),
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits: filterRefundCreditsByWindow(
+        refundCredits,
+        weekStartMs,
+        nextWeekStartMs,
+      ),
+    }).netTotal;
 
     if (spending > 0) weekStats.push({ wCount, spending });
   }

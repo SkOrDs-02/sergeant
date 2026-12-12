@@ -159,22 +159,33 @@ describe("useImportCommit — легасі write-through (сервер без pe
     // Undo needs exactly these ids to reverse the write-through later
     // (`useImportBatchUndo`) — assert the commit result surfaces them.
     expect(resolved?.locallyWrittenIds).toEqual(["imp1:aaa", "imp1:bbb"]);
-    expect(storage.addManualExpense).toHaveBeenNthCalledWith(1, {
-      id: "imp1:aaa",
-      date: "2026-08-01",
-      description: "Сільпо",
-      amount: 150,
-      category: "groceries",
-      kind: "expense",
-    });
-    expect(storage.addManualExpense).toHaveBeenNthCalledWith(2, {
-      id: "imp1:bbb",
-      date: "2026-08-02",
-      description: "Зарплата",
-      amount: 5000,
-      category: "salary",
-      kind: "income",
-    });
+    // `source: "import"`: імпорт не є ручним вводом (аналітика).
+    expect(storage.addManualExpense).toHaveBeenNthCalledWith(
+      1,
+      {
+        id: "imp1:aaa",
+        date: "2026-08-01",
+        description: "Сільпо",
+        amount: 150,
+        category: "groceries",
+        kind: "expense",
+      },
+      undefined,
+      { source: "import" },
+    );
+    expect(storage.addManualExpense).toHaveBeenNthCalledWith(
+      2,
+      {
+        id: "imp1:bbb",
+        date: "2026-08-02",
+        description: "Зарплата",
+        amount: 5000,
+        category: "salary",
+        kind: "income",
+      },
+      undefined,
+      { source: "import" },
+    );
   });
 
   it("does NOT write through (or fetch the batch) when any row was skipped", async () => {
@@ -239,6 +250,8 @@ describe("useImportCommit — легасі write-through (сервер без pe
     expect(storage.addManualExpense).toHaveBeenCalledTimes(1);
     expect(storage.addManualExpense).toHaveBeenCalledWith(
       expect.objectContaining({ id: "imp1:bbb" }),
+      undefined,
+      { source: "import" },
     );
   });
 
@@ -296,14 +309,18 @@ describe("useImportCommit — per-row write-through (сервер із rows)", (
     expect(getImportBatchMock).not.toHaveBeenCalled();
     expect(storage.addManualExpense).toHaveBeenCalledTimes(1);
     // Другий рядок запиту → другий результат: зіставлення позиційне.
-    expect(storage.addManualExpense).toHaveBeenCalledWith({
-      id: "imp1:b",
-      date: "2026-08-02",
-      description: "Зарплата",
-      amount: 5000,
-      category: "salary",
-      kind: "income",
-    });
+    expect(storage.addManualExpense).toHaveBeenCalledWith(
+      {
+        id: "imp1:b",
+        date: "2026-08-02",
+        description: "Зарплата",
+        amount: 5000,
+        category: "salary",
+        kind: "income",
+      },
+      undefined,
+      { source: "import" },
+    );
     expect(resolved?.locallyWrittenIds).toEqual(["imp1:b"]);
   });
 

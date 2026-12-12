@@ -186,6 +186,8 @@ export interface TransactionsProps {
   onEditManualExpense?: (id: string) => void;
   dayFilter?: string | null;
   onClearDayFilter?: () => void;
+  /** Відкрити оверлей підключення Monobank (порожній стан списку). */
+  onConnectBank?: (() => void) | undefined;
   /** Device-local чек↔транзакція лінки (спека § Розгортка) — optional so
    * existing test call-sites without receipt-scan context keep compiling. */
   receiptLinks?: UseFinykReceiptLinksResult;
@@ -195,4 +197,11 @@ export interface TransactionsProps {
    */
   focusTxId?: string | null;
   onFocusTxConsumed?: () => void;
+  /**
+   * «Дублювати» ручний запис (IW1): власник відкриває форму додавання з тими
+   * самими сумою (гривні), назвою, категорією, рахунком і тегами та датою
+   * «сьогодні». Без колбека кнопки «Дублювати» немає.
+   */
+  onDuplicateManualExpense?:
+    ((expense: ManualExpense, tags: readonly string[]) => void) | undefined;
 }

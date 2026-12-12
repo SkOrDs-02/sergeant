@@ -88,3 +88,19 @@ export function finykExpenseCategoryLabel(
     resolved.label
   );
 }
+
+/**
+ * Той самий підпис за id категорії (для кредиту повернення, у якого є лише
+ * `categoryId`, а не транзакція): повернення мусить потрапити в той самий
+ * кошик-підпис, що й витрати цієї категорії.
+ */
+export function finykRefundCategoryLabel(
+  categoryId: string,
+  customCategories: readonly unknown[],
+): string {
+  return finykExpenseCategoryLabel(
+    { id: "refund-credit" },
+    { "refund-credit": categoryId },
+    customCategories,
+  );
+}

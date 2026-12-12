@@ -95,6 +95,8 @@ async function loadCandidateTransactions(
             t.receipt_id AS "receiptId"
        FROM mono_transaction t
       WHERE t.user_id = $1
+        -- Скасований холд (soft delete, holdReconcile.ts) не кандидат.
+        AND t.deleted_at IS NULL
         AND t.amount < 0
         AND t.time >= $2
         AND t.time <= $3

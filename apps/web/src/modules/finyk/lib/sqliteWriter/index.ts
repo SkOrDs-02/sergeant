@@ -25,6 +25,7 @@ import {
   type FinykDualWriteState,
 } from "./diff.js";
 import { probeFinykParity } from "./parity.js";
+import { legacyDeltaOfSnapshot } from "./prefsDelta.js";
 import {
   journalDualWrite,
   pendingDualWrites,
@@ -369,12 +370,26 @@ function replayFinykJournal(ctx: FinykDualWriteContext): void {
     replayedJournalIds.add(entry.id);
     enqueueFinykRun(
       ctx,
-      entry.payload.ops,
+      withLegacyPrefsDelta(entry.payload.ops),
       entry.payload.clientTs,
       null,
       entry.id,
     );
   }
+}
+
+/**
+ * Запис журналу збірки до `prefs_delta` несе `prefs-upsert` без дельти; сервер
+ * із мітками відхилив би його як `client_outdated`. Дописуємо add-only дельту.
+ */
+function withLegacyPrefsDelta(
+  ops: readonly FinykDualWriteOp[],
+): readonly FinykDualWriteOp[] {
+  return ops.map((op) =>
+    op.kind === "prefs-upsert" && !op.delta
+      ? { ...op, delta: legacyDeltaOfSnapshot(op.prefs) }
+      : op,
+  );
 }
 
 function enqueueFinykRun(

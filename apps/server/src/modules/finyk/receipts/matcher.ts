@@ -66,7 +66,9 @@ export async function matchReceiptToMono(
           AND t.receipt_id = $2
           AND NOT EXISTS (
             SELECT 1 FROM finyk_tx_receipt_links l
-             WHERE l.tx_kind = 'mono' AND l.tx_ref = t.mono_tx_id
+              JOIN receipts lr ON lr.id = l.receipt_id
+             WHERE lr.user_id = t.user_id
+               AND l.tx_kind = 'mono' AND l.tx_ref = t.mono_tx_id
           )
           AND NOT EXISTS (
             SELECT 1 FROM silpo_tx_receipt_links sl
@@ -93,7 +95,9 @@ export async function matchReceiptToMono(
         ) <= 1
         AND NOT EXISTS (
           SELECT 1 FROM finyk_tx_receipt_links l
-           WHERE l.tx_kind = 'mono' AND l.tx_ref = t.mono_tx_id
+            JOIN receipts lr ON lr.id = l.receipt_id
+           WHERE lr.user_id = t.user_id
+             AND l.tx_kind = 'mono' AND l.tx_ref = t.mono_tx_id
         )
         AND NOT EXISTS (
           SELECT 1 FROM silpo_tx_receipt_links sl

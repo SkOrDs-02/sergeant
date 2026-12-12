@@ -55,7 +55,58 @@ export interface CreateReceivableAction {
 
 export interface HideTransactionAction {
   name: "hide_transaction";
-  input: { tx_id: string };
+  input: {
+    tx_id: string;
+    /** `hide` (default), `exclude` (лишити видимою, не рахувати) або `restore`. */
+    mode?: "hide" | "exclude" | "restore" | string;
+  };
+}
+
+export interface AnnotateTransactionAction {
+  name: "annotate_transaction";
+  input: {
+    tx_id: string;
+    /** Нова нотатка; порожній рядок прибирає. */
+    note?: string;
+    /** Повний новий список тегів; порожній масив прибирає. */
+    tags?: string[];
+  };
+}
+
+export interface MerchantRuleAction {
+  name: "merchant_rule";
+  input: {
+    tx_id?: string;
+    category_id?: string;
+    rule_id?: string;
+    remove?: boolean;
+  };
+}
+
+export interface EditSubscriptionAction {
+  name: "edit_subscription";
+  input: {
+    sub_id: string;
+    name?: string;
+    amount?: number | string;
+    day_of_month?: number | string;
+    remove?: boolean;
+  };
+}
+
+export interface EditAssetAction {
+  name: "edit_asset";
+  input: {
+    asset_id: string;
+    name?: string;
+    amount?: number | string;
+    remove?: boolean;
+  };
+}
+
+export interface ListFinykItemsAction {
+  name: "list_finyk_items";
+  input: { kind?: string };
 }
 
 export interface SetBudgetLimitAction {
@@ -90,6 +141,32 @@ export interface CreateTransactionAction {
 export interface DeleteTransactionAction {
   name: "delete_transaction";
   input: { tx_id: string };
+}
+
+export interface UpdateTransactionAction {
+  name: "update_transaction";
+  input: {
+    tx_id: string;
+    amount?: number | string;
+    description?: string;
+    date?: string;
+    category?: string;
+  };
+}
+
+export interface DeleteDebtAction {
+  name: "delete_debt";
+  input: { debt_id: string };
+}
+
+export interface DeleteReceivableAction {
+  name: "delete_receivable";
+  input: { receivable_id: string };
+}
+
+export interface SettleReceivableAction {
+  name: "settle_receivable";
+  input: { receivable_id: string; amount?: number | string; note?: string };
 }
 
 export interface UpdateBudgetAction {
@@ -156,6 +233,9 @@ export interface BudgetLimit {
   id: string;
   type: "limit";
   categoryId: string;
+  /** Повний набір категорій (комбо-ліміт); `categoryId` = перша з них. */
+  categoryIds?: string[];
+  categoryTaxonomyVersion?: 2;
   limit: number;
   period?: "month" | "week" | "one_time";
   createdAt?: string;
@@ -178,6 +258,8 @@ export interface BudgetGoal {
   savedAmount?: number;
   contributions?: GoalContribution[];
   linkedJarId?: string;
+  /** День переносу цілі в архів (`YYYY-MM-DD`); немає = активна. */
+  archivedAt?: string | undefined;
 }
 
 export type Budget = BudgetLimit | BudgetGoal;
@@ -198,6 +280,8 @@ export interface Debt {
     string,
     { role: "source" | "increase" | "payment"; amount: number; auto?: boolean }
   >;
+  /** День переносу погашеного боргу в архів (`YYYY-MM-DD`). */
+  archivedAt?: string | undefined;
 }
 
 export interface Receivable {
@@ -205,6 +289,13 @@ export interface Receivable {
   name: string;
   amount: number;
   linkedTxIds: string[];
+  /** Знімок ролі й суми привʼязки (як у `Debt.txLinks`). */
+  txLinks?: Record<
+    string,
+    { role: "source" | "increase" | "payment"; amount: number }
+  >;
+  /** День переносу погашеної дебіторки в архів (`YYYY-MM-DD`). */
+  archivedAt?: string | undefined;
 }
 
 export interface MonthlyPlan {

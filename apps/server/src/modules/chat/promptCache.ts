@@ -11,7 +11,10 @@ import {
   SYSTEM_PREFIX,
   filterToolsByActiveModules,
   filterToolsByHealthConsent,
+  filterToolsByScreen,
 } from "./tools.js";
+import { MORE_TOOLS_TOOL } from "./toolDefs/moreTools.js";
+import { toolScopeScreen } from "./chatToolScope.js";
 import { HEALTH_CONSENT_SYSTEM_NOTE } from "./healthGate.js";
 import { isStateMutatingTool, type DashboardModuleId } from "@sergeant/shared";
 import { wrapAndScanUserContext } from "./toolOutputWrapping.js";
@@ -257,7 +260,7 @@ export const TOOLS_WITH_CACHE = applyToolsCacheBreakpoint(
 const toolsPayloadByModel = new Map<string, ReadonlyArray<object>>();
 
 /** 4 моделі × 4 типові набори модулів із запасом. */
-const MAX_TOOLS_PAYLOAD_CACHE = 64;
+const MAX_TOOLS_PAYLOAD_CACHE = 128;
 
 /**
  * Tools для конкретної моделі. Повертає tool-search-payload, коли модель це
@@ -272,20 +275,27 @@ export function buildToolsPayload(
   model: string,
   activeModules?: readonly DashboardModuleId[] | null,
   healthConsent: boolean = true,
+  screenModule?: DashboardModuleId | null,
 ): ReadonlyArray<object> {
+  // Вибірковий реєстр (`CHAT_TOOL_SCOPE=screen`): `null` — повний реєстр.
+  const screen = toolScopeScreen(model, screenModule);
   // Ключ кешу несе і вибір модулів: інакше перший користувач «прогрів» би
   // мемоїзацію своїм зрізом і роздав її решті — з чужими вирізаними tools.
   // `hc0` — без згоди на дані про здоровʼя: health-only tools вирізані, і це
   // інший набір, ніж для решти. Ключ ОБОВʼЯЗКОВО несе прапор, інакше перший
   // користувач без згоди «прогрів» би кеш урізаним набором для тих, хто її дав.
-  const cacheKey = `${model}|${activeModules ? [...activeModules].sort().join(",") : "*"}|${healthConsent ? "hc1" : "hc0"}`;
+  // `s:<модуль>` — вузький набір екрана; без нього ключ байт-у-байт старий.
+  const cacheKey = `${model}|${activeModules ? [...activeModules].sort().join(",") : "*"}|${healthConsent ? "hc1" : "hc0"}${screen ? `|s:${screen}` : ""}`;
   const cached = toolsPayloadByModel.get(cacheKey);
   if (cached) return cached;
 
-  const registry = filterToolsByHealthConsent(
+  const filtered = filterToolsByHealthConsent(
     filterToolsByActiveModules(TOOLS, activeModules),
     healthConsent,
   );
+  const registry = screen
+    ? [...filterToolsByScreen(filtered, screen), MORE_TOOLS_TOOL]
+    : filtered;
   const base = env.CHAT_STRICT_TOOLS
     ? keepStrictTrueOnly(registry)
     : stripStrictModeForAnthropic(registry);

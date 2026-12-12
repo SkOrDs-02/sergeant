@@ -93,6 +93,7 @@ export interface FizrukRouterProps {
    * домашній «Тренувань»; `0` — нічого не просили.
    */
   quickStartRequest?: number | undefined;
+  onQuickStartHandled?: (() => void) | undefined;
   /**
    * Switch the active Fizruk page. Accepts either a typed `FizrukPage`
    * (`onNavigate("workouts")`) or a `<page>/<segment>` deep-link string
@@ -128,6 +129,7 @@ function renderPage(props: FizrukRouterProps) {
     todaySession,
     restSession,
     quickStartRequest,
+    onQuickStartHandled,
     onNavigate,
     onStartProgramWorkout,
     onRequestStart,
@@ -169,6 +171,7 @@ function renderPage(props: FizrukRouterProps) {
               : undefined
           }
           quickStartRequest={quickStartRequest}
+          onQuickStartHandled={onQuickStartHandled}
           onNavigate={onNavigate}
           programStart={
             programSession && activeProgram && todaySession

@@ -38,6 +38,13 @@ const unauthorized = {
   },
 } as const;
 
+const tooManyRequests = {
+  description: "Too many requests — rate-limit перевищено.",
+  content: {
+    "application/json": { schema: namedSchemas.ApiError },
+  },
+} as const;
+
 /**
  * 502 AI_BAD_OUTPUT: модель відповіла не-JSON, обірвано чи порожньо (AI-
  * ендпоінти Харчування). Спільний конверт `ApiError`; квота повертається, але
@@ -923,6 +930,33 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/nutrition/category-cache/resolve": {
+    post: {
+      summary:
+        "Спитати спільний кеш категорій про назви товарів комори (без списання AI-квоти)",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.PantryCategoryResolve },
+        },
+      },
+      responses: {
+        "200": {
+          description:
+            "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.PantryCategoryResolveResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
   "/api/nutrition/recommend-recipes": {
     post: {
       summary: "Рекомендувати рецепти за коморою + preferences",
@@ -1228,7 +1262,7 @@ export const paths: ZodOpenApiPathsObject = {
             ),
         }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/webhook/{secret}": {
@@ -1248,7 +1282,7 @@ export const paths: ZodOpenApiPathsObject = {
       requestParams: {
         path: z.object({ secret: z.string() }),
       },
-      responses: { "200": okEmpty },
+      responses: { "200": okEmpty, "429": tooManyRequests },
     },
   },
   "/api/mono/connect": {
@@ -1264,6 +1298,15 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "409": {
+          description:
+            "`MONO_HISTORY_FROM_OTHER_CLIENT`: на акаунті лишилась історія іншого " +
+            "підключення Monobank (рахунки нового токена не перетинаються зі " +
+            "збереженими). Нічого не записано й вебхук не зареєстровано; " +
+            "видали історію (DELETE /api/mono/data) або підключи той самий банк.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": tooManyRequests,
       },
     },
   },
@@ -1280,6 +1323,33 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
+      },
+    },
+  },
+  "/api/mono/data": {
+    delete: {
+      summary:
+        "Видалити збережену банківську історію Mono (рахунки, операції, банки)",
+      description:
+        "Явна дія людини (рішення власника 2026-11-29): лише коли підключення " +
+        "вже відключено. Ручні витрати, чеки й клієнтські оверлеї не чіпає.",
+      tags: ["mono"],
+      security: cookieOrBearer,
+      responses: {
+        "200": {
+          description: "Історію видалено; лічильники видалених рядків.",
+          content: {
+            "application/json": { schema: namedSchemas.MonoDeleteDataResponse },
+          },
+        },
+        "401": unauthorized,
+        "409": {
+          description:
+            "`MONO_STILL_CONNECTED`: підключення ще є, спершу POST /api/mono/disconnect.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": tooManyRequests,
       },
     },
   },
@@ -1296,6 +1366,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1312,6 +1383,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1328,6 +1400,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1346,6 +1419,7 @@ export const paths: ZodOpenApiPathsObject = {
         },
         "400": validationError,
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1363,6 +1437,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1380,6 +1455,7 @@ export const paths: ZodOpenApiPathsObject = {
           },
         },
         "401": unauthorized,
+        "429": tooManyRequests,
       },
     },
   },
@@ -1522,6 +1598,38 @@ export const paths: ZodOpenApiPathsObject = {
           description: "Чек з items[] + link (mono|manual|null).",
           content: {
             "application/json": { schema: namedSchemas.ReceiptGetResponse },
+          },
+        },
+        "401": unauthorized,
+        "404": {
+          description: "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+  "/api/finyk/receipts/{id}/pantry-applied": {
+    post: {
+      summary: "Позначити, що продукти чека вже в коморі (ідемпотентно)",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "integer", minimum: 1 },
+          description: "`receipts.id`.",
+        },
+      ],
+      responses: {
+        "200": {
+          description:
+            "Момент першого застосування; alreadyApplied:true, якщо позначка вже стояла.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ReceiptPantryAppliedResponse,
+            },
           },
         },
         "401": unauthorized,
@@ -1808,6 +1916,94 @@ export const paths: ZodOpenApiPathsObject = {
           content: {
             "application/json": { schema: namedSchemas.ApiError },
           },
+        },
+      },
+    },
+  },
+
+  // ────────────────────── Одноразові нагадування з чату ─────────────────────
+  "/api/reminders": {
+    post: {
+      summary: "Створити одноразове нагадування (пуш у заданий момент)",
+      description:
+        "`due_at` - абсолютний момент (ISO-8601 з поясом), у майбутньому і не далі ніж за рік. " +
+        "До 50 активних нагадувань на людину (409 REMINDER_LIMIT). `push_ready: false` - немає push-підписки.",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      requestBody: {
+        content: {
+          "application/json": { schema: namedSchemas.ChatReminderCreate },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Збережено.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderCreateResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": { description: "Немає сесії." },
+        "409": {
+          description: "Ліміт активних нагадувань (code REMINDER_LIMIT).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": {
+          description: "Too many requests.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+    get: {
+      summary: "Перелік власних нагадувань",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      responses: {
+        "200": {
+          description: "Нагадування, відсортовані за `due_at`.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderListResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": { description: "Немає сесії." },
+      },
+    },
+  },
+  "/api/reminders/{id}": {
+    delete: {
+      summary: "Скасувати нагадування (ідемпотентно)",
+      description:
+        "Лише своє. pending -> cancelled; повторний виклик теж 200. Уже надіслане - 409 REMINDER_ALREADY_SENT.",
+      tags: ["reminders"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+          description: "`id` з відповіді `POST /api/reminders`.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Нагадування у статусі cancelled.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ChatReminderCancelResponse,
+            },
+          },
+        },
+        "401": { description: "Немає сесії." },
+        "404": { description: "Немає такого нагадування (або воно не твоє)." },
+        "409": {
+          description: "Уже надіслано (code REMINDER_ALREADY_SENT).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
         },
       },
     },

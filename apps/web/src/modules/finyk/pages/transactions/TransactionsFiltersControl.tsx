@@ -18,6 +18,7 @@ import { finykTxFiltersMessages as copy } from "@shared/i18n/uk.finykTxFilters";
 import { lazyImport } from "../../../../core/lib/lazyImport";
 import { accountLabel, type LabelledAccount } from "../../lib/accountLabel";
 import { TransactionsFilterChip } from "./TransactionsFilterChip";
+import type { SavedTxFilterRange, TxFilterSnapshot } from "./savedTxFilters";
 import {
   countActiveAdvancedFilters,
   formatTxAmountKop as amountText,
@@ -69,7 +70,12 @@ export interface TransactionsFiltersButtonProps {
   monthTx: readonly Transaction[];
   tags: TxTagsMap | undefined;
   accounts: readonly LabelledAccount[];
-  onApply: (next: TxAdvancedFilters) => void;
+  /** Діапазон дат і вкладка, що діють зараз (для аркуша й збереження фільтра). */
+  range?: SavedTxFilterRange | null;
+  tab?: string;
+  onApply: (next: TxAdvancedFilters, range: SavedTxFilterRange | null) => void;
+  onSaveFilter?:
+    ((name: string, snapshot: TxFilterSnapshot) => void) | undefined;
 }
 
 /** «Фільтри» / «Фільтри · 2» біля поля пошуку; тап відкриває аркуш. */
@@ -79,10 +85,13 @@ export function TransactionsFiltersButton({
   monthTx,
   tags,
   accounts,
+  range = null,
+  tab = "all",
   onApply,
+  onSaveFilter,
 }: TransactionsFiltersButtonProps) {
   const [open, setOpen] = useState(false);
-  const count = countActiveAdvancedFilters(value);
+  const count = countActiveAdvancedFilters(value) + (range ? 1 : 0);
   return (
     <>
       <Button
@@ -113,10 +122,16 @@ export function TransactionsFiltersButton({
             monthTx={monthTx}
             tags={tags}
             accounts={accounts}
+            range={range}
+            tab={tab}
+            onSaveFilter={onSaveFilter}
             onClose={() => setOpen(false)}
-            onApply={(next: TxAdvancedFilters) => {
+            onApply={(
+              next: TxAdvancedFilters,
+              nextRange: SavedTxFilterRange | null,
+            ) => {
               setOpen(false);
-              onApply(next);
+              onApply(next, nextRange);
             }}
           />
         </Suspense>

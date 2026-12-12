@@ -167,7 +167,16 @@ async function finalizeRow(
       `UPDATE nutrition_prefs
           SET updated_at = GREATEST(
                 LEAST($2::timestamptz, $3::timestamptz),
-                updated_at + interval '1 millisecond')
+                updated_at + interval '1 millisecond'),
+              -- Карта міток ключів (міграція 181) НЕ піднімається: підняття
+              -- зняло б захист від старіших патчів. Лише зберігаємо
+              -- узгодженість: була дійсна (at = updated_at) - тягнемо за
+              -- новим updated_at, ні - лишаємо (буде матеріалізована).
+              prefs_key_ts_at = CASE
+                WHEN prefs_key_ts_at = updated_at THEN GREATEST(
+                  LEAST($2::timestamptz, $3::timestamptz),
+                  updated_at + interval '1 millisecond')
+                ELSE prefs_key_ts_at END
         WHERE user_id = $1
         RETURNING prefs_json, active_pantry_id, updated_at`,
       [userId, new Date(targetMs), new Date(now.getTime() + 1)],

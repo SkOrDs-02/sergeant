@@ -19,6 +19,7 @@ import { createMeRouter } from "./me.js";
 import { createFeedbackRouter } from "./feedback.js";
 import { createNutritionRouter } from "./nutrition.js";
 import { createPushRouter } from "./push.js";
+import { createRemindersRouter } from "./reminders.js";
 import { createSilpoRouter } from "./silpo.js";
 import { createStatusRouter } from "./status.js";
 import { createSyncRouter } from "./sync.js";
@@ -63,6 +64,7 @@ export function registerRoutes(app: Express, { pool }: { pool: Pool }): void {
   app.use(createCspReportRouter());
   app.use(createEmailUnsubscribeRouter({ pool }));
   app.use(createPushRouter());
+  app.use(createRemindersRouter());
   app.use(createTranscribeRouter({ pool }));
   app.use(createWaitlistRouter());
   app.use(createFeedbackRouter());

@@ -8,7 +8,10 @@ import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqlit
 import type { MeasurementEntry } from "@sergeant/fizruk-domain";
 import { recordBodyWeight } from "../../../profile/recordBodyWeight";
 import type { LogMeasurementAction, ChatActionResult } from "../types";
-import { measurementRangeMessage } from "./measurementValidation";
+import {
+  measurementLabelValue,
+  measurementRangeMessage,
+} from "./measurementValidation";
 
 export function logMeasurement(action: LogMeasurementAction): ChatActionResult {
   const input = action.input || {};
@@ -45,7 +48,7 @@ export function logMeasurement(action: LogMeasurementAction): ChatActionResult {
         const outOfRange = measurementRangeMessage(dst, n);
         if (outOfRange) return outOfRange;
         entry[dst] = n;
-        changed.push(`${dst}=${n}`);
+        changed.push(measurementLabelValue(dst, n) ?? String(n));
       }
     }
   }
@@ -69,5 +72,5 @@ export function logMeasurement(action: LogMeasurementAction): ChatActionResult {
   if (typeof entry["weightKg"] === "number") {
     recordBodyWeight({ weightKg: entry["weightKg"], at: entry.at });
   }
-  return `Заміри записано: ${changed.join(", ")}`;
+  return `Заміри записано: ${changed.join(", ")}.`;
 }

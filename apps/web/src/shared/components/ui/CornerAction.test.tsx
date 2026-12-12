@@ -11,6 +11,16 @@ afterEach(() => {
 });
 
 describe("AddAction", () => {
+  it("прокидає className ширини колонки; без нього лишається max-w-lg", () => {
+    const src = [{ id: "m", label: "Вручну", hint: "Запис", onSelect() {} }];
+    const { rerender } = render(<AddAction sources={src} />);
+    expect(screen.getByTestId("corner-action").className).toContain("max-w-lg");
+    rerender(<AddAction sources={src} className="max-w-4xl" />);
+    const cls = screen.getByTestId("corner-action").className;
+    expect(cls).toContain("max-w-4xl");
+    expect(cls).not.toContain("max-w-lg");
+  });
+
   it("тримає тости над усім аркушем джерел, включно з кнопкою закриття і звільняє смугу після вибору", () => {
     // jsdom не має layout: задаємо геометрію всього dialog. Сам
     // AddAction, Sheet і публікація inset працюють без моків компонентів.

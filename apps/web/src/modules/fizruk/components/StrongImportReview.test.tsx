@@ -84,4 +84,40 @@ describe("StrongImportReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Записати імпорт" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
+  it("asks the distance unit only when the file has distances and previews it", async () => {
+    renderReview();
+    const csv = [
+      "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,RPE",
+      "2024-03-04 07:15:00,Run,30m,Walking,1,0,0,5.2,1500,",
+    ].join("\n");
+    const file = new File([csv], "run.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => csv });
+    await userEvent.upload(screen.getByLabelText("Файл тренувань"), file);
+    const group = await screen.findByRole("radiogroup", {
+      name: "Одиниця дистанції у файлі тренувань",
+    });
+    // Дріб і медіана < 100 → дефолт «км».
+    expect(screen.getByRole("radio", { name: "км" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(group.parentElement).toHaveTextContent("5,2 → 5,2 км");
+    fireEvent.click(screen.getByRole("radio", { name: "метри" }));
+    expect(group.parentElement).toHaveTextContent("5,2 → 5 м");
+    fireEvent.click(screen.getByRole("radio", { name: "милі" }));
+    expect(group.parentElement).toHaveTextContent("5,2 → 8,37 км");
+  });
+
+  it("does not ask the distance unit for a file without distances", async () => {
+    renderReview();
+    const csv = [
+      "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,RPE",
+      "2024-03-05 19:02:11,Push,1h,Bench Press (Barbell),1,62.5,10.0,0,0.0,",
+    ].join("\n");
+    const file = new File([csv], "push.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => csv });
+    await userEvent.upload(screen.getByLabelText("Файл тренувань"), file);
+    await screen.findByText("Потребують звіряння");
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
 });

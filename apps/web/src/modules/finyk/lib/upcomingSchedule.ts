@@ -7,7 +7,12 @@
  */
 
 import { calcDebtRemaining, calcReceivableRemaining } from "../utils";
-import { getSubscriptionAmountMeta } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import {
+  SUBSCRIPTION_PERIOD_MONTHS,
+  getSubscriptionAmountMeta,
+  normalizeBillingMonth,
+  normalizeSubscriptionPeriod,
+} from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { getSubscriptionDueDate } from "@sergeant/finyk-domain/domain/flowSchedule";
 import { pluralDays } from "@sergeant/shared";
@@ -110,7 +115,10 @@ export function formatRelativeDue(dueDate: Date, todayStart: Date): string {
  * Computes the upcoming-schedule figures from raw Finyk storage slices.
  *
  * `subsMonthly` sums only UAH subscription amounts — mixed-currency totals
- * would be misleading. `nextCharge` is the earliest of next subscription
+ * would be misleading. An unknown account currency (`currency === ""`) is
+ * not UAH either, so it stays out of the sum. Quarterly and yearly
+ * subscriptions add their MONTHLY equivalent (amount / months in period),
+ * while `nextCharge` keeps the full amount of the charge itself. `nextCharge` is the earliest of next subscription
  * billing, a manual debt with remaining + dueDate, or a receivable with
  * remaining + dueDate, dropping anything already in the past relative to
  * `todayStart`. `urgentLiability` is the **largest** manual debt that
@@ -129,6 +137,8 @@ export function computeFinykSchedule({
     id?: string;
     name?: string;
     billingDay: number | string;
+    period?: unknown;
+    billingMonth?: unknown;
   };
   // Narrow views over the store shapes: the engine helpers need the
   // EngineDebt / EngineReceivable fields (`id`, `amount`, optional
@@ -151,11 +161,13 @@ export function computeFinykSchedule({
       transactions as Parameters<GetSubAmountMeta>[1],
     );
     if (!amount || currency !== "₴") continue;
-    subsMonthly += amount;
+    const period = normalizeSubscriptionPeriod(sub.period);
+    subsMonthly += amount / SUBSCRIPTION_PERIOD_MONTHS[period];
     const dueDate = getSubscriptionDueDate(
       Number(sub.billingDay),
       todayStart,
       lastTx?.time,
+      { period, billingMonth: normalizeBillingMonth(sub.billingMonth) },
     );
     upcoming.push({
       label: sub.name ?? "Підписка",

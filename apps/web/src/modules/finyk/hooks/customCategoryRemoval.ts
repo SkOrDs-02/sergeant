@@ -11,6 +11,7 @@
  * напрямки доїжджають на інші пристрої звичайним шляхом запису (dual-write →
  * оп-лог), без окремого каналу.
  */
+import { parseRefundCategory } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import { limitBudgetCategoryIds } from "@sergeant/finyk-domain/domain/budget";
 import type {
@@ -31,6 +32,8 @@ export interface CustomCategoryRemoval {
   budgets: Budget[];
   /** Мітки операцій, що вказували на категорію. */
   txCategoryIds: string[];
+  /** Операції з маркером повернення (`refund:<id>`) за цією категорією. */
+  refundMarkerTxIds?: string[];
   /** Спліти до видалення, у яких була категорія. */
   splits: Record<string, TxSplit[]>;
   /** Ручні витрати, що мали цю категорію. */
@@ -68,6 +71,9 @@ export function planCustomCategoryRemoval(input: {
     ),
     txCategoryIds: Object.keys(input.txCategories).filter(
       (k) => input.txCategories[k] === input.id,
+    ),
+    refundMarkerTxIds: Object.keys(input.txCategories).filter(
+      (k) => parseRefundCategory(input.txCategories[k]) === input.id,
     ),
     splits,
     manualExpenseIds: input.manualExpenses

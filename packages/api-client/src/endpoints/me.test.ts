@@ -430,6 +430,7 @@ describe("createMeEndpoints", () => {
         },
         billing: { subscriptions: [] },
         push: { webSubscriptions: [], devices: [] },
+        chatReminders: [],
         finyk: {
           finyk_assets: [],
           receipts: [{ id: 23, total_kopiykas: 12550 }],

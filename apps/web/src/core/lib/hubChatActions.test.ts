@@ -212,8 +212,9 @@ describe("create_transaction", () => {
     expect(out!.result).toContain("150");
     expect(out!.result).toContain("записано на сервері");
     expect(out!.result).toContain(serverExpense.id);
-    // Server-шлях не дає undo — DELETE-ендпоінта немає.
-    expect(out!.undo).toBeUndefined();
+    // Server-шлях дає undo тим самим soft-delete, що й delete_transaction
+    // (живий QA чату 2026-12-08: «скасуй» після «запиши» відмовляв).
+    expect(typeof out!.undo).toBe("function");
 
     const arr = readLS<
       Array<{

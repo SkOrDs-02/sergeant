@@ -38,6 +38,12 @@ const receiptItemMoneySchema = z
   .min(-AMOUNT_MINOR_MAX)
   .max(AMOUNT_MINOR_MAX);
 
+/** Діапазон років `purchasedAt` — той самий 1970..2100, що
+ * `boundedDayKeySchema` (ручна витрата й імпорт). Верхня межа ексклюзивна:
+ * 2101-01-01T00:00:00Z, тобто весь 2100 рік допустимий. */
+export const RECEIPT_PURCHASED_AT_MIN_MS = Date.UTC(1970, 0, 1);
+export const RECEIPT_PURCHASED_AT_MAX_MS = Date.UTC(2101, 0, 1);
+
 /** Межа довжини назви позиції/магазину — експортовано так, щоб сервер
  * (напр. `analyze.ts::normalizeVisionResult`, який будує чернетку з
  * довільного LLM-JSON) міг кламп-ити до ТІЄЇ САМОЇ межі, а не тримати
@@ -151,7 +157,20 @@ export const ReceiptDraftSchema = z.object({
   storeTaxId: z.string().min(1).max(32).nullable(),
   /** ISO-8601 з offset — момент покупки (Kyiv wall-clock конвертований у
    * справжній UTC-момент серверним парсером/нормалізатором). */
-  purchasedAt: z.string().datetime({ offset: true }),
+  purchasedAt: z
+    .string()
+    .datetime({ offset: true })
+    .refine(
+      (v) => {
+        const ms = Date.parse(v);
+        return (
+          Number.isFinite(ms) &&
+          ms >= RECEIPT_PURCHASED_AT_MIN_MS &&
+          ms < RECEIPT_PURCHASED_AT_MAX_MS
+        );
+      },
+      { message: "Дата чека поза допустимим діапазоном (1970..2100)" },
+    ),
   totalKopiykas: z.number().int().min(0).max(AMOUNT_MINOR_MAX),
   items: receiptDraftItemsSchema,
   /** Лише для `source: 'vision'` — review-екран показує бейдж «перевір
@@ -263,6 +282,10 @@ export const ReceiptSchema = z.object({
   link: ReceiptLinkSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Момент, коли продукти чека поклали в комору (міграція 183); `null` =
+   * ще ні. Optional: фронт викочується раніше за бекенд, і старий API цього
+   * поля не віддає. */
+  pantryAppliedAt: z.string().nullable().optional(),
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
@@ -282,3 +305,14 @@ export type ReceiptSaveResponse = z.infer<typeof ReceiptSaveResponseSchema>;
 // ────────────────────── GET /api/finyk/receipts/:id ───────────────────────
 export const ReceiptGetResponseSchema = z.object({ receipt: ReceiptSchema });
 export type ReceiptGetResponse = z.infer<typeof ReceiptGetResponseSchema>;
+
+// ─────────── POST /api/finyk/receipts/:id/pantry-applied ───────────
+/** Ідемпотентна позначка «чек застосовано до комори»: повторний виклик
+ * повертає момент ПЕРШОГО застосування, `alreadyApplied: true`. */
+export const ReceiptPantryAppliedResponseSchema = z.object({
+  pantryAppliedAt: z.string(),
+  alreadyApplied: z.boolean(),
+});
+export type ReceiptPantryAppliedResponse = z.infer<
+  typeof ReceiptPantryAppliedResponseSchema
+>;

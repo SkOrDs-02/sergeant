@@ -97,13 +97,18 @@ vi.mock("../insights/useWeeklyDigest", () => ({
   useWeeklyDigest: () => ({ digest: null, weekRange: "1–7 січня" }),
 }));
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsSection } from "./NotificationsSection";
 import { AIDigestSection } from "./AIDigestSection";
 import { ExperimentalSection } from "./ExperimentalSection";
 
 describe("V-7: fixed sections render exactly the catalog title", () => {
   it("NotificationsSection heading matches settingsSectionTitle('notifications')", () => {
-    renderSettingsSection(<NotificationsSection />);
+    renderSettingsSection(
+      <QueryClientProvider client={new QueryClient()}>
+        <NotificationsSection />
+      </QueryClientProvider>,
+    );
     const expected = settingsSectionTitle("notifications");
     const heading = screen.getByText(expected);
     expect(heading.closest("h2")).not.toBeNull();

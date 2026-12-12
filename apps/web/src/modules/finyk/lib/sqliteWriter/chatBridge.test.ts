@@ -26,6 +26,7 @@ import {
 import {
   mirrorFinykChatDualWrite,
   mirrorFinykChatMonthlyPlan,
+  mirrorFinykChatPrefs,
 } from "./chatBridge";
 import { blobsFromArray, stateWithSlice } from "./extract";
 
@@ -87,6 +88,32 @@ describe("mirrorFinykChatMonthlyPlan (data-08)", () => {
     await mirrorFinykChatMonthlyPlan(
       JSON.stringify({ income: "1" }),
       JSON.stringify({ income: "1" }),
+    );
+    expect(hoisted.applyFinykDualWriteOps).not.toHaveBeenCalled();
+  });
+});
+
+describe("mirrorFinykChatPrefs", () => {
+  it("пише лише змінене поле, решту prefs лишає з кешу", async () => {
+    __setFinykSqliteStateCacheForTests({
+      showBalance: false,
+      excludedStatTxIds: ["tx1", "tx2"],
+    });
+    await mirrorFinykChatPrefs(
+      { excludedStatTxIdsJson: '["tx1","tx2"]' },
+      { excludedStatTxIdsJson: '["tx1"]' },
+    );
+    const [op] = prefsOps();
+    expect(op?.kind).toBe("prefs-upsert");
+    expect(op?.prefs?.["excludedStatTxIdsJson"]).toBe('["tx1","tx2"]');
+    expect(op?.prefs?.["showBalance"]).toBe(false);
+  });
+
+  it("значення не змінилось -> нічого не пишеться", async () => {
+    __setFinykSqliteStateCacheForTests({});
+    await mirrorFinykChatPrefs(
+      { excludedStatTxIdsJson: "[]" },
+      { excludedStatTxIdsJson: "[]" },
     );
     expect(hoisted.applyFinykDualWriteOps).not.toHaveBeenCalled();
   });

@@ -88,6 +88,28 @@ export interface HubBusEvents {
     source: "fizruk_workout" | "nutrition_water_goal" | "finyk_expense";
     dayKey: string;
   };
+  /**
+   * Чек Фініка (фото або QR) щойно збережено: Їжа може запропонувати
+   * «додати продукти в комору» (рішення 2026-12-04). Шле Фінік, слухає
+   * `ReceiptPantryOfferHost` у `NutritionBootCluster`; Фінік про комору
+   * нічого не знає, а Їжа сама перевіряє, чи модуль увімкнений і чи чек
+   * уже застосовано.
+   */
+  receiptPantryOffer: {
+    receipt: {
+      id: number;
+      store: string;
+      purchasedAt: string;
+      /** Серверна позначка «вже в коморі» (міграція 183). */
+      pantryAppliedAt?: string | null | undefined;
+      items: ReadonlyArray<{
+        id: number;
+        name: string;
+        qty: number;
+        priceKopiykas: number;
+      }>;
+    };
+  };
 }
 
 type Handler<K extends keyof HubBusEvents> = (detail: HubBusEvents[K]) => void;

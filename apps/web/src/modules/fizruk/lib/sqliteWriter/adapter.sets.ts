@@ -20,6 +20,7 @@ import { isWorkoutSetType } from "@sergeant/shared";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { enqueueOutboxUpsert } from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
+import { noteStagedRow } from "../../../../core/syncEngine/stagedWriteClient.js";
 import type { WorkoutSet } from "./adapter.js";
 import { WORKOUT_SET_UPSERT_SQL } from "./adapter.sql.js";
 import { liveRowUnchanged } from "./adapter.unchanged.js";
@@ -104,6 +105,7 @@ export async function upsertWorkoutSet(
     done === null ? null : done ? 1 : 0,
     setType,
   ]);
+  noteStagedRow(client, "fizruk_workout_sets", setId);
 
   await enqueueOutboxUpsert(client, {
     userId,

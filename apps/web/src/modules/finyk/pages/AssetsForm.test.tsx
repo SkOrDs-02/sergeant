@@ -9,7 +9,7 @@ import {
   DebtForm,
   ReceivableForm,
 } from "./AssetsForm";
-import { createRef, type ReactNode } from "react";
+import { createRef, useState, type ReactNode } from "react";
 
 // AssetForm uses `useFeatureGate("multi-currency")` (Phase 7 D2) which calls
 // react-query via usePlan; renders of it need a QueryClientProvider. It also
@@ -121,6 +121,64 @@ describe("SubscriptionForm", () => {
     );
     expect(setSubscriptions).toHaveBeenCalledTimes(1);
     expect(setShowSubForm).toHaveBeenCalledWith(false);
+  });
+
+  it("періодичність: квартальна без місяця неактивна, з місяцем зберігає period і billingMonth", () => {
+    const setSubscriptions = vi.fn();
+    const base = {
+      name: "Хостинг",
+      emoji: "\u{1F4F1}",
+      keyword: "",
+      billingDay: 10,
+      currency: "UAH",
+    };
+    const { unmount } = render(
+      <SubscriptionForm
+        newSub={{ ...base, period: "quarterly" }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("Як часто списується")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
+    expect(screen.getByText("Обери місяць списання.")).toBeInTheDocument();
+    unmount();
+
+    render(
+      <SubscriptionForm
+        newSub={{ ...base, period: "yearly", billingMonth: 3 }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    const saved = setSubscriptions.mock.calls[0]?.[0]([]);
+    expect(saved[0]).toMatchObject({ period: "yearly", billingMonth: 3 });
+  });
+
+  it("місячна підписка не пише period у запис", () => {
+    const setSubscriptions = vi.fn();
+    render(
+      <SubscriptionForm
+        newSub={{
+          name: "Netflix",
+          emoji: "x",
+          keyword: "",
+          billingDay: 5,
+          currency: "UAH",
+          period: "monthly",
+        }}
+        setNewSub={vi.fn()}
+        setSubscriptions={setSubscriptions}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    const saved = setSubscriptions.mock.calls[0]?.[0]([]);
+    expect(saved[0]).not.toHaveProperty("period");
+    expect(saved[0]).not.toHaveProperty("billingMonth");
   });
 
   it("calls setShowSubForm(false) on cancel", () => {
@@ -380,8 +438,44 @@ describe("ReceivableForm", () => {
     expect(dueDate).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(
-      screen.getByText("Заповни імʼя та вкажи позитивну суму."),
+      screen.getByText("Заповни імʼя та вкажи суму більше нуля."),
     ).toBeInTheDocument();
+  });
+
+  it("показує «Максимальна сума», коли ввід упирається у стелю (MoneyInput обрізає мовчки)", () => {
+    function Harness() {
+      const [newRecv, setNewRecv] = useState({
+        name: "Alice",
+        emoji: "",
+        amount: "",
+        note: "",
+        dueDate: "",
+      });
+      return (
+        <ReceivableForm
+          newRecv={newRecv}
+          setNewRecv={setNewRecv}
+          setReceivables={vi.fn()}
+          setShowRecvForm={vi.fn()}
+        />
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByLabelText("Сума у гривнях");
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
+    // Рівно стеля — допустиме значення, підказки немає.
+    fireEvent.change(field, { target: { value: "10000000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-describedby");
+    fireEvent.change(field, { target: { value: "99999999999" } });
+    const hint = screen.getByText("Максимальна сума: 10 000 000 ₴");
+    expect(hint).toBeInTheDocument();
+    // Підказка привʼязана до поля.
+    expect(field).toHaveAttribute("aria-describedby", hint.id);
+    // Далі людина виправила ввід у межах стелі: підказка зникає.
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(screen.queryByText("Максимальна сума: 10 000 000 ₴")).toBeNull();
   });
 
   it("calls setShowRecvForm(false) on cancel", () => {
@@ -490,7 +584,7 @@ describe("DebtForm", () => {
     expect(dueDate).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(
-      screen.getByText("Заповни назву та вкажи позитивну суму пасиву."),
+      screen.getByText("Заповни назву та вкажи суму пасиву більше нуля."),
     ).toBeInTheDocument();
   });
 

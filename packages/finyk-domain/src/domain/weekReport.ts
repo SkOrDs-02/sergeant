@@ -12,6 +12,10 @@ import { resolveExpenseCategoryMeta, txTimeMs } from "../utils";
 import { compareAmounts, computeCategorySpendIndex } from "./selectors";
 import { calcLimitUsages, type LimitUsageEntry } from "./budget";
 import { weekSliceWindows } from "./weekSlices";
+import {
+  filterRefundCreditsByWindow,
+  type RefundCredit,
+} from "../lib/refundCredits";
 import type {
   AmountDelta,
   Budget,
@@ -56,6 +60,8 @@ export interface WeekReportOptions {
   txCategories?: Record<string, string | undefined> | undefined;
   txSplits?: TxSplitsMap | undefined;
   customCategories?: Category[] | undefined;
+  /** Підтверджені повернення: зменшують свою категорію в тижні повернення. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   now?: Date | undefined;
 }
 
@@ -72,6 +78,7 @@ export function buildWeekReport(
     txCategories = {},
     txSplits = {},
     customCategories = [],
+    refundCredits,
     now = new Date(),
   } = opts;
   // Календарний тиждень за Києвом: від понеділка до кінця сьогодні проти
@@ -88,8 +95,22 @@ export function buildWeekReport(
   }
 
   const index = { txSplits, txCategories, customCategories };
-  const weekIndex = computeCategorySpendIndex(week, index);
-  const prevIndex = computeCategorySpendIndex(prev, index);
+  const weekIndex = computeCategorySpendIndex(week, {
+    ...index,
+    refundCredits: filterRefundCreditsByWindow(
+      refundCredits,
+      current.startMs,
+      current.endMs,
+    ),
+  });
+  const prevIndex = computeCategorySpendIndex(prev, {
+    ...index,
+    refundCredits: filterRefundCreditsByWindow(
+      refundCredits,
+      previous.startMs,
+      previous.endMs,
+    ),
+  });
   const curr = weekIndex.catSpend;
   const before = prevIndex.catSpend;
   const label = (id: string) =>
@@ -126,6 +147,7 @@ export function buildWeekReport(
     txCategories,
     txSplits,
     customCategories,
+    refundCredits,
     now,
   })) {
     const ratio = (usage.forecast ?? usage.spent) / usage.limit;

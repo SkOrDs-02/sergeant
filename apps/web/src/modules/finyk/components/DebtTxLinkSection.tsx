@@ -59,6 +59,7 @@ import { findLinkedKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
 import { Money } from "@shared/components/ui/Money";
+import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { messages } from "@shared/i18n/uk";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
@@ -112,6 +113,7 @@ export function DebtTxLinkSection({
   txRole,
   splitAmountUAH,
 }: DebtTxLinkSectionProps) {
+  const hidden = useBalanceHidden();
   const [showPicker, setShowPicker] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newDebtName, setNewDebtName] = useState("");
@@ -253,12 +255,16 @@ export function DebtTxLinkSection({
               className="w-full touch-target rounded-lg border border-line px-4 py-3 text-left hover:bg-line/40 transition-colors flex items-center justify-between gap-2"
             >
               <span className="text-style-label text-text">{d.name}</span>
-              <Money
-                amount={-(d.totalAmount ?? d.amount ?? 0)}
-                signed
-                tone="inherit"
-                className="text-danger-strong dark:text-danger"
-              />
+              {hidden ? (
+                HIDDEN_AMOUNT_MASK
+              ) : (
+                <Money
+                  amount={-(d.totalAmount ?? d.amount ?? 0)}
+                  signed
+                  tone="inherit"
+                  className="text-danger-strong dark:text-danger"
+                />
+              )}
             </button>
           ))}
         </div>
@@ -272,7 +278,7 @@ export function DebtTxLinkSection({
         >
           <div className="space-y-3">
             <p className="text-style-caption text-subtle inline-flex items-center gap-1.5">
-              <Money amount={amountUAH} />
+              {hidden ? HIDDEN_AMOUNT_MASK : <Money amount={amountUAH} />}
               {dateLabel ? ` · ${dateLabel}` : null}
             </p>
             <Input

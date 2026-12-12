@@ -49,6 +49,7 @@ import {
   setFinykSqliteCache,
   type SqliteFinykCache,
 } from "./sqliteCacheState";
+import { writeBalanceFirstPaintMirror } from "./balanceMirror";
 
 // Стан кешу живе в легкому `sqliteCacheState.ts` (eager-споживачі
 // імпортують звідти); тут — реекспорт для наявних імпортерів рідера.
@@ -425,6 +426,8 @@ export async function refreshFinykSqliteState(
     // eslint-disable-next-line no-restricted-syntax -- UTC-anchored refresh timestamp (updatedAt-style), not a Kyiv day boundary; pre-existing
     refreshedAt: new Date().toISOString(),
   });
+  // Єдина точка запису дзеркала першого кадру «Приховати суми» (поза рендером).
+  writeBalanceFirstPaintMirror(showBalance);
   return getCachedFinykSqliteState();
 }
 

@@ -130,6 +130,25 @@ export type OpenRouterQuantizationFloor =
 export const OPENROUTER_IGNORE_PROVIDERS_DEFAULT: readonly string[] = ["baidu"];
 
 /**
+ * Нульове зберігання даних у OpenRouter (`provider.zdr`): `on` — шлюз бере
+ * лише ендпойнти, що не зберігають запит і відповідь навіть транзитно.
+ * Як значення стає полем — `lib/llm/openrouterDataPolicy.ts`.
+ */
+export const OPENROUTER_ZDR_MODES = ["off", "on"] as const;
+
+export type OpenRouterZdrMode = (typeof OPENROUTER_ZDR_MODES)[number];
+
+/**
+ * Моделі, яким `zdr` не шлемо навіть під `OPENROUTER_ZDR=on`: у них немає
+ * ZDR-ендпойнта, і шлюз відповів би 404. Замір 2026-12-03
+ * (`docs/work/specs/planning/model-eval-2026-12-03-zdr.md`): із семи
+ * прод-моделей без ZDR лишилась одна, зір нутриції.
+ */
+export const OPENROUTER_ZDR_EXCLUDE_MODELS_DEFAULT: readonly string[] = [
+  "google/gemini-2.5-flash-lite",
+];
+
+/**
  * Слаг постачальника OpenRouter: `provider[/variant][/region][/tier]`
  * (`baidu`, `deepinfra/turbo`, `google-vertex/us-east5`), після нормалізації
  * до нижнього регістру.
@@ -218,6 +237,45 @@ export const aiRoutingEnvShape = {
         return z.NEVER;
       }
       return [...new Set(slugs)];
+    }),
+
+  /**
+   * Нульове зберігання даних (ZDR) для всіх запитів у шлюз. Незадана або
+   * порожня — `off`: діє лише `data_collection=deny` (заборона тренуватись,
+   * транзитне зберігання можливе). `on` додає `provider.zdr=true` кожному
+   * запиту, крім моделей з `OPENROUTER_ZDR_EXCLUDE_MODELS`. Вмикає власник у
+   * Coolify; підстава — замір 2026-12-03
+   * (`docs/work/specs/planning/model-eval-2026-12-03-zdr.md`): шість із семи
+   * прод-моделей мають ZDR-ендпойнти, якість і латентність не гірші.
+   * Якщо модель лишиться без ZDR-ендпойнта, шлюз відповість 404 «No endpoints
+   * found matching your data policy» (лог `openrouter_data_policy_no_endpoints`
+   * з `zdr: true`); відкат без релізу: `off` або модель у список винятків.
+   * Jev має ZDR завжди, незалежно від цієї змінної.
+   * Реєстр — `docs/engineering/architecture/feature-flags.md` § 3.1.
+   */
+  OPENROUTER_ZDR: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
+    z.enum(OPENROUTER_ZDR_MODES).default("off"),
+  ),
+
+  /**
+   * Id моделей через кому, яким `zdr` не шлеться під `OPENROUTER_ZDR=on`.
+   * Незадана — `OPENROUTER_ZDR_EXCLUDE_MODELS_DEFAULT`; порожня — винятків
+   * немає. Регістр і пробіли не важливі.
+   */
+  OPENROUTER_ZDR_EXCLUDE_MODELS: z
+    .string()
+    .optional()
+    .transform((v) => {
+      if (v === undefined) return [...OPENROUTER_ZDR_EXCLUDE_MODELS_DEFAULT];
+      return [
+        ...new Set(
+          v
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter((s) => s.length > 0),
+        ),
+      ];
     }),
 
   /** Глобальний override id; порожній — шлях бере власну змінну нижче. */

@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./shared", () => ({
   readFizrukDailyLog: vi.fn(),
   readFizrukWorkouts: vi.fn(),
+  readFizrukInjuries: vi.fn(() => []),
 }));
 
-import { readFizrukDailyLog, readFizrukWorkouts } from "./shared";
+import {
+  readFizrukDailyLog,
+  readFizrukInjuries,
+  readFizrukWorkouts,
+} from "./shared";
 import { compareProgress, suggestWorkout, weightChart } from "./analytics";
 
 const mockReadWorkouts = vi.mocked(readFizrukWorkouts);
@@ -22,9 +27,32 @@ beforeEach(() => {
 // ─── suggestWorkout ───────────────────────────────────────────────────────────
 
 describe("suggestWorkout", () => {
-  it("returns beginner recommendation when no history", () => {
+  it("reports no history without a canned recommendation", () => {
     const result = suggestWorkout({ name: "suggest_workout", input: {} });
-    expect(result).toContain("full-body");
+    expect(result).toContain("історії для поради немає");
+  });
+
+  it("активна травма потрапляє в пораду, навіть без історії", () => {
+    vi.mocked(readFizrukInjuries).mockReturnValue([
+      { id: "i1", site: "knee", startedAt: "", clearedAt: null, note: "" },
+    ] as never);
+    const result = suggestWorkout({
+      name: "suggest_workout",
+      input: {},
+    }) as string;
+    expect(result).toContain("Активні травми");
+    expect(result).toContain("НЕ пропонуй");
+  });
+
+  it("знята травма не згадується", () => {
+    vi.mocked(readFizrukInjuries).mockReturnValue([
+      { id: "i1", site: "knee", startedAt: "", clearedAt: "x", note: "" },
+    ] as never);
+    const result = suggestWorkout({
+      name: "suggest_workout",
+      input: {},
+    }) as string;
+    expect(result).not.toContain("Активні травми");
   });
 
   it("includes focus when provided with no history", () => {
@@ -62,7 +90,7 @@ describe("suggestWorkout", () => {
       { startedAt: RECENT, endedAt: null, items: [] },
     ] as unknown as ReturnType<typeof readFizrukWorkouts>);
     const result = suggestWorkout({ name: "suggest_workout", input: {} });
-    expect(result).toContain("full-body");
+    expect(result).toContain("історії для поради немає");
   });
 });
 

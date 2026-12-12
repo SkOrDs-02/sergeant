@@ -30,6 +30,7 @@ import {
 import type { ReactNode } from "react";
 import type { MonoSyncState } from "@shared/api";
 import { finykKeys } from "@shared/lib/api/queryKeys";
+import { ToastProvider } from "@shared/hooks/useToast";
 
 const syncStateMock = vi.fn<() => Promise<MonoSyncState>>();
 
@@ -62,7 +63,9 @@ function renderSection() {
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
   );
   const result = render(<FinykWebhookServiceSection inView />, { wrapper });
   // `SettingsSubGroup` (Варіант A, profile/settings deep audit 2026-08-08
@@ -428,12 +431,12 @@ describe("FinykWebhookServiceSection — відкликаний токен (stat
     ).not.toBeInTheDocument();
   });
 
-  it("лишає вихід через «Відʼєднати» для тих, хто не хоче перепідключатись", async () => {
+  it("лишає вихід через «Відключити Monobank» для тих, хто не хоче перепідключатись", async () => {
     syncStateMock.mockResolvedValue(INVALID_STATE);
     renderSection();
 
     expect(
-      await screen.findByRole("button", { name: /Відʼєднати/i }),
+      await screen.findByRole("button", { name: /Відключити Monobank/i }),
     ).toBeInTheDocument();
   });
 });

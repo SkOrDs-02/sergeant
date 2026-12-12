@@ -22,6 +22,7 @@ vi.mock("@shared/api", () => ({
 const {
   hydrateActiveModules,
   pushActiveModules,
+  setActiveModulesAccountSync,
   __resetActiveModulesSyncForTests,
 } = await import("./activeModulesSync");
 
@@ -81,6 +82,9 @@ describe("hydrateActiveModules — сервер знає вибір", () => {
 });
 
 describe("hydrateActiveModules — сервер вибору не знає", () => {
+  // Гідратацію кличе лише хук із користувачем, і він же вмикає запис.
+  beforeEach(() => setActiveModulesAccountSync(true));
+
   it("доливає локальний вибір угору (міграція існуючих користувачів)", async () => {
     saveVibePicks(webKVStore, ["routine", "fizruk"]);
     getPreferences.mockResolvedValue(serverPrefs(null));
@@ -103,10 +107,45 @@ describe("hydrateActiveModules — сервер вибору не знає", () 
 
 describe("pushActiveModules", () => {
   it("не кидає назовні, коли мережа впала", async () => {
+    setActiveModulesAccountSync(true);
     updatePreferences.mockRejectedValue(new Error("offline"));
     expect(() => pushActiveModules(["finyk"])).not.toThrow();
     // Локальний KV уже оновив викликач — push лише догоняє сервер.
     await Promise.resolve();
+  });
+});
+
+/**
+ * browser-QA 2026-12-08: гість на візарді й у Налаштуваннях слав
+ * `PATCH /me/preferences` і отримував 401 у консоль. Без акаунта писати
+ * нікуди; після входу `hydrateActiveModules` сам доллє локальний вибір,
+ * коли на сервері ще `null`.
+ */
+describe("pushActiveModules без акаунта", () => {
+  it("гість: вибір лишається на пристрої, запиту на сервер немає", () => {
+    pushActiveModules(["finyk"]);
+    expect(updatePreferences).not.toHaveBeenCalled();
+  });
+
+  it("після входу вибір їде на акаунт", () => {
+    updatePreferences.mockResolvedValue(serverPrefs(["finyk"]));
+    setActiveModulesAccountSync(true);
+    pushActiveModules(["finyk"]);
+    expect(updatePreferences).toHaveBeenCalledWith({
+      activeModules: ["finyk"],
+    });
+  });
+
+  it("гідратація після входу доливає вибір, зроблений гостем", async () => {
+    pushActiveModules(["routine"]);
+    saveVibePicks(webKVStore, ["routine"]);
+    updatePreferences.mockResolvedValue(serverPrefs(["routine"]));
+    getPreferences.mockResolvedValue(serverPrefs(null));
+    setActiveModulesAccountSync(true);
+    await hydrateActiveModules();
+    expect(updatePreferences).toHaveBeenCalledWith({
+      activeModules: ["routine"],
+    });
   });
 });
 

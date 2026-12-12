@@ -75,6 +75,28 @@
 
 Мобільний `fizruk/lib/dualWrite/adapter.ts` має ту саму ваду, яку у вебі закрито в `adapter.reconcile.ts` і `adapter.unchanged.ts` (знахідки `FULL-20261126-FIZRUK-1`, `-FIZRUK-2`): видалений підхід чи вправа не дістає tombstone і воскресає на іншому пристрої, а збереження тренування переписує всі рядки з новим `updated_at` і за LWW затирає зміну другого пристрою. Рішення власника 2026-11-26: відкласти до зняття паузи ADR-0094. При розморожуванні перенести обидва фікси з веба.
 
+## Знахідки аудитів, відкладені до розморожування (2026-12-08)
+
+Рішення власника 2026-12-08: знахідки реєстру [`findings.json`](../audits/verification/findings.json), що лишились тільки в `apps/mobile`, мають статус `accepted` до зняття паузи ADR-0094. Веб-частину кожної вже закрито. При розморожуванні пройти цей список першим.
+
+- `UNIFY-1-4`: обʼєм тренування без фільтра типу (coachSnapshot.ts, weeklyDigestAggregates.ts).
+- `UNIFY-1-11`: алерти лімітів буквальним calcCategorySpent (finyk Overview.tsx:176).
+- `UNIFY-1-19`: прогрес дня прибитий до сьогодні (routine useCalendarAggregates.ts:138).
+- `UNIFY-2-13`: копія clamp0 (nutrition recipeBookStore.ts:42).
+- `ORPHAN-20260805-5u430`: сирітські TxListItem.tsx, ui/Banner.tsx, ui/PageSkeleton.tsx.
+- `ORPHAN-20260805-5u433`: локальний пошук замість @sergeant/insights.
+- `EXT-20260805-3-1`: оплата повз IAP.
+- `EXT-20260805-3-2`: Privacy Nutrition Labels і Data Safety.
+- `EXT-20260805-3-3`: видалення акаунта в застосунку (вимога Apple).
+- `ICONS-20260821-5-1`: емодзі-пікери Фініка.
+- `ICONS-20260821-5-2`: декоративні емодзі поза Фініком.
+- `ICONS-20260821-5-4`: мертві поля emoji (тримаються даними мобайла).
+- `SLOP-20260901-F7`: емодзі-як-дані, сирий hex, lucide-react-native.
+- `SECURITY-20260804-EXPO`: застарілий Expo SDK 52.
+- `SECURITY-20260804-SQLITE`: мобільна SQLite без шифрування.
+- `AIP-20260805-B5`: чат показує ✅ для дій, яких не сталося.
+- `AIP-20260805-B6`: чат шле порожній context.
+
 ## Зміст
 
 1. [Summary — per-category](#summary--per-category)

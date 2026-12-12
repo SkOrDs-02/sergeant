@@ -93,7 +93,10 @@ export function TxRowMetaChips({
   isCancelled = false,
 }: TxRowMetaChipsProps) {
   const isTransfer = catId === INTERNAL_TRANSFER_ID;
-  const uncategorized = catId === "other" && !isIncome;
+  // Червоне «без категорії» — лише для банківської операції, якій категорію не
+  // вдалося визначити автоматично. Ручна витрата з «Інше» — явний вибір
+  // людини (канон finyk § 4): це звичайний чип, а не вада, яку треба розібрати.
+  const uncategorized = catId === "other" && !isIncome && !tx._manual;
   // Порядок фіксований: рахунок → переказ → «змін.» → П24 → спліт.
   const statuses: string[] = [];
   if (isCreditCard) statuses.push(messages.finykRedesign.creditCard);

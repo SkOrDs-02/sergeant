@@ -40,6 +40,7 @@ import {
   TX_SPLITS_UPSERT_SQL,
 } from "./specs.js";
 import { deleteTxTags, upsertTxTags } from "./adapter.txTags.js";
+import { FINYK_PREFS_DELTA_FIELD, type FinykPrefsDelta } from "./prefsDelta.js";
 
 /**
  * Async SQLite-side adapter for the Finyk dual-write layer.
@@ -137,7 +138,7 @@ const applyOps = createApplyOps<FinykDualWriteOp>({
       return "applied";
     },
     "prefs-upsert": async (client, op, rt) => {
-      await upsertPrefs(client, op.prefs, rt);
+      await upsertPrefs(client, op.prefs, rt, op.delta);
       return "applied";
     },
   },
@@ -530,6 +531,7 @@ async function upsertPrefs(
   client: SqliteMigrationClient,
   prefs: FinykPrefsSnapshot,
   { userId, clientTs }: DualWriteRuntime,
+  delta?: FinykPrefsDelta,
 ): Promise<void> {
   await client.run(PREFS_UPSERT_SQL, [
     userId,
@@ -555,6 +557,9 @@ async function upsertPrefs(
       // перезаписує `prefs_json` значенням `row.prefs_json ?? "{}"`, тож
       // оп без цього ключа обнулив би правила в PG.
       prefs_json: prefs.prefsJson ?? "{}",
+      // P1: що змінила ця правка. Новий сервер зливає по полях і ІГНОРУЄ
+      // повні колонки вище; старий сервер не знає ключа й працює як раніше.
+      ...(delta ? { [FINYK_PREFS_DELTA_FIELD]: delta } : {}),
     },
     clientTs,
     idempotencyKey: crypto.randomUUID(),

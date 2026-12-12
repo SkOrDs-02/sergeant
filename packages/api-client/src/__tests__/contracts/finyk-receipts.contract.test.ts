@@ -594,3 +594,48 @@ describe(
     });
   },
 );
+
+describe(
+  "contract @ POST /api/v1/finyk/receipts/{id}/pantry-applied",
+  CONTRACT_SUITE_OPTIONS,
+  () => {
+    let pact: PactV4;
+    beforeAll(() => {
+      pact = createPact();
+    });
+    afterAll(() => {});
+
+    it("marks the receipt as applied to the pantry (idempotent)", async () => {
+      await pact
+        .addInteraction()
+        .given("authenticated user-pact-001 owns receipt 501")
+        .uponReceiving(
+          "a POST /api/v1/finyk/receipts/501/pantry-applied request",
+        )
+        .withRequest(
+          "POST",
+          "/api/v1/finyk/receipts/501/pantry-applied",
+          (req) => {
+            req.headers({ accept: "application/json" });
+          },
+        )
+        .willRespondWith(200, (res) => {
+          res.headers({ "content-type": "application/json" });
+          res.jsonBody({
+            pantryAppliedAt: "2026-12-05T10:00:00.000Z",
+            alreadyApplied: false,
+          });
+        })
+        .executeTest(async (mockServer) => {
+          const http = createHttpClient({ baseUrl: mockServer.url });
+          const receipts = createFinykReceiptsEndpoints(http);
+          const out = await receipts.markReceiptPantryApplied(501);
+
+          expect(out).toEqual({
+            pantryAppliedAt: "2026-12-05T10:00:00.000Z",
+            alreadyApplied: false,
+          });
+        });
+    });
+  },
+);

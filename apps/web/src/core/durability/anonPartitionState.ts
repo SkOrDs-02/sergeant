@@ -1,12 +1,12 @@
 /**
- * Last validated: 2026-11-25
+ * Last validated: 2026-12-09
  * Status: Active
  *
  * Прапорець «анонімна партиція чиста / брудна» для швидкого шляху гейта
  * переносу анонімних даних. Спека
  * [`anonymous-migration-fast-path.md`](../../../../../docs/work/specs/anonymous-migration-fast-path.md),
- * варіант B, PR2: шар даних і тіньовий режим. Гейт за прапорцем ще НЕ
- * пропускає розвідку, це PR3.
+ * варіант B: шар даних (PR2); гейт за прапорцем CLEAN іде швидким шляхом
+ * без розвідки (PR3, `AnonymousDataMigrationProvider.tsx`).
  *
  * Три стани на пристрій:
  *

@@ -4,12 +4,12 @@
 ![Node 22](https://img.shields.io/badge/node-22.x-brightgreen)
 ![pnpm 9](https://img.shields.io/badge/pnpm-9.15.1-orange)
 ![TypeScript 6](https://img.shields.io/badge/TypeScript-6-blue)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/License-All%20rights%20reserved-lightgrey.svg)](./LICENSE)
 
-> **Last touched:** 2026-10-20 by @claude. **Next review:** 2027-02-09.
+> **Last touched:** 2026-12-08 by @claude (чесний слоган за OD-17, ліцензія «усі права захищено» за OD-18); раніше 2026-10-20. **Next review:** 2027-02-09.
 > **Status:** Active
 
-> **Гроші, тіло, звички, їжа — в одному додатку. Local-first. Приватно.**
+> **Гроші, тіло, звички, їжа — в одному додатку. Працює офлайн, синхронізується між пристроями.**
 > Sergeant — це особистий hub для дисциплінованої щоденки: один додаток замість п'яти, з AI-коучем, що бачить весь твій день.
 
 > **AI coding agent or tool?** Read [`AGENTS.md`](./AGENTS.md) — repo policy, hard rules, and the agent operating system (skills, playbooks). Sub-tree quick references: [`apps/web/AGENTS.md`](./apps/web/AGENTS.md), [`apps/server/AGENTS.md`](./apps/server/AGENTS.md), [`apps/mobile/AGENTS.md`](./apps/mobile/AGENTS.md).
@@ -30,7 +30,7 @@ Sergeant обʼєднує 5 модулів, які раніше жили в ок
 | **Харчування** | Їжа: meal-логи, сканер штрих-кодів, AI-аналіз             |
 | **HubChat**    | AI-помічник: чат з Claude, який виконує дії через розмову |
 
-Web (PWA), iOS, Android. Працює офлайн. Дані — на твоєму пристрої.
+Web (PWA); нативні застосунки iOS і Android на паузі ([ADR-0094](./docs/governance/adr/0094-mobile-web-first-freeze.md)). Записи спершу лягають на пристрій, тож застосунок працює офлайн, а з акаунтом вони синхронізуються з нашим сервером. AI-чат, голос і розпізнавання фото обробляють сторонні ШІ-провайдери. Що і куди йде, описано в політиці конфіденційності застосунку і в [`llm-subprocessors.md`](./docs/governance/security/llm-subprocessors.md).
 
 ## Спробувати
 
@@ -360,4 +360,4 @@ Roadmap: `docs/work/specs/planning/README.md`. Tech debt: `docs/work/specs/tech-
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+Усі права захищено — див. [LICENSE](./LICENSE). Код відкритий для перегляду, але не для використання, копіювання чи розповсюдження без письмового дозволу правовласника.

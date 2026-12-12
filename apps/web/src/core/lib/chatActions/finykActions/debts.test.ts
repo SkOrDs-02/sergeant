@@ -260,6 +260,27 @@ describe("markDebtPaid", () => {
     expect(result).toContain("не знайдено");
   });
 
+  it("архівний борг не погашається вдруге", () => {
+    seedFinykCache({
+      manualDebts: [
+        {
+          id: "d_a",
+          name: "Стара позика",
+          totalAmount: 100,
+          dueDate: "",
+          emoji: "",
+          linkedTxIds: [],
+          archivedAt: "2026-11-01",
+        },
+      ],
+    });
+    const result = markDebtPaid({
+      name: "mark_debt_paid",
+      input: { debt_id: "d_a", amount: 50 },
+    });
+    expect(result).toContain("архів");
+  });
+
   it("returns error when payAmount would be zero or negative", () => {
     const debt = {
       id: "d_1",

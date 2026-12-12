@@ -50,18 +50,30 @@ import {
   idsFromArray,
   monoDebtLinksFromMap,
   networthHistoryFrom,
+  serializePrefsJson,
   stateWithSlice,
   txCatsFromMap,
+  txNotesFromMap,
   txSplitsFromMap,
+  txTagsFromMap,
 } from "../../../../modules/finyk/lib/sqliteWriter/extract";
 import type { FinykDualWriteState } from "../../../../modules/finyk/lib/sqliteWriter/diff";
 import {
   mirrorFinykChatDualWrite,
   mirrorFinykChatMonthlyPlan,
+  mirrorFinykChatPrefs,
 } from "../../../../modules/finyk/lib/sqliteWriter/chatBridge";
 
 /** Singleton prefs key — merged against canonical fields, not slice-diffed. */
 const MONTHLY_PLAN_KEY = "finyk_monthly_plan";
+
+/**
+ * Поля `finyk_prefs`, які чат пише точково (як і план): список операцій «не
+ * враховувати в статистиці» і правила мерчантів (`prefs_json.merchantRules`).
+ * Ключі умовні: kv їх не читає, а UI тримає ці дані в слотах.
+ */
+const EXCLUDED_STAT_KEY = "finyk_excluded_stat_txs";
+const MERCHANT_RULES_KEY = "finyk_merchant_rules";
 
 /**
  * Map each dual-write-covered LS key to a builder that turns a raw LS
@@ -100,6 +112,10 @@ const SLICE_BUILDERS: Record<string, (raw: unknown) => FinykDualWriteState> = {
     ),
   finyk_tx_splits: (raw) =>
     stateWithSlice("txSplits", txSplitsFromMap(raw as Record<string, unknown>)),
+  finyk_tx_notes: (raw) =>
+    stateWithSlice("txNotes", txNotesFromMap(raw as Record<string, unknown>)),
+  finyk_tx_tags: (raw) =>
+    stateWithSlice("txTags", txTagsFromMap(raw as Record<string, unknown>)),
   finyk_mono_debt_linked: (raw) =>
     stateWithSlice(
       "monoDebtLinks",
@@ -125,6 +141,8 @@ const CACHE_FIELDS: Record<string, keyof SqliteFinykCache> = {
   finyk_hidden: "hiddenAccounts",
   finyk_tx_cats: "txCategories",
   finyk_tx_splits: "txSplits",
+  finyk_tx_notes: "txNotes",
+  finyk_tx_tags: "txTags",
   finyk_mono_debt_linked: "monoDebtLinkedTxIds",
   finyk_networth_history: "networthHistory",
 };
@@ -167,6 +185,10 @@ function mirrorChatWrite(key: string, value: unknown): Promise<boolean> {
     return mirrorFinykChatMonthlyPlan(safeStringifyPlan(value), prevPlanJson);
   }
 
+  if (key === EXCLUDED_STAT_KEY || key === MERCHANT_RULES_KEY) {
+    return mirrorPrefsField(key, value, cache, warm);
+  }
+
   const build = SLICE_BUILDERS[key];
   if (!build) {
     // Not a dual-write-covered key — keep the previous LS-only behaviour.
@@ -186,6 +208,46 @@ function mirrorChatWrite(key: string, value: unknown): Promise<boolean> {
     } as Partial<SqliteFinykCache>);
   }
   return mirrorFinykChatDualWrite(build(prevRaw), build(value));
+}
+
+/**
+ * Точковий запис поля prefs: знімок prev-значення ДО патча кешу (mirror читає
+ * решту полів із кешу вже після `await`, а це поле порівнює саме з знімком).
+ */
+function mirrorPrefsField(
+  key: string,
+  value: unknown,
+  cache: SqliteFinykCache,
+  warm: boolean,
+): Promise<boolean> {
+  const list = Array.isArray(value) ? value : [];
+  if (key === EXCLUDED_STAT_KEY) {
+    const prevJson = safeStringifyPlan(
+      warm ? (cache.excludedStatTxIds ?? []) : [],
+    );
+    if (warm) {
+      patchFinykSqliteStateCache({
+        excludedStatTxIds: list as string[],
+      } as Partial<SqliteFinykCache>);
+    }
+    return mirrorFinykChatPrefs(
+      { excludedStatTxIdsJson: safeStringifyPlan(list) },
+      { excludedStatTxIdsJson: prevJson },
+    );
+  }
+  const prevPrefs = serializePrefsJson(
+    warm ? cache.merchantRules : null,
+    warm ? cache.cashOnHand : null,
+  );
+  if (warm) {
+    patchFinykSqliteStateCache({
+      merchantRules: list,
+    } as Partial<SqliteFinykCache>);
+  }
+  return mirrorFinykChatPrefs(
+    { prefsJson: serializePrefsJson(list, warm ? cache.cashOnHand : null) },
+    { prefsJson: prevPrefs },
+  );
 }
 
 /**

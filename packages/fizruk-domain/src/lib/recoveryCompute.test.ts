@@ -5,6 +5,7 @@ import {
   computeWellbeingSignal,
   computeRecoveryBy,
   isFullyRecovered,
+  overallRecoveryLabel,
   WELLBEING_FRESH_WINDOW_HOURS,
 } from "./recoveryCompute";
 
@@ -578,5 +579,67 @@ describe("computeWellbeingSignal — відбір записів", () => {
     );
     expect(s.multiplier).toBe(1);
     expect(s.usedSleep).toBe(false);
+  });
+});
+
+describe("overallRecoveryLabel — підпис хаба з канонічної моделі (UNIFY 2.19)", () => {
+  const chestWorkout = (startedAt: string) => ({
+    startedAt,
+    endedAt: startedAt,
+    items: [
+      {
+        type: "strength",
+        sets: [{ weightKg: 60, reps: 10 }],
+        musclesPrimary: ["chest"],
+      },
+    ],
+  });
+  const muscles = { chest: "Груди" };
+
+  it("без завершених тренувань — «Немає даних»", () => {
+    expect(overallRecoveryLabel([], muscles, Date.now(), [])).toBe(
+      "Немає даних",
+    );
+    expect(
+      overallRecoveryLabel(
+        [{ startedAt: "2026-01-10T10:00:00Z", items: [] }] as never,
+        muscles,
+        Date.parse("2026-01-10T12:00:00Z"),
+        [],
+      ),
+    ).toBe("Немає даних");
+  });
+
+  it("червоний мʼяз → «Відновлення»", () => {
+    expect(
+      overallRecoveryLabel(
+        [chestWorkout("2026-01-10T10:00:00Z")] as never,
+        muscles,
+        Date.parse("2026-01-10T12:00:00Z"),
+        [],
+      ),
+    ).toBe("Відновлення");
+  });
+
+  it("жовтий мʼяз (2-3 дні) → «Часткове відновлення»", () => {
+    expect(
+      overallRecoveryLabel(
+        [chestWorkout("2026-01-10T10:00:00Z")] as never,
+        muscles,
+        Date.parse("2026-01-13T10:00:00Z"),
+        [],
+      ),
+    ).toBe("Часткове відновлення");
+  });
+
+  it("усі навантажені мʼязи зелені → «Готовий до тренування»", () => {
+    expect(
+      overallRecoveryLabel(
+        [chestWorkout("2026-01-01T10:00:00Z")] as never,
+        muscles,
+        Date.parse("2026-01-10T10:00:00Z"),
+        [],
+      ),
+    ).toBe("Готовий до тренування");
   });
 });

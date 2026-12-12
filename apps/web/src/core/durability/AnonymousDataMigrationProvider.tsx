@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-08-01
+ * Last validated: 2026-12-09
  * Status: Active
  */
 import {
@@ -37,12 +37,18 @@ import {
   type AnonymousMigrationResult,
 } from "./anonymousDataMigration.js";
 import { trackAnonymousHandoff } from "./anonymousLeftoversOnLogout";
-import { readAnonPartitionState } from "./anonPartitionState";
+import { bootSyncForUser, runFastPath } from "./anonGateSync";
+import {
+  readAnonPartitionState,
+  readAnonPartitionToken,
+} from "./anonPartitionState";
+import { PageLoader } from "../app/PageLoader";
 import { markSyncBootPending } from "../syncEngine/initialPullState";
 import {
   ANON_PEEK_DELAY_MS,
+  markAnonGate,
   peekAnonymousPartition,
-  reportAnonPartitionShadow,
+  reportStaleClean,
 } from "./anonPartitionShadow";
 
 interface MigrationGateValue {
@@ -160,45 +166,6 @@ function readDeferred(userId: string): boolean {
   return safeReadStringLSDurable(deferralKey(userId)) === "1";
 }
 
-/**
- * Піднімає обидва sync-runtime для автентифікованого юзера — незалежно від
- * того, чим скінчився перенос анонімних даних.
- *
- * AI-DANGER: не переносити назад у success-гілку `kickoff`. Історія обох
- * дір (browser QA 2026-08-04, Obs-009):
- *
- *   - **reader** підіймався ЛИШЕ в `.then()` переносу. Якщо
- *     `migrateAnonymousDataToProfile` падав, reader не стартував узагалі, а
- *     «Перенести пізніше» лише ховає блокуючий екран — сесія тихо жила без
- *     жодного `pull`, тобто зміни з інших пристроїв не приїжджали.
- *   - **writer** мав єдиний call-site у самому переносі, ще й ПІСЛЯ раннього
- *     `return` для `snapshot.length === 0`. Тому вхід на пристрої без
- *     анонімних даних (звичайний вхід на новому девайсі) не стартував
- *     writer, і `sync_op_outbox` — куди пише кожен модульний sqliteWriter —
- *     не дренився всю сесію.
- *
- * `switchSqliteUser` тут обовʼязковий і має бути ПЕРЕД boot-ом: якщо перенос
- * впав посеред cleanup-фази, активна партиція могла лишитись анонімною, а
- * runtime резолвить клієнта на кожному тіку — тоді серверні рядки юзера
- * лягли б у анонімну базу. Виклик ідемпотентний (early-return на тому ж
- * ключі), тож на успішному шляху це no-op.
- */
-async function bootSyncForUser(userId: string): Promise<void> {
-  try {
-    const sqlite = await import("../db/sqlite.js");
-    await sqlite.switchSqliteUser(userId);
-    const sync = await import("../syncEngine/singleton.js");
-    await Promise.all([
-      sync.bootSyncEngineReader(),
-      sync.bootSyncEngineWriter(),
-    ]);
-  } catch {
-    // Обидва boot-и мають власний catch-all із Sentry-репортом; сюди долітає
-    // хіба збій `switchSqliteUser`. Ковтаємо: ми у `finally`, і неспійманий
-    // reject тут зламав би гейт, який щойно відпрацював коректно.
-  }
-}
-
 function runSingleFlight(
   userId: string,
   onTransferStart?: () => void,
@@ -285,6 +252,18 @@ function AuthenticatedMigrationGate({
   blocking: boolean;
 }) {
   const { success, warning } = useToast();
+  /**
+   * Швидкий шлях: CLEAN прочитано СИНХРОННО на маунті (не старший за 7 діб,
+   * `anonPartitionState.ts`). UNKNOWN, DIRTY, нечитане сховище = повна
+   * розвідка (fail-safe, інваріант 2). Рішення фіксується на маунті гейта:
+   * повторний вхід того самого користувача перемонтує гейт (`key`) і читає
+   * прапорець наново.
+   */
+  const [fastPath, setFastPath] = useState(() => {
+    const clean = readAnonPartitionState() === "clean";
+    if (clean) markAnonGate("anon-gate:authenticated");
+    return clean;
+  });
   const [state, setState] = useState<"running" | "ready" | "failed">("running");
   /**
    * `offline` — браузер сам сказав, що інтерфейсу немає, і текст помилки
@@ -310,12 +289,6 @@ function AuthenticatedMigrationGate({
   const [deferred, setDeferred] = useState(() => readDeferred(userId));
   const [transferring, setTransferring] = useState(false);
   const [probeGraceElapsed, setProbeGraceElapsed] = useState(false);
-  /**
-   * Прогноз прапорця ДО розвідки (тіньовий режим, PR2 спеки
-   * `anonymous-migration-fast-path.md`): поведінку не змінює, лише
-   * звіряється з результатом нижче.
-   */
-  const [predictedState] = useState(() => readAnonPartitionState());
 
   // Свідомо БЕЗ синхронного setState — інакше `react-hooks/set-state-in-effect`
   // ловить каскадний ререндер на маунті. Початковий стан уже `"running"`, тож
@@ -325,9 +298,11 @@ function AuthenticatedMigrationGate({
     // Синк для цього користувача вже вирішено стартувати: до першого рішення
     // reader-а модулі не малюють порожній стан (FULL-20261126-ROUTINE-1/6).
     markSyncBootPending();
+    // Сирий токен ДО розвідки: `clean:` + знайдені рядки = сторож (M1).
+    const tokenBefore = readAnonPartitionToken();
     void runSingleFlight(userId, () => setTransferring(true))
       .then((result) => {
-        reportAnonPartitionShadow(predictedState, result.sourceRows);
+        reportStaleClean(tokenBefore, result.sourceRows);
         setState("ready");
         if (result.migratedRows > 0 && !successToastUsers.has(userId)) {
           successToastUsers.add(userId);
@@ -362,19 +337,51 @@ function AuthenticatedMigrationGate({
       .finally(() => {
         void bootSyncForUser(userId);
       });
-  }, [predictedState, success, userId]);
+  }, [success, userId]);
 
   useEffect(() => {
+    if (fastPath) {
+      let cancelled = false;
+      runFastPath(userId).then(
+        () => {
+          if (!cancelled) setState("ready");
+        },
+        () => {
+          // Перемикання не вдалось: повна розвідка покаже збій панеллю.
+          if (!cancelled) setFastPath(false);
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    }
     kickoff();
-  }, [kickoff]);
+    return undefined;
+  }, [fastPath, kickoff, userId]);
+
+  // Позначки User Timing: діти вже в DOM після коміту зі `state === "ready"`.
+  useEffect(() => {
+    if (!fastPath || state !== "ready") return;
+    markAnonGate("anon-gate:children-rendered");
+    try {
+      performance.measure(
+        "anon-gate:fast-path",
+        "anon-gate:authenticated",
+        "anon-gate:children-rendered",
+      );
+    } catch {
+      // Без User Timing вимір просто не зʼявиться.
+    }
+  }, [fastPath, state]);
 
   // Страховка на випадок повільної розвідки: якщо вона не вклалась у
   // {@link PROBE_GRACE_MS}, показуємо панель, щоб порожній екран не виглядав
   // як зависання. Швидкий шлях (переносити нема чого) до цього не доходить.
   useEffect(() => {
+    if (fastPath) return;
     const timer = setTimeout(() => setProbeGraceElapsed(true), PROBE_GRACE_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [fastPath]);
 
   const retry = useCallback(() => {
     setState("running");
@@ -401,7 +408,7 @@ function AuthenticatedMigrationGate({
   // маршрут узагалі не потребує профільних даних). Показуємо тонку смугу
   // замість повного екрана: застосунок працює, а факт «дані ще не в профілі»
   // лишається на очах, поки не зникне сам.
-  const showDeferredNotice = !isReady && (deferred || !blocking);
+  const showDeferredNotice = !isReady && !fastPath && (deferred || !blocking);
 
   // Панель показуємо, лише коли є що сказати: почався справжній перенос, він
   // впав, або розвідка затягнулась понад {@link PROBE_GRACE_MS}. Доти рендер
@@ -409,6 +416,17 @@ function AuthenticatedMigrationGate({
   // невідмінним від звичайного буту застосунку.
   const showProgressPanel =
     transferring || state === "failed" || probeGraceElapsed;
+
+  // Швидкий шлях: перемикання партиції зазвичай коротке, тож замість
+  // порожнього полотна чи панелі (її таймера тут нема) показуємо скелетон
+  // хабу (рішення власника Q6). Діти не рендеряться: див. `runFastPath`.
+  if (!isReady && blocking && fastPath) {
+    return (
+      <MigrationGateContext.Provider value={value}>
+        <PageLoader />
+      </MigrationGateContext.Provider>
+    );
+  }
 
   if (!isReady && blocking && !deferred && !showProgressPanel) {
     return (

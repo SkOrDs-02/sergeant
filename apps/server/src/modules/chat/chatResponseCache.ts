@@ -7,7 +7,7 @@ import { logger } from "../../obs/logger.js";
  *
  * НАВІЩО: повторні ідентичні питання ("скільки я витратив цього місяця?"),
  * double-submit-и та retry після network-blip-у щоразу платять повний
- * Anthropic-виклик (Haiku first-turn) + latency. Якщо вхід біт-у-біт той
+ * виклик моделі першого ходу (`CHAT_MODEL_FIRST_TURN`) + latency. Якщо вхід біт-у-біт той
  * самий — відповідь моделі детермінована, тож її можна віддати з кешу.
  *
  * КОРЕКТНІСТЬ ЗА ПОБУДОВОЮ: ключ — це sha256 від повністю зібраного payload-у
@@ -18,7 +18,7 @@ import { logger } from "../../obs/logger.js";
  * фінансових питань.
  *
  * ОБМЕЖЕННЯ (свідомі):
- *   - Кешується ЛИШЕ перший (non-streaming) тур. Дорогий Sonnet-synthesis
+ *   - Кешується ЛИШЕ перший (non-streaming) тур. Дорогий синтез-тур
  *     tool-result-тур НЕ кешується (його вхід несе живі tool_results).
  *   - Per-instance. Multi-instance деплой має незалежні кеші — це ОК для
  *     best-effort короткого TTL (той самий підхід, що й circuit-breaker /

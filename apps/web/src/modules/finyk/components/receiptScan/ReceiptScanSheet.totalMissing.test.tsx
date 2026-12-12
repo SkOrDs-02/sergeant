@@ -160,7 +160,9 @@ describe("ReceiptScanSheet — підсумку на фото не видно (�
 
     saveReceiptMock.mockResolvedValue(savedReceipt(3200));
     fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(false, expect.anything()),
+    );
     expect(saveReceiptMock.mock.calls[0]?.[0]).toMatchObject({
       totalKopiykas: 3200,
     });

@@ -1,0 +1,328 @@
+import { describe, expect, it } from "vitest";
+
+import type { CashOnHandState } from "./cashOnHand.js";
+import {
+  applyPrefsDeltaToColumns,
+  CASH_KNOWN_KEYS,
+  columnsToLike,
+  computePrefsDelta,
+  emptyPrefsColumns,
+  isPrefsDelta,
+  legacyFullToDelta,
+  parsePrefsDelta,
+  resolvePulledPrefs,
+  stableStringify,
+  type PrefsColumns,
+} from "./prefsDelta.js";
+
+const cols = (
+  prefs: unknown,
+  over: Partial<PrefsColumns> = {},
+): PrefsColumns => ({
+  ...emptyPrefsColumns(),
+  prefsJson: JSON.stringify(prefs),
+  ...over,
+});
+
+const rule = (id: string, cat = "food") => ({
+  id,
+  kind: "expense",
+  merchantKey: `m_${id}`,
+  categoryId: cat,
+  label: id,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+/**
+ * (в) Кожен ключ CashOnHandState. `satisfies Record<keyof ...>` ПАДАЄ при
+ * typecheck, якщо в тип додадуть поле, а тут його не опишуть; а рантайм-тест
+ * нижче падає, якщо поле не є ні відомим ключем дельти, ні `extra`.
+ */
+const FULL_CASH = {
+  initialAmount: 12345,
+  createdAt: 1000,
+  adjustments: [{ id: "a1", amount: -50, at: 2000 }],
+  countAsExpenseTxIds: ["w1", "w2"],
+  ignoredDepositTxIds: ["g1"],
+  preferForManual: true,
+  flowOptions: { countDeposits: true, countPartialReversals: true },
+} satisfies Required<CashOnHandState>;
+
+type CashKeys = keyof CashOnHandState;
+const COVERED: Record<CashKeys, true> = {
+  initialAmount: true,
+  createdAt: true,
+  adjustments: true,
+  countAsExpenseTxIds: true,
+  ignoredDepositTxIds: true,
+  preferForManual: true,
+  flowOptions: true,
+};
+
+describe("формат дельти: контракт", () => {
+  it("(а) parse(compute(a, b)) == compute(a, b)", () => {
+    const a = cols({ merchantRules: [rule("r1"), rule("r2")] });
+    const b = cols(
+      {
+        merchantRules: [rule("r2", "cafe"), rule("r3")],
+        cashOnHand: FULL_CASH,
+        futureField: { x: 1 },
+      },
+      {
+        monthlyPlanJson: '{"income":5}',
+        showBalance: false,
+        excluded: ["t"],
+        dismissed: ["s"],
+      },
+    );
+    const d = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    expect(parsePrefsDelta(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it("(в) кожен ключ CashOnHandState переживає цикл знімок -> дельта -> накладання", () => {
+    // Усі ключі типу відомі модулю або йдуть в `extra`.
+    for (const k of Object.keys(COVERED)) {
+      expect(CASH_KNOWN_KEYS.includes(k)).toBe(true);
+    }
+    expect(Object.keys(FULL_CASH).sort()).toEqual(Object.keys(COVERED).sort());
+    const target = cols({ merchantRules: [], cashOnHand: FULL_CASH });
+    const d = computePrefsDelta(
+      columnsToLike(emptyPrefsColumns()),
+      columnsToLike(target),
+    );
+    const back = applyPrefsDeltaToColumns(emptyPrefsColumns(), d);
+    expect(JSON.parse(back.prefsJson).cashOnHand).toEqual(FULL_CASH);
+  });
+
+  it("(в) невідомі ключі готівки й prefs_json переживають цикл, LWW-примітив extra", () => {
+    const target = cols({
+      merchantRules: [],
+      cashOnHand: { ...FULL_CASH, futureCash: [1, 2] },
+      futureTop: "x",
+    });
+    const d = computePrefsDelta(
+      columnsToLike(emptyPrefsColumns()),
+      columnsToLike(target),
+    );
+    expect(d.extra?.set).toEqual({ futureTop: "x" });
+    expect(d.cash?.create?.extra).toEqual({ futureCash: [1, 2] });
+    const back = applyPrefsDeltaToColumns(emptyPrefsColumns(), d);
+    expect(JSON.parse(back.prefsJson)).toMatchObject({
+      futureTop: "x",
+      cashOnHand: { futureCash: [1, 2], ignoredDepositTxIds: ["g1"] },
+    });
+  });
+
+  it("повна дельта не стирає ignoredDepositTxIds при зміні лише суми", () => {
+    const a = cols({ merchantRules: [], cashOnHand: FULL_CASH });
+    const b = cols({
+      merchantRules: [],
+      cashOnHand: { ...FULL_CASH, initialAmount: 1 },
+    });
+    const d = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    const out = applyPrefsDeltaToColumns(a, d);
+    expect(JSON.parse(out.prefsJson).cashOnHand).toEqual({
+      ...FULL_CASH,
+      initialAmount: 1,
+    });
+  });
+
+  it("applyPrefsDelta детермінований, ідемпотентний і стабільний за ключами", () => {
+    const a = cols({ merchantRules: [rule("r1")] });
+    const b = cols({
+      merchantRules: [rule("r1", "cafe")],
+      cashOnHand: FULL_CASH,
+    });
+    const d = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    const once = applyPrefsDeltaToColumns(a, d);
+    const twice = applyPrefsDeltaToColumns(once, d);
+    expect(stableStringify(JSON.parse(twice.prefsJson))).toBe(
+      stableStringify(JSON.parse(once.prefsJson)),
+    );
+  });
+
+  it("перестворений рахунок (інша createdAt) = новий: старі поправки не лишаються", () => {
+    const a = cols({ merchantRules: [], cashOnHand: FULL_CASH });
+    const b = cols({
+      merchantRules: [],
+      cashOnHand: { ...FULL_CASH, createdAt: 9000, adjustments: [] },
+    });
+    const out = applyPrefsDeltaToColumns(
+      a,
+      computePrefsDelta(columnsToLike(a), columnsToLike(b)),
+    );
+    expect(JSON.parse(out.prefsJson).cashOnHand.adjustments).toEqual([]);
+  });
+});
+
+describe("legacyFullToDelta і resolvePulledPrefs", () => {
+  it("повний знімок не несе remove/clear", () => {
+    const d = legacyFullToDelta(
+      cols({ merchantRules: [rule("r1")] }, { excluded: ["t"] }),
+    );
+    expect(d.rules?.remove).toEqual([]);
+    expect(d.excluded?.remove).toEqual([]);
+    expect(d.cash?.clear).toBeUndefined();
+  });
+
+  it("знімок + неспушені дельти; оп без дельти (повний знімок) не накладається", () => {
+    const snap = cols(
+      { merchantRules: [] },
+      { monthlyPlanJson: '{"income":2000}' },
+    );
+    const pendingDelta = {
+      v: 2,
+      scalars: { monthlyPlanJson: '{"income":1000}' },
+    };
+    const pending = [
+      { key: "k1", row: { prefs_delta: pendingDelta } },
+      { key: "k0", row: { monthly_plan_json: '{"income":7}' } },
+    ];
+    expect(resolvePulledPrefs(snap, pending).monthlyPlanJson).toBe(
+      '{"income":1000}',
+    );
+    expect(resolvePulledPrefs(snap, []).monthlyPlanJson).toBe(
+      '{"income":2000}',
+    );
+  });
+
+  it("скаляри знімка старого клієнта утверджуються явно (showBalance=true, порожній план)", () => {
+    const d = legacyFullToDelta(cols({ merchantRules: [] }));
+    expect(d.scalars).toEqual({ monthlyPlanJson: "{}", showBalance: true });
+  });
+
+  it("рахунок готівки знімка старого клієнта йде як create без clear", () => {
+    const d = legacyFullToDelta(
+      cols({ merchantRules: [], cashOnHand: FULL_CASH }),
+    );
+    expect(d.cash?.create?.createdAt).toBe(1000);
+    expect(d.cash?.clear).toBeUndefined();
+  });
+});
+
+describe("v2: ідентичність рахунку готівки = createdAt", () => {
+  const A = { ...FULL_CASH, createdAt: 1000 };
+  const B = {
+    initialAmount: 5,
+    createdAt: 2000,
+    adjustments: [],
+    countAsExpenseTxIds: [],
+    preferForManual: false,
+  };
+  const withCash = (c: object | null) =>
+    cols(c ? { merchantRules: [], cashOnHand: c } : { merchantRules: [] });
+  const cashOf = (c: PrefsColumns) => JSON.parse(c.prefsJson).cashOnHand;
+
+  it("дельта v2: create / clear+create / правка з baseCreatedAt", () => {
+    const none = withCash(null);
+    const a = withCash(A);
+    const b = withCash(B);
+    const dCreate = computePrefsDelta(columnsToLike(none), columnsToLike(a));
+    expect(dCreate.v).toBe(2);
+    expect(dCreate.cash?.create?.createdAt).toBe(1000);
+    const dClear = computePrefsDelta(columnsToLike(a), columnsToLike(none));
+    expect(dClear.cash).toEqual({ clear: true, baseCreatedAt: 1000 });
+    const dReplace = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    expect(dReplace.cash?.clear).toBe(true);
+    expect(dReplace.cash?.baseCreatedAt).toBe(1000);
+    expect(dReplace.cash?.create?.createdAt).toBe(2000);
+    const edit = computePrefsDelta(
+      columnsToLike(a),
+      columnsToLike(withCash({ ...A, initialAmount: 1 })),
+    );
+    expect(edit.cash).toEqual({ baseCreatedAt: 1000, amount: 1 });
+  });
+
+  it("Б1b: правка суми видаленого рахунку НЕ воскрешає його", () => {
+    const edit = computePrefsDelta(
+      columnsToLike(withCash(A)),
+      columnsToLike(withCash({ ...A, initialAmount: 1 })),
+    );
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(null), edit))).toBe(
+      undefined,
+    );
+  });
+
+  it("Б1c: поправка до старого рахунку не чіпляється до перествореного", () => {
+    const adj = computePrefsDelta(
+      columnsToLike(withCash(A)),
+      columnsToLike(
+        withCash({
+          ...A,
+          adjustments: [...A.adjustments, { id: "x", amount: 1, at: 5 }],
+        }),
+      ),
+    );
+    const out = applyPrefsDeltaToColumns(withCash(B), adj);
+    expect(cashOf(out).createdAt).toBe(2000);
+    expect(cashOf(out).adjustments).toEqual([]);
+  });
+
+  it("поправка з at < createdAt (годинник пристрою відстає) приймається (В3)", () => {
+    const adj = {
+      v: 2,
+      cash: {
+        baseCreatedAt: 1000,
+        adjustmentsAdd: [{ id: "late", amount: 3, at: 1 }],
+      },
+    };
+    const out = applyPrefsDeltaToColumns(
+      withCash(A),
+      parsePrefsDelta(adj) ?? { v: 2 },
+    );
+    expect(cashOf(out).adjustments.map((x: { id: string }) => x.id)).toContain(
+      "late",
+    );
+  });
+
+  it("clear з baseCreatedAt не видаляє рахунок з іншою ідентичністю", () => {
+    const d = parsePrefsDelta({
+      v: 2,
+      cash: { clear: true, baseCreatedAt: 1000 },
+    }) ?? { v: 2 };
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(B), d)).createdAt).toBe(
+      2000,
+    );
+    expect(cashOf(applyPrefsDeltaToColumns(withCash(A), d))).toBeUndefined();
+  });
+
+  it("дельта `v: 1` не розбирається (формат не випускався)", () => {
+    expect(
+      parsePrefsDelta({ v: 1, scalars: { showBalance: false } }),
+    ).toBeNull();
+    expect(isPrefsDelta({ v: 1 })).toBe(false);
+  });
+});
+
+describe("flowOptions у дельті", () => {
+  it("прапорці переживають знімок -> дельта -> злиття, вимкнення прибирає ключ", () => {
+    const baseCash = {
+      initialAmount: 1,
+      createdAt: 10,
+      adjustments: [],
+      countAsExpenseTxIds: [],
+      preferForManual: false,
+    };
+    const mk = (flow?: object) =>
+      cols({
+        merchantRules: [],
+        cashOnHand: { ...baseCash, ...(flow ? { flowOptions: flow } : {}) },
+      });
+    const a = mk();
+    const b = mk({ countDeposits: true });
+    const d = computePrefsDelta(columnsToLike(a), columnsToLike(b));
+    expect(d.cash?.flowOptions).toEqual({ countDeposits: true });
+    expect(parsePrefsDelta(d)).toEqual(d);
+    const merged = applyPrefsDeltaToColumns(a, d);
+    expect(JSON.parse(merged.prefsJson).cashOnHand.flowOptions).toEqual({
+      countDeposits: true,
+    });
+    const back = computePrefsDelta(columnsToLike(b), columnsToLike(a));
+    expect(back.cash?.flowOptions).toEqual({ countDeposits: false });
+    const cleared = applyPrefsDeltaToColumns(merged, back);
+    expect("flowOptions" in JSON.parse(cleared.prefsJson).cashOnHand).toBe(
+      false,
+    );
+  });
+});

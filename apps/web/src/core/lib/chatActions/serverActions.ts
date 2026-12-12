@@ -28,8 +28,10 @@ import {
 import { isApiError, type ApiError } from "@sergeant/api-client";
 import { validateTransactionInput } from "./finykActions/transactionInputValidation";
 import {
+  MANUAL_RECORD_MODEL_HINT,
   createTransaction as createTransactionLocal,
   emitChatExpenseRoutineAutoMark,
+  undoManualExpenseCreate,
 } from "./finykActions/transactions";
 import { withChatWriteConfirm } from "./chatWrites";
 import { finykChatMirrorManualExpenses } from "./finykActions/dualWriteBridge";
@@ -39,11 +41,32 @@ import type {
   RecallMemoryResponse,
 } from "@sergeant/shared";
 import { formatNumberUk } from "@sergeant/shared";
-import { parseKyivDate } from "@shared/lib/time/kyivTime";
+import {
+  chatExpenseDayKey,
+  chatExpenseInstant,
+} from "./finykActions/chatExpenseInstant";
+import { importMonobankRange } from "./finykActions/monobank";
+import { handleAddRecipe } from "./nutritionRecipeAction";
+import { deleteRecipe, logRecipe, queryRecipes } from "./nutritionRecipeTools";
+import { favoriteFood, queryFoods } from "./nutritionFoodTools";
+import { applyReceiptToPantryChat } from "./receiptPantryAction";
+import { oneTimeReminders, setOneTimeReminder } from "./chatReminderActions";
 import type {
+  OneTimeRemindersAction,
+  SetOneTimeReminderAction,
+} from "./types.chatReminder";
+import type {
+  AddRecipeAction,
+  ApplyReceiptToPantryAction,
   ChatAction,
   ChatActionResult,
   CreateTransactionAction,
+  DeleteRecipeAction,
+  FavoriteFoodAction,
+  ImportMonobankRangeAction,
+  QueryFoodsAction,
+  LogRecipeAction,
+  QueryRecipesAction,
   RecallMemoryAction,
 } from "./types";
 
@@ -200,9 +223,10 @@ function rejectedByServerMessage(err: ApiError): string {
  * (server-of-record + локальне LS-дзеркало для миттєвого UI), доходи та
  * offline-fallback лишаються на legacy LS-обробнику.
  *
- * Server-шлях не дає undo: DELETE-ендпоінта для manual-expenses ще немає,
- * тож «скасувати» означало б розсинхрон LS ↔ DB. Fallback-шлях зберігає
- * undo від `createTransactionLocal`.
+ * Undo обох шляхів однаковий (`undoManualExpenseCreate`): той самий
+ * soft-delete, яким `delete_transaction` прибирає серверний запис, sync
+ * доносить `deleted_at` у `finyk_manual_expenses`. До 2026-12-08 серверний
+ * шлях undo не мав, і «скасуй» після «запиши каву» відмовляв (живий QA чату).
  */
 async function handleCreateTransaction(
   action: CreateTransactionAction,
@@ -216,21 +240,30 @@ async function handleCreateTransaction(
   if (type === "income") {
     return withChatWriteConfirm(() => createTransactionLocal(action));
   }
+  // Мить фіксуємо до запиту: день події — коли людина записала витрату.
+  const recordedAt = new Date();
+  const dayKey = chatExpenseDayKey(date);
   try {
     const { expense } = await apiClient.finyk.createManualExpense({
       // LS та tool-input історично у гривнях; API — у копійках (Hard Rule #1).
       amount: Math.round(Math.abs(amt) * 100),
       category: category?.trim() || "other",
       ...(description?.trim() ? { note: description.trim() } : {}),
-      ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
+      ...(dayKey ? { date: dayKey } : {}),
     });
     // LS-дзеркало через канонічний finykStorage-wrapper: списки/статистика
     // читають blob синхронно, без рефетчу. `amount` — у ГРИВНЯХ і legacy-поле
     // `category` поруч із канонічним `categoryId`: blob історично тримає
     // shape із `finykActions/transactions.ts#createTransaction`, і його
     // читачі очікують саме його.
-    const isoDate =
-      parseKyivDate(expense.date)?.toISOString() ?? new Date().toISOString();
+    // Сервер зберігає лише день (`YYYY-MM-DD`), тож київська північ із нього
+    // давала «00:00» кожній витраті з чату (prod-2026-11-30). Мить — як у
+    // формі: сьогодні реальний час, інший день без часу, названий час моделі
+    // поважаємо. День — той, який підтвердив сервер.
+    const isoDate = chatExpenseInstant(
+      dayKey && date ? date : expense.date,
+      recordedAt,
+    );
     const entry: Transaction & { category: string } = {
       id: expense.id,
       amount: Math.abs(amt),
@@ -261,12 +294,15 @@ async function handleCreateTransaction(
     finykChatMirrorManualExpenses(prevManual, nextManual);
     // Сервер прийняв запис — витрату записано; подію для Рутини шлемо тут,
     // офлайн-фолбек шле її сам у `createTransactionLocal` після запису.
-    emitChatExpenseRoutineAutoMark(date);
+    emitChatExpenseRoutineAutoMark(date, recordedAt);
     const meta = category?.trim()
       ? resolveExpenseCategoryMeta(category.trim(), getCategories())
       : undefined;
     const label = meta?.label || category?.trim() || "";
-    return `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})`;
+    return {
+      result: `Витрату ${formatNumberUk(amt)} грн${description?.trim() ? ` "${description.trim()}"` : ""}${label ? ` (${label})` : ""} записано на сервері (id:${expense.id})${MANUAL_RECORD_MODEL_HINT}`,
+      undo: () => undoManualExpenseCreate(expense.id),
+    };
   } catch (err) {
     // 4xx (крім 401) — сервер відхилив САМ запис (валідація, межі, тариф):
     // локальний фолбек обійшов би ці межі, а sync донiс би запис на сервер,
@@ -302,6 +338,26 @@ export async function handleAsyncChatAction(
       return handleRecallMemory(action as RecallMemoryAction);
     case "create_transaction":
       return handleCreateTransaction(action as CreateTransactionAction);
+    case "import_monobank_range":
+      return importMonobankRange(action as ImportMonobankRangeAction);
+    case "add_recipe":
+      return handleAddRecipe(action as AddRecipeAction);
+    case "query_recipes":
+      return queryRecipes((action as QueryRecipesAction).input);
+    case "delete_recipe":
+      return deleteRecipe((action as DeleteRecipeAction).input);
+    case "log_recipe":
+      return logRecipe((action as LogRecipeAction).input);
+    case "query_foods":
+      return queryFoods((action as QueryFoodsAction).input);
+    case "favorite_food":
+      return favoriteFood((action as FavoriteFoodAction).input);
+    case "apply_receipt_to_pantry":
+      return applyReceiptToPantryChat(action as ApplyReceiptToPantryAction);
+    case "set_one_time_reminder":
+      return setOneTimeReminder(action as SetOneTimeReminderAction);
+    case "one_time_reminders":
+      return oneTimeReminders(action as OneTimeRemindersAction);
     default:
       return undefined;
   }
@@ -314,4 +370,14 @@ export async function handleAsyncChatAction(
 export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "recall_memory",
   "create_transaction",
+  "import_monobank_range",
+  "add_recipe",
+  "query_recipes",
+  "delete_recipe",
+  "log_recipe",
+  "query_foods",
+  "favorite_food",
+  "apply_receipt_to_pantry",
+  "set_one_time_reminder",
+  "one_time_reminders",
 ]);

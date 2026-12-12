@@ -25,6 +25,19 @@ describe("balanceVisibility", () => {
     );
   });
 
+  it("маскує копійки, вузький пробіл, $ і € та лишає текст без сум", () => {
+    __setFinykSqliteStateCacheForTests({ showBalance: false });
+    expect(maskAmountsInText("Це 1 234,50 ₴. Встановити ліміт?")).toBe(
+      "Це ••••. Встановити ліміт?",
+    );
+    expect(maskAmountsInText("Підписка 12.5 $ і €9,99 щомісяця")).toBe(
+      "Підписка •••• і •••• щомісяця",
+    );
+    expect(maskAmountsInText("Зробити регулярним платежем?")).toBe(
+      "Зробити регулярним платежем?",
+    );
+  });
+
   it("з увімкненим показом текст не чіпає", () => {
     __setFinykSqliteStateCacheForTests({ showBalance: true });
     expect(maskAmountsInText("Сьогодні 280 ₴")).toBe("Сьогодні 280 ₴");

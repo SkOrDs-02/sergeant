@@ -65,6 +65,15 @@ describe("механічні перевірки зі схеми", () => {
     expect(kinds(v)).toEqual(["time"]);
   });
 
+  it("день або день із часом у create_transaction.date (prod-2026-11-30)", () => {
+    const v = (date: string) =>
+      kinds(schemaViolations(call("create_transaction", { amount: 50, date })));
+    expect(v("2026-11-30")).toEqual([]);
+    expect(v("2026-11-30T08:30")).toEqual([]);
+    expect(v("2026-11-30T25:00")).toEqual(["date"]);
+    expect(v("30 листопада")).toEqual(["date"]);
+  });
+
   it("не приймає одиниці конвертації за дати", () => {
     // Перша версія перевірки розпізнавала дати за назвою поля і рахувала
     // `from: "kg"` зіпсованою датою. Ознака формату тепер зі схеми.

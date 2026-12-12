@@ -27,6 +27,7 @@ import type {
   Transaction,
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { formatNumberUk, NARROW_NBSP, pluralDays } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 
@@ -35,6 +36,8 @@ interface UseBudgetPaceInsightArgs {
   transactions: readonly Transaction[];
   txCategories: Record<string, string | undefined>;
   txSplits: TxSplitsMap;
+  /** Підтверджені повернення: ліміт рахується так само, як на сторінці Планування. */
+  refundCredits?: readonly RefundCredit[] | undefined;
   customCategories?:
     readonly { id: string; label?: string | undefined }[] | undefined;
 }
@@ -44,6 +47,7 @@ export function useBudgetPaceInsight({
   transactions,
   txCategories,
   txSplits,
+  refundCredits,
   customCategories = [],
 }: UseBudgetPaceInsightArgs): Insight | null {
   // Темп залежить від дня місяця: без денного ключа в залежностях вкладка,
@@ -58,6 +62,7 @@ export function useBudgetPaceInsight({
       txCategories,
       txSplits,
       customCategories,
+      refundCredits,
     })) {
       if (!usage.forecastOverLimit || usage.daysUntilOver === null) continue;
       if (
@@ -92,5 +97,13 @@ export function useBudgetPaceInsight({
       },
       showOn: "hub",
     };
-  }, [dayKey, budgets, transactions, txCategories, txSplits, customCategories]);
+  }, [
+    dayKey,
+    budgets,
+    transactions,
+    txCategories,
+    txSplits,
+    customCategories,
+    refundCredits,
+  ]);
 }

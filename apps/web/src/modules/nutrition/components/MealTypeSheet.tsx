@@ -87,7 +87,8 @@ export function MealTypeSheet({
             <SwipeToAction
               onSwipeLeft={() => onRemoveMeal(date, meal)}
               rightLabel={<span>{copy.remove}</span>}
-              rightColor="bg-danger"
+              rightActionLabel={copy.remove}
+              rightColor="bg-danger-strong"
             >
               <MealRow
                 meal={meal}

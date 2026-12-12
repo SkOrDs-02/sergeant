@@ -91,6 +91,8 @@ export interface Debt {
    * resurrection у звичках routine.
    */
   autoLinkDismissedTxIds?: string[];
+  /** День переносу погашеного боргу в архів (`YYYY-MM-DD`); немає = активний. */
+  archivedAt?: string | undefined;
   [extra: string]: unknown;
 }
 
@@ -103,7 +105,15 @@ export interface Receivable {
   emoji?: string;
   dueDate?: string | null;
   currency?: string;
+  /** День переносу погашеної дебіторки в архів (`YYYY-MM-DD`); немає = активна. */
+  archivedAt?: string | undefined;
   [extra: string]: unknown;
+}
+
+/** Чи запис боргу/дебіторки перенесено в архів (`archivedAt` - непорожній рядок). */
+export function isDebtArchived(item: object | null | undefined): boolean {
+  const at = (item as { archivedAt?: unknown } | null | undefined)?.archivedAt;
+  return typeof at === "string" && at !== "";
 }
 
 export interface Tx {

@@ -18,7 +18,7 @@ describe("BudgetSchema", () => {
 
   it("приймає goal-бюджет з порожнім limit (legacy-форма)", () => {
     // Goal-бюджети успадковують `limit: ""` із initial-state форми у
-    // Budgets.jsx. Раніше такі записи мовчки фільтрувалися у getBudget().
+    // Budgets.jsx. Раніше такі записи мовчки відфільтровувалися при читанні бюджетів.
     const r = BudgetSchema.safeParse({
       id: "g1",
       type: "goal",

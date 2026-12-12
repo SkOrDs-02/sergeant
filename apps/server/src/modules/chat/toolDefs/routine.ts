@@ -15,7 +15,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "mark_habit_done",
     description:
-      "Відмітити звичку як виконану на сьогодні (або на вказану дату). ID звички беріть з блоку [Рутина сьогодні].",
+      "Відмітити звичку виконаною сьогодні (або на дату) — звичайний шлях «я це зробив». ID звички з блоку [Рутина сьогодні].",
     strict: true,
     input_schema: {
       type: "object",
@@ -68,7 +68,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "create_reminder",
     description:
-      "Додати час нагадування HH:MM до звички у Рутині. ID звички — з блоку [Рутина сьогодні]. Ідемпотентно: якщо такий час вже є — не дублюється.",
+      "Додати щоденний час нагадування HH:MM до звички у Рутині. Разове нагадування з датою це set_one_time_reminder. ID звички — з блоку [Рутина сьогодні]. Ідемпотентно: якщо такий час вже є — не дублюється.",
     input_schema: {
       type: "object",
       properties: {
@@ -81,7 +81,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "complete_habit_for_date",
     description:
-      "Позначити або зняти позначку виконання звички на конкретну дату YYYY-MM-DD. Якщо completed=false — знімає позначку; default=true.",
+      "Для минулої дати або зняття відмітки: позначити чи зняти виконання звички на дату YYYY-MM-DD. completed=false знімає; default=true.",
     input_schema: {
       type: "object",
       properties: {
@@ -114,7 +114,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "add_calendar_event",
     description:
-      "Додати разову подію в календар Рутини (реалізовано як звичка recurrence='once' на одну дату). Корисно для нагадувань про зустріч, день народження тощо.",
+      "Додати разову подію в календар Рутини (реалізовано як звичка recurrence='once' на одну дату). Для зустрічі чи ДН у календарі, без пуша. Пуш у момент це set_one_time_reminder.",
     input_schema: {
       type: "object",
       properties: {
@@ -133,7 +133,7 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
   {
     name: "edit_habit",
     description:
-      "Редагувати існуючу звичку: змінити назву, іконку, розклад. Передавати лише ті поля, які змінюються.",
+      "Редагувати існуючу звичку: назву, іконку, розклад, час доби, «N разів на тиждень», категорію, теги. Передавати лише ті поля, які змінюються.",
     input_schema: {
       type: "object",
       properties: {
@@ -154,6 +154,26 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
           description:
             "Нові дні тижня 0-6 для weekly, тиждень починається з понеділка (0 — понеділок, 1 — вівторок, …, 6 — неділя). Узгоджено з set_habit_schedule. Опційно.",
           items: { type: "number" },
+        },
+        time_of_day: {
+          type: "string",
+          description: "Новий час доби HH:MM (опційно)",
+        },
+        weekly_target: {
+          type: "number",
+          description:
+            "Скільки разів на тиждень, ціле 1-7 (опційно): робить звичку гнучкою, діє з наступного понеділка",
+        },
+        category: {
+          type: "string",
+          description:
+            "Категорія звички за назвою (опційно); нової назви створює категорію, порожній рядок знімає",
+        },
+        tags: {
+          type: "array",
+          description:
+            "Повний список тегів за назвами (опційно); нові створюються, [] знімає всі",
+          items: { type: "string" },
         },
       },
       required: ["habit_id"],
@@ -244,5 +264,78 @@ export const ROUTINE_TOOLS: AnthropicTool[] = [
       // граматиці (`strict-normalize.test.ts`).
       required: ["habit_id", "from"],
     },
+  },
+  {
+    name: "delete_habit",
+    description:
+      "Видалити звичку разом з усією історією відміток. Лише коли людина просить саме видалити; прибрати зі списку без втрати історії — archive_habit.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+      },
+      required: ["habit_id"],
+    },
+  },
+  {
+    name: "skip_habit",
+    description:
+      "Позначити день «не зміг» з причиною (не провал, серію не ламає) або зняти таку позначку (clear=true). Без date — сьогодні.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        date: {
+          type: "string",
+          description: "День YYYY-MM-DD за календарем пристрою (опційно)",
+        },
+        reason: {
+          type: "string",
+          enum: ["sick", "travel", "busy", "rest", "other"],
+          description: "Причина (опційно, default other)",
+        },
+        clear: {
+          type: "boolean",
+          description: "true=зняти позначку «не зміг»",
+        },
+      },
+      required: ["habit_id"],
+    },
+  },
+  {
+    name: "add_habit_note",
+    description:
+      "Дописати нотатку до дня звички («як пройшло»). Без date — сьогодні. Нова нотатка замінює попередню за цей день.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        date: {
+          type: "string",
+          description: "День YYYY-MM-DD за календарем пристрою (опційно)",
+        },
+        note: { type: "string", description: "Текст нотатки, до 500 символів" },
+      },
+      required: ["habit_id", "note"],
+    },
+  },
+  {
+    name: "remove_reminder",
+    description:
+      "Прибрати час нагадування HH:MM зі звички. Разове нагадування скасовує one_time_reminders.",
+    input_schema: {
+      type: "object",
+      properties: {
+        habit_id: { type: "string", description: HABIT_ID_DESCRIPTION },
+        time: { type: "string", description: "Час HH:MM, який прибрати" },
+      },
+      required: ["habit_id", "time"],
+    },
+  },
+  {
+    name: "mark_all_habits_done",
+    description:
+      "Відмітити виконаними ВСІ заплановані на сьогодні й ще не виконані звички за один виклик. Для 'познач усе на сьогодні'. Одну звичку відмічає mark_habit_done.",
+    input_schema: { type: "object", properties: {} },
   },
 ];

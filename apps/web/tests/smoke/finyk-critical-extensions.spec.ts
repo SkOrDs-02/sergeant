@@ -15,7 +15,7 @@ test("@critical finyk: planning route opens the limit/goal form", async ({
   await waitForInitialSqliteRefresh(page, "finyk");
 
   const nav = page.getByRole("navigation", { name: "Розділи Фініка" });
-  await expect(nav.getByRole("button", { name: "Планування" })).toHaveAttribute(
+  await expect(nav.getByRole("button", { name: "План" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -54,7 +54,7 @@ test("@critical finyk: assets route opens subscription form", async ({
   await waitForInitialSqliteRefresh(page, "finyk");
 
   const nav = page.getByRole("navigation", { name: "Розділи Фініка" });
-  await expect(nav.getByRole("button", { name: "Планування" })).toHaveAttribute(
+  await expect(nav.getByRole("button", { name: "План" })).toHaveAttribute(
     "aria-current",
     "page",
   );

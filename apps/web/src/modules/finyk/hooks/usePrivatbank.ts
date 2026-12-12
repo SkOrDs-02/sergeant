@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { privatApi, isApiError } from "@shared/api";
 import { logger } from "@shared/lib";
 import { normalizeTransaction } from "@sergeant/finyk-domain/domain/transactions";
@@ -454,48 +454,51 @@ export function usePrivatbank(enabled = true) {
    * Віддає креденшели серверу рівно один раз. Локально вони не осідають —
    * у цьому й суть F1: у браузері не лишається банківського токена.
    */
-  const connect = async (merchantIdInput: string, merchantToken: string) => {
-    setConnecting(true);
-    setError("");
+  const connect = useCallback(
+    async (merchantIdInput: string, merchantToken: string) => {
+      setConnecting(true);
+      setError("");
 
-    const cleanId = (merchantIdInput || "").trim();
-    const cleanToken = (merchantToken || "").trim();
-    if (!cleanId || !cleanToken) {
-      setError("Введи Merchant ID та токен");
-      setConnecting(false);
-      return;
-    }
-
-    try {
-      await privatApi.connect({ merchantId: cleanId, token: cleanToken });
-      setMerchantId(cleanId);
-      setConnected(true);
-      await hydrate(await loadAccounts());
-    } catch (e) {
-      // Дві форми однієї й тієї ж помилки: `privatApi.connect` кидає
-      // `ApiError`, а `apiFetch` нижче по стеку вже перетворив 401/403 на
-      // звичайний Error з `name === "AuthError"`. Обидві мають давати
-      // однакове повідомлення користувачу.
-      const err = e as { name?: string; message?: string };
-      if (err.name === "AuthError") {
-        setError(
-          "Неправильні дані входу PrivatBank. Перевір Merchant ID і токен.",
-        );
-      } else if (isApiError(e) && e.kind === "http") {
-        setError(
-          e.status === 401 || e.status === 403
-            ? "Неправильні дані входу PrivatBank. Перевір Merchant ID і токен."
-            : e.serverMessage || failedCopy("підключити PrivatBank"),
-        );
-      } else {
-        setError(failedCopy("підключити PrivatBank"));
+      const cleanId = (merchantIdInput || "").trim();
+      const cleanToken = (merchantToken || "").trim();
+      if (!cleanId || !cleanToken) {
+        setError("Введи Merchant ID та токен");
+        setConnecting(false);
+        return;
       }
-    } finally {
-      setConnecting(false);
-    }
-  };
 
-  const refresh = async () => {
+      try {
+        await privatApi.connect({ merchantId: cleanId, token: cleanToken });
+        setMerchantId(cleanId);
+        setConnected(true);
+        await hydrate(await loadAccounts());
+      } catch (e) {
+        // Дві форми однієї й тієї ж помилки: `privatApi.connect` кидає
+        // `ApiError`, а `apiFetch` нижче по стеку вже перетворив 401/403 на
+        // звичайний Error з `name === "AuthError"`. Обидві мають давати
+        // однакове повідомлення користувачу.
+        const err = e as { name?: string; message?: string };
+        if (err.name === "AuthError") {
+          setError(
+            "Неправильні дані входу PrivatBank. Перевір Merchant ID і токен.",
+          );
+        } else if (isApiError(e) && e.kind === "http") {
+          setError(
+            e.status === 401 || e.status === 403
+              ? "Неправильні дані входу PrivatBank. Перевір Merchant ID і токен."
+              : e.serverMessage || failedCopy("підключити PrivatBank"),
+          );
+        } else {
+          setError(failedCopy("підключити PrivatBank"));
+        }
+      } finally {
+        setConnecting(false);
+      }
+    },
+    [hydrate, loadAccounts],
+  );
+
+  const refresh = useCallback(async () => {
     if (!connected) return;
     try {
       removeItem(PRIVAT_BALANCE_KEY);
@@ -505,9 +508,9 @@ export function usePrivatbank(enabled = true) {
     } catch {
       setError(failedCopy("оновити дані PrivatBank"));
     }
-  };
+  }, [connected, loadAccounts, fetchTransactions]);
 
-  const disconnect = async () => {
+  const disconnect = useCallback(async () => {
     try {
       await privatApi.disconnect();
     } catch {
@@ -528,15 +531,15 @@ export function usePrivatbank(enabled = true) {
     });
     removeItem(PRIVAT_CACHE_KEY);
     removeItem(PRIVAT_BALANCE_KEY);
-  };
+  }, []);
 
-  const clearCache = () => {
+  const clearCache = useCallback(() => {
     removeItem(PRIVAT_CACHE_KEY);
     removeItem(PRIVAT_BALANCE_KEY);
     setTransactions([]);
     setAccounts([]);
     setLastUpdated(null);
-  };
+  }, []);
 
   const bootstrapped = useRef(false);
   useEffect(() => {
@@ -577,19 +580,36 @@ export function usePrivatbank(enabled = true) {
     // так відсікає guard `bootstrapped` — legacy-креденшели переносяться раз.
   }, [enabled, hydrate, loadAccounts]);
 
-  return {
-    merchantId,
-    connected,
-    accounts,
-    transactions,
-    connecting,
-    loadingTx,
-    error,
-    lastUpdated,
-    syncState,
-    connect,
-    refresh,
-    disconnect,
-    clearCache,
-  };
+  return useMemo(
+    () => ({
+      merchantId,
+      connected,
+      accounts,
+      transactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      connect,
+      refresh,
+      disconnect,
+      clearCache,
+    }),
+    [
+      merchantId,
+      connected,
+      accounts,
+      transactions,
+      connecting,
+      loadingTx,
+      error,
+      lastUpdated,
+      syncState,
+      connect,
+      refresh,
+      disconnect,
+      clearCache,
+    ],
+  );
 }

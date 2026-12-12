@@ -175,6 +175,9 @@ export {
   createNutritionEndpoints,
   type NutritionBackupDownloadResponse,
   type NutritionBackupUploadResponse,
+  type NutritionCategoryResolveEntry,
+  type NutritionCategoryResolveResponse,
+  type NutritionCategorySource,
   type NutritionDayMeal,
   type NutritionEquipmentInput,
   type NutritionPlanMealEquipment,
@@ -283,6 +286,22 @@ export {
   type SilpoUnlinkResponse,
   type SilpoWipeResponse,
 } from "./endpoints/silpo";
+
+// Одноразові нагадування з чату (`POST/GET/DELETE /api/reminders`).
+export {
+  createRemindersEndpoints,
+  ChatReminderCancelResponseBodySchema,
+  ChatReminderCreateRequestSchema,
+  ChatReminderCreateResponseBodySchema,
+  ChatReminderListResponseBodySchema,
+  type ChatReminderCancelResponse,
+  type ChatReminderCreateRequest,
+  type ChatReminderCreateResponse,
+  type ChatReminderDto,
+  type ChatReminderListResponse,
+  type ChatReminderStatus,
+  type RemindersEndpoints,
+} from "./endpoints/reminders";
 
 export {
   createWaitlistEndpoints,

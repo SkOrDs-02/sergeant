@@ -153,3 +153,27 @@ describe("requireLlmUpstream — форма відмови", () => {
     expect(res.body).toMatchObject({ code: "ANTHROPIC_KEY_MISSING" });
   });
 });
+
+describe("providerUpstreamReady — batch-воркер MCC (`mono`)", () => {
+  async function ready(): Promise<boolean> {
+    vi.resetModules();
+    const mod = await import("./requireAnthropicKey.js");
+    return mod.providerUpstreamReady("mono");
+  }
+
+  it("під шлюзом без Anthropic-ключа готовий: воркер ходить через LLM_MONO_PROVIDER", async () => {
+    // Регрес 2026-12-03: `index.ts` гейтив старт на `ANTHROPIC_API_KEY`, і на
+    // gateway-only проді погодинний batch мовчки не стартував.
+    vi.stubEnv("LLM_MONO_PROVIDER", "openrouter");
+    vi.stubEnv("OPENROUTER_API_KEY", "or-key");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    expect(await ready()).toBe(true);
+  });
+
+  it("provider=openrouter без ключа шлюзу не готовий, навіть з Anthropic-ключем", async () => {
+    vi.stubEnv("LLM_MONO_PROVIDER", "openrouter");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-present");
+    expect(await ready()).toBe(false);
+  });
+});

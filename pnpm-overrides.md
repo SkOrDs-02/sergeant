@@ -1,6 +1,6 @@
 # pnpm Overrides Rationale
 
-> **Last touched:** 2026-11-18 by @claude (аудит-свіп: межі `react-server-dom-webpack`, `shell-quote`, `undici`, `sharp`, `dompurify` підняті над новими advisory; таблицю реєстру звірено з `package.json`). Раніше того ж дня `node-forge` → `^1.4.3`. **Next review:** 2027-01-23.
+> **Last touched:** 2026-12-08 by @claude (аудит-свіп: нові override-и `cross-spawn` (6.x і 7.x), межі `tar` і `dompurify` підняті над новими advisory; таблицю реєстру звірено з `package.json`). Раніше 2026-11-18: межі `react-server-dom-webpack`, `shell-quote`, `undici`, `sharp`, `dompurify`. **Next review:** 2027-01-23.
 > **Status:** Active
 
 Документація кожного запису в `pnpm.overrides` кореневого `package.json`.
@@ -171,7 +171,7 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 
 ---
 
-## Повний реєстр `pnpm.overrides` (звірено з `package.json` 2026-11-18)
+## Повний реєстр `pnpm.overrides` (звірено з `package.json` 2026-12-08)
 
 Прозові секції вище описують частину записів і подекуди цитують застарілі діапазони —
 канонічні значення завжди в `package.json → pnpm.overrides`. Таблиця нижче — повний
@@ -183,7 +183,7 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 | --------------------------------- | ----------------- | --------------------- |
 | `ioredis`                         | `^5.11.1`         | — (борг)              |
 | `react-server-dom-webpack`        | `^19.2.9`         | ✅ так                |
-| `tar`                             | `^7.5.21`         | ✅ так                |
+| `tar`                             | `^7.5.24`         | ✅ так                |
 | `node-forge`                      | `^1.4.3`          | ✅ так                |
 | `@xmldom/xmldom`                  | `>=0.8.15 <0.9.0` | ✅ так                |
 | `serialize-javascript`            | `>=7.0.5`         | ✅ так                |
@@ -209,7 +209,7 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 | `brace-expansion@<1.1.21`         | `1.1.21`          | — (борг)              |
 | `brace-expansion@>=2.0.0 <2.1.7`  | `2.1.7`           | — (борг)              |
 | `brace-expansion@>=3.0.0 <5.0.12` | `5.0.12`          | — (борг)              |
-| `dompurify`                       | `^3.4.17`         | ✅ так                |
+| `dompurify`                       | `^3.5.1`          | ✅ так                |
 | `js-yaml@>=3.0.0 <3.15.2`         | `3.15.2`          | — (борг)              |
 | `js-yaml@>=4.0.0 <4.3.2`          | `4.3.2`           | — (борг)              |
 | `qs@>=6.11.1 <6.16.0`             | `6.16.0`          | — (борг)              |
@@ -222,8 +222,10 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 | `basic-ftp@<6.2.1`                | `6.2.1`           | ✅ так                |
 | `fflate@<0.4.9`                   | `0.4.9`           | ✅ так                |
 | `moment@>=2.29.2 <2.31.0`         | `2.31.0`          | ✅ так                |
+| `cross-spawn@<6.0.8`              | `^6.0.8`          | ✅ так                |
+| `cross-spawn@>=7.0.0 <7.1.1`      | `^7.1.2`          | ✅ так                |
 
-Всього: **41** override-ів. Борг на дописування обґрунтувань трекається політикою
+Всього: **43** override-и. Борг на дописування обґрунтувань трекається політикою
 [`pnpm-overrides-policy.md`](docs/governance/governance/pnpm-overrides-policy.md) § Правила п.1.
 
 ---
@@ -366,3 +368,37 @@ override тримав один мажор (`pnpm-overrides-policy.md` § Пра�
 пропатчену межу або lockfile її утримає).
 
 **Last reviewed:** 2026-11-18
+
+---
+
+## Аудит-свіп 2026-12-08: `cross-spawn`, `tar`, `dompurify`
+
+Тижневий `Dependency audit (ledger-gated)` на `main` (5970f0e0, прогін 2026-12-07)
+був червоним: 26 непокритих advisory у prod-дереві, з них 2 critical (`cross-spawn`).
+Минулого тижня джоба була зелена, тобто всі advisory опубліковані за тиждень.
+
+| Override                                | Advisory (severity)                                                                                                                                                                                                                            | Було → стало у lockfile |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `cross-spawn@>=7.0.0 <7.1.1` → `^7.1.2` | [GHSA-GHV9-86VM-4V8M](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (critical), [GHSA-M6QR-M48X-3XHH](https://github.com/advisories/GHSA-m6qr-m48x-3xhh), [GHSA-W3GC-668G-RF8F](https://github.com/advisories/GHSA-w3gc-668g-rf8f) (high) | 7.0.6 → 7.1.2           |
+| `cross-spawn@<6.0.8` → `^6.0.8`         | ті самі три advisory для лінії 6.x                                                                                                                                                                                                             | 6.0.6 → 6.0.10          |
+| `tar` → `^7.5.24` (було `^7.5.21`)      | [GHSA-PH3C-P786-J4RP](https://github.com/advisories/GHSA-ph3c-p786-j4rp) (high). Решта 21 high виправлені лише в `tar@8`: виняток у [`audit-exceptions.md`](docs/governance/security/audit-exceptions.md)                                      | 7.5.21 → 7.5.24         |
+| `dompurify` → `^3.5.1` (було `^3.4.17`) | [GHSA-HRXW-JJJ6-2G2J](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j) (high)                                                                                                                                                                | 3.4.18 → 3.5.1          |
+
+Окремо, без override: `react-router-dom` у `apps/web` піднято `^7.18.2` → `^7.18.7`
+(тягне `react-router@7.18.7`), що закриває [GHSA-2RQ8-3RM6-2W8F](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f),
+[GHSA-QHGM-JJ2J-75WJ](https://github.com/advisories/GHSA-qhgm-jj2j-75wj) і
+[GHSA-X8J4-G9RR-8J87](https://github.com/advisories/GHSA-x8j4-g9rr-8j87) (усі high).
+
+**Чому `tar` не на `^8`.** `tar@8` прибрав потоковий API: `tar.extract({ cwd })` без
+`file` більше не повертає Node-стрім, а `@expo/cli` саме так розпаковує npm-шаблони
+(`pipeline(stream, tar.extract(...))`). Перевірено локально на `tar@8.1.5`: `create`
+і `extract({ file })` працюють, потоковий варіант падає.
+
+**Сумісність API.** `cross-spawn` і `dompurify` у межах свого мажору. `cross-spawn` 7.x
+тягнуть `eslint` і `cross-env` (dev), 6.x — `execa@1` під `@expo/cli` (мобільний CLI);
+`dompurify` — `posthog-js` (лендинг і web).
+
+**Drop when:** для кожного рядка — коли `pnpm why <pkg> -r` без override не покаже
+жодної копії нижче пропатченої версії.
+
+**Last reviewed:** 2026-12-08

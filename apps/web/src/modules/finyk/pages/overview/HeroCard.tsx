@@ -27,6 +27,11 @@ interface HeroCardProps {
    */
   todayRemaining?: number | null;
   todaySpent?: number;
+  /**
+   * Скільки валютних підписок місяця поза нормою через відсутній курс
+   * (OD-29-5): коли більше нуля, під підписом норми стоїть коротка примітка.
+   */
+  unconvertedSubscriptions?: number;
   /** Стрічка місяця — по одному елементу на кожен день (`MonthStrip`). */
   dailySpend?: MonthStripDay[];
   todayKey?: string;
@@ -52,6 +57,7 @@ const HeroCardImpl = function HeroCard({
   dayBudget = null,
   todayRemaining = null,
   todaySpent = 0,
+  unconvertedSubscriptions = 0,
   dailySpend = [],
   todayKey = "",
   spent = 0,
@@ -109,6 +115,14 @@ const HeroCardImpl = function HeroCard({
                 "••••"
               )}
             </p>
+            {unconvertedSubscriptions > 0 && (
+              <p
+                data-testid="hero-day-plan-no-rate"
+                className="mt-1 text-style-caption text-muted"
+              >
+                {copy.dayPlanNoRate}
+              </p>
+            )}
           </>
         )}
         {dailySpend.length > 0 && (

@@ -105,6 +105,24 @@ describe("FromPantryRow", () => {
     expect(screen.queryByText("20,25л")).toBeNull();
   });
 
+  it("позиція без кількості не показує голу одиницю «г»", () => {
+    // «хліб» зі списку комори без кількості давав чіп «хліб г»
+    // (browser-QA 2026-12-08): одиниця за замовчуванням без числа.
+    render(
+      <FromPantryRow
+        pantryItems={[{ name: "хліб", qty: null, unit: null }] as never[]}
+        fromPantryItem={null}
+        setFromPantryItem={vi.fn()}
+        setForm={vi.fn()}
+        setFoodQuery={vi.fn()}
+        onPicked={vi.fn()}
+        onCleared={vi.fn()}
+      />,
+    );
+    const chip = screen.getByTestId("from-pantry-chip");
+    expect(chip.textContent?.trim()).toBe("хліб");
+  });
+
   // Рішення 8 спеки `pantry-generic-names.md`: у пошук іде РОДОВА назва
   // позиції, а не назва варіанта. Видача каталогу на «Молоко» завжди
   // непорожня, і це важливіше за точність жирності — «Молоко Яготинське

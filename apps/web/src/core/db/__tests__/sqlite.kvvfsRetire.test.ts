@@ -67,6 +67,7 @@ function snapshotConnection(shape: SnapshotShape, imported = true) {
     imported,
     exec: vi.fn(async () => {}),
     run,
+    batch: async () => {},
     all,
     diagnostics: vi.fn(async () => ({ capacity: 24, fileCount: 2 })),
     close: vi.fn(async () => {}),

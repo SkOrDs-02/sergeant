@@ -21,7 +21,11 @@
  * Вікно показу картки — від першого підключення Monobank, а не від
  * реєстрації (В-2 → (Б)): `isWithinBankFactsWindow`.
  */
-import { getTopCategories } from "@sergeant/finyk-domain/domain/selectors";
+import {
+  computeCategorySpendIndex,
+  getTopCategories,
+  selectTopCategoriesFromIndex,
+} from "@sergeant/finyk-domain/domain/selectors";
 import type {
   Category,
   Transaction,
@@ -29,8 +33,14 @@ import type {
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
 import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundNet";
+import {
+  distributeRefundAcrossDays,
+  netSpendWithRefunds,
+  type NetSpendResult,
+} from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { CHECKLIST_MAX_AGE_DAYS, getAccountAgeDays } from "@sergeant/shared";
-import { getKyivDayKey, getKyivMondayIndex } from "@shared/lib/time/kyivTime";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 
 /** П-21 (А), відповідь founder-а 2026-11-18. */
 export const WEEKDAY_FACT_MIN_HISTORY_MONTHS = 3;
@@ -86,6 +96,48 @@ export interface BankHistoryFactsOptions {
    * Без поля — запасна оцінка за найранішою операцією.
    */
   historyStartKey?: string | null | undefined;
+  /**
+   * Підтверджені повернення (`useFinykStatTransactions().refundCredits`):
+   * по категорії net = max(0, витрати − кредити) у київському місяці
+   * повернення. Без них (порожньо чи не задано) числа ті самі, що були.
+   */
+  refundCredits?: readonly RefundCredit[] | undefined;
+}
+
+const kyivMonthOfMs = (ms: number): string => getKyivDayKey(ms).slice(0, 7);
+
+/** Нетто повернень по київських місяцях повернення (ключ `YYYY-MM`). */
+function refundNetByMonth(
+  transactions: readonly Transaction[],
+  options: BankHistoryFactsOptions,
+): Map<string, { net: NetSpendResult; credits: RefundCredit[] }> {
+  const byMonth = new Map<string, RefundCredit[]>();
+  for (const c of options.refundCredits ?? []) {
+    const key = kyivMonthOfMs(c.timeMs);
+    const list = byMonth.get(key);
+    if (list) list.push(c);
+    else byMonth.set(key, [c]);
+  }
+  const out = new Map<
+    string,
+    { net: NetSpendResult; credits: RefundCredit[] }
+  >();
+  for (const [month, credits] of byMonth) {
+    const idsInMonth = new Set<string>();
+    for (const t of transactions) {
+      if (kyivMonthOfMs(t.time * 1000) === month) idsInMonth.add(t.id);
+    }
+    const net = netSpendWithRefunds({
+      transactions,
+      txSplits: options.txSplits,
+      txCategories: options.txCategories,
+      customCategories: options.customCategories,
+      refundCredits: credits,
+      inWindow: (tx) => idsInMonth.has(tx.id),
+    });
+    out.set(month, { net, credits });
+  }
+  return out;
 }
 
 /**
@@ -141,18 +193,54 @@ function isExpense(tx: Transaction): boolean {
   return Number.isFinite(tx.amount) && tx.amount < 0;
 }
 
+/** Знятість кожного місяця повернень розкладається по його днях. */
+function refundAdjustedDays(
+  dayMinor: Record<string, number>,
+  months: ReturnType<typeof refundNetByMonth>,
+): Record<string, number> {
+  const out: Record<string, number> = { ...dayMinor };
+  for (const [month, { net, credits }] of months) {
+    const dailyUah: Record<string, number> = {};
+    for (const [day, v] of Object.entries(dayMinor)) {
+      if (day.startsWith(month)) dailyUah[day] = v / 100;
+    }
+    const creditByDay: Record<string, number> = {};
+    for (const c of credits) {
+      const day = getKyivDayKey(c.timeMs);
+      creditByDay[day] = (creditByDay[day] ?? 0) + c.amountMinor;
+    }
+    const adjusted = distributeRefundAcrossDays(
+      dailyUah,
+      creditByDay,
+      net.appliedTotalMinor,
+    );
+    for (const [day, uah] of Object.entries(adjusted)) {
+      out[day] = Math.round(uah * 100);
+    }
+  }
+  return out;
+}
+
 function weekdayFact(
   expenses: readonly Transaction[],
   startKey: string,
   todayKey: string,
+  adjustDays?: (dayMinor: Record<string, number>) => Record<string, number>,
 ): BankThirdFact | null {
-  const sums = new Array<number>(7).fill(0);
+  const dayMinor: Record<string, number> = {};
   for (const tx of expenses) {
     // Ручний запис, старший за початок дзеркала, лежить поза вікном
     // знаменника: без цього фільтра він роздув би середнє свого дня.
-    if (getKyivDayKey(tx.time * 1000) < startKey) continue;
-    const idx = getKyivMondayIndex(tx.time * 1000);
-    sums[idx] = (sums[idx] ?? 0) + Math.abs(tx.amount);
+    const dayKey = getKyivDayKey(tx.time * 1000);
+    if (dayKey < startKey) continue;
+    dayMinor[dayKey] = (dayMinor[dayKey] ?? 0) + Math.abs(tx.amount);
+  }
+  const sums = new Array<number>(7).fill(0);
+  for (const [dayKey, v] of Object.entries(
+    adjustDays ? adjustDays(dayMinor) : dayMinor,
+  )) {
+    const idx = (new Date(dayKeyToUtcMs(dayKey)).getUTCDay() + 6) % 7;
+    sums[idx] = (sums[idx] ?? 0) + v;
   }
   // Знаменник — кількість таких днів тижня у вікні, а не днів з операціями:
   // день, що трапився у вікні на раз більше, не має вигравати кількістю.
@@ -208,15 +296,36 @@ export function buildBankHistoryFacts(
   const nowMs = options.nowMs ?? Date.now();
   const expenses = transactions.filter(isExpense);
 
-  const top = getTopCategories(
-    transactions,
-    {
-      txCategories: options.txCategories,
-      txSplits: options.txSplits,
-      customCategories: options.customCategories,
-    },
-    1,
-  )[0];
+  const spendOpts = {
+    txCategories: options.txCategories,
+    txSplits: options.txSplits,
+    customCategories: options.customCategories,
+  };
+  const refundMonths =
+    options.refundCredits && options.refundCredits.length > 0
+      ? refundNetByMonth(transactions, options)
+      : null;
+  let top;
+  if (refundMonths && refundMonths.size > 0) {
+    // Кредит знімає свою категорію в місяці повернення, не нижче нуля;
+    // «усього» (знаменник відсотка) падає на реально знятту суму.
+    const index = computeCategorySpendIndex(transactions, spendOpts);
+    const catSpend = { ...index.catSpend };
+    let totalSpent = index.totalSpent;
+    for (const { net } of refundMonths.values()) {
+      for (const [cat, minor] of Object.entries(net.appliedMinorByCategory)) {
+        if (cat in catSpend) catSpend[cat] = (catSpend[cat] ?? 0) - minor / 100;
+      }
+      totalSpent -= net.appliedTotalMinor / 100;
+    }
+    top = selectTopCategoriesFromIndex(
+      { catSpend, totalSpent },
+      options.customCategories ?? [],
+      1,
+    )[0];
+  } else {
+    top = getTopCategories(transactions, spendOpts, 1)[0];
+  }
   const topCategory: BankTopCategoryFact | null =
     top && top.spent > 0
       ? { label: top.label, spent: top.spent, pct: top.pct }
@@ -249,7 +358,14 @@ export function buildBankHistoryFacts(
     third =
       historyStartKey !== null &&
       hasWeekdayFactHistory(historyStartKey, todayKey)
-        ? weekdayFact(expenses, historyStartKey, todayKey)
+        ? weekdayFact(
+            expenses,
+            historyStartKey,
+            todayKey,
+            refundMonths && refundMonths.size > 0
+              ? (dayMinor) => refundAdjustedDays(dayMinor, refundMonths)
+              : undefined,
+          )
         : largestFact(expenses);
   }
 

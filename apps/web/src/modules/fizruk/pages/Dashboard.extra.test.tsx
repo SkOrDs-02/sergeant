@@ -3,7 +3,7 @@
  * Extended tests for the Dashboard page — covers branches not exercised by
  * the base Dashboard.test.tsx:
  *   • Hydration skeleton when user is signed in + data still loading
- *   • Quick-start card when templates are available
+ *   • Templates card when templates are available
  *   • RecentWorkoutsSection when completed workouts exist
  *   • Insight cards (PR-pending, rest-day)
  *   • Plan-confirm sheet (recovery conflict)
@@ -301,7 +301,7 @@ describe("Dashboard extended coverage", () => {
     expect(screen.getByLabelText("Завантаження дашборду")).toBeInTheDocument();
   });
 
-  it("renders the quick-start card when templates are available", () => {
+  it("renders the templates card when templates are available", () => {
     vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
       templates: [
         {

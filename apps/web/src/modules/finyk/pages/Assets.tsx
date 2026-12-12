@@ -3,6 +3,7 @@ import { useAssetsState, type AssetsProps } from "./useAssetsState";
 import { AssetsTxPickerView } from "./AssetsTxPickerView";
 import { AssetsTable } from "./AssetsTable";
 import { AssetsMonthlySaved } from "./AssetsMonthlySaved";
+import { AssetsInflows } from "./AssetsInflows";
 
 export function Assets({
   mono,
@@ -10,6 +11,7 @@ export function Assets({
   showBalance = true,
   initialOpenDebt = false,
   initialOpenSubscriptions = false,
+  onConnectBank,
 }: AssetsProps) {
   const state = useAssetsState({
     mono,
@@ -54,7 +56,11 @@ export function Assets({
           transactions={state.transactions}
           showBalance={state.showBalance}
         />
-        <AssetsTable state={state} />
+        <AssetsInflows
+          manualAssets={state.manualAssets}
+          showBalance={state.showBalance}
+        />
+        <AssetsTable state={state} onConnectBank={onConnectBank} />
       </div>
     </div>
   );

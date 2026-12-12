@@ -121,6 +121,41 @@ describe("useFoodSearch", () => {
     expect(searchFoodsMock).toHaveBeenCalledWith("банан", 8);
   });
 
+  it("не дублює базовий продукт, який уже знайшов локальний пошук", async () => {
+    // Базова їжа живе і в локальному засіві, і в серверній `generic_foods`
+    // під тим самим `gen_` id, тож «гречка» показувала дві однакові пари
+    // рядків (browser-QA 2026-12-08).
+    searchFoodsMock.mockResolvedValue([
+      { id: "gen_hrechka-sukha", name: "Гречка (суха)" },
+      { id: "gen_hrechka-varena", name: "Гречка варена" },
+    ]);
+    offSearchMock.mockResolvedValue({
+      products: [
+        { id: "gen_hrechka-sukha", name: "Гречка (суха)" },
+        { id: "gen_hrechka-varena", name: "Гречка варена" },
+        { id: "usda_170286", name: "Buckwheat" },
+      ],
+    });
+
+    const { result } = renderHook(() => useFoodSearch("гречка"), {
+      wrapper: makeWrapper(),
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(650);
+      await Promise.resolve();
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(result.current.foodHits).toHaveLength(2);
+        expect(result.current.offHits.map((p) => p.id)).toEqual([
+          "usda_170286",
+        ]);
+      },
+      { interval: 10 },
+    );
+  });
+
   it("queries OpenFoodFacts after the OFF debounce window", async () => {
     searchFoodsMock.mockResolvedValue([]);
     offSearchMock.mockResolvedValue({

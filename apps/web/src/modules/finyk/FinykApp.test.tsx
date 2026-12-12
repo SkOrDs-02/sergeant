@@ -252,7 +252,7 @@ describe("FinykApp — sign-in wiring (A1)", () => {
 describe("FinykApp — real page routing via the bottom nav", () => {
   it("navigates to the real Budgets page on tab click", async () => {
     renderApp();
-    await userEvent.click(navButton("Планування"));
+    await userEvent.click(navButton("План"));
     expect(
       await screen.findByRole("heading", { name: "План" }),
     ).toBeInTheDocument();
@@ -268,7 +268,7 @@ describe("FinykApp — real page routing via the bottom nav", () => {
 
   it("navigates to the real Analytics page on tab click", async () => {
     renderApp();
-    await userEvent.click(navButton("Аналітика"));
+    await userEvent.click(navButton("Аналіз"));
     expect(
       await screen.findByRole("heading", { name: "Аналіз" }),
     ).toBeInTheDocument();

@@ -13,6 +13,7 @@ import {
   switchSqliteUser,
 } from "../sqlite";
 import { __resetDbOwnershipForTests } from "../dbOwnership";
+import type { SqliteBatchClient } from "../sqliteBatch";
 import { sqlite3InitModuleMock } from "./sqlite-wasm-fake";
 
 vi.mock("@sqlite.org/sqlite-wasm", () => import("./sqlite-wasm-fake"));
@@ -53,6 +54,7 @@ function fakeWorkerConnection(dbName = "sergeant-anon.db") {
     imported: false,
     exec: vi.fn(async () => {}),
     run: vi.fn(async () => {}),
+    batch: vi.fn(async () => {}),
     all: vi.fn(async () => [] as unknown[]),
     diagnostics: vi.fn(async () => ({ capacity: 24, fileCount: 2 })),
     close: vi.fn(async () => {}),
@@ -91,6 +93,23 @@ describe("DIRTY-хук анонімної партиції (anonymous-migration-
       .run("INSERT INTO routine_habits (id) VALUES (?)", ["h1"]);
 
     expect(conn.run).toHaveBeenCalledTimes(1);
+    expect(readAnonPartitionState()).toBe("dirty");
+  });
+
+  it("атомарний пакет із записом у модульну таблицю ставить DIRTY до пакета", async () => {
+    const conn = fakeWorkerConnection();
+    conn.batch.mockImplementation(async () => {
+      expect(readAnonPartitionState()).toBe("dirty");
+    });
+    vi.mocked(openSqliteInWorker).mockResolvedValue(conn);
+    const handle = await getSqliteDb();
+    const client = handle.migrationClient() as SqliteBatchClient;
+
+    await client.batch([
+      { sql: "INSERT INTO fizruk_workouts (id) VALUES (?)", bind: ["w1"] },
+    ]);
+
+    expect(conn.batch).toHaveBeenCalledTimes(1);
     expect(readAnonPartitionState()).toBe("dirty");
   });
 

@@ -8,6 +8,7 @@ import {
   findCashTransferTxIds,
   sanitizeCashOnHand,
   toggleCashCountAsExpense,
+  uniqueCashCreatedAt,
   withCashAdjustment,
 } from "./cashOnHand.js";
 import {
@@ -29,6 +30,18 @@ const withdrawal = (id: string, ms: number, amount = -50_000) => ({
   amount,
   time: sec(ms),
   mcc: 6011,
+});
+
+describe("cashOnHand — унікальність createdAt (ідентичність рахунку)", () => {
+  it("збіг зі штампом наявного/видаленого рахунку зсувається на 1 мс до унікального", () => {
+    expect(createCashOnHand(0, CREATED, [CREATED]).createdAt).toBe(CREATED + 1);
+    expect(
+      createCashOnHand(0, CREATED, [CREATED, CREATED + 1, CREATED + 2])
+        .createdAt,
+    ).toBe(CREATED + 3);
+    expect(uniqueCashCreatedAt(CREATED, [CREATED + 5])).toBe(CREATED);
+    expect(createCashOnHand(0, CREATED).createdAt).toBe(CREATED);
+  });
 });
 
 describe("cashOnHand — баланс", () => {
@@ -99,6 +112,63 @@ describe("cashOnHand — баланс", () => {
         ],
       }),
     ).toBe(30_000);
+  });
+});
+
+describe("cashOnHand — скасоване й валютне зняття", () => {
+  it("скасоване зняття (−2000 і +2000 «Скасування. Банкомат») готівку не поповнює", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const bankTxs = [
+      {
+        ...withdrawal("w", CREATED + 60_000, -200_000),
+        description: "Банкомат Приват, Київ",
+      },
+      {
+        id: "c",
+        amount: 200_000,
+        time: sec(CREATED + 60_000 + 5 * 60_000),
+        description: "Скасування. Банкомат Приват, Київ",
+      },
+    ];
+    expect(computeCashBalanceMinor({ cash, bankTxs })).toBe(100_000);
+    expect(findCashTransferTxIds(bankTxs, cash).size).toBe(0);
+  });
+
+  it("нескасоване зняття поруч із чужим скасуванням лишається переказом", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const bankTxs = [
+      {
+        ...withdrawal("w", CREATED + 60_000, -200_000),
+        description: "Банкомат Приват, Київ",
+      },
+      {
+        id: "c",
+        amount: 150_000,
+        time: sec(CREATED + 120_000),
+        description: "Скасування. Банкомат Приват, Київ",
+      },
+    ];
+    expect(computeCashBalanceMinor({ cash, bankTxs })).toBe(300_000);
+  });
+
+  it("валютне зняття без гривневого еквівалента готівку не чіпає", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const usd = {
+      ...withdrawal("usd", CREATED + 1000, -10_000),
+      accountCurrencyCode: 840,
+    };
+    expect(computeCashBalanceMinor({ cash, bankTxs: [usd] })).toBe(100_000);
+    expect(findCashTransferTxIds([usd], cash).size).toBe(0);
+  });
+
+  it("валютне зняття з гривневим еквівалентом додає саме гривні", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const usd = {
+      ...withdrawal("usd", CREATED + 1000, -41_500),
+      accountCurrencyCode: 840,
+      amountUah: -41_500,
+    };
+    expect(computeCashBalanceMinor({ cash, bankTxs: [usd] })).toBe(141_500);
   });
 });
 

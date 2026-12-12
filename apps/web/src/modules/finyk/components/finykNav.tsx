@@ -119,8 +119,12 @@ export interface FinykNavItem {
 export const NAV_ITEMS: FinykNavItem[] = [
   { id: "overview", label: "Огляд" },
   { id: "transactions", label: "Операції" },
-  { id: "budgets", label: "Планування", visibleLabel: "План" },
-  { id: "analytics", label: "Аналітика", visibleLabel: "Аналіз" },
+  // Одна назва на вкладку (GLOBAL-20260804-15): доступна назва = видимий
+  // підпис = заголовок сторінки (`finykRedesign.planningTitle` / `analyticsTitle`).
+  // Раніше видиме «План» ховалось за повним «Планування» в sr-only, і
+  // «Аналіз» не входив в «Аналітика» (WCAG 2.5.3 Label in Name).
+  { id: "budgets", label: "План" },
+  { id: "analytics", label: "Аналіз" },
   { id: "assets", label: "Активи" },
 ];
 

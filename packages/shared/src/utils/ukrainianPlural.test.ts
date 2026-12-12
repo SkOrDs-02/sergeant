@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  formatRetryWait,
   pluralDays,
   pluralExercises,
   pluralHabits,
+  pluralMinutes,
   pluralSeconds,
   pluralTimes,
   pluralUa,
@@ -90,11 +92,42 @@ describe("pluralDays", () => {
     expect(pluralSeconds(60)).toBe("секунд");
   });
 
+  it("pluralMinutes: 1 хвилину / 2-4 хвилини / 5+ хвилин", () => {
+    expect(pluralMinutes(1)).toBe("хвилину");
+    expect(pluralMinutes(21)).toBe("хвилину");
+    expect(pluralMinutes(2)).toBe("хвилини");
+    expect(pluralMinutes(15)).toBe("хвилин");
+    expect(pluralMinutes(11)).toBe("хвилин");
+  });
+
   it("працює як загальний helper на інших формах", () => {
     const forms = { one: "година", few: "години", many: "годин" };
     expect(pluralUa(1, forms)).toBe("година");
     expect(pluralUa(3, forms)).toBe("години");
     expect(pluralUa(7, forms)).toBe("годин");
     expect(pluralUa(12, forms)).toBe("годин");
+  });
+});
+
+describe("formatRetryWait", () => {
+  it.each([
+    [1, "1 секунду"],
+    [3, "3 секунди"],
+    [45, "45 секунд"],
+    [59, "59 секунд"],
+    [60, "1 хвилину"],
+    [61, "2 хвилини"],
+    [120, "2 хвилини"],
+    [300, "5 хвилин"],
+    [890, "15 хвилин"],
+    [891, "15 хвилин"],
+    [1260, "21 хвилину"],
+  ])("%i с → «через %s»", (sec, expected) => {
+    expect(formatRetryWait(sec)).toBe(expected);
+  });
+
+  it("дробові й нульові секунди не обіцяють менше за секунду", () => {
+    expect(formatRetryWait(0)).toBe("1 секунду");
+    expect(formatRetryWait(44.2)).toBe("45 секунд");
   });
 });

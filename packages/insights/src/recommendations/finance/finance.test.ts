@@ -212,6 +212,34 @@ describe("frequentNoBudgetRule", () => {
     expect(frequentNoBudgetRule.evaluate(ctx)).toEqual([]);
   });
 
+  // UNIFY 2.28: обгортка губила версію таксономії, тож новий ліміт «Покупки»
+  // (version=2) мовчки «покривав» і «Техніку», як legacy-ліміт.
+  it("ліміт «Покупки» version=2 не покриває «Техніку»", () => {
+    const ctx = baseCtx({
+      limits: [
+        {
+          id: "b",
+          type: "limit",
+          categoryId: "shopping",
+          categoryTaxonomyVersion: 2 as const,
+          limit: 500,
+        },
+      ],
+      canonicalTotalCount: new Map([["tech", 8]]),
+    });
+    expect(frequentNoBudgetRule.evaluate(ctx)[0]?.id).toBe(
+      "finyk_frequent_no_budget_tech",
+    );
+  });
+
+  it("legacy-ліміт «Покупки» далі покриває «Техніку»", () => {
+    const ctx = baseCtx({
+      limits: [{ id: "b", type: "limit", categoryId: "shopping", limit: 500 }],
+      canonicalTotalCount: new Map([["tech", 8]]),
+    });
+    expect(frequentNoBudgetRule.evaluate(ctx)).toEqual([]);
+  });
+
   it("не тригериться, якщо максимум <5 використань", () => {
     const ctx = baseCtx({
       canonicalTotalCount: new Map([["food", 4]]),
@@ -262,6 +290,22 @@ describe("goalProgressRule", () => {
     const recs = goalProgressRule.evaluate(ctx);
     expect(recs[0]?.id).toBe("goal_almost_g1");
     expect(recs[0]?.body).toContain("150");
+  });
+
+  it("ігнорує архівні цілі", () => {
+    const ctx = baseCtx({
+      budgets: [
+        {
+          id: "g1",
+          type: "goal",
+          name: "Авто",
+          targetAmount: 1000,
+          savedAmount: 850,
+          archivedAt: "2026-11-01",
+        },
+      ],
+    });
+    expect(goalProgressRule.evaluate(ctx)).toEqual([]);
   });
 
   it("ігнорує вже досягнуті цілі", () => {

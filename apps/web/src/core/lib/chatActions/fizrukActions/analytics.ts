@@ -1,5 +1,11 @@
 import { formatDateShort } from "@shared/lib/time/formatDate";
-import { readFizrukDailyLog, readFizrukWorkouts } from "./shared";
+import {
+  readFizrukDailyLog,
+  readFizrukInjuries,
+  readFizrukWorkouts,
+} from "./shared";
+import { siteLabel } from "./injuries";
+import { activeInjurySites } from "@sergeant/fizruk-domain";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import {
   BODY_ATLAS_MUSCLE_LABELS_UK,
@@ -19,8 +25,14 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   const { focus } = action.input || {};
   const workouts = readFizrukWorkouts();
   const completed = workouts.filter((w) => w.endedAt);
+  // Активні травми (ADR-0083): зона з позначкою не радиться, поки її не зняли.
+  const injured = activeInjurySites(readFizrukInjuries());
+  const injuryNote =
+    injured.size > 0
+      ? `Активні травми, вправи на ці зони НЕ пропонуй: ${[...injured].map(siteLabel).join(", ")}`
+      : "";
   if (completed.length === 0) {
-    return `Немає історії тренувань. Рекомендую почати з full-body тренування: присідання, жим лежачи, тяга, підтягування.${focus ? ` (фокус: ${focus})` : ""}`;
+    return `Немає завершених тренувань: історії для поради немає.${focus ? ` Бажаний фокус: ${focus}.` : ""}${injuryNote ? ` ${injuryNote}.` : ""}`;
   }
   const muscleLastTrained: Record<string, number> = {};
   for (const w of completed) {
@@ -50,6 +62,9 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
     if (s.daysAgo < 3) continue;
     const atlas = mapDomainMuscleToAtlas(s.muscle);
     if (!atlas) continue;
+    // Травмований мʼяз не потрапляє в «найдавніше не тренували»: порада не
+    // має штовхати на зону з позначкою.
+    if (injured.has(atlas)) continue;
     const label = BODY_ATLAS_MUSCLE_LABELS_UK[atlas];
     if (seenLabels.has(label)) continue;
     seenLabels.add(label);
@@ -73,7 +88,8 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   }
   parts.push(`Всього завершених: ${completed.length}`);
   if (focus) parts.push(`Бажаний фокус: ${focus}`);
-  return parts.join(". ") + ". Рекомендацію сформовано на основі цих даних.";
+  if (injuryNote) parts.push(injuryNote);
+  return parts.join(". ") + ".";
 }
 
 export function compareProgress(

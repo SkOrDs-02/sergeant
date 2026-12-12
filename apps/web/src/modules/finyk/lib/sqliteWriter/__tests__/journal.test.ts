@@ -12,7 +12,11 @@ import {
   type FinykDualWriteState,
 } from "../index.js";
 import { EMPTY_FINYK_STATE } from "../diff.js";
-import { pendingDualWrites } from "../../../../../core/durability/dualWriteJournal.js";
+import { parsePrefsDelta } from "@sergeant/finyk-domain/domain/prefsDelta";
+import {
+  journalDualWrite,
+  pendingDualWrites,
+} from "../../../../../core/durability/dualWriteJournal.js";
 import { enqueueOutboxUpsert } from "../../../../../core/syncEngine/enqueueOutboxUpsert.js";
 import { trackOutboxWrite } from "../../../../../core/syncEngine/outboxCheckpoint.js";
 import { installMemoryLocalStorage } from "../../../../../core/durability/__tests__/memoryLocalStorage.js";
@@ -139,6 +143,38 @@ describe("Finyk dual-write journal (аудит 2026-09-28, D1)", () => {
       () => expect(pendingDualWrites("finyk", USER_ID)).toEqual([]),
       { timeout: 10_000 },
     );
+  });
+
+  it("replays a pre-delta prefs-upsert journal entry with an add-only prefs_delta", async () => {
+    const clientTs = "2026-11-28T10:00:00.000Z";
+    journalDualWrite("finyk", USER_ID, {
+      ops: [
+        {
+          kind: "prefs-upsert",
+          prefs: {
+            monthlyPlanJson: "{}",
+            showBalance: false,
+            excludedStatTxIdsJson: '["tx-9"]',
+            dismissedRecurringJson: "[]",
+            prefsJson: "{}",
+          },
+        },
+      ],
+      clientTs,
+    });
+    registerFinykDualWriteContext(ctx());
+    await vi.waitFor(
+      () => expect(pendingDualWrites("finyk", USER_ID)).toEqual([]),
+      { timeout: 10_000 },
+    );
+    const call = vi
+      .mocked(enqueueOutboxUpsert)
+      .mock.calls.find((c) => c[1].table === "finyk_prefs");
+    const delta = parsePrefsDelta(call?.[1].row["prefs_delta"]);
+    expect(delta).not.toBeNull();
+    expect(delta?.excluded?.add).toEqual(["tx-9"]);
+    expect(delta?.excluded?.remove ?? []).toEqual([]);
+    expect(delta?.scalars?.showBalance).toBe(false);
   });
 
   it("does not replay another user's pending writes", async () => {

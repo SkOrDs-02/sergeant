@@ -615,48 +615,6 @@ describe("add_asset", () => {
 });
 
 // ---------------------------------------------------------------------------
-// import_monobank_range
-// ---------------------------------------------------------------------------
-describe("import_monobank_range", () => {
-  it("happy: accepts valid date range", () => {
-    const out = call({
-      name: "import_monobank_range",
-      input: { from: "2026-01-01", to: "2026-01-31" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("2026-01-01");
-    expect(out).toContain("2026-01-31");
-  });
-
-  it("error: invalid date format returns error", () => {
-    const out = call({
-      name: "import_monobank_range",
-      input: { from: "bad", to: "worse" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("YYYY-MM-DD");
-  });
-
-  it("error: from > to returns error", () => {
-    const out = call({
-      name: "import_monobank_range",
-      input: { from: "2026-02-01", to: "2026-01-01" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out).toContain("Некоректний");
-  });
-
-  it("shape: result is always a string", () => {
-    const out = call({
-      name: "import_monobank_range",
-      input: { from: "2026-03-01", to: "2026-03-31" },
-    });
-    expect(typeof out).toBe("string");
-    expect(out.length).toBeGreaterThan(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // split_transaction
 // ---------------------------------------------------------------------------
 describe("split_transaction", () => {

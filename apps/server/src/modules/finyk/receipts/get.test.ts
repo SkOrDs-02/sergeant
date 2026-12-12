@@ -155,4 +155,26 @@ describe("getReceiptHandler", () => {
     expect(body.receipt["link"]).toBeNull();
     expect(body.receipt["items"]).toEqual([]);
   });
+
+  it("pantryAppliedAt: null без позначки, ISO-рядок із нею (міграція 183)", async () => {
+    dispatch([RECEIPT_ROW]);
+    const first = makeRes();
+    await getReceiptHandler(makeReq("1"), first);
+    expect(
+      (first.body as { receipt: Record<string, unknown> }).receipt[
+        "pantryAppliedAt"
+      ],
+    ).toBeNull();
+
+    dispatch([
+      { ...RECEIPT_ROW, pantry_applied_at: new Date("2026-12-05T10:00:00Z") },
+    ]);
+    const second = makeRes();
+    await getReceiptHandler(makeReq("1"), second);
+    expect(
+      (second.body as { receipt: Record<string, unknown> }).receipt[
+        "pantryAppliedAt"
+      ],
+    ).toBe("2026-12-05T10:00:00.000Z");
+  });
 });

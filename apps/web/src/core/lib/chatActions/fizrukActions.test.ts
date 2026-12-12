@@ -256,7 +256,7 @@ describe("log_measurement", () => {
       input: { weight_kg: 80 },
     });
     expect(typeof out).toBe("string");
-    expect(out).toContain("weightKg=80");
+    expect(out).toContain("вага 80 кг");
   });
 });
 
@@ -310,7 +310,7 @@ describe("suggest_workout", () => {
       input: {},
     });
     expect(typeof out).toBe("string");
-    expect(out).toContain("full-body");
+    expect(out).toContain("історії для поради немає");
   });
 
   it("happy: includes focus when provided", () => {

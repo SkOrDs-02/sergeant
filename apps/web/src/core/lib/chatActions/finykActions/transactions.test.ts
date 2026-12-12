@@ -103,9 +103,39 @@ describe("createTransaction", () => {
     expect(saved).toBeDefined();
     // Нова витрата йде першою (unshift) поверх засіяного в кеш "tx1".
     const tx = (saved?.[1] as Array<{ date: string }>)[0];
-    // Інстант — київська опівніч 2026-08-04 (21:00Z 3-го, EEST +3):
-    // день у Europe/Kyiv збережений, хай би який TZ був у хоста/браузера.
-    expect(tx?.date).toBe("2026-08-03T21:00:00.000Z");
+    // Минулий день без часу — плейсхолдер «лише день», як у формі ручної
+    // витрати (`toExpenseInstant`): UTC-полудень тримає 2026-08-04 у будь-якому
+    // TZ, а не київська північ, що показувалась як «00:00» (prod-2026-11-30).
+    expect(tx?.date).toBe("2026-08-04T12:00:00.000Z");
+  });
+
+  it("сьогоднішня дата від моделі отримує час запису, а не «00:00»", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-30T09:15:00.000Z"));
+      createTransaction({
+        name: "create_transaction",
+        input: { amount: 50, type: "expense", date: "2026-11-30" },
+      });
+      const saved = mockWrite.mock.calls.find(
+        (c) => c[0] === "finyk_manual_expenses_v1",
+      );
+      const tx = (saved?.[1] as Array<{ date: string }>)[0];
+      expect(tx?.date).toBe("2026-11-30T09:15:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("результат несе id і підказку моделі, що запис ручний (видалення — delete)", () => {
+    const out = createTransaction({
+      name: "create_transaction",
+      input: { amount: 50, type: "expense", description: "кава" },
+    });
+    const text = typeof out === "string" ? out : out.result;
+    expect(text).toMatch(
+      /записано \(id:m_[^)]+\) \(для моделі: .*delete_transaction/,
+    );
   });
 
   it("returns error for non-numeric amount", () => {

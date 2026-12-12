@@ -17,6 +17,7 @@ import {
   type TxSplitsLike,
 } from "../utils";
 import { calcLimitCategorySpent } from "../lib/limitCategorySpend.js";
+import type { RefundCredit } from "../lib/refundNet.js";
 import type {
   Budget,
   GoalBudget,
@@ -214,6 +215,11 @@ export function getLimitPeriodRange(
     return { startMs: kyivMondayStartMs(now), endMs };
   }
   if (period === "one_time") {
+    // Початок вікна - точний `createdAt`: «витрати рахуються від створення».
+    // Запис-плейсхолдер дня (12:00:00 UTC, див. `isDayPlaceholderMs`) має
+    // не справжній час, тож його, датований днем створення, але внесений
+    // заднім числом, `filterTransactionsForLimitPeriod` включає окремо за
+    // київським днем.
     const parsed = budget.createdAt ? Date.parse(budget.createdAt) : NaN;
     return {
       startMs: Number.isFinite(parsed)
@@ -224,6 +230,11 @@ export function getLimitPeriodRange(
   }
   const monthKey = `${toKyivISODate(now).slice(0, 7)}-01`;
   return { startMs: kyivDayStartMs(monthKey), endMs };
+}
+
+/** Ручний запис штампується о 12:00:00.000 UTC свого дня: час не справжній. */
+function isDayPlaceholderMs(ms: number): boolean {
+  return ((ms % 86_400_000) + 86_400_000) % 86_400_000 === 43_200_000;
 }
 
 export function filterTransactionsForLimitPeriod<
@@ -241,7 +252,13 @@ export function filterTransactionsForLimitPeriod<
         : transaction.date
           ? Date.parse(transaction.date)
           : NaN;
-    return Number.isFinite(timeMs) && timeMs >= startMs && timeMs <= endMs;
+    if (!Number.isFinite(timeMs) || timeMs > endMs) return false;
+    if (timeMs >= startMs) return true;
+    // Разовий ліміт: плейсхолдер дня створення (і пізніших) не випадає з вікна.
+    if (budget.period === "one_time" && isDayPlaceholderMs(timeMs)) {
+      return toKyivISODate(timeMs) >= toKyivISODate(startMs);
+    }
+    return false;
   });
 }
 
@@ -375,6 +392,11 @@ export interface LimitUsagesOptions {
   txSplits?: TxSplitsLike | undefined;
   customCategories?: readonly unknown[] | undefined;
   now?: Date | undefined;
+  /**
+   * Підтверджені повернення (`collectRefundCredits`): повернення у вікні
+   * періоду ліміту зменшує кошик своєї категорії, не нижче нуля.
+   */
+  refundCredits?: readonly RefundCredit[] | undefined;
 }
 
 /**
@@ -386,6 +408,27 @@ export interface LimitUsagesOptions {
  * зі статистики; вікно періоду накладається тут, тож передавай історію
  * цілком, а не місячний зріз (тижневий і разовий ліміт мають власне вікно).
  */
+/**
+ * Кредити повернень, що потрапляють у вікно періоду ліміту (те саме вікно, що
+ * для витрат, Europe/Kyiv). Для розбивки по категоріях ліміту поза
+ * `calcLimitBudgetSpent`.
+ */
+export function refundCreditsForLimitPeriod(
+  credits: readonly RefundCredit[] | null | undefined,
+  budget: Pick<LimitBudget, "period" | "createdAt">,
+  now: Date = new Date(),
+): RefundCredit[] {
+  if (!credits?.length) return [];
+  const inPeriod = new Set(
+    filterTransactionsForLimitPeriod(
+      credits.map((c) => ({ txId: c.txId, time: c.timeMs / 1000 })),
+      budget,
+      now,
+    ).map((c) => c.txId),
+  );
+  return credits.filter((c) => inPeriod.has(c.txId));
+}
+
 /**
  * Витрачено по одному ліміту за його періодом (гривні, без округлення):
  * вікно періоду + кошики категорій. Одна функція для картки ліміту в
@@ -402,13 +445,23 @@ export function calcLimitBudgetSpent<
   transactions: readonly T[],
   opts: LimitUsagesOptions = {},
 ): number {
-  const { txCategories = {}, txSplits = {}, customCategories = [], now } = opts;
+  const {
+    txCategories = {},
+    txSplits = {},
+    customCategories = [],
+    now,
+    refundCredits,
+  } = opts;
+  const at = now ?? new Date();
+  // Вікно періоду для кредитів те саме, що для витрат (Europe/Kyiv).
+  const credits = refundCreditsForLimitPeriod(refundCredits, budget, at);
   return calcLimitCategorySpent(
-    filterTransactionsForLimitPeriod(transactions, budget, now ?? new Date()),
+    filterTransactionsForLimitPeriod(transactions, budget, at),
     limitBudgetCategoryIds(budget),
     txCategories,
     txSplits,
     customCategories,
+    credits,
   );
 }
 
@@ -506,13 +559,25 @@ export function buildAtRiskKey(
   return `${monthKey}|${ids.join(",")}`;
 }
 
+/** Чи ціль перенесено в архів (`archivedAt` - непорожній рядок). */
+export function isGoalArchived(goal: object | null | undefined): boolean {
+  const at = (goal as { archivedAt?: unknown } | null | undefined)?.archivedAt;
+  return typeof at === "string" && at !== "";
+}
+
 // Сума ручних поповнень цілі. Чиста арифметика — не знає ні про банку, ні
 // про storage; викликач передає лише масив.
 export function sumGoalContributions(
   contributions: readonly GoalContribution[] | null | undefined,
 ): number {
   if (!Array.isArray(contributions)) return 0;
-  return contributions.reduce((s, c) => s + (Number(c?.amountUah) || 0), 0);
+  // Сума в цілих копійках: float-сума гривень (400.40 + 200.20 - 100.10)
+  // давала 500.4999… і округлялась у відображенні вниз.
+  const kopiykas = contributions.reduce(
+    (s, c) => s + Math.round((Number(c?.amountUah) || 0) * 100),
+    0,
+  );
+  return kopiykas / 100;
 }
 
 export interface GoalSavedInput {
@@ -528,13 +593,15 @@ export interface GoalSavedInput {
 export function calculateGoalSavedAmount(goal: GoalSavedInput): number {
   const fromJar = Number(goal.linkedJarBalanceUah) || 0;
   const fromContributions = sumGoalContributions(goal.contributions);
-  return fromJar + fromContributions;
+  return (
+    (Math.round(fromJar * 100) + Math.round(fromContributions * 100)) / 100
+  );
 }
 
 // Міграція без втрат (design decision #4): наявний `savedAmount > 0`
 // конвертується в перший запис логу поповнень один раз. Ідемпотентна —
 // ціль з уже непорожнім `contributions` повертається без змін, тож повторний
-// виклик на кожному читанні `getBudget()` безпечний.
+// виклик на кожному читанні бюджетів безпечний.
 export function migrateGoalSavedAmountToContribution(
   goal: GoalBudget,
   migrationDate: string,
@@ -574,11 +641,15 @@ export function calculateGoalProgress(
   const saved = Number(goal?.savedAmount) || 0;
   const pct =
     target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
-  const daysLeft = goal?.targetDate
+  // Нечитана дата -> null (не NaN: картка читала б це як «Термін минув»);
+  // `|| 0` прибирає -0 у день дедлайну.
+  const rawDays = goal?.targetDate
     ? Math.ceil(
         (new Date(goal.targetDate).getTime() - now.getTime()) / 86400000,
       )
     : null;
+  const daysLeft =
+    rawDays === null || !Number.isFinite(rawDays) ? null : rawDays || 0;
   const monthly = calcMonthlyNeeded(target, saved, goal?.targetDate, now);
   return { saved, pct, daysLeft, monthly };
 }

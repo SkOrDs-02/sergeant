@@ -22,7 +22,8 @@
  * `loading` (and `pending_deletion`) resolves to `null` deliberately.
  * Handing out the anonymous id while the session is still in flight
  * would land an authenticated user's first writes in the anonymous SQLite partition
- * (`sergeant-anon.db`), which `setSqliteUser()` then swaps away from.
+ * (`sergeant-anon.db`), which the migration gate (`switchSqliteUser(userId)` in
+ * `AnonymousDataMigrationProvider`) then swaps away from.
  *
  * Те саме під час збою `me` на пристрої залогіненого користувача
  * (`serverUnavailable`): id невідомий, тож `null`. Щоб це не губило записи

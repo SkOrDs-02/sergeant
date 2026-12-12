@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { FrequentCategory } from "@sergeant/finyk-domain/domain/personalization";
 import { toKyivISODate } from "@sergeant/shared";
 import {
+  expenseAmountHryvnia,
+  expenseFormSchema,
   getFrequentCategorySlugs,
   isExpenseDayPlaceholder,
   toExpenseInstant,
@@ -57,5 +59,35 @@ describe("toExpenseInstant / isExpenseDayPlaceholder", () => {
 
   it("голий день старих записів (північ UTC) теж плейсхолдер", () => {
     expect(isExpenseDayPlaceholder(Date.parse("2026-05-20"))).toBe(true);
+  });
+});
+
+describe("expenseFormSchema: сума «,5» і дата", () => {
+  const base = { description: "", category: "food", date: "" };
+  it("«,5» і «.5» приймаються як 0,50", () => {
+    expect(expenseFormSchema.safeParse({ ...base, amount: ",5" }).success).toBe(
+      true,
+    );
+    expect(expenseFormSchema.safeParse({ ...base, amount: ".5" }).success).toBe(
+      true,
+    );
+    expect(expenseAmountHryvnia(",5")).toBe(0.5);
+    expect(expenseAmountHryvnia("12,5")).toBe(12.5);
+  });
+  it("сміття лишається відхиленим", () => {
+    expect(expenseFormSchema.safeParse({ ...base, amount: "," }).success).toBe(
+      false,
+    );
+    expect(
+      expenseFormSchema.safeParse({ ...base, amount: "abc" }).success,
+    ).toBe(false);
+  });
+  it("майбутня дата відхиляється, сьогодні й минуле ні", () => {
+    const today = toKyivISODate();
+    const parse = (date: string) =>
+      expenseFormSchema.safeParse({ ...base, amount: "5", date });
+    expect(parse(today).success).toBe(true);
+    expect(parse("2020-01-01").success).toBe(true);
+    expect(parse("2099-01-01").success).toBe(false);
   });
 });

@@ -77,6 +77,13 @@ export interface ChatRequestPayload {
    * другого раунду не робить.
    */
   second_tool_round?: boolean;
+  /**
+   * Модуль екрана, з якого відкрито чат (лише коли чат відкрито з екрана
+   * модуля; з хаба поля немає). Підказка для вибіркового реєстру інструментів
+   * першого ходу на сервері (`CHAT_TOOL_SCOPE=screen`); без неї поведінка як
+   * раніше.
+   */
+  active_module?: "finyk" | "nutrition" | "fizruk" | "routine";
 }
 
 export interface ChatResponse {

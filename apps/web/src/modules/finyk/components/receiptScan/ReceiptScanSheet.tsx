@@ -48,6 +48,7 @@ import type {
   ReceiptAnalyzeRequest,
   ReceiptDraft,
   ReceiptLookupRequest,
+  ReceiptSaveResponse,
 } from "@sergeant/api-client";
 import type { CustomCategoryInput } from "@sergeant/finyk-domain";
 import { DEFAULT_CATEGORY } from "../manualExpenseCategories";
@@ -105,7 +106,10 @@ export interface ReceiptScanSheetProps {
   /** Fired after a successful save so the parent can toast — kept
    * copy-agnostic here (mirrors how `ManualExpenseSheet.onSave` defers
    * toast text to `FinykApp`). */
-  onSaved: (alreadyExists: boolean) => void;
+  onSaved: (
+    alreadyExists: boolean,
+    receipt?: ReceiptSaveResponse["receipt"],
+  ) => void;
   customCategories?: readonly CustomCategoryInput[] | undefined;
 }
 
@@ -318,7 +322,7 @@ export function ReceiptScanSheet({
     if (!draft || receiptTotalMissing(draft)) return;
     try {
       const result = await saveReceipt(draft, category || DEFAULT_CATEGORY);
-      onSaved(result.alreadyExists);
+      onSaved(result.alreadyExists, result.receipt);
       onClose();
     } catch {
       // Error surfaces below the form via `saveError` — stay on review.

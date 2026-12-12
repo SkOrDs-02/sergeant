@@ -300,6 +300,22 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
   },
 
   archive_habit: (input) => habitNameFor(stringField(input, "habit_id")),
+  delete_habit: (input) => habitNameFor(stringField(input, "habit_id")),
+  skip_habit: (input) =>
+    joinParts([
+      habitNameFor(stringField(input, "habit_id")),
+      stringField(input, "date"),
+    ]),
+  add_habit_note: (input) =>
+    joinParts([
+      habitNameFor(stringField(input, "habit_id")),
+      stringField(input, "date"),
+    ]),
+  remove_reminder: (input) =>
+    joinParts([
+      habitNameFor(stringField(input, "habit_id")),
+      stringField(input, "time"),
+    ]),
   edit_habit: (input) => habitNameFor(stringField(input, "habit_id")),
 
   add_calendar_event: (input) =>
@@ -333,6 +349,40 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
     joinParts([stringField(input, "name"), stringField(input, "quantity")]),
 
   consume_from_pantry: (input) => stringField(input, "name"),
+  add_to_pantry: (input) =>
+    joinParts([stringField(input, "name"), stringField(input, "unit")]),
+  apply_receipt_to_pantry: (input) => {
+    const id = numberField(input, "receipt_id");
+    return id === undefined ? undefined : `Чек ${id}`;
+  },
+  check_shopping_item: (input) => stringField(input, "name"),
+  remove_shopping_item: (input) => stringField(input, "name"),
+  update_meal: (input) =>
+    joinParts([stringField(input, "name"), stringField(input, "date")]),
+  delete_meal: (input) => stringField(input, "date"),
+  log_recipe: (input) =>
+    joinParts([
+      stringField(input, "date"),
+      numberField(input, "servings") !== undefined
+        ? `${formatNumberUk(numberField(input, "servings") as number)} порц.`
+        : undefined,
+    ]),
+  set_profile: (input) =>
+    joinParts([
+      numberField(input, "height_cm") !== undefined
+        ? `${formatNumberUk(numberField(input, "height_cm") as number)} см`
+        : undefined,
+      stringField(input, "birth_date"),
+    ]),
+  notification_settings: (input) =>
+    joinParts([
+      stringField(input, "setting"),
+      typeof input["enabled"] === "boolean"
+        ? input["enabled"]
+          ? "увімкнено"
+          : "вимкнено"
+        : undefined,
+    ]),
 
   set_daily_plan: (input) => {
     const kcal = numberField(input, "kcal");
@@ -479,6 +529,7 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
     stringField(input, "title") || stringField(input, "name"),
   list_notes: (input) =>
     stringField(input, "title") || stringField(input, "name"),
+  delete_note: () => "Нотатку видалено",
 
   export_module_data: (input) => {
     const mod = stringField(input, "module");
@@ -496,6 +547,18 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
 
   my_profile: () => "Профіль користувача",
 
+  undo_last_action: () => "Остання дія чату",
+
+  set_one_time_reminder: (input) =>
+    joinParts([
+      stringField(input, "text"),
+      stringField(input, "due_at")?.replace("T", " "),
+    ]),
+  one_time_reminders: (input) =>
+    input["action"] === "cancel"
+      ? "Скасування разового нагадування"
+      : "Заплановані разові нагадування",
+
   recall_memory: (input) => stringField(input, "query") || "Пошук у памʼяті",
 };
 
@@ -510,6 +573,10 @@ const QUERY_TOOLS_FOR_PASSTHROUGH: ReadonlySet<string> = new Set([
   "habit_correlation",
   "query_nutrition",
   "nutrition_averages",
+  "query_pantry",
+  "query_shopping_list",
+  "query_recipes",
+  "query_foods",
 ]);
 
 /**

@@ -2149,6 +2149,62 @@
         }
       }
     },
+    "/api/nutrition/category-cache/resolve": {
+      "post": {
+        "summary": "Спитати спільний кеш категорій про назви товарів комори (без списання AI-квоти)",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryCategoryResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryCategoryResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/nutrition/recommend-recipes": {
       "post": {
         "summary": "Рекомендувати рецепти за коморою + preferences",
@@ -3012,6 +3068,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3070,6 +3136,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3099,6 +3175,26 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`MONO_HISTORY_FROM_OTHER_CLIENT`: на акаунті лишилась історія іншого підключення Monobank (рахунки нового токена не перетинаються зі збереженими). Нічого не записано й вебхук не зареєстровано; видали історію (DELETE /api/mono/data) або підключи той самий банк.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3142,6 +3238,73 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mono/data": {
+      "delete": {
+        "summary": "Видалити збережену банківську історію Mono (рахунки, операції, банки)",
+        "description": "Явна дія людини (рішення власника 2026-11-29): лише коли підключення вже відключено. Ручні витрати, чеки й клієнтські оверлеї не чіпає.",
+        "tags": ["mono"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Історію видалено; лічильники видалених рядків.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonoDeleteDataResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`MONO_STILL_CONNECTED`: підключення ще є, спершу POST /api/mono/disconnect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3171,6 +3334,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3214,6 +3387,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3243,6 +3426,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3337,6 +3530,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3373,6 +3576,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -3402,6 +3615,16 @@
           },
           "401": {
             "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3683,6 +3906,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReceiptGetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finyk/receipts/{id}/pantry-applied": {
+      "post": {
+        "summary": "Позначити, що продукти чека вже в коморі (ідемпотентно)",
+        "tags": ["finyk"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "`receipts.id`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Момент першого застосування; alreadyApplied:true, якщо позначка вже стояла.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPantryAppliedResponse"
                 }
               }
             }
@@ -4201,6 +4482,167 @@
           },
           "429": {
             "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders": {
+      "post": {
+        "summary": "Створити одноразове нагадування (пуш у заданий момент)",
+        "description": "`due_at` - абсолютний момент (ISO-8601 з поясом), у майбутньому і не далі ніж за рік. До 50 активних нагадувань на людину (409 REMINDER_LIMIT). `push_ready: false` - немає push-підписки.",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatReminderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Збережено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          },
+          "409": {
+            "description": "Ліміт активних нагадувань (code REMINDER_LIMIT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Перелік власних нагадувань",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Нагадування, відсортовані за `due_at`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          }
+        }
+      }
+    },
+    "/api/reminders/{id}": {
+      "delete": {
+        "summary": "Скасувати нагадування (ідемпотентно)",
+        "description": "Лише своє. pending -> cancelled; повторний виклик теж 200. Уже надіслане - 409 REMINDER_ALREADY_SENT.",
+        "tags": ["reminders"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "`id` з відповіді `POST /api/reminders`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Нагадування у статусі cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReminderCancelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Немає сесії."
+          },
+          "404": {
+            "description": "Немає такого нагадування (або воно не твоє)."
+          },
+          "409": {
+            "description": "Уже надіслано (code REMINDER_ALREADY_SENT).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6307,6 +6749,10 @@
           },
           "second_tool_round": {
             "type": "boolean"
+          },
+          "active_module": {
+            "type": "string",
+            "enum": ["finyk", "fizruk", "routine", "nutrition"]
           }
         },
         "description": "POST /api/chat — Anthropic-чат із tool-results і опційним streaming."
@@ -6923,6 +7369,26 @@
         },
         "required": ["text"],
         "description": "POST /api/nutrition/parse-pantry — вільний текст коморою."
+      },
+      "PantryCategoryResolve": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "poll": {
+            "type": "boolean"
+          }
+        },
+        "required": ["names"],
+        "description": "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій."
       },
       "RecommendRecipes": {
         "type": "object",
@@ -8287,6 +8753,23 @@
         "required": ["category", "message"],
         "description": "POST /api/v1/feedback — in-app віджет фідбеку (головний багрепорт-канал бети)."
       },
+      "ChatReminderCreate": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["body", "due_at"],
+        "description": "POST /api/reminders — одноразове нагадування: текст 1..280 і абсолютний момент `due_at` (ISO з поясом)."
+      },
       "BillingCheckoutRequest": {
         "type": "object",
         "properties": {
@@ -9126,6 +9609,17 @@
                   "additionalProperties": {}
                 }
               },
+              "chatReminders": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
               "privat": {
                 "default": {
                   "connection": null
@@ -9303,6 +9797,7 @@
               "feedback",
               "emailUnsubscribes",
               "waitlist",
+              "chatReminders",
               "privat",
               "silpo",
               "billing",
@@ -9724,6 +10219,91 @@
         "additionalProperties": false,
         "description": "Відповідь POST /api/ai-memory/recall — масив результатів (може бути порожнім)."
       },
+      "PantryCategoryResolveResponse": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "resolved"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    },
+                    "categoryId": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["ai", "human"]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "name",
+                    "nameNorm",
+                    "categoryId",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "skipped"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["catalogVersion", "entries"],
+        "additionalProperties": false,
+        "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
+      },
       "PushSendSummary": {
         "type": "object",
         "properties": {
@@ -9857,6 +10437,38 @@
         "additionalProperties": false,
         "description": "Відповідь POST /api/mono/disconnect — `{ ok: true }`."
       },
+      "MonoDeleteDataResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "accountsDeleted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "transactionsDeleted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "jarsDeleted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "ok",
+          "accountsDeleted",
+          "transactionsDeleted",
+          "jarsDeleted"
+        ],
+        "additionalProperties": false,
+        "description": "Відповідь DELETE /api/mono/data — `{ ok, accountsDeleted, transactionsDeleted, jarsDeleted }` (усі лічильники number)."
+      },
       "MonoSyncState": {
         "type": "object",
         "properties": {
@@ -9880,6 +10492,9 @@
           },
           "connectedAt": {
             "type": ["string", "null"]
+          },
+          "hasStoredHistory": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10178,6 +10793,12 @@
           },
           "nextCursor": {
             "type": ["string", "null"]
+          },
+          "deletedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": ["data", "nextCursor"],
@@ -10489,6 +11110,9 @@
               },
               "updatedAt": {
                 "type": "string"
+              },
+              "pantryAppliedAt": {
+                "type": ["string", "null"]
               }
             },
             "required": [
@@ -10621,6 +11245,9 @@
               },
               "updatedAt": {
                 "type": "string"
+              },
+              "pantryAppliedAt": {
+                "type": ["string", "null"]
               }
             },
             "required": [
@@ -10642,6 +11269,20 @@
         "required": ["receipt"],
         "additionalProperties": false,
         "description": "Відповідь GET /api/finyk/receipts/{id}."
+      },
+      "ReceiptPantryAppliedResponse": {
+        "type": "object",
+        "properties": {
+          "pantryAppliedAt": {
+            "type": "string"
+          },
+          "alreadyApplied": {
+            "type": "boolean"
+          }
+        },
+        "required": ["pantryAppliedAt", "alreadyApplied"],
+        "additionalProperties": false,
+        "description": "Відповідь POST /api/finyk/receipts/{id}/pantry-applied: момент першого застосування чека до комори."
       },
       "ImportScreenshotAnalyzeResponse": {
         "type": "object",
@@ -11138,6 +11779,135 @@
         "required": ["ok", "id"],
         "additionalProperties": false,
         "description": "Відповідь на POST /api/v1/feedback — `id` рядка у feedback_entries (bigint скоерсено в number)."
+      },
+      "ChatReminderCreateResponse": {
+        "type": "object",
+        "properties": {
+          "reminder": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "sent", "cancelled"]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "body",
+              "due_at",
+              "status",
+              "created_at",
+              "sent_at"
+            ],
+            "additionalProperties": false
+          },
+          "push_ready": {
+            "type": "boolean"
+          }
+        },
+        "required": ["reminder", "push_ready"],
+        "additionalProperties": false,
+        "description": "Відповідь POST /api/reminders: `reminder` і `push_ready` (false — немає жодної push-підписки)."
+      },
+      "ChatReminderListResponse": {
+        "type": "object",
+        "properties": {
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "due_at": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["pending", "sent", "cancelled"]
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "id",
+                "body",
+                "due_at",
+                "status",
+                "created_at",
+                "sent_at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["reminders"],
+        "additionalProperties": false,
+        "description": "Відповідь GET /api/reminders: власні нагадування за часом."
+      },
+      "ChatReminderCancelResponse": {
+        "type": "object",
+        "properties": {
+          "reminder": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "due_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "sent", "cancelled"]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "body",
+              "due_at",
+              "status",
+              "created_at",
+              "sent_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["reminder"],
+        "additionalProperties": false,
+        "description": "Відповідь DELETE /api/reminders/:id: нагадування зі status cancelled."
       },
       "BillingCheckoutResponse": {
         "type": "object",

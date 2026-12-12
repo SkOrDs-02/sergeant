@@ -271,16 +271,89 @@ export async function transactionsHandler(
     normalizeMonoTransaction(r as MonoTransactionRow),
   );
 
+  // Надгробки (soft-deleted у межах сторінки): див. `loadDeletedIds`.
+  const lastItem = result[result.length - 1];
+  const deletedIds = await loadDeletedIds({
+    userId,
+    from,
+    to,
+    accountId,
+    cursor: cursor ?? null,
+    lowerBound: hasMore && lastItem ? lastItem : null,
+  });
+  const tombstones = deletedIds.length > 0 ? { deletedIds } : {};
+
   // Same SSOT validation as `accountsHandler`: ensures `MonoTransactionDto`
   // (after `normalizeMonoTransaction`) really matches the `z.infer<>` type
   // shipped to the api-client.
-  if (hasMore) {
-    const last = result[result.length - 1];
-    const nextCursor = `${last!.time}:${last!.monoTxId}`;
-    res.json(MonoTransactionsPageSchema.parse({ data: result, nextCursor }));
-  } else {
-    res.json(
-      MonoTransactionsPageSchema.parse({ data: result, nextCursor: null }),
+  const nextCursor =
+    hasMore && lastItem ? `${lastItem.time}:${lastItem.monoTxId}` : null;
+  res.json(
+    MonoTransactionsPageSchema.parse({
+      data: result,
+      nextCursor,
+      ...tombstones,
+    }),
+  );
+}
+
+/** Стеля надгробків на одну сторінку (захист розміру відповіді). */
+export const MONO_DELETED_IDS_PER_PAGE_LIMIT = 500;
+
+/**
+ * Надгробки для клієнтського дзеркала: id soft-deleted операцій (скасований
+ * холд, `deleted_at IS NOT NULL`), що потрапляють у ключовий інтервал САМЕ
+ * ЦІЄЇ сторінки за порядком `(time DESC, mono_tx_id DESC)`:
+ *   - верхня межа: курсор запиту (рядки строго «старші» за нього), на першій
+ *     сторінці межі немає (лише `to`);
+ *   - нижня межа: останній елемент сторінки включно, якщо є наступна
+ *     сторінка; на останній сторінці межі немає (лише `from`).
+ * Інтервали сторінок не перетинаються і покривають весь діапазон, тож клієнт,
+ * що догорнув до `nextCursor = null`, отримує повний набір (до стелі
+ * {@link MONO_DELETED_IDS_PER_PAGE_LIMIT} на сторінку). Фільтри `from`, `to`,
+ * `accountId` ті самі, що в основного запиту.
+ */
+async function loadDeletedIds(input: {
+  userId: string;
+  from: string | undefined;
+  to: string | undefined;
+  accountId: string | undefined;
+  cursor: string | null;
+  lowerBound: { time: string; monoTxId: string } | null;
+}): Promise<string[]> {
+  const conditions = ["t.user_id = $1", "t.deleted_at IS NOT NULL"];
+  const params: unknown[] = [input.userId];
+  const add = (v: unknown): number => params.push(v);
+
+  if (input.from) conditions.push(`t.time >= $${add(input.from)}`);
+  if (input.to) conditions.push(`t.time <= $${add(input.to)}`);
+  if (input.accountId)
+    conditions.push(`t.mono_account_id = $${add(input.accountId)}`);
+  if (input.cursor) {
+    // Формат курсора уже перевірено основним запитом.
+    const i = input.cursor.lastIndexOf(":");
+    const ct = add(input.cursor.slice(0, i));
+    const ci = add(input.cursor.slice(i + 1));
+    conditions.push(
+      `(t.time < $${ct} OR (t.time = $${ct} AND t.mono_tx_id < $${ci}))`,
     );
   }
+  if (input.lowerBound) {
+    const lt = add(input.lowerBound.time);
+    const li = add(input.lowerBound.monoTxId);
+    conditions.push(
+      `(t.time > $${lt} OR (t.time = $${lt} AND t.mono_tx_id >= $${li}))`,
+    );
+  }
+  const limitIdx = add(MONO_DELETED_IDS_PER_PAGE_LIMIT);
+  // Умови збираються лише з літералів і `$N`; значення йдуть параметрами.
+  const sql = `SELECT t.mono_tx_id AS id
+       FROM mono_transaction t
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY t.time DESC, t.mono_tx_id DESC
+      LIMIT $${limitIdx}`;
+  const { rows } = await query<{ id: string }>(sql, params, {
+    op: "mono_transactions_deleted_ids",
+  });
+  return rows.map((r) => String(r.id));
 }

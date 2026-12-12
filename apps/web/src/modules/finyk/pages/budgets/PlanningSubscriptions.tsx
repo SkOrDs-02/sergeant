@@ -10,7 +10,9 @@ import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { messages } from "@shared/i18n/uk";
 import { RecurringSuggestions } from "../../components/RecurringSuggestions";
+import { useBankHistoryTx } from "../../hooks/useBankHistoryTx";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
+import { latestFxRatesFromTransactions } from "../../lib/fxRates";
 import { SectionBar } from "../AssetsBars";
 import { AssetsSubscriptionsSection } from "../AssetsSubscriptionsSection";
 import { AssetsTxPickerView } from "../AssetsTxPickerView";
@@ -97,6 +99,18 @@ export function PlanningSubscriptions({
     [recurringBank, storage.manualExpenses],
   );
 
+  // Курси валютних підписок беруться з тієї ж історії (мережа + дзеркало), що
+  // й у «Можна сьогодні» (Огляд, Планування): без цього та сама підписка
+  // давала різну суму в гривні на двох екранах.
+  const historyTx = useBankHistoryTx(mono.transactions);
+  const fxRates = useMemo(
+    () =>
+      latestFxRatesFromTransactions(
+        withManualExpenses(historyTx, storage.manualExpenses),
+      ),
+    [historyTx, storage.manualExpenses],
+  );
+
   const prevSubscriptionSignal = useRef(openSubscriptionSignal);
   useEffect(() => {
     if (
@@ -176,7 +190,7 @@ export function PlanningSubscriptions({
         />
         {open.subscriptions && (
           <div className="px-4 pt-4">
-            <AssetsSubscriptionsSection state={state} />
+            <AssetsSubscriptionsSection state={state} fxRates={fxRates} />
           </div>
         )}
       </Card>

@@ -964,6 +964,8 @@ describe("BulkImportSheet — commit + undo", () => {
     // real removal, not an already-absent id.
     expect(storage.addManualExpense).toHaveBeenCalledWith(
       expect.objectContaining({ id: "imp1:aaa" }),
+      undefined,
+      { source: "import" },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Скасувати імпорт" }));

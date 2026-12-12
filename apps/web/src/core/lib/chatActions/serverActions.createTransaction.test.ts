@@ -28,9 +28,14 @@ vi.mock("../../../modules/finyk/lib/sqliteWriter", () => ({
 }));
 
 import { handleAsyncChatAction } from "./serverActions";
-import { finykChatWrite } from "./finykActions/dualWriteBridge";
+import { triggerManualExpenseDeleteSqliteMirror } from "../../../modules/finyk/lib/sqliteWriter";
+import {
+  finykChatMirrorManualExpenses,
+  finykChatWrite,
+} from "./finykActions/dualWriteBridge";
 
 const mockWrite = vi.mocked(finykChatWrite);
+const mockMirror = vi.mocked(finykChatMirrorManualExpenses);
 let autoMarks: Array<HubBusEvents["routineAutoMark"]> = [];
 let offAutoMark: () => void = () => {};
 
@@ -116,6 +121,27 @@ describe("create_transaction · автовідмітка Рутини", () => {
   });
 });
 
+describe("create_transaction · undo серверного шляху", () => {
+  it("витрата на сервері повертає undo, що прибирає саме цей запис", async () => {
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "srv-1", date: "2026-11-18" },
+    });
+    const out = await handleAsyncChatAction({
+      name: "create_transaction",
+      input: { amount: 80, description: "хліб" },
+    } as unknown as ChatAction);
+    if (out == null || typeof out === "string") {
+      throw new Error("очікував результат з undo");
+    }
+    expect(out.result).toContain("записано на сервері");
+    expect(typeof out.undo).toBe("function");
+    out.undo?.();
+    expect(
+      vi.mocked(triggerManualExpenseDeleteSqliteMirror),
+    ).toHaveBeenCalledWith("srv-1");
+  });
+});
+
 describe("create_transaction · відмова сервера 4xx", () => {
   it("400 VALIDATION → текст відмови, без локального запису і без «сервер недоступний»", async () => {
     createManualExpense.mockRejectedValueOnce(
@@ -195,5 +221,54 @@ describe("create_transaction · межі до запиту", () => {
     const out = await run({ type: "income", amount: 20_000 });
     expect(out).toContain("Дохід");
     expect(mockWrite).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("create_transaction · час запису (prod-2026-11-30: «00:00»)", () => {
+  // 09:15 UTC = 11:15 за Києвом; сервер на «сьогодні» віддає голий день.
+  const NOW = new Date("2026-11-30T09:15:00.000Z");
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    mockMirror.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function mirroredDate(): string | undefined {
+    const next = mockMirror.mock.calls[0]?.[1] as
+      Array<{ date: string; time: number }> | undefined;
+    return next?.[0]?.date;
+  }
+
+  it("без дати від моделі → мить запису, а не київська північ дня з сервера", async () => {
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "5c47e0d2-uuid", date: "2026-11-30" },
+    });
+    const out = await run({ amount: 50, description: "кава" });
+    expect(mirroredDate()).toBe(NOW.toISOString());
+    // Ручний запис із серверним UUID: модель має знати, що його видаляють.
+    expect(out).toContain("(id:5c47e0d2-uuid) (для моделі:");
+    expect(out).toContain("delete_transaction");
+  });
+
+  it("сьогоднішній день від моделі → мить запису", async () => {
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "e2", date: "2026-11-30" },
+    });
+    await run({ amount: 50, date: "2026-11-30" });
+    expect(mirroredDate()).toBe(NOW.toISOString());
+  });
+
+  it("день із часом → на сервер лише день, у запис названий час", async () => {
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "e3", date: "2026-11-29" },
+    });
+    await run({ amount: 50, date: "2026-11-29T08:30" });
+    expect(createManualExpense).toHaveBeenCalledWith(
+      expect.objectContaining({ date: "2026-11-29" }),
+    );
+    expect(mirroredDate()).toBe(new Date(2026, 10, 29, 8, 30).toISOString());
   });
 });

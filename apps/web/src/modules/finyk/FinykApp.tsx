@@ -18,8 +18,7 @@ import {
 import { FinykManualExpenseConflictBanner } from "./components/FinykManualExpenseConflictBanner";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { useToast } from "@shared/hooks/useToast";
-import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
-import { formatMoney, generatePrefixedId } from "@sergeant/shared";
+import { generatePrefixedId } from "@sergeant/shared";
 import type { TxSplit } from "@sergeant/finyk-domain/domain/types";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -45,6 +44,7 @@ import { FinykLoginScreen } from "./components/FinykLoginScreen";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
+import { useFinykUrlHygiene } from "./useFinykUrlHygiene";
 import { FINYK_FOCUS_TX_PARAM } from "./lib/finykRouter";
 import { useStorageWarmGate } from "./hooks/useStorageWarmGate";
 import { useUnifiedFinanceData } from "./hooks/useUnifiedFinanceData";
@@ -55,6 +55,8 @@ import { useFinykReceiptLinks } from "./hooks/useFinykReceiptLinks";
 import { useMonoTokenMigration } from "./hooks/useMonoTokenMigration";
 import { useSessionReady } from "../../core/auth/useSessionReady";
 import { useDebtPaymentSplitSync } from "./hooks/useDebtPaymentSplitSync";
+import { useManualExpenseDuplicate } from "./hooks/useManualExpenseDuplicate";
+import { DebtSplitUnlinkDialog } from "./components/DebtSplitUnlinkDialog";
 import { consumePresetPrefill } from "../../core/onboarding/presetPrefill";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
 import { getSyncTone } from "./components/SyncIndicator";
@@ -114,6 +116,7 @@ export default function App({
   // ReceiptScanSheet/BulkImportSheet (`FinykScanEntryPoints`).
   const receiptLinks = useFinykReceiptLinks();
   const [page, navigate] = useFinykRoute();
+  useFinykUrlHygiene(page);
   const focusLimitCategoryId = useFinykQueryParam("cat");
   const focusAssetSection = useFinykQueryParam("section");
   const focusTransactionDate = useFinykQueryParam("date");
@@ -169,6 +172,12 @@ export default function App({
   const [editingManualExpenseId, setEditingManualExpenseId] = useState<
     string | null
   >(null);
+  const duplicate = useManualExpenseDuplicate({
+    openAddSheet: () => {
+      setEditingManualExpenseId(null);
+      setShowExpenseSheet(true);
+    },
+  });
   const [quickAddCategory, setQuickAddCategory] = useState<string | null>(null);
   const [quickAddDescription, setQuickAddDescription] = useState<string | null>(
     null,
@@ -311,12 +320,14 @@ export default function App({
             }}
             dayFilter={focusTransactionDate}
             onClearDayFilter={() => navigate("transactions")}
+            onConnectBank={() => setShowLoginOverlay(true)}
             onEditManualExpense={(id) => {
               setEditingManualExpenseId(String(id));
               setShowExpenseSheet(true);
             }}
             focusTxId={focusTxId}
             onFocusTxConsumed={clearFocusTx}
+            onDuplicateManualExpense={duplicate.startDuplicate}
           />
         </SectionErrorBoundary>
       );
@@ -325,7 +336,7 @@ export default function App({
       return (
         <SectionErrorBoundary
           key="page-budgets"
-          title="Не вдалось показати «Планування»"
+          title="Не вдалось показати «План»"
         >
           <Budgets
             mono={mergedMono}
@@ -356,12 +367,13 @@ export default function App({
       return (
         <SectionErrorBoundary
           key="page-analytics"
-          title="Не вдалось показати «Аналітику»"
+          title="Не вдалось показати «Аналіз»"
         >
           <Analytics
             mono={mergedMono}
             storage={storage}
             showBalance={showBalance}
+            onConnectBank={() => setShowLoginOverlay(true)}
             onSelectCategory={(categoryId, period) => {
               // Порядок важливий: спершу кладемо категорію, тоді
               // переходимо. `Transactions` монтується вже з нею й одразу
@@ -394,6 +406,7 @@ export default function App({
             mono={mergedMono}
             storage={storage}
             showBalance={showBalance}
+            onConnectBank={() => setShowLoginOverlay(true)}
           />
         </SectionErrorBoundary>
       );
@@ -567,10 +580,23 @@ export default function App({
             setEditingManualExpenseId(null);
             setQuickAddCategory(null);
             setQuickAddDescription(null);
+            duplicate.clearPrefill();
           }}
           initialExpense={editingManualExpense}
-          initialCategory={quickAddCategory}
-          initialDescription={quickAddDescription}
+          initialCategory={duplicate.prefill?.category ?? quickAddCategory}
+          initialDescription={
+            duplicate.prefill?.description ?? quickAddDescription
+          }
+          {...duplicate.sheetProps}
+          onDuplicate={
+            editingManualExpense
+              ? () =>
+                  duplicate.duplicateEditing(
+                    editingManualExpense,
+                    storage.txTags,
+                  )
+              : undefined
+          }
           receiptId={
             editingManualExpenseId
               ? receiptLinks.getReceiptId(editingManualExpenseId)
@@ -607,10 +633,10 @@ export default function App({
             handlePostSavePrompt(expense);
           }}
           onDelete={(id) => {
-            // Capture the full expense BEFORE deleting so undo can
-            // re-insert it faithfully. `addManualExpense` preserves the
-            // original id when the snapshot carries one, so the restored
-            // record keeps its id/amount/category/date.
+            // Знімок береться ДО видалення. `restoreManualExpense` повертає
+            // запис під тим самим id (теги, розбивка, нотатка й лінк чека
+            // висять на id і лишаються), а повний запис — з рахунком —
+            // бере зі знімка, який зробив `removeManualExpense`.
             const snapshot = (storage.manualExpenses || []).find(
               (e) => String(e.id) === String(id),
             );
@@ -664,6 +690,10 @@ export default function App({
                 setShowLoginOverlay(false);
               }}
               onBackToHub={() => setShowLoginOverlay(false)}
+              historyConflict={mono.foreignHistoryConflict}
+              resolvingHistoryConflict={mono.resolvingForeignHistory}
+              onResolveHistoryConflict={mono.resolveForeignHistory}
+              onDismissHistoryConflict={mono.dismissForeignHistory}
               onOpenAuth={onOpenAuth}
               backLabel="Назад"
             />
@@ -671,24 +701,12 @@ export default function App({
         )}
         {/* Рівень 3: частки боргу в розподілі не лишилось. Питаємо, а не
             відвʼязуємо самі — людина може бути посеред редагування. */}
-        {splitSync.pendingUnlink && (
-          <ConfirmDialog
-            open
-            title={messages.finyk.debtSplitSync.unlinkTitle}
-            description={messages.finyk.debtSplitSync.unlinkQuestion
-              .replace("{debt}", splitSync.pendingUnlink.debtName)
-              .replace(
-                "{amount}",
-                formatMoney(splitSync.pendingUnlink.previousAmountUAH, {
-                  maxFractionDigits: 2,
-                }),
-              )}
-            confirmLabel={messages.finyk.debtSplitSync.unlinkConfirm}
-            cancelLabel={messages.finyk.debtSplitSync.unlinkKeep}
-            onConfirm={splitSync.confirmUnlink}
-            onCancel={splitSync.dismissUnlink}
-          />
-        )}
+        <DebtSplitUnlinkDialog
+          pending={splitSync.pendingUnlink}
+          showBalance={showBalance}
+          onConfirm={splitSync.confirmUnlink}
+          onDismiss={splitSync.dismissUnlink}
+        />
       </MeshBackground>
     </ModuleAccentProvider>
   );

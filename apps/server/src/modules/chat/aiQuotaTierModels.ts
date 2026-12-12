@@ -17,7 +17,10 @@
  */
 import type { Response } from "express";
 
-import { defaultChatModel } from "../../env/chatModels.js";
+import {
+  COACH_TIER_MODEL_DEFAULT,
+  defaultChatModel,
+} from "../../env/chatModels.js";
 
 /** Рівень моделі для Pro у поточну добу. */
 export type ProTier = "premium" | "standard" | "floor";
@@ -117,12 +120,11 @@ const PRO_TIER_MODEL: Record<ProTier, Record<ProEndpoint, () => string>> = {
     // стоїть на floor-тирі ЧАТУ. На коуч-стенді вона дала лише 3/8 — це різні
     // задачі, і «найкраща для чату» не означає «годиться для коуча».
     coach: () =>
-      envStr("AI_PRO_STANDARD_COACH_MODEL", "google/gemini-3.5-flash-lite"),
+      envStr("AI_PRO_STANDARD_COACH_MODEL", COACH_TIER_MODEL_DEFAULT),
   },
   floor: {
     chat: () => envStr("AI_PRO_FLOOR_CHAT_MODEL", defaultChatModel("floor")),
-    coach: () =>
-      envStr("AI_PRO_FLOOR_COACH_MODEL", "google/gemini-3.5-flash-lite"),
+    coach: () => envStr("AI_PRO_FLOOR_COACH_MODEL", COACH_TIER_MODEL_DEFAULT),
   },
 };
 

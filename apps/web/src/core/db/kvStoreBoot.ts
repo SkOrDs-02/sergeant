@@ -380,8 +380,9 @@ export function getActiveSqliteKvStore(): KVStore | null {
  * `createSqliteKVStore`'s `onWriteError` hook.
  *
  * The handle is re-resolved through `getDb` on EVERY write, not
- * captured once. `AuthContext` перемикає SQLite-партицію на кожен
- * sign-in/sign-up (`setSqliteUser` → закриває старий handle), а цей
+ * captured once. Гейт переносу анонімних даних
+ * (`AnonymousDataMigrationProvider`) перемикає SQLite-партицію на кожен
+ * sign-in/sign-up (`switchSqliteUser` → закриває старий handle), а цей
  * клієнт живе довше за партицію: клієнт, привʼязаний до знімка handle,
  * після логіну сипав «DB has been closed» на КОЖЕН upsert аж до hard
  * reload — губились analytics ring-buffer, quick-stats і диміси

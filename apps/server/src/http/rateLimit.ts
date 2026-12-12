@@ -8,7 +8,7 @@ import {
   rateLimitHitsTotal,
 } from "../obs/metrics.js";
 import { getRedis } from "../lib/redis.js";
-import { pluralSeconds } from "@sergeant/shared";
+import { formatRetryWait } from "@sergeant/shared";
 import { getClientIp } from "./clientIp.js";
 
 type Outcome = "allowed" | "blocked";
@@ -819,9 +819,11 @@ export function rateLimitExpress({
       const requestId = (req as Request & { requestId?: string }).requestId;
       // AI-3 (`docs/work/specs/audits/2026-09-01-product-audit/findings.md`) —
       // копія називає, скільки саме чекати, а не голе «пізніше»: `retryAfterSec`
-      // тут той самий рахунок, що йде в заголовок `Retry-After` нижче, тож
-      // текст і header ніколи не розходяться.
-      const message = `Забагато запитів. Спробуй через ${rl.retryAfterSec} ${pluralSeconds(rl.retryAfterSec)}.`;
+      // тут той самий рахунок, що йде в заголовок `Retry-After` вище. Від 60 с
+      // текст рахує хвилинами з округленням угору (`formatRetryWait`): «через
+      // 890 секунд» змушувало ділити на 60, а округлення вгору не обіцяє
+      // паузи, коротшої за заголовок. Веб і мобайл показують цей текст як є.
+      const message = `Забагато запитів. Спробуй через ${formatRetryWait(rl.retryAfterSec)}.`;
       // `error` — стара форма для прямих `fetch`-колерів. `message` — те
       // саме поле, яке читає better-fetch (а отже — Better Auth client) при
       // десеріалізації не-2xx body. Без цього 429 на `/api/auth/sign-in`

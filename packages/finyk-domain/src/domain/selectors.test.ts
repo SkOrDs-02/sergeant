@@ -330,3 +330,38 @@ describe("finyk selectors", () => {
     expect(getMonthlySpendSeries(null)).toEqual([]);
   });
 });
+
+describe("похідні числа з точних копійок (канон § 6.1)", () => {
+  it("баланс: 300,80 − 130,45 = 170,35 → +170, а не 301 − 130 = +171", () => {
+    const summary = getMonthlySummary(
+      [
+        tx("in", 30_080, jan, "Salary", 0),
+        tx("out", -13_045, jan, "АТБ", 5411),
+      ],
+      { month: { year: 2026, month: 1 } },
+    );
+    expect(summary.balance).toBe(170);
+    expect(summary.spent).toBe(130);
+    expect(summary.income).toBe(301);
+    expect(summary.incomeMinor - summary.spentMinor).toBe(17_035);
+  });
+
+  it("баланс: 100,40 + 100,40 − 50,40 → точна різниця 150,40 → +150", () => {
+    const summary = getMonthlySummary([
+      tx("a", 10_040, jan, "Salary", 0),
+      tx("b", 10_040, jan, "Salary", 0),
+      tx("c", -5_040, jan, "АТБ", 5411),
+    ]);
+    expect(summary.balance).toBe(150);
+  });
+
+  it("частка категорії в розподілі з точної суми, а не з округленої гривні", () => {
+    const rows = getCategoryDistribution([
+      tx("f", -250, jan, "АТБ", 5411),
+      tx("r", -750, jan, "Кафе", 5812),
+    ]);
+    const pct = Object.fromEntries(rows.map((r) => [r.categoryId, r.pct]));
+    expect(pct["food"]).toBe(25);
+    expect(pct["restaurant"]).toBe(75);
+  });
+});

@@ -134,6 +134,17 @@ const DEFAULT_DURATION: Record<ToastType, number> = {
 export const MAX_VISIBLE_TOASTS = 3;
 
 /**
+ * Скільки тост без дії може пролежати на паузі (наведення, фокус, дотик).
+ *
+ * AI-CONTEXT: наведення ставить авто-закриття на паузу, тож на desktop тост,
+ * що зʼявився під курсором, що завмер, не зникав ніколи (фідбек 2026-11,
+ * тост «Витрату додано» накривав форму). Після цього ліміту тост закривається
+ * попри пастку курсора. Тост із дією (undo / retry) не чіпаємо: людина
+ * може читати його довго, а дія не має зникати з-під руки.
+ */
+export const MAX_PAUSED_TOAST_MS = 15_000;
+
+/**
  * Скільки тостів може чекати в черзі понад видимі. Понад це — найстаріший
  * *невидимий* (той, що ще не показувався, тож і таймера не має) тихо
  * викидається: краще втратити 9-й тост із пачки, ніж тримати нескінченний
@@ -200,6 +211,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // touch-drag). Без цього реєстру `syncTimers()` перезапускав би таймер
   // одразу після `pause()`.
   const pausedRef = useRef<Set<number>>(new Set());
+  // Таймери «стеля життя на паузі» (див. `MAX_PAUSED_TOAST_MS`).
+  const pauseCapRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   /**
    * Таймери exit-анімації — ОКРЕМО від auto-dismiss.
    *
@@ -227,6 +240,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       // `getCurrentEventPriority`). 9178 тестів зелені, job червоний через
       // один осиротілий таймер.
       Object.values(exitTimersRef.current).forEach(clearTimeout);
+      Object.values(pauseCapRef.current).forEach(clearTimeout);
+      pauseCapRef.current = {};
       timersRef.current = {};
       exitTimersRef.current = {};
       startedAtRef.current = {};
@@ -269,6 +284,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback(
     (id: number) => {
       clearAutoDismiss(id);
+      clearTimeout(pauseCapRef.current[id]);
+      delete pauseCapRef.current[id];
       // Auto-dismiss для цього тоста вже не відновиться — прибираємо його
       // бухгалтерію, щоб `resume()` не спробував перезапустити відлік по
       // застарілому `remaining`, поки аркуш їде геть.
@@ -329,6 +346,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const pause = useCallback(
     (id: number) => {
       pausedRef.current.add(id);
+      const target = listRef.current.find((t) => t.id === id);
+      if (
+        target &&
+        !target.action &&
+        target.duration !== null &&
+        !pauseCapRef.current[id]
+      ) {
+        pauseCapRef.current[id] = setTimeout(() => {
+          delete pauseCapRef.current[id];
+          dismiss(id);
+        }, MAX_PAUSED_TOAST_MS);
+      }
       if (!timersRef.current[id]) return;
       clearAutoDismiss(id);
       const startedAt = startedAtRef.current[id];
@@ -338,12 +367,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         remainingRef.current[id] = Math.max(0, remaining - elapsed);
       }
     },
-    [clearAutoDismiss],
+    [clearAutoDismiss, dismiss],
   );
 
   const resume = useCallback(
     (id: number) => {
       pausedRef.current.delete(id);
+      clearTimeout(pauseCapRef.current[id]);
+      delete pauseCapRef.current[id];
       if (timersRef.current[id]) return; // already running
       const remaining = remainingRef.current[id];
       if (remaining == null || remaining <= 0) return;

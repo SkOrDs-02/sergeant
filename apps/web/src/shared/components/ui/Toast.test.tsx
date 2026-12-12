@@ -556,6 +556,20 @@ describe("Toast — трей над футером відкритого арку
     expect(maxArgs).toContain("env(safe-area-inset-bottom, 0px)");
   });
 
+  it("піднімається над банером згоди на аналітику: читає --sgt-consent-banner-inset у тому ж max()", () => {
+    // Перший запуск на телефоні: тост «Застосунок готовий до роботи
+    // офлайн» лягав рівно на «Дозволити / Ні, дякую» банера і кілька
+    // секунд забирав тапи (browser-QA 2026-12-08).
+    render(<Harness open={false} />);
+    const bottom = screen.getByTestId("toast-tray").style.bottom;
+    const maxArgs = bottom.slice(
+      bottom.indexOf("max(") + 4,
+      bottom.lastIndexOf(") +"),
+    );
+    expect(maxArgs).not.toContain("+");
+    expect(maxArgs).toContain("var(--sgt-consent-banner-inset, 0px)");
+  });
+
   it("стоїть на токен-тірі z-toast, а не поза шкалою", () => {
     render(<Harness open={false} />);
     const tray = screen.getByTestId("toast-tray");

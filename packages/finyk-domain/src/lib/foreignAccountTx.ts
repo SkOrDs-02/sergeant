@@ -75,3 +75,45 @@ export function isForeignAccountTx(
 ): boolean {
   return foreignAccountCurrencyCode(tx) !== null;
 }
+
+/** Сума операції у валюті РАХУНКУ і код цієї валюти. */
+export interface AccountAmount {
+  /** Мінорні одиниці валюти рахунку, зі знаком (як `tx.amount`). */
+  minor: number;
+  /**
+   * ISO-4217 числовий код валюти рахунку; `null`, коли рахунок точно не
+   * гривневий, але код невідомий (не показуй тоді ₴).
+   */
+  currencyCode: number | null;
+}
+
+/**
+ * Єдине джерело валюти `tx.amount` (канон finyk, Журнал рішень 2026-11-25).
+ * Порядок: явний `accountCurrencyCode` → порівняння `amount`/`operationAmount`
+ * → фолбек на `currencyCode` (ручні й старі записи без полів рахунку; без
+ * нього гривня).
+ *
+ * AI-CONTEXT: `foreignAccountCurrencyCode` повертає `0` для «не гривня, код
+ * невідомий». Раніше споживачі зводили це в «гривня» (`foreign ? foreign : UAH`),
+ * і центи USD-картки з гривневою покупкою показувались як «9.99 ₴». Тут `0`
+ * стає `null`.
+ */
+export function accountAmountOf(
+  tx:
+    | (ForeignAccountTxLike & { currencyCode?: number | undefined })
+    | null
+    | undefined,
+): AccountAmount {
+  if (!tx) return { minor: 0, currencyCode: UAH };
+  const minor =
+    typeof tx.amount === "number" && Number.isFinite(tx.amount) ? tx.amount : 0;
+  const hasAccountCode =
+    typeof tx.accountCurrencyCode === "number" &&
+    Number.isInteger(tx.accountCurrencyCode);
+  if (hasAccountCode || typeof tx.operationAmount === "number") {
+    const foreign = foreignAccountCurrencyCode(tx);
+    if (foreign === 0) return { minor, currencyCode: null };
+    return { minor, currencyCode: foreign ?? UAH };
+  }
+  return { minor, currencyCode: tx.currencyCode ?? UAH };
+}

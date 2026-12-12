@@ -367,6 +367,8 @@ describe("pricing coverage — кожен *MODEL* слот зібраного en
   const NOT_PRICED_HERE = new Set([
     "GROQ_TRANSCRIBE_MODEL",
     "VOYAGE_EMBEDDING_MODEL",
+    // Список винятків ZDR, а не слот моделі: значення тут масив id.
+    "OPENROUTER_ZDR_EXCLUDE_MODELS",
   ]);
   const slots = Object.entries(env as Record<string, unknown>).filter(
     ([key]) => key.includes("MODEL") && !NOT_PRICED_HERE.has(key),

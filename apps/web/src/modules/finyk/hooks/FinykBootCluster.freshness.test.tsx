@@ -55,6 +55,8 @@ const NOW = new Date("2026-10-15T12:00:00Z");
 let client: QueryClient;
 let requests: number;
 let jarRequests: number;
+let progressRequests: number;
+let syncStatus: string;
 let bankRows: MonoTransactionDto[];
 function bankTx(id: string, amount: number): MonoTransactionDto {
   return {
@@ -132,6 +134,8 @@ beforeEach(async () => {
   });
   requests = 0;
   jarRequests = 0;
+  progressRequests = 0;
+  syncStatus = "active";
   bankRows = [bankTx("cached", -10_000), bankTx("new", -40_000)];
   await writeMonoTransactions(runtime.db.client, runtime.userId, [
     webhookTxToNormalized(bankRows[0]!),
@@ -143,13 +147,26 @@ beforeEach(async () => {
   server.use(
     http.get("*/api/v1/mono/sync-state", () =>
       HttpResponse.json({
-        status: "active",
+        status: syncStatus,
         webhookActive: true,
         lastEventAt: null,
         lastBackfillAt: null,
         accountsCount: 1,
       }),
     ),
+    http.get("*/api/v1/mono/backfill-progress", () => {
+      progressRequests++;
+      return HttpResponse.json({
+        status: "idle",
+        startedAt: null,
+        completedAt: null,
+        accountsTotal: 0,
+        accountsProcessed: 0,
+        currentAccountId: null,
+        transactionsProcessed: 0,
+        lastError: null,
+      });
+    }),
     http.get("*/api/v1/mono/accounts", () => HttpResponse.json([])),
     http.get("*/api/v1/mono/jars", () => {
       jarRequests++;
@@ -170,6 +187,24 @@ afterEach(async () => {
   focusManager.setFocused(undefined);
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe("Прогрес бекфілу в буті модуля", () => {
+  it("опитує прогрес один раз (idle не поллить), коли банк підключений", async () => {
+    mountHub();
+    await waitFor(() => expect(progressRequests).toBe(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(progressRequests).toBe(1);
+  });
+  it("не питає прогрес, коли банк не підключений", async () => {
+    syncStatus = "disconnected";
+    mountHub();
+    await waitFor(() =>
+      expect(client.getQueryData(finykKeys.monoSyncState)).toBeDefined(),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(progressRequests).toBe(0);
+  });
 });
 
 describe("Hub bank freshness without mounting FinykApp", () => {
@@ -218,11 +253,16 @@ describe("Hub bank freshness without mounting FinykApp", () => {
     );
     expect(screen.getByTestId("bank-rows")).toHaveTextContent("2");
     expect(requests).toBe(1);
-    expect(
-      writes.mock.calls.filter(([sql]) =>
-        sql.includes("INSERT INTO finyk_mono_transactions"),
-      ),
-    ).toHaveLength(2);
+    // Пачка пишеться багаторядковим INSERT: рахуємо рядки за параметрами
+    // (5 на операцію), а не за кількістю викликів.
+    const inserts = writes.mock.calls.filter(([sql]) =>
+      sql.includes("INSERT INTO finyk_mono_transactions"),
+    );
+    const rowCount = inserts.reduce(
+      (n, [, params]) => n + (params?.length ?? 0) / 5,
+      0,
+    );
+    expect(rowCount).toBe(2);
   });
   it("reloads active operations into the canonical mirror without deleting saved bank history or manual records", async () => {
     const manualJson = JSON.stringify({

@@ -70,7 +70,8 @@ vi.mock("@sergeant/finyk-domain", () => ({
 // `aggregateCurrentSnapshot`:
 //   * `>= weekStart` — понеділкова північ за локальним часом хоста
 //     (`useCoachInsight.ts:158-160`, фільтр на 204) → `workoutsCount === 1`;
-//   * `< 20 год тому` → `recoveryLabel === "Відновлення"`.
+//   * мʼяз навантажено сьогодні → канонічна модель дає `red` →
+//     `recoveryLabel === "Відновлення"` (UNIFY 2.19).
 //
 // Голе «2 години тому» перше вікно не витримувало: щопонеділка між 00:00 і
 // 02:00 за локальним часом ця позначка падала в НЕДІЛЮ, тобто в минулий
@@ -97,9 +98,16 @@ vi.mock("@fizruk/lib/sqliteReader", () => ({
       {
         startedAt: recentIso,
         endedAt: recentIso,
-        items: [{ type: "strength", sets: [{ weightKg: 100, reps: 5 }] }],
+        items: [
+          {
+            type: "strength",
+            sets: [{ weightKg: 100, reps: 5 }],
+            musclesPrimary: ["chest"],
+          },
+        ],
       },
     ],
+    dailyLog: [],
   }),
 }));
 

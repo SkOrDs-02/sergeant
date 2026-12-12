@@ -6,6 +6,7 @@ import {
   limitBudgetCategoryIds,
   type LimitUsageEntry,
 } from "@sergeant/finyk-domain/domain/budget";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundNet";
 import type { TxSplitsLike } from "@sergeant/finyk-domain/lib/transactions";
 
 export interface Transaction {
@@ -32,6 +33,11 @@ export interface Budget {
   /** Власна назва комбо-ліміту. */
   label?: string;
   limit?: number;
+  /**
+   * Версія таксономії ліміту. `2` = новий ліміт «Покупки» без неявної
+   * «Техніки»; без поля канон finyk-domain дописує `tech` (UNIFY 2.28).
+   */
+  categoryTaxonomyVersion?: 2;
 }
 
 /** Набір категорій ліміту з фолбеком на legacy `categoryId` (канон finyk-domain). */
@@ -40,6 +46,9 @@ export function budgetCategoryIds(budget: Budget): string[] {
     categoryId: budget.categoryId ?? "",
     ...(budget.categoryIds !== undefined
       ? { categoryIds: budget.categoryIds }
+      : {}),
+    ...(budget.categoryTaxonomyVersion !== undefined
+      ? { categoryTaxonomyVersion: budget.categoryTaxonomyVersion }
       : {}),
   });
 }
@@ -70,6 +79,13 @@ export interface FinanceContext {
   excludedTxIds?: ReadonlySet<string>;
   /** Спліт-мапа транзакцій (id → частини за категоріями), для getTxStatAmount/calcFinykPeriodAggregate. */
   txSplits?: TxSplitsLike;
+  /**
+   * Підтверджені повернення (`finyk_excluded_stat_txs` + маркер
+   * `refund:<cat>` у `finyk_tx_cats`). Правила темпу (`spendingVelocity`,
+   * `dailyVsWeeklyPace`) віднімають їх так само, як План/Огляд: по категорії
+   * `max(0, витрати − кредити)` у вікні. Без поля чи порожнє: числа без змін.
+   */
+  refundCredits?: readonly RefundCredit[];
   thisMonthTx: Transaction[];
   /**
    * Стан кожного ліміту з `calcLimitUsages` (finyk-domain): той самий
@@ -124,4 +140,27 @@ export function isManualExpenseExcluded(
 ): boolean {
   const id = manualExpenseTxId(me);
   return id !== null && excluded.has(id);
+}
+
+/**
+ * Опції нетто-повернень для `calcFinykPeriodAggregate`: кредити плюс мапи, за
+ * якими резолвиться категорія. Без кредитів повертає порожній обʼєкт, тож
+ * агрегатор рахує сирий підсумок так само, як до повернень.
+ */
+export function refundNetOptions(
+  ctx: Pick<
+    FinanceContext,
+    "refundCredits" | "txCategories" | "customCategories"
+  >,
+): {
+  refundCredits?: readonly RefundCredit[];
+  txCategories?: Record<string, string>;
+  customCategories?: readonly { id: string; label: string }[];
+} {
+  if (!ctx.refundCredits || ctx.refundCredits.length === 0) return {};
+  return {
+    refundCredits: ctx.refundCredits,
+    txCategories: ctx.txCategories,
+    customCategories: ctx.customCategories,
+  };
 }

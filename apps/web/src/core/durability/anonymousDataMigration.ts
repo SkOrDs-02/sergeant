@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-07-28
+ * Last validated: 2026-12-09
  * Status: Active
  *
  * One-shot handoff of anonymous local-first rows to the first authenticated
@@ -8,13 +8,11 @@
  */
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
-
 import { LOCAL_ANON_USER_ID } from "../auth/localIdentity.js";
 import {
   applyPullOp,
   CLIENT_PULL_SUPPORTED_TABLES,
 } from "../syncEngine/applyPullOp.js";
-import { enqueueOutboxUpsert } from "../syncEngine/enqueueOutboxUpsert.js";
 import { NON_SYNCABLE_USER_IDS } from "../syncEngine/syncableUserId.js";
 import { notifyOutboxEnqueued } from "../syncEngine/outboxNudge.js";
 import {
@@ -277,7 +275,7 @@ function rekeySharedLocalIds(
  *
  * @returns скільки рядків полагоджено — для діагностики, не для рішень.
  */
-async function rekeyStuckOutboxRows(
+export async function rekeyStuckOutboxRows(
   client: SqliteMigrationClient,
   userId: string,
 ): Promise<number> {
@@ -339,8 +337,9 @@ async function idempotencyKey(
   targetUserId: string,
   item: SnapshotRow,
   effectiveRow: Readonly<Record<string, unknown>> = item.row,
+  variant?: string,
 ): Promise<string> {
-  const input = JSON.stringify([
+  const parts: unknown[] = [
     1,
     batchId,
     targetUserId,
@@ -348,7 +347,10 @@ async function idempotencyKey(
     canonicalPrimaryKey(item, effectiveRow),
     item.clientTs,
     item.row["deleted_at"] == null ? "insert" : "delete",
-  ]);
+  ];
+  // Варіант змінює ключ лише там, де він заданий: ключі решти таблиць стабільні.
+  if (variant) parts.push(variant);
+  const input = JSON.stringify(parts);
   const bytes = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(input),
@@ -812,7 +814,8 @@ async function runMigration(
   tracker.step = "open-source-partition";
   const sqlite = await import("../db/sqlite.js");
   await sqlite.switchSqliteUser(null);
-  const sourceClient = (await sqlite.getSqliteDb()).migrationClient();
+  const sourceHandle = await sqlite.getSqliteDb();
+  const sourceClient = sourceHandle.migrationClient();
   tracker.step = "preflight";
   let snapshot: SnapshotRow[] = [];
   // Токен ДО доказу: анонімний запис посеред розвідки зірве CLEAN нижче.
@@ -827,7 +830,9 @@ async function runMigration(
     snapshot = await snapshotAnonymousRows(sourceClient);
   }
   if (snapshot.length === 0) {
-    anonState.markAnonPartitionCleanIfUnchanged(stateToken);
+    // AI-DANGER: порожня памʼятева база (послідовник) нічого не доводить.
+    if (sourceHandle.vfs === "opfs-sahpool")
+      anonState.markAnonPartitionCleanIfUnchanged(stateToken);
     await sqlite.switchSqliteUser(targetUserId);
     // Переносити нічого, але привиди від спроб ДО стадії 2.4 могли
     // лишитись — саме сюди потрапляє пристрій із уже завершеним переносом.
@@ -865,6 +870,9 @@ async function runMigration(
   await reader.pullOnce();
 
   tracker.step = "apply-local";
+  // AI-CONTEXT: лінивий імпорт — модуль тягне `prefsDelta` із finyk-domain, а
+  // цей файл на eager-шляху (бюджет eager 262 kB). Статичного ребра бути не має.
+  const { enqueueAnonymousRow } = await import("./anonymousFinykPrefs.js");
   const pushedKeys: string[] = [];
   for (const item of snapshot) {
     const row = {
@@ -892,14 +900,14 @@ async function runMigration(
         "apply-rejected",
         `${item.table} (${op.op})`,
       );
-    const key = await idempotencyKey(claim.batch_id, targetUserId, item, row);
-    await enqueueOutboxUpsert(targetClient, {
+    const key = await enqueueAnonymousRow(targetClient, {
       userId: targetUserId,
       table: item.table,
-      op: op.op === "delete" ? "delete" : "insert",
+      isDelete: op.op === "delete",
       row,
       clientTs: item.clientTs,
-      idempotencyKey: key,
+      keyOf: (variant) =>
+        idempotencyKey(claim.batch_id, targetUserId, item, row, variant),
     });
     pushedKeys.push(key);
   }
@@ -918,9 +926,14 @@ async function runMigration(
 
   tracker.step = "cleanup";
   await sqlite.switchSqliteUser(null);
-  const cleanupClient = (await sqlite.getSqliteDb()).migrationClient();
-  await deleteSourceRows(cleanupClient, snapshot, claim.batch_id);
-  anonState.markAnonPartitionCleanIfUnchanged(stateToken);
+  const cleanupHandle = await sqlite.getSqliteDb();
+  await deleteSourceRows(
+    cleanupHandle.migrationClient(),
+    snapshot,
+    claim.batch_id,
+  );
+  if (cleanupHandle.vfs === "opfs-sahpool")
+    anonState.markAnonPartitionCleanIfUnchanged(stateToken);
   await sqlite.switchSqliteUser(targetUserId);
   await rekeyStuckOutboxRows(
     (await sqlite.getSqliteDb()).migrationClient(),

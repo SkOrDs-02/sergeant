@@ -2,6 +2,7 @@
  * Last validated: 2026-07-29
  * Status: Active
  */
+import { WHOLE_HRYVNIA_MESSAGE, hasKopiyky } from "./wholeHryvnia";
 import { memo, useEffect, useId, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
@@ -12,19 +13,24 @@ import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
 import { Icon } from "@shared/components/ui/Icon";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+import { GoalContributionHistory } from "./GoalContributionHistory";
 import { webKVStore } from "@shared/lib/storage/storage";
 import {
   dismissNudge,
-  // `formatMoney` лишається рівно для `aria-label` кнопки видалення:
-  // там потрібен РЯДОК, а `Money` — це вузли. Видиме число на екрані
-  // йде через `Money`, озвучене — через рядок; обидва з одних даних.
-  formatMoney,
+  formatNumberUk,
   isNudgeDismissed,
   pluralDays,
+  toKyivISODate,
 } from "@sergeant/shared";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { Money } from "@shared/components/ui/Money";
 import { useCelebration } from "@shared/components/ui/CelebrationModal";
 import { JarSelector, type JarOption } from "../JarSelector";
+import { messages } from "@shared/i18n";
+import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { clampSaved } from "../../lib/goalContributions";
+
+const t = messages.finyk.goalPlan;
 
 interface GoalBudgetInput {
   id: string;
@@ -63,14 +69,35 @@ interface GoalBudgetCardProps {
   jars?: readonly JarOption[];
   isEditing: boolean;
   onBeginEdit: () => void;
-  onChangeName?: (next: string) => void;
-  onChangeTarget?: (next: number) => void;
-  onChangeDate?: (next: string) => void;
-  onChangeLinkedJar?: (jarId: string) => void;
   onAddContribution?: (amountUah: number, note?: string) => void;
   onDeleteContribution?: (id: string) => void;
-  onSave: () => void;
+  /** Зняття з цілі: додатна сума, у сховищі стає відʼємним внеском. */
+  onWithdraw?: (amountUah: number, note?: string) => void;
+  /** Скільки можна зняти (лише відкладене вручну); 0 ховає кнопку. */
+  maxWithdraw?: number;
+  /** «Перенести в архів» для досягнутої цілі. */
+  onArchive?: () => void;
+  onSave: (draft: GoalEditDraft) => void;
+  onCancel: () => void;
   onDelete: () => void;
+}
+
+/** Результат редагування цілі: у сховище йде лише по «Зберегти». */
+export interface GoalEditDraft {
+  name: string;
+  targetAmount: number;
+  /** Порожній рядок — без дедлайну. */
+  targetDate: string;
+  /** Порожній рядок — без привʼязаної банки. */
+  linkedJarId: string;
+}
+
+/** Внутрішня чернетка: порожня сума лишається `null`, а не нулем. */
+interface GoalDraftState {
+  name: string;
+  targetAmount: number | null;
+  targetDate: string;
+  linkedJarId: string;
 }
 
 // Картка бюджету-цілі. Прогрес більше не редагується напряму — рахується
@@ -92,13 +119,13 @@ function GoalBudgetCardComponent({
   jars = [],
   isEditing,
   onBeginEdit,
-  onChangeName,
-  onChangeTarget,
-  onChangeDate,
-  onChangeLinkedJar,
   onAddContribution,
   onDeleteContribution,
+  onWithdraw,
+  maxWithdraw = 0,
+  onArchive,
   onSave,
+  onCancel,
   onDelete,
 }: GoalBudgetCardProps) {
   // W3 — fire goal-completed celebration exactly once per goal id. Persist
@@ -112,35 +139,63 @@ function GoalBudgetCardComponent({
   const contribAmountId = `${fieldId}-contrib-amount`;
   const contribNoteId = `${fieldId}-contrib-note`;
 
-  const [addingContribution, setAddingContribution] = useState(false);
+  const todayIso = toKyivISODate(new Date(useKyivDayNow()));
+  // Форма внеску одна на два режими: поповнення і зняття.
+  const [contribMode, setContribMode] = useState<"deposit" | "withdraw" | null>(
+    null,
+  );
+  const addingContribution = contribMode !== null;
   const [contribAmount, setContribAmount] = useState("");
   const [contribNote, setContribNote] = useState("");
   // Список поповнень згорнутий за замовчуванням (design decision #2).
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Сума цілі редагується в ЛОКАЛЬНІЙ чернетці й потрапляє в стан бюджетів
-  // (а отже і на синхронізацію) лише на «Зберегти». Раніше `onChangeTarget`
-  // летів на кожен символ: після першої цифри «4» з «40 00» pct рахувався
-  // від недописаної суми, спрацьовувало святкування й забирало фокус.
+  // Назва, сума, дата й банка редагуються в ЛОКАЛЬНІЙ чернетці й потрапляють
+  // у стан бюджетів (а отже і на синхронізацію) лише на «Зберегти». Раніше
+  // назва, дата й банка писалися наживо: стерту назву можна було зберегти
+  // (картка без заголовка й без aria-label), а `onChangeTarget` на кожен
+  // символ рахував pct від недописаної суми й спрацьовувало святкування.
   // Чернетка ініціалізується при вході в редагування (патерн «стан із
-  // пропів під час рендера», без ефекту й зайвого кадру зі старою сумою).
-  const [draftTarget, setDraftTarget] = useState<number | null>(
-    budget.targetAmount > 0 ? budget.targetAmount : null,
-  );
+  // пропів під час рендера», без ефекту й зайвого кадру зі старим станом).
+  const initialDraft = (): GoalDraftState => ({
+    name: budget.name ?? "",
+    targetAmount: budget.targetAmount > 0 ? budget.targetAmount : null,
+    targetDate: budget.targetDate ?? "",
+    linkedJarId: linkedJarId ?? "",
+  });
+  const [draft, setDraft] = useState<GoalDraftState>(initialDraft);
   const [wasEditing, setWasEditing] = useState(isEditing);
   if (wasEditing !== isEditing) {
     setWasEditing(isEditing);
-    if (isEditing) {
-      setDraftTarget(budget.targetAmount > 0 ? budget.targetAmount : null);
-    }
+    if (isEditing) setDraft(initialDraft());
   }
+  const draftTarget = draft.targetAmount;
+  // Як і створення: цілі гривні (збережене дробове значення можна лишити).
+  const draftTargetFractional =
+    draftTarget !== null &&
+    draftTarget !== budget.targetAmount &&
+    hasKopiyky(draftTarget);
   const draftTargetValid =
-    draftTarget !== null && Number.isFinite(draftTarget) && draftTarget > 0;
+    draftTarget !== null &&
+    Number.isFinite(draftTarget) &&
+    draftTarget > 0 &&
+    !draftTargetFractional;
+  const draftNameValid = draft.name.trim() !== "";
+  const draftChanged =
+    draft.name.trim() !== (budget.name ?? "") ||
+    draftTarget !== budget.targetAmount ||
+    draft.targetDate !== (budget.targetDate ?? "") ||
+    draft.linkedJarId !== (linkedJarId ?? "");
+  const canSave = draftNameValid && draftTargetValid && draftChanged;
 
   const handleSave = () => {
-    if (!draftTargetValid) return;
-    onChangeTarget?.(draftTarget);
-    onSave();
+    if (!canSave || draftTarget === null) return;
+    onSave({
+      name: draft.name.trim(),
+      targetAmount: draftTarget,
+      targetDate: draft.targetDate,
+      linkedJarId: draft.linkedJarId,
+    });
   };
 
   useEffect(() => {
@@ -152,22 +207,40 @@ function GoalBudgetCardComponent({
     const celebrationId = `finyk:goal-completed:${budget.id}`;
     if (isNudgeDismissed(webKVStore, celebrationId)) return;
     dismissNudge(webKVStore, celebrationId);
-    goalCompleted(budget.name ?? "Ціль закрито", saved, "₴", "finyk");
+    // Сума рядком із розділювачем розрядів: число без нього модалка
+    // друкує впритул («12500»).
+    goalCompleted(
+      budget.name ?? "Ціль закрито",
+      formatNumberUk(saved, { maximumFractionDigits: 2 }),
+      "₴",
+      "finyk",
+    );
   }, [isEditing, pct, budget.id, budget.name, saved, goalCompleted]);
 
   const contribAmountNum = Number(contribAmount);
-  const contribAmountValid =
+  const withdrawing = contribMode === "withdraw";
+  const contribAmountPositive =
     contribAmount.trim() !== "" &&
     Number.isFinite(contribAmountNum) &&
     contribAmountNum > 0;
+  const withdrawTooMuch =
+    withdrawing && contribAmountPositive && contribAmountNum > maxWithdraw;
+  const contribAmountValid = contribAmountPositive && !withdrawTooMuch;
 
   const handleAddContribution = () => {
     if (!contribAmountValid) return;
-    onAddContribution?.(contribAmountNum, contribNote.trim() || undefined);
+    const note = contribNote.trim() || undefined;
+    if (withdrawing) onWithdraw?.(contribAmountNum, note);
+    else onAddContribution?.(contribAmountNum, note);
     setContribAmount("");
     setContribNote("");
-    setAddingContribution(false);
+    setContribMode(null);
     setHistoryOpen(true);
+  };
+
+  const openContribMode = (mode: "deposit" | "withdraw") => {
+    setContribAmount("");
+    setContribMode((cur) => (cur === mode ? null : mode));
   };
 
   // Показуємо розбивку лише коли обидва джерела дійсно внесли щось —
@@ -192,9 +265,21 @@ function GoalBudgetCardComponent({
                 id={nameId}
                 size="sm"
                 placeholder="Назва"
-                value={budget.name || ""}
-                onChange={(e) => onChangeName?.(e.target.value)}
+                maxLength={NAME_MAX_LEN}
+                aria-invalid={draftNameValid ? undefined : true}
+                value={draft.name}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, name: e.target.value }))
+                }
               />
+              {!draftNameValid && (
+                <p
+                  className="mt-1 text-style-caption text-danger-strong"
+                  role="alert"
+                >
+                  {messages.validation.goalNameRequired}
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor={targetId}>Сума цілі</Label>
@@ -203,15 +288,29 @@ function GoalBudgetCardComponent({
                 size="sm"
                 placeholder="Сума"
                 value={draftTarget ?? ""}
-                onValueChange={setDraftTarget}
+                onValueChange={(next) =>
+                  setDraft((d) => ({ ...d, targetAmount: next }))
+                }
               />
+              {!draftTargetValid && (
+                <p
+                  className="mt-1 text-style-caption text-danger-strong"
+                  role="alert"
+                >
+                  {draftTargetFractional
+                    ? `${WHOLE_HRYVNIA_MESSAGE}.`
+                    : messages.validation.goalAmountRequired}
+                </p>
+              )}
             </div>
             {jars.length > 0 && (
               <div>
                 <Label htmlFor={jarId}>Банка Monobank</Label>
                 <JarSelector
-                  value={linkedJarId}
-                  onChange={(id) => onChangeLinkedJar?.(id)}
+                  value={draft.linkedJarId}
+                  onChange={(id) =>
+                    setDraft((d) => ({ ...d, linkedJarId: id }))
+                  }
                   jars={jars}
                 />
               </div>
@@ -221,15 +320,17 @@ function GoalBudgetCardComponent({
               size="sm"
               label="Дата завершення"
               emptyLabel="Дата"
-              value={budget.targetDate || ""}
-              onChange={(e) => onChangeDate?.(e.target.value)}
+              value={draft.targetDate}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, targetDate: e.target.value }))
+              }
             />
             <div className="flex gap-2">
               <Button
                 className="flex-1"
                 size="sm"
                 onClick={handleSave}
-                disabled={!draftTargetValid}
+                disabled={!canSave}
                 tone="ink"
                 variant="solid"
               >
@@ -238,13 +339,21 @@ function GoalBudgetCardComponent({
               <Button
                 className="flex-1"
                 size="sm"
-                variant="soft"
-                tone="danger"
-                onClick={onDelete}
+                variant="outline"
+                onClick={onCancel}
               >
-                Видалити
+                Скасувати
               </Button>
             </div>
+            <Button
+              className="w-full"
+              size="sm"
+              variant="soft"
+              tone="danger"
+              onClick={onDelete}
+            >
+              Видалити
+            </Button>
           </div>
         ) : (
           <>
@@ -265,7 +374,7 @@ function GoalBudgetCardComponent({
               value={
                 showBalance ? (
                   <>
-                    <Money amount={saved} />{" "}
+                    <Money amount={clampSaved(saved)} />{" "}
                     <span className="text-style-caption font-medium text-muted">
                       / <Money amount={budget.targetAmount} />
                     </span>
@@ -278,7 +387,7 @@ function GoalBudgetCardComponent({
             <div className="h-2 bg-bg rounded-[3px] overflow-hidden">
               <div
                 className="h-full rounded-[3px] bg-success transition-[width,background-color] duration-slower"
-                style={{ width: `${pct}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
               />
             </div>
             {monthlyLabel && (
@@ -287,11 +396,13 @@ function GoalBudgetCardComponent({
               </div>
             )}
             <div className="text-style-caption text-muted mt-2">
-              {pct}% ·{" "}
+              {Math.max(0, pct)}% ·{" "}
               {daysLeft !== null
                 ? daysLeft > 0
                   ? `${daysLeft} ${pluralDays(daysLeft)} до мети`
-                  : "Термін минув"
+                  : daysLeft === 0
+                    ? t.lastDay
+                    : "Термін минув"
                 : "Без дедлайну"}
             </div>
             {hasBreakdown && (
@@ -311,10 +422,19 @@ function GoalBudgetCardComponent({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setAddingContribution((v) => !v)}
+                onClick={() => openContribMode("deposit")}
               >
                 + Поповнити
               </Button>
+              {onWithdraw && maxWithdraw > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openContribMode("withdraw")}
+                >
+                  {t.withdraw}
+                </Button>
+              )}
               {contributions.length > 0 && (
                 <Button
                   variant="text"
@@ -329,7 +449,9 @@ function GoalBudgetCardComponent({
             {addingContribution && (
               <div className="mt-2 space-y-2 p-3 rounded-panel bg-bg border border-line">
                 <div>
-                  <Label htmlFor={contribAmountId}>Сума поповнення</Label>
+                  <Label htmlFor={contribAmountId}>
+                    {withdrawing ? t.withdrawAmountLabel : "Сума поповнення"}
+                  </Label>
                   <MoneyInput
                     id={contribAmountId}
                     size="sm"
@@ -339,6 +461,14 @@ function GoalBudgetCardComponent({
                       setContribAmount(next == null ? "" : String(next))
                     }
                   />
+                  {withdrawTooMuch && (
+                    <p
+                      className="mt-1 text-style-caption text-danger-strong"
+                      role="alert"
+                    >
+                      {t.withdrawTooMuch}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label htmlFor={contribNoteId}>Нотатка (необовʼязково)</Label>
@@ -359,13 +489,13 @@ function GoalBudgetCardComponent({
                     tone="ink"
                     variant="solid"
                   >
-                    Додати
+                    {withdrawing ? t.withdrawSubmit : "Додати"}
                   </Button>
                   <Button
                     className="flex-1"
                     size="sm"
                     variant="outline"
-                    onClick={() => setAddingContribution(false)}
+                    onClick={() => setContribMode(null)}
                   >
                     Скасувати
                   </Button>
@@ -373,30 +503,22 @@ function GoalBudgetCardComponent({
               </div>
             )}
             {historyOpen && contributions.length > 0 && (
-              <ul className="mt-2 space-y-1">
-                {[...contributions].reverse().map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 text-style-caption text-subtle"
-                  >
-                    <span>
-                      {c.date}
-                      {c.note ? ` · ${c.note}` : ""}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      {showBalance ? <Money amount={c.amountUah} /> : "••••"}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteContribution?.(c.id)}
-                        aria-label={`Видалити поповнення ${formatMoney(c.amountUah)} від ${c.date}`}
-                        className="text-subtle hover:text-danger-strong dark:hover:text-danger transition-colors"
-                      >
-                        <Icon name="trash" size="sm" aria-hidden />
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <GoalContributionHistory
+                contributions={contributions}
+                showBalance={showBalance}
+                todayIso={todayIso}
+                onDelete={onDeleteContribution}
+              />
+            )}
+            {onArchive && pct >= 100 && (
+              <Button
+                className="mt-3"
+                size="sm"
+                variant="soft"
+                onClick={onArchive}
+              >
+                {t.archive}
+              </Button>
             )}
           </>
         )}

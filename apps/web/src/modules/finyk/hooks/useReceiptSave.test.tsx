@@ -203,8 +203,8 @@ describe("useReceiptSave — local visibility write-through", () => {
         kind: "expense",
       },
       undefined,
-      // Скан чека — дія людини: витрата відмічає звичку в Рутині.
-      { userAction: true },
+      // Скан чека — дія людини (Рутина), але джерело аналітики — `receipt`.
+      { userAction: true, source: "receipt" },
     );
   });
 

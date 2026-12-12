@@ -249,34 +249,37 @@ vi.mock("../components/workouts/AddExerciseSheet", () => ({
 
 vi.mock("../components/workouts/QuickStartSheet", () => ({
   QuickStartSheet: ({
+    open,
     onClose,
     onPickTemplate,
     onConfirmExercises,
   }: {
+    open: boolean;
     onClose: () => void;
     onPickTemplate: () => void;
     onConfirmExercises: (picks: Array<{ id: string }>) => void;
-  }) => (
-    <div data-testid="quick-start-sheet">
-      <button type="button" data-testid="close-quick-start" onClick={onClose}>
-        Закрити старт
-      </button>
-      <button
-        type="button"
-        data-testid="pick-template"
-        onClick={onPickTemplate}
-      >
-        З шаблону
-      </button>
-      <button
-        type="button"
-        data-testid="confirm-quick-picks"
-        onClick={() => onConfirmExercises([{ id: "e1" }, { id: "e2" }])}
-      >
-        Вибрати вправи
-      </button>
-    </div>
-  ),
+  }) =>
+    !open ? null : (
+      <div data-testid="quick-start-sheet">
+        <button type="button" data-testid="close-quick-start" onClick={onClose}>
+          Закрити старт
+        </button>
+        <button
+          type="button"
+          data-testid="pick-template"
+          onClick={onPickTemplate}
+        >
+          З шаблону
+        </button>
+        <button
+          type="button"
+          data-testid="confirm-quick-picks"
+          onClick={() => onConfirmExercises([{ id: "e1" }, { id: "e2" }])}
+        >
+          Вибрати вправи
+        </button>
+      </div>
+    ),
 }));
 
 vi.mock("../components/workouts/WorkoutFinishSheets", () => ({
@@ -820,6 +823,35 @@ describe("Workouts page — home action wiring", () => {
 
     expect(startWorkoutFromTemplate).not.toHaveBeenCalled();
     expect(screen.getByTestId("quick-start-sheet")).toBeInTheDocument();
+  });
+
+  it("запит старту, що прийшов разом із переходом на сторінку, відкриває аркуш одразу", () => {
+    // Кнопка «Почати тренування» на Огляді спершу веде сюди, а лічильник
+    // уже 1 на момент монтування. Раніше сторінка вважала його побаченим,
+    // і аркуш відкривався лише з другого тапу (browser-QA 2026-12-08).
+    mockedOrchestrator.mockReturnValue(
+      makeOrchestrator("home") as unknown as ReturnType<
+        typeof useWorkoutsOrchestrator
+      >,
+    );
+    const onQuickStartHandled = vi.fn();
+
+    renderWorkouts({ quickStartRequest: 1, onQuickStartHandled });
+
+    expect(screen.getByTestId("quick-start-sheet")).toBeInTheDocument();
+    expect(onQuickStartHandled).toHaveBeenCalledTimes(1);
+  });
+
+  it("обслужений запит не відкриває аркуш знову при повторному монтуванні", () => {
+    mockedOrchestrator.mockReturnValue(
+      makeOrchestrator("home") as unknown as ReturnType<
+        typeof useWorkoutsOrchestrator
+      >,
+    );
+
+    renderWorkouts({ quickStartRequest: 0 });
+
+    expect(screen.queryByTestId("quick-start-sheet")).not.toBeInTheDocument();
   });
 
   it("плитка «За шаблоном» в аркуші веде на адресу шаблонів", () => {

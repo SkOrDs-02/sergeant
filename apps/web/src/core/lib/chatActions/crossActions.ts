@@ -12,22 +12,27 @@ import {
 } from "./crossActions/financeAnalytics";
 import { convertUnits, setGoal } from "./crossActions/goalAndUtility";
 import { forget, myProfile, remember } from "./crossActions/memoryHandlers";
-import { listNotes, saveNote } from "./crossActions/noteHandlers";
+import { deleteNote, listNotes, saveNote } from "./crossActions/noteHandlers";
+import { undoLastAction } from "./crossActions/undoHandlers";
+import { notificationSettings, setProfile } from "./profileActions";
 import type {
   CategoryBreakdownAction,
   ChatAction,
   ChatActionResult,
   CompareWeeksAction,
   ConvertUnitsAction,
+  DeleteNoteAction,
   DetectAnomaliesAction,
   ExportModuleDataAction,
   ForgetAction,
   GetDailySeriesAction,
   ListNotesAction,
   MyProfileAction,
+  NotificationSettingsAction,
   RememberAction,
   SaveNoteAction,
   SetGoalAction,
+  SetProfileAction,
   SpendingTrendAction,
 } from "./types";
 
@@ -62,16 +67,24 @@ export function handleCrossAction(
       return saveNote(action as SaveNoteAction);
     case "list_notes":
       return listNotes(action as ListNotesAction);
+    case "delete_note":
+      return deleteNote(action as DeleteNoteAction);
     case "remember":
       return remember(action as RememberAction);
     case "forget":
       return forget(action as ForgetAction);
     case "my_profile":
       return myProfile(action as MyProfileAction);
+    case "set_profile":
+      return setProfile((action as SetProfileAction).input);
+    case "notification_settings":
+      return notificationSettings((action as NotificationSettingsAction).input);
     case "export_module_data":
       return exportModuleData(action as ExportModuleDataAction);
     case "compare_weeks":
       return compareWeeks(action as CompareWeeksAction);
+    case "undo_last_action":
+      return undoLastAction();
     default:
       return undefined;
   }

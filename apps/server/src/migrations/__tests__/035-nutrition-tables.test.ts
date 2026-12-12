@@ -263,6 +263,10 @@ describe("035_nutrition_tables migration", () => {
         "active_pantry_id",
         "created_at",
         "updated_at",
+        // 181_nutrition_prefs_key_ts.sql: суто серверні мітки зміни по
+        // ключах (LWW патча налаштувань).
+        "prefs_key_ts",
+        "prefs_key_ts_at",
       ]);
 
       const pkCheck = await pool.query<{ column_name: string }>(
@@ -350,12 +354,18 @@ describe("035_nutrition_tables migration", () => {
       // `DROP CONSTRAINT nutrition_pantry_items_pantry_id_fkey` без
       // `IF EXISTS`, тож на схемі після 129 він падав би
       // `constraint ... does not exist`.
+      //
+      // 181_nutrition_prefs_key_ts.sql додає в `nutrition_prefs` дві колонки
+      // міток по ключах. Після 035's down.sql таблиці немає, тож колонки
+      // треба повернути останніми, інакше відбиток `prefs` розійдеться.
+      await execSqlFile(pool, "181_nutrition_prefs_key_ts.down.sql");
       await execSqlFile(pool, "129_nutrition_pantry_pk_per_user.down.sql");
       await execSqlFile(pool, "095_nutrition_pk_text.down.sql");
       await execSqlFile(pool, "035_nutrition_tables.down.sql");
       await execSqlFile(pool, "035_nutrition_tables.sql");
       await execSqlFile(pool, "095_nutrition_pk_text.sql");
       await execSqlFile(pool, "129_nutrition_pantry_pk_per_user.sql");
+      await execSqlFile(pool, "181_nutrition_prefs_key_ts.sql");
 
       const after = {
         tables: await listOwnTables(pool),

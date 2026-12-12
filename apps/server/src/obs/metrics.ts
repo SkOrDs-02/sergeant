@@ -319,6 +319,19 @@ export const chatFirstTurnSilentRetryTotal = new client.Counter({
   registers: [register],
 });
 
+// Вибірковий реєстр інструментів першого ходу (`CHAT_TOOL_SCOPE=screen`,
+// `chat/chatToolScope.ts`). outcome: `scoped` — вузький набір відпрацював без
+// ескалації; `escalated` — модель викликала `more_tools`, хід повторено з повним
+// реєстром; `escalation_late` — `more_tools` після видимого тексту, виклик
+// відкинуто (повтор уже неможливий); `full` — прапорець увімкнено, але хід пішов
+// з повним реєстром (немає `active_module` або модель з tool search).
+export const chatToolScopeTotal = new client.Counter({
+  name: "chat_tool_scope_total",
+  help: "First chat turns by tool-scope outcome (scoped|escalated|escalation_late|full)",
+  labelNames: ["outcome"],
+  registers: [register],
+});
+
 // PR-24: per-LLMProvider invocation counter. Окремо від `ai_requests_total`,
 // бо той вимагає `model`/`endpoint`/`outcome` labels від raw Anthropic-шляху,
 // а тут трекаємо саме provider-abstraction-шар: який provider пішов на call
@@ -681,6 +694,8 @@ export {
   aiMemoryRecallResultsTotal,
   reminderSweepRunsTotal,
   routineStreakRiskPushTotal,
+  chatReminderPushTotal,
+  weeklyDigestPushTotal,
 } from "./metrics/jobs.js";
 
 export {

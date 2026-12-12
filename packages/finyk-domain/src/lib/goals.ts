@@ -54,6 +54,9 @@ export function calcMonthlyNeeded(
       return new Date(Date.UTC(y ?? 0, (m || 1) - 1, d || 1, 12, 0, 0, 0));
     }
     const dt = new Date(targetDate);
+    // Нечитана дата («31.12.2026» тощо) - як відсутня: без суми й без
+    // «Термін минув», а не NaN у підписі.
+    if (Number.isNaN(dt.getTime())) return null;
     return new Date(
       Date.UTC(
         dt.getUTCFullYear(),
@@ -66,6 +69,15 @@ export function calcMonthlyNeeded(
       ),
     );
   })();
+
+  if (!target || Number.isNaN(target.getTime())) {
+    return {
+      monthlyNeeded: null,
+      monthsLeft: null,
+      isAchieved: false,
+      isOverdue: false,
+    };
+  }
 
   const nowMiddayUtc = new Date(Date.UTC(y1, m1, d1, 12, 0, 0, 0));
   // День дедлайну ще триває: прострочено лише з наступного дня.

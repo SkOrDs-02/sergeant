@@ -82,10 +82,12 @@ vi.mock("@shared/lib/ui/undoToast", () => ({
 
 import { AssetsAssetsSection } from "./AssetsAssetsSection";
 import type { useAssetsState } from "./useAssetsState";
+import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
 type State = ReturnType<typeof useAssetsState>;
 
 afterEach(() => {
+  __resetBalanceFirstPaintMirrorForTests();
   cleanup();
   document
     .querySelectorAll('[data-testid^="undo-"]')

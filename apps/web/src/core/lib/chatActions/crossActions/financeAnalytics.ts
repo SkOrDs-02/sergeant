@@ -18,6 +18,11 @@ import type {
   SpendingTrendAction,
 } from "../types";
 import { filterStatTransactions } from "@sergeant/finyk-domain/domain/transactions";
+import {
+  collectRefundCredits,
+  filterRefundCreditsByWindow,
+} from "@sergeant/finyk-domain/lib/refundCredits";
+import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { formatDateNumeric } from "@shared/lib/time/formatDate";
 import { formatNumberUk } from "@sergeant/shared";
 
@@ -49,14 +54,26 @@ export function spendingTrend(action: SpendingTrendAction): string {
     const ts = (t.time || 0) * 1000;
     return ts >= prevStart && ts < currentStart;
   });
-  const sumExpenses = (arr: typeof txs) =>
-    arr
-      .filter((t) => t.amount < 0)
-      .reduce((s, t) => s + getTxStatAmount(t, trendSplits), 0);
+  const allCredits = collectRefundCredits({
+    transactions: allTxs,
+    txCategories: cached.txCategories,
+    excludedStatTxIds: cached.excludedStatTxIds,
+    hiddenTxIds,
+  });
+  // Витрати вікна = сирі мінус знятість повернень ЦЬОГО вікна по категоріях
+  // (2026-11-29), а не повернення проти підсумку.
+  const sumExpenses = (arr: typeof txs, start: number, end: number) =>
+    netSpendWithRefunds({
+      transactions: arr,
+      txSplits: trendSplits,
+      txCategories: cached.txCategories,
+      customCategories: cached.customCategories,
+      refundCredits: filterRefundCreditsByWindow(allCredits, start, end),
+    }).netTotal;
   const sumIncome = (arr: typeof txs) =>
     arr.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount / 100, 0);
-  const curExp = sumExpenses(currentPeriod);
-  const prevExp = sumExpenses(prevPeriod);
+  const curExp = sumExpenses(currentPeriod, currentStart, now + 1);
+  const prevExp = sumExpenses(prevPeriod, prevStart, currentStart);
   const curInc = sumIncome(currentPeriod);
   const change =
     prevExp > 0 ? Math.round(((curExp - prevExp) / prevExp) * 100) : 0;
@@ -100,6 +117,16 @@ export function categoryBreakdown(action: CategoryBreakdownAction): string {
     id: string;
     label: string;
   }
+  // Підтверджені повернення вікна зменшують свою категорію (2026-11-29).
+  const credits = filterRefundCreditsByWindow(
+    collectRefundCredits({
+      transactions: allTxsCat,
+      txCategories: catMap,
+      excludedStatTxIds: cached.excludedStatTxIds,
+      hiddenTxIds,
+    }),
+    cutoff,
+  );
   const sorted = (mergeExpenseCategoryDefinitions(customC) as CatDef[])
     .filter((c) => c.id !== "income" && c.id !== INTERNAL_TRANSFER_ID)
     .map((c) => ({
@@ -110,6 +137,7 @@ export function categoryBreakdown(action: CategoryBreakdownAction): string {
         catMap,
         breakdownSplits,
         customC,
+        credits,
       ),
     }))
     .filter((c) => c.amount > 0)

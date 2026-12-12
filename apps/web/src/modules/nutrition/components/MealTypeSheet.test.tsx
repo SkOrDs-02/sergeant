@@ -122,4 +122,22 @@ describe("MealTypeSheet", () => {
     fireEvent.click(screen.getByLabelText("Видалити Курка з рисом"));
     expect(onRemoveMeal).toHaveBeenCalledWith("2026-09-15", m);
   });
+
+  it("рядок має десктопну кнопку видалення зі свайп-дії (нерядковий підпис)", () => {
+    const onRemoveMeal = vi.fn();
+    render(
+      <MealTypeSheet
+        mealType="dinner"
+        meals={[meal()]}
+        date="2026-09-15"
+        onClose={vi.fn()}
+        onEditMeal={vi.fn()}
+        onRemoveMeal={onRemoveMeal}
+      />,
+    );
+    const btn = document.querySelector('button[title="Видалити"]');
+    expect(btn).not.toBeNull();
+    fireEvent.click(btn as HTMLElement);
+    expect(onRemoveMeal).toHaveBeenCalledTimes(1);
+  });
 });

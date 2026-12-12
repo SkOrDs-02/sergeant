@@ -4,6 +4,7 @@
 import type { Rec, Rule } from "../types.js";
 import type { FinanceContext } from "../financeContext.js";
 import { formatNumberUk } from "@sergeant/shared";
+import { isGoalArchived } from "@sergeant/finyk-domain/domain/budget";
 
 interface GoalContribution {
   amountUah?: number;
@@ -34,7 +35,10 @@ export const goalProgressRule: Rule<FinanceContext> = {
   id: "finyk.goal_progress",
   module: "finyk",
   evaluate(ctx) {
-    const goals = ctx.budgets.filter((b) => b.type === "goal") as Goal[];
+    // Архівна ціль (archivedAt) не показується в порадах як активна.
+    const goals = ctx.budgets.filter(
+      (b) => b.type === "goal" && !isGoalArchived(b),
+    ) as Goal[];
     const recs: Rec[] = [];
     for (const g of goals) {
       const target = Number(g.targetAmount) || 0;

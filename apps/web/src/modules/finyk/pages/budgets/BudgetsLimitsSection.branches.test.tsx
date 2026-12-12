@@ -15,9 +15,8 @@ vi.mock("../../components/budgets/LimitBudgetCard", () => ({
     proactiveText,
     onDismissAdvice,
     onBeginEdit,
-    onChangeLimit,
-    onChangePeriod,
     onSave,
+    onCancel,
     onDelete,
   }: {
     budget: { id: string; categoryId?: string };
@@ -25,9 +24,12 @@ vi.mock("../../components/budgets/LimitBudgetCard", () => ({
     proactiveText?: string | null;
     onDismissAdvice?: (() => void) | null;
     onBeginEdit: () => void;
-    onChangeLimit?: (n: number) => void;
-    onChangePeriod?: (period: "month" | "one_time") => void;
-    onSave: () => void;
+    onSave: (draft: {
+      limit: number;
+      period: "month" | "week" | "one_time";
+      categoryIds: string[];
+    }) => void;
+    onCancel: () => void;
     onDelete: () => void;
   }) => (
     <div
@@ -45,13 +47,47 @@ vi.mock("../../components/budgets/LimitBudgetCard", () => ({
       <button type="button" onClick={onBeginEdit}>
         begin-edit-{budget.categoryId ?? budget.id}
       </button>
-      <button type="button" onClick={() => onChangeLimit?.(4500)}>
+      <button
+        type="button"
+        onClick={() =>
+          onSave({ limit: 4500, period: "month", categoryIds: ["food"] })
+        }
+      >
         change-limit-{budget.categoryId ?? budget.id}
       </button>
-      <button type="button" onClick={() => onChangePeriod?.("one_time")}>
+      <button
+        type="button"
+        onClick={() =>
+          onSave({
+            limit: 4500,
+            period: "month",
+            categoryIds: [budget.categoryId ?? ""],
+          })
+        }
+      >
+        change-amount-only-{budget.categoryId ?? budget.id}
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onSave({ limit: 4500, period: "one_time", categoryIds: ["food"] })
+        }
+      >
         change-period-{budget.categoryId ?? budget.id}
       </button>
-      <button type="button" onClick={onSave}>
+      <button
+        type="button"
+        onClick={() =>
+          onSave({
+            limit: 4500,
+            period: "month",
+            categoryIds: ["food", "transport"],
+          })
+        }
+      >
+        change-categories-{budget.categoryId ?? budget.id}
+      </button>
+      <button type="button" onClick={onCancel}>
         save-{budget.categoryId ?? budget.id}
       </button>
       <button type="button" onClick={onDelete}>
@@ -285,7 +321,7 @@ describe("BudgetsLimitsSection (branches)", () => {
     );
   });
 
-  it("onChangeLimit updates the limit amount", () => {
+  it("onSave updates the limit amount", () => {
     const limit = makeLimit("b1", "food");
     const budgets = [limit] as unknown as Budget[];
     const setBudgets = vi.fn();
@@ -303,9 +339,58 @@ describe("BudgetsLimitsSection (branches)", () => {
     expect(setBudgets).toHaveBeenCalled();
     const updater = setBudgets.mock.calls[0]![0] as (bs: Budget[]) => Budget[];
     expect(updater(budgets)[0]).toMatchObject({ limit: 4500 });
+    expect(setBudgets).toHaveBeenCalledTimes(1);
   });
 
-  it("onChangePeriod stores one-time limits with a creation timestamp", () => {
+  it("onSave with a new category set rewrites categoryId, categoryIds and taxonomy version", () => {
+    const limit = makeLimit("b1", "food");
+    const budgets = [limit] as unknown as Budget[];
+    const setBudgets = vi.fn();
+    render(
+      <BudgetsLimitsSection
+        {...buildProps({
+          limitsOpen: true,
+          limitBudgets: [limit],
+          budgets,
+          setBudgets,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("change-categories-food"));
+    const updater = setBudgets.mock.calls[0]![0] as (bs: Budget[]) => Budget[];
+    expect(updater(budgets)[0]).toMatchObject({
+      categoryId: "food",
+      categoryIds: ["food", "transport"],
+      categoryTaxonomyVersion: 2,
+    });
+  });
+
+  it("зміна лише суми у старому ліміті «Покупки» не пише версію 2 і лишає охоплення «Техніки»", () => {
+    // Ліміт зі старої таксономії: без `categoryTaxonomyVersion`, тож «Покупки»
+    // досі рахують і техніку (`preservePreCutoverTechCategory`). Запис версії 2
+    // мовчки звузив би охоплення.
+    const limit = makeLimit("b1", "shopping");
+    const budgets = [limit] as unknown as Budget[];
+    const setBudgets = vi.fn();
+    render(
+      <BudgetsLimitsSection
+        {...buildProps({
+          limitsOpen: true,
+          limitBudgets: [limit],
+          budgets,
+          setBudgets,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("change-amount-only-shopping"));
+    const updater = setBudgets.mock.calls[0]![0] as (bs: Budget[]) => Budget[];
+    const saved = updater(budgets)[0] as unknown as Record<string, unknown>;
+    expect(saved).toMatchObject({ limit: 4500, categoryId: "shopping" });
+    expect(saved).not.toHaveProperty("categoryTaxonomyVersion");
+    expect(saved).not.toHaveProperty("categoryIds");
+  });
+
+  it("onSave stores one-time limits with a creation timestamp", () => {
     const limit = makeLimit("b1", "food");
     const budgets = [limit] as unknown as Budget[];
     const setBudgets = vi.fn();
@@ -326,7 +411,7 @@ describe("BudgetsLimitsSection (branches)", () => {
     expect(updated.createdAt).toEqual(expect.any(String));
   });
 
-  it("onSave clears edit mode", () => {
+  it("onCancel clears edit mode without writing", () => {
     const limit = makeLimit("b1", "food");
     const budgets = [limit] as unknown as Budget[];
     const setEditIdx = vi.fn();

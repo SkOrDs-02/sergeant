@@ -84,6 +84,15 @@ export class FirstTurnSse {
     }
   }
 
+  /**
+   * Знімає heartbeat, не пишучи `[DONE]` і не закриваючи `res`: ескалація
+   * (`escalate`) віддає відповідь НОВОМУ `FirstTurnSse` на тому самому `res`.
+   */
+  release(): void {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+  }
+
   close(): void {
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = null;
@@ -110,10 +119,29 @@ export interface FirstTurnStreamParams {
   totalTimeoutMs: number;
   /** Вхід у handler — відлік часу до першого видимого знаку. */
   handlerStartedAt: number;
+  /**
+   * Імʼя мета-інструмента ескалації (`more_tools`, `chatToolScope.ts`). Його
+   * виклик ніколи не йде клієнту: до першого видимого кадру потік обривається
+   * з `{ outcome: "escalate" }`, після нього виклик мовчки відкидається.
+   */
+  escalateOn?: string;
+  /**
+   * Повтор уже з повним реєстром: `escalateOn` лише ховається (без кадру й без
+   * `final`), але повторної ескалації немає, тож рекурсії бути не може.
+   */
+  hideOnly?: boolean;
 }
 
 export type FirstTurnStreamResult =
-  | { outcome: "ok"; content: AnthropicContentBlock[]; sse: FirstTurnSse }
+  | {
+      outcome: "ok";
+      content: AnthropicContentBlock[];
+      sse: FirstTurnSse;
+      /** Виклик `escalateOn` прийшов ПІСЛЯ видимого тексту й відкинутий. */
+      droppedEscalation: boolean;
+    }
+  /** Модель викликала `escalateOn` до першого видимого кадру; потік не закрито. */
+  | { outcome: "escalate" }
   /** Потік уже закрито: збій із кадром `err` або клієнт пішов. */
   | { outcome: "closed" };
 
@@ -136,6 +164,8 @@ interface IterationResult {
   usage: StreamUsage | null;
   reason: string | null;
   iterText: string;
+  /** Блок `escalateOn` почався, поки людина нічого не бачила. */
+  escalate: boolean;
 }
 
 interface StreamEvent {
@@ -166,6 +196,8 @@ async function readIteration(
     text: (delta: string) => void;
     tool: (name: string) => void;
   },
+  escalateOn?: string,
+  hideOnly = false,
 ): Promise<IterationResult> {
   const result: IterationResult = {
     outcome: "ok",
@@ -173,6 +205,7 @@ async function readIteration(
     usage: null,
     reason: null,
     iterText: "",
+    escalate: false,
   };
   const reader = upstream.body?.getReader();
   if (!reader) return { ...result, outcome: "error", reason: "empty_body" };
@@ -206,7 +239,10 @@ async function readIteration(
       }
       blocks.set(index, { block: { ...cb }, json: "" });
       if (cb.type === "tool_use" && typeof cb.name === "string") {
-        if (TOOL_NAME_RE.test(cb.name)) emit.tool(cb.name);
+        if (escalateOn !== undefined && cb.name === escalateOn) {
+          // Мета-інструмент клієнту не показуємо ні кадром, ні в `final`.
+          if (!state.shown && !hideOnly) result.escalate = true;
+        } else if (TOOL_NAME_RE.test(cb.name)) emit.tool(cb.name);
       }
       return;
     }
@@ -263,7 +299,7 @@ async function readIteration(
   const decoder = new TextDecoder();
   let buf = "";
   try {
-    while (result.outcome === "ok") {
+    while (result.outcome === "ok" && !result.escalate) {
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
@@ -285,8 +321,10 @@ async function readIteration(
         handle(ev);
         // `handle` міняє `outcome` у замиканні, звуження TS цього не бачить.
         if ((result.outcome as IterationResult["outcome"]) === "error") break;
+        if (result.escalate) break;
       }
     }
+    if (result.escalate) void reader.cancel().catch(() => undefined);
   } catch (e: unknown) {
     result.outcome = "error";
     result.reason = e instanceof Error ? e.name || e.message : String(e);
@@ -428,7 +466,13 @@ export async function streamFirstTurnToSse(
       }
 
       sse.open();
-      const iter = await readIteration(stream.response, state, emit);
+      const iter = await readIteration(
+        stream.response,
+        state,
+        emit,
+        params.escalateOn,
+        params.hideOnly,
+      );
       stream.recordStreamEnd(
         iter.outcome === "ok" ? "ok" : stalled ? "timeout" : "error",
       );
@@ -483,6 +527,13 @@ export async function streamFirstTurnToSse(
     return { outcome: "closed" };
   }
 
+  if (first.iter.escalate) {
+    // Людина нічого не бачила: caller повторить хід із повним реєстром на тому
+    // самому `res`, тож тут лише знімаємо heartbeat, потік не закриваємо.
+    sse.release();
+    return { outcome: "escalate" };
+  }
+
   // AI-DANGER: continuation на `max_tokens` для текстової відповіді — той самий
   // запобіжник, що `callAnthropicWithContinuation` у нестрімовому шляху.
   let iter = first.iter;
@@ -524,7 +575,13 @@ export async function streamFirstTurnToSse(
       next.recordStreamEnd("error");
       break;
     }
-    iter = await readIteration(next.response, state, emit);
+    iter = await readIteration(
+      next.response,
+      state,
+      emit,
+      params.escalateOn,
+      params.hideOnly,
+    );
     next.recordStreamEnd(iter.outcome);
     recordIteration("chat-cont", iter, next);
     if (iter.outcome !== "ok") break;
@@ -535,11 +592,22 @@ export async function streamFirstTurnToSse(
     return { outcome: "closed" };
   }
 
+  const keptNonText =
+    params.escalateOn === undefined
+      ? state.nonText
+      : state.nonText.filter(
+          (b) => !(b.type === "tool_use" && b.name === params.escalateOn),
+        );
   const content: AnthropicContentBlock[] = [
     ...(state.text ? [{ type: "text", text: state.text }] : []),
-    ...state.nonText,
+    ...keptNonText,
   ];
-  return { outcome: "ok", content, sse };
+  return {
+    outcome: "ok",
+    content,
+    sse,
+    droppedEscalation: keptNonText.length !== state.nonText.length,
+  };
 }
 
 /**

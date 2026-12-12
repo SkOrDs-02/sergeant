@@ -95,7 +95,7 @@ describe("summarizeDestructiveToolInput", () => {
 
   it("clear_pantry: без аргументів показує статичний опис масштабу", () => {
     expect(summarizeDestructiveToolInput("clear_pantry", {})).toBe(
-      "усі позиції активної комори",
+      "усі позиції комори, у всіх місцях",
     );
   });
 

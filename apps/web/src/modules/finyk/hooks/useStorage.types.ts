@@ -30,6 +30,10 @@ export type RecurringCandidate = {
   billingDay?: number;
   currency?: string;
   sampleTxIds?: string[];
+  /** Рідкі регулярні платежі (`detectRareRecurring`): квартал чи рік. */
+  period?: "quarterly" | "yearly";
+  /** Київський місяць (1-12) останнього списання. */
+  billingMonth?: number;
 };
 
 export type ManualAsset = {

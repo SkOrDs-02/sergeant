@@ -30,6 +30,7 @@ import {
   settleDualWriteEntry,
 } from "../../../../core/durability/dualWriteJournal.js";
 import { outboxCheckpoint } from "../../../../core/syncEngine/outboxCheckpoint.js";
+import { supportsAtomicBatch } from "../../../../core/db/sqliteBatch.js";
 
 /**
  * Orchestrator for the Fizruk dual-write layer.
@@ -167,6 +168,7 @@ export async function dualWriteFizrukState(
       ? journalDualWrite<FizrukJournalPayload>("fizruk", userId, {
           ops,
           clientTs,
+          atomic: true,
         })
       : null;
   const outboxSettled = outboxCheckpoint();
@@ -174,6 +176,29 @@ export async function dualWriteFizrukState(
   recordDualWriteOutcome("fizruk", outcome);
   settleDualWriteEntry("fizruk", journalId, outcome, outboxSettled);
   return outcome;
+}
+
+/**
+ * Реплей запису журналу: `false` — звичайний прогін; `"atomic"` — запис
+ * цієї версії; `"legacy"` — запис старішої версії (без `atomic`).
+ */
+type FizrukReplay = false | "atomic" | "legacy";
+
+/**
+ * Чи обходити на реплеї скорочення «рядок не змінився» для рядків цього
+ * запису (`updated_at === clientTs`).
+ *
+ * AI-CONTEXT: обхід потрібен лише тоді, коли перший прогін міг записати
+ * рядок без опа в черзі: запис старішої версії або клієнт без `batch`.
+ * При атомарному записі рядок із міткою запису вже має свій оп (вони
+ * комітились разом), тож обхід лише продублював би його на сервер.
+ */
+function replayBypassesUnchanged(
+  replay: FizrukReplay,
+  client: SqliteMigrationClient,
+): boolean {
+  if (replay === false) return false;
+  return replay === "legacy" || !supportsAtomicBatch(client);
 }
 
 /**
@@ -185,7 +210,7 @@ async function runFizrukOps(
   ops: readonly FizrukDualWriteOp[],
   clientTs: string,
   next: FizrukDualWriteState | null,
-  replay = false,
+  replay: FizrukReplay = false,
 ): Promise<DualWriteOutcome> {
   if (ops.length === 0) return { status: "skipped", reason: "no-ops" };
 
@@ -215,7 +240,7 @@ async function runFizrukOps(
     userId,
     clientTs,
     logger: ctx.logger,
-    replay,
+    replay: replayBypassesUnchanged(replay, client),
   });
 
   try {
@@ -281,6 +306,7 @@ export function triggerFizrukDualWrite(
       ? journalDualWrite<FizrukJournalPayload>("fizruk", userId, {
           ops,
           clientTs,
+          atomic: true,
         })
       : null;
   enqueueFizrukRun(ctx, ops, clientTs, next, journalId);
@@ -289,6 +315,12 @@ export function triggerFizrukDualWrite(
 interface FizrukJournalPayload {
   readonly ops: readonly FizrukDualWriteOp[];
   readonly clientTs: string;
+  /**
+   * Запис зроблено кодом, що пише рядок і оп черги однією транзакцією
+   * (FULL-20261129-FIZRUK-14). Відсутній у записах старішої версії: їхній
+   * перший прогін міг лишити рядок без опа.
+   */
+  readonly atomic?: true;
 }
 
 /** Реплей відбувається раз на запис, хоч реєстрантів контексту кілька. */
@@ -309,7 +341,7 @@ function replayFizrukJournal(ctx: FizrukDualWriteContext): void {
       entry.payload.clientTs,
       null,
       entry.id,
-      true,
+      entry.payload.atomic === true ? "atomic" : "legacy",
     );
   }
 }
@@ -320,7 +352,7 @@ function enqueueFizrukRun(
   clientTs: string,
   next: FizrukDualWriteState | null,
   journalId: string | null,
-  replay = false,
+  replay: FizrukReplay = false,
 ): void {
   __openFizrukSqliteMutationWindow();
   dualWriteQueue = dualWriteQueue

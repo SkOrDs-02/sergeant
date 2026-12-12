@@ -112,6 +112,32 @@ export function filterToolsByActiveModules<T extends { name: string }>(
   return tools.filter((t) => !dropped.has(t.name));
 }
 
+/** Модуль, якому належить tool, або `null` (крос-модульні, utility, memory). */
+export function toolModuleOf(name: string): DashboardModuleId | null {
+  for (const id of DASHBOARD_MODULE_IDS) {
+    if (TOOL_NAMES_BY_MODULE[id].has(name)) return id;
+  }
+  return null;
+}
+
+/**
+ * Вузький набір під екран модуля (`CHAT_TOOL_SCOPE=screen`, `chatToolScope.ts`):
+ * прибирає tools ІНШИХ модулів, лишає модуль екрана + все, що поза мапою
+ * модулів (крос-модульні, utility, memory). Нове імʼя поза мапою потрапляє у
+ * вузький набір автоматично, тож забути його тут не можна.
+ */
+export function filterToolsByScreen<T extends { name: string }>(
+  tools: readonly T[],
+  screen: DashboardModuleId,
+): readonly T[] {
+  const foreign = new Set<string>();
+  for (const id of DASHBOARD_MODULE_IDS) {
+    if (id === screen) continue;
+    for (const name of TOOL_NAMES_BY_MODULE[id]) foreign.add(name);
+  }
+  return tools.filter((t) => !foreign.has(t.name));
+}
+
 /**
  * Tools Харчування, що НЕ несуть даних про здоровʼя: комора й список покупок
  * (запаси продуктів, не «записи про їжу» у сенсі `privacyDocument.ts`).
@@ -122,6 +148,12 @@ const NON_HEALTH_NUTRITION_TOOLS: ReadonlySet<string> = new Set([
   "add_to_shopping_list",
   "consume_from_pantry",
   "clear_pantry",
+  "add_to_pantry",
+  "apply_receipt_to_pantry",
+  "check_shopping_item",
+  "remove_shopping_item",
+  "query_pantry",
+  "query_shopping_list",
 ]);
 
 /**
@@ -139,6 +171,8 @@ export const HEALTH_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
     (n) => !NON_HEALTH_NUTRITION_TOOLS.has(n),
   ),
   "weight_chart",
+  // Зріст, дата народження, стать і активність: біометрія профілю.
+  "set_profile",
   // Ціль «схуднути на 5 кг» = вага + калорії + тренування в одному виклику.
   "set_goal",
 ]);

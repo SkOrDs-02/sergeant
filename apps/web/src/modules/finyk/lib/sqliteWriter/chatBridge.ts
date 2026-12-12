@@ -60,6 +60,20 @@ import {
   refreshFinykSqliteState,
 } from "../sqliteReader.js";
 import { notifyFinykSqliteCacheRefresh } from "../sqliteReadGate.js";
+import {
+  applyPrefsDeltaToColumns,
+  columnsFromRow,
+} from "@sergeant/finyk-domain/domain/prefsDelta";
+import {
+  deferFinykPrefsPatch,
+  hasDeferredFinykPrefs,
+  isFinykPrefsWritable,
+  takeDeferredFinykPrefs,
+} from "../prefsWriteGate.js";
+import {
+  hasCompletedInitialPull,
+  subscribeInitialPull,
+} from "../../../../core/syncEngine/initialPullState.js";
 
 interface ChatDualWriteRuntime {
   readonly client: SqliteMigrationClient;
@@ -174,6 +188,33 @@ export async function mirrorFinykChatMonthlyPlan(
   monthlyPlanJson: string,
   prevMonthlyPlanJson?: string,
 ): Promise<boolean> {
+  return mirrorFinykChatPrefs(
+    { monthlyPlanJson },
+    prevMonthlyPlanJson !== undefined
+      ? { monthlyPlanJson: prevMonthlyPlanJson }
+      : {},
+  );
+}
+
+/**
+ * Точкова зміна полів `finyk_prefs` з чату: план, список «не враховувати в
+ * статистиці» (`excludedStatTxIdsJson`) і `prefs_json` з правилами мерчантів
+ * (`prefsJson`). Решту полів рядка беремо з кешу, тож чат не затирає їх
+ * дефолтами. `prev` — знімок змінюваних полів ДО оптимістичного патча кешу
+ * (див. `finykChatWrite`): без нього база для diff-а вже містила б нове
+ * значення, і апсерт зник би як no-op.
+ */
+export type FinykChatPrefsPatch = Partial<
+  Pick<
+    FinykPrefsSnapshot,
+    "monthlyPlanJson" | "excludedStatTxIdsJson" | "prefsJson"
+  >
+>;
+
+export async function mirrorFinykChatPrefs(
+  patch: FinykChatPrefsPatch,
+  prev: FinykChatPrefsPatch = {},
+): Promise<boolean> {
   const rt = await resolveChatDualWriteRuntime();
   if (!rt) return false;
 
@@ -194,19 +235,87 @@ export async function mirrorFinykChatMonthlyPlan(
 
   const base: FinykPrefsSnapshot = {
     monthlyPlanJson:
-      prevMonthlyPlanJson ?? safeStringify(cache.monthlyPlan ?? {}, "{}"),
+      prev.monthlyPlanJson ?? safeStringify(cache.monthlyPlan ?? {}, "{}"),
     showBalance: cache.showBalance ?? true,
-    excludedStatTxIdsJson: safeStringify(cache.excludedStatTxIds ?? [], "[]"),
+    excludedStatTxIdsJson:
+      prev.excludedStatTxIdsJson ??
+      safeStringify(cache.excludedStatTxIds ?? [], "[]"),
     dismissedRecurringJson: safeStringify(cache.dismissedRecurring ?? [], "[]"),
-    // Чат знає лише місячний план, а `prefs_json` пишеться дослівно: без
+    // Чат знає лише частину полів, а `prefs_json` пишеться дослівно: без
     // правил із кешу цей апсерт обнулив би їх разом із планом.
-    prefsJson: serializePrefsJson(cache.merchantRules, cache.cashOnHand),
+    prefsJson:
+      prev.prefsJson ??
+      serializePrefsJson(cache.merchantRules, cache.cashOnHand),
   };
+
+  // До першого pull prefs не відправляємо (правило `prefsWriteGate`), але й не
+  // губимо: зміна відкладається і накладається дельтою після pull.
+  if (!isFinykPrefsWritable()) {
+    // Патч накладається на вже відкладену зміну, а не замінює її.
+    deferFinykPrefsPatch(base, patch);
+    watchInitialPullForDeferred();
+    return true;
+  }
 
   const ops = diffFinykDualWriteOps(
     stateWithSlice("prefs", base),
-    stateWithSlice("prefs", { ...base, monthlyPlanJson }),
+    stateWithSlice("prefs", { ...base, ...patch }),
   );
+  return applyOpsAndRefresh(rt, ops);
+}
+
+let watchingInitialPull = false;
+
+/** Чат може змінити prefs без змонтованого Фініка: хук-слухач тут не допоможе. */
+function watchInitialPullForDeferred(): void {
+  if (watchingInitialPull) return;
+  watchingInitialPull = true;
+  const unsubscribe = subscribeInitialPull(() => {
+    if (!hasCompletedInitialPull()) return;
+    unsubscribe();
+    watchingInitialPull = false;
+    void flushDeferredFinykPrefs();
+  });
+}
+
+/**
+ * Накласти відкладену зміну prefs (`база -> нове значення`) на ПОТОЧНИЙ
+ * локальний рядок, уже наповнений першим pull, і відправити як звичайну
+ * дельту. Читає сирий рядок SQLite, а не кеш: невідомі поля `prefs_json`
+ * (майбутні) не губляться. Ідемпотентно: стан забирається одразу.
+ */
+export async function flushDeferredFinykPrefs(): Promise<boolean> {
+  if (!hasDeferredFinykPrefs() || !isFinykPrefsWritable()) return false;
+  const delta = takeDeferredFinykPrefs();
+  if (!delta) return true;
+  const rt = await resolveChatDualWriteRuntime();
+  if (!rt) return false;
+  let current;
+  try {
+    const rows = await rt.client.all<Record<string, unknown>>(
+      `SELECT prefs_json, monthly_plan_json, show_balance,
+              excluded_stat_tx_ids_json, dismissed_recurring_json
+         FROM finyk_prefs WHERE user_id = ?`,
+      [rt.userId],
+    );
+    current = columnsFromRow(rows[0] ?? {});
+  } catch {
+    return false;
+  }
+  const next = applyPrefsDeltaToColumns(current, delta);
+  const ops: FinykDualWriteOp[] = [
+    {
+      kind: "prefs-upsert",
+      prefs: {
+        monthlyPlanJson: next.monthlyPlanJson,
+        showBalance: next.showBalance,
+        excludedStatTxIdsJson: JSON.stringify(next.excluded),
+        dismissedRecurringJson: JSON.stringify(next.dismissed),
+        prefsJson: next.prefsJson,
+      },
+      delta,
+    },
+  ];
   return applyOpsAndRefresh(rt, ops);
 }
 

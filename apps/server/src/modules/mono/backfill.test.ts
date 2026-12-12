@@ -50,6 +50,11 @@ import {
   __getActiveBackfills,
   __setBackfillProgress,
 } from "./backfill.js";
+import {
+  abortBackfill,
+  acquireBackfillLease,
+  __resetBackfillLeases,
+} from "./backfillGuard.js";
 
 const queryMock = _query as unknown as Mock;
 const bankProxyFetch = _bankProxyFetch as unknown as Mock;
@@ -90,6 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   __setBackfillSleep(async () => {});
   __getActiveBackfills().clear();
+  __resetBackfillLeases();
   (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
     undefined;
 });
@@ -104,10 +110,11 @@ describe("backfillHandler", () => {
   it("returns 429 if backfill already in progress", async () => {
     __getActiveBackfills().set("user_1", true);
 
-    const res = makeRes();
-    await backfillHandler(makeReq(), res);
-    expect(res.statusCode).toBe(429);
-    expect(res.body).toEqual({ error: "Backfill already in progress" });
+    await expect(backfillHandler(makeReq(), makeRes())).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMIT",
+      message: "Backfill already in progress",
+    });
   });
 
   it("lets the legacy active-backfills view clear a user with set(false)", async () => {
@@ -316,6 +323,12 @@ describe("backfillHandler", () => {
         typeof c[0] === "string" && (c[0] as string).includes("ON CONFLICT"),
     );
     expect(upsertCalls.length).toBeGreaterThan(0);
+    // Рядок виписки воскрешає позначену скасованою операцію.
+    expect(String(upsertCalls[0]![0])).toMatch(/deleted_at = NULL/);
+    // Пізній hold-знімок не затирає проведену операцію (hold FALSE або NULL).
+    expect(String(upsertCalls[0]![0])).toMatch(
+      /WHERE NOT \(EXCLUDED\.hold IS TRUE AND mono_transaction\.hold IS NOT TRUE\)/,
+    );
   });
 
   it("pacing: uses sleep between accounts", async () => {
@@ -509,7 +522,57 @@ describe("backfillHandler", () => {
     const snapshot = progressRes.body as Record<string, unknown>;
     expect(snapshot["status"]).toBe("failed");
     expect(typeof snapshot["lastError"]).toBe("string");
-    expect(snapshot["lastError"] as string).toMatch(/Monobank API error/);
+    // Клієнту йде узагальнений текст без тіла відповіді банку.
+    expect(snapshot["lastError"] as string).not.toMatch(/rate limited/);
+    expect(snapshot["lastError"] as string).not.toMatch(/Monobank API error/);
+    expect(snapshot["lastError"] as string).toMatch(/Monobank/);
+  });
+
+  it("disconnect (abortBackfill) зупиняє бекфіл перед наступним запитом до банку", async () => {
+    (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
+      "a".repeat(64);
+    decryptToken.mockReturnValue("test-token");
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: Buffer.from("ct"),
+            token_iv: Buffer.from("iv"),
+            token_tag: Buffer.from("tag"),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ mono_account_id: "a1" }, { mono_account_id: "a2" }],
+      })
+      .mockResolvedValue({ rows: [] });
+    bankProxyFetch.mockResolvedValue({ status: 200, body: [] });
+    // Пауза між рахунками: на ній «відключаємо».
+    __setBackfillSleep(async () => {
+      abortBackfill("user_1");
+    });
+
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Рахунок a1 відпрацював (1 запит), на a2 цикл зупинився до походу в банк.
+    expect(bankProxyFetch.mock.calls.length).toBeLessThanOrEqual(3);
+    const callsAfter = bankProxyFetch.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bankProxyFetch.mock.calls.length).toBe(callsAfter);
+    // Місце вільне для нового бекфілу.
+    const lease = acquireBackfillLease("user_1");
+    expect(lease).not.toBeNull();
+  });
+
+  it("повертає 429, якщо бекфіл користувача вже тримає спільна оренда (фоновий після connect)", async () => {
+    const held = acquireBackfillLease("user_1");
+    expect(held).not.toBeNull();
+    await expect(backfillHandler(makeReq(), makeRes())).rejects.toMatchObject({
+      status: 429,
+      code: "RATE_LIMIT",
+    });
+    expect(bankProxyFetch).not.toHaveBeenCalled();
   });
 
   describe("три місяці історії (OD-26 Ф-3 (а), П-3 (А))", () => {
@@ -629,5 +692,128 @@ describe("backfillProgressHandler", () => {
       completedAt: null,
       lastError: null,
     });
+  });
+});
+
+describe("backfill: звірка скасованих холдів", () => {
+  function seed() {
+    (env as { MONO_TOKEN_ENC_KEY: string | undefined }).MONO_TOKEN_ENC_KEY =
+      "a".repeat(64);
+    decryptToken.mockReturnValue("test-token");
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            token_ciphertext: Buffer.from("ct"),
+            token_iv: Buffer.from("iv"),
+            token_tag: Buffer.from("tag"),
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ mono_account_id: "acc1" }] })
+      .mockResolvedValue({ rows: [], rowCount: 0 });
+  }
+
+  const softDeletes = () =>
+    queryMock.mock.calls.filter(
+      (c: unknown[]) =>
+        typeof c[0] === "string" &&
+        (c[0] as string).includes("SET deleted_at = NOW()"),
+    );
+
+  it("повні вікна (неповна сторінка): звірка для кожного вікна з id із виписки", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    bankProxyFetch.mockResolvedValue({
+      status: 200,
+      body: JSON.stringify([
+        {
+          id: "tx_seen",
+          time: now - 100,
+          amount: -500,
+          operationAmount: -500,
+          currencyCode: 980,
+        },
+      ]),
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+
+    const calls = softDeletes();
+    expect(calls).toHaveLength(3);
+    const params = calls[0]![1] as unknown[];
+    expect(params[0]).toBe("user_1");
+    expect(params[1]).toBe("acc1");
+    expect(params[5]).toEqual(["tx_seen"]);
+  });
+
+  it("порожня виписка: звірки немає (захист від порожньої відповіді upstream)", async () => {
+    seed();
+    bankProxyFetch.mockResolvedValue({ status: 200, body: "[]" });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("обрізання по MAX_PAGES: вікно неповне, звірки немає", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    // Кожна сторінка повна й просувається назад по часу, тож гортання
+    // впирається в ліміт сторінок, а не в кінець виписки.
+    let call = 0;
+    bankProxyFetch.mockImplementation(async () => {
+      const base = now - call * 1000;
+      call++;
+      return {
+        status: 200,
+        body: JSON.stringify(
+          Array.from({ length: 500 }, (_, i) => ({
+            id: `tx_${call}_${i}`,
+            time: base - 1 - i,
+            amount: -1,
+            operationAmount: -1,
+            currencyCode: 980,
+          })),
+        ),
+      };
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 400));
+    // Перше вікно впирається в MAX_PAGES (звірки немає); решта вікон теж
+    // повні, тож жодне не вважається завантаженим повністю.
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("2xx-тіло не масив посеред вікна: вікно неповне, звірки немає", async () => {
+    seed();
+    const now = Math.floor(Date.now() / 1000);
+    let call = 0;
+    bankProxyFetch.mockImplementation(async () => {
+      call++;
+      if (call > 1) return { status: 200, body: JSON.stringify({}) };
+      return {
+        status: 200,
+        body: JSON.stringify(
+          Array.from({ length: 500 }, (_, i) => ({
+            id: `tx_${i}`,
+            time: now - 1 - i,
+            amount: -1,
+            operationAmount: -1,
+            currencyCode: 980,
+          })),
+        ),
+      };
+    });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 200));
+    expect(softDeletes()).toHaveLength(0);
+  });
+
+  it("помилка виписки: звірки немає", async () => {
+    seed();
+    bankProxyFetch.mockResolvedValue({ status: 429, body: "slow down" });
+    await backfillHandler(makeReq(), makeRes());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(softDeletes()).toHaveLength(0);
   });
 });

@@ -51,7 +51,7 @@ export function useFinykInsights(
 ): Insight[] {
   const { surface = "hub" } = opts;
   // Той самий всесвіт транзакцій читає звіт тижня на хабі (Р23).
-  const { statTransactions, slots } = useFinykStatTransactions();
+  const { statTransactions, slots, refundCredits } = useFinykStatTransactions();
 
   const overrunInsight = useBudgetOverrunInsight({
     budgets: slots.budgets,
@@ -59,6 +59,7 @@ export function useFinykInsights(
     txCategories: slots.txCategories,
     txSplits: slots.txSplits,
     customCategories: slots.customCategories,
+    refundCredits,
   });
 
   // Попередження до перевищення (Р9): той самий прохід `calcLimitUsages`,
@@ -69,6 +70,7 @@ export function useFinykInsights(
     txCategories: slots.txCategories,
     txSplits: slots.txSplits,
     customCategories: slots.customCategories,
+    refundCredits,
   });
 
   const coffeeInsight = useCoffeeLimitInsight({
@@ -76,6 +78,7 @@ export function useFinykInsights(
     txCategories: slots.txCategories,
     txSplits: slots.txSplits,
     customCategories: slots.customCategories,
+    refundCredits,
   });
 
   const recurringInsight = useRecurringDetectedInsight({

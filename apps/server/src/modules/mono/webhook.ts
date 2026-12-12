@@ -16,6 +16,7 @@ import { runFinykLimitPushQuietly } from "../finyk/push/limitPush.js";
 import { webhookSecretHash } from "./crypto.js";
 import { emitSecurityEvent } from "../../obs/securityEvents.js";
 import { elapsedMs } from "../../lib/timing.js";
+import { lockMonoUser } from "./userLock.js";
 import { formatNumberUk } from "@sergeant/shared";
 import { CURRENCY } from "@sergeant/finyk-domain/constants";
 import { foreignAccountCurrencyCode } from "@sergeant/finyk-domain/lib/foreignAccountTx";
@@ -115,6 +116,14 @@ const WebhookPayloadSchema = z.object({
 
 type StatementItem = z.infer<typeof StatementItemSchema>;
 
+interface UpsertRow {
+  inserted: boolean;
+  /** Рядок був soft-deleted до цього upsert-у (воскресіння). */
+  was_deleted?: boolean;
+  /** Валюта рахунку з `mono_account` (0 / null = невідома). */
+  account_currency_code?: number | string | null;
+}
+
 /**
  * Currency symbols for the most common ISO-4217 codes Monobank issues.
  * Falls back to an empty prefix for unknown codes — the user will still see
@@ -148,21 +157,31 @@ function formatMonoMoney(amountMinor: number, currencyCode: number): string {
 }
 
 /**
- * Build the push payload for a freshly-inserted Monobank statement item.
- * Mirrors Monobank's own native notification shape: the headline is the
- * signed amount, the body carries the merchant/description + remaining
- * balance. Only called on first INSERT — see `inserted` flag in
- * `webhookHandler`.
+ * Пуш для щойно вставленої операції виписки (формат як у нативних
+ * сповіщень Monobank: сума зі знаком, опис і залишок). Викликається лише на
+ * першій вставці (`inserted`).
+ *
+ * `item.amount` і `item.balance` лежать у валюті РАХУНКУ, а `item.currencyCode`
+ * це валюта ОПЕРАЦІЇ (див. `stubAccountCurrencyCode`), тож символ береться з
+ * `accountCurrencyCode`. Для валютної операції (`currencyCode` інший, суми
+ * різні) сума операції в її валюті додається в дужках.
  */
-function buildMonoPushPayload(
+export function buildMonoPushPayload(
   item: StatementItem,
   monoAccountId: string,
+  accountCurrencyCode: number = stubAccountCurrencyCode(item),
 ): PushPayload {
-  const amountStr = formatMonoMoney(item.amount, item.currencyCode);
+  const baseAmountStr = formatMonoMoney(item.amount, accountCurrencyCode);
+  const foreignOperation =
+    item.currencyCode !== accountCurrencyCode &&
+    item.operationAmount !== item.amount;
+  const amountStr = foreignOperation
+    ? `${baseAmountStr} (${formatMonoMoney(item.operationAmount, item.currencyCode)})`
+    : baseAmountStr;
   const description = (item.description || "Операція").trim().slice(0, 80);
   const balanceStr =
     typeof item.balance === "number"
-      ? formatMonoMoney(item.balance, item.currencyCode).replace(/^[+−]/, "")
+      ? formatMonoMoney(item.balance, accountCurrencyCode).replace(/^[+−]/, "")
       : null;
   const holdMarker = item.hold ? "(резерв) " : "";
   const body = balanceStr
@@ -191,7 +210,7 @@ function buildMonoPushPayload(
  * counter and we can watch the legacy-path traffic drain to zero before we
  * remove the path route entirely.
  */
-function extractWebhookSecret(req: Request): {
+export function extractWebhookSecret(req: Request): {
   secret: string | null;
   transport: "header" | "legacy_path" | "missing";
 } {
@@ -325,8 +344,22 @@ export async function webhookHandler(
          WHEN mono_transaction.category_overridden THEN mono_transaction.category_slug
          ELSE EXCLUDED.category_slug
        END,
-       received_at = NOW()
-     RETURNING (xmax = 0) AS inserted`;
+       received_at = NOW(),
+       -- Свіжа подія банку про операцію воскрешає рядок, який звірка холдів
+       -- позначила скасованим (holdReconcile.ts): банк її знову віддав, тож
+       -- проведена витрата не має лишатись невидимою.
+       deleted_at = NULL
+     -- Пізній ретрай старої hold-події після settle не має повертати стару
+     -- суму і hold=true: проведений рядок (hold FALSE або NULL: обидва писачі
+     -- пишуть hold ?? null, тож IS FALSE NULL не ловив) hold-подією не
+     -- перезаписується (як data-66 для балансу). Тоді RETURNING порожній.
+     WHERE NOT (EXCLUDED.hold IS TRUE AND mono_transaction.hold IS NOT TRUE)
+     RETURNING (xmax = 0) AS inserted,
+       -- Підзапит у RETURNING бачить знімок ДО цього оператора: старий стан.
+       COALESCE((SELECT t.deleted_at IS NOT NULL FROM mono_transaction t
+         WHERE t.user_id = $1 AND t.mono_tx_id = $3), FALSE) AS was_deleted,
+       (SELECT a.currency_code FROM mono_account a
+         WHERE a.user_id = $1 AND a.mono_account_id = $2) AS account_currency_code`;
   const txUpsertParams = [
     userId,
     monoAccountId,
@@ -361,21 +394,40 @@ export async function webhookHandler(
   // `account_autocreated` емітяться ЛИШЕ після успішного COMMIT.
   const client = await pool.connect();
   let inserted = false;
+  let resurrectedSettled = false;
+  let upsertAccountCurrency: number | string | null | undefined;
   let autocreated = false;
   try {
     await client.query("BEGIN");
+
+    // Серіалізація з disconnect / DELETE /api/mono/data / connect (`userLock.ts`).
+    // Підключення шукали ПОЗА транзакцією, тож між пошуком і записом могли
+    // пройти відключення і видалення даних: вебхук записав би операцію й
+    // заглушку рахунку після видалення. Тому під локом перевіряємо ще раз,
+    // що підключення з цим секретом досі активне; ні: відкат, 200 без запису
+    // (не-200 Monobank ретраїть і зрештою вимикає вебхук).
+    await lockMonoUser(client, userId);
+    const stillActive = await client.query(
+      `SELECT 1 FROM mono_connection
+        WHERE user_id = $1 AND webhook_secret_hash = $2 AND status = 'active'`,
+      [userId, secretHash],
+    );
+    if ((stillActive.rowCount ?? stillActive.rows?.length ?? 0) === 0) {
+      await client.query("ROLLBACK");
+      monoWebhookReceivedTotal.inc({ status: "invalid_secret" });
+      logger.info({ msg: "mono_webhook_connection_gone" });
+      res.status(200).json({ ok: true });
+      return;
+    }
 
     // SAVEPOINT навколо upsert-у: на 23503 (FK на `mono_account`) ми робимо
     // ROLLBACK TO SAVEPOINT і ретраїмо upsert після autocreate-у. Без
     // savepoint Postgres абортить усю транзакцію при першій помилці і
     // подальші client.query() кидають "current transaction is aborted".
     await client.query("SAVEPOINT mono_tx_upsert_attempt");
-    let upsertResult: QueryResult<{ inserted: boolean }>;
+    let upsertResult: QueryResult<UpsertRow>;
     try {
-      upsertResult = await client.query<{ inserted: boolean }>(
-        txUpsertSql,
-        txUpsertParams,
-      );
+      upsertResult = await client.query<UpsertRow>(txUpsertSql, txUpsertParams);
       await client.query("RELEASE SAVEPOINT mono_tx_upsert_attempt");
     } catch (err) {
       // Postgres SQLSTATE 23503 = foreign_key_violation. На цьому FK тільки
@@ -427,10 +479,7 @@ export async function webhookHandler(
           item.balance ?? null,
         ],
       );
-      upsertResult = await client.query<{ inserted: boolean }>(
-        txUpsertSql,
-        txUpsertParams,
-      );
+      upsertResult = await client.query<UpsertRow>(txUpsertSql, txUpsertParams);
       autocreated = true;
     }
 
@@ -442,7 +491,11 @@ export async function webhookHandler(
     // `mono_transaction.time` інших подій цього рахунку (індекс
     // `mono_tx_user_account_time_idx`); рівний час не блокує оновлення.
     // `last_seen_at` бампається завжди: подія по рахунку таки була.
-    if (item.balance != null) {
+    // Upsert, який відсікла умова `WHERE` (застаріла hold-подія), не повертає
+    // рядка: баланс такої події теж застарілий.
+    const staleHoldSkipped =
+      Array.isArray(upsertResult.rows) && upsertResult.rows.length === 0;
+    if (item.balance != null && !staleHoldSkipped) {
       await client.query(
         `UPDATE mono_account
          SET balance = CASE
@@ -475,6 +528,14 @@ export async function webhookHandler(
     );
 
     inserted = upsertResult.rows[0]?.inserted === true;
+    // Операція вперше стала видимою як ПРОВЕДЕНА (рядок був soft-deleted, а
+    // подія не холд): користувач отримує push, як для нової. Повтор тієї ж
+    // події рядок уже не знайде deleted, тож дублів немає.
+    resurrectedSettled =
+      !inserted &&
+      upsertResult.rows[0]?.was_deleted === true &&
+      item.hold !== true;
+    upsertAccountCurrency = upsertResult.rows[0]?.account_currency_code;
 
     if (inserted) {
       await client.query(
@@ -528,7 +589,7 @@ export async function webhookHandler(
   // webhook latency window. Skip on duplicate deliveries (`inserted` is
   // false on the UPDATE branch of ON CONFLICT) so Monobank's retries
   // don't spam the user.
-  if (!inserted) return;
+  if (!inserted && !resurrectedSettled) return;
   // Тумблер «Операції Monobank» і тихі години в поясі людини (міграція 168,
   // спека notifications-quiet-hours-and-device-time): одне читання за PK
   // після відповіді Monobank. У тиху годину push не йде зовсім, без
@@ -538,7 +599,15 @@ export async function webhookHandler(
   // витрата може перетнути поріг; надходження чи повтор доставки ні.
   // Окремий тумблер, стеля й тихі години (`finyk/push/limitPush.ts`),
   // незалежно від вердикту push про саму операцію.
-  if (item.amount < 0 && item.currencyCode === 980) {
+  // Валюта РАХУНКУ, не операції: валютна покупка гривневою карткою це
+  // гривнева витрата (`amount` уже в гривні), а гривнева покупка доларовою
+  // карткою ні.
+  const dbAccountCurrency = Number(upsertAccountCurrency);
+  const accountCurrencyCode =
+    Number.isInteger(dbAccountCurrency) && dbAccountCurrency > 0
+      ? dbAccountCurrency
+      : stubAccountCurrencyCode(item);
+  if (item.amount < 0 && accountCurrencyCode === CURRENCY.UAH) {
     void runFinykLimitPushQuietly(
       finykPushDbFromQuery(query),
       userId,
@@ -555,7 +624,9 @@ export async function webhookHandler(
     });
     return;
   }
-  void sendToUserQuietly(userId, buildMonoPushPayload(item, monoAccountId), {
-    module: "mono",
-  });
+  void sendToUserQuietly(
+    userId,
+    buildMonoPushPayload(item, monoAccountId, accountCurrencyCode),
+    { module: "mono" },
+  );
 }

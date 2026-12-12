@@ -1,40 +1,61 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion --
    Pre-existing non-null assertions on already-Array.isArray-guarded
    index lookups. */
-/* eslint-disable sergeant-design/no-raw-storage-key --
-   Tx splits stay on LS; bank transactions now come from the Mono mirror
-   reader (Dual-write teardown Phase 3). */
-import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
 import { workoutTonnageKg } from "@sergeant/fizruk-domain";
-import { formatNumberUk } from "@sergeant/shared";
-import { ls } from "../../hubChatUtils";
+import {
+  calcRoutinePeriodCompletion,
+  habitScheduledOnDate,
+} from "@sergeant/routine-domain";
+import { deviceDayKey, formatNumberUk } from "@sergeant/shared";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
-import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
+import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadRoutineState } from "../../../../modules/routine/lib/routineStorage";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
 import { readFizrukWorkouts } from "../fizrukActions/shared";
 
+function greetingFor(hour: number): string {
+  if (hour < 5) return "Доброї ночі.";
+  if (hour < 12) return "Доброго ранку.";
+  if (hour < 18) return "Добрий день.";
+  return "Добрий вечір.";
+}
+
+/**
+ * ADR-0078: день-ключ особистих записів (звички, їжа, тренування) визначає
+ * годинник ПРИСТРОЮ, не Київ. `startedAt` тренування це UTC ISO-рядок, тож
+ * порівнювати його префікс з локальним ключем не можна: після півночі за
+ * UTC-зсувом день розходиться.
+ */
 export function morningBriefing(): string {
   const now = new Date();
-  const todayKey = getKyivDayKey(now);
-  const dateLabel = formatUaWeekdayDate(now, { timeZone: "Europe/Kyiv" });
-  const parts: string[] = [`Доброго ранку! Сьогодні ${dateLabel}`];
+  const todayKey = deviceDayKey(now);
+  const dateLabel = formatUaWeekdayDate(now);
+  const parts: string[] = [
+    // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: привітання йде за годинником пристрою, як і день особистих записів
+    `${greetingFor(now.getHours())} Сьогодні ${dateLabel}`,
+  ];
   const routineState = loadRoutineState();
-  if (routineState.habits.length > 0) {
-    const activeHabits = routineState.habits.filter((h) => !h.archived);
+  // Лише звички, заплановані на сьогодні (той самий `habitScheduledOnDate`,
+  // що й чекбокс у Рутині): тижнева звичка у вівторок не має падати в «0/N».
+  const scheduledToday = routineState.habits.filter((h) =>
+    habitScheduledOnDate(h, todayKey, { pausedFrom: todayKey }),
+  );
+  if (scheduledToday.length > 0) {
     const completions = routineState.completions || {};
-    const done = activeHabits.filter(
+    const done = scheduledToday.filter(
       (h) =>
         Array.isArray(completions[h.id]) &&
         completions[h.id]!.includes(todayKey),
     );
-    parts.push(`Звички: ${done.length}/${activeHabits.length} виконано`);
+    parts.push(`Звички: ${done.length}/${scheduledToday.length} виконано`);
   }
   const workouts = readFizrukWorkouts();
   const todayWorkouts = workouts.filter(
     (w) =>
-      w.startedAt.startsWith(todayKey) && w["planned"] === true && !w.endedAt,
+      deviceDayKey(new Date(w.startedAt)) === todayKey &&
+      w["planned"] === true &&
+      !w.endedAt,
   );
   if (todayWorkouts.length > 0) {
     parts.push(`Заплановано тренувань: ${todayWorkouts.length}`);
@@ -65,28 +86,28 @@ export function weeklySummary(): string {
     parts.push(`Обʼєм: ${formatNumberUk(Math.round(totalVolume))} кг×повт`);
   const routineState = loadRoutineState();
   if (routineState.habits.length > 0) {
-    const activeHabits = routineState.habits.filter((h) => !h.archived);
-    const completions = routineState.completions || {};
-    let totalDone = 0;
-    let totalPossible = 0;
-    for (let i = 0; i < 7; i++) {
-      const dk = getKyivDayKey(new Date(now.getTime() - i * 86400000));
-      totalPossible += activeHabits.length;
-      for (const h of activeHabits) {
-        if (Array.isArray(completions[h.id]) && completions[h.id]!.includes(dk))
-          totalDone++;
-      }
-    }
-    const pct =
-      totalPossible > 0 ? Math.round((totalDone / totalPossible) * 100) : 0;
-    parts.push(
-      `Звички: ${formatNumberUk(pct)}% (${totalDone}/${totalPossible})`,
+    // Знаменник той самий, що в Рутині: заплановані дні, без пауз і
+    // архівних (раніше було «усі активні звички × 7 днів»).
+    const todayKey = deviceDayKey(now);
+    const weekKeys = Array.from({ length: 7 }, (_, i) =>
+      deviceDayKey(now.getTime() - i * 86400000),
     );
+    const week = calcRoutinePeriodCompletion(
+      routineState.habits,
+      routineState.completions || {},
+      weekKeys,
+      { pausedFrom: todayKey, todayKey, weekInProgress: "as-closed" },
+    );
+    if (week.scheduled > 0) {
+      parts.push(
+        `Звички: ${formatNumberUk(week.pct)}% (${week.completed}/${week.scheduled})`,
+      );
+    }
   }
   const nutritionLog = loadNutritionLog();
   const weekKcal: number[] = [];
   for (let i = 0; i < 7; i++) {
-    const dk = getKyivDayKey(new Date(now.getTime() - i * 86400000));
+    const dk = deviceDayKey(now.getTime() - i * 86400000);
     const dayMeals = nutritionLog[dk]?.meals || [];
     const k = dayMeals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);
     if (k > 0) weekKcal.push(k);
@@ -99,20 +120,17 @@ export function weeklySummary(): string {
       `Калорії: ~${formatNumberUk(avg)} ккал/день (${weekKcal.length} днів)`,
     );
   }
-  const mirrorTxs = getVisibleFinykMonoMirrorState().transactions as Array<{
-    id: string;
-    amount: number;
-    time?: number;
-    description?: string;
-    mcc?: number;
-  }>;
-  const txSplits = ls<Record<string, unknown>>("finyk_tx_splits", {});
-  if (mirrorTxs.length > 0) {
-    const weekTs = weekAgo.getTime() / 1000;
-    const weekTxs = mirrorTxs.filter((t) => (t.time || 0) > weekTs);
+  // Банк + ручні витрати (канон finyk §5), без прихованих і «не в
+  // статистиці»: той самий всесвіт, що в Оглядах і дайджесті.
+  const fin = readFinykStatsContext();
+  const weekTs = weekAgo.getTime() / 1000;
+  const weekTxs = fin.txs.filter(
+    (t) => (t.time || 0) > weekTs && !fin.excludedTxIds.has(t.id || ""),
+  );
+  if (weekTxs.length > 0) {
     const spent = weekTxs
       .filter((t) => t.amount < 0)
-      .reduce((s, t) => s + getTxStatAmount(t, txSplits), 0);
+      .reduce((sum, t) => sum + getTxStatAmount(t, fin.txSplits), 0);
     parts.push(`Витрати: ${formatNumberUk(Math.round(spent))} грн`);
   }
   return parts.join("\n");

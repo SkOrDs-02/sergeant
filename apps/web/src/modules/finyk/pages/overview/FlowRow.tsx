@@ -73,12 +73,19 @@ export const FlowRow = memo(function FlowRow({
           <span className="text-style-caption text-muted font-normal">
             {messages.finyk.planning.amountUnknown}
           </span>
+        ) : flow.currency === "" ? (
+          // Валюта невідома: число без символу вводило б в оману.
+          <span className="text-style-caption text-muted font-normal">
+            {messages.finyk.subscriptionPlan.unknownCurrencyAmount}
+          </span>
         ) : (
           <Money
             amount={negative ? -flow.amount : flow.amount}
             signed
             symbol={flow.currency}
             tone="inherit"
+            // Як на картці підписки: 9,99 $ не округлюється до 10 $.
+            maxFractionDigits={2}
           />
         )}
       </div>

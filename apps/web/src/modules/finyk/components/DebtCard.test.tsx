@@ -86,7 +86,7 @@ describe("DebtCard", () => {
     expect(screen.getAllByText("••••").length).toBeGreaterThan(0);
   });
 
-  it("renders a future due date as 'Через N дн'", () => {
+  it("renders a future due date as 'Термін через N дн'", () => {
     render(
       <DebtCard
         name="Кредит"
@@ -97,7 +97,7 @@ describe("DebtCard", () => {
         dueDate="2026-06-15"
       />,
     );
-    expect(screen.getByText(/Через 5 дн/)).toBeInTheDocument();
+    expect(screen.getByText(/Термін через 5 дн/)).toBeInTheDocument();
   });
 
   it("flags an overdue due date", () => {

@@ -18,7 +18,13 @@ export { AssetsLiabilitiesSection } from "./AssetsLiabilitiesSection";
 
 type State = ReturnType<typeof useAssetsState>;
 
-export function AssetsTable({ state }: { state: State }) {
+export function AssetsTable({
+  state,
+  onConnectBank,
+}: {
+  state: State;
+  onConnectBank?: (() => void) | undefined;
+}) {
   const {
     networth,
     nonUahManualAssetCount,
@@ -41,6 +47,8 @@ export function AssetsTable({ state }: { state: State }) {
         totalDebt={totalDebt}
         showBalance={showBalance}
         nonUahManualAssetCount={nonUahManualAssetCount}
+        onSetFxRate={state.openFxRateEditor}
+        onAddAsset={openAssetForm}
       />
 
       <FinykStatsStrip
@@ -93,7 +101,7 @@ export function AssetsTable({ state }: { state: State }) {
         />
         {open.assets && (
           <div className="px-4">
-            <AssetsAssetsSection state={state} />
+            <AssetsAssetsSection state={state} onConnectBank={onConnectBank} />
           </div>
         )}
       </Card>

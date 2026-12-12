@@ -323,3 +323,55 @@ describe("startOfToday", () => {
     expect(d.getDate()).toBe(15);
   });
 });
+
+describe("computeFinykSchedule: період і невідома валюта", () => {
+  const todayStart = new Date(2026, 10, 29);
+  const base = {
+    manualDebts: [],
+    receivables: [],
+    todayStart,
+  };
+
+  it("річна підписка додає у місяць лише 1/12 суми, а наступне списання бере повну", () => {
+    const r = computeFinykSchedule({
+      ...base,
+      subscriptions: [
+        {
+          id: "y",
+          name: "Домен",
+          billingDay: 12,
+          period: "yearly",
+          billingMonth: 3,
+          currency: "UAH",
+          expectedAmount: 120000,
+        },
+      ],
+      transactions: [],
+    });
+    expect(r.subsMonthly).toBe(100);
+    expect(r.nextCharge?.amount).toBe(1200);
+    expect(r.nextCharge?.dueDate.getFullYear()).toBe(2027);
+    expect(r.nextCharge?.dueDate.getMonth()).toBe(2);
+  });
+
+  it("підписка з невідомою валютою картки не потрапляє в гривневу суму", () => {
+    const r = computeFinykSchedule({
+      ...base,
+      subscriptions: [
+        { id: "u", name: "X", keyword: "x", billingDay: 5, currency: "UAH" },
+      ],
+      transactions: [
+        {
+          id: "t",
+          amount: -1099,
+          operationAmount: -4500,
+          currencyCode: CURRENCY.UAH,
+          description: "x",
+          time: Math.floor(new Date(2026, 10, 5).getTime() / 1000),
+        },
+      ],
+    });
+    expect(r.subsMonthly).toBe(0);
+    expect(r.nextCharge).toBeNull();
+  });
+});

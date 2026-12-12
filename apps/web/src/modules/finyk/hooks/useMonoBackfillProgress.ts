@@ -1,9 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { monoWebhookApi, type MonoBackfillProgress } from "@shared/api";
 import { finykKeys, hubKeys } from "@shared/lib/api/queryKeys";
 import { authAwareRetry } from "@shared/lib/api/queryClient";
+import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 /**
  * Poll cadence while the server reports `status === "running"`. 2 s gives a
@@ -11,6 +16,9 @@ import { authAwareRetry } from "@shared/lib/api/queryClient";
  * single in-memory map lookup so cost is negligible.
  */
 const RUNNING_POLL_MS = 2_000;
+
+/** Останній оброблений завершений прогін на QueryClient (див. ефект нижче). */
+const handledRuns = new WeakMap<QueryClient, string>();
 
 /**
  * `useMonoBackfillProgress`
@@ -25,7 +33,7 @@ const RUNNING_POLL_MS = 2_000;
  *
  * Side-effects on completion:
  *  - invalidates `finykKeys.monoSyncState` (so `lastBackfillAt` refreshes),
- *  - invalidates `finykKeys.monoWebhookTransactions()` so the freshly
+ *  - invalidates `finykKeys.monoWebhookTransactionsPrefix` so the freshly
  *    upserted rows show up without a manual refresh,
  *  - bumps `hubKeys.preview("finyk")` for the dashboard tile.
  */
@@ -54,15 +62,26 @@ export function useMonoBackfillProgress({
   // When the server flips out of `running`, fan out an invalidation across
   // the dependent caches so the UI catches up in one tick. Uses the query's
   // `dataUpdatedAt` as the trigger so we only fire once per state change.
+  const completedAt = query.data?.completedAt ?? null;
+  const startedAt = query.data?.startedAt ?? null;
   useEffect(() => {
-    if (status === "completed" || status === "failed") {
-      queryClient.invalidateQueries({ queryKey: finykKeys.monoSyncState });
-      queryClient.invalidateQueries({
-        queryKey: finykKeys.monoWebhookTransactions(),
-      });
-      queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
-    }
-  }, [status, query.dataUpdatedAt, queryClient]);
+    if (status !== "completed" && status !== "failed") return;
+    // Ідемпотентність при кількох монтуваннях (налаштування + FinykApp): один
+    // і той самий завершений прогін інвалідує кеші лише раз на QueryClient.
+    const marker = `${status}|${startedAt ?? ""}|${completedAt ?? ""}`;
+    if (handledRuns.get(queryClient) === marker) return;
+    handledRuns.set(queryClient, marker);
+    queryClient.invalidateQueries({ queryKey: finykKeys.monoSyncState });
+    // Префікс, а не `monoWebhookTransactions()`: реальні ключі мають хвіст
+    // `${from}|${to}`, ключ із хвостом "all" не збігається з жодним запитом.
+    queryClient.invalidateQueries({
+      queryKey: finykKeys.monoWebhookTransactionsPrefix,
+    });
+    queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
+    // Історичні діапазони читаються `fetchQuery` без підписників: інвалідація
+    // їх не перезавантажує, тож споживачі історії слухають епоху.
+    bumpMonoHistoryEpoch();
+  }, [status, startedAt, completedAt, queryClient]);
 
   return {
     progress: query.data ?? null,
