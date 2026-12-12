@@ -930,6 +930,33 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/nutrition/category-cache/resolve": {
+    post: {
+      summary:
+        "Спитати спільний кеш категорій про назви товарів комори (без списання AI-квоти)",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.PantryCategoryResolve },
+        },
+      },
+      responses: {
+        "200": {
+          description:
+            "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.PantryCategoryResolveResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
   "/api/nutrition/recommend-recipes": {
     post: {
       summary: "Рекомендувати рецепти за коморою + preferences",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import * as schemas from "../schemas/api";
+import * as nutritionSchemas from "../schemas/nutrition";
 import * as receiptSchemas from "../schemas/receipts";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
@@ -176,6 +177,17 @@ const ParsePantry = schemas.ParsePantrySchema.meta({
   id: "ParsePantry",
   description: "POST /api/nutrition/parse-pantry — вільний текст коморою.",
 });
+const PantryCategoryResolve = schemas.PantryCategoryResolveSchema.meta({
+  id: "PantryCategoryResolve",
+  description:
+    "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій.",
+});
+const PantryCategoryResolveResponse =
+  nutritionSchemas.PantryCategoryResolveResponseSchema.meta({
+    id: "PantryCategoryResolveResponse",
+    description:
+      "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
+  });
 const BackupUpload = schemas.BackupUploadSchema.meta({
   id: "BackupUpload",
   description: "POST /api/nutrition/backup-upload — зашифрований blob.",
@@ -659,6 +671,8 @@ export const namedSchemas = {
   AnalyzePhoto,
   RefinePhoto,
   ParsePantry,
+  PantryCategoryResolve,
+  PantryCategoryResolveResponse,
   BackupUpload,
   RecommendRecipes,
   DayPlan,

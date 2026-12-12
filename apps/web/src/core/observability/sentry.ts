@@ -11,7 +11,9 @@ import {
 } from "@sergeant/shared";
 import { resolveSentryEnvironment } from "./deployEnvironment.js";
 
-type SentryModule = typeof import("@sentry/react");
+// Вузький фасад замість namespace-імпорту `@sentry/react`: інакше у чанк
+// їде весь SDK (Replay, Feedback), див. `sentrySdk.ts`.
+type SentryModule = typeof import("./sentrySdk.js");
 
 /**
  * Structural shape of Sentry events that `applyWebBeforeSend` mutates.
@@ -337,7 +339,7 @@ export async function initSentry() {
   const dsn = import.meta.env["VITE_SENTRY_DSN"];
   if (!dsn) return;
 
-  const mod = await import("@sentry/react");
+  const mod = await import("./sentrySdk.js");
   sentryModule = mod;
 
   mod.init({
