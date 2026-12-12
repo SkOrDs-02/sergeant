@@ -65,6 +65,13 @@ describe("фоновий планувальник категорій", () => {
     expect(calls[0]?.poll).toBeUndefined();
   });
 
+  it("слабкий збіг корпусу (одне слово в багатослівній назві) питає модель", async () => {
+    const { refiner, calls } = setup();
+    refiner.enqueue(["Молоко", "Молоко 900 г", "Молоко Яготинське"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls[0]?.names).toEqual(["Молоко Яготинське"]);
+  });
+
   it("не питає назви без літер і назви з локальним рішенням", async () => {
     store.set("nutrition_pantry_category_decisions_v1", {
       v: FOOD_CATALOG_VERSION,

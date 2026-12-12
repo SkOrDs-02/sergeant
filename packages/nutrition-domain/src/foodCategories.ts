@@ -810,7 +810,7 @@ function getCorpusIndex(): CorpusEntry[] {
  */
 function matchCorpus(
   orderedTokens: readonly string[],
-): { catId: string; token: string } | null {
+): { catId: string; token: string; entryTokens: number } | null {
   const positions = new Map<string, number>();
   orderedTokens.forEach((t, i) => {
     if (!positions.has(t)) positions.set(t, i);
@@ -821,6 +821,7 @@ function matchCorpus(
   let bestUnmatched = Number.POSITIVE_INFINITY;
   let bestId: string | null = null;
   let bestToken = "";
+  let bestEntryTokens = 0;
 
   for (const entry of getCorpusIndex()) {
     let score = 0;
@@ -851,9 +852,12 @@ function matchCorpus(
       bestUnmatched = unmatched;
       bestId = entry.catId;
       bestToken = firstToken;
+      bestEntryTokens = entry.tokens.length;
     }
   }
-  return bestId === null ? null : { catId: bestId, token: bestToken };
+  return bestId === null
+    ? null
+    : { catId: bestId, token: bestToken, entryTokens: bestEntryTokens };
 }
 
 interface LocatedToken {
@@ -1136,6 +1140,10 @@ function normalizeInput(name: string): string {
  *  - `corpus`: назву вирішив кураторський корпус, категорію проставила
  *    людина; модель не питаємо НІКОЛИ (§2 спеки: інакше вона тихо переписала б
  *    кураторські рішення машинними);
+ *  - `corpus-partial`: корпус вирішив назву з кількох слів збігом
+ *    однослівного запису («Слойка з індичкою та сиром» через «сир»). Рішення
+ *    власника 2026-12-12: це слабкий збіг, модель питаємо, а її відповідь
+ *    перекриває корпус;
  *  - `form-rule`: спрацювало правило форми («у шоколаді», «у тісті», «гі»,
  *    «арахісове масло»), теж рішення власника; модель не питаємо з тієї ж
  *    причини, що й для корпусу (відступ від букви §2, див. «Стан виконання»);
@@ -1145,7 +1153,7 @@ function normalizeInput(name: string): string {
  *  - `empty`: назва порожня чи не рядок, питати нема про що.
  */
 export type FoodCategoryBasis =
-  "corpus" | "form-rule" | "keywords" | "none" | "empty";
+  "corpus" | "corpus-partial" | "form-rule" | "keywords" | "none" | "empty";
 
 export interface CategorizedFood {
   category: FoodCategory;
@@ -1154,7 +1162,15 @@ export interface CategorizedFood {
 
 /** Чи є сенс питати модель про назву з такою підставою (виправлений §2). */
 export function basisNeedsModel(basis: FoodCategoryBasis): boolean {
-  return basis === "keywords" || basis === "none";
+  return basis === "corpus-partial" || basis === "keywords" || basis === "none";
+}
+
+/** Слово тут це токен індексу з щонайменше трьома літерами: «900г», «ГП»,
+ * «2.5%» назву багатослівною не роблять. */
+const THREE_LETTERS = /\p{L}.*\p{L}.*\p{L}/u;
+
+function wordCount(name: string): number {
+  return indexTokens(name).filter((t) => THREE_LETTERS.test(t)).length;
 }
 
 /**
@@ -1197,7 +1213,10 @@ export function categorizeFoodWithBasis(name: unknown): CategorizedFood {
     if (!headWins) {
       return {
         category: BY_ID.get(fromCorpus.catId) ?? OTHER,
-        basis: "corpus",
+        basis:
+          fromCorpus.entryTokens === 1 && wordCount(head) >= 2
+            ? "corpus-partial"
+            : "corpus",
       };
     }
   }

@@ -872,8 +872,10 @@ describe("перезамір А′ — виправлені баги катег�
 // пропускатиме те, що вирішили самі ключові слова.
 describe("фаза Б, підстава рішення (categorizeFoodWithBasis)", () => {
   it.each([
-    ["Молоко Яготинське", "corpus", "dairy_eggs"],
-    ["Батон нарізний", "corpus", "grains"],
+    ["Молоко", "corpus", "dairy_eggs"],
+    ["Молоко 2.6% 900 г", "corpus", "dairy_eggs"],
+    ["Молоко Яготинське", "corpus-partial", "dairy_eggs"],
+    ["Батон нарізний", "corpus-partial", "grains"],
     ["Слойка з індичкою", "keywords", "meat"],
     ["Пампушка часникова", "keywords", "vegetables"],
     ["Батарейка Премія", "none", "other"],
@@ -888,14 +890,29 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(out.category.id).toBe(categoryId);
   });
 
-  // Приклад гейта 1 зі спеки («Слойка з індичкою та сиром» = keyword-tie) за
-  // виправленим тригером §2 уже не діє: однослівний корпусний запис «сир»
-  // вирішує всю назву, тож підстава `corpus`, і модель не питається. Тест
-  // фіксує це, щоб розбіжність зі спекою була видна, а не успадкована мовчки.
-  it("слойка з сиром вирішується однослівним корпусним «сир»: підстава corpus", () => {
+  // Приклад гейта 1 зі спеки («Слойка з індичкою та сиром»): однослівний
+  // корпусний запис «сир» вирішує багатослівну назву. Рішення власника
+  // 2026-12-12: це слабкий збіг (`corpus-partial`), модель питаємо.
+  it("слойка з сиром: однослівний корпусний «сир» дає corpus-partial", () => {
     const out = categorizeFoodWithBasis("Слойка з індичкою та сиром фета ГП");
-    expect(out.basis).toBe("corpus");
+    expect(out.basis).toBe("corpus-partial");
     expect(out.category.id).toBe("dairy_eggs");
+  });
+
+  it("числа, одиниці й короткі абревіатури назву багатослівною не роблять", () => {
+    for (const name of ["Молоко 900г", "Молоко 2,6% 900 г", "Молоко ГП"]) {
+      expect(categorizeFoodWithBasis(name).basis, name).toBe("corpus");
+    }
+  });
+
+  it("назви самого корпусу майже завжди мають повну підставу corpus", () => {
+    const partial = GENERIC_FOODS.filter(
+      (f) => categorizeFoodWithBasis(f.name).basis === "corpus-partial",
+    ).map((f) => f.name);
+    // Знімок 2026-12-12: власні записи цих двох назв не індексуються
+    // (категорія «Заморожене» знята), тож збіг однослівний. Ловить дрейф,
+    // який віддав би корпус моделі.
+    expect(partial).toEqual(["Млинці заморожені", "Пельмені заморожені"]);
   });
 
   it("не рядок читається як порожня назва", () => {
@@ -935,7 +952,8 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(none).toEqual([]);
   });
 
-  it("питаємо модель лише про keywords і none", () => {
+  it("питаємо модель лише про corpus-partial, keywords і none", () => {
+    expect(basisNeedsModel("corpus-partial")).toBe(true);
     expect(basisNeedsModel("keywords")).toBe(true);
     expect(basisNeedsModel("none")).toBe(true);
     expect(basisNeedsModel("corpus")).toBe(false);
@@ -991,6 +1009,14 @@ describe("фаза Б, застосування рішення кешу", () => 
     expect(
       categorizeFoodWithDecision("Слойка з індичкою", () => "ready_meals").id,
     ).toBe("ready_meals");
+  });
+
+  it("рішення над слабким збігом корпусу (corpus-partial) діє", () => {
+    const name = "Слойка з індичкою та сиром фета ГП";
+    expect(categorizeFoodWithBasis(name).basis).toBe("corpus-partial");
+    expect(categorizeFoodWithDecision(name, () => "ready_meals").id).toBe(
+      "ready_meals",
+    );
   });
 
   it("корпус кешем не перекривається", () => {
