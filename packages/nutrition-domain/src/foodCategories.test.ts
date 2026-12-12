@@ -899,6 +899,22 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(out.category.id).toBe("dairy_eggs");
   });
 
+  // OD-33, рішення власника 2026-12-13: корпус не вирішує сам, коли його
+  // запис збігся не весь або коли назва понад запис має стан приготування.
+  it.each([
+    ["Гриби печериці", "corpus-partial", "canned"],
+    ["Гриби печериці мариновані", "corpus", "canned"],
+    ["Куряче стегно запечене", "corpus-partial", "meat"],
+    ["Куряче стегно смажене", "corpus-partial", "meat"],
+    ["Куряче стегно", "corpus", "meat"],
+    ["Грибний мікс", "form-rule", "vegetables"],
+    ["Суміш грибна заморожена 400г", "form-rule", "vegetables"],
+  ] as const)("OD-33: %s → %s / %s", (name, basis, categoryId) => {
+    const out = categorizeFoodWithBasis(name);
+    expect(out.basis).toBe(basis);
+    expect(out.category.id).toBe(categoryId);
+  });
+
   it("числа, одиниці й короткі абревіатури назву багатослівною не роблять", () => {
     for (const name of ["Молоко 900г", "Молоко 2,6% 900 г", "Молоко ГП"]) {
       expect(categorizeFoodWithBasis(name).basis, name).toBe("corpus");
