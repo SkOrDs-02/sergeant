@@ -2149,6 +2149,62 @@
         }
       }
     },
+    "/api/nutrition/category-cache/resolve": {
+      "post": {
+        "summary": "Спитати спільний кеш категорій про назви товарів комори (без списання AI-квоти)",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryCategoryResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Рішення кешу в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryCategoryResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/nutrition/recommend-recipes": {
       "post": {
         "summary": "Рекомендувати рецепти за коморою + preferences",
@@ -7314,6 +7370,26 @@
         "required": ["text"],
         "description": "POST /api/nutrition/parse-pantry — вільний текст коморою."
       },
+      "PantryCategoryResolve": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "poll": {
+            "type": "boolean"
+          }
+        },
+        "required": ["names"],
+        "description": "POST /api/nutrition/category-cache/resolve: назви товарів, про які питаємо спільний кеш категорій."
+      },
       "RecommendRecipes": {
         "type": "object",
         "properties": {
@@ -10142,6 +10218,91 @@
         "required": ["memories"],
         "additionalProperties": false,
         "description": "Відповідь POST /api/ai-memory/recall — масив результатів (може бути порожнім)."
+      },
+      "PantryCategoryResolveResponse": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "resolved"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    },
+                    "categoryId": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["ai", "human"]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "name",
+                    "nameNorm",
+                    "categoryId",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "skipped"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "nameNorm": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "name", "nameNorm"],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["catalogVersion", "entries"],
+        "additionalProperties": false,
+        "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
       },
       "PushSendSummary": {
         "type": "object",

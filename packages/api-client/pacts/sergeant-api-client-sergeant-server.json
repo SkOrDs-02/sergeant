@@ -2288,6 +2288,59 @@
       }
     },
     {
+      "description": "a POST /api/nutrition/category-cache/resolve request with three names",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared category cache has 'горох' (human) and lacks 'нут'"
+        }
+      ],
+      "request": {
+        "body": {
+          "names": [
+            "Горох",
+            "Нут",
+            "12345"
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/category-cache/resolve"
+      },
+      "response": {
+        "body": {
+          "catalogVersion": 1,
+          "entries": [
+            {
+              "categoryId": "legumes",
+              "name": "Горох",
+              "nameNorm": "горох",
+              "source": "human",
+              "status": "resolved"
+            },
+            {
+              "name": "Нут",
+              "nameNorm": "нут",
+              "status": "pending"
+            },
+            {
+              "name": "12345",
+              "nameNorm": "12345",
+              "status": "skipped"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/nutrition/parse-pantry request with quantity-free items",
       "providerStates": [
         {
