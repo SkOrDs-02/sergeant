@@ -76,6 +76,19 @@ export function isTransportError(error: unknown): boolean {
   return TRANSPORT_ERROR_PATTERNS.some((re) => re.test(message));
 }
 
+/**
+ * Збій, який кидач сам позначив як очікувану тимчасову паузу, сказану
+ * СЕРВЕРОМ (429 від `get-session`). Не мережева евристика з AI-DANGER вище:
+ * статус прийшов у відповіді, тобто сервер живий і просто просить почекати.
+ * Тік усе одно падає (прапори й ретраї як були), лише без події в Sentry.
+ */
+export class SyncTransientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncTransientError";
+  }
+}
+
 export interface TickErrorVerdict {
   /** `false` → подія не їде в Sentry, лишається лише breadcrumb. */
   readonly report: boolean;
@@ -94,6 +107,10 @@ export function classifyTickError(
   scope: string,
   online: boolean | undefined,
 ): TickErrorVerdict {
+  if (error instanceof SyncTransientError) {
+    return { report: false, context: {} };
+  }
+
   const transport = isTransportError(error);
 
   // Єдина умова глушіння: браузер упевнений, що мережі немає.

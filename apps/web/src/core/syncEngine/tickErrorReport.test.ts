@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyTickError, isTransportError } from "./tickErrorReport";
+import {
+  SyncTransientError,
+  classifyTickError,
+  isTransportError,
+} from "./tickErrorReport";
 
 const SCOPE = "sync-v2-push-tick";
 
@@ -77,5 +81,14 @@ describe("classifyTickError", () => {
       true,
     );
     expect(verdict.context).toMatchObject({ errorName: "TypeError" });
+  });
+
+  it("не репортить тимчасову паузу, яку позначив сам кидач (429 сервера)", () => {
+    const verdict = classifyTickError(
+      new SyncTransientError("sync reader: session lookup rate-limited"),
+      "sync-v2-pull-tick",
+      true,
+    );
+    expect(verdict.report).toBe(false);
   });
 });
