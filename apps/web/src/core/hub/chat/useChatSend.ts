@@ -61,6 +61,8 @@ import { setHubStreaming } from "../streamingStore";
 import { useFinykHubPreview } from "../useFinykHubPreview";
 import type { HubChatSession } from "../hubChatSessions";
 import { usePlan } from "../../billing/usePlan";
+import { runAttachmentPhase } from "./attachments/attachmentPhase";
+import { hubChatAttachmentsMessages as ATTACHMENTS_COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { useSessionReady } from "../../auth/useSessionReady";
 
 type ChatMessage = HubChatSession["messages"][number];
@@ -105,6 +107,8 @@ export interface UseChatSendOptions {
   onOpenCatalogue?: (() => void) | undefined;
   /** Сценарний режим (кнопки секції «Памʼять ШІ»). Див. `PRESET_TURNS`. */
   preset?: ChatPreset | undefined;
+  /** Вибрані файли композера (`useChatAttachments`); йдуть з наступним ходом. */
+  attachments?: { files: File[]; clear: () => void } | undefined;
 }
 
 export interface UseChatSendResult {
@@ -165,6 +169,7 @@ export function useChatSend({
   autoSendInitial,
   onOpenCatalogue,
   preset,
+  attachments,
 }: UseChatSendOptions): UseChatSendResult {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -293,7 +298,9 @@ export function useChatSend({
   const send = useCallback(
     async (text?: string, fromVoice = false) => {
       const msg = (text || input).trim();
-      if (!msg || loading) return;
+      // Голос і «Ще раз» передають `text` і файлів із собою не беруть.
+      const files = text ? [] : (attachments?.files ?? []);
+      if ((!msg && files.length === 0) || loading) return;
 
       if (isHelpCommand(msg)) {
         // `/help` (and the composer's "?" button) open the assistant
@@ -336,7 +343,9 @@ export function useChatSend({
       const turnPreset = presetTurnsRef.current > 0 ? preset : undefined;
       if (turnPreset) presetTurnsRef.current -= 1;
 
-      if (!isPro && !turnPreset) {
+      // Пачка без тексту не робить ходу чату й `week:ai` не списує, тож
+      // пейвол чату на ній не спрацьовує; квоту вкладень гейтить сервер.
+      if (!isPro && !turnPreset && files.length === 0) {
         if (
           usageData &&
           usageData.remaining != null &&
@@ -374,6 +383,7 @@ export function useChatSend({
         }
       };
       setInput("");
+      if (files.length > 0) attachments?.clear();
       setLoading(true);
       setHubStreaming(true);
 
@@ -389,7 +399,7 @@ export function useChatSend({
       });
 
       // С-1 (а): обірвана відповідь лишається на екрані, але не в історії.
-      const history = historyForServer(withoutInterrupted(next));
+      let history = historyForServer(withoutInterrupted(next));
 
       // Fresh AbortController per send. If a previous one is still
       // alive (shouldn't be — `send` guards on `loading`) we abort it
@@ -410,6 +420,25 @@ export function useChatSend({
       const reply = createStreamedReply(setTurnMessages, () => ac.abort());
 
       try {
+        if (files.length > 0) {
+          setStep(ATTACHMENTS_COPY.recognizing);
+          const phase = await runAttachmentPhase({
+            files,
+            text: msg,
+            userMsgId: userMsg.id,
+            setMessages: setTurnMessages,
+            signal,
+          });
+          if (!phase.chatTurn) return;
+          const { attachmentContext } = phase;
+          history = historyForServer(
+            withoutInterrupted([
+              ...messages,
+              { ...userMsg, attachmentContext },
+            ]),
+          );
+          setStep(null);
+        }
         // The idle snapshot can predate a pull, a local write in another
         // module, or midnight. Read canonical data at the user's turn;
         // a Finyk-only preview notification cannot invalidate every input.
@@ -738,6 +767,7 @@ export function useChatSend({
     [
       activeId,
       activeModule,
+      attachments,
       input,
       isPro,
       loading,

@@ -1,8 +1,14 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ChatInput } from "../../components/ChatInput";
 import { ChatQuickActions } from "../../components/ChatQuickActions";
 import type { ActiveModule } from "../../lib/hubChatUtils";
 import { messages } from "@shared/i18n/uk";
+import {
+  AttachmentFileInput,
+  AttachmentTray,
+  isAttachmentsNoticeAcked,
+} from "./attachments/AttachmentTray";
+import type { ChatAttachmentsState } from "./attachments/useChatAttachments";
 
 export interface HubChatComposerProps {
   activeModule: ActiveModule | null;
@@ -18,6 +24,8 @@ export interface HubChatComposerProps {
     ((text?: string, fromVoice?: boolean) => Promise<void>) | null
   >;
   focusInputRef: React.MutableRefObject<(() => void) | null>;
+  /** Вибрані файли; без них скріпки немає (тести, вбудовування). */
+  attachments?: ChatAttachmentsState | undefined;
 }
 
 /**
@@ -40,7 +48,19 @@ export function HubChatComposer({
   onHelp,
   sendRef,
   focusInputRef,
+  attachments,
 }: HubChatComposerProps) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  // Перше вкладення: спершу попередження, системний вибір файлу відкриває
+  // вже «Зрозуміло» (той самий жест користувача, тож браузер його пускає).
+  const openPicker = () => {
+    if (!isAttachmentsNoticeAcked()) {
+      setNoticeOpen(true);
+      return;
+    }
+    fileRef.current?.click();
+  };
   return (
     <div className="shrink-0 border-t border-line/60 bg-panel/40 ">
       {/* Quick action chips (spec: assistant-quick-actions-v1) */}
@@ -66,6 +86,20 @@ export function HubChatComposer({
         </div>
       )}
 
+      {attachments && (
+        <>
+          <AttachmentFileInput ref={fileRef} onFiles={attachments.add} />
+          <AttachmentTray
+            attachments={attachments}
+            noticeOpen={noticeOpen}
+            onNoticeAck={() => {
+              setNoticeOpen(false);
+              fileRef.current?.click();
+            }}
+          />
+        </>
+      )}
+
       <ChatInput
         input={input}
         setInput={setInput}
@@ -77,6 +111,8 @@ export function HubChatComposer({
         onHelp={onHelp}
         sendRef={sendRef}
         focusInputRef={focusInputRef}
+        onAttach={attachments ? openPicker : undefined}
+        hasAttachments={(attachments?.files.length ?? 0) > 0}
       />
     </div>
   );

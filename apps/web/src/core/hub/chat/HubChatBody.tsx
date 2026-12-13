@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { ChatMessage, TypingIndicator } from "../../components/ChatMessage";
+import type { AttachmentCardChangeHandler } from "./attachments/MessageAttachments";
 import { cleanTextForSpeech } from "../../lib/hubChatSpeech";
 import type { HubChatSession } from "../hubChatSessions";
 import { messages as uiCopy } from "@shared/i18n/uk";
@@ -25,6 +26,8 @@ export interface HubChatBodyProps {
   onCancel: () => void;
   /** «Ще раз» на обірваній відповіді (С-1 (а)); діє лише поза ходом. */
   onRetry?: (text: string) => void;
+  /** Зміна стану картки вкладення в історії бесіди. */
+  onAttachmentCardChange?: AttachmentCardChangeHandler | undefined;
 }
 
 /**
@@ -44,6 +47,7 @@ export function HubChatBody({
   onSpeak,
   onCancel,
   onRetry,
+  onAttachmentCardChange,
 }: HubChatBodyProps) {
   const chatRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -136,6 +140,7 @@ export function HubChatBody({
           message={m}
           onSpeak={onSpeak}
           {...(onRetry && !loading ? { onRetry } : {})}
+          onAttachmentCardChange={onAttachmentCardChange}
         />
       ))}
       {loading && (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { ANALYTICS_EVENTS, type ChatPreset } from "@sergeant/shared";
 import { trackEvent } from "../observability/analytics";
 import { HubChatHistoryDrawer } from "./HubChatHistoryDrawer";
@@ -13,6 +13,11 @@ import { useAuthOptional } from "../auth/AuthContext";
 import { messages as catalog } from "@shared/i18n/uk";
 import { PaywallModal } from "../billing/PaywallModal";
 import { DestructiveConfirmModal } from "./chat/DestructiveConfirmModal";
+import { useChatAttachments } from "./chat/attachments/useChatAttachments";
+import {
+  patchAttachmentCard,
+  type AttachmentCardChangeHandler,
+} from "./chat/attachments/MessageAttachments";
 
 const PAYWALL_COPY = catalog.paywallModal;
 
@@ -106,6 +111,13 @@ function HubChat({
     handleDeleteSession,
   } = sessionsState;
 
+  const attachments = useChatAttachments();
+  const onAttachmentCardChange = useCallback<AttachmentCardChangeHandler>(
+    (messageId, recordId, patch) =>
+      setMessages((m) => patchAttachmentCard(m, messageId, recordId, patch)),
+    [setMessages],
+  );
+
   const sendState = useChatSend({
     messages,
     setMessages,
@@ -115,6 +127,7 @@ function HubChat({
     autoSendInitial,
     preset,
     onOpenCatalogue,
+    attachments,
   });
   const {
     input,
@@ -175,6 +188,7 @@ function HubChat({
         onRetry={(text) => {
           void send(text);
         }}
+        onAttachmentCardChange={onAttachmentCardChange}
       />
 
       {signedOut ? (
@@ -196,6 +210,7 @@ function HubChat({
           }}
           sendRef={sendRef}
           focusInputRef={focusInputRef}
+          attachments={attachments}
         />
       )}
 
