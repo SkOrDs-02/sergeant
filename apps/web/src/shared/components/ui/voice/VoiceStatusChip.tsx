@@ -60,7 +60,7 @@ export function VoiceStatusChip({
             <span
               key={h}
               className={cn(
-                "w-1 rounded-full motion-safe:transition-all",
+                "w-1 rounded-sm motion-safe:transition-all",
                 level > i ? cn(h, "bg-danger") : "h-1 bg-line",
               )}
             />
@@ -68,7 +68,7 @@ export function VoiceStatusChip({
         </span>
       ) : (
         <span
-          className="size-2 rounded-full bg-muted shrink-0 motion-safe:animate-pulse"
+          className="size-2 rounded-sm bg-muted shrink-0 motion-safe:animate-pulse"
           aria-hidden
         />
       )}
