@@ -19,7 +19,7 @@ export interface VisionCase extends GoldenCase {
 }
 
 /** Прод-шлях, до якого належить пайплайн: так групує зведення. */
-export type VisionPath = "receipt" | "statement" | "food";
+export type VisionPath = "receipt" | "statement" | "food" | "attachments";
 
 export interface VisionPipeline extends Pipeline {
   path: VisionPath;

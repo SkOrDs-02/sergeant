@@ -222,5 +222,84 @@
       "note": "Нотатки без тренування, їжі чи чека: картки немає, чат описує."
     }
   },
-  "synthetic_note": "Синтетичні приклади, згенеровані скриптами gen_tab.py і gen_vis.mjs. Усі назви, магазин і дані вигадані."
+  "synthetic_note": "Синтетичні приклади, згенеровані скриптами gen_tab.py і gen_vis.mjs. Усі назви, магазин і дані вигадані.",
+  "real_note": "Чеки: підсумок у мінімальних одиницях валюти (копійки, для злотих гроші) і дата, де її прочитано з чека. Їжа: лише тип і «це їжа», бо КБЖВ на фото не мають точного еталона.",
+  "real": {
+    "receipt-silpo-2022.jpg": {
+      "kind": "receipt",
+      "totalMinor": 60644,
+      "currency": "UAH"
+    },
+    "receipt-silpo-2021.jpg": {
+      "kind": "receipt",
+      "totalMinor": 14862,
+      "currency": "UAH",
+      "date": "2021-12-17"
+    },
+    "receipt-atb.jpg": {
+      "kind": "receipt",
+      "totalMinor": 145,
+      "currency": "UAH",
+      "date": "2016-01-17"
+    },
+    "receipt-newyear.jpg": {
+      "kind": "receipt",
+      "totalMinor": 1178,
+      "currency": "UAH",
+      "date": "2020-12-31"
+    },
+    "receipt-masks.jpg": {
+      "kind": "receipt",
+      "totalMinor": 3870,
+      "currency": "UAH"
+    },
+    "receipt-sanitizer.jpg": {
+      "kind": "receipt",
+      "totalMinor": 7380,
+      "currency": "UAH"
+    },
+    "receipt-sushi-bill.jpg": {
+      "kind": "receipt",
+      "totalMinor": 8400,
+      "currency": "UAH",
+      "note": "Нефіскальний рахунок російською."
+    },
+    "receipt-zabka-pl.jpg": {
+      "kind": "receipt",
+      "totalMinor": 1377,
+      "currency": "PLN"
+    },
+    "meal-borscht.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-combo-plate.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-eggs-tomatoes.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-oatmeal.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-olivier.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-rice-chicken-salad.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-table-newyear.jpg": {
+      "kind": "meal",
+      "isFood": true
+    },
+    "meal-varenyky.jpg": {
+      "kind": "meal",
+      "isFood": true
+    }
+  }
 }

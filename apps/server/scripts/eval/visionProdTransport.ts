@@ -35,6 +35,8 @@ import {
 } from "../../src/modules/finyk/receipts/prompts.js";
 import { firstTurnReasoningFields } from "../../src/modules/chat/chatReasoning.js";
 import { receiptVisionReasoningFields } from "../../src/modules/finyk/receipts/visionTransport.js";
+import { ATTACHMENTS_SYSTEM_PROMPT } from "../../src/modules/attachments/prompt.js";
+import { attachmentsReasoningFields } from "../../src/modules/attachments/visionClient.js";
 import type { Candidate } from "./types.js";
 
 export interface VisionImage {
@@ -96,12 +98,32 @@ export function photoShape(
   };
 }
 
+/**
+ * `callAttachmentsVision` (`modules/attachments/visionClient.ts`). User-промпт
+ * залежить від кількості файлів і дати, тож його несе кожен кейс.
+ */
+export function attachmentsShape(user: string): ProdVisionShape {
+  return {
+    system: ATTACHMENTS_SYSTEM_PROMPT,
+    user,
+    maxTokens: 8000,
+    temperature: 0.1,
+    timeoutMs: 30_000,
+    prodEndpoint: "chat-attachments-recognize",
+    reasoningFields: attachmentsReasoningFields,
+  };
+}
+
+/** Одне зображення чи пачка (вкладення чату шлють кілька в одному запиті). */
+export type VisionImages = VisionImage | VisionImage[];
+
 /** Тіло `/messages` у тому порядку полів і тій формі, що будує прод. */
 export function buildProdVisionPayload(
   model: string,
   shape: ProdVisionShape,
-  image: VisionImage,
+  images: VisionImages,
 ): Record<string, unknown> {
+  const list = Array.isArray(images) ? images : [images];
   return {
     model,
     max_tokens: shape.maxTokens,
@@ -111,14 +133,14 @@ export function buildProdVisionPayload(
       {
         role: "user",
         content: [
-          {
+          ...list.map((image) => ({
             type: "image",
             source: {
               type: "base64",
               media_type: image.mimeType,
               data: image.base64,
             },
-          },
+          })),
           { type: "text", text: shape.user },
         ],
       },
@@ -134,7 +156,7 @@ export function buildProdVisionPayload(
 export function benchVisionPayload(
   candidate: Candidate,
   shape: ProdVisionShape,
-  image: VisionImage,
+  image: VisionImages,
 ): Record<string, unknown> {
   const reasoning =
     candidate.provider !== "openrouter"
@@ -207,7 +229,7 @@ async function withAttemptTap<T>(
 export async function callProdVision(
   candidate: Candidate,
   shape: ProdVisionShape,
-  image: VisionImage,
+  image: VisionImages,
   endpointTag: string,
 ): Promise<ProdVisionCall> {
   const payload = benchVisionPayload(candidate, shape, image);

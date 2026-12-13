@@ -37,6 +37,8 @@ import { callImportScreenshotVision } from "../modules/finyk/import/visionClient
 import analyzePhotoHandler from "../modules/nutrition/analyze-photo.js";
 import refinePhotoHandler from "../modules/nutrition/refine-photo.js";
 import { validateImageBase64 } from "./imageMagic.js";
+import { callAttachmentsVision } from "../modules/attachments/visionClient.js";
+import { ATTACHMENTS_TODAY } from "../../scripts/eval/vision.attachments.js";
 import { REFINE_INPUT, VISION_PIPELINES } from "../../scripts/eval/vision.js";
 import {
   benchVisionPayload,
@@ -75,7 +77,9 @@ function lastCall(): {
 
 function expectSameCall(
   shape: ProdVisionShape,
-  image: { base64: string; mimeType: string },
+  image:
+    | { base64: string; mimeType: string }
+    | Array<{ base64: string; mimeType: string }>,
 ) {
   const { payload, opts } = lastCall();
   // Кандидат без явної глибини — рівно те, що стенд шле для прод-дефолту.
@@ -190,6 +194,21 @@ describe("зоровий стенд шле те саме тіло, що прод
     } as unknown as Request;
     await refinePhotoHandler(req, fakeRes());
     expectSameCall({ ...p.shape, user: c.user }, c.image);
+  });
+
+  it("вкладення чату — `callAttachmentsVision` з пачкою скрінів", async () => {
+    mutableEnv["LLM_ATTACHMENTS_PROVIDER"] = "openrouter";
+    const p = pipeline("attachments");
+    const c = p.cases.find((x) => (x.images?.length ?? 0) > 1);
+    if (!c?.images) throw new Error("немає кейса з пачкою");
+    await callAttachmentsVision({
+      images: c.images.map((i) => ({
+        base64: i.base64,
+        mediaType: i.mimeType,
+      })),
+      today: ATTACHMENTS_TODAY,
+    });
+    expectSameCall({ ...p.shape, user: c.user }, c.images);
   });
 
   it("кейси фінʼїка несуть продовий user-промпт пайплайна", () => {

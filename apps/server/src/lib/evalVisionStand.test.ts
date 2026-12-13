@@ -61,10 +61,13 @@ describe("зоровий стенд", () => {
     for (const pipeline of VISION_PIPELINES) {
       expect(pipeline.cases.length).toBeGreaterThan(0);
       for (const c of pipeline.cases) {
-        expect(
-          c.image?.base64.length,
-          `${pipeline.key}/${c.name}`,
-        ).toBeGreaterThan(100);
+        const images = c.images ?? (c.image ? [c.image] : []);
+        expect(images.length, `${pipeline.key}/${c.name}`).toBeGreaterThan(0);
+        for (const img of images)
+          expect(
+            img.base64.length,
+            `${pipeline.key}/${c.name}`,
+          ).toBeGreaterThan(100);
         expect(c.trap.length, `${pipeline.key}/${c.name}`).toBeGreaterThan(30);
       }
     }
