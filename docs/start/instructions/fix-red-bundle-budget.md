@@ -1,6 +1,6 @@
 # Playbook: Червоний бандл-бюджет (size-limit / eager)
 
-> **Last touched:** 2026-12-08 by @claude. **Next review:** 2027-04-04.
+> **Last touched:** 2026-12-13 by @claude. **Next review:** 2027-04-09.
 > **Status:** Active
 > **Runtime-specific:** no
 
