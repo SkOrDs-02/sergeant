@@ -3,6 +3,7 @@ name: api-client-agent
 description: "Stage 3 of sergeant-deliver-squad — owns packages/api-client. Mirrors server-agent's response shape into TypeScript types AND writes the .contract.test.ts that proves server serializer ↔ api-client types ↔ test stay in sync (Hard Rule #3 contract triplet). Trigger after server-agent; run before web-agent/mobile-agent. Boundary: does NOT implement server logic or UI — it is the typed contract the UI consumers build against."
 tools: Read, Write, Edit, Bash, Grep, Glob, mcp__codebase-memory__search_graph, mcp__codebase-memory__trace_path, mcp__codebase-memory__get_code_snippet, mcp__codebase-memory__search_code, mcp__codebase-memory__query_graph, mcp__codebase-memory__get_architecture
 model: sonnet
+effort: medium
 skills: sergeant-server-api
 ---
 
