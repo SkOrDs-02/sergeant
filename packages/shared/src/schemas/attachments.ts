@@ -173,6 +173,9 @@ export const AttachmentTrainingPlanSchema = z.object({
     )
     .max(14),
 });
+export type AttachmentTrainingPlan = z.infer<
+  typeof AttachmentTrainingPlanSchema
+>;
 
 // ─────────────────────────── meal_plan ───────────────────────────
 
@@ -196,6 +199,7 @@ export const AttachmentMealPlanSchema = z.object({
     )
     .max(14),
 });
+export type AttachmentMealPlan = z.infer<typeof AttachmentMealPlanSchema>;
 
 // ───────────────────────────── other ─────────────────────────────
 

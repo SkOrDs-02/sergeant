@@ -16,6 +16,17 @@ vi.mock("../../../lib/chatActions/finykActions/warmCache", () => ({
   warmFinykCache: () => ({ customCategories: [], manualExpenses: [] }),
 }));
 
+const gate = vi.hoisted(() => ({ open: false }));
+vi.mock("../../../billing", () => ({
+  useFeatureGate: () => ({
+    requireAccess: () => gate.open,
+    paywallOpen: false,
+    paywallSurface: "week_plan",
+    closePaywall: () => {},
+  }),
+  PaywallModal: () => null,
+}));
+
 const RECEIPT: AttachmentRecord = {
   id: "r1",
   kind: "receipt",
@@ -126,5 +137,46 @@ describe("картки чека й їжі", () => {
     render(<Harness spec={ATTACHMENT_KIND_SPECS.meal} record={MEAL} />);
     expect(screen.getByText(/не їжа/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Записати" })).toBeNull();
+  });
+
+  it("тижневий раціон без Pro: «Записати» не пише, примітка про заміну", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    const record = {
+      id: "r3",
+      kind: "meal_plan",
+      sourceApp: null,
+      files: [2],
+      confidence: 0.9,
+      status: "ok",
+      checks: [],
+      data: {
+        title: null,
+        days: [
+          {
+            label: "Пн",
+            meals: [{ name: "А", time: null, kcal: null, notes: null }],
+          },
+          {
+            label: "Вт",
+            meals: [{ name: "Б", time: null, kcal: null, notes: null }],
+          },
+        ],
+      },
+    } as AttachmentRecord;
+    const spec = {
+      ...ATTACHMENT_KIND_SPECS.meal_plan,
+      write,
+      notice: () => "Замінить план.",
+    };
+    gate.open = false;
+    const { unmount } = render(<Harness spec={spec} record={record} />);
+    expect(screen.getByText("Замінить план.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(write).not.toHaveBeenCalled();
+    unmount();
+    gate.open = true;
+    render(<Harness spec={spec} record={record} />);
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
   });
 });

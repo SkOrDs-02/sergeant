@@ -3,8 +3,8 @@
  *
  * Реєстр типів вкладень на клієнті: `kind` → підпис картки, рядки аркуша
  * перевірки й записувач (спека `docs/work/specs/hubchat-attachments.md`
- * § PR-2). Записувачі: тренування (PR-3), чек і їжа (PR-4); плани додає
- * PR-5. Без записувача картка показує вміст, але «Записати» не пропонує.
+ * § PR-2). Записувачі: тренування (PR-3), чек і їжа (PR-4), плани (PR-5).
+ * Без записувача картка показує вміст, але «Записати» не пропонує.
  */
 import type {
   AttachmentKind,
@@ -23,8 +23,18 @@ import {
   writeWorkout,
 } from "./workoutAttachment";
 import { WorkoutReviewEditor } from "./WorkoutReviewEditor";
+import type { AttachmentGateFeature } from "./AttachmentGatedSave";
 import { receiptWriteBlocked, writeReceipt } from "./receiptAttachment";
 import { mealWarnings, mealWriteBlocked, writeMeal } from "./mealAttachment";
+import {
+  mealPlanGate,
+  mealPlanNotice,
+  mealPlanWriteBlocked,
+  trainingPlanWarnings,
+  trainingPlanWriteBlocked,
+  writeMealPlan,
+  writeTrainingPlan,
+} from "./planAttachments";
 
 // Форми Фініка й Харчування їдуть у чат лише тоді, коли аркуш відкрили.
 const ReceiptReviewEditor = lazy(() => import("./ReceiptReviewEditor"));
@@ -57,6 +67,10 @@ export interface AttachmentKindSpec {
     card: AttachmentCardState,
     mode: "new" | "merge",
   ) => Promise<string | void>;
+  /** Платна фіча, без якої «Записати» відкриває пейвол (тижневий раціон). */
+  gate?: (record: AttachmentRecord) => AttachmentGateFeature | null;
+  /** Нейтральна примітка перед записом («замінить поточний план»). */
+  notice?: (record: AttachmentRecord) => string | null;
   /** Причина, чому цей запис не можна записати взагалі (не їжа тощо). */
   writeBlocked?: (record: AttachmentRecord) => string | null;
   /** Попередження, що блокують «Записати», доки аркуш не відкрито. */
@@ -189,6 +203,9 @@ const trainingPlan: AttachmentKindSpec = {
       ),
     }));
   },
+  write: writeTrainingPlan,
+  writeBlocked: trainingPlanWriteBlocked,
+  warnings: trainingPlanWarnings,
 };
 
 const mealPlan: AttachmentKindSpec = {
@@ -209,6 +226,10 @@ const mealPlan: AttachmentKindSpec = {
       ),
     }));
   },
+  write: writeMealPlan,
+  writeBlocked: mealPlanWriteBlocked,
+  gate: mealPlanGate,
+  notice: mealPlanNotice,
 };
 
 const other: AttachmentKindSpec = {

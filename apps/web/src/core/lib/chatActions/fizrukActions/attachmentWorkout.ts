@@ -66,8 +66,9 @@ export function attachmentExercisePool(): RawExerciseDef[] {
   return FizrukData.mergeExerciseCatalog(custom, FizrukData.EXERCISES);
 }
 
-function resolveExercise(
-  ex: AttachmentExercise,
+/** Вправа запису: `catalogId` моделі чи людини, інакше резолвер за назвою. */
+export function resolveExercise(
+  ex: Pick<AttachmentExercise, "catalogId" | "nameSource">,
   pool: readonly RawExerciseDef[],
   resolver: ChatExerciseResolver,
 ): RawExerciseDef {

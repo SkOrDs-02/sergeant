@@ -12,6 +12,7 @@ import { Button } from "@shared/components/ui/Button";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { specFor, type AttachmentKindSpec } from "./attachmentKinds";
 import { AttachmentReviewSheet } from "./AttachmentReviewSheet";
+import { AttachmentGatedSave } from "./AttachmentGatedSave";
 import type {
   AttachmentCardPatch,
   AttachmentCardState,
@@ -44,6 +45,11 @@ export function AttachmentDraftCard({
     ? (spec.writeBlocked?.(record) ?? null)
     : null;
   const canWrite = Boolean(spec.write) && !blockedReason;
+  const gate = record.data ? (spec.gate?.(record) ?? null) : null;
+  const notice =
+    card.state === "pending" && canWrite && record.data
+      ? (spec.notice?.(record) ?? null)
+      : null;
   const title = `${spec.title}${record.sourceApp ? `, ${record.sourceApp}` : ""}`;
 
   if (record.status === "quota_exceeded" || !record.data) {
@@ -129,6 +135,9 @@ export function AttachmentDraftCard({
           {canWrite && duplicate && (
             <p className="mt-1 text-style-caption text-text">{duplicate}</p>
           )}
+          {notice && (
+            <p className="mt-1 text-style-caption text-text">{notice}</p>
+          )}
           {saveError && (
             <p
               role="alert"
@@ -147,7 +156,16 @@ export function AttachmentDraftCard({
                 {COPY.mergeExisting}
               </Button>
             )}
-            {canWrite && (
+            {canWrite && gate && (
+              <AttachmentGatedSave
+                feature={gate}
+                disabled={blocked || saving}
+                onSave={() => void save("new")}
+              >
+                {COPY.save}
+              </AttachmentGatedSave>
+            )}
+            {canWrite && !gate && (
               <Button
                 size="sm"
                 variant={duplicate ? "outline" : "solid"}
