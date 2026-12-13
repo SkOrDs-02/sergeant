@@ -1,108 +1,99 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useSpeech } from "./useSpeech";
 
-vi.mock("@shared/lib", () => ({
-  logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+const groq = {
+  listening: false,
+  uploading: false,
+  supported: true,
+  start: vi.fn(),
+  stop: vi.fn(),
+  toggle: vi.fn(),
+};
+const webspeech = {
+  listening: false,
+  supported: true,
+  start: vi.fn(),
+  stop: vi.fn(),
+  toggle: vi.fn(),
+};
+let groqOptions: {
+  module?: string;
+  onProviderUnavailable?: () => void;
+} = {};
+
+vi.mock("@shared/components/ui/voice/useGroqVoiceInput", () => ({
+  useGroqVoiceInput: (options: typeof groqOptions) => {
+    groqOptions = options;
+    return groq;
+  },
+}));
+vi.mock("@shared/components/ui/voice/useVoiceInput", () => ({
+  useVoiceInput: () => webspeech,
 }));
 
-interface FakeRec {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((e: unknown) => void) | null;
-  onerror: ((e: unknown) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  abort: () => void;
-}
-
-let instances: FakeRec[] = [];
-
-function installSR() {
-  class SR implements FakeRec {
-    lang = "";
-    continuous = false;
-    interimResults = false;
-    maxAlternatives = 0;
-    onresult: ((e: unknown) => void) | null = null;
-    onerror: ((e: unknown) => void) | null = null;
-    onend: (() => void) | null = null;
-    start = vi.fn();
-    abort = vi.fn();
-    constructor() {
-      instances.push(this);
-    }
-  }
-  (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition =
-    SR as unknown;
-}
-
-function removeSR() {
-  delete (window as unknown as { SpeechRecognition?: unknown })
-    .SpeechRecognition;
-  delete (window as unknown as { webkitSpeechRecognition?: unknown })
-    .webkitSpeechRecognition;
-}
-
-beforeEach(() => {
-  instances = [];
-});
-afterEach(() => {
-  removeSR();
-  vi.restoreAllMocks();
-});
-
 describe("useSpeech", () => {
-  it("reports unsupported when no SpeechRecognition on window", () => {
-    removeSR();
-    const { result } = renderHook(() => useSpeech(() => {}));
-    expect(result.current.supported).toBe(false);
-    act(() => result.current.toggle()); // no-op, should not throw
-    expect(result.current.listening).toBe(false);
+  beforeEach(() => {
+    groq.supported = true;
+    groq.uploading = false;
+    webspeech.supported = true;
+    groq.toggle.mockClear();
+    webspeech.toggle.mockClear();
   });
 
-  it("starts listening and delivers a transcript", () => {
-    installSR();
-    const onResult = vi.fn();
-    const { result } = renderHook(() => useSpeech(onResult));
+  it("йде через серверне розпізнавання, коли браузер уміє записувати", () => {
+    const { result } = renderHook(() => useSpeech(vi.fn()));
+    act(() => result.current.toggle());
+    expect(groq.toggle).toHaveBeenCalledTimes(1);
+    expect(webspeech.toggle).not.toHaveBeenCalled();
+    expect(groqOptions.module).toBe("hub");
+  });
+
+  // iOS standalone-PWA: Web Speech не працює (`useVoiceInput.supported`
+  // там false), запис аудіо працює. Кнопка має лишатись живою.
+  it("лишається доступним, коли Web Speech немає, а запис є", () => {
+    webspeech.supported = false;
+    const { result } = renderHook(() => useSpeech(vi.fn()));
     expect(result.current.supported).toBe(true);
-
     act(() => result.current.toggle());
-    expect(result.current.listening).toBe(true);
-    const rec = instances[0]!;
-    expect(rec.lang).toBe("uk-UA");
-    expect(rec.start).toHaveBeenCalled();
-
-    act(() => {
-      rec.onresult?.({ results: [[{ transcript: "привіт" }]] });
-    });
-    expect(onResult).toHaveBeenCalledWith("привіт");
+    expect(groq.toggle).toHaveBeenCalledTimes(1);
   });
 
-  it("toggling again aborts the recognizer", () => {
-    installSR();
-    const { result } = renderHook(() => useSpeech(() => {}));
+  it("бере Web Speech, коли запису аудіо немає", () => {
+    groq.supported = false;
+    const { result } = renderHook(() => useSpeech(vi.fn()));
     act(() => result.current.toggle());
-    const rec = instances[0]!;
-    act(() => result.current.toggle());
-    expect(rec.abort).toHaveBeenCalled();
-    expect(result.current.listening).toBe(false);
+    expect(webspeech.toggle).toHaveBeenCalledTimes(1);
+    expect(groq.toggle).not.toHaveBeenCalled();
   });
 
-  it("stops listening on error and on end", () => {
-    installSR();
-    const { result } = renderHook(() => useSpeech(() => {}));
-    act(() => result.current.toggle());
-    const rec = instances[0]!;
-    act(() => rec.onerror?.({ error: "no-speech" }));
-    expect(result.current.listening).toBe(false);
+  it("недоступний, коли немає жодного шляху", () => {
+    groq.supported = false;
+    webspeech.supported = false;
+    const { result } = renderHook(() => useSpeech(vi.fn()));
+    expect(result.current.supported).toBe(false);
+  });
 
+  it("після 503 перемикається на Web Speech, якщо він є", () => {
+    const onError = vi.fn();
+    const { result } = renderHook(() => useSpeech(vi.fn(), onError));
+    act(() => groqOptions.onProviderUnavailable?.());
+    expect(onError).toHaveBeenCalledWith(
+      "Голосовий сервер недоступний, перемикаюсь на розпізнавання в браузері.",
+    );
     act(() => result.current.toggle());
-    const rec2 = instances[1]!;
-    act(() => rec2.onend?.());
-    expect(result.current.listening).toBe(false);
+    expect(webspeech.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("після 503 без Web Speech кнопка не зникає і не обіцяє перемикання", () => {
+    webspeech.supported = false;
+    const onError = vi.fn();
+    const { result } = renderHook(() => useSpeech(vi.fn(), onError));
+    act(() => groqOptions.onProviderUnavailable?.());
+    expect(onError).toHaveBeenCalledWith(
+      "Голосовий ввід зараз недоступний. Спробуй пізніше.",
+    );
+    expect(result.current.supported).toBe(true);
   });
 });

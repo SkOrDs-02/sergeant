@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeApi } from "@shared/api";
 import { friendlyApiError } from "@shared/lib/api/friendlyApiError";
+import { isIOSStandalonePWA } from "@shared/lib/platform/iosStandalone";
 import type { TranscribeModule } from "@sergeant/shared";
 import type { AccessDenial } from "@shared/lib/api/accessDenial";
 import { accessDenialCopy } from "../../../../core/access/accessDenialCopy";
@@ -229,8 +230,13 @@ export function useGroqVoiceInput({
     } catch (err) {
       const name = (err as { name?: string })?.name || "";
       if (name === "NotAllowedError" || name === "SecurityError") {
+        // iOS standalone-PWA не запамʼятовує дозвіл (WebKit 327237) і
+        // питає його на кожен запуск: «налаштування браузера» там нічого
+        // не дають, допомагає повторний тап і «Дозволити».
         onError?.(
-          "Немає дозволу на мікрофон. Дай його в налаштуваннях браузера.",
+          isIOSStandalonePWA()
+            ? "Немає дозволу на мікрофон. Натисни ще раз і вибери «Дозволити»: iPhone питає про це після кожного запуску застосунку."
+            : "Немає дозволу на мікрофон. Дай його в налаштуваннях браузера.",
         );
       } else if (name === "NotFoundError") {
         onError?.("Мікрофон не знайдено.");

@@ -10,6 +10,7 @@ import { Button } from "@shared/components/ui/Button";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { DictateButton } from "@shared/components/ui/voice/DictateButton";
 import { messages } from "@shared/i18n/uk";
 import { NAME_MAX_LEN, NOTE_MAX_LEN } from "@shared/lib/text/limits";
 import { isTextEntryElement } from "@shared/lib/platform/softKeyboard";
@@ -509,6 +510,14 @@ export function PantryCard({
               autoFocus={!formInline || focusNewField}
               maxLength={NAME_MAX_LEN}
               disabled={busy}
+            />
+            <DictateButton
+              module="nutrition"
+              label="Надиктувати продукт"
+              promptHint="Продукт у коморі: молоко 1 л, гречка 1 кг, яйця 10 штук, куряче філе."
+              disabled={busy}
+              onText={(text) => setNewItemName(text.slice(0, NAME_MAX_LEN))}
+              onError={setAddHint}
             />
             <Button
               type="button"
