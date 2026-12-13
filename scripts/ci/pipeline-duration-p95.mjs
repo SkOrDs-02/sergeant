@@ -173,24 +173,53 @@ export function renderMarkdown(data) {
 
 // ─── GitHub API helpers ───────────────────────────────────────────
 
+/** Статуси, які GitHub API віддає тимчасово: повтор має сенс. */
+const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 /**
- * Fetch JSON from the GitHub API with pagination support.
+ * Fetch JSON from the GitHub API.
+ *
+ * Скрипт робить понад 50 запитів за прогін, тож один тимчасовий 502 від
+ * GitHub (2026-12-07, джоба «Pipeline duration») валив увесь замір. Тимчасові
+ * статуси й мережеві збої повторюються з наростальною затримкою; 4xx, крім
+ * 429, падають одразу, бо повтор їх не змінить.
+ *
  * @param {string} url
  * @param {string} token
+ * @param {{ fetchImpl?: typeof fetch, retries?: number, baseDelayMs?: number }} [opts]
  * @returns {Promise<any>}
  */
-async function ghFetch(url, token) {
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  });
-  if (!res.ok) {
-    throw new Error(`GitHub API ${res.status}: ${res.statusText} — ${url}`);
+export async function ghFetch(url, token, opts = {}) {
+  const { fetchImpl = fetch, retries = 3, baseDelayMs = 1000 } = opts;
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)),
+      );
+    }
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      });
+    } catch (err) {
+      lastError = new Error(
+        `GitHub API network error: ${err instanceof Error ? err.message : String(err)} — ${url}`,
+      );
+      continue;
+    }
+    if (res.ok) return res.json();
+    lastError = new Error(
+      `GitHub API ${res.status}: ${res.statusText} — ${url}`,
+    );
+    if (!TRANSIENT_STATUSES.has(res.status)) throw lastError;
   }
-  return res.json();
+  throw lastError;
 }
 
 /**
