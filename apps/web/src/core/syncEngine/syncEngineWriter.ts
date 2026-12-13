@@ -149,7 +149,8 @@ export function createSyncEngineWriterRuntime(
       addBreadcrumb?.({
         category: "sync.v2.push",
         level: "warning",
-        message: "sync v2 push tick failed while offline",
+        message: "sync v2 push failed while offline",
+        data: { scope },
       });
       return;
     }
