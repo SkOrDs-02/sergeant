@@ -12,6 +12,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const openHubModule = vi.fn();
+// Мікрофон тягне гейт доступу й сесію; ці тести про список, не про голос.
+vi.mock("@shared/components/ui/voice/DictateButton", () => ({
+  DictateButton: () => null,
+}));
 vi.mock("@shared/lib/modules/hubNav", () => ({
   openHubModule: (...a: unknown[]) => openHubModule(...a),
 }));

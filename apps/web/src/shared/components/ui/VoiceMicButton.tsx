@@ -116,6 +116,7 @@ export function VoiceMicButton({
   // кнопки, але рендериться у portal (фіксоване розташування у вʼюпорті
   // живе своїм життям незалежно від overflow:hidden обгорток форм).
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const captionRef = useRef<HTMLSpanElement | null>(null);
   const [pending, setPending] = useState<{
     text: string;
     anchorRect: DOMRect;
@@ -138,8 +139,10 @@ export function VoiceMicButton({
         onResultRef.current?.(trimmed);
         return;
       }
+      // З підписом якорем є вся колонка «кнопка + підпис»: інакше чип
+      // лягав на підпис «Сказати».
       const rect =
-        buttonRef.current?.getBoundingClientRect() ??
+        (captionRef.current ?? buttonRef.current)?.getBoundingClientRect() ??
         // Fallback — кнопка ще не змонтована (теоретично неможливо тут,
         // бо event прилетіти може лише після click). На всякий випадок —
         // центр вʼюпорта.
@@ -331,6 +334,7 @@ export function VoiceMicButton({
 
   return (
     <span
+      ref={captionRef}
       className={cn(
         "inline-flex flex-col items-center gap-0.5",
         captionWrapperClassName,
