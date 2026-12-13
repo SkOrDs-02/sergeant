@@ -57,19 +57,24 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("фоновий планувальник категорій", () => {
-  it("питає лише назви, яких не вирішив корпус", async () => {
+  // Рішення власника 2026-12-13: модель над корпусом, межі власника вище.
+  it("питає і про корпус, але не про межі власника", async () => {
     const { refiner, calls } = setup();
-    refiner.enqueue(["Молоко", "Нут", "Слойка з індичкою"]);
+    refiner.enqueue([
+      "Молоко",
+      "Нут",
+      "Слойка з індичкою",
+      "Згущене молоко",
+      "Круасан",
+      "Горіхи в шоколаді",
+    ]);
     await vi.advanceTimersByTimeAsync(0);
-    expect(calls[0]?.names.sort()).toEqual(["Нут", "Слойка з індичкою"]);
+    expect(calls[0]?.names.sort()).toEqual([
+      "Молоко",
+      "Нут",
+      "Слойка з індичкою",
+    ]);
     expect(calls[0]?.poll).toBeUndefined();
-  });
-
-  it("слабкий збіг корпусу (одне слово в багатослівній назві) питає модель", async () => {
-    const { refiner, calls } = setup();
-    refiner.enqueue(["Молоко", "Молоко 900 г", "Молоко Яготинське"]);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(calls[0]?.names).toEqual(["Молоко Яготинське"]);
   });
 
   it("не питає назви без літер і назви з локальним рішенням", async () => {

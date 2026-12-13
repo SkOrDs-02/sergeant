@@ -899,6 +899,31 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(out.category.id).toBe("dairy_eggs");
   });
 
+  // OD-33, рішення власника 2026-12-13: корпус не вирішує сам, коли його
+  // запис збігся не весь або коли назва понад запис має стан приготування.
+  it.each([
+    ["Гриби печериці", "corpus-partial", "canned"],
+    ["Гриби печериці мариновані", "corpus", "canned"],
+    ["Куряче стегно запечене", "corpus-partial", "meat"],
+    ["Куряче стегно смажене", "corpus-partial", "meat"],
+    ["Куряче стегно", "corpus", "meat"],
+    ["Грибний мікс", "form-rule", "vegetables"],
+    ["Суміш грибна заморожена 400г", "form-rule", "vegetables"],
+  ] as const)("OD-33: %s → %s / %s", (name, basis, categoryId) => {
+    const out = categorizeFoodWithBasis(name);
+    expect(out.basis).toBe(basis);
+    expect(out.category.id).toBe(categoryId);
+  });
+
+  it.each(["Грибний мікс смажений", "Грибна суміш запечена"])(
+    "OD-33: приготована грибна суміш (%s) не йде формою, її питаємо в моделі",
+    (name) => {
+      const out = categorizeFoodWithBasis(name);
+      expect(out.basis).not.toBe("form-rule");
+      expect(basisNeedsModel(out.basis)).toBe(true);
+    },
+  );
+
   it("числа, одиниці й короткі абревіатури назву багатослівною не роблять", () => {
     for (const name of ["Молоко 900г", "Молоко 2,6% 900 г", "Молоко ГП"]) {
       expect(categorizeFoodWithBasis(name).basis, name).toBe("corpus");
@@ -952,11 +977,13 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(none).toEqual([]);
   });
 
-  it("питаємо модель лише про corpus-partial, keywords і none", () => {
+  // Рішення власника 2026-12-13: модель над корпусом, межі власника вище моделі.
+  it("питаємо модель про все, крім меж власника й порожньої назви", () => {
+    expect(basisNeedsModel("corpus")).toBe(true);
     expect(basisNeedsModel("corpus-partial")).toBe(true);
     expect(basisNeedsModel("keywords")).toBe(true);
     expect(basisNeedsModel("none")).toBe(true);
-    expect(basisNeedsModel("corpus")).toBe(false);
+    expect(basisNeedsModel("corpus-boundary")).toBe(false);
     expect(basisNeedsModel("form-rule")).toBe(false);
     expect(basisNeedsModel("empty")).toBe(false);
   });
@@ -1019,10 +1046,27 @@ describe("фаза Б, застосування рішення кешу", () => 
     );
   });
 
-  it("корпус кешем не перекривається", () => {
-    expect(categorizeFoodWithBasis("Молоко").basis).toBe("corpus");
-    expect(categorizeFoodWithDecision("Молоко", () => "sweets_snacks").id).toBe(
-      "dairy_eggs",
+  it("повний збіг корпусу рішення моделі перекриває", () => {
+    expect(categorizeFoodWithBasis("Сардина в олії").basis).toBe("corpus");
+    expect(
+      categorizeFoodWithDecision("Сардина в олії", () => "canned").id,
+    ).toBe("canned");
+  });
+
+  it.each([
+    ["Згущене молоко", "pantry"],
+    ["Круасан", "sweets_snacks"],
+    ["Мед", "pantry"],
+  ] as const)("межа власника %s кешем не перекривається", (name, id) => {
+    expect(categorizeFoodWithBasis(name).basis).toMatch(
+      /^(corpus-boundary|form-rule)$/,
+    );
+    expect(categorizeFoodWithDecision(name, () => "dairy_eggs").id).toBe(id);
+  });
+
+  it("слабкий збіг із записом межі власника йде до моделі", () => {
+    expect(categorizeFoodWithBasis("Круасан з шинкою та сиром").basis).toBe(
+      "corpus-partial",
     );
   });
 
@@ -1048,7 +1092,7 @@ describe("фаза Б, застосування рішення кешу", () => 
   it("groupItemsByCategory переносить спірну позицію в групу з рішення", () => {
     const items = [{ name: "Нут" }, { name: "Молоко" }];
     const groups = groupItemsByCategory(items, (n) =>
-      n === "Нут" ? "legumes" : "sweets_snacks",
+      n === "Нут" ? "legumes" : undefined,
     );
     const byId = Object.fromEntries(
       groups.map((g) => [g.cat.id, g.items.map((x) => x.item.name)]),

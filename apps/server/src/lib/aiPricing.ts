@@ -218,6 +218,19 @@ export const ANTHROPIC_PRICING_USD_PER_MTOK: Record<
     cacheWrite: 0.21,
     cacheRead: 0.075,
   },
+  // Уточнення категорії комори (`env/aiRoutingEnv.ts::
+  // OPENROUTER_PANTRY_CATEGORY_MODEL`, рішення власника 2026-12-13, OD-33).
+  // Ендпойнти 2026-12-13 під межею 8 біт (fp8 і без позначки; fp4 і mxfp4
+  // відкинуто): максимум вхід і вихід 0.58/2.40 (Crusoe fp8/fast), cache
+  // read 0.03 (Featherless, Google Vertex, Modal); ціни запису кешу немає →
+  // = input. Каталог 0.05/0.48. Префікс `deepseek/deepseek-v4-flash` вище цю
+  // назву не ловить (`v4.1` проти `v4-`), тож потрібен окремий ключ.
+  "deepseek/deepseek-v4.1-flash": {
+    input: 0.58,
+    output: 2.4,
+    cacheWrite: 0.58,
+    cacheRead: 0.03,
+  },
   // Синтез premium-тиру (`env/chatModels.ts`). Ендпойнти 2026-11-19 під
   // межею 8 біт: Cloudflare, StreamLake, Baidu, Morph, Novita, SiliconFlow,
   // DigitalOcean, AtlasCloud, Alibaba, Mistral, BaseTen, Together, Venice,

@@ -320,6 +320,20 @@ export const aiRoutingEnvShape = {
    */
   OPENROUTER_COACH_MODEL: stringWithDefault("anthropic/claude-sonnet-4.6"),
   OPENROUTER_NUTRITION_MODEL: stringWithDefault(TEXT_PIPELINE_MODEL),
+  /**
+   * Категорії комори (фаза Б `docs/work/specs/pantry-categorization-ai.md`,
+   * фоновий `resolve`). Окремо від `OPENROUTER_NUTRITION_MODEL`, щоб заміна
+   * не зачепила решту нутриції. `deepseek/deepseek-v4.1-flash` з 2026-12-13
+   * (рішення власника за порівнянням 11 моделей, звіт `pantry-model-bench`):
+   * 36 з 39 на відмічених власником спірних назвах проти 33 у
+   * `gemini-3.5-flash-lite`, близько $0,05 за 1000 назв, медіана 0,5 с.
+   * Міркування вимкнені в самому виклику (`reasoning.effort: none`), бо
+   * `max_tokens` там 150. Відкат без релізу: задати змінну іншою моделлю
+   * без обовʼязкових міркувань.
+   */
+  OPENROUTER_PANTRY_CATEGORY_MODEL: stringWithDefault(
+    "deepseek/deepseek-v4.1-flash",
+  ),
   OPENROUTER_MONO_MODEL: stringWithDefault(TEXT_PIPELINE_MODEL),
 
   /**
