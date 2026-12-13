@@ -18,6 +18,11 @@ export interface AttachmentCardState {
   state: AttachmentCardStatus;
   /** Людина відкрила аркуш перевірки (знімає блок «Записати»). */
   reviewed: boolean;
+  /**
+   * Колір смужок підходів не прочитався (`setColorBars.ts`): важкість
+   * порожня, аркуш просить поставити її руками.
+   */
+  effortUnread?: boolean;
 }
 
 export type AttachmentCardPatch = Partial<

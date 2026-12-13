@@ -4,28 +4,34 @@ import { normalizeRecognition, normalizeWorkout } from "./normalize.js";
 
 describe("normalizeWorkout", () => {
   it("фунти переводяться в кг разом із показаним тоннажем", () => {
-    const w = normalizeWorkout({
-      unit: "lb",
-      exercises: [
-        {
-          nameSource: "Bench Press (Barbell)",
-          catalogId: "bench_press_barbell",
-          matchConfidence: 0.9,
-          sets: [{ weight: 135, reps: 10 }],
-          shownTotals: { tonnage: 1350 },
-        },
-      ],
-    });
+    const w = normalizeWorkout(
+      {
+        unit: "lb",
+        exercises: [
+          {
+            nameSource: "Bench Press (Barbell)",
+            catalogId: "bench_press_barbell",
+            matchConfidence: 0.9,
+            sets: [{ weight: 135, reps: 10 }],
+            shownTotals: { tonnage: 1350 },
+          },
+        ],
+      },
+      [0],
+    );
     expect(w.exercises[0]!.sets[0]!.weight).toBe(61.23);
     expect(w.exercises[0]!.shownTotals?.tonnageKg).toBe(612.35);
   });
 
   it("невідомий catalogId стає null з нульовою впевненістю", () => {
-    const w = normalizeWorkout({
-      exercises: [
-        { nameSource: "X", catalogId: "made_up", matchConfidence: 1 },
-      ],
-    });
+    const w = normalizeWorkout(
+      {
+        exercises: [
+          { nameSource: "X", catalogId: "made_up", matchConfidence: 1 },
+        ],
+      },
+      [0],
+    );
     expect(w.exercises[0]).toMatchObject({
       catalogId: null,
       matchConfidence: 0,
@@ -33,16 +39,38 @@ describe("normalizeWorkout", () => {
   });
 
   it("неможлива дата, кривий час і чужий setType відкидаються", () => {
-    const w = normalizeWorkout({
-      date: "2026-02-31",
-      startTime: "25:00",
-      exercises: [
-        { nameSource: "X", sets: [{ setType: "superset", rpe: 42 }] },
-      ],
-    });
+    const w = normalizeWorkout(
+      {
+        date: "2026-02-31",
+        startTime: "25:00",
+        exercises: [
+          { nameSource: "X", sets: [{ setType: "superset", rpe: 42 }] },
+        ],
+      },
+      [0],
+    );
     expect(w.date).toBeNull();
     expect(w.startTime).toBeNull();
     expect(w.exercises[0]!.sets[0]).toMatchObject({ setType: null, rpe: null });
+  });
+
+  it("номер файлу підходу лише з файлів запису; один файл стає дефолтом", () => {
+    const sets = [{ file: 2 }, { file: 7 }, {}, { file: "3" }];
+    const many = normalizeWorkout(
+      { exercises: [{ nameSource: "X", sets }] },
+      [2, 3],
+    );
+    expect(many.exercises[0]!.sets.map((s) => s.file)).toEqual([
+      2,
+      null,
+      null,
+      3,
+    ]);
+    const one = normalizeWorkout(
+      { exercises: [{ nameSource: "X", sets }] },
+      [4],
+    );
+    expect(one.exercises[0]!.sets.map((s) => s.file)).toEqual([4, 4, 4, 4]);
   });
 });
 

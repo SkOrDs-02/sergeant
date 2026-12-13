@@ -46,6 +46,7 @@ const RECORD: AttachmentRecord = {
             distanceM: null,
             setType: null,
             rpe: 7,
+            file: 0,
           },
         ],
       },

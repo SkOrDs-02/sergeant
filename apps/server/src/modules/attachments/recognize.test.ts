@@ -91,7 +91,7 @@ const WORKOUT = {
         catalogId: "bench_press_barbell",
         matchConfidence: 0.95,
         sets: [
-          { weight: 20, reps: 12, setType: "warmup", rpe: null },
+          { weight: 20, reps: 12, setType: "warmup", rpe: null, file: 0 },
           { weight: 30, reps: 10, rpe: 7 },
           { weight: 30, reps: 10, rpe: 9 },
           { weight: 20, reps: 10 },

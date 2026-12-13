@@ -2811,6 +2811,7 @@
                       {
                         "distanceM": null,
                         "durationSec": null,
+                        "file": 0,
                         "reps": 12,
                         "rpe": null,
                         "setType": "warmup",

@@ -92,6 +92,7 @@ describe(
                           distanceM: null,
                           setType: "warmup",
                           rpe: null,
+                          file: 0,
                         },
                       ],
                       shownTotals: { tonnageKg: 1040, reps: null, sets: null },

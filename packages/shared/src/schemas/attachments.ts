@@ -67,6 +67,16 @@ export const AttachmentWorkoutSetSchema = z.object({
   distanceM: z.number().min(0).max(1_000_000).nullable(),
   setType: z.enum(WORKOUT_SET_TYPES).nullable(),
   rpe: z.number().min(1).max(10).nullable(),
+  /**
+   * Індекс файлу запиту, на якому видно цей підхід. За ним веб-клієнт читає
+   * колір смужки підходу з оригіналу скріна (GymUp, § Тренування спеки).
+   */
+  file: z
+    .number()
+    .int()
+    .min(0)
+    .max(ATTACHMENTS_MAX_FILES - 1)
+    .nullable(),
 });
 
 const ShownTotalsSchema = z.object({

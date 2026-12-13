@@ -10474,6 +10474,18 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "file": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -10482,7 +10494,8 @@
                                         "durationSec",
                                         "distanceM",
                                         "setType",
-                                        "rpe"
+                                        "rpe",
+                                        "file"
                                       ],
                                       "additionalProperties": false
                                     }

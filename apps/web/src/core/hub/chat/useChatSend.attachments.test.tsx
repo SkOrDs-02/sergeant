@@ -86,6 +86,7 @@ const WORKOUT: AttachmentRecord = {
             distanceM: null,
             setType: "warmup",
             rpe: null,
+            file: 0,
           },
         ],
       },

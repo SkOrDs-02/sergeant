@@ -101,7 +101,16 @@ function shownTotals(v: unknown, weightFactor: number) {
     : out;
 }
 
-export function normalizeWorkout(raw: unknown) {
+/**
+ * `files` це файли запису: номер файлу підходу мусить бути серед них, а коли
+ * файл у записі один, підхід без номера стоїть саме на ньому.
+ */
+export function normalizeWorkout(raw: unknown, files: readonly number[]) {
+  const fileOf = (v: unknown): number | null => {
+    const f = int(v, 0, ATTACHMENTS_MAX_FILES - 1);
+    if (f !== null && files.includes(f)) return f;
+    return files.length === 1 ? (files[0] ?? null) : null;
+  };
   const o = isObj(raw) ? raw : {};
   const factor = o["unit"] === "lb" ? LB_TO_KG : 1;
   const exercises = arr(o["exercises"], 40)
@@ -118,6 +127,7 @@ export function normalizeWorkout(raw: unknown) {
             distanceM: num(s["distanceM"], 0, 1_000_000),
             setType: isWorkoutSetType(s["setType"]) ? s["setType"] : null,
             rpe: num(s["rpe"], 1, 10),
+            file: fileOf(s["file"]),
           };
         });
       return {
@@ -187,10 +197,10 @@ export function normalizeMealPlan(raw: unknown) {
   };
 }
 
-function normalizeData(kind: AttachmentKind, raw: unknown) {
+function normalizeData(kind: AttachmentKind, raw: unknown, files: number[]) {
   switch (kind) {
     case "workout":
-      return normalizeWorkout(raw);
+      return normalizeWorkout(raw, files);
     case "receipt":
       return normalizeVisionResult(raw);
     case "meal":
@@ -236,7 +246,7 @@ export function normalizeRecognition(
       sourceApp: text(r["sourceApp"], 60),
       files,
       confidence: conf(r["confidence"]),
-      data: normalizeData(kind, r["data"]),
+      data: normalizeData(kind, r["data"], files),
     } as RecognizedRecord);
   }
   return out;

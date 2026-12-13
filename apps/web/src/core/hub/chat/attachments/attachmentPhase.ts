@@ -31,6 +31,7 @@ import {
   needsChatTurn,
 } from "./attachmentContext";
 import type { AttachmentCardState } from "./attachmentTypes";
+import { applySetColorBars } from "./applySetColorBars";
 
 type SetMessages = (updater: (m: ChatMessage[]) => ChatMessage[]) => void;
 
@@ -109,9 +110,19 @@ export async function runAttachmentPhase({
       { signal },
     );
 
-    const cards: AttachmentCardState[] = records
-      .filter((r) => r.kind !== "other")
-      .map((record) => ({ record, state: "pending", reviewed: false }));
+    const cards: AttachmentCardState[] = await Promise.all(
+      records
+        .filter((r) => r.kind !== "other")
+        .map(async (raw) => {
+          const { record, effortUnread } = await applySetColorBars(raw, files);
+          return {
+            record,
+            state: "pending" as const,
+            reviewed: false,
+            ...(effortUnread ? { effortUnread } : {}),
+          };
+        }),
+    );
     if (cards.length > 0) {
       setMessages((m) => [
         ...m,
