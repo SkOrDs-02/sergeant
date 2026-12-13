@@ -56,6 +56,8 @@ const FIZRUK_PULL_TABLES = new Set([
   "fizruk_injuries",
   // Памʼять типу вправи з іншого пристрою: наступний старт вправи бере її.
   "fizruk_exercise_prefs",
+  // Памʼять зіставлень назв зі скрінів: наступна картка тренування бере її.
+  "fizruk_exercise_aliases",
 ]);
 const NUTRITION_PULL_TABLES = new Set([
   "nutrition_meals",

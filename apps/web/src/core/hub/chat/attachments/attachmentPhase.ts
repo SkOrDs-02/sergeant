@@ -32,6 +32,7 @@ import {
 } from "./attachmentContext";
 import type { AttachmentCardState } from "./attachmentTypes";
 import { applySetColorBars } from "./applySetColorBars";
+import { withWorkoutAliases } from "./workoutAttachment";
 
 type SetMessages = (updater: (m: ChatMessage[]) => ChatMessage[]) => void;
 
@@ -116,7 +117,7 @@ export async function runAttachmentPhase({
         .map(async (raw) => {
           const { record, effortUnread } = await applySetColorBars(raw, files);
           return {
-            record,
+            record: withWorkoutAliases(record),
             state: "pending" as const,
             reviewed: false,
             ...(effortUnread ? { effortUnread } : {}),

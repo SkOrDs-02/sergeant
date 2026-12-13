@@ -37,6 +37,7 @@ import {
   readFizrukWorkouts,
 } from "./shared";
 import { deviceWallClockTs, withMeasure } from "./workouts";
+import { rememberExerciseAliases } from "./attachmentExerciseAliases";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 type AttachmentExercise = AttachmentWorkout["exercises"][number];
@@ -209,8 +210,10 @@ export function recordAttachmentWorkout(
     string,
     { def: RawExerciseDef; sets: AttachmentSet[] }
   >();
+  const aliasPairs: { nameSource: string; exerciseId: string }[] = [];
   for (const ex of withSets) {
     const def = resolveExercise(ex, pool, resolver);
+    aliasPairs.push({ nameSource: ex.nameSource, exerciseId: def.id });
     const slot = setsByDef.get(def.id);
     if (slot) slot.sets.push(...ex.sets);
     else setsByDef.set(def.id, { def, sets: [...ex.sets] });
@@ -229,6 +232,7 @@ export function recordAttachmentWorkout(
     const have = new Set((target.items ?? []).map((it) => it.exerciseId));
     const added = items.filter((it) => !have.has(it.exerciseId));
     persistFizrukCustomExercises(resolver.created);
+    rememberExerciseAliases(aliasPairs);
     persistFizrukWorkouts(
       all.map((x) =>
         x.id === target.id
@@ -256,6 +260,7 @@ export function recordAttachmentWorkout(
   };
   // Власні вправи ДО тренування: outbox отримає їх раніше за items (FK).
   persistFizrukCustomExercises(resolver.created);
+  rememberExerciseAliases(aliasPairs);
   persistFizrukWorkouts([workout, ...all]);
   return {
     workoutId: workout.id,

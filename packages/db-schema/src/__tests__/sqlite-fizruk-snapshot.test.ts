@@ -12,6 +12,7 @@ import {
   fizrukPrograms,
   fizrukWellbeing,
   fizrukWorkoutTemplates,
+  fizrukExerciseAliases,
   fizrukExercisePrefs,
 } from "../sqlite/fizruk.js";
 import {
@@ -610,7 +611,7 @@ describe("sqlite/fizrukWorkoutTemplates schema snapshot", () => {
 
 describe("sqlite/fizruk migrations exports", () => {
   it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type migration", () => {
-    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(12);
+    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(13);
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.name).toBe("001_fizruk_tables.sql");
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.sql).toMatch(
       /CREATE TABLE IF NOT EXISTS fizruk_workouts/,
@@ -755,6 +756,14 @@ describe("sqlite/fizruk migrations exports", () => {
       expect(FIZRUK_CLIENT_MIGRATIONS[11]!.sql).toMatch(stmt);
     }
 
+    // 013 дзеркалить серверну 185: памʼять назв вправ зі скрінів.
+    expect(FIZRUK_CLIENT_MIGRATIONS[12]!.name).toBe(
+      "013_fizruk_exercise_aliases.sql",
+    );
+    expect(FIZRUK_CLIENT_MIGRATIONS[12]!.sql).toMatch(
+      /CREATE TABLE IF NOT EXISTS fizruk_exercise_aliases/,
+    );
+
     expect(FIZRUK_CLIENT_MIGRATIONS[7]!.name).toBe(
       "008_fizruk_measurement_fields.sql",
     );
@@ -815,5 +824,33 @@ describe("sqlite/fizrukExercisePrefs schema snapshot", () => {
     expect(columnMap["measure"]!.notNull).toBe(true);
     expect(columnMap["deleted_at"]!.notNull).toBe(false);
     expect(config.indexes).toHaveLength(0);
+  });
+});
+
+describe("sqlite/fizrukExerciseAliases schema snapshot", () => {
+  const config = getTableConfig(fizrukExerciseAliases);
+
+  it("declares all expected columns (серверна 185, клієнтська 013)", () => {
+    expect(config.name).toBe("fizruk_exercise_aliases");
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "id",
+      "user_id",
+      "exercise_id",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]);
+  });
+
+  it("keys on (user_id, id), exercise_id NOT NULL", () => {
+    const columnMap = Object.fromEntries(
+      config.columns.map((c) => [c.name, c]),
+    );
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "id",
+    ]);
+    expect(columnMap["exercise_id"]!.notNull).toBe(true);
+    expect(columnMap["deleted_at"]!.notNull).toBe(false);
   });
 });

@@ -96,6 +96,7 @@ describe("007_fizruk_pushups_to_workouts", () => {
       "010_fizruk_set_measure.sql",
       "011_fizruk_exercise_prefs.sql",
       "012_fizruk_set_done_and_type.sql",
+      "013_fizruk_exercise_aliases.sql",
     ]);
 
     const tables = db

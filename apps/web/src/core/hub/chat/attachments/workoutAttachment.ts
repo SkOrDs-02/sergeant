@@ -12,7 +12,9 @@ import {
   type AttachmentWorkout,
 } from "@sergeant/shared";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
+import { withExerciseAliases } from "../../../lib/chatActions/fizrukActions/attachmentExerciseAliases";
 import {
+  attachmentExercisePool,
   findAttachmentWorkoutDuplicate,
   needsExerciseReview,
   recordAttachmentWorkout,
@@ -22,6 +24,14 @@ import type { AttachmentCardState } from "./attachmentTypes";
 
 function workoutOf(record: AttachmentRecord): AttachmentWorkout | null {
   return record.kind === "workout" ? record.data : null;
+}
+
+/** Вправи з памʼяті зіставлень людини замість здогаду моделі. */
+export function withWorkoutAliases(record: AttachmentRecord): AttachmentRecord {
+  if (record.kind !== "workout" || !record.data) return record;
+  const ids = new Set(attachmentExercisePool().map((d) => d.id));
+  const data = withExerciseAliases(record.data, ids);
+  return data === record.data ? record : { ...record, data };
 }
 
 /** Попередження, що блокують «Записати», поки аркуш не відкрито. */

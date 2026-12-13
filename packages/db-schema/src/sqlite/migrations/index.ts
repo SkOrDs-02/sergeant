@@ -1240,6 +1240,24 @@ ALTER TABLE fizruk_workout_sets ADD COLUMN done INTEGER;
 ALTER TABLE fizruk_workout_sets ADD COLUMN set_type TEXT;
 `;
 
+/**
+ * 013 — памʼять зіставлень назв вправ з інших застосунків (дзеркало
+ * серверної 185, спека hubchat-attachments, PR-3). Рядок на назву зі
+ * скріна, PK `(user_id, id)`, LWW по `updated_at`, soft-delete = «забути
+ * зіставлення». CHECK на довжини лише на сервері.
+ */
+const FIZRUK_013_EXERCISE_ALIASES_SQL = `
+CREATE TABLE IF NOT EXISTS fizruk_exercise_aliases (
+  id           TEXT NOT NULL,
+  user_id      TEXT NOT NULL,
+  exercise_id  TEXT NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at   TEXT,
+  PRIMARY KEY (user_id, id)
+);
+`;
+
 export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   { name: "001_fizruk_tables.sql", sql: FIZRUK_001_SQL },
   {
@@ -1285,6 +1303,10 @@ export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   {
     name: "012_fizruk_set_done_and_type.sql",
     sql: FIZRUK_012_SET_DONE_AND_TYPE_SQL,
+  },
+  {
+    name: "013_fizruk_exercise_aliases.sql",
+    sql: FIZRUK_013_EXERCISE_ALIASES_SQL,
   },
 ] as const;
 

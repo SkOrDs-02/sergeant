@@ -472,6 +472,11 @@ function mergeFizrukState(
       replaced.exercisePrefs ?? [],
       byId,
     ),
+    exerciseAliases: addMissingBy(
+      prev.exerciseAliases ?? [],
+      replaced.exerciseAliases ?? [],
+      byId,
+    ),
   };
 }
 
@@ -586,6 +591,8 @@ function backupOntoFizrukState(
               ExerciseMeasure
             >,
           ),
+    // Памʼять зіставлень назв зі скрінів бекап не везе: лишаємо поточну.
+    exerciseAliases: prev.exerciseAliases ?? [],
     // `null` у файлі (відсутній рядок або текст "null") = «файл програми не
     // везе»: лишаємо поточну, не знімаємо.
     programs:
