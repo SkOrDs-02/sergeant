@@ -1,16 +1,19 @@
 /**
  * Status: Active
  *
- * Аркуш перевірки розпізнаного запису. Загальний для всіх типів: показує
- * рядки з реєстру й підсумки, що не зійшлись. Типи зі своїм екраном
- * перевірки (тренування в PR-3) замінять його своїм.
+ * Аркуш перевірки розпізнаного запису. Показує підсумки, що не зійшлись,
+ * попередження типу і далі або редактор типу (`ReviewEditor`, тренування),
+ * або рядки з реєстру.
  */
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
 import { formatNumberUk, type AttachmentCheck } from "@sergeant/shared";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import type { AttachmentKindSpec } from "./attachmentKinds";
-import type { AttachmentCardState } from "./attachmentTypes";
+import type {
+  AttachmentCardPatch,
+  AttachmentCardState,
+} from "./attachmentTypes";
 
 const CHECK_LABELS: Record<AttachmentCheck["code"], string> = {
   exercise_tonnage: "Тоннаж вправи",
@@ -33,6 +36,7 @@ interface AttachmentReviewSheetProps {
   onClose: () => void;
   card: AttachmentCardState;
   spec: AttachmentKindSpec;
+  onChange: (patch: AttachmentCardPatch) => void;
 }
 
 export function AttachmentReviewSheet({
@@ -40,8 +44,11 @@ export function AttachmentReviewSheet({
   onClose,
   card,
   spec,
+  onChange,
 }: AttachmentReviewSheetProps) {
   const sections = spec.review(card.record);
+  const warnings = spec.warnings?.(card) ?? [];
+  const Editor = spec.ReviewEditor;
   const failed = card.record.checks.filter((c) => !c.ok);
   const names = sections.map((s) => s.title);
   return (
@@ -63,20 +70,29 @@ export function AttachmentReviewSheet({
           ))}
         </ul>
       )}
-      {sections.map((s, i) => (
-        <section key={`${s.title}-${i}`} className="mb-3">
-          <h3 className="text-style-label font-semibold text-text">
-            {s.title}
-          </h3>
-          <ul className="mt-1 text-style-body text-muted">
-            {s.lines.map((line, j) => (
-              <li key={j} className="wrap-break-word">
-                {line}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {warnings.length > 0 && (
+        <ul className="mb-3 rounded-panel border border-warning/30 bg-warning/10 px-3 py-2 text-style-caption text-text">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      {Editor && <Editor card={card} onChange={onChange} />}
+      {!Editor &&
+        sections.map((s, i) => (
+          <section key={`${s.title}-${i}`} className="mb-3">
+            <h3 className="text-style-label font-semibold text-text">
+              {s.title}
+            </h3>
+            <ul className="mt-1 text-style-body text-muted">
+              {s.lines.map((line, j) => (
+                <li key={j} className="wrap-break-word">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
     </Sheet>
   );
 }

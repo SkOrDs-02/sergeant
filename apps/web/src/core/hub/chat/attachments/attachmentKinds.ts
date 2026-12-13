@@ -12,6 +12,17 @@ import type {
   AttachmentWorkout,
 } from "@sergeant/shared";
 import { formatNumberUk } from "@sergeant/shared";
+import type { ComponentType } from "react";
+import type {
+  AttachmentCardPatch,
+  AttachmentCardState,
+} from "./attachmentTypes";
+import {
+  workoutDuplicate,
+  workoutWarnings,
+  writeWorkout,
+} from "./workoutAttachment";
+import { WorkoutReviewEditor } from "./WorkoutReviewEditor";
 
 type WorkoutSet = AttachmentWorkout["exercises"][number]["sets"][number];
 type RecordOf<K extends AttachmentKind> = Extract<
@@ -31,8 +42,22 @@ export interface AttachmentKindSpec {
   summary: (record: AttachmentRecord) => string;
   /** Вміст аркуша перевірки, він же опис для ходу чату. */
   review: (record: AttachmentRecord) => ReviewSection[];
-  /** Запис у модуль. Кидає помилку, якщо записати не вдалося. */
-  write?: (record: AttachmentRecord) => Promise<void>;
+  /**
+   * Запис у модуль. Кидає помилку, якщо записати не вдалося. `merge`:
+   * доповнити наявний запис-дубль замість нового.
+   */
+  write?: (record: AttachmentRecord, mode: "new" | "merge") => Promise<void>;
+  /** Попередження, що блокують «Записати», доки аркуш не відкрито. */
+  warnings?: (card: AttachmentCardState) => string[];
+  /** Текст про схожий запис у модулі; картка тоді питає, що з ним робити. */
+  duplicate?: (record: AttachmentRecord) => string | null;
+  /** Редактор правок в аркуші замість рядків `review`. */
+  ReviewEditor?: ComponentType<AttachmentReviewEditorProps>;
+}
+
+export interface AttachmentReviewEditorProps {
+  card: AttachmentCardState;
+  onChange: (patch: AttachmentCardPatch) => void;
 }
 
 function dayLabel(dayKey: string | null): string {
@@ -74,6 +99,10 @@ const workout: AttachmentKindSpec = {
       lines: e.sets.map((s, i) => `${i + 1}. ${setLine(s)}`),
     }));
   },
+  write: writeWorkout,
+  warnings: workoutWarnings,
+  duplicate: workoutDuplicate,
+  ReviewEditor: WorkoutReviewEditor,
 };
 
 const receipt: AttachmentKindSpec = {

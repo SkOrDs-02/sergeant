@@ -34,7 +34,12 @@ export function AttachmentDraftCard({
   const [saveError, setSaveError] = useState(false);
   const { record } = card;
   const failedChecks = record.checks.filter((c) => !c.ok).length;
-  const blocked = failedChecks > 0 && !card.reviewed;
+  const warnings = spec.warnings?.(card) ?? [];
+  const blocked = (failedChecks > 0 || warnings.length > 0) && !card.reviewed;
+  const duplicate =
+    card.state === "pending" && record.data
+      ? (spec.duplicate?.(record) ?? null)
+      : null;
   const title = `${spec.title}${record.sourceApp ? `, ${record.sourceApp}` : ""}`;
 
   if (record.status === "quota_exceeded" || !record.data) {
@@ -54,12 +59,12 @@ export function AttachmentDraftCard({
     );
   }
 
-  const save = async () => {
+  const save = async (mode: "new" | "merge" = "new") => {
     if (!spec.write) return;
     setSaving(true);
     setSaveError(false);
     try {
-      await spec.write(record);
+      await spec.write(record, mode);
       onChange({ state: "saved" });
     } catch {
       setSaveError(true);
@@ -84,6 +89,14 @@ export function AttachmentDraftCard({
           {COPY.checksWarning(failedChecks)}
         </p>
       )}
+      {warnings.map((w) => (
+        <p
+          key={w}
+          className="mt-1 text-style-caption text-warning-strong dark:text-warning"
+        >
+          {w}
+        </p>
+      ))}
       {card.state === "saved" && (
         <p className="mt-1 text-style-caption text-muted" role="status">
           {COPY.saved}
@@ -104,6 +117,9 @@ export function AttachmentDraftCard({
               {COPY.reviewFirst}
             </p>
           )}
+          {spec.write && duplicate && (
+            <p className="mt-1 text-style-caption text-text">{duplicate}</p>
+          )}
           {saveError && (
             <p
               role="alert"
@@ -113,13 +129,23 @@ export function AttachmentDraftCard({
             </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
-            {spec.write && (
+            {spec.write && duplicate && (
               <Button
                 size="sm"
                 disabled={blocked || saving}
-                onClick={() => void save()}
+                onClick={() => void save("merge")}
               >
-                {COPY.save}
+                {COPY.mergeExisting}
+              </Button>
+            )}
+            {spec.write && (
+              <Button
+                size="sm"
+                variant={duplicate ? "outline" : "solid"}
+                disabled={blocked || saving}
+                onClick={() => void save("new")}
+              >
+                {duplicate ? COPY.saveSeparate : COPY.save}
               </Button>
             )}
             <Button
@@ -147,6 +173,7 @@ export function AttachmentDraftCard({
         onClose={() => setReviewOpen(false)}
         card={card}
         spec={spec}
+        onChange={onChange}
       />
     </div>
   );

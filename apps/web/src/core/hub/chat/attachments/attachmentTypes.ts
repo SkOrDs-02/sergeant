@@ -25,8 +25,9 @@ export interface AttachmentCardState {
   effortUnread?: boolean;
 }
 
+/** `record`: правки людини в аркуші (вправа, дата, важкість). */
 export type AttachmentCardPatch = Partial<
-  Pick<AttachmentCardState, "state" | "reviewed">
+  Pick<AttachmentCardState, "state" | "reviewed" | "record">
 >;
 
 export function readAttachmentCards(value: unknown): AttachmentCardState[] {
