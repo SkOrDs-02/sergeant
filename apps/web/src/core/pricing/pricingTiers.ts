@@ -43,6 +43,7 @@ export const PRICING_ROWS: ReadonlyArray<
   ["ai.actions", "aiActions"],
   ["ai.photo", "aiPhotoFoodShort"],
   ["ai.finykVision", "finykVision"],
+  ["ai.attachments", "attachments"],
   ["bank.monoSync", "monoAutoSync"],
   ["sync.cloud", "cloudSync"],
   ["export.csv", "csvExport"],

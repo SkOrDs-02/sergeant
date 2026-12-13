@@ -694,6 +694,66 @@ export const paths: ZodOpenApiPathsObject = {
     },
   },
 
+  "/api/chat/attachments/recognize": {
+    post: {
+      summary: "Розпізнати вкладення чату — записи-чернетки БЕЗ запису в БД",
+      description:
+        "Потрібна згода на дані про здоровʼя. Квота Free списується після " +
+        "розпізнавання по 1 з відра кожного знайденого типу; запис із " +
+        "вичерпаним відром приходить зі `status: quota_exceeded` і `data: null`.",
+      tags: ["chat"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: namedSchemas.AttachmentRecognizeRequest,
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Записи пачки.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.AttachmentRecognizeResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "403": {
+          description: "HEALTH_CONSENT_REQUIRED.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "413": {
+          description:
+            "TOO_LARGE (з `fileIndex`) | BATCH_TOO_LARGE — НЕ канонічний ApiError envelope.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "415": {
+          description:
+            "INVALID_BASE64 | TRUNCATED | MAGIC_MISMATCH (з `fileIndex`) — НЕ канонічний ApiError envelope.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": {
+          description:
+            "AI_ATTACHMENTS_QUOTA (вичерпані всі три тижневі відра Free) | AI_ATTACHMENTS_DAILY_QUOTA (Pro, 60/добу).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "502": {
+          description: "AI_BAD_OUTPUT або збій моделі; квота не списується.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "503": {
+          description:
+            "ATTACHMENTS_DISABLED (вимикач) | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+
   // ────────────────────── /api/ai-memory/* ──────────────────────
   "/api/ai-memory": {
     delete: {

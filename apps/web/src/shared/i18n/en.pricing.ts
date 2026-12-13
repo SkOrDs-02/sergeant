@@ -27,6 +27,7 @@ export const pricingEn: MessageGroupShape<(typeof ukMessages)["pricing"]> = {
     aiActions: "AI actions: chat, advice, day plan, recipes",
     aiPhotoFoodShort: "AI meal photo",
     finykVision: "AI scan of receipts without QR and bank screenshots",
+    attachments: "Recognition of workouts and files in the chat",
     monoAutoSync: "Monobank auto-sync",
     cloudSync: "Cross-device CloudSync",
     csvExport: "CSV export",

@@ -1,5 +1,6 @@
 export * from "./bounds";
 export * from "./api";
+export * from "./attachments";
 export * from "./finyk";
 export * from "./import";
 export * from "./nutrition";

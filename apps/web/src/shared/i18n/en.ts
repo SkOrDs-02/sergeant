@@ -1,5 +1,6 @@
 import { finykRedesignEn } from "./en.finykRedesign";
 import type { messages as ukMessages, MessageGroupShape } from "./uk";
+import { paywallEn } from "./en.paywall";
 import { pricingEn } from "./en.pricing";
 import { publicStatusEn } from "./en.publicStatus";
 import { nutritionTdeeEn } from "./en.nutritionTdee";
@@ -648,35 +649,7 @@ export const messagesEn: Partial<{
     dismiss: "Got it",
   },
 
-  // Phase 7 D2 — paywall feature gates. EN copy must keep `name` ≤ 35 chars
-  // for the "Unlock {name}" CTA composition; titles/descriptions can flow
-  // longer since the modal owns its own viewport space.
-  paywall: {
-    "ai.photo": {
-      name: "Unlimited meal photos",
-      title: "Unlimited meal photos: Premium",
-      description:
-        "Free covers 3 AI meal photos a week. The limit resets on Monday, and Premium removes it.",
-    },
-    "ai.finykVision": {
-      name: "Unlimited AI scans",
-      title: "Unlimited AI receipt scans: Premium",
-      description:
-        "Free covers 5 AI scans a week for receipts without a QR code and bank screenshots. Receipts with a QR code stay free.",
-    },
-    "export.pdf": {
-      name: "PDF export",
-      title: "PDF reports: Premium",
-      description:
-        "PDF export of reports is part of Premium. Reports and CSV stay free.",
-    },
-    "nutrition.weekPlan": {
-      name: "Weekly meal plan",
-      title: "Weekly meal plan: Premium",
-      description:
-        "Day plans, recipes and shopping lists stay free. A full seven-day plan comes with Premium.",
-    },
-  },
+  paywall: paywallEn,
 
   pricing: pricingEn,
 };

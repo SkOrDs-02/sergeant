@@ -43,6 +43,7 @@ export const pricingMessages = {
     aiActions: "Дії Сержанта: чат, порада, план дня, рецепти",
     aiPhotoFoodShort: "Аналіз фото їжі",
     finykVision: "Скан чека без QR і скрінів банку",
+    attachments: "Розпізнавання тренувань і файлів у чаті",
     monoAutoSync: "Автосинхронізація з Monobank",
     cloudSync: "Синхронізація між пристроями",
     csvExport: "Експорт CSV",

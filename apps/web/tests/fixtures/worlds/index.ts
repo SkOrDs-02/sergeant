@@ -334,7 +334,12 @@ export function billingStatus(): BillingStatusResponse {
       trialEndsAt: null,
       graceEndsAt: null,
       features: {},
-      meters: { aiActions: METER, aiPhoto: METER, finykVision: METER },
+      meters: {
+        aiActions: METER,
+        aiPhoto: METER,
+        finykVision: METER,
+        attachments: METER,
+      },
     },
   };
 }

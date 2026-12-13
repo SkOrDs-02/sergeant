@@ -24,6 +24,7 @@ export function accessFixture(
       aiActions: { used: 0, limit: limit(20), resetsAt: RESETS_AT },
       aiPhoto: { used: 0, limit: limit(3), resetsAt: RESETS_AT },
       finykVision: { used: 0, limit: limit(5), resetsAt: RESETS_AT },
+      attachments: { used: 0, limit: limit(5), resetsAt: RESETS_AT },
     },
     ...extra,
   };

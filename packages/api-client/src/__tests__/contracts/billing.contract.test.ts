@@ -52,6 +52,7 @@ function accessSnapshot(state: "free" | "pro") {
       aiActions: { used: 3, limit: limit(20), resetsAt },
       aiPhoto: { used: 1, limit: limit(3), resetsAt },
       finykVision: { used: 0, limit: limit(5), resetsAt },
+      attachments: { used: 0, limit: limit(5), resetsAt },
     },
   };
 }
