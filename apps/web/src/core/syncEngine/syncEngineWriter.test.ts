@@ -189,6 +189,60 @@ describe("createSyncEngineWriterRuntime", () => {
     });
   });
 
+  describe("помилки push на старті (SERGEANT-WEB-1S)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    async function startWithFailingFlush(online: boolean) {
+      vi.stubGlobal("navigator", { onLine: online });
+      const deps = { ...makeDeps(), flushOnStart: true };
+      const scheduler = {
+        start: vi.fn(),
+        stop: vi.fn(),
+        flushNow: vi
+          .fn<() => Promise<SyncEnginePushResult>>()
+          .mockRejectedValue(new TypeError("Failed to fetch")),
+        isRunning: () => false,
+        isTicking: () => false,
+      };
+      deps.createScheduler = vi.fn(() => scheduler);
+      const runtime = createSyncEngineWriterRuntime(deps);
+      runtime.start();
+      await vi.waitFor(() => {
+        expect(scheduler.flushNow).toHaveBeenCalledTimes(1);
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      return deps;
+    }
+
+    it("офлайн-обрив мережі лишає breadcrumb, а не подію", async () => {
+      const deps = await startWithFailingFlush(false);
+
+      expect(deps.captureException).not.toHaveBeenCalled();
+      expect(deps.addBreadcrumb).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: "sync.v2.push",
+          level: "warning",
+        }),
+      );
+    });
+
+    it("онлайн звітує з міткою transport і своїм scope", async () => {
+      const deps = await startWithFailingFlush(true);
+
+      expect(deps.captureException).toHaveBeenCalledWith(
+        expect.any(TypeError),
+        expect.objectContaining({
+          scope: "sync-v2-push-on-start",
+          transport: true,
+          online: true,
+        }),
+      );
+    });
+  });
+
   it("reports tick completions as Sentry breadcrumbs without row payloads", () => {
     const deps = makeDeps();
     const runtime = createSyncEngineWriterRuntime(deps);

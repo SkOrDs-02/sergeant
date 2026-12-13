@@ -60,6 +60,15 @@ describe("clockSkew — серія lww_conflict", () => {
     });
   });
 
+  it("годинник уже заміряно й він у нормі: серія конфліктів не звітує", () => {
+    const report = vi.fn();
+    const m = createClockSkewMonitor({ report, now: () => T0 });
+    m.noteServerNow(new Date(T0 + 71).toISOString());
+    for (let i = 0; i < LWW_CONFLICT_STREAK_WARN + 2; i++)
+      m.noteOutcome("lww_conflict");
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("інші термінальні причини серію не рахують і не обнуляють", () => {
     const report = vi.fn();
     const m = createClockSkewMonitor({ report, now: () => T0 });
