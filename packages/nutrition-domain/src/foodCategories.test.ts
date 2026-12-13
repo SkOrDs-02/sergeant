@@ -915,6 +915,15 @@ describe("фаза Б, підстава рішення (categorizeFoodWithBasis)
     expect(out.category.id).toBe(categoryId);
   });
 
+  it.each(["Грибний мікс смажений", "Грибна суміш запечена"])(
+    "OD-33: приготована грибна суміш (%s) не йде формою, її питаємо в моделі",
+    (name) => {
+      const out = categorizeFoodWithBasis(name);
+      expect(out.basis).not.toBe("form-rule");
+      expect(basisNeedsModel(out.basis)).toBe(true);
+    },
+  );
+
   it("числа, одиниці й короткі абревіатури назву багатослівною не роблять", () => {
     for (const name of ["Молоко 900г", "Молоко 2,6% 900 г", "Молоко ГП"]) {
       expect(categorizeFoodWithBasis(name).basis, name).toBe("corpus");
