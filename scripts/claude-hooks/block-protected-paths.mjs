@@ -81,36 +81,45 @@ try {
 }
 
 const tool = payload.tool_name ?? "";
-if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) process.exit(0);
+let filePaths = [];
+if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) {
+  const p = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
+  if (p) filePaths = [p];
+} else if (tool === "apply_patch") {
+  // Codex шле правки як патч: шляхи лише в заголовках `*** Add/Update/Delete
+  // File:` і `*** Move to:` у tool_input.command, відносно cwd сесії.
+  const patch = String(payload.tool_input?.command ?? "");
+  filePaths = [
+    ...patch.matchAll(
+      /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm,
+    ),
+  ].map((m) => resolve(payload.cwd ?? ".", m[1].trim()));
+}
 
-const filePath =
-  payload.tool_input?.file_path ?? payload.tool_input?.notebook_path ?? "";
-if (!filePath) process.exit(0);
-
-const normalized = filePath.replaceAll("\\", "/");
-
-if (MIGRATION_SQL.test(normalized) && isOnMain(filePath)) {
+function block(message) {
   process.stderr.write(
-    `BLOCKED: ${filePath} is a migration already on origin/main.\n` +
-      `Applied migrations are tracked by filename; write a new migration instead.\n` +
-      `If you genuinely need to edit, ask the user first or set SERGEANT_HOOK_OVERRIDE=1.\n`,
+    `${message}\nIf you genuinely need to edit, ask the user first or set SERGEANT_HOOK_OVERRIDE=1.\n`,
   );
   if (process.env.SERGEANT_HOOK_OVERRIDE !== "1") process.exit(2);
   process.stderr.write("Override active — allowing.\n");
 }
 
-for (const pattern of PROTECTED) {
-  if (pattern.test(normalized)) {
-    process.stderr.write(
-      `BLOCKED: ${filePath} matches protected pattern ${pattern}.\n` +
-        `These files are generated, secret, or hand-edit-forbidden.\n` +
-        `If you genuinely need to edit, ask the user first or set SERGEANT_HOOK_OVERRIDE=1.\n`,
+for (const filePath of filePaths) {
+  const normalized = filePath.replaceAll("\\", "/");
+
+  if (MIGRATION_SQL.test(normalized) && isOnMain(filePath)) {
+    block(
+      `BLOCKED: ${filePath} is a migration already on origin/main.\n` +
+        `Applied migrations are tracked by filename; write a new migration instead.`,
     );
-    if (process.env.SERGEANT_HOOK_OVERRIDE === "1") {
-      process.stderr.write("Override active — allowing.\n");
-      process.exit(0);
-    }
-    process.exit(2);
+  }
+
+  const pattern = PROTECTED.find((p) => p.test(normalized));
+  if (pattern) {
+    block(
+      `BLOCKED: ${filePath} matches protected pattern ${pattern}.\n` +
+        `These files are generated, secret, or hand-edit-forbidden.`,
+    );
   }
 }
 
