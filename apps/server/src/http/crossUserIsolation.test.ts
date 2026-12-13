@@ -184,6 +184,7 @@ function isInternal(key: string): boolean {
 const TODO_UNCOVERED: readonly string[] = [
   // AI-шар: LLM-виклик потребує мока апстріма Anthropic і стріму
   "POST /api/chat",
+  "POST /api/chat/attachments/recognize", // vision-LLM, БД лише лічильники квоти
   "POST /api/coach/insight",
   "POST /api/weekly-digest",
   // Finyk / Mono / Privat / Silpo: зовнішній виклик (банк, ДПС, MCP Сільпо,

@@ -218,6 +218,26 @@ export const ANTHROPIC_PRICING_USD_PER_MTOK: Record<
     cacheWrite: 0.21,
     cacheRead: 0.075,
   },
+  // Вкладення чату, основна модель (`OPENROUTER_ATTACHMENTS_MODEL`).
+  // Ендпойнти 2026-12-12 (Google Vertex і AI Studio): стандартні 0.25/1.50,
+  // cache write 0.0833, cache read 0.025. Дешевші 0.125/0.75 це flex, дорожчі
+  // 0.45/2.70 priority: без `service_tier` запит іде на стандартний.
+  "google/gemini-3.1-flash-lite": {
+    input: 0.25,
+    output: 1.5,
+    cacheWrite: 0.0833,
+    cacheRead: 0.025,
+  },
+  // Вкладення чату, запасна модель (`OPENROUTER_ATTACHMENTS_FALLBACK_MODEL`).
+  // Ендпойнти 2026-12-12 від 8 біт (fp4 і mxfp4 відсікає
+  // `OPENROUTER_QUANTIZATION_FLOOR`): максимум 0.58/2.40 (Crusoe), cache read
+  // 0.03; ціни запису кешу немає → = input.
+  "deepseek/deepseek-v4.1-flash": {
+    input: 0.58,
+    output: 2.4,
+    cacheWrite: 0.58,
+    cacheRead: 0.03,
+  },
   // Синтез premium-тиру (`env/chatModels.ts`). Ендпойнти 2026-11-19 під
   // межею 8 біт: Cloudflare, StreamLake, Baidu, Morph, Novita, SiliconFlow,
   // DigitalOcean, AtlasCloud, Alibaba, Mistral, BaseTen, Together, Venice,

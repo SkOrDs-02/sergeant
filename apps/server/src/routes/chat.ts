@@ -9,6 +9,11 @@ import {
 import chatHandler from "../modules/chat/chat.js";
 import { hasRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
 import chatUsageHandler from "../modules/chat/usage.js";
+import recognizeAttachmentsHandler, {
+  attachmentsEnabled,
+} from "../modules/attachments/recognize.js";
+import { requireHealthConsent } from "../lib/healthConsent.js";
+import { AppError } from "../obs/errors.js";
 
 export function createChatRouter(): Router {
   const r = Router();
@@ -24,6 +29,35 @@ export function createChatRouter(): Router {
     setModule("chat"),
     requireSession(),
     chatUsageHandler,
+  );
+  // Вкладення чату (спека `docs/work/specs/hubchat-attachments.md`).
+  // Порядок: сесія → per-user ліміт → вимикач → згода на дані про здоровʼя
+  // (тип відомий лише після моделі, тож згода потрібна завжди і до квоти) →
+  // хендлер, який сам перевіряє й списує квоту за типами записів.
+  r.post(
+    "/api/chat/attachments/recognize",
+    setModule("chat"),
+    requireSession(),
+    rateLimitExpress({
+      key: "chat:attachments",
+      limit: 10,
+      windowMs: 60_000,
+      failMode: "closed",
+    }),
+    (_req, _res, next) => {
+      if (attachmentsEnabled()) {
+        next();
+        return;
+      }
+      next(
+        new AppError("Вкладення тимчасово недоступні.", {
+          status: 503,
+          code: "ATTACHMENTS_DISABLED",
+        }),
+      );
+    },
+    requireHealthConsent(),
+    recognizeAttachmentsHandler,
   );
   r.post(
     "/api/chat",

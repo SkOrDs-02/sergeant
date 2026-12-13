@@ -343,6 +343,11 @@
                 "resetsAt": "2026-06-14T21:00:00.000Z",
                 "used": 1
               },
+              "attachments": {
+                "limit": null,
+                "resetsAt": "2026-06-14T21:00:00.000Z",
+                "used": 0
+              },
               "finykVision": {
                 "limit": null,
                 "resetsAt": "2026-06-14T21:00:00.000Z",
@@ -404,6 +409,11 @@
                 "limit": null,
                 "resetsAt": "2026-06-14T21:00:00.000Z",
                 "used": 1
+              },
+              "attachments": {
+                "limit": null,
+                "resetsAt": "2026-06-14T21:00:00.000Z",
+                "used": 0
               },
               "finykVision": {
                 "limit": null,
@@ -471,6 +481,11 @@
                 "resetsAt": "2026-06-14T21:00:00.000Z",
                 "used": 1
               },
+              "attachments": {
+                "limit": 5,
+                "resetsAt": "2026-06-14T21:00:00.000Z",
+                "used": 0
+              },
               "finykVision": {
                 "limit": 5,
                 "resetsAt": "2026-06-14T21:00:00.000Z",
@@ -532,6 +547,11 @@
                 "limit": 3,
                 "resetsAt": "2026-06-14T21:00:00.000Z",
                 "used": 1
+              },
+              "attachments": {
+                "limit": 5,
+                "resetsAt": "2026-06-14T21:00:00.000Z",
+                "used": 0
               },
               "finykVision": {
                 "limit": 5,
@@ -2734,6 +2754,155 @@
           "content-type": "application/json"
         },
         "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/chat/attachments/recognize request",
+      "providerStates": [
+        {
+          "name": "authenticated Free-plan user-pact-001 with health consent and an exhausted finyk-vision bucket"
+        }
+      ],
+      "request": {
+        "body": {
+          "files": [
+            {
+              "data_base64": "iVBORw0KGgoAAAANAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime_type": "image/png"
+            },
+            {
+              "data_base64": "iVBORw0KGgoAAAANAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime_type": "image/png"
+            }
+          ],
+          "today": "2026-12-12"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/chat/attachments/recognize"
+      },
+      "response": {
+        "body": {
+          "records": [
+            {
+              "checks": [
+                {
+                  "actual": 1000,
+                  "code": "exercise_tonnage",
+                  "exerciseIndex": 0,
+                  "expected": 1040,
+                  "ok": false
+                }
+              ],
+              "confidence": 0.9,
+              "data": {
+                "date": "2026-11-30",
+                "durationSec": 3497,
+                "exercises": [
+                  {
+                    "catalogId": "bench_press_barbell",
+                    "matchConfidence": 0.95,
+                    "nameSource": "Жим штанги лежа",
+                    "sets": [
+                      {
+                        "distanceM": null,
+                        "durationSec": null,
+                        "reps": 12,
+                        "rpe": null,
+                        "setType": "warmup",
+                        "weight": 20
+                      }
+                    ],
+                    "shownTotals": {
+                      "reps": null,
+                      "sets": null,
+                      "tonnageKg": 1040
+                    }
+                  }
+                ],
+                "shownTotals": null,
+                "startTime": null
+              },
+              "files": [
+                0
+              ],
+              "id": "r0",
+              "kind": "workout",
+              "sourceApp": "GymUp",
+              "status": "ok"
+            },
+            {
+              "checks": [],
+              "confidence": 0.8,
+              "data": null,
+              "files": [
+                1
+              ],
+              "id": "r1",
+              "kind": "receipt",
+              "quotaCode": "AI_FINYK_VISION_QUOTA",
+              "sourceApp": null,
+              "status": "quota_exceeded"
+            },
+            {
+              "checks": [],
+              "confidence": 0.1,
+              "data": {},
+              "files": [
+                1
+              ],
+              "id": "r2",
+              "kind": "hologram",
+              "sourceApp": null,
+              "status": "ok"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/chat/attachments/recognize request without consent",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 without health consent"
+        }
+      ],
+      "request": {
+        "body": {
+          "files": [
+            {
+              "data_base64": "iVBORw0KGgoAAAANAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime_type": "image/png"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/chat/attachments/recognize"
+      },
+      "response": {
+        "body": {
+          "code": "HEALTH_CONSENT_REQUIRED",
+          "error": "Потрібна згода на обробку даних про здоровʼя"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 403
       }
     },
     {
