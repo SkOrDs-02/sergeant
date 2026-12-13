@@ -23,11 +23,26 @@ export interface AttachmentCardState {
    * порожня, аркуш просить поставити її руками.
    */
   effortUnread?: boolean;
+  /**
+   * Вибір людини поза самим записом: категорія витрати для чека
+   * (`category`), прийом їжі (`mealType`).
+   */
+  options?: Record<string, string>;
+  /**
+   * Ключ ідемпотентності запису, один на картку: повтор після мережевого
+   * збою не створює другого чека (`clientScanId`).
+   */
+  writeKey?: string;
+  /** Що сказати після запису, напр. «цей чек уже був у Фініку». */
+  savedNote?: string;
 }
 
 /** `record`: правки людини в аркуші (вправа, дата, важкість). */
 export type AttachmentCardPatch = Partial<
-  Pick<AttachmentCardState, "state" | "reviewed" | "record">
+  Pick<
+    AttachmentCardState,
+    "state" | "reviewed" | "record" | "options" | "savedNote"
+  >
 >;
 
 export function readAttachmentCards(value: unknown): AttachmentCardState[] {

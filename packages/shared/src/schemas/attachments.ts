@@ -145,6 +145,7 @@ export const AttachmentMealSchema = z.object({
   macros: MacrosSchema,
   questions: z.array(z.string()),
 });
+export type AttachmentMeal = z.infer<typeof AttachmentMealSchema>;
 
 // ───────────────────────── training_plan ─────────────────────────
 

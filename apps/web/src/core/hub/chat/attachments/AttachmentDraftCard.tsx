@@ -40,6 +40,10 @@ export function AttachmentDraftCard({
     card.state === "pending" && record.data
       ? (spec.duplicate?.(record) ?? null)
       : null;
+  const blockedReason = record.data
+    ? (spec.writeBlocked?.(record) ?? null)
+    : null;
+  const canWrite = Boolean(spec.write) && !blockedReason;
   const title = `${spec.title}${record.sourceApp ? `, ${record.sourceApp}` : ""}`;
 
   if (record.status === "quota_exceeded" || !record.data) {
@@ -60,12 +64,12 @@ export function AttachmentDraftCard({
   }
 
   const save = async (mode: "new" | "merge" = "new") => {
-    if (!spec.write) return;
+    if (!spec.write || blockedReason) return;
     setSaving(true);
     setSaveError(false);
     try {
-      await spec.write(record, mode);
-      onChange({ state: "saved" });
+      const note = await spec.write(card, mode);
+      onChange(note ? { state: "saved", savedNote: note } : { state: "saved" });
     } catch {
       setSaveError(true);
     } finally {
@@ -99,7 +103,7 @@ export function AttachmentDraftCard({
       ))}
       {card.state === "saved" && (
         <p className="mt-1 text-style-caption text-muted" role="status">
-          {COPY.saved}
+          {card.savedNote ?? COPY.saved}
         </p>
       )}
       {card.state === "dismissed" && (
@@ -112,12 +116,17 @@ export function AttachmentDraftCard({
               {COPY.writerMissing}
             </p>
           )}
-          {spec.write && blocked && (
+          {blockedReason && (
+            <p className="mt-1 text-style-caption text-muted">
+              {blockedReason}
+            </p>
+          )}
+          {canWrite && blocked && (
             <p className="mt-1 text-style-caption text-muted">
               {COPY.reviewFirst}
             </p>
           )}
-          {spec.write && duplicate && (
+          {canWrite && duplicate && (
             <p className="mt-1 text-style-caption text-text">{duplicate}</p>
           )}
           {saveError && (
@@ -129,7 +138,7 @@ export function AttachmentDraftCard({
             </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
-            {spec.write && duplicate && (
+            {canWrite && duplicate && (
               <Button
                 size="sm"
                 disabled={blocked || saving}
@@ -138,7 +147,7 @@ export function AttachmentDraftCard({
                 {COPY.mergeExisting}
               </Button>
             )}
-            {spec.write && (
+            {canWrite && (
               <Button
                 size="sm"
                 variant={duplicate ? "outline" : "solid"}

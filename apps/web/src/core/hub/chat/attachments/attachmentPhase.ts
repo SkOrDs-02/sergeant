@@ -120,6 +120,7 @@ export async function runAttachmentPhase({
             record: withWorkoutAliases(record),
             state: "pending" as const,
             reviewed: false,
+            writeKey: crypto.randomUUID(),
             ...(effortUnread ? { effortUnread } : {}),
           };
         }),

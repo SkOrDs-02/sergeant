@@ -5,6 +5,7 @@
  * попередження типу і далі або редактор типу (`ReviewEditor`, тренування),
  * або рядки з реєстру.
  */
+import { Suspense } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
 import { formatNumberUk, type AttachmentCheck } from "@sergeant/shared";
@@ -77,7 +78,11 @@ export function AttachmentReviewSheet({
           ))}
         </ul>
       )}
-      {Editor && <Editor card={card} onChange={onChange} />}
+      {Editor && (
+        <Suspense fallback={null}>
+          <Editor card={card} onChange={onChange} />
+        </Suspense>
+      )}
       {!Editor &&
         sections.map((s, i) => (
           <section key={`${s.title}-${i}`} className="mb-3">

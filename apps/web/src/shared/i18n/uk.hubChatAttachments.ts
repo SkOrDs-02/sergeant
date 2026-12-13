@@ -50,4 +50,14 @@ export const hubChatAttachmentsMessages = {
   effortNone: "Без позначки",
   effortWarmup: "Розминка",
   rpe: (n: number) => `RPE ${n}`,
+  receiptExists: "Цей чек уже був у Фініку, вдруге не записав.",
+  receiptSaved: "Записав чек у Фінік.",
+  receiptNoTotal: "На чеку не видно суми: впиши її в «Переглянути».",
+  notFood: "На фото не їжа, записувати нічого.",
+  mealEmpty:
+    "Не вийшло оцінити калорії. Запиши страву через Харчування вручну.",
+  itemsToCheck: (n: number) =>
+    n === 1 ? "1 позицію розпізнав непевно" : `Непевних позицій: ${n}`,
+  mealTypeLabel: "Прийом",
+  mealSaved: (meal: string) => `Записав у журнал: ${meal}.`,
 } as const;

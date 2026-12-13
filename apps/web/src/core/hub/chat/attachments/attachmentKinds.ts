@@ -3,8 +3,8 @@
  *
  * Реєстр типів вкладень на клієнті: `kind` → підпис картки, рядки аркуша
  * перевірки й записувач (спека `docs/work/specs/hubchat-attachments.md`
- * § PR-2). Записувачі додають PR-3 (тренування, плани) і PR-4 (чек, їжа);
- * без нього картка показує вміст, але «Записати» не пропонує.
+ * § PR-2). Записувачі: тренування (PR-3), чек і їжа (PR-4); плани додає
+ * PR-5. Без записувача картка показує вміст, але «Записати» не пропонує.
  */
 import type {
   AttachmentKind,
@@ -12,7 +12,7 @@ import type {
   AttachmentWorkout,
 } from "@sergeant/shared";
 import { formatNumberUk } from "@sergeant/shared";
-import type { ComponentType } from "react";
+import { lazy, type ComponentType } from "react";
 import type {
   AttachmentCardPatch,
   AttachmentCardState,
@@ -23,6 +23,12 @@ import {
   writeWorkout,
 } from "./workoutAttachment";
 import { WorkoutReviewEditor } from "./WorkoutReviewEditor";
+import { receiptWriteBlocked, writeReceipt } from "./receiptAttachment";
+import { mealWarnings, mealWriteBlocked, writeMeal } from "./mealAttachment";
+
+// Форми Фініка й Харчування їдуть у чат лише тоді, коли аркуш відкрили.
+const ReceiptReviewEditor = lazy(() => import("./ReceiptReviewEditor"));
+const MealReviewEditor = lazy(() => import("./MealReviewEditor"));
 
 type WorkoutSet = AttachmentWorkout["exercises"][number]["sets"][number];
 type RecordOf<K extends AttachmentKind> = Extract<
@@ -44,9 +50,15 @@ export interface AttachmentKindSpec {
   review: (record: AttachmentRecord) => ReviewSection[];
   /**
    * Запис у модуль. Кидає помилку, якщо записати не вдалося. `merge`:
-   * доповнити наявний запис-дубль замість нового.
+   * доповнити наявний запис-дубль замість нового. Рядок у відповіді
+   * картка показує після запису.
    */
-  write?: (record: AttachmentRecord, mode: "new" | "merge") => Promise<void>;
+  write?: (
+    card: AttachmentCardState,
+    mode: "new" | "merge",
+  ) => Promise<string | void>;
+  /** Причина, чому цей запис не можна записати взагалі (не їжа тощо). */
+  writeBlocked?: (record: AttachmentRecord) => string | null;
   /** Попередження, що блокують «Записати», доки аркуш не відкрито. */
   warnings?: (card: AttachmentCardState) => string[];
   /** Текст про схожий запис у модулі; картка тоді питає, що з ним робити. */
@@ -99,7 +111,7 @@ const workout: AttachmentKindSpec = {
       lines: e.sets.map((s, i) => `${i + 1}. ${setLine(s)}`),
     }));
   },
-  write: writeWorkout,
+  write: (card, mode) => writeWorkout(card.record, mode),
   warnings: workoutWarnings,
   duplicate: workoutDuplicate,
   ReviewEditor: WorkoutReviewEditor,
@@ -125,6 +137,9 @@ const receipt: AttachmentKindSpec = {
       },
     ];
   },
+  write: writeReceipt,
+  writeBlocked: receiptWriteBlocked,
+  ReviewEditor: ReceiptReviewEditor,
 };
 
 const meal: AttachmentKindSpec = {
@@ -150,6 +165,10 @@ const meal: AttachmentKindSpec = {
       },
     ];
   },
+  write: writeMeal,
+  writeBlocked: mealWriteBlocked,
+  warnings: mealWarnings,
+  ReviewEditor: MealReviewEditor,
 };
 
 const trainingPlan: AttachmentKindSpec = {

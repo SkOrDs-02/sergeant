@@ -93,7 +93,12 @@ describe("AttachmentDraftCard", () => {
     expect((save as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(save);
-    await waitFor(() => expect(write).toHaveBeenCalledWith(RECORD, "new"));
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith(
+        expect.objectContaining({ record: RECORD }),
+        "new",
+      ),
+    );
     expect(await screen.findByText("Записано")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Записати" })).toBeNull();
   });
@@ -180,7 +185,10 @@ describe("AttachmentDraftCard", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Доповнити наявне" }));
     await waitFor(() =>
-      expect(write).toHaveBeenCalledWith({ ...RECORD, checks: [] }, "merge"),
+      expect(write).toHaveBeenCalledWith(
+        expect.objectContaining({ record: { ...RECORD, checks: [] } }),
+        "merge",
+      ),
     );
   });
 
@@ -203,7 +211,8 @@ describe("AttachmentDraftCard", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Закрити" }).at(-1)!);
     fireEvent.click(await screen.findByRole("button", { name: "Записати" }));
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
-    const sent = write.mock.calls[0]![0] as AttachmentRecord;
+    const sent = (write.mock.calls[0]![0] as { record: AttachmentRecord })
+      .record;
     const sentSet =
       sent.kind === "workout" ? sent.data?.exercises[0]?.sets[0] : null;
     expect(sentSet).toMatchObject({ setType: "warmup", rpe: null });
