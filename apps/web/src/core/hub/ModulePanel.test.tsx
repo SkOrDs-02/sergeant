@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { ModulePanel } from "./ModulePanel";
@@ -78,5 +78,30 @@ describe("ModulePanel bars", () => {
       within(routineRow()).queryByTestId("module-panel-bar"),
     ).not.toBeInTheDocument();
     expect(routineRow().querySelector(".bg-track")).toBeNull();
+  });
+});
+
+describe("ModulePanel day rollover", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Писач на хабі не перепише знімок о півночі, якщо кеші холодні, тож
+  // панель сама має перестати показувати вчорашні витрати.
+  it("о київській півночі ховає вчорашню суму Фініка без запису в сховище", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T21:55:00Z")); // 23:55 Київ
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      JSON.stringify({ dayKey: "2026-12-14", todaySpent: 1234 }),
+    );
+    render(<ModulePanel activeModules={["finyk"]} />);
+    const row = () =>
+      screen.getByRole("button", { name: "Перейти до модуля Фінік" });
+    expect(row().textContent).toMatch(/1\s?234/);
+
+    act(() => {
+      vi.advanceTimersByTime(10 * 60 * 1000); // 00:05 Київ наступного дня
+    });
+    expect(row().textContent).not.toMatch(/1\s?234/);
   });
 });

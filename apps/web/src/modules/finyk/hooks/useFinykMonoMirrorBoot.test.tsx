@@ -100,4 +100,24 @@ describe("useFinykMonoMirrorBoot", () => {
     });
     await waitFor(() => expect(notifyMock).toHaveBeenCalledTimes(1));
   });
+  // Ефект прибрався посеред буту (StrictMode, зміна userId), а бут потім
+  // вдався: його прапорець уже стоїть, наступні спроби дадуть `false`,
+  // тож сповіщення мусить прийти з цієї ж активації.
+  it("сповіщає про активацію, навіть якщо ефект прибрався посеред буту", async () => {
+    useLocalUserIdMock.mockReturnValue("u5");
+    let resolve!: (v: boolean) => void;
+    bootMock.mockReturnValueOnce(
+      new Promise<boolean>((r) => {
+        resolve = r;
+      }),
+    );
+    const { unmount } = renderHook(() => useFinykMonoMirrorBoot());
+    await waitFor(() => expect(bootMock).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => {
+      resolve(true);
+      await Promise.resolve();
+    });
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -38,8 +38,10 @@ export function useRetryingBoot(
       void boot(userId).then(
         (activated) => {
           inFlight.current = false;
-          if (!activated || !alive) return;
-          done.current = true;
+          if (!activated) return;
+          // Активацію сповіщаємо завжди: `boot` уже поставив свій прапорець,
+          // і наступні спроби повернуть `false`, тож іншого шансу не буде.
+          if (alive) done.current = true;
           onActivated();
         },
         () => {
