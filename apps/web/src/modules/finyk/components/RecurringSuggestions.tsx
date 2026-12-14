@@ -2,6 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { useMemo, useState } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
@@ -229,18 +230,20 @@ export function RecurringSuggestions({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between px-4 py-3 bg-panel border border-line rounded-lg text-left transition-colors hover:border-muted/50"
+        // Картка верхнього рівня «Плану», як «План на місяць» і «Підписки»:
+        // панель без рамки й заголовок 20 / 700 (рішення власника 2026-12-14).
+        className="w-full flex items-center justify-between gap-3 px-5 py-3 bg-panel rounded-lg text-left transition-colors hover:bg-panelHi"
       >
-        <div className="flex items-center gap-2">
-          <div>
-            <div className="text-style-label text-text">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="min-w-0">
+            <SectionHeading as="span" size="lg" variant="text">
               Можливі підписки
               {strong.length > 0 && (
-                <span className="ml-2 text-style-caption text-muted">
-                  ({strong.length})
+                <span className="ml-2 text-style-label font-normal text-muted tabular-nums">
+                  {strong.length}
                 </span>
               )}
-            </div>
+            </SectionHeading>
             <div className="text-style-caption text-muted mt-0.5">
               Повторювані витрати, можна додати як підписки
             </div>

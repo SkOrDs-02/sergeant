@@ -35,7 +35,7 @@ import { Icon } from "./Icon";
  * Вкладки й фільтри одного списку лишаються за `Segmented`.
  */
 
-export type ChoiceVariant = "tiles" | "rows";
+export type ChoiceVariant = "tiles" | "rows" | "segment";
 export type ChoiceSize = "md" | "sm";
 
 export interface ChoiceItem<V extends string = string> {
@@ -109,6 +109,21 @@ function tileClass(checked: boolean, size: ChoiceSize) {
           // Там вона на щабель вище, як поле вводу.
           "[.bg-panel_&]:bg-panelHi [.bg-panel_&]:hover:bg-line",
         ),
+  );
+}
+
+// `segment` - вигляд `Segmented` (трек `bg-track`, обраний пункт
+// `bg-segment`) із семантикою radiogroup. Для перемикачів режиму, де
+// вкладок-панелей немає, але стиль має збігатися з вкладками модулів.
+function segmentClass(checked: boolean) {
+  return cn(
+    "min-h-[36px] pointer-coarse:min-h-[44px] touch-manipulation focus-ring",
+    "motion-safe:transition-colors motion-safe:duration-fast",
+    "disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex items-center justify-center rounded-lg px-3 text-center text-style-label font-semibold",
+    checked
+      ? "bg-segment text-text shadow-segment"
+      : "text-muted hover:text-text",
   );
 }
 
@@ -196,8 +211,13 @@ export function ChoiceGroup<V extends string = string>(
   const groupRef = useRef<HTMLDivElement>(null);
   const enabled = (item: ChoiceItem<V>) => !disabled && !item.disabled;
   const rows = variant === "rows";
+  const segment = variant === "segment";
   const groupClass = cn(
-    rows ? "flex flex-col divide-y divide-line" : "flex flex-wrap gap-2",
+    rows
+      ? "flex flex-col divide-y divide-line"
+      : segment
+        ? "flex gap-0.5 rounded-[10px] bg-track p-0.5"
+        : "flex flex-wrap gap-2",
     className,
   );
 
@@ -314,7 +334,9 @@ export function ChoiceGroup<V extends string = string>(
                     "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-style-label-lg",
                     checked ? "bg-text text-bg" : "text-text hover:bg-panel",
                   )
-                : tileClass(checked, size)
+                : segment
+                  ? segmentClass(checked)
+                  : tileClass(checked, size)
             }
           >
             {rows ? (

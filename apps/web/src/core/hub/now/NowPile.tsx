@@ -2,7 +2,8 @@
  * Купа «Зараз» — перша з двох куп осі дії (A1, спека `hub-action-axis.md`),
  * у формі мови H (redesign v3): кожен пункт це рядок 56 px на hairline —
  * чекбокс 22 px, назва 16 / 600, підзаголовок 14 другим сірим, праворуч
- * тиха дія (`Button variant="text"`, redesign v3.1) із назвою-результатом.
+ * дія з тонкою рамкою (`Button variant="outline"`, рішення власника
+ * 2026-12-14; до того тиха `text`) із назвою-результатом.
  * Без смужки, чипа «Сержант» і «×».
  *
  * Cap за рішенням власника 2026-09-17: **3 розгорнуто + «ще N»**; рядок із
@@ -111,6 +112,19 @@ export function actionLabel(item: NowItem): string {
 }
 
 /**
+ * Видимий підпис кнопки рядка. Перехід у модуль усюди «Відкрити», як у
+ * рядках кроків онбордингу поруч (рішення власника 2026-12-14): «Відкрити»
+ * і «Відкрити Рутину» в одному списку читались як дві різні дії. Повна
+ * назва з модулем лишається в `aria-label`.
+ */
+export function visibleActionLabel(item: NowItem): string {
+  const full = actionLabel(item);
+  return Object.values(MODULE_OPEN_CTA).includes(full)
+    ? coreMessages.hub.nowPile.open
+    : full;
+}
+
+/**
  * Куди веде рядок. `open_module` іде через проп із головної (той самий
  * `openInsightTarget`, що обслуговував акордеон): він знає про hash, але
  * лише для id МОДУЛЯ. Вид хабу, не модуль, — це окремі види дії:
@@ -208,14 +222,15 @@ function NowRow({ item, onRun, onCheck }: NowRowProps) {
         )}
       </span>
       <Button
-        variant="text"
+        variant="outline"
+        size="sm"
         onClick={() => onRun(item)}
         // Кілька рядків можуть мати однакову дію («Відкрити Фінік»), і в
         // списку кнопок скрінрідера їх не можна було б розрізнити.
         aria-label={`${label}: ${item.title}`}
-        className="-mr-2 max-w-[45%] shrink-0 text-right"
+        className="max-w-[45%] shrink-0 text-right"
       >
-        {label}
+        {visibleActionLabel(item)}
       </Button>
     </li>
   );

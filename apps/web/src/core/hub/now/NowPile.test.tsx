@@ -30,7 +30,8 @@ vi.mock("../../observability/analytics", async (importOriginal) => ({
   trackEvent: (...args: unknown[]) => mocks.trackEvent(...args),
 }));
 
-const { NowPile, promoteDanger, actionLabel } = await import("./NowPile");
+const { NowPile, promoteDanger, actionLabel, visibleActionLabel } =
+  await import("./NowPile");
 
 function item(over: Partial<NowItem> & { id: string }): NowItem {
   return {
@@ -100,6 +101,28 @@ describe("actionLabel", () => {
     expect(
       actionLabel(item({ id: "c", action: { kind: "open_week_report" } })),
     ).toBe("Відкрити звіт тижня");
+  });
+});
+
+describe("visibleActionLabel", () => {
+  it("перехід у модуль показує просто «Відкрити», дію модуля лишає як є", () => {
+    expect(
+      visibleActionLabel(
+        item({ id: "b", action: { kind: "open_module", module: "routine" } }),
+      ),
+    ).toBe("Відкрити");
+    expect(
+      visibleActionLabel(
+        item({
+          id: "a",
+          action: {
+            kind: "module_action",
+            module: "finyk",
+            action: "add_expense",
+          },
+        }),
+      ),
+    ).toBe("Додати витрату");
   });
 });
 

@@ -97,6 +97,11 @@ export const ROUTINE_TAB_IDS: readonly RoutineMainTab[] = NAV.map(
   (item) => item.id,
 );
 
+/** Назва вкладки для видимого h1 сторінки: та сама, що в нижній навігації. */
+export function routineTabLabel(tab: RoutineMainTab): string {
+  return NAV.find((item) => item.id === tab)?.label ?? "";
+}
+
 export interface RoutineBottomNavProps {
   mainTab: RoutineMainTab;
   onSelectTab: (tab: RoutineMainTab) => void;

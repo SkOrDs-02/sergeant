@@ -21,6 +21,8 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { AddMeasurementForm } from "./Measurements/AddMeasurementForm";
 import { formatNumberUk } from "@sergeant/shared";
+import { selectBodyWeightSamples } from "@sergeant/fizruk-domain";
+import { useDailyLog } from "../hooks/useDailyLog";
 import { fmt } from "../lib/numberFmt";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 
@@ -37,6 +39,7 @@ export function Measurements() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const { entries, addEntry, deleteEntry, restoreEntry } = useMeasurements();
+  const { entries: dailyLogEntries } = useDailyLog();
   const toast = useToast();
   const handleDelete = useCallback(
     (id: string) => {
@@ -96,21 +99,44 @@ export function Measurements() {
     });
   }, []);
 
-  const latest = entries[0] || null;
+  // W1-WEIGHT-SOT: вага живе у двох сховищах (заміри і денний журнал «Тіла»).
+  // «Прогрес» і «Тіло» читають обидва, а тут вага бралась лише з останнього
+  // заміру, тож після зважування в «Тілі» екрани показували різні числа
+  // (81,6 проти 81,5, аудит 2026-12-14). Рядок «Вага» бере те саме зведення.
+  const weightSamples = useMemo(
+    () => selectBodyWeightSamples(dailyLogEntries, entries),
+    [dailyLogEntries, entries],
+  );
+  const latestWeight = weightSamples[0] ?? null;
+  const record = entries[0] || null;
+  const latest = useMemo(
+    () =>
+      record && latestWeight
+        ? { ...record, weightKg: latestWeight.weightKg }
+        : record,
+    [record, latestWeight],
+  );
   const deltas = useMemo<Record<string, number>>(() => {
     const prev = entries[1] || null;
-    if (!latest || !prev) return {};
     const out: Record<string, number> = {};
-    for (const f of MEASURE_FIELDS) {
-      const a = Number(latest[f.id]);
-      const b = Number(prev[f.id]);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-      const d = a - b;
-      if (d === 0) continue;
-      out[f.id] = d;
+    if (latest && prev) {
+      for (const f of MEASURE_FIELDS) {
+        if (f.id === "weightKg") continue;
+        const a = Number(latest[f.id]);
+        const b = Number(prev[f.id]);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+        const d = a - b;
+        if (d === 0) continue;
+        out[f.id] = d;
+      }
+    }
+    const prevWeight = weightSamples[1];
+    if (latestWeight && prevWeight) {
+      const d = latestWeight.weightKg - prevWeight.weightKg;
+      if (d !== 0) out["weightKg"] = d;
     }
     return out;
-  }, [entries, latest]);
+  }, [entries, latest, latestWeight, weightSamples]);
 
   const stats = useMemo(() => {
     const total = entries?.length || 0;
@@ -344,6 +370,15 @@ export function Measurements() {
                         </div>
                       ) : null;
                     })()}
+                    {f.id === "weightKg" &&
+                      latestWeight &&
+                      record &&
+                      latestWeight.at !== record.at && (
+                        <div className="w-full text-style-caption text-muted">
+                          {messages.fizruk.measurements.weighedOn}{" "}
+                          {formatDateShort(new Date(latestWeight.at))}
+                        </div>
+                      )}
                   </div>
                 ))}
               </div>

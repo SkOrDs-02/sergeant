@@ -26,7 +26,10 @@ const PlannedFlowsCardImpl = function PlannedFlowsCard({
   return (
     <Card padding="none" className="overflow-hidden">
       <div className="px-5 pt-4 pb-2">
-        <SectionHeading size="lg" variant="muted">
+        {/* Блок верхнього рівня «Плану», тож заголовок як у сусідів
+            («План на місяць», «Підписки»), без приглушення (рішення власника
+            2026-12-14: два рівні заголовків). */}
+        <SectionHeading size="lg">
           {messages.finyk.planning.upcomingTitle}
         </SectionHeading>
       </div>
