@@ -37,20 +37,70 @@ export function unlockTTS(): void {
   window.speechSynthesis.speak(utter);
 }
 
-export function speak(text: string): void {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
+/** Скільки чекаємо, що озвучення справді почнеться. */
+const SPEAK_START_TIMEOUT_MS = 3000;
+
+export interface SpeakHandlers {
+  /** Голос справді зазвучав. */
+  onStart?: () => void;
+  /** Озвучення закінчилось, зірвалось або так і не почалось. */
+  onEnd?: () => void;
+}
+
+/**
+ * Озвучує текст. Стан «говорю» вмикай з `onStart`, а не одразу після
+ * виклику.
+ *
+ * AI-CONTEXT: на iPhone `speak()` без жесту користувача мовчки нічого не
+ * програє, а `speechSynthesis.speaking` при цьому лишається `true`. Чат
+ * вважав, що відповідь озвучується, і тримав жовту кнопку «зупинити» на
+ * місці мікрофона вже після відповіді (живий прогін 2026-12-14). Тому
+ * тут сторож: не почалось за три секунди, значить не почнеться.
+ */
+export function speak(text: string, handlers: SpeakHandlers = {}): void {
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    handlers.onEnd?.();
+    return;
+  }
   const clean = cleanTextForSpeech(text);
-  if (!clean) return;
+  if (!clean) {
+    handlers.onEnd?.();
+    return;
+  }
 
   window.speechSynthesis.cancel();
 
+  let started = false;
+  let ended = false;
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(watchdog);
+    handlers.onEnd?.();
+  };
+  const watchdog = setTimeout(() => {
+    if (started) return;
+    window.speechSynthesis.cancel();
+    end();
+  }, SPEAK_START_TIMEOUT_MS);
+
+  let spoken = false;
   const doSpeak = () => {
+    if (spoken || ended) return;
+    spoken = true;
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = "uk-UA";
     utter.rate = 1.0;
     utter.pitch = 1;
     const voice = getUkVoice();
     if (voice) utter.voice = voice;
+    utter.onstart = () => {
+      started = true;
+      clearTimeout(watchdog);
+      handlers.onStart?.();
+    };
+    utter.onend = end;
+    utter.onerror = end;
     window.speechSynthesis.speak(utter);
   };
 
@@ -61,10 +111,7 @@ export function speak(text: string): void {
     window.speechSynthesis.addEventListener("voiceschanged", doSpeak, {
       once: true,
     });
-    setTimeout(() => {
-      if (window.speechSynthesis.speaking) return;
-      doSpeak();
-    }, 500);
+    setTimeout(doSpeak, 500);
   }
 }
 
