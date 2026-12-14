@@ -43,6 +43,8 @@ export function pushTargets(command) {
     while (i < t.length && t[i].startsWith("-"))
       i += t[i] === "-C" || t[i] === "-c" ? 2 : 1;
     if (t[i] !== "push") continue;
+    // Видалення віддаленої гілки після мержу - легальне прибирання.
+    if (t.slice(i + 1).some((a) => a === "--delete" || a === "-d")) continue;
     const refs = t
       .slice(i + 1)
       .filter((a) => !a.startsWith("-"))

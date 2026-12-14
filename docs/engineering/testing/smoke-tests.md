@@ -286,6 +286,10 @@ jobs:
       - name: Run smoke checker
         id: smoke
         continue-on-error: true
+        # Inputs ідуть через env, а не підстановкою в shell.
+        env:
+          SMOKE_TIER: ${{ inputs.tier || 'all' }}
+          SMOKE_SKIP: ${{ inputs.skip }}
         run: |
           set -euo pipefail
 
@@ -299,10 +303,10 @@ jobs:
             --base-url "$TARGET_BASE_URL"
             --report dist/smoke-report.md
             --json dist/smoke-report.json
-            --tier "${{ inputs.tier || 'all' }}"
+            --tier "$SMOKE_TIER"
           )
-          if [ -n "${{ inputs.skip }}" ]; then
-            ARGS+=(--skip "${{ inputs.skip }}")
+          if [ -n "$SMOKE_SKIP" ]; then
+            ARGS+=(--skip "$SMOKE_SKIP")
           fi
           if [ "${{ inputs.strict }}" = "true" ]; then
             ARGS+=(--strict)
@@ -319,7 +323,7 @@ jobs:
             echo "### Post-deploy smoke"
             echo ""
             echo "- **Base URL:** \`$TARGET_BASE_URL\`"
-            echo "- **Tier:** \`${{ inputs.tier || 'all' }}\`"
+            echo "- **Tier:** \`$SMOKE_TIER\`"
             echo "- **Exit code:** \`$SMOKE_EXIT\` (0=clean, 1=failures, 2=script error)"
             echo ""
             echo "<details><summary>Full report</summary>"

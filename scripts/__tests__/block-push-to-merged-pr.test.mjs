@@ -17,6 +17,9 @@ test("розбирає цілі push", () => {
     null,
   ]);
   assert.deepEqual(pushTargets("git status"), []);
+  assert.deepEqual(pushTargets("git push origin --delete feat/x"), []);
+  assert.deepEqual(pushTargets("git push -d origin feat/x"), []);
+  assert.deepEqual(pushTargets("git push origin :feat/x"), ["feat/x"]);
 });
 
 const merged = {
