@@ -4,7 +4,7 @@ import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { isIOS } from "@shared/lib/platform/iosStandalone";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
-import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import { stopReplySpeech, unlockReplySpeech } from "../lib/hubChatCloudSpeech";
 import { VoiceLevelBars } from "@shared/components/ui/voice/VoiceLevelBars";
 import {
   voicePhase,
@@ -138,7 +138,9 @@ export function ChatInput({
     // зупинки; коли запис завершився сам, відповідь може лишитись без
     // голосу.
     // Без увімкненої озвучки відповідей розблоковувати нічого.
-    if (isVoiceReplyTtsEnabled() && (listening || !isIOS())) unlockTTS();
+    if (isVoiceReplyTtsEnabled() && (listening || !isIOS())) {
+      unlockReplySpeech();
+    }
     rawToggleMic();
   }, [listening, rawToggleMic]);
 
@@ -246,7 +248,7 @@ export function ChatInput({
           <button
             type="button"
             onClick={() => {
-              stopSpeaking();
+              stopReplySpeech();
               setSpeaking(false);
             }}
             className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-warning/15 border-warning text-warning-strong dark:text-warning motion-safe:animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"

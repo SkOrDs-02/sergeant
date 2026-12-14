@@ -49,6 +49,10 @@ import {
   type WeeklyDigestEndpoints,
 } from "./endpoints/weeklyDigest";
 import {
+  createSpeechEndpoints,
+  type SpeechEndpoints,
+} from "./endpoints/speech";
+import {
   createTranscribeEndpoints,
   type TranscribeEndpoints,
 } from "./endpoints/transcribe";
@@ -88,6 +92,7 @@ export interface ApiClient {
   finyk: FinykEndpoints;
   weeklyDigest: WeeklyDigestEndpoints;
   transcribe: TranscribeEndpoints;
+  speech: SpeechEndpoints;
   silpo: SilpoEndpoints;
   reminders: RemindersEndpoints;
 }
@@ -112,6 +117,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     finyk: createFinykEndpoints(http),
     weeklyDigest: createWeeklyDigestEndpoints(http),
     transcribe: createTranscribeEndpoints(http),
+    speech: createSpeechEndpoints(http),
     silpo: createSilpoEndpoints(http),
     reminders: createRemindersEndpoints(http),
   };

@@ -40,6 +40,7 @@ export type SecurityEventName =
   | "auth_apple_client_secret_failed"
   | "prompt_injection_attempt"
   | "transcribe_usd_cap_hit"
+  | "speech_usd_cap_hit"
   | "chat_tool_cap_hit";
 
 export type SecurityEventSeverity =

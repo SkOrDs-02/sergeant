@@ -5587,6 +5587,84 @@
         }
       }
     },
+    "/api/speech": {
+      "post": {
+        "summary": "Озвучка відповіді чату голосом ElevenLabs (текст → audio/mpeg)",
+        "description": "Потребує активну сесію, фічу `ai.voice` і сконфігурований ключ ElevenLabs (503 інакше). Вартість резервується в денній стелі витрат на людину (402 при вичерпанні). На будь-яку відмову веб озвучує голосом пристрою.",
+        "tags": ["transcribe"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "mp3 цілком.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "SPEECH_USD_CAP: денну стелю витрат на озвучку вичерпано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SPEECH_UNAVAILABLE: ключ або голос ElevenLabs не задано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/metrics/web-vitals": {
       "post": {
         "summary": "Ingest Core Web Vitals (LCP / INP / FCP / TTFB / CLS)",
@@ -9106,6 +9184,24 @@
         },
         "required": ["surface"],
         "description": "POST /api/billing/manual-access — запит ручного Premium з пейволу: поверхня пейволу і контекст сторінки."
+      },
+      "SpeechRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000,
+            "description": "Текст для озвучки, уже без markdown-розмітки."
+          },
+          "provider": {
+            "description": "Тимчасово, на час порівняння провайдерів: хто озвучує. Без поля сервер бере типового (`SPEECH_PROVIDER`).",
+            "type": "string",
+            "enum": ["elevenlabs", "gemini", "soniox"]
+          }
+        },
+        "required": ["text"],
+        "description": "POST /api/speech — текст відповіді чату для озвучки голосом ElevenLabs."
       },
       "WebVitalsPayload": {
         "type": "object",

@@ -276,7 +276,7 @@ export const messagesEn: Partial<{
   dataDisclosure: {
     subprocessors: {
       title: "Where your data goes for AI",
-      body: "To answer in chat, give advice and recognize photos, we send requests through the {gateway} gateway to models from {gatewayVendors}, or directly to {fallback} if the gateway is unavailable. {voice} transcribes voice recordings and {memory} powers memory search. Before sending text we strip email, phone, IBAN, card number and tax ID.",
+      body: "To answer in chat, give advice and recognize photos, we send requests through the {gateway} gateway to models from {gatewayVendors}, or directly to {fallback} if the gateway is unavailable. {voice} transcribes voice recordings and {memory} powers memory search. Before sending text we strip email, phone, IBAN, card number and tax ID. If “Natural voice” is on, {speech} reads replies aloud and receives their text unchanged.",
       photoNote:
         "Photos are the exception: part of the frame cannot be hidden, so it is sent whole. We warn you before the first photo.",
     },
