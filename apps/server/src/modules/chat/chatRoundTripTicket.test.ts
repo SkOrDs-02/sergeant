@@ -4,7 +4,8 @@ import {
   consumeRoundTripTicket,
   __resetRoundTripTickets,
   __roundTripTicketStoreSize,
-  hasRoundTripTicket,
+  claimRoundTripTicket,
+  type WithRoundTripRound,
 } from "./chatRoundTripTicket.js";
 import type { Request } from "express";
 
@@ -67,7 +68,7 @@ describe("chatRoundTripTicket — AI-5 continuation authorization", () => {
   });
 });
 
-describe("hasRoundTripTicket — продовження ходу поза rate limit (2026-12-08)", () => {
+describe("claimRoundTripTicket — продовження ходу поза rate limit", () => {
   const continuation = (ticket: string) =>
     ({
       body: {
@@ -75,30 +76,43 @@ describe("hasRoundTripTicket — продовження ходу поза rate l
         tool_results: [{ tool_use_id: "t1", content: "ok" }],
         tool_calls_raw: [{ type: "tool_use", id: "t1" }],
       },
-    }) as unknown as Request;
+    }) as unknown as Request & WithRoundTripRound;
 
-  it("живий квиток свого користувача → true, і квиток не погашається", () => {
+  it("живий квиток свого користувача гаситься одразу, раунд лягає на req", () => {
+    const ticket = issueRoundTripTicket({ userId: "u-1", round: 2 });
+    const req = continuation(ticket);
+    expect(claimRoundTripTicket(req, "u-1")).toBe(true);
+    expect(req.aiRoundTripRound).toBe(2);
+    // Той самий req (повторний виклик ланцюга) не гасить удруге.
+    expect(claimRoundTripTicket(req, "u-1")).toBe(true);
+    expect(consumeRoundTripTicket({ ticket, userId: "u-1" })).toBe(false);
+  });
+
+  it("два запити з одним квитком: обходить ліміт лише перший", () => {
     const ticket = issueRoundTripTicket({ userId: "u-1" });
-    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(true);
-    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(true);
-    expect(consumeRoundTripTicket({ ticket, userId: "u-1" })).toBe(true);
-    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(false);
+    const a = continuation(ticket);
+    const b = continuation(ticket);
+    expect(claimRoundTripTicket(a, "u-1")).toBe(true);
+    expect(claimRoundTripTicket(b, "u-1")).toBe(false);
+    expect(b.aiRoundTripRound).toBeUndefined();
   });
 
   it("чужий, вигаданий або прострочений квиток → false", () => {
     vi.useFakeTimers();
     const ticket = issueRoundTripTicket({ userId: "u-1" });
-    expect(hasRoundTripTicket(continuation(ticket), "u-2")).toBe(false);
-    expect(hasRoundTripTicket(continuation("forged"), "u-1")).toBe(false);
+    expect(claimRoundTripTicket(continuation(ticket), "u-2")).toBe(false);
+    expect(claimRoundTripTicket(continuation("forged"), "u-1")).toBe(false);
     vi.advanceTimersByTime(121_000);
-    expect(hasRoundTripTicket(continuation(ticket), "u-1")).toBe(false);
+    expect(claimRoundTripTicket(continuation(ticket), "u-1")).toBe(false);
+    vi.useRealTimers();
   });
 
-  it("квиток без форми продовження (порожні tool_results) → false", () => {
+  it("квиток без форми продовження (порожні tool_results) → false і не гаситься", () => {
     const ticket = issueRoundTripTicket({ userId: "u-1" });
     const req = {
       body: { round_trip_ticket: ticket, tool_results: [], tool_calls_raw: [] },
     } as unknown as Request;
-    expect(hasRoundTripTicket(req, "u-1")).toBe(false);
+    expect(claimRoundTripTicket(req, "u-1")).toBe(false);
+    expect(consumeRoundTripTicket({ ticket, userId: "u-1" })).toBe(true);
   });
 });

@@ -165,6 +165,25 @@ describe("isOriginAllowed (ALLOWED_ORIGIN_REGEX)", () => {
     expect(isOriginAllowed("https://sergeant-attacker.vercel.app")).toBe(true);
   });
 
+  it("неякірний патерн матчить увесь origin, а не підрядок", () => {
+    process.env["ALLOWED_ORIGIN_REGEX"] = "https://.*\\.example\\.com";
+    expect(isOriginAllowed("https://app.example.com")).toBe(true);
+    expect(isOriginAllowed("https://evil-app.example.com.attacker.io")).toBe(
+      false,
+    );
+    expect(isOriginAllowed("http://x.https://a.example.com")).toBe(false);
+  });
+
+  it("альтернатива `a|b` якориться цілою, а не лише крайніми гілками", () => {
+    process.env["ALLOWED_ORIGIN_REGEX"] =
+      "https://a\\.example\\.com|https://b\\.example\\.com";
+    expect(isOriginAllowed("https://b.example.com")).toBe(true);
+    expect(isOriginAllowed("https://a.example.com.attacker.io")).toBe(false);
+    expect(isOriginAllowed("https://attacker.io/https://b.example.com")).toBe(
+      false,
+    );
+  });
+
   it("ignores invalid regex (fail-closed)", () => {
     process.env["ALLOWED_ORIGIN_REGEX"] = "[";
     expect(isOriginAllowed("https://anything.vercel.app")).toBe(false);

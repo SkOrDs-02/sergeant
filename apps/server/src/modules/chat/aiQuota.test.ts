@@ -22,6 +22,7 @@ import {
 } from "./aiQuota.js";
 import { aiQuotaCircuitBreaker } from "./aiQuotaCircuitBreaker.js";
 import {
+  claimRoundTripTicket,
   issueRoundTripTicket,
   __resetRoundTripTickets,
 } from "./chatRoundTripTicket.js";
@@ -950,6 +951,25 @@ describe("assertAiQuota — AI-5 round-trip ticket", () => {
       ),
     ).toBe(false);
     expect(replayRes.statusCode).toBe(429);
+  });
+
+  // Аудит безпеки 2026-12: на `/api/chat` квиток гасить обгортка rate-limit-у
+  // (`claimRoundTripTicket`), а квота лише читає позначку з `req`.
+  it("запит, чий квиток уже погасила обгортка ліміту, не списується і не гасить удруге", async () => {
+    getSessionUser.mockResolvedValue({ id: "u-free" });
+    const { query } = makeAtomicPoolMock();
+    pool.query = query;
+
+    const ticket = issueRoundTripTicket({ userId: "u-free" });
+    const req = makeReq({}, continuationBody(ticket));
+    expect(claimRoundTripTicket(req, "u-free")).toBe(true);
+    query.mockClear();
+
+    expect(await assertAiQuota(req, makeRes(), "ai", ALLOW)).toBe(true);
+    expect(query).not.toHaveBeenCalled();
+    expect(
+      (req as Request & { aiRoundTripRound?: number }).aiRoundTripRound,
+    ).toBe(1);
   });
 });
 

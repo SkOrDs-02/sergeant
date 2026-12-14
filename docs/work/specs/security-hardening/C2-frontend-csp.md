@@ -1,6 +1,6 @@
 # C2 — Frontend SPA не має Content-Security-Policy
 
-> **Last touched:** 2026-10-26 by @claude (тріаж документації: закрито, Phase 3 винесено, рев'ю: статус Closed за словником README). **Next review:** 2027-01-01.
+> **Last touched:** 2026-12-14 by @claude (sec-50: `script-src` звужено до asset-хоста PostHog EU, Sentry CDN прибрано); 2026-10-26 by @claude (тріаж документації: закрито, Phase 3 винесено, рев'ю: статус Closed за словником README). **Next review:** 2027-01-01.
 > **Status:** Closed (2026-10-26) - Phase 1-2: enforced `Content-Security-Policy` в `apps/web/vercel.json` (Report-Only знято 2026-10-03), sink `/api/csp-report`; опційний Phase 3 (nonce/hash) винесено, див. § Стан виконання.
 
 | Field              | Value                                                                                                                                                     |
@@ -175,7 +175,11 @@ impact than script XSS, and the W3C explicitly allows the split.
   web worker. Директива вже присутня в обох політиках
   (`apps/web/vercel.json`), тож зміна CSP не знадобилась — але залежність
   тепер реальна, і прибирати `worker-src blob:` не можна, не вимкнувши
-  спершу replay.
+  спершу replay. З 2026-12-14 (sec-50) `script-src` дозволяє лише
+  `https://eu-assets.i.posthog.com` замість `https://*.posthog.com`: з цього
+  хоста SDK тягне recorder і remote config для EU `api_host`. Інший регіон
+  чи проксі у `VITE_POSTHOG_HOST` вимагає оновити CSP тим самим PR. Sentry
+  CDN-хости з `script-src` прибрано: SDK іде в бандлі.
 - **Sentry replay** (`replayIntegration` in
   `apps/web/src/core/observability/sentry.ts:313`) — requires
   `worker-src blob:` (already present) and `connect-src` to

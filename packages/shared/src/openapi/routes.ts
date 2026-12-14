@@ -2550,14 +2550,15 @@ export const paths: ZodOpenApiPathsObject = {
   // ────────────────────── /api/email/unsubscribe ──────────────────────
   "/api/email/unsubscribe": {
     get: {
-      summary: "Відписка від листів за HMAC-токеном із футера",
+      summary: "Сторінка-підтвердження відписки за HMAC-токеном із футера",
       description:
-        "Публічний лінк із листа: `?u=<userId>.<hmac>`. Повертає HTML-сторінку (успіх або «недійсне посилання»).",
+        "Публічний лінк із листа: `?u=<userId>.<hmac>`. Нічого не пише (сканери посилань відкривають кожен лінк): повертає HTML-сторінку з формою, що POST-ить той самий токен, або «недійсне посилання».",
       tags: ["email"],
       requestParams: { query: z.object({ u: z.string() }) },
       responses: {
         "200": {
-          description: "HTML-сторінка (успіх або невалідний токен).",
+          description:
+            "HTML-сторінка (підтвердження з формою або невалідний токен).",
           content: { "text/html": { schema: { type: "string" } } },
         },
         "503": { description: "Секрет підпису не налаштовано." },
@@ -2566,7 +2567,7 @@ export const paths: ZodOpenApiPathsObject = {
     post: {
       summary: "One-click відписка (RFC 8058) за HMAC-токеном",
       description:
-        "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
+        "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click` або форма зі сторінки GET. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
       tags: ["email"],
       requestParams: { query: z.object({ u: z.string() }) },
       responses: {

@@ -43,6 +43,7 @@ import {
 } from "../modules/billing/manualAccess.js";
 import { createTelegramApiClient } from "../modules/alerts/telegramShipper.js";
 import { emitSecurityEvent } from "../obs/securityEvents.js";
+import { getClientIp } from "../http/clientIp.js";
 import { env } from "../env/env.js";
 import { logger } from "../obs/logger.js";
 import { billingCheckoutTotal, billingWebhookTotal } from "../obs/metrics.js";
@@ -352,48 +353,64 @@ export function createBillingRouter({ pool }: { pool: Pool }): Router {
   );
 
   // ── Webhooks (per-provider; raw body — див. bodySizePolicy) ──────────
-  r.post("/api/billing/stripe-webhook", async (req: Request, res: Response) => {
-    const raw = rawBody(req);
-    const signature =
-      typeof req.headers["stripe-signature"] === "string"
-        ? req.headers["stripe-signature"]
-        : undefined;
-    if (!verifyStripeSignature(raw, signature)) {
-      emitSecurityEvent({
-        event: "stripe_webhook_bad_sig",
-        severity: "high",
-        details:
-          signature === undefined
-            ? "stripe signature header missing"
-            : "stripe signature mismatch",
-      });
-      billingWebhookTotal.inc({ provider: "stripe", status: "bad_sig" });
-      throw new ValidationError("Invalid Stripe signature");
-    }
-    billingWebhookTotal.inc({ provider: "stripe", status: "verified" });
-    const event = JSON.parse(raw.toString("utf8")) as {
-      id?: unknown;
-      type?: unknown;
-      data?: unknown;
-    };
-    if (typeof event.id !== "string" || typeof event.type !== "string") {
-      throw new ValidationError("Invalid Stripe event");
-    }
-    const stripeEvent =
-      event.data && typeof event.data === "object"
-        ? {
-            id: event.id,
-            type: event.type,
-            data: event.data as { object?: Record<string, unknown> },
-          }
-        : { id: event.id, type: event.type };
-    const result = await processStripeWebhook(pool, stripeEvent, raw);
-    res.json(result);
-  });
+  // Пер-IP ліміт на кожен вебхук: провайдери шлють із невеликого пулу адрес і
+  // далеко не 120 на хвилину, тож стеля ловить лише флуд підробленими тілами
+  // (перевірка підпису й security-події теж коштують CPU і лог).
+  const webhookLimit = (provider: string) =>
+    rateLimitExpress({
+      key: `api:billing-webhook:${provider}`,
+      limit: 120,
+      windowMs: 60_000,
+    });
+
+  r.post(
+    "/api/billing/stripe-webhook",
+    webhookLimit("stripe"),
+    async (req: Request, res: Response) => {
+      const raw = rawBody(req);
+      const signature =
+        typeof req.headers["stripe-signature"] === "string"
+          ? req.headers["stripe-signature"]
+          : undefined;
+      if (!verifyStripeSignature(raw, signature)) {
+        emitSecurityEvent({
+          event: "stripe_webhook_bad_sig",
+          severity: "high",
+          ip: getClientIp(req),
+          details:
+            signature === undefined
+              ? "stripe signature header missing"
+              : "stripe signature mismatch",
+        });
+        billingWebhookTotal.inc({ provider: "stripe", status: "bad_sig" });
+        throw new ValidationError("Invalid Stripe signature");
+      }
+      billingWebhookTotal.inc({ provider: "stripe", status: "verified" });
+      const event = JSON.parse(raw.toString("utf8")) as {
+        id?: unknown;
+        type?: unknown;
+        data?: unknown;
+      };
+      if (typeof event.id !== "string" || typeof event.type !== "string") {
+        throw new ValidationError("Invalid Stripe event");
+      }
+      const stripeEvent =
+        event.data && typeof event.data === "object"
+          ? {
+              id: event.id,
+              type: event.type,
+              data: event.data as { object?: Record<string, unknown> },
+            }
+          : { id: event.id, type: event.type };
+      const result = await processStripeWebhook(pool, stripeEvent, raw);
+      res.json(result);
+    },
+  );
 
   // LiqPay server callback — form `data` + `signature` (підпис над `data`).
   r.post(
     "/api/billing/liqpay-callback",
+    webhookLimit("liqpay"),
     async (req: Request, res: Response) => {
       const params = new URLSearchParams(rawBody(req).toString("utf8"));
       const data = params.get("data");
@@ -406,6 +423,7 @@ export function createBillingRouter({ pool }: { pool: Pool }): Router {
         emitSecurityEvent({
           event: "liqpay_webhook_bad_sig",
           severity: "high",
+          ip: getClientIp(req),
           details:
             !data || !signature
               ? "liqpay data/signature missing"
@@ -444,6 +462,7 @@ export function createBillingRouter({ pool }: { pool: Pool }): Router {
         emitSecurityEvent({
           event: "plata_webhook_bad_sig",
           severity: "high",
+          ip: getClientIp(req),
           details:
             signature === undefined
               ? "plata X-Sign missing"
@@ -457,8 +476,16 @@ export function createBillingRouter({ pool }: { pool: Pool }): Router {
       await plataProvider.processWebhook(pool, raw);
       res.json({ ok: true });
     };
-  r.post("/api/billing/plata-charge", plataWebhookHandler());
-  r.post("/api/billing/plata-status", plataWebhookHandler());
+  r.post(
+    "/api/billing/plata-charge",
+    webhookLimit("plata"),
+    plataWebhookHandler(),
+  );
+  r.post(
+    "/api/billing/plata-status",
+    webhookLimit("plata"),
+    plataWebhookHandler(),
+  );
 
   return r;
 }
