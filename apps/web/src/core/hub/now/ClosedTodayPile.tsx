@@ -4,9 +4,11 @@
  * 18 px, назва 600, факт другим сірим. Порожня купа не рендериться:
  * «закрито 0» — це не стан, а відсутність.
  *
- * Три джерела рядків: твердження модулів (`closedToday.ts`, одне на
- * активний модуль; тап відкриває модуль), зроблені кроки онбордингу і
- * пункти «Зараз», закриті сьогодні чекбоксом (тап повертає пункт у «Зараз»).
+ * Два джерела рядків: твердження модулів (`closedToday.ts`, одне на
+ * активний модуль; тап відкриває модуль) і пункти «Зараз», закриті сьогодні
+ * чекбоксом (тап повертає пункт у «Зараз»). Зроблені кроки онбордингу сюди
+ * більше не потрапляють: це не справи дня, а в лічильнику «закрито N» вони
+ * перебивали справжні (рішення власника 2026-12-14).
  *
  * Last validated: 2026-10-09
  * Status: Active
@@ -17,7 +19,6 @@ import { useAnnounce } from "@shared/components/ui/ScreenReaderAnnouncer";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { computeClosedToday } from "./closedToday";
 import { usePublishHubDayCount } from "./hubDayCounts";
-import type { ChecklistNowProps } from "./ChecklistNowRows";
 import type { NowItem } from "./nowItems";
 import type { Rec } from "../../lib/recommendationEngine";
 
@@ -27,8 +28,6 @@ export interface ClosedTodayPileProps {
   onOpenModule: (module: string) => void;
   /** Тік сховища з батька — перерахувати після запису в модулі. */
   storageBump?: number | undefined;
-  /** Зроблені кроки онбордингу: рядки «Закрито», поки триває вікно. */
-  checklistDone?: ChecklistNowProps | undefined;
   /** Пункти «Зараз», закриті сьогодні чекбоксом. */
   checked?: readonly NowItem[] | undefined;
   /** Повертає закритий пункт у «Зараз». */
@@ -77,7 +76,6 @@ export function ClosedTodayPile({
   recs,
   onOpenModule,
   storageBump,
-  checklistDone,
   checked = [],
   onUncheck,
 }: ClosedTodayPileProps) {
@@ -86,8 +84,7 @@ export function ClosedTodayPile({
     void storageBump; // storage-write tick — перерахувати після запису
     return computeClosedToday({ activeModules, recs });
   }, [activeModules, recs, storageBump]);
-  const doneSteps = checklistDone?.steps ?? [];
-  const count = items.length + doneSteps.length + checked.length;
+  const count = items.length + checked.length;
   usePublishHubDayCount("closed", count);
   if (count === 0) return null;
 
@@ -128,11 +125,6 @@ export function ClosedTodayPile({
                 }
               />
             </button>
-          </li>
-        ))}
-        {doneSteps.map((step) => (
-          <li key={step.id} data-testid="closed-checklist-row" className={ROW}>
-            <RowBody name={step.label} />
           </li>
         ))}
         {checked.map((item) => (

@@ -256,7 +256,20 @@ export function NutritionDashboard({
         : prefs,
     [prefs, trainingProtein.bonusG, protein.goal],
   );
-  const proteinLowInsight = useProteinLowInsight(log, insightPrefs);
+  const proteinLowRaw = useProteinLowInsight(log, insightPrefs);
+  // На Огляді «Білку: 62 з 120 г» стояло просто під тим самим числом у смузі
+  // БЖВ героя. Тут картка веде дією і каже лише те, чого смуга не каже:
+  // скільки лишилось. На хабі смуги немає, там картка повна (рішення
+  // власника 2026-12-14, аудит екранів з даними).
+  const proteinLowInsight =
+    proteinLowRaw?.subtitleIsAction && protein.goal > protein.consumed
+      ? {
+          ...proteinLowRaw,
+          title: proteinLowRaw.subtitle,
+          subtitle: `До цілі ще ${protein.goal - protein.consumed}\u00a0г білка`,
+          subtitleIsAction: false,
+        }
+      : proteinLowRaw;
   const streakInsight = useStreakSevenDaysInsight(log, goalPeriods);
 
   // Віха серії днів у нормі калорій — тиха плашка (O1, рішення власника

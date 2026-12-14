@@ -100,7 +100,7 @@ interface DailyPlanGoalSelectorsProps {
 }
 
 /**
- * Single "Підказати з пресету" dropdown above the goal inputs row.
+ * Single "Підібрати за ціллю" dropdown above the goal inputs row.
  *
  * Presets are personalized whenever biometrics (weight/height/age/sex/
  * activity — hub profile + fizruk weight-of-record) are complete: each of
@@ -242,8 +242,8 @@ export function DailyPlanGoalSelectors({
           className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-style-label font-semibold text-text hover:bg-line/40 focus-ring disabled:opacity-50"
         >
           {activeGoal
-            ? `Пресет: ${goalLabelById[activeGoal]}`
-            : "Підказати з пресету"}
+            ? `Ціль: ${goalLabelById[activeGoal]}`
+            : "Підібрати за ціллю"}
         </button>
         {menuOpen && (
           <div

@@ -132,7 +132,7 @@ describe("Analytics page", () => {
     expect(screen.queryByText("Підсумок місяця")).toBeNull();
     expect(screen.getByText("Категорії")).toBeInTheDocument();
     // Без витрат один порожній стан на вкладку: секції продавців немає.
-    expect(screen.queryByText("Найбільші продавці")).toBeNull();
+    expect(screen.queryByText("Найбільші отримувачі")).toBeNull();
     expect(screen.getAllByText("Цього місяця витрат ще немає.")).toHaveLength(
       1,
     );
