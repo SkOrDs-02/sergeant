@@ -117,6 +117,19 @@ const ManualExpenseCreateResponse =
     id: "ManualExpenseCreateResponse",
     description: "Відповідь 201 POST /api/finyk/manual-expenses.",
   });
+const MerchantCategoryResolve = finykSchemas.MerchantCategoryResolveSchema.meta(
+  {
+    id: "MerchantCategoryResolve",
+    description:
+      "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим».",
+  },
+);
+const MerchantCategoryResolveResponse =
+  finykSchemas.MerchantCategoryResolveResponseSchema.meta({
+    id: "MerchantCategoryResolveResponse",
+    description:
+      "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
+  });
 const ChatRequest = schemas.ChatRequestSchema.meta({
   id: "ChatRequest",
   description:
@@ -686,6 +699,8 @@ export const namedSchemas = {
   CspReportBody,
   ManualExpenseCreate,
   ManualExpenseCreateResponse,
+  MerchantCategoryResolve,
+  MerchantCategoryResolveResponse,
   ChatRequest,
   ChatFirstTurnResponse,
   ChatStreamFrame,
