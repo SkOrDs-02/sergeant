@@ -108,6 +108,12 @@ export interface MealStripProps {
    * приклад — і без потреби дублювати той самий факт двічі для AT).
    */
   incompleteNote?: string | undefined;
+  /**
+   * День без жодного запису: сегменти з тире і макроси з «0 г» не
+   * рендеряться (панель нулів не несе фактів), лишається залишок, ціль і
+   * дія в викликача.
+   */
+  emptyDay?: boolean | undefined;
 }
 
 const ARIA_NOT_RECORDED: Record<MealTypeId, string> = {
@@ -202,6 +208,7 @@ export function MealStrip({
   onSetGoal,
   onPickMeal,
   incompleteNote,
+  emptyDay = false,
 }: MealStripProps) {
   const total = segments.reduce((sum, s) => sum + s.kcal, 0);
   const remaining = goalKcal != null ? goalKcal - total : null;
@@ -243,54 +250,56 @@ export function MealStrip({
         `aria-hidden`; факт кожного прийому несе доступна назва його кнопки,
         а спільний `aria-label` лишається тільки за блоком залишку.
       */}
-      <ul data-testid="meal-strip-bars" className="grid grid-cols-4 gap-2">
-        {segments.map((seg, i) => {
-          const isEmpty = seg.count <= 0;
-          const isAccent = accentIndex === i;
-          const share = total > 0 ? (seg.kcal / total) * 100 : 0;
-          return (
-            <li key={seg.type} className="flex">
-              <button
-                type="button"
-                onClick={() => onPickMeal(seg.type)}
-                aria-label={`${segmentAriaFact(seg)}. ${
-                  isEmpty ? ADD_TO_MEAL[seg.type] : SHOW_MEAL[seg.type]
-                }`}
-                className={cn(
-                  "flex w-full flex-col items-start gap-0.5 rounded-lg py-1 text-left",
-                  // 44×44 під coarse pointer — сегмент найдрібніший
-                  // тапабельний контрол hero.
-                  "pointer-coarse:min-h-[44px]",
-                  "hover:bg-line/40 focus-ring",
-                )}
-              >
-                <span className="text-style-caption text-text truncate w-full">
-                  {seg.label}
-                </span>
-                <span className="text-style-label font-semibold text-text tabular-nums truncate w-full">
-                  {seg.kcal > 0 ? formatNumberUk(Math.round(seg.kcal)) : "—"}
-                </span>
-                {/* Частка прийому баром у hue модуля. Сегмент, що переводить
+      {!emptyDay && (
+        <ul data-testid="meal-strip-bars" className="grid grid-cols-4 gap-2">
+          {segments.map((seg, i) => {
+            const isEmpty = seg.count <= 0;
+            const isAccent = accentIndex === i;
+            const share = total > 0 ? (seg.kcal / total) * 100 : 0;
+            return (
+              <li key={seg.type} className="flex">
+                <button
+                  type="button"
+                  onClick={() => onPickMeal(seg.type)}
+                  aria-label={`${segmentAriaFact(seg)}. ${
+                    isEmpty ? ADD_TO_MEAL[seg.type] : SHOW_MEAL[seg.type]
+                  }`}
+                  className={cn(
+                    "flex w-full flex-col items-start gap-0.5 rounded-lg py-1 text-left",
+                    // 44×44 під coarse pointer — сегмент найдрібніший
+                    // тапабельний контрол hero.
+                    "pointer-coarse:min-h-[44px]",
+                    "hover:bg-line/40 focus-ring",
+                  )}
+                >
+                  <span className="text-style-caption text-text truncate w-full">
+                    {seg.label}
+                  </span>
+                  <span className="text-style-label font-semibold text-text tabular-nums truncate w-full">
+                    {seg.kcal > 0 ? formatNumberUk(Math.round(seg.kcal)) : "—"}
+                  </span>
+                  {/* Частка прийому баром у hue модуля. Сегмент, що переводить
                     суму за норму, — чорнилом (рішення 5 спеки), не
                     небезпекою: канон Їжі лишає червоний лише для >110 %. */}
-                <span
-                  aria-hidden="true"
-                  className="relative mt-1 block h-[3px] w-full rounded-[3px] bg-line"
-                >
                   <span
-                    data-testid="meal-strip-fill"
-                    style={{ width: `${share}%` }}
-                    className={cn(
-                      "absolute inset-y-0 left-0 rounded-[3px]",
-                      isAccent ? "bg-text" : "bg-chart-nutrition",
-                    )}
-                  />
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                    aria-hidden="true"
+                    className="relative mt-1 block h-[3px] w-full rounded-[3px] bg-line"
+                  >
+                    <span
+                      data-testid="meal-strip-fill"
+                      style={{ width: `${share}%` }}
+                      className={cn(
+                        "absolute inset-y-0 left-0 rounded-[3px]",
+                        isAccent ? "bg-text" : "bg-chart-nutrition",
+                      )}
+                    />
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {incompleteNote && (
         <p className="text-style-caption text-text">{incompleteNote}</p>
@@ -304,86 +313,88 @@ export function MealStrip({
         </div>
       )}
 
-      <ul
-        aria-label={messages.nutrition.macrosToday}
-        className="grid grid-cols-3 gap-3"
-      >
-        {macros.map((m) => {
-          const unit = m.unit ?? "г";
-          // Без цілі смуга лишається ПОРОЖНЬОЮ, а не повною.
-          //
-          // Тут стояло `m.consumed > 0 ? 100 : 0`, тобто 12 г білка без
-          // заданої цілі малювали повний трек — візуальне «готово» там, де
-          // готовності не існує, бо немає з чим порівнювати. Підпис поруч
-          // це вже знав і чесно ховав знаменник (`m.goal > 0 ? " / N" : ""`),
-          // тож смуга суперечила числу над собою (знахідка PR-N7, аудит
-          // 2026-09-13). Порожній трек читається як «цілі немає», і це
-          // правда; число поруч несе сам факт спожитого.
-          if (m.consumed == null) {
-            // Перший pull ще йде: спожите невідоме. Тире замість «0 г» і
-            // порожній трек; ціль, якщо вже відома, лишається знаменником.
+      {!emptyDay && (
+        <ul
+          aria-label={messages.nutrition.macrosToday}
+          className="grid grid-cols-3 gap-3"
+        >
+          {macros.map((m) => {
+            const unit = m.unit ?? "г";
+            // Без цілі смуга лишається ПОРОЖНЬОЮ, а не повною.
+            //
+            // Тут стояло `m.consumed > 0 ? 100 : 0`, тобто 12 г білка без
+            // заданої цілі малювали повний трек — візуальне «готово» там, де
+            // готовності не існує, бо немає з чим порівнювати. Підпис поруч
+            // це вже знав і чесно ховав знаменник (`m.goal > 0 ? " / N" : ""`),
+            // тож смуга суперечила числу над собою (знахідка PR-N7, аудит
+            // 2026-09-13). Порожній трек читається як «цілі немає», і це
+            // правда; число поруч несе сам факт спожитого.
+            if (m.consumed == null) {
+              // Перший pull ще йде: спожите невідоме. Тире замість «0 г» і
+              // порожній трек; ціль, якщо вже відома, лишається знаменником.
+              return (
+                <li key={m.label} className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
+                    <span>{m.label}</span>
+                    <span className="whitespace-nowrap">
+                      —{m.goal > 0 ? ` / ${m.goal} ${unit}` : ""}
+                    </span>
+                  </div>
+                  <div
+                    role="img"
+                    aria-label={`${m.label}: ${coreMessages.firstCloudPull.loadingTitle}`}
+                    className="h-[3px] rounded-[3px] bg-line overflow-hidden"
+                  />
+                </li>
+              );
+            }
+            const pct =
+              m.goal > 0
+                ? Math.min(100, Math.round((m.consumed / m.goal) * 100))
+                : 0;
+            const over = macroOverage(m.consumed, m.goal);
             return (
               <li key={m.label} className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
                   <span>{m.label}</span>
-                  <span className="whitespace-nowrap">
-                    —{m.goal > 0 ? ` / ${m.goal} ${unit}` : ""}
+                  {/* Перевищення — окремим nowrap-шматком: у колонці третини
+                    картки на 360px або зі збільшеним шрифтом «350 / 200 г
+                    +150 г» одним nowrap-рядком вилазив за край картки. */}
+                  <span className="flex flex-wrap gap-x-1">
+                    <span className="whitespace-nowrap">
+                      {m.consumed}
+                      {m.goal > 0 ? ` / ${m.goal}` : ""} {unit}
+                    </span>
+                    {over > 0 && (
+                      <span className="whitespace-nowrap font-semibold">
+                        +{formatNumberUk(Math.round(over))} {unit}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <div
                   role="img"
-                  aria-label={`${m.label}: ${coreMessages.firstCloudPull.loadingTitle}`}
+                  aria-label={
+                    m.goal > 0
+                      ? `${m.label}: ${m.consumed} з ${m.goal} ${unit}${
+                          over > 0
+                            ? `, на ${Math.round(over)} ${unit} понад ціль`
+                            : ""
+                        }`
+                      : `${m.label}: ${m.consumed} ${unit}`
+                  }
                   className="h-[3px] rounded-[3px] bg-line overflow-hidden"
-                />
+                >
+                  <div
+                    className="h-full rounded-[3px] bg-chart-nutrition motion-safe:transition-[width] motion-safe:duration-slow"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
               </li>
             );
-          }
-          const pct =
-            m.goal > 0
-              ? Math.min(100, Math.round((m.consumed / m.goal) * 100))
-              : 0;
-          const over = macroOverage(m.consumed, m.goal);
-          return (
-            <li key={m.label} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
-                <span>{m.label}</span>
-                {/* Перевищення — окремим nowrap-шматком: у колонці третини
-                    картки на 360px або зі збільшеним шрифтом «350 / 200 г
-                    +150 г» одним nowrap-рядком вилазив за край картки. */}
-                <span className="flex flex-wrap gap-x-1">
-                  <span className="whitespace-nowrap">
-                    {m.consumed}
-                    {m.goal > 0 ? ` / ${m.goal}` : ""} {unit}
-                  </span>
-                  {over > 0 && (
-                    <span className="whitespace-nowrap font-semibold">
-                      +{formatNumberUk(Math.round(over))} {unit}
-                    </span>
-                  )}
-                </span>
-              </div>
-              <div
-                role="img"
-                aria-label={
-                  m.goal > 0
-                    ? `${m.label}: ${m.consumed} з ${m.goal} ${unit}${
-                        over > 0
-                          ? `, на ${Math.round(over)} ${unit} понад ціль`
-                          : ""
-                      }`
-                    : `${m.label}: ${m.consumed} ${unit}`
-                }
-                className="h-[3px] rounded-[3px] bg-line overflow-hidden"
-              >
-                <div
-                  className="h-full rounded-[3px] bg-chart-nutrition motion-safe:transition-[width] motion-safe:duration-slow"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+          })}
+        </ul>
+      )}
     </div>
   );
 }

@@ -14,8 +14,15 @@ describe("RecoveryFocusCard", () => {
     render(<RecoveryFocusCard />);
     expect(screen.getByText("Відновлення й фокус")).toBeInTheDocument();
     expect(screen.getByText("готово")).toBeInTheDocument();
-    expect(screen.getByText("Пріоритет після відпочинку")).toBeInTheDocument();
     expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument();
+  });
+
+  it("без жодного тренування не радить групи, а лише обіцяє пораду", () => {
+    render(<RecoveryFocusCard />);
+    expect(screen.queryByText("Пріоритет після відпочинку")).toBeNull();
+    expect(
+      screen.getByText("Порада зʼявиться після першого тренування."),
+    ).toBeInTheDocument();
   });
 
   it("collapses the detail panel on toggle", () => {

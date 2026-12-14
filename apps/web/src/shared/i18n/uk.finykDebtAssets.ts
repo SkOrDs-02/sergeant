@@ -84,7 +84,7 @@ export const finykDebtAssetsMessages = {
     // Копія на сторінці Активів
     fxExcludedAction: "Вказати курс",
     networthExplain:
-      "Капітал це активи мінус борги. Додай рахунок, готівку чи вклад, і тут зʼявиться число.",
+      "Додай рахунок, готівку чи вклад, і тут зʼявиться твій капітал.",
     networthAddAsset: "Додати актив",
     currencyUah: "₴",
   },
