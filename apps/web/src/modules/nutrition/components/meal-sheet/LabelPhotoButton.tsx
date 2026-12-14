@@ -22,6 +22,10 @@ import { formatNutritionError } from "../../lib/nutritionErrors";
 
 export const LABEL_QUOTA_MESSAGE =
   "Фото етикеток на цей тиждень закінчились. Введи числа вручну або спробуй у понеділок.";
+// Заміри на стенді 2026-12-14: та сама етикетка кефіру, знята з текстом
+// упоперек кадру, дала білок 0,7 замість 2,75; рівно знята прочиталась
+// без помилок. Тому підказка про кут, а не про якість камери.
+const LABEL_HINT = "Знімай таблицю рівно, щоб текст ішов зліва направо.";
 export const NOT_A_LABEL_MESSAGE =
   "Не бачу таблиці харчової цінності. Сфотографуй її ближче й рівно.";
 
@@ -88,6 +92,9 @@ export function LabelPhotoButton({ onRecognized }: LabelPhotoButtonProps) {
       >
         {busy ? "Читаю етикетку…" : "Сфотографувати етикетку"}
       </Button>
+      {!status && !err && (
+        <p className="text-style-caption text-muted">{LABEL_HINT}</p>
+      )}
       {status && (
         <p className="text-style-caption text-muted" role="status">
           {status}

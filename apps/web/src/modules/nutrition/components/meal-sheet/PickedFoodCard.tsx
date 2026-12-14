@@ -222,11 +222,6 @@ export function PickedFoodCard({
                 · zakaz.ua
               </span>
             )}
-            {pickedFood.source === "user" && (
-              <span className="ml-1 text-style-caption font-normal text-subtle">
-                · Спільна база
-              </span>
-            )}
           </div>
           <div className="text-style-caption text-muted mt-0.5 tabular-nums">
             <Measure

@@ -11,6 +11,9 @@ import { Button } from "@shared/components/ui/Button";
 import { reportSharedFood } from "../../lib/sharedProducts";
 
 const REPORT_LABEL = "Неправильні дані";
+// Окремим рядком, а не хвостом назви: назва в картці обрізається
+// трикрапкою, і підпис джерела зникав разом із нею (стенд 2026-12-14).
+const SOURCE_CAPTION = "Спільна база";
 
 interface ReportSharedProductButtonProps {
   barcode: string;
@@ -40,6 +43,7 @@ export function ReportSharedProductButton({
 
   return (
     <div className="flex flex-wrap items-center gap-x-2">
+      <span className="text-style-caption text-subtle">{SOURCE_CAPTION}</span>
       {state !== "done" && (
         <Button
           type="button"
