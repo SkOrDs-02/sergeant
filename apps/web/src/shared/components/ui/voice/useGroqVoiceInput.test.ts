@@ -152,6 +152,64 @@ describe("useGroqVoiceInput", () => {
     expect(result.current.listening).toBe(false);
   });
 
+  it("другий тап зупиняє запис, навіть якщо рекордер не прислав start і stop", async () => {
+    // Так поводився живий iPhone у чаті: подій немає, кнопка не реагує.
+    class SilentRecorder extends FakeMediaRecorder {
+      override start() {
+        this.state = "recording";
+      }
+      override stop() {
+        this.state = "inactive";
+      }
+    }
+    vi.stubGlobal("MediaRecorder", SilentRecorder as unknown);
+    const onError = vi.fn();
+    const { result } = renderHook(() => useGroqVoiceInput({ onError }));
+    await act(async () => {
+      result.current.toggle();
+    });
+    await waitFor(() => expect(result.current.listening).toBe(true));
+    clock += 3000;
+    await act(async () => {
+      result.current.toggle();
+    });
+    await waitFor(() => expect(result.current.listening).toBe(false), {
+      timeout: 4000,
+    });
+    expect(onError).toHaveBeenCalledWith(
+      expect.stringContaining("нічого не записав"),
+    );
+    expect(SilentRecorder.instances).toHaveLength(1);
+  });
+
+  it("тап під час вмикання мікрофона скасовує запис", async () => {
+    let grant: (stream: unknown) => void = () => undefined;
+    const trackStop = vi.fn();
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            grant = resolve;
+          }),
+      },
+    });
+    const { result } = renderHook(() => useGroqVoiceInput());
+    await act(async () => {
+      result.current.toggle();
+    });
+    expect(result.current.starting).toBe(true);
+    await act(async () => {
+      result.current.toggle();
+    });
+    await act(async () => {
+      grant({ getTracks: () => [{ stop: trackStop }] });
+    });
+    await waitFor(() => expect(result.current.starting).toBe(false));
+    expect(trackStop).toHaveBeenCalled();
+    expect(FakeMediaRecorder.instances).toHaveLength(0);
+  });
+
   it("records, uploads, and surfaces a successful transcript", async () => {
     send.mockResolvedValue({ outcome: "ok", data: { text: "  привіт  " } });
     const onResult = vi.fn();

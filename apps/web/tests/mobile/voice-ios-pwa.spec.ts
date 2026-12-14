@@ -182,7 +182,14 @@ test.describe("голос в iOS standalone-PWA", () => {
     await expect(
       page.getByText("Слухаю. Договориш, зупинюсь сам."),
     ).toBeVisible();
-    await page.waitForTimeout(1000);
+    // Стовпчики гучності в чаті показують, що голос чути.
+    await expect(page.locator("[data-voice-level]")).not.toHaveAttribute(
+      "data-voice-level",
+      "0",
+    );
+    await page.screenshot({
+      path: test.info().outputPath("chat-listening.png"),
+    });
     await stop.click();
 
     await expect(page.getByText(transcript)).toBeVisible({ timeout: 10_000 });

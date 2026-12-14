@@ -2,8 +2,10 @@ import { cn } from "@shared/lib/ui/cn";
 import { fieldFocus } from "@shared/components/ui/Input";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
+import { isIOS } from "@shared/lib/platform/iosStandalone";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import { VoiceLevelBars } from "@shared/components/ui/voice/VoiceLevelBars";
 import {
   voicePhase,
   voiceStatusText,
@@ -120,13 +122,23 @@ export function ChatInput({
     ? "Зупинити запис"
     : uploading
       ? "Розпізнаю…"
-      : "Голосовий ввід";
+      : starting
+        ? "Скасувати запис"
+        : "Голосовий ввід";
 
   const toggleMic = useCallback(() => {
     setVoiceError(null);
-    unlockTTS();
+    // AI-DANGER: `unlockTTS()` не можна кликати перед стартом запису. Він
+    // програє порожню репліку через `speechSynthesis`, а на iPhone це
+    // перемикає аудіосесію на відтворення саме тоді, коли `getUserMedia`
+    // вмикає мікрофон. Чат був єдиною голосовою поверхнею з цим викликом
+    // і єдиною, де на живому iPhone запис не розпізнавався і не
+    // зупинявся (2026-12-14). На iPhone розблоковуємо озвучення на тапі
+    // зупинки; коли запис завершився сам, відповідь може лишитись без
+    // голосу.
+    if (listening || !isIOS()) unlockTTS();
     rawToggleMic();
-  }, [rawToggleMic]);
+  }, [listening, rawToggleMic]);
 
   // Розміри тут свідомо в px, а не в rem. Кнопки — іконки фіксованого
   // розміру з 44px floor, а rem-утиліти (`w-11`) при 200% кореневого
@@ -147,9 +159,9 @@ export function ChatInput({
       ) : voiceStatus ? (
         <p
           role="status"
-          data-voice-level={level}
-          className="px-4 pt-2 text-style-caption text-muted"
+          className="px-4 pt-2 flex items-center gap-2 text-style-caption text-muted"
         >
+          {listening ? <VoiceLevelBars level={level} /> : null}
           {voiceStatus}
         </p>
       ) : null}

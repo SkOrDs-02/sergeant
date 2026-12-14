@@ -32,20 +32,6 @@ export function createMeterContext(): AudioContext | null {
   }
 }
 
-/**
- * Чекає, доки контекст запуститься, але недовго: де браузер його не
- * дозволив, `resume()` може не завершитись ніколи.
- */
-export async function waitForMeterContext(
-  ctx: AudioContext | null,
-): Promise<void> {
-  if (!ctx || ctx.state !== "suspended") return;
-  await Promise.race([
-    ctx.resume().catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, 300)),
-  ]);
-}
-
 export function closeMeterContext(ctx: AudioContext | null): void {
   if (!ctx || ctx.state === "closed") return;
   void ctx.close().catch(() => undefined);
@@ -53,14 +39,17 @@ export function closeMeterContext(ctx: AudioContext | null): void {
 
 /**
  * Запускає вимірювання. Повертає функцію зупинки або `null`, якщо
- * вимірювати нічим: тоді запис працює як раніше, до ручної зупинки.
+ * вимірювати нічим: тоді запис працює до ручної зупинки.
+ *
+ * Контекст може ще не встигнути запуститись: запис через це не чекає.
+ * Кадри йдуть із моменту, коли контекст став `running`.
  */
 export function startMicLevelMeter(
   ctx: AudioContext | null,
   stream: MediaStream,
   onFrame: (rms: number, now: number) => void,
 ): (() => void) | null {
-  if (!ctx || ctx.state !== "running") return null;
+  if (!ctx || ctx.state === "closed") return null;
   let source: MediaStreamAudioSourceNode;
   let analyser: AnalyserNode;
   try {
@@ -73,6 +62,10 @@ export function startMicLevelMeter(
   }
   const buf = new Float32Array(analyser.fftSize);
   const timer = setInterval(() => {
+    if (ctx.state !== "running") {
+      void ctx.resume().catch(() => undefined);
+      return;
+    }
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;
     for (const v of buf) sum += v * v;

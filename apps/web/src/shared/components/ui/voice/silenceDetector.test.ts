@@ -53,6 +53,39 @@ describe("createSilenceDetector", () => {
     expect(feed(d, 0, frames).stoppedAt).toBeNull();
   });
 
+  it("шум між словами, тихіший за голос, паузу не подовжує", () => {
+    const d = createSilenceDetector(0);
+    const quiet = Array(5).fill(0.004);
+    const speech = Array(10).fill(0.2);
+    // Фон після мови плаває вище за поріг від найтихішого кадру.
+    const hum = Array(30).fill(0.03);
+    const { stoppedAt } = feed(d, 0, [...quiet, ...speech, ...hum]);
+    expect(stoppedAt).toBe(
+      (quiet.length + speech.length) * FRAME + SILENCE_STOP_MS,
+    );
+  });
+
+  it("стук перед фразою не заглушує саму фразу", () => {
+    const d = createSilenceDetector(0);
+    const quiet = Array(5).fill(0.004);
+    const speech = Array(10).fill(0.08);
+    const pause = Array(30).fill(0.004);
+    const { stoppedAt } = feed(d, 0, [...quiet, 0.3, ...speech, ...pause]);
+    expect(stoppedAt).toBe(
+      (quiet.length + 1 + speech.length) * FRAME + SILENCE_STOP_MS,
+    );
+  });
+
+  it("тихіша мова після гучної фрази запис не обриває", () => {
+    const d = createSilenceDetector(0);
+    const frames = [
+      ...Array(5).fill(0.004),
+      ...Array(5).fill(0.3),
+      ...Array(40).fill(0.08),
+    ];
+    expect(feed(d, 0, frames).stoppedAt).toBeNull();
+  });
+
   it("у шумній кімнаті поріг піднімається над фоном", () => {
     const d = createSilenceDetector(0);
     feed(d, 0, Array(10).fill(0.02));
