@@ -90,6 +90,22 @@ describe("createSpeechEndpoints.synthesize", () => {
     expect(await endpoints().synthesize({ text: "a" })).toEqual({
       outcome: "unavailable",
       status,
+      reason: body.code,
+    });
+  });
+
+  it("причина відмови збирає код, статус провайдера і його пояснення", async () => {
+    mockFetch(
+      jsonRes(502, {
+        code: "SPEECH_UPSTREAM_FAILED",
+        upstreamStatus: 404,
+        detail: "No endpoints found",
+      }),
+    );
+    expect(await endpoints().synthesize({ text: "a" })).toEqual({
+      outcome: "unavailable",
+      status: 502,
+      reason: "SPEECH_UPSTREAM_FAILED, 404, No endpoints found",
     });
   });
 

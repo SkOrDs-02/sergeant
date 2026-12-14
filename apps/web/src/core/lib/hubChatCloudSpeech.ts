@@ -77,6 +77,22 @@ export interface ReplySpeechTiming {
 }
 let timingListener: ((timing: ReplySpeechTiming) => void) | null = null;
 
+/**
+ * Теж на час порівняння: явно вибраний провайдер відмовив, і замість нього
+ * говорить голос пристрою. Причина коротка, з відповіді сервера.
+ */
+export interface ReplySpeechFailure {
+  provider: SpeechProviderId;
+  reason: string;
+}
+let failureListener: ((failure: ReplySpeechFailure) => void) | null = null;
+
+export function setReplySpeechFailureListener(
+  listener: ((failure: ReplySpeechFailure) => void) | null,
+): void {
+  failureListener = listener;
+}
+
 export function setReplySpeechTimingListener(
   listener: ((timing: ReplySpeechTiming) => void) | null,
 ): void {
@@ -211,6 +227,12 @@ export function speakReply(
       if (settled) return;
       if (result.outcome !== "ok") {
         if (result.outcome === "cap_hit") reportCapHit(handlers);
+        else if (provider) {
+          failureListener?.({
+            provider,
+            reason: result.reason ?? String(result.status),
+          });
+        }
         fallback();
         return;
       }
@@ -241,4 +263,5 @@ export function __resetReplySpeechForTests(): void {
   silentUrl = null;
   capHitDay = null;
   timingListener = null;
+  failureListener = null;
 }
