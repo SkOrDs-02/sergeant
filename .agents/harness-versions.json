@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.25.0",
+  "current": "8.26.1",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1072,6 +1072,22 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "agent PRs merge via auto-merge.yml by risk tier (REVIEW.md § 10): risk-tier.yml, AI review verdict status, ai-autofix.yml for red CI and review findings; AGENTS.md, owner-working-protocol and sergeant-pr-ship updated (agent marks ready)"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.26.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "скіли поверхонь ведуть до своїх плейбуків (69 з 71 досяжні, було 33; два Deprecated без посилань навмисно), sergeant-start-here вказує на INDEX.md; шаблон PR і README плейбуків: вхід через скіл"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.26.1": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "bump from 8.26.0 -> 8.26.1: typo / link / freshness-only change"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

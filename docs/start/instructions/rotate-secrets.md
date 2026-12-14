@@ -1,6 +1,6 @@
 # Playbook: Rotate Secrets
 
-> **Last touched:** 2026-09-11 by @claude. **Next review:** 2026-11-24.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-02-27.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -102,14 +102,14 @@ pnpm exec web-push generate-vapid-keys
 
 **Coolify (Production):**
 
-1. Відкрити Coolify → застосунок `sergeant-api` → **Environment Variables**
+1. Відкрити Coolify → застосунок `sergeant-api-v2` → **Environment Variables**
 2. Оновити значення змінної
 3. **Redeploy** застосунку — Coolify застосовує env-зміни лише при новому деплої (не рестартить сам по собі при зміні змінної)
 
 **GitHub Actions (CI):**
 
 1. Settings → Secrets and variables → Actions
-2. Оновити відповідний secret (напр. `COOLIFY_DEPLOY_TOKEN`, якщо ротується Coolify API-token)
+2. Оновити відповідний secret (напр. `COOLIFY_TOKEN`, якщо ротується Coolify API-token; `COOLIFY_URL` поруч). Без них джоба `deploy-api` пропускає деплой зеленим, тож після ротації перевір наступний прогін CI на `main`.
 
 **Локальна розробка:**
 
@@ -120,10 +120,10 @@ pnpm exec web-push generate-vapid-keys
 
 ```bash
 # Після того як Coolify передеплоїть
-curl -sS https://<prod-domain>/health | jq .
+curl -sS https://<prod-domain>/health   # тіло просто "ok", версії не віддає
 ```
 
-Переконатись що сервіс стартанув з новим secret-ом без помилок.
+Переконатись що сервіс стартанув з новим secret-ом без помилок. Свіжість деплою видно за комітом у Coolify або `pnpm deploy:status`, не за `/health`.
 
 ### 5. Інвалідувати старий secret
 
