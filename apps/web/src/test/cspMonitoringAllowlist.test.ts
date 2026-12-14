@@ -128,8 +128,17 @@ const REQUIRED_CONNECT_SRC = [
   "https://*.posthog.com",
 ];
 
-const REQUIRED_SCRIPT_SRC = [
-  "'self'",
+// `script-src` дозволяє лише точний asset-хост PostHog EU: posthog-js
+// (1.399, `RequestRouter.endpointFor("assets")`) для `api_host`
+// `https://eu.i.posthog.com` вантажить recorder і remote config саме з
+// `https://eu-assets.i.posthog.com`. Sentry іде в бандлі (`@sentry/react`,
+// без CDN-лоадера і `lazyLoadIntegration`), тож CDN Sentry у script-src
+// не потрібен (security-аудит 2026-12-14).
+const REQUIRED_SCRIPT_SRC = ["'self'", "https://eu-assets.i.posthog.com"];
+
+// Хости, яких у script-src бути не повинно: широкі wildcard-и дозволяли
+// виконати скрипт з будь-якого піддомену вендора (JSONP, чужі проєкти).
+const FORBIDDEN_SCRIPT_SRC = [
   "https://*.posthog.com",
   "https://*.sentry-cdn.com",
   "https://*.sentry.io",
@@ -163,6 +172,16 @@ describe("L11: CSP monitoring allowlist", () => {
 
     it.each(REQUIRED_SCRIPT_SRC)("script-src includes %s", (host) => {
       expect(csp["script-src"]).toContain(host);
+    });
+
+    it.each(FORBIDDEN_SCRIPT_SRC)("script-src excludes %s", (host) => {
+      expect(csp["script-src"]).not.toContain(host);
+    });
+
+    it("script-src has no wildcard hosts", () => {
+      for (const src of csp["script-src"] ?? []) {
+        expect(src).not.toContain("*");
+      }
     });
 
     it.each(FORBIDDEN_BARE_SOURCES)(

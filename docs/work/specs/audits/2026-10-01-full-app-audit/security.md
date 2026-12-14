@@ -1,7 +1,7 @@
 # Аудит 2026-10-01 · Безпека та доступ
 
 > **Status:** Active. 63 кластери (97 знахідок) за першопричиною. Загальний план, метод і обмеження — у [README](./README.md).
-> **Last touched:** 2026-11-23 by @claude (sec-53: IP прод-сервера прибрано з доказів sec-01 і XFF); 2026-11-22 by @claude (sec-39: клас 23 іде в Sentry рівня warning); 2026-11-22 by @claude (рішення власника по решті питань беклогу); 2026-11-21 by @claude (рішення власника по кластерах, раунди 5–10); раніше перевірено 2026-10-02.
+> **Last touched:** 2026-12-14 by @claude (sec-50 для вебу, sec-51, sec-52 закрито); 2026-11-23 by @claude (sec-53: IP прод-сервера прибрано з доказів sec-01 і XFF); 2026-11-22 by @claude (sec-39: клас 23 іде в Sentry рівня warning); 2026-11-22 by @claude (рішення власника по решті питань беклогу); 2026-11-21 by @claude (рішення власника по кластерах, раунди 5–10); раніше перевірено 2026-10-02.
 > **Next review:** 2027-01-21
 > **Spec-lint:** skip. Реєстр знахідок аудиту, не специфікація реалізації.
 
@@ -3119,7 +3119,7 @@ gh run view --job 110663609839 --log (saved to checklog.txt): `GITHUB_TOKEN Perm
 
 ### `sec-43` [low] Плаваючі теги й непіновані інструменти в прод-ланцюгу збірки
 
-- **Стан:** відкрито
+- **Стан:** частково виправлено в гілці `claude/vibrant-albattani-8f8b4s` (2026-12-14, PR ще не відкрито): у `Dockerfile.api` node-alpine, distroless і busybox запінено за @sha256 мульти-арх індексу, `actions/checkout` у `posthog-release-annotation.yml` запінено за SHA (v6.0.2). Лишається: `npx turbo@2` в ignoreCommand Vercel і `vercel@59` у deploy-landing без точної версії
 - **Перевірка:** підтверджено · **Зусилля:** S · **Швидкий виграш** · **Область:** ci: ланцюг постачання
 - **Де:** Dockerfile.api:83,150,213,224,237; apps/web/vercel.json і apps/landing/vercel.json (ignoreCommand); .github/workflows/deploy-landing.yml:89; .github/workflows/posthog-release-annotation.yml:42,47; renovate.json
 - **Першопричина:** Dockerfile.api бере node:22.16.0-alpine, distroless :nonroot і busybox:stable-musl без digest (busybox стає /bin/sh, під яким ENTRYPOINT запускає міграції з DATABASE_URL); ignoreCommand Vercel тягне npx turbo@2, deploy-landing ставить vercel@59, posthog-release-annotation використовує actions без SHA. Renovate pinDigests не покриває dockerfile.
@@ -3489,7 +3489,7 @@ apiUrl(): `return base ? `${base}${p}` : p;`, тобто без VITE_API_BASE_UR
 
 ### `sec-49` [low] Локальний docker-compose публікує Postgres на всіх інтерфейсах із креденшелами hub/hub
 
-- **Стан:** відкрито
+- **Стан:** виправлено в гілці `claude/vibrant-albattani-8f8b4s` (2026-12-14, PR ще не відкрито): порт Postgres у `docker-compose.yml` привʼязано до `127.0.0.1:5432:5432`
 - **Перевірка:** підтверджено · **Зусилля:** S · **Швидкий виграш** · **Область:** dev: docker-compose
 - **Де:** docker-compose.yml:30-38
 - **Першопричина:** ports: '5432:5432' без адреси прив'язки і POSTGRES_PASSWORD: hub; Docker публікує порт на 0.0.0.0 і на Linux обходить ufw, тоді як ops/docker-compose.ops.yml уже прив'язаний до 127.0.0.1.
@@ -3535,7 +3535,7 @@ docker-compose.yml:38 `- "5432:5432"`; ops/docker-compose.ops.yml:17 `"127.0.0.1
 
 ### `sec-50` [info] CSP script-src ширший, ніж потрібно: wildcard \*.posthog.com і зайві Sentry CDN-хости, Report-Only нічого не ловить, meta-CSP у проді теж діє
 
-- **Стан:** відкрито
+- **Стан:** закрито для вебу (2026-12-14): `script-src` у `apps/web/vercel.json` і meta-CSP `index.html` звужено до `https://eu-assets.i.posthog.com` (asset-хост posthog-js 1.399 для EU `api_host`, `RequestRouter.endpointFor("assets")`), Sentry CDN-хости прибрано, бо `@sentry/react` іде в бандлі без CDN-лоадера; хибний коментар у `index.html` виправлено (браузер застосовує обидві політики); Report-Only знято ще 2026-10-03; гейт `src/test/cspMonitoringAllowlist.test.ts` забороняє wildcard у `script-src`. Лендінг (`apps/landing/vercel.json`, `https://*.posthog.com`) лишається відкритим окремим кроком
 - **Перевірка:** підтверджено · **Зусилля:** S · **Область:** web+landing: CSP
 - **Де:** apps/web/vercel.json:41-46; apps/landing/vercel.json (Content-Security-Policy); apps/web/index.html:55-90
 - **Першопричина:** script-src обох сайтів дозволяє https://_.posthog.com, а веб ще \_.sentry-cdn.com, \*.sentry.io і js.sentry-cdn.com, хоча Sentry бандлиться з npm. Report-Only є строгим надмножинним варіантом enforced-політики. Коментар index.html:59 хибно стверджує, що meta-CSP у проді невидимий.
@@ -3655,7 +3655,7 @@ The code shows these allowances are wider than the app uses:
 
 ### `sec-51` [info] Латентний ризик: VITE_INTERNAL_API_KEY для /api/internal/\* вшивається в браузерний бандл, якщо змінну колись задати
 
-- **Стан:** відкрито
+- **Стан:** закрито (2026-12-14): `apps/web/viteEnvGuard.js` валить `vite build` при mode=production або `VERCEL`, якщо будь-яка `VITE_*`-змінна має в імені INTERNAL, SECRET чи PRIVATE (`src/test/viteEnvGuard.test.ts`); перевід strategic UI на сесійну авторизацію лишається довгостроковим кроком
 - **Перевірка:** підтверджено · **Зусилля:** S · **Область:** web: збірка
 - **Де:** apps/web/src/shared/lib/api/internalFetch.ts:39-63; apps/web/src/pages/strategy/StrategyPage.tsx:24-33; apps/web/vite.config.js
 - **Першопричина:** internalFetch.ts читає import.meta.env.VITE_INTERNAL_API_KEY і ставить його в Authorization; механічного запобіжника у vite.config чи лінтах немає, а /strategy має позначку @nextStep на монтування.
@@ -3701,7 +3701,7 @@ apps/server/src/routes/internal/index.ts:24-60 lists the layers: optional IP all
 
 ### `sec-52` [info] generatePDFReport і dataToHTMLTable збирають HTML без екранування й рендеряться в same-origin iframe без sandbox
 
-- **Стан:** відкрито
+- **Стан:** закрито (2026-12-14): `generatePDFReport` і `dataToHTMLTable` екранують усі інтерполяції (`escapeReportHtml`), рядковий `content` іде як текст, готовий HTML лише через явну обгортку `trustedReportHtml`; iframe `PdfPreviewModal` має `sandbox="allow-modals allow-same-origin"` без `allow-scripts`, друк іде через `contentWindow.print()` батька (`export.test.ts`, `PdfPreviewModal.test.tsx`)
 - **Перевірка:** підтверджено · **Зусилля:** S · **Область:** web: звіти
 - **Де:** apps/web/src/shared/lib/ui/export.ts:207-370; apps/web/src/shared/lib/index.ts:149-153; apps/web/src/core/hub/PdfPreviewModal.tsx:103-108; apps/web/src/core/hub/HubReports.tsx:181-224
 - **Першопричина:** Генератор інтерполює title, subtitle, logo, section.content і комірки таблиці без escape і покладається на викликача; PdfPreviewModal рендерить &lt;iframe srcDoc&gt; без sandbox.

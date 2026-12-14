@@ -244,6 +244,10 @@ export function initPostHog(): Promise<void> {
     return initPromise;
   }
 
+  // AI-CONTEXT: CSP `script-src` (`vercel.json`, `index.html`) дозволяє лише
+  // `https://eu-assets.i.posthog.com`, asset-хост SDK для EU `api_host`.
+  // Інший регіон чи проксі в `VITE_POSTHOG_HOST` змінює asset-хост, і
+  // recorder з remote config мовчки блокуватимуться: онови CSP тим самим PR.
   const host =
     import.meta.env["VITE_POSTHOG_HOST"] || "https://eu.i.posthog.com";
 

@@ -149,11 +149,14 @@ export {
   arrayToCSV,
   dataToHTMLTable,
   downloadString,
+  escapeReportHtml,
   exportToCSV,
   generatePDFReport,
+  trustedReportHtml,
 } from "./ui/export";
 export type {
   ExportColumn,
+  TrustedReportHtml,
   PDFReportOptions,
   PDFReportSection,
 } from "./ui/export";

@@ -43,7 +43,8 @@ vi.mock("../billing", () => ({
 // the in-app `PdfPreviewModal`. Stub it to a deterministic string so the
 // click-path test can assert the section payload without exercising the
 // full HTML template.
-vi.mock("@shared/lib/ui/export", () => ({
+vi.mock("@shared/lib/ui/export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/lib/ui/export")>()),
   generatePDFReport: vi.fn(() => "<!DOCTYPE html><html></html>"),
 }));
 

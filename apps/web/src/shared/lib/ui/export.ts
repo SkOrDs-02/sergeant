@@ -205,11 +205,56 @@ export function exportToCSV<T extends Record<string, unknown>>(
 }
 
 /**
+ * Екранує текст для вставки в HTML-звіт (тіло й значення атрибутів).
+ * Звіт рендериться в `<iframe srcDoc>` того самого origin, тож неекранований
+ * рядок користувача (назва звички, мерчант) був би XSS у застосунку.
+ */
+export function escapeReportHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Готовий HTML, за безпеку якого відповідає викликач (усі динамічні
+ * значення вже пропущено через `escapeReportHtml`). Обгортка-обʼєкт, а не
+ * рядок, щоб звичайний рядок не можна було передати як HTML випадково.
+ */
+export interface TrustedReportHtml {
+  readonly trustedHtml: string;
+}
+
+export function trustedReportHtml(html: string): TrustedReportHtml {
+  return { trustedHtml: html };
+}
+
+function isTrustedReportHtml(value: unknown): value is TrustedReportHtml {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { trustedHtml?: unknown }).trustedHtml === "string"
+  );
+}
+
+/**
  * Generates a simple HTML report for printing to PDF.
+ *
+ * `content` рядком вставляється як ТЕКСТ (екранується). HTML передавай
+ * через `trustedReportHtml(...)` або як `HTMLElement` (серіалізується
+ * через `outerHTML`, тобто DOM уже екранував текстові вузли).
  */
 export interface PDFReportSection {
   title: string;
-  content: string | HTMLElement;
+  content: string | HTMLElement | TrustedReportHtml;
+}
+
+function renderSectionContent(content: PDFReportSection["content"]): string {
+  if (typeof content === "string") return escapeReportHtml(content);
+  if (isTrustedReportHtml(content)) return content.trustedHtml;
+  return content.outerHTML;
 }
 
 export interface PDFReportOptions {
@@ -243,7 +288,7 @@ export function generatePDFReport(options: PDFReportOptions): string {
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>${title}</title>
+      <title>${escapeReportHtml(title)}</title>
       <style>
         @page {
           size: A4;
@@ -335,19 +380,19 @@ export function generatePDFReport(options: PDFReportOptions): string {
     <body>
       <div class="header">
         <div class="header-content">
-          <h1>${title}</h1>
-          ${subtitle ? `<p class="subtitle">${subtitle}</p>` : ""}
+          <h1>${escapeReportHtml(title)}</h1>
+          ${subtitle ? `<p class="subtitle">${escapeReportHtml(subtitle)}</p>` : ""}
         </div>
-        ${logo ? `<img src="${logo}" alt="Logo" class="logo">` : ""}
+        ${logo ? `<img src="${escapeReportHtml(logo)}" alt="Logo" class="logo">` : ""}
       </div>
 
       ${sections
         .map(
           (section) => `
         <div class="section">
-          <h2 class="section-title">${section.title}</h2>
+          <h2 class="section-title">${escapeReportHtml(section.title)}</h2>
           <div class="section-content">
-            ${typeof section.content === "string" ? section.content : section.content.outerHTML}
+            ${renderSectionContent(section.content)}
           </div>
         </div>
       `,
@@ -355,7 +400,7 @@ export function generatePDFReport(options: PDFReportOptions): string {
         .join("")}
 
       <div class="footer">
-        ${footerText || `Згенеровано ${formatDateNumeric(new Date())} о ${new Date().toLocaleTimeString("uk-UA")}`}
+        ${escapeReportHtml(footerText || `Згенеровано ${formatDateNumeric(new Date())} о ${new Date().toLocaleTimeString("uk-UA")}`)}
       </div>
     </body>
     </html>
@@ -364,20 +409,25 @@ export function generatePDFReport(options: PDFReportOptions): string {
 
 /**
  * Generates HTML table from data for PDF reports.
+ *
+ * Заголовки, клітинки і результат `format` екрануються. Результат уже
+ * безпечний HTML: передавай його в секцію як `trustedReportHtml(table)`.
  */
 export function dataToHTMLTable<T extends Record<string, unknown>>(
   data: T[],
   columns: ExportColumn<T>[],
 ): string {
-  const headers = columns.map((col) => `<th>${col.header}</th>`).join("");
+  const headers = columns
+    .map((col) => `<th>${escapeReportHtml(col.header)}</th>`)
+    .join("");
 
   const rows = data.map((row) => {
     const cells = columns.map((col) => {
       const value = getColumnValue(row, col.key);
       if (col.format) {
-        return `<td>${col.format(value, row)}</td>`;
+        return `<td>${escapeReportHtml(col.format(value, row))}</td>`;
       }
-      return `<td>${value ?? ""}</td>`;
+      return `<td>${escapeReportHtml(value)}</td>`;
     });
     return `<tr>${cells.join("")}</tr>`;
   });

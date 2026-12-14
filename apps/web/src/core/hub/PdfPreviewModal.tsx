@@ -85,10 +85,16 @@ export function PdfPreviewModal({ html, onClose }: PdfPreviewModalProps) {
           {COPY.save}
         </Button>
       </div>
+      {/*
+        Без `allow-scripts`: навіть якщо в HTML звіту просочиться розмітка,
+        скрипт у фреймі не виконається. `allow-same-origin` лишає батьку
+        доступ до `contentWindow`, `allow-modals` дозволяє `print()`.
+      */}
       <iframe
         ref={iframeRef}
         title={COPY.iframeTitle}
         srcDoc={html}
+        sandbox="allow-modals allow-same-origin"
         className="flex-1 w-full border-0 bg-white"
       />
     </div>,

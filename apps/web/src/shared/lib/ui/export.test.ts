@@ -13,6 +13,8 @@ import {
   downloadString,
   exportToCSV,
   generatePDFReport,
+  escapeReportHtml,
+  trustedReportHtml,
   saveStringAsFile,
   type ExportColumn,
 } from "./export";
@@ -332,7 +334,76 @@ describe("generatePDFReport", () => {
   });
 });
 
+describe("generatePDFReport: екранування", () => {
+  const payload = '<img src=x onerror="alert(1)">';
+
+  it("екранує title, subtitle, заголовок секції, текстовий content і footer", () => {
+    const html = generatePDFReport({
+      title: payload,
+      subtitle: payload,
+      sections: [{ title: payload, content: payload }],
+      footerText: payload,
+    });
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain('onerror="alert(1)"');
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    expect(html.match(/&lt;img src=x/g)?.length).toBe(6);
+  });
+
+  it("екранує logo в атрибуті src", () => {
+    const html = generatePDFReport({
+      title: "T",
+      sections: [],
+      logo: '" onerror="alert(1)',
+    });
+    expect(html).toContain('src="&quot; onerror=&quot;alert(1)"');
+  });
+
+  it("trustedReportHtml вставляє HTML як є", () => {
+    const html = generatePDFReport({
+      title: "T",
+      sections: [
+        { title: "S", content: trustedReportHtml("<p><b>жирне</b></p>") },
+      ],
+    });
+    expect(html).toContain("<p><b>жирне</b></p>");
+  });
+
+  it("таблиця з dataToHTMLTable через trustedReportHtml не екранується вдруге", () => {
+    const table = dataToHTMLTable([{ n: "a&b" }], [{ key: "n", header: "N" }]);
+    const html = generatePDFReport({
+      title: "T",
+      sections: [{ title: "S", content: trustedReportHtml(table) }],
+    });
+    expect(html).toContain("<td>a&amp;b</td>");
+    expect(html).not.toContain("&amp;amp;");
+  });
+
+  it("escapeReportHtml екранує всі пʼять символів і null", () => {
+    expect(escapeReportHtml(`<a href='x'>&"`)).toBe(
+      "&lt;a href=&#39;x&#39;&gt;&amp;&quot;",
+    );
+    expect(escapeReportHtml(null)).toBe("");
+    expect(escapeReportHtml(undefined)).toBe("");
+  });
+});
+
 describe("dataToHTMLTable", () => {
+  it("екранує заголовки, клітинки і результат format", () => {
+    const data = [{ a: "<script>x</script>", b: 1 }];
+    const cols: ExportColumn<(typeof data)[number]>[] = [
+      { key: "a", header: "<i>A</i>" },
+      { key: "b", header: "B", format: () => "<b>1</b>" },
+    ];
+    const html = dataToHTMLTable(data, cols);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<i>");
+    expect(html).not.toContain("<b>");
+    expect(html).toContain("<th>&lt;i&gt;A&lt;/i&gt;</th>");
+    expect(html).toContain("<td>&lt;script&gt;x&lt;/script&gt;</td>");
+    expect(html).toContain("<td>&lt;b&gt;1&lt;/b&gt;</td>");
+  });
+
   it("рендерить thead + tbody з усіма рядками", () => {
     const html = dataToHTMLTable(rows, columns);
     expect(html).toContain("<th>ID</th>");
