@@ -100,7 +100,15 @@ function tileClass(checked: boolean, size: ChoiceSize) {
     OPTION_BASE,
     "inline-flex items-center justify-center px-3 text-center text-style-label font-semibold",
     size === "sm" ? "rounded-segment" : "rounded-lg",
-    checked ? "bg-text text-bg" : "bg-panel text-text hover:bg-panelHi",
+    checked
+      ? "bg-text text-bg"
+      : cn(
+          "bg-panel text-text hover:bg-panelHi",
+          // Плитка всередині картки (`bg-panel`) зливалась із нею: у темній
+          // необрана опція читалась як голий текст поруч з обраною.
+          // Там вона на щабель вище, як поле вводу.
+          "[.bg-panel_&]:bg-panelHi [.bg-panel_&]:hover:bg-line",
+        ),
   );
 }
 

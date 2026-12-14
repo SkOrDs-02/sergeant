@@ -121,10 +121,16 @@ export interface AddSource {
 export function AddAction({
   sources,
   lead,
+  hidden = false,
   className,
 }: {
   sources: readonly AddSource[];
   lead?: ((close: () => void) => ReactNode) | undefined;
+  /**
+   * Сховати кнопку, поки на сторінці відкрита інлайн-форма з власними
+   * «Додати» / «Скасувати»: друга «Додати» в куті лягала на них.
+   */
+  hidden?: boolean | undefined;
   /** Ширина колонки модуля (напр. `max-w-4xl`); без нього кнопка у `max-w-lg`. */
   className?: string | undefined;
 }) {
@@ -133,12 +139,14 @@ export function AddAction({
 
   return (
     <>
-      <CornerAction
-        label={title}
-        plus
-        onClick={() => setOpen(true)}
-        {...(className ? { className } : {})}
-      />
+      {!hidden && (
+        <CornerAction
+          label={title}
+          plus
+          onClick={() => setOpen(true)}
+          {...(className ? { className } : {})}
+        />
+      )}
       {/* Тут усе тіло — список дій, а не звичайний контент аркуша. Тост має
           стояти над джерелами навіть без footer, щоб не перекривати вибір. */}
       <Sheet

@@ -236,20 +236,119 @@ function SwipeToActionImpl({
       : "Свайпни для дії";
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- слухач лише перехоплює Delete від сфокусованих нащадків; сам контейнер не інтерактивний
-    <div
-      className="group/swipe relative overflow-hidden rounded-panel"
-      onKeyDown={onKeyDown}
-    >
-      {/* First-time swipe hint: усередині контейнера (раніше стояла в
-          `-top-8` і повністю обрізалась `overflow-hidden`). Поверх нижнього
-          краю рядка, не перехоплює дотики. */}
+    <>
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- слухач лише перехоплює Delete від сфокусованих нащадків; сам контейнер не інтерактивний */}
+      <div
+        className="group/swipe relative overflow-hidden rounded-panel"
+        onKeyDown={onKeyDown}
+      >
+        {showLeft && (
+          <div
+            className={cn(
+              "text-style-label absolute inset-y-0 right-0 flex items-center justify-center px-5 text-white",
+              rightColor,
+            )}
+            style={{ width: Math.abs(offset) }}
+            aria-hidden
+          >
+            <span
+              className={cn(
+                "transition-opacity",
+                Math.abs(offset) > SWIPE_THRESHOLD
+                  ? "opacity-100"
+                  : "opacity-60",
+              )}
+            >
+              {rightLabel}
+            </span>
+          </div>
+        )}
+        {showRight && (
+          <div
+            className={cn(
+              "text-style-label absolute inset-y-0 left-0 flex items-center justify-center px-5 text-white",
+              leftColor,
+            )}
+            style={{ width: Math.abs(offset) }}
+            aria-hidden
+          >
+            <span
+              className={cn(
+                "transition-opacity",
+                Math.abs(offset) > SWIPE_THRESHOLD
+                  ? "opacity-100"
+                  : "opacity-60",
+              )}
+            >
+              {leftLabel}
+            </span>
+          </div>
+        )}
+        <div
+          data-no-swipe
+          style={{
+            transform: `translateX(${committed ? (offset < 0 ? -MAX_SWIPE * 2 : MAX_SWIPE * 2) : offset}px)`,
+            transition:
+              isDragging && !committed
+                ? "none"
+                : "transform var(--motion-duration-base) var(--motion-ease-standard)",
+            willChange: "transform",
+          }}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
+          onTouchCancel={onTouchCancel}
+        >
+          {children}
+        </div>
+        {/* Дії для миші й клавіатури (де свайпу немає): з'являються на
+          наведення/фокус рядка, на дотикових пристроях сховані. */}
+        {!disabled && (onSwipeLeft || onSwipeRight) && (
+          <div
+            className={cn(
+              "absolute inset-y-0 right-2 z-10 flex items-center gap-1",
+              "pointer-coarse:hidden opacity-0 transition-opacity",
+              "group-hover/swipe:opacity-100 group-focus-within/swipe:opacity-100",
+            )}
+          >
+            {onSwipeRight && leftName && (
+              <button
+                type="button"
+                aria-label={leftName}
+                title={leftName}
+                onClick={onSwipeRight}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
+              >
+                <Icon name="check" size="md" aria-hidden />
+              </button>
+            )}
+            {onSwipeLeft && rightName && (
+              <button
+                type="button"
+                aria-label={rightName}
+                title={rightName}
+                onClick={onSwipeLeft}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
+              >
+                <Icon
+                  name={/прихов/i.test(rightName) ? "eye-off" : "trash"}
+                  size="md"
+                  aria-hidden
+                />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {/* First-time swipe hint: окремим рядком під рядком у потоці. Поверх
+          нижнього краю рядка (`absolute bottom-0`) напівпрозора смуга
+          лягала на категорію й суму, і обидва тексти читались одночасно. */}
       {hintVisible && (
         <div
           role="status"
           className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1.5 py-1",
-            "bg-panel/90 text-style-caption text-muted",
+            "pointer-events-none flex items-center justify-center gap-1.5 py-1",
+            "text-style-caption text-muted",
             "motion-safe:animate-fade-in",
           )}
         >
@@ -262,100 +361,7 @@ function SwipeToActionImpl({
           <span>{hintText || defaultHintText}</span>
         </div>
       )}
-      {showLeft && (
-        <div
-          className={cn(
-            "text-style-label absolute inset-y-0 right-0 flex items-center justify-center px-5 text-white",
-            rightColor,
-          )}
-          style={{ width: Math.abs(offset) }}
-          aria-hidden
-        >
-          <span
-            className={cn(
-              "transition-opacity",
-              Math.abs(offset) > SWIPE_THRESHOLD ? "opacity-100" : "opacity-60",
-            )}
-          >
-            {rightLabel}
-          </span>
-        </div>
-      )}
-      {showRight && (
-        <div
-          className={cn(
-            "text-style-label absolute inset-y-0 left-0 flex items-center justify-center px-5 text-white",
-            leftColor,
-          )}
-          style={{ width: Math.abs(offset) }}
-          aria-hidden
-        >
-          <span
-            className={cn(
-              "transition-opacity",
-              Math.abs(offset) > SWIPE_THRESHOLD ? "opacity-100" : "opacity-60",
-            )}
-          >
-            {leftLabel}
-          </span>
-        </div>
-      )}
-      <div
-        data-no-swipe
-        style={{
-          transform: `translateX(${committed ? (offset < 0 ? -MAX_SWIPE * 2 : MAX_SWIPE * 2) : offset}px)`,
-          transition:
-            isDragging && !committed
-              ? "none"
-              : "transform var(--motion-duration-base) var(--motion-ease-standard)",
-          willChange: "transform",
-        }}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchCancel}
-      >
-        {children}
-      </div>
-      {/* Дії для миші й клавіатури (де свайпу немає): з'являються на
-          наведення/фокус рядка, на дотикових пристроях сховані. */}
-      {!disabled && (onSwipeLeft || onSwipeRight) && (
-        <div
-          className={cn(
-            "absolute inset-y-0 right-2 z-10 flex items-center gap-1",
-            "pointer-coarse:hidden opacity-0 transition-opacity",
-            "group-hover/swipe:opacity-100 group-focus-within/swipe:opacity-100",
-          )}
-        >
-          {onSwipeRight && leftName && (
-            <button
-              type="button"
-              aria-label={leftName}
-              title={leftName}
-              onClick={onSwipeRight}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
-            >
-              <Icon name="check" size="md" aria-hidden />
-            </button>
-          )}
-          {onSwipeLeft && rightName && (
-            <button
-              type="button"
-              aria-label={rightName}
-              title={rightName}
-              onClick={onSwipeLeft}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-panel text-text shadow-e1 hover:bg-line/10 focus-ring"
-            >
-              <Icon
-                name={/прихов/i.test(rightName) ? "eye-off" : "trash"}
-                size="md"
-                aria-hidden
-              />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
 

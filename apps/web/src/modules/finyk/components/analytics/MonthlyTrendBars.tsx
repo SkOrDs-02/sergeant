@@ -98,22 +98,28 @@ function MonthlyTrendBarsComponent({
                   className="w-full h-full flex flex-col items-center justify-end gap-1 appearance-none bg-transparent border-0 p-0 cursor-pointer"
                   onClick={() => setSelected(isSelected ? null : p.month)}
                 >
-                  <div
-                    className={cn(
-                      "w-full max-w-8 rounded-t-md transition-opacity",
-                      p.isCurrent
-                        ? "bg-chart-finyk/30 border border-dashed border-line"
-                        : "bg-chart-finyk",
-                      selectedPoint && !isSelected && "opacity-60",
-                    )}
-                    style={{
-                      height: `${Math.max((p.spentMinor / max) * 100, p.spentMinor > 0 ? 4 : 1)}%`,
-                    }}
-                    aria-hidden
-                  />
+                  {/* Висота стовпця рахується від смуги над підписом, а не
+                      від усієї кнопки: інакше найвищий стовпець (100%)
+                      разом із підписом не вміщався і зсував свій підпис
+                      нижче за сусідні. */}
+                  <div className="flex w-full min-h-0 flex-1 items-end justify-center">
+                    <div
+                      className={cn(
+                        "w-full max-w-8 rounded-t-md transition-opacity",
+                        p.isCurrent
+                          ? "bg-chart-finyk/30 border border-dashed border-chart-finyk"
+                          : "bg-chart-finyk",
+                        selectedPoint && !isSelected && "opacity-60",
+                      )}
+                      style={{
+                        height: `${Math.max((p.spentMinor / max) * 100, p.spentMinor > 0 ? 4 : 1)}%`,
+                      }}
+                      aria-hidden
+                    />
+                  </div>
                   <span
                     className={cn(
-                      "h-4 text-style-caption truncate",
+                      "h-4 shrink-0 text-style-caption truncate",
                       isSelected ? "text-text font-medium" : "text-subtle",
                     )}
                     aria-hidden
