@@ -7,9 +7,9 @@ import type { BarcodeProduct } from "@sergeant/shared/schemas";
  * `zakazLookup.test.ts`; тут лише порядок джерел і write-through.
  */
 const mocks = vi.hoisted(() => ({
-  lookupZakaz: vi.fn<(b: string) => Promise<BarcodeProduct | null>>(
-    async () => null,
-  ),
+  lookupZakaz: vi.fn<
+    (b: string) => Promise<{ product: BarcodeProduct | null; skipped: boolean }>
+  >(async () => ({ product: null, skipped: false })),
   lookupInCatalog: vi.fn<(b: string) => Promise<BarcodeProduct | null>>(
     async () => null,
   ),
@@ -75,7 +75,7 @@ describe("barcode handler — zakaz.ua у каскаді", () => {
     __barcodeTestHooks().reset();
     vi.restoreAllMocks();
     mocks.lookupZakaz.mockReset();
-    mocks.lookupZakaz.mockResolvedValue(null);
+    mocks.lookupZakaz.mockResolvedValue({ product: null, skipped: false });
     mocks.upsertIntoCatalog.mockClear();
   });
 
@@ -85,7 +85,10 @@ describe("barcode handler — zakaz.ua у каскаді", () => {
       status: 200,
       json: async () => ({ status: 0 }),
     } as never);
-    mocks.lookupZakaz.mockResolvedValue(ZAKAZ_MILK);
+    mocks.lookupZakaz.mockResolvedValue({
+      product: ZAKAZ_MILK,
+      skipped: false,
+    });
 
     const res = mockRes();
     await handler(req("4820222760249"), res);
@@ -131,5 +134,25 @@ describe("barcode handler — zakaz.ua у каскаді", () => {
     expect(res.statusCode).toBe(200);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mocks.lookupZakaz).not.toHaveBeenCalled();
+  });
+
+  it("zakaz.ua не відповів, решта miss: 404 без кешу, наступний скан питає знову", async () => {
+    vi.spyOn(global, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      const body = u.includes("openfoodfacts")
+        ? { status: 0 }
+        : u.includes("nal.usda.gov")
+          ? { foods: [] }
+          : { items: [] };
+      return { ok: true, status: 200, json: async () => body } as never;
+    });
+    mocks.lookupZakaz.mockResolvedValue({ product: null, skipped: true });
+
+    const res = mockRes();
+    await handler(req("4820222760249"), res).catch(() => undefined);
+    expect(res.headers["Cache-Control"]).toBe("no-store");
+
+    await handler(req("4820222760249"), mockRes()).catch(() => undefined);
+    expect(mocks.lookupZakaz).toHaveBeenCalledTimes(2);
   });
 });

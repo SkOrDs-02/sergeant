@@ -561,9 +561,15 @@ export default async function handler(
       noteThrow(e);
     }
     // zakaz.ua одразу після OFF: на українських кодах USDA і UPCitemdb
-    // дають нуль (замір 2026-12-13), тож він береже їхні квоти. Бонусне
-    // джерело за вимикачем, ніколи не кидає (`zakazLookup.ts`).
-    if (!product) product = await lookupZakazBarcode(barcode);
+    // дають нуль (замір 2026-12-13), тож він береже їхні квоти. Джерело за
+    // вимикачем і не кидає (`zakazLookup.ts`); збій чи вичерпаний бюджет
+    // ставлять `upstreamThrew` без `hardFailure`, як пропуск за квотою:
+    // «не питали» не можна закешувати як «немає в базі».
+    if (!product) {
+      const zakaz = await lookupZakazBarcode(barcode);
+      product = zakaz.product;
+      if (zakaz.skipped) upstreamThrew = true;
+    }
     if (!product) {
       try {
         product = await lookupUSDA(barcode);

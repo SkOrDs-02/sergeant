@@ -61,13 +61,17 @@ describe("lookupZakazBarcode", () => {
   it("вимкнений прапорець: жодного запиту", async () => {
     state.env["ZAKAZ_LOOKUP_ENABLED"] = false;
     const fetchSpy = vi.spyOn(global, "fetch");
-    expect(await lookupZakazBarcode("4820222760249")).toBeNull();
+    expect(await lookupZakazBarcode("4820222760249")).toEqual({
+      product: null,
+      skipped: false,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("один запит на GTIN-14 з чесним User-Agent", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(ok(CARD));
-    const product = await lookupZakazBarcode("4820222760249");
+    const { product, skipped } = await lookupZakazBarcode("4820222760249");
+    expect(skipped).toBe(false);
     expect(product?.source).toBe("zakaz");
     expect(product?.kcal_100g).toBe(53);
     expect(fetchSpy).toHaveBeenCalledOnce();
@@ -86,34 +90,51 @@ describe("lookupZakazBarcode", () => {
       .spyOn(global, "fetch")
       .mockResolvedValueOnce(ok(PLACEHOLDER))
       .mockResolvedValueOnce(ok(CARD));
-    expect(await lookupZakazBarcode("4820222760249")).not.toBeNull();
+    expect((await lookupZakazBarcode("4820222760249")).product).not.toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it("вичерпаний бюджет: без запиту", async () => {
     state.budget.mockResolvedValue(false);
     const fetchSpy = vi.spyOn(global, "fetch");
-    expect(await lookupZakazBarcode("4820222760249")).toBeNull();
+    expect(await lookupZakazBarcode("4820222760249")).toEqual({
+      product: null,
+      skipped: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("мережевий збій не кидає", async () => {
     vi.spyOn(global, "fetch").mockRejectedValue(new Error("ECONNRESET"));
-    expect(await lookupZakazBarcode("4820222760249")).toBeNull();
+    expect(await lookupZakazBarcode("4820222760249")).toEqual({
+      product: null,
+      skipped: true,
+    });
   });
 
-  it("429 від zakaz.ua дає null", async () => {
+  it("429 від zakaz.ua: не відповів, а не miss", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue({
       ok: false,
       status: 429,
       json: async () => ({}),
     } as never);
-    expect(await lookupZakazBarcode("4820222760249")).toBeNull();
+    expect(await lookupZakazBarcode("4820222760249")).toEqual({
+      product: null,
+      skipped: true,
+    });
+  });
+
+  it("заглушка невідомого коду: авторитетний miss", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(ok(PLACEHOLDER));
+    expect(await lookupZakazBarcode("4820000000001")).toEqual({
+      product: null,
+      skipped: false,
+    });
   });
 
   it("ваговий код магазину (префікс 2) не шукається", async () => {
     const fetchSpy = vi.spyOn(global, "fetch");
-    expect(await lookupZakazBarcode("2100123000005")).toBeNull();
+    expect((await lookupZakazBarcode("2100123000005")).product).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

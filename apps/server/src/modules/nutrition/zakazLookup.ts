@@ -15,8 +15,10 @@
  * - лише факти етикетки (назва, марка, КБЖВ), без фото, опису й цін;
  * - вимикач `ZAKAZ_LOOKUP_ENABLED`, дефолт `false`.
  *
- * Джерело бонусне, як Сільпо: функція ніколи не кидає. Збій чи вичерпаний
- * бюджет дають `null`, і каскад іде далі так, ніби джерела немає.
+ * Функція ніколи не кидає. Збій (мережа, таймаут, 429, 5xx) чи вичерпаний
+ * бюджет дають `skipped: true`: zakaz.ua не відповів, а не «товару немає».
+ * Каскад тоді не кешує all-miss (той самий G5, що для USDA і UPCitemdb), і
+ * наступний скан спитає знову.
  */
 import { env } from "../../env.js";
 import { recordExternalHttp } from "../../lib/externalHttp.js";
@@ -57,6 +59,14 @@ export function parseStoreIds(raw: string): string[] {
     .filter((s) => /^\d{1,20}$/.test(s));
 }
 
+export interface ZakazLookupResult {
+  product: NormalizedZakazBarcode | null;
+  /** zakaz.ua не відповів авторитетно: збій або вичерпаний бюджет. */
+  skipped: boolean;
+}
+
+class ZakazNotAnsweredError extends Error {}
+
 async function lookupInStore(
   storeId: string,
   gtin: string,
@@ -68,10 +78,12 @@ async function lookupInStore(
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!r.ok) {
+    const transient = r.status === 429 || r.status >= 500;
     record(
-      r.status === 429 ? "rate_limited" : r.status >= 500 ? "error" : "miss",
+      r.status === 429 ? "rate_limited" : transient ? "error" : "miss",
       elapsedMs(start),
     );
+    if (transient) throw new ZakazNotAnsweredError(`HTTP ${r.status}`);
     return null;
   }
   const product = normalizeZakazBarcode(
@@ -83,29 +95,35 @@ async function lookupInStore(
 
 export async function lookupZakazBarcode(
   barcode: string,
-): Promise<NormalizedZakazBarcode | null> {
-  if (!env.ZAKAZ_LOOKUP_ENABLED) return null;
+): Promise<ZakazLookupResult> {
+  const none: ZakazLookupResult = { product: null, skipped: false };
+  if (!env.ZAKAZ_LOOKUP_ENABLED) return none;
   // Внутрішньомагазинні вагові коди (префікс 2) у zakaz не шукаємо: у
   // кожної мережі вони свої, і збіг означав би чужий товар.
-  if (barcode.startsWith("2")) return null;
+  if (barcode.startsWith("2")) return none;
   const gtin = toGtin14(barcode);
-  if (!gtin) return null;
+  if (!gtin) return none;
 
   for (const storeId of parseStoreIds(env.ZAKAZ_STORE_IDS)) {
     try {
       if (!(await tryConsumeUpstreamBudget("zakaz", { keyed: false }))) {
-        return null;
+        return { product: null, skipped: true };
       }
       const product = await lookupInStore(storeId, gtin);
-      if (product) return product;
+      if (product) return { product, skipped: false };
     } catch (e) {
-      record("error", 0);
+      if (!(e instanceof ZakazNotAnsweredError)) {
+        record(
+          e instanceof Error && e.name === "TimeoutError" ? "timeout" : "error",
+          0,
+        );
+      }
       logger.warn(
         { err: e instanceof Error ? e.message : String(e), storeId },
         "zakaz lookup failed",
       );
-      return null;
+      return { product: null, skipped: true };
     }
   }
-  return null;
+  return none;
 }
