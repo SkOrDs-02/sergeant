@@ -326,9 +326,11 @@ describe("securityEvents emitter", () => {
         ip: "203.0.113.9",
       });
     for (let i = 0; i < MAX_EVENTS_PER_MINUTE; i++) fromA();
+    // Флуд іде іншою подією, щоб глобальна стеля prompt_injection_attempt
+    // не маскувала перевірку per-source лічильника A нижче.
     for (let i = 0; i < MAX_RATE_BUCKETS + 50; i++) {
       emitSecurityEvent({
-        event: "prompt_injection_attempt",
+        event: "chat_tool_cap_hit",
         severity: "low",
         details: "spread",
         ip: `10.${Math.floor(i / 256)}.${i % 256}.1`,
