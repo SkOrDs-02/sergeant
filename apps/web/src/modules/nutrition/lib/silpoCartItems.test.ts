@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectUncheckedShoppingItems,
   parseLeadingQuantity,
+  toSilpoPreviewItems,
 } from "./silpoCartItems";
 import type { ShoppingList } from "@sergeant/nutrition-domain";
 
@@ -59,7 +60,18 @@ describe("collectUncheckedShoppingItems", () => {
 
     expect(collectUncheckedShoppingItems(list)).toEqual([
       { name: "Молоко", quantity: 2 },
-      { name: "Йогурт" },
+      { name: "Йогурт", need: "500 г" },
     ]);
+  });
+});
+
+describe("toSilpoPreviewItems", () => {
+  it("прибирає `need`: це підпис для рядка, а не поле запиту в Сільпо", () => {
+    expect(
+      toSilpoPreviewItems([
+        { name: "Молоко", quantity: 2 },
+        { name: "Йогурт", need: "500 г" },
+      ]),
+    ).toEqual([{ name: "Молоко", quantity: 2 }, { name: "Йогурт" }]);
   });
 });

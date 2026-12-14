@@ -183,7 +183,8 @@ export const chartPaletteList = Object.values(chartPalette);
  * Ще пʼять (2026-10-01, рішення власника «c1»): `home`, `pets`, `telecom`,
  * `p2p_transfer`, `gifts`. Вільного hue для них немає, тож кожна сіла на
  * середину наявного проміжку з приглушеною хромою (C×0.3–0.65) — мотивація
- * й заміри відстаней у `categoryColors.gen.js`.
+ * й заміри відстаней у `categoryColors.gen.js`. Так само 2026-12-14 сіла
+ * `ai` (ШІ-сервіси, рішення власника).
  */
 export const categoryColors = {
   restaurant: {
@@ -290,6 +291,14 @@ export const categoryColors = {
     tintDark: "#19283e",
     inkDark: "#b0d0fe",
   }, // H 257
+  ai: {
+    tint: "#e5edfd",
+    border: "#d0d9ee",
+    ink: "#485779",
+    solid: "#7085b5",
+    tintDark: "#222834",
+    inkDark: "#bfceed",
+  }, // H 265.5, C×0.55: ШІ-сервіси між education і subscriptions
   subscriptions: {
     tint: "#e7ecff",
     border: "#cdd7fe",

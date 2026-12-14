@@ -32,7 +32,18 @@ vi.mock("@finyk/hooks/useSilpoSyncState", () => ({
   useSilpoSyncState: () => syncStateMock(),
 }));
 
+// Пропс, який картка віддає в «У кошик Сільпо»: перевіряємо, що це список
+// ПІСЛЯ комори. Сам компонент кнопки покритий `SilpoCartEntry.test.tsx`.
+const silpoEntryProps = vi.fn();
+vi.mock("./SilpoCartEntry", () => ({
+  SilpoCartEntry: (props: unknown) => {
+    silpoEntryProps(props);
+    return null;
+  },
+}));
+
 import { ShoppingListCard } from "./ShoppingListCard";
+import { collectUncheckedShoppingItems } from "../lib/silpoCartItems";
 
 const listWithItems = {
   categories: [
@@ -770,5 +781,50 @@ describe("ShoppingListCard під час першого pull (prod-2026-11-30)",
     render(<ShoppingListCard {...baseProps()} />);
     expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
     expect(screen.queryByText(/Список покупок порожній/)).toBeNull();
+  });
+});
+
+describe("ShoppingListCard — кошик Сільпо бере список після комори", () => {
+  function lastCartItems() {
+    const props = silpoEntryProps.mock.calls.at(-1)?.[0] as {
+      shoppingList: Parameters<typeof collectUncheckedShoppingItems>[0];
+    };
+    return collectUncheckedShoppingItems(props.shoppingList);
+  }
+
+  it("частково покрита позиція йде в кошик із залишком, а не з повною потребою", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listForPantryMath,
+          pantryItems: [{ name: "молоко", qty: 400, unit: "г", notes: null }],
+        })}
+      />,
+    );
+    expect(lastCartItems()).toEqual([{ name: "Молоко", need: "300 г" }]);
+  });
+
+  it("«Вже вдома» не йде в кошик", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: listForPantryMath,
+          pantryItems: [{ name: "молоко", qty: 900, unit: "г", notes: null }],
+        })}
+      />,
+    );
+    expect(lastCartItems()).toEqual([]);
+  });
+
+  it("«Закінчується вдома» йде в кошик", () => {
+    render(
+      <ShoppingListCard
+        {...baseProps({
+          shoppingList: { categories: [] } as never,
+          pantryItems: [{ name: "сіль", qty: 50, unit: "г", notes: null }],
+        })}
+      />,
+    );
+    expect(lastCartItems()).toEqual([{ name: "сіль" }]);
   });
 });

@@ -478,7 +478,7 @@ export function ShoppingListCard({
                 Список ({checked}/{total})
               </SectionHeading>
               <div className="flex flex-wrap gap-2 justify-end">
-                <SilpoCartEntry shoppingList={shoppingList} />
+                <SilpoCartEntry shoppingList={calculated} />
                 {checked > 0 && (
                   <Button
                     type="button"

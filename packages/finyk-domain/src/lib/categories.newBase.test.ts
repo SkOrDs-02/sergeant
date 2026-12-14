@@ -28,7 +28,15 @@ import {
   canonicalManualCategoryId,
 } from "./manualTaxonomy";
 
-const NEW_IDS = ["telecom", "home", "pets", "gifts", "p2p_transfer"] as const;
+// `ai` додано 2026-12-14 (рішення власника): ШІ-сервіси окремо від підписок.
+const NEW_IDS = [
+  "telecom",
+  "home",
+  "pets",
+  "gifts",
+  "ai",
+  "p2p_transfer",
+] as const;
 
 describe("нові категорії — цілісність каталогу", () => {
   it("кожна має підпис без емодзі, колір, гліф із закритого набору й чип у ручному пікері", () => {
@@ -60,6 +68,7 @@ describe("нові категорії — цілісність каталогу"
       home: "Дім і ремонт",
       pets: "Тварини",
       gifts: "Подарунки",
+      ai: "ШІ",
       p2p_transfer: "Перекази людям",
     });
   });
@@ -73,8 +82,8 @@ describe("нові категорії — цілісність каталогу"
 
   it("порядок показу: нові — після старих і перед службовим «Внутрішній переказ»", () => {
     const ids = MCC_CATEGORIES.map((c) => c.id);
-    expect(ids.slice(-6)).toEqual([
-      ...NEW_IDS.slice(0, 5),
+    expect(ids.slice(-(NEW_IDS.length + 1))).toEqual([
+      ...NEW_IDS,
       INTERNAL_TRANSFER_ID,
     ]);
     expect(ids.indexOf("food")).toBeLessThan(ids.indexOf("telecom"));
