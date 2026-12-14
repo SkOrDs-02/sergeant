@@ -128,11 +128,12 @@ test("базові образи й COPY --from запінено за @sha256 dig
       .filter(Boolean),
   );
   const refs = lines
-    .filter((l) => l.startsWith("FROM ") || l.startsWith("COPY --from="))
+    // Ключові слова Dockerfile нечутливі до регістру (`from ... as deps`).
+    .filter((l) => /^FROM\s/i.test(l) || /^COPY\s+--from=/i.test(l))
     .map((l) =>
-      l.startsWith("FROM ")
-        ? l.replace(/^FROM\s+(--platform=\S+\s+)?/, "").split(/\s+/)[0]
-        : l.replace(/^COPY --from=/, "").split(/\s+/)[0],
+      /^FROM\s/i.test(l)
+        ? l.replace(/^FROM\s+(--platform=\S+\s+)?/i, "").split(/\s+/)[0]
+        : l.replace(/^COPY\s+--from=/i, "").split(/\s+/)[0],
     )
     // `COPY --from=<stage>` чи `--from=<index>` - локальна стадія.
     .filter((ref) => !stageNames.has(ref.toLowerCase()) && !/^\d+$/.test(ref));
