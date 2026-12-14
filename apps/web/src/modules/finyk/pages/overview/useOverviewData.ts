@@ -20,6 +20,7 @@ import {
 } from "@sergeant/finyk-domain/domain/budget";
 import { dailySpendSeries } from "@sergeant/finyk-domain/lib/dailySpendSeries";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../../lib/merchantCategoryDecisions";
 import {
   filterStatTransactions,
   withManualExpenses,
@@ -144,6 +145,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
   // ЕФЕКТИВНУ мапу: явні override-и плюс категорії, виведені правилами. Це
   // копія для читання, у слот вона не потрапляє. `insightTx` ширший за
   // `statTx` (без місячного clamp-у), тож одна мапа покриває обидва.
+  const modelDecisions = useMerchantModelDecisions();
   const txCategories = useMemo(
     () =>
       withMerchantRuleOverrides(
@@ -151,8 +153,15 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
         explicitTxCategories,
         merchantRuleIndex,
         customCategories,
+        modelDecisions,
       ),
-    [insightTx, explicitTxCategories, merchantRuleIndex, customCategories],
+    [
+      insightTx,
+      explicitTxCategories,
+      merchantRuleIndex,
+      customCategories,
+      modelDecisions,
+    ],
   );
 
   // Інсайт «Знайшов повторення» читає дзеркало з фіксованим вікном, а не

@@ -2570,6 +2570,35 @@ export const paths: ZodOpenApiPathsObject = {
     },
   },
 
+  // ──────────────── /api/finyk/merchant-categories/resolve ────────────────
+  "/api/finyk/merchant-categories/resolve": {
+    post: {
+      summary:
+        "Спитати спільний кеш моделі про категорію мерчантів, яких автоматика лишила «Іншим» (без списання AI-квоти)",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.MerchantCategoryResolve },
+        },
+      },
+      responses: {
+        "200": {
+          description:
+            "Рішення в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.MerchantCategoryResolveResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
+
   // ────────────────────── /api/csp-report ──────────────────────
   "/api/csp-report": {
     post: {

@@ -14,6 +14,7 @@ import {
 import { buildFinykExcludedTxIds } from "@sergeant/finyk-domain/utils";
 import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 
 /** Банківська історія з SQLite-дзеркала, реактивна до його оновлень. */
@@ -79,6 +80,7 @@ export function useFinykStatTransactions() {
     () => buildMerchantRuleIndex(slots.merchantRules),
     [slots.merchantRules],
   );
+  const modelDecisions = useMerchantModelDecisions();
   const effectiveTxCategories = useMemo(
     () =>
       withMerchantRuleOverrides(
@@ -86,12 +88,14 @@ export function useFinykStatTransactions() {
         slots.txCategories,
         merchantRuleIndex,
         slots.customCategories,
+        modelDecisions,
       ),
     [
       mergedTransactions,
       slots.txCategories,
       merchantRuleIndex,
       slots.customCategories,
+      modelDecisions,
     ],
   );
   const readSlots = useMemo(

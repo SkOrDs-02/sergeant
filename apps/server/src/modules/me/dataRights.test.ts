@@ -469,6 +469,7 @@ describe("buildMeExport — contract fixture (Hard Rule #3)", () => {
       "billingProviderIds",
       "integrationSecrets",
       "silpoPantryLearning",
+      "sharedMerchantCategories",
       "serviceQueues",
     ]);
     for (const item of result.data.excluded) {

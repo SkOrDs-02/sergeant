@@ -5743,6 +5743,62 @@
         }
       }
     },
+    "/api/finyk/merchant-categories/resolve": {
+      "post": {
+        "summary": "Спитати спільний кеш моделі про категорію мерчантів, яких автоматика лишила «Іншим» (без списання AI-квоти)",
+        "tags": ["finyk"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantCategoryResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Рішення в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCategoryResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/csp-report": {
       "post": {
         "summary": "Приймач CSP-порушень від браузера",
@@ -9283,6 +9339,41 @@
         "required": ["amount", "category"],
         "additionalProperties": false,
         "description": "Тіло POST /api/finyk/manual-expenses (сума в копійках)."
+      },
+      "MerchantCategoryResolve": {
+        "type": "object",
+        "properties": {
+          "merchants": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "mcc": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9999
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["description"]
+            }
+          }
+        },
+        "required": ["merchants"],
+        "description": "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим»."
       },
       "CspReportBody": {
         "anyOf": [
@@ -14417,6 +14508,82 @@
         "required": ["ok", "expense"],
         "additionalProperties": false,
         "description": "Відповідь 201 POST /api/finyk/manual-expenses."
+      },
+      "MerchantCategoryResolveResponse": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "resolved"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    },
+                    "categoryId": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "merchantKey",
+                    "categoryId",
+                    "confidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "merchantKey"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "skipped"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "merchantKey"],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["catalogVersion", "entries"],
+        "additionalProperties": false,
+        "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
       },
       "SilpoDisconnectResponse": {
         "type": "object",

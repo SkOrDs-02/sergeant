@@ -1,7 +1,10 @@
 import {
   ManualExpenseCreateSchema,
   ManualExpenseCreateResponseSchema,
+  MerchantCategoryResolveResponseSchema,
   z,
+  type MerchantCategoryResolveBody,
+  type MerchantCategoryResolveResponse,
 } from "@sergeant/shared";
 import type { HttpClient } from "../httpClient";
 import type { RequestOptions } from "../types";
@@ -49,6 +52,18 @@ export interface FinykEndpoints
     body: ManualExpenseCreateRequest,
     opts?: Pick<RequestOptions, "signal">,
   ) => Promise<ManualExpenseCreateResponse>;
+  /**
+   * `POST /api/v1/finyk/merchant-categories/resolve`: крок 5 каскаду
+   * категорій (спека `finyk-smart-categorization`, етап 2). Описи
+   * мерчантів, яких каскад лишив «Іншим»; відповідь у порядку запиту:
+   * `resolved | pending | skipped`. Модель відповідає у фоні, тож `pending`
+   * опитується пізніше. Контракт-тест:
+   * `__tests__/contracts/finyk-merchant-category.contract.test.ts`.
+   */
+  resolveMerchantCategories: (
+    body: MerchantCategoryResolveBody,
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<MerchantCategoryResolveResponse>;
 }
 
 export function createFinykEndpoints(http: HttpClient): FinykEndpoints {
@@ -58,6 +73,14 @@ export function createFinykEndpoints(http: HttpClient): FinykEndpoints {
         signal,
       });
       return ManualExpenseCreateResponseBodySchema.parse(raw);
+    },
+    resolveMerchantCategories: async (body, { signal } = {}) => {
+      const raw = await http.post<unknown>(
+        "/api/finyk/merchant-categories/resolve",
+        body,
+        { signal },
+      );
+      return MerchantCategoryResolveResponseSchema.parse(raw);
     },
     ...createFinykReceiptsEndpoints(http),
     ...createFinykImportEndpoints(http),

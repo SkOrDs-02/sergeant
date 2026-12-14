@@ -7,6 +7,7 @@ import { getLimitBudgets } from "@sergeant/finyk-domain/domain/budget";
 import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { readMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import { latestFxRatesFromTransactions } from "../lib/fxRates";
 import { useFinykMonoMirrorTick } from "../lib/monoMirrorGate";
 import { getVisibleFinykMonoMirrorState } from "../lib/monoMirrorReader";
@@ -75,6 +76,7 @@ export function useFinykQuickStatsBoot(): void {
         storage.txCategories,
         buildMerchantRuleIndex(storage.merchantRules),
         storage.customCategories,
+        readMerchantModelDecisions(),
       ),
       customCategories: storage.customCategories,
       planExpense: Number(storage.monthlyPlan?.expense || 0),

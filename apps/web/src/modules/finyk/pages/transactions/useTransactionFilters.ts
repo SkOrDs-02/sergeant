@@ -11,6 +11,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../../lib/merchantCategoryDecisions";
 import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { TxAccount } from "./Transactions";
@@ -486,6 +487,7 @@ export function useTransactionFilters({
 
   // Явні override-и + виведене правилами. ЛИШЕ для читання (фільтр, підсумки
   // по категоріях, CSV): у запис ця мапа не йде, див. `merchantRuleOverrides`.
+  const modelDecisions = useMerchantModelDecisions();
   const effectiveTxCategories = useMemo(
     () =>
       withMerchantRuleOverrides(
@@ -493,8 +495,9 @@ export function useTransactionFilters({
         txCategories,
         merchantRules,
         customCategories ?? [],
+        modelDecisions,
       ),
-    [activeTx, txCategories, merchantRules, customCategories],
+    [activeTx, txCategories, merchantRules, customCategories, modelDecisions],
   );
 
   const getEffectiveCat = useCallback(
