@@ -17,6 +17,15 @@ name: Deploy API (Coolify)
 # Білд іде на сервері: Coolify сам клонує `main` з GitHub і збирає
 # `Dockerfile.api`. Образу в ghcr.io більше немає, тож і логіна в registry.
 #
+# Коміт прибито. Без цього Coolify збирає голову `main`, і доти джоба мусила
+# пропускати деплой, щойно `main` пішов далі: при мержах частіших за прогін
+# CI (~25 хв) кожен прогін бачив новішу голову і віддавав деплой наступному,
+# тож бекенд не доїжджав зовсім (2026-12-14). Тепер перед деплоєм у Coolify
+# виставляється `git_commit_sha` = коміт цього прогону, а після деплою
+# повертається `HEAD`, щоб ручний деплой з UI чи `pnpm deploy:api` збирав
+# голову, як і раніше. Заодно закрито гонку sec-20: між звіркою і білдом у
+# прод не проскочить коміт, чий CI ще не добіг.
+#
 # Секрети: `COOLIFY_URL` (база інстансу, без шляху) і `COOLIFY_TOKEN`
 # (API-токен із правом deploy і читання деплоїв). Коли їх немає, джоба
 # зелена з позначкою «пропущено»: відсутній секрет означає «автодеплой ще
@@ -37,7 +46,10 @@ jobs:
     environment: production
     # Черга, а не скасування: обірваний посередині деплой лишає Coolify у
     # стані, який доводиться розбирати руками. Новіший коміт стане в чергу
-    # і, дочекавшись, сам вирішить, чи є що викочувати.
+    # і, дочекавшись, сам вирішить, чи є що викочувати. GitHub тримає в
+    # групі один очікуваний прогін: новіший витісняє старіший, що чекає, і
+    # це нормально, бо новіший коміт містить старіший. Прогони, що
+    # прийшли не по порядку, відсіює крок «Чи є що викочувати».
     concurrency:
       group: deploy-api
       cancel-in-progress: false
@@ -81,12 +93,14 @@ jobs:
             exit 0
           }
 
-          # Coolify збирає ГОЛОВУ `main`, а не конкретний коміт. Якщо `main`
-          # уже пішов далі, задеплоїлось би те, чий CI ще не добіг. Новіший
-          # коміт має власний прогін CI, і той деплой замовить сам.
-          HEAD_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$HEAD_SHA" != "$TARGET_SHA" ]; then
-            skip "main уже на ${HEAD_SHA:0:9}, а цей прогін про ${TARGET_SHA:0:9}; деплой замовить CI новішого коміту."
+          # Що `main` пішов далі, тут уже не причина пропускати: коміт
+          # прибивається через `git_commit_sha`, тож Coolify збере саме
+          # TARGET_SHA, а новіший коміт викотить його власний прогін CI.
+          # Перевіряється лише, що коміт справді з `main`: `workflow_dispatch`
+          # з чужої гілки відсіює `if:` джоби, а це друга лінія.
+          if ! git merge-base --is-ancestor "$TARGET_SHA" origin/main; then
+            echo "::error::${TARGET_SHA:0:9} не належить origin/main - такий коміт не деплоїться."
+            exit 1
           fi
 
           curl -fsS --max-time 30 -H "Authorization: Bearer $COOLIFY_TOKEN" \
@@ -95,6 +109,15 @@ jobs:
 
           if [ "$PROD_SHA" = "$TARGET_SHA" ]; then
             skip "прод уже на ${TARGET_SHA:0:9}."
+          fi
+
+          # Прогони CI закінчуються не в порядку комітів: новіший міг уже
+          # викотитись, поки цей стояв у черзі. Відкотити прод на старіший
+          # коміт означало б запустити його код на схемі, яку новіший уже
+          # змігрував.
+          if [ -n "$PROD_SHA" ] && git cat-file -e "${PROD_SHA}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$TARGET_SHA" "$PROD_SHA"; then
+            skip "прод уже на новішому ${PROD_SHA:0:9}, який містить ${TARGET_SHA:0:9}."
           fi
 
           # Ті самі шляхи, що потрапляють в образ (див. COPY у Dockerfile.api).
@@ -114,6 +137,28 @@ jobs:
             echo "Коміт у проді невідомий (${PROD_SHA:-порожньо}) - деплоїмо."
           fi
           echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - name: Прибити коміт у Coolify
+        id: pin
+        if: steps.plan.outputs.deploy == 'true'
+        # Без цього Coolify збере голову `main`, яка може бути комітом із
+        # недобіглим CI. Відповідь не 2xx = деплою немає: збирати голову
+        # навмання гірше, ніж не деплоїти.
+        run: |
+          set -uo pipefail
+          BASE="${COOLIFY_URL%/}"
+          CODE=$(curl -sS -X PATCH -o /tmp/coolify-pin.txt -w '%{http_code}' --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"git_commit_sha\":\"$TARGET_SHA\"}" \
+            "$BASE/api/v1/applications/$APP_UUID") || CODE="000"
+          case "$CODE" in
+            2??) echo "Coolify збиратиме ${TARGET_SHA:0:9}." ;;
+            *)
+              head -c 300 /tmp/coolify-pin.txt | tr -d '\r' | sed 's/^/| /' || true
+              echo "::error::Coolify не прийняв git_commit_sha (HTTP $CODE) - деплой НЕ замовлено. 401/403: токену бракує права write на застосунок."
+              exit 1
+              ;;
+          esac
 
       - name: Trigger Coolify deploy
         if: steps.plan.outputs.deploy == 'true'
@@ -179,7 +224,7 @@ jobs:
 
           DEPLOYED=$(jq -r --arg u "$UUID" '[(.deployments // [])[] | select(.deployment_uuid == $u)][0].commit // empty' /tmp/history.json)
           if [ "$DEPLOYED" != "$TARGET_SHA" ]; then
-            echo "::error::Coolify зібрав ${DEPLOYED:-невідомий коміт}, а не ${TARGET_SHA}. Деплой НЕ підтверджено: або main зрушив під час білду, або Coolify дивиться не на ту гілку."
+            echo "::error::Coolify зібрав ${DEPLOYED:-невідомий коміт}, а не ${TARGET_SHA}. Деплой НЕ підтверджено: Coolify не врахував git_commit_sha або дивиться не на ту гілку."
             exit 1
           fi
 
@@ -197,3 +242,25 @@ jobs:
           fi
           echo "Задеплоєно ${TARGET_SHA:0:9} ($UUID), /health 200."
           echo "Задеплоєно \`${TARGET_SHA:0:9}\`, \`/health\` 200." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Повернути HEAD у Coolify
+        # Завжди, коли коміт прибивали, навіть після падіння деплою: інакше
+        # ручний деплой з UI чи `pnpm deploy:api` тихо збирав би старий коміт
+        # замість голови `main`. Наступний прогін прибиває свій коміт сам,
+        # тож гонки з ним немає: джоби серіалізує група `deploy-api`.
+        if: always() && steps.pin.outcome != 'skipped'
+        run: |
+          set -uo pipefail
+          BASE="${COOLIFY_URL%/}"
+          CODE=$(curl -sS -X PATCH -o /tmp/coolify-unpin.txt -w '%{http_code}' --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
+            --data '{"git_commit_sha":"HEAD"}' \
+            "$BASE/api/v1/applications/$APP_UUID") || CODE="000"
+          case "$CODE" in
+            2??) echo "Coolify знову збирає голову main." ;;
+            *)
+              head -c 300 /tmp/coolify-unpin.txt | tr -d '\r' | sed 's/^/| /' || true
+              echo "::error::Не вдалося повернути git_commit_sha=HEAD (HTTP $CODE). Поки це не виправлено в Coolify (Configuration -> Git Source -> Commit SHA), ручний деплой збиратиме ${TARGET_SHA:0:9}."
+              exit 1
+              ;;
+          esac

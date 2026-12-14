@@ -116,12 +116,29 @@ export const AI_PROCESSORS: ReadonlyArray<AiLegalProcessor> = [
     region: "США",
   },
   {
+    name: "ElevenLabs",
+    registryName: "ElevenLabs",
+    role: "Озвучка відповідей Сержанта, якщо ввімкнено «Природний голос» у Налаштуваннях: отримує і зберігає текст відповіді. Замість нього озвучку може вести модель Google через шлюз OpenRouter або Soniox",
+    region: "США",
+  },
+  {
+    name: "Soniox",
+    registryName: "Soniox",
+    role: "Озвучка відповідей Сержанта замість ElevenLabs, якщо ввімкнено «Природний голос»: отримує текст відповіді",
+    region: "США",
+  },
+  {
     name: "Voyage AI",
     registryName: "Voyage AI",
     role: "Векторні представлення (embeddings) текстів для памʼяті ШІ-асистента",
     region: "США",
   },
 ] as const;
+
+/** «ElevenLabs, Soniox або Google через шлюз OpenRouter»: хто може озвучувати. */
+function speechProcessorList(): string {
+  return `${aiProcessorName("ElevenLabs")}, ${aiProcessorName("Soniox")} або ${gatewayVendorName("google")} через шлюз ${aiProcessorName("OpenRouter")}`;
+}
 
 function aiProcessorName(registryName: string): string {
   const processor = AI_PROCESSORS.find((p) => p.registryName === registryName);
@@ -133,7 +150,7 @@ function aiProcessorName(registryName: string): string {
  * Підставляє назви обробників ШІ в короткий текст каталогу (блок «Куди
  * їдуть дані для AI» у Налаштуваннях), щоб і він, і політика брали назви з
  * одного переліку. Плейсхолдери: `{gateway}`, `{gatewayVendors}`,
- * `{fallback}`, `{voice}`, `{memory}`.
+ * `{fallback}`, `{voice}`, `{speech}`, `{memory}`.
  */
 export function fillAiProcessorNames(template: string): string {
   const names: Record<string, string> = {
@@ -141,6 +158,7 @@ export function fillAiProcessorNames(template: string): string {
     gatewayVendors: AI_GATEWAY_VENDOR_LIST,
     fallback: aiProcessorName("Anthropic"),
     voice: aiProcessorName("Groq"),
+    speech: speechProcessorList(),
     memory: aiProcessorName("Voyage AI"),
   };
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {

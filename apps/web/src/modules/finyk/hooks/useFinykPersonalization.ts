@@ -9,6 +9,7 @@ import type {
   Transaction,
 } from "@sergeant/finyk-domain/domain/types";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 
 // Memo-обгортка навколо чистих селекторів персоналізації. Повертає список
@@ -57,6 +58,7 @@ export function useFinykPersonalization({
   );
   // Явні override-и + виведене правилами мерчантів (лише читання).
   const rawMerchantRuleIndex = storage?.merchantRuleIndex;
+  const modelDecisions = useMerchantModelDecisions();
   const txCategories = useMemo(
     () =>
       withMerchantRuleOverrides(
@@ -64,12 +66,14 @@ export function useFinykPersonalization({
         explicitTxCategories as Record<string, string>,
         rawMerchantRuleIndex,
         customCategories,
+        modelDecisions,
       ),
     [
       transactions,
       explicitTxCategories,
       rawMerchantRuleIndex,
       customCategories,
+      modelDecisions,
     ],
   );
 

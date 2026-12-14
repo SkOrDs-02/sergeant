@@ -367,6 +367,10 @@ describe("pricing coverage — кожен *MODEL* слот зібраного en
   const NOT_PRICED_HERE = new Set([
     "GROQ_TRANSCRIBE_MODEL",
     "VOYAGE_EMBEDDING_MODEL",
+    // Озвучка: тариф за знак живе в `modules/speech/usdCap.ts`.
+    "ELEVENLABS_TTS_MODEL",
+    "OPENROUTER_TTS_MODEL",
+    "SONIOX_TTS_MODEL",
     // Список винятків ZDR, а не слот моделі: значення тут масив id.
     "OPENROUTER_ZDR_EXCLUDE_MODELS",
   ]);

@@ -58,7 +58,9 @@ import {
   useDestructiveConfirm,
   type UseDestructiveConfirmResult,
 } from "./useDestructiveConfirm";
-import { VOICE_KEYWORDS, speak } from "../../lib/hubChatSpeech";
+import { VOICE_KEYWORDS } from "../../lib/hubChatSpeech";
+import { isReplySpeaking } from "../../lib/hubChatCloudSpeech";
+import { useSpeakReply } from "./useSpeakReply";
 import { setHubStreaming } from "../streamingStore";
 import { useFinykHubPreview } from "../useFinykHubPreview";
 import type { HubChatSession } from "../hubChatSessions";
@@ -276,7 +278,7 @@ export function useChatSend({
   useEffect(() => {
     if (!speaking) return;
     const id = setInterval(() => {
-      if (!window.speechSynthesis?.speaking) setSpeaking(false);
+      if (!isReplySpeaking()) setSpeaking(false);
     }, 300);
     return () => clearInterval(id);
   }, [speaking]);
@@ -288,12 +290,7 @@ export function useChatSend({
   // ChatQuickActions so focus lands on the input immediately.
   const focusInputRef = useRef<(() => void) | null>(null);
 
-  const maybeSpeak = useCallback((text: string) => {
-    speak(text, {
-      onStart: () => setSpeaking(true),
-      onEnd: () => setSpeaking(false),
-    });
-  }, []);
+  const maybeSpeak = useSpeakReply(toast, setSpeaking);
 
   // Лічильник ходів, що ще несуть preset. Ref, а не state: `send`
   // читає його всередині і не має перестворюватись на кожному ході.

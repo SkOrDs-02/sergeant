@@ -46,6 +46,8 @@ import { DebtTxLinkSection } from "./DebtTxLinkSection";
 import { MerchantRuleOffer } from "./MerchantRuleOffer";
 import { SilpoReceiptSection } from "./SilpoReceiptSection";
 import { TxRowCategoryPicker } from "./TxRowCategoryPicker";
+import { MerchantModelHint } from "./MerchantModelHint";
+import { useMerchantModelVerdict } from "../lib/merchantCategoryDecisions";
 import { TxRowSplitEditor } from "./TxRowSplitEditor";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
 import { fxConversion } from "./txRowHelpers";
@@ -184,6 +186,12 @@ export function BankTransactionDetailsSheet({
 }: BankTransactionDetailsSheetProps) {
   const copy = messages.finyk.transactionDetails;
   const isIncome = transaction.amount > 0;
+  const modelVerdict = useMerchantModelVerdict(
+    transaction,
+    overrideCatId,
+    merchantRules,
+    customCategories as readonly unknown[],
+  );
   const category = isIncome
     ? getIncomeCategoryForTransaction(
         transaction,
@@ -193,7 +201,7 @@ export function BankTransactionDetailsSheet({
       )
     : getExpenseCategoryForTransaction(
         transaction,
-        overrideCatId,
+        overrideCatId ?? (modelVerdict?.auto ? modelVerdict.categoryId : null),
         customCategories as readonly unknown[],
         merchantRules,
       );
@@ -379,6 +387,13 @@ export function BankTransactionDetailsSheet({
             onNoteChange={onNoteChange}
             onClose={() => undefined}
           />
+          {modelVerdict && (
+            <MerchantModelHint
+              verdict={modelVerdict}
+              customCategories={customCategories as readonly unknown[]}
+              onAccept={(id) => onCategoryChange(transaction.id, id)}
+            />
+          )}
         </section>
 
         {tagsApi?.setTxTags && (

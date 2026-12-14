@@ -117,6 +117,19 @@ const ManualExpenseCreateResponse =
     id: "ManualExpenseCreateResponse",
     description: "Відповідь 201 POST /api/finyk/manual-expenses.",
   });
+const MerchantCategoryResolve = finykSchemas.MerchantCategoryResolveSchema.meta(
+  {
+    id: "MerchantCategoryResolve",
+    description:
+      "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим».",
+  },
+);
+const MerchantCategoryResolveResponse =
+  finykSchemas.MerchantCategoryResolveResponseSchema.meta({
+    id: "MerchantCategoryResolveResponse",
+    description:
+      "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
+  });
 const ChatRequest = schemas.ChatRequestSchema.meta({
   id: "ChatRequest",
   description:
@@ -510,6 +523,11 @@ const TranscribeResponse = schemas.TranscribeResponseSchema.meta({
   description:
     "Відповідь на POST /api/transcribe — розпізнаний текст + тривалість аудіо.",
 });
+const SpeechRequest = schemas.SpeechRequestSchema.meta({
+  id: "SpeechRequest",
+  description:
+    "POST /api/speech — текст відповіді чату для озвучки голосом ElevenLabs.",
+});
 const WebVitalsPayload = schemas.WebVitalsPayloadSchema.meta({
   id: "WebVitalsPayload",
   description:
@@ -686,6 +704,8 @@ export const namedSchemas = {
   CspReportBody,
   ManualExpenseCreate,
   ManualExpenseCreateResponse,
+  MerchantCategoryResolve,
+  MerchantCategoryResolveResponse,
   ChatRequest,
   ChatFirstTurnResponse,
   ChatStreamFrame,
@@ -766,6 +786,7 @@ export const namedSchemas = {
   ManualAccessConflictCode,
   TranscribeQuery,
   TranscribeResponse,
+  SpeechRequest,
   WebVitalsPayload,
   ReceiptLookupRequest,
   ReceiptAnalyzeRequest,
