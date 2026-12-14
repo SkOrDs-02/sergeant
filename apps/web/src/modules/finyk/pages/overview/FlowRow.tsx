@@ -2,6 +2,7 @@ import { memo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
+import { Icon } from "@shared/components/ui/Icon";
 
 export interface FlowItem {
   title: string;
@@ -14,6 +15,10 @@ export interface FlowItem {
 interface FlowRowProps {
   flow: FlowItem;
   showAmount?: boolean;
+  /** Рядок відкриває дії (шторка підписки): уся площа рядка це кнопка. */
+  onClick?: (() => void) | undefined;
+  /** Доступна назва кнопки, коли є `onClick`. */
+  ariaLabel?: string | undefined;
 }
 
 /**
@@ -23,6 +28,8 @@ interface FlowRowProps {
 export const FlowRow = memo(function FlowRow({
   flow,
   showAmount = true,
+  onClick,
+  ariaLabel,
 }: FlowRowProps) {
   /*
     AI-CONTEXT (2026-08-07): тут стояло `const isGreen = flow.color ===
@@ -48,8 +55,21 @@ export const FlowRow = memo(function FlowRow({
     тесту навіть підсовувала U+2212, якого прод ніколи не рендерив.
   */
   const negative = flow.sign !== "+";
+  const Root = onClick ? "button" : "div";
   return (
-    <div className="flex justify-between items-center py-3 border-b border-line last:border-0">
+    <Root
+      {...(onClick
+        ? {
+            type: "button" as const,
+            onClick,
+            "aria-label": ariaLabel,
+          }
+        : {})}
+      className={cn(
+        "flex w-full justify-between items-center py-3 border-b border-line last:border-0 text-left",
+        onClick && "focus-ring touch-target min-h-[44px]",
+      )}
+    >
       <div className="min-w-0 mr-3">
         <div className="text-style-body leading-snug truncate">
           {flow.title}
@@ -89,6 +109,14 @@ export const FlowRow = memo(function FlowRow({
           />
         )}
       </div>
-    </div>
+      {onClick && (
+        <Icon
+          name="chevron-right"
+          size="sm"
+          aria-hidden
+          className="ml-2 shrink-0 text-muted"
+        />
+      )}
+    </Root>
   );
 });

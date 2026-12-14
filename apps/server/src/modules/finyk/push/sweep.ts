@@ -30,6 +30,7 @@ import {
   type FlowSubscriptionInput,
 } from "@sergeant/finyk-domain/domain/flowSchedule";
 import type { Debt } from "@sergeant/finyk-domain/domain/debtEngine";
+import { normalizeSubscriptionShape } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 
 import { nudgeAtHm } from "../../../lib/reminders/nudge.js";
 import { minuteToHm } from "../../../lib/reminders/time.js";
@@ -140,7 +141,11 @@ async function loadFlows(
   const row = rows[0];
   return {
     subscriptions: Array.isArray(row?.subscriptions)
-      ? (row.subscriptions as FlowSubscriptionInput[])
+      ? // Підписки зі старого чату (`dayOfMonth`, `amount`) читаються в
+        // канонічній формі, як і у вебі: інакше push бачив би «1-ше число».
+        (row.subscriptions as FlowSubscriptionInput[]).map(
+          normalizeSubscriptionShape,
+        )
       : [],
     debts: Array.isArray(row?.debts) ? (row.debts as Debt[]) : [],
   };

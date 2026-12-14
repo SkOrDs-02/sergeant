@@ -2,7 +2,7 @@
  * Last validated: 2026-09-03
  * Status: Active
  */
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { kyivCalendarDaysBetween, pluralDays } from "@sergeant/shared";
 import { Money } from "@shared/components/ui/Money";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
@@ -69,6 +69,11 @@ interface SubCardProps {
   showBalance?: boolean;
   /** Квартальна/річна підписка без місяця: показати рядок-перехід у редагування. */
   needsBillingMonth?: boolean;
+  /**
+   * Лічильник запиту «Редагувати» зі шторки «Найближчих платежів»: кожна
+   * зміна значення відкриває форму і прокручує до неї.
+   */
+  editSignal?: number | undefined;
 }
 
 // Картка підписки. Всередині тримає лише локальний стан редагування,
@@ -81,8 +86,26 @@ function SubCardComponent({
   onLinkTransactions,
   showBalance = true,
   needsBillingMonth = false,
+  editSignal,
 }: SubCardProps) {
-  const [editing, setEditing] = useState(false);
+  // Запит «Редагувати» зі шторки: картка, що змонтувалась уже з ним (список
+  // був згорнутий), одразу у формі; змонтована відкриває форму на зміну.
+  const [editing, setEditing] = useState(editSignal !== undefined);
+  const editCardRef = useRef<HTMLDivElement>(null);
+  const seenEditSignal = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (editSignal === undefined || editSignal === seenEditSignal.current) {
+      return;
+    }
+    seenEditSignal.current = editSignal;
+    setEditing(true);
+    // Подвійний кадр: форма зʼявляється рендером після цього ефекту.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        editCardRef.current?.scrollIntoView?.({ block: "center" }),
+      ),
+    );
+  }, [editSignal]);
   const [form, setForm] = useState({
     name: sub.name,
     emoji: sub.emoji,
@@ -143,7 +166,12 @@ function SubCardComponent({
 
   if (editing) {
     return (
-      <Card prominence="panel" padding="md" className="mb-3 space-y-3">
+      <Card
+        ref={editCardRef}
+        prominence="panel"
+        padding="md"
+        className="mb-3 space-y-3"
+      >
         <Input
           aria-label="Назва підписки"
           placeholder="Назва"

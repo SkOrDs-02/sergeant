@@ -3,10 +3,17 @@ import { FlowRow, type FlowItem } from "../overview/FlowRow";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
+import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
 
 interface PlannedFlowsCardProps {
   plannedFlows: (FlowItem & { id: string })[];
   showBalance: boolean;
+  /**
+   * Тап по рядку підписки (`sub-<id>`) відкриває шторку дій. Рядки боргів і
+   * «мені винні» лишаються неінтерактивними (поза скоупом спеки
+   * `finyk-subscription-charge-matching.md`).
+   */
+  onSelectSubscription?: ((flowId: string) => void) | undefined;
 }
 
 /**
@@ -20,6 +27,7 @@ interface PlannedFlowsCardProps {
 const PlannedFlowsCardImpl = function PlannedFlowsCard({
   plannedFlows,
   showBalance,
+  onSelectSubscription,
 }: PlannedFlowsCardProps) {
   if (plannedFlows.length === 0) return null;
 
@@ -38,6 +46,15 @@ const PlannedFlowsCardImpl = function PlannedFlowsCard({
             // читалось би як гривні, тож рядок показує «сума невідома».
             flow={f.currency === "" ? { ...f, amount: null } : f}
             showAmount={showBalance}
+            onClick={
+              onSelectSubscription && f.id.startsWith("sub-")
+                ? () => onSelectSubscription(f.id)
+                : undefined
+            }
+            ariaLabel={finykUpcomingMessages.rowActionsAria.replace(
+              "{name}",
+              f.title,
+            )}
           />
         ))}
       </div>
