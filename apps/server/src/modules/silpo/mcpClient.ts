@@ -89,6 +89,10 @@ export interface McpError {
   kind: McpErrorKind;
   message: string;
   status?: number;
+  /** Код JSON-RPC-помилки (`-32602` тощо), коли Сільпо відповів нею. */
+  rpcCode?: number;
+  /** Тула, на якій стався `protocol_error`. */
+  tool?: string;
 }
 
 export type McpResult<T> =
@@ -457,7 +461,8 @@ async function mcpRpcCall(opts: {
       recordExternalHttp("silpo", "ok", ms);
       return rpcErr({
         kind: "protocol_error",
-        message: `Silpo MCP JSON-RPC error: ${failure.data.error.message}`,
+        message: `Silpo MCP JSON-RPC error ${failure.data.error.code}: ${failure.data.error.message}`,
+        rpcCode: failure.data.error.code,
       });
     }
 
@@ -586,6 +591,19 @@ export async function callMcpTool<T>(opts: {
     const kind = callResult.error.kind;
     if (kind !== "rate_limited" && kind !== "upstream_unavailable") {
       sessionCache.delete(sessionKey(opts.accessToken));
+    }
+    if (kind === "protocol_error") {
+      // До 2026-12-14 цей вид не лишав причини ніде: ні в лозі, ні в Sentry,
+      // і збій «У кошик Сільпо» читався лише як «тимчасово недоступний».
+      // Текст пише Сільпо (HTTP-статус чи JSON-RPC-помилка), тож у лог і
+      // далі йде той самий обрізаний початок, що й у відмови тули.
+      const message = `${opts.toolName}: ${callResult.error.message}`;
+      logger.warn({
+        msg: "silpo_mcp_protocol_error",
+        tool: opts.toolName,
+        detail: message.slice(0, SILPO_REFUSAL_LOG_MAX_CHARS),
+      });
+      return errResult({ ...callResult.error, message, tool: opts.toolName });
     }
     return errResult(callResult.error);
   }

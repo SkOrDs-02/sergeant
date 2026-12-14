@@ -181,6 +181,43 @@ describe("callMcpTool", () => {
     );
   });
 
+  it("JSON-RPC помилка тули: protocol_error з назвою тули й кодом, причина в лозі", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 2,
+          error: { code: -32602, message: "Invalid params" },
+        }),
+      );
+
+    const result = await callMcpTool({
+      accessToken: "token-abc",
+      toolName: "silpo_add_or_update_cart_products",
+      schema,
+    });
+
+    const message =
+      "silpo_add_or_update_cart_products: Silpo MCP JSON-RPC error -32602: Invalid params";
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: "protocol_error",
+        message,
+        rpcCode: -32602,
+        tool: "silpo_add_or_update_cart_products",
+      },
+    });
+    expect(mocks.loggerWarn).toHaveBeenCalledWith({
+      msg: "silpo_mcp_protocol_error",
+      tool: "silpo_add_or_update_cart_products",
+      detail: message,
+    });
+  });
+
   it("isError:true is a tool refusal, not schema drift — and carries Silpo's text", async () => {
     const mock = fetchMock();
     mock

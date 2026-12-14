@@ -1313,6 +1313,22 @@ describe("silpoErrorToAppError → Sentry на решті збоїв інтег�
     },
   );
 
+  it("protocol_error: у подію йдуть тула, статус і код JSON-RPC, без тексту Сільпо", () => {
+    silpoErrorToAppError({
+      kind: "protocol_error",
+      message: "silpo_add_or_update_cart_products: чек №42 на 317,50 грн",
+      tool: "silpo_add_or_update_cart_products",
+      rpcCode: -32602,
+    });
+    const [captured, opts] = vi.mocked(Sentry.captureException).mock.calls[0]!;
+    expect(opts).toMatchObject({
+      extra: { tool: "silpo_add_or_update_cart_products", rpcCode: "-32602" },
+    });
+    expect(JSON.stringify([(captured as Error).message, opts])).not.toContain(
+      "317,50",
+    );
+  });
+
   it("дедупає повтор того самого виду в межах вікна", () => {
     silpoErrorToAppError({ kind: "upstream_unavailable", message: "503" });
     silpoErrorToAppError({ kind: "upstream_unavailable", message: "503" });
