@@ -300,7 +300,7 @@ describe("NutritionDashboard", () => {
     expect(screen.getByText("50 / 120 г")).toBeInTheDocument();
   });
 
-  it("після першого pull hero знову показує нулі й «Задати ціль»", () => {
+  it("після першого pull hero показує «Задати ціль» без нулів макросів", () => {
     markFirstPullSettled();
     render(
       <NutritionDashboard
@@ -313,7 +313,7 @@ describe("NutritionDashboard", () => {
     expect(
       screen.getByRole("button", { name: "Задати ціль" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("0 г").length).toBe(3);
+    expect(screen.queryByText("0 г")).toBeNull();
     expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
   });
 
@@ -365,6 +365,21 @@ describe("NutritionDashboard", () => {
       screen.getByRole("button", { name: "Додай перший прийом" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
+  });
+
+  it("порожній день: без тире сегментів і «0 г» макросів, одна дія", () => {
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={{} as never}
+        prefs={{} as never}
+      />,
+    );
+    expect(screen.queryByTestId("meal-strip-bars")).toBeNull();
+    expect(screen.queryByText("Білки")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Додай перший прийом" }),
+    ).toBeInTheDocument();
   });
 
   it("є хоч один запис: блок перших кроків не показується щодня", () => {

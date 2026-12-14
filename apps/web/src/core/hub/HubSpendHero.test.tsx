@@ -86,7 +86,11 @@ describe("HubSpendHero money presentation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-15T06:00:00Z"));
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 100, dayPlan: null, todayPoints: [] }),
+      JSON.stringify({
+        todaySpent: 100,
+        dayPlan: null,
+        todayPoints: [[480, 100]],
+      }),
     );
     const { rerender } = render(<HubSpendHero storageBump={0} />);
     expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("09:00");
@@ -102,7 +106,11 @@ describe("HubSpendHero money presentation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-15T20:59:00Z"));
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+      JSON.stringify({
+        todaySpent: 50,
+        dayPlan: null,
+        todayPoints: [[480, 50]],
+      }),
     );
     render(<HubSpendHero />);
     expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("23:59");
@@ -111,6 +119,19 @@ describe("HubSpendHero money presentation", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("09:00");
+  });
+
+  it("до першої витрати дня не показує шкалу 06:00 … 23:00", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-15T06:00:00Z"));
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      JSON.stringify({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+    );
+    render(<HubSpendHero />);
+    const hero = screen.getByTestId("hub-spend-hero");
+    expect(hero).not.toHaveTextContent("09:00");
+    expect(hero).not.toHaveTextContent("23:00");
+    expect(hero.querySelector("svg path")).toBeNull();
   });
 
   it("shows whole hryvnias for fractional plans and expenses, like Finyk", () => {

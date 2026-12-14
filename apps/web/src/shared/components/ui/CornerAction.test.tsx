@@ -21,6 +21,15 @@ describe("AddAction", () => {
     expect(cls).not.toContain("max-w-lg");
   });
 
+  it("iconOnly: кнопка 56 px лише з іконкою, підпис у accessible name", () => {
+    const src = [{ id: "m", label: "Вручну", hint: "Запис", onSelect() {} }];
+    render(<AddAction sources={src} iconOnly />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    expect(btn.className).toContain("h-14");
+    expect(btn.className).toContain("w-14");
+    expect(btn.textContent).toBe("");
+  });
+
   it("тримає тости над усім аркушем джерел, включно з кнопкою закриття і звільняє смугу після вибору", () => {
     // jsdom не має layout: задаємо геометрію всього dialog. Сам
     // AddAction, Sheet і публікація inset працюють без моків компонентів.
