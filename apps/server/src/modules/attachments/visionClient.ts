@@ -104,8 +104,10 @@ async function callOnce(
       {
         role: "user",
         content: [
+          // PDF іде документом: шлюз і Anthropic приймають `document`
+          // з base64 (живий виклик обох моделей ланцюжка 2026-12-14).
           ...input.images.map((img) => ({
-            type: "image",
+            type: img.mediaType === "application/pdf" ? "document" : "image",
             source: {
               type: "base64",
               media_type: img.mediaType,

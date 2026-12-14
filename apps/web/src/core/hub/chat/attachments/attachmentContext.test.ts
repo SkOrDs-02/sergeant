@@ -57,11 +57,13 @@ describe("capAttachmentThumbs", () => {
 describe("addAttachmentFiles", () => {
   const img = () => new File(["x"], "a.png", { type: "image/png" });
 
-  it("не пускає більше 10 файлів і не-картинки", () => {
+  it("не пускає більше 10 файлів і не картинки чи PDF", () => {
     const ten = Array.from({ length: 10 }, img);
     expect(addAttachmentFiles(ten, [img()]).error).toMatch(/Забагато/);
     const pdf = new File(["x"], "a.pdf", { type: "application/pdf" });
-    expect(addAttachmentFiles([], [pdf]).error).toMatch(/лише фото/);
+    expect(addAttachmentFiles([], [pdf]).files).toHaveLength(1);
+    const csv = new File(["x"], "a.csv", { type: "text/csv" });
+    expect(addAttachmentFiles([], [csv]).error).toMatch(/Приймаю/);
     expect(addAttachmentFiles([], [img()]).files).toHaveLength(1);
   });
 });

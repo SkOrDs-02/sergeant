@@ -22,6 +22,7 @@ export * from "./billing/entitlements";
 // Shared, DOM-free constants (storage keys, etc.)
 export * from "./lib/storageKeys";
 export * from "./lib/correlationStandard";
+export * from "./lib/pdfPages";
 export * from "./lib/nutritionPantryMode";
 export * from "./lib/kitchenEquipment";
 export * from "./lib/nutritionPrefsSync";

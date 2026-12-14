@@ -69,6 +69,13 @@ function phaseErrorText(e: unknown): string | null {
   if (isAbort(e)) return null;
   if (e instanceof AttachmentPrepError) return e.message;
   if (isApiError(e) && e.status === 503) return COPY.disabled;
+  // Клієнт ловить ці ліміти сам; сервер лише страхує (інший клієнт, баг).
+  const code = isApiError(e)
+    ? (e.body as { code?: unknown } | null)?.code
+    : null;
+  if (code === "PDF_TOO_MANY_PAGES") return COPY.pdfTooManyPages;
+  if (code === "PDF_UNREADABLE") return COPY.pdfUnreadable;
+  if (code === "TOO_LARGE") return COPY.tooBig;
   return friendlyChatError(e);
 }
 

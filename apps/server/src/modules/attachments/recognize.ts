@@ -12,6 +12,7 @@
 import type { Request, Response } from "express";
 import {
   ATTACHMENT_MIME_TYPES,
+  ATTACHMENT_PDF_MIME,
   ATTACHMENTS_MAX_BATCH_BYTES,
   ATTACHMENTS_MAX_FILE_BYTES,
   AttachmentRecognizeRequestSchema,
@@ -36,6 +37,7 @@ import {
   makeAiBadOutputError,
 } from "../nutrition/aiOutput.js";
 import { receiptChecks, workoutChecks } from "./checks.js";
+import { validatePdfBase64 } from "./pdfFile.js";
 import { normalizeRecognition, type RecognizedRecord } from "./normalize.js";
 import {
   chargeAttachmentsQuota,
@@ -108,6 +110,16 @@ export default async function recognizeAttachmentsHandler(
   let batchBytes = 0;
   for (const [index, f] of files.entries()) {
     const b64 = f.data_base64.trim();
+    if (f.mime_type === ATTACHMENT_PDF_MIME) {
+      // PDF перевіряється до квоти й моделі: розмір, підпис, сторінки.
+      const pdf = await validatePdfBase64(b64);
+      if (!pdf.ok) {
+        throw new AppError(pdf.message, { status: pdf.status, code: pdf.code });
+      }
+      batchBytes += pdf.sizeBytes;
+      images.push({ base64: b64, mediaType: ATTACHMENT_PDF_MIME });
+      continue;
+    }
     const v = validateImageBase64(b64, f.mime_type, {
       maxBytes: ATTACHMENTS_MAX_FILE_BYTES,
       allowedMimes: ALLOWED_MIMES,

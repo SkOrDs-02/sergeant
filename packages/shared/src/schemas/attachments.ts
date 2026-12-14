@@ -21,12 +21,16 @@ export const ATTACHMENTS_MAX_BATCH_BYTES = 20 * 1024 * 1024;
 /** Стеля одного файлу: як у фото їжі й чека (`validateImageBase64`, 5 МБ). */
 export const ATTACHMENTS_MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-/** PR-1 приймає лише картинки; PDF і таблиці додає PR-5. */
+/** Картинки (PR-1) і PDF (PR-5). Таблиці розбирає клієнт, моделі вони не йдуть. */
 export const ATTACHMENT_MIME_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
+  "application/pdf",
 ] as const;
+export const ATTACHMENT_PDF_MIME = "application/pdf";
+/** До 10 сторінок на PDF; стеля байтів та сама, що в картинки. */
+export const ATTACHMENTS_MAX_PDF_PAGES = 10;
 
 export const ATTACHMENT_KINDS = [
   "workout",

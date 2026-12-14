@@ -24,6 +24,8 @@ import { createChatEndpoints } from "../../endpoints/chat";
 import { CONTRACT_SUITE_OPTIONS, createPact } from "./_pact";
 
 const PNG_B64 = "iVBORw0KGgoAAAAN" + "A".repeat(120);
+// Підпис `%PDF-1.4` у base64 і хвіст: форма запиту, вміст не розбирається.
+const PDF_B64 = "JVBERi0xLjQK" + "A".repeat(120);
 
 describe(
   "contract @ POST /api/v1/chat/attachments/recognize",
@@ -150,6 +152,43 @@ describe(
             status: "quota_exceeded",
             quotaCode: "AI_FINYK_VISION_QUOTA",
             data: null,
+          });
+        });
+    });
+
+    it("rejects a PDF over 10 pages with 400 before the model", async () => {
+      await pact
+        .addInteraction()
+        .given("authenticated user-pact-001 with health consent")
+        .uponReceiving(
+          "a POST /api/v1/chat/attachments/recognize request with an 11-page PDF",
+        )
+        .withRequest("POST", "/api/v1/chat/attachments/recognize", (req) => {
+          req.headers({
+            accept: "application/json",
+            "content-type": "application/json",
+          });
+          req.jsonBody({
+            files: [{ mime_type: "application/pdf", data_base64: PDF_B64 }],
+          });
+        })
+        .willRespondWith(400, (res) => {
+          res.headers({ "content-type": "application/json" });
+          res.jsonBody({
+            error: "PDF задовгий: 11 сторінок, можна до 10.",
+            code: "PDF_TOO_MANY_PAGES",
+          });
+        })
+        .executeTest(async (mockServer) => {
+          const http = createHttpClient({ baseUrl: mockServer.url });
+          const chat = createChatEndpoints(http);
+          await expect(
+            chat.recognizeAttachments({
+              files: [{ mime_type: "application/pdf", data_base64: PDF_B64 }],
+            }),
+          ).rejects.toMatchObject({
+            status: 400,
+            body: { code: "PDF_TOO_MANY_PAGES" },
           });
         });
     });

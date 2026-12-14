@@ -6886,7 +6886,12 @@
               "properties": {
                 "mime_type": {
                   "type": "string",
-                  "enum": ["image/jpeg", "image/png", "image/webp"]
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "application/pdf"
+                  ]
                 },
                 "data_base64": {
                   "type": "string",

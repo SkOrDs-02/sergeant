@@ -10,7 +10,7 @@ import {
   readPhotoPrivacyAck,
 } from "@shared/components/ui/PhotoPrivacyNotice";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
-import { ATTACHMENT_ACCEPT } from "./attachmentFiles";
+import { ATTACHMENT_ACCEPT, isPdfFile } from "./attachmentFiles";
 import type { ChatAttachmentsState } from "./useChatAttachments";
 
 /**
@@ -86,7 +86,14 @@ export function AttachmentTray({
         >
           {files.map((file, i) => (
             <li key={`${file.name}-${i}`} className="relative shrink-0">
-              {previews[i] ? (
+              {isPdfFile(file) ? (
+                <div
+                  title={file.name}
+                  className="flex size-14 items-center justify-center rounded-lg border border-line bg-panel text-style-caption font-semibold text-muted"
+                >
+                  PDF
+                </div>
+              ) : previews[i] ? (
                 <img
                   src={previews[i]}
                   alt={file.name}

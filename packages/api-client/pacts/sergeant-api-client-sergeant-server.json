@@ -2871,6 +2871,42 @@
       }
     },
     {
+      "description": "a POST /api/v1/chat/attachments/recognize request with an 11-page PDF",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 with health consent"
+        }
+      ],
+      "request": {
+        "body": {
+          "files": [
+            {
+              "data_base64": "JVBERi0xLjQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "mime_type": "application/pdf"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/chat/attachments/recognize"
+      },
+      "response": {
+        "body": {
+          "code": "PDF_TOO_MANY_PAGES",
+          "error": "PDF задовгий: 11 сторінок, можна до 10."
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 400
+      }
+    },
+    {
       "description": "a POST /api/v1/chat/attachments/recognize request without consent",
       "providerStates": [
         {

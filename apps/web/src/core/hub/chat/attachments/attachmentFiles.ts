@@ -8,9 +8,13 @@
  */
 import {
   ATTACHMENT_MIME_TYPES,
+  ATTACHMENT_PDF_MIME,
   ATTACHMENTS_MAX_BATCH_BYTES,
   ATTACHMENTS_MAX_FILE_BYTES,
   ATTACHMENTS_MAX_FILES,
+  ATTACHMENTS_MAX_PDF_PAGES,
+  countPdfPages,
+  type PdfInflate,
 } from "@sergeant/shared";
 import { compressImageFile } from "@shared/lib/media/compressImage";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
@@ -23,10 +27,39 @@ export const THUMB_JPEG_QUALITY = 0.6;
 
 /**
  * Формати, які приймає скріпка. HEIC/HEIF теж: `compressImageFile`
- * перекодовує їх у JPEG до відправки.
+ * перекодовує їх у JPEG до відправки. PDF іде як є (PR-5).
  */
 export const ATTACHMENT_ACCEPT =
-  "image/jpeg,image/png,image/webp,image/heic,image/heif";
+  "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf";
+
+export function isPdfFile(file: Blob): boolean {
+  return file.type === ATTACHMENT_PDF_MIME;
+}
+
+/** FlateDecode у браузері: `DecompressionStream` (zlib-обгортка = "deflate"). */
+const browserInflate: PdfInflate = async (data) => {
+  if (typeof DecompressionStream !== "function") return null;
+  try {
+    const body = new Response(data as BodyInit).body;
+    if (!body) return null;
+    const stream = body.pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return null;
+  }
+};
+
+/** Сторінки PDF рахуються до відправки, тим самим лічильником, що й сервер. */
+async function checkPdf(file: Blob): Promise<void> {
+  const pages = await countPdfPages(
+    new Uint8Array(await file.arrayBuffer()),
+    browserInflate,
+  );
+  if (pages === null) throw new AttachmentPrepError(COPY.pdfUnreadable);
+  if (pages > ATTACHMENTS_MAX_PDF_PAGES) {
+    throw new AttachmentPrepError(COPY.pdfTooManyPages);
+  }
+}
 
 const SERVER_MIMES: ReadonlySet<string> = new Set(ATTACHMENT_MIME_TYPES);
 
@@ -37,7 +70,7 @@ export function addAttachmentFiles(
   current: readonly File[],
   added: readonly File[],
 ): { files: File[]; error: string | null } {
-  if (added.some((f) => !/^image\//.test(f.type))) {
+  if (added.some((f) => !/^image\//.test(f.type) && !isPdfFile(f))) {
     return { files: [...current], error: COPY.notImage };
   }
   if (current.length + added.length > ATTACHMENTS_MAX_FILES) {
@@ -51,8 +84,9 @@ export interface PreparedAttachments {
 }
 
 /**
- * Стискає кожен файл (2048 px, JPEG 0.85, без EXIF) і перевіряє ліміти
- * після стиснення: телефонне фото до нього часто важче за 5 МБ.
+ * Стискає кожну картинку (2048 px, JPEG 0.85, без EXIF) і перевіряє ліміти
+ * після стиснення: телефонне фото до нього часто важче за 5 МБ. PDF не
+ * стискається; у нього перевіряються розмір і кількість сторінок.
  */
 export async function prepareAttachmentFiles(
   files: readonly File[],
@@ -60,12 +94,15 @@ export async function prepareAttachmentFiles(
   const out: PreparedAttachments["files"] = [];
   let total = 0;
   for (const file of files) {
-    const ready = (await compressImageFile(file).catch(() => null)) ?? file;
+    const ready = isPdfFile(file)
+      ? file
+      : ((await compressImageFile(file).catch(() => null)) ?? file);
     if (!SERVER_MIMES.has(ready.type))
       throw new AttachmentPrepError(COPY.notImage);
     if (ready.size > ATTACHMENTS_MAX_FILE_BYTES) {
       throw new AttachmentPrepError(COPY.tooBig);
     }
+    if (isPdfFile(ready)) await checkPdf(ready);
     total += ready.size;
     if (total > ATTACHMENTS_MAX_BATCH_BYTES) {
       throw new AttachmentPrepError(COPY.batchTooBig);
@@ -95,6 +132,7 @@ export async function fileToBase64(file: Blob): Promise<string> {
  */
 export async function makeThumbnail(file: File): Promise<string | null> {
   if (
+    isPdfFile(file) ||
     typeof document === "undefined" ||
     typeof createImageBitmap !== "function"
   ) {
