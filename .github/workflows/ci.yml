@@ -1167,7 +1167,8 @@ jobs:
     # інструментів, мерджився без них (#1800, #1810). Тепер на PR вони
     # біжать, коли діф чіпає шляхи нижче. Фільтр тут, а не `paths:` у `on:`,
     # бо пропущена за `if:` джоба рахується зеленою, а пропущений через
-    # `paths:` workflow лишив би required-чеки висіти.
+    # `paths:` workflow лишив би required-чеки висіти. Упала сама ця джоба:
+    # евали біжать обидва, а не тихо пропускаються.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1192,7 +1193,8 @@ jobs:
     if: >-
       always() &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-       needs.ai-eval-scope.outputs.rag == 'true')
+       needs.ai-eval-scope.outputs.rag == 'true' ||
+       needs.ai-eval-scope.result == 'failure')
     runs-on: ubuntu-latest
     # Окрема джоба, а не крок у `check` — свідомо. `size-limit` колись
     # стояв кроком ПІСЛЯ «Format, lint, test, build», і коли той червонів,
@@ -1236,7 +1238,8 @@ jobs:
     if: >-
       always() &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-       needs.ai-eval-scope.outputs.tool == 'true')
+       needs.ai-eval-scope.outputs.tool == 'true' ||
+       needs.ai-eval-scope.result == 'failure')
     runs-on: ubuntu-latest
     # Окрема джоба з тієї самої причини, що й rag-eval: гейт, який стоїть
     # кроком після потенційно червоного кроку, не є гейтом — він просто не

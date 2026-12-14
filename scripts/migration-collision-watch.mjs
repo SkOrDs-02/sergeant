@@ -99,9 +99,18 @@ function main(argv) {
   );
   const prs = [];
   for (const pr of open) {
-    const files = JSON.parse(
-      gh(["api", `repos/${repo}/pulls/${pr.number}/files?per_page=100`]),
-    );
+    const files = [];
+    // GitHub віддає до 3000 файлів PR, по 100 на сторінку.
+    for (let page = 1; page <= 30; page++) {
+      const batch = JSON.parse(
+        gh([
+          "api",
+          `repos/${repo}/pulls/${pr.number}/files?per_page=100&page=${page}`,
+        ]),
+      );
+      files.push(...batch);
+      if (batch.length < 100) break;
+    }
     const added = migrationNumbers(
       files.filter((f) => f.status === "added").map((f) => f.filename),
     );
