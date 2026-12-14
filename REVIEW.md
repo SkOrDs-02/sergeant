@@ -1,6 +1,6 @@
 # REVIEW.md: правила ревю PR у Sergeant
 
-> **Last touched:** 2026-12-14 by @claude (створено: єдине джерело правил ревю для CI-рецензента, локальних сесій і людини). **Next review:** 2027-01-14.
+> **Last touched:** 2026-12-14 by @claude (§3 «Інструменти чату»: що рецензент звіряє з add-hubchat-tool.md; раніше того ж дня створено як єдине джерело правил ревю). **Next review:** 2027-01-14.
 > **Status:** Active
 
 Один файл, з якого всі рецензенти беруть правила: CI-рецензент [`ai-review.yml`](./.github/workflows/ai-review.yml), локальний [`sergeant-review-squad`](./.agents/skills/sergeant-review-squad/SKILL.md), Codex і людина. Деталі кожної зони живуть в агентах-лінзах `.claude/agents/*-reviewer.md`; тут лише те, хто що дивиться, рівні знахідок, формат звіту і петля виправлень. Політика репо лишається в [`AGENTS.md`](./AGENTS.md), і де вони розходяться, перемагає `AGENTS.md`.
@@ -31,6 +31,15 @@
 | `docs/**`, кореневі `*.md`, `.agents/**`, згенеровані артефакти                                                                           | `docs-reviewer`     | #10, #15, #25, #26 |
 
 Поверх лінз лід сам читає змінену логіку на коректність: гілки, межові значення, обробку помилок, доменні інваріанти з [`AGENTS.md § Domain invariants`](./AGENTS.md#domain-invariants) (день-ключ пристрою, Europe/Kyiv для звітів, копійки як `number`).
+
+### Інструменти чату
+
+Якщо diff додає, змінює, перейменовує чи видаляє інструмент HubChat (`packages/shared/src/hubchat/toolNames.ts`, `apps/server/src/modules/chat/toolDefs/**`, `apps/web/src/core/lib/chatActions/**`), лід звіряє PR з визначенням готовності в [`add-hubchat-tool.md`](./docs/start/instructions/add-hubchat-tool.md). Механічні гейти паритету ловить CI, тож рецензент дивиться те, чого тести не бачать:
+
+- опис обіцяє більше, ніж робить виконавець, або модель має вигадати значення, якого людина не давала: `WARNING`;
+- крос-модульний, utility- чи memory-інструмент може повернути дані про здоровʼя, а `case` у `healthGate.ts::classifyToolUse` немає: `BLOCKER` (дані йдуть у модель без згоди);
+- мутатор без zod-схеми в `toolCallSchema.ts` або без `undo` і без запису в `TOOL_RISK`: `WARNING`;
+- новий `destructive` без незворотного наслідку чи новий гарячий інструмент без причини в описі PR: `QUESTION`.
 
 ## 4. Рівні знахідок
 

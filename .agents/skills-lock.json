@@ -79,7 +79,7 @@
     "sergeant-module-ai": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "fe0fdf9580356cf876bf89a5be30eb48e5f89a0f55db2f14d9d363456800388f"
+      "computedHash": "6add67ae8d5395d285a03a57226973cf94d1398ce1b9c27d4382afcf919377cd"
     },
     "sergeant-module-billing": {
       "source": "local",
