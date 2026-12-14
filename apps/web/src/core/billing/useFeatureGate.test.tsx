@@ -33,6 +33,7 @@ function access(
       aiActions: { used: 0, limit: free ? 20 : null, resetsAt: RESETS },
       aiPhoto: { used: 0, limit: free ? 3 : null, resetsAt: RESETS },
       finykVision: { used: 0, limit: free ? 5 : null, resetsAt: RESETS },
+      attachments: { used: 0, limit: free ? 5 : null, resetsAt: RESETS },
       ...overrides,
     },
   };

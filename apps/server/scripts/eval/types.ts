@@ -56,6 +56,8 @@ export interface GoldenCase {
    * Текстовий стенд це поле не читає.
    */
   image?: { base64: string; mimeType: string };
+  /** Пачка зображень одним запитом (вкладення чату); має перевагу над `image`. */
+  images?: Array<{ base64: string; mimeType: string }>;
 }
 
 export interface Pipeline {

@@ -39,6 +39,11 @@ import {
   STATEMENT_TODAY,
 } from "./vision.finyk.js";
 import {
+  ATTACHMENT_CANDIDATES,
+  ATTACHMENT_CASES,
+} from "./vision.attachments.js";
+import {
+  attachmentsShape,
   callProdVision,
   photoShape,
   receiptShape,
@@ -297,15 +302,17 @@ const RECEIPT_CANDIDATES: Candidate[] = [
 
 /** Чинний прод-дефолт шляху — база колонки «×база» у зведенні. */
 export function prodBaselineFor(path: string): string {
-  return path === "food"
-    ? env.OPENROUTER_VISION_MODEL
-    : env.OPENROUTER_RECEIPT_MODEL;
+  if (path === "food") return env.OPENROUTER_VISION_MODEL;
+  if (path === "attachments") return env.OPENROUTER_ATTACHMENTS_MODEL;
+  return env.OPENROUTER_RECEIPT_MODEL;
 }
 
 const analyzeShape = photoShape("analyze-photo", analyzePrompt);
 const refineShape = photoShape("refine-photo", refinePrompt);
 const receipt = receiptShape();
 const statement = statementShape(STATEMENT_TODAY);
+// User-промпт вкладень залежить від кількості файлів: кейс несе свій.
+const attachments = attachmentsShape("");
 
 export const VISION_PIPELINES: VisionPipeline[] = [
   {
@@ -359,6 +366,18 @@ export const VISION_PIPELINES: VisionPipeline[] = [
     judge: (text) => extractJsonFromText(text) !== null,
     cases: STATEMENT_CASES.map((c) => ({ ...c, user: statement.user })),
     candidates: [...RECEIPT_CANDIDATES],
+  },
+  {
+    key: "attachments",
+    label: "Вкладення чату (зір, пачка файлів)",
+    path: "attachments",
+    shape: attachments,
+    system: attachments.system,
+    promptOrigin: "modules/attachments/prompt.ts::ATTACHMENTS_SYSTEM_PROMPT",
+    maxTokens: attachments.maxTokens,
+    judge: (text) => extractJsonFromText(text) !== null,
+    cases: ATTACHMENT_CASES,
+    candidates: [...ATTACHMENT_CANDIDATES],
   },
 ];
 
@@ -469,7 +488,7 @@ export async function runVisionOne(
   dryRun: boolean,
 ): Promise<RunResult> {
   const t0 = Date.now();
-  const img = goldenCase.image;
+  const img = goldenCase.images ?? goldenCase.image;
   const raw: ProdVisionCall = dryRun
     ? DRY_RUN_CALL
     : !img

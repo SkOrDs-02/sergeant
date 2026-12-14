@@ -12,6 +12,7 @@ import {
   fizrukPrograms,
   fizrukWellbeing,
   fizrukWorkoutTemplates,
+  fizrukExerciseAliases,
   fizrukExercisePrefs,
 } from "../pg/fizruk.js";
 
@@ -563,6 +564,35 @@ describe("pg/fizrukExercisePrefs schema snapshot", () => {
     expect(columnMap["measure"]!.columnType).toBe("PgText");
     expect(columnMap["measure"]!.notNull).toBe(true);
     expect(columnMap["updated_at"]!.notNull).toBe(true);
+    expect(columnMap["deleted_at"]!.notNull).toBe(false);
+    expect(config.indexes).toHaveLength(0);
+  });
+});
+
+describe("pg/fizrukExerciseAliases schema snapshot", () => {
+  const config = getTableConfig(fizrukExerciseAliases);
+
+  it("declares all expected columns (міграція 185)", () => {
+    expect(config.name).toBe("fizruk_exercise_aliases");
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "id",
+      "user_id",
+      "exercise_id",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]);
+  });
+
+  it("keys on (user_id, id), exercise_id NOT NULL, без індексів", () => {
+    const columnMap = Object.fromEntries(
+      config.columns.map((c) => [c.name, c]),
+    );
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "id",
+    ]);
+    expect(columnMap["exercise_id"]!.notNull).toBe(true);
     expect(columnMap["deleted_at"]!.notNull).toBe(false);
     expect(config.indexes).toHaveLength(0);
   });

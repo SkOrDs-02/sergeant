@@ -50,6 +50,7 @@ export async function buildAccessSnapshot(
       aiActions: meter(usage.ai, "ai.actions"),
       aiPhoto: meter(usage.photo, "ai.photo"),
       finykVision: meter(usage["finyk-vision"], "ai.finykVision"),
+      attachments: meter(usage.attachments, "ai.attachments"),
     },
     manualAccess,
   };

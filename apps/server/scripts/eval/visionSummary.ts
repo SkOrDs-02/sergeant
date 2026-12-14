@@ -14,6 +14,7 @@ const PATH_LABEL: Record<string, string> = {
   receipt: "Скан чека",
   statement: "Імпорт скриншота виписки",
   food: "Фото їжі (analyze + refine)",
+  attachments: "Вкладення чату",
 };
 
 function percentile(sorted: number[], p: number): number | null {
@@ -120,7 +121,7 @@ export function pathSummaryMarkdown(
     "Пройдено — з тих, що відповіли. Вигадки — на кейсах-пастках «чесно відмовитись» (у дужках скільки таких відповідей). 429 і інші відмови — фінальні, після ретраїв `anthropicMessages`; «429 у ретраях» — проковтнуті ретраєм у відповідях, що дійшли. Вартість — середній `usage.cost` на виклик; ×база — відносно бази шляху (за замовчуванням чинний прод-дефолт), назва бази — у підзаголовку.",
     "",
   ];
-  for (const path of ["receipt", "statement", "food"]) {
+  for (const path of ["receipt", "statement", "food", "attachments"]) {
     const rows = stats.filter((s) => s.path === path);
     if (rows.length === 0) continue;
     const baselineModel = baselineFor(path);

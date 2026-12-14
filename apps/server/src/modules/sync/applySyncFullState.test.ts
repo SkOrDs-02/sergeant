@@ -73,8 +73,8 @@ function op(
 }
 
 describe("Phase 2 registry expansion", () => {
-  it("SYNC_V2_SUPPORTED_TABLES includes 15 Phase 2 tables + 3 append-only ledgers + fizruk_injuries + routine_habit_skips + fizruk_custom_activities + finyk_tx_notes + finyk_tx_tags + routine_habit_counts + fizruk_exercise_prefs + nutrition_plans (52 total; обидві pushup-таблиці зняті міграціями 139/140)", () => {
-    expect(SYNC_V2_SUPPORTED_TABLES).toHaveLength(52);
+  it("SYNC_V2_SUPPORTED_TABLES includes 15 Phase 2 tables + 3 append-only ledgers + fizruk_injuries + routine_habit_skips + fizruk_custom_activities + finyk_tx_notes + finyk_tx_tags + routine_habit_counts + fizruk_exercise_prefs + nutrition_plans + fizruk_exercise_aliases (53 total; обидві pushup-таблиці зняті міграціями 139/140)", () => {
+    expect(SYNC_V2_SUPPORTED_TABLES).toHaveLength(53);
     expect(SYNC_V2_SUPPORTED_TABLES).toEqual(
       expect.arrayContaining([
         "routine_habits",
@@ -92,6 +92,8 @@ describe("Phase 2 registry expansion", () => {
         "nutrition_goal_periods",
         // Міграція 180: плани харчування (day/week).
         "nutrition_plans",
+        // Міграція 185: зіставлення назв вправ зі скрінів.
+        "fizruk_exercise_aliases",
       ]),
     );
   });

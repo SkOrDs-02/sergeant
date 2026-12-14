@@ -1,8 +1,15 @@
 import {
+  AttachmentRecordSchema,
+  AttachmentTableResponseSchema,
   ChatStreamFrameSchema,
   ChatUsageResponseSchema,
 } from "@sergeant/shared";
 import type {
+  AttachmentRecognizeRequest,
+  AttachmentRecognizeResponse,
+  AttachmentRecord,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ChatFirstTurnResponse,
   ChatPreset,
   ChatStreamFrame,
@@ -12,6 +19,11 @@ import { ApiError } from "../ApiError";
 import type { HttpClient } from "../httpClient";
 
 export type {
+  AttachmentRecognizeRequest,
+  AttachmentRecognizeResponse,
+  AttachmentRecord,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ChatFirstTurnResponse,
   ChatPreset,
   ChatStreamFrame,
@@ -237,6 +249,27 @@ export interface ChatEndpoints {
   ) => Promise<ChatResponse>;
   /** GET /api/chat/usage — Free-tier daily counter (PR-42 chat counter). */
   usage: (opts?: ChatCallOpts) => Promise<ChatUsageResponse>;
+  /**
+   * POST /api/chat/attachments/recognize: пачка файлів → записи-чернетки
+   * (спека `docs/work/specs/hubchat-attachments.md`). Нічого не записує.
+   * Запис невідомого клієнту типу (новіший сервер) пропускається, а не валить
+   * усю відповідь. Помилки: 403 `HEALTH_CONSENT_REQUIRED`, 429 квотні коди,
+   * 503 `ATTACHMENTS_DISABLED`, 413/415 з `fileIndex`, 502 `AI_BAD_OUTPUT`.
+   */
+  recognizeAttachments: (
+    body: AttachmentRecognizeRequest,
+    opts?: ChatCallOpts,
+  ) => Promise<AttachmentRecognizeResponse>;
+  /**
+   * `POST /api/chat/attachments/table`: CSV чи XLSX → шапка, рядки й мапа
+   * колонок (крок 5c). Помилки: 413 `TOO_LARGE` / `TABLE_TOO_MANY_ROWS`,
+   * 400 `TABLE_EMPTY` / `TABLE_UNREADABLE`, 415 `TABLE_LEGACY_XLS`,
+   * 422 `TABLE_NOT_WORKOUTS`, 429 квотні коди, 403 `HEALTH_CONSENT_REQUIRED`.
+   */
+  attachmentTable: (
+    body: AttachmentTableRequest,
+    opts?: ChatCallOpts,
+  ) => Promise<AttachmentTableResponse>;
 }
 
 export function createChatEndpoints(http: HttpClient): ChatEndpoints {
@@ -265,6 +298,28 @@ export function createChatEndpoints(http: HttpClient): ChatEndpoints {
         signal: opts.signal,
       });
       return ChatUsageResponseSchema.parse(raw);
+    },
+    recognizeAttachments: async (body, opts = {}) => {
+      const raw = await http.post<{ records?: unknown }>(
+        "/api/chat/attachments/recognize",
+        body,
+        { signal: opts.signal },
+      );
+      const records = Array.isArray(raw?.records) ? raw.records : [];
+      return {
+        records: records.flatMap((r) => {
+          const parsed = AttachmentRecordSchema.safeParse(r);
+          return parsed.success ? [parsed.data] : [];
+        }),
+      };
+    },
+    attachmentTable: async (body, opts = {}) => {
+      const raw = await http.post<unknown>(
+        "/api/chat/attachments/table",
+        body,
+        { signal: opts.signal },
+      );
+      return AttachmentTableResponseSchema.parse(raw);
     },
   };
 }
