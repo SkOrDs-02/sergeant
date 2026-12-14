@@ -134,8 +134,8 @@ export default function ZvychkyPage() {
         </p>
         <p className={body}>Заморозку такий день теж не витрачає.</p>
         <p className="mt-5 max-w-2xl border-l-2 border-foreground-strong pl-5 text-sm leading-relaxed text-subtle">
-          «Не зміг» – це третій стан дня, а не мʼякіший спосіб сказати
-          «провалив».
+          «Не зміг» стоїть окремим станом дня, поруч із «зроблено» і «не
+          зроблено».
         </p>
       </section>
 

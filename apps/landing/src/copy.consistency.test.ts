@@ -96,7 +96,9 @@ describe("узгодженість копії між сторінками", () =
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {
-          if (/вплива|як одне .{0,15} на інше/i.test(line)) {
+          if (
+            /вплива|тягн\S* одне одного|як одне .{0,15} на інше/i.test(line)
+          ) {
             hits.push(`${path.relative(SRC, file)}:${i + 1}`);
           }
         });

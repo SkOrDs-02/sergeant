@@ -76,10 +76,9 @@ export default function PrivacyPage() {
       <p className={p}>
         Це політика сайту. Про дані всередині застосунку коротко: токен Monobank
         – лише читання і зберігається зашифрованим. {NO_SALE_CLAIM}. Виняток
-        один, і він не про торгівлю: щоб працював Сержант, частина даних їде до
-        стороннього провайдера ШІ. {EXPORT_CLAIM} Повна мапа доступів (що бачить
-        банківський токен, куди їдуть фото чеків, як працює Сержант) зібрана на
-        сторінці{" "}
+        один: щоб працював Сержант, частина даних їде до стороннього провайдера
+        ШІ. {EXPORT_CLAIM} Повна мапа доступів (що бачить банківський токен,
+        куди їдуть фото чеків, як працює Сержант) зібрана на сторінці{" "}
         <a
           href="/data"
           className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

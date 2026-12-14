@@ -122,7 +122,9 @@ export default function TrenuvanniaPage() {
       </section>
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
-        <h2 className={h2}>Позначка болю прибирає вправу, а не мʼяз</h2>
+        <h2 className={h2}>
+          Позначка болю прибирає вправи, що навантажують зону
+        </h2>
         <p className={body}>
           Крім 18 мʼязових груп, позначити можна девʼять зон: плечовий суглоб,
           лікоть, запʼясток, кульшовий суглоб, коліно, гомілковостоп, ахіллове
@@ -192,7 +194,7 @@ export default function TrenuvanniaPage() {
           </li>
         </ol>
         <p className="mt-5 max-w-2xl text-sm leading-relaxed text-subtle">
-          Порада не блокує тренування: рішення завжди за тобою.
+          Порада нічого не блокує: тренування можна почати будь-коли.
         </p>
       </section>
 

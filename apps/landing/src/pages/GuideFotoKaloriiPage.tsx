@@ -120,9 +120,6 @@ export default function GuideFotoKaloriiPage() {
             ))}
           </div>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Фото сильне в питанні «що це» і слабке в «скільки».
-          </p>
-          <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Уточнення закривають рядки таблиці, де фото сліпе: скільки грамів у
             порції, чи була олія, який соус. Відповідаєш одним рядком, і цифри
             перераховуються.
