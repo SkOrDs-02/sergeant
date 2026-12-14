@@ -190,6 +190,23 @@ const SaveNoteInputSchema = z.object({
  * синхронізувати при кожній новій категорії — рівно тією розсинхронізацією,
  * що й спричинила цей баг.
  */
+const BuildShoppingListInputSchema = z.object({
+  source: z.string().optional(),
+  recipes: z.array(z.string()).optional(),
+});
+
+/** Запис у зовнішній кошик: кривий `items` не має пройти навіть до згоди. */
+const AddToSilpoCartInputSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        quantity: numOrStr.optional(),
+      }),
+    )
+    .optional(),
+});
+
 const RememberInputSchema = z.object({
   fact: z.string().min(1),
   category: z.string().optional(),
@@ -296,6 +313,8 @@ export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "apply_receipt_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
+  "build_shopping_list",
+  "add_to_silpo_cart",
   // cross
   "morning_briefing",
   "weekly_summary",
@@ -380,6 +399,8 @@ const MUTATOR_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   log_meal: LogMealInputSchema,
   log_water: LogWaterInputSchema,
   add_to_shopping_list: AddToShoppingListInputSchema,
+  build_shopping_list: BuildShoppingListInputSchema,
+  add_to_silpo_cart: AddToSilpoCartInputSchema,
   // fizruk
   log_set: LogSetInputSchema,
   log_weight: LogWeightInputSchema,

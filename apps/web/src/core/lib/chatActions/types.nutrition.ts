@@ -148,6 +148,16 @@ export interface RemoveShoppingItemAction {
   input: { name: string };
 }
 
+export interface BuildShoppingListAction {
+  name: "build_shopping_list";
+  input: { source?: "week_plan" | "recipes" | string; recipes?: unknown };
+}
+
+export interface AddToSilpoCartAction {
+  name: "add_to_silpo_cart";
+  input: { items?: unknown };
+}
+
 export interface QueryRecipesAction {
   name: "query_recipes";
   input: { query?: string };

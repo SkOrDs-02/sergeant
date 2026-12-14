@@ -13,14 +13,12 @@
  * `localStorage` виклик поза цими врапперами).
  */
 import { useCallback, useMemo } from "react";
-import {
-  applyPantryToShoppingList,
-  categorizeFood,
-  mergeLowStockIntoList,
-  type CalculatedShoppingList,
-  type PantryItem,
-  type ShoppingList,
+import type {
+  CalculatedShoppingList,
+  PantryItem,
+  ShoppingList,
 } from "@sergeant/nutrition-domain";
+import { calculateShoppingList } from "../lib/shoppingToBuy";
 import {
   setShoppingPantryMathEnabled,
   useShoppingPantryMathEnabled,
@@ -28,22 +26,6 @@ import {
 } from "../lib/shoppingPantryMathToggle";
 
 export { SHOPPING_PANTRY_MATH_TOGGLE_KEY };
-
-const EMPTY_LIST: ShoppingList = { categories: [] };
-
-function toRawCalculated(list: ShoppingList): CalculatedShoppingList {
-  return {
-    categories: list.categories.map((cat) => ({
-      name: cat.name,
-      items: cat.items.map((item) => ({
-        ...item,
-        calcNote: "",
-        calcSource: "list" as const,
-      })),
-    })),
-    athome: [],
-  };
-}
 
 export interface UseShoppingListPantryMathResult {
   /** Чи ввімкнено врахування комори (дефолт — `true`, персистить вибір). */
@@ -67,13 +49,10 @@ export function useShoppingListPantryMath(
 
   const available = Array.isArray(pantryItems) && pantryItems.length > 0;
 
-  const calculated = useMemo<CalculatedShoppingList>(() => {
-    const list = shoppingList ?? EMPTY_LIST;
-    if (!enabled || !available) return toRawCalculated(list);
-    const items = pantryItems ?? [];
-    const applied = applyPantryToShoppingList(list, items);
-    return mergeLowStockIntoList(applied, items, categorizeFood);
-  }, [shoppingList, pantryItems, enabled, available]);
+  const calculated = useMemo<CalculatedShoppingList>(
+    () => calculateShoppingList(shoppingList, pantryItems, enabled),
+    [shoppingList, pantryItems, enabled],
+  );
 
   return { enabled, setEnabled, available, calculated };
 }
