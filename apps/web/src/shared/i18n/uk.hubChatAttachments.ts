@@ -5,7 +5,7 @@
  * Окремим файлом, як `uk.hubChatStream.ts`: `uk.ts` на межі `max-lines`.
  */
 export const hubChatAttachmentsMessages = {
-  attach: "Додати фото чи PDF",
+  attach: "Додати фото, PDF чи таблицю",
   remove: "Прибрати файл",
   selectedFiles: "Вибрані файли",
   tooMany:
@@ -13,7 +13,8 @@ export const hubChatAttachmentsMessages = {
   tooBig:
     "Файл завеликий. Обери скрін чи PDF до 5 МБ або надішли файли частинами.",
   batchTooBig: "Разом файли завеликі. Надішли їх частинами, до 20 МБ за раз.",
-  notImage: "Приймаю фото, скріни й PDF: JPEG, PNG, WebP або PDF.",
+  notImage:
+    "Приймаю фото, скріни, PDF і таблиці: JPEG, PNG, WebP, PDF, CSV або XLSX.",
   pdfTooManyPages: "PDF задовгий. Надішли до 10 сторінок або розділи файл.",
   pdfUnreadable:
     "Не вдалося прочитати PDF. Якщо він захищений паролем, зніми захист або надішли скрін.",
@@ -73,4 +74,33 @@ export const hubChatAttachmentsMessages = {
   replacesWeekPlan: "Запис замінить поточний план харчування на тиждень.",
   dayPlanSaved: "Записав раціон як план на день у Харчування.",
   weekPlanSaved: "Записав раціон як план на тиждень у Харчування.",
+  tableTooBig: "Таблиця завелика. Надішли файл до 5 МБ.",
+  tableTooManyRows:
+    "У таблиці забагато рядків. Надішли до 20 000 рядків або розділи файл.",
+  tableLegacyXls: "Старий формат .xls не читаю. Збережи як .xlsx чи .csv.",
+  tableUnreadable: "Не вдалося прочитати таблицю. Спробуй зберегти як CSV.",
+  tableNotWorkouts:
+    "У таблиці не знайшов журналу тренувань. Тут потрібні дата, вправа й підходи.",
+  tableEmpty: "У таблиці не знайшов жодного підходу з датою і вправою.",
+  tableTooManyWorkouts: (n: number) =>
+    `У таблиці ${n} тренувань, за раз беру до 200. Розділи файл за роками чи місяцями.`,
+  tableSummary: (workouts: number, sets: number) =>
+    `Тренувань: ${workouts}, підходів: ${sets}`,
+  tableDuplicates: (n: number) =>
+    n === 1
+      ? "За 1 день тренування вже є, його пропущу."
+      : `За ${n} днів тренування вже є, їх пропущу.`,
+  tableSkippedRows: (n: number) =>
+    n === 1
+      ? "1 рядок без дати чи вправи пропустив."
+      : `Пропустив рядків без дати чи вправи: ${n}.`,
+  tableSaved: (written: number, duplicates: number) =>
+    duplicates > 0
+      ? `Записав у Фізрук тренувань: ${written}. Пропустив дні, де тренування вже було: ${duplicates}.`
+      : `Записав у Фізрук тренувань: ${written}.`,
+  weightUnitLabel: "Вага в таблиці",
+  weightKg: "Кілограми",
+  weightLb: "Фунти",
+  tableExercisesTitle: "Вправи з таблиці",
+  tableExerciseUses: (n: number) => `тренувань: ${n}`,
 } as const;

@@ -192,26 +192,30 @@ export interface AttachmentWorkoutResult {
   sets: number;
 }
 
-export function recordAttachmentWorkout(
+export type AttachmentAliasPair = { nameSource: string; exerciseId: string };
+
+/**
+ * Тренування з розпізнаного, ще не збережене. Нові власні вправи
+ * накопичуються в `resolver.created`, пари «назва → вправа» в
+ * `aliasPairs`: зберігає їх викликач, один раз на пачку.
+ */
+export function buildAttachmentWorkout(
   w: AttachmentWorkout,
-  mode: AttachmentWriteMode = "new",
+  pool: readonly RawExerciseDef[],
+  resolver: ChatExerciseResolver,
+  aliasPairs: AttachmentAliasPair[],
   now: number = Date.now(),
-): AttachmentWorkoutResult {
+): Workout {
   const withSets = w.exercises.filter((e) => e.sets.length > 0);
   if (withSets.length === 0) {
     throw new AttachmentWorkoutError("У тренуванні немає жодного підходу.");
   }
   const { startTs, endTs } = attachmentWorkoutSpan(w, now);
-  const pool = attachmentExercisePool();
-  const resolver = createChatExerciseResolver();
-
   // Та сама вправа двічі (скріни з перекриттям, суперсет): один item.
-  const items: WorkoutItem[] = [];
   const setsByDef = new Map<
     string,
     { def: RawExerciseDef; sets: AttachmentSet[] }
   >();
-  const aliasPairs: { nameSource: string; exerciseId: string }[] = [];
   for (const ex of withSets) {
     const def = resolveExercise(ex, pool, resolver);
     aliasPairs.push({ nameSource: ex.nameSource, exerciseId: def.id });
@@ -219,10 +223,34 @@ export function recordAttachmentWorkout(
     if (slot) slot.sets.push(...ex.sets);
     else setsByDef.set(def.id, { def, sets: [...ex.sets] });
   }
+  const items: WorkoutItem[] = [];
   let index = 0;
   for (const { def, sets } of setsByDef.values()) {
     items.push(buildItem(def, sets, index++));
   }
+  return {
+    id: `w_${Date.now().toString(36)}_${crypto.randomUUID()}`,
+    startedAt: new Date(startTs).toISOString(),
+    endedAt: new Date(endTs).toISOString(),
+    items,
+    groups: [],
+    warmup: null,
+    cooldown: null,
+    note: "",
+    planned: false,
+  };
+}
+
+export function recordAttachmentWorkout(
+  w: AttachmentWorkout,
+  mode: AttachmentWriteMode = "new",
+  now: number = Date.now(),
+): AttachmentWorkoutResult {
+  const pool = attachmentExercisePool();
+  const resolver = createChatExerciseResolver();
+  const aliasPairs: AttachmentAliasPair[] = [];
+  const workout = buildAttachmentWorkout(w, pool, resolver, aliasPairs, now);
+  const items = workout.items;
 
   const all = readFizrukWorkouts();
   if (mode === "merge") {
@@ -248,17 +276,6 @@ export function recordAttachmentWorkout(
     };
   }
 
-  const workout: Workout = {
-    id: `w_${Date.now().toString(36)}_${crypto.randomUUID()}`,
-    startedAt: new Date(startTs).toISOString(),
-    endedAt: new Date(endTs).toISOString(),
-    items,
-    groups: [],
-    warmup: null,
-    cooldown: null,
-    note: "",
-    planned: false,
-  };
   // Власні вправи ДО тренування: outbox отримає їх раніше за items (FK).
   persistFizrukCustomExercises(resolver.created);
   rememberExerciseAliases(aliasPairs);

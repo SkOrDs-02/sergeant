@@ -8,6 +8,7 @@
  */
 import {
   deviceDayKey,
+  type AttachmentCardRecord,
   type AttachmentRecord,
   type AttachmentWorkout,
 } from "@sergeant/shared";
@@ -22,7 +23,7 @@ import {
 } from "../../../lib/chatActions/fizrukActions/attachmentWorkout";
 import type { AttachmentCardState } from "./attachmentTypes";
 
-function workoutOf(record: AttachmentRecord): AttachmentWorkout | null {
+function workoutOf(record: AttachmentCardRecord): AttachmentWorkout | null {
   return record.kind === "workout" ? record.data : null;
 }
 
@@ -51,7 +52,7 @@ function dayLabel(dayKey: string): string {
 }
 
 /** Текст про дубль або `null`, коли за цю дату схожого тренування немає. */
-export function workoutDuplicate(record: AttachmentRecord): string | null {
+export function workoutDuplicate(record: AttachmentCardRecord): string | null {
   const w = workoutOf(record);
   if (!w) return null;
   const dup = findAttachmentWorkoutDuplicate(w);
@@ -61,7 +62,7 @@ export function workoutDuplicate(record: AttachmentRecord): string | null {
 }
 
 export async function writeWorkout(
-  record: AttachmentRecord,
+  record: AttachmentCardRecord,
   mode: AttachmentWriteMode,
 ): Promise<void> {
   const w = workoutOf(record);

@@ -6,7 +6,7 @@
  * `chatActions/fizrukActions/attachmentTrainingPlan.ts` і
  * `chatActions/nutritionAttachmentMealPlan.ts`.
  */
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord } from "@sergeant/shared";
 import type { AttachmentGateFeature } from "./AttachmentGatedSave";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { recordAttachmentTrainingPlan } from "../../../lib/chatActions/fizrukActions/attachmentTrainingPlan";
@@ -19,7 +19,7 @@ import {
 import type { AttachmentCardState } from "./attachmentTypes";
 
 export function trainingPlanWriteBlocked(
-  record: AttachmentRecord,
+  record: AttachmentCardRecord,
 ): string | null {
   if (record.kind !== "training_plan" || !record.data) return null;
   return record.data.days.some((d) => d.exercises.length > 0)
@@ -48,7 +48,9 @@ export async function writeTrainingPlan(
   );
 }
 
-export function mealPlanWriteBlocked(record: AttachmentRecord): string | null {
+export function mealPlanWriteBlocked(
+  record: AttachmentCardRecord,
+): string | null {
   if (record.kind !== "meal_plan" || !record.data) return null;
   return record.data.days.some((d) => d.meals.length > 0)
     ? null
@@ -56,13 +58,13 @@ export function mealPlanWriteBlocked(record: AttachmentRecord): string | null {
 }
 
 export function mealPlanGate(
-  record: AttachmentRecord,
+  record: AttachmentCardRecord,
 ): AttachmentGateFeature | null {
   if (record.kind !== "meal_plan" || !record.data) return null;
   return isWeekMealPlan(record.data) ? "nutrition.weekPlan" : null;
 }
 
-export function mealPlanNotice(record: AttachmentRecord): string | null {
+export function mealPlanNotice(record: AttachmentCardRecord): string | null {
   if (record.kind !== "meal_plan" || !record.data) return null;
   if (!mealPlanWouldReplace(record.data)) return null;
   return isWeekMealPlan(record.data)

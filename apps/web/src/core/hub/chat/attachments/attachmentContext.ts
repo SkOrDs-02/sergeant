@@ -11,7 +11,7 @@
  * `toolOutputWrapping.ts`). Картки будує код із провалідованого
  * результату, модель чату їх не створює й не записує.
  */
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord } from "@sergeant/shared";
 import { specFor } from "./attachmentKinds";
 
 /** Стеля повідомлення чату (`ChatMessage.content`, `schemas/api.ts`). */
@@ -26,14 +26,14 @@ function neutralize(text: string): string {
   return text.replace(/</g, "‹").replace(/>/g, "›");
 }
 
-function recordHeader(r: AttachmentRecord): string {
+function recordHeader(r: AttachmentCardRecord): string {
   const spec = specFor(r.kind);
   const app = r.sourceApp ? ` (${r.sourceApp})` : "";
   const summary = r.data ? spec.summary(r) : "";
   return `${spec.title}${app}${summary ? `: ${summary}` : ""}`;
 }
 
-function recordBody(r: AttachmentRecord): string {
+function recordBody(r: AttachmentCardRecord): string {
   if (!r.data) return "";
   return specFor(r.kind)
     .review(r)
@@ -44,7 +44,7 @@ function recordBody(r: AttachmentRecord): string {
 /** Чи потрібен хід чату: людина щось написала або в пачці є «інше». */
 export function needsChatTurn(
   text: string,
-  records: readonly AttachmentRecord[],
+  records: readonly AttachmentCardRecord[],
 ): boolean {
   return (
     text.trim() !== "" ||
@@ -58,7 +58,7 @@ export function needsChatTurn(
  * найдовші записи скорочуються до одного рядка підсумку.
  */
 export function buildAttachmentContext(
-  records: readonly AttachmentRecord[],
+  records: readonly AttachmentCardRecord[],
   budget: number,
 ): string {
   if (records.length === 0) return "";

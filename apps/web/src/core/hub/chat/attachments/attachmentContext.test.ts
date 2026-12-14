@@ -57,13 +57,18 @@ describe("capAttachmentThumbs", () => {
 describe("addAttachmentFiles", () => {
   const img = () => new File(["x"], "a.png", { type: "image/png" });
 
-  it("не пускає більше 10 файлів і не картинки чи PDF", () => {
+  it("не пускає більше 10 файлів і чужі формати", () => {
     const ten = Array.from({ length: 10 }, img);
     expect(addAttachmentFiles(ten, [img()]).error).toMatch(/Забагато/);
     const pdf = new File(["x"], "a.pdf", { type: "application/pdf" });
     expect(addAttachmentFiles([], [pdf]).files).toHaveLength(1);
-    const csv = new File(["x"], "a.csv", { type: "text/csv" });
-    expect(addAttachmentFiles([], [csv]).error).toMatch(/Приймаю/);
+    // CSV з Windows приходить як `application/vnd.ms-excel`: важить розширення.
+    const csv = new File(["x"], "a.csv", { type: "application/vnd.ms-excel" });
+    expect(addAttachmentFiles([], [csv]).files).toHaveLength(1);
+    const xlsx = new File(["x"], "log.XLSX", { type: "" });
+    expect(addAttachmentFiles([], [xlsx]).files).toHaveLength(1);
+    const doc = new File(["x"], "a.docx", { type: "application/msword" });
+    expect(addAttachmentFiles([], [doc]).error).toMatch(/Приймаю/);
     expect(addAttachmentFiles([], [img()]).files).toHaveLength(1);
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord, AttachmentRecord } from "@sergeant/shared";
 import { AttachmentDraftCard } from "./AttachmentDraftCard";
 import {
   ATTACHMENT_KIND_SPECS,
@@ -82,7 +82,7 @@ function Harness({
   record,
 }: {
   spec: AttachmentKindSpec;
-  record: AttachmentRecord;
+  record: AttachmentCardRecord;
 }) {
   const [card, setCard] = useState<AttachmentCardState>({
     record,
@@ -178,5 +178,57 @@ describe("картки чека й їжі", () => {
     render(<Harness spec={spec} record={record} />);
     fireEvent.click(screen.getByRole("button", { name: "Записати" }));
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  });
+
+  it("таблиця тренувань: одна картка, запис після перевірки вправ", async () => {
+    const sets = [
+      {
+        weight: 100,
+        reps: 5,
+        durationSec: null,
+        distanceM: null,
+        setType: null,
+        rpe: null,
+        file: null,
+      },
+    ];
+    const workout = (date: string) => ({
+      date,
+      startTime: "18:00",
+      durationSec: 3600,
+      shownTotals: null,
+      exercises: [
+        {
+          nameSource: "Присід зі шнурком",
+          catalogId: null,
+          matchConfidence: 0.2,
+          shownTotals: null,
+          sets,
+        },
+      ],
+    });
+    const record: AttachmentCardRecord = {
+      id: "t0",
+      kind: "workout_table",
+      sourceApp: "Strong",
+      files: [0],
+      confidence: 1,
+      status: "ok",
+      checks: [],
+      data: {
+        workouts: [workout("2026-12-01"), workout("2026-12-02")],
+        skippedRows: 2,
+      },
+    };
+    const write = vi.fn().mockResolvedValue("Записав у Фізрук тренувань: 2.");
+    const spec = { ...ATTACHMENT_KIND_SPECS.workout_table, write };
+    render(<Harness spec={spec} record={record} />);
+    expect(screen.getByText("Тренувань: 2, підходів: 2")).toBeTruthy();
+    expect(screen.getByText("1 вправу перевір")).toBeTruthy();
+    expect(
+      screen.getByText("Пропустив рядків без дати чи вправи: 2."),
+    ).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Записати" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
   });
 });

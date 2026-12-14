@@ -5,7 +5,7 @@
  * слоті історії, що й решта чату (`hubChatSessions.ts`, `aiAtRest.ts`); на
  * сервері нічого не зберігається.
  */
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord } from "@sergeant/shared";
 
 /**
  * Стан картки-чернетки. `saved` і `dismissed` переживають перезавантаження,
@@ -14,7 +14,7 @@ import type { AttachmentRecord } from "@sergeant/shared";
 export type AttachmentCardStatus = "pending" | "saved" | "dismissed";
 
 export interface AttachmentCardState {
-  record: AttachmentRecord;
+  record: AttachmentCardRecord;
   state: AttachmentCardStatus;
   /** Людина відкрила аркуш перевірки (знімає блок «Записати»). */
   reviewed: boolean;

@@ -8,6 +8,7 @@
  */
 import {
   ATTACHMENT_MIME_TYPES,
+  type AttachmentTableFormat,
   ATTACHMENT_PDF_MIME,
   ATTACHMENTS_MAX_BATCH_BYTES,
   ATTACHMENTS_MAX_FILE_BYTES,
@@ -27,13 +28,43 @@ export const THUMB_JPEG_QUALITY = 0.6;
 
 /**
  * Формати, які приймає скріпка. HEIC/HEIF теж: `compressImageFile`
- * перекодовує їх у JPEG до відправки. PDF іде як є (PR-5).
+ * перекодовує їх у JPEG до відправки. PDF іде як є (PR-5). Таблиці CSV і
+ * XLSX ідуть окремим ендпоінтом (крок 5c).
  */
 export const ATTACHMENT_ACCEPT =
-  "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf";
+  "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const XLSX_MIME =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export function isPdfFile(file: Blob): boolean {
   return file.type === ATTACHMENT_PDF_MIME;
+}
+
+/**
+ * Формат таблиці за розширенням, інакше за типом. Windows часто віддає
+ * CSV як `application/vnd.ms-excel`, а телефон як порожній тип, тож
+ * розширення важить більше.
+ */
+export function tableFormatOf(file: Blob): AttachmentTableFormat | null {
+  const name = (file as File).name?.toLowerCase() ?? "";
+  if (name.endsWith(".csv")) return "csv";
+  if (name.endsWith(".xlsx")) return "xlsx";
+  if (file.type === "text/csv") return "csv";
+  if (file.type === XLSX_MIME) return "xlsx";
+  return null;
+}
+
+/** Таблиця до `POST /api/chat/attachments/table`: розмір і base64. */
+export async function prepareTableFile(
+  file: File,
+): Promise<{ format: AttachmentTableFormat; data_base64: string }> {
+  const format = tableFormatOf(file);
+  if (!format) throw new AttachmentPrepError(COPY.notImage);
+  if (file.size > ATTACHMENTS_MAX_FILE_BYTES) {
+    throw new AttachmentPrepError(COPY.tableTooBig);
+  }
+  return { format, data_base64: await fileToBase64(file) };
 }
 
 /** FlateDecode у браузері: `DecompressionStream` (zlib-обгортка = "deflate"). */
@@ -70,7 +101,11 @@ export function addAttachmentFiles(
   current: readonly File[],
   added: readonly File[],
 ): { files: File[]; error: string | null } {
-  if (added.some((f) => !/^image\//.test(f.type) && !isPdfFile(f))) {
+  if (
+    added.some(
+      (f) => !/^image\//.test(f.type) && !isPdfFile(f) && !tableFormatOf(f),
+    )
+  ) {
     return { files: [...current], error: COPY.notImage };
   }
   if (current.length + added.length > ATTACHMENTS_MAX_FILES) {
@@ -133,6 +168,7 @@ export async function fileToBase64(file: Blob): Promise<string> {
 export async function makeThumbnail(file: File): Promise<string | null> {
   if (
     isPdfFile(file) ||
+    tableFormatOf(file) ||
     typeof document === "undefined" ||
     typeof createImageBitmap !== "function"
   ) {

@@ -9,6 +9,7 @@
 import {
   HEALTH_CONSENT_REQUIRED_MESSAGE,
   deviceDayKey,
+  type AttachmentCardRecord,
   type AttachmentRecord,
 } from "@sergeant/shared";
 import { chatApi, isApiError, meApi } from "@shared/api";
@@ -24,7 +25,10 @@ import {
   AttachmentPrepError,
   makeThumbnail,
   prepareAttachmentFiles,
+  prepareTableFile,
+  tableFormatOf,
 } from "./attachmentFiles";
+import { buildTableRecord } from "./tableAttachment";
 import {
   CHAT_MESSAGE_MAX_CHARS,
   buildAttachmentContext,
@@ -64,6 +68,14 @@ function isAbort(e: unknown): boolean {
   );
 }
 
+const TABLE_ERRORS: Record<string, string> = {
+  TABLE_EMPTY: COPY.tableEmpty,
+  TABLE_UNREADABLE: COPY.tableUnreadable,
+  TABLE_LEGACY_XLS: COPY.tableLegacyXls,
+  TABLE_TOO_MANY_ROWS: COPY.tableTooManyRows,
+  TABLE_NOT_WORKOUTS: COPY.tableNotWorkouts,
+};
+
 /** Текст помилки для бульбашки; `null` для скасування (його показує хід). */
 function phaseErrorText(e: unknown): string | null {
   if (isAbort(e)) return null;
@@ -76,6 +88,8 @@ function phaseErrorText(e: unknown): string | null {
   if (code === "PDF_TOO_MANY_PAGES") return COPY.pdfTooManyPages;
   if (code === "PDF_UNREADABLE") return COPY.pdfUnreadable;
   if (code === "TOO_LARGE") return COPY.tooBig;
+  const tableText = code ? TABLE_ERRORS[String(code)] : undefined;
+  if (tableText) return tableText;
   return friendlyChatError(e);
 }
 
@@ -112,26 +126,53 @@ export async function runAttachmentPhase({
     if (!(await hasHealthConsent(signal))) {
       return fail(HEALTH_CONSENT_REQUIRED_MESSAGE);
     }
-    const prepared = await prepareAttachmentFiles(files);
-    const { records } = await chatApi.recognizeAttachments(
-      { files: prepared.files, today: deviceDayKey() },
-      { signal },
-    );
-
-    const cards: AttachmentCardState[] = await Promise.all(
-      records
-        .filter((r) => r.kind !== "other")
-        .map(async (raw) => {
-          const { record, effortUnread } = await applySetColorBars(raw, files);
-          return {
-            record: withWorkoutAliases(record),
-            state: "pending" as const,
-            reviewed: false,
-            writeKey: crypto.randomUUID(),
-            ...(effortUnread ? { effortUnread } : {}),
-          };
-        }),
-    );
+    // Таблиці йдуть окремим ендпоінтом, решта однією пачкою на розпізнавання.
+    const media = files.filter((f) => !tableFormatOf(f));
+    let records: AttachmentRecord[] = [];
+    const cards: AttachmentCardState[] = [];
+    if (media.length > 0) {
+      const prepared = await prepareAttachmentFiles(media);
+      ({ records } = await chatApi.recognizeAttachments(
+        { files: prepared.files, today: deviceDayKey() },
+        { signal },
+      ));
+      cards.push(
+        ...(await Promise.all(
+          records
+            .filter((r) => r.kind !== "other")
+            .map(async (raw) => {
+              const { record, effortUnread } = await applySetColorBars(
+                raw,
+                media,
+              );
+              return {
+                record: withWorkoutAliases(record),
+                state: "pending" as const,
+                reviewed: false,
+                writeKey: crypto.randomUUID(),
+                ...(effortUnread ? { effortUnread } : {}),
+              };
+            }),
+        )),
+      );
+    }
+    const tableRecords: AttachmentCardRecord[] = [];
+    for (const [index, file] of files.entries()) {
+      if (!tableFormatOf(file)) continue;
+      const table = await chatApi.attachmentTable(
+        await prepareTableFile(file),
+        { signal },
+      );
+      const record = buildTableRecord(table, index);
+      tableRecords.push(record);
+      cards.push({
+        record,
+        state: "pending",
+        reviewed: false,
+        writeKey: crypto.randomUUID(),
+        options: { weightUnit: table.mapping.weightUnit },
+      });
+    }
     if (cards.length > 0) {
       setMessages((m) => [
         ...m,
@@ -148,7 +189,7 @@ export async function runAttachmentPhase({
       }
       return { chatTurn: false };
     }
-    const attachmentContext = contextFor(records, text);
+    const attachmentContext = contextFor([...records, ...tableRecords], text);
     patchUserMsg(setMessages, userMsgId, { attachmentContext });
     return { chatTurn: true, attachmentContext };
   } catch (e) {
@@ -159,7 +200,7 @@ export async function runAttachmentPhase({
 }
 
 function contextFor(
-  records: readonly AttachmentRecord[],
+  records: readonly AttachmentCardRecord[],
   text: string,
 ): string {
   const usable = records.filter((r) => r.status === "ok" && r.data);

@@ -9,14 +9,14 @@ import type { AttachmentRecord } from "@sergeant/shared";
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
 // їде в історію загорнутим як недовірений вміст; без згоди файли не йдуть.
 
-const { firstTurnMock, recognizeMock, prefsMock, usageMock } = vi.hoisted(
-  () => ({
+const { firstTurnMock, recognizeMock, tableMock, prefsMock, usageMock } =
+  vi.hoisted(() => ({
     firstTurnMock: vi.fn(),
     recognizeMock: vi.fn(),
+    tableMock: vi.fn(),
     prefsMock: vi.fn(),
     usageMock: vi.fn(),
-  }),
-);
+  }));
 
 vi.mock("@shared/api", async () => {
   const actual =
@@ -28,6 +28,7 @@ vi.mock("@shared/api", async () => {
       firstTurn: firstTurnMock,
       usage: usageMock,
       recognizeAttachments: recognizeMock,
+      attachmentTable: tableMock,
     },
     meApi: { getPreferences: prefsMock },
   };
@@ -123,6 +124,7 @@ const png = () => new File(["x"], "shot.png", { type: "image/png" });
 beforeEach(() => {
   firstTurnMock.mockReset();
   recognizeMock.mockReset();
+  tableMock.mockReset();
   prefsMock.mockReset();
   usageMock.mockResolvedValue({ plan: "pro", limit: null, remaining: null });
   prefsMock.mockResolvedValue({ healthDataConsent: true });
@@ -130,6 +132,55 @@ beforeEach(() => {
 });
 
 describe("useChatSend — вкладення", () => {
+  it("таблиця йде окремим запитом і дає одну картку на файл", async () => {
+    recognizeMock.mockResolvedValue({ records: [WORKOUT] });
+    tableMock.mockResolvedValue({
+      source: "strong",
+      header: [],
+      rows: [
+        ["2026-12-01 18:00:00", "Squat", "100", "5"],
+        ["2026-12-02 18:00:00", "Squat", "105", "5"],
+      ],
+      mapping: {
+        columns: {
+          date: 0,
+          exercise: 1,
+          weight: 2,
+          reps: 3,
+          setOrder: null,
+          workoutName: null,
+          duration: null,
+          distance: null,
+          seconds: null,
+          rpe: null,
+        },
+        weightUnit: "lb",
+        distanceUnit: "m",
+        dateOrder: "ymd",
+        durationUnit: "text",
+      },
+    });
+    const csv = new File(["Date,Exercise"], "strong.csv", {
+      type: "application/vnd.ms-excel",
+    });
+    const { result, thread } = setup([csv, png()]);
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(recognizeMock.mock.calls[0]![0].files).toHaveLength(1);
+    expect(tableMock).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "csv" }),
+      expect.anything(),
+    );
+    const cards = thread().flatMap((m) => m.attachmentCards ?? []);
+    expect(cards.map((c) => c.record.kind)).toEqual([
+      "workout",
+      "workout_table",
+    ]);
+    expect(cards[1]!.options).toEqual({ weightUnit: "lb" });
+    expect(firstTurnMock).not.toHaveBeenCalled();
+  });
+
   it("пачка без тексту дає картку і не робить ходу чату", async () => {
     recognizeMock.mockResolvedValue({ records: [WORKOUT] });
     const { result, thread, clear } = setup([png()]);

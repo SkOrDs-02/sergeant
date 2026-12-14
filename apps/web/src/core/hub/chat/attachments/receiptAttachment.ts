@@ -6,7 +6,7 @@
  * живе поруч із чат-інструментами Фініка, у
  * `chatActions/finykActions/attachmentReceipt.ts`.
  */
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord } from "@sergeant/shared";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { recordAttachmentReceipt } from "../../../lib/chatActions/finykActions/attachmentReceipt";
 import type { AttachmentCardState } from "./attachmentTypes";
@@ -15,7 +15,9 @@ import type { AttachmentCardState } from "./attachmentTypes";
 export const RECEIPT_DEFAULT_CATEGORY = "other";
 
 /** Як скан чека: чек із фото без суми не зберігається. */
-export function receiptWriteBlocked(record: AttachmentRecord): string | null {
+export function receiptWriteBlocked(
+  record: AttachmentCardRecord,
+): string | null {
   if (record.kind !== "receipt" || !record.data) return null;
   const d = record.data;
   return d.source === "vision" && d.totalKopiykas <= 0

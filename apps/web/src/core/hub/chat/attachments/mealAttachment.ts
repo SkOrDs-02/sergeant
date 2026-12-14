@@ -5,7 +5,7 @@
  * запис у журнал Харчування (спека `docs/work/specs/hubchat-attachments.md`,
  * PR-4). Запис живе в `chatActions/nutritionAttachmentMeal.ts`.
  */
-import type { AttachmentRecord } from "@sergeant/shared";
+import type { AttachmentCardRecord } from "@sergeant/shared";
 import { labelForMealType } from "@sergeant/nutrition-domain";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import {
@@ -17,7 +17,7 @@ import type { AttachmentCardState } from "./attachmentTypes";
 /** Поріг непевної позиції, як у списку позицій фото Харчування. */
 const LOW_CONFIDENCE = 0.5;
 
-export function mealWriteBlocked(record: AttachmentRecord): string | null {
+export function mealWriteBlocked(record: AttachmentCardRecord): string | null {
   if (record.kind !== "meal" || !record.data) return null;
   if (!record.data.isFood) return COPY.notFood;
   return attachmentMealRows(record.data, undefined) ? null : COPY.mealEmpty;

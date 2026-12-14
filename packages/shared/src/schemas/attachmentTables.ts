@@ -25,7 +25,7 @@ export const ATTACHMENT_TABLE_SAMPLE_ROWS = 10;
 export const ATTACHMENT_TABLE_MAX_COLUMNS = 64;
 export const ATTACHMENT_TABLE_MAX_CELL = 200;
 /** Тренувань в одній картці: більше не влазить в історію чату. */
-export const ATTACHMENT_TABLE_MAX_WORKOUTS = 500;
+export const ATTACHMENT_TABLE_MAX_WORKOUTS = 200;
 
 export const AttachmentTableRequestSchema = z.object({
   format: z.enum(ATTACHMENT_TABLE_FORMATS),

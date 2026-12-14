@@ -7,8 +7,8 @@
  * Без записувача картка показує вміст, але «Записати» не пропонує.
  */
 import type {
-  AttachmentKind,
-  AttachmentRecord,
+  AttachmentCardKind,
+  AttachmentCardRecord,
   AttachmentWorkout,
 } from "@sergeant/shared";
 import { formatNumberUk } from "@sergeant/shared";
@@ -35,14 +35,22 @@ import {
   writeMealPlan,
   writeTrainingPlan,
 } from "./planAttachments";
+import {
+  tableNotice,
+  tableOf,
+  tableSummary,
+  tableWarnings,
+  writeWorkoutTable,
+} from "./tableAttachment";
 
 // Форми Фініка й Харчування їдуть у чат лише тоді, коли аркуш відкрили.
 const ReceiptReviewEditor = lazy(() => import("./ReceiptReviewEditor"));
 const MealReviewEditor = lazy(() => import("./MealReviewEditor"));
+const TableReviewEditor = lazy(() => import("./TableReviewEditor"));
 
 type WorkoutSet = AttachmentWorkout["exercises"][number]["sets"][number];
-type RecordOf<K extends AttachmentKind> = Extract<
-  AttachmentRecord,
+type RecordOf<K extends AttachmentCardKind> = Extract<
+  AttachmentCardRecord,
   { kind: K }
 >;
 
@@ -55,9 +63,9 @@ export interface AttachmentKindSpec {
   /** Назва типу в заголовку картки. */
   title: string;
   /** Один рядок підсумку під заголовком; `data` уже не `null`. */
-  summary: (record: AttachmentRecord) => string;
+  summary: (record: AttachmentCardRecord) => string;
   /** Вміст аркуша перевірки, він же опис для ходу чату. */
-  review: (record: AttachmentRecord) => ReviewSection[];
+  review: (record: AttachmentCardRecord) => ReviewSection[];
   /**
    * Запис у модуль. Кидає помилку, якщо записати не вдалося. `merge`:
    * доповнити наявний запис-дубль замість нового. Рядок у відповіді
@@ -68,15 +76,15 @@ export interface AttachmentKindSpec {
     mode: "new" | "merge",
   ) => Promise<string | void>;
   /** Платна фіча, без якої «Записати» відкриває пейвол (тижневий раціон). */
-  gate?: (record: AttachmentRecord) => AttachmentGateFeature | null;
+  gate?: (record: AttachmentCardRecord) => AttachmentGateFeature | null;
   /** Нейтральна примітка перед записом («замінить поточний план»). */
-  notice?: (record: AttachmentRecord) => string | null;
+  notice?: (record: AttachmentCardRecord) => string | null;
   /** Причина, чому цей запис не можна записати взагалі (не їжа тощо). */
-  writeBlocked?: (record: AttachmentRecord) => string | null;
+  writeBlocked?: (record: AttachmentCardRecord) => string | null;
   /** Попередження, що блокують «Записати», доки аркуш не відкрито. */
   warnings?: (card: AttachmentCardState) => string[];
   /** Текст про схожий запис у модулі; картка тоді питає, що з ним робити. */
-  duplicate?: (record: AttachmentRecord) => string | null;
+  duplicate?: (record: AttachmentCardRecord) => string | null;
   /** Редактор правок в аркуші замість рядків `review`. */
   ReviewEditor?: ComponentType<AttachmentReviewEditorProps>;
 }
@@ -232,6 +240,23 @@ const mealPlan: AttachmentKindSpec = {
   notice: mealPlanNotice,
 };
 
+const workoutTable: AttachmentKindSpec = {
+  title: "Таблиця тренувань",
+  summary: tableSummary,
+  review: (r) => {
+    const t = tableOf(r);
+    if (!t) return [];
+    return t.workouts.map((w) => ({
+      title: dayLabel(w.date),
+      lines: w.exercises.map((e) => `${e.nameSource}: ${e.sets.length}`),
+    }));
+  },
+  write: writeWorkoutTable,
+  warnings: tableWarnings,
+  notice: tableNotice,
+  ReviewEditor: TableReviewEditor,
+};
+
 const other: AttachmentKindSpec = {
   title: "Файл",
   summary: () => "",
@@ -241,16 +266,19 @@ const other: AttachmentKindSpec = {
   },
 };
 
-export const ATTACHMENT_KIND_SPECS: Record<AttachmentKind, AttachmentKindSpec> =
-  {
-    workout,
-    receipt,
-    meal,
-    training_plan: trainingPlan,
-    meal_plan: mealPlan,
-    other,
-  };
+export const ATTACHMENT_KIND_SPECS: Record<
+  AttachmentCardKind,
+  AttachmentKindSpec
+> = {
+  workout,
+  receipt,
+  meal,
+  training_plan: trainingPlan,
+  meal_plan: mealPlan,
+  workout_table: workoutTable,
+  other,
+};
 
-export function specFor(kind: AttachmentKind): AttachmentKindSpec {
+export function specFor(kind: AttachmentCardKind): AttachmentKindSpec {
   return ATTACHMENT_KIND_SPECS[kind];
 }
