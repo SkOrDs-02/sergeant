@@ -34,11 +34,17 @@ export function isWeightedMatch(match: QtyMatch | undefined): boolean {
   return match?.weighted === true;
 }
 
-/** Крок степера: кілограми для вагового, 1 штука для фасованого. */
+/**
+ * Крок степера: кілограми для вагового, 1 штука для фасованого.
+ *
+ * Крок вагового береться з каталогу лише в межах (0; 1] кг. Живого хіта з
+ * `step` ми ще не бачили, а тула кошика описує його в кілограмах («0.5 for
+ * 500g step»); крок 100 у грамах тут дав би степер по 100 кг.
+ */
 export function qtyStep(match: QtyMatch | undefined): number {
   if (!isWeightedMatch(match)) return 1;
   const step = match?.step;
-  return step != null && step > 0 ? step : DEFAULT_WEIGHT_STEP_KG;
+  return step != null && step > 0 && step <= 1 ? step : DEFAULT_WEIGHT_STEP_KG;
 }
 
 /** Найменша кількість, яку можна покласти: один крок. */
@@ -89,7 +95,10 @@ export function seedQty(
   if (listCount != null && listCount > 0) {
     return Math.max(1, Math.round(listCount));
   }
-  const pack = parseQuantity(match?.displayRatio);
+  // Упаковки рахуємо лише тоді, коли API прямо сказав «не ваговий». Старий
+  // API поля не шле, і вагове мʼясо з «100г» дало б 12 «упаковок» на 1,2 кг.
+  if (match?.weighted !== false) return 1;
+  const pack = parseQuantity(match.displayRatio);
   const packBase = pack ? toBase(pack.value, pack.unit) : null;
   if (
     needBase &&
@@ -100,6 +109,11 @@ export function seedQty(
     return Math.max(1, ceilToStep(needBase.base / packBase.base, 1));
   }
   return 1;
+}
+
+/** Кількість рядка кошика Сільпо після запису: без float-хвостів і з комою. */
+export function formatCartLineQty(qty: number): string {
+  return formatNumberUk(round3(qty));
 }
 
 /** Підпис кількості в степері: «0,4 кг» для вагового, «2» для фасованого. */

@@ -37,6 +37,7 @@ import {
   type SilpoCartSourceItem,
 } from "../lib/silpoCartItems";
 import {
+  formatCartLineQty,
   formatCartQty,
   isWeightedMatch,
   minQty,
@@ -330,7 +331,7 @@ function SuccessView({
             className="flex items-center justify-between gap-3 py-2 text-style-body text-text"
           >
             <span className="min-w-0 truncate">
-              {item.name} × {item.quantity}
+              {item.name} × {formatCartLineQty(item.quantity)}
             </span>
             <Money
               amount={item.subtotalKop / 100}
