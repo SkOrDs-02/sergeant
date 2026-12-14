@@ -42,6 +42,7 @@ import {
   CANCELLED_BY_USER_TEXT,
   HUB_CHAT_HELP_TEXT,
   isAutoTtsEnabled,
+  isVoiceReplyTtsEnabled,
 } from "./chatSendText";
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
@@ -287,8 +288,10 @@ export function useChatSend({
   const focusInputRef = useRef<(() => void) | null>(null);
 
   const maybeSpeak = useCallback((text: string) => {
-    speak(text);
-    setSpeaking(true);
+    speak(text, {
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   }, []);
 
   // Лічильник ходів, що ще несуть preset. Ref, а не state: `send`
@@ -357,8 +360,7 @@ export function useChatSend({
       }
 
       const shouldSpeak =
-        fromVoice ||
-        lastWasVoice.current ||
+        ((fromVoice || lastWasVoice.current) && isVoiceReplyTtsEnabled()) ||
         (isAutoTtsEnabled() && VOICE_KEYWORDS.test(msg));
       lastWasVoice.current = false;
 
