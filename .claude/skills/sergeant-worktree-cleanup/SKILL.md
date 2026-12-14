@@ -23,7 +23,7 @@ gh pr view <branch> --json number,state,mergedAt,headRefName
 git -C <шлях> status --porcelain
 ```
 
-Порожньо, або лише `?? MEMORY.md` (артефакт memanto sync, ігнорується). Будь-що інше: зупинись і покажи користувачу список файлів. Також `git -C <шлях> log origin/<branch>..HEAD --oneline` має бути порожнім (нічого незапушеного).
+Порожньо, або лише `?? MEMORY.md` (артефакт memanto sync, ігнорується). Будь-що інше: зупинись і покажи користувачу список файлів. Також `git -C <шлях> rev-parse HEAD` має збігатися з `headRefOid` з `gh pr view <branch> --json headRefOid`: так перевіряється, що нічого незапушеного, навіть якщо GitHub уже видалив віддалену гілку. Не збігається або команда впала: зупинись і спитай користувача, не роби `branch -D`.
 
 ## 3. У worktree ніхто не працює
 

@@ -27,7 +27,7 @@ git -C D:\Sergeant worktree add D:\sergeant-wt\<topic> -b <branch> origin/main
 ```
 
 - `<topic>`: коротка kebab-case назва задачі.
-- `<branch>`: `<type>/<topic>`, де `type` з commitlint (`feat`, `fix`, `chore`, `docs`, ...), див. `commitlint.config.js`.
+- `<branch>`: `claude/<short-desc>` (AGENTS.md § Soft rules: `<harness>/<short-desc>`).
 - Перед цим `git -C D:\Sergeant worktree list`: якщо гілка вже має worktree, працюй там, другий не створюй.
 
 ## 3. Install лише потрібної поверхні
