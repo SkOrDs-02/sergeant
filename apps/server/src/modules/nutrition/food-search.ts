@@ -188,19 +188,25 @@ function offBrands(brands: OFFSearchHit["brands"]): string | undefined {
   return names.length ? names.join(", ") : undefined;
 }
 
+// search-a-licious розбирає `q` як запит Lucene: «кефір (», `"`, `:` чи
+// голе «AND» дають HTTP 400. Службові символи пошуку не додають, тож
+// замінюємо їх пробілом, а регістр знижуємо, щоб AND/OR/NOT лишились словами.
+// Ту саму нормалізацію бере токен-фільтр результатів, інакше запит «(кефір)»
+// піде в OFF як «кефір», а фільтр шукатиме в назвах «(кефір)».
+function normalizeSearchTerms(searchTerms: string): string {
+  return searchTerms
+    .replace(/[+\-!(){}[\]^"~*?:\\/&|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 async function fetchOFF(
   searchTerms: string,
   lc: string,
   signal: AbortSignal,
 ): Promise<OFFSearchProduct[]> {
-  // search-a-licious розбирає `q` як запит Lucene: «кефір (», `"`, `:` чи
-  // голе «AND» дають HTTP 400. Службові символи пошуку не додають, тож
-  // замінюємо їх пробілом, а регістр знижуємо, щоб AND/OR/NOT лишились словами.
-  const q = searchTerms
-    .replace(/[+\-!(){}[\]^"~*?:\\/&|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  const q = normalizeSearchTerms(searchTerms);
   if (!q) return [];
   const url = new URL(OFF_SEARCH);
   url.searchParams.set("q", q);
@@ -422,11 +428,14 @@ export default async function handler(
       ...silpoProducts,
     ];
 
-    const qTokens = query
-      .toLowerCase()
-      .split(/\s+/)
+    const qTokens = normalizeSearchTerms(query)
+      .split(" ")
       .filter((t) => t.length >= 2);
-    const enTokens = enTerm ? enTerm.toLowerCase().split(/\s+/) : [];
+    const enTokens = enTerm
+      ? normalizeSearchTerms(enTerm)
+          .split(" ")
+          .filter((t) => t.length > 0)
+      : [];
     const allTokens = [...qTokens, ...enTokens];
 
     const seen = new Set<string>();

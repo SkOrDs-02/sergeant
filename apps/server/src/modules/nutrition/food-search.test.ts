@@ -723,6 +723,29 @@ describe("food-search handler", () => {
     expect(new URL(offUrl!).searchParams.get("q")).toBe("кефір and");
   });
 
+  it("токен-фільтр бере ту саму нормалізацію, що й запит до OFF: «(кефір)» знаходить «Кефір»", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValue(
+      jsonResponse(true, {
+        hits: [
+          {
+            code: "4823005205081",
+            product_name_uk: "Кефір 2,5%",
+            brands: ["xx:Галичина"],
+            nutriments: { "energy-kcal_100g": 53 },
+          },
+        ],
+      }),
+    );
+
+    const res = mockRes();
+    await handler(asReq({ q: "(кефір)", limit: "3" }), res);
+
+    expect(products(res.body)).toEqual([
+      expect.objectContaining({ name: "Кефір 2,5%", source: "off" }),
+    ]);
+  });
+
   it("бренди search-a-licious приходять масивом тегів і стають рядком без префікса мови", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock.mockResolvedValue(
