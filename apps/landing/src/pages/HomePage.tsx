@@ -152,8 +152,7 @@ export default function HomePage() {
           </h1>
           <p className="max-w-lg text-lg leading-relaxed text-pretty text-muted">
             Гроші, тренування, звички і їжа в одному приватному застосунку. Коли
-            записів вистачає, він показує, що з чим збігається. Рахує, а не
-            читає лекцій.
+            записів вистачає, він показує, що з чим збігається.
           </p>
           <div className="flex flex-col gap-2.5">
             <TelegramCta placement="hero" label="Стати в чергу" />
