@@ -768,6 +768,8 @@ function indexTokens(name: string): string[] {
 interface CorpusEntry {
   tokens: readonly string[];
   catId: string;
+  /** Категорію запису задала межа власника (`CORPUS_SLUG_TO_ID`). */
+  boundary: boolean;
 }
 
 let corpusIndex: CorpusEntry[] | null = null;
@@ -776,6 +778,7 @@ function getCorpusIndex(): CorpusEntry[] {
   if (corpusIndex) return corpusIndex;
   const built: CorpusEntry[] = [];
   for (const food of GENERIC_FOODS) {
+    const boundary = CORPUS_SLUG_TO_ID[food.slug] !== undefined;
     const catId =
       food.alcohol_g != null
         ? "alcohol"
@@ -783,10 +786,11 @@ function getCorpusIndex(): CorpusEntry[] {
           CORPUS_CATEGORY_TO_ID[food.category]);
     if (!catId) continue;
     const tokens = indexTokens(food.name);
-    if (tokens.length > 0) built.push({ tokens, catId });
+    if (tokens.length > 0) built.push({ tokens, catId, boundary });
     for (const alias of food.aliases ?? []) {
       const aliasTokens = indexTokens(alias);
-      if (aliasTokens.length > 0) built.push({ tokens: aliasTokens, catId });
+      if (aliasTokens.length > 0)
+        built.push({ tokens: aliasTokens, catId, boundary });
     }
   }
   corpusIndex = built;
@@ -808,9 +812,13 @@ function getCorpusIndex(): CorpusEntry[] {
  * лишається арбітром у межах однієї позиції: «Салат з тунцем» так само
  * виграє в однослівного «Салат листовий».
  */
-function matchCorpus(
-  orderedTokens: readonly string[],
-): { catId: string; token: string; entryTokens: number } | null {
+function matchCorpus(orderedTokens: readonly string[]): {
+  catId: string;
+  token: string;
+  entryTokens: number;
+  matched: number;
+  boundary: boolean;
+} | null {
   const positions = new Map<string, number>();
   orderedTokens.forEach((t, i) => {
     if (!positions.has(t)) positions.set(t, i);
@@ -822,6 +830,8 @@ function matchCorpus(
   let bestId: string | null = null;
   let bestToken = "";
   let bestEntryTokens = 0;
+  let bestMatched = 0;
+  let bestBoundary = false;
 
   for (const entry of getCorpusIndex()) {
     let score = 0;
@@ -853,11 +863,19 @@ function matchCorpus(
       bestId = entry.catId;
       bestToken = firstToken;
       bestEntryTokens = entry.tokens.length;
+      bestMatched = matched;
+      bestBoundary = entry.boundary;
     }
   }
   return bestId === null
     ? null
-    : { catId: bestId, token: bestToken, entryTokens: bestEntryTokens };
+    : {
+        catId: bestId,
+        token: bestToken,
+        entryTokens: bestEntryTokens,
+        matched: bestMatched,
+        boundary: bestBoundary,
+      };
 }
 
 interface LocatedToken {
@@ -1091,6 +1109,15 @@ const FORM_RULES: ReadonlyArray<{
     ),
     catId: "spreads",
   },
+  // Грибна суміш без стану обробки це овочі, як і свіжі печериці (рішення
+  // власника 2026-12-13, OD-33). Мариновану, консервовану чи приготовану
+  // (смажену, запечену, тушковану, гриль) лишає корпусу й моделі.
+  {
+    pattern:
+      /(?:^|\s)(?:грибн\S*\s+(?:мікс|суміш)|(?:мікс|суміш)\S*\s+грибн)\S*/u,
+    catId: "vegetables",
+    except: /маринов|консерв|солон|смаж|запеч|тушков|гриль/u,
+  },
 ];
 
 function matchFormRule(head: string): string | null {
@@ -1137,23 +1164,35 @@ function normalizeInput(name: string): string {
  * дозапитування кешу рішень моделі, фаза Б спеки) і серверний кеш не бачить,
  * тож перелік закритий і стабільний:
  *
- *  - `corpus`: назву вирішив кураторський корпус, категорію проставила
- *    людина; модель не питаємо НІКОЛИ (§2 спеки: інакше вона тихо переписала б
- *    кураторські рішення машинними);
- *  - `corpus-partial`: корпус вирішив назву з кількох слів збігом
- *    однослівного запису («Слойка з індичкою та сиром» через «сир»). Рішення
- *    власника 2026-12-12: це слабкий збіг, модель питаємо, а її відповідь
- *    перекриває корпус;
+ *  - `corpus`: назву повністю вирішив кураторський корпус. Рішення власника
+ *    2026-12-13: модель питаємо й тут, її відповідь перекриває корпус (на
+ *    порівнянні моделей корпус програвав їм саме на стані обробки: «Сардина
+ *    в олії», «Котлета по-київськи»). Корпусна категорія лишається першим
+ *    кадром і офлайн-запасом;
+ *  - `corpus-boundary`: повний збіг із записом, категорію якого задала межа
+ *    власника (`CORPUS_SLUG_TO_ID`: круасан, цукор, мед, згущене молоко,
+ *    маргарин, гі); модель не питаємо, межу вона не перекриває;
+ *  - `corpus-partial`: корпус вирішив назву слабким збігом: однослівний запис
+ *    у назві з кількох слів («Слойка з індичкою та сиром» через «сир»), запис,
+ *    що збігся не весь, або назва зі станом приготування понад запис (див.
+ *    `weakCorpusMatch`). Рішення власника 2026-12-12 і 2026-12-13: модель
+ *    питаємо, а її відповідь перекриває корпус;
  *  - `form-rule`: спрацювало правило форми («у шоколаді», «у тісті», «гі»,
- *    «арахісове масло»), теж рішення власника; модель не питаємо з тієї ж
- *    причини, що й для корпусу (відступ від букви §2, див. «Стан виконання»);
+ *    «арахісове масло»), теж рішення власника; модель не питаємо, межу вона
+ *    не перекриває;
  *  - `keywords`: категорію дали лише ключові слова (хоч один збіг: «один збіг
  *    не консенсус», §2); питаємо модель;
  *  - `none`: не відгукнувся ніхто, виходить «Інше»; питаємо модель;
  *  - `empty`: назва порожня чи не рядок, питати нема про що.
  */
 export type FoodCategoryBasis =
-  "corpus" | "corpus-partial" | "form-rule" | "keywords" | "none" | "empty";
+  | "corpus"
+  | "corpus-boundary"
+  | "corpus-partial"
+  | "form-rule"
+  | "keywords"
+  | "none"
+  | "empty";
 
 export interface CategorizedFood {
   category: FoodCategory;
@@ -1162,7 +1201,12 @@ export interface CategorizedFood {
 
 /** Чи є сенс питати модель про назву з такою підставою (виправлений §2). */
 export function basisNeedsModel(basis: FoodCategoryBasis): boolean {
-  return basis === "corpus-partial" || basis === "keywords" || basis === "none";
+  return (
+    basis === "corpus" ||
+    basis === "corpus-partial" ||
+    basis === "keywords" ||
+    basis === "none"
+  );
 }
 
 /** Слово тут це токен індексу з щонайменше трьома літерами: «900г», «ГП»,
@@ -1171,6 +1215,31 @@ const THREE_LETTERS = /\p{L}.*\p{L}.*\p{L}/u;
 
 function wordCount(name: string): number {
   return indexTokens(name).filter((t) => THREE_LETTERS.test(t)).length;
+}
+
+/** Стан приготування: «Куряче стегно запечене» вже страва, а не сировина. */
+const COOKED_STATE = /^(?:запеч|смаж|тушков|гриль)/u;
+
+/**
+ * Чи корпусний збіг слабкий, тобто чи питати модель (`corpus-partial`).
+ * Рішення власника 2026-12-12 (однослівний запис у багатослівній назві) і
+ * 2026-12-13 (OD-33), три випадки:
+ *  - однослівний запис у назві з кількох слів («Молоко Яготинське»);
+ *  - запис збігся не весь: «Гриби печериці» чіплялись за «Гриби печериці
+ *    мариновані» і їхали в консерви;
+ *  - назва має понад запис ще й стан приготування: «Куряче стегно
+ *    запечене» це готова страва, а не мʼясо.
+ */
+function weakCorpusMatch(
+  m: { entryTokens: number; matched: number },
+  head: string,
+): boolean {
+  const words = wordCount(head);
+  if (m.entryTokens === 1 && words >= 2) return true;
+  if (m.matched < m.entryTokens) return true;
+  return (
+    words > m.matched && indexTokens(head).some((t) => COOKED_STATE.test(t))
+  );
 }
 
 /**
@@ -1213,9 +1282,10 @@ export function categorizeFoodWithBasis(name: unknown): CategorizedFood {
     if (!headWins) {
       return {
         category: BY_ID.get(fromCorpus.catId) ?? OTHER,
-        basis:
-          fromCorpus.entryTokens === 1 && wordCount(head) >= 2
-            ? "corpus-partial"
+        basis: weakCorpusMatch(fromCorpus, head)
+          ? "corpus-partial"
+          : fromCorpus.boundary
+            ? "corpus-boundary"
             : "corpus",
       };
     }
@@ -1285,9 +1355,8 @@ export type CategoryDecisionLookup = (name: string) => string | undefined;
 
 /**
  * Категорія з урахуванням рішення кешу (рівень 2 спеки): рішення береться
- * ЛИШЕ там, де `basisNeedsModel(basis)`. Корпус, правило форми й порожня
- * назва кешем не перекриваються: там категорію дала людина, а модель
- * могла відповісти що завгодно. Невідомий id (чужа версія каталогу)
+ * ЛИШЕ там, де `basisNeedsModel(basis)`. Межі власника (правило форми,
+ * поштучна межа корпусу) і порожня назва кешем не перекриваються. Невідомий id (чужа версія каталогу)
  * відкидається, лишається детермінована категорія.
  */
 export function categorizeFoodWithDecision(

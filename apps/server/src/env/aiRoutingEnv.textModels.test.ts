@@ -53,6 +53,12 @@ describe("дефолти моделей шляхів шлюзу", () => {
     ).toThrow();
   });
 
+  it("OPENROUTER_PANTRY_CATEGORY_MODEL (категорії комори) — deepseek/deepseek-v4.1-flash", () => {
+    expect(parsed.OPENROUTER_PANTRY_CATEGORY_MODEL).toBe(
+      "deepseek/deepseek-v4.1-flash",
+    );
+  });
+
   it("явне значення в env і далі перемагає дефолт (відкат без релізу)", () => {
     const rolledBack = z.object(aiRoutingEnvShape).parse({
       OPENROUTER_NUTRITION_MODEL: "google/gemini-2.5-flash-lite",

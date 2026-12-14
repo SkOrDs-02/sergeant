@@ -13,12 +13,11 @@ Sorted: `blocked` items first, далі явні `agent-ready`, потім за 
 
 - [`work/specs/initiatives/0025-posthog-ai-observability.md`](./work/specs/initiatives/0025-posthog-ai-observability.md) — 0025 — PostHog AI Observability для AI-шару (traces + evals) → **agent-ready** _(Активні спеки)_
 
-## Прострочений review (2)
+## Прострочений review (1)
 
 Документи, чия `Next review:` дата минула. Або bump date після швидкого re-read, або переведи в `Status: Closed`/`Archived`.
 
 - [`work/specs/strava-integration.md`](./work/specs/strava-integration.md) — SPEC: Інтеграція Strava — кардіо-активності у фізрук _(due 2026-11-27, **17d overdue**)_
-- [`work/specs/voice-input-followups.md`](./work/specs/voice-input-followups.md) — SPEC: Голосовий ввід — залишок після виправлення парсерів _(due 2026-12-13, **1d overdue**)_
 
 ## WIP load — 🟢 healthy
 

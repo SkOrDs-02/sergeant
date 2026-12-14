@@ -229,6 +229,27 @@ describe("applyPullOp", () => {
     expect(outcome).toBe("skipped");
   });
 
+  it("skips ops of retired pushups tables instead of rejecting them", async () => {
+    for (const table of ["routine_pushups", "fizruk_pushups"]) {
+      expect(
+        await applyPullOp(
+          client,
+          {
+            id: 1,
+            table,
+            op: "insert",
+            row: { user_id: "u1", date_key: "2026-09-01", reps: 20 },
+            client_ts: "2026-09-01T08:00:00.000Z",
+            server_ts: "2026-09-01T08:00:00.000Z",
+            origin_device_id: null,
+          },
+          "u1",
+          "device-a",
+        ),
+      ).toBe("skipped");
+    }
+  });
+
   it("rejects unsupported tables and applies when origin_device_id is null", async () => {
     expect(
       await applyPullOp(

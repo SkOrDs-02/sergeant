@@ -5,6 +5,7 @@
 import { useId, useState } from "react";
 import type { ChecklistItem, Workout } from "@sergeant/fizruk-domain";
 import { Textarea } from "@shared/components/ui/Input";
+import { DictateButton } from "@shared/components/ui/voice/DictateButton";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { NOTE_MAX_LEN } from "@shared/lib/text/limits";
@@ -46,6 +47,7 @@ export function SessionExtrasRow({
 }: SessionExtrasRowProps) {
   const ss = messages.fizruk.session;
   const [open, setOpen] = useState<ExtraKey | null>(null);
+  const [voiceError, setVoiceError] = useState("");
   const noteId = useId();
   const toggle = (key: ExtraKey) => setOpen((k) => (k === key ? null : key));
 
@@ -136,6 +138,31 @@ export function SessionExtrasRow({
                 updateWorkout(activeWorkout.id, { note: e.target.value })
               }
             />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <DictateButton
+              module="fizruk"
+              label={ss.noteDictate}
+              onText={(text) => {
+                setVoiceError("");
+                const prev = (activeWorkout.note || "").trim();
+                updateWorkout(activeWorkout.id, {
+                  note: (prev ? `${prev} ${text}` : text).slice(
+                    0,
+                    NOTE_MAX_LEN,
+                  ),
+                });
+              }}
+              onError={setVoiceError}
+            />
+            {voiceError && (
+              <p
+                role="alert"
+                className="text-style-caption text-danger-strong dark:text-danger"
+              >
+                {voiceError}
+              </p>
+            )}
           </div>
         </div>
       )}

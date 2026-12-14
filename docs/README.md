@@ -16,7 +16,7 @@ Main documentation index for Sergeant.
 
 > 🟡 **Docs trust: WARNING** — _оновлено 2026-12-14 via `pnpm docs:gen-trust-badge`_
 >
-> 2 stale, 0 WIP soft-violation — варто прибрати найближчим тижнем. Деталі → [`today.md`](./today.md).
+> 1 stale, 0 WIP soft-violation — варто прибрати найближчим тижнем. Деталі → [`today.md`](./today.md).
 
 <!-- TRUST-BADGE:END -->
 

@@ -17,6 +17,15 @@
  *   2. Серія `lww_conflict` поспіль без жодного успішного op-а — непрямий
  *      сигнал для серверів без `server_now`: штатний LWW програє точково,
  *      систематичний програш з одного пристрою — це годинник, не конфлікт.
+ *      Лише поки прямого заміру немає: якщо `server_now` уже показав
+ *      годинник у нормі, серія означає справжні правки з двох пристроїв, а
+ *      не годинник (`SERGEANT-WEB-10`, прод 2026-11-25..26: зсув −71 мс і
+ *      −995 мс, 13 подій). Завеликий зсув звітує сигнал 1, тож і тоді серія
+ *      нічого не додає. Наш сервер повертає `server_now` у кожній відповіді
+ *      push, і замір записується до розбору її результатів, тож проти нього
+ *      сигнал 2 фактично не спрацьовує. Свідома ціна: тихим лишається
+ *      випадок, коли op-и проштамповано хибним годинником в офлайні, а до
+ *      push NTP його вже виправив.
  */
 
 export const CLOCK_SKEW_WARN_MS = 5 * 60 * 1000;
@@ -61,7 +70,11 @@ export function createClockSkewMonitor(deps: {
     noteOutcome(reason) {
       if (reason === "lww_conflict") {
         streak += 1;
-        if (streak >= LWW_CONFLICT_STREAK_WARN && !streakReported) {
+        if (
+          streak >= LWW_CONFLICT_STREAK_WARN &&
+          !streakReported &&
+          skewMs === null
+        ) {
           streakReported = true;
           deps.report({ kind: "lww_streak", skewMs, streak });
         }

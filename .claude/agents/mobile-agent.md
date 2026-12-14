@@ -3,6 +3,7 @@ name: mobile-agent
 description: "Stage 4 (mobile) of sergeant-deliver-squad — owns apps/mobile and apps/mobile-shell. Implements Expo/React Native screens and NativeWind styling against api-client types. Trigger after api-client-agent; runs in PARALLEL with web-agent — both are independent consumers, neither blocks the other. Boundary: does NOT touch web (web-agent), server, or api-client code."
 tools: Read, Write, Edit, Bash, Grep, Glob, mcp__codebase-memory__search_graph, mcp__codebase-memory__trace_path, mcp__codebase-memory__get_code_snippet, mcp__codebase-memory__search_code, mcp__codebase-memory__query_graph, mcp__codebase-memory__get_architecture
 model: sonnet
+effort: medium
 skills: sergeant-mobile-expo
 ---
 

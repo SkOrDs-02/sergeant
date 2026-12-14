@@ -4,12 +4,17 @@ import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import {
+  voicePhase,
+  voiceStatusText,
+} from "@shared/components/ui/voice/voiceStatusText";
 import { useSpeech } from "../hooks/useSpeech";
 import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 import {
   useRef,
   useCallback,
   useEffect,
+  useState,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -79,25 +84,46 @@ export function ChatInput({
     return () => clearTimeout(id);
   }, []);
 
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const handleVoiceResult = useCallback(
+    (text: string) => {
+      if (text.trim()) {
+        sendRef.current?.(text.trim(), true);
+      }
+    },
+    [sendRef],
+  );
   const {
+    starting,
     listening,
+    uploading,
+    autoStop,
+    level,
     toggle: rawToggleMic,
     supported: rawSpeechSupported,
-  } = useSpeech((text) => {
-    if (text.trim()) {
-      sendRef.current?.(text.trim(), true);
-    }
-  });
+  } = useSpeech(handleVoiceResult, setVoiceError);
 
   // Той самий kill-switch, що ховає `VoiceMicButton` у чотирьох модулях
-  // (`voice/resolveVoiceProvider.ts#isVoiceInputEnabled`). Чат — ДРУГА,
-  // незалежна голосова поверхня: він не використовує `VoiceMicButton`, а
-  // тримає власний `useSpeech` + власну кнопку нижче. Без цього рядка
+  // (`voice/resolveVoiceProvider.ts#isVoiceInputEnabled`). Чат — ДРУГА
+  // голосова поверхня: він не використовує `VoiceMicButton`, а тримає
+  // власну кнопку нижче (розпізнавання спільне, через `useSpeech`). Без цього рядка
   // «прибрали голос із продукту» було б неправдою рівно в одному місці —
   // і саме в тому, де мікрофон бачить найбільше людей.
   const speechSupported = rawSpeechSupported && isVoiceInputEnabled();
 
+  const voiceStatus = voiceStatusText(
+    voicePhase({ starting, listening, uploading }),
+    autoStop,
+  );
+
+  const micLabel = listening
+    ? "Зупинити запис"
+    : uploading
+      ? "Розпізнаю…"
+      : "Голосовий ввід";
+
   const toggleMic = useCallback(() => {
+    setVoiceError(null);
     unlockTTS();
     rawToggleMic();
   }, [rawToggleMic]);
@@ -110,164 +136,184 @@ export function ChatInput({
   // `min-w-0` на полі знімає його нативний мінімум: дефіцит забирає поле,
   // а не кнопки.
   return (
-    <div className="flex gap-2 px-4 pt-2 pb-4 shrink-0">
-      <Tooltip content="Список команд (/help)" placement="top-center">
-        <button
-          type="button"
-          onClick={onHelp}
-          className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
-          aria-label="Команди: показати довідку"
-          title="Команди"
+    <div className="shrink-0">
+      {voiceError ? (
+        <p
+          role="status"
+          className="px-4 pt-2 text-style-caption text-danger-strong dark:text-danger"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-            focusable="false"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
-        </button>
-      </Tooltip>
-      {onAttach && (
-        <button
-          type="button"
-          onClick={onAttach}
-          disabled={loading || !online}
-          className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted disabled:opacity-40 focus-ring"
-          aria-label={ATTACH_LABEL}
-          title={ATTACH_LABEL}
+          {voiceError}
+        </p>
+      ) : voiceStatus ? (
+        <p
+          role="status"
+          data-voice-level={level}
+          className="px-4 pt-2 text-style-caption text-muted"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-            focusable="false"
-          >
-            <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-          </svg>
-        </button>
-      )}
-      <input
-        ref={inputRef}
-        className={cn(
-          "flex-1 min-w-0 bg-panel border border-control rounded-lg px-4 py-3 text-style-body text-text placeholder:text-subtle outline-none disabled:opacity-50",
-          fieldFocus(false),
-        )}
-        placeholder={
-          online ? "Напиши Сержанту" : "Немає зʼєднання, Сержант офлайн"
-        }
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.shiftKey || !online) return;
-          // preventDefault обов'язковий: onSend() може синхронно відкрити
-          // діалог (пейвол при вичерпаному ліміті), пастка фокуса перенесе
-          // фокус на кнопку всередині, і keypress того самого Enter її
-          // натисне — діалог закриється, не встигнувши показатись.
-          e.preventDefault();
-          onSend();
-        }}
-        disabled={!online}
-        aria-label="Повідомлення Сержанту"
-      />
-      {speaking ? (
-        <button
-          type="button"
-          onClick={() => {
-            stopSpeaking();
-            setSpeaking(false);
-          }}
-          className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-warning/15 border-warning text-warning-strong dark:text-warning motion-safe:animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
-          title="Зупинити озвучення"
-          aria-label="Зупинити озвучення"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            stroke="none"
-            aria-hidden
-            focusable="false"
-          >
-            <rect x="6" y="6" width="12" height="12" rx="2" />
-          </svg>
-        </button>
-      ) : speechSupported ? (
-        <button
-          type="button"
-          onClick={toggleMic}
-          className={cn(
-            "size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
-            listening
-              ? "bg-danger-strong text-white border-danger-strong motion-safe:animate-pulse"
-              : "bg-panel border-line text-muted hover:text-text hover:border-muted",
-          )}
-          title={listening ? "Зупинити запис" : "Голосовий ввід"}
-          aria-label={listening ? "Зупинити запис" : "Голосовий ввід"}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill={listening ? "currentColor" : "none"}
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-            focusable="false"
-          >
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-            <line x1="12" y1="19" x2="12" y2="23" />
-            <line x1="8" y1="23" x2="16" y2="23" />
-          </svg>
-        </button>
+          {voiceStatus}
+        </p>
       ) : null}
-      <button
-        type="button"
-        // Кнопку тапають з відкритою клавіатурою: без цього `mousedown`
-        // гасив фокус поля, аркуш чату падав на висоту клавіатури до
-        // `mouseup`, і перший тап губився (`keepFieldFocus.ts`).
-        {...keepFieldFocusProps}
-        onClick={onSend}
-        disabled={loading || (!input.trim() && !hasAttachments) || !online}
-        className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
-        aria-label={online ? "Надіслати" : "Надсилання недоступне офлайн"}
-        title={online ? "Надіслати" : "Немає інтернету, Сержант офлайн"}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-          focusable="false"
+      <div className="flex gap-2 px-4 pt-2 pb-4">
+        <Tooltip content="Список команд (/help)" placement="top-center">
+          <button
+            type="button"
+            onClick={onHelp}
+            className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            aria-label="Команди: показати довідку"
+            title="Команди"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </button>
+        </Tooltip>
+        {onAttach && (
+          <button
+            type="button"
+            onClick={onAttach}
+            disabled={loading || !online}
+            className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted disabled:opacity-40 focus-ring"
+            aria-label={ATTACH_LABEL}
+            title={ATTACH_LABEL}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+          </button>
+        )}
+        <input
+          ref={inputRef}
+          className={cn(
+            "flex-1 min-w-0 bg-panel border border-control rounded-lg px-4 py-3 text-style-body text-text placeholder:text-subtle outline-none disabled:opacity-50",
+            fieldFocus(false),
+          )}
+          placeholder={
+            online ? "Напиши Сержанту" : "Немає зʼєднання, Сержант офлайн"
+          }
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || !online) return;
+            // preventDefault обов'язковий: onSend() може синхронно відкрити
+            // діалог (пейвол при вичерпаному ліміті), пастка фокуса перенесе
+            // фокус на кнопку всередині, і keypress того самого Enter її
+            // натисне — діалог закриється, не встигнувши показатись.
+            e.preventDefault();
+            onSend();
+          }}
+          disabled={!online}
+          aria-label="Повідомлення Сержанту"
+        />
+        {speaking ? (
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              setSpeaking(false);
+            }}
+            className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-warning/15 border-warning text-warning-strong dark:text-warning motion-safe:animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            title="Зупинити озвучення"
+            aria-label="Зупинити озвучення"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              stroke="none"
+              aria-hidden
+              focusable="false"
+            >
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+          </button>
+        ) : speechSupported ? (
+          <button
+            type="button"
+            onClick={toggleMic}
+            disabled={uploading}
+            className={cn(
+              "size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+              listening
+                ? "bg-danger-strong text-white border-danger-strong motion-safe:animate-pulse"
+                : "bg-panel border-line text-muted hover:text-text hover:border-muted",
+              (uploading || starting) && "opacity-40 motion-safe:animate-pulse",
+            )}
+            title={micLabel}
+            aria-label={micLabel}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill={listening ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          // Кнопку тапають з відкритою клавіатурою: без цього `mousedown`
+          // гасив фокус поля, аркуш чату падав на висоту клавіатури до
+          // `mouseup`, і перший тап губився (`keepFieldFocus.ts`).
+          {...keepFieldFocusProps}
+          onClick={onSend}
+          disabled={loading || (!input.trim() && !hasAttachments) || !online}
+          className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          aria-label={online ? "Надіслати" : "Надсилання недоступне офлайн"}
+          title={online ? "Надіслати" : "Немає інтернету, Сержант офлайн"}
         >
-          <line x1="12" y1="19" x2="12" y2="5" />
-          <polyline points="5 12 12 5 19 12" />
-        </svg>
-      </button>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            focusable="false"
+          >
+            <line x1="12" y1="19" x2="12" y2="5" />
+            <polyline points="5 12 12 5 19 12" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }

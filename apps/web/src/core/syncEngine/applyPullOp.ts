@@ -81,6 +81,20 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
 ]);
 
 /**
+ * Таблиці, які ми видалили навмисно, але їхні старі оп-и досі лежать у
+ * журналі сервера: `routine_pushups` (клієнт 011 / сервер 139) і
+ * `fizruk_pushups` (fizruk 007 / сервер 140, дані вже перенесено в
+ * тренування). Pull від нуля (нова копія, відновлення) зустрічає ці оп-и, і
+ * як `rejected` вони щоразу падали в Sentry (`SERGEANT-WEB-1F`), хоча
+ * застосовувати їх нікуди і не треба. `skipped`, а не `rejected`: це не
+ * втрата даних, а мертвий артефакт.
+ */
+export const RETIRED_PULL_TABLES: ReadonlySet<string> = new Set<string>([
+  "routine_pushups",
+  "fizruk_pushups",
+]);
+
+/**
  * Той самий allowlist, але як ЗНАЧЕННЯ-літерали, а не як членство.
  *
  * Ім'я таблиці приїжджає з мережі (`op.table`) і їде в SQL через
@@ -599,6 +613,8 @@ export async function applyPullOp(
   ) {
     return "skipped";
   }
+
+  if (RETIRED_PULL_TABLES.has(op.table)) return "skipped";
 
   if (!CLIENT_PULL_SUPPORTED_TABLES.has(op.table)) {
     return "rejected";

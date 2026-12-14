@@ -98,26 +98,26 @@ describe("parseModelAnswer", () => {
 
 describe("auditModelName", () => {
   const base = {
-    openrouterNutritionModel: "google/gemini-2.5-flash-lite",
+    openrouterPantryModel: "deepseek/deepseek-v4.1-flash",
     openrouterModel: "global/override",
     nutritionModel: "claude-haiku-4-5",
   };
   it("OpenRouter: модель шляху, далі глобальна, далі NUTRITION_MODEL", () => {
     expect(auditModelName({ provider: "openrouter", ...base })).toBe(
-      "google/gemini-2.5-flash-lite",
+      "deepseek/deepseek-v4.1-flash",
     );
     expect(
       auditModelName({
         provider: "openrouter",
         ...base,
-        openrouterNutritionModel: "",
+        openrouterPantryModel: "",
       }),
     ).toBe("global/override");
     expect(
       auditModelName({
         provider: "openrouter",
         ...base,
-        openrouterNutritionModel: "",
+        openrouterPantryModel: "",
         openrouterModel: "",
       }),
     ).toBe("claude-haiku-4-5");

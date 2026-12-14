@@ -149,18 +149,18 @@ export function parseModelAnswer(text: string, model: string): ModelAnswer {
 
 /**
  * Яка модель реально відповідає: на OpenRouter її задає
- * `OPENROUTER_NUTRITION_MODEL` (далі `OPENROUTER_MODEL`), інакше
+ * `OPENROUTER_PANTRY_CATEGORY_MODEL` (далі `OPENROUTER_MODEL`), інакше
  * `NUTRITION_MODEL` (як у `OpenRouterProvider`: `modelOverride || opts.model`).
  */
 export function auditModelName(cfg: {
   provider: string;
-  openrouterNutritionModel?: string | undefined;
+  openrouterPantryModel?: string | undefined;
   openrouterModel?: string | undefined;
   nutritionModel: string;
 }): string {
   if (cfg.provider === "openrouter") {
     return (
-      cfg.openrouterNutritionModel || cfg.openrouterModel || cfg.nutritionModel
+      cfg.openrouterPantryModel || cfg.openrouterModel || cfg.nutritionModel
     );
   }
   return cfg.nutritionModel;
@@ -188,11 +188,11 @@ export async function askModelForCategory(
   const provider = getLLMProvider({
     provider: env.LLM_NUTRITION_PROVIDER,
     anthropicApiKey: env.ANTHROPIC_API_KEY,
-    openrouterModel: env.OPENROUTER_NUTRITION_MODEL,
+    openrouterModel: env.OPENROUTER_PANTRY_CATEGORY_MODEL,
   });
   const model = auditModelName({
     provider: env.LLM_NUTRITION_PROVIDER,
-    openrouterNutritionModel: env.OPENROUTER_NUTRITION_MODEL,
+    openrouterPantryModel: env.OPENROUTER_PANTRY_CATEGORY_MODEL,
     openrouterModel: env.OPENROUTER_MODEL,
     nutritionModel: env.NUTRITION_MODEL,
   });
@@ -200,6 +200,9 @@ export async function askModelForCategory(
     model: env.NUTRITION_MODEL,
     maxTokens: MODEL_MAX_TOKENS,
     temperature: 0,
+    // Без міркувань: інакше вони зʼїдають `max_tokens` і JSON обривається
+    // (порівняння моделей 2026-12-13). Anthropic поле ігнорує.
+    reasoning: { effort: "none" },
     system: PANTRY_CATEGORY_SYSTEM,
     messages: [{ role: "user", content: `Товар: ${nameNorm}` }],
     timeoutMs: MODEL_TIMEOUT_MS,

@@ -393,6 +393,60 @@ describe("createDefaultReaderRuntime (default reader boot path)", () => {
     expect(hasCompletedInitialPull("user-123")).toBe(false);
   });
 
+  it("WEB-1M: 429 на getSession не йде в Sentry, інший збій несе статус у заголовку", async () => {
+    const reader = await bootSyncEngineReader();
+    await reader!.pullOnce();
+    mockCapture.mockClear();
+
+    mockGetSession.mockResolvedValueOnce({
+      data: null,
+      error: { status: 429 },
+    } as never);
+    await expect(reader!.pullOnce()).rejects.toThrow(/rate-limited/);
+    expect(mockCapture).not.toHaveBeenCalled();
+
+    mockGetSession.mockResolvedValueOnce({
+      data: null,
+      error: { status: 503 },
+    } as never);
+    await expect(reader!.pullOnce()).rejects.toThrow(
+      "sync reader: session lookup failed (status 503)",
+    );
+    expect(mockCapture).toHaveBeenCalledTimes(1);
+  });
+
+  it("WEB-1Q: зникла таблиця синку репортиться раз за сесію і перепідготовлює схему", async () => {
+    const reader = await bootSyncEngineReader();
+    await reader!.pullOnce();
+    expect(mockRepair).toHaveBeenCalledTimes(1);
+    mockCapture.mockClear();
+
+    const lost = new Error(
+      "SQLITE_ERROR: sqlite3 result code 1: no such table: sync_op_cursor",
+    );
+    const baseAll = client.all;
+    client.all = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM sync_op_cursor")) throw lost;
+      return baseAll(sql);
+    });
+
+    await expect(reader!.pullOnce()).rejects.toThrow(/no such table/);
+    await expect(reader!.pullOnce()).rejects.toThrow(/no such table/);
+
+    // Одна подія на два тіки, повтор лише хлібною крихтою.
+    const lossEvents = mockCapture.mock.calls.filter(
+      ([error]) => error === lost,
+    );
+    expect(lossEvents).toHaveLength(1);
+    expect(mockBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("schema still missing"),
+      }),
+    );
+    // Кеш підготовки скинуто: наступні тіки знову ганяють repair + міграції.
+    expect(mockRepair.mock.calls.length).toBeGreaterThan(1);
+  });
+
   it("tags failure and reports via captureException when reader boot fails", async () => {
     mockRunMigrations.mockRejectedValueOnce(new Error("reader migrate boom"));
     const captureException = vi.fn();

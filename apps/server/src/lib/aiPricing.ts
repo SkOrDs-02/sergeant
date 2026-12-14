@@ -232,6 +232,13 @@ export const ANTHROPIC_PRICING_USD_PER_MTOK: Record<
   // Ендпойнти 2026-12-12 від 8 біт (fp4 і mxfp4 відсікає
   // `OPENROUTER_QUANTIZATION_FLOOR`): максимум 0.58/2.40 (Crusoe), cache read
   // 0.03; ціни запису кешу немає → = input.
+  // Та сама модель уточнює категорію комори (`env/aiRoutingEnv.ts::
+  // OPENROUTER_PANTRY_CATEGORY_MODEL`, рішення власника 2026-12-13, OD-33).
+  // Ендпойнти 2026-12-13 під межею 8 біт (fp8 і без позначки; fp4 і mxfp4
+  // відкинуто): максимум вхід і вихід 0.58/2.40 (Crusoe fp8/fast), cache
+  // read 0.03 (Featherless, Google Vertex, Modal); ціни запису кешу немає →
+  // = input. Каталог 0.05/0.48. Префікс `deepseek/deepseek-v4-flash` вище цю
+  // назву не ловить (`v4.1` проти `v4-`), тож потрібен окремий ключ.
   "deepseek/deepseek-v4.1-flash": {
     input: 0.58,
     output: 2.4,
