@@ -101,11 +101,11 @@ describe("countPdfPages", () => {
     expect(await countPdfPages(new Uint8Array(file), inflate)).toBeNull();
   });
 
-  it("багато вузлів дерева сторінок розбирається лінійно", async () => {
+  it("багато вузлів дерева сторінок: швидка відмова, а не неповний рахунок", async () => {
     const node = "<< /Type /Pages /Count 1 >>";
-    const s = `%PDF-1.4\n${node.repeat(200_000)}`;
+    const s = `%PDF-1.4\n${node.repeat(200_000)}<< /Type /Pages /Count 50 >>`;
     const t0 = Date.now();
-    await countPdfPages(enc(s), inflate);
+    expect(await countPdfPages(enc(s), inflate)).toBeNull();
     expect(Date.now() - t0).toBeLessThan(2000);
   });
 });

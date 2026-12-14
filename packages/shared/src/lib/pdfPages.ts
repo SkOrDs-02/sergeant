@@ -47,13 +47,18 @@ export function isPdfBytes(bytes: Uint8Array): boolean {
 interface PageStats {
   pageObjects: number;
   maxCount: number;
+  /** Вузлів дерева сторінок більше за стелю: рахунок неповний, відмова. */
+  overflow: boolean;
+  nodes: number;
 }
 
 function scan(text: string, stats: PageStats): void {
   stats.pageObjects += text.match(PAGE_RE)?.length ?? 0;
-  let nodes = 0;
   for (const m of text.matchAll(PAGES_RE)) {
-    if (++nodes > MAX_PAGES_NODES) break;
+    if (++stats.nodes > MAX_PAGES_NODES) {
+      stats.overflow = true;
+      return;
+    }
     const at = m.index ?? 0;
     // Межі обʼєкта шукаємо лише у вікні: пошук по всьому тексту на кожен
     // збіг робив розбір квадратичним.
@@ -115,8 +120,14 @@ export async function countPdfPages(
   const text = latin1(bytes);
   // Зашифрований PDF: потоки не розпакувати, число було б вигадкою.
   if (/\/Encrypt\s/.test(text)) return null;
-  const stats: PageStats = { pageObjects: 0, maxCount: 0 };
+  const stats: PageStats = {
+    pageObjects: 0,
+    maxCount: 0,
+    overflow: false,
+    nodes: 0,
+  };
   scan(text, stats);
+  if (stats.overflow) return null;
   const streams = objectStreams(text);
   if (streams === null) return null;
   let inflated = 0;
@@ -126,6 +137,7 @@ export async function countPdfPages(
     inflated += data.length;
     if (inflated > PDF_MAX_INFLATED_TOTAL) return null;
     scan(latin1(data), stats);
+    if (stats.overflow) return null;
   }
   // Більше з двох: файл, у якому `/Count` занижено відносно реальних
   // обʼєктів сторінок, не проходить під лімітом.
