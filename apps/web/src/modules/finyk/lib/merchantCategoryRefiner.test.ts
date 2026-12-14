@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 
 const store = new Map<string, unknown>();
 vi.mock("@shared/lib/storage/storage", () => ({
@@ -43,7 +44,7 @@ function setup(
   over: Partial<MerchantRefinerDeps> = {},
 ) {
   const resolve = vi.fn(async (body: MerchantCategoryResolveBody) => ({
-    catalogVersion: 1,
+    catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
     entries: answer(body),
   }));
   const refiner = createMerchantCategoryRefiner({

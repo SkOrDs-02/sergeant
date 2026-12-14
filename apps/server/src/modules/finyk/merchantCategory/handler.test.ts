@@ -73,7 +73,7 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     );
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({
-      catalogVersion: 1,
+      catalogVersion: 2,
       entries: [
         {
           status: "resolved",
@@ -117,7 +117,7 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     );
     const body = res.body as { entries: Array<{ status: string }> };
     expect(body.entries.map((e) => e.status)).toEqual(["skipped", "skipped"]);
-    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 1);
+    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 2);
     expect(schedule).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,7 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
       res,
     );
     expect(res.body).toEqual({
-      catalogVersion: 1,
+      catalogVersion: 2,
       entries: [{ status: "skipped", merchantKey: "" }],
     });
   });
