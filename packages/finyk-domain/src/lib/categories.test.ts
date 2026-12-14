@@ -145,7 +145,12 @@ describe("getCategory — таблиця описів (регресії кате
     // бренд підписки сильніший за MCC магазину ПЗ
     ["APPLE.COM/BILL", 5734, "subscriptions"],
     ["Google Play", 5734, "subscriptions"],
-    ["OpenAI *ChatGPT Subscr", 5734, "subscriptions"],
+    ["OpenAI *ChatGPT Subscr", 5734, "ai"],
+    ["OpenRouter", 5818, "ai"],
+    ["LINK.COM* OPENROUTER,", 5818, "ai"],
+    ["CLAUDE.AI SUBSCRIPTION", 5734, "ai"],
+    ["Anthropic", 5818, "ai"],
+    ["Netflix", 4899, "subscriptions"],
     ["Steam", 5734, "subscriptions"],
     ["MEGOGO", 0, "subscriptions"],
     ["SWEET.TV", 0, "subscriptions"],

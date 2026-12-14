@@ -85,6 +85,8 @@ const MCC_CATEGORY_TO_PICKER_SLUG: Readonly<Record<string, string>> = {
   home: "home",
   pets: "pets",
   gifts: "gifts",
+  // 2026-12-14: ШІ-сервіси, той самий id у ручному пікері.
+  ai: "ai",
   p2p_transfer: "p2p_transfer",
 };
 

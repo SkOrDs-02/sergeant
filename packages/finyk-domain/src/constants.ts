@@ -116,9 +116,7 @@ export const MCC_CATEGORIES = [
       "google",
       "youtube",
       "steam",
-      "chatgpt",
       "icloud",
-      "openai",
       "megogo",
       "мегого",
       "sweet.tv",
@@ -133,9 +131,6 @@ export const MCC_CATEGORIES = [
       "github",
       "adobe",
       "canva",
-      "claude.ai",
-      "anthropic",
-      "midjourney",
       "dropbox",
       "tidal",
       "deezer",
@@ -609,6 +604,30 @@ export const MCC_CATEGORIES = [
     ],
   },
   {
+    // ШІ-сервіси (рішення власника 2026-12-14): OpenRouter, ChatGPT, Claude
+    // тощо раніше йшли в «Підписки» за MCC 5818. Власного MCC у них немає,
+    // тож `mccs` порожній, а ловлять їх ключові слова й `BRAND_FIRST_KEYWORDS`.
+    // «grok», «suno» і «x.ai» короткі, але в описах банку живуть лише як бренд.
+    id: "ai",
+    label: "ШІ",
+    mccs: [],
+    keywords: [
+      "openrouter",
+      "openai",
+      "chatgpt",
+      "claude.ai",
+      "anthropic",
+      "midjourney",
+      "perplexity",
+      "cursor",
+      "elevenlabs",
+      "deepseek",
+      "x.ai",
+      "grok",
+      "suno",
+    ],
+  },
+  {
     // Перекази ЛЮДЯМ (p2p), не між власними рахунками. Внутрішній переказ
     // лишається окремою категорією `internal_transfer` і ПЕРЕМАГАЄ: її
     // ставить явний override (підтверджена пара парного матчера), а
@@ -708,8 +727,6 @@ export const BRAND_FIRST_KEYWORDS: readonly {
       "google one",
       "google storage",
       "youtube",
-      "chatgpt",
-      "openai",
       "netflix",
       "spotify",
       "megogo",
@@ -721,12 +738,29 @@ export const BRAND_FIRST_KEYWORDS: readonly {
       "github",
       "adobe",
       "canva",
-      "claude.ai",
-      "anthropic",
-      "midjourney",
       "dropbox",
       "tidal",
       "deezer",
+    ],
+  },
+  {
+    // ШІ-сервіси банк стампує MCC цифрових товарів (5818) чи ПЗ (5734),
+    // які в каталозі належать «Підпискам»; бренд сильніший за MCC.
+    id: "ai",
+    keywords: [
+      "openrouter",
+      "openai",
+      "chatgpt",
+      "claude.ai",
+      "anthropic",
+      "midjourney",
+      "perplexity",
+      "cursor",
+      "elevenlabs",
+      "deepseek",
+      "x.ai",
+      "grok",
+      "suno",
     ],
   },
 ];
