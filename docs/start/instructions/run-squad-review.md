@@ -2,7 +2,7 @@
 
 # Playbook: Squad review — паралельний PR review через 4 lens-агентів
 
-> **Last touched:** 2026-12-14 by @claude (посилання на REVIEW.md і CI-рецензент). **Next review:** 2026-12-30.
+> **Last touched:** 2026-12-14 by @claude. **Next review:** 2026-12-30.
 > **Status:** Active
 > **Runtime-specific:** no
 
