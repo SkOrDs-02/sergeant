@@ -414,6 +414,16 @@ export const SilpoCartMatchDtoSchema = z.object({
   available: z.boolean(),
   unit: z.string().min(1),
   displayRatio: z.string().nullable(),
+  /**
+   * Ваговий товар: `priceKop` за кілограм, `quantity` в apply теж у
+   * кілограмах (кратна `step`), а `displayRatio` лише одиниця показу ціни на
+   * сайті Сільпо («100г»), не вміст упаковки. Відсутнє поле означає
+   * «невідомо» (старий API або Сільпо прапорця не дав): клієнт тоді не
+   * рахує ні кілограми, ні упаковки. Лише явне `false` це фасований товар.
+   */
+  weighted: z.boolean().optional(),
+  /** Крок кількості з каталогу Сільпо; `null`, коли його немає. */
+  step: z.number().positive().nullable().optional(),
 });
 export type SilpoCartMatchDto = z.infer<typeof SilpoCartMatchDtoSchema>;
 

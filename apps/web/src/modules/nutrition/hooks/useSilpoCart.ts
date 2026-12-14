@@ -25,6 +25,7 @@ import type {
   SilpoCartPreviewResponse,
 } from "@shared/api";
 import { silpoKeys } from "@shared/lib/api/queryKeys";
+import { normalizeQty, seedQty } from "../lib/silpoCartQty";
 
 export interface SilpoCartRow {
   /** Оригінальний рядок запиту (назва позиції списку покупок). */
@@ -94,9 +95,14 @@ export interface UseSilpoCartParams {
   /** Хук фетчить preview лише поки `true` — керує викликач (відкритий sheet). */
   enabled: boolean;
   items: SilpoCartPreviewItem[];
+  /**
+   * Кількість зі списку покупок як текст («360 г»), за індексом `items`.
+   * Лише для стартової кількості рядка; у запит і ключ preview не йде.
+   */
+  needs?: readonly (string | undefined)[];
 }
 
-export function useSilpoCart({ enabled, items }: UseSilpoCartParams) {
+export function useSilpoCart({ enabled, items, needs }: UseSilpoCartParams) {
   const queryClient = useQueryClient();
 
   const previewQuery = useQuery<SilpoCartPreviewResponse>({
@@ -118,15 +124,15 @@ export function useSilpoCart({ enabled, items }: UseSilpoCartParams) {
   const [seededData, setSeededData] = useState<SilpoCartPreviewResponse | null>(
     null,
   );
-  if (previewQuery.data && previewQuery.data !== seededData) {
+  // Лише поки шіт відкритий: закритий рендер засіяв би кількість із
+  // потреби, яка до наступного відкриття може змінитись.
+  if (enabled && previewQuery.data && previewQuery.data !== seededData) {
     const next: Record<number, RowLocalState> = {};
     previewQuery.data.results.forEach((r, i) => {
       const top = pickDefaultMatch(r.matches);
-      const seedQty = items[i]?.quantity;
       next[i] = {
         checked: !r.unmatched && top?.available === true,
-        qty:
-          seedQty != null && seedQty > 0 ? Math.max(1, Math.round(seedQty)) : 1,
+        qty: seedQty(top, needs?.[i], items[i]?.quantity),
         selectedLagerId: top ? top.lagerId : null,
       };
     });
@@ -147,11 +153,11 @@ export function useSilpoCart({ enabled, items }: UseSilpoCartParams) {
         unmatched: r.unmatched,
         checked:
           local?.checked ?? (!r.unmatched && fallbackTop?.available === true),
-        qty: local?.qty ?? 1,
+        qty: local?.qty ?? seedQty(fallbackTop, needs?.[i], items[i]?.quantity),
         selectedLagerId: local?.selectedLagerId ?? fallbackTop?.lagerId ?? null,
       };
     });
-  }, [previewQuery.data, rowState]);
+  }, [previewQuery.data, rowState, needs, items]);
 
   const selectedRows = useMemo(
     () => rows.filter((r) => r.checked && r.selectedLagerId != null),
@@ -160,10 +166,14 @@ export function useSilpoCart({ enabled, items }: UseSilpoCartParams) {
 
   const totalKop = useMemo(
     () =>
-      selectedRows.reduce((sum, r) => {
-        const match = r.matches.find((m) => m.lagerId === r.selectedLagerId);
-        return sum + (match ? match.priceKop * r.qty : 0);
-      }, 0),
+      // Ваговий рядок: ціна за кг × кілограми, тож сума може мати частку
+      // копійки. Округлюємо раз, на загальній сумі.
+      Math.round(
+        selectedRows.reduce((sum, r) => {
+          const match = r.matches.find((m) => m.lagerId === r.selectedLagerId);
+          return sum + (match ? match.priceKop * r.qty : 0);
+        }, 0),
+      ),
     [selectedRows],
   );
 
@@ -185,13 +195,30 @@ export function useSilpoCart({ enabled, items }: UseSilpoCartParams) {
     patchRow(index, { checked: !row.checked });
   }
 
-  function setQty(index: number, qty: number) {
-    if (!Number.isFinite(qty) || qty < 1) return;
-    patchRow(index, { qty: Math.round(qty) });
+  function selectedMatchOf(index: number, lagerId?: string | null) {
+    const row = rows[index];
+    const id = lagerId ?? row?.selectedLagerId;
+    return row?.matches.find((m) => m.lagerId === id);
   }
 
+  function setQty(index: number, qty: number) {
+    if (!Number.isFinite(qty) || qty <= 0) return;
+    patchRow(index, { qty: normalizeQty(selectedMatchOf(index), qty) });
+  }
+
+  /**
+   * Інша альтернатива може мати іншу природу кількості (ваговий проти
+   * фасованого, інша фасовка), тож кількість рахується для неї заново.
+   */
   function selectMatch(index: number, lagerId: string) {
-    patchRow(index, { selectedLagerId: lagerId });
+    patchRow(index, {
+      selectedLagerId: lagerId,
+      qty: seedQty(
+        selectedMatchOf(index, lagerId),
+        needs?.[index],
+        items[index]?.quantity,
+      ),
+    });
   }
 
   const applyMutation = useMutation<SilpoCartDto, unknown, void>({
