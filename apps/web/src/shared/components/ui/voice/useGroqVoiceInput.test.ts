@@ -116,6 +116,42 @@ describe("useGroqVoiceInput", () => {
     await waitFor(() => expect(result.current.supported).toBe(false));
   });
 
+  it("сам завершує запис після паузи, що йде за мовою", async () => {
+    // Сценарій гучності по кадрах: тиша, мова, тиша. Кожен кадр зсуває
+    // годинник на 100 мс, як і справжній вимірювач.
+    const frames = [
+      ...Array(4).fill(0.004),
+      ...Array(5).fill(0.1),
+      ...Array(40).fill(0.004),
+    ];
+    class FakeAudioContext {
+      state = "running";
+      resume = () => Promise.resolve();
+      close = () => Promise.resolve();
+      createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+      createAnalyser = () => ({
+        fftSize: 0,
+        getFloatTimeDomainData: (buf: Float32Array) => {
+          clock += 100;
+          buf.fill(frames.shift() ?? 0.004);
+        },
+      });
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext as unknown);
+    send.mockResolvedValue({ outcome: "ok", data: { text: "кава 60" } });
+    const onResult = vi.fn();
+    const { result } = renderHook(() => useGroqVoiceInput({ onResult }));
+    await act(async () => {
+      result.current.start();
+    });
+    await waitFor(() => expect(result.current.autoStop).toBe(true));
+    // `stop()` ніхто не кликає: запис має завершитись сам.
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith("кава 60"), {
+      timeout: 5000,
+    });
+    expect(result.current.listening).toBe(false);
+  });
+
   it("records, uploads, and surfaces a successful transcript", async () => {
     send.mockResolvedValue({ outcome: "ok", data: { text: "  привіт  " } });
     const onResult = vi.fn();

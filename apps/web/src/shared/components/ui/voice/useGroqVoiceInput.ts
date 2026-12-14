@@ -6,6 +6,13 @@ import type { TranscribeModule } from "@sergeant/shared";
 import type { AccessDenial } from "@shared/lib/api/accessDenial";
 import { accessDenialCopy } from "../../../../core/access/accessDenialCopy";
 import { useCanUse } from "../../../../core/access/useCanUse";
+import {
+  closeMeterContext,
+  createMeterContext,
+  startMicLevelMeter,
+  waitForMeterContext,
+} from "./micLevelMeter";
+import { createSilenceDetector, levelStep } from "./silenceDetector";
 
 /* -------------------------------------------------------------------------- *
  *  Groq Whisper — server-side STT через `/api/transcribe`.
@@ -13,6 +20,9 @@ import { useCanUse } from "../../../../core/access/useCanUse";
 
 const GROQ_MAX_DURATION_MS = 60_000; // hard cap, щоб не палити квоту випадково
 const GROQ_MIN_DURATION_MS = 250; // менше — майже завжди мовчання
+// Мові вистачає 32 кбіт/с. Типовий бітрейт iPhone (AAC) у кілька разів
+// більший, і на мобільній мережі це зайві секунди вивантаження.
+const GROQ_AUDIO_BITS_PER_SECOND = 32_000;
 
 /**
  * Підбирає `audio/*` MIME-тип, який підтримує MediaRecorder у поточному
@@ -73,7 +83,13 @@ export interface UseGroqVoiceInputOptions {
 }
 
 export interface UseGroqVoiceInputReturn {
+  /** Тап уже був, мікрофон ще вмикається (дозвіл, розгін). */
+  starting: boolean;
   listening: boolean;
+  /** Гучність голосу сходинками 0..3; 0 також коли вимірювати нічим. */
+  level: 0 | 1 | 2 | 3;
+  /** Запис сам завершиться після паузи (є чим міряти гучність). */
+  autoStop: boolean;
   uploading: boolean;
   supported: boolean;
   start: () => void;
@@ -91,7 +107,14 @@ export function useGroqVoiceInput({
   onDenied,
 }: UseGroqVoiceInputOptions = {}): UseGroqVoiceInputReturn {
   const canUse = useCanUse();
+  const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [autoStop, setAutoStop] = useState(false);
+  const startingRef = useRef(false);
+  const meterCtxRef = useRef<AudioContext | null>(null);
+  const stopMeterRef = useRef<(() => void) | null>(null);
+  const disposedRef = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [supported] = useState(() => isGroqSupported());
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -106,6 +129,12 @@ export function useGroqVoiceInput({
       clearTimeout(stopTimerRef.current);
       stopTimerRef.current = null;
     }
+    stopMeterRef.current?.();
+    stopMeterRef.current = null;
+    closeMeterContext(meterCtxRef.current);
+    meterCtxRef.current = null;
+    setLevel(0);
+    setAutoStop(false);
     if (streamRef.current) {
       try {
         for (const t of streamRef.current.getTracks()) t.stop();
@@ -204,7 +233,7 @@ export function useGroqVoiceInput({
   }, []);
 
   const start = useCallback(async () => {
-    if (recorderRef.current || uploading) return;
+    if (recorderRef.current || startingRef.current || uploading) return;
 
     // AI-DANGER: гейт стоїть ПЕРЕД `getUserMedia`. Інакше браузер питає
     // дозвіл на мікрофон, людина його дає, запис іде — і аж тоді сервер
@@ -224,10 +253,21 @@ export function useGroqVoiceInput({
       return;
     }
 
+    // До першого `await`: Safari запускає AudioContext лише з жесту.
+    meterCtxRef.current = createMeterContext();
+    startingRef.current = true;
+    setStarting(true);
+    const endStarting = () => {
+      startingRef.current = false;
+      setStarting(false);
+    };
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      endStarting();
+      cleanup();
       const name = (err as { name?: string })?.name || "";
       if (name === "NotAllowedError" || name === "SecurityError") {
         // iOS standalone-PWA не запамʼятовує дозвіл (WebKit 327237) і
@@ -245,11 +285,17 @@ export function useGroqVoiceInput({
       }
       return;
     }
+    if (disposedRef.current) {
+      for (const t of stream.getTracks()) t.stop();
+      return;
+    }
     streamRef.current = stream;
+    await waitForMeterContext(meterCtxRef.current);
 
-    const recorder = mimeType
-      ? new MediaRecorder(stream, { mimeType })
-      : new MediaRecorder(stream);
+    const recorder = new MediaRecorder(stream, {
+      audioBitsPerSecond: GROQ_AUDIO_BITS_PER_SECOND,
+      ...(mimeType ? { mimeType } : {}),
+    });
     recorderRef.current = recorder;
     chunksRef.current = [];
     startedAtRef.current = Date.now();
@@ -257,7 +303,20 @@ export function useGroqVoiceInput({
     recorder.addEventListener("dataavailable", (e: BlobEvent) => {
       if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
     });
-    recorder.addEventListener("start", () => setListening(true));
+    recorder.addEventListener("start", () => {
+      endStarting();
+      setListening(true);
+      const detector = createSilenceDetector(Date.now());
+      stopMeterRef.current = startMicLevelMeter(
+        meterCtxRef.current,
+        stream,
+        (rms, now) => {
+          setLevel(levelStep(rms, detector.threshold()));
+          if (detector.push(rms, now)) stop();
+        },
+      );
+      setAutoStop(stopMeterRef.current !== null);
+    });
     recorder.addEventListener("stop", () => {
       setListening(false);
       const duration = Date.now() - startedAtRef.current;
@@ -274,6 +333,7 @@ export function useGroqVoiceInput({
     });
     recorder.addEventListener("error", () => {
       onError?.("Не вдалося записати аудіо. Перевір доступ до мікрофона.");
+      endStarting();
       cleanup();
       setListening(false);
     });
@@ -285,6 +345,7 @@ export function useGroqVoiceInput({
       }, GROQ_MAX_DURATION_MS);
     } catch {
       onError?.("Не вдалося почати запис.");
+      endStarting();
       cleanup();
       setListening(false);
     }
@@ -296,7 +357,9 @@ export function useGroqVoiceInput({
   }, [listening, start, stop]);
 
   useEffect(() => {
+    disposedRef.current = false;
     return () => {
+      disposedRef.current = true;
       try {
         abortRef.current?.abort();
       } catch {
@@ -314,5 +377,15 @@ export function useGroqVoiceInput({
     };
   }, [cleanup]);
 
-  return { listening, uploading, supported, start, stop, toggle };
+  return {
+    starting,
+    listening,
+    level,
+    autoStop,
+    uploading,
+    supported,
+    start,
+    stop,
+    toggle,
+  };
 }

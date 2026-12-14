@@ -90,6 +90,22 @@ describe("initSentry", () => {
     expect(setTag).not.toHaveBeenCalled();
   });
 
+  it("в автоматизованому браузері (navigator.webdriver) не ініціалізується", async () => {
+    Object.defineProperty(navigator, "webdriver", {
+      configurable: true,
+      get: () => true,
+    });
+    try {
+      const { initSentry } = await import("./sentry");
+      await initSentry();
+
+      expect(sentryInit).not.toHaveBeenCalled();
+      expect(setTag).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, "webdriver");
+    }
+  });
+
   it("S9: тегує cspMode=enforce за замовчуванням (VITE_CSP_REPORT_ONLY не задано)", async () => {
     const { initSentry } = await import("./sentry");
     await initSentry();
