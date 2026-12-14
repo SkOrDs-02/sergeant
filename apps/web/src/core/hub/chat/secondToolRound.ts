@@ -23,6 +23,7 @@ import { stripTechnicalIds } from "../../lib/chatDisplayText";
 import { pushUndoEntry, runEntryUndo } from "../../lib/chatActions/undoStack";
 import { trackEvent } from "../../observability/analytics";
 import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
+import { pinSilpoCartItems } from "../../lib/chatActions/silpoCartAction";
 import { keepReplayableToolBlocks } from "./replayableToolBlocks";
 import { parseToolCalls, type ToolCallEnvelope } from "./toolCallSchema";
 import { isUndoRequest } from "./undoRequest";
@@ -56,6 +57,9 @@ export function destructiveConfirmItems(
       return requiresConfirmation(tc.name);
     })
     .map((tc) => {
+      if (tc.name === "add_to_silpo_cart") {
+        pinSilpoCartItems(tc.input as Record<string, unknown>);
+      }
       const summary = summarizeDestructiveToolInput(
         tc.name,
         tc.input as Record<string, unknown>,

@@ -52,6 +52,7 @@ import {
 import { summarizeDestructiveToolInput } from "../../hub/chat/destructiveConfirmSummary";
 import { requiresConfirmation } from "@sergeant/shared";
 import { isFailureResult } from "../hubChatActionCards";
+import { destructiveConfirmItems } from "../../hub/chat/secondToolRound";
 import { setShoppingPantryMathEnabled } from "../../../modules/nutrition/lib/shoppingPantryMathToggle";
 
 const WEEK_PLAN = { days: [{ label: "Пн", meals: [] }] };
@@ -260,7 +261,7 @@ describe("add_to_silpo_cart", () => {
       items: [{ name: "Молоко", quantity: 2 }, { name: "Хліб" }],
     });
     expect(summary).toBe(
-      "Товарів: 2. Молоко ×2, Хліб. Оформлення й оплата лишаються в Сільпо.",
+      "Товарів: 2. Молоко ×2, Хліб. Вагове кладу за вагою зі списку, без неї 0,5 кг. Оформлення й оплата лишаються в Сільпо.",
     );
     expect(silpoCartConfirmSummary({})).toBe(
       "У списку покупок нічого купувати.",
@@ -311,6 +312,41 @@ describe("add_to_silpo_cart", () => {
     expect(isFailureResult(out as string, "add_to_silpo_cart")).toBe(false);
     expect(out).toContain("Немає у твоїй філії, не клав: Авокадо Хас");
     expect(out).toContain("Оформлення й оплата");
+  });
+
+  it("перелік закріплюється в момент згоди: зміни списку в тому ж батчі не доїжджають", async () => {
+    h.list = {
+      categories: [{ name: "Молочне", items: [item("a", "Молоко", "2")] }],
+    };
+    const tc = { id: "t1", name: "add_to_silpo_cart", input: {} };
+    const confirm = destructiveConfirmItems([tc]);
+    expect(confirm[0]?.summary).toContain("Молоко ×2");
+    // Синхронний add_to_shopping_list того ж батча змінив список після діалогу.
+    h.list = {
+      categories: [
+        {
+          name: "Молочне",
+          items: [item("a", "Молоко", "2"), item("b", "Сир", "1")],
+        },
+      ],
+    };
+    h.cartPreview.mockResolvedValue({
+      results: [
+        {
+          query: "Молоко",
+          matches: [match("m1", "Молоко", 4290)],
+          unmatched: false,
+        },
+      ],
+    });
+    h.cartApply.mockResolvedValue({ items: [], totalKop: 8580, cartUrl: null });
+    await addToSilpoCartChat({
+      name: "add_to_silpo_cart",
+      input: tc.input as never,
+    });
+    expect(h.cartPreview).toHaveBeenCalledWith([
+      { name: "Молоко", quantity: 2 },
+    ]);
   });
 
   it("ваговий товар кладе в кілограмах з потреби списку, як аркуш", async () => {

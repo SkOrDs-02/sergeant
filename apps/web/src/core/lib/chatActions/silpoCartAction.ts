@@ -41,6 +41,8 @@ import type { AddToSilpoCartAction, ChatActionResult } from "./types";
 
 /** Стеля одного виклику: preview шле до 100, але чат не набирає кошик «на все». */
 export const SILPO_CHAT_ITEMS_MAX = 60;
+/** Стеля `items` від моделі, як в описі інструмента. */
+const SILPO_MODEL_ITEMS_MAX = 30;
 /** Стеля кількості одного товару з чату: 20 упаковок уже більше за тиждень. */
 const QTY_MAX = 20;
 /** Стеля ваги одного вагового товару з чату, кг. */
@@ -73,12 +75,17 @@ export function resolveSilpoCartItems(
       const rec = entry as Record<string, unknown>;
       const name = String(rec["name"] ?? "").trim();
       if (!name) continue;
+      const need =
+        typeof rec["need"] === "string" ? rec["need"].trim().slice(0, 40) : "";
       out.push({
         name: name.slice(0, 120),
-        quantity: clampQty(rec["quantity"]),
+        ...(rec["quantity"] != null
+          ? { quantity: clampQty(rec["quantity"]) }
+          : {}),
+        ...(need ? { need } : {}),
       });
     }
-    return out.slice(0, SILPO_CHAT_ITEMS_MAX);
+    return out.slice(0, SILPO_MODEL_ITEMS_MAX);
   }
   const calculated = calculateShoppingList(
     loadShoppingList(),
@@ -93,6 +100,23 @@ export function resolveSilpoCartItems(
       ...(i.quantity != null ? { quantity: clampQty(i.quantity) } : {}),
     }))
     .slice(0, SILPO_CHAT_ITEMS_MAX);
+}
+
+/**
+ * Закріпити перелік у `input` у момент згоди.
+ *
+ * AI-CONTEXT: синхронні інструменти батча (`add_to_shopping_list`,
+ * `remove_shopping_item`, `build_shopping_list`) виконуються ПІСЛЯ діалогу,
+ * але до цього виконавця, тож без закріплення людина погоджувалась на один
+ * список, а в кошик ішов інший (незалежне ревю PR #1821). Кличе
+ * `destructiveConfirmItems` перед підсумком діалогу.
+ */
+export function pinSilpoCartItems(input: Record<string, unknown>): void {
+  const raw = input["items"];
+  if (Array.isArray(raw) && raw.length > 0) return;
+  input["items"] = resolveSilpoCartItems(
+    input as AddToSilpoCartAction["input"],
+  );
 }
 
 /** Опис для діалогу згоди: скільки товарів і які саме. */
@@ -112,7 +136,7 @@ export function silpoCartConfirmSummary(
     )
     .join(", ");
   const more = items.length > 8 ? ` і ще ${items.length - 8}` : "";
-  return `Товарів: ${items.length}. ${shown}${more}. Оформлення й оплата лишаються в Сільпо.`;
+  return `Товарів: ${items.length}. ${shown}${more}. Вагове кладу за вагою зі списку, без неї 0,5 кг. Оформлення й оплата лишаються в Сільпо.`;
 }
 
 function pickDefaultMatch(
@@ -184,7 +208,11 @@ export async function addToSilpoCartChat(
       isWeightedMatch(match) ? WEIGHT_MAX_KG : QTY_MAX,
       seeded,
     );
-    selections.push({ lagerId: match.lagerId, quantity });
+    // Два рядки на один товар: `cartApply` ставить кількість, а не додає,
+    // тож зводимо їх тут, інакше лишився б лише останній.
+    const same = selections.find((sel) => sel.lagerId === match.lagerId);
+    if (same) same.quantity += quantity;
+    else selections.push({ lagerId: match.lagerId, quantity });
     added.push(
       `${match.name} ×${formatCartLineQty(quantity)} ${match.unit} (${money(Math.round(match.priceKop * quantity))})`,
     );
