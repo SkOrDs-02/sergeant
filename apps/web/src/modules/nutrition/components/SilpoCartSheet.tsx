@@ -36,6 +36,12 @@ import {
   toSilpoPreviewItems,
   type SilpoCartSourceItem,
 } from "../lib/silpoCartItems";
+import {
+  formatCartQty,
+  isWeightedMatch,
+  minQty,
+  qtyStep,
+} from "../lib/silpoCartQty";
 
 export interface SilpoCartSheetProps {
   open: boolean;
@@ -98,32 +104,36 @@ function ErrorBanner({
 
 function QtyStepper({
   qty,
+  match,
   onChange,
   disabled,
 }: {
   qty: number;
+  /** Обраний товар: від нього залежить крок і одиниця (кг для вагового). */
+  match: SilpoCartMatchDto | undefined;
   onChange: (qty: number) => void;
   disabled: boolean;
 }) {
+  const step = qtyStep(match);
   return (
     <div className="flex items-center gap-1 shrink-0">
       <button
         type="button"
         aria-label={COPY.decreaseQty}
-        disabled={disabled || qty <= 1}
-        onClick={() => onChange(qty - 1)}
+        disabled={disabled || qty <= minQty(match)}
+        onClick={() => onChange(qty - step)}
         className="w-9 h-9 min-h-[44px] min-w-[44px] rounded-lg border border-border-strong flex items-center justify-center text-text hover:bg-line/40 disabled:opacity-40 transition-colors focus-ring"
       >
         <Icon name="minus" size="sm" aria-hidden />
       </button>
-      <span className="w-6 text-center text-style-label tabular-nums text-text">
-        {qty}
+      <span className="min-w-6 text-center text-style-label tabular-nums text-text whitespace-nowrap">
+        {formatCartQty(match, qty)}
       </span>
       <button
         type="button"
         aria-label={COPY.increaseQty}
         disabled={disabled}
-        onClick={() => onChange(qty + 1)}
+        onClick={() => onChange(qty + step)}
         className="w-9 h-9 min-h-[44px] min-w-[44px] rounded-lg border border-border-strong flex items-center justify-center text-text hover:bg-line/40 disabled:opacity-40 transition-colors focus-ring"
       >
         <Icon name="plus" size="sm" aria-hidden />
@@ -234,7 +244,11 @@ function CartRow({
                 <span className="min-w-0 truncate text-style-caption text-subtle">
                   <Money amount={selected.priceKop / 100} kopecks />
                   {` ${COPY.pricePer} `}
-                  {selected.displayRatio ?? selected.unit}
+                  {/* Ваговому Сільпо дає ціну за кг, а `displayRatio`
+                      («100г») лише одиниця показу на сайті. */}
+                  {isWeightedMatch(selected)
+                    ? COPY.perKg
+                    : (selected.displayRatio ?? selected.unit)}
                   {/* Стара ціна поруч, а не замість: сам по собі значок
                       «-14%» не каже, скільки це в гривнях, а перекреслена
                       сума робить вигоду видимою без арифметики. Сервер уже
@@ -267,6 +281,7 @@ function CartRow({
         />
         <QtyStepper
           qty={row.qty}
+          match={selected}
           disabled={disabled || !row.checked}
           onChange={(qty) => onQty(index, qty)}
         />
@@ -395,7 +410,11 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
     clearPending,
     clearErrorKind,
     reset,
-  } = useSilpoCart({ enabled: open, items: previewItems });
+  } = useSilpoCart({
+    enabled: open,
+    items: previewItems,
+    needs: items.map((item) => item.need),
+  });
 
   const [confirmClear, setConfirmClear] = useState(false);
 
