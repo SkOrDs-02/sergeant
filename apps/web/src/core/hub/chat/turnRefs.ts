@@ -149,7 +149,7 @@ export function historyForServer(
  * (`attachments/attachmentContext.ts`): модель має бачити файли і на
  * наступних ходах, поки повідомлення в останніх десяти.
  */
-function withAttachmentContext(m: {
+export function withAttachmentContext(m: {
   text: string;
   attachmentContext?: unknown;
 }): string {

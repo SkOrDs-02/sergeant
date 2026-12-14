@@ -177,6 +177,53 @@ export function wrapAndScanUserContext(
   return `<user_data>${neutralizeMarkup(context)}</user_data>`;
 }
 
+/** Лейбл метрики для інʼєкцій у вмісті файлів, прикладених до чату. */
+const ATTACHMENTS_LABEL = "attachments";
+
+const USER_DATA_FENCE_RE = /<user_data>([\s\S]*?)<\/user_data>/g;
+
+/**
+ * Сканує огорожі `<user_data>` у репліці людини: так веб загортає
+ * розпізнаний вміст прикладених файлів (`attachmentContext.ts`). Текст на
+ * фото чи в PDF пише хто завгодно, тож це той самий сигнал, що й для
+ * `tool_output`: на матч `chat_prompt_injection_attempt_total{tool="attachments"}`
+ * +1, один раз на репліку. Повідомлення не змінюється: огорожу й
+ * нейтралізацію ставить клієнт, а модель захищає правило промпту
+ * (`DATA_FENCE_RULE`) і згода людини на кожен запис на такому ході.
+ *
+ * Повертає `true`, коли знайдено патерн (для тестів).
+ */
+export function scanAttachmentFences(
+  content: string,
+  opts: Pick<
+    WrapToolResultsOptions,
+    "recordInjectionAttempt" | "patterns"
+  > = {},
+): boolean {
+  if (!content.includes("<user_data>")) return false;
+  const patterns = opts.patterns ?? PROMPT_INJECTION_PATTERNS;
+  let matched = false;
+  for (const m of content.matchAll(USER_DATA_FENCE_RE)) {
+    const fenced = m[1] ?? "";
+    if (patterns.some((p) => p.test(fenced))) {
+      matched = true;
+      break;
+    }
+  }
+  if (!matched) return false;
+  const inc =
+    opts.recordInjectionAttempt ??
+    ((labels) => {
+      try {
+        chatPromptInjectionAttemptTotal.inc(labels);
+      } catch {
+        /* prom-client може бути не ініціалізований у тестах — no-op */
+      }
+    });
+  inc({ tool: ATTACHMENTS_LABEL });
+  return true;
+}
+
 export interface WrapToolResultsOptions {
   /** Override метрики — для тестів. */
   recordInjectionAttempt?: (labels: { tool: string }) => void;

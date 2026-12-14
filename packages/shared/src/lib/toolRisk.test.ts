@@ -21,7 +21,9 @@ import {
   TOOL_RISK,
   isRiskyTool,
   requiresConfirmation,
+  requiresConfirmationOnFileTurn,
 } from "./toolRisk";
+import { TOOL_OUTCOME_CLASS } from "../hubchat/toolOutcomeClass";
 
 const capabilityIds = new Set(ASSISTANT_CAPABILITIES.map((c) => c.id));
 const catalogueRisky = new Set(
@@ -160,5 +162,37 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       ).not.toBeNull();
       expect(requiresConfirmation(tool!), c.id).toBe(true);
     }
+  });
+});
+
+describe("requiresConfirmationOnFileTurn", () => {
+  const entries = Object.entries(TOOL_OUTCOME_CLASS);
+
+  it("кожен інструмент, що змінює дані, на ході з файлом питає згоди", () => {
+    const mutating = entries.filter(([, c]) => c === "state-mutating");
+    expect(mutating.length).toBeGreaterThan(0);
+    for (const [name] of mutating) {
+      expect(requiresConfirmationOnFileTurn(name), name).toBe(true);
+    }
+  });
+
+  it("читальні інструменти без незворотного ризику йдуть без діалогу", () => {
+    const reads = entries.filter(
+      ([name, c]) => c === "advice" && !requiresConfirmation(name),
+    );
+    expect(reads.length).toBeGreaterThan(0);
+    for (const [name] of reads) {
+      expect(requiresConfirmationOnFileTurn(name), name).toBe(false);
+    }
+  });
+
+  it("незворотне і невідоме питає згоди й тут", () => {
+    for (const name of Object.keys(TOOL_RISK)) {
+      if (requiresConfirmation(name)) {
+        expect(requiresConfirmationOnFileTurn(name), name).toBe(true);
+      }
+    }
+    expect(requiresConfirmationOnFileTurn("no_such_tool")).toBe(true);
+    expect(requiresConfirmationOnFileTurn("constructor")).toBe(true);
   });
 });
