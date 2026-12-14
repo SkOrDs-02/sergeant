@@ -420,8 +420,8 @@ describe("food-search handler", () => {
   it("queries Ukrainian OFF, translated English OFF, and USDA, then limits results", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offEnglishPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offEnglishPear] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [usdaPear] }));
 
     const res = mockRes();
@@ -439,10 +439,12 @@ describe("food-search handler", () => {
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]));
     expect(urls).toHaveLength(3);
-    expect(urls[0]).toContain("search_terms=%D0%B3%D1%80%D1%83%D1%88%D0%B0");
-    expect(urls[0]).toContain("lc=uk");
-    expect(urls[1]).toContain("search_terms=pear");
-    expect(urls[1]).toContain("lc=en");
+    expect(urls[0]).toContain(
+      "search.openfoodfacts.org/search?q=%D0%B3%D1%80%D1%83%D1%88%D0%B0",
+    );
+    expect(urls[0]).toContain("langs=uk%2Cen");
+    expect(urls[1]).toContain("q=pear");
+    expect(urls[1]).toContain("langs=en");
     expect(urls[2]).toContain("query=pear");
     expect(urls[2]).toContain("pageSize=10");
     expect(urls[2]).toContain("api_key=DEMO_KEY");
@@ -452,7 +454,7 @@ describe("food-search handler", () => {
     vi.stubEnv("USDA_API_KEY", "test-usda-key");
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(false, {}))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [usdaPear] }));
 
@@ -482,8 +484,8 @@ describe("food-search handler", () => {
     await exhaustUsdaBudget();
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }));
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }));
 
     const res = mockRes();
     await handler(asReq({ q: "груша", limit: "5" }), res);
@@ -500,9 +502,7 @@ describe("food-search handler", () => {
 
   it("вичерпаний бюджет USDA і порожній OFF → 503 no-store, а не 200 {products:[]} (rel-35)", async () => {
     await exhaustUsdaBudget();
-    vi.mocked(global.fetch).mockResolvedValue(
-      jsonResponse(true, { products: [] }),
-    );
+    vi.mocked(global.fetch).mockResolvedValue(jsonResponse(true, { hits: [] }));
 
     const res = mockRes();
     await expect(
@@ -518,8 +518,8 @@ describe("food-search handler", () => {
     vi.stubEnv("USDA_API_KEY", "legacy-key");
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [usdaPear] }));
 
     const res = mockRes();
@@ -539,8 +539,8 @@ describe("food-search handler", () => {
     };
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [duplicate] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [duplicate] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [usdaPear] }));
 
     const res = mockRes();
@@ -599,7 +599,7 @@ describe("food-search handler", () => {
     });
 
     vi.mocked(global.fetch).mockResolvedValue(
-      jsonResponse(true, { products: [offPear], foods: [] }),
+      jsonResponse(true, { hits: [offPear], foods: [] }),
     );
     const up = await request(app).get("/api/food-search?q=груша");
     expect(up.status).toBe(200);
@@ -647,7 +647,7 @@ describe("food-search handler", () => {
   it("упав лише один апстрім → 200 з тим, що дали решта (як і раніше)", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
       .mockResolvedValueOnce(jsonResponse(false, {}, 503))
       .mockResolvedValueOnce(jsonResponse(false, {}, 503));
 
@@ -674,8 +674,8 @@ describe("food-search handler", () => {
   it("returns 504 when response validation is interrupted by an abort-like error", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
     vi.spyOn(FoodSearchSuccessSchema, "parse").mockImplementationOnce(() => {
       const err = new Error("aborted");
@@ -697,8 +697,8 @@ describe("food-search handler", () => {
   it("generic error goes to errorHandler instead of leaking its message", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [offPear] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [offPear] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
     vi.spyOn(FoodSearchSuccessSchema, "parse").mockImplementationOnce(() => {
       throw new Error("schema drift");
@@ -711,11 +711,73 @@ describe("food-search handler", () => {
     expect(res.body).toBeUndefined();
   });
 
+  it("службові символи Lucene не йдуть у запит search-a-licious", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValue(jsonResponse(true, { hits: [] }));
+    const res = mockRes();
+    await handler(asReq({ q: "кефір (AND)", limit: "3" }), res);
+    const offUrl = fetchMock.mock.calls
+      .map((c) => String(c[0]))
+      .find((u) => u.includes("search.openfoodfacts.org"));
+    expect(offUrl).toBeDefined();
+    expect(new URL(offUrl!).searchParams.get("q")).toBe("кефір and");
+  });
+
+  it("токен-фільтр бере ту саму нормалізацію, що й запит до OFF: «(кефір)» знаходить «Кефір»", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValue(
+      jsonResponse(true, {
+        hits: [
+          {
+            code: "4823005205081",
+            product_name_uk: "Кефір 2,5%",
+            brands: ["xx:Галичина"],
+            nutriments: { "energy-kcal_100g": 53 },
+          },
+        ],
+      }),
+    );
+
+    const res = mockRes();
+    await handler(asReq({ q: "(кефір)", limit: "3" }), res);
+
+    expect(products(res.body)).toEqual([
+      expect.objectContaining({ name: "Кефір 2,5%", source: "off" }),
+    ]);
+  });
+
+  it("бренди search-a-licious приходять масивом тегів і стають рядком без префікса мови", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValue(
+      jsonResponse(true, {
+        hits: [
+          {
+            code: "4823005205081",
+            product_name_uk: "Кефір 2,5%",
+            brands: ["xx:Галичина", "en:Galychyna"],
+            nutriments: { "energy-kcal_100g": 53 },
+          },
+        ],
+      }),
+    );
+
+    const res = mockRes();
+    await handler(asReq({ q: "кефір", limit: "3" }), res);
+
+    expect(products(res.body)).toEqual([
+      expect.objectContaining({
+        name: "Кефір 2,5%",
+        brand: "Галичина",
+        source: "off",
+      }),
+    ]);
+  });
+
   it("skips English fallback sources when the query is not translatable", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock.mockResolvedValueOnce(
       jsonResponse(true, {
-        products: [
+        hits: [
           {
             product_name: "zz crackers",
             nutriments: { "energy-kcal_100g": 120 },
@@ -735,7 +797,7 @@ describe("food-search handler", () => {
       }),
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("lc=uk");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("langs=uk%2Cen");
   });
 
   // ── PR F: contract shape validation (Hard Rule #3) ──────────────────────
@@ -746,7 +808,7 @@ describe("food-search handler", () => {
     fetchMock
       .mockResolvedValueOnce(
         jsonResponse(true, {
-          products: [
+          hits: [
             {
               code: "4820000000001",
               product_name_uk: "Молоко",
@@ -761,7 +823,7 @@ describe("food-search handler", () => {
           ],
         }),
       )
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -791,8 +853,8 @@ describe("food-search handler", () => {
   it("empty upstream results → {products:[]} satisfies FoodSearchSuccessSchema", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -811,8 +873,8 @@ describe("food-search handler", () => {
     const fetchMock = vi.mocked(global.fetch);
     // "молок" is a valid prefix of "молоко" in UK_TO_EN → translates to "milk"
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] })) // OFF-uk
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] })) // OFF-en
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] })) // OFF-uk
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] })) // OFF-en
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] })); // USDA
 
     const res = mockRes();
@@ -821,21 +883,21 @@ describe("food-search handler", () => {
     // Should have made 3 calls (uk + en + usda) — prefix matched
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const urls = fetchMock.mock.calls.map((call) => String(call[0]));
-    expect(urls[1]).toContain("search_terms=milk");
+    expect(urls[1]).toContain("q=milk");
     expect(urls[2]).toContain("query=milk");
   });
 
   it("exact Ukrainian word 'яйце' translates to 'egg'", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] })) // OFF-uk
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] })) // OFF-en
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] })) // OFF-uk
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] })) // OFF-en
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] })); // USDA
 
     await handler(asReq({ q: "яйце", limit: "3" }), mockRes());
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]));
-    expect(urls[1]).toContain("search_terms=egg");
+    expect(urls[1]).toContain("q=egg");
     expect(urls[2]).toContain("query=egg");
   });
 });
@@ -845,8 +907,8 @@ describe("food-search handler > Silpo as fourth source", () => {
     silpoMocks.envOverrides.SILPO_ENABLED = false;
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -862,8 +924,8 @@ describe("food-search handler > Silpo as fourth source", () => {
   it("does not call searchSilpoProducts / touch Cache-Control for an unconnected caller (default)", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -888,8 +950,8 @@ describe("food-search handler > Silpo as fourth source", () => {
     ]);
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -914,8 +976,8 @@ describe("food-search handler > Silpo as fourth source", () => {
     silpoMocks.isSilpoConnectedUser.mockResolvedValue(false);
     const fetchMock = vi.mocked(global.fetch);
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -940,7 +1002,7 @@ describe("food-search handler > Silpo as fourth source", () => {
     fetchMock
       .mockResolvedValueOnce(
         jsonResponse(true, {
-          products: [
+          hits: [
             {
               code: "1",
               product_name: "Молоко OFF",
@@ -949,7 +1011,7 @@ describe("food-search handler > Silpo as fourth source", () => {
           ],
         }),
       )
-      .mockResolvedValueOnce(jsonResponse(true, { products: [] }))
+      .mockResolvedValueOnce(jsonResponse(true, { hits: [] }))
       .mockResolvedValueOnce(jsonResponse(true, { foods: [] }));
 
     const res = mockRes();
@@ -975,7 +1037,7 @@ describe("food-search handler > Silpo as fourth source", () => {
     silpoMocks.getSessionUser.mockResolvedValue({ id: "user-1" });
     silpoMocks.isSilpoConnectedUser.mockResolvedValue(true);
     vi.mocked(global.fetch).mockResolvedValue(
-      jsonResponse(true, { products: [], foods: [] }),
+      jsonResponse(true, { hits: [], foods: [] }),
     );
 
     await handler(asReq({ q: "молоко", limit: "5" }), mockRes());
@@ -1058,7 +1120,7 @@ describe("food-search — Tier-1 (власний каталог)", () => {
       ok: true,
       status: 200,
       json: async () => ({
-        products: [
+        hits: [
           {
             code: "111",
             product_name: "Молоко з OFF",
@@ -1095,7 +1157,7 @@ describe("food-search — Tier-1 (власний каталог)", () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ products: [] }),
+      json: async () => ({ hits: [] }),
     });
 
     const res = mockRes();
@@ -1112,7 +1174,7 @@ describe("food-search — Tier-1 (власний каталог)", () => {
       ok: true,
       status: 200,
       json: async () => ({
-        products: [
+        hits: [
           {
             code: "222",
             product_name: "Молоко",
@@ -1145,7 +1207,7 @@ describe("food-search — Tier-1 (власний каталог)", () => {
       ok: true,
       status: 200,
       json: async () => ({
-        products: [
+        hits: [
           {
             code: "333",
             product_name: "Молоко",
@@ -1264,7 +1326,7 @@ describe("food-search — базова їжа без штрихкоду", () => 
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ products: [] }),
+      json: async () => ({ hits: [] }),
     });
 
     const pending = handler(req("огірок", 10), mockRes());
@@ -1282,7 +1344,7 @@ describe("food-search — базова їжа без штрихкоду", () => 
       ok: true,
       status: 200,
       json: async () => ({
-        products: [
+        hits: [
           {
             code: "444",
             product_name: "Огірок",
@@ -1313,7 +1375,7 @@ describe("food-search — базова їжа без штрихкоду", () => 
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ products: [] }),
+      json: async () => ({ hits: [] }),
     });
 
     const res = mockRes();

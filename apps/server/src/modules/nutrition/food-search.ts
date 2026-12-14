@@ -44,7 +44,12 @@ async function resolveOptionalUserId(req: Request): Promise<string | null> {
   }
 }
 
-const OFF_SEARCH = "https://world.openfoodfacts.org/api/v2/search";
+// AI-CONTEXT: повнотекстовий пошук OFF живе в search-a-licious. Старий
+// `world.openfoodfacts.org/api/v2/search` параметр `search_terms` ігнорує і
+// на будь-який запит віддає ті самі топові товари країни (живий замір
+// 2026-12-13: «гречка», «йогурт», «ковбаса» давали Nutella і Coca-Cola), тож
+// токен-фільтр нижче викидав усе і OFF у пошуку нічого не додавав.
+const OFF_SEARCH = "https://search.openfoodfacts.org/search";
 const OFF_FIELDS =
   "code,product_name,product_name_uk,brands,nutriments,serving_quantity";
 const USDA_SEARCH = "https://api.nal.usda.gov/fdc/v1/foods/search";
@@ -165,18 +170,49 @@ function resolveEmptyOnAbort<T>(
   });
 }
 
+/**
+ * Хіт search-a-licious. Відрізняється від `OFFSearchProduct` лише брендами:
+ * тут це масив тегів таксономії (`["xx:Галичина"]`), а не рядок.
+ */
+type OFFSearchHit = Omit<OFFSearchProduct, "brands"> & {
+  brands?: string | string[];
+};
+
+function offBrands(brands: OFFSearchHit["brands"]): string | undefined {
+  if (typeof brands === "string") return brands;
+  if (!Array.isArray(brands)) return undefined;
+  const names = brands
+    .filter((b): b is string => typeof b === "string")
+    .map((b) => b.replace(/^[a-z]{2}:/, "").trim())
+    .filter(Boolean);
+  return names.length ? names.join(", ") : undefined;
+}
+
+// search-a-licious розбирає `q` як запит Lucene: «кефір (», `"`, `:` чи
+// голе «AND» дають HTTP 400. Службові символи пошуку не додають, тож
+// замінюємо їх пробілом, а регістр знижуємо, щоб AND/OR/NOT лишились словами.
+// Ту саму нормалізацію бере токен-фільтр результатів, інакше запит «(кефір)»
+// піде в OFF як «кефір», а фільтр шукатиме в назвах «(кефір)».
+function normalizeSearchTerms(searchTerms: string): string {
+  return searchTerms
+    .replace(/[+\-!(){}[\]^"~*?:\\/&|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 async function fetchOFF(
   searchTerms: string,
   lc: string,
   signal: AbortSignal,
 ): Promise<OFFSearchProduct[]> {
+  const q = normalizeSearchTerms(searchTerms);
+  if (!q) return [];
   const url = new URL(OFF_SEARCH);
-  url.searchParams.set("search_terms", searchTerms);
+  url.searchParams.set("q", q);
+  url.searchParams.set("langs", lc === "en" ? "en" : `${lc},en`);
   url.searchParams.set("page_size", "20");
   url.searchParams.set("fields", OFF_FIELDS);
-  url.searchParams.set("sort_by", "unique_scans_n");
-  url.searchParams.set("lc", lc);
-  url.searchParams.set("cc", "ua");
 
   const r = await fetch(url.toString(), {
     headers: {
@@ -185,8 +221,11 @@ async function fetchOFF(
     signal,
   });
   if (!r.ok) throw upstreamHttpError("OFF", r.status);
-  const data = (await r.json()) as { products?: OFFSearchProduct[] };
-  return data?.products || [];
+  const data = (await r.json()) as { hits?: OFFSearchHit[] };
+  return (data?.hits || []).map(({ brands, ...rest }) => {
+    const brand = offBrands(brands);
+    return brand ? { ...rest, brands: brand } : rest;
+  });
 }
 
 function usdaApiKey(): string {
@@ -389,11 +428,14 @@ export default async function handler(
       ...silpoProducts,
     ];
 
-    const qTokens = query
-      .toLowerCase()
-      .split(/\s+/)
+    const qTokens = normalizeSearchTerms(query)
+      .split(" ")
       .filter((t) => t.length >= 2);
-    const enTokens = enTerm ? enTerm.toLowerCase().split(/\s+/) : [];
+    const enTokens = enTerm
+      ? normalizeSearchTerms(enTerm)
+          .split(" ")
+          .filter((t) => t.length > 0)
+      : [];
     const allTokens = [...qTokens, ...enTokens];
 
     const seen = new Set<string>();
