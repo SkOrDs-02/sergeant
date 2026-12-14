@@ -141,6 +141,8 @@ export function FinykScanEntryPoints({
         description={gate.description}
         confirmLabel={gate.confirm}
         cancelLabel={gate.cancel}
+        // Вхід в акаунт не руйнівна дія: без цього «Увійти» було червоним.
+        danger={false}
         onConfirm={() => {
           setShowAccountGate(false);
           onOpenAuth();

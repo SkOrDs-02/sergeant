@@ -151,7 +151,10 @@ export function Programs({
                             hasSession
                               ? isToday && isActive
                                 ? "bg-text text-bg"
-                                : "bg-panelHi text-text"
+                                : // `line`, не `panelHi`: у темній panelHi на
+                                  // картці майже не відрізнявся від дня без
+                                  // тренування.
+                                  "bg-line text-text"
                               : // Без `/40`: розведений `text-muted` давав
                                 // 1.83:1 на світлій темі (#bab8b4 на #f6f6f4)
                                 // при 12px bold — axe `color-contrast`,
@@ -164,7 +167,10 @@ export function Programs({
                                 // тримає 4.52:1 лише на голій панелі, а на
                                 // підкладці `bg-line/30` падав нижче 4.5
                                 // (axe, прогін `full-2026-11-19`).
-                                "bg-line/30 text-muted",
+                                // Порожній день без підкладки: різницю з днем
+                                // тренування тепер несе заливка, а не два
+                                // майже однакові відтінки.
+                                "text-muted",
                           )}
                         >
                           {DAY_LABELS[i]}
