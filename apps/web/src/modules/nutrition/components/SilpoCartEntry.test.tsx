@@ -397,4 +397,104 @@ describe("SilpoCartEntry", () => {
     expect(option).toHaveTextContent("45,00");
     expect(option.textContent).not.toMatch(/45\.00/);
   });
+
+  it("підпис рядка: ціна «за» фасовку і скільки просить список, без «/»", async () => {
+    const user = userEvent.setup();
+    syncStateMock.mockReturnValue({ status: "connected" });
+    cartPreviewMock.mockResolvedValue({
+      results: [
+        {
+          query: "Молоко",
+          matches: [{ ...MATCHED_TOP, displayRatio: "0.9 л" }],
+          unmatched: false,
+        },
+        { query: "Стільниковий мед", matches: [], unmatched: true },
+      ],
+    });
+
+    renderWithClient(<SilpoCartEntry shoppingList={SHOPPING_LIST} />);
+    await user.click(screen.getByRole("button", { name: /У кошик Сільпо/i }));
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /Молоко Яготинське/i,
+    });
+    expect(checkbox.closest("li")).toHaveTextContent(/45,00\s*₴ за 0\.9 л/);
+    expect(checkbox.closest("li")).not.toHaveTextContent(" / ");
+    expect(screen.getByText("За списком: 1 л")).toBeInTheDocument();
+    // «1 л» лише підпис: у запит до Сільпо він не йде.
+    expect(cartPreviewMock).toHaveBeenCalledWith(
+      [{ name: "Молоко" }, { name: "Стільниковий мед" }],
+      expect.anything(),
+    );
+  });
+
+  it("ваговий товар: ціна за кг, степер у кг від потреби списку, apply шле кілограми", async () => {
+    const user = userEvent.setup();
+    syncStateMock.mockReturnValue({ status: "connected" });
+    const list: ShoppingList = {
+      categories: [
+        {
+          name: "Мʼясо",
+          items: [
+            {
+              id: "m1",
+              name: "Філе стегна",
+              quantity: "360 г",
+              note: "",
+              checked: false,
+            },
+          ],
+        },
+      ],
+    };
+    cartPreviewMock.mockResolvedValue({
+      results: [
+        {
+          query: "Філе стегна",
+          matches: [
+            {
+              lagerId: "lager-w",
+              name: "Філе стегна Епікур",
+              priceKop: 32400,
+              oldPriceKop: null,
+              available: true,
+              unit: "г",
+              displayRatio: "100г",
+              weighted: true,
+              step: 0.1,
+            },
+          ],
+          unmatched: false,
+        },
+      ],
+    });
+    cartApplyMock.mockResolvedValue({ items: [], totalKop: 0, cartUrl: null });
+
+    renderWithClient(<SilpoCartEntry shoppingList={list} />);
+    await user.click(screen.getByRole("button", { name: /У кошик Сільпо/i }));
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /Філе стегна Епікур/i,
+    });
+    const row = checkbox.closest("li")!;
+    expect(row).toHaveTextContent(/324,00\s*₴ за кг/);
+    expect(row).not.toHaveTextContent("за 100г");
+    // 360 г угору до кроку 100 г = 0,4 кг, сума 0,4 × 324 = 129,60.
+    expect(row).toHaveTextContent(/0,4\s*кг/);
+    expect(screen.getByText("Разом").parentElement).toHaveTextContent(/129,60/);
+
+    await user.click(
+      screen.getByRole("button", { name: "Збільшити кількість" }),
+    );
+    expect(row).toHaveTextContent(/0,5\s*кг/);
+
+    await user.click(
+      screen.getByRole("button", { name: /Додати в кошик Сільпо/i }),
+    );
+    await waitFor(() =>
+      expect(cartApplyMock).toHaveBeenCalledWith([
+        { lagerId: "lager-w", quantity: 0.5 },
+      ]),
+    );
+  });
 });

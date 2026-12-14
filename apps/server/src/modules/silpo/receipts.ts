@@ -537,8 +537,16 @@ export function __resetSilpoAlerts(): void {
  * від Сільпо і може нести поля покупки, тож у подію він НЕ потрапляє
  * (Hard Rule #21) — там достатньо самого виду, а причина лишається в логах.
  */
-function captureSilpoFailure(kind: SilpoAlertKind, detail?: string): void {
-  logger.error({ msg: `silpo_${kind}`, ...(detail ? { detail } : {}) });
+function captureSilpoFailure(
+  kind: SilpoAlertKind,
+  detail?: string,
+  extra?: Record<string, string>,
+): void {
+  logger.error({
+    msg: `silpo_${kind}`,
+    ...(detail ? { detail } : {}),
+    ...(extra ?? {}),
+  });
   const now = Date.now();
   const previous = lastAlertAt.get(kind) ?? 0;
   if (previous && now - previous < SILPO_ALERT_WINDOW_MS) return;
@@ -556,11 +564,23 @@ function captureSilpoFailure(kind: SilpoAlertKind, detail?: string): void {
       {
         level: "warning",
         tags: { integration: "silpo", kind },
+        ...(extra ? { extra } : {}),
       },
     );
   } catch {
     /* Sentry ніколи не має ламати обробку помилки */
   }
+}
+
+function protocolErrorExtra(
+  error: Partial<Pick<McpError, "tool" | "step" | "status" | "rpcCode">>,
+): Record<string, string> | undefined {
+  const extra: Record<string, string> = {};
+  if (error.tool) extra["tool"] = error.tool;
+  if (error.step) extra["step"] = error.step;
+  if (error.status !== undefined) extra["httpStatus"] = String(error.status);
+  if (error.rpcCode !== undefined) extra["rpcCode"] = String(error.rpcCode);
+  return Object.keys(extra).length > 0 ? extra : undefined;
 }
 
 /** Maps a token/MCP-layer error to the HTTP-facing `AppError` the route should throw. */
@@ -620,10 +640,16 @@ export function silpoErrorToAppError(
       // (тобто підозра на ту саму зміну контракту), другий — що не
       // відповів узагалі. Невідомий вид підписується як `unknown`, щоб
       // нова гілка в чужому API не з'їхала мовчки в купу до мережевих.
+      // У подію йдуть лише наші поля: тула, HTTP-статус, код JSON-RPC. Текст
+      // Сільпо лишається в лозі `silpo_mcp_protocol_error` (Hard Rule #21),
+      // а цих трьох досить, щоб відрізнити невалідні аргументи від відмови
+      // доступу чи протухлої сесії.
       captureSilpoFailure(
         error.kind === "protocol_error" || error.kind === "upstream_unavailable"
           ? error.kind
           : "unknown",
+        undefined,
+        error.kind === "protocol_error" ? protocolErrorExtra(error) : undefined,
       );
       return new ExternalServiceError("Сільпо тимчасово недоступний", {
         code: "SILPO_UPSTREAM_ERROR",

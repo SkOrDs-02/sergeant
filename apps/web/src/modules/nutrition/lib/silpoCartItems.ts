@@ -13,6 +13,20 @@ import type { ShoppingList } from "@sergeant/nutrition-domain";
 export interface SilpoCartSourceItem {
   name: string;
   quantity?: number;
+  /**
+   * Кількість зі списку покупок як є ("360 г"), лише для показу в рядку
+   * кошика. У `cartPreview()` не йде: див. {@link toSilpoPreviewItems}.
+   */
+  need?: string;
+}
+
+/** Форма для `POST /api/silpo/cart/preview`: без полів, потрібних лише UI. */
+export function toSilpoPreviewItems(
+  items: readonly SilpoCartSourceItem[],
+): { name: string; quantity?: number }[] {
+  return items.map(({ name, quantity }) =>
+    quantity != null ? { name, quantity } : { name },
+  );
 }
 
 /**
@@ -33,9 +47,15 @@ export function parseLeadingQuantity(raw: string): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-/** Невідмічені позиції списку покупок — вхід для `POST /api/silpo/cart/preview`. */
+/**
+ * Невідмічені позиції списку покупок — вхід для `POST /api/silpo/cart/preview`.
+ *
+ * Викликач передає список ПІСЛЯ комори (`useShoppingListPantryMath`), а не
+ * сирий: інакше в кошик ідуть позиції з «Вже вдома» з повною кількістю, а
+ * «Закінчується вдома» не йдуть зовсім.
+ */
 export function collectUncheckedShoppingItems(
-  shoppingList: ShoppingList | null | undefined,
+  shoppingList: Pick<ShoppingList, "categories"> | null | undefined,
 ): SilpoCartSourceItem[] {
   if (!shoppingList) return [];
   const out: SilpoCartSourceItem[] = [];
@@ -44,8 +64,12 @@ export function collectUncheckedShoppingItems(
       if (item.checked) continue;
       const name = (item.name ?? "").trim();
       if (!name) continue;
-      const quantity = parseLeadingQuantity(item.quantity ?? "");
-      out.push(quantity != null ? { name, quantity } : { name });
+      const rawQty = (item.quantity ?? "").trim();
+      const quantity = parseLeadingQuantity(rawQty);
+      const entry: SilpoCartSourceItem = { name };
+      if (quantity != null) entry.quantity = quantity;
+      else if (rawQty) entry.need = rawQty;
+      out.push(entry);
     }
   }
   return out;
