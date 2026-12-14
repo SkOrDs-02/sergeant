@@ -182,7 +182,7 @@
 - ~~**Середній** — SSE heartbeat (`SSE_HEARTBEAT_MS`); на жорсткому proxy read-timeout можливі обриви — tune `ping` / `flushHeaders` за потреби.~~ **Закрито (звірено 2026-11-21):** heartbeat `: ping` кожні `SSE_HEARTBEAT_MS` (дефолт 15 с, `env/env.ts:266`) — нижче за 30–60 с idle-таймауту проксі; синтез — `modules/chat/chatStream.ts:358-361`, перший хід має власний у `chatFirstTurnStream.ts`. Тюнінг — env без релізу.
 - ~~**Низький** — якщо `response.body` без `getReader()` до старту SSE — прямий `res.status(500).json` (рідкісний edge); решта stream-errors йдуть у SSE payload.~~ **Закрито (звірено 2026-11-21):** прямого 500 більше немає — `chatStream.ts:149-170` пише SSE-подію `err` і повертає `streamErrorReason: "empty_body"`, `chatFirstTurnStream.ts:177-178` повертає `reason: "empty_body"`.
 - **OK** — **`chat.test.ts`** + **`chat.stream.test.ts`** ([#900](https://github.com/Skords-01/Sergeant/pull/900), audit PR-4.A) повністю покривають handler + 17 тестів на streaming-шлях `streamAnthropicToSse`/`streamOneIterationToSse` (line-buffer, chunk-boundaries, auto-continuation, cap, partial-text, abort).
-- **Operations:** lifecycle нових tools формалізований у [`docs/governance/adr/0002-tool-lifecycle.md`](../../../governance/adr/0002-tool-lifecycle.md) (audit PR-12.D) — Proposal / Safety / Rollout / KPIs з KPI-thresholds на `chat_tool_invocations_total`.
+- **Operations:** lifecycle нових tools формалізований у [`docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md`](../../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md): спека, визначення готовності з `add-hubchat-tool.md`, стенд з касетами. Замінив ADR-0002 (фази Proposal / Safety / Rollout / KPIs не застосовувались).
 
 ### `modules/chat/coach.ts` + `coach.test.ts`
 

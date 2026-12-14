@@ -135,6 +135,7 @@ pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typechec
 - Skill: `sergeant-web-ui`, `sergeant-server-api` (правила поверхонь)
 - Playbooks: [`debug-chat-tool.md`](./debug-chat-tool.md), [`enable-prompt-caching.md`](./enable-prompt-caching.md), [`tune-system-prompt.md`](./tune-system-prompt.md)
 - Ревю: [`REVIEW.md`](../../../REVIEW.md) § «Інструменти чату»
+- Рішення про життєвий цикл: [ADR-0107](../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md)
 
 <!-- AUTO-GENERATED: PR-BACKLINKS-START -->
 

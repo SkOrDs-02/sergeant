@@ -1,8 +1,10 @@
 # ADR-0002: AI tool lifecycle (proposal → safety review → rollout → KPIs)
 
-- **Status:** Accepted
+> **Superseded by [ADR-0107](./0107-chat-tool-lifecycle-as-practiced.md) (2026-12-14).** Фази 1, 3 і 4 не застосовувались жодного разу (0 issue `tool-proposal`, 0 прапорців `AI_TOOL_*`). ADR-2.12 перенесено без змін, ADR-2.9 переглянуто. Тіло нижче є історичним записом.
+
+- **Status:** Superseded by ADR-0107
 - **Date:** 2026-04-27
-- **Last validated:** 2026-07-25 by @claude. **Next review:** 2026-10-23.
+- **Last validated:** 2026-12-14 by @claude. **Next review:** 2027-12-14.
 - **Reviewers:** @Skords-01
 - **Supersedes:** —
 - **Related:**
