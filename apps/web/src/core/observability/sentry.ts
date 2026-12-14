@@ -338,6 +338,11 @@ export async function initSentry() {
   if (initialized) return;
   const dsn = import.meta.env["VITE_SENTRY_DSN"];
   if (!dsn) return;
+  // Автоматизований браузер (Playwright-прогони проти проду, бот прев'ю
+  // Vercel на HeadlessChrome) шле в Sentry шум: обриви мережі, коли тест
+  // закриває сторінку посеред запиту (SERGEANT-WEB-1S). Людина в звичайному
+  // браузері має `navigator.webdriver === false`.
+  if (typeof navigator !== "undefined" && navigator.webdriver === true) return;
 
   const mod = await import("./sentrySdk.js");
   sentryModule = mod;
