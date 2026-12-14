@@ -1649,6 +1649,13 @@
       "canonical_owner": "docs/governance/adr/0106-sync-state-hash-reconcile.md"
     },
     {
+      "old_path": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md",
+      "new_path": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md",
+      "action": "keep",
+      "genre": "adr",
+      "canonical_owner": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md"
+    },
+    {
       "old_path": "docs/governance/adr/README.md",
       "new_path": "docs/governance/adr/README.md",
       "action": "keep",
