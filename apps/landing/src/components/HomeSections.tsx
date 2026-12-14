@@ -65,7 +65,7 @@ export function ModulesSection() {
             Витрати з банку, фото чека, виписки або вручну.
           </p>
           <p className="mt-3 text-xs leading-relaxed">
-            У звʼязках: тренування і витрати на доставку
+            Витрати на доставку видно поруч з обʼємом тренувань.
           </p>
         </a>
 
@@ -77,7 +77,7 @@ export function ModulesSection() {
           <h3 className={`${title} group-hover:underline`}>Тренування</h3>
           <p className={body}>Щоденник тренувань і порада, коли відпочити.</p>
           <p className="mt-3 text-xs leading-relaxed">
-            У звʼязках: тренування і виконання звичок
+            Обʼєм тренувань зіставляється з виконанням звичок.
           </p>
         </a>
 
@@ -89,7 +89,7 @@ export function ModulesSection() {
           <h3 className={`${title} group-hover:underline`}>Звички</h3>
           <p className={body}>Пропуск із причиною не обнуляє серію.</p>
           <p className="mt-3 text-xs leading-relaxed">
-            У звʼязках: звички, їжа і витрати
+            Виконання звичок стоїть поруч із калоріями й витратами.
           </p>
         </a>
 
@@ -101,7 +101,7 @@ export function ModulesSection() {
           <h3 className={`${title} group-hover:underline`}>Їжа</h3>
           <p className={body}>КБЖВ, навіть коли продукту немає в базі.</p>
           <p className="mt-3 text-xs leading-relaxed">
-            У звʼязках: їжа і виконання звичок
+            Калорії зіставляються з вагою і звичками.
           </p>
         </a>
       </div>
@@ -188,7 +188,8 @@ export function ConnectionsSection() {
         Звʼязки, які він помічає
       </h2>
       <p className="mt-4 max-w-2xl leading-relaxed text-muted">
-        Він порівнює записи з усіх чотирьох сфер. Коли даних замало, мовчить.
+        Він порівнює наперед задані пари сфер, їх близько двадцяти. Перший
+        звʼязок зʼявляється після десяти спільних днів.
       </p>
 
       <ConnectionExamples />
@@ -217,8 +218,8 @@ export function FounderSection() {
         </h2>
       </div>
       <p className="mt-4 leading-relaxed text-foreground">
-        Я вів чотири застосунки паралельно, і жоден не бачив цілої картини.
-        Sergeant роблю для себе і таких, як я, і користуюсь ним щодня.
+        Я вів чотири застосунки паралельно, і звʼязувати їхні цифри доводилось у
+        голові. Sergeant роблю для себе і таких, як я, і користуюсь ним щодня.
       </p>
       <p className="mt-4 text-subtle">
         – {AUTHOR_NAME}, автор Sergeant ·{" "}
