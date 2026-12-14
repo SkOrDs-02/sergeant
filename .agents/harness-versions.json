@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.23.1",
+  "current": "8.24.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1052,10 +1052,10 @@
       "agentsTestedWith": [],
       "passRateBaseline": null
     },
-    "8.23.1": {
+    "8.24.0": {
       "releasedAt": "2026-12-14",
       "changes": [
-        "bump from 8.23.0 -> 8.23.1: typo / link / freshness-only change"
+        "AGENTS.md § Прод не оновлюється сам: автодеплой прибиває коміт у Coolify (git_commit_sha), пропуск «main пішов далі» прибрано, прогони CI на main мають concurrency-групу на коміт"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
