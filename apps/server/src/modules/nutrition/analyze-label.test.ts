@@ -12,8 +12,9 @@ describe("normalizeLabelResult", () => {
           kcal_100g: 77,
           protein_100g: "3,2",
           fat_100g: 1.5,
-          carbs_100g: 12.04,
+          carbs_100g: 12.044,
           sugars_100g: 11,
+          salt_100g: "0,06",
         },
       }),
     ).toEqual({
@@ -24,13 +25,35 @@ describe("normalizeLabelResult", () => {
         kcal_100g: 77,
         protein_100g: 3.2,
         fat_100g: 1.5,
-        carbs_100g: 12,
+        carbs_100g: 12.04,
         fiber_100g: null,
         sugars_100g: 11,
         saturatedFat_100g: null,
-        salt_100g: null,
+        salt_100g: 0.06,
       },
     });
+  });
+
+  it("кДж, прочитані як ккал, перераховуються, коли макроси це підтверджують", () => {
+    // Сир кисломолочний 5%: «485 кДж (116 ккал)», Б 16, Ж 5, В 1,8.
+    const out = normalizeLabelResult({
+      isLabel: true,
+      label: { kcal_100g: 485, protein_100g: 16, fat_100g: 5, carbs_100g: 1.8 },
+    });
+    expect(out.label?.kcal_100g).toBe(116);
+  });
+
+  it("ккал, що сходяться з макросами, не чіпаються", () => {
+    const out = normalizeLabelResult({
+      isLabel: true,
+      label: {
+        kcal_100g: 544,
+        protein_100g: 6.4,
+        fat_100g: 34.3,
+        carbs_100g: 52.5,
+      },
+    });
+    expect(out.label?.kcal_100g).toBe(544);
   });
 
   it("неможливе число стає null, а не валить відповідь", () => {

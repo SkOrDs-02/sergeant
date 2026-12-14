@@ -33,6 +33,7 @@ import {
   sendPhotoRejection,
 } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
+import { checkContributionQuality } from "./productContributions.js";
 
 type AnthropicErrorPayload = { error?: { message?: string } };
 type WithAnthropicKey = Request & {
@@ -49,7 +50,9 @@ ${JSON_TEXT_STYLE_RULE}
 не оцінюй: число, якого на фото не видно або не прочитати, це null.
 
 Правила:
-- Калорійність бери в ккал. Якщо надруковано лише кДж, поділи на 4,184.
+- Калорійність бери в ккал. Часто надруковано обидва числа, наприклад
+  "485 кДж (116 ккал)": бери число біля "ккал"/"kcal", не біля "кДж"/"kJ".
+  Якщо надруковано лише кДж, поділи на 4,184.
 - Якщо таблиця дає значення лише на порцію і вказана вага порції в г чи мл,
   перерахуй на 100 г. Якщо ваги порції немає, постав null.
 - Кома в числах це десятковий роздільник: "2,5" = 2.5.
@@ -88,7 +91,9 @@ function toNumber(v: unknown, max: number): number | null {
         ? Number(v.replace(",", "."))
         : NaN;
   if (!Number.isFinite(n) || n < 0 || n > max) return null;
-  return Math.round(n * 10) / 10;
+  // Дві цифри після коми: сіль і насичені жири друкують як «0,06 г», і
+  // округлення до десятих зробило б із них 0,1.
+  return Math.round(n * 100) / 100;
 }
 
 function toText(v: unknown): string | null {
@@ -116,6 +121,20 @@ export function normalizeLabelResult(raw: Record<string, unknown>): {
   } as NutritionLabel;
   for (const [key, max] of NUMBER_FIELDS) {
     label[key] = toNumber(l[key], max);
+  }
+  // Модель інколи переписує кДж у поле ккал («485 кДж (116 ккал)» → 485).
+  // Якщо число не сходиться з макросами за Атвотером, а його перерахунок
+  // із кДж сходиться, беремо перерахунок: та сама перевірка, що й для
+  // внеску в спільну базу, інакше людина отримала б 422 на чужій помилці.
+  if (label.kcal_100g != null) {
+    const macros = { ...label, name: label.name ?? "" };
+    const fromKj = Math.round(label.kcal_100g / 4.184);
+    if (
+      !checkContributionQuality(macros).ok &&
+      checkContributionQuality({ ...macros, kcal_100g: fromKj }).ok
+    ) {
+      label.kcal_100g = fromKj;
+    }
   }
   const anyMacro =
     label.kcal_100g != null ||
