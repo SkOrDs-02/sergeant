@@ -40,7 +40,9 @@ export function NutritionLogPage({
 }: NutritionLogPageProps) {
   return (
     <SectionErrorBoundary key="page-log" title="Не вдалось показати «Щоденник»">
-      <h1 className="sr-only">{messages.nav.nutritionLog}</h1>
+      <h1 className="text-style-headline text-text">
+        {messages.nav.nutritionLog}
+      </h1>
       <LogCard
         log={log.nutritionLog}
         selectedDate={log.selectedDate}

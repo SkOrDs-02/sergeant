@@ -21,6 +21,8 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { AddMeasurementForm } from "./Measurements/AddMeasurementForm";
 import { formatNumberUk } from "@sergeant/shared";
+import { selectBodyWeightSamples } from "@sergeant/fizruk-domain";
+import { useDailyLog } from "../hooks/useDailyLog";
 import { fmt } from "../lib/numberFmt";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 
@@ -37,6 +39,7 @@ export function Measurements() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const { entries, addEntry, deleteEntry, restoreEntry } = useMeasurements();
+  const { entries: dailyLogEntries } = useDailyLog();
   const toast = useToast();
   const handleDelete = useCallback(
     (id: string) => {
@@ -96,21 +99,54 @@ export function Measurements() {
     });
   }, []);
 
-  const latest = entries[0] || null;
+  // W1-WEIGHT-SOT: вага живе у двох сховищах (заміри і денний журнал «Тіла»).
+  // «Прогрес» і «Тіло» читають обидва, а тут вага бралась лише з останнього
+  // заміру, тож після зважування в «Тілі» екрани показували різні числа
+  // (81,6 проти 81,5, аудит 2026-12-14). Рядок «Вага» бере те саме зведення.
+  const weightSamples = useMemo(
+    () => selectBodyWeightSamples(dailyLogEntries, entries),
+    [dailyLogEntries, entries],
+  );
+  const latestWeight = weightSamples[0] ?? null;
+  const record = entries[0] || null;
+  const latest = useMemo(
+    () =>
+      record && latestWeight
+        ? { ...record, weightKg: latestWeight.weightKg }
+        : record,
+    [record, latestWeight],
+  );
+  // Без жодного заміру, але з вагою з «Тіла» картка зведення все одно
+  // показує вагу; форма першого заміру при цьому лишається.
+  const summary = useMemo(
+    () =>
+      latest ??
+      (latestWeight
+        ? ({ at: latestWeight.at, weightKg: latestWeight.weightKg } as const)
+        : null),
+    [latest, latestWeight],
+  );
   const deltas = useMemo<Record<string, number>>(() => {
     const prev = entries[1] || null;
-    if (!latest || !prev) return {};
     const out: Record<string, number> = {};
-    for (const f of MEASURE_FIELDS) {
-      const a = Number(latest[f.id]);
-      const b = Number(prev[f.id]);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-      const d = a - b;
-      if (d === 0) continue;
-      out[f.id] = d;
+    if (latest && prev) {
+      for (const f of MEASURE_FIELDS) {
+        if (f.id === "weightKg") continue;
+        const a = Number(latest[f.id]);
+        const b = Number(prev[f.id]);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+        const d = a - b;
+        if (d === 0) continue;
+        out[f.id] = d;
+      }
+    }
+    const prevWeight = weightSamples[1];
+    if (latestWeight && prevWeight) {
+      const d = latestWeight.weightKg - prevWeight.weightKg;
+      if (d !== 0) out["weightKg"] = d;
     }
     return out;
-  }, [entries, latest]);
+  }, [entries, latest, latestWeight, weightSamples]);
 
   const stats = useMemo(() => {
     const total = entries?.length || 0;
@@ -298,7 +334,7 @@ export function Measurements() {
 
         {!latest && <AddMeasurementForm addEntry={addEntry} />}
 
-        {latest && (
+        {summary && (
           <Card prominence="hero" tone="fizruk" padding="none">
             <div className="p-4">
               <div className="flex items-center justify-between">
@@ -306,7 +342,10 @@ export function Measurements() {
                   <SectionHeading as="div" size="xs" variant="text">
                     {messages.fizruk.measurements.lastEntry}{" "}
                     <span className="ml-1 normal-case tracking-normal font-medium text-muted">
-                      · {stats.latestAt}
+                      ·{" "}
+                      {latest
+                        ? stats.latestAt
+                        : formatDateShort(new Date(summary.at))}
                     </span>
                   </SectionHeading>
                 </div>
@@ -315,37 +354,51 @@ export function Measurements() {
                 </div>
               </div>
               <div className="mt-3 divide-y divide-line">
-                {MEASURE_FIELDS.filter((f) => latest[f.id] != null).map((f) => (
-                  <div
-                    key={f.id}
-                    className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 py-2"
-                  >
-                    <SectionHeading as="div" size="xs" variant="text">
-                      {f.label}
-                    </SectionHeading>
-                    {}
-                    <div className="text-lg font-extrabold tabular-nums text-text mt-1">
-                      {Number.isFinite(Number(latest[f.id]))
-                        ? formatNumberUk(Number(latest[f.id]))
-                        : "—"}{" "}
-                      {f.unit}
+                {MEASURE_FIELDS.filter(
+                  (f) => (summary as Record<string, unknown>)[f.id] != null,
+                ).map((f) => {
+                  const value = (summary as Record<string, unknown>)[f.id];
+                  return (
+                    <div
+                      key={f.id}
+                      className="flex min-h-[56px] flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <SectionHeading as="div" size="xs" variant="text">
+                        {f.label}
+                      </SectionHeading>
+                      {}
+                      <div className="text-lg font-extrabold tabular-nums text-text mt-1">
+                        {Number.isFinite(Number(value))
+                          ? formatNumberUk(Number(value))
+                          : "—"}{" "}
+                        {f.unit}
+                      </div>
+                      {(() => {
+                        const delta = deltas[f.id];
+                        return delta != null ? (
+                          <div
+                            className={cn(
+                              "text-style-caption mt-1",
+                              delta > 0 ? "text-text" : "text-text",
+                            )}
+                          >
+                            {delta > 0 ? "+" : ""}
+                            {fmt(delta, 1)} {f.unit}
+                          </div>
+                        ) : null;
+                      })()}
+                      {f.id === "weightKg" &&
+                        latestWeight &&
+                        record &&
+                        latestWeight.at !== record.at && (
+                          <div className="w-full text-style-caption text-muted">
+                            {messages.fizruk.measurements.weighedOn}{" "}
+                            {formatDateShort(new Date(latestWeight.at))}
+                          </div>
+                        )}
                     </div>
-                    {(() => {
-                      const delta = deltas[f.id];
-                      return delta != null ? (
-                        <div
-                          className={cn(
-                            "text-style-caption mt-1",
-                            delta > 0 ? "text-text" : "text-text",
-                          )}
-                        >
-                          {delta > 0 ? "+" : ""}
-                          {fmt(delta, 1)} {f.unit}
-                        </div>
-                      ) : null;
-                    })()}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </Card>

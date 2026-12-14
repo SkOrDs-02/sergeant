@@ -152,7 +152,7 @@ describe("ActiveHabitsSection", () => {
     render(
       <Harness initial={defaultRoutineState()} onCreateHabit={onCreateHabit} />,
     );
-    const cta = screen.getByRole("button", { name: "Створити звичку" });
+    const cta = screen.getByRole("button", { name: "Нова звичка" });
     fireEvent.click(cta);
     expect(onCreateHabit).toHaveBeenCalledTimes(1);
   });

@@ -90,6 +90,15 @@ describe("MiniLineChart", () => {
     expect(screen.getAllByText(/\+5,0 кг/).length).toBeGreaterThanOrEqual(1);
   });
 
+  it("підписує період дельти першою точкою вікна", () => {
+    render(
+      <MiniLineChart data={points([80, 81, 79])} unit="кг" color="#00f" />,
+    );
+    expect(
+      screen.getByText((_c, el) => el?.textContent === "−1,0 кг від d0"),
+    ).toBeInTheDocument();
+  });
+
   it("shows a negative delta", () => {
     render(<MiniLineChart data={points([85, 80])} unit="кг" color="#00f" />);
     expect(screen.getAllByText(/−5,0 кг/).length).toBeGreaterThanOrEqual(1);
@@ -101,13 +110,17 @@ describe("MiniLineChart", () => {
     // positive delta.
     it("defaults to down-is-good: positive delta renders warning", () => {
       render(<MiniLineChart data={points([80, 85])} unit="кг" color="#00f" />);
-      const label = screen.getByText((_c, el) => el?.textContent === "+5,0 кг");
+      const label = screen.getByText(
+        (_c, el) => el?.textContent === "+5,0 кг від d0",
+      );
       expect(label.className).toContain("text-warning-strong");
     });
 
     it("defaults to down-is-good: negative delta renders success", () => {
       render(<MiniLineChart data={points([85, 80])} unit="кг" color="#00f" />);
-      const label = screen.getByText((_c, el) => el?.textContent === "−5,0 кг");
+      const label = screen.getByText(
+        (_c, el) => el?.textContent === "−5,0 кг від d0",
+      );
       expect(label.className).toContain("text-success-strong");
     });
 
@@ -121,7 +134,7 @@ describe("MiniLineChart", () => {
         />,
       );
       const label = screen.getByText(
-        (_c, el) => el?.textContent === "+2,0 год",
+        (_c, el) => el?.textContent === "+2,0 год від d0",
       );
       expect(label.className).toContain("text-success-strong");
       expect(label.className).not.toContain("text-warning-strong");
@@ -137,7 +150,7 @@ describe("MiniLineChart", () => {
         />,
       );
       const label = screen.getByText(
-        (_c, el) => el?.textContent === "−2,0 год",
+        (_c, el) => el?.textContent === "−2,0 год від d0",
       );
       expect(label.className).toContain("text-warning-strong");
       expect(label.className).not.toContain("text-success-strong");
@@ -152,7 +165,9 @@ describe("MiniLineChart", () => {
           deltaDirection="neutral"
         />,
       );
-      const label = screen.getByText((_c, el) => el?.textContent === "+5,0 кг");
+      const label = screen.getByText(
+        (_c, el) => el?.textContent === "+5,0 кг від d0",
+      );
       expect(label.className).not.toContain("text-success-strong");
       expect(label.className).not.toContain("text-warning-strong");
       expect(label.className).toContain("text-subtle");

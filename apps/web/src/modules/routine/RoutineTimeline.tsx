@@ -15,6 +15,7 @@ import { messages } from "@shared/i18n/uk";
 import { RoutineCalendarPanel } from "./components/RoutineCalendarPanel";
 import { RoutineHabitsPanel } from "./components/RoutineHabitsPanel";
 import { RoutineStatsPanel } from "./components/RoutineStatsPanel";
+import { routineTabLabel } from "./components/RoutineBottomNav";
 import {
   RoutineCalendarProvider,
   type RoutineCalendarActions,
@@ -83,7 +84,11 @@ export function RoutineTimeline({
         contentClassName="page-tabbar-pad routine-main-pad"
       >
         <div className="max-w-4xl mx-auto w-full pt-4 space-y-7">
-          <h1 className="sr-only">Рутина</h1>
+          {/* Видимий заголовок вкладки, як у Фініку й Фізруку (рішення власника
+              2026-12-14). Назва модуля стоїть у шапці, тут назва вкладки. */}
+          <h1 className="text-style-headline text-text">
+            {routineTabLabel(mainTab)}
+          </h1>
           {storageErrorMsg && (
             <Notice
               tone="danger"

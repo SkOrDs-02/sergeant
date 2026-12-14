@@ -3,7 +3,7 @@
  * Last validated: 2026-10-22
  * Status: Active
  *
- * Регресія ux-08: кнопка порожнього стану «Створити звичку» розмонтовується,
+ * Регресія ux-08: кнопка порожнього стану «Нова звичка» розмонтовується,
  * щойно зʼявляється перша звичка, тож `useDialogFocusTrap` не має куди
  * повернути фокус після закриття аркуша й лишав його на `<body>`. Запасна
  * ціль: заголовок «Активні звички».
@@ -61,7 +61,7 @@ describe("RoutineHabitsPanel: фокус після створення перш�
   it("повертає фокус на заголовок списку, а не на <body>", async () => {
     render(<Harness />);
     const trigger = screen.getByRole("button", {
-      name: messages.routine.createHabit,
+      name: messages.routine.newHabit,
     });
     trigger.focus();
     fireEvent.click(trigger);

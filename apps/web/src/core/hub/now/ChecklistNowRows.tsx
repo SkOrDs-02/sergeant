@@ -22,7 +22,7 @@ export interface ChecklistNowProps {
 
 /**
  * Незроблені кроки онбордингу як рядки «Зараз» (мова H): назва 16 / 600,
- * праворуч тиха дія «Відкрити» (redesign v3.1). Підпис кроку сам уже дія
+ * праворуч дія «Відкрити» з тонкою рамкою (рішення власника 2026-12-14). Підпис кроку сам уже дія
  * («Обрати програму»), тож кнопка його не повторює. Квадратика-чекбокса
  * немає (redesign v3.2, позиція 16): крок закривають дані, не рука, тож
  * закривати тут нічого. Тап лише навігація (F3). Віддає `<li>`,
@@ -46,12 +46,13 @@ export function ChecklistNowRows({ moduleId, steps }: ChecklistNowProps) {
             </span>
             {action && (
               <Button
-                variant="text"
+                variant="outline"
+                size="sm"
                 onClick={() =>
                   openHubModuleWithAction(moduleId, action as HubModuleAction)
                 }
                 aria-label={`${label}: ${step.label}`}
-                className="-mr-2 max-w-[45%] shrink-0 text-right"
+                className="max-w-[45%] shrink-0 text-right"
               >
                 {label}
               </Button>

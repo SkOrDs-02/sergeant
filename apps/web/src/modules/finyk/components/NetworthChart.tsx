@@ -135,18 +135,13 @@ function NetworthChartInner({
     i === data.length - 1 ||
     (i % labelStep === 0 && data.length - 1 - i >= labelStep);
 
-  // Value-label placement for the first/last point: anchor above the point
-  // by default, but clamp inside the viewBox and flip below the point when
-  // it sits near the top edge so the label never overlaps the card header.
-  const VALUE_LABEL_MIN_Y = 13;
-  const NEAR_TOP_THRESHOLD = PAD.top + 8;
-  const valueLabelPlacement = (i: number) => {
-    const y = py(vAt(i));
-    const nearTop = y < NEAR_TOP_THRESHOLD;
-    return nearTop
-      ? { y: y + 8, dominantBaseline: "hanging" as const }
-      : { y: Math.max(y - 5, VALUE_LABEL_MIN_Y), dominantBaseline: undefined };
-  };
+  // Підписи першого й останнього значень стоять у верхній смузі `PAD.top`,
+  // куди лінія не заходить (найвищий y точки = PAD.top), а не над самою
+  // точкою: лінія приходить у крайню точку з того самого боку, і «89,3 тис. ₴»
+  // лягав на відрізок і на точку, коли останній місяць був мінімумом
+  // (візуальний аудит 2026-12-14). Лівий кут читається як початок, правий як
+  // кінець періоду.
+  const VALUE_LABEL_Y = 13;
 
   // V-18: tween the plotted y-values so the line/area morph smoothly when the
   // series changes (e.g. account filter, new month) instead of snapping. The
@@ -299,28 +294,22 @@ function NetworthChartInner({
               </text>
             )}
             {/* Value label for first and last (hide when scrubbing to avoid overlap) */}
-            {(i === 0 || i === data.length - 1) &&
-              activeIndex === null &&
-              (() => {
-                const { y, dominantBaseline } = valueLabelPlacement(i);
-                return (
-                  <text
-                    x={px(i)}
-                    y={y}
-                    dominantBaseline={dominantBaseline}
-                    textAnchor={i === 0 ? "start" : "end"}
-                    style={{ fontSize: LABEL_FONT }}
-                    fontWeight="600"
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    paintOrder="stroke"
-                    className={cn(chartAxis.label.className, "stroke-panel")}
-                    fill={color}
-                  >
-                    {fmt(d.networth)}
-                  </text>
-                );
-              })()}
+            {(i === 0 || i === data.length - 1) && activeIndex === null && (
+              <text
+                x={px(i)}
+                y={VALUE_LABEL_Y}
+                textAnchor={i === 0 ? "start" : "end"}
+                style={{ fontSize: LABEL_FONT }}
+                fontWeight="600"
+                strokeWidth="3"
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                className={cn(chartAxis.label.className, "stroke-panel")}
+                fill={color}
+              >
+                {fmt(d.networth)}
+              </text>
+            )}
           </g>
         ))}
 

@@ -157,12 +157,11 @@ export function ProfilePage({ scrollContainer }: ProfilePageProps = {}) {
         offlineIdentity={offlineIdentity}
       />
 
-      <div className="flex justify-end -mt-2">
+      <div className="flex justify-end">
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
-          className="text-muted"
           disabled={loggingOut}
           loading={loggingOut}
           onClick={() => setConfirmingLogout(true)}
