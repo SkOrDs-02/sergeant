@@ -139,12 +139,12 @@
     "sergeant-review-and-merge": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "cc2b5d9756e2ed40d3b0583ac1de9580e4066b75e60b13dee15b650fad8f1667"
+      "computedHash": "7d26212305ac6aefdc5d605a49888e89fddb1e8fdce7d938c9a9ca9ad8e93d13"
     },
     "sergeant-review-squad": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "7efcabef244323d737f1db35725b35868656913dcdeb6ffa00848212885c7acb"
+      "computedHash": "ae202efaa8a6e4f8d4e4387c99433e162eaafa68e3e18e5402e42b6732af2822"
     },
     "sergeant-security-audit": {
       "source": "local",
