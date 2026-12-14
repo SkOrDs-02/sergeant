@@ -511,6 +511,7 @@ export function useChatSend({
           // підтвердження в кожному з них розповзлось би шістьма копіями.
           const confirmItems = destructiveConfirmItems(toolCalls, {
             userMessage: msg,
+            fileTurn: files.length > 0,
           });
           if (
             confirmItems.length > 0 &&
@@ -612,6 +613,7 @@ export function useChatSend({
               const second = await runSecondToolRound(outcome.data, {
                 confirm: requestDestructiveConfirm,
                 onExecuting: (names) => setStep(describeToolStep(names)),
+                fileTurn: files.length > 0,
               });
               if (second.kind === "cancelled") {
                 // Перший раунд лише шукав, тож справді нічого не змінено.
