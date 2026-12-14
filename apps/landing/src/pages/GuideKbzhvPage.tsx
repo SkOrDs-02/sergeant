@@ -132,10 +132,15 @@ export default function GuideKbzhvPage() {
         <section>
           <h2 className={h2}>Скільки похибки можна собі дозволити</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Стабільна похибка майже не заважає. Якщо ти щоразу занижуєш олію на
-            однакову величину, тиждень із тижнем однаково порівнюються і тренд
-            видно. Заважає похибка, що стрибає: пів тижня зважуєш, пів тижня
-            оцінюєш на око, і два числа поруч уже про різне.
+            Похибка, однакова щодня, тренду не ламає. Ламає та, що стрибає між
+            способами запису, докладніше в{" "}
+            <a
+              href="/guides/foto-kalorii"
+              className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              гайді про калорії з фото
+            </a>
+            .
           </p>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Якщо один запис займає більше 20 секунд, на третьому тижні ти його

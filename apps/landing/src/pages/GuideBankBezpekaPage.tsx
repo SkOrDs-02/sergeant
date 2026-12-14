@@ -4,7 +4,7 @@ import GuideHomeModule from "../components/GuideHomeModule";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
-import { EXPORT_CLAIM } from "../content/exportClaim";
+import ExportClaimShort from "../components/ExportClaimShort";
 import { NO_SALE_CLAIM } from "../content/noSaleClaim";
 import { AUTHOR_NAME, AUTHOR_JSON_LD } from "../content/author";
 
@@ -42,7 +42,7 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   {
     q: "Чи можна забрати свої дані",
     why: "Експорт у стандартні формати страхує на всі випадки: переїзд, підозра, закриття сервісу. Питай про формат: «доступ до даних» буває й через скриншот.",
-    sergeant: EXPORT_CLAIM,
+    sergeant: <ExportClaimShort />,
   },
   {
     q: "Що сервіс бачить, а що ні",

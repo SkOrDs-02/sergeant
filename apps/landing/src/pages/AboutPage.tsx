@@ -4,7 +4,7 @@ import TelegramCta from "../components/TelegramCta";
 import { telegramStartLink } from "../lib/links";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import { AUTHOR_NAME } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 export default function AboutPage() {
   usePageMeta({
@@ -32,7 +32,7 @@ export default function AboutPage() {
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-foreground">
           Sergeant – український застосунок для грошей, тренувань, звичок і їжі.
-          Він показує, як вони впливають одне на одне.
+          Він показує, що в цих сферах збігається в часі.
         </p>
       </section>
 
@@ -66,9 +66,9 @@ export default function AboutPage() {
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
               Відстежувати можна й сон, настрій, читання, воду. У Sergeant
-              чотири сфери, бо кожна щодня лишає слід майже без зусиль і помітно
-              впливає на інші: гроші записує банк, а їжа, тренування і звички
-              записуються за секунди.
+              чотири сфери, бо кожна щодня лишає слід майже без зусиль і
+              перетинається з іншими: гроші записує банк, а їжа, тренування і
+              звички записуються за секунди.
             </p>
           </div>
 
@@ -82,7 +82,8 @@ export default function AboutPage() {
               розповзтись на всі боки.
             </p>
             <p className="mt-4 leading-relaxed text-foreground">
-              {MOBILE_CLAIM} Обіцяти дві повноцінні версії одночасно не буду.
+              {MOBILE_CLAIM_SHORT} Обіцяти дві повноцінні версії одночасно не
+              буду.
             </p>
           </div>
 

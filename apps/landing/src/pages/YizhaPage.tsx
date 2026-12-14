@@ -4,7 +4,7 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 import { FREE_LIMITS } from "../content/freeLimitsClaim";
 
 const FORMATS = [
@@ -25,7 +25,7 @@ const BOUNDARIES = [
   "Не купує сам: оформлення й оплата лишаються тобі в застосунку магазину.",
   "Комора не шле сповіщень: позиція, що вичерпується, отримує позначку «Закінчується» і сама додається в список покупок.",
   "Ціль КБЖВ лишається орієнтиром: залишок показується без оцінок.",
-  MOBILE_CLAIM,
+  MOBILE_CLAIM_SHORT,
 ];
 
 const GUIDES = [
@@ -70,10 +70,9 @@ export default function YizhaPage() {
         Харчування: що рахує код, а що вгадує модель
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
-        Третини української полиці немає в жодній міжнародній базі, а те, що є,
-        часто без білків і жирів. Харчування рахує калорії й КБЖВ за власною
-        українською базою, штрихкодом, збереженими стравами і фото з
-        уточненнями.
+        Українські продукти міжнародні бази знаходять через раз, і часто без
+        білків і жирів. Харчування рахує калорії й КБЖВ за власною українською
+        базою, штрихкодом, збереженими стравами і фото з уточненнями.
       </p>
       <p className="mt-3 text-sm text-subtle">
         Оновлено{" "}
@@ -222,7 +221,7 @@ export default function YizhaPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/nutrition.webp"
             alt="Огляд Їжі: три прийоми їжі за сьогодні, 785 ккал лишилось на вечерю, білки 62 з 120 г, жири 28 з 60 г, вуглеводи 143 з 230 г, калорії за тиждень і вода за день"

@@ -4,7 +4,7 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 const METRICS = [
   "Тоннаж: вага × повторення за тренування і за тиждень.",
@@ -28,7 +28,7 @@ const NOT_YET = [
   "Не враховує оцінку зусилля у втомі: пʼять підходів на межі й пʼять упівсили дають однакову втому.",
   "Не діагностує й не лікує. Позначка болю лише прибирає навантаження з порад.",
   "Не нагадує про забуту позначку. Зона, яку ти позначив і не зняв, мовчки лишається поза порадами.",
-  MOBILE_CLAIM,
+  MOBILE_CLAIM_SHORT,
 ];
 
 export default function TrenuvanniaPage() {
@@ -198,7 +198,7 @@ export default function TrenuvanniaPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/fizruk.webp"
             alt="Завершене тренування у Фізруку: пʼять вправ, 15 підходів, обʼєм 7 500 кг×повторення і підходи кожної вправи"

@@ -4,7 +4,7 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 const WAYS = [
   {
@@ -166,7 +166,7 @@ export default function ZvychkyPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Де це вже працює</h2>
-        <p className={body}>Усе описане – у веб-версії. {MOBILE_CLAIM}</p>
+        <p className={body}>{MOBILE_CLAIM_SHORT}</p>
         <p className={body}>
           День із причиною не рахується ніде: ні в календарі, ні у відсотку
           виконання, ні в зведенні на сторінці статистики.
@@ -193,7 +193,7 @@ export default function ZvychkyPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/routine.webp"
             alt="Денний звіт Рутини: три виконані звички і пропуск «Розтяжки» з причиною «Не було часу», який не ламає серію"

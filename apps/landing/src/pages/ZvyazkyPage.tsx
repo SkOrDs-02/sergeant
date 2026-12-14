@@ -57,9 +57,9 @@ export default function ZvyazkyPage() {
         Звʼязки між сферами
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
-        Окремі трекери показують цифри. Кожен – свою. Скільки я витратив.
-        Скільки підняв. Скільки зʼїв. Три застосунки, три графіки, і жоден не
-        відповідає на питання, чому тиждень вийшов таким, яким вийшов.
+        Витрати, тренування, звички і їжа зазвичай живуть у чотирьох
+        застосунках, і жоден не бачить решти, тож питання, чому тиждень вийшов
+        таким, лишається без відповіді.
       </p>
       <p className="mt-4 max-w-2xl leading-relaxed text-muted">
         Застосунок тримає всі чотири сфери разом і показує звʼязки між ними,
@@ -149,7 +149,7 @@ export default function ZvyazkyPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/zvyazky.webp"
             alt="Вкладка «Звʼязки»: витрати у Фініку і звички в Рутині на рівні «поки що збіг» за 24 спостереження, коли тримаєш звички, витрачаєш менше, і найпослідовніший місяць за звичками, 85 %"

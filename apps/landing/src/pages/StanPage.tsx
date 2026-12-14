@@ -3,7 +3,7 @@ import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import TelegramCta from "../components/TelegramCta";
 import { formatDateUk } from "../lib/dates";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { EXPORT_CLAIM } from "../content/exportClaim";
+import { EXPORT_CLAIM_SHORT } from "../content/exportClaim";
 import { MOBILE_CLAIM } from "../content/mobileClaim";
 import { STATUS_UPDATED } from "../content/statusUpdated";
 
@@ -32,7 +32,7 @@ const SOON = [
  */
 const PROBLEMS = [
   {
-    text: EXPORT_CLAIM,
+    text: EXPORT_CLAIM_SHORT,
     href: "/vyhid",
     label: "Забрати свої дані",
   },

@@ -4,7 +4,7 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 /**
  * Модуль Фінік. Рішення фаундера 2026-08-30 (site-ia §10 п. 7): входів
@@ -65,7 +65,7 @@ const BOUNDARIES = [
   "Не рахує ФОП: ні бізнес-обліку, ні податкової звітності.",
   "Автосинхронізація лише з Monobank. Інші банки заводяться випискою файлом або чеками.",
   "Позначка «в операції є чек» зберігається лише на пристрої, де знято чек.",
-  MOBILE_CLAIM,
+  MOBILE_CLAIM_SHORT,
 ];
 
 const GUIDES = [
@@ -301,7 +301,7 @@ export default function HroshiPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/finyk.webp"
             alt="Огляд Фініка: сьогодні ще можна витратити 1 909 ₴ із плану дня 2 900 ₴, за місяць витрачено 31 493 ₴ із 45 000 ₴, капітал 24 500 ₴ і сьогоднішні операції"
