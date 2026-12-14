@@ -81,7 +81,7 @@ describe("стан ліміту: хаб-картка, рекомендація �
     // Рекомендація показує суму з копійками (`maximumFractionDigits: 2`),
     // тож 807,5 − 500 = «307,5 ₴», а не округлені 308.
     expect(over?.title).toContain(
-      `перевищено на ${formatNumberUk(expected.exceededBy, { maximumFractionDigits: 2 })} ₴`,
+      `перевищено на ${formatNumberUk(expected.exceededBy, { maximumFractionDigits: 2 })}\u202F₴`,
     );
 
     const { result } = renderHook(() =>

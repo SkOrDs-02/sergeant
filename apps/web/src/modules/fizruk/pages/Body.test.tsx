@@ -129,7 +129,7 @@ describe("Body page", () => {
     render(<Body />);
     expect(screen.getByRole("button", { name: "Записати" })).toBeDisabled();
     expect(
-      screen.getByText("Запис порожній. Заповни хоч одне поле."),
+      screen.getByText("Щоб записати, заповни хоч одне поле."),
     ).toBeInTheDocument();
   });
 

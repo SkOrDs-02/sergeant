@@ -48,8 +48,12 @@ export const budgetLimitsRule: Rule<FinanceContext> = {
           priority: 90,
           severity: "danger" as const,
           icon: "flag",
-          title: `Бюджет «${catLabel}» перевищено на ${formatNumberUk(usage.spent - usage.limit, { maximumFractionDigits: 2 })} ₴`,
-          body: `Витрачено ${formatNumberUk(Math.round(usage.spent))} ₴ з ${formatNumberUk(Math.round(usage.limit))} ₴`,
+          // Обидві суми з копійками: заголовок показує точне перевищення, і
+          // округлений до гривні «Витрачено» з ним не сходився (4 792 − 3 000
+          // ≠ 1 791,5, аудит екранів з даними 2026-12-14). Вузький нерозривний
+          // пробіл не дає «₴» переноситись окремим рядком.
+          title: `Бюджет «${catLabel}» перевищено на ${formatNumberUk(usage.spent - usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
+          body: `Витрачено ${formatNumberUk(usage.spent, { maximumFractionDigits: 2 })}\u202F₴ з ${formatNumberUk(usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
           action: "finyk",
           actionHash,
           // Ліміт уже пробито — часто це означає, що є ще незафіксовані

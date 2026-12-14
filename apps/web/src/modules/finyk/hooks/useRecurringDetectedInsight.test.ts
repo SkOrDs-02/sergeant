@@ -50,6 +50,31 @@ describe("useRecurringDetectedInsight", () => {
     expect(result.current!.title).toContain("Netflix");
   });
 
+  it("каже частоту, яку знайшов детектор, а не завжди «щомісяця»", () => {
+    const monthly = renderHook(() =>
+      useRecurringDetectedInsight({
+        transactions: [
+          tx("n1", 5, 39900),
+          tx("n2", 35, 39900),
+          tx("n3", 65, 39900),
+        ],
+      }),
+    );
+    expect(monthly.result.current!.subtitle).toContain("щомісяця");
+
+    const weekly = renderHook(() =>
+      useRecurringDetectedInsight({
+        transactions: [
+          tx("w1", 1, 39900),
+          tx("w2", 8, 39900),
+          tx("w3", 15, 39900),
+        ],
+      }),
+    );
+    expect(weekly.result.current!.subtitle).toContain("щотижня");
+    expect(weekly.result.current!.subtitle).not.toContain("щомісяця");
+  });
+
   it("веде на Планування з розкритим блоком, а не на Активи", () => {
     // Регресія 2026-09-13: підписки й «Можливі підписки» переїхали з
     // «Активів» у «Планування» ще 2026-09-03, а інсайт лишився вести на

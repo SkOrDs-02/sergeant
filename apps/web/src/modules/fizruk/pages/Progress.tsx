@@ -310,7 +310,9 @@ export function Progress({ onNavigate }: ProgressProps) {
             </h1>
             <p className="text-style-caption text-muted mt-0.5">
               {quickStats.latestWorkoutAt !== "—"
-                ? `Останнє: ${quickStats.latestWorkoutAt} · ${quickStats.prsCount} PR`
+                ? // Лічильник PR стоїть праворуч; «· 3 PR» після дати читався
+                  // як рекорди саме того тренування (аудит 2026-12-14).
+                  `Останнє тренування: ${quickStats.latestWorkoutAt}`
                 : "Аналітика тренувань"}
             </p>
           </div>
