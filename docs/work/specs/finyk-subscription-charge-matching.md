@@ -1,7 +1,7 @@
 # SPEC: Фінік, підписка бачить своє списання; дії в «Найближчих платежах»
 
 > **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-01-14.
-> **Status:** Active
+> **Status:** Implemented ([#1793](https://github.com/SkOrDs-02/sergeant/pull/1793))
 
 ## Проблема
 
