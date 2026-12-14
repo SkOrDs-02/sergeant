@@ -211,8 +211,10 @@ export const nutritionPhotoRejectedTotal = new client.Counter({
  * M8 — chat tool_result content matched a prompt-injection marker (`ignore
  * previous instructions`, `<system>`, `act as ...`). Лічильник інкрементиться
  * один раз на tool_result; `tool` — whitelisted tool name (з `TOOLS`-реєстру)
- * або `unknown` для orphan-блоків. Cardinality dominated by кількістю tools
- * (~25), безпечно для Prometheus.
+ * або `unknown` для orphan-блоків, плюс два сталі значення: `user_context`
+ * (клієнтський `context`) і `attachments` (вміст прикладених файлів у
+ * репліці людини, `scanAttachmentFences`). Cardinality обмежена реєстром,
+ * безпечно для Prometheus.
  *
  * See `docs/security/hardening/M8-prompt-injection-tool-output.md`.
  */
