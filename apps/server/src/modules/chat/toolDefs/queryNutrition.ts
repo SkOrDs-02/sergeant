@@ -83,7 +83,7 @@ export const QUERY_NUTRITION_TOOLS: AnthropicTool[] = [
   {
     name: "query_recipes",
     description:
-      "Збережені рецепти з id, порціями й КБЖВ на порцію. Read-only. Для 'які в мене рецепти?', перед delete_recipe чи log_recipe.",
+      "Збережені рецепти з id, порціями й КБЖВ на порцію. Read-only. Для 'які в мене рецепти?', перед delete_recipe чи log_recipe. Не для списку покупок з рецепта: build_shopping_list бере назву сам.",
     input_schema: {
       type: "object",
       properties: {
