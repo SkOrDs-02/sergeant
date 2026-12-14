@@ -583,7 +583,7 @@ export const fizrukPageMessages = {
     hoursUnit: "год",
     formAriaLabel: "Записати показники",
     formHeading: "Записати сьогодні",
-    entryEmpty: "Щоб записати, заповни хоч одне поле.",
+    entryEmpty: "Заповни хоч одне поле.",
     weightLabel: "Вага (кг)",
     sleepLabel: "Сон (год)",
     energyLevel: "Рівень енергії",
