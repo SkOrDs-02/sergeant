@@ -37,14 +37,17 @@ export function isWeightedMatch(match: QtyMatch | undefined): boolean {
 /**
  * Крок степера: кілограми для вагового, 1 штука для фасованого.
  *
- * Крок вагового береться з каталогу лише в межах (0; 1] кг. Живого хіта з
- * `step` ми ще не бачили, а тула кошика описує його в кілограмах («0.5 for
- * 500g step»); крок 100 у грамах тут дав би степер по 100 кг.
+ * Крок вагового береться з каталогу лише в межах [1 г; 1 кг]. Живого хіта
+ * з `step` ми ще не бачили, а тула кошика описує його в кілограмах («0.5
+ * for 500g step»); крок 100 у грамах тут дав би степер по 100 кг. Нижня
+ * межа 0,001 кг тримає всю арифметику кроку в трьох знаках (`round3`).
  */
 export function qtyStep(match: QtyMatch | undefined): number {
   if (!isWeightedMatch(match)) return 1;
   const step = match?.step;
-  return step != null && step > 0 && step <= 1 ? step : DEFAULT_WEIGHT_STEP_KG;
+  return step != null && step >= 0.001 && step <= 1
+    ? step
+    : DEFAULT_WEIGHT_STEP_KG;
 }
 
 /** Найменша кількість, яку можна покласти: один крок. */

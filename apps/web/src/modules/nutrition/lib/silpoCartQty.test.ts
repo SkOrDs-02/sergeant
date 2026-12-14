@@ -40,6 +40,7 @@ describe("seedQty", () => {
 
   it("крок вагового поза (0; 1] кг не довіряємо: 100 г", () => {
     expect(qtyStep({ weighted: true, step: 100 })).toBe(0.1);
+    expect(qtyStep({ weighted: true, step: 0.0001 })).toBe(0.1);
     expect(qtyStep({ weighted: true, step: 0.5 })).toBe(0.5);
   });
 

@@ -124,7 +124,9 @@ export function useSilpoCart({ enabled, items, needs }: UseSilpoCartParams) {
   const [seededData, setSeededData] = useState<SilpoCartPreviewResponse | null>(
     null,
   );
-  if (previewQuery.data && previewQuery.data !== seededData) {
+  // Лише поки шіт відкритий: закритий рендер засіяв би кількість із
+  // потреби, яка до наступного відкриття може змінитись.
+  if (enabled && previewQuery.data && previewQuery.data !== seededData) {
     const next: Record<number, RowLocalState> = {};
     previewQuery.data.results.forEach((r, i) => {
       const top = pickDefaultMatch(r.matches);
