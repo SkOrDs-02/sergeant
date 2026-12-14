@@ -69,6 +69,8 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
       "export_module_data",
       "forget",
       "remember",
+      // Аудит безпеки 2026-12: пуш із довільним текстом у майбутньому.
+      "set_one_time_reminder",
       // 2026-12-04: «скасуй останнє». Гейт знімає лише веб і лише на пряме
       // прохання людини в першому ході (`hub/chat/undoRequest.ts`).
       "undo_last_action",
@@ -102,8 +104,13 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
     }
   });
 
-  it("B21: remember / create_transaction / export_module_data вимагають підтвердження", () => {
-    for (const id of ["remember", "create_transaction", "export_module_data"]) {
+  it("B21: remember / create_transaction / export_module_data / set_one_time_reminder вимагають підтвердження", () => {
+    for (const id of [
+      "remember",
+      "create_transaction",
+      "export_module_data",
+      "set_one_time_reminder",
+    ]) {
       expect(requiresConfirmation(id), id).toBe(true);
       expect(isRiskyTool(id), id).toBe(true);
     }

@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@sergeant/api-client";
+import { requiresConfirmation } from "@sergeant/shared";
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
@@ -25,6 +26,7 @@ import {
   setOneTimeReminder,
   toDeviceOffsetIso,
 } from "./chatReminderActions";
+import { destructiveConfirmItems } from "../../hub/chat/secondToolRound";
 
 const NOW = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04 10:00 за поясом пристрою
 
@@ -103,6 +105,24 @@ describe("parseReminderDueAt / toDeviceOffsetIso", () => {
 });
 
 describe("set_one_time_reminder", () => {
+  it("виконується лише після згоди людини (TOOL_RISK, аудит безпеки 2026-12)", () => {
+    expect(requiresConfirmation("set_one_time_reminder")).toBe(true);
+    expect(
+      destructiveConfirmItems([
+        {
+          id: "t1",
+          name: "set_one_time_reminder",
+          input: { text: "Оренда", due_at: "2026-12-11T18:00" },
+        },
+      ]),
+    ).toEqual([
+      {
+        name: "set_one_time_reminder",
+        summary: "«Оренда» на 2026-12-11 18:00",
+      },
+    ]);
+  });
+
   it("шле серверу ISO з офсетом і називає дату, час і текст", async () => {
     h.create.mockResolvedValue({ reminder: dto(), push_ready: true });
     const out = await set({

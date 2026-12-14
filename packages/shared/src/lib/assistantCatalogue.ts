@@ -1773,6 +1773,8 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     ],
     prompt: "Нагадай: ",
     requiresInput: true,
+    // Пуш із довільним текстом у майбутньому: чат питає згоду (TOOL_RISK).
+    risky: true,
     requiresOnline: true,
     aiHint: "разове, з датою",
   },

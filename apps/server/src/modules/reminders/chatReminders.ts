@@ -15,7 +15,7 @@ import {
   type ChatReminderDto,
   type ChatReminderStatus,
 } from "@sergeant/shared";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import { AppError, NotFoundError, ValidationError } from "../../obs/errors.js";
 
@@ -72,12 +72,31 @@ export interface CreateChatReminderInput {
 }
 
 /**
- * Створити нагадування. Перевіряє вікно `due_at` і ліміт активних одним
- * атомарним `INSERT ... SELECT ... WHERE count < ліміт`, тож паралельні
- * запити не пробивають стелю.
+ * Транзакційний advisory-лок на ліміт активних нагадувань людини. Простір
+ * ключів `(hashtext('chat_reminders'), hashtext(userId))` окремий від
+ * `mono_user` і `sync_op_log`; знімається на COMMIT/ROLLBACK сам.
+ */
+export async function lockChatRemindersUser(
+  client: Pick<PoolClient, "query">,
+  userId: string,
+): Promise<void> {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtext('chat_reminders'), hashtext($1))",
+    [userId],
+  );
+}
+
+/**
+ * Створити нагадування. Перевіряє вікно `due_at` і ліміт активних.
+ *
+ * AI-CONTEXT: сам `INSERT ... SELECT ... WHERE count < ліміт` під READ
+ * COMMITTED НЕ атомарний: два паралельні запити бачать однаковий знімок
+ * `count` і обидва вставляють, стеля пробивається. Тому вставка йде в
+ * транзакції після advisory-лока на людину (`lockChatRemindersUser`):
+ * друга транзакція чекає COMMIT першої і рахує вже з її рядком.
  */
 export async function createChatReminder(
-  pool: Pick<Pool, "query">,
+  pool: Pick<Pool, "query" | "connect">,
   input: CreateChatReminderInput,
 ): Promise<{ reminder: ChatReminderDto; pushReady: boolean }> {
   const now = input.now ?? new Date();
@@ -101,15 +120,7 @@ export async function createChatReminder(
     );
   }
 
-  const { rows } = await pool.query<ChatReminderRow>(
-    `INSERT INTO chat_reminders (user_id, body, due_at)
-     SELECT $1, $2, $3
-      WHERE (SELECT count(*) FROM chat_reminders
-              WHERE user_id = $1 AND status = 'pending') < $4
-     RETURNING id, user_id, body, due_at, status, created_at, sent_at`,
-    [input.userId, input.body, input.dueAt, CHAT_REMINDER_MAX_PENDING],
-  );
-  const row = rows[0];
+  const row = await insertUnderCap(pool, input);
   if (!row) {
     throw new AppError(
       `Забагато активних нагадувань (максимум ${CHAT_REMINDER_MAX_PENDING}). Скасуй якесь і спробуй ще раз.`,
@@ -122,6 +133,41 @@ export async function createChatReminder(
   };
 }
 
+async function insertUnderCap(
+  pool: Pick<Pool, "connect">,
+  input: CreateChatReminderInput,
+): Promise<ChatReminderRow | undefined> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await lockChatRemindersUser(client, input.userId);
+    const { rows } = await client.query<ChatReminderRow>(
+      `INSERT INTO chat_reminders (user_id, body, due_at)
+       SELECT $1, $2, $3
+        WHERE (SELECT count(*) FROM chat_reminders
+                WHERE user_id = $1 AND status = 'pending') < $4
+       RETURNING id, user_id, body, due_at, status, created_at, sent_at`,
+      [input.userId, input.body, input.dueAt, CHAT_REMINDER_MAX_PENDING],
+    );
+    await client.query("COMMIT");
+    return rows[0];
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Початкова помилка важливіша за збій відкату.
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Список нагадувань людини, до 200. Активні йдуть першими за `due_at` від
+ * найближчого, історія (`sent`/`cancelled`) після них від найновішого: без
+ * фільтра стеля 200 інакше з'їдалась найстарішою історією.
+ */
 export async function listChatReminders(
   pool: Pick<Pool, "query">,
   userId: string,
@@ -131,7 +177,9 @@ export async function listChatReminders(
     `SELECT id, user_id, body, due_at, status, created_at, sent_at
        FROM chat_reminders
       WHERE user_id = $1 AND ($2::text IS NULL OR status = $2)
-      ORDER BY due_at ASC, id ASC
+      ORDER BY (status <> 'pending') ASC,
+               CASE WHEN status = 'pending' THEN due_at END ASC,
+               due_at DESC, id ASC
       LIMIT 200`,
     [userId, status ?? null],
   );

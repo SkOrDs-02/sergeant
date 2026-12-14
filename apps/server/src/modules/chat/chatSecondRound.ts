@@ -1,10 +1,10 @@
-import { isStateMutatingTool } from "@sergeant/shared";
 import { env } from "../../env.js";
 import { logger } from "../../obs/logger.js";
 import type { AnthropicContentBlock } from "./chatShared.js";
 import { callAnthropicWithContinuation } from "./chatUpstream.js";
 import { firstTurnReasoningPayload } from "./chatReasoning.js";
 import {
+  SECOND_ROUND_WRITE_TOOL_NAMES,
   buildSecondRoundToolsPayload,
   toolNamesFromRawCalls,
 } from "./promptCache.js";
@@ -69,7 +69,9 @@ export function isSecondRoundEligible(toolCallsRaw: unknown): boolean {
 }
 
 /**
- * Приймає відповідь другого раунду, лише якщо кожен її виклик є записом.
+ * Приймає відповідь другого раунду, лише якщо кожен її виклик є записом із
+ * `SECOND_ROUND_WRITE_TOOL_NAMES` (модель могла назвати інструмент, якого їй
+ * не пропонували).
  * Читання в другому раунді означало б третій хід за даними, тож такої
  * відповіді не приймаємо зовсім: далі звичайний синтез.
  */
@@ -80,7 +82,8 @@ export function pickSecondRoundWrites(
   const toolUses = content.filter((b) => b.type === "tool_use");
   if (toolUses.length === 0 || toolUses.length > maxToolUses) return null;
   const allWrites = toolUses.every(
-    (b) => typeof b.name === "string" && isStateMutatingTool(b.name),
+    (b) =>
+      typeof b.name === "string" && SECOND_ROUND_WRITE_TOOL_NAMES.has(b.name),
   );
   return allWrites ? toolUses : null;
 }

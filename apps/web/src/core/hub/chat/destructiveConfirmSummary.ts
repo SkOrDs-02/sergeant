@@ -99,6 +99,18 @@ export function summarizeDestructiveToolInput(
       if (!fact) return undefined;
       return `«${fact.length > 80 ? `${fact.slice(0, 79)}…` : fact}»`;
     }
+    case "set_one_time_reminder": {
+      // Людина бачить і текст пушу, і момент: саме текст міг прийти з чужого
+      // тексту (аудит безпеки 2026-12), тож показуємо його до згоди.
+      const rawText = input["text"];
+      const text = typeof rawText === "string" ? rawText.trim() : "";
+      if (!text) return undefined;
+      const shown = `«${text.length > 80 ? `${text.slice(0, 79)}…` : text}»`;
+      const rawDue = input["due_at"];
+      const due =
+        typeof rawDue === "string" ? rawDue.trim().replace("T", " ") : "";
+      return due ? `${shown} на ${due}` : shown;
+    }
     case "create_transaction": {
       const amount = Number(input["amount"]);
       if (!Number.isFinite(amount)) return undefined;

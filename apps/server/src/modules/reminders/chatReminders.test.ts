@@ -29,7 +29,14 @@ function poolWith(
   handler: (sql: string, params?: unknown[]) => { rows: unknown[] },
 ) {
   const query = vi.fn(async (sql: string, p?: unknown[]) => handler(sql, p));
-  return { query, pool: { query } as unknown as Pool };
+  const release = vi.fn();
+  const connect = vi.fn(async () => ({ query, release }));
+  return {
+    query,
+    release,
+    connect,
+    pool: { query, connect } as unknown as Pool,
+  };
 }
 
 describe("serializeChatReminder", () => {
@@ -94,6 +101,46 @@ describe("createChatReminder", () => {
     ).resolves.toBeDefined();
   });
 
+  it("вставка йде в транзакції під advisory-локом на людину", async () => {
+    const pool = poolWith(ok);
+    await createChatReminder(pool.pool, {
+      userId: "u1",
+      body: "x",
+      dueAt: new Date("2026-12-05T16:00:00Z"),
+      now: NOW,
+    });
+    const sqls = pool.query.mock.calls.map((c) => String(c[0]));
+    const begin = sqls.indexOf("BEGIN");
+    const lock = sqls.findIndex((q) => q.includes("pg_advisory_xact_lock"));
+    const insert = sqls.findIndex((q) => q.includes("INSERT"));
+    const commit = sqls.indexOf("COMMIT");
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeGreaterThan(begin);
+    expect(insert).toBeGreaterThan(lock);
+    expect(commit).toBeGreaterThan(insert);
+    expect(pool.query.mock.calls[lock]?.[1]).toEqual(["u1"]);
+    expect(pool.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("на збої вставки робить ROLLBACK і звільняє клієнта", async () => {
+    const pool = poolWith((sql) => {
+      if (sql.includes("INSERT")) throw new Error("boom");
+      return { rows: [] };
+    });
+    await expect(
+      createChatReminder(pool.pool, {
+        userId: "u1",
+        body: "x",
+        dueAt: new Date("2026-12-05T16:00:00Z"),
+        now: NOW,
+      }),
+    ).rejects.toThrow("boom");
+    const sqls = pool.query.mock.calls.map((c) => String(c[0]));
+    expect(sqls).toContain("ROLLBACK");
+    expect(sqls).not.toContain("COMMIT");
+    expect(pool.release).toHaveBeenCalledTimes(1);
+  });
+
   it("на ліміті активних віддає 409 REMINDER_LIMIT", async () => {
     const pool = poolWith(() => ({ rows: [] }));
     await expect(
@@ -113,6 +160,16 @@ describe("listChatReminders", () => {
     const out = await listChatReminders(pool.pool, "u1", "pending");
     expect(out).toHaveLength(1);
     expect(pool.query.mock.calls[0]?.[1]).toEqual(["u1", "pending"]);
+  });
+
+  it("активні першими від найближчого, історія від найновішої", async () => {
+    const pool = poolWith(() => ({ rows: [] }));
+    await listChatReminders(pool.pool, "u1", undefined);
+    const sql = String(pool.query.mock.calls[0]?.[0]).replace(/\s+/g, " ");
+    expect(sql).toContain(
+      "ORDER BY (status <> 'pending') ASC, CASE WHEN status = 'pending' THEN due_at END ASC, due_at DESC",
+    );
+    expect(pool.query.mock.calls[0]?.[1]).toEqual(["u1", null]);
   });
 });
 

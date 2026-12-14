@@ -22,7 +22,10 @@ import {
   type AssertAiQuotaOptions,
   type QuotaBudget,
 } from "./aiQuotaBudget.js";
-import { tryConsumeRoundTripTicket } from "./chatRoundTripTicket.js";
+import {
+  tryConsumeRoundTripTicket,
+  type WithRoundTripRound,
+} from "./chatRoundTripTicket.js";
 import {
   AI_QUOTA_ENDPOINT,
   WEEKLY_METERS,
@@ -336,13 +339,18 @@ export async function assertAiQuota(
   // сам видає квитки (`options.allowRoundTripTicket`, тільки `/api/chat`), і
   // лише на запиті форми «tool_results + tool_calls_raw» — див.
   // `tryConsumeRoundTripTicket`.
-  if (
-    options.allowRoundTripTicket === true &&
-    meter === "ai" &&
-    sessionUser &&
-    tryConsumeRoundTripTicket(req, sessionUser.id)
-  ) {
-    return true;
+  //
+  // На `/api/chat` квиток уже погашено в обгортці rate-limit-у
+  // (`claimRoundTripTicket`, `routes/chat.ts`) синхронно з рішенням обійти
+  // ліміт: тоді раунд лежить на `req.aiRoundTripRound`, і другого погашення
+  // немає. Погашення тут лишається для запиту, якого обгортка не гасила.
+  if (options.allowRoundTripTicket === true && meter === "ai") {
+    if ((req as Request & WithRoundTripRound).aiRoundTripRound !== undefined) {
+      return true;
+    }
+    if (sessionUser && tryConsumeRoundTripTicket(req, sessionUser.id)) {
+      return true;
+    }
   }
 
   // Анонімного трафіку тут не буває. КОЖЕН роут, що монтує цю квоту, стоїть

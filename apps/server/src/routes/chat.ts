@@ -7,7 +7,7 @@ import {
   setModule,
 } from "../http/index.js";
 import chatHandler from "../modules/chat/chat.js";
-import { hasRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
+import { claimRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
 import chatUsageHandler from "../modules/chat/usage.js";
 
 export function createChatRouter(): Router {
@@ -69,11 +69,13 @@ export function createChatRouter(): Router {
     //
     // Продовження ходу з квитком (синтез після інструмента) лімітом не
     // рахується: людина бачить один хід, а не два запити (рішення власника
-    // 2026-12-08, живий QA чату). Межу тримає одноразовий квиток, див.
-    // `hasRoundTripTicket`.
+    // 2026-12-08, живий QA чату). Межу тримає одноразовий квиток, який
+    // гаситься тут же, синхронно з рішенням обійти ліміт: паралельні запити з
+    // одним квитком обходять ліміт лише один раз (`claimRoundTripTicket`).
+    // `requireAiQuota` нижче читає погашений раунд з `req`, а не гасить знову.
     (req, res, next) => {
       const userId = (req as Request & { user?: { id?: unknown } }).user?.id;
-      if (typeof userId === "string" && hasRoundTripTicket(req, userId)) {
+      if (typeof userId === "string" && claimRoundTripTicket(req, userId)) {
         next();
         return;
       }
