@@ -159,3 +159,27 @@ describe("detectFingerprintDrift", () => {
     ).toBeNull();
   });
 });
+
+describe("detectFingerprintDrift: legacy IPv4-mapped prefix", () => {
+  it("не рапортує IP-drift для збереженого 0:0:0:0::/64", () => {
+    expect(
+      detectFingerprintDrift({
+        storedUserAgent: "UA",
+        storedIp: "0:0:0:0::/64",
+        currentUserAgent: "UA",
+        currentIp: "::ffff:203.0.113.42",
+      }),
+    ).toBeNull();
+  });
+
+  it("зберігає IP-drift для звичайного збереженого префікса", () => {
+    expect(
+      detectFingerprintDrift({
+        storedUserAgent: "UA",
+        storedIp: "198.51.100.0/24",
+        currentUserAgent: "UA",
+        currentIp: "::ffff:203.0.113.42",
+      })?.ip,
+    ).toBe(true);
+  });
+});

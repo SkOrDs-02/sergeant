@@ -103,6 +103,8 @@ function expandIpv6Prefix(addr: string): string {
   return `${prefix}::`;
 }
 
+const UNSPECIFIED_V6_PREFIX = "0:0:0:0::/64";
+
 export interface FingerprintInputs {
   storedUserAgent: string | null | undefined;
   storedIp: string | null | undefined;
@@ -158,8 +160,14 @@ export function detectFingerprintDrift({
     !!currentUserAgent &&
     storedUserAgent !== currentUserAgent;
 
+  // `0:0:0:0::/64` про мережу не каже нічого: так до 2026-12-14 зберігались
+  // IPv4-mapped адреси (`::ffff:a.b.c.d`), і так само дає loopback. Сесія
+  // такий префікс не переписує, тож без пропуску кожен її запит давав би drift.
   const ipDrift =
-    !!storedIpPrefix && !!currentIpPrefix && storedIpPrefix !== currentIpPrefix;
+    !!storedIpPrefix &&
+    storedIpPrefix !== UNSPECIFIED_V6_PREFIX &&
+    !!currentIpPrefix &&
+    storedIpPrefix !== currentIpPrefix;
 
   if (!uaDrift && !ipDrift) return null;
 

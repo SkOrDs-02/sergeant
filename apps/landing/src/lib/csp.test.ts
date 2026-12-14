@@ -48,7 +48,7 @@ describe("landing CSP", () => {
     ]);
   });
 
-  it("no directive allows scripts via wildcard or bare scheme", () => {
+  it("script-src, default-src and object-src forbid wildcard, bare scheme and unsafe-*", () => {
     const csp = enforcedCsp();
     for (const directive of ["script-src", "default-src", "object-src"]) {
       for (const source of csp[directive] ?? []) {
