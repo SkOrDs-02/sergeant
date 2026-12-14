@@ -314,6 +314,76 @@ describe("securityEvents emitter", () => {
     expect(_rateBucketCount()).toBeLessThanOrEqual(MAX_RATE_BUCKETS);
   });
 
+  it("a full map does not reset the counter of a source that hit its limit", () => {
+    vi.useFakeTimers();
+    const received: ResolvedSecurityEvent[] = [];
+    const unsub = onSecurityEvent((e) => received.push(e));
+    const fromA = () =>
+      emitSecurityEvent({
+        event: "prompt_injection_attempt",
+        severity: "low",
+        details: "A",
+        ip: "203.0.113.9",
+      });
+    for (let i = 0; i < MAX_EVENTS_PER_MINUTE; i++) fromA();
+    for (let i = 0; i < MAX_RATE_BUCKETS + 50; i++) {
+      emitSecurityEvent({
+        event: "prompt_injection_attempt",
+        severity: "low",
+        details: "spread",
+        ip: `10.${Math.floor(i / 256)}.${i % 256}.1`,
+      });
+    }
+    expect(_rateBucketCount()).toBe(MAX_RATE_BUCKETS);
+
+    const before = received.filter((e) => e.details === "A").length;
+    fromA();
+    expect(received.filter((e) => e.details === "A")).toHaveLength(before);
+    expect(before).toBe(MAX_EVENTS_PER_MINUTE);
+
+    // Після закриття вікон нове джерело знову проходить.
+    vi.advanceTimersByTime(61_000);
+    emitSecurityEvent({
+      event: "prompt_injection_attempt",
+      severity: "low",
+      details: "fresh",
+      ip: "192.0.2.1",
+    });
+    expect(received.at(-1)?.details).toBe("fresh");
+    unsub();
+  });
+
+  it("buckets IPv4-mapped IPv6 sources by their IPv4 /24", () => {
+    vi.useFakeTimers();
+    const received: ResolvedSecurityEvent[] = [];
+    const unsub = onSecurityEvent((e) => received.push(e));
+    for (let i = 0; i < MAX_EVENTS_PER_MINUTE + 5; i++) {
+      emitSecurityEvent({
+        event: "stripe_webhook_bad_sig",
+        severity: "high",
+        details: "flood",
+        ip: "::ffff:203.0.113.9",
+      });
+    }
+    expect(received).toHaveLength(MAX_EVENTS_PER_MINUTE);
+    emitSecurityEvent({
+      event: "stripe_webhook_bad_sig",
+      severity: "high",
+      details: "other",
+      ip: "::ffff:198.51.100.7",
+    });
+    expect(received.at(-1)?.details).toBe("other");
+    // Той самий /24 у звичайній IPv4-формі ділить бакет із mapped-формою.
+    emitSecurityEvent({
+      event: "stripe_webhook_bad_sig",
+      severity: "high",
+      details: "same-net",
+      ip: "203.0.113.50",
+    });
+    expect(received.at(-1)?.details).toBe("other");
+    unsub();
+  });
+
   // ─── listener management ────────────────────────────────────────────────
 
   it("onSecurityEvent returns an unsubscribe function", () => {

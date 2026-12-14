@@ -2,7 +2,7 @@ import pino, { type Logger, type LoggerOptions } from "pino";
 import pinoHttp, { type HttpLogger } from "pino-http";
 import { REDACT_KEY_NAMES } from "@sergeant/shared";
 import { env } from "../env/env.js";
-import { hashUserId } from "../lib/userIdHash.js";
+import { hashUserId, hashUserIdAlways } from "../lib/userIdHash.js";
 import { als } from "./requestContext.js";
 import { buildLokiTarget, resolveLokiConfig } from "./lokiTransport.js";
 
@@ -178,11 +178,14 @@ export function redactKeysRecursively(
       // лишитись можливою, а сирий ID — ні.
       // Числові ID (Telegram `ackByTgUserId`) теж хешуються, а не
       // стають `"[redacted]"`: інакше губиться кореляція подій.
+      // `hashUserIdAlways`, не `hashUserId`: значення, що лише схоже на
+      // хеш (16 hex чи 16-значне число), інакше пройшло б сирим. Сюди
+      // вже-захешоване не потрапляє: `mixin()` пише ключ `userIdHash`.
       const hashed =
         typeof v === "string"
-          ? hashUserId(v)
+          ? hashUserIdAlways(v)
           : typeof v === "number" || typeof v === "bigint"
-            ? hashUserId(String(v))
+            ? hashUserIdAlways(String(v))
             : null;
       next[key] =
         hashed ?? (v != null && typeof v === "object" ? null : "[redacted]");

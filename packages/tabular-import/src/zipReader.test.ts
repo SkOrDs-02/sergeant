@@ -177,4 +177,36 @@ describe("readZip", () => {
     expect(() => zip.get("c.bin")).toThrow(ZipFormatError);
     expect(() => zip.get("c.bin")).toThrow(/архів завеликий/);
   });
+
+  it("порожній deflate-запис читається і при вичерпаному бюджеті архіву", () => {
+    const MB = 1024 * 1024;
+    const zip = readZip(
+      makeZip([
+        { name: "a.bin", data: Buffer.alloc(16 * MB) },
+        { name: "b.bin", data: Buffer.alloc(16 * MB) },
+        { name: "empty.xml", data: Buffer.alloc(0) },
+      ]),
+    );
+    expect(zip.get("a.bin")?.length).toBe(16 * MB);
+    expect(zip.get("b.bin")?.length).toBe(16 * MB);
+    expect(zip.get("empty.xml")?.length).toBe(0);
+  });
+
+  it("залишок бюджету тримає і запис, що бреше про малий розмір", () => {
+    const MB = 1024 * 1024;
+    const archive = makeZip([
+      { name: "a.bin", data: Buffer.alloc(16 * MB) },
+      { name: "b.bin", data: Buffer.alloc(15 * MB) },
+      { name: "liar.bin", data: Buffer.alloc(2 * MB) },
+    ]);
+    // Третій центральний заголовок: оголошуємо 1 КБ замість 2 МБ.
+    let p = centralOffsetOf(archive);
+    for (let i = 0; i < 2; i += 1) p += 46 + archive.readUInt16LE(p + 28);
+    archive.writeUInt32LE(1024, p + 24);
+
+    const zip = readZip(archive);
+    zip.get("a.bin");
+    zip.get("b.bin");
+    expect(() => zip.get("liar.bin")).toThrow(/завелика/);
+  });
 });

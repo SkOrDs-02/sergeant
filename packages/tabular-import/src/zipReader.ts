@@ -147,14 +147,22 @@ function readEntryBytes(
   if (entry.method === METHOD_DEFLATE) {
     // Оголошений розмір у заголовку бреше легко, тому кап ставимо і на
     // сам інфлейт: zlib обриває вивід на `maxOutputLength` з RangeError.
+    // Node відкидає `maxOutputLength: 0`, а порожній запис при вичерпаному
+    // бюджеті валідний, тож кап щонайменше 1 і фактичну довжину звіряємо
+    // з `outputCap` окремо.
+    let out: Buffer;
     try {
-      return inflateRawSync(raw, { maxOutputLength: outputCap });
+      out = inflateRawSync(raw, { maxOutputLength: Math.max(1, outputCap) });
     } catch (err) {
       if (err instanceof RangeError) {
         throw new ZipFormatError("ZIP: частина завелика");
       }
       throw new ZipFormatError("ZIP: пошкоджені стиснуті дані");
     }
+    if (out.length > outputCap) {
+      throw new ZipFormatError("ZIP: частина завелика");
+    }
+    return out;
   }
   throw new ZipFormatError(`ZIP: метод стиснення ${entry.method}`);
 }

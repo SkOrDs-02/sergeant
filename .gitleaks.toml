@@ -63,7 +63,8 @@ regexes = [
   '''^api-secret-123$''',
   # ULID-и пристроїв/операцій у syncV2.increment*.test.ts.
   '''^01HXZW8K6T7N4QV5R3J2P1G8[A-Z]{2}$''',
-  # Ключ ідемпотентності з префіксом fixture- (історія
-  # syncV2.increment.submit.test.ts, коміт 3489ac28fa).
-  '''^fixture-[a-z0-9-]+$''',
+  # Ключ ідемпотентності з історії syncV2.increment.submit.test.ts (коміт
+  # 3489ac28fa). Лише це значення: решта fixture-* у дереві має inline
+  # `gitleaks:allow` і генеричне правило на них не спрацьовує.
+  '''^fixture-routine-streak-incr-001$''',
 ]

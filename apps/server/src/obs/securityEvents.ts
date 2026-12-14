@@ -81,7 +81,10 @@ export const MAX_EVENTS_PER_MINUTE = 10;
  */
 export const MAX_EVENTS_PER_MINUTE_GLOBAL = 60;
 
-/** Upper bound on tracked buckets; oldest are evicted beyond it. */
+/**
+ * Upper bound on tracked buckets. Only expired windows are evicted; while the
+ * map is full of open windows, events from new sources are suppressed.
+ */
 export const MAX_RATE_BUCKETS = 1000;
 
 const WINDOW_MS = 60_000;
@@ -94,15 +97,14 @@ interface RateBucket {
 const rateBuckets = new Map<string, RateBucket>();
 const globalBuckets = new Map<string, RateBucket>();
 
-function evictBuckets(nowMs: number): void {
+/**
+ * Звільняє місце в мапі лише за рахунок вікон, що вже закрились. Відкрите
+ * вікно не витісняємо ніколи: інакше джерело, яке вичерпало ліміт, після
+ * заповнення мапи іншими джерелами отримало б свіжий лічильник.
+ */
+function evictExpiredBuckets(nowMs: number): void {
   for (const [key, bucket] of rateBuckets) {
     if (nowMs - bucket.windowStartMs >= WINDOW_MS) rateBuckets.delete(key);
-  }
-  // Map ітерується в порядку вставки: найстаріші вікна йдуть першими.
-  while (rateBuckets.size >= MAX_RATE_BUCKETS) {
-    const oldest = rateBuckets.keys().next();
-    if (oldest.done) break;
-    rateBuckets.delete(oldest.value);
   }
 }
 
@@ -123,8 +125,17 @@ function takeToken(
   return true;
 }
 
+/**
+ * IPv4-mapped IPv6 (`::ffff:203.0.113.9`) зводимо до IPv4, інакше всі такі
+ * адреси падають в один `/64` (`0:0:0:0::/64`) і різні мережі ділять бакет.
+ */
+function sourceNetwork(ip: string | undefined): string | null {
+  const mapped = ip?.trim().match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  return ipPrefix(mapped?.[1] ?? ip);
+}
+
 function bucketKey(event: SecurityEventName, ip: string | undefined): string {
-  const network = ipPrefix(ip);
+  const network = sourceNetwork(ip);
   return network ? `${event}|${network}` : event;
 }
 
@@ -135,7 +146,10 @@ function isRateLimited(
 ): boolean {
   const key = bucketKey(event, ip);
   if (!rateBuckets.has(key) && rateBuckets.size >= MAX_RATE_BUCKETS) {
-    evictBuckets(nowMs);
+    evictExpiredBuckets(nowMs);
+    // Мапа повна відкритими вікнами: нове джерело глушимо, доки якесь вікно
+    // не закриється. Відомі джерела рахуються далі за своїми лічильниками.
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) return true;
   }
   if (!takeToken(rateBuckets, key, MAX_EVENTS_PER_MINUTE, nowMs)) return true;
   return !takeToken(globalBuckets, event, MAX_EVENTS_PER_MINUTE_GLOBAL, nowMs);

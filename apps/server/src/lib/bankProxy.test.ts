@@ -143,6 +143,30 @@ describe("bankProxyFetch", () => {
     }
   });
 
+  it("зміна лише секретного query-параметра при тому самому cacheKeySecret не дає кеш-хіта", async () => {
+    const fetch = fetchMock().mockImplementation(async () =>
+      response(200, "{}"),
+    );
+    const call = (token: string) =>
+      bankProxyFetch({
+        ...BASE_OPTS,
+        query: { id: "42", token },
+        cacheKeySecret: "fixed-shard",
+      });
+
+    await call("token-a");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const second = await call("token-b");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(second.fromCache).toBe(false);
+    const third = await call("token-b");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(third.fromCache).toBe(true);
+    for (const key of __bankProxyTestHooks().state.cache.keys()) {
+      expect(key).not.toMatch(/token-[ab]/);
+    }
+  });
+
   it("does not cache non-GET responses", async () => {
     const fetch = fetchMock()
       .mockResolvedValueOnce(response(200, "first"))

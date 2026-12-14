@@ -189,6 +189,22 @@ describe("logger", () => {
       expect(chunks[0]).not.toMatch(/actor-1|victim-2|target-3|"f-4"/);
     });
 
+    it("хешує 16-значне число і 16 hex-символів, а не пропускає як готовий хеш", () => {
+      const { logger, chunks } = makeTestLogger();
+      const numericId = 1234567890123456;
+      const hexLike = "0123456789abcdef";
+
+      logger.info({ msg: "edge", ackByTgUserId: numericId, userId: hexLike });
+
+      const parsed = JSON.parse(chunks[0]!) as Record<string, unknown>;
+      expect(parsed["ackByTgUserId"]).not.toBe(String(numericId));
+      expect(parsed["ackByTgUserId"]).toMatch(/^[0-9a-f]{16}$/);
+      expect(parsed["userId"]).not.toBe(hexLike);
+      expect(parsed["userId"]).toMatch(/^[0-9a-f]{16}$/);
+      expect(chunks[0]).not.toContain(String(numericId));
+      expect(chunks[0]).not.toContain(hexLike);
+    });
+
     it("числовий Telegram-ID (ackByTgUserId) хешує рядком, а не ховає", () => {
       const { logger, chunks } = makeTestLogger();
 

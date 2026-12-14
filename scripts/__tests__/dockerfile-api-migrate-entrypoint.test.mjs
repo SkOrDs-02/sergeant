@@ -118,15 +118,24 @@ test("базові образи й COPY --from запінено за @sha256 dig
   // Плаваючий тег (`:nonroot`, `:stable-musl`) upstream може переписати, і
   // новий шар мовчки потрапить в образ, що отримує DATABASE_URL. Особливо
   // busybox: він стає /bin/sh, під яким ENTRYPOINT ганяє міграції (sec-43).
-  const refs = instructionLines()
+  const lines = instructionLines();
+  // Імена стадій (`FROM ... AS <name>`): посилання на них - локальна стадія,
+  // не образ. Відсіюємо саме за іменами, а не за формою посилання, інакше
+  // голий `FROM alpine` без тегу й digest-у проскочив би перевірку.
+  const stageNames = new Set(
+    lines
+      .map((l) => l.match(/^FROM\s.*\sAS\s+(\S+)$/i)?.[1]?.toLowerCase())
+      .filter(Boolean),
+  );
+  const refs = lines
     .filter((l) => l.startsWith("FROM ") || l.startsWith("COPY --from="))
     .map((l) =>
       l.startsWith("FROM ")
         ? l.replace(/^FROM\s+(--platform=\S+\s+)?/, "").split(/\s+/)[0]
         : l.replace(/^COPY --from=/, "").split(/\s+/)[0],
     )
-    // `COPY --from=<stage>` посилається на локальну стадію, не на образ.
-    .filter((ref) => ref.includes(":") || ref.includes("/"));
+    // `COPY --from=<stage>` чи `--from=<index>` - локальна стадія.
+    .filter((ref) => !stageNames.has(ref.toLowerCase()) && !/^\d+$/.test(ref));
   assert.ok(
     refs.length >= 4,
     `очікував щонайменше 4 посилання на образи, знайдено: ${refs.join(", ")}`,
