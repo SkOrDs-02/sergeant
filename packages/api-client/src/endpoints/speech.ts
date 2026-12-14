@@ -26,7 +26,15 @@ export const SPEECH_USD_CAP_CODE = "SPEECH_USD_CAP";
 export type SpeechOutcome =
   | { outcome: "ok"; audio: Blob }
   | { outcome: "cap_hit"; status: 402 }
-  | { outcome: "unavailable"; status: number };
+  | {
+      outcome: "unavailable";
+      status: number;
+      /**
+       * Тимчасово, на час порівняння провайдерів: коротка причина відмови
+       * (`code`, статус провайдера і його пояснення), яку веб показує в тості.
+       */
+      reason?: string;
+    };
 
 export interface SpeechEndpoints {
   synthesize: (
@@ -35,15 +43,28 @@ export interface SpeechEndpoints {
   ) => Promise<SpeechOutcome>;
 }
 
-async function readCode(res: Response): Promise<unknown> {
+interface SpeechErrorBody {
+  code?: unknown;
+  upstreamStatus?: unknown;
+  detail?: unknown;
+}
+
+async function readErrorBody(res: Response): Promise<SpeechErrorBody> {
   try {
     const body: unknown = await res.json();
-    return body && typeof body === "object"
-      ? (body as { code?: unknown }).code
-      : undefined;
+    return body && typeof body === "object" ? (body as SpeechErrorBody) : {};
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+function describeFailure(body: SpeechErrorBody): string | undefined {
+  const parts = [
+    typeof body.code === "string" ? body.code : null,
+    typeof body.upstreamStatus === "number" ? body.upstreamStatus : null,
+    typeof body.detail === "string" ? body.detail : null,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(", ") : undefined;
 }
 
 export function createSpeechEndpoints(http: HttpClient): SpeechEndpoints {
@@ -59,10 +80,16 @@ export function createSpeechEndpoints(http: HttpClient): SpeechEndpoints {
         if (audio.size === 0) return { outcome: "unavailable", status: 502 };
         return { outcome: "ok", audio };
       }
-      if (res.status === 402 && (await readCode(res)) === SPEECH_USD_CAP_CODE) {
+      const errorBody = await readErrorBody(res);
+      if (res.status === 402 && errorBody.code === SPEECH_USD_CAP_CODE) {
         return { outcome: "cap_hit", status: 402 };
       }
-      return { outcome: "unavailable", status: res.status };
+      const reason = describeFailure(errorBody);
+      return {
+        outcome: "unavailable",
+        status: res.status,
+        ...(reason ? { reason } : {}),
+      };
     },
   };
 }

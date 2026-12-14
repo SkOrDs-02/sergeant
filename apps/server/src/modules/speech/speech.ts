@@ -59,6 +59,8 @@ export default async function speechHandler(
         msg: "speech_upstream_failed",
         status: err.status,
         outcome: err.outcome,
+        upstreamStatus: err.upstreamStatus,
+        detail: err.detail,
         chars: text.length,
         model,
       });
@@ -66,6 +68,9 @@ export default async function speechHandler(
         error: "Не вдалося озвучити відповідь.",
         code: "SPEECH_UPSTREAM_FAILED",
         outcome: err.outcome,
+        // Тимчасово, на час порівняння провайдерів: причина для тосту.
+        ...(err.upstreamStatus ? { upstreamStatus: err.upstreamStatus } : {}),
+        ...(err.detail ? { detail: err.detail } : {}),
         requestId: (req as Request & { requestId?: string }).requestId,
       });
       return;

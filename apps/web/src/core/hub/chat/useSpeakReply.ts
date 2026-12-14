@@ -7,6 +7,7 @@ import {
 import type { ToastApi } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import {
+  setReplySpeechFailureListener,
   setReplySpeechTimingListener,
   speakReply,
 } from "../../lib/hubChatCloudSpeech";
@@ -17,7 +18,8 @@ import {
  *
  * Тимчасово, на час порівняння провайдерів озвучки: після кожної відповіді,
  * озвученої явно вибраним провайдером (автоозвучка чи кнопка «Озвучити»),
- * тост каже, хто говорив і скільки минуло від запиту до звуку. Цей ефект
+ * тост каже, хто говорив і скільки минуло від запиту до звуку, а якщо
+ * провайдер відмовив, то чому. Цей ефект
  * знімається разом із перемикачем провайдера в Налаштуваннях.
  */
 export function useSpeakReply(
@@ -30,7 +32,14 @@ export function useSpeakReply(
       const seconds = (msToSound / 1000).toFixed(1).replace(".", ",");
       toast.info(`${name}: ${seconds} с до звуку`);
     });
-    return () => setReplySpeechTimingListener(null);
+    setReplySpeechFailureListener(({ provider, reason }) => {
+      const name = messages.sergeant.cloudVoiceProviderNames[provider];
+      toast.info(`${name} не відповів, говорю голосом пристрою (${reason})`);
+    });
+    return () => {
+      setReplySpeechTimingListener(null);
+      setReplySpeechFailureListener(null);
+    };
   }, [toast]);
 
   return useCallback(

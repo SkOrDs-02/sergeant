@@ -81,6 +81,36 @@ describe("synthesizeSpeechViaOpenRouter", () => {
     expect(err.outcome).toBe("parse_error");
   });
 
+  it("причина відмови шлюзу доходить коротко, а з текстом людини відкидається", async () => {
+    mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: { code: 404, message: "No endpoints found" },
+          }),
+          { status: 404 },
+        ),
+    );
+    const err = (await synthesizeSpeechViaOpenRouter(base).catch(
+      (e: unknown) => e,
+    )) as SpeechUpstreamError;
+    expect(err.upstreamStatus).toBe(404);
+    expect(err.detail).toBe("No endpoints found");
+
+    mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({ error: { message: `Bad input: ${base.text}` } }),
+          { status: 400 },
+        ),
+    );
+    const echoed = (await synthesizeSpeechViaOpenRouter(base).catch(
+      (e: unknown) => e,
+    )) as SpeechUpstreamError;
+    expect(echoed.upstreamStatus).toBe(400);
+    expect(echoed.detail).toBeUndefined();
+  });
+
   it.each([
     [429, 429, "rate_limited"],
     [503, 502, "upstream_error"],
