@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <!--
+      Тема до першого кадру: ставить `.dark` / `.hc` на `<html>` раніше за
+      CSS і статичний скелетон, інакше холодний старт у темній темі
+      малював світлий скелетон, доки React не змонтує `useTheme` (замір на
+      prod-білді 2026-12-14). Логіка дзеркалить `readInitialChoice` у
+      `src/shared/hooks/useTheme.ts`: ключ `hub_theme_v2`, legacy-ключі,
+      системний фолбек. Правиш одне, правиш і друге.
+
+      CSP: хеш цього тіла стоїть у `script-src` у `<meta>` нижче і в
+      `vercel.json`; синхронність тримає `src/core/lib/themeBoot.test.ts`.
+    -->
+    <!-- prettier-ignore -->
+    <script data-theme-boot>
+(function(){try{var d=document.documentElement,L=localStorage,m=function(q){return matchMedia(q).matches},s=function(){return m("(prefers-contrast: more), (forced-colors: active)")?"hc":m("(prefers-color-scheme: dark)")?"dark":"light"},c=L.getItem("hub_theme_v2");if(c!=="light"&&c!=="dark"&&c!=="hc"){var o=L.getItem("hub_dark_mode_schedule_v1"),k=L.getItem("hub_dark_mode_v1");c=c==="system"||o&&o.indexOf('"mode":"system"')>=0?s():k==="1"||k==="true"?"dark":k==="0"||k==="false"?"light":s()}d.classList.toggle("dark",c==="hc"?m("(prefers-color-scheme: dark)"):c==="dark");d.classList.toggle("hc",c==="hc")}catch(e){}})();
+    </script>
+    <!--
       `interactive-widget=resizes-content` — when iOS Safari (or any
       browser that honours the proposed `interactive-widget` attr)
       shows the soft keyboard, the layout viewport shrinks instead of
@@ -85,7 +100,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-/Fha0pr46W0sUDHj92uMDOsjb2l01wtbzajcFGo5JEU=' https://*.posthog.com https://*.sentry-cdn.com https://*.sentry.io https://js.sentry-cdn.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 https://*.sentry.io https://*.ingest.sentry.io https://*.posthog.com https://api.sergeant.com.ua ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-/Fha0pr46W0sUDHj92uMDOsjb2l01wtbzajcFGo5JEU=' 'sha256-MBfybyhaXaKSQmSs5s6mD/1GML+4sh4jrP7NGJlq80s=' https://*.posthog.com https://*.sentry-cdn.com https://*.sentry.io https://js.sentry-cdn.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://localhost:3000 http://127.0.0.1:3000 https://*.sentry.io https://*.ingest.sentry.io https://*.posthog.com https://api.sergeant.com.ua ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
     />
     <title>Sergeant · гроші, тренування, звички і їжа</title>
     <!--
