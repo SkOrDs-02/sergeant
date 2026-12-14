@@ -465,7 +465,7 @@ export const coreMessages = {
       title: "Звичок ще немає",
       description: "Створи першу звичку.",
       hint: "Почни з однієї звички, яку точно виконаєш",
-      actionLabel: "Створити звичку",
+      actionLabel: "Нова звичка",
       exampleLine1: "Пити воду",
       exampleLine2: "Щодня · Серія: 0 днів",
     },

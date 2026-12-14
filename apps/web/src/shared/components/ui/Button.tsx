@@ -86,7 +86,11 @@ const variants: Record<ButtonStyleKey, string> = {
   // Мова H (redesign v3): `primary` = чорнило на сторінці (у темній
   // сторінка на чорнилі, бо токени перевертаються), `secondary` = outline
   // 1 px `border-strong` без тіні. Межу outline-кнопки дає обвід, не заливка.
-  primary: "bg-text text-bg hover:bg-text/90 active:bg-text/80",
+  // Вимкнена (`primary` і `primary-ink`): не напівпрозоре чорнило (у темній
+  // це брудно-сіра плита з темним текстом, схожа на натиснуту), а тиха
+  // поверхня `line` із сірим підписом.
+  primary:
+    "bg-text text-bg hover:bg-text/90 active:bg-text/80 disabled:bg-line disabled:text-subtle disabled:opacity-100",
   secondary:
     "bg-transparent text-text border border-border-strong hover:bg-panel active:bg-panelHi",
   "danger-outline":
@@ -157,7 +161,7 @@ const variants: Record<ButtonStyleKey, string> = {
   // #000 / #fff). `text-bg-base` is the corresponding light page / dark
   // base, so the contrast inverts cleanly with the theme.
   "primary-ink":
-    "bg-ink-strong text-bg-base hover:opacity-90 active:opacity-80",
+    "bg-ink-strong text-bg-base hover:opacity-90 active:opacity-80 disabled:bg-line disabled:text-subtle disabled:opacity-100",
 };
 
 // RADIUS - мова H (redesign v3): 8 px для всіх розмірів, `xl` теж. Рух лише

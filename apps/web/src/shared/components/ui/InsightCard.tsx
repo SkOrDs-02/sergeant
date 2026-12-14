@@ -224,10 +224,11 @@ export function InsightCard({
       className={cn(
         // Мова H (redesign v3): нейтральна панель без тіні й без гліфа
         // в тонованому квадраті; «від Сержанта» несе кнопка-іконка дії.
-        // `min-w-0`: заголовок і підзаголовок — `truncate` (nowrap), тож без
-        // нього мінімальна ширина картки дорівнює всьому тексту в рядок, і
-        // в grid-і огляду Їжі довга підказка розпирала колонку разом з усіма
-        // картками за межу екрана телефона.
+        // `min-w-0`: без нього мінімальна ширина картки дорівнює
+        // найдовшому слову тексту, і в grid-і огляду Їжі довга підказка
+        // розпирала колонку разом з усіма картками за межу екрана телефона.
+        // Заголовок і підзаголовок - до двох рядків: в один рядок «Знайшов
+        // повторення: Комун…» ховав саме те, що знайдено.
         "flex min-w-0 items-center gap-2 rounded-panel bg-panel py-2 pl-4 pr-2",
         className,
       )}
@@ -240,7 +241,7 @@ export function InsightCard({
       >
         <div
           id={titleId}
-          className="text-style-body font-semibold truncate text-text"
+          className="text-style-body font-semibold line-clamp-2 [overflow-wrap:anywhere] text-text"
         >
           {title}
         </div>
@@ -249,7 +250,7 @@ export function InsightCard({
             читаються як кнопка. */}
         <div
           className={cn(
-            "text-style-label truncate",
+            "text-style-label line-clamp-2 [overflow-wrap:anywhere]",
             subtitleIsAction ? "font-semibold text-text" : "text-muted",
           )}
         >

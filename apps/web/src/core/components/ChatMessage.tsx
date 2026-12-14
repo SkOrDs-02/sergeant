@@ -6,7 +6,7 @@ import { memo, useState } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@shared/lib/ui/cn";
 import { AssistantMessageBody } from "@shared/components/AssistantMessageBody";
-import { speak } from "../lib/hubChatSpeech";
+import { speakReply, unlockCloudAudio } from "../lib/hubChatCloudSpeech";
 import { stripAssistantIdLeaks } from "../lib/chatDisplayText";
 import type { ChatMessage as ChatMessageData } from "../lib/hubChatUtils";
 import type {
@@ -324,8 +324,10 @@ function ChatMessageImpl({
           <button
             type="button"
             onClick={() => {
-              speak(text);
-              onSpeak?.();
+              unlockCloudAudio();
+              // Стан «говорю» вмикаємо, коли голос справді зазвучав:
+              // природний голос спершу завантажується.
+              speakReply(text, onSpeak ? { onStart: onSpeak } : {});
             }}
             className="mt-1.5 flex min-h-11 items-center text-style-label text-subtle hover:text-text transition-colors focus-ring"
             title="Озвучити"

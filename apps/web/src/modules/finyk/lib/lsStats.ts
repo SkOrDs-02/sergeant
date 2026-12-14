@@ -19,6 +19,7 @@ import {
   type RefundCredit,
 } from "@sergeant/finyk-domain/lib/refundCredits";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { readMerchantModelDecisions } from "./merchantCategoryDecisions";
 import {
   buildMerchantRuleIndex,
   type MerchantRule,
@@ -229,6 +230,7 @@ export function readFinykStatsContext(): FinykStatsContext {
     prefs.txCategories,
     buildMerchantRuleIndex(prefs.merchantRules),
     prefs.customCategories,
+    readMerchantModelDecisions(),
   ) as Record<string, string>;
 
   return {

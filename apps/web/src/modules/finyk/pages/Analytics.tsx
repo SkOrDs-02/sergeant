@@ -32,6 +32,7 @@ import {
   getSavingsRate,
 } from "@sergeant/finyk-domain/domain/trends";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import type {
@@ -258,6 +259,7 @@ export function Analytics({
 
   // Явні override-и + виведене правилами мерчантів: кільце категорій і дельти
   // рахуються тією самою категорією, що намальована в списку. Лише читання.
+  const modelDecisions = useMerchantModelDecisions();
   const analyticsStorage = useMemo(
     () => ({
       ...storage,
@@ -267,9 +269,10 @@ export function Analytics({
         storage.txCategories ?? {},
         storage.merchantRuleIndex,
         storage.customCategories ?? [],
+        modelDecisions,
       ),
     }),
-    [storage, activeTx, prevTx, prevLoaded, refundCredits],
+    [storage, activeTx, prevTx, prevLoaded, refundCredits, modelDecisions],
   );
 
   const comparison = useMemo(() => {

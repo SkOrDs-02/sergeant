@@ -107,7 +107,7 @@ export function NutritionMenuPage({
   return (
     <SectionErrorBoundary key="page-menu" title="Не вдалось показати «Меню»">
       <div className="flex flex-col gap-7">
-        <h1 className="sr-only">Меню</h1>
+        <h1 className="text-style-headline text-text">Меню</h1>
         <div className="space-y-2">
           <SubTabs
             ariaLabel="Розділи меню"

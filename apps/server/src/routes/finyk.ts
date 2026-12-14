@@ -19,6 +19,10 @@ import {
   getImportBatchHandler,
 } from "../modules/finyk/import/batches.js";
 import getRecentImportsHandler from "../modules/finyk/import/recent.js";
+import {
+  resolveMerchantCategoriesHandler,
+  resolveMerchantsCost,
+} from "../modules/finyk/merchantCategory/handler.js";
 
 /**
  * `/api/finyk/*` — server-side доменні endpoint-и Фініка.
@@ -235,6 +239,27 @@ export function createFinykRouter(): Router {
       windowMs: 60_000,
     }),
     getRecentImportsHandler,
+  );
+  // Крок 5 каскаду категорій (спека finyk-smart-categorization, етап 2).
+  // Модель доступна на Free (рішення власника 2026-12-14), тож без
+  // `requireAiQuota`: користувач її не запускав. Без ключа моделі кеш-хіти
+  // віддаються як завжди, а відсутні лишаються `pending`. Витрати тримають
+  // бюджет-стоп, годинна стеля викликів і паралельність резолвера, а тут:
+  // хвилинний бакет запитів і добовий бакет мерчантів (cost = кількість).
+  r.post(
+    "/api/finyk/merchant-categories/resolve",
+    rateLimitExpress({
+      key: "finyk:merchant-category-resolve",
+      limit: 20,
+      windowMs: 60_000,
+    }),
+    rateLimitExpress({
+      key: "finyk:merchant-category-resolve:daily",
+      limit: 600,
+      windowMs: 24 * 60 * 60_000,
+      cost: resolveMerchantsCost,
+    }),
+    resolveMerchantCategoriesHandler,
   );
 
   return r;

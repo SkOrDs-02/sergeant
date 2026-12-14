@@ -67,28 +67,30 @@ export function AssetsNetworthCard({
         Загальний капітал
       </p>
       {nonUahManualAssetCount > 0 && (
-        <p className="text-style-caption text-text mt-1">
-          {nonUahManualAssetCount}{" "}
-          {pluralUa(
-            nonUahManualAssetCount,
-            messages.finyk.nonUahAssetsExcluded,
-          )}
+        // Кнопка окремим рядком, як у пояснення порожнього капіталу нижче:
+        // у потоці речення вона переносилась посеред тексту, і «капіталі»
+        // лишалось дрібним сиротою поруч із більшим підписом дії.
+        <div className="mt-1 space-y-1">
+          <p className="text-style-caption text-text">
+            {nonUahManualAssetCount}{" "}
+            {pluralUa(
+              nonUahManualAssetCount,
+              messages.finyk.nonUahAssetsExcluded,
+            )}
+          </p>
           {onSetFxRate && (
-            <>
-              {" "}
-              <Button variant="text" size="sm" onClick={onSetFxRate}>
-                {debtAssets.fxExcludedAction}
-              </Button>
-            </>
+            <Button variant="outline" size="sm" onClick={onSetFxRate}>
+              {debtAssets.fxExcludedAction}
+            </Button>
           )}
-        </p>
+        </div>
       )}
       {isEmpty && onAddAsset && (
         <div className="mt-2 space-y-1">
           <p className="text-style-caption text-text">
             {debtAssets.networthExplain}
           </p>
-          <Button variant="text" size="sm" onClick={onAddAsset}>
+          <Button variant="outline" size="sm" onClick={onAddAsset}>
             {debtAssets.networthAddAsset}
           </Button>
         </div>

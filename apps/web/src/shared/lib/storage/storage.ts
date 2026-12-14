@@ -300,10 +300,15 @@ export function safeReadStringLSDurable(
   key: string,
   fallback: string | null = null,
 ): string | null {
-  const mirrored = resolveLsStore()?.getString(key);
+  const ls = resolveLsStore();
+  const mirrored = ls?.getString(key);
   if (mirrored !== null && mirrored !== undefined) return mirrored;
   const raw = webKVStore.getString(key);
-  return raw === null ? fallback : raw;
+  if (raw === null) return fallback;
+  // Дзеркало загубило значення, а активне сховище його має: відновлюємо
+  // дзеркало, бо його одне читає pre-React бутстрап теми в index.html.
+  ls?.setString(key, raw);
+  return raw;
 }
 
 /** JSON-варіант {@link safeWriteStringLSDurable}. */

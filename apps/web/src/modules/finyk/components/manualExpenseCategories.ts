@@ -53,6 +53,7 @@ export type CategorySlug =
   | "home"
   | "pets"
   | "gifts"
+  | "ai"
   | "p2p_transfer"
   | "other";
 

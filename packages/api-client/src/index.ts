@@ -445,3 +445,13 @@ export {
   type TranscribeQuery,
   type TranscribeResponse,
 } from "./endpoints/transcribe";
+export {
+  createSpeechEndpoints,
+  SpeechRequestSchema,
+  SPEECH_PROVIDER_IDS,
+  SPEECH_USD_CAP_CODE,
+  type SpeechEndpoints,
+  type SpeechProviderId,
+  type SpeechOutcome,
+  type SpeechRequest,
+} from "./endpoints/speech";

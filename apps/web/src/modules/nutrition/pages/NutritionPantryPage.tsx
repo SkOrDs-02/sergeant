@@ -82,7 +82,7 @@ export function NutritionPantryPage({
       title="Не вдалось показати «Комора»"
     >
       <>
-        <h1 className="sr-only">Комора</h1>
+        <h1 className="text-style-headline text-text">Комора</h1>
         <SubTabs
           ariaLabel="Розділи комори"
           value={pantrySubTab}

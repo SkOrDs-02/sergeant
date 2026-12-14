@@ -871,6 +871,8 @@ describe(
                     available: false,
                     unit: "кг",
                     displayRatio: "0.9 кг",
+                    weighted: true,
+                    step: 0.1,
                   },
                 ],
                 unmatched: false,
@@ -905,6 +907,9 @@ describe(
           expect(top.oldPriceKop).toBe(5290);
           const alt = matched.matches[1]!;
           expect(alt.displayRatio).toBe("0.9 кг");
+          // Ваговий товар: ціна за кг, кількість у кг кратна кроку.
+          expect(alt.weighted).toBe(true);
+          expect(alt.step).toBe(0.1);
           expect(alt.oldPriceKop).toBeNull();
           const unmatched = out.results[1]!;
           expect(unmatched.unmatched).toBe(true);

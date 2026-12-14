@@ -10,7 +10,6 @@
  *
  * @last-validated 2026-05-21
  */
-import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
 import type { QuickChip } from "../hooks/useNutritionQuickChips";
 
@@ -44,22 +43,21 @@ export function QuickAddChips({ chips, onTap }: QuickAddChipsProps) {
       aria-label={LABELS.group}
     >
       {chips.map((chip) => (
-        // Той самий `Button`, що й решта контролів модуля: outline з hairline
-        // Їжі. Це дія, не фільтр, тож обраного стану немає; 44px на coarse
-        // pointer дає сам Button.
-        <Button
+        // Заливний чіп, як «З комори» в тому ж аркуші: це та сама дія
+        // «підставити страву» (рішення власника 2026-12-14). 44px на coarse
+        // pointer дає `pointer-coarse:min-h-[44px]`.
+        <button
           key={chip.id}
-          size="xs"
-          variant="outline"
+          type="button"
           onClick={() => onTap(chip)}
           aria-label={LABELS.chip(chip.label, chip.grams)}
-          className="h-auto min-h-8 max-w-full py-1.5 text-left"
+          className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-lg bg-panel px-2.5 py-1.5 text-left text-style-label font-semibold text-text focus-ring hover:bg-panelHi pointer-coarse:min-h-[44px]"
         >
           <span className="min-w-0">{chip.label}</span>
-          <span className="text-style-caption text-muted whitespace-nowrap">
+          <span className="text-style-caption font-normal text-muted whitespace-nowrap">
             · {chip.macros.kcal} {messages.nutrition.kcalUnit}
           </span>
-        </Button>
+        </button>
       ))}
     </div>
   );

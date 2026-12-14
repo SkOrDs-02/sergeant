@@ -98,12 +98,21 @@ export function DateScrubber({
 
   // Keep the active day visible whenever the value changes (including the
   // initial mount, where today sits at the far right edge).
+  // Лише горизонтально, власним скролом стрічки: `scrollIntoView` з
+  // `block: "nearest"` заодно крутив по вертикалі ВСІ предки, тож аркуш
+  // «Додати витрату», де стрічка стоїть унизу, відкривався прокрученим на
+  // 33 px і ховав верхній перемикач під шапку (аудит 2026-12-14).
   useEffect(() => {
-    selectedRef.current?.scrollIntoView?.({
-      inline: "center",
-      block: "nearest",
-      behavior: "smooth",
-    });
+    const chip = selectedRef.current;
+    const strip = chip?.parentElement;
+    if (!chip || !strip || typeof strip.scrollTo !== "function") return;
+    const chipRect = chip.getBoundingClientRect();
+    const stripRect = strip.getBoundingClientRect();
+    const left =
+      strip.scrollLeft +
+      (chipRect.left - stripRect.left) -
+      (strip.clientWidth - chipRect.width) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
   }, [value]);
 
   return (

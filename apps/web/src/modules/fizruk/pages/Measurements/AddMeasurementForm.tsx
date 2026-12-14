@@ -229,7 +229,7 @@ export function AddMeasurementForm({
           disabled={!hasAnyValue}
           aria-disabled={!hasAnyValue}
           // eslint-disable-next-line sergeant-design/no-raw-type-size -- розмір КОНТРОЛА: висота кнопки тримається на парі `text-base` + `py-4`; перенесено дослівно з `Measurements.tsx`.
-          className="focus-ring w-full py-4 rounded-lg font-bold text-base bg-text text-bg transition-[background-color,box-shadow,opacity,transform] disabled:opacity-50 disabled:cursor-not-allowed dark:text-bg"
+          className="focus-ring w-full py-4 rounded-lg font-bold text-base bg-text text-bg transition-[background-color,box-shadow,opacity,transform] disabled:cursor-not-allowed disabled:bg-line disabled:text-subtle"
           onClick={handleSubmit}
         >
           {messages.fizruk.measurements.submit}

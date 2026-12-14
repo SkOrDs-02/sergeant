@@ -62,6 +62,23 @@ export const sergeantMessages = {
   voiceReplyToggleLabel: "Озвучувати відповіді на голосові повідомлення",
   voiceReplyToggleDescription:
     "Коли диктуєш Сержанту в чаті, він відповідає ще й голосом. Кнопка «Озвучити» під відповіддю працює завжди.",
+  cloudVoiceToggleLabel: "Природний голос",
+  cloudVoiceToggleDescription:
+    "Відповіді озвучує сторонній сервіс (ElevenLabs, Google або Soniox) замість голосу пристрою. Якщо він недоступний, звучить голос пристрою.",
+  // Тимчасовий перемикач на час порівняння провайдерів озвучки.
+  cloudVoiceProviderLabel: "Хто озвучує (тимчасово, для порівняння)",
+  cloudVoiceProviderDefault: "Типовий",
+  cloudVoiceProviderNames: {
+    elevenlabs: "ElevenLabs",
+    gemini: "Gemini",
+    soniox: "Soniox",
+  },
+  cloudVoiceNoticeTitle: "Текст відповідей піде в сервіс озвучки",
+  cloudVoiceNoticeDescription:
+    "Щоб озвучити відповідь, я надсилаю її текст у сторонній сервіс (ElevenLabs, Google або Soniox), і він може там зберігатись. У відповідях бувають суми й дані про здоровʼя. Вимкнути можна цим самим тумблером.",
+  cloudVoiceNoticeConfirm: "Увімкнути",
+  cloudVoiceCapToast:
+    "Денний запас природного голосу вичерпано. До завтра озвучую голосом пристрою.",
   nudgesToggleLabel: "Повідомлення від Сержанта",
   nudgesToggleDescription:
     "Зранку нагадає повернутись, якщо тебе не було кілька днів. Не частіше ніж 3 рази на тиждень.",

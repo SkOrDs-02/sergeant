@@ -24,6 +24,7 @@ import { createSilpoRouter } from "./silpo.js";
 import { createStatusRouter } from "./status.js";
 import { createSyncRouter } from "./sync.js";
 import { createTelegramWebhookRouter } from "./telegram-webhook.js";
+import { createSpeechRouter } from "./speech.js";
 import { createTranscribeRouter } from "./transcribe.js";
 import { createWaitlistRouter } from "./waitlist.js";
 import { createWebVitalsRouter } from "./web-vitals.js";
@@ -66,6 +67,7 @@ export function registerRoutes(app: Express, { pool }: { pool: Pool }): void {
   app.use(createPushRouter());
   app.use(createRemindersRouter());
   app.use(createTranscribeRouter({ pool }));
+  app.use(createSpeechRouter({ pool }));
   app.use(createWaitlistRouter());
   app.use(createFeedbackRouter());
   app.use(createTelegramWebhookRouter({ pool }));

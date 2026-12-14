@@ -352,6 +352,10 @@ export function MiniLineChart({
           <span className={`text-style-caption ${deltaClass}`}>
             {delta > 0 ? "+" : ""}
             {fmt(delta, 1)} {unit}
+            {/* Період дельти на екрані: без нього «−0,4» поруч із «+0,1 від
+                попереднього» в рядку «Вага» читалось як розбіжність
+                (аудит 2026-12-14). Дельта рахується від першої точки. */}
+            {firstValid.label ? ` від ${firstValid.label}` : ""}
           </span>
         )}
       </div>

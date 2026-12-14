@@ -25,6 +25,10 @@
 import type { TxCategoriesMap } from "../domain/types.js";
 import { getMerchantRuleCategoryId } from "./categories.js";
 import {
+  merchantModelVerdict,
+  type MerchantModelDecisions,
+} from "./merchantModelCategory.js";
+import {
   merchantRuleKindOf,
   type MerchantRuleIndex,
   type MerchantRuleTxLike,
@@ -43,8 +47,18 @@ export function withMerchantRuleOverrides(
   txCategories: TxCategoriesMap,
   merchantRules: MerchantRuleIndex | null | undefined,
   customCategories: readonly unknown[] = [],
+  /**
+   * Рішення моделі (крок 5 каскаду, `merchantModelCategory.ts`). Діють лише
+   * ті, що ставлять категорію самі (впевненість ≥ 0,8) і лише там, де ні
+   * override, ні правило, ні MCC зі словами нічого не дали.
+   */
+  modelDecisions?: MerchantModelDecisions | null,
 ): TxCategoriesMap {
-  if (!merchantRules || merchantRules.size === 0) return txCategories;
+  const hasRules = Boolean(merchantRules && merchantRules.size > 0);
+  const hasDecisions = Boolean(
+    modelDecisions && Object.keys(modelDecisions).length > 0,
+  );
+  if (!hasRules && !hasDecisions) return txCategories;
   let derived: TxCategoriesMap | null = null;
   for (const tx of transactions) {
     if (!tx || typeof tx.id !== "string" || !tx.id) continue;
@@ -57,9 +71,35 @@ export function withMerchantRuleOverrides(
       kind,
       customCategories,
     );
-    if (!categoryId) continue;
+    const effectiveId =
+      categoryId ??
+      (kind === "expense"
+        ? autoModelCategoryId(
+            tx,
+            modelDecisions,
+            merchantRules,
+            customCategories,
+          )
+        : null);
+    if (!effectiveId) continue;
     if (!derived) derived = { ...txCategories };
-    derived[tx.id] = categoryId;
+    derived[tx.id] = effectiveId;
   }
   return derived ?? txCategories;
+}
+
+function autoModelCategoryId(
+  tx: MerchantRuleTxLike & { id: string },
+  modelDecisions: MerchantModelDecisions | null | undefined,
+  merchantRules: MerchantRuleIndex | null | undefined,
+  customCategories: readonly unknown[],
+): string | null {
+  const verdict = merchantModelVerdict(
+    tx,
+    modelDecisions,
+    null,
+    merchantRules,
+    customCategories,
+  );
+  return verdict?.auto ? verdict.categoryId : null;
 }

@@ -58,7 +58,9 @@ export function TransactionDayHeader({
         "text-style-label font-semibold text-text transition-colors",
         // The day shell owns its surface: today is tinted, other days neutral.
         "bg-transparent hover:bg-line/40",
-        "border-b border-line",
+        // Роздільник лише між заголовком і операціями. На згорнутому дні
+        // він малював зайву лінію по низу заокругленої картки.
+        !collapsed && "border-b border-line",
       )}
     >
       <span className="flex items-center gap-2 min-w-0">

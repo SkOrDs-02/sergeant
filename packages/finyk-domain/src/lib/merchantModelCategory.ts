@@ -1,0 +1,145 @@
+/**
+ * Last validated: 2026-12-14
+ * Status: Active
+ *
+ * Крок 5 каскаду категорій: модель для мерчантів, яких лишила «Іншим» уся
+ * автоматика (спека `docs/work/specs/finyk-smart-categorization.md`, етап 2).
+ *
+ * Рішення моделі приходять із сервера як дані (спільний кеш на ключ мерчанта)
+ * і лежать у локальному сторі клієнта. Тут лише чисті правила, коли рішення
+ * діє:
+ *
+ *   - лише банківська ВИТРАТА: ручні записи несуть явну категорію людини;
+ *   - без явного override-а і без правила мерчанта: обидва сильніші;
+ *   - лише коли каскад без моделі дав «Інше»: модель не перебиває MCC і слова;
+ *   - впевненість ≥ 0,8 ставить категорію з позначкою «авто», нижче лише
+ *     підказка (рішення власника 2026-12-14, варіант А).
+ */
+import {
+  MCC_CATEGORIES,
+  INTERNAL_TRANSFER_ID,
+  P2P_TRANSFER_ID,
+} from "../constants.js";
+import {
+  getExpenseCategoryForTransaction,
+  getMerchantRuleCategoryId,
+  type CategorizedTransactionLike,
+} from "./categories.js";
+import {
+  merchantKeyOfTransaction,
+  merchantRuleKindOf,
+  type MerchantRuleIndex,
+  type MerchantRuleTxLike,
+} from "./merchantRules.js";
+
+/**
+ * Версія питання до моделі: набір категорій і промпт. Зміна набору піднімає
+ * число, і старі рішення кешу (сервер) та стору (клієнт) перестають діяти.
+ * 2: додано категорію `ai` (2026-12-14).
+ */
+export const MERCHANT_MODEL_CATALOG_VERSION = 2;
+
+/** Від цієї впевненості модель ставить категорію сама (варіант А). */
+export const MERCHANT_MODEL_AUTO_CONFIDENCE = 0.8;
+
+/**
+ * Категорії, які модель може назвати. Без «Іншого» (це відмова, не
+ * відповідь), без переказів (внутрішній і людям визначає парний матчер і
+ * MCC 4829, не опис) і без боргів: борг визначається доказом, а не здогадом
+ * (AI-DANGER біля `debt` у `constants.ts`).
+ */
+const EXCLUDED_IDS: ReadonlySet<string> = new Set([
+  "other",
+  "debt",
+  INTERNAL_TRANSFER_ID,
+  P2P_TRANSFER_ID,
+]);
+
+export const MERCHANT_MODEL_CATEGORY_IDS: readonly string[] =
+  MCC_CATEGORIES.map((c) => c.id).filter((id) => !EXCLUDED_IDS.has(id));
+
+export function isMerchantModelCategoryId(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    (MERCHANT_MODEL_CATEGORY_IDS as readonly string[]).includes(id)
+  );
+}
+
+export interface MerchantModelDecision {
+  /** Id з `MERCHANT_MODEL_CATEGORY_IDS` або `"other"` (модель не знає). */
+  categoryId: string;
+  confidence: number;
+}
+
+/** Рішення за ключем мерчанта (`normalizeMerchantKey`). */
+export type MerchantModelDecisions = Readonly<
+  Record<string, MerchantModelDecision | undefined>
+>;
+
+export interface MerchantModelVerdict {
+  categoryId: string;
+  confidence: number;
+  /** `true`: категорія ставиться сама; `false`: лише підказка. */
+  auto: boolean;
+}
+
+type TxLike = MerchantRuleTxLike & { id?: string | undefined };
+
+function isManual(tx: TxLike): boolean {
+  return tx.manual === true || tx._manual === true || tx.source === "manual";
+}
+
+/**
+ * Ключ мерчанта, про якого варто спитати модель, або `""`. Банківська
+ * витрата без override-а і правила, яку каскад лишив «Іншим».
+ */
+export function merchantKeyNeedingModel(
+  tx: TxLike,
+  explicitOverrideId: string | null | undefined,
+  merchantRules: MerchantRuleIndex | null | undefined,
+  customCategories: readonly unknown[] = [],
+): string {
+  if (!tx || isManual(tx) || explicitOverrideId) return "";
+  if (merchantRuleKindOf(tx) !== "expense") return "";
+  const key = merchantKeyOfTransaction(tx);
+  if (!key) return "";
+  if (getMerchantRuleCategoryId(tx, merchantRules, "expense", customCategories))
+    return "";
+  const base = getExpenseCategoryForTransaction(
+    tx as CategorizedTransactionLike,
+    null,
+    customCategories,
+    null,
+  );
+  return base.id === "other" ? key : "";
+}
+
+/**
+ * Що каже модель про цю операцію, або `null`, коли рішення немає чи воно не
+ * діє (операція вже має категорію сильнішим доказом).
+ */
+export function merchantModelVerdict(
+  tx: TxLike,
+  decisions: MerchantModelDecisions | null | undefined,
+  explicitOverrideId: string | null | undefined,
+  merchantRules: MerchantRuleIndex | null | undefined,
+  customCategories: readonly unknown[] = [],
+): MerchantModelVerdict | null {
+  if (!decisions) return null;
+  // Дешевий відсів спершу: ключ без рішення не вартий повного каскаду.
+  const quickKey = merchantKeyOfTransaction(tx);
+  const decision = quickKey ? decisions[quickKey] : undefined;
+  if (!decision || !isMerchantModelCategoryId(decision.categoryId)) return null;
+  const key = merchantKeyNeedingModel(
+    tx,
+    explicitOverrideId,
+    merchantRules,
+    customCategories,
+  );
+  if (!key) return null;
+  return {
+    categoryId: decision.categoryId,
+    confidence: decision.confidence,
+    auto: decision.confidence >= MERCHANT_MODEL_AUTO_CONFIDENCE,
+  };
+}

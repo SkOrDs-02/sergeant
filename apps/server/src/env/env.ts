@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SPEECH_PROVIDER_IDS } from "@sergeant/shared";
 
 import { aiRoutingEnvShape } from "./aiRoutingEnv.js";
 import {
@@ -251,6 +252,36 @@ const envSchema = z.object({
     z
       .enum(["whisper-large-v3-turbo", "whisper-large-v3"])
       .default("whisper-large-v3-turbo"),
+  ),
+
+  // Озвучка відповідей чату (`POST /api/speech`, спека
+  // `docs/work/specs/hubchat-voice-reply-elevenlabs.md`). Без ключа або id
+  // голосу ендпоінт віддає 503, і веб озвучує голосом пристрою.
+  // `SPEECH_PROVIDER` задає типового провайдера озвучки: `elevenlabs`
+  // (потрібні ключ і id голосу нижче), `gemini` (Gemini TTS через шлюз
+  // OpenRouter, ключ `OPENROUTER_API_KEY` уже є) або `soniox`
+  // (`SONIOX_API_KEY`).
+  SPEECH_PROVIDER: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.enum(SPEECH_PROVIDER_IDS).default("elevenlabs"),
+  ),
+  OPENROUTER_TTS_MODEL: stringWithDefault(
+    "google/gemini-3.1-flash-tts-preview",
+  ),
+  OPENROUTER_TTS_VOICE: stringWithDefault("Zephyr"),
+  SONIOX_API_KEY: z.string().optional(),
+  SONIOX_TTS_MODEL: stringWithDefault("tts-rt-v2"),
+  SONIOX_TTS_VOICE: stringWithDefault("Adrian"),
+  // Денна стеля витрат на озвучку на людину, мікродолари ($0.25, рішення
+  // власника 2026-12-14). `0` вимикає стелю.
+  SPEECH_USD_CAP_DAILY_MICROS: intFromEnv(250_000),
+  ELEVENLABS_API_KEY: z.string().optional(),
+  ELEVENLABS_VOICE_ID: z.string().optional(),
+  ELEVENLABS_TTS_MODEL: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .enum(["eleven_flash_v2_5", "eleven_multilingual_v2"])
+      .default("eleven_flash_v2_5"),
   ),
 
   AI_QUOTA_DISABLED: enumBoolFromEnv(),

@@ -557,6 +557,7 @@ export const fizrukPageMessages = {
     notANumber: "Введи число, наприклад 82,5",
     submit: "Зберегти замір",
     lastEntry: "Останній замір",
+    weighedOn: "Зважування",
     history: "Історія",
     deleteAria: "Видалити замір",
     emptyTitle: "Поки замірів немає",

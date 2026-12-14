@@ -32,7 +32,17 @@ import {
   type SilpoCartErrorKind,
   type SilpoCartRow as SilpoCartRowData,
 } from "../hooks/useSilpoCart";
-import type { SilpoCartSourceItem } from "../lib/silpoCartItems";
+import {
+  toSilpoPreviewItems,
+  type SilpoCartSourceItem,
+} from "../lib/silpoCartItems";
+import {
+  formatCartLineQty,
+  formatCartQty,
+  isWeightedMatch,
+  minQty,
+  qtyStep,
+} from "../lib/silpoCartQty";
 
 export interface SilpoCartSheetProps {
   open: boolean;
@@ -95,32 +105,36 @@ function ErrorBanner({
 
 function QtyStepper({
   qty,
+  match,
   onChange,
   disabled,
 }: {
   qty: number;
+  /** Обраний товар: від нього залежить крок і одиниця (кг для вагового). */
+  match: SilpoCartMatchDto | undefined;
   onChange: (qty: number) => void;
   disabled: boolean;
 }) {
+  const step = qtyStep(match);
   return (
     <div className="flex items-center gap-1 shrink-0">
       <button
         type="button"
         aria-label={COPY.decreaseQty}
-        disabled={disabled || qty <= 1}
-        onClick={() => onChange(qty - 1)}
+        disabled={disabled || qty <= minQty(match)}
+        onClick={() => onChange(qty - step)}
         className="w-9 h-9 min-h-[44px] min-w-[44px] rounded-lg border border-border-strong flex items-center justify-center text-text hover:bg-line/40 disabled:opacity-40 transition-colors focus-ring"
       >
         <Icon name="minus" size="sm" aria-hidden />
       </button>
-      <span className="w-6 text-center text-style-label tabular-nums text-text">
-        {qty}
+      <span className="min-w-6 text-center text-style-label tabular-nums text-text whitespace-nowrap">
+        {formatCartQty(match, qty)}
       </span>
       <button
         type="button"
         aria-label={COPY.increaseQty}
         disabled={disabled}
-        onClick={() => onChange(qty + 1)}
+        onClick={() => onChange(qty + step)}
         className="w-9 h-9 min-h-[44px] min-w-[44px] rounded-lg border border-border-strong flex items-center justify-center text-text hover:bg-line/40 disabled:opacity-40 transition-colors focus-ring"
       >
         <Icon name="plus" size="sm" aria-hidden />
@@ -164,8 +178,18 @@ function MatchPicker({
   );
 }
 
+function NeedLine({ need }: { need: string | undefined }) {
+  if (!need) return null;
+  return (
+    <span className="min-w-0 truncate text-style-caption text-subtle">
+      {COPY.needFromList} {need}
+    </span>
+  );
+}
+
 function CartRow({
   row,
+  need,
   index,
   disabled,
   onToggle,
@@ -173,6 +197,8 @@ function CartRow({
   onSelectMatch,
 }: {
   row: SilpoCartRowData;
+  /** Кількість зі списку покупок ("360 г"), якщо вона не голе число. */
+  need: string | undefined;
   index: number;
   disabled: boolean;
   onToggle: (index: number) => void;
@@ -184,7 +210,10 @@ function CartRow({
       <li className="flex items-start gap-2.5 py-2">
         <div className="min-w-0 flex-1">
           <div className="text-style-label text-text truncate">{row.query}</div>
-          <div className="text-style-caption text-subtle">{COPY.unmatched}</div>
+          <div className="grid text-style-caption text-subtle">
+            <NeedLine need={need} />
+            <span>{COPY.unmatched}</span>
+          </div>
         </div>
       </li>
     );
@@ -215,6 +244,12 @@ function CartRow({
               {selected && (
                 <span className="min-w-0 truncate text-style-caption text-subtle">
                   <Money amount={selected.priceKop / 100} kopecks />
+                  {` ${COPY.pricePer} `}
+                  {/* Ваговому Сільпо дає ціну за кг, а `displayRatio`
+                      («100г») лише одиниця показу на сайті. */}
+                  {isWeightedMatch(selected)
+                    ? COPY.perKg
+                    : (selected.displayRatio ?? selected.unit)}
                   {/* Стара ціна поруч, а не замість: сам по собі значок
                       «-14%» не каже, скільки це в гривнях, а перекреслена
                       сума робить вигоду видимою без арифметики. Сервер уже
@@ -234,8 +269,6 @@ function CartRow({
                       </span>
                     </>
                   )}
-                  {" / "}
-                  {selected.displayRatio ?? selected.unit}
                   {!selected.available && (
                     <span className="ml-1 text-text font-semibold">
                       {COPY.outOfStock}
@@ -243,11 +276,13 @@ function CartRow({
                   )}
                 </span>
               )}
+              <NeedLine need={need} />
             </span>
           }
         />
         <QtyStepper
           qty={row.qty}
+          match={selected}
           disabled={disabled || !row.checked}
           onChange={(qty) => onQty(index, qty)}
         />
@@ -296,7 +331,7 @@ function SuccessView({
             className="flex items-center justify-between gap-3 py-2 text-style-body text-text"
           >
             <span className="min-w-0 truncate">
-              {item.name} × {item.quantity}
+              {item.name} × {formatCartLineQty(item.quantity)}
             </span>
             <Money
               amount={item.subtotalKop / 100}
@@ -354,6 +389,9 @@ function SuccessView({
 }
 
 export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
+  // `need` лише для показу: у тіло й ключ preview-запиту він не йде. Без
+  // useMemo: викликач і так щоразу дає новий масив, а ключ хешується за вмістом.
+  const previewItems = toSilpoPreviewItems(items);
   const {
     isLoading,
     previewErrorKind,
@@ -373,7 +411,11 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
     clearPending,
     clearErrorKind,
     reset,
-  } = useSilpoCart({ enabled: open, items });
+  } = useSilpoCart({
+    enabled: open,
+    items: previewItems,
+    needs: items.map((item) => item.need),
+  });
 
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -470,6 +512,7 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
                   <CartRow
                     key={`${i}:${row.query}`}
                     row={row}
+                    need={items[i]?.need}
                     index={i}
                     disabled={busy}
                     onToggle={toggleRow}

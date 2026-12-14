@@ -397,13 +397,14 @@ export function HubReports() {
           називається «Звʼязки», і причина зникла разом із назвою.
         */}
 
-        {/* Phase 7 D2 — Premium-gated cross-module PDF export. Тихий
-            ghost-рядок наприкінці блоку звітів, а не ще одна кнопка на всю
-            ширину: експорт — дія другого плану, і повноширинна рамка
-            робила з нього пʼятий аркуш. Тап відкриває paywall для free
-            (`useFeatureGate`). */}
+        {/* Phase 7 D2 — Premium-gated cross-module PDF export. Мала кнопка
+            справа наприкінці блоку звітів, а не ще одна на всю ширину:
+            експорт — дія другого плану, і повноширинна рамка робила з нього
+            пʼятий аркуш. Тонка рамка (outline sm) з 2026-12-14 за рішенням
+            власника: ghost без рамки не читався як кнопка. Тап відкриває
+            paywall для free (`useFeatureGate`). */}
         <div className="flex justify-end">
-          <Button variant="ghost" size="sm" onClick={handleExportPdf}>
+          <Button variant="outline" size="sm" onClick={handleExportPdf}>
             Експортувати PDF
           </Button>
         </div>

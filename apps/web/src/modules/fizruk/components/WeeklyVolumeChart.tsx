@@ -100,7 +100,9 @@ export function WeeklyVolumeChart({
     return (
       <div className={cn("w-full", className)}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-style-caption text-text">Тижневий обʼєм</span>
+          <span className="text-style-title font-bold text-text">
+            Тижневий обʼєм
+          </span>
         </div>
         <Skeleton className="h-[120px] w-full" module="fizruk" />
       </div>
@@ -111,7 +113,9 @@ export function WeeklyVolumeChart({
     return (
       <div className={cn("w-full", className)}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-style-caption text-text">Тижневий обʼєм</span>
+          <span className="text-style-title font-bold text-text">
+            Тижневий обʼєм
+          </span>
           <span
             className="text-style-caption text-muted flex items-center gap-1.5"
             aria-hidden
@@ -166,7 +170,9 @@ export function WeeklyVolumeChart({
   return (
     <div className={cn("w-full", className)}>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-style-caption text-text">Тижневий обʼєм</span>
+        <span className="text-style-title font-bold text-text">
+          Тижневий обʼєм
+        </span>
         <span
           className="text-style-caption text-muted flex items-center gap-1.5"
           aria-hidden
