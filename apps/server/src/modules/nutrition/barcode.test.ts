@@ -64,6 +64,13 @@ const upsertIntoCatalogMock = vi.hoisted(() =>
     async () => undefined,
   ),
 );
+const lookupContributionMock = vi.hoisted(() =>
+  vi.fn<(barcode: string) => Promise<BarcodeProduct | null>>(async () => null),
+);
+vi.mock("./productContributions.js", () => ({
+  lookupContribution: lookupContributionMock,
+}));
+
 vi.mock("./productCatalog.js", () => ({
   lookupInCatalog: lookupInCatalogMock,
   upsertIntoCatalog: upsertIntoCatalogMock,

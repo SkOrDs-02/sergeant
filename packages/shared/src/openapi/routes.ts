@@ -1021,6 +1021,97 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/nutrition/analyze-label": {
+    post: {
+      summary:
+        "Прочитати таблицю харчової цінності з фото етикетки (Free 10 на тиждень)",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestBody: {
+        content: {
+          "application/json": { schema: namedSchemas.AnalyzePhoto },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Значення на 100 г або `isLabel: false`.",
+          content: {
+            "application/json": { schema: namedSchemas.AnalyzeLabelResponse },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "429": tooManyRequests,
+        "502": aiBadOutput,
+      },
+    },
+  },
+  "/api/nutrition/contributions/{barcode}": {
+    put: {
+      summary: "Поділитися продуктом зі штрихкодом у спільній базі",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestParams: { path: z.object({ barcode: z.string() }) },
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: namedSchemas.ProductContributionInput,
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Внесок збережено й видно всім.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ProductContributionSaved,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "422": {
+          description:
+            "Автоперевірка не пройдена: немає жодного макроса (`CONTRIBUTION_NO_MACROS`) або калорії не сходяться з макросами (`CONTRIBUTION_ATWATER`).",
+        },
+      },
+    },
+    delete: {
+      summary: "Відкликати свій внесок",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestParams: { path: z.object({ barcode: z.string() }) },
+      responses: {
+        "200": okEmpty,
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
+  "/api/nutrition/contributions/{barcode}/report": {
+    post: {
+      summary: "Поскаржитись на дані продукту зі спільної бази",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestParams: { path: z.object({ barcode: z.string() }) },
+      responses: {
+        "200": {
+          description: "Скаргу записано.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ProductContributionReported,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "404": {
+          description: "Для коду немає продукту зі спільної бази.",
+        },
+      },
+    },
+  },
   "/api/nutrition/refine-photo": {
     post: {
       summary: "Уточнити аналіз фото (Q&A + portion override)",
