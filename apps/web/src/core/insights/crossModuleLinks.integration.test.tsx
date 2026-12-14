@@ -305,7 +305,7 @@ describe("крос-модульні звʼязки — синтетичний к
       "пара «тренування × витрати» має бути помічена",
     ).toBeDefined();
     expect(spend!.pearson).toBeLessThan(-NOTABLE_R);
-    expect(spend!.phrase).toBe("у дні тренувань ти витрачаєш менше");
+    expect(spend!.phrase).toBe("в дні тренувань ти витрачаєш менше");
 
     // ЗАКЛАДЕНО: у дні тренувань води більше.
     const water = find("workout_volume", "water");

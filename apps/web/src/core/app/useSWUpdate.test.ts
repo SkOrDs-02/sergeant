@@ -38,6 +38,11 @@ vi.mock("@shared/hooks/useToast", () => ({
   }),
 }));
 
+const markOnboardingDone = vi.hoisted(() => vi.fn(() => true));
+vi.mock("../onboarding/onboardingGate", () => ({
+  isOnboardingDone: () => markOnboardingDone(),
+}));
+
 // Import AFTER mocks are registered.
 import { useSWUpdate } from "./useSWUpdate";
 import {
@@ -135,6 +140,7 @@ describe("useSWUpdate — defer-while-busy", () => {
     vi.useFakeTimers();
     mockIsHubStreaming.mockReturnValue(false);
     mockToastInfo.mockReset();
+    markOnboardingDone.mockReturnValue(true);
     mockToastSuccess.mockReset();
     mockToastDismiss.mockReset();
     resetSwReloadForTests();
@@ -278,6 +284,19 @@ describe("useSWUpdate — defer-while-busy", () => {
     rerender();
 
     expect(mockToastInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it("не показує offline-ready тост, поки онбординг не пройдено", () => {
+    markOnboardingDone.mockReturnValue(false);
+    renderHook(() => useSWUpdate(), {
+      wrapper: makeWrapper(queryClient),
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event("pwa-offline-ready"));
+    });
+
+    expect(mockToastInfo).not.toHaveBeenCalled();
   });
 
   it("shows offline-ready toast on pwa-offline-ready", () => {
@@ -731,6 +750,7 @@ describe("useSWUpdate — chunk-recovery проти незбереженого �
   beforeEach(() => {
     mockIsHubStreaming.mockReturnValue(false);
     mockToastInfo.mockReset();
+    markOnboardingDone.mockReturnValue(true);
     resetSwReloadForTests();
     resetDirtyStateForTests();
     sessionStorage.clear();

@@ -42,7 +42,7 @@ export const hubNewcomerEn: Pick<
   searchClear: "Clear search",
   searchHabitWeeklyTarget: "{count} {unit} a week",
   welcomeLinkExamplePhrase: "on workout days you spend less",
-  welcomeLinkExample: "Sergeant will notice that {phrase}.",
+  welcomeLinkExample: "For example, Sergeant will check whether {phrase}.",
   newcomerTimeline: newcomerTimelineEn,
   bankFacts: bankFactsEn,
 };

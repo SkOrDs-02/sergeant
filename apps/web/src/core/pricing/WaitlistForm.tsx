@@ -270,8 +270,7 @@ export function WaitlistForm({
             `no-sentence-in-caption`. Він свідомо тихіший за саму дію, бо
             читається один раз і не конкурує з CTA. */}
         <p className="text-style-caption text-muted">
-          Без спаму. Один лист, коли Premium запуститься. Ціна зʼявиться на
-          запуску.
+          Ціна зʼявиться на запуску.
         </p>
       </div>
     </form>

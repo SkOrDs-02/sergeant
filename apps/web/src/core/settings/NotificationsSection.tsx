@@ -67,10 +67,13 @@ export function NotificationsSection() {
   // push-підписка. Тож обіцянку віддаємо умовно, за фактичним станом:
   // мовчазний перемикач, що нічого не робить, — гірший за чесний рядок.
   const { subscribed: pushSubscribed } = usePushNotifications();
-  const backgroundHint = (base: string): string =>
-    pushSubscribed
-      ? `${base} Працює й при закритому застосунку.`
-      : `${base} Щоб працювало при закритому застосунку, увімкни push вище.`;
+  // Пояснення про вхід і push один раз на початку секції, не під кожним
+  // тумблером. Локальні нагадування модулів (`useModuleReminder`) у
+  // відкритій вкладці працюють без акаунта, тож вхід потрібен лише для
+  // доставки при закритому застосунку.
+  const backgroundNote = pushSubscribed
+    ? "Поки застосунок відкритий, нагадування приходять і без акаунта. Коли він закритий, їх надсилає сервер, якщо ти в акаунті."
+    : "Поки застосунок відкритий, нагадування приходять і без акаунта. Щоб вони приходили й коли він закритий, потрібні вхід в акаунт і push.";
 
   const { routine, updatePref: updateRoutinePref } = useRoutineState();
 
@@ -227,6 +230,12 @@ export function NotificationsSection() {
             : "Push вимкнено"
       }
     >
+      <p
+        className="text-style-caption text-muted py-2"
+        data-testid="notifications-background-note"
+      >
+        {backgroundNote}
+      </p>
       {/* Два рядки поспіль мали один підпис «Push-сповіщення» (браузерний
           дозвіл і власне підписка) і читались як дубль (огляд 2026-09-04).
           Перший рядок — про дозвіл браузера, і називається так. */}
@@ -305,7 +314,7 @@ export function NotificationsSection() {
       <SettingsSubGroup variant="bounded" title="Рутина (звички)">
         <ToggleRow
           label="Нагадування про звички"
-          description={backgroundHint("У час, заданий у звичці.")}
+          description="У час, заданий у звичці."
           checked={routine.prefs?.routineRemindersEnabled === true}
           onChange={handleRoutineToggle}
         />
@@ -326,9 +335,7 @@ export function NotificationsSection() {
       <SettingsSubGroup variant="bounded" title="Фізрук (тренування)">
         <ToggleRow
           label="Нагадування про тренування"
-          description={backgroundHint(
-            "О вказаній годині, якщо сьогодні є тренування.",
-          )}
+          description="О вказаній годині, якщо сьогодні є тренування."
           checked={monthlyPlan.reminderEnabled}
           onChange={handleFizrukToggle}
         />
@@ -368,9 +375,7 @@ export function NotificationsSection() {
       <SettingsSubGroup variant="bounded" title="Їжа">
         <ToggleRow
           label="Нагадування про їжу"
-          description={backgroundHint(
-            "Щоденне нагадування записати прийоми їжі.",
-          )}
+          description="Щоденне нагадування записати прийоми їжі."
           checked={Boolean(nutritionPrefs.reminderEnabled)}
           disabled={!nutritionHydrated}
           onChange={handleNutritionToggle}
