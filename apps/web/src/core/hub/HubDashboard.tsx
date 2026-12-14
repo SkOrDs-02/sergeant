@@ -68,10 +68,6 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
     checklistModule && checklistSteps.open.length > 0
       ? { moduleId: checklistModule, steps: checklistSteps.open }
       : undefined;
-  const checklistDone =
-    checklistModule && checklistSteps.done.length > 0
-      ? { moduleId: checklistModule, steps: checklistSteps.done }
-      : undefined;
 
   // Мова H (redesign v3): hero «Витрати сьогодні» → «Зараз» (або FTUX-hero)
   // → панель модулів → «Закрито». Блоки зʼявляються без stagger-анімації.
@@ -125,7 +121,6 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
           recs={s.allRecs}
           onOpenModule={onOpenModule}
           storageBump={s.storageBump}
-          checklistDone={checklistDone}
           checked={now.checked}
           onUncheck={now.uncheck}
         />

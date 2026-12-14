@@ -122,7 +122,7 @@ pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typechec
 
 ## Видалення і перейменування
 
-Ті самі 17 місць у зворотному порядку. Перейменування це видалення старого імені плюс новий інструмент: касети й кейси стенду перезаписуються, а старе імʼя прибирається з `TOOL_RISK`, `KNOWN_NO_UNDO` і `toolContractHonesty.test` (як `add_program_day`, рішення 2026-10-20).
+Ті самі 17 місць у зворотному порядку. Перейменування, видалення і нове обовʼязкове поле йдуть двома PR за [ADR-0107](../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md) п. 7, бо фронт викочується раніше за бекенд, а невідоме імʼя чи вхід поза схемою валить весь пакет викликів: при видаленні перший PR прибирає інструмент із бекенду, другий з фронту; при перейменуванні перший додає нове імʼя і лишає старе на фронті, другий прибирає старе. При цьому касети й кейси стенду перезаписуються, а старе імʼя прибирається з `TOOL_RISK`, `KNOWN_NO_UNDO` і `toolContractHonesty.test` (як `add_program_day`, рішення 2026-10-20).
 
 ## When not to use this playbook
 
@@ -135,6 +135,7 @@ pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typechec
 - Skill: `sergeant-web-ui`, `sergeant-server-api` (правила поверхонь)
 - Playbooks: [`debug-chat-tool.md`](./debug-chat-tool.md), [`enable-prompt-caching.md`](./enable-prompt-caching.md), [`tune-system-prompt.md`](./tune-system-prompt.md)
 - Ревю: [`REVIEW.md`](../../../REVIEW.md) § «Інструменти чату»
+- Рішення про життєвий цикл: [ADR-0107](../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md)
 
 <!-- AUTO-GENERATED: PR-BACKLINKS-START -->
 

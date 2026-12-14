@@ -14,7 +14,10 @@
  */
 
 import { useMemo } from "react";
-import { detectRecurring } from "@sergeant/finyk-domain/lib/recurringDetect";
+import {
+  detectRecurring,
+  type RecurringCadence,
+} from "@sergeant/finyk-domain/lib/recurringDetect";
 import type { Insight } from "@shared/lib/insights/types";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { formatNumberUk } from "@sergeant/shared";
@@ -22,6 +25,19 @@ import { formatNumberUk } from "@sergeant/shared";
 // Tunable — export so tests can override.
 /** Minimum number of detections before the insight fires. */
 export const RECURRING_MIN_OCCURRENCES = 2;
+
+/**
+ * Частота словами з тієї ж каденції, що знайшов детектор. До 2026-12-14
+ * рядок казав «щомісяця» для будь-якого кандидата, і щотижнева покупка
+ * читалась як місячний платіж (аудит екранів з даними).
+ */
+const CADENCE_WORD: Record<RecurringCadence, { every: string; per: string }> = {
+  weekly: { every: "щотижня", per: "тиж" },
+  biweekly: { every: "раз на два тижні", per: "2 тиж" },
+  monthly: { every: "щомісяця", per: "міс" },
+  quarterly: { every: "раз на квартал", per: "квартал" },
+  yearly: { every: "щороку", per: "рік" },
+};
 
 type SubscriptionLike = {
   id: string;
@@ -71,13 +87,14 @@ export function useRecurringDetectedInsight({
       maximumFractionDigits: 0,
     });
     const symbol = top.currency === "USD" ? "$" : "₴";
+    const cadence = CADENCE_WORD[top.cadence];
 
     return {
       id: "finyk-recurring-detected",
       module: "finyk",
       title: `Знайшов повторення: ${merchantName}`,
-      subtitle: `~${amountDisplay} ${symbol} щомісяця. Зробити регулярним платежем?`,
-      askAiPrompt: `Схоже, зʼявився регулярний платіж "${merchantName}" ~${amountDisplay} ${symbol}/міс. Підкажи, як його краще обліковувати і чи не дублюється він із наявними.`,
+      subtitle: `~${amountDisplay} ${symbol} ${cadence.every}. Зробити регулярним платежем?`,
+      askAiPrompt: `Схоже, зʼявився регулярний платіж "${merchantName}" ~${amountDisplay} ${symbol}/${cadence.per}. Підкажи, як його краще обліковувати і чи не дублюється він із наявними.`,
       // AI-CONTEXT: до 2026-09-13 вело на `/finyk/assets` — сторінку, де
       // підписки й «Можливі підписки» жили ДО переносу 2026-09-03
       // (`PlanningSubscriptions`, рішення власника: «Активи» — це баланс,
