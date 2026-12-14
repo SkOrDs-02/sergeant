@@ -39,13 +39,16 @@ export function isWeightedMatch(match: QtyMatch | undefined): boolean {
  *
  * Крок вагового береться з каталогу лише в межах [1 г; 1 кг]. Живого хіта
  * з `step` ми ще не бачили, а тула кошика описує його в кілограмах («0.5
- * for 500g step»); крок 100 у грамах тут дав би степер по 100 кг. Нижня
- * межа 0,001 кг тримає всю арифметику кроку в трьох знаках (`round3`).
+ * for 500g step»); крок 100 у грамах тут дав би степер по 100 кг. Крок
+ * має бути цілим числом грамів: уся арифметика кроку тримається в трьох
+ * знаках (`round3`), і крок 0,0011 кг дав би кількість поза сіткою.
  */
 export function qtyStep(match: QtyMatch | undefined): number {
   if (!isWeightedMatch(match)) return 1;
   const step = match?.step;
-  return step != null && step >= 0.001 && step <= 1
+  const wholeGrams =
+    step != null && Math.abs(step * 1000 - Math.round(step * 1000)) < 1e-9;
+  return step != null && wholeGrams && step >= 0.001 && step <= 1
     ? step
     : DEFAULT_WEIGHT_STEP_KG;
 }
