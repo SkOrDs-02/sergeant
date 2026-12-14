@@ -502,6 +502,18 @@ describe("barcode handler", () => {
       expect(res.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
     });
 
+    it("OFF 403, USDA 429, UPCitemdb miss → 503: відмова OFF не є авторитетним miss", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 403 }))
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 429 }))
+        .mockResolvedValueOnce(UPCITEMDB_MISS);
+      const res = mockRes();
+      await handler(asReq({ barcode: "4820086635547" }), res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
+    });
+
     it("OFF 429, USDA і UPCitemdb miss → 503: без відповіді OFF «не знайдено» не кажемо", async () => {
       global.fetch = vi
         .fn()

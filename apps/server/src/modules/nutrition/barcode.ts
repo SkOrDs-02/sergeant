@@ -258,7 +258,10 @@ async function lookupOFF(barcode: string): Promise<NormalizedProduct | null> {
     });
     if (!r.ok) {
       recordLookup("off", nonOkOutcome(r.status), elapsedMs(start));
-      if (isTransientHttpStatus(r.status)) {
+      // Авторитетний miss від OFF лише 404. Решта не-2xx (403 від
+      // антибот-шлюзу, 401, 400) означає «не відповів», і каскад не має
+      // перетворити її на «не знайдено» (G5).
+      if (isTransientHttpStatus(r.status) || r.status !== 404) {
         throw transientHttpError("off", r.status);
       }
       return null;

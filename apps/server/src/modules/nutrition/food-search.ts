@@ -193,8 +193,17 @@ async function fetchOFF(
   lc: string,
   signal: AbortSignal,
 ): Promise<OFFSearchProduct[]> {
+  // search-a-licious розбирає `q` як запит Lucene: «кефір (», `"`, `:` чи
+  // голе «AND» дають HTTP 400. Службові символи пошуку не додають, тож
+  // замінюємо їх пробілом, а регістр знижуємо, щоб AND/OR/NOT лишились словами.
+  const q = searchTerms
+    .replace(/[+\-!(){}[\]^"~*?:\\/&|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!q) return [];
   const url = new URL(OFF_SEARCH);
-  url.searchParams.set("q", searchTerms);
+  url.searchParams.set("q", q);
   url.searchParams.set("langs", lc === "en" ? "en" : `${lc},en`);
   url.searchParams.set("page_size", "20");
   url.searchParams.set("fields", OFF_FIELDS);

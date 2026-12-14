@@ -711,6 +711,18 @@ describe("food-search handler", () => {
     expect(res.body).toBeUndefined();
   });
 
+  it("службові символи Lucene не йдуть у запит search-a-licious", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValue(jsonResponse(true, { hits: [] }));
+    const res = mockRes();
+    await handler(asReq({ q: "кефір (AND)", limit: "3" }), res);
+    const offUrl = fetchMock.mock.calls
+      .map((c) => String(c[0]))
+      .find((u) => u.includes("search.openfoodfacts.org"));
+    expect(offUrl).toBeDefined();
+    expect(new URL(offUrl!).searchParams.get("q")).toBe("кефір and");
+  });
+
   it("бренди search-a-licious приходять масивом тегів і стають рядком без префікса мови", async () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock.mockResolvedValue(
