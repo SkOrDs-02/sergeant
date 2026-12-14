@@ -92,7 +92,7 @@ export function PhotoAddItemPicker({
               type="button"
               onClick={add}
               disabled={busy}
-              className="touch-target text-style-label font-semibold flex-1 rounded-lg px-4 bg-text text-bg disabled:opacity-50 focus-ring"
+              className="touch-target text-style-label font-semibold flex-1 rounded-lg px-4 bg-text text-bg disabled:bg-line disabled:text-subtle focus-ring"
             >
               {copy.addCta}
             </button>
