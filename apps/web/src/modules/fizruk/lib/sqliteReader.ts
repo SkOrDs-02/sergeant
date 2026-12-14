@@ -20,6 +20,11 @@ import {
   rowsToExercisePrefs,
   type ExercisePrefRow,
 } from "./sqliteReader.exercisePrefs";
+import {
+  EXERCISE_ALIASES_SELECT_SQL,
+  rowsToExerciseAliases,
+  type ExerciseAliasRow,
+} from "./sqliteReader.exerciseAliases";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import type {
   ChecklistItem,
@@ -133,6 +138,8 @@ export interface SqliteFizrukCache {
   injuries: CachedInjury[];
   /** Памʼять типу виміру: id вправи → тип, обраний людиною (міграція 173). */
   exercisePrefs?: Record<string, ExerciseMeasure>;
+  /** Памʼять зіставлень: нормалізована назва зі скріна → id вправи (міграція 185). */
+  exerciseAliases?: Record<string, string>;
   /** ISO timestamp of the last successful refresh, or null. */
   refreshedAt: string | null;
 }
@@ -148,6 +155,7 @@ const EMPTY_CACHE: SqliteFizrukCache = {
   workoutTemplates: [],
   injuries: [],
   exercisePrefs: {},
+  exerciseAliases: {},
   refreshedAt: null,
 };
 
@@ -496,6 +504,7 @@ export async function refreshFizrukSqliteState(
     workoutTemplateRows,
     injuryRows,
     exercisePrefRows,
+    exerciseAliasRows,
   ] = await Promise.all([
     client.all<WorkoutRow>(
       `SELECT id, started_at, ended_at, note, groups_json,
@@ -569,6 +578,7 @@ export async function refreshFizrukSqliteState(
       [userId],
     ),
     client.all<ExercisePrefRow>(EXERCISE_PREFS_SELECT_SQL, [userId]),
+    client.all<ExerciseAliasRow>(EXERCISE_ALIASES_SELECT_SQL, [userId]),
   ]);
 
   // Build sets-by-item map first.
@@ -614,6 +624,7 @@ export async function refreshFizrukSqliteState(
     workoutTemplates,
     injuries,
     exercisePrefs: rowsToExercisePrefs(exercisePrefRows),
+    exerciseAliases: rowsToExerciseAliases(exerciseAliasRows),
     // eslint-disable-next-line no-restricted-syntax -- cache-freshness stamp: UTC wall-clock instant, not a Kyiv day boundary
     refreshedAt: new Date().toISOString(),
   };

@@ -12,6 +12,7 @@ import { logger } from "@shared/lib";
 import { getKyivShortDateStamp } from "@shared/lib/time/kyivTime";
 import { ACTIVE_SESSION_KEY } from "./hubChatOwner";
 import { normalizeStoredMessages, type ChatMessage } from "../lib/hubChatUtils";
+import { capAttachmentThumbs } from "./chat/attachments/attachmentTypes";
 
 const SESSION_LIMIT = 20;
 const MESSAGES_PER_SESSION = 60;
@@ -274,14 +275,17 @@ export function saveSessions(sessions: HubChatSession[]): void {
   }
   // Keep newest first; cap at SESSION_LIMIT and trim each session's
   // tail so localStorage doesn't grow unbounded.
-  const trimmed = sessions
-    .slice()
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, SESSION_LIMIT)
-    .map((s) => ({
-      ...s,
-      messages: s.messages.slice(-MESSAGES_PER_SESSION),
-    }));
+  // Мініатюри вкладень обрізаються першими, якщо історія задовга.
+  const trimmed = capAttachmentThumbs(
+    sessions
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, SESSION_LIMIT)
+      .map((s) => ({
+        ...s,
+        messages: s.messages.slice(-MESSAGES_PER_SESSION),
+      })),
+  );
   void chatSessionsSlot.write(JSON.stringify(trimmed));
   // Синхронне дзеркало проти гонки «запис → релоад» (див. `loadSessions`).
   // Пишемо під ОКРЕМИМ ключем, а не durable-хелпером по основному: інакше

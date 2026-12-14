@@ -98,21 +98,9 @@ export async function fetchDpsCheckXml(
       token,
     },
     headers: { Accept: "application/json" },
-    // AI-NOTE: review finding, MINOR security, ВІДКЛАДЕНО поза цим PR.
-    // `token` тут ІДЕ і в `query` (сам upstream-запит вимагає його як
-    // query-параметр — підтверджено `api-registers.html`), і в
-    // `cacheKeySecret`.
-    // `bankProxyFetch` хешує лише `cacheKeySecret` окремим доданком
-    // cache-ключа — сам `query` (разом із `token`) серіалізується в
-    // `qs` і йде у cache-ключ ВЕРБАТИМ, нехешованим (`lib/bankProxy.ts`
-    // `hashForCache(cacheKeySecret)` конкатенується З РАДКОМ `qs`, не
-    // ЗАМІСТЬ нього). Токен лишається лише в in-memory `Map` (ніколи не
-    // логується/не персистить), тож ризик MINOR, не CRITICAL — але
-    // коректний фікс (хешувати серіалізовані query-параметри перед
-    // складанням cacheKey) живе у `lib/bankProxy.ts`, спільному
-    // transport-шарі з Monobank/PrivatBank — поза поверхнею цього PR
-    // (`modules/finyk/receipts/*` + `packages/shared/.../receipts.ts`).
-    // Дію не змінює: сам HTTP-запит до ДПС і далі йде через query.
+    // AI-NOTE: ДПС вимагає `token` саме в query (`api-registers.html`).
+    // `bankProxyFetch` кладе в cache-ключ лише sha256-префікс секретних
+    // query-параметрів (`token` і подібні), сирий токен іде тільки в URL.
     cacheKeySecret: token,
   });
 

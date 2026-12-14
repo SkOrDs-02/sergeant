@@ -2,6 +2,7 @@ import { memo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
+import { Icon } from "@shared/components/ui/Icon";
 
 export interface FlowItem {
   title: string;
@@ -14,6 +15,11 @@ export interface FlowItem {
 interface FlowRowProps {
   flow: FlowItem;
   showAmount?: boolean;
+  /**
+   * Рядок відкриває дії (шторка підписки): уся площа рядка це кнопка, а
+   * доступна назва складається з вмісту (назва, строк, сума).
+   */
+  onClick?: (() => void) | undefined;
 }
 
 /**
@@ -23,6 +29,7 @@ interface FlowRowProps {
 export const FlowRow = memo(function FlowRow({
   flow,
   showAmount = true,
+  onClick,
 }: FlowRowProps) {
   /*
     AI-CONTEXT (2026-08-07): тут стояло `const isGreen = flow.color ===
@@ -48,17 +55,26 @@ export const FlowRow = memo(function FlowRow({
     тесту навіть підсовувала U+2212, якого прод ніколи не рендерив.
   */
   const negative = flow.sign !== "+";
+  const Root = onClick ? "button" : "div";
   return (
-    <div className="flex justify-between items-center py-3 border-b border-line last:border-0">
-      <div className="min-w-0 mr-3">
-        <div className="text-style-body leading-snug truncate">
+    <Root
+      {...(onClick ? { type: "button" as const, onClick } : {})}
+      className={cn(
+        "flex w-full justify-between items-center py-3 border-b border-line last:border-0 text-left",
+        onClick && "focus-ring touch-target min-h-[44px]",
+      )}
+    >
+      <span className="block min-w-0 mr-3">
+        <span className="block text-style-body leading-snug truncate">
           {flow.title}
-        </div>
-        <div className="text-style-caption text-subtle mt-0.5">{flow.hint}</div>
-      </div>
-      <div
+        </span>
+        <span className="block text-style-caption text-subtle mt-0.5">
+          {flow.hint}
+        </span>
+      </span>
+      <span
         className={cn(
-          "text-style-title tabular-nums shrink-0",
+          "block text-style-title tabular-nums shrink-0",
           negative
             ? "text-danger-strong dark:text-danger"
             : "text-success-strong dark:text-success",
@@ -88,7 +104,15 @@ export const FlowRow = memo(function FlowRow({
             maxFractionDigits={2}
           />
         )}
-      </div>
-    </div>
+      </span>
+      {onClick && (
+        <Icon
+          name="chevron-right"
+          size="sm"
+          aria-hidden
+          className="ml-2 shrink-0 text-muted"
+        />
+      )}
+    </Root>
   );
 });

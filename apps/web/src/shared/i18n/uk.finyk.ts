@@ -759,6 +759,7 @@ export const finykPageMessages = {
       year: "Цього року витрат ще немає.",
       range: "За цей період витрат ще немає.",
     },
+    addExpense: "Додати витрату",
     emptyPast: "За цей період витрат немає.",
     emptyFiltered: "За цим фільтром нічого немає.",
     resetFilter: "Скинути фільтр",

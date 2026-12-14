@@ -2,12 +2,13 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ModuleAccent } from "@sergeant/design-tokens";
 import { cn } from "@shared/lib/ui/cn";
 import { hapticTap } from "@shared/lib/adapters/haptic";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { ModuleSwitcherSheet } from "./ModuleSwitcherSheet";
+import { registerModuleNoticeSlot } from "./moduleNoticeSlot";
 
 /**
  * Шапка модуля (мова H, redesign v3.1): ліворуч «додому» 44 px (на вкладених
@@ -63,6 +64,11 @@ export function ModuleHeader({
   className,
 }: ModuleHeaderProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const noticeSlotRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = noticeSlotRef.current;
+    return el ? registerModuleNoticeSlot(el) : undefined;
+  }, []);
   return (
     <div
       className={cn("shrink-0 z-40 relative safe-area-pt bg-bg", className)}
@@ -128,6 +134,13 @@ export function ModuleHeader({
         <span data-sync-status-slot className="contents" />
         {right}
       </div>
+      {/* Банери оболонки (`ModuleShell`) портуються сюди, під рядок шапки
+          і її `safe-area-pt`, а не над нею під статус-бар (moduleNoticeSlot). */}
+      <div
+        ref={noticeSlotRef}
+        data-module-notice-slot
+        className="not-empty:pb-2"
+      />
       {switcher ? (
         <ModuleSwitcherSheet
           open={switcherOpen}

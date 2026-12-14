@@ -3,9 +3,11 @@ name: Weekly DB backup verify
 # Owner: @klas149 (solo maintainer).
 # Triage: false-positive runs → close the auto-created issue з коментарем; reopen якщо повторюється > 2x за тиждень.
 # Schedule rationale: storage-roadmap.md PR #049b — weekly rehearsal of Postgres
-# restore + smoke-test schema integrity. Backend moved Railway → Hetzner +
-# Coolify (ADR-0074); this job now dumps directly from the public Coolify
-# Postgres URL instead of going through the (now-removed) Railway CLI.
+# restore + smoke-test schema integrity. Backend runs on Hetzner + Coolify
+# (ADR-0074); Postgres is private (no public port), so this job does NOT dump
+# prod directly. It downloads the newest nightly Coolify backup from the
+# Cloudflare R2 bucket and restores THAT file: what is verified is the backup
+# we would actually restore from, plus that it is fresh (< 36 h).
 # Ref: docs/start/instructions/database-backup-restore.md § 4 + § 6.
 
 on:
@@ -29,17 +31,12 @@ jobs:
     timeout-minutes: 30
 
     services:
-      # pgvector/pgvector:pg17 — must match docker-compose.yml and CI
-      # workflows (ci.yml, extended-e2e.yml, visual-regression.yml).
-      # Migration 025_ai_memories_pgvector.sql requires the `vector`
-      # extension which stock postgres:17-alpine does not ship.
-      # NOTE: prod is pgvector:pg18 (ADR-0074) — a pg18 -> pg17 pg_restore is
-      # a major-version downgrade and may not be fully compatible depending
-      # on what changed in pgvector/pg18. Tracked separately; this ephemeral
-      # image intentionally stays aligned with the rest of the CI fleet for
-      # now rather than diverging on its own.
+      # Must match prod major (pgvector:pg18, ADR-0074): a pg18 custom-format
+      # dump cannot be read by an older pg_restore, so the restore runs with
+      # pg_restore from inside this container (`docker exec`), not the
+      # runner's client.
       postgres:
-        image: pgvector/pgvector:pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+        image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
         env:
           POSTGRES_USER: hub
           POSTGRES_PASSWORD: hub
@@ -71,40 +68,66 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # ── Step 1: Dump production database ───────────────────────────
-      # Requires MIGRATE_DATABASE_URL in GH Secrets — the public Coolify
-      # Postgres connection string (same value Coolify's own pre-deploy
-      # migration step uses internally, per ADR-0074; add it here as a
-      # separate GH Actions secret so this job's blast radius/rotation is
-      # independent of Coolify's own env store). When absent, the workflow
-      # gracefully falls back to a migration-only verify (schema integrity
-      # without production data).
-      - name: Dump production database
+      # ── Step 1: Download the newest nightly backup from R2 ──────
+      # Coolify uploads `pg-dump-postgres-<ts>-<id>.dmp` for the sergeant-db
+      # resource into the `sergeant-backups` bucket every night (03:30 UTC).
+      # Secrets: read-only R2 token scoped to that bucket. Missing secrets or a
+      # stale backup fail the job: a green run must mean "a fresh backup exists
+      # and restores", never "nothing was checked".
+      - name: Download latest backup from R2
         id: dump
         env:
-          PROD_DATABASE_URL: ${{ secrets.MIGRATE_DATABASE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_BACKUP_ENDPOINT }}
+          R2_BUCKET: sergeant-backups
+          DUMP_PATTERN: sergeant-db-veta22u3s2lepiptv2syfezs/pg-dump-postgres-
+          MAX_AGE_HOURS: "36"
         run: |
-          if [ -z "$PROD_DATABASE_URL" ]; then
-            echo "::warning::MIGRATE_DATABASE_URL not configured — falling back to migration-only verify (no production data)."
-            echo "has_dump=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          set -euo pipefail
+          if [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ] || [ -z "${R2_ENDPOINT}" ]; then
+            echo "::error::R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY / R2_BACKUP_ENDPOINT not configured — cannot verify the real backup."
+            exit 1
           fi
 
-          echo "Dumping production database..."
-          ts=$(date -u +%Y%m%dT%H%M%SZ)
-          pg_dump --format=custom --no-owner --no-privileges \
-            --file="sergeant-prod-${ts}.dump" "$PROD_DATABASE_URL"
+          LATEST=$(aws s3api list-objects-v2 --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
+            --query 'Contents[].[LastModified,Key]' --output text \
+            | grep -F "$DUMP_PATTERN" | sort | tail -n 1 || true)
+          if [ -z "$LATEST" ]; then
+            echo "::error::No sergeant-db backup found in R2 bucket ${R2_BUCKET}."
+            exit 1
+          fi
+          MODIFIED=$(echo "$LATEST" | cut -f1)
+          KEY=$(echo "$LATEST" | cut -f2-)
+          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$MODIFIED" +%s) ) / 3600 ))
+          echo "Latest backup: ${KEY} (${MODIFIED}, ${AGE_H} h old)"
+          if [ "$AGE_H" -gt "$MAX_AGE_HOURS" ]; then
+            echo "::error::Newest backup is ${AGE_H} h old (limit ${MAX_AGE_HOURS} h) — nightly backup or R2 upload is broken."
+            exit 1
+          fi
 
-          echo "dump_file=sergeant-prod-${ts}.dump" >> "$GITHUB_OUTPUT"
+          aws s3api get-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" --key "$KEY" backup.dmp > /dev/null
+          echo "dump_file=backup.dmp" >> "$GITHUB_OUTPUT"
           echo "has_dump=true" >> "$GITHUB_OUTPUT"
-          echo "Dump created: sergeant-prod-${ts}.dump ($(du -h sergeant-prod-${ts}.dump | cut -f1))"
+          {
+            echo "### Backup under test"
+            echo "- Object: \`$(basename "$KEY")\`"
+            echo "- Uploaded: ${MODIFIED} (${AGE_H} h ago)"
+            echo "- Size: $(du -h backup.dmp | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # ── Step 2: Restore dump into ephemeral Postgres ──────────────
+      # pg_restore runs inside the pg18 service container so client and dump
+      # versions match.
       - name: Restore dump into ephemeral Postgres
-        if: steps.dump.outputs.has_dump == 'true'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          pg_restore --no-owner --no-privileges --clean --if-exists \
-            --dbname="$DATABASE_URL" "${{ steps.dump.outputs.dump_file }}"
+          set -euo pipefail
+          docker cp backup.dmp "$PG_CONTAINER":/tmp/backup.dmp
+          docker exec "$PG_CONTAINER" pg_restore --no-owner --no-privileges \
+            --exit-on-error -U hub -d hub /tmp/backup.dmp
           echo "Restore completed successfully."
 
       # ── Step 3: Run migrations (ensures ledger is current) ────────
@@ -112,11 +135,7 @@ jobs:
         env:
           MIGRATE_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: |
-          if [ "${{ steps.dump.outputs.has_dump }}" = "true" ]; then
-            echo "Running migrations against restored dump..."
-          else
-            echo "Running migrations against empty DB (migration-only verify)..."
-          fi
+          echo "Running migrations against restored dump..."
           pnpm --filter @sergeant/server db:migrate:dev
 
       # ── Step 4: Smoke-test schema integrity ───────────────────────
@@ -241,7 +260,7 @@ jobs:
               `**Date:** ${new Date().toISOString()}`,
               '',
               'The weekly backup-verify workflow failed. This means one of:',
-              '1. Production dump could not be pulled (check `MIGRATE_DATABASE_URL` secret)',
+              '1. Newest backup missing, older than 36 h, or not downloadable from R2 (check Coolify backup executions and the `R2_BACKUP_*` secrets)',
               '2. Restore into ephemeral Postgres failed',
               '3. Migration ledger has gaps or skew',
               '4. Critical tables have unexpected row-counts',

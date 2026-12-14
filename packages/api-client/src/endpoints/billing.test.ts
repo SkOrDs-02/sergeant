@@ -125,6 +125,7 @@ const ACCESS = {
     aiActions: { used: 3, limit: 20, resetsAt: "2026-06-14T21:00:00.000Z" },
     aiPhoto: { used: 0, limit: 3, resetsAt: "2026-06-14T21:00:00.000Z" },
     finykVision: { used: 0, limit: 5, resetsAt: "2026-06-14T21:00:00.000Z" },
+    attachments: { used: 0, limit: 5, resetsAt: "2026-06-14T21:00:00.000Z" },
   },
 };
 

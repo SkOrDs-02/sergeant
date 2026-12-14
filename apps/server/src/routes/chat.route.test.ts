@@ -265,6 +265,42 @@ describe("chat route — продовження з квитком поза rate 
     // Лише pre-parse IP-ліміт (B28); per-user ліміт роутера пропущено.
     expect(rateLimitExpressCalls).toEqual([{ hasUser: false }]);
   });
+
+  // Аудит безпеки 2026-12: квиток лише перевірявся в обгортці ліміту, а
+  // гасився пізніше в `requireAiQuota` після `await`, тож паралельні запити з
+  // одним квитком обходили ліміт усі. Тепер погашення синхронне з рішенням.
+  it("два одночасні запити з одним квитком: ліміт обходить лише один", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    anthropicMessagesMock.mockResolvedValue({
+      response: { ok: true, status: 200 } as unknown as Response,
+      data: { content: [{ type: "text", text: "Готово" }] },
+    });
+    const createApp = await loadCreateApp();
+    const app = createApp();
+    const { issueRoundTripTicket } =
+      await import("../modules/chat/chatRoundTripTicket.js");
+    const ticket = issueRoundTripTicket({ userId: "u1" });
+    const send = () =>
+      request(app)
+        .post("/api/chat")
+        .set("X-Requested-With", "XMLHttpRequest")
+        .set("Authorization", "Bearer test-session")
+        .send({
+          messages: [{ role: "user", content: "Запиши каву" }],
+          round_trip_ticket: ticket,
+          tool_results: [{ tool_use_id: "t1", content: "записано" }],
+          tool_calls_raw: [
+            { type: "tool_use", id: "t1", name: "log_water", input: {} },
+          ],
+        });
+
+    await Promise.all([send(), send()]);
+
+    // Обидва пройшли pre-parse IP-ліміт; per-user ліміт роутера пройшов рівно
+    // один запит, тобто квиток обійшов ліміт лише раз.
+    expect(rateLimitExpressCalls.filter((c) => !c.hasUser)).toHaveLength(2);
+    expect(rateLimitExpressCalls.filter((c) => c.hasUser)).toHaveLength(1);
+  });
 });
 
 describe("chat route — key guard", () => {

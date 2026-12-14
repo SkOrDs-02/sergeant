@@ -9,6 +9,11 @@ const {
   CHAT_REMINDER_TITLE,
   CHAT_REMINDER_LATE_TITLE,
   LATE_AFTER_MS,
+  RETENTION_BATCH,
+  RETENTION_MAX_BATCHES,
+  RETENTION_MINUTE,
+  RETENTION_MS,
+  purgeOldHistory,
 } = await import("./chatReminderSweep.js");
 
 const NOW = new Date("2026-12-04T10:00:00Z");
@@ -93,5 +98,64 @@ describe("runChatReminderSweep", () => {
     expect(sqls.some((s) => /user_preferences|push_reminder_log/.test(s))).toBe(
       false,
     );
+  });
+
+  it("поза годинною хвилиною історію не чистить", async () => {
+    const { pool, query } = fakePool({ due: [], claim: {} });
+    const res = await runChatReminderSweep(pool, NOW);
+    expect(res.purged).toBe(0);
+    expect(query.mock.calls.some((c) => String(c[0]).includes("DELETE"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("purgeOldHistory", () => {
+  function deletePool(counts: number[]) {
+    let i = 0;
+    const query = vi.fn(async () => ({ rows: [], rowCount: counts[i++] ?? 0 }));
+    return { pool: { query } as unknown as Pool, query };
+  }
+
+  it("видаляє лише sent/cancelled старші за 90 діб, пачкою з лімітом", async () => {
+    const { pool, query } = deletePool([3]);
+    expect(await purgeOldHistory(pool, NOW)).toBe(3);
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("status IN ('sent', 'cancelled')");
+    expect(sql).toContain("COALESCE(sent_at, created_at) < $1");
+    expect(sql).not.toContain("'pending'");
+    expect(params).toEqual([
+      new Date(NOW.getTime() - RETENTION_MS),
+      RETENTION_BATCH,
+    ]);
+  });
+
+  it("повні пачки повторює, але не більше стелі пачок", async () => {
+    const full = Array(RETENTION_MAX_BATCHES + 3).fill(RETENTION_BATCH);
+    const { pool, query } = deletePool(full);
+    expect(await purgeOldHistory(pool, NOW)).toBe(
+      RETENTION_BATCH * RETENTION_MAX_BATCHES,
+    );
+    expect(query).toHaveBeenCalledTimes(RETENTION_MAX_BATCHES);
+  });
+
+  it("збій видалення не кидає", async () => {
+    const query = vi.fn(async () => {
+      throw new Error("db down");
+    });
+    await expect(
+      purgeOldHistory({ query } as unknown as Pool, NOW),
+    ).resolves.toBe(0);
+  });
+
+  it("прохід у годинну хвилину чистить історію", async () => {
+    const at = new Date(NOW);
+    at.setUTCMinutes(RETENTION_MINUTE);
+    const { pool, query } = fakePool({ due: [], claim: {} });
+    await runChatReminderSweep(pool, at);
+    expect(
+      query.mock.calls.some((c) => String(c[0]).includes("DELETE FROM")),
+    ).toBe(true);
   });
 });

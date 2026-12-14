@@ -12,14 +12,16 @@ describe("canonical Finyk day plan", () => {
   it("reserves regular outflows and includes planned inflows", () => {
     expect(calculateFinykDayPlan(input)).toBe(60_000);
   });
-  it("retains deficits and fractional daily amounts", () => {
+  it("clamps a spent-out month to zero instead of a negative plan", () => {
     expect(
       calculateFinykDayPlan({
         ...input,
         planExpenseMinor: 100_000,
         remainingDays: 3,
       }),
-    ).toBe(-100_000);
+    ).toBe(0);
+  });
+  it("retains fractional daily amounts", () => {
     expect(
       calculateFinykDayPlan({
         ...input,

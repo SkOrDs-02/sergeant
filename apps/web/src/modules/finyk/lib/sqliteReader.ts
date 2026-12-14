@@ -35,6 +35,7 @@ import type {
   TxSplitsMap,
 } from "../hooks/useStorage.types";
 import type { Debt, Receivable, TxSplit } from "@sergeant/finyk-domain/domain";
+import { normalizeSubscriptionShape } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import {
   sanitizeMerchantRules,
   type MerchantRule,
@@ -319,9 +320,13 @@ export async function refreshFinykSqliteState(
   const budgets = budgetRows
     .map((r) => rowToBlob<Budget>(r))
     .filter((x): x is Budget => x !== null);
+  // Підписки, створені чатом до 2026-12-14 (`dayOfMonth`, `amount` у
+  // гривнях), читаються в канонічній формі для всіх читачів кешу: хаб
+  // «спишеться», календар Рутини, пошук, чат.
   const subscriptions = subscriptionRows
     .map((r) => rowToBlob<Subscription>(r))
-    .filter((x): x is Subscription => x !== null);
+    .filter((x): x is Subscription => x !== null)
+    .map(normalizeSubscriptionShape);
   const manualAssets = assetRows
     .map((r) => rowToBlob<ManualAsset>(r))
     .filter((x): x is ManualAsset => x !== null);

@@ -3,6 +3,12 @@ import { useGroqVoiceInput } from "@shared/components/ui/voice/useGroqVoiceInput
 import { useVoiceInput } from "@shared/components/ui/voice/useVoiceInput";
 
 export interface UseSpeechResult {
+  /** Тап був, мікрофон ще вмикається. */
+  starting: boolean;
+  /** Гучність голосу сходинками 0..3. */
+  level: 0 | 1 | 2 | 3;
+  /** Запис сам завершиться після паузи. */
+  autoStop: boolean;
   listening: boolean;
   /** Запис зупинено, аудіо розпізнається на сервері. */
   uploading: boolean;
@@ -48,6 +54,9 @@ export function useSpeech(
   const active = useGroq ? groq : webspeech;
 
   return {
+    starting: useGroq ? groq.starting : false,
+    level: useGroq ? groq.level : 0,
+    autoStop: useGroq ? groq.autoStop : false,
     listening: active.listening,
     uploading: useGroq ? groq.uploading : false,
     toggle: active.toggle,

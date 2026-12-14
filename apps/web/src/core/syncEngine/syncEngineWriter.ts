@@ -138,24 +138,26 @@ export function createSyncEngineWriterRuntime(
     deps.onTickComplete?.(result);
   };
 
-  const onTickError = (error: unknown) => {
+  // Усі шляхи push (тік, старт, запис у чергу, повернення мережі) звітують
+  // однаково: до `SERGEANT-WEB-1S` старт і reconnect йшли в Sentry в обхід
+  // класифікатора, тобто без мітки `transport` і навіть офлайн.
+  const reportPushError = (error: unknown, scope: string) => {
     // Зірваний мережею тік — штатний стан офлайн-first застосунку, а не
     // помилка. Розбір і межі глушіння — у `tickErrorReport.ts`.
-    const verdict = classifyTickError(
-      error,
-      "sync-v2-push-tick",
-      readOnlineStatus(),
-    );
+    const verdict = classifyTickError(error, scope, readOnlineStatus());
     if (!verdict.report) {
       addBreadcrumb?.({
         category: "sync.v2.push",
         level: "warning",
-        message: "sync v2 push tick failed while offline",
+        message: "sync v2 push failed while offline",
+        data: { scope },
       });
       return;
     }
     captureException?.(error, verdict.context);
   };
+  const onTickError = (error: unknown) =>
+    reportPushError(error, "sync-v2-push-tick");
 
   const onSkippedTick = () => {
     addBreadcrumb?.({
@@ -207,7 +209,7 @@ export function createSyncEngineWriterRuntime(
         target: deps.eventTarget,
         scheduler: ensureScheduler(),
         onFlushError: (error) =>
-          captureException?.(error, { scope: "sync-v2-flush-on-reconnect" }),
+          reportPushError(error, "sync-v2-flush-on-reconnect"),
         onFlushComplete: onTickComplete,
         isDocumentVisible: () =>
           typeof document !== "undefined" &&
@@ -222,7 +224,7 @@ export function createSyncEngineWriterRuntime(
     ensureScheduler()
       .flushNow()
       .catch((error: unknown) => {
-        captureException?.(error, { scope });
+        reportPushError(error, scope);
       });
   };
 

@@ -1,4 +1,6 @@
 import { Suspense, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useModuleNoticeSlot } from "@shared/components/layout/moduleNoticeSlot";
 import { cn } from "@shared/lib/ui/cn";
 import { lazyImport } from "../../core/lib/lazyImport";
 import { ActiveWorkoutBanner } from "../../core/app/ActiveWorkoutBanner";
@@ -51,11 +53,21 @@ export function ModuleShell({
   // so we use `<div>` here to avoid a double-`<main>` violation.
   const Tag = moduleId === "routine" ? "div" : "main";
 
+  // Банери сховища стоять під шапкою модуля, а не над нею: над шапкою вони
+  // лягали під статус-бар iOS (moduleNoticeSlot.ts). Без шапки (лоадер,
+  // екран помилки) лишаються на старому місці.
+  const noticeSlot = useModuleNoticeSlot();
+  const storageNotices = (
+    <>
+      <MemoryOnlyStorageBanner />
+      <StorageDegradedBanner />
+    </>
+  );
+
   return (
     <div className="h-dvh flex flex-col bg-bg text-text overflow-hidden">
       <OfflineBanner />
-      <MemoryOnlyStorageBanner />
-      <StorageDegradedBanner />
+      {noticeSlot ? createPortal(storageNotices, noticeSlot) : storageNotices}
       {moduleId !== "fizruk" && <ActiveWorkoutBanner />}
       <Tag
         id="main"

@@ -1,6 +1,6 @@
 # Сьогодні в роботі
 
-> **Last touched:** 2026-12-01 by docs:gen-today. **Next review:** 2026-12-08.
+> **Last touched:** 2026-12-14 by docs:gen-today. **Next review:** 2026-12-21.
 > **Status:** Reference
 
 <!-- AUTO-GENERATED FILE. Do not edit by hand. Regenerate via `pnpm docs:gen-today`. -->
@@ -17,7 +17,7 @@ Sorted: `blocked` items first, далі явні `agent-ready`, потім за 
 
 Документи, чия `Next review:` дата минула. Або bump date після швидкого re-read, або переведи в `Status: Closed`/`Archived`.
 
-- [`work/specs/strava-integration.md`](./work/specs/strava-integration.md) — SPEC: Інтеграція Strava — кардіо-активності у фізрук _(due 2026-11-27, **4d overdue**)_
+- [`work/specs/strava-integration.md`](./work/specs/strava-integration.md) — SPEC: Інтеграція Strava — кардіо-активності у фізрук _(due 2026-11-27, **17d overdue**)_
 
 ## WIP load — 🟢 healthy
 

@@ -53,6 +53,18 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, "..");
 const LOG_PATH = join(REPO_ROOT, ".husky", ".pre-commit-timings.log");
 
+// Typed ESLint over a multi-surface commit (web + server + mobile) runs
+// out of V8's default ~2 GB heap after 10-27 minutes. An explicit
+// NODE_OPTIONS ceiling set by the caller wins.
+function withHeapCeiling(env) {
+  const current = env.NODE_OPTIONS ?? "";
+  if (/--max[-_]old[-_]space[-_]size/.test(current)) return env;
+  return {
+    ...env,
+    NODE_OPTIONS: `${current} --max-old-space-size=4096`.trim(),
+  };
+}
+
 /**
  * Spawn lint-staged the same way `.husky/pre-commit` used to. Returns
  * the exit code of the child once it terminates.
@@ -65,7 +77,7 @@ function runLintStaged(env) {
       {
         cwd: REPO_ROOT,
         stdio: "inherit",
-        env,
+        env: withHeapCeiling(env),
         shell: process.platform === "win32",
       },
     );

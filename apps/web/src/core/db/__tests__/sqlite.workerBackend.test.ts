@@ -19,6 +19,7 @@ import { sqlite3InitModuleMock } from "./sqlite-wasm-fake";
 vi.mock("@sqlite.org/sqlite-wasm", () => import("./sqlite-wasm-fake"));
 vi.mock("../../observability/sentry.js", () => ({
   addSentryBreadcrumb: vi.fn(),
+  captureExceptionWhenReady: vi.fn(),
   setSentryTag: vi.fn(),
 }));
 vi.mock("../sqliteWorkerClient.js", () => ({
@@ -58,7 +59,10 @@ import {
   readSqliteLegacyStoreKept,
   readSqliteVfsFallbackReason,
 } from "../storageBackendState";
-import { setSentryTag } from "../../observability/sentry.js";
+import {
+  captureExceptionWhenReady,
+  setSentryTag,
+} from "../../observability/sentry.js";
 
 function fakeWorkerConnection(dbName = "sergeant-anon.db") {
   return {
@@ -344,6 +348,44 @@ describe("бекенд бази у воркері", () => {
     expect(handle.vfs).toBe("opfs-sahpool");
     expect(openSqliteInWorker).toHaveBeenCalledTimes(2);
   });
+
+  it("перечікує зайнятий пул і на WebKit (InvalidStateError)", async () => {
+    // Фідбек власника 2026-12-14, iPhone PWA: WebKit на файл, який ще
+    // тримає воркер попередньої сторінки, кидає `InvalidStateError`, а не
+    // хромівське «Access Handles cannot be created», і повтору не було.
+    const busy = new Error("The object is in an invalid state.");
+    busy.name = "InvalidStateError";
+    vi.mocked(openSqliteInWorker)
+      .mockRejectedValueOnce(busy)
+      .mockResolvedValue(fakeWorkerConnection());
+
+    const handle = await getSqliteDb();
+
+    expect(handle.vfs).toBe("opfs-sahpool");
+    expect(openSqliteInWorker).toHaveBeenCalledTimes(2);
+  });
+
+  it("WebKit-пул так і не звільнився: памʼять, без «іншої вкладки», з подією в Sentry", async () => {
+    const busy = new Error("The object is in an invalid state.");
+    busy.name = "InvalidStateError";
+    vi.mocked(openSqliteInWorker).mockRejectedValue(busy);
+
+    const handle = await getSqliteDb();
+
+    expect(handle.vfs).toBe("memory");
+    // Перша спроба і чотири повтори (150 / 400 / 1000 / 2000 мс).
+    expect(openSqliteInWorker).toHaveBeenCalledTimes(5);
+    expect(readSqliteVfsFallbackReason()).toBeNull();
+    expect(captureExceptionWhenReady).toHaveBeenCalledWith(
+      busy,
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          "sqlite.fallback.error_name": "InvalidStateError",
+          "sqlite.fallback.reason": "other",
+        }),
+      }),
+    );
+  }, 10_000);
 
   it("не ретраїть там, де середовище відмовило чесно", async () => {
     // Пристрій без OPFS не подобрішає від очікування: зайві спроби лише

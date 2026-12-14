@@ -394,6 +394,29 @@ export const fizrukExercisePrefs = sqliteTable(
 );
 
 /**
+ * SQLite counterpart of `fizruk_exercise_aliases` (серверна 185).
+ * Shipped by client migration `013_fizruk_exercise_aliases.sql`.
+ * Рядок на назву зі скріна: `id` = нормалізована назва, `exercise_id` =
+ * обрана людиною вправа; soft-delete = «забути зіставлення».
+ */
+export const fizrukExerciseAliases = sqliteTable(
+  "fizruk_exercise_aliases",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    exerciseId: text("exercise_id").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * SQLite schema for `fizruk_wellbeing`.
  *
  * Per-(user, date) wellbeing entries backing

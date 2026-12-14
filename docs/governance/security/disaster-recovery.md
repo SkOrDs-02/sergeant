@@ -1,6 +1,6 @@
 # Disaster Recovery
 
-> **Last touched:** 2026-09-23 by @claude (додано примітку: щотижнева автоперевірка бекапу зупинилась із GitHub). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-13 by @claude (бекапи Postgres і Coolify копіюються в Cloudflare R2; щотижнева перевірка відновлює саме R2-бекап). **Next review:** 2027-03-13.
 > **Status:** Active
 
 Disaster recovery defines how Sergeant recovers from catastrophic runtime or data loss events. This document keeps the expectations lightweight but explicit for a Founder+1 operating model.
@@ -30,6 +30,8 @@ Disaster recovery defines how Sergeant recovers from catastrophic runtime or dat
 - Backup restore drill performed on a regular cadence, not only after incidents.
 
 > **2026-09-30:** the weekly automated restore verification (`.github/workflows/db-backup-verify.yml`, Sunday 04:00 UTC) is scheduled on GitHub Actions again ([ADR-0102](../adr/0102-github-actions-ci-and-autodeploy.md)); it did not run 2026-09-23..29. Whether its secrets are configured on `SkOrDs-02/sergeant` is not verified yet, so until its first green run the manual drill in [test-backup-restore.md](../../start/instructions/test-backup-restore.md) stays the freshness signal.
+
+> **2026-12-13:** до цієї дати бекапи Postgres лежали лише на тому ж VPS (Coolify «Local only»), а щотижнева перевірка мовчки йшла без дампу (секрету не було, а база приватна). Тепер нічний бекап `sergeant-db` (03:30 UTC) і бекап самого Coolify (00:00 UTC) копіюються в Cloudflare R2 (бакет `sergeant-backups`), а `db-backup-verify.yml` відновлює найсвіжіший R2-бекап у pg18 і падає, якщо він старший за 36 год. Бекап Coolify шифрований його `APP_KEY` (`/data/coolify/source/.env` на сервері); без цього ключа він не відновлюється, тож ключ зберігається в менеджері паролів власника.
 
 ## Recovery ownership
 

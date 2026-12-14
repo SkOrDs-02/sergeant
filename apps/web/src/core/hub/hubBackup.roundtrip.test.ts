@@ -118,6 +118,11 @@ const SUBSCRIPTION = {
   amount: 279,
 };
 
+// Кеш читає підписку в канонічній формі (`normalizeSubscriptionShape`):
+// гривнева сума без `expectedAmount` отримує його в копійках. Експорт і
+// відновлення йдуть через кеш, тож коло повертає саме цю форму.
+const SUBSCRIPTION_CANONICAL = { ...SUBSCRIPTION, expectedAmount: 27900 };
+
 let handle: TestSqliteHandle;
 let clock = Date.parse("2026-09-22T10:00:00.000Z");
 
@@ -196,7 +201,7 @@ describe("Hub backup — коло експорт → очистка → імпо
     // Експорт бере дані з теплого кеша, а не з мертвих LS-ключів.
     const exported = payload.finyk as Record<string, unknown>;
     expect(exported["manualExpenses"]).toEqual(EXPENSES);
-    expect(exported["subscriptions"]).toEqual([SUBSCRIPTION]);
+    expect(exported["subscriptions"]).toEqual([SUBSCRIPTION_CANONICAL]);
 
     await wipeDevice();
     expect(getCachedFinykSqliteState().manualExpenses).toEqual([]);
@@ -208,7 +213,7 @@ describe("Hub backup — коло експорт → очистка → імпо
     const cache = getCachedFinykSqliteState();
     expect(cache.manualExpenses).toEqual(EXPENSES);
     expect(cachedExpenseTotal()).toBe(EXPENSES_TOTAL);
-    expect(cache.subscriptions).toEqual([SUBSCRIPTION]);
+    expect(cache.subscriptions).toEqual([SUBSCRIPTION_CANONICAL]);
     expect(cache.monthlyPlan).toEqual({ income: "42000", expense: "20000" });
   });
 

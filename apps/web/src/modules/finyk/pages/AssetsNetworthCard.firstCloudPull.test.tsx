@@ -61,6 +61,24 @@ describe("AssetsNetworthCard під час першого pull", () => {
     ).toBeInTheDocument();
   });
 
+  it("порожній капітал: без розбивки «Активи / Пасиви» по нулях, з дією", () => {
+    render(
+      <AssetsNetworthCard
+        networth={0}
+        totalAssets={0}
+        totalDebt={0}
+        showBalance
+        onAddAsset={() => {}}
+      />,
+    );
+    expect(screen.queryByText("Пасиви")).toBeNull();
+    expect(screen.queryByText("Активи")).toBeNull();
+    expect(screen.getByText(/зʼявиться твій капітал/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Додати актив" }),
+    ).toBeInTheDocument();
+  });
+
   it("ненульовий капітал під час pull лишається на місці", () => {
     renderCard(150_000, 0);
     act(() => markFirstPullPending());

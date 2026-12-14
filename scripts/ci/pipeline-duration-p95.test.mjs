@@ -25,6 +25,7 @@ function expect(actual) {
   };
 }
 import {
+  ghFetch,
   percentile,
   formatDuration,
   deviation,
@@ -310,4 +311,72 @@ describe("fetchRunJobs", () => {
 
     fetchSpy.mock.restore();
   });
+});
+
+// Повтор тимчасових збоїв GitHub API у `ghFetch`: один 502 серед півсотні
+// запитів валив джобу «Pipeline duration (p95 trend)» (2026-12-07).
+function response(status, body = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: `S${status}`,
+    json: async () => body,
+  };
+}
+
+function scripted(steps) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    const step = steps[Math.min(calls.length - 1, steps.length - 1)];
+    if (step instanceof Error) throw step;
+    return step;
+  };
+  return { fetchImpl, calls };
+}
+
+const FAST = { baseDelayMs: 1 };
+
+it("тимчасовий 502 повторюється і віддає успішну відповідь", async () => {
+  const { fetchImpl, calls } = scripted([
+    response(502),
+    response(200, { jobs: [1] }),
+  ]);
+  const data = await ghFetch("https://api.test/x", "tok", {
+    fetchImpl,
+    ...FAST,
+  });
+  assert.deepEqual(data, { jobs: [1] });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].init.headers.Authorization, "Bearer tok");
+});
+
+it("мережевий збій теж повторюється", async () => {
+  const { fetchImpl, calls } = scripted([
+    new Error("ECONNRESET"),
+    response(200, { ok: true }),
+  ]);
+  assert.deepEqual(
+    await ghFetch("https://api.test/x", "tok", { fetchImpl, ...FAST }),
+    { ok: true },
+  );
+  assert.equal(calls.length, 2);
+});
+
+it("404 падає одразу, без повторів", async () => {
+  const { fetchImpl, calls } = scripted([response(404)]);
+  await assert.rejects(
+    ghFetch("https://api.test/x", "tok", { fetchImpl, ...FAST }),
+    /GitHub API 404/,
+  );
+  assert.equal(calls.length, 1);
+});
+
+it("стійкий 502 після вичерпаних повторів падає з останньою помилкою", async () => {
+  const { fetchImpl, calls } = scripted([response(502)]);
+  await assert.rejects(
+    ghFetch("https://api.test/x", "tok", { fetchImpl, retries: 2, ...FAST }),
+    /GitHub API 502/,
+  );
+  assert.equal(calls.length, 3);
 });

@@ -19,7 +19,11 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Segmented } from "@shared/components/ui/Segmented";
 import { Icon } from "@shared/components/ui/Icon";
-import { generatePDFReport } from "@shared/lib/ui/export";
+import {
+  escapeReportHtml as esc,
+  generatePDFReport,
+  trustedReportHtml,
+} from "@shared/lib/ui/export";
 import { messages } from "@shared/i18n/uk";
 import { useLocale } from "@shared/i18n/useLocale";
 import {
@@ -200,13 +204,9 @@ export function HubReports() {
   const exportGate = useFeatureGate("export.pdf");
   const handleExportPdf = useCallback(() => {
     if (!exportGate.requireAccess()) return;
-    // Escape any `<`/`&`/`>` before embedding insight strings into the report
-    // HTML. Today insight fields are engine-formatted (numbers + fixed UA
-    // copy), but escaping keeps the report robust if a future insight ever
-    // interpolates user-entered text (e.g. a habit or transaction label).
-    const esc = (s: string) =>
-      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
+    // Insight-рядки екрануються `esc` до вставки в HTML: сьогодні їх формує
+    // рушій, але завтра туди може потрапити текст користувача (назва звички,
+    // мерчант). Готові таблиці йдуть у звіт як `trustedReportHtml`.
     // Render the real insights (title / stat / detail) rather than just their
     // count — the earlier export only stated "Доступно інсайтів: N", which
     // left the exported page nearly empty even when the user had data.
@@ -234,14 +234,14 @@ export function HubReports() {
         sections: [
           {
             title: "Період",
-            content: `<p>${esc(label)}</p>`,
+            content: trustedReportHtml(`<p>${esc(label)}</p>`),
           },
           {
             // Вікно в заголовку названо прямо: інсайти рахуються за весь час
             // спостережень, а не за вибраний період, і сусідство з секцією
             // «Період» раніше натякало на протилежне.
             title: `Закономірності за весь час (${insights.length})`,
-            content: insightsContent,
+            content: trustedReportHtml(insightsContent),
           },
         ],
       }),

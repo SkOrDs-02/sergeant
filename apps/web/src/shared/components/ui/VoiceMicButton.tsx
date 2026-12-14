@@ -7,6 +7,8 @@ import type { TranscribeModule } from "@sergeant/shared";
 import { cn } from "@shared/lib/ui/cn";
 import { hapticTap } from "@shared/lib/adapters/haptic";
 import { PendingVoiceChip } from "./voice/PendingVoiceChip";
+import { VoiceStatusChip } from "./voice/VoiceStatusChip";
+import { voicePhase } from "./voice/voiceStatusText";
 import {
   isVoiceInputEnabled,
   resolveConfiguredProvider,
@@ -121,6 +123,7 @@ export function VoiceMicButton({
     text: string;
     anchorRect: DOMRect;
   } | null>(null);
+  const [statusAnchor, setStatusAnchor] = useState<DOMRect | null>(null);
   const onResultRef = useRef(onResult);
 
   useEffect(() => {
@@ -226,7 +229,12 @@ export function VoiceMicButton({
 
   const isUploading = useGroq ? groq.uploading : false;
   const listening = active.listening;
-  const busy = listening || isUploading;
+  const phase = voicePhase({
+    starting: useGroq && groq.starting,
+    listening,
+    uploading: isUploading,
+  });
+  const busy = phase !== "idle";
 
   const sizeMap: Record<VoiceMicButtonSize, string> = {
     // sm/md visual size stays compact; coarse-pointer min 44×44 is applied below.
@@ -245,6 +253,10 @@ export function VoiceMicButton({
     if (pending) {
       setPending(null);
     }
+    setStatusAnchor(
+      (captionRef.current ?? buttonRef.current)?.getBoundingClientRect() ??
+        null,
+    );
     active.toggle();
   };
 
@@ -319,6 +331,14 @@ export function VoiceMicButton({
           </svg>
         )}
       </button>
+      {phase !== "idle" && statusAnchor && (
+        <VoiceStatusChip
+          phase={phase}
+          level={useGroq ? groq.level : 0}
+          autoStop={useGroq && groq.autoStop}
+          anchorRect={statusAnchor}
+        />
+      )}
       {pending && (
         <PendingVoiceChip
           text={pending.text}

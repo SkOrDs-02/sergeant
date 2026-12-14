@@ -145,7 +145,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Записую операцію",
     shortLabel: "Витрата",
     icon: "credit-card",
-    description: "Швидкий запис витрати або доходу готівкою / карткою.",
+    description: "Швидко записати витрату або дохід, готівкою чи карткою.",
     examples: [
       "додай витрату 200 грн на каву",
       "витратив 350 на таксі вчора",
@@ -185,8 +185,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Знайти операцію",
     progressLabel: "Шукаю операцію",
     icon: "search",
-    description:
-      "Пошук операції за описом, мерчантом, сумою або датою. Не змінює дані.",
+    description: "Знайти операцію за описом, магазином, сумою чи датою.",
     examples: [
       "знайди покупку в АТБ",
       "операція на 450 грн позавчора",
@@ -204,7 +203,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Змінюю категорії операцій",
     icon: "tags",
     description:
-      "Перенести багато операцій в одну категорію за патерном. Спочатку показує preview (dry_run), застосовує лише після підтвердження.",
+      "Перенести багато операцій в одну категорію за шаблоном. Спершу асистент покаже, що зміниться, і застосує лише після підтвердження.",
     examples: [
       "віднеси все Сільпо в продукти",
       "категоризуй всі АЗС на транспорт",
@@ -280,7 +279,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Видалити дебіторку",
     progressLabel: "Видаляю дебіторку",
     icon: "trash",
-    description: "Видалити запис дебіторки (можна скасувати).",
+    description: "Видалити запис про борг, який винні тобі (можна скасувати).",
     examples: ["видали дебіторку Іри"],
     prompt: "Видали дебіторку: ",
     requiresInput: true,
@@ -329,7 +328,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Погасити борг",
     progressLabel: "Записую погашення боргу",
     icon: "check",
-    description: "Позначити борг як погашений (дебіторка: settle_receivable).",
+    description: "Позначити борг погашеним, зокрема той, що винні тобі.",
     examples: ["оплатив борг Олегу", "віддав 500 з боргу"],
     prompt: "Погасив борг: ",
     requiresInput: true,
@@ -373,7 +372,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Оновити бюджет або ціль",
     progressLabel: "Оновлюю бюджет",
     icon: "refresh-cw",
-    description: "Змінити вже існуючий ліміт або ціль заощаджень.",
+    description: "Змінити наявний ліміт або ціль заощаджень.",
     examples: [
       "підніми ліміт на їжу до 4000",
       "переіменуй ціль 'Авто' в 'Машина'",
@@ -393,7 +392,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Фінплан на місяць",
     progressLabel: "Оновлюю фінплан",
     icon: "clipboard",
-    description: "Встановити плановий дохід / витрати / заощадження.",
+    description: "Задати плановий дохід, витрати чи заощадження.",
     examples: [
       "встанови дохід 30000, витрати 20000",
       "план на місяць: дохід 25к, заощадження 5к",
@@ -412,7 +411,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Додати актив",
     progressLabel: "Додаю актив",
     icon: "package",
-    description: "Записати актив (депозит, готівка, інвестиція).",
+    description: "Записати депозит, готівку чи інвестицію.",
     examples: ["додай актив Депозит 50000", "запиши готівку 10000 USD"],
     prompt: "Додай актив: ",
     requiresInput: true,
@@ -425,7 +424,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Імпортую операції Monobank",
     icon: "download",
     description:
-      "Підтягнути з сервера операції Monobank за діапазон дат. Нову історію в банка не запитує.",
+      "Підтягнути вже отримані операції Monobank за вибраний період. Нову історію з банку не запитує.",
     examples: ["завантаж операції за квітень", "імпорт з 1 по 15 травня"],
     prompt: "Імпортуй Monobank за період: ",
     requiresInput: true,
@@ -437,7 +436,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Нотатка до операції",
     progressLabel: "Записую нотатку",
     icon: "tag",
-    description: "Додати нотатку чи теги до операції.",
+    description: "Додати нотатку чи мітки до операції.",
     examples: [
       "додай до кави нотатку «з Олею»",
       "познач цю покупку тегом #подарунок",
@@ -453,7 +452,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Налаштовую правило",
     icon: "tags",
     description:
-      "Завжди відносити продавця до обраної категорії, або видалити таке правило.",
+      "Завжди відносити магазин до обраної категорії або прибрати таке правило.",
     examples: ["усі покупки в АТБ у продукти", "видали правило для Bolt"],
     prompt: "Правило для продавця: ",
     requiresInput: true,
@@ -494,7 +493,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Списки",
     icon: "list",
     description:
-      "Підписки, активи, правила продавців і приховані операції. Read-only.",
+      "Показати підписки, активи, правила для магазинів і приховані операції.",
     examples: ["які в мене підписки", "покажи приховані операції"],
     prompt: "Покажи: ",
     requiresInput: true,
@@ -531,7 +530,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Звіт по фінансах",
     progressLabel: "Готую звіт по фінансах",
     icon: "file-text",
-    description: "Згенерувати звіт за тиждень / місяць / період.",
+    description: "Скласти звіт за тиждень, місяць чи інший період.",
     examples: ["зроби звіт за тиждень", "експортуй квітень в PDF"],
     prompt: "Зроби звіт за: ",
     requiresInput: true,
@@ -545,7 +544,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Запит",
     icon: "search",
     description:
-      "Вибірка операцій за текстом, категорією, сумою, типом чи датою з підсумком. Read-only, нічого не змінює.",
+      "Добрати операції за текстом, категорією, сумою, типом чи датою й показати підсумок.",
     examples: [
       "покажи всі покупки в АТБ більше 200 грн",
       "скільки операцій на каву за квітень",
@@ -565,7 +564,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Агрегація",
     icon: "pie-chart",
     description:
-      "Сума витрат або доходів за період з групуванням по категоріях, днях, тижнях, місяцях чи мерчантах.",
+      "Порахувати витрати або доходи за період із розбивкою за категоріями, днями, тижнями, місяцями чи магазинами.",
     examples: [
       "скільки я витратив на транспорт за квартал",
       "розбий витрати по категоріях за травень",
@@ -585,7 +584,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Періоди",
     icon: "bar-chart",
     description:
-      "Порівняти два довільні періоди за витратами, доходом або кількістю операцій, з абсолютною і відсотковою різницею.",
+      "Порівняти два періоди за витратами, доходом чи кількістю операцій: різниця в гривнях і відсотках.",
     examples: [
       "порівняй витрати березня і квітня",
       "наскільки більше я витратив цього місяця",
@@ -622,7 +621,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Записую підхід",
     shortLabel: "Підхід",
     icon: "plus",
-    description: "Записати вагу і повторення для вправи.",
+    description: "Записати вагу й кількість повторень для вправи.",
     examples: ["жим 80кг 8 повторень", "присід 100 на 5"],
     prompt: "Додай підхід: ",
     requiresInput: true,
@@ -697,7 +696,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Самопочуття",
     progressLabel: "Записую самопочуття",
     icon: "heart",
-    description: "Сон, енергія, настрій: щоденні маркери.",
+    description: "Записати, як ти спав і які сьогодні енергія й настрій.",
     examples: ["сон 7 год, енергія 4, настрій 5"],
     prompt: "Самопочуття: ",
     requiresInput: true,
@@ -747,7 +746,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Тренування",
     icon: "list",
     description:
-      "Вибірка завершених тренувань за період з опційним фільтром за вправою чи мʼязом. Read-only, з кількістю й сумарним обʼємом.",
+      "Показати завершені тренування за період, за потреби лише з певною вправою чи мʼязом, з кількістю й загальним обʼємом.",
     examples: [
       "покажи мої тренування за останній тиждень",
       "скільки разів я робив присідання за місяць",
@@ -767,7 +766,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Журнал тіла",
     icon: "scale",
     description:
-      "Динаміка ваги, замірів, сну, енергії чи настрою за період. Read-only.",
+      "Показати, як змінювались вага, заміри, сон, енергія чи настрій за період.",
     examples: ["як змінювалась талія за місяць", "скільки я спав цього тижня"],
     prompt: "Журнал тіла: ",
     requiresInput: true,
@@ -844,7 +843,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Списки",
     icon: "list",
     description:
-      "Шаблони тренувань, програми з активною і сьогоднішнім днем, травми. Read-only.",
+      "Показати шаблони тренувань, програми (активну і її сьогоднішній день) і травми.",
     examples: ["які в мене шаблони", "які в мене зараз травми"],
     prompt: "Покажи: ",
     requiresInput: true,
@@ -859,7 +858,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Динаміка",
     icon: "trending-up",
     description:
-      "Зміна показників у конкретній вправі (вага, обʼєм, повтори) за період, від першої до останньої сесії плюс найкращі результати.",
+      "Показати, як змінились вага, обʼєм і повтори в окремій вправі від першого заняття за період до останнього, і найкращі результати.",
     examples: [
       "як змінилась моя жим лежачи за місяць",
       "динаміка присідань за 3 місяці",
@@ -879,7 +878,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Статистика",
     icon: "bar-chart-2",
     description:
-      "Агрегована статистика за період: частота на тиждень, улюблені вправи, розподіл по мʼязових групах.",
+      "Показати, скільки разів на тиждень ти тренуєшся, які вправи робиш найчастіше і як навантаження ділиться між групами мʼязів.",
     examples: [
       "які мʼязи я треную найчастіше",
       "статистика тренувань за місяць",
@@ -967,12 +966,11 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Змінюю розклад звички",
     shortLabel: "Розклад",
     icon: "calendar",
-    description:
-      "Виставити точні дні тижня для звички (recurrence='weekly'). Приймає англ. (mon..sun) або укр. (пн..нд).",
+    description: "Задати дні тижня для звички, наприклад пн, ср і пт.",
     examples: [
       "тренування пн ср пт",
       "медитація щодня крім неділі",
-      "біг tue thu sat",
+      "біг вт чт сб",
     ],
     prompt: "Постав розклад звички: ",
     requiresInput: true,
@@ -988,7 +986,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Пауза",
     icon: "pause-circle",
     description:
-      "Тимчасово відключити звичку без архівування, не потрапляє в календар і не шле нагадування. Оборотно.",
+      "Тимчасово вимкнути звичку: поки триває пауза, її немає в календарі й нагадування не приходять.",
     examples: [
       "постав 'Біг' на паузу",
       "запаузь медитацію",
@@ -1022,7 +1020,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Не зміг",
     icon: "x-circle",
     description:
-      "Позначити день «не зміг» з причиною: це не провал і не ламає серію.",
+      "Позначити день «не зміг» і причину. Серія від цього не обривається.",
     examples: [
       "сьогодні не зміг медитувати, хворію",
       "зніми «не зміг» за вчора",
@@ -1098,8 +1096,9 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Статистика звички",
     progressLabel: "Рахую статистику звички",
     icon: "bar-chart-2",
-    description: "Streak, відсоток виконання, графік за період.",
-    examples: ["покажи статистику звички вода", "streak медитації"],
+    description:
+      "Показати серію днів поспіль, відсоток виконання і графік за період.",
+    examples: ["покажи статистику звички вода", "серія медитації"],
     prompt: "Статистика звички: ",
     requiresInput: true,
     requiresOnline: true,
@@ -1112,7 +1111,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Звичка",
     icon: "bar-chart-2",
     description:
-      "Детальна статистика звички за період: completion rate, найкращі/найгірші дні тижня, пропуски. Read-only, нічого не змінює.",
+      "Показати відсоток виконання звички за період, пропуски і дні тижня, коли виходить найкраще й найгірше.",
     examples: [
       "в які дні тижня я пропускаю медитацію",
       "статистика по звичці вода за місяць",
@@ -1132,7 +1131,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Кореляція",
     icon: "activity",
     description:
-      "Кореляція виконання звички з витратами Фініка або тренуваннями Фізрука, дні зі звичкою vs дні без. Read-only.",
+      "Порівняти дні зі звичкою і без неї за витратами у Фініку або тренуваннями у Фізруку.",
     examples: [
       "чи менше я витрачаю коли тренуюсь",
       "чи частіше медитую в дні тренувань",
@@ -1150,8 +1149,8 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Що пропущено за тиждень",
     shortLabel: "Пропущено",
     icon: "alert-circle",
-    description: "Виписка пропущених звичок за поточний тиждень.",
-    examples: ["що пропущено цього тижня", "де втрачені streak"],
+    description: "Показати звички, які ти пропустив цього тижня.",
+    examples: ["що пропущено цього тижня", "де обірвалась серія"],
     prompt: "Що я пропустив у рутині цього тижня?",
     requiresInput: false,
     isQuickAction: true,
@@ -1166,7 +1165,8 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Додати подію",
     progressLabel: "Додаю подію",
     icon: "calendar",
-    description: "Зафіксувати подію в календарі (ДН, зустріч, дедлайн).",
+    description:
+      "Додати подію в календар, наприклад день народження чи зустріч.",
     examples: [
       "додай подію ДН Олега 15 травня",
       "зустріч з Іриною завтра 18:00",
@@ -1180,7 +1180,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "log_meal",
     module: "nutrition",
-    label: "Залогати їжу",
+    label: "Записати їжу",
     progressLabel: "Записую їжу",
     shortLabel: "Їжа",
     icon: "utensils",
@@ -1222,7 +1222,8 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Що зʼїсти зараз",
     progressLabel: "Підбираю, що зʼїсти",
     icon: "lightbulb",
-    description: "Порада що приготувати під поточний macro-баланс.",
+    description:
+      "Підказати, що приготувати, щоб добрати білки, жири й вуглеводи, яких ще бракує сьогодні.",
     examples: ["що зʼїсти щоб добити білок", "поради на вечерю"],
     prompt: "Що зʼїсти сьогодні, щоб добити білок без перебору калорій?",
     requiresInput: false,
@@ -1359,7 +1360,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Що в коморі",
     progressLabel: "Дивлюсь комору",
     icon: "package",
-    description: "Показати, що є в коморі, з кількістю й місцем. Read-only.",
+    description: "Показати, що є в коморі, скільки й де лежить.",
     examples: ["що в мене в холодильнику", "чи є гречка"],
     prompt: "Що в коморі: ",
     requiresInput: true,
@@ -1371,7 +1372,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Список покупок",
     progressLabel: "Дивлюсь список покупок",
     icon: "shopping-cart",
-    description: "Показати поточний список покупок. Read-only.",
+    description: "Показати поточний список покупок.",
     examples: ["що мені купити"],
     prompt: "Що в списку покупок",
     requiresInput: false,
@@ -1383,7 +1384,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Мої рецепти",
     progressLabel: "Дивлюсь рецепти",
     icon: "book-open",
-    description: "Показати збережені рецепти з порціями й КБЖВ. Read-only.",
+    description: "Показати збережені рецепти з порціями й КБЖВ.",
     examples: ["які в мене рецепти", "покажи рецепт борщу"],
     prompt: "Які в мене рецепти",
     requiresInput: false,
@@ -1408,7 +1409,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Шукаю продукт",
     icon: "search",
     description:
-      "Знайти продукт у базі з КБЖВ на 100 г і позначкою улюбленого. Read-only.",
+      "Знайти продукт у базі з КБЖВ на 100 г і позначкою улюбленого.",
     examples: ["скільки калорій у гречці", "знайди сир кисломолочний"],
     prompt: "Знайди продукт: ",
     requiresInput: true,
@@ -1471,7 +1472,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Їжа",
     icon: "search",
     description:
-      "Пошук по журналу їжі за період з опційним фільтром за продуктом. Read-only, кількість прийомів, сумарні калорії й макроси.",
+      "Знайти записи в журналі їжі за період, за потреби лише з певним продуктом, і показати кількість прийомів, калорії, білки, жири й вуглеводи.",
     examples: [
       "що я їв у понеділок",
       "скільки разів я їв курку за тиждень",
@@ -1491,7 +1492,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Середнє",
     icon: "bar-chart",
     description:
-      "Середні денні калорії й макроси за період з трендом першої vs другої половини. Read-only, рахує лише дні із записами.",
+      "Показати середні денні калорії, білки, жири й вуглеводи за період і порівняти першу половину з другою. Дні без записів не рахуються.",
     examples: [
       "яка моя середня калорійність за тиждень",
       "середній білок за місяць",
@@ -1563,7 +1564,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: [
       "порівняй цей тиждень з минулим",
       "як я провів тиждень порівняно з попереднім",
-      "compare_weeks 2026-W17 vs 2026-W16",
+      "порівняй 17 і 16 тиждень 2026 року",
     ],
     prompt: "Порівняй цей тиждень з минулим по всіх модулях.",
     requiresInput: false,
@@ -1579,7 +1580,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Поставити ціль",
     progressLabel: "Зберігаю норму калорій",
     icon: "flag",
-    description: "Зберегти денну норму калорій у Харчуванні.",
+    description: "Зберегти денну норму калорій у розділі Їжа.",
     examples: ["ціль: 2200 ккал на день", "став денну норму 1800 ккал"],
     prompt: "Поставити ціль: ",
     requiresInput: true,
@@ -1605,7 +1606,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Розбивка по категоріях",
     progressLabel: "Рахую витрати за категоріями",
     icon: "pie-chart",
-    description: "Розкласти витрати на категорії pie-chart-ом.",
+    description: "Показати діаграмою, на які категорії пішли витрати.",
     examples: ["розбий витрати по категоріях", "топ категорії квітня"],
     prompt: "Розбий витрати по категоріях: ",
     requiresInput: true,
@@ -1630,8 +1631,11 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Рахую тренд звичок",
     icon: "activity",
     description:
-      "Скільки звичок виконано за тиждень / місяць; де провалено streak.",
-    examples: ["який тренд по звичках за місяць", "streak останні 30 днів"],
+      "Показати, скільки звичок виконано за тиждень чи місяць і де обірвалась серія.",
+    examples: [
+      "який тренд по звичках за місяць",
+      "серія днів за останні 30 днів",
+    ],
     prompt: "Покажи тренд звичок за період: ",
     requiresInput: true,
     requiresOnline: true,
@@ -1657,7 +1661,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Кореляції",
     icon: "activity",
     description:
-      "Чи повʼязано X з Y? Вирівнює по днях метрики різних модулів і рахує кореляцію: витрати↔тренування, вага↔калорії, звички↔білок.",
+      "Зіставити день за днем дві речі з різних розділів, наприклад витрати й тренування або вагу й калорії, і показати, чи вони змінюються разом.",
     examples: [
       "чи повʼязані мої витрати з тренуваннями",
       "вага корелює з калоріями?",
@@ -1673,7 +1677,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "calculate_1rm",
     module: "utility",
-    label: "1RM калькулятор",
+    label: "Розрахунок максимуму",
     progressLabel: "Рахую 1RM",
     icon: "calculator",
     description: "Порахувати максимум на 1 повторення з робочого підходу.",
@@ -1700,7 +1704,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Зберегти нотатку",
     progressLabel: "Зберігаю нотатку",
     icon: "bookmark",
-    description: "Швидкий нотес поза модулями.",
+    description: "Записати швидку нотатку поза розділами.",
     examples: ["запиши: лікар у вівторок 10:00"],
     prompt: "Запиши нотатку: ",
     requiresInput: true,
@@ -1724,7 +1728,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Видалити нотатку",
     progressLabel: "Видаляю нотатку",
     icon: "trash",
-    description: "Видалити нотатку за id зі списку (можна скасувати).",
+    description: "Видалити нотатку зі списку (можна скасувати).",
     examples: ["видали нотатку про лікаря"],
     prompt: "Видали нотатку: ",
     requiresInput: true,
@@ -1737,7 +1741,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Нагадування",
     progressLabel: "Дивлюсь нагадування",
     icon: "bell",
-    description: "Показати чи перемкнути нагадування про звички й їжу.",
+    description: "Показати або перемкнути нагадування про звички й їжу.",
     examples: ["вимкни нагадування про звички", "які в мене нагадування"],
     prompt: "Які в мене нагадування?",
     requiresInput: false,
@@ -1766,13 +1770,15 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Ставлю нагадування",
     icon: "bell",
     description:
-      "Одноразовий пуш у заданий момент (день і час), не привʼязаний до звички.",
+      "Поставити одне нагадування на певний день і час, без привʼязки до звички.",
     examples: [
       "нагадай у п'ятницю о 18:00 сплатити оренду",
       "нагадай завтра о 9 подзвонити лікарю",
     ],
     prompt: "Нагадай: ",
     requiresInput: true,
+    // Пуш із довільним текстом у майбутньому: чат питає згоду (TOOL_RISK).
+    risky: true,
     requiresOnline: true,
     aiHint: "разове, з датою",
   },
@@ -1798,7 +1804,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Експорт даних",
     progressLabel: "Готую експорт даних",
     icon: "download",
-    description: "Викачати дані модуля у CSV / JSON.",
+    description: "Вивантажити дані розділу у файл CSV або JSON.",
     examples: ["експортуй дані Фініка в csv", "вивантаж тренування в json"],
     prompt: "Експортуй дані: ",
     requiresInput: true,
@@ -1832,7 +1838,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Забути факт",
     progressLabel: "Видаляю факт з памʼяті",
     icon: "x-circle",
-    description: "Прибрати факт з memory bank асистента.",
+    description: "Прибрати факт із памʼяті асистента.",
     examples: ["забудь що в мене алергія на горіхи", "видали факт про каву"],
     prompt: "Забудь: ",
     requiresInput: true,
@@ -1871,7 +1877,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     shortLabel: "Згадати",
     icon: "search",
     description:
-      "Семантичний пошук по памʼяті асистента: тижневі дайджести і факти про тебе. Знаходить схожі записи, навіть якщо формулювання інше.",
+      "Знайти в памʼяті асистента тижневі підсумки й факти про тебе за змістом, навіть якщо слова інші.",
     examples: [
       "що ти знаєш про мої цілі",
       "нагадай підсумок минулого тижня",

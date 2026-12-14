@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks/useToast";
 import { isHubStreaming } from "../hub/streamingStore";
 import { hasMutationsInFlight } from "./updateGate";
+import { isOnboardingDone } from "../onboarding/onboardingGate";
 import {
   EXPLICIT_UPDATE_WINDOW_MS,
   PWA_RELOAD_DEFERRED_EVENT,
@@ -279,6 +280,10 @@ export function useSWUpdate() {
     };
 
     const onOffline = () => {
+      // Перший запуск: тост лягав на онбординг. Поки вітання не пройдено,
+      // мовчимо (офлайн-готовність нічого не змінює для людини, яка ще
+      // обирає модулі).
+      if (!isOnboardingDone()) return;
       toastRef.current.info("Застосунок готовий до роботи офлайн", 4000);
     };
 

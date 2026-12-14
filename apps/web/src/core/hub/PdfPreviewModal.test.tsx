@@ -14,6 +14,13 @@ describe("PdfPreviewModal", () => {
 
     const iframe = screen.getByTitle("PDF-звіт") as HTMLIFrameElement;
     expect(iframe.getAttribute("srcdoc")).toBe(HTML);
+    // Скрипти у фреймі звіту заборонені; друк і доступ батька лишаються.
+    const sandbox = iframe.getAttribute("sandbox") ?? "";
+    expect(sandbox.split(/\s+/).sort()).toEqual([
+      "allow-modals",
+      "allow-same-origin",
+    ]);
+    expect(sandbox).not.toContain("allow-scripts");
   });
 
   it("locks page scroll while open and releases it on unmount", () => {

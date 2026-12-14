@@ -374,6 +374,10 @@ export default function App({
             storage={storage}
             showBalance={showBalance}
             onConnectBank={() => setShowLoginOverlay(true)}
+            onAddExpense={() => {
+              setEditingManualExpenseId(null);
+              setShowExpenseSheet(true);
+            }}
             onSelectCategory={(categoryId, period) => {
               // Порядок важливий: спершу кладемо категорію, тоді
               // переходимо. `Transactions` монтується вже з нею й одразу

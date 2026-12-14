@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { MerchantRule } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { CashOnHandState } from "@sergeant/finyk-domain/domain/cashOnHand";
+import { normalizeSubscriptionShape } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { readJSON, finykStorageManager } from "../lib/finykStorage";
 import { isFinykBalanceHidden } from "../lib/balanceVisibility";
 import { useReadonlyPersist, reportSilentError } from "./useStorage.persist";
@@ -271,6 +272,14 @@ export function useFinykStorageSlots(): FinykStorageSlots {
     }
   }
 
+  // Підписки, створені чатом до 2026-12-14, мають `dayOfMonth` і `amount`
+  // замість `billingDay` і `expectedAmount`; споживачі читають лише
+  // канонічні поля. Запис у сховищі не переписуємо, лише читання.
+  const normalizedSubscriptions = useMemo(
+    () => subscriptions.map(normalizeSubscriptionShape),
+    [subscriptions],
+  );
+
   return {
     // LS-знімок вище лише перший кадр: у `finyk_tx_cats` більше ніхто не
     // пише, тож до overlay категорії й приховані операції застарілі.
@@ -279,7 +288,7 @@ export function useFinykStorageSlots(): FinykStorageSlots {
     setHiddenAccounts,
     budgets,
     setBudgets,
-    subscriptions,
+    subscriptions: normalizedSubscriptions,
     setSubscriptions,
     manualAssets,
     setManualAssets,

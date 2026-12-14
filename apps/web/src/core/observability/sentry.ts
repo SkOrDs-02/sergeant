@@ -164,6 +164,19 @@ let sentryModule: SentryModule | null = null;
  */
 const pendingTags = new Map<string, string>();
 
+/**
+ * Події, зняті через {@link captureExceptionWhenReady} до lazy-load SDK.
+ *
+ * AI-CONTEXT: база відкривається на буті, раніше за `initSentry`, тож
+ * звичайний `captureException` там no-op, і фолбек SQLite у памʼять на
+ * iPhone (фідбек власника 2026-12-14) не лишав у Sentry жодного сліду.
+ * Стеля - щоб буфер не ріс, якщо DSN немає і дренажу не буде ніколи.
+ */
+const MAX_PENDING_CAPTURES = 5;
+const pendingCaptures: Array<
+  [unknown, Parameters<SentryModule["captureException"]>[1]]
+> = [];
+
 function parseRate(val: unknown, fallback: number): number {
   if (val == null || val === "") return fallback;
   const n = Number(val);
@@ -338,6 +351,11 @@ export async function initSentry() {
   if (initialized) return;
   const dsn = import.meta.env["VITE_SENTRY_DSN"];
   if (!dsn) return;
+  // Автоматизований браузер (Playwright-прогони проти проду, бот прев'ю
+  // Vercel на HeadlessChrome) шле в Sentry шум: обриви мережі, коли тест
+  // закриває сторінку посеред запиту (SERGEANT-WEB-1S). Людина в звичайному
+  // браузері має `navigator.webdriver === false`.
+  if (typeof navigator !== "undefined" && navigator.webdriver === true) return;
 
   const mod = await import("./sentrySdk.js");
   sentryModule = mod;
@@ -443,6 +461,14 @@ export async function initSentry() {
   }
   pendingTags.clear();
 
+  for (const [error, hint] of pendingCaptures.splice(0)) {
+    try {
+      mod.captureException(error, hint);
+    } catch {
+      /* noop */
+    }
+  }
+
   initialized = true;
 }
 
@@ -460,6 +486,24 @@ export function captureException(
     sentryModule.captureException(error, hint);
   } catch {
     /* noop */
+  }
+}
+
+/**
+ * Як {@link captureException}, але подія до завантаження SDK не губиться:
+ * вона чекає в буфері й відправляється одразу після `initSentry`. Для
+ * збоїв буту, які стаються раніше за lazy-load (відкриття бази).
+ */
+export function captureExceptionWhenReady(
+  error: unknown,
+  hint?: Parameters<SentryModule["captureException"]>[1],
+): void {
+  if (sentryModule) {
+    captureException(error, hint);
+    return;
+  }
+  if (pendingCaptures.length < MAX_PENDING_CAPTURES) {
+    pendingCaptures.push([error, hint]);
   }
 }
 

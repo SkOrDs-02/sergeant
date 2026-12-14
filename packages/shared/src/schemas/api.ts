@@ -2336,6 +2336,7 @@ export const PaywallSurfaceSchema = z.enum([
   "unlimited_ai_photo",
   "week_plan",
   "finyk_vision",
+  "chat_attachments",
 ]);
 // Компіляційна звірка з `PaywallSurface`: новий пейвол без рядка тут не збереться.
 type _PaywallSurfaceParity = [z.infer<typeof PaywallSurfaceSchema>] extends [
@@ -2403,6 +2404,7 @@ export const BillingAccessSchema = z.object({
     aiActions: BillingMeterSchema,
     aiPhoto: BillingMeterSchema,
     finykVision: BillingMeterSchema,
+    attachments: BillingMeterSchema,
   }),
   /**
    * `.optional()`: веб (Vercel) їде раніше за бекенд, і старий сервер поля

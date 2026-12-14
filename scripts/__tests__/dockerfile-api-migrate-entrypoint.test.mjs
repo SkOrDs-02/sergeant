@@ -88,7 +88,9 @@ test("ENTRYPOINT іде через shell, який у образі справд�
     "ENTRYPOINT має бути обгорнутий у /bin/sh",
   );
   assert.ok(
-    /COPY --from=busybox:stable-musl \/bin\/busybox \/bin\/sh/.test(dockerfile),
+    /COPY --from=busybox:stable-musl(@sha256:[0-9a-f]{64})? \/bin\/busybox \/bin\/sh/.test(
+      dockerfile,
+    ),
     "у distroless немає шела: /bin/sh мусить копіюватись з busybox:stable-musl",
   );
 });
@@ -110,4 +112,40 @@ test("PATH містить /nodejs/bin, інакше sh не знайде node", 
     /ENV PATH="\/nodejs\/bin:/.test(dockerfile),
     "у distroless node живе в /nodejs/bin, якого немає в дефолтному PATH; без override ENTRYPOINT падає на 127",
   );
+});
+
+test("базові образи й COPY --from запінено за @sha256 digest", () => {
+  // Плаваючий тег (`:nonroot`, `:stable-musl`) upstream може переписати, і
+  // новий шар мовчки потрапить в образ, що отримує DATABASE_URL. Особливо
+  // busybox: він стає /bin/sh, під яким ENTRYPOINT ганяє міграції (sec-43).
+  const lines = instructionLines();
+  // Імена стадій (`FROM ... AS <name>`): посилання на них - локальна стадія,
+  // не образ. Відсіюємо саме за іменами, а не за формою посилання, інакше
+  // голий `FROM alpine` без тегу й digest-у проскочив би перевірку.
+  const stageNames = new Set(
+    lines
+      .map((l) => l.match(/^FROM\s.*\sAS\s+(\S+)$/i)?.[1]?.toLowerCase())
+      .filter(Boolean),
+  );
+  const refs = lines
+    // Ключові слова Dockerfile нечутливі до регістру (`from ... as deps`).
+    .filter((l) => /^FROM\s/i.test(l) || /^COPY\s+--from=/i.test(l))
+    .map((l) =>
+      /^FROM\s/i.test(l)
+        ? l.replace(/^FROM\s+(--platform=\S+\s+)?/i, "").split(/\s+/)[0]
+        : l.replace(/^COPY\s+--from=/i, "").split(/\s+/)[0],
+    )
+    // `COPY --from=<stage>` чи `--from=<index>` - локальна стадія.
+    .filter((ref) => !stageNames.has(ref.toLowerCase()) && !/^\d+$/.test(ref));
+  assert.ok(
+    refs.length >= 4,
+    `очікував щонайменше 4 посилання на образи, знайдено: ${refs.join(", ")}`,
+  );
+  for (const ref of refs) {
+    assert.match(
+      ref,
+      /^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$/,
+      `образ без digest-піну: ${ref}`,
+    );
+  }
 });

@@ -207,6 +207,78 @@ describe("liqpay processWebhook", () => {
     expect(calls.length).toBe(0);
   });
 
+  it("rejects a checkout-shaped callback without payment_id before the dedup insert", async () => {
+    const { pool, calls } = mockPool();
+    // Форма тіла checkout-а (data, яку бачить браузер): order_id і action є,
+    // але ні статусу, ні payment_id.
+    const data = encodeData({
+      version: 3,
+      action: "subscribe",
+      amount: 199,
+      currency: "UAH",
+      order_id: orderId,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    expect(calls.length).toBe(0);
+  });
+
+  it("rejects a success callback without payment_id/transaction_id", async () => {
+    const { pool, calls } = mockPool();
+    const data = encodeData({
+      status: "success",
+      action: "subscribe",
+      order_id: orderId,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    expect(calls.length).toBe(0);
+  });
+
+  it("rejects a callback without status even with a payment_id", async () => {
+    const { pool, calls } = mockPool();
+    const data = encodeData({
+      action: "subscribe",
+      order_id: orderId,
+      payment_id: 9100,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    expect(calls.length).toBe(0);
+  });
+
+  it("accepts transaction_id as the payment reference", async () => {
+    const { pool, calls } = mockPool();
+    const data = encodeData({
+      status: "success",
+      action: "subscribe",
+      order_id: orderId,
+      transaction_id: 7777,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    const dedup = calls.find((c) =>
+      c.sql.includes("INSERT INTO billing_webhook_events"),
+    );
+    expect(dedup?.params?.[0]).toBe("7777");
+  });
+
+  it("still processes an unsubscribe confirmation without payment_id", async () => {
+    const { pool, calls } = mockPool();
+    const data = encodeData({
+      status: "unsubscribed",
+      action: "unsubscribe",
+      order_id: orderId,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    const dedup = calls.find((c) =>
+      c.sql.includes("INSERT INTO billing_webhook_events"),
+    );
+    expect(dedup?.params?.[0]).toBe(`${orderId}:unsubscribed:unsubscribe`);
+    expect(
+      calls.some(
+        (c) =>
+          c.sql.includes("UPDATE subscriptions") && c.sql.includes("canceled"),
+      ),
+    ).toBe(true);
+  });
+
   it("is a no-op when order_id is entirely missing from the callback", async () => {
     const { pool, calls } = mockPool();
     const data = encodeData({ status: "success" });
@@ -371,21 +443,6 @@ describe("liqpay processWebhook", () => {
       expect(writesSubscription(calls)).toBe(false);
     },
   );
-
-  it("falls back to order_id:status:action as the dedup event id when no payment/transaction id is present", async () => {
-    const { pool, calls } = mockPool();
-    const data = encodeData({
-      status: "success",
-      action: "subscribe",
-      order_id: orderId,
-      // no payment_id / transaction_id
-    });
-    await liqpayProvider.processWebhook(pool, data);
-    const insertEvent = calls.find((c) =>
-      c.sql.includes("billing_webhook_events"),
-    );
-    expect(insertEvent?.params?.[0]).toBe(`${orderId}:success:subscribe`);
-  });
 });
 
 /**

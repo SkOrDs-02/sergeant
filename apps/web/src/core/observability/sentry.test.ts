@@ -90,6 +90,22 @@ describe("initSentry", () => {
     expect(setTag).not.toHaveBeenCalled();
   });
 
+  it("в автоматизованому браузері (navigator.webdriver) не ініціалізується", async () => {
+    Object.defineProperty(navigator, "webdriver", {
+      configurable: true,
+      get: () => true,
+    });
+    try {
+      const { initSentry } = await import("./sentry");
+      await initSentry();
+
+      expect(sentryInit).not.toHaveBeenCalled();
+      expect(setTag).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, "webdriver");
+    }
+  });
+
   it("S9: тегує cspMode=enforce за замовчуванням (VITE_CSP_REPORT_ONLY не задано)", async () => {
     const { initSentry } = await import("./sentry");
     await initSentry();
@@ -183,6 +199,35 @@ describe("initSentry", () => {
     expect(event.request.url).toBe(
       "https://app.example/reset-password?token=[redacted]",
     );
+  });
+});
+
+describe("captureExceptionWhenReady", () => {
+  it("тримає подію до init і відправляє одразу після нього", async () => {
+    const sentry = await import("./sentry");
+    const err = new Error("pool busy");
+    sentry.captureExceptionWhenReady(err, { level: "warning" });
+    expect(captureException).not.toHaveBeenCalled();
+
+    await sentry.initSentry();
+
+    expect(captureException).toHaveBeenCalledWith(err, { level: "warning" });
+  });
+
+  it("після init відправляє одразу", async () => {
+    const sentry = await import("./sentry");
+    await sentry.initSentry();
+    const err = new Error("late");
+    sentry.captureExceptionWhenReady(err);
+    expect(captureException).toHaveBeenCalledWith(err, undefined);
+  });
+
+  it("буфер обмежений: без DSN не росте понад пʼять подій", async () => {
+    const sentry = await import("./sentry");
+    for (let i = 0; i < 8; i++)
+      sentry.captureExceptionWhenReady(new Error(`e${i}`));
+    await sentry.initSentry();
+    expect(captureException).toHaveBeenCalledTimes(5);
   });
 });
 

@@ -112,6 +112,7 @@ export type BodySizeRule =
  *   sync v1 push/pull + audit              : 6mb  (MAX_BLOB_SIZE = 5MB)
  *   sync v2 push/pull (/api/v2/sync)       : 6mb  (200 ops × 256KB row cap)
  *   coach memory                           : 6mb  (той самий MAX_BLOB_SIZE)
+ *   chat/attachments                       : 28mb (20 МБ файлів у base64 + JSON)
  *   chat                                   : 1mb  (ChatRequestSchema active session)
  *   mono webhook                           : 32kb (Monobank payload)
  *   billing stripe-webhook                 : 128kb raw (Stripe-signature)
@@ -221,6 +222,17 @@ export const BODY_SIZE_POLICY: ReadonlyArray<BodySizeRule> = [
     kind: "json",
     limit: "6mb",
     reason: "Coach long-term memory blob",
+  },
+  {
+    // Перед `/api/chat`: pathPrefix матчиться буквально, і загальне правило
+    // чату (1mb) інакше перехопило б пачку вкладень.
+    pathPrefix: "/api/chat/attachments",
+    inflate: false,
+    requireCredentials: true,
+    kind: "json",
+    limit: "28mb",
+    reason:
+      "Пачка вкладень чату: до 20 МБ файлів × base64 4/3 + JSON-конверт (спека hubchat-attachments § Розміри й формати)",
   },
   {
     pathPrefix: "/api/chat",

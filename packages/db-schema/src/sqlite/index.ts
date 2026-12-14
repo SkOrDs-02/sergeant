@@ -114,6 +114,7 @@ export {
   fizrukWellbeing,
   fizrukWorkoutTemplates,
   fizrukInjuries,
+  fizrukExerciseAliases,
   fizrukExercisePrefs,
 } from "./fizruk.js";
 export {

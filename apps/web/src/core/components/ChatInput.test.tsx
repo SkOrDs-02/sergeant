@@ -18,6 +18,9 @@ vi.mock("../hooks/useSpeech", () => ({
   useSpeech: vi.fn(() => ({
     listening: false,
     uploading: false,
+    starting: false,
+    level: 0,
+    autoStop: false,
     toggle: vi.fn(),
     supported: false,
   })),
@@ -90,6 +93,9 @@ beforeEach(() => {
   vi.mocked(useSpeech).mockReturnValue({
     listening: false,
     uploading: false,
+    starting: false,
+    level: 0,
+    autoStop: false,
     toggle: vi.fn(),
     supported: false,
   });
@@ -197,6 +203,9 @@ describe("ChatInput", () => {
     vi.mocked(useSpeech).mockReturnValue({
       listening: false,
       uploading: false,
+      starting: false,
+      level: 0,
+      autoStop: false,
       toggle: vi.fn(),
       supported: true,
     });
@@ -213,6 +222,9 @@ describe("ChatInput", () => {
     vi.mocked(useSpeech).mockReturnValue({
       listening: false,
       uploading: false,
+      starting: false,
+      level: 0,
+      autoStop: false,
       toggle: vi.fn(),
       supported: true,
     });

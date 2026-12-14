@@ -34,6 +34,14 @@
  * «з'їдаємо» нагадування, яке нікому показати); з'являться підписка в межах
  * 7 діб, пуш піде з позначкою «Пропущене».
  *
+ * ── Ретеншн історії ─────────────────────────────────────────────────────
+ *
+ * `sent`/`cancelled` рядки старші за RETENTION_MS (90 діб, рахуємо від
+ * `sent_at`, а для скасованих від `created_at`) видаляються, щоб таблиця і
+ * текст людини не жили вічно. Раз на годину (хвилина RETENTION_MINUTE за
+ * UTC), пачками по RETENTION_BATCH, не більше RETENTION_MAX_BATCHES пачок
+ * за прохід: решту добере наступна година.
+ *
  * Hard Rule #21: `body` у лог і метрики не йде, лише id і статуси.
  */
 
@@ -45,6 +53,10 @@ import { sendToUserQuietly } from "../../push/send.js";
 
 export const LATE_AFTER_MS = 6 * 60 * 60_000;
 export const EXPIRE_AFTER_MS = 7 * 24 * 60 * 60_000;
+export const RETENTION_MS = 90 * 24 * 60 * 60_000;
+export const RETENTION_MINUTE = 17;
+export const RETENTION_BATCH = 1000;
+export const RETENTION_MAX_BATCHES = 5;
 /** Одночасно обслуговуваних людей (як `SEND_CONCURRENCY` проходу). */
 const SEND_CONCURRENCY = 10;
 
@@ -56,6 +68,7 @@ export interface ChatReminderSweepResult {
   late: number;
   expired: number;
   deduped: number;
+  purged: number;
 }
 
 type Outcome = "sent" | "late" | "expired" | "deduped" | "error";
@@ -82,6 +95,7 @@ export async function runChatReminderSweep(
     late: 0,
     expired: 0,
     deduped: 0,
+    purged: 0,
   };
   try {
     // Давно прострочені закриваємо без пуша.
@@ -128,7 +142,47 @@ export async function runChatReminderSweep(
       err: serializeError(err, { includeStack: false }),
     });
   }
+  if (now.getUTCMinutes() === RETENTION_MINUTE) {
+    result.purged = await purgeOldHistory(pool, now);
+  }
   return result;
+}
+
+/**
+ * Видаляє стару історію (`sent`/`cancelled`) обмеженими пачками. Збій не
+ * ламає прохід: повториться за годину.
+ */
+export async function purgeOldHistory(
+  pool: Pick<Pool, "query">,
+  now: Date,
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - RETENTION_MS);
+  let purged = 0;
+  try {
+    for (let i = 0; i < RETENTION_MAX_BATCHES; i++) {
+      const res = await pool.query(
+        `DELETE FROM chat_reminders
+          WHERE id IN (
+            SELECT id FROM chat_reminders
+             WHERE status IN ('sent', 'cancelled')
+               AND COALESCE(sent_at, created_at) < $1
+             LIMIT $2)`,
+        [cutoff, RETENTION_BATCH],
+      );
+      const n = res.rowCount ?? 0;
+      purged += n;
+      if (n < RETENTION_BATCH) break;
+    }
+    if (purged > 0) {
+      logger.info({ msg: "chat_reminder_purged", count: purged });
+    }
+  } catch (err) {
+    logger.warn({
+      msg: "chat_reminder_purge_failed",
+      err: serializeError(err, { includeStack: false }),
+    });
+  }
+  return purged;
 }
 
 async function deliver(

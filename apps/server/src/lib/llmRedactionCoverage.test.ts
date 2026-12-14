@@ -84,6 +84,8 @@ const KNOWN_EXITS: Record<string, string> = {
     "неможливо — фото чека (receipts/analyze); замість маски бейдж «розпізнано з фото, перевір суми» на review-екрані (той самий патерн, що nutrition analyze-photo.ts)",
   "modules/finyk/import/visionClient.ts":
     "неможливо — фото скріна банкінгу (import/screenshot/analyze, масове ведення Фаза 2а); замість маски той самий бейдж «розпізнано з фото, перевір суми» на bulk-review, що receipts/visionClient.ts",
+  "modules/attachments/visionClient.ts":
+    "неможливо — фото й скріни, надіслані в чат (chat/attachments/recognize); замість маски попередження про приватність перед першим вкладенням і картка з даними на перевірку перед записом",
   // Не вихід, а докстрінг-згадка `anthropicMessages({allowOpenRouter:true})`
   // для контексту (LLM_RECEIPT_PROVIDER). Той самий випадок, що
   // lib/mcc/batchPrompt.ts вище — лишаємо в реєстрі свідомо.

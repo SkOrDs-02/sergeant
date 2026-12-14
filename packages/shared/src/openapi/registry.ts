@@ -3,6 +3,8 @@ import { z } from "zod";
 import * as schemas from "../schemas/api";
 import * as nutritionSchemas from "../schemas/nutrition";
 import * as receiptSchemas from "../schemas/receipts";
+import * as attachmentSchemas from "../schemas/attachments";
+import * as attachmentTableSchemas from "../schemas/attachmentTables";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
 import * as reminderSchemas from "../schemas/reminders";
@@ -514,6 +516,32 @@ const WebVitalsPayload = schemas.WebVitalsPayloadSchema.meta({
     "POST /api/metrics/web-vitals — батч Core Web Vitals (LCP/INP/FCP/TTFB/CLS).",
 });
 
+// ─────────────── Вкладення чату (/api/chat/attachments/*) ───────────────
+const AttachmentRecognizeRequest =
+  attachmentSchemas.AttachmentRecognizeRequestSchema.meta({
+    id: "AttachmentRecognizeRequest",
+    description:
+      "POST /api/chat/attachments/recognize — до 10 картинок base64, 20 МБ на пачку.",
+  });
+const AttachmentRecognizeResponse =
+  attachmentSchemas.AttachmentRecognizeResponseSchema.meta({
+    id: "AttachmentRecognizeResponse",
+    description:
+      "Записи конверта `{kind, sourceApp, files, confidence, status, data, checks}`; нічого не записано.",
+  });
+const AttachmentTableRequest =
+  attachmentTableSchemas.AttachmentTableRequestSchema.meta({
+    id: "AttachmentTableRequest",
+    description:
+      "POST /api/chat/attachments/table — один CSV чи XLSX base64, до 5 МБ.",
+  });
+const AttachmentTableResponse =
+  attachmentTableSchemas.AttachmentTableResponseSchema.meta({
+    id: "AttachmentTableResponse",
+    description:
+      "Шапка, рядки даних і мапа колонок; `source: strong` означає, що моделі не було.",
+  });
+
 // ────────────────────── Чек-скан v1 (/api/finyk/receipts/*) ───────────────
 const ReceiptLookupRequest = receiptSchemas.ReceiptLookupRequestSchema.meta({
   id: "ReceiptLookupRequest",
@@ -742,6 +770,10 @@ export const namedSchemas = {
   ReceiptLookupRequest,
   ReceiptAnalyzeRequest,
   ReceiptDraftResponse,
+  AttachmentRecognizeRequest,
+  AttachmentRecognizeResponse,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ReceiptSaveRequest,
   ReceiptSaveResponse,
   ReceiptGetResponse,

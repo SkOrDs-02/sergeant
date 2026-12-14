@@ -1,6 +1,6 @@
 # Database backup / restore — runbook (PR #049)
 
-> **Last touched:** 2026-09-19 by @claude. **Next review:** 2026-12-26.
+> **Last touched:** 2026-12-13 by @claude (§6: щотижнева перевірка відновлює нічний бекап Coolify з Cloudflare R2, pg18). **Next review:** 2027-03-13.
 > **Status:** Active
 > **Runtime-specific:** yes
 
@@ -248,8 +248,8 @@ UNION ALL SELECT 'mono_transaction orphan', COUNT(*) FROM mono_transaction t   L
 GitHub Action [`db-backup-verify.yml`](../../../.github/workflows/db-backup-verify.yml)
 _(PR #049b — LANDED; мігровано на Coolify)_ робить:
 
-1. `pg_dump` напряму з публічного Coolify-Postgres URL (secret `MIGRATE_DATABASE_URL` — окремий GH Actions secret, той самий connection string, що Coolify використовує внутрішньо для pre-deploy міграцій per [ADR-0074](../../governance/adr/0074-hosting-hetzner-coolify.md); секрет опційний — без нього job graceful-skip-ає у migration-only verify без production-даних).
-2. Restore у тимчасовий ephemeral pg-instance (GitHub Actions `services: postgres`, `pgvector/pgvector:pg17` — той самий образ, що й решта CI-флоту; **зверни увагу**: прод тепер `pg18`, тож pg18→pg17 restore — мажорний downgrade, сумісність не гарантована для всіх extension-schema differences; окремий tracked follow-up).
+1. Бере найсвіжіший нічний бекап `sergeant-db` (Coolify, 03:30 UTC) з бакета Cloudflare R2 `sergeant-backups` через токен лише на читання (секрети `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY`, `R2_BACKUP_ENDPOINT`). Прямого `pg_dump` з проду немає: Postgres приватний. Без секретів, без бекапу в бакеті або з бекапом, старшим за 36 год, job червоний, а не тихо зелений.
+2. Restore у тимчасовий `pgvector/pgvector:pg18` (та сама мажорна версія, що в проді) через `pg_restore` усередині service-контейнера, бо клієнт раннера старший і pg18-дамп не прочитає.
 3. Прогнати § 4 smoke-test.
 4. Failures → auto-created GitHub issue (label `db-backup-verify`) з посиланням на run + інвестигейт-чеклист; дубль-run коментує той самий issue замість дублювання.
 

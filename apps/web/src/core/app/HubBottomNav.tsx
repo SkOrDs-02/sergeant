@@ -438,7 +438,7 @@ export function HubBottomNav({
         заїжджає під нього.
       */}
       <div
-        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-1"
+        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-1 lg:mx-auto lg:w-full lg:max-w-3xl"
         style={{
           gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
         }}

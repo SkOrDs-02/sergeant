@@ -67,6 +67,7 @@ vi.mock("@sqlite.org/sqlite-wasm", () => {
 });
 vi.mock("../../observability/sentry.js", () => ({
   addSentryBreadcrumb: vi.fn(),
+  captureExceptionWhenReady: vi.fn(),
   setSentryTag: vi.fn(),
 }));
 vi.mock("../kvvfsHandoff.js", () => ({

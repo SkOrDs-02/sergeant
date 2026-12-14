@@ -25,8 +25,18 @@ const MAX_EOCD_SCAN = 0xffff + 22;
 const METHOD_STORED = 0;
 const METHOD_DEFLATE = 8;
 
-/** Кап на розпакований розмір ОДНІЄЇ частини - захист від zip-бомби. */
-const MAX_ENTRY_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+/**
+ * Кап на розпакований розмір ОДНІЄЇ частини - захист від zip-бомби.
+ * Інфлейт синхронний і йде в потоці запиту, тож кап тримаємо малим:
+ * 16 МБ XML аркуша це вже ~100 тис. рядків виписки.
+ */
+const MAX_ENTRY_UNCOMPRESSED_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Спільний бюджет на розпакування всіх частин ОДНОГО архіву. Без нього
+ * кілька частин під пер-частинним капом разом дають ту саму бомбу.
+ */
+const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
 
 export class ZipFormatError extends Error {}
 
@@ -94,7 +104,11 @@ function readCentralDirectory(buf: Buffer): CentralEntry[] {
   return entries;
 }
 
-function readEntryBytes(buf: Buffer, entry: CentralEntry): Buffer {
+function readEntryBytes(
+  buf: Buffer,
+  entry: CentralEntry,
+  remainingBudget: number,
+): Buffer {
   // Біт 0 прапорців — шифрування. Такий XLSX (файл під паролем) не
   // прочитати без ключа; краще чесна помилка, ніж інфлейт сміття.
   if ((entry.flags & 0x1) !== 0) {
@@ -103,6 +117,10 @@ function readEntryBytes(buf: Buffer, entry: CentralEntry): Buffer {
   if (entry.uncompressedSize > MAX_ENTRY_UNCOMPRESSED_BYTES) {
     throw new ZipFormatError("ZIP: частина завелика");
   }
+  if (entry.uncompressedSize > remainingBudget) {
+    throw new ZipFormatError("ZIP: архів завеликий після розпакування");
+  }
+  const outputCap = Math.min(MAX_ENTRY_UNCOMPRESSED_BYTES, remainingBudget);
 
   const lo = entry.localHeaderOffset;
   if (lo + 30 > buf.length || buf.readUInt32LE(lo) !== SIG_LOCAL) {
@@ -120,11 +138,31 @@ function readEntryBytes(buf: Buffer, entry: CentralEntry): Buffer {
   }
   const raw = buf.subarray(dataStart, dataEnd);
 
-  if (entry.method === METHOD_STORED) return Buffer.from(raw);
+  if (entry.method === METHOD_STORED) {
+    if (raw.length > outputCap) {
+      throw new ZipFormatError("ZIP: частина завелика");
+    }
+    return Buffer.from(raw);
+  }
   if (entry.method === METHOD_DEFLATE) {
-    return inflateRawSync(raw, {
-      maxOutputLength: MAX_ENTRY_UNCOMPRESSED_BYTES,
-    });
+    // Оголошений розмір у заголовку бреше легко, тому кап ставимо і на
+    // сам інфлейт: zlib обриває вивід на `maxOutputLength` з RangeError.
+    // Node відкидає `maxOutputLength: 0`, а порожній запис при вичерпаному
+    // бюджеті валідний, тож кап щонайменше 1 і фактичну довжину звіряємо
+    // з `outputCap` окремо.
+    let out: Buffer;
+    try {
+      out = inflateRawSync(raw, { maxOutputLength: Math.max(1, outputCap) });
+    } catch (err) {
+      if (err instanceof RangeError) {
+        throw new ZipFormatError("ZIP: частина завелика");
+      }
+      throw new ZipFormatError("ZIP: пошкоджені стиснуті дані");
+    }
+    if (out.length > outputCap) {
+      throw new ZipFormatError("ZIP: частина завелика");
+    }
+    return out;
   }
   throw new ZipFormatError(`ZIP: метод стиснення ${entry.method}`);
 }
@@ -144,6 +182,7 @@ export function readZip(buf: Buffer): ZipEntries {
   const byName = new Map<string, CentralEntry>();
   for (const e of central) byName.set(e.name, e);
   const cache = new Map<string, Buffer>();
+  let consumed = 0;
 
   return {
     get(name) {
@@ -151,7 +190,12 @@ export function readZip(buf: Buffer): ZipEntries {
       if (cached) return cached;
       const entry = byName.get(name);
       if (!entry) return undefined;
-      const bytes = readEntryBytes(buf, entry);
+      const bytes = readEntryBytes(
+        buf,
+        entry,
+        MAX_ARCHIVE_UNCOMPRESSED_BYTES - consumed,
+      );
+      consumed += bytes.length;
       cache.set(name, bytes);
       return bytes;
     },

@@ -694,6 +694,133 @@ export const paths: ZodOpenApiPathsObject = {
     },
   },
 
+  "/api/chat/attachments/recognize": {
+    post: {
+      summary: "Розпізнати вкладення чату — записи-чернетки БЕЗ запису в БД",
+      description:
+        "Потрібна згода на дані про здоровʼя. Квота Free списується після " +
+        "розпізнавання по 1 з відра кожного знайденого типу; запис із " +
+        "вичерпаним відром приходить зі `status: quota_exceeded` і `data: null`.",
+      tags: ["chat"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: namedSchemas.AttachmentRecognizeRequest,
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Записи пачки.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.AttachmentRecognizeResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "403": {
+          description: "HEALTH_CONSENT_REQUIRED.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "413": {
+          description:
+            "TOO_LARGE (з `fileIndex`) | BATCH_TOO_LARGE — НЕ канонічний ApiError envelope.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "415": {
+          description:
+            "INVALID_BASE64 | TRUNCATED | MAGIC_MISMATCH (з `fileIndex`) — НЕ канонічний ApiError envelope.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": {
+          description:
+            "AI_ATTACHMENTS_QUOTA (вичерпані всі три тижневі відра Free) | AI_ATTACHMENTS_DAILY_QUOTA (Pro, 60/добу).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "502": {
+          description: "AI_BAD_OUTPUT або збій моделі; квота не списується.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "503": {
+          description:
+            "ATTACHMENTS_DISABLED (вимикач) | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+
+  "/api/chat/attachments/table": {
+    post: {
+      summary:
+        "Таблиця тренувань із чату: сітка й мапа колонок БЕЗ запису в БД",
+      description:
+        "Потрібна згода на дані про здоровʼя. Експорт Strong мапиться за " +
+        "шапкою без моделі й без квоти; іншу таблицю мапить модель за шапкою " +
+        "й першими 10 рядками і списує 1 з відра `week:attachments`.",
+      tags: ["chat"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: namedSchemas.AttachmentTableRequest,
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Шапка, рядки й мапа колонок.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.AttachmentTableResponse,
+            },
+          },
+        },
+        "400": {
+          description: "Невалідне тіло | TABLE_EMPTY | TABLE_UNREADABLE.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "401": unauthorized,
+        "403": {
+          description: "HEALTH_CONSENT_REQUIRED.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "413": {
+          description: "TOO_LARGE | TABLE_TOO_MANY_ROWS.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "415": {
+          description: "INVALID_BASE64 | TABLE_UNREADABLE | TABLE_LEGACY_XLS.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "422": {
+          description:
+            "TABLE_NOT_WORKOUTS: модель не знайшла журналу тренувань.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "429": {
+          description:
+            "AI_ATTACHMENTS_QUOTA | AI_ATTACHMENTS_DAILY_QUOTA (лише для таблиць через модель).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "502": {
+          description: "AI_BAD_OUTPUT або збій моделі.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "503": {
+          description:
+            "ATTACHMENTS_DISABLED | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+
   // ────────────────────── /api/ai-memory/* ──────────────────────
   "/api/ai-memory": {
     delete: {
@@ -2423,14 +2550,15 @@ export const paths: ZodOpenApiPathsObject = {
   // ────────────────────── /api/email/unsubscribe ──────────────────────
   "/api/email/unsubscribe": {
     get: {
-      summary: "Відписка від листів за HMAC-токеном із футера",
+      summary: "Сторінка-підтвердження відписки за HMAC-токеном із футера",
       description:
-        "Публічний лінк із листа: `?u=<userId>.<hmac>`. Повертає HTML-сторінку (успіх або «недійсне посилання»).",
+        "Публічний лінк із листа: `?u=<userId>.<hmac>`. Нічого не пише (сканери посилань відкривають кожен лінк): повертає HTML-сторінку з формою, що POST-ить той самий токен, або «недійсне посилання».",
       tags: ["email"],
       requestParams: { query: z.object({ u: z.string() }) },
       responses: {
         "200": {
-          description: "HTML-сторінка (успіх або невалідний токен).",
+          description:
+            "HTML-сторінка (підтвердження з формою або невалідний токен).",
           content: { "text/html": { schema: { type: "string" } } },
         },
         "503": { description: "Секрет підпису не налаштовано." },
@@ -2439,7 +2567,7 @@ export const paths: ZodOpenApiPathsObject = {
     post: {
       summary: "One-click відписка (RFC 8058) за HMAC-токеном",
       description:
-        "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
+        "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click` або форма зі сторінки GET. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
       tags: ["email"],
       requestParams: { query: z.object({ u: z.string() }) },
       responses: {

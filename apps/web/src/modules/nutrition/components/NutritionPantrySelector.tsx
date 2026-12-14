@@ -15,10 +15,8 @@
  * прямоту без ваги. Дефолт «Усі місця» — те, заради чого активної комори й
  * позбулись.
  */
-import { FIELD_LABEL } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
 import type { Pantry } from "@sergeant/nutrition-domain";
-import { cn } from "@shared/lib/ui/cn";
 import type { useNutritionPantries } from "../hooks/useNutritionPantries";
 
 type PantryController = ReturnType<typeof useNutritionPantries>;
@@ -42,11 +40,10 @@ export function NutritionPantrySelector({
     ? pantry.pantries
     : [];
   const { placeFilter, setPlaceFilter } = pantry;
-  const selectedPlace = pantries.find((place) => place.id === placeFilter);
 
   const controls = (
     <>
-      <div className={cn("min-w-0", compact ? "flex-1" : "max-w-[42%]")}>
+      <div className="min-w-0 flex-1">
         <Select
           value={placeFilter ?? ALL}
           onChange={(e) => setPlaceFilter(e.target.value || null)}
@@ -96,15 +93,5 @@ export function NutritionPantrySelector({
     return <div className="mt-2 flex items-center gap-2">{controls}</div>;
   }
 
-  return (
-    <div className="mb-4 flex items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <div className={cn(FIELD_LABEL, "mb-0.5")}>Місце перегляду</div>
-        <div className="truncate text-style-body font-semibold text-text">
-          {selectedPlace?.name || "Усі місця"}
-        </div>
-      </div>
-      {controls}
-    </div>
-  );
+  return <div className="mb-4 flex items-center gap-3">{controls}</div>;
 }
