@@ -10,6 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import { isApiError } from "@shared/api";
+import { useToastOptional } from "@shared/hooks/useToast";
 import {
   bindBarcodeToFood,
   bindBarcodeToFoodIfFree,
@@ -17,6 +18,7 @@ import {
   type FoodProduct,
 } from "../../lib/foodDb/foodDb";
 import { useBarcodeProductLookup } from "../../hooks/useBarcodeProduct";
+import { shareFood } from "../../lib/sharedProducts";
 import {
   kcalToFieldString,
   macroToFieldString,
@@ -29,6 +31,11 @@ export interface UseBarcodeLookupParams {
   setPickedFood: Dispatch<SetStateAction<PickedFood | null>>;
   setPickedGrams: Dispatch<SetStateAction<string>>;
   setForm: Dispatch<SetStateAction<MealFormState>>;
+  /**
+   * Спільна база відхилила внесок (422) чи не відповіла: текст для людини
+   * і повтор тієї самої спроби.
+   */
+  onShareFailed?: (message: string, retry: () => void) => void;
 }
 
 /**
@@ -70,6 +77,8 @@ export interface UseBarcodeLookupResult {
   pendingBarcodeBind: (food: PickedFood | null) => string | null;
   /** «Скасувати» в рядку: цей код до цього продукту не привʼязувати. */
   declineBarcodeBind: (food: PickedFood | null) => void;
+  /** Код без збігу в цьому аркуші: ним можна поділитися з кроку «На 100 г». */
+  shareableBarcode: string | null;
 }
 
 /**
@@ -103,7 +112,9 @@ export function useBarcodeLookup({
   setPickedFood,
   setPickedGrams,
   setForm,
+  onShareFailed,
 }: UseBarcodeLookupParams): UseBarcodeLookupResult {
+  const toast = useToastOptional();
   const [barcode, setBarcode] = useState("");
   const [barcodeStatus, setBarcodeStatus] = useState("");
   const [barcodeNotice, setBarcodeNotice] =
@@ -226,6 +237,8 @@ export function useBarcodeLookup({
         ...fakeFood,
         ...(p.nutrients ? { nutrients: p.nutrients } : {}),
         ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+        // Підпис джерела на картці («· Спільна база», «· zakaz.ua»).
+        ...(p.source ? { source: p.source } : {}),
       });
       setPickedGrams(gramsStr);
       setForm((s) => ({
@@ -302,6 +315,34 @@ export function useBarcodeLookup({
       const id = String(food?.id ?? "");
       if (isCreatedFromLabel(food)) {
         void bindBarcodeToFood(missedBarcode, id);
+        // Галочка «Поділитися з усіма» (spec Р2): продукт, створений тут же
+        // після промаху, їде і в спільну базу. Локальна привʼязка вище від
+        // відповіді сервера не залежить.
+        if (food.sharedBarcode === missedBarcode && food.name && food.per100) {
+          const code = missedBarcode;
+          const payload = {
+            name: food.name,
+            brand: food.brand ?? "",
+            per100: {
+              kcal: food.per100.kcal ?? 0,
+              protein_g: food.per100.protein_g ?? 0,
+              fat_g: food.per100.fat_g ?? 0,
+              carbs_g: food.per100.carbs_g ?? 0,
+            },
+          };
+          const attempt = (): void => {
+            void shareFood(code, payload).then((r) => {
+              if (r.ok) return;
+              if (onShareFailed) onShareFailed(r.message, attempt);
+              else
+                toast?.error(r.message, undefined, {
+                  label: "Повторити",
+                  onClick: attempt,
+                });
+            });
+          };
+          attempt();
+        }
       } else if (pendingBarcodeBind(food) !== null) {
         // Свій продукт: код, зайнятий іншим продуктом, не перезаписуємо.
         void bindBarcodeToFoodIfFree(missedBarcode, id);
@@ -310,7 +351,7 @@ export function useBarcodeLookup({
       }
       setMissedBarcode(null);
     },
-    [missedBarcode, barcode, pendingBarcodeBind],
+    [missedBarcode, barcode, pendingBarcodeBind, onShareFailed, toast],
   );
 
   return {
@@ -327,5 +368,7 @@ export function useBarcodeLookup({
     bindMissedBarcode,
     pendingBarcodeBind,
     declineBarcodeBind,
+    shareableBarcode:
+      missedBarcode && missedBarcode === barcode ? missedBarcode : null,
   };
 }

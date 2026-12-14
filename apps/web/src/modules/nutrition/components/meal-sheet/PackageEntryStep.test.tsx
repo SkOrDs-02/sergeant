@@ -12,7 +12,13 @@ vi.mock("../../lib/foodDb/foodDb", async (importOriginal) => ({
   upsertFood: (...args: unknown[]) => upsertFood(...args),
 }));
 
-import { PackageEntryStep } from "./PackageEntryStep";
+const authState: { user: { id: string } | null } = { user: null };
+vi.mock("../../../../core/auth/AuthContext", () => ({
+  useAuthOptional: () => authState,
+}));
+
+import { applyLabelToDraft, PackageEntryStep } from "./PackageEntryStep";
+import { EMPTY_FOOD_DRAFT } from "./foodDraft";
 
 function renderStep() {
   const onCreated = vi.fn();
@@ -35,7 +41,76 @@ function fillValidProduct() {
 const submit = () =>
   fireEvent.click(screen.getByRole("button", { name: "Далі" }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  authState.user = null;
+});
+
+describe("спільна база", () => {
+  it("анонім не бачить ні галочки, ні фото етикетки", () => {
+    render(<PackageEntryStep barcode="4820000000001" onCreated={vi.fn()} />);
+    expect(screen.queryByLabelText("Поділитися з усіма")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Сфотографувати етикетку" }),
+    ).toBeNull();
+  });
+
+  it("залогінений без штрихкоду бачить фото, але не галочку", () => {
+    authState.user = { id: "u1" };
+    render(<PackageEntryStep onCreated={vi.fn()} />);
+    expect(screen.queryByLabelText("Поділитися з усіма")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Сфотографувати етикетку" }),
+    ).toBeInTheDocument();
+  });
+
+  it("галочка увімкнена за замовчуванням і позначає продукт", () => {
+    authState.user = { id: "u1" };
+    const onCreated = vi.fn();
+    render(<PackageEntryStep barcode="4820000000001" onCreated={onCreated} />);
+    expect(screen.getByLabelText("Поділитися з усіма")).toBeChecked();
+    fillValidProduct();
+    submit();
+    expect(onCreated.mock.calls[0]?.[0]).toMatchObject({
+      sharedBarcode: "4820000000001",
+    });
+  });
+
+  it("знята галочка лишає продукт приватним", () => {
+    authState.user = { id: "u1" };
+    const onCreated = vi.fn();
+    render(<PackageEntryStep barcode="4820000000001" onCreated={onCreated} />);
+    fireEvent.click(screen.getByLabelText("Поділитися з усіма"));
+    fillValidProduct();
+    submit();
+    expect(onCreated.mock.calls[0]?.[0].sharedBarcode).toBeUndefined();
+  });
+
+  it("етикетка заповнює поля, не стираючи введену назву", () => {
+    const next = applyLabelToDraft(
+      { ...EMPTY_FOOD_DRAFT, name: "Мій йогурт", fat_g: "2" },
+      {
+        name: "Йогурт",
+        brand: "Галичина",
+        kcal_100g: 59.6,
+        protein_100g: 4.96,
+        fat_100g: null,
+        carbs_100g: 6,
+        fiber_100g: null,
+        sugars_100g: null,
+        saturatedFat_100g: null,
+        salt_100g: null,
+      },
+    );
+    expect(next).toMatchObject({
+      name: "Мій йогурт",
+      kcal: "60",
+      protein_g: "5",
+      fat_g: "2",
+      carbs_g: "6",
+    });
+  });
+});
 
 describe("PackageEntryStep", () => {
   it("каже, що КБЖВ читаються з етикетки на 100 г", () => {

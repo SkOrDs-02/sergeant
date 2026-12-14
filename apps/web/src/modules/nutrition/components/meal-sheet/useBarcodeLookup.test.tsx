@@ -18,6 +18,11 @@ vi.mock("../../lib/foodDb/foodDb", () => ({
   bindBarcodeToFoodIfFree: (...a: unknown[]) => bindIfFreeMock(...a),
 }));
 
+const shareFoodMock = vi.fn();
+vi.mock("../../lib/sharedProducts", () => ({
+  shareFood: (...a: unknown[]) => shareFoodMock(...a),
+}));
+
 vi.mock("../../hooks/useBarcodeProduct", () => ({
   useBarcodeProductLookup: () => lookupProductMock,
 }));
@@ -376,6 +381,33 @@ describe("незнайдений штрихкод → свій продукт (O
     expect(result.current.pendingBarcodeBind(created)).toBeNull();
     act(() => result.current.bindMissedBarcode(created));
     expect(bindBarcodeToFoodMock).toHaveBeenCalledWith(CODE, "food_new");
+  });
+
+  it("продукт з галочкою «Поділитися» їде в спільну базу", async () => {
+    shareFoodMock.mockResolvedValue({ ok: true });
+    const { result } = await missed();
+    expect(result.current.shareableBarcode).toBe(CODE);
+    const created = {
+      id: "food_new",
+      origin: "user" as const,
+      unsaved: true,
+      name: "Йогурт",
+      brand: "",
+      sharedBarcode: CODE,
+      per100: { kcal: 60, protein_g: 5, fat_g: 1.5, carbs_g: 6 },
+    };
+    act(() => result.current.bindMissedBarcode(created));
+    expect(shareFoodMock).toHaveBeenCalledWith(
+      CODE,
+      expect.objectContaining({ name: "Йогурт" }),
+    );
+  });
+
+  it("без галочки в спільну базу не їде нічого", async () => {
+    const { result } = await missed();
+    const created = { id: "food_new", origin: "user" as const, unsaved: true };
+    act(() => result.current.bindMissedBarcode(created));
+    expect(shareFoodMock).not.toHaveBeenCalled();
   });
 
   it("без промаху скану рядка немає", () => {

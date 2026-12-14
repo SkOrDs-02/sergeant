@@ -23,6 +23,7 @@ import {
   upsertFood,
   type FoodProduct,
 } from "../lib/foodDb/foodDb";
+import { shareFood, withdrawSharedFood } from "../lib/sharedProducts";
 import { FoodFields } from "./meal-sheet/FoodFields";
 import {
   portionsToDrafts,
@@ -105,6 +106,21 @@ export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
       setErr(saved.error);
       return;
     }
+    // Spec nutrition-shared-products Р7: правка продукту оновлює його
+    // внесок у спільну базу. Локально продукт уже збережено; при відмові
+    // аркуш лишається відкритим із причиною.
+    if (saved.product.sharedBarcode) {
+      const shared = await shareFood(
+        saved.product.sharedBarcode,
+        saved.product,
+      );
+      if (!shared.ok) {
+        setEditing(saved.product);
+        setErr(shared.message);
+        reload();
+        return;
+      }
+    }
     setEditing(null);
     setDraft(null);
     reload();
@@ -115,6 +131,7 @@ export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
     setDeleting(null);
     if (!target) return;
     await deleteFood(target.id);
+    if (target.sharedBarcode) void withdrawSharedFood(target.sharedBarcode);
     reload();
   }
 

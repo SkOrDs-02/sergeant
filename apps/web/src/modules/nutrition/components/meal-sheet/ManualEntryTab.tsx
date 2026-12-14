@@ -13,12 +13,15 @@ interface ManualEntryTabProps {
   packageRequest?: number;
   /** Назва зі скану без КБЖВ — підставляється в крок «На 100 г». */
   packageInitialName?: string | undefined;
+  /** Штрихкод без збігу: ним можна поділитися з кроку «На 100 г». */
+  packageBarcode?: string | null | undefined;
   onCreated: (product: PickedFood, grams: string) => void;
   onWholeMeal: () => void;
 }
 export function ManualEntryTab({
   packageRequest = 0,
   packageInitialName,
+  packageBarcode,
   onCreated,
   onWholeMeal,
 }: ManualEntryTabProps) {
@@ -76,6 +79,7 @@ export function ManualEntryTab({
         <div hidden={!packageChosen}>
           <PackageEntryStep
             initialName={packageInitialName}
+            barcode={packageBarcode}
             onCreated={onCreated}
           />
         </div>
