@@ -831,6 +831,34 @@ describe("run() — integration", () => {
   });
 });
 
+describe("published 186 duplicate (2026-12-14)", () => {
+  let tmpDir;
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), "lint-migr-186-"));
+  });
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("accepts both published 186 filenames", () => {
+    for (const name of [
+      "185_before.sql",
+      "186_ai_usage_daily_speech_buckets.sql",
+      "186_finyk_merchant_category_cache.sql",
+      "187_after.sql",
+    ])
+      writeFileSync(join(tmpDir, name), "SELECT 1;\n");
+    const { ok, errors } = run({
+      migrationsDir: tmpDir,
+      changedFiles: [],
+      newFiles: [],
+      renamedFiles: [],
+      mainFiles: [],
+    });
+    assert.equal(ok, true, errors.join(" | "));
+  });
+});
+
 // ── findCrossBranchCollisions ────────────────────────────────────────────────
 
 describe("findCrossBranchCollisions", () => {
