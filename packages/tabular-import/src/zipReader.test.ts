@@ -148,4 +148,33 @@ describe("readZip", () => {
       ).get("bomb.bin"),
     ).toThrow(/завелика/);
   });
+  it("частина понад 16 МБ відкидається навіть з оголошеним малим розміром", () => {
+    const big = deflateRawSync(Buffer.alloc(17 * 1024 * 1024));
+    expect(() =>
+      readZip(
+        handMadeZip({
+          name: "liar.bin",
+          payload: big,
+          method: 8,
+          compressedSize: big.length,
+          uncompressedSize: 1024,
+        }),
+      ).get("liar.bin"),
+    ).toThrow(/завелика/);
+  });
+
+  it("сумарний бюджет архіву тримається між частинами", () => {
+    const MB = 1024 * 1024;
+    const zip = readZip(
+      makeZip([
+        { name: "a.bin", data: Buffer.alloc(15 * MB) },
+        { name: "b.bin", data: Buffer.alloc(15 * MB) },
+        { name: "c.bin", data: Buffer.alloc(15 * MB) },
+      ]),
+    );
+    expect(zip.get("a.bin")?.length).toBe(15 * MB);
+    expect(zip.get("b.bin")?.length).toBe(15 * MB);
+    expect(() => zip.get("c.bin")).toThrow(ZipFormatError);
+    expect(() => zip.get("c.bin")).toThrow(/архів завеликий/);
+  });
 });

@@ -478,12 +478,31 @@ export const liqpayProvider: BillingProvider = {
 
     const status = cb.status ?? "";
     const action = cb.action ?? "";
+    const paymentRef = cb.payment_id ?? cb.transaction_id;
+    const hasPaymentRef =
+      paymentRef !== undefined && paymentRef !== null && paymentRef !== "";
+
+    // Callback без статусу або (крім unsubscribe-підтвердження) без
+    // payment_id/transaction_id не несе платежу, який можна застосувати, а
+    // fallback-ключ `order_id:status:action` для нього злив би різні події в
+    // один дедуп-рядок. Відкидаємо ДО дедуп-INSERT; 200, як і для інших
+    // невирішуваних callback-ів вище, щоб LiqPay не ретраїв сміття вічно.
+    if (!status || (!hasPaymentRef && action !== "unsubscribe")) {
+      logger.warn({
+        msg: "liqpay_callback_incomplete",
+        orderId,
+        action,
+        hasStatus: Boolean(status),
+        hasPaymentRef,
+      });
+      return;
+    }
 
     // Idempotency: dedup по (provider, provider_event_id). Природний ключ —
-    // payment_id/transaction_id; fallback — order_id:status для callback-ів
-    // без payment id (наприклад unsubscribe-підтвердження).
+    // payment_id/transaction_id; fallback — order_id:status:action лише для
+    // unsubscribe-підтверджень без payment id.
     const eventId = String(
-      cb.payment_id ?? cb.transaction_id ?? `${orderId}:${status}:${action}`,
+      hasPaymentRef ? paymentRef : `${orderId}:${status}:${action}`,
     );
 
     // Дедуп-рядок І вся обробка — в ОДНІЙ транзакції (дзеркало

@@ -1,6 +1,6 @@
 # Pino logging redaction policy
 
-> **Last touched:** 2026-09-16 by @claude (W4 — hash-censor для явного `userId`/`user_id`). **Next review:** 2027-11-15.
+> **Last touched:** 2026-12-14 by @claude (хеш-censor на всі ключі з суфіксом `userId`/`user_id` і `actorId`, числові ID теж хешуються; раніше 2026-09-16, W4: hash-censor для явного `userId`/`user_id`). **Next review:** 2027-11-15.
 > **Status:** Active.
 > **Hard rule:** [#21 — Pino redaction policy enforced](../../../AGENTS.md#hard-rules-do-not-break).
 > **Stack-pulse initiative:** [PR-16](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/initiatives/archive/stack-pulse-2026-05/archive/pr-16-pino-redaction-policy.md).
@@ -100,6 +100,8 @@ logger.warn({ traceId: ctx.traceId }, "ok");
 
 Крок 2 вище — канон для полів з ОДНИМ фіксованим censor-ом (`"[redacted]"`), спільним для Pino й Sentry-скрабера. `userId`/`user_id` — навмисний виняток: `REDACT_KEY_NAMES` цього поля **не містить**. `mixin()` у [`apps/server/src/obs/logger.ts`](../../../apps/server/src/obs/logger.ts) вже хешує ALS-контекстний `userId` в `userIdHash` (16-hex sha256-префікс, `apps/server/src/lib/userIdHash.ts`, L10), і той самий хеш-censor тепер покриває явні `logger.x({ userId })` / `{ user_id })` виклики — окремим блоком `USER_ID_REDACT_KEYS` у `redactKeysRecursively`, локально в server-логері (не в shared `pii.ts`, бо `hashUserId` — server-only helper, і Sentry-шлях `event.user.id` через `Sentry.setUser()` свідомо лишається поза цим правилом — задокументований L10-компроміс, доступ до Sentry обмежений). Якщо колись знадобиться ще одне поле з хеш-, а не redact-censor-ом — дублюй цей патерн (окремий `Set` перед generic `REDACT_KEY_SET`-чеком), а не намагайся розширити `pii.ts` кастомним censor-параметром.
 
+З 2026-12-14 хеш-censor ловить не лише точні `userId`/`user_id`, а будь-який ключ, що закінчується на `userid` / `user_id` (без урахування регістру), плюс `actorId`/`actor_id` (функція `isUserIdKey` у `logger.ts`). Числові значення (Telegram `ackByTgUserId`) хешуються як рядок, тож кореляція лишається. Наслідок для Loki: поля `founderUserId`, `founder_user_id`, `ledgerUserId`, `targetUserId`, `requestedUserId`, `ackByTgUserId`, `ack_by_tg_user_id` тепер містять 16-hex хеш. Запит за сирим ID треба переписати на `hashUserId(<id>)` (той самий префікс, що й `userIdHash`). `userIdHash` під правило не підпадає.
+
 ## Як перевірити локально
 
 ```bash
@@ -140,3 +142,4 @@ CI ганяє `pnpm lint` + `pnpm typecheck` + `pnpm test` на кожен push,
 - **2026-05-06** — Створено разом із PR-16 (stack-pulse 2026-05): доданий ESLint rule `no-raw-req-in-pino-log` + Hard Rule #21.
 - **2026-06-02** — S2: cross-link на нове frontend-правило `sergeant-design/no-console-pii` (блок PII / secret-shaped аргументів у `console.{log,error,warn,info}` в `apps/web/**`).
 - **2026-09-16 (W4)** — явні `logger.x({ userId })` / `{ user_id })` (~11 файлів: push/send.ts, ai-memory/\*, mono/\*, syncV2Stream.ts, ftuxDrip.ts тощо) обходили `mixin()`-хешування і йшли сирими в container-логи Coolify / Loki. Додано хеш-censor `USER_ID_REDACT_KEYS` у `redactKeysRecursively` — окремий виняток від generic `"[redacted]"`, див. § «Виняток: поля, яким потрібен хеш».
+- **2026-12-14**: хеш-censor розширено на ключі з суфіксом `userId`/`user_id` і `actorId`; числові ID хешуються, а не стають `"[redacted]"`. Loki-запити за сирим `founderUserId` / `ledgerUserId` переписати на хеш.

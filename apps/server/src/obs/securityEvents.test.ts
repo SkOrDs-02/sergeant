@@ -6,6 +6,9 @@ import {
   _resetRateLimitState,
   _listenerCount,
   MAX_EVENTS_PER_MINUTE,
+  MAX_EVENTS_PER_MINUTE_GLOBAL,
+  MAX_RATE_BUCKETS,
+  _rateBucketCount,
   type ResolvedSecurityEvent,
   type SecurityEvent,
 } from "./securityEvents.js";
@@ -234,6 +237,81 @@ describe("securityEvents emitter", () => {
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ msg: "security_event_rate_limited" }),
     );
+  });
+
+  // ─── per-source buckets ─────────────────────────────────────────────────
+
+  it("a flood from one network does not mask the same event from another", () => {
+    vi.useFakeTimers();
+    const received: ResolvedSecurityEvent[] = [];
+    const unsub = onSecurityEvent((e) => received.push(e));
+
+    for (let i = 0; i < MAX_EVENTS_PER_MINUTE + 20; i++) {
+      emitSecurityEvent({
+        event: "liqpay_webhook_bad_sig",
+        severity: "high",
+        details: "forged",
+        // Same /24, different hosts: one bucket.
+        ip: `203.0.113.${i % 200}`,
+      });
+    }
+    expect(received).toHaveLength(MAX_EVENTS_PER_MINUTE);
+
+    emitSecurityEvent({
+      event: "liqpay_webhook_bad_sig",
+      severity: "high",
+      details: "real",
+      ip: "198.51.100.7",
+    });
+    expect(received).toHaveLength(MAX_EVENTS_PER_MINUTE + 1);
+    expect(received.at(-1)?.details).toBe("real");
+
+    unsub();
+  });
+
+  it("does not pass the ip to listeners or logs", () => {
+    const received: ResolvedSecurityEvent[] = [];
+    const unsub = onSecurityEvent((e) => received.push(e));
+    emitSecurityEvent({
+      event: "stripe_webhook_bad_sig",
+      severity: "high",
+      details: "x",
+      ip: "203.0.113.9",
+    });
+    expect(received[0]).not.toHaveProperty("ip");
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain(
+      "203.0.113.9",
+    );
+    unsub();
+  });
+
+  it("caps total emissions per event type across networks", () => {
+    vi.useFakeTimers();
+    const received: ResolvedSecurityEvent[] = [];
+    const unsub = onSecurityEvent((e) => received.push(e));
+    for (let i = 0; i < MAX_EVENTS_PER_MINUTE_GLOBAL + 30; i++) {
+      emitSecurityEvent({
+        event: "plata_webhook_bad_sig",
+        severity: "high",
+        details: "rotating",
+        ip: `10.0.${i}.1`,
+      });
+    }
+    expect(received).toHaveLength(MAX_EVENTS_PER_MINUTE_GLOBAL);
+    unsub();
+  });
+
+  it("keeps the bucket map bounded", () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < MAX_RATE_BUCKETS + 50; i++) {
+      emitSecurityEvent({
+        event: "prompt_injection_attempt",
+        severity: "low",
+        details: "spread",
+        ip: `10.${Math.floor(i / 256)}.${i % 256}.1`,
+      });
+    }
+    expect(_rateBucketCount()).toBeLessThanOrEqual(MAX_RATE_BUCKETS);
   });
 
   // ─── listener management ────────────────────────────────────────────────

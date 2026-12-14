@@ -166,6 +166,40 @@ describe("logger", () => {
     });
   });
 
+  describe("ID користувача під похідними ключами", () => {
+    it("хешує actorId, requestedUserId і targetUserId, а userIdHash лишає", () => {
+      const { logger, chunks } = makeTestLogger();
+
+      logger.warn({
+        msg: "sync_audit_forbidden",
+        actorId: "actor-1",
+        requestedUserId: "victim-2",
+        nested: { targetUserId: "target-3", founder_user_id: "f-4" },
+        userIdHash: "abcdef0123456789",
+      });
+
+      const parsed = JSON.parse(chunks[0]!) as Record<string, unknown> & {
+        nested: Record<string, unknown>;
+      };
+      expect(parsed["actorId"]).toBe(hashUserId("actor-1"));
+      expect(parsed["requestedUserId"]).toBe(hashUserId("victim-2"));
+      expect(parsed.nested["targetUserId"]).toBe(hashUserId("target-3"));
+      expect(parsed.nested["founder_user_id"]).toBe(hashUserId("f-4"));
+      expect(parsed["userIdHash"]).toBe("abcdef0123456789");
+      expect(chunks[0]).not.toMatch(/actor-1|victim-2|target-3|"f-4"/);
+    });
+
+    it("числовий Telegram-ID (ackByTgUserId) хешує рядком, а не ховає", () => {
+      const { logger, chunks } = makeTestLogger();
+
+      logger.info({ msg: "alert_ack", ackByTgUserId: 123456789 });
+
+      const parsed = JSON.parse(chunks[0]!) as Record<string, unknown>;
+      expect(parsed["ackByTgUserId"]).toBe(hashUserId("123456789"));
+      expect(chunks[0]).not.toContain("123456789");
+    });
+  });
+
   // M3 — `docs/security/hardening/M3-pino-redact-paths.md`
   // Table-driven: для кожного нового entry у redactPaths переконуємось,
   // що pino дійсно маскує його при дамп-у. Single source of truth — цей

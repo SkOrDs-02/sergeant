@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createBillingRouter } from "./billing.js";
 import { errorHandler } from "../http/errorHandler.js";
+import { __resetRateLimitMemoryForTests } from "../http/rateLimit.js";
 
 /**
  * Route-level e2e для `POST /api/billing/stripe-webhook`. Закриває gap D1
@@ -251,4 +252,42 @@ describe("POST /api/billing/stripe-webhook (route-level e2e)", () => {
     // Idempotency rows are still recorded, subscription branches skip.
     expect(pool.connect).toHaveBeenCalled();
   });
+});
+
+describe("billing webhooks: per-IP rate limit", () => {
+  afterEach(() => {
+    __resetRateLimitMemoryForTests();
+    delete process.env["STRIPE_WEBHOOK_SECRET"];
+  });
+
+  it.each([
+    ["/api/billing/stripe-webhook", "application/json", "{}"],
+    [
+      "/api/billing/liqpay-callback",
+      "application/x-www-form-urlencoded",
+      "data=x&signature=y",
+    ],
+    ["/api/billing/plata-status", "application/json", "{}"],
+  ])(
+    "%s відповідає 429 після 120 запитів за хвилину з однієї IP",
+    async (path, type, body) => {
+      __resetRateLimitMemoryForTests();
+      process.env["STRIPE_WEBHOOK_SECRET"] = SECRET;
+      const app = express();
+      app.use(path, express.raw({ type }));
+      app.use(createBillingRouter({ pool: makePool(1) as never }));
+      app.use(errorHandler);
+
+      const statuses: number[] = [];
+      for (let i = 0; i < 121; i++) {
+        const res = await request(app)
+          .post(path)
+          .set("Content-Type", type)
+          .send(body);
+        statuses.push(res.status);
+      }
+      expect(statuses.slice(0, 120).every((s) => s !== 429)).toBe(true);
+      expect(statuses[120]).toBe(429);
+    },
+  );
 });
