@@ -156,13 +156,17 @@ describe("normalizeCartMatch", () => {
     });
   });
 
-  it("без прапорця й кроку: не ваговий, крок null", () => {
+  it("без прапорця й кроку: ваговість невідома (поля немає), крок null", () => {
     const match = normalizeCartMatch({
       ...RAW_HIT,
       weighted: undefined,
       step: 0,
     });
-    expect(match).toMatchObject({ weighted: false, step: null });
+    expect(match).toMatchObject({ step: null });
+    expect(match).not.toHaveProperty("weighted");
+    expect(normalizeCartMatch({ ...RAW_HIT, weighted: false })).toMatchObject({
+      weighted: false,
+    });
   });
 
   it("drops a hit missing companyId/branchId — a match unusable for /cart/apply is worse than none", () => {

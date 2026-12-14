@@ -180,9 +180,9 @@ export interface CartMatch {
    * кілограм, кількість у кошику теж у кілограмах, а `displayRatio` лише
    * одиниця, за яку Сільпо показує ціну на сайті («100г»), а не вміст
    * упаковки. Звірено 2026-12-14: філе стегна Епікур, на сайті 32,40 ₴ за
-   * 100 г, у хіті `price` 324.
+   * 100 г, у хіті `price` 324. Немає поля = Сільпо його не дав (невідомо).
    */
-  weighted: boolean;
+  weighted?: boolean;
   /** Крок кількості з каталогу (`step`), `null` коли Сільпо його не дав. */
   step: number | null;
 }
@@ -245,7 +245,9 @@ export function evaluateCartMatch(
       available: raw.available !== false && raw.stock !== 0,
       unit: deriveUnit(raw.displayRatio, raw.weighted),
       displayRatio: raw.displayRatio ?? null,
-      weighted: raw.weighted === true,
+      // Відсутній прапорець лишається невідомим, а не `false`: клієнт рахує
+      // упаковки лише за явного «не ваговий».
+      ...(raw.weighted !== undefined ? { weighted: raw.weighted } : {}),
       step:
         raw.step !== undefined && Number.isFinite(raw.step) && raw.step > 0
           ? raw.step
