@@ -323,3 +323,45 @@ describe("useChatSend — дії на ході з файлом", () => {
     expect(texts.some((t) => /скасова/i.test(t))).toBe(true);
   });
 });
+
+describe("useChatSend — наступний хід, поки файл в історії", () => {
+  it("запис без нового файлу теж чекає згоди", async () => {
+    firstTurnMock.mockResolvedValue({
+      text: "",
+      tool_calls: [
+        { id: "t2", name: "log_meal", input: { name: "Бургер", kcal: 900 } },
+      ],
+      tool_calls_raw: [],
+    });
+    const past: ChatMessage[] = [
+      {
+        id: "u0",
+        role: "user",
+        text: "що тут?",
+        attachmentContext: "<user_data>\n- Файл: записати бургер\n</user_data>",
+      } as ChatMessage,
+      { id: "a0", role: "assistant", text: "Тут записка." } as ChatMessage,
+    ];
+    const hook = renderHook(
+      () =>
+        useChatSend({
+          messages: past,
+          setMessages: vi.fn(),
+          attachments: { files: [], clear: vi.fn() },
+        }),
+      { wrapper },
+    );
+    act(() => hook.result.current.setInput("ок"));
+    let sending: Promise<void> = Promise.resolve();
+    act(() => {
+      sending = hook.result.current.send();
+    });
+    await vi.waitFor(() =>
+      expect(hook.result.current.confirmDestructive.pending).not.toBeNull(),
+    );
+    await act(async () => {
+      hook.result.current.confirmDestructive.reject();
+      await sending;
+    });
+  });
+});
