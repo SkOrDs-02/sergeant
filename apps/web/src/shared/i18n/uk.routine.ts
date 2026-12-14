@@ -26,7 +26,6 @@ export const routinePageMessages = {
   newHabit: "Нова звичка",
   emptyHabits: "Звичок ще немає",
   emptyHabitsDescription: "Серія починається з першої відмітки.",
-  createHabit: "Створити звичку",
   emptyCategories: "Категорій ще немає",
   bulkMarkAll: "Відмітити всі",
   progressAria: "Прогрес дня: {done} з {total}. Тапни для денного звіту",

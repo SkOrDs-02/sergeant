@@ -358,6 +358,9 @@ function SilentBody({
 }) {
   const clamped = Math.max(0, Math.min(observations, MIN_N));
   const pct = Math.round((clamped / MIN_N) * 100);
+  // Поріг пройдено: даних досить, звʼязку немає. Смуга «10 з 10» тут нічого
+  // не додає, а «Даних ще замало» було б неправдою.
+  const enough = observations >= MIN_N;
 
   return (
     <div>
@@ -372,20 +375,27 @@ function SilentBody({
         {messages.crossModuleLink.silentTitle}
       </p>
       <p className="mt-1 text-style-body leading-relaxed text-muted">
-        {messages.crossModuleLink.silentBody}
+        {enough
+          ? messages.crossModuleLink.silentEnoughBody.replace(
+              "{n}",
+              formatObservationsUk(observations),
+            )
+          : messages.crossModuleLink.silentBody}
       </p>
-      <div className="mt-3 flex items-center gap-2.5">
-        <div className="h-[3px] flex-1 overflow-hidden rounded-lg bg-panelHi">
-          <div
-            className="h-full rounded-lg bg-muted"
-            style={{ width: `${pct}%` }}
-          />
+      {!enough && (
+        <div className="mt-3 flex items-center gap-2.5">
+          <div className="h-[3px] flex-1 overflow-hidden rounded-lg bg-panelHi">
+            <div
+              className="h-full rounded-lg bg-muted"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span className="shrink-0 text-style-caption tabular-nums text-muted">
+            {clamped} {messages.crossModuleLink.progressOf} {MIN_N}{" "}
+            {observationsWordUk(MIN_N)}
+          </span>
         </div>
-        <span className="shrink-0 text-style-caption tabular-nums text-muted">
-          {clamped} {messages.crossModuleLink.progressOf} {MIN_N}{" "}
-          {observationsWordUk(MIN_N)}
-        </span>
-      </div>
+      )}
     </div>
   );
 }
@@ -445,9 +455,9 @@ export function CrossModuleLinkCard({
           {days && days.length > 0 && (
             <>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="mt-2 -ml-2"
+                className="mt-2"
                 aria-expanded={daysOpen}
                 onClick={() => setDaysOpen((v) => !v)}
               >

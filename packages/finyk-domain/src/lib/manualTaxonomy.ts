@@ -214,6 +214,14 @@ export const MANUAL_EXPENSE_TAXONOMY: readonly ManualCategoryDef[] = [
     canonicalId: "gifts",
   },
   {
+    // 2026-12-14 (рішення власника): ШІ-сервіси окремо від підписок. Гліф
+    // з наявного набору з тієї ж причини, що й у пʼяти категорій вище.
+    id: "ai",
+    label: "ШІ",
+    iconName: "sparkles",
+    canonicalId: "ai",
+  },
+  {
     id: "p2p_transfer",
     label: "Перекази людям",
     iconName: "hand-coins",

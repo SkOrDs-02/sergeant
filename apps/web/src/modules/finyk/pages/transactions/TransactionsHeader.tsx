@@ -113,19 +113,27 @@ export function TransactionsHeader({
         ) : (
           <>
             {hiddenCount > 0 && (
-              <Button variant="text" onClick={() => setShowHidden((v) => !v)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowHidden((v) => !v)}
+              >
                 {showHidden
                   ? "Сховати приховані"
                   : `${hiddenCount} ${pluralUa(hiddenCount, HIDDEN_FORMS)}`}
               </Button>
             )}
+            {/* Дії над списком - `outline` з тонкою рамкою, як «Скасувати»
+                у режимі вибору: голий текст у темній темі не читався як
+                кнопка (рішення власника 2026-12-14). */}
             {/* Експорт стоїть поруч із «приховані» і режимом вибору — у тому
                 самому кластері дій над видимим списком. Ховається разом із
                 ними в select-режимі: вивантажувати те, що людина зараз
                 перебирає, означало б віддати файл із проміжного стану. */}
             {onExportCsv && exportCount > 0 && (
               <Button
-                variant="text"
+                variant="outline"
+                size="sm"
                 onClick={onExportCsv}
                 title={`Вивантажити ${exportCount} у CSV`}
                 aria-label={`Експорт операцій у CSV: ${exportCount}`}
@@ -133,7 +141,11 @@ export function TransactionsHeader({
                 Експорт
               </Button>
             )}
-            <Button variant="text" onClick={() => setSelectMode(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectMode(true)}
+            >
               Вибрати
             </Button>
           </>

@@ -2,6 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useMemo, type ReactNode } from "react";
 import { pluralExercises } from "@sergeant/shared";
 import { formatShortDate } from "../../lib/dateFmt";
@@ -192,8 +193,12 @@ export function WorkoutsHome({
       )}
 
       <Card as="section" aria-label="Останні тренування">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-style-label text-text">Останні тренування</h2>
+        {/* Заголовки карток верхнього рівня 20 / 700, як той самий блок на
+            «Огляді» (рішення власника 2026-12-14: два рівні заголовків). */}
+        <div className="flex items-baseline justify-between gap-2 mb-3">
+          <SectionHeading as="h2" size="lg">
+            Останні тренування
+          </SectionHeading>
           {recentWorkouts.length > 0 ? (
             <Button variant="text" size="sm" onClick={onOpenJournal}>
               Усі
@@ -227,7 +232,9 @@ export function WorkoutsHome({
       </Card>
 
       <Card as="section" aria-label="Довідники">
-        <h2 className="text-style-label text-text mb-3">Довідники</h2>
+        <SectionHeading as="h2" size="lg" className="mb-3">
+          Довідники
+        </SectionHeading>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"

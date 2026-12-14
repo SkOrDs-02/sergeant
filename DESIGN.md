@@ -48,6 +48,7 @@
 | transport     | `#ddf0fe`     | `#015e8c`        | `#0a8fd1`        | `#102a3b` | `#9cd6ff` |
 | telecom       | `#e4eef8`     | `#465a6f`        | `#6c89a7`        | `#212930` | `#bdd0e4` |
 | education     | `#e2eeff`     | `#2f5892`        | `#4b86d9`        | `#19283e` | `#b0d0fe` |
+| ai            | `#e5edfd`     | `#485779`        | `#7085b5`        | `#222834` | `#bfceed` |
 | subscriptions | `#e7ecff`     | `#465292`        | `#6d7dda`        | `#21263e` | `#becbfe` |
 | p2p_transfer  | `#ebecf5`     | `#55566a`        | `#82839f`        | `#26272e` | `#cbccdf` |
 | shopping      | `#eceaff`     | `#594c8e`        | `#8874d3`        | `#28233c` | `#cdc5fe` |

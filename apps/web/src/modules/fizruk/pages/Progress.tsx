@@ -310,7 +310,9 @@ export function Progress({ onNavigate }: ProgressProps) {
             </h1>
             <p className="text-style-caption text-muted mt-0.5">
               {quickStats.latestWorkoutAt !== "—"
-                ? `Останнє: ${quickStats.latestWorkoutAt} · ${quickStats.prsCount} PR`
+                ? // Лічильник PR стоїть праворуч; «· 3 PR» після дати читався
+                  // як рекорди саме того тренування (аудит 2026-12-14).
+                  `Останнє тренування: ${quickStats.latestWorkoutAt}`
                 : "Аналітика тренувань"}
             </p>
           </div>
@@ -473,10 +475,12 @@ export function Progress({ onNavigate }: ProgressProps) {
                   />
                 </Card>
 
+                {/* Картки графіків - блоки верхнього рівня, заголовок 20 / 700,
+                    як «Обʼєм по мʼязах» (рішення власника 2026-12-14). */}
                 {/* Weight trend chart */}
                 {weightTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="text">
+                    <SectionHeading size="lg" className="mb-3">
                       {messages.fizruk.progress.weightTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -491,7 +495,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Body fat trend chart */}
                 {fatTrend.filter((d) => d.value != null).length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="text">
+                    <SectionHeading size="lg" className="mb-3">
                       {messages.fizruk.progress.bodyFatTrend}
                     </SectionHeading>
                     <MiniLineChart
@@ -506,7 +510,7 @@ export function Progress({ onNavigate }: ProgressProps) {
                 {/* Wellbeing chart */}
                 {wellbeingData.length >= 2 && (
                   <Card>
-                    <SectionHeading size="xs" className="mb-3" variant="text">
+                    <SectionHeading size="lg" className="mb-3">
                       {messages.fizruk.progress.wellbeing}
                     </SectionHeading>
                     <WellbeingChart data={wellbeingData} />

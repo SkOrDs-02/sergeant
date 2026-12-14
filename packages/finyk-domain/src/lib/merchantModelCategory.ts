@@ -35,8 +35,9 @@ import {
 /**
  * Версія питання до моделі: набір категорій і промпт. Зміна набору піднімає
  * число, і старі рішення кешу (сервер) та стору (клієнт) перестають діяти.
+ * 2: додано категорію `ai` (2026-12-14).
  */
-export const MERCHANT_MODEL_CATALOG_VERSION = 1;
+export const MERCHANT_MODEL_CATALOG_VERSION = 2;
 
 /** Від цієї впевненості модель ставить категорію сама (варіант А). */
 export const MERCHANT_MODEL_AUTO_CONFIDENCE = 0.8;

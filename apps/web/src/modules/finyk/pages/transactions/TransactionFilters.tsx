@@ -66,21 +66,24 @@ export function TransactionFilters({
   ];
 
   return (
-    <div
-      data-no-swipe
-      className="-mx-3 px-3 overflow-x-auto no-scrollbar [touch-action:pan-x_pan-y]"
-    >
-      <div className="flex items-center gap-1 whitespace-nowrap">
+    <div className="space-y-2">
+      <div
+        data-no-swipe
+        className="-mx-3 px-3 overflow-x-auto no-scrollbar [touch-action:pan-x_pan-y]"
+      >
         <Segmented
           semantics="filter"
           ariaLabel={messages.finyk.transactionsFilterLabel}
           items={filters.map((item) => ({ value: item.id, label: item.label }))}
           value={filter}
           onChange={onChangeFilter}
-          className="flex-nowrap shrink-0"
+          className="max-w-none flex-nowrap whitespace-nowrap"
         />
-        {activeCategoryLabel != null && (
-          /*
+      </div>
+      {/* Чип категорії окремим рядком: у смузі фільтрів він стояв п'ятою
+          «вкладкою» за краєм екрана, і обрізався разом із хрестиком. */}
+      {activeCategoryLabel != null && (
+        /*
             AI-CONTEXT: єдиний носій інформації про те, ЧОМУ список
             звужений, коли фільтр прийшов з Аналітики. Без нього людина
             бачила б неповний список без жодного пояснення — саме цей
@@ -91,20 +94,17 @@ export function TransactionFilters({
             не має `aria-pressed`, бо це не перемикач стану, а дія
             «прибрати звуження». Звідси `×` і власна Tab-зупинка.
           */
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => onChangeFilter("all")}
-            className="shrink-0"
-          >
-            {activeCategoryLabel}
-            <span aria-hidden>×</span>
-            <span className="sr-only">
-              {messages.finyk.clearCategoryFilter}
-            </span>
-          </Button>
-        )}
-      </div>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => onChangeFilter("all")}
+          className="min-w-0 max-w-full"
+        >
+          <span className="min-w-0 truncate">{activeCategoryLabel}</span>
+          <span aria-hidden>×</span>
+          <span className="sr-only">{messages.finyk.clearCategoryFilter}</span>
+        </Button>
+      )}
     </div>
   );
 }

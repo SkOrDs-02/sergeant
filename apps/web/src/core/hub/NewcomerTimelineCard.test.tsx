@@ -27,6 +27,21 @@ describe("NewcomerTimelineCard", () => {
     expect(screen.queryByText(/Модулів увімкнено/)).toBeNull();
   });
 
+  it("поріг днів пройдено: без обіцянки «після 10 днів» і без повної смуги", () => {
+    render(
+      <NewcomerTimelineCard
+        activeModules={["finyk", "routine"]}
+        signedIn={false}
+        sharedDays={14}
+      />,
+    );
+    expect(
+      screen.getByText("14 днів уже є, помітного звʼязку поки немає"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Після 10 днів/)).toBeNull();
+    expect(screen.queryByText("10 з 10 днів")).toBeNull();
+  });
+
   it("гість з одним модулем без Фініка не бачить картки", () => {
     const { container } = render(
       <NewcomerTimelineCard

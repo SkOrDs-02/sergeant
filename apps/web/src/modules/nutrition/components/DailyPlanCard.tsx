@@ -246,32 +246,11 @@ export function DailyPlanCard({
             </Button>
           )}
 
+          {/* Рядок «1 900 ккал · Б · Ж · В» під полями повторював їх слово в
+              слово, тож лишилась тільки дія скидання (рішення власника
+              2026-12-14, аудит екранів з даними). */}
           {hasTargets && (
-            <div className="flex flex-wrap items-baseline gap-x-2 text-style-label text-text tabular-nums">
-              {prefs.dailyTargetKcal != null && (
-                <span className="font-semibold">
-                  <Measure
-                    value={prefs.dailyTargetKcal}
-                    unit="ккал"
-                    tone="inherit"
-                  />
-                </span>
-              )}
-              {prefs.dailyTargetProtein_g != null && (
-                <span className="text-muted">
-                  Б: <Measure value={prefs.dailyTargetProtein_g} unit="г" />
-                </span>
-              )}
-              {prefs.dailyTargetFat_g != null && (
-                <span className="text-muted">
-                  Ж: <Measure value={prefs.dailyTargetFat_g} unit="г" />
-                </span>
-              )}
-              {prefs.dailyTargetCarbs_g != null && (
-                <span className="text-muted">
-                  В: <Measure value={prefs.dailyTargetCarbs_g} unit="г" />
-                </span>
-              )}
+            <div className="flex justify-end">
               <button
                 type="button"
                 className="touch-target ml-auto rounded-lg px-1 text-style-label font-semibold text-muted hover:text-text focus-ring"
@@ -285,7 +264,7 @@ export function DailyPlanCard({
                   }))
                 }
               >
-                Скинути
+                Скинути цілі
               </button>
             </div>
           )}

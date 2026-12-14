@@ -11,7 +11,7 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { MonoSyncState } from "@shared/api";
+import { monoWebhookApi, type MonoSyncState } from "@shared/api";
 import { finykKeys } from "@shared/lib/api/queryKeys";
 import { formatNumberUk, NARROW_NBSP, STORAGE_KEYS } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
@@ -133,10 +133,13 @@ export function resolveMonoConnectedAt(
 }
 
 export function useBankHistoryFactLines(enabled: boolean): string[] {
-  // Лише підписка на кеш: запит робить `useMonobankWebhook`, тут без
-  // `queryFn` і з `enabled: false`, щоб не дублювати мережу.
+  // Лише підписка на кеш: запит робить `useMonobankWebhook`, тут
+  // `enabled: false`, щоб не дублювати мережу. `queryFn` все одно та сама:
+  // TanStack бере опції запиту з останнього спостерігача, і без неї
+  // інвалідація ключа падала «No queryFn was passed» (аудит 2026-12-14).
   const { data: syncState } = useQuery<MonoSyncState>({
     queryKey: finykKeys.monoSyncState,
+    queryFn: ({ signal }) => monoWebhookApi.syncState({ signal }),
     enabled: false,
   });
   const serverConnectedAt = syncState ? syncState.connectedAt : undefined;

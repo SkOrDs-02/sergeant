@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Render-test for the «Підказати з пресету» CTA on `DailyPlanCard`.
+// Render-test for the «Підібрати за ціллю» CTA on `DailyPlanCard`.
 // The button is the user-visible end of `lib/tdee.ts` — once we know
 // the maths is correct (`tdee.test.ts`), all that's left is to assert
 // the dropdown:
@@ -96,15 +96,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// Тригер називається «Підказати з пресету»: TDEE-калькулятор і статичний
+// Тригер називається «Підібрати за ціллю»: TDEE-калькулятор і статичний
 // пресет-набір злиті в один контрол (див. JSDoc у
 // `DailyPlanGoalSelectors.tsx`). Стара назва лишалась тільки в підписах.
-describe("DailyPlanCard «Підказати з пресету»", () => {
+describe("DailyPlanCard «Підібрати за ціллю»", () => {
   it("shows the profile hint when biometrics is incomplete", () => {
     renderCard();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Підказати з пресету/u }),
+      screen.getByRole("button", { name: /Підібрати за ціллю/u }),
     );
 
     expect(screen.getByText(/У профілі бракує:/u)).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("DailyPlanCard «Підказати з пресету»", () => {
     });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Підказати з пресету/u }),
+      screen.getByRole("button", { name: /Підібрати за ціллю/u }),
     );
 
     const menu = screen.getByRole("menu");
@@ -145,7 +145,7 @@ describe("DailyPlanCard «Підказати з пресету»", () => {
     renderCard({ biometrics: completeBiometrics });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Підказати з пресету/u }),
+      screen.getByRole("button", { name: /Підібрати за ціллю/u }),
     );
 
     for (const goal of NUTRITION_GOALS) {
@@ -171,7 +171,7 @@ describe("DailyPlanCard «Підказати з пресету»", () => {
     const { setPrefs } = renderCard({ biometrics: completeBiometrics });
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Підказати з пресету/u }),
+      screen.getByRole("button", { name: /Підібрати за ціллю/u }),
     );
     fireEvent.click(screen.getByRole("menuitem", { name: /Підтримка/u }));
 

@@ -94,7 +94,9 @@ function TxListItemImpl({
   return (
     <div
       className={cn(
-        "px-1 sm:px-2 relative",
+        // Той самий відступ, що в заголовка дня (`px-3`): з `px-1` текст
+        // операції майже торкався краю картки дня.
+        "px-3 relative",
         selectMode && selected && "bg-line/40",
       )}
     >

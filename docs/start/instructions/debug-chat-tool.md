@@ -1,6 +1,6 @@
 # Playbook: Debug HubChat Tool
 
-> **Last touched:** 2026-08-28 by @github-actions[bot]. **Next review:** 2026-11-06.
+> **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-03-14.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -22,19 +22,26 @@
 
 - Network tab: response має `{ type: "tool_use", name: "...", input: {...} }` → перейди до Q2
 - Response має тільки `{ type: "text" }` (модель не викликала tool) → перейди до Q1a
-- Network error / 5xx → перевір `ANTHROPIC_API_KEY` у `.env` → [§1](#1-чи-tool-call-взагалі-дійшов-до-клієнта)
+- Network error / 5xx → перевір ключ провайдера: `OPENROUTER_API_KEY` під `CHAT_VIA_OPENROUTER`, інакше `ANTHROPIC_API_KEY` → [§1](#1-чи-tool-call-взагалі-дійшов-до-клієнта)
 
 **Q1a: Чому модель не викликала tool?**
 
-- Tool не у списку `TOOLS` (`apps/server/src/modules/chat/tools.ts`) → додай у `toolDefs/index.ts`
-- `SYSTEM_PREFIX` не згадує tool (рядки 7–14 `systemPrompt.ts`) → додай згадку
-- `description` у `toolDefs/<domain>.ts` неоднозначний → переписати імперативно з прикладом
+- Tool не у `TOOLS` (`apps/server/src/modules/chat/tools.ts`) → пройди анатомію [add-hubchat-tool.md](./add-hubchat-tool.md): імʼя в `toolNames.ts`, визначення в `toolDefs/<домен>.ts`
+- Tool є, але модель його не отримала. Payload фільтрують три шари (`promptCache.ts`), перевір кожен:
+  - модуль інструмента не увімкнено в людини → `filterToolsByActiveModules` прибрав його групу;
+  - немає згоди на дані про здоровʼя → `filterToolsByHealthConsent` прибрав health-only інструмент (`HEALTH_ONLY_TOOL_NAMES`);
+  - `CHAT_TOOL_SCOPE=screen` і чат відкрито з екрана іншого модуля → перший хід отримав звужений набір; модель мала викликати `more_tools` (`chatToolScope.ts`).
+- Tool відкладений (`defer_loading`), а модель шлюзу не вміє tool search → дивись `toolSearch.ts`, гарячий набір `HOT_TOOL_NAMES`
+- Список інструментів у промпті генерується з `assistantCatalogue.ts` (`buildModuleToolList`) → немає рядка можливості, немає й згадки в промпті
+- `description` у `toolDefs/<домен>.ts` неоднозначний або обіцяє інше → переписати за § «Чесний контракт» у [add-hubchat-tool.md](./add-hubchat-tool.md), перевірити кейсом стенду `pnpm --filter @sergeant/server eval:tools --only=<кейс>`
 - Все на місці → tune prompt → [tune-system-prompt.md](./tune-system-prompt.md)
 
 **Q2: Чи handler виконався на клієнті?**
 
 - `console.log("executeAction", action)` з'явився → перейди до Q3
 - Лог не з'явився → Network error або streaming parse failure → [§2](#2-чи-виконався-handler-на-клієнті)
+- Тост «Не вдалося виконати дію» і жодна дія з пачки не виконалась → вхід одного виклику не пройшов zod-схему мутатора в `apps/web/src/core/hub/chat/toolCallSchema.ts` (відхиляється вся пачка)
+- Дія чекає кліку → інструмент `destructive` у `TOOL_RISK` (`packages/shared/src/lib/toolRisk.ts`) або хід із файлом (`requiresConfirmationOnFileTurn`) → це очікувана поведінка
 - `Невідома дія: <name>` → case не додано у `chatActions/<domain>Actions.ts` або name mismatch (camelCase vs snake_case) → додай case
 
 **Q3: Чи side effect (localStorage) записався?**
@@ -67,11 +74,11 @@ flowchart TD
     Q1{"Q1: tool_use у response?"}
     Q1 -- "Так" --> Q2
     Q1 -- "Тільки text" --> Q1a
-    Q1 -- "5xx / NetworkError" --> API_KEY["Перевір\nANTHROPIC_API_KEY"]
+    Q1 -- "5xx / NetworkError" --> API_KEY["Перевір ключ:\nOPENROUTER_API_KEY або\nANTHROPIC_API_KEY"]
 
     Q1a{"Q1a: Чому модель\nне викликала tool?"}
-    Q1a -- "Tool не в TOOLS" --> ADD_TOOL["Додай у\ntoolDefs/index.ts"]
-    Q1a -- "SYSTEM_PREFIX\nне згадує" --> ADD_PROMPT["Додай у\nsystemPrompt.ts"]
+    Q1a -- "Tool не в TOOLS" --> ADD_TOOL["Анатомія:\nadd-hubchat-tool.md"]
+    Q1a -- "Відфільтровано\n(модуль, здоровʼя, скоуп)" --> ADD_PROMPT["promptCache.ts,\nchatToolScope.ts"]
     Q1a -- "description\nнеоднозначний" --> REWRITE["Переписати\nдескрипцію"]
 
     Q2{"Q2: Handler виконався?"}
@@ -112,7 +119,7 @@ HubChat tool execution path має 5 ланок (див. `AGENTS.md` → _Archit
 
 - Відкрий DevTools → Console + Network → `/api/chat`.
 - Включи логування у браузері: `localStorage.setItem("hubchat:debug", "1")` і перезавантаж сторінку (якщо фіча є; інакше додай локально `console.log` у потрібну точку).
-- Перевір що `ANTHROPIC_API_KEY` справді є у `.env`. Без нього сервер віддає 500 і UI показує generic error.
+- Перевір, що ключ провайдера справді є у `.env`: `OPENROUTER_API_KEY` під `CHAT_VIA_OPENROUTER`, інакше `ANTHROPIC_API_KEY`. Без нього сервер віддає 500 і UI показує generic error.
 
 ### 1. Чи tool call взагалі дійшов до клієнта?
 
@@ -121,10 +128,10 @@ HubChat tool execution path має 5 ланок (див. `AGENTS.md` → _Archit
 Очікуваний JSON містить `content` масив з блоком `{ type: "tool_use", name: "<tool>", input: { … } }`. Якщо натомість тільки `{ type: "text", text: "…" }` — модель вирішила не викликати tool. Причини:
 
 - `description` tool-а в `toolDefs/<domain>.ts` неоднозначний (модель вибрала text-відповідь).
-- Tool взагалі не в списку `TOOLS` (`apps/server/src/modules/chat/tools.ts`) → перевір `toolDefs/index.ts`.
-- `SYSTEM_PREFIX` (`systemPrompt.ts`) не згадує tool у списку рядки 7–14 → модель не знає, що він є.
+- Tool взагалі не в списку `TOOLS` (`apps/server/src/modules/chat/tools.ts`) або відфільтрований для цієї людини (модуль, згода на здоровʼя, звужений реєстр): див. Q1a.
+- Немає рядка в `assistantCatalogue.ts` → список інструментів у промпті (`buildModuleToolList`) його не згадує.
 
-→ Дій: підправ `description` (імперативно, з прикладом), переконайся що tool експортовано і доданий у `SYSTEM_PREFIX`. Деталі — `tune-system-prompt.md` і `add-hubchat-tool.md`.
+→ Дій: підправ `description` за § «Чесний контракт», перевір фільтри Q1a і рядок каталогу. Деталі: `tune-system-prompt.md` і `add-hubchat-tool.md`.
 
 ### 2. Чи виконався handler на клієнті?
 
@@ -180,7 +187,7 @@ Response **другого** `/api/chat` запиту повертає `{ type: "
 | Handler write успішний, але після reload даних нема             | `localStorage.setItem` замість `lsSet` → quota throw silently  |
 | `tool_result.content` порожній → модель «зависла»               | Handler return undefined (TypeScript це не зловив через `any`) |
 | Друге `/api/chat` обірвало JSON → parse error в `executeAction` | `stop_reason: "max_tokens"` на continuation (2500)             |
-| Tool взагалі не викликається                                    | `SYSTEM_PREFIX` не згадує tool у списку рядки 7–14             |
+| Tool взагалі не викликається                                    | Відфільтровано (Q1a) або немає рядка в `assistantCatalogue.ts` |
 
 ---
 
@@ -188,7 +195,7 @@ Response **другого** `/api/chat` запиту повертає `{ type: "
 
 - [ ] Локалізовано конкретну ланку pipeline (1–6 вище), не «щось не так».
 - [ ] Виправлення супроводжене юніт-тестом у `chatActions/<domain>Actions.test.ts` (happy path + error path) — щоб регресія не повернулась.
-- [ ] Якщо причина у tool def — також оновлено `SYSTEM_PREFIX` (рядки 7–14).
+- [ ] Якщо причина в описі чи схемі: пройдено визначення готовності з [add-hubchat-tool.md](./add-hubchat-tool.md), касети стенду перезаписані.
 - [ ] `pnpm --filter @sergeant/web exec vitest run src/core/lib/chatActions` — green.
 - [ ] Smoke у HubChat після фіксу: повна відповідь моделі і відповідний action card.
 

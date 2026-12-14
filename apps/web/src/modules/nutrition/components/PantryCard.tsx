@@ -201,7 +201,7 @@ function CategorySection({
         <SectionHeading as="span" size="md" className="truncate">
           {cat.label}
         </SectionHeading>
-        <span className="flex shrink-0 items-baseline gap-2 text-style-caption text-subtle">
+        <span className="flex shrink-0 items-center gap-2 text-style-caption text-subtle">
           <span className="tabular-nums">{items.length}</span>
           <MorphChevron open={open} className="text-subtle" />
         </span>

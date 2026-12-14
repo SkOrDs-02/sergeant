@@ -286,15 +286,17 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
 });
 
 describe("DailyPlanCard — targets row and Скинути", () => {
-  it("shows target badges when prefs has dailyTargetKcal set", () => {
+  it("не повторює цілі під полями, лишає лише «Скинути цілі»", () => {
     render(
       <DailyPlanCard
         prefs={withPrefs({ dailyTargetKcal: 2000, dailyTargetProtein_g: 150 })}
         {...defaultHandlers}
       />,
     );
-    expect(screen.getByText(flatMatch("2 000 ккал"))).toBeInTheDocument();
-    expect(screen.getByText(flatMatch(/Б: 150 г/))).toBeInTheDocument();
+    expect(screen.queryByText(flatMatch(/Б: 150 г/))).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Скинути цілі" }),
+    ).toBeInTheDocument();
   });
 
   it("'Скинути' button clears all target fields", () => {
