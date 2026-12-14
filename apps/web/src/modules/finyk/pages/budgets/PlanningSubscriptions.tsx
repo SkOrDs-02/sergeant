@@ -3,7 +3,7 @@ import { Card } from "@shared/components/ui/Card";
  * Last validated: 2026-09-11
  * Status: Active
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
@@ -19,6 +19,8 @@ import { AssetsTxPickerView } from "../AssetsTxPickerView";
 import { useAssetsState, type AssetsProps } from "../useAssetsState";
 import { useFlowSchedule } from "../overview/useFlowSchedule";
 import { PlannedFlowsCard } from "./PlannedFlowsCard";
+import { UpcomingSubscriptionSheet } from "./UpcomingSubscriptionSheet";
+import { useUpcomingSubscriptionSheet } from "./useUpcomingSubscriptionSheet";
 
 /**
  * Блок «майбутнього» на сторінці Планування: найближчі платежі, підказки
@@ -45,7 +47,13 @@ export function PlanningSubscriptions({
   openSubscriptionSignal,
 }: {
   mono: AssetsProps["mono"];
-  storage: AssetsProps["storage"];
+  storage: AssetsProps["storage"] &
+    Partial<
+      Pick<
+        ReturnType<typeof import("../../hooks/useStorage").useStorage>,
+        "txCategories" | "overrideCategory"
+      >
+    >;
   showBalance?: boolean;
   /** `?section=subscriptions` — розгорнути список одразу. */
   initialOpen?: boolean;
@@ -136,6 +144,30 @@ export function PlanningSubscriptions({
     kyivDay: kyivToday.day,
   });
 
+  const [editRequest, setEditRequest] = useState<{
+    subId: string;
+    n: number;
+  } | null>(null);
+  // Монотонний номер запиту: після скидання в `null` новий запит не має
+  // збігтися з уже баченим карткою.
+  const editRequestSeq = useRef(0);
+  const clearEditRequest = useCallback(() => setEditRequest(null), []);
+  const upcoming = useUpcomingSubscriptionSheet({
+    plannedFlows,
+    subscriptions,
+    transactions,
+    nowMs,
+    updateSubscription: state.updateSubscription,
+    setSubscriptions: state.setSubscriptions,
+    txCategories: storage.txCategories,
+    overrideCategory: storage.overrideCategory,
+    onRequestEdit: (subId) => {
+      setOpen((v) => ({ ...v, subscriptions: true }));
+      editRequestSeq.current += 1;
+      setEditRequest({ subId, n: editRequestSeq.current });
+    },
+  });
+
   if (state.txPicker) {
     return (
       <AssetsTxPickerView
@@ -161,7 +193,15 @@ export function PlanningSubscriptions({
 
   return (
     <div className="space-y-7" id="finyk-subscriptions-section">
-      <PlannedFlowsCard plannedFlows={plannedFlows} showBalance={showBalance} />
+      <PlannedFlowsCard
+        plannedFlows={upcoming.flowsWithHints}
+        showBalance={showBalance}
+        onSelectSubscription={upcoming.open}
+      />
+      <UpcomingSubscriptionSheet
+        {...upcoming.sheet}
+        showBalance={showBalance}
+      />
 
       <RecurringSuggestions
         transactions={recurringTx}
@@ -190,7 +230,12 @@ export function PlanningSubscriptions({
         />
         {open.subscriptions && (
           <div className="px-4 pt-4">
-            <AssetsSubscriptionsSection state={state} fxRates={fxRates} />
+            <AssetsSubscriptionsSection
+              state={state}
+              fxRates={fxRates}
+              editRequest={editRequest}
+              onEditRequestConsumed={clearEditRequest}
+            />
           </div>
         )}
       </Card>

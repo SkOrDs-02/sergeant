@@ -162,9 +162,9 @@ describe("recurringExpense", () => {
       input: { name: "Gym", amount: 500 },
     });
     const written = mockWrite.mock.calls[0]![1] as Array<{
-      dayOfMonth: number;
+      billingDay: number;
     }>;
-    expect(written[written.length - 1]?.dayOfMonth).toBe(1);
+    expect(written[written.length - 1]?.billingDay).toBe(1);
   });
 
   it("clamps out-of-range day_of_month to 1", () => {
@@ -173,18 +173,25 @@ describe("recurringExpense", () => {
       input: { name: "X", amount: 100, day_of_month: 45 },
     });
     const written = mockWrite.mock.calls[0]![1] as Array<{
-      dayOfMonth: number;
+      billingDay: number;
     }>;
-    expect(written[written.length - 1]?.dayOfMonth).toBe(1);
+    expect(written[written.length - 1]?.billingDay).toBe(1);
   });
 
-  it("stores category when provided", () => {
+  it("пише канонічну форму: billingDay і expectedAmount у копійках", () => {
     recurringExpense({
       name: "recurring_expense",
-      input: { name: "Gym", amount: 500, category: "health" },
+      input: { name: "Gym", amount: 499.5, day_of_month: 12, category: "x" },
     });
-    const written = mockWrite.mock.calls[0]![1] as Array<{ category: string }>;
-    expect(written[written.length - 1]?.category).toBe("health");
+    const written = mockWrite.mock.calls[0]![1] as Array<
+      Record<string, unknown>
+    >;
+    const row = written[written.length - 1]!;
+    expect(row["billingDay"]).toBe(12);
+    expect(row["expectedAmount"]).toBe(49950);
+    expect(row).not.toHaveProperty("amount");
+    expect(row).not.toHaveProperty("dayOfMonth");
+    expect(row).not.toHaveProperty("category");
   });
 
   it("persists to finyk_subs key", () => {

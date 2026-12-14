@@ -23,8 +23,13 @@ type State = ReturnType<typeof useAssetsState>;
 export function AssetsSubscriptionsSection({
   state,
   fxRates,
+  editRequest,
+  onEditRequestConsumed,
 }: {
   state: State;
+  /** «Редагувати» зі шторки «Найближчих платежів»: яку картку відкрити. */
+  editRequest?: { subId: string; n: number } | null | undefined;
+  onEditRequestConsumed?: (() => void) | undefined;
   /** Курси «Можна сьогодні»: те саме джерело для рядка сум підписок. */
   fxRates?: FxRates | undefined;
 }) {
@@ -120,6 +125,12 @@ export function AssetsSubscriptionsSection({
           transactions={transactions}
           showBalance={showBalance}
           needsBillingMonth={needsMonthIds.has(String(sub.id))}
+          editSignal={
+            editRequest && editRequest.subId === String(sub.id)
+              ? editRequest.n
+              : undefined
+          }
+          onEditSignalConsumed={onEditRequestConsumed}
           onDelete={() => {
             const removed = sub;
             const removedIdx = i;

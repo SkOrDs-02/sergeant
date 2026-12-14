@@ -243,6 +243,20 @@ export const FINYK_CASES: ToolCase[] = [
     expectArgs: { edit_subscription: { sub_id: "sub_nf01" } },
   },
   {
+    name: "ключове слово підписки",
+    user: "Підписка Netflix має сама знаходити списання за словом NETFLIX.COM, задай це",
+    accept: ["edit_subscription", "list_finyk_items"],
+    turns: [
+      {
+        result: "Підписки (1):\n- Netflix (id:sub_nf01) · 250 грн · 5-го числа",
+        accept: ["edit_subscription"],
+      },
+    ],
+    expectArgs: {
+      edit_subscription: { sub_id: "sub_nf01", keyword: "NETFLIX.COM" },
+    },
+  },
+  {
     name: "змінити актив",
     user: "Мій депозит тепер 60000 грн, онови",
     accept: ["edit_asset", "list_finyk_items"],
