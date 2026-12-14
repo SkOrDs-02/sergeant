@@ -13,7 +13,11 @@ import {
   pantryPromptSection,
 } from "../../lib/prompt-builders.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
-import { isParsedJson, makeAiBadOutputError } from "./aiOutput.js";
+import {
+  isMaxTokensCut,
+  isParsedJson,
+  makeAiBadOutputError,
+} from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
 export type ShoppingListInput = z.infer<typeof ShoppingListSchema>;
@@ -290,6 +294,16 @@ ${
 }
 
 /**
+ * Стеля відповіді. Тижневий план із кількостями в кожному прийомі (з
+ * 2026-11-30, #1751) дає повну потребу на 57-69 позицій: замір 2026-12-14 на
+ * `gemini-3.5-flash-lite` (16 прогонів) показав 2124-2846 токенів виводу.
+ * Стара стеля 1200 обрізала JSON посередині в 4 з 4 прогонів, і людина бачила
+ * «не зміг розібрати відповідь». 4000 як у тижневого плану; платимо лише за
+ * фактично згенероване.
+ */
+export const SHOPPING_LIST_MAX_TOKENS = 4000;
+
+/**
  * POST /api/nutrition/shopping-list – скласти список покупок з рецептів.
  * CORS / token / quota / rate-limit виставляє роутер.
  */
@@ -310,7 +324,7 @@ export default async function handler(
   });
   const result = await invokeLLM(provider, {
     model: env.NUTRITION_MODEL,
-    maxTokens: 1200,
+    maxTokens: SHOPPING_LIST_MAX_TOKENS,
     temperature: 0.15,
     system: prompt.system,
     messages: [{ role: "user", content: prompt.user }],
@@ -323,6 +337,16 @@ export default async function handler(
     throw makeAiProviderError({
       rawProviderMessage: result.error,
       status: result.status,
+    });
+  }
+
+  if (isMaxTokensCut(result.raw)) {
+    // Без тексту моделі (Hard Rule #21): лише факт обрізання і розмір.
+    logger.warn({
+      msg: "ai_output_truncated",
+      endpoint: "shopping-list",
+      maxTokens: SHOPPING_LIST_MAX_TOKENS,
+      outputTokens: result.usage?.outputTokens ?? null,
     });
   }
 

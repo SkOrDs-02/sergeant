@@ -10,7 +10,9 @@ vi.mock("../../lib/llm/provider.js", () => ({
 import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
 
 import { invokeLLM as _invokeLLM } from "../../lib/llm/provider.js";
+import { logger } from "../../obs/logger.js";
 import handler, {
+  SHOPPING_LIST_MAX_TOKENS,
   SYSTEM,
   SYSTEM_CLIENT_PANTRY,
   buildShoppingListPrompt,
@@ -664,5 +666,70 @@ describe("shopping-list prompt - категорії комори", () => {
       "Мʼясо та риба",
       "Спреди та намазки",
     ]);
+  });
+});
+
+describe("shopping-list: стеля відповіді", () => {
+  const weekPlanReq = () =>
+    makeReq({
+      weekPlan: {
+        days: [
+          {
+            label: "Пн",
+            meals: [
+              "сніданок – вівсянка (вівсянка 60 г, молоко 200 мл, банан 1 шт), ~420 ккал",
+            ],
+          },
+        ],
+      },
+      pantryItems: [],
+      pantryHandledByClient: true,
+      locale: "uk-UA",
+    });
+
+  it("стеля вміщує повну потребу тижневого плану (замір 2124-2846 токенів)", async () => {
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: JSON.stringify({
+        categories: [
+          {
+            name: "Крупи та хліб",
+            items: [{ name: "Вівсянка", quantity: "60 г", note: "" }],
+          },
+        ],
+      }),
+    });
+
+    await handler(weekPlanReq(), makeRes());
+
+    const opts = asRecord(invokeLLM.mock.calls[0]?.[1]);
+    expect(opts["maxTokens"]).toBe(SHOPPING_LIST_MAX_TOKENS);
+    // 1200 обрізало JSON у 4 з 4 прогонів на тижневому плані (2026-12-14).
+    expect(SHOPPING_LIST_MAX_TOKENS).toBeGreaterThanOrEqual(3500);
+  });
+
+  it("обрізаний лімітом вивід: 502 AI_BAD_OUTPUT і лог без тексту моделі", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const cut =
+      '{"categories":[{"name":"Крупи та хліб","items":[{"name":"Вівся';
+    invokeLLM.mockResolvedValueOnce({
+      ok: true,
+      text: cut,
+      usage: { outputTokens: SHOPPING_LIST_MAX_TOKENS },
+      raw: { choices: [{ finish_reason: "length" }] },
+    });
+
+    await expect(handler(weekPlanReq(), makeRes())).rejects.toMatchObject({
+      status: 502,
+      code: "AI_BAD_OUTPUT",
+    });
+    expect(warn).toHaveBeenCalledWith({
+      msg: "ai_output_truncated",
+      endpoint: "shopping-list",
+      maxTokens: SHOPPING_LIST_MAX_TOKENS,
+      outputTokens: SHOPPING_LIST_MAX_TOKENS,
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("Вівся");
+    warn.mockRestore();
   });
 });
