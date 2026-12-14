@@ -244,6 +244,12 @@ export const EXPORT_EXCLUSIONS: ReadonlyArray<{
       "Лічильник знятих галочок в аркуші чека Сільпо: підказка, які продукти ти зазвичай не додаєш у комору, а не твої записи. Самі чеки їдуть у секції silpo.",
   },
   {
+    group: "sharedMerchantCategories",
+    tables: ["finyk_merchant_category_cache"],
+    reason:
+      "Спільний для всіх довідник «продавець і його категорія», який підбирає модель. У ньому немає ні тебе, ні твоїх операцій, лише назви продавців.",
+  },
+  {
     group: "serviceQueues",
     tables: [
       "mono_ai_enrichment_queue",

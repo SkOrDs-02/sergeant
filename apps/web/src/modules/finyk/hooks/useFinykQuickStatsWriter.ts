@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from "@sergeant/shared";
 import { computeFinykQuickStats } from "@sergeant/finyk-domain/utils";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { readMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import { getLimitBudgets } from "@sergeant/finyk-domain/domain/budget";
 import type {
   Transaction,
@@ -185,6 +186,7 @@ export function useFinykQuickStatsWriter({
         txCategories,
         merchantRuleIndex,
         customCategories,
+        readMerchantModelDecisions(),
       ),
       customCategories,
       planExpense: Number(monthlyPlan?.expense || 0),

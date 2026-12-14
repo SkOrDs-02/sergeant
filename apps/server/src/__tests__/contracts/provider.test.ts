@@ -372,7 +372,12 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // (`POST /chat/attachments/table`: сітка Strong і 422 не журнал
     // тренувань; росте й `expectedRoutes`). На провайдері не реплеїться
     // (виклик моделі): поведінку тримає `modules/attachments/table.test.ts`.
-    expect(pact.interactions).toHaveLength(118);
+    // 119, не 118: +1 інтеракція на НОВОМУ маршруті кроку 5 каскаду
+    // категорій Фініка (етап 2 finyk-smart-categorization: `POST
+    // /finyk/merchant-categories/resolve`); росте й `expectedRoutes`. На
+    // провайдері не реплеїться (потрібні таблиця кешу й резолвер моделі):
+    // поведінку тримає `modules/finyk/merchantCategory/handler.test.ts`.
+    expect(pact.interactions).toHaveLength(119);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -413,6 +418,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/privat/connect",
       "POST /api/v1/privat/disconnect",
       "POST /api/v1/finyk/manual-expenses",
+      // крок 5 каскаду категорій Фініка (1 інтеракція / 1 маршрут)
+      "POST /api/v1/finyk/merchant-categories/resolve",
       // preferences/profile consumer expansion (3) — pre-beta schema-debt
       // audit (2026-08-04): healthDataConsent + write-through user_profile.
       "GET /api/v1/me/preferences",
