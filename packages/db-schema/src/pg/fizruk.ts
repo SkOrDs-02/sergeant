@@ -411,6 +411,32 @@ export const fizrukExercisePrefs = pgTable(
 );
 
 /**
+ * Postgres schema for `fizruk_exercise_aliases`.
+ * Mirrors migration `185_fizruk_exercise_aliases.sql`.
+ *
+ * Зіставлення назви вправи з іншого застосунку з вправою Фізрука (спека
+ * hubchat-attachments, PR-3): `id` = нормалізована назва зі скріна,
+ * `exerciseId` = вправа каталогу чи власна. PK `(user_id, id)`, LWW по
+ * `updated_at`, soft-delete = «забути зіставлення».
+ */
+export const fizrukExerciseAliases = pgTable(
+  "fizruk_exercise_aliases",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    exerciseId: text("exercise_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * Postgres schema for `fizruk_wellbeing`.
  *
  * Per-(user, date) wellbeing entries. Composite PK keyed on

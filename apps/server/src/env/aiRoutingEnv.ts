@@ -352,6 +352,21 @@ export const aiRoutingEnvShape = {
   OPENROUTER_RECEIPT_MODEL: stringWithDefault("openai/gpt-6-luna"),
 
   /**
+   * Розпізнавання вкладень чату (`POST /api/chat/attachments/recognize`,
+   * спека `docs/work/specs/hubchat-attachments.md` § Модель розпізнавання).
+   * Замір 2026-12-12 на 6 скрінах GymUp: `gemini-3.1-flash-lite` 20/20
+   * підходів, 4-5,5 с, ~$0.0044; запасна `deepseek-v4.1-flash` 20/20,
+   * 8-15 с, ~$0.0013. Обидві з вимкненими міркуваннями. Запасна йде лише
+   * після збою основної на тому самому запиті.
+   */
+  OPENROUTER_ATTACHMENTS_MODEL: stringWithDefault(
+    "google/gemini-3.1-flash-lite",
+  ),
+  OPENROUTER_ATTACHMENTS_FALLBACK_MODEL: stringWithDefault(
+    "deepseek/deepseek-v4.1-flash",
+  ),
+
+  /**
    * Глибина міркувань для `OPENROUTER_RECEIPT_MODEL`, лише через шлюз.
    * Незадана або порожня — `none` (`RECEIPT_VISION_REASONING_EFFORT_DEFAULT`):
    * `thinking: {type: "disabled"}` у тілі `/messages`. `default` — поля немає,
@@ -483,6 +498,14 @@ export const aiRoutingEnvShape = {
    * `stub` — без мережі взагалі (тести/dev без ключів).
    */
   LLM_RECEIPT_PROVIDER: llmProviderEnum("openrouter"),
+  /** Вкладення чату: `stub` без мережі для тестів і dev без ключів. */
+  LLM_ATTACHMENTS_PROVIDER: llmProviderEnum("openrouter"),
+  /**
+   * Аварійний вимикач `POST /api/chat/attachments/recognize`
+   * (feature-flags.md § 3.2). `false`, `0` або `off` (без регістру) вимикає,
+   * усе інше, включно з порожнім, лишає ввімкненим.
+   */
+  CHAT_ATTACHMENTS_ENABLED: z.string().optional(),
 
   LLM_FALLBACK_ENABLED: boolFromEnvLocal(true),
   LLM_DIGEST_FALLBACK_ON_ERROR: boolFromEnvLocal(true),

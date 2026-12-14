@@ -44,6 +44,8 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   // Міграція 173 (спека типу виміру, Р-2): тип вправи, обраний людиною.
   // Generic-гілка: PK `(user_id, id)`, LWW по `updated_at`, soft-delete.
   "fizruk_exercise_prefs",
+  // Міграція 185 (вкладення в чаті, PR-3): памʼять зіставлень назв вправ.
+  "fizruk_exercise_aliases",
   "nutrition_meals",
   "nutrition_pantries",
   "nutrition_pantry_items",

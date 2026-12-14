@@ -42,6 +42,7 @@ describe("EMPTY_FIZRUK_DUAL_WRITE_STATE", () => {
       customActivities: [],
       programs: null,
       exercisePrefs: [],
+      exerciseAliases: [],
     });
   });
 });

@@ -64,7 +64,7 @@ export interface AiQuotaRefund {
 
 export type WithAiQuotaRefund = { aiQuotaRefund?: AiQuotaRefund };
 
-interface ConsumedTicket {
+export interface ConsumedTicket {
   subject: string;
   day: string;
   bucket: string;
@@ -169,7 +169,7 @@ export function isAiQuotaDisabled(): boolean {
  * access registry, `@sergeant/shared` `FEATURES`).
  * Covers both the weekly buckets and tool-use buckets.
  */
-function isFounderUser(userId: string): boolean {
+export function isFounderUser(userId: string): boolean {
   const raw = process.env["AI_QUOTA_FOUNDER_IDS"];
   if (!raw) return false;
   return raw.split(",").some((id) => id.trim() !== "" && id.trim() === userId);
@@ -190,7 +190,7 @@ function isFounderUser(userId: string): boolean {
  * and is dwarfed by the upstream Anthropic call. Add a short-TTL cache here
  * (ADR-1.7) only if profiling shows it matters.
  */
-async function userWeeklyLimit(
+export async function userWeeklyLimit(
   userId: string,
   feature: FeatureId,
 ): Promise<number | null> {
@@ -292,7 +292,7 @@ async function safeSessionUser(req: Request): Promise<SessionUser> {
 }
 
 /** Subject key for a logged-in user — shared by quota consume/refund and read-only usage lookups. */
-function subjectForUser(userId: string): string {
+export function subjectForUser(userId: string): string {
   return `u:${userId}`;
 }
 
@@ -864,7 +864,7 @@ function rejectCircuitOpen(res: Response): boolean {
  * немає, ON CONFLICT WHERE не спрацьовує, і ми б вставили count=cost > limit.
  *
  */
-async function consumeQuota({
+export async function consumeQuota({
   subject,
   day,
   limit,
@@ -906,7 +906,7 @@ async function consumeQuota({
  * ролловером, або коли refund викликається двічі помилково. Не кидає винятки —
  * refund не повинен ламати відповідь на помилку.
  */
-async function refundConsumed(ticket: ConsumedTicket): Promise<void> {
+export async function refundConsumed(ticket: ConsumedTicket): Promise<void> {
   if (!process.env["DATABASE_URL"]) return;
   try {
     await withSubjectContext(ticket.subject, (db) =>

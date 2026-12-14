@@ -64,6 +64,8 @@ export const SYNC_STATE_HASH_TABLE_PKS = {
   fizruk_workout_templates: ["id"],
   fizruk_injuries: ["id"],
   fizruk_exercise_prefs: ["id"],
+  // Міграція 185: зіставлення назв вправ, PK `(user_id, id)`.
+  fizruk_exercise_aliases: ["id"],
   routine_entries: ["id"],
   routine_habits: ["id"],
   routine_tags: ["id"],

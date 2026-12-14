@@ -1,6 +1,7 @@
 // Utility functions shared across HubChat modules
 
 import { isApiError } from "@sergeant/api-client";
+import type { AttachmentCardState } from "../hub/chat/attachments/attachmentTypes";
 import { friendlyApiError as baseFriendlyApiError } from "@shared/lib/api/friendlyApiError";
 import type { CapabilityModule } from "@sergeant/shared";
 import type { ChatActionCard } from "./hubChatActionCards";
@@ -46,6 +47,12 @@ export interface ChatMessage {
   interrupted?: boolean;
   /** Питання, яке шле «Ще раз» на обірваній відповіді. */
   retryText?: string;
+  /** Мініатюри вкладень у повідомленні людини (`hub/chat/attachments`). */
+  attachmentThumbs?: Array<string | null>;
+  /** Розпізнаний вміст вкладень для історії сервера; людині не показується. */
+  attachmentContext?: string;
+  /** Картки-чернетки розпізнаних записів у репліці Сержанта. */
+  attachmentCards?: AttachmentCardState[];
   /** Optional extra fields preserved from persisted history. */
   [key: string]: unknown;
 }

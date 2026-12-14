@@ -9,6 +9,7 @@ import {
   voiceStatusText,
 } from "@shared/components/ui/voice/voiceStatusText";
 import { useSpeech } from "../hooks/useSpeech";
+import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 import {
   useRef,
   useCallback,
@@ -18,6 +19,8 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
+
+const ATTACH_LABEL = hubChatAttachmentsMessages.attach;
 
 interface ChatInputProps {
   input: string;
@@ -37,6 +40,10 @@ interface ChatInputProps {
    * потім викликає `.focus()`.
    */
   focusInputRef?: MutableRefObject<(() => void) | null>;
+  /** Скріпка вкладень; без обробника кнопки немає. */
+  onAttach?: (() => void) | undefined;
+  /** Є вибрані файли: надіслати можна й без тексту. */
+  hasAttachments?: boolean | undefined;
 }
 
 export function ChatInput({
@@ -50,6 +57,8 @@ export function ChatInput({
   onHelp,
   sendRef,
   focusInputRef,
+  onAttach,
+  hasAttachments = false,
 }: ChatInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -171,6 +180,31 @@ export function ChatInput({
             </svg>
           </button>
         </Tooltip>
+        {onAttach && (
+          <button
+            type="button"
+            onClick={onAttach}
+            disabled={loading || !online}
+            className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted disabled:opacity-40 focus-ring"
+            aria-label={ATTACH_LABEL}
+            title={ATTACH_LABEL}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+          </button>
+        )}
         <input
           ref={inputRef}
           className={cn(
@@ -258,7 +292,7 @@ export function ChatInput({
           // `mouseup`, і перший тап губився (`keepFieldFocus.ts`).
           {...keepFieldFocusProps}
           onClick={onSend}
-          disabled={loading || !input.trim() || !online}
+          disabled={loading || (!input.trim() && !hasAttachments) || !online}
           className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           aria-label={online ? "Надіслати" : "Надсилання недоступне офлайн"}
           title={online ? "Надіслати" : "Немає інтернету, Сержант офлайн"}
