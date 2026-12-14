@@ -4,6 +4,10 @@ import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import {
+  voicePhase,
+  voiceStatusText,
+} from "@shared/components/ui/voice/voiceStatusText";
 import { useSpeech } from "../hooks/useSpeech";
 import {
   useRef,
@@ -81,8 +85,11 @@ export function ChatInput({
     [sendRef],
   );
   const {
+    starting,
     listening,
     uploading,
+    autoStop,
+    level,
     toggle: rawToggleMic,
     supported: rawSpeechSupported,
   } = useSpeech(handleVoiceResult, setVoiceError);
@@ -94,6 +101,11 @@ export function ChatInput({
   // «прибрали голос із продукту» було б неправдою рівно в одному місці —
   // і саме в тому, де мікрофон бачить найбільше людей.
   const speechSupported = rawSpeechSupported && isVoiceInputEnabled();
+
+  const voiceStatus = voiceStatusText(
+    voicePhase({ starting, listening, uploading }),
+    autoStop,
+  );
 
   const micLabel = listening
     ? "Зупинити запис"
@@ -122,6 +134,14 @@ export function ChatInput({
           className="px-4 pt-2 text-style-caption text-danger-strong dark:text-danger"
         >
           {voiceError}
+        </p>
+      ) : voiceStatus ? (
+        <p
+          role="status"
+          data-voice-level={level}
+          className="px-4 pt-2 text-style-caption text-muted"
+        >
+          {voiceStatus}
         </p>
       ) : null}
       <div className="flex gap-2 px-4 pt-2 pb-4">
@@ -207,7 +227,7 @@ export function ChatInput({
               listening
                 ? "bg-danger-strong text-white border-danger-strong motion-safe:animate-pulse"
                 : "bg-panel border-line text-muted hover:text-text hover:border-muted",
-              uploading && "opacity-40 motion-safe:animate-pulse",
+              (uploading || starting) && "opacity-40 motion-safe:animate-pulse",
             )}
             title={micLabel}
             aria-label={micLabel}
