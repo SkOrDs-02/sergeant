@@ -61,6 +61,10 @@ const EXTRACTION_PROMPTS = new Map([
     "розпізнає фото й скріни, надіслані в чат (тренування, чек, їжа, план), повертає структурований JSON записів для картки на перевірку — не поради",
   ],
   [
+    "attachments/tableMapping.ts",
+    "мапить колонки таблиці тренувань за шапкою й 10 рядками, повертає JSON індексів колонок і одиниць — не поради",
+  ],
+  [
     "chat/toolEval/judge.ts",
     "суддя стенду евалу: віддає один рядок вердикту «ОК/ПОГАНО: причина» у звіт прогону і до користувача не потрапляє взагалі — межа порад тут була б мертвим текстом",
   ],
@@ -96,6 +100,10 @@ const PROMPT_CONSUMERS = new Map([
   [
     "attachments/visionClient.ts",
     "передає ATTACHMENTS_SYSTEM_PROMPT з prompt.ts у payload.system — сам тексту не визначає",
+  ],
+  [
+    "attachments/table.ts",
+    "передає TABLE_MAPPING_SYSTEM_PROMPT з tableMapping.ts у system — сам тексту не визначає",
   ],
   [
     "finyk/import/visionClient.ts",

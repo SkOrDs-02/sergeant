@@ -367,7 +367,12 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // чату (`POST /chat/attachments/recognize`: змішана пачка і 403 без
     // згоди; росте й `expectedRoutes`). На провайдері не реплеїться (зоровий
     // виклик моделі): поведінку тримає `modules/attachments/recognize.test.ts`.
-    expect(pact.interactions).toHaveLength(115);
+    // 118, не 115: +1 інтеракція на тому ж маршруті розпізнавання (PDF понад
+    // 10 сторінок, 400 до моделі) і +2 на НОВОМУ маршруті таблиць
+    // (`POST /chat/attachments/table`: сітка Strong і 422 не журнал
+    // тренувань; росте й `expectedRoutes`). На провайдері не реплеїться
+    // (виклик моделі): поведінку тримає `modules/attachments/table.test.ts`.
+    expect(pact.interactions).toHaveLength(118);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -475,6 +480,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "DELETE /api/v1/reminders/7b0e4f7a-3c1d-4d6e-9a52-0f6a1c2b3d4e",
       // розпізнавання вкладень чату: 2 інтеракції / 1 маршрут
       "POST /api/v1/chat/attachments/recognize",
+      // таблиці тренувань із чату: 2 інтеракції / 1 маршрут
+      "POST /api/v1/chat/attachments/table",
     ]);
     const actualRoutes = new Set(
       pact.interactions.map((i) => `${i.request.method} ${i.request.path}`),
