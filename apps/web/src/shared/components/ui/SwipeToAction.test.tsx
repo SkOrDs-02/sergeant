@@ -309,7 +309,9 @@ describe("SwipeToAction — підказка і дії без свайпу", () 
     const hint = getByText("Потягни картку").parentElement as HTMLElement;
     expect(container.firstChild).toContainElement(hint);
     expect(hint.className).not.toContain("-top-8");
-    expect(hint.className).toContain("bottom-0");
+    // У потоці над рядком, не поверх нього: інакше закриває вміст рядка.
+    expect(hint.className).not.toContain("absolute");
+    expect(hint.nextElementSibling?.textContent).toContain("tx");
   });
 
   it("на fine pointer (desktop) підказка про свайп не показується", () => {

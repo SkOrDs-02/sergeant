@@ -242,13 +242,14 @@ function SwipeToActionImpl({
       onKeyDown={onKeyDown}
     >
       {/* First-time swipe hint: усередині контейнера (раніше стояла в
-          `-top-8` і повністю обрізалась `overflow-hidden`). Поверх нижнього
-          краю рядка, не перехоплює дотики. */}
+          `-top-8` і повністю обрізалась `overflow-hidden`). Окремим рядком
+          над рядком списку, у потоці: поверх нижнього краю вона закривала
+          категорію першої операції (рішення власника 2026-12-14). */}
       {hintVisible && (
         <div
           role="status"
           className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1.5 py-1",
+            "pointer-events-none flex items-center justify-center gap-1.5 py-1",
             "bg-panel/90 text-style-caption text-muted",
             "motion-safe:animate-fade-in",
           )}
