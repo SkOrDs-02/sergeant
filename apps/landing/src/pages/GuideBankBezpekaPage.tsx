@@ -4,7 +4,7 @@ import GuideHomeModule from "../components/GuideHomeModule";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
-import { EXPORT_CLAIM } from "../content/exportClaim";
+import ExportClaimShort from "../components/ExportClaimShort";
 import { NO_SALE_CLAIM } from "../content/noSaleClaim";
 import { AUTHOR_NAME, AUTHOR_JSON_LD } from "../content/author";
 
@@ -37,12 +37,12 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   {
     q: "Де сервери і хто оператор",
     why: "Юрисдикція визначає правила поводження з даними, а імʼя оператора має стояти на сайті звичайним текстом.",
-    sergeant: `Сервери в Європі (Hetzner). Продукт робить одна людина, ${AUTHOR_NAME}; юридичної особи поки немає, про це на сторінці «Звʼязок». Частина даних живе локально на твоєму пристрої. ${NO_SALE_CLAIM}; щоб працював Сержант, частина даних їде до стороннього провайдера ШІ.`,
+    sergeant: `Сервери Hetzner у Німеччині. Продукт робить одна людина, ${AUTHOR_NAME}; юридичної особи поки немає, про це на сторінці «Звʼязок». Частина даних живе локально на твоєму пристрої. ${NO_SALE_CLAIM}; щоб працював Сержант, частина даних їде до стороннього провайдера ШІ.`,
   },
   {
     q: "Чи можна забрати свої дані",
     why: "Експорт у стандартні формати страхує на всі випадки: переїзд, підозра, закриття сервісу. Питай про формат: «доступ до даних» буває й через скриншот.",
-    sergeant: EXPORT_CLAIM,
+    sergeant: <ExportClaimShort />,
   },
   {
     q: "Що сервіс бачить, а що ні",
@@ -64,7 +64,7 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   },
   {
     q: "Що буде, якщо сервіс закриється",
-    why: "Питання незручне, тому його й варто поставити. Хороша відповідь: експорт у тебе вже є, і доступ ти знімаєш сам на боці банку.",
+    why: "Хороша відповідь: експорт у тебе вже є, і доступ ти знімаєш сам на боці банку.",
     sergeant:
       "Так: експорт уже в тебе, токен знімаєш сам у Monobank за хвилину.",
   },

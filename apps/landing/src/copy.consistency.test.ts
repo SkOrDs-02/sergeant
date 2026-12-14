@@ -56,8 +56,54 @@ describe("узгодженість копії між сторінками", () =
       "pages/GuideBankBezpekaPage.tsx",
       "pages/ObitsyankyPage.tsx",
     ]) {
-      expect(read(file), file).toMatch(/EXPORT_CLAIM/);
+      expect(read(file), file).toMatch(/EXPORT_CLAIM|ExportClaimShort/);
     }
+  });
+
+  // Аудит слопу 2026-12-13 (P1.6): повна формула експорту дослівно стояла на
+  // семи сторінках, речення про мобільний застосунок на шести. Повна форма
+  // тепер лише там, де про це питають прямо; решта бере коротку з того ж
+  // модуля, тож суперечність не повернеться, а хор не наросте знову.
+  it("повні формули експорту й мобільного стоять лише на своїх сторінках", () => {
+    const allowed: Record<string, string[]> = {
+      EXPORT_CLAIM: ["pages/VyhidPage.tsx", "pages/PrivacyPage.tsx"],
+      MOBILE_CLAIM: ["pages/StanPage.tsx", "content/faqItems.ts"],
+    };
+    for (const [name, files] of Object.entries(allowed)) {
+      const users = sourceFiles()
+        .filter((file) =>
+          new RegExp(`\\b${name}\\b`).test(readFileSync(file, "utf8")),
+        )
+        .map((file) => path.relative(SRC, file).split(path.sep).join("/"))
+        .filter(
+          (file) => !/content\/(exportClaim|mobileClaim)\.ts$/.test(file),
+        );
+      expect(users.sort(), name).toEqual([...files].sort());
+    }
+  });
+
+  // Сайт стверджував «показує, як одне впливає на інше», а /zvyazky і
+  // застосунок кажуть «збіг – ще не причина» (аудит слопу 2026-12-13, P1.4).
+  // Звʼязки показують збіг у часі, причинність продукт не доводить.
+  it("сайт не обіцяє причинність: «впливає» ніде немає", () => {
+    const hits: string[] = [];
+    const files = [
+      ...sourceFiles(),
+      path.join(SRC, "lib", "routeMeta.json"),
+      path.join(SRC, "..", "public", "llms.txt"),
+    ];
+    for (const file of files) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (
+            /вплива|тягн\S* одне одного|як одне .{0,15} на інше/i.test(line)
+          ) {
+            hits.push(`${path.relative(SRC, file)}:${i + 1}`);
+          }
+        });
+    }
+    expect(hits).toEqual([]);
   });
 
   // Обіцянка «дані не продаються» стояла трьома різними реченнями на трьох

@@ -28,7 +28,7 @@ const STEPS = [
   },
   {
     title: "Підтверди розбиття",
-    text: "Чек сам знаходить свою операцію у витратах і пропонує розбити її за категоріями. Без підтвердження нічого не записується, помилкову пару можна зняти.",
+    text: "Чек сам знаходить свою операцію Monobank і пропонує розбити її за категоріями. Без підтвердження нічого не записується, помилкову пару можна зняти.",
   },
 ];
 
@@ -95,7 +95,7 @@ export default function GuideSilpoPage() {
             Гайди <span className="font-sans">·</span> Фінанси
           </p>
           <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
-            Як бачити чек Сільпо по позиціях, а не одним рядком
+            Як бачити чек Сільпо по позиціях
           </h1>
           <p className="mt-4 text-sm text-subtle">
             Оновлено <UpdatedOn iso={ROUTE_META[ROUTE].lastmod} /> ·{" "}

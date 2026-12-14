@@ -65,7 +65,7 @@ function HeroCollage() {
           «{HERO_NOTE}»
         </blockquote>
         <figcaption className="text-xs text-subtle">
-          ілюстративний приклад · записав Сержант · {HERO_META}
+          ілюстративний приклад · {HERO_META}
         </figcaption>
       </figure>
     </div>
@@ -152,8 +152,7 @@ export default function HomePage() {
           </h1>
           <p className="max-w-lg text-lg leading-relaxed text-pretty text-muted">
             Гроші, тренування, звички і їжа в одному приватному застосунку. Коли
-            записів вистачає, він показує, як одне впливає на інше. Рахує, а не
-            читає лекцій.
+            записів вистачає, він показує, що з чим збігається.
           </p>
           <div className="flex flex-col gap-2.5">
             <TelegramCta placement="hero" label="Стати в чергу" />

@@ -4,7 +4,7 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 const WAYS = [
   {
@@ -20,7 +20,7 @@ const WAYS = [
   {
     n: "03",
     title: "Пропуск без пояснень",
-    text: "День без відмітки і без причини. Серія переживає і його, але витрачає на це заморозку, зароблену виконаними днями. Заморозок обмежена кількість.",
+    text: "День без відмітки і без причини. Серія переживає і його, але витрачає на це заморозку. Заморозок обмежена кількість.",
   },
 ];
 
@@ -134,17 +134,18 @@ export default function ZvychkyPage() {
         </p>
         <p className={body}>Заморозку такий день теж не витрачає.</p>
         <p className="mt-5 max-w-2xl border-l-2 border-foreground-strong pl-5 text-sm leading-relaxed text-subtle">
-          «Не зміг» – це третій стан дня, а не мʼякіший спосіб сказати
-          «провалив».
+          «Не зміг» стоїть окремим станом дня, поруч із «зроблено» і «не
+          зроблено».
         </p>
       </section>
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Заморозки</h2>
         <p className={body}>
-          Заморозки заробляються виконаними днями, тож у короткої серії їх ще
-          немає. Якщо мовчазний пропуск затягнувся, серія зупиняється, навіть
-          коли заморозки лишились. Кількість заморозок ще може змінитись.
+          Одна заморозка є на старті кожної серії, далі ще одна за кожні 7
+          виконаних днів, максимум чотири. Два мовчазні пропуски поспіль серія
+          не переживе. Якщо мовчазний пропуск затягнувся, серія зупиняється,
+          навіть коли заморозки лишились. Кількість заморозок ще може змінитись.
         </p>
       </section>
 
@@ -161,12 +162,14 @@ export default function ZvychkyPage() {
           </a>{" "}
           на цей день.
         </p>
-        <p className={body}>Дотик до тренування відкриває Фізрук.</p>
+        <p className={body}>
+          Дотик до тренування відкриває план дня Фізрука просто в Рутині.
+        </p>
       </section>
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Де це вже працює</h2>
-        <p className={body}>Усе описане – у веб-версії. {MOBILE_CLAIM}</p>
+        <p className={body}>{MOBILE_CLAIM_SHORT}</p>
         <p className={body}>
           День із причиною не рахується ніде: ні в календарі, ні у відсотку
           виконання, ні в зведенні на сторінці статистики.
@@ -193,7 +196,7 @@ export default function ZvychkyPage() {
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Як це виглядає</h2>
-        <figure className="mt-6 max-w-[320px]">
+        <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
             src="/screens/routine.webp"
             alt="Денний звіт Рутини: три виконані звички і пропуск «Розтяжки» з причиною «Не було часу», який не ламає серію"

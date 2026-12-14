@@ -3,13 +3,13 @@ import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import TelegramCta from "../components/TelegramCta";
 import { PREMIUM_CLAIM } from "../content/premiumClaim";
 import { FREE_LIMITS_CLAIM } from "../content/freeLimitsClaim";
-import { EXPORT_CLAIM } from "../content/exportClaim";
+import ExportClaimShort from "../components/ExportClaimShort";
 import { NO_SALE_CLAIM } from "../content/noSaleClaim";
 
 /**
  * Пʼять обіцянок продукту. Пункт 04 навмисно несе межу: єдиного експорту,
  * що зводить синхронізоване й локальне в один файл, поки немає
- * (`product-overview.md` §11). Межу пункт бере з `EXPORT_CLAIM`: до
+ * (`product-overview.md` §11). Межу пункт бере з `ExportClaimShort`: до
  * 2026-11-20 тут лишалось старе «акаунтські дані / дані модулів», яке
  * 2026-10-08 виправили на решті сторінок, а цю пропустили. Формулювання «усіх даних одним кліком»,
  * яке стояло на головній, фактчек не підтвердив.
@@ -40,7 +40,12 @@ const RULES = [
     n: "04",
     title: "Забрати своє можна завжди",
     text: "Дані експортуються у відкритому форматі. Акаунт видаляєш сам, без листів у підтримку. Памʼять Сержанта чистиш по одному запису або цілком.",
-    extra: `${EXPORT_CLAIM} ${NO_SALE_CLAIM}. Якщо продукт зупинятиметься, попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме.`,
+    extra: (
+      <>
+        <ExportClaimShort /> {NO_SALE_CLAIM}. Якщо продукт зупинятиметься,
+        попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме.
+      </>
+    ),
     link: null,
   },
   {
