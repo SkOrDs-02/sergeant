@@ -100,7 +100,7 @@ export default function GuideFotoKaloriiPage() {
         </div>
 
         <section>
-          <h2 className={h2}>Що фото бачить добре, а де починає вгадувати</h2>
+          <h2 className={h2}>Що фото бачить добре і де вгадує</h2>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
             <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle sm:block">
               Що треба оцінити

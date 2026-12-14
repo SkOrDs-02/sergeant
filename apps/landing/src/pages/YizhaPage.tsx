@@ -48,7 +48,7 @@ export default function YizhaPage() {
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "Article",
-      headline: "Харчування: що рахує код, а що вгадує модель",
+      headline: "Харчування: звідки береться кожне число",
       inLanguage: "uk",
       dateModified: ROUTE_META["/yizha"].lastmod,
       author: AUTHOR_JSON_LD,
@@ -67,7 +67,7 @@ export default function YizhaPage() {
         Модуль <span className="font-sans">·</span> Харчування
       </p>
       <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
-        Харчування: що рахує код, а що вгадує модель
+        Харчування: звідки береться кожне число
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
         Українські продукти міжнародні бази знаходять через раз, і часто без

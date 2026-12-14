@@ -148,7 +148,7 @@ function words(text: string): number {
 
 function headings(src: string): string {
   return [...src.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)]
-    .map((m) => m[1] ?? "")
+    .map((m) => (m[1] ?? "").replace(/\s+/g, " ").trim())
     .join("\n");
 }
 
@@ -157,6 +157,10 @@ describe("регекси ловлять рівно ті конструкції, 
     expect(count("Це облік, а не банкінг.", ANTITHESIS)).toBe(1);
     expect(
       count("Не десять днів взагалі, а десять днів роботи.", ANTITHESIS),
+    ).toBe(1);
+    // Заголовок без крапки: перевірка h1/h2 дописує її в кінець рядка.
+    expect(
+      count("Харчування: що рахує код, а що вгадує модель.", ANTITHESIS),
     ).toBe(1);
     expect(count("Серія це переживає, а ти нічого не робиш.", ANTITHESIS)).toBe(
       0,
@@ -205,7 +209,10 @@ describe("тон сайту в межах порогів аудиту копії
       // 2026-12-14 вичитати сайт на AI-патерни повністю).
       check(
         "антитез у h1/h2",
-        count(sources.map(headings).join("\n"), ANTITHESIS),
+        count(
+          sources.map(headings).join("\n").replace(/\s*$/gm, "."),
+          ANTITHESIS,
+        ),
         0,
       );
       check("мета-чесності", count(text, META_HONESTY), 0);
