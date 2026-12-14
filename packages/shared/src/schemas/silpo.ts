@@ -414,6 +414,15 @@ export const SilpoCartMatchDtoSchema = z.object({
   available: z.boolean(),
   unit: z.string().min(1),
   displayRatio: z.string().nullable(),
+  /**
+   * Ваговий товар: `priceKop` за кілограм, `quantity` в apply теж у
+   * кілограмах (кратна `step`), а `displayRatio` лише одиниця показу ціни на
+   * сайті Сільпо («100г»), не вміст упаковки. Опційне, бо веб викочується
+   * раніше за API: відсутнє поле читається як «не ваговий».
+   */
+  weighted: z.boolean().optional(),
+  /** Крок кількості з каталогу Сільпо; `null`, коли його немає. */
+  step: z.number().positive().nullable().optional(),
 });
 export type SilpoCartMatchDto = z.infer<typeof SilpoCartMatchDtoSchema>;
 

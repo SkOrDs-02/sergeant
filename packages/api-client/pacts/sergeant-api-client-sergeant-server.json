@@ -4626,7 +4626,9 @@
                   "name": "Молоко Яготинське 2.5% 1л",
                   "oldPriceKop": null,
                   "priceKop": 5200,
-                  "unit": "кг"
+                  "step": 0.1,
+                  "unit": "кг",
+                  "weighted": true
                 }
               ],
               "query": "Молоко 2.5%",

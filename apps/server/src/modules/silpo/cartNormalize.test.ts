@@ -139,6 +139,32 @@ describe("normalizeCartMatch", () => {
     });
   });
 
+  it("ваговий хіт: прапорець і крок доходять до клієнта, ціна лишається за кг", () => {
+    // Філе стегна Епікур 2026-12-14: на сайті 32,40 ₴ за 100 г, у хіті 324.
+    const match = normalizeCartMatch({
+      ...RAW_HIT,
+      price: 324,
+      weighted: true,
+      step: 0.1,
+      displayRatio: "100г",
+    });
+    expect(match).toMatchObject({
+      priceKop: 32400,
+      weighted: true,
+      step: 0.1,
+      displayRatio: "100г",
+    });
+  });
+
+  it("без прапорця й кроку: не ваговий, крок null", () => {
+    const match = normalizeCartMatch({
+      ...RAW_HIT,
+      weighted: undefined,
+      step: 0,
+    });
+    expect(match).toMatchObject({ weighted: false, step: null });
+  });
+
   it("drops a hit missing companyId/branchId — a match unusable for /cart/apply is worse than none", () => {
     expect(normalizeCartMatch({ ...RAW_HIT, companyId: null })).toBeNull();
     expect(normalizeCartMatch({ ...RAW_HIT, branchId: null })).toBeNull();

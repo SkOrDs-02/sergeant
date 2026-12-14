@@ -14671,6 +14671,20 @@
                       },
                       "displayRatio": {
                         "type": ["string", "null"]
+                      },
+                      "weighted": {
+                        "type": "boolean"
+                      },
+                      "step": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [

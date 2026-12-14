@@ -104,6 +104,8 @@ export const RawCartCatalogHitSchema = z
     companyId: z.string().nullable().optional(),
     branchId: z.string().nullable().optional(),
     weighted: z.boolean().optional(),
+    /** Мінімальний крок кількості в кошику; для вагових це кілограми. */
+    step: z.number().optional(),
     displayRatio: z.string().nullable().optional(),
   })
   .passthrough();
@@ -173,6 +175,16 @@ export interface CartMatch {
   available: boolean;
   unit: string;
   displayRatio: string | null;
+  /**
+   * Ваговий товар (мʼясо, риба на вагу). Тоді `priceKop` це ціна за
+   * кілограм, кількість у кошику теж у кілограмах, а `displayRatio` лише
+   * одиниця, за яку Сільпо показує ціну на сайті («100г»), а не вміст
+   * упаковки. Звірено 2026-12-14: філе стегна Епікур, на сайті 32,40 ₴ за
+   * 100 г, у хіті `price` 324.
+   */
+  weighted: boolean;
+  /** Крок кількості з каталогу (`step`), `null` коли Сільпо його не дав. */
+  step: number | null;
 }
 
 /**
@@ -233,6 +245,11 @@ export function evaluateCartMatch(
       available: raw.available !== false && raw.stock !== 0,
       unit: deriveUnit(raw.displayRatio, raw.weighted),
       displayRatio: raw.displayRatio ?? null,
+      weighted: raw.weighted === true,
+      step:
+        raw.step !== undefined && Number.isFinite(raw.step) && raw.step > 0
+          ? raw.step
+          : null,
     },
   };
 }
