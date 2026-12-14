@@ -14,6 +14,8 @@ export const finykUpcomingMessages = {
   noCandidates:
     "Схожої операції за останній місяць не бачу. Щойно Моно її підтягне, вона зʼявиться тут.",
   rememberKeyword: "Запамʼятати «{token}» для наступних списань",
+  rememberKeywordAny:
+    "Запамʼятати слово з назви операції для наступних списань",
   linkedToast: "Привʼязав оплату до «{name}»",
   editSubscription: "Редагувати",
   deleteSubscription: "Видалити",

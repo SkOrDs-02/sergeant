@@ -115,9 +115,12 @@ function CandidatesBody({
   showBalance,
   onPick,
 }: UpcomingSubscriptionSheetProps) {
-  const rememberToken = canRemember
-    ? (candidates.find((c) => c.matchedToken)?.matchedToken ?? null)
-    : null;
+  // Кожен рядок запамʼятовує СВОЄ слово. Конкретне слово в підписі лише
+  // тоді, коли воно одне на всі рядки; інакше підпис загальний.
+  const tokens = new Set(candidates.map((c) => c.matchedToken ?? null));
+  const anyToken = canRemember && candidates.some((c) => c.matchedToken);
+  const [onlyToken] = tokens;
+  const sharedToken = tokens.size === 1 && onlyToken ? onlyToken : null;
   const [remember, setRemember] = useState(true);
 
   if (candidates.length === 0) {
@@ -139,9 +142,7 @@ function CandidatesBody({
               onClick={() =>
                 onPick(
                   c.tx,
-                  remember && rememberToken && c.matchedToken === rememberToken
-                    ? rememberToken
-                    : null,
+                  remember && anyToken ? (c.matchedToken ?? null) : null,
                 )
               }
               className="focus-ring touch-target min-h-[44px] w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-left flex items-center justify-between gap-3"
@@ -172,11 +173,15 @@ function CandidatesBody({
           </li>
         ))}
       </ul>
-      {rememberToken && (
+      {anyToken && (
         <Switch
           checked={remember}
           onChange={setRemember}
-          label={t.rememberKeyword.replace("{token}", rememberToken)}
+          label={
+            sharedToken
+              ? t.rememberKeyword.replace("{token}", sharedToken)
+              : t.rememberKeywordAny
+          }
         />
       )}
     </div>

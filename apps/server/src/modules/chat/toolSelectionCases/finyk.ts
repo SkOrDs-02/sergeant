@@ -252,7 +252,9 @@ export const FINYK_CASES: ToolCase[] = [
         accept: ["edit_subscription"],
       },
     ],
-    expectArgs: { edit_subscription: { sub_id: "sub_nf01" } },
+    expectArgs: {
+      edit_subscription: { sub_id: "sub_nf01", keyword: "NETFLIX.COM" },
+    },
   },
   {
     name: "змінити актив",
