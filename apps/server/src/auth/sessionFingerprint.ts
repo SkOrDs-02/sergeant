@@ -56,9 +56,15 @@ export function ipPrefix(ip: string | null | undefined): string | null {
     }
     return trimmed;
   }
-  const family = isIP(trimmed);
+  // IPv4-mapped IPv6 (`::ffff:203.0.113.42`) віддає Node на dual-stack
+  // сокеті. Як IPv6 воно розгорталось би в `0:0:0:0::/64`, тобто всі
+  // IPv4-клієнти злипались би в один префікс і drift між ними був би
+  // невидимий; тому зводимо до IPv4 /24.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(trimmed)?.[1];
+  const address = mapped && isIP(mapped) === 4 ? mapped : trimmed;
+  const family = isIP(address);
   if (family === 4) {
-    const parts = trimmed.split(".");
+    const parts = address.split(".");
     if (parts.length !== 4) return null;
     return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
   }

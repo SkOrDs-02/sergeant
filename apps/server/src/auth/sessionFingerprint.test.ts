@@ -8,6 +8,16 @@ describe("ipPrefix", () => {
     expect(ipPrefix("10.0.0.1")).toBe("10.0.0.0/24");
   });
 
+  it("зводить IPv4-mapped IPv6 до IPv4 /24", () => {
+    expect(ipPrefix("::ffff:203.0.113.42")).toBe("203.0.113.0/24");
+    expect(ipPrefix("::FFFF:10.0.0.1")).toBe("10.0.0.0/24");
+    // Раніше обидві давали `0:0:0:0::/64`, і drift між ними не було видно.
+    expect(ipPrefix("::ffff:203.0.113.42")).not.toBe(
+      ipPrefix("::ffff:198.51.100.7"),
+    );
+    expect(ipPrefix("::ffff:203.0.113.42")).toBe(ipPrefix("203.0.113.9"));
+  });
+
   it("truncates IPv6 to /64 (first four groups)", () => {
     expect(ipPrefix("2001:db8::1")).toBe("2001:db8:0:0::/64");
     expect(ipPrefix("fd00::dead:beef")).toBe("fd00:0:0:0::/64");
