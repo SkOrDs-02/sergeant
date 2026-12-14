@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.24.2",
+  "current": "8.25.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1072,6 +1072,14 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "bump from 8.24.1 -> 8.24.2: typo / link / freshness-only change"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.25.0": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "bump from 8.24.2 -> 8.25.0: AGENTS.md modified"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
