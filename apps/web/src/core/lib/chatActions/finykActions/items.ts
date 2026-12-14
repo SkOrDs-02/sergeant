@@ -3,8 +3,16 @@
 // 2026-12-03). Усі id, які потребують записи, віддає `list_finyk_items`.
 import { formatNumberUk } from "@sergeant/shared";
 import { rawManualId } from "@sergeant/finyk-domain/domain/debtLinkKeys";
-import { buildFinykFlowSchedule } from "@sergeant/finyk-domain/domain/flowSchedule";
-import { getLastTxForSubscription } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import {
+  buildFinykFlowSchedule,
+  type FlowSubscriptionInput,
+} from "@sergeant/finyk-domain/domain/flowSchedule";
+import {
+  getLastTxForSubscription,
+  normalizeBillingMonth,
+  normalizeSubscriptionPeriod,
+  normalizeSubscriptionShape,
+} from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { toKyivISODate } from "@sergeant/shared";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
@@ -53,36 +61,6 @@ function subDay(sub: SubRow): number | null {
   return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
 }
 
-interface CanonSub {
-  id: string;
-  billingDay?: number;
-  expectedAmount?: number;
-  keyword?: string;
-  linkedTxId?: string;
-  currency?: string;
-}
-
-/**
- * Старі підписки, створені чатом, мають `amount` (грн) і `dayOfMonth`.
- * Доменну нормалізацію ще не злито, тож для розрахунку розкладу
- * підставляємо канонічні поля локально.
- */
-function withCanonicalShape(sub: SubRow): CanonSub {
-  const day = Number(sub.billingDay ?? sub.dayOfMonth);
-  const amt = Number(sub.amount);
-  const expected = Number(sub.expectedAmount);
-  const out: CanonSub = { id: sub.id };
-  if (Number.isInteger(day) && day >= 1 && day <= 31) out.billingDay = day;
-  if (Number.isFinite(expected) && expected > 0) out.expectedAmount = expected;
-  else if (Number.isFinite(amt) && amt > 0) {
-    out.expectedAmount = Math.round(amt * 100);
-  }
-  if (typeof sub.keyword === "string") out.keyword = sub.keyword;
-  if (typeof sub.linkedTxId === "string") out.linkedTxId = sub.linkedTxId;
-  if (typeof sub["currency"] === "string") out.currency = sub["currency"];
-  return out;
-}
-
 function dayKeyDdMm(key: string): string {
   const [, m, d] = key.split("-");
   return `${d}.${m}`;
@@ -113,7 +91,22 @@ function chargeHints(subs: SubRow[]): string[] {
     time: t.time,
     description: t.description,
   }));
-  const canon = subs.map(withCanonicalShape);
+  // Старі підписки чату (`dayOfMonth`, `amount`) у канонічній формі, як у вебі.
+  const canon = subs.map((raw): FlowSubscriptionInput => {
+    const s = normalizeSubscriptionShape(raw);
+    const day = Number(s.billingDay);
+    const expected = Number(s.expectedAmount);
+    return {
+      id: s.id,
+      billingDay: Number.isInteger(day) ? day : undefined,
+      expectedAmount: expected > 0 ? expected : undefined,
+      keyword: typeof s.keyword === "string" ? s.keyword : undefined,
+      linkedTxId: typeof s.linkedTxId === "string" ? s.linkedTxId : undefined,
+      currency: typeof s["currency"] === "string" ? s["currency"] : undefined,
+      period: normalizeSubscriptionPeriod(s["period"]),
+      billingMonth: normalizeBillingMonth(s["billingMonth"]),
+    };
+  });
   const flows = buildFinykFlowSchedule({
     subscriptions: canon,
     manualDebts: [],
