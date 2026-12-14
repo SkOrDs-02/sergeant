@@ -29,13 +29,23 @@ export const RED = [
   [/(^|\/)auth(\/|\.|$)|better-auth/i, "auth"],
   [/(^|\/)billing\/|liqpay/i, "білінг"],
   [/healthGate/, "згода на дані здоров'я"],
-  [/^\.github\/workflows\//, "CI і деплой"],
+  [/^\.github\//, "CI, деплой і налаштування GitHub"],
   [/^Dockerfile|^scripts\/deploy|^apps\/server\/src\/migrate/, "деплой"],
   [/^\.husky\//, "git-хуки"],
   [/^(AGENTS|REVIEW|CLAUDE)\.md$/, "правила агентів і ревю"],
   [/^docs\/governance\/governance\/(rules\/|hard-rules)/, "Hard Rules"],
   [/^docs\/governance\/adr\//, "ADR"],
-  [/^\.claude\/settings|^\.codex\/config|^\.mcp\.json$/, "конфіг харнеса"],
+  // Шари, що самі керують агентами, ревю й автомержем: інакше PR міг би
+  // послабити рецензента чи класифікатор і змерджитись за вердиктом того ж LLM.
+  [
+    /^\.agents\/|^\.claude\/|^\.codex\/|^\.mcp\.json$/,
+    "скіли, агенти і конфіг харнеса",
+  ],
+  [/^scripts\/ci\//, "скрипти CI, зокрема цей класифікатор"],
+  [
+    /^commitlint\.config|^\.lintstagedrc|^eslint\.[^/]*\.js$/,
+    "гейти комітів і лінту",
+  ],
 ];
 
 // Зелена смуга: файли, що не міняють поведінку застосунку.

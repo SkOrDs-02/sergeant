@@ -74,6 +74,12 @@ describe("risk-tier", () => {
     "AGENTS.md",
     "REVIEW.md",
     "docs/governance/adr/0110-x.md",
+    ".github/dependabot.yml",
+    ".agents/skills/sergeant-web-ui/SKILL.md",
+    ".claude/agents/security-reviewer.md",
+    ".claude/workflows/web-ux-cycle.js",
+    ".codex/hooks.json",
+    "scripts/ci/risk-tier.mjs",
   ]) {
     it(`${path} is red`, () => {
       assert.equal(tier([[path, 1]]), "red");
