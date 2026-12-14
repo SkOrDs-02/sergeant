@@ -61,11 +61,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # Turborepo remote cache — speeds up turbo tasks across CI runs.
-  # Secrets are configured in the repo's GitHub settings; when absent
-  # turbo silently falls back to local-only caching (no CI breakage).
+  # Turborepo remote cache (Vercel Remote Cache, рішення власника 2026-12-15).
+  # `TURBO_TOKEN` - секрет репо (team-scoped токен Vercel), `TURBO_TEAM` -
+  # змінна репо (slug команди Vercel; секрет з тим самим іменем теж читається).
+  # Без них turbo мовчки працює без кешу: до 2026-12-15 так і було, джоба
+  # check ішла ~42 хв і жодна з 52 задач не бралась з кешу.
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM || secrets.TURBO_TEAM }}
 
 jobs:
   commitlint:
