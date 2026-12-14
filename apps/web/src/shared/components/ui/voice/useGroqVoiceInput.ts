@@ -121,7 +121,6 @@ export function useGroqVoiceInput({
   const [uploading, setUploading] = useState(false);
   const [supported] = useState(() => isGroqSupported());
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const startedAtRef = useRef<number>(0);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -147,7 +146,6 @@ export function useGroqVoiceInput({
       streamRef.current = null;
     }
     recorderRef.current = null;
-    chunksRef.current = [];
   }, []);
 
   const upload = useCallback(
@@ -269,6 +267,8 @@ export function useGroqVoiceInput({
     // До першого `await`: Safari запускає AudioContext лише з жесту.
     meterCtxRef.current = createMeterContext();
     startingRef.current = true;
+    // Скасування стосується лише цієї спроби, не попередньої.
+    cancelStartRef.current = false;
     setStarting(true);
     const endStarting = () => {
       startingRef.current = false;
@@ -312,11 +312,14 @@ export function useGroqVoiceInput({
       ...(mimeType ? { mimeType } : {}),
     });
     recorderRef.current = recorder;
-    chunksRef.current = [];
+    // Масив належить цьому запису: запізніла подія старого рекордера не
+    // має потрапити в наступний запис.
+    const chunks: BlobPart[] = [];
     startedAtRef.current = Date.now();
 
+    let finalized = false;
     recorder.addEventListener("dataavailable", (e: BlobEvent) => {
-      if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      if (!finalized && e.data && e.data.size > 0) chunks.push(e.data);
     });
     // Стан «слухаю» вмикаємо самі одразу після `recorder.start()`, а не з
     // події `start`: вона на iPhone може запізнитись або не прийти, і тоді
@@ -342,7 +345,6 @@ export function useGroqVoiceInput({
         },
       );
     };
-    let finalized = false;
     const finalize = () => {
       if (finalized) return;
       finalized = true;
@@ -350,7 +352,6 @@ export function useGroqVoiceInput({
       setListening(false);
       const duration = Date.now() - startedAtRef.current;
       const finalMime = recorder.mimeType || mimeType || "audio/webm";
-      const chunks = chunksRef.current;
       endStarting();
       cleanup();
       if (duration < GROQ_MIN_DURATION_MS) {

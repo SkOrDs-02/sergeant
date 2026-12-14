@@ -27,7 +27,7 @@ export const SILENCE_STOP_MS = 1000;
  * почуте. На iPhone шум кімнати між словами плаває і сам перелазив через
  * поріг від фону, тож пауза тяглась довше за задуману.
  */
-const PEAK_RATIO = 0.3;
+const PEAK_RATIO = 0.2;
 /** Пік повільно згасає, щоб один вигук не заглушив решту запису. */
 const PEAK_DECAY = 0.99;
 
@@ -61,12 +61,15 @@ export function createSilenceDetector(
       // тож мінімум тримається на рівні кімнати.
       if (rms < noise) noise = rms;
       if (now - startedAt < WARMUP_MS) return false;
-      peak = Math.max(rms, peak * PEAK_DECAY);
+      peak *= PEAK_DECAY;
       if (rms > Math.max(threshold(), peak * PEAK_RATIO)) {
         voicedRun += 1;
         if (voicedRun >= VOICED_FRAMES_TO_TRUST) {
           heard = true;
           lastVoiceAt = now;
+          // Пік росте лише з підтвердженої мови: одиночний стук не має
+          // заглушити фразу, що йде за ним.
+          if (rms > peak) peak = rms;
         }
       } else {
         voicedRun = 0;
