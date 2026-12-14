@@ -46,19 +46,20 @@ export function MerchantModelHint({
   if (!category) return null;
   return (
     <div
-      className="mt-2 space-y-2 rounded-panel border border-line bg-panel p-3"
+      className="mt-2 flex items-center gap-3 rounded-panel border border-line bg-panel py-2 pl-3 pr-2"
       data-testid="merchant-model-suggestion"
     >
-      <p className="text-style-label text-text">
+      <p className="min-w-0 flex-1 truncate text-style-label text-text">
         {fillRuleCopy(copy.modelSuggestion, { category })}
       </p>
       <Button
         variant="outline"
-        size="md"
-        className="w-full"
+        size="sm"
+        className="shrink-0"
+        aria-label={fillRuleCopy(copy.modelSuggestionAccept, { category })}
         onClick={() => onAccept(verdict.categoryId)}
       >
-        {fillRuleCopy(copy.modelSuggestionAccept, { category })}
+        {copy.modelSuggestionAcceptShort}
       </Button>
     </div>
   );

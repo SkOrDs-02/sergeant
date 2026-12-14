@@ -289,6 +289,7 @@ export const finykPageMessages = {
       "Категорію Сержант підібрав за назвою продавця. Не так? Обери іншу вище.",
     modelSuggestion: "Схоже на «{category}»",
     modelSuggestionAccept: "Поставити «{category}»",
+    modelSuggestionAcceptShort: "Поставити",
   },
   /**
    * Правила «Завжди так для цього магазину» (рішення власника 2026-10-01).
