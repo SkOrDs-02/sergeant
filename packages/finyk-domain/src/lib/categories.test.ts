@@ -150,6 +150,13 @@ describe("getCategory — таблиця описів (регресії кате
     ["LINK.COM* OPENROUTER,", 5818, "ai"],
     ["CLAUDE.AI SUBSCRIPTION", 5734, "ai"],
     ["Anthropic", 5818, "ai"],
+    ["CURSOR, AI POWERED IDE", 5734, "ai"],
+    ["SUNO INC", 5818, "ai"],
+    ["GROK", 5818, "ai"],
+    // бренди ШІ мають межі слова: чужа назва з тим самим коренем не ШІ
+    ["SUNOCO", 0, "other"],
+    ["PRECURSOR LAB", 0, "other"],
+    ["GROKHOT", 0, "other"],
     ["Netflix", 4899, "subscriptions"],
     ["Steam", 5734, "subscriptions"],
     ["MEGOGO", 0, "subscriptions"],

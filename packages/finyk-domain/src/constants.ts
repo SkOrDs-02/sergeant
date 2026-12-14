@@ -769,7 +769,11 @@ export const BRAND_FIRST_KEYWORDS: readonly {
  * Ключові слова довші за поріг лівої межі (4 символи), яким усе одно потрібна
  * межа зліва: «виплата» не має ловитись у «Соцвиплата» (це соціальна виплата).
  */
-export const LEFT_BOUNDARY_KEYWORDS: ReadonlySet<string> = new Set(["виплата"]);
+export const LEFT_BOUNDARY_KEYWORDS: ReadonlySet<string> = new Set([
+  "виплата",
+  // Бренди ШІ (2026-12-14): «cursor» не ловить «Precursor».
+  "cursor",
+]);
 
 /**
  * Чотирисимвольні корені, яким потрібна межа справа (з відмінковими
@@ -780,6 +784,11 @@ export const RIGHT_BOUNDARY_KEYWORDS: ReadonlySet<string> = new Set([
   "кафе",
   // «кава» не ловить «Кавалер» (2026-12-14).
   "кава",
+  // Бренди ШІ (2026-12-14): «suno» не ловить АЗС «Sunoco», «grok» не ловить
+  // «Grokhot», «cursor» не ловить «Cursors».
+  "suno",
+  "grok",
+  "cursor",
 ]);
 
 export const CATEGORY_RESOLUTION_ORDER = [
