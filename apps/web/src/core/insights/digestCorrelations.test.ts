@@ -41,7 +41,7 @@ describe("correlationsFromSeries", () => {
       ),
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain("у дні тренувань ти витрачаєш більше");
+    expect(out[0]).toContain("в дні тренувань ти витрачаєш більше");
     expect(out[0]).toContain("r=1.00");
   });
 
@@ -56,7 +56,7 @@ describe("correlationsFromSeries", () => {
       ),
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain("у дні тренувань ти витрачаєш менше");
+    expect(out[0]).toContain("в дні тренувань ти витрачаєш менше");
   });
 
   it("skips pairs with fewer than MIN_N common days", () => {

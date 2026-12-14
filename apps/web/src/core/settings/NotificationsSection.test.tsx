@@ -413,18 +413,17 @@ describe("NotificationsSection", () => {
 
   it("не обіцяє фонову доставку без push-підписки", () => {
     renderSettingsSection(<WithQuery />);
-    expect(
-      screen.getAllByText(/увімкни push вище/).length,
-    ).toBeGreaterThanOrEqual(3);
-    expect(screen.queryByText(/Працює й при закритому застосунку/)).toBeNull();
+    expect(screen.getAllByText(/потрібні вхід в акаунт і push/)).toHaveLength(
+      1,
+    );
+    expect(screen.queryByText(/push вище/)).toBeNull();
+    expect(screen.queryByText(/їх надсилає сервер/)).toBeNull();
   });
 
   it("обіцяє фонову доставку, коли підписка є", () => {
     pushState.subscribed = true;
     renderSettingsSection(<WithQuery />);
-    expect(
-      screen.getAllByText(/Працює й при закритому застосунку/).length,
-    ).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(/їх надсилає сервер/)).toHaveLength(1);
   });
 
   // О-1 (б): на iPhone у вкладці Safari `Notification` немає, push
