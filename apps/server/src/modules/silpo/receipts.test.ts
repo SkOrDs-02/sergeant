@@ -1318,11 +1318,16 @@ describe("silpoErrorToAppError → Sentry на решті збоїв інтег�
       kind: "protocol_error",
       message: "silpo_add_or_update_cart_products: чек №42 на 317,50 грн",
       tool: "silpo_add_or_update_cart_products",
+      step: "tools/call",
       rpcCode: -32602,
     });
     const [captured, opts] = vi.mocked(Sentry.captureException).mock.calls[0]!;
     expect(opts).toMatchObject({
-      extra: { tool: "silpo_add_or_update_cart_products", rpcCode: "-32602" },
+      extra: {
+        tool: "silpo_add_or_update_cart_products",
+        step: "tools/call",
+        rpcCode: "-32602",
+      },
     });
     expect(JSON.stringify([(captured as Error).message, opts])).not.toContain(
       "317,50",

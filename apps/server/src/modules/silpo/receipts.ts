@@ -573,10 +573,11 @@ function captureSilpoFailure(
 }
 
 function protocolErrorExtra(
-  error: Partial<Pick<McpError, "tool" | "status" | "rpcCode">>,
+  error: Partial<Pick<McpError, "tool" | "step" | "status" | "rpcCode">>,
 ): Record<string, string> | undefined {
   const extra: Record<string, string> = {};
   if (error.tool) extra["tool"] = error.tool;
+  if (error.step) extra["step"] = error.step;
   if (error.status !== undefined) extra["httpStatus"] = String(error.status);
   if (error.rpcCode !== undefined) extra["rpcCode"] = String(error.rpcCode);
   return Object.keys(extra).length > 0 ? extra : undefined;

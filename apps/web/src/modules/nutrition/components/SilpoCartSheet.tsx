@@ -14,7 +14,7 @@
  * пропускаємо нагору — список покупок і решта сторінки лишаються
  * робочими, навіть якщо Сільпо зараз недоступне.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Select } from "@shared/components/ui/Select";
 import { formatMoneyFromKopecks, safeSilpoHref } from "@sergeant/shared";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -373,8 +373,9 @@ function SuccessView({
 }
 
 export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
-  // `need` лише для показу: у тіло й ключ preview-запиту він не йде.
-  const previewItems = useMemo(() => toSilpoPreviewItems(items), [items]);
+  // `need` лише для показу: у тіло й ключ preview-запиту він не йде. Без
+  // useMemo: викликач і так щоразу дає новий масив, а ключ хешується за вмістом.
+  const previewItems = toSilpoPreviewItems(items);
   const {
     isLoading,
     previewErrorKind,

@@ -209,13 +209,42 @@ describe("callMcpTool", () => {
         message,
         rpcCode: -32602,
         tool: "silpo_add_or_update_cart_products",
+        step: "tools/call",
       },
     });
     expect(mocks.loggerWarn).toHaveBeenCalledWith({
       msg: "silpo_mcp_protocol_error",
       tool: "silpo_add_or_update_cart_products",
+      step: "tools/call",
       detail: message,
     });
+  });
+
+  it("HTTP 4xx на initialize: protocol_error теж несе тулу, крок і статус", async () => {
+    fetchMock().mockResolvedValueOnce(new Response("", { status: 403 }));
+
+    const result = await callMcpTool({
+      accessToken: "token-abc",
+      toolName: "silpo_get_my_shopping_cart",
+      schema,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({
+        kind: "protocol_error",
+        status: 403,
+        tool: "silpo_get_my_shopping_cart",
+        step: "initialize",
+      });
+      expect(result.error.message).toMatch(/^silpo_get_my_shopping_cart: /);
+    }
+    expect(mocks.loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: "silpo_mcp_protocol_error",
+        step: "initialize",
+      }),
+    );
   });
 
   it("isError:true is a tool refusal, not schema drift — and carries Silpo's text", async () => {
