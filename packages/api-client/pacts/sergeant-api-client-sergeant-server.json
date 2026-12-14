@@ -2308,6 +2308,64 @@
       }
     },
     {
+      "description": "a POST /api/finyk/merchant-categories/resolve request with three merchants",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared merchant category cache has 'фоп ковальчук ірина' and lacks 'тов лотос плюс'"
+        }
+      ],
+      "request": {
+        "body": {
+          "merchants": [
+            {
+              "description": "ФОП Ковальчук Ірина",
+              "mcc": 7299
+            },
+            {
+              "description": "ТОВ Лотос Плюс",
+              "mcc": null
+            },
+            {
+              "description": "12345"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/finyk/merchant-categories/resolve"
+      },
+      "response": {
+        "body": {
+          "catalogVersion": 1,
+          "entries": [
+            {
+              "categoryId": "beauty",
+              "confidence": 0.86,
+              "merchantKey": "фоп ковальчук ірина",
+              "status": "resolved"
+            },
+            {
+              "merchantKey": "тов лотос плюс",
+              "status": "pending"
+            },
+            {
+              "merchantKey": "",
+              "status": "skipped"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/nutrition/category-cache/resolve request with three names",
       "providerStates": [
         {
@@ -4926,7 +4984,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -4991,7 +5049,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -5051,7 +5109,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -5120,7 +5178,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
