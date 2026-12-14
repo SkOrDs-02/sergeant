@@ -47,13 +47,13 @@ const NOT_FOOD_HINT_COPY: Record<
   { title: string; unnamed: string; action: string }
 > = {
   receipt: {
-    title: "Це чек, а не їжа",
-    unnamed: "Це схоже на чек, а не на їжу.",
+    title: "На фото чек",
+    unnamed: "Схоже, на фото чек.",
     action: "Чеки розбирає Фінік. Для журналу зроби фото страви.",
   },
   menu: {
-    title: "Це меню, а не їжа",
-    unnamed: "Це схоже на меню, а не на їжу.",
+    title: "На фото меню",
+    unnamed: "Схоже, на фото меню.",
     action: "Для журналу сфотографуй страву, яку ти їси.",
   },
 };
