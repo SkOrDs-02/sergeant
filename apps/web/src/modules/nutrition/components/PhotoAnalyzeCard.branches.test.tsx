@@ -241,7 +241,7 @@ describe("PhotoAnalyzeCard", () => {
         onSaveToLog={vi.fn()}
       />,
     );
-    expect(screen.getByText("Це чек, а не їжа")).toBeInTheDocument();
+    expect(screen.getByText("На фото чек")).toBeInTheDocument();
     expect(screen.getByText(/Чеки розбирає Фінік/)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Зберегти в журнал/ }),
@@ -262,7 +262,7 @@ describe("PhotoAnalyzeCard", () => {
         }}
       />,
     );
-    expect(screen.getByText("Це меню, а не їжа")).toBeInTheDocument();
+    expect(screen.getByText("На фото меню")).toBeInTheDocument();
     rerender(
       <PhotoAnalyzeCard
         {...baseProps}

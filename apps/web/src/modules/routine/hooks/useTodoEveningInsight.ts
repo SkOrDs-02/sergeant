@@ -76,7 +76,7 @@ export function useTodoEveningInsight(routine: RoutineState): Insight | null {
       module: "routine",
       title: `${pendingNames.length} ${pluralHabits(pendingNames.length)} чекають`,
       subtitle: "Відмітити до кінця дня",
-      askAiPrompt: `Вечір, а зі звичок сьогодні не відмічені: ${pendingNames.join(", ")}. Допоможи вирішити, що з цього ще реально зробити, а що чесно перенести.`,
+      askAiPrompt: `Вечір, а зі звичок сьогодні не відмічені: ${pendingNames.join(", ")}. Допоможи вирішити, що з цього ще реально зробити, а що перенести.`,
       action: { type: "navigate", path: "/routine/today" },
       showOn: "both",
     };
