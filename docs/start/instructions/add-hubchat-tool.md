@@ -1,73 +1,140 @@
-# Playbook: Додати HubChat Tool
+# Playbook: Додати інструмент чату (HubChat tool)
 
-> **Last touched:** 2026-08-28 by @github-actions[bot]. **Next review:** 2026-12-15.
+> **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-03-14.
 > **Status:** Active
 > **Runtime-specific:** no
 
-**Trigger:** "Дай асистенту нову дію" / "Додай tool в HubChat" / зміна серверного tool definition, клієнтського executor-а або action card для HubChat orchestration.
+**Trigger:** "Дай асистенту нову дію" / "Додай tool в HubChat" / новий, перейменований або видалений інструмент чату, зміна його опису, схеми, виконавця чи картки.
+
+Це єдине джерело правил для інструментів чату. Скіл `sergeant-module-ai`, агент `ai-owner`, `apps/server/src/modules/chat/CLAUDE.md` і [`REVIEW.md`](../../../REVIEW.md) посилаються сюди і власних копій списку не тримають. Звідки взялись пункти: реальні PR, що додавали інструменти (`clear_pantry` #725, улюблені продукти й програми `854c1c290`), і аудит [`ai-layer-2026-12-03.md`](../../work/specs/audits/ai-layer-2026-12-03.md) § L6, L12.
 
 ## Owner surface
 
-- Primary surfaces: `apps/server/src/modules/chat/**`, `apps/web/src/core/lib/chatActions/**`
+- Primary surfaces: `apps/server/src/modules/chat/**`, `apps/web/src/core/lib/chatActions/**`, `packages/shared/src/hubchat/**`
+- Coupled surfaces: `packages/shared/src/lib/{toolRisk,assistantCatalogue}.ts`, `apps/web/src/core/hub/chat/toolCallSchema.ts`, `apps/web/src/core/lib/hubChatActionCards*.ts`
 - Governing skill: `sergeant-module-ai`
 
-## Required context
+## Анатомія інструмента
 
-- Почни з `sergeant-start-here`, потім відкрий `sergeant-module-ai`.
-- Якщо tool торкає auth, сесію або життєвий цикл акаунта, додатково звір `better-auth-best-practices`.
-- Якщо tool робить запис у БД або викликає зовнішнє API, звір відповідний skill для тієї поверхні (`sergeant-server-api`, `sergeant-data-and-migrations`).
+Інструмент визначається на сервері, а виконується на клієнті. Один інструмент займає 17 місць у чотирьох шарах. Колонка «Гейт» каже, що впаде, якщо місце забути; «немає» означає, що відповідальність лише на авторі й рецензенті.
+
+| #   | Місце                                                                          | Що вирішуєш                                                  | Гейт                                                          |
+| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------- |
+| 1   | `packages/shared/src/hubchat/toolNames.ts`                                     | імʼя і група (модуль, query, cross, utility, memory)         | `toolNamesRegistry.test`, `toolNames.test`, `toolParity.test` |
+| 2   | `packages/shared/src/lib/toolRisk.ts` (`TOOL_RISK`)                            | підтвердження (`destructive`), undo (`reversible`) чи нічого | `toolRisk.test`                                               |
+| 3   | `packages/shared/src/hubchat/toolOutcomeClass.ts`                              | `state-mutating` чи `advice`                                 | `toolOutcomeClass.test` (кожне імʼя)                          |
+| 4   | `packages/shared/src/lib/assistantCatalogue.ts`                                | рядок можливості, приклад, `serverTool`, швидка дія          | `assistantCatalogue.test`, `toolRisk.test`                    |
+| 5   | `apps/server/src/modules/chat/toolDefs/<домен>.ts`                             | опис, `input_schema`, `strict`                               | `registry-shape.test`, `strict.test`, старт (≤20 strict)      |
+| 6   | `apps/server/src/modules/chat/toolDefs/systemPrompt.ts`                        | `SYSTEM_PROMPT_VERSION` і рядок журналу версій               | `systemPrompt.test` (знімок)                                  |
+| 7   | `apps/server/src/modules/chat/toolSearch.ts` (`HOT_TOOL_NAMES`)                | гарячий чи відкладений                                       | `promptPrefixBudget.test`                                     |
+| 8   | `apps/server/src/modules/chat/tools.ts` + `healthGate.ts`                      | вердикт про дані здоровʼя                                    | лише для груп Фізрука й Харчування; решта немає               |
+| 9   | група модуля в `tools.ts` (`TOOL_NAMES_BY_MODULE`)                             | звужений реєстр за модулем екрана                            | `toolsByModule.test`, `chatToolScope.test`                    |
+| 10  | `apps/web/src/core/hub/chat/toolCallSchema.ts`                                 | zod-схема входу мутатора                                     | імʼя так; схема мутатора немає                                |
+| 11  | `apps/web/src/core/lib/chatActions/types.<домен>.ts`, `types.ts`               | тип дії                                                      | typecheck                                                     |
+| 12  | `apps/web/src/core/lib/chatActions/<домен>Actions.ts`                          | виконавець                                                   | `toolParity.test`                                             |
+| 13  | undo у виконавці, `KNOWN_NO_UNDO`                                              | як дію скасувати                                             | `toolUndoInvariant.test`                                      |
+| 14  | `apps/web/src/core/lib/hubChatActionCards.ts`, `hubChatActionCardsRegistry.ts` | картка в чаті, підсумок                                      | `hubChatActionCards.test` (кожне імʼя має картку)             |
+| 15  | `apps/server/src/modules/chat/toolSelectionCases/<домен>.ts` + касети          | кейс стенду вибору                                           | `toolCoverage.test`, `cassette.test`                          |
+| 16  | `apps/server/src/modules/chat/toolDefs/toolContractHonesty.test.ts`            | неочевидні межі опису                                        | немає (рядок додаєш сам)                                      |
+| 17  | `docs/product/modules/hub-coach.md` і канон модуля                             | продуктова поведінка, журнал рішень                          | немає                                                         |
 
 ## Steps
 
-### 1. Визнач tool contract
+### 0. Чи потрібен новий інструмент
 
-- `name`, `description`, схема вхідних даних, очікуваний side effect, коротке повідомлення про успіх.
-- Виріши, чи це безпечний tool, ризиковий tool, чи суто інформаційний tool — від цього залежить, як його позначити в UI.
-- Переконайся, що `description` допомагає моделі викликати його правильно, а не рекламно описує можливість. Уникай маркетингової мови — пиши про умови, у яких tool слід викликати, і про вхідні поля.
+- Нова поведінка, більша за дрібний фікс, починається зі спеки (`sergeant-spec`). Спека називає імʼя, групу, мутацію і рішення з кроку 2.
+- Спершу перевір, чи це не параметр наявного інструмента. Кожна пачка нових інструментів додає близько 12% до ціни першого ходу для моделей шлюзу без tool search (аудит L12), а пари-дублі (`set_goal` і `set_daily_plan`, `set_budget_limit` і `update_budget`) вже є.
+- Інструмент, що лише змінює формулювання промпта, сюди не належить: [`tune-system-prompt.md`](./tune-system-prompt.md).
 
-### 2. Додай серверне визначення
+### 1. Чесний контракт
 
-- Розмісти tool у правильному `toolDefs/<domain>.ts` — за відповідним доменом, до якого він належить.
-- Зберігай domain ownership: cross-module tool-и не клади у випадковий модуль; для них використовуй `toolDefs/_shared.ts` або новий доменний файл.
-- Перевір prompt-cache: якщо змінюєш великий спільний список tool-ів, кешований префікс інвалідується — деплой може стати дорожчим, а перші відповіді — повільнішими.
+Найчастіший дефект шару: опис обіцяє одне, виконавець робить інше (аудит L6 виправив 11 таких виконавців). До коду випиши й звір:
 
-### 3. Додай клієнтський executor
+- `name` у snake_case, дієслово першим для мутаторів, `query_*` для читання.
+- `description` каже, коли викликати і що інструмент **не** робить. Без реклами можливостей, без обіцянок, яких виконавець не тримає.
+- Обовʼязкові поля лише ті, без яких дія неможлива. Модель не вигадує значення: необовʼязкове поле без даних лишається порожнім, а не «2000 ккал» чи «80 кг».
+- id для наступного кроку: якщо інструмент знаходить запис, який потім змінюють або видаляють, його вихід друкує id (`query_workouts` → `copy_workout`). Опис мутатора за id відсилає до query-інструмента, звідки той id береться.
+- День-ключ особистих записів за годинником пристрою, не Europe/Kyiv ([ADR-0078](../../governance/adr/0078-day-boundary-device-local.md)).
+- Вихід для моделі короткий і детермінований, без технічних id там, де їх побачить людина.
+- Неочевидну межу закріпи рядком у `toolContractHonesty.test.ts` (місце 16): так опис не поповзе назад.
 
-- Додай типізовану дію (action) у відповідний реєстр.
-- Реалізуй executor або локальний action handler — той самий шар, де живуть інші tool-и того ж домену.
-- Не роби сирого звертання до `localStorage` — використовуй Sergeant-обгортки (`ls`, `lsSet`, typed-store).
-- Не ховай side effect-и сервера всередині клієнтської оркестрації без явного контролю — інакше тестова матриця стає крихкою, а помилки шукати важко.
+### 2. Імʼя і класифікація (місця 1-4, 7-9)
 
-### 4. Додай user-facing картку або фідбек
+1. Додай імʼя у відповідну групу `toolNames.ts` **першим**: від нього рахуються паритетні тести обох боків.
+2. Ухвали пʼять рішень і запиши їх у PR:
+   - **Ризик** (`TOOL_RISK`): видалення чи перезапис, яке не скасувати, це `destructive` і підтвердження. Решта мутацій повертає `undo` і в `TOOL_RISK` не потрапляє. «Про всяк випадок» не додавай: зайве підтвердження вчить клацати «Так» не читаючи.
+   - **Клас результату** (`toolOutcomeClass.ts`): `state-mutating`, якщо дія відбулась на клієнті; `advice`, якщо цінність у синтезі другого туру.
+   - **Здоровʼя**: група Фізрука чи Харчування блокується без згоди автоматично. Комора й покупки Харчування йдуть у `NON_HEALTH_NUTRITION_TOOLS`. Крос-модульний, utility- чи memory-інструмент, що може повернути вагу, калорії, тренування або самопочуття, отримує `case` у `healthGate.ts::classifyToolUse`: без нього спрацює `default: "pass"`.
+   - **Гарячий чи відкладений**: за замовчуванням відкладений. У `HOT_TOOL_NAMES` лише те, що потрібне майже кожному першому ходу; зміна гарячого набору інвалідовує кеш префікса ([ADR-0039](../../governance/adr/0039-anthropic-prompt-cache-policy.md)).
+   - **Каталог** (`assistantCatalogue.ts`): рядок можливості з прикладом. З нього генерується список інструментів у системному промпті, тож крок 3 змінить знімок.
 
-- Якщо tool видимий користувачу, онови action card і відповідний title mapping.
-- Для ризикових tool-ів додай явне маркування — щоб користувач бачив, що дія незворотна або з нетривіальними наслідками.
-- Стан успіху і стан помилки мають відрізнятися і текстом, і тоном — користувач не повинен гадати, що саме сталося.
+### 3. Сервер (місця 5, 6)
 
-### 5. Додай тести і regression coverage
+- Визначення в `toolDefs/<домен>.ts` за доменом, крос-модульне в `toolDefs/crossModule.ts`, утиліти в `toolDefs/utility.ts`.
+- `strict: true` лише для мутатора з простою схемою: на запит їх не більше 20 (`tools.ts` падає на старті), а query-інструменти лишаються non-strict (`registry-shape.test`).
+- Каталог змінив промпт: підніми `SYSTEM_PROMPT_VERSION`, додай рядок у журнал версій над ним і онови знімок `systemPrompt.test`.
+- Сервер не виконує side-effect-и інструмента в `chat.ts`: виконує клієнт.
 
-- Сценарій успіху (happy path).
-- Сценарій помилки (error path) — мінімум один: некоректний вхід або відмова сервера.
-- Маркування ризикового tool-а або форма реєстру tool-ів, якщо це частина поведінки, що тестується окремо.
+### 4. Веб (місця 10-14)
+
+- Тип дії в `chatActions/types.<домен>.ts` і обʼєднанні `types.ts`.
+- Мутатор отримує zod-схему в `toolCallSchema.ts`: без неї вхід перевіряється лише структурно, і гейту на це немає.
+- Виконавець поряд з інструментами свого домену, через обгортки сховища (`ls`, `lsSet`, typed-store) або типовані API-клієнти, без сирого `localStorage`.
+- Мутатор повертає `undo` або має запис у `TOOL_RISK`. Виняток у `KNOWN_NO_UNDO` тільки з причиною.
+- Картка: запис у `hubChatActionCardsRegistry.ts`, за потреби в `QUERY_TOOLS` або `DELETION_TOOLS` у `hubChatActionCards.ts`. Успіх і помилка відрізняються текстом. UA-текст за `sergeant-copy-and-tone`.
+
+### 5. Стенд вибору і касети (місце 15)
+
+- Кейс у `toolSelectionCases/<домен>.ts`: репліка людини і `accept` з усіма розумними інструментами. Для інструмента за id додай ланцюжок: query-хід з `result`, потім мутатор з id з цього результату.
+- Будь-яка зміна опису, схеми, промпта чи набору кейсів робить касету протухлою (`cassette.test`: «маніфест збігається з поточним деревом»). Перезапис коштує грошей, тож спершу подивись, що розійшлось, потім:
+
+  ```bash
+  OPENROUTER_API_KEY=… pnpm --filter @sergeant/server eval:tools --record
+  ```
+
+- Числа відтворення не мають просісти проти базової лінії (`cassette.test`). Просіли: розбери кейси, перш ніж правити опис.
+
+### 6. Канон (місце 17)
+
+Нова чи змінена продуктова поведінка оновлює `docs/product/modules/hub-coach.md` і канон модуля (з рядком у § Журнал рішень) у тому ж PR.
 
 ## Verification
 
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
-- [ ] `pnpm test`
-- [ ] Визначення tool-а, executor і картка узгоджені між собою (один і той самий name, той самий контракт)
-- [ ] Ризиковий tool позначено правильно, якщо застосовно
-- [ ] Немає сирого звертання до browser storage і несинхронізованих side-effect-ів
+Скоуповані прогони, які покривають усі гейти з анатомії: (у свіжому чекауті веб-тести спершу потребують `pnpm --filter @sergeant/db-schema build`, інакше падають на `@sergeant/db-schema/sqlite`):
+
+```bash
+pnpm --filter @sergeant/shared test -- toolNames toolRisk toolOutcomeClass assistantCatalogue
+pnpm --filter @sergeant/server test -- toolNamesRegistry registry-shape strict systemPrompt promptPrefixBudget toolSearch toolsByModule chatToolScope healthGate toolCoverage toolContractHonesty toolEval
+pnpm --filter @sergeant/web test -- toolParity toolUndoInvariant toolCallSchema hubChatActionCards chatActions/<домен>
+pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typecheck
+```
+
+Визначення готовності (переноситься в опис PR):
+
+- [ ] Імʼя в `toolNames.ts`, визначення, виконавець і картка мають однаковий контракт; паритетні тести зелені
+- [ ] Пʼять рішень кроку 2 записані в PR: ризик, клас, здоровʼя, гарячий чи відкладений, каталог
+- [ ] Опис обіцяє рівно те, що робить виконавець; query-вихід несе id для наступного кроку; день за пристроєм; жодних вигаданих значень
+- [ ] Мутатор має zod-схему і `undo`, запис у `TOOL_RISK` або виняток у `KNOWN_NO_UNDO` з причиною
+- [ ] Кейс стенду додано, касети перезаписані, числа не просіли
+- [ ] `SYSTEM_PROMPT_VERSION` піднято, знімок оновлено
+- [ ] Happy path і щонайменше один error path виконавця покриті тестом
+- [ ] Канон оновлено, якщо змінилась продуктова поведінка
+
+## Видалення і перейменування
+
+Ті самі 17 місць у зворотному порядку. Перейменування це видалення старого імені плюс новий інструмент: касети й кейси стенду перезаписуються, а старе імʼя прибирається з `TOOL_RISK`, `KNOWN_NO_UNDO` і `toolContractHonesty.test` (як `add_program_day`, рішення 2026-10-20).
 
 ## When not to use this playbook
 
-- Потрібно лише підкрутити формулювання системного промпта без нової tool-поверхні.
+- Лише формулювання системного промпта без нового інструмента: [`tune-system-prompt.md`](./tune-system-prompt.md).
+- Інструмент поводиться не так, як описано: [`debug-chat-tool.md`](./debug-chat-tool.md).
 
 ## Related playbooks and skills
 
-- Skill: `sergeant-module-ai`
-- Skill: `sergeant-web-ui`
-- Skill: `sergeant-server-api`
+- Skill: `sergeant-module-ai` (власник шару), агент `ai-owner` для делегованого виконання
+- Skill: `sergeant-web-ui`, `sergeant-server-api` (правила поверхонь)
+- Playbooks: [`debug-chat-tool.md`](./debug-chat-tool.md), [`enable-prompt-caching.md`](./enable-prompt-caching.md), [`tune-system-prompt.md`](./tune-system-prompt.md)
+- Ревю: [`REVIEW.md`](../../../REVIEW.md) § «Інструменти чату»
 
 <!-- AUTO-GENERATED: PR-BACKLINKS-START -->
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.24.0",
+  "current": "8.24.1",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1056,6 +1056,14 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "AGENTS.md § Прод не оновлюється сам: автодеплой прибиває коміт у Coolify (git_commit_sha), пропуск «main пішов далі» прибрано, прогони CI на main мають concurrency-групу на коміт"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.24.1": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "add-hubchat-tool.md переписано як стандарт інструмента чату; sergeant-module-ai, ai-owner, chat/CLAUDE.md і REVIEW.md посилаються на нього замість власних списків"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
