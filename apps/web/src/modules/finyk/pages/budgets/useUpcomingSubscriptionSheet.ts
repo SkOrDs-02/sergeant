@@ -13,6 +13,7 @@ import { findSubscriptionChargeCandidates } from "@sergeant/finyk-domain/domain/
 import { useToast } from "@shared/hooks/useToast";
 import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
+import { formatDateShort } from "@shared/lib/time/formatDate";
 import { notifyFinykRoutineCalendarSync } from "../../hubRoutineSync";
 import type {
   Subscription,
@@ -166,12 +167,7 @@ export function useUpcomingSubscriptionSheet<F extends UpcomingFlowLike>({
           ? `${formatNumberUk(openFlow.amount, { maximumFractionDigits: 2 })} ${openFlow.currency}`
           : null,
       dueHint: openFlow?.hint ?? "",
-      dueDateLabel: openFlow
-        ? openFlow.dueDate.toLocaleDateString("uk-UA", {
-            day: "numeric",
-            month: "short",
-          })
-        : "",
+      dueDateLabel: openFlow ? formatDateShort(openFlow.dueDate) : "",
       candidates: openSubId ? (candidatesBySub.get(openSubId) ?? []) : [],
       canRemember: !(openSub?.keyword ?? "").trim(),
       onPick: pick,
