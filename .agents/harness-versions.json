@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.24.1",
+  "current": "8.24.2",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1064,6 +1064,14 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "add-hubchat-tool.md переписано як стандарт інструмента чату; sergeant-module-ai, ai-owner, chat/CLAUDE.md і REVIEW.md посилаються на нього замість власних списків"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.24.2": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "bump from 8.24.1 -> 8.24.2: typo / link / freshness-only change"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

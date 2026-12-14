@@ -1,6 +1,6 @@
 # Post-deploy smoke tests — runbook
 
-> **Last touched:** 2026-09-17 by @claude (застереження: `deployment_status` не спрацьовує для Coolify-деплою API). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-15 by @claude (смоук після кожного автодеплою бекенду через `workflow_call` з ci.yml; раніше 2026-09-17: `deployment_status` не спрацьовує для Coolify-деплою API). **Next review:** 2026-12-16.
 > **Status:** Active
 
 > **Статус автоматизації:** [`.github/workflows/post-deploy-smoke.yml`](../../../.github/workflows/post-deploy-smoke.yml) закомічений — `deployment_status` + cron 06:30 UTC + `workflow_dispatch`. Локально — CLI [`scripts/post-deploy-smoke.mjs`](../../../scripts/post-deploy-smoke.mjs) + [`scripts/smoke-tests.json`](../../../scripts/smoke-tests.json).
@@ -29,6 +29,7 @@ Sister-сторінки:
 - Файл: [`.github/workflows/post-deploy-smoke.yml`](../../../.github/workflows/post-deploy-smoke.yml) (§ Workflow YAML — дзеркало).
 - Тригери:
   - `workflow_dispatch` з `base_url` / `tier` / `strict` inputs (ad-hoc прогон з UI Actions).
+  - `workflow_call` з 2026-12-15: джоба `post-deploy-smoke` у [`ci.yml`](../../../.github/workflows/ci.yml) кличе цей файл після `deploy-api`, лише коли деплой справді викотив коміт. Ціль `https://api.sergeant.com.ua`, тир `critical`, сесійний тест `auth:me-session` пропущено, секрети не передаються (`/healthz` перевіряється як закритий, 401). До цього workflow не мав цілі зовсім: `STAGING_BASE_URL` не задано, і кожен щотижневий прогін падав на конфігу.
   - `deployment_status` — стартує одразу після успішного GitHub deployment-у (e.g. Vercel preview). `if: deployment_status.state == 'success'`. **Застереження (2026-09-17):** для бекенду цей тригер де-факто мертвий — Coolify не створює GitHub deployment і не шле `deployment_status` (див. [`apps/server/AGENTS.md § Health`](../../../apps/server/AGENTS.md)); API-деплой покривають лише cron і `workflow_dispatch`.
   - `schedule: "30 6 * * *"` — 06:30 UTC щодня, на 30 хв пізніше за `pact-drift` (06:00 UTC), щоб триaге-лейн не coalesce-ився.
 - Скрипт: [`scripts/post-deploy-smoke.mjs`](../../../scripts/post-deploy-smoke.mjs) — параметри: `--base-url`, `--report`, `--json`, `--config`, `--tier`, `--only`, `--skip`, `--strict`, `--dry-run`, `--concurrency`.
@@ -188,7 +189,27 @@ name: Post-deploy smoke
 #         changed"; this catches "endpoint stopped responding / SLO
 #         regressed". Triggered after deploys (manual + deployment_status).
 
+# Щотижня і вручну з 2026-09-30 (ADR-0102): на PR і push у main біжить тільки ci.yml.
+# З 2026-12-15 ще й після кожного автодеплою бекенду: джоба `post-deploy-smoke`
+# у ci.yml викликає цей файл через `workflow_call` з прод-адресою API і тиром
+# critical. Секретів вона не передає: сесійний тест пропускається (`skip`),
+# а `/healthz` перевіряється як закритий (401). До того workflow ні разу не
+# мав цілі: `STAGING_BASE_URL` не задано, і щотижневий прогін падав на конфігу.
 on:
+  workflow_call:
+    inputs:
+      base_url:
+        required: true
+        type: string
+      tier:
+        required: false
+        type: string
+        default: critical
+      skip:
+        description: "Comma-separated test names to skip"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       base_url:
@@ -209,12 +230,8 @@ on:
         required: false
         type: boolean
         default: false
-  deployment_status:
   schedule:
-    # 06:30 UTC daily — 30 min after pact-drift so the same issue triage lane
-    # is staggered. Pact-drift is the canary for schema regression; this is
-    # the canary for liveness regression on staging.
-    - cron: "30 6 * * *"
+    - cron: "30 6 * * 1"
 
 permissions:
   contents: read
@@ -222,7 +239,7 @@ permissions:
   deployments: read
 
 concurrency:
-  group: post-deploy-smoke-${{ github.event.deployment_status.environment || github.event.inputs.base_url || 'default' }}
+  group: post-deploy-smoke-${{ github.event.deployment_status.environment || inputs.base_url || 'default' }}
   cancel-in-progress: false
 
 jobs:
@@ -245,10 +262,13 @@ jobs:
       vars.SMOKE_ALLOWED_BASE_URL))
     env:
       TARGET_BASE_URL: >-
-        ${{ github.event.inputs.base_url
+        ${{ inputs.base_url
             || github.event.deployment_status.environment_url
             || secrets.STAGING_BASE_URL }}
       STAGING_SESSION_COOKIE: ${{ secrets.STAGING_SESSION_COOKIE }}
+      # Bearer для `auth: metrics` (`/healthz`, `/health/workers`, sec-40).
+      # Секрет не задано → ці тести перевіряють, що гейт закритий (401).
+      SMOKE_METRICS_TOKEN: ${{ secrets.SMOKE_METRICS_TOKEN }}
       # Другий, незалежний від payload-у бар'єр: скрипт відмовиться слати
       # сесійну куку на хост поза цим списком.
       SMOKE_ALLOWED_HOSTS: >-
@@ -259,7 +279,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
 
       # actions/setup-node v6.4.0 (SHA-pinned for supply-chain hardening)
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "20"
 
@@ -281,6 +301,9 @@ jobs:
             --json dist/smoke-report.json
             --tier "${{ inputs.tier || 'all' }}"
           )
+          if [ -n "${{ inputs.skip }}" ]; then
+            ARGS+=(--skip "${{ inputs.skip }}")
+          fi
           if [ "${{ inputs.strict }}" = "true" ]; then
             ARGS+=(--strict)
           fi
@@ -340,7 +363,7 @@ jobs:
 
             const trigger = context.eventName;
             const env =
-              context.payload?.deployment_status?.environment ?? 'staging';
+              context.payload?.deployment_status?.environment ?? (process.env.TARGET_BASE_URL || 'staging');
             const title = `[Smoke] Post-deploy smoke failed — ${env} ${date}`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
@@ -356,7 +379,7 @@ jobs:
               'This is a **liveness regression** signal — the deployed copy is',
               'not serving the expected contract.',
               '',
-              'Follow [`docs/engineering/testing/smoke-tests.md`](./smoke-tests.md)',
+              'Follow [`docs/engineering/testing/smoke-tests.md`](../../blob/main/docs/engineering/testing/smoke-tests.md)',
               'for triage. TL;DR:',
               '',
               '1. Open the run above → `smoke-report` artifact for the full table.',
@@ -424,7 +447,7 @@ jobs:
           script: |
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const env =
-              context.payload?.deployment_status?.environment ?? 'staging';
+              context.payload?.deployment_status?.environment ?? (process.env.TARGET_BASE_URL || 'staging');
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,

@@ -10,7 +10,26 @@ name: Post-deploy smoke
 #         regressed". Triggered after deploys (manual + deployment_status).
 
 # Щотижня і вручну з 2026-09-30 (ADR-0102): на PR і push у main біжить тільки ci.yml.
+# З 2026-12-15 ще й після кожного автодеплою бекенду: джоба `post-deploy-smoke`
+# у ci.yml викликає цей файл через `workflow_call` з прод-адресою API і тиром
+# critical. Секретів вона не передає: сесійний тест пропускається (`skip`),
+# а `/healthz` перевіряється як закритий (401). До того workflow ні разу не
+# мав цілі: `STAGING_BASE_URL` не задано, і щотижневий прогін падав на конфігу.
 on:
+  workflow_call:
+    inputs:
+      base_url:
+        required: true
+        type: string
+      tier:
+        required: false
+        type: string
+        default: critical
+      skip:
+        description: "Comma-separated test names to skip"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       base_url:
@@ -40,7 +59,7 @@ permissions:
   deployments: read
 
 concurrency:
-  group: post-deploy-smoke-${{ github.event.deployment_status.environment || github.event.inputs.base_url || 'default' }}
+  group: post-deploy-smoke-${{ github.event.deployment_status.environment || inputs.base_url || 'default' }}
   cancel-in-progress: false
 
 jobs:
@@ -63,7 +82,7 @@ jobs:
       vars.SMOKE_ALLOWED_BASE_URL))
     env:
       TARGET_BASE_URL: >-
-        ${{ github.event.inputs.base_url
+        ${{ inputs.base_url
             || github.event.deployment_status.environment_url
             || secrets.STAGING_BASE_URL }}
       STAGING_SESSION_COOKIE: ${{ secrets.STAGING_SESSION_COOKIE }}
@@ -102,6 +121,9 @@ jobs:
             --json dist/smoke-report.json
             --tier "${{ inputs.tier || 'all' }}"
           )
+          if [ -n "${{ inputs.skip }}" ]; then
+            ARGS+=(--skip "${{ inputs.skip }}")
+          fi
           if [ "${{ inputs.strict }}" = "true" ]; then
             ARGS+=(--strict)
           fi
@@ -161,7 +183,7 @@ jobs:
 
             const trigger = context.eventName;
             const env =
-              context.payload?.deployment_status?.environment ?? 'staging';
+              context.payload?.deployment_status?.environment ?? (process.env.TARGET_BASE_URL || 'staging');
             const title = `[Smoke] Post-deploy smoke failed — ${env} ${date}`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
@@ -245,7 +267,7 @@ jobs:
           script: |
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const env =
-              context.payload?.deployment_status?.environment ?? 'staging';
+              context.payload?.deployment_status?.environment ?? (process.env.TARGET_BASE_URL || 'staging');
             const { data: issues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
