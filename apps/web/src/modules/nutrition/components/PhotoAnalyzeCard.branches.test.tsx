@@ -357,39 +357,21 @@ describe("PhotoAnalyzeCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides the confidence percentage when there are no macros to be confident about", () => {
-    render(
-      <PhotoAnalyzeCard
-        {...baseProps}
-        photoResult={{
-          isFood: true,
-          dishName: "Щось",
-          confidence: 0.9,
-          macros: {},
-          questions: ["Що саме?"],
-        }}
-      />,
-    );
-    expect(screen.getByText("Щось")).toBeInTheDocument();
-    expect(screen.queryByText(/Впевненість/)).toBeNull();
-  });
-
-  it("labels the confidence as recognition confidence when macros exist", () => {
+  it("не показує відсоток впевненості моделі навіть із КБЖВ", () => {
     render(
       <PhotoAnalyzeCard
         {...baseProps}
         photoResult={{
           isFood: true,
           dishName: "Борщ",
-          confidence: 0.82,
+          confidence: 0.9,
           macros: { kcal: 250, protein_g: 8, fat_g: 10, carbs_g: 30 },
           questions: [],
         }}
       />,
     );
-    expect(
-      screen.getByText(/Впевненість у розпізнаванні: 82%/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Борщ")).toBeInTheDocument();
+    expect(screen.queryByText(/Впевненість/)).toBeNull();
   });
 
   it("handles preview removal, file selection and analyze click", () => {

@@ -37,15 +37,6 @@ interface PhotoIngredient {
   name?: string;
 }
 
-/** Чи є хоч одне число КБЖВ — тільки тоді відсоток впевненості щось означає. */
-function hasAnyMacro(result: {
-  macros?: Partial<NullableMacros> | null;
-}): boolean {
-  const m = result.macros;
-  if (!m) return false;
-  return [m.kcal, m.protein_g, m.fat_g, m.carbs_g].some((v) => v != null);
-}
-
 interface PhotoAnalyzeResult {
   /** `false` — сервер сказав, що їжі на фото немає (див. `normalizePhotoResult`). */
   isFood?: boolean;
@@ -280,15 +271,11 @@ export function PhotoAnalyzeCard({
               <div className="text-style-body font-semibold text-text">
                 {photoResult.dishName || "Страва"}
               </div>
-              {/* Підпис навмисно довший за «Впевненість»: це впевненість у
-                  ТОМУ, ЩО НА ФОТО, а не в калоріях поруч. Коли чисел немає
-                  взагалі, відсоток нічого не означає — ховаємо. */}
-              {photoResult.confidence != null && hasAnyMacro(photoResult) && (
-                <div className="text-style-caption text-muted mt-0.5">
-                  Впевненість у розпізнаванні:{" "}
-                  {Math.round(photoResult.confidence * 100)}%
-                </div>
-              )}
+              {/* AI-CONTEXT: відсоток впевненості моделі прибрано рішенням
+                  власника 2026-12-13: на 30 прогонах по реальних фото модель
+                  щоразу ставила 0,9, тож число нічого не розрізняло і
+                  читалося як точність калорій. Прапорець низької впевненості
+                  позиції в `PhotoItemsList` лишається. */}
             </div>
           </div>
 
