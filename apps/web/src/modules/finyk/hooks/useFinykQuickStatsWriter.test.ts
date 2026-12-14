@@ -32,6 +32,7 @@ describe("writeFinykQuickStatsSnapshot", () => {
     });
 
     expect(JSON.parse(payload)).toEqual({
+      dayKey: "2026-07-29",
       todaySpent: 1250,
       budgetLeft: 3750,
       todayPoints: [[719, 1250]],

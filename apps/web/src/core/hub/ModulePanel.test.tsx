@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { ModulePanel } from "./ModulePanel";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 
 vi.mock("@shared/lib/storage/storage", () => ({ safeReadStringLS: vi.fn() }));
 vi.mock("@finyk/lib/balanceVisibility", async (importOriginal) => ({
@@ -15,6 +16,7 @@ beforeEach(() => {
   vi.mocked(isFinykBalanceHidden).mockReturnValue(false);
   vi.mocked(safeReadStringLS).mockReturnValue(
     JSON.stringify({
+      dayKey: getKyivDayKey(Date.now()),
       todaySpent: 1234,
       weekWorkouts: 3,
       todayDone: 2,
