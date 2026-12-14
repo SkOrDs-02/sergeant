@@ -96,7 +96,7 @@ function getGoalAwareDesc(moduleId: string, fallback: string): string {
     return `Встанови бюджет ${formatNumberUk(goals.finykBudget)}${NARROW_NBSP}₴ і додай першу витрату.`;
   }
   if (moduleId === "fizruk" && goals.fizrukWeeklyGoal) {
-    return `${goals.fizrukWeeklyGoal}× на тиждень, починай із розминки.`;
+    return `Ціль: ${goals.fizrukWeeklyGoal}× на тиждень. Обери шаблон, програму чи свої вправи.`;
   }
   if (moduleId === "routine" && goals.routineFirstHabit) {
     const habitLabels: Record<string, string> = COPY.habitLabels;

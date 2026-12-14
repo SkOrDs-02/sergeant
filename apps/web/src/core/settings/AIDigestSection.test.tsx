@@ -98,7 +98,7 @@ describe("AIDigestSection: усе, що Сержант робить сам (PR-S
     stubNotification("granted");
     pushState.subscribed = false;
     renderSettingsSection(<AIDigestSection />);
-    expect(screen.getByText(/Увімкни його у «Сповіщеннях»/)).toBeTruthy();
+    expect(screen.getByText(/його вмикають у «Сповіщеннях»/)).toBeTruthy();
   });
 
   it("з push-підпискою підказки про push немає", () => {

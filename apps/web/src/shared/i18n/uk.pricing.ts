@@ -14,8 +14,8 @@ export const pricingMessages = {
   backLabel: "Назад",
   plansAriaLabel: "Плани",
   hero: {
-    headlineLine1: "Основне в Sergeant безкоштовне.",
-    headlineLine2: "Premium, коли треба все одразу.",
+    headlineLine1: "Усі чотири модулі безкоштовні.",
+    headlineLine2: "Premium знімає тижневі ліміти ШІ.",
     // B4 (браузерний аудит 2026-08-05): прибрано обіцянку «натиснеш Premium —
     // відкриється оплата». Premium ще не запущений, оплати немає, а нижче на
     // тій самій сторінці стоїть waitlist — обіцянка суперечила формі.
@@ -42,7 +42,7 @@ export const pricingMessages = {
     manualTracking: "Ручний трекінг без числових лімітів",
     aiActions: "Дії Сержанта: чат, порада, план дня, рецепти",
     aiPhotoFoodShort: "Аналіз фото їжі",
-    finykVision: "Скан чека без QR і скрінів банку",
+    finykVision: "Розпізнавання чека з фото",
     attachments: "Розпізнавання тренувань і файлів у чаті",
     monoAutoSync: "Автосинхронізація з Monobank",
     cloudSync: "Синхронізація між пристроями",
@@ -118,7 +118,7 @@ export const pricingMessages = {
   },
   waitlist: {
     headline: "Повідомити про запуск Premium",
-    subtitle: "Один лист на старт Premium. Без спаму й автосписань.",
+    subtitle: "Напишу один раз, коли Premium запуститься. Автосписань не буде.",
   },
   footer:
     "Ціни в гривнях. Оплата через LiqPay або Plata. Старими підписками Stripe керують в окремому платіжному порталі.",
