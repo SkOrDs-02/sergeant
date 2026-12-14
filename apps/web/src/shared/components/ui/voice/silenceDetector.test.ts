@@ -53,6 +53,18 @@ describe("createSilenceDetector", () => {
     expect(feed(d, 0, frames).stoppedAt).toBeNull();
   });
 
+  it("шум між словами, тихіший за голос, паузу не подовжує", () => {
+    const d = createSilenceDetector(0);
+    const quiet = Array(5).fill(0.004);
+    const speech = Array(10).fill(0.2);
+    // Фон після мови плаває вище за поріг від найтихішого кадру.
+    const hum = Array(30).fill(0.03);
+    const { stoppedAt } = feed(d, 0, [...quiet, ...speech, ...hum]);
+    expect(stoppedAt).toBe(
+      (quiet.length + speech.length) * FRAME + SILENCE_STOP_MS,
+    );
+  });
+
   it("у шумній кімнаті поріг піднімається над фоном", () => {
     const d = createSilenceDetector(0);
     feed(d, 0, Array(10).fill(0.02));
