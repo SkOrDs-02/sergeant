@@ -14,6 +14,7 @@ import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
 import { validateImageBase64 } from "../../lib/imageMagic.js";
 import { nutritionPhotoRejectedTotal } from "../../obs/metrics.js";
 import { recordPhotoRefineGrant } from "./photoRefineGrant.js";
+import { recordAnalyzeSample } from "./photoTrainingSamples.js";
 import {
   isNonEmptyObject,
   makeAiBadOutputError,
@@ -223,6 +224,15 @@ export default async function handler(
     res.locals["aiNotFoodRefund"] = true;
   } else {
     await recordPhotoRefineGrant(userId, b64);
+    // Датасет для навчання моделі (міграція 187): кадр і відповідь моделі,
+    // якщо людина не вимкнула збір. Не кидає.
+    await recordAnalyzeSample({
+      userId,
+      imageBase64: b64,
+      mimeType: mediaType,
+      model: payload.model,
+      result,
+    });
   }
 
   // `rawText` лишається в контракті, але веб його не показує: сире слово моделі

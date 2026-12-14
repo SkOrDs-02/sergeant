@@ -73,6 +73,16 @@ await build({
   legalComments: "none",
 });
 
+// Експорт датасету фото страв (міграція 187): `docker exec <api> node
+// dist-server/exportPhotoDataset.js > dataset.jsonl` на VPS.
+await build({
+  ...base,
+  entryPoints: ["src/scripts/exportPhotoDataset.ts"],
+  outfile: "dist-server/exportPhotoDataset.js",
+  minify: false,
+  legalComments: "none",
+});
+
 // `runPendingSqlMigrations` resolves `migrationsDir` as
 // `path.join(__dirname, "migrations")`, де `__dirname` після bundling — це
 // `dist-server/`. esbuild не копіює нон-JS ассети сам, тому без цього кроку

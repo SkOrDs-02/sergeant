@@ -244,6 +244,12 @@ export const EXPORT_EXCLUSIONS: ReadonlyArray<{
       "Лічильник знятих галочок в аркуші чека Сільпо: підказка, які продукти ти зазвичай не додаєш у комору, а не твої записи. Самі чеки їдуть у секції silpo.",
   },
   {
+    group: "aiPhotoTraining",
+    tables: ["ai_photo_training_samples"],
+    reason:
+      "Фото страв і твої виправлення, які зберігаються для навчання моделі розпізнавання. Самі записи їдуть у секції nutrition, а зібране стирається, коли вимкнеш «Фото страв для навчання моделі» в розділі «Згода та дані».",
+  },
+  {
     group: "sharedMerchantCategories",
     tables: ["finyk_merchant_category_cache"],
     reason:
