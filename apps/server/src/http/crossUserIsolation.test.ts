@@ -230,6 +230,7 @@ const TODO_UNCOVERED: readonly string[] = [
   "GET /api/v2/sync/stream", // SSE: довгий потік, потребує окремого стенда
   // Інше
   "POST /api/transcribe", // зовнішній STT
+  "POST /api/speech", // зовнішній TTS, чужих рядків не читає
 ];
 
 // ───────────────────────── Частина 2: ізоляція ─────────────────────────

@@ -510,6 +510,11 @@ const TranscribeResponse = schemas.TranscribeResponseSchema.meta({
   description:
     "Відповідь на POST /api/transcribe — розпізнаний текст + тривалість аудіо.",
 });
+const SpeechRequest = schemas.SpeechRequestSchema.meta({
+  id: "SpeechRequest",
+  description:
+    "POST /api/speech — текст відповіді чату для озвучки голосом ElevenLabs.",
+});
 const WebVitalsPayload = schemas.WebVitalsPayloadSchema.meta({
   id: "WebVitalsPayload",
   description:
@@ -766,6 +771,7 @@ export const namedSchemas = {
   ManualAccessConflictCode,
   TranscribeQuery,
   TranscribeResponse,
+  SpeechRequest,
   WebVitalsPayload,
   ReceiptLookupRequest,
   ReceiptAnalyzeRequest,

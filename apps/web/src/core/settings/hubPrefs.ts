@@ -25,6 +25,17 @@ const HUB_PREFS_KEY = STORAGE_KEYS.HUB_PREFS;
 export const HUB_PREF_MONDAY_AUTO = "mondayAutoDigest";
 /** Озвучувати відповідь Сержанта на надиктоване повідомлення. */
 export const HUB_PREF_VOICE_REPLY_TTS = "voiceReplyTts";
+/**
+ * Озвучувати відповіді голосом стороннього сервісу замість голосу пристрою.
+ * Вмикається лише через попередження, що текст відповіді йде туди; без цього
+ * прапорця чат до `/api/speech` не ходить.
+ */
+export const HUB_PREF_CLOUD_VOICE = "cloudVoice";
+/**
+ * Тимчасово, поки власник порівнює провайдерів озвучки: хто говорить
+ * природним голосом. Порожній рядок означає типового на сервері.
+ */
+export const HUB_PREF_CLOUD_VOICE_PROVIDER = "cloudVoiceProvider";
 
 function loadHubPrefs(): HubPrefs {
   return safeReadLSValidated(HUB_PREFS_KEY, HubPrefsSchema, {});

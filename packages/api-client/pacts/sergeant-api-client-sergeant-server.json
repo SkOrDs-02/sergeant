@@ -4926,7 +4926,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -4991,7 +4991,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -5051,7 +5051,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },
@@ -5120,7 +5120,7 @@
         "path": "/api/v2/sync/push",
         "query": {
           "sync_protocol": [
-            "4"
+            "5"
           ]
         }
       },

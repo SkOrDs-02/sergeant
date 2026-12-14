@@ -4967,6 +4967,13 @@
       "canonical_owner": "docs/work/specs/hubchat-second-tool-round.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/work/specs/hubchat-voice-reply-elevenlabs.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/hubchat-voice-reply-elevenlabs.md"
+    },
+    {
       "old_path": "docs/work/specs/import-external-trackers.md",
       "new_path": "docs/work/specs/import-external-trackers.md",
       "action": "keep",

@@ -2478,6 +2478,47 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/speech": {
+    post: {
+      summary: "Озвучка відповіді чату голосом ElevenLabs (текст → audio/mpeg)",
+      description:
+        "Потребує активну сесію, фічу `ai.voice` і сконфігурований ключ ElevenLabs " +
+        "(503 інакше). Вартість резервується в денній стелі витрат на людину (402 при " +
+        "вичерпанні). На будь-яку відмову веб озвучує голосом пристрою.",
+      tags: ["transcribe"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.SpeechRequest },
+        },
+      },
+      responses: {
+        "200": {
+          description: "mp3 цілком.",
+          content: {
+            "audio/mpeg": { schema: { type: "string", format: "binary" } },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "402": {
+          description:
+            "SPEECH_USD_CAP: денну стелю витрат на озвучку вичерпано.",
+          content: {
+            "application/json": { schema: namedSchemas.ApiError },
+          },
+        },
+        "503": {
+          description:
+            "SPEECH_UNAVAILABLE: ключ або голос ElevenLabs не задано.",
+          content: {
+            "application/json": { schema: namedSchemas.ApiError },
+          },
+        },
+      },
+    },
+  },
   "/api/metrics/web-vitals": {
     post: {
       summary: "Ingest Core Web Vitals (LCP / INP / FCP / TTFB / CLS)",

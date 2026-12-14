@@ -370,6 +370,17 @@ export const transcribeUsdCapEventsTotal = new client.Counter({
   registers: [register],
 });
 
+/**
+ * `/api/speech` (озвучка ElevenLabs): події денної стелі витрат. Ті самі
+ * два значення `outcome`, що й у `transcribeUsdCapEventsTotal`.
+ */
+export const speechUsdCapEventsTotal = new client.Counter({
+  name: "speech_usd_cap_events_total",
+  help: "speech (TTS) per-user USD cap circuit-breaker events",
+  labelNames: ["outcome"], // cap_hit | store_unavailable
+  registers: [register],
+});
+
 export const syncConflictsTotal = new client.Counter({
   name: "sync_conflicts_total",
   help: "Sync conflicts per module",
