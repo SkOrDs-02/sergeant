@@ -327,7 +327,8 @@ const MODEL_FACING: Record<string, string> = {
     "заголовки секцій контексту чату для моделі",
 };
 
-const JSX_TEXT = />([^<>{}]+)</g;
+/** Текст JSX між тегами й виразами: `<p>Текст {n}</p>` і `<p>{n} текст</p>`. */
+const JSX_TEXT = /[>}]([^<>{}]+)(?=[<{])/g;
 
 function aiPatternHits(text: string): string[] {
   return AI_PATTERNS.flatMap(([label, re]) =>
@@ -345,6 +346,9 @@ describe("копія застосунку без AI-патернів", () => {
       aiPatternHits("Пороги підібрані на одному тілі. Слухай себе."),
     ).toEqual(["афоризм-закривач «Слухай себе»"]);
     expect(aiPatternHits("Без спаму. Без автосписань.")).toHaveLength(1);
+    expect(aiPatternHits("Пиши далі. Саме так це й лагодиться.")).toHaveLength(
+      1,
+    );
     expect(aiPatternHits("паузи, нагадування та чесні серії")).toEqual([
       "кліше «чесні»",
     ]);
@@ -360,6 +364,13 @@ describe("копія застосунку без AI-патернів", () => {
         "Внесок і повернення не рахуються ні витратою, ні доходом.",
       ),
     ).toEqual([]);
+  });
+
+  it("текст JSX видно і перед виразом, і після нього", () => {
+    const texts = (src: string) =>
+      [...src.matchAll(JSX_TEXT)].map((m) => (m[1] ?? "").trim());
+    expect(texts("<p>Слухай себе. {count}</p>")).toContain("Слухай себе.");
+    expect(texts("<p>{count} Слухай себе.</p>")).toContain("Слухай себе.");
   });
 
   it("у src немає AI-патернів поза текстом для моделі", () => {
