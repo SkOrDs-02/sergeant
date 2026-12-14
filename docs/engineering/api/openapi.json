@@ -2326,6 +2326,63 @@
         }
       }
     },
+    "/api/nutrition/photo-feedback": {
+      "post": {
+        "summary": "Записати збережену версію страви для датасету фото",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoFeedback"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/nutrition/parse-pantry": {
       "post": {
         "summary": "Розпарсити вільнорядковий список комори у структурний",
@@ -6869,6 +6926,9 @@
           "healthDataConsent": {
             "type": "boolean"
           },
+          "aiTrainingConsent": {
+            "type": "boolean"
+          },
           "activeModules": {
             "anyOf": [
               {
@@ -7782,6 +7842,102 @@
         },
         "required": ["image_base64"],
         "description": "POST /api/nutrition/refine-photo — Q&A + portion override."
+      },
+      "PhotoFeedback": {
+        "type": "object",
+        "properties": {
+          "image_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "grams": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 20000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kcal": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 50000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "protein_g": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "fat_g": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "carbs_g": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "grams",
+                "kcal",
+                "protein_g",
+                "fat_g",
+                "carbs_g"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["image_sha256", "items"],
+        "additionalProperties": false,
+        "description": "POST /api/nutrition/photo-feedback — версія людини для кадру в датасеті фото страв."
       },
       "ParsePantry": {
         "type": "object",
@@ -9796,6 +9952,10 @@
                 "default": false,
                 "type": "boolean"
               },
+              "aiTrainingConsent": {
+                "default": true,
+                "type": "boolean"
+              },
               "activeModules": {
                 "default": null,
                 "anyOf": [
@@ -9884,6 +10044,7 @@
               "sergeantNudges",
               "pushDailyCap",
               "healthDataConsent",
+              "aiTrainingConsent",
               "activeModules",
               "hubPrefs",
               "updatedAt"
@@ -10321,6 +10482,10 @@
             "default": false,
             "type": "boolean"
           },
+          "aiTrainingConsent": {
+            "default": true,
+            "type": "boolean"
+          },
           "activeModules": {
             "default": null,
             "anyOf": [
@@ -10409,6 +10574,7 @@
           "sergeantNudges",
           "pushDailyCap",
           "healthDataConsent",
+          "aiTrainingConsent",
           "activeModules",
           "hubPrefs",
           "updatedAt"

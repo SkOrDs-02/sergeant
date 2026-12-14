@@ -188,6 +188,11 @@ const RefinePhoto = schemas.RefinePhotoSchema.meta({
   id: "RefinePhoto",
   description: "POST /api/nutrition/refine-photo — Q&A + portion override.",
 });
+const PhotoFeedback = schemas.PhotoFeedbackSchema.meta({
+  id: "PhotoFeedback",
+  description:
+    "POST /api/nutrition/photo-feedback — версія людини для кадру в датасеті фото страв.",
+});
 const ParsePantry = schemas.ParsePantrySchema.meta({
   id: "ParsePantry",
   description: "POST /api/nutrition/parse-pantry — вільний текст коморою.",
@@ -718,6 +723,7 @@ export const namedSchemas = {
   AiMemoryDeleteResponse,
   AnalyzePhoto,
   RefinePhoto,
+  PhotoFeedback,
   ParsePantry,
   PantryCategoryResolve,
   PantryCategoryResolveResponse,

@@ -238,6 +238,30 @@ export interface NutritionBackupUploadResponse {
   savedAt: number;
 }
 
+/**
+ * Відповідь `POST /api/nutrition/photo-feedback`. `stored: false` - не
+ * помилка: збір вимкнено, кадр протух чи пару вже закрито.
+ */
+export interface NutritionPhotoFeedbackResponse {
+  stored: boolean;
+}
+
+/** Позиція, як її збережено в журнал після фото-аналізу. */
+export interface NutritionPhotoFeedbackItem {
+  name: string;
+  grams: number | null;
+  kcal: number | null;
+  protein_g: number | null;
+  fat_g: number | null;
+  carbs_g: number | null;
+}
+
+export interface NutritionPhotoFeedbackBody {
+  /** SHA-256 (hex) рядка `image_base64.trim()`, який ішов в analyze-photo. */
+  image_sha256: string;
+  items: NutritionPhotoFeedbackItem[];
+}
+
 export interface NutritionBackupDownloadResponse {
   ok: true;
   blob: unknown;
@@ -261,6 +285,13 @@ export interface NutritionEndpoints {
     body: unknown,
     opts?: NutritionRequestOptions,
   ) => Promise<NutritionPhotoResponse>;
+  /**
+   * Версія людини для датасету фото страв. Не списує квоту; клієнт шле у
+   * фоні й відповідь ігнорує.
+   */
+  photoFeedback: (
+    body: NutritionPhotoFeedbackBody,
+  ) => Promise<NutritionPhotoFeedbackResponse>;
   recommendRecipes: (
     body: unknown,
     opts?: NutritionRequestOptions,
@@ -322,6 +353,11 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
         "/api/nutrition/refine-photo",
         body,
         opts,
+      ),
+    photoFeedback: (body) =>
+      postNutrition<NutritionPhotoFeedbackResponse>(
+        "/api/nutrition/photo-feedback",
+        body,
       ),
     recommendRecipes: (body, opts) =>
       postNutrition<NutritionRecipesResponse>(

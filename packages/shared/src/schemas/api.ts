@@ -138,6 +138,14 @@ export const UserPreferencesSchema = z.object({
    */
   healthDataConsent: z.boolean().default(false),
   /**
+   * Окрема згода: фото страв і виправлення людини зберігаються як датасет
+   * для навчання моделі (міграція 187). Opt-out за рішенням власника
+   * 2026-12-14: дефолт `true`, як у колонки, але збір іде лише з кадрів, які
+   * й так пройшли гейт `healthDataConsent`. `.default(true)` з тієї ж
+   * rolling-deploy причини, що й сусіди: збігається з DEFAULT колонки.
+   */
+  aiTrainingConsent: z.boolean().default(true),
+  /**
    * Модулі, які людина лишила активними на хабі (браузерний аудит
    * 2026-08-05, знахідка B2 — частина 2). До міграції 116 цей вибір жив
    * ЛИШЕ в локальному KV (`hub_onboarding_vibes_v1` на web, MMKV на
@@ -215,6 +223,7 @@ export const UserPreferencesPatchSchema = z
     sergeantNudges: z.boolean().optional(),
     pushDailyCap: z.number().int().min(0).max(PUSH_DAILY_CAP_MAX).optional(),
     healthDataConsent: z.boolean().optional(),
+    aiTrainingConsent: z.boolean().optional(),
     /**
      * Відсутнє поле = «не чіпай вибір»; `null` = «прибери серверний
      * вибір» (повернення до локального); масив = новий вибір.
@@ -947,6 +956,35 @@ export const AnalyzePhotoSchema = z.object({
     .optional(),
   locale: Locale,
 });
+
+/**
+ * Одна позиція в журналі, якою людина закрила фото-аналіз: назва, вага й КБЖВ
+ * рівно такі, як збережено. Межі щедрі (сімейна каструля борщу), але скінченні.
+ */
+const PhotoFeedbackItemSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    grams: z.number().finite().nonnegative().max(20_000).nullable(),
+    kcal: z.number().finite().nonnegative().max(50_000).nullable(),
+    protein_g: z.number().finite().nonnegative().max(5_000).nullable(),
+    fat_g: z.number().finite().nonnegative().max(5_000).nullable(),
+    carbs_g: z.number().finite().nonnegative().max(5_000).nullable(),
+  })
+  .strict();
+
+/**
+ * /api/nutrition/photo-feedback: що людина зберегла в журнал після
+ * фото-аналізу (спека `nutrition-photo-training-dataset.md`). Кадр
+ * впізнається за SHA-256 рядка `image_base64.trim()`, тим самим виразом, що й
+ * гранти refine (`photoRefineGrant.ts`), тож фото вдруге не їде.
+ */
+export const PhotoFeedbackSchema = z
+  .object({
+    image_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    items: z.array(PhotoFeedbackItemSchema).min(1).max(20),
+  })
+  .strict();
+export type PhotoFeedbackBody = z.infer<typeof PhotoFeedbackSchema>;
 
 /**
  * B25: стеля серіалізованого `prior_result` у refine-photo, у БАЙТАХ UTF-8.
