@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 /**
  * Шов `providerPrefs` для стенду `eval:models` (замір fp4-ендпойнтів
  * 2026-11-19). Прод поле не передає, тож головна властивість — без нього
- * тіло прод-запиту байт-у-байт відоме (deny + квантизація від 8 біт). Явні
+ * тіло прод-запиту байт-у-байт відоме (deny + квантизація від 8 біт + обхід
+ * Baidu + ZDR, дефолт `OPENROUTER_ZDR=on` з 2026-12-14). Явні
  * `quantizations`/`ignore` стенду перемагають дефолтний список, інакше стенд
  * не зміг би міряти інші варіанти.
  */
@@ -53,7 +54,7 @@ afterEach(() => {
 });
 
 describe("OpenRouterProvider — providerPrefs (лише для стенду)", () => {
-  it("без параметра тіло прод-запиту рівно таке (deny + квантизація від 8 біт + обхід Baidu)", async () => {
+  it("без параметра тіло прод-запиту рівно таке (deny + квантизація від 8 біт + обхід Baidu + ZDR)", async () => {
     const fetchMock = stubGateway();
     await new OpenRouterProvider("k").generate(BASE);
     expect(sentBody(fetchMock)).toBe(
@@ -67,6 +68,7 @@ describe("OpenRouterProvider — providerPrefs (лише для стенду)", 
         usage: { include: true },
         provider: {
           data_collection: "deny",
+          zdr: true,
           quantizations: ["fp8", "mxfp8", "fp16", "bf16", "fp32", "unknown"],
           ignore: ["baidu"],
         },
@@ -89,6 +91,7 @@ describe("OpenRouterProvider — providerPrefs (лише для стенду)", 
       quantizations: ["fp8", "unknown"],
       ignore: ["relace"],
       data_collection: "deny",
+      zdr: true,
     });
   });
 
@@ -99,7 +102,11 @@ describe("OpenRouterProvider — providerPrefs (лише для стенду)", 
       providerPrefs: { ignore: [] },
     });
     const body = JSON.parse(sentBody(fetchMock)) as Record<string, unknown>;
-    expect(body["provider"]).toEqual({ ignore: [], data_collection: "deny" });
+    expect(body["provider"]).toEqual({
+      ignore: [],
+      data_collection: "deny",
+      zdr: true,
+    });
   });
 
   it("лише ignore від стенду: дефолтний список квантизацій не додається", async () => {
@@ -112,6 +119,7 @@ describe("OpenRouterProvider — providerPrefs (лише для стенду)", 
     expect(body["provider"]).toEqual({
       ignore: ["relace"],
       data_collection: "deny",
+      zdr: true,
     });
   });
 });
