@@ -111,7 +111,9 @@ describe("LoginForm", () => {
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "user@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Забули пароль/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Не памʼятаєш пароль/ }),
+    );
 
     expect(onForgotPassword).toHaveBeenCalledWith("user@example.com");
   });
@@ -203,11 +205,11 @@ describe("LoginForm", () => {
     expect(password.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("«Забули пароль?» стоїть у DOM після поля пароля (email -> пароль -> забули)", () => {
+  it("«Не памʼятаєш пароль?» стоїть у DOM після поля пароля (email -> пароль -> забули)", () => {
     render(<LoginForm onForgotPassword={vi.fn()} showForgot={false} />);
     const email = screen.getByLabelText("Email");
     const password = screen.getByLabelText("Пароль");
-    const forgot = screen.getByRole("button", { name: "Забули пароль?" });
+    const forgot = screen.getByRole("button", { name: "Не памʼятаєш пароль?" });
     const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(email.compareDocumentPosition(password) & FOLLOWING).toBeTruthy();
     expect(password.compareDocumentPosition(forgot) & FOLLOWING).toBeTruthy();

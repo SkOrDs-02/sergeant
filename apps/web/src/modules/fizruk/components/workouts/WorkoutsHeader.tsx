@@ -50,15 +50,15 @@ export function WorkoutsHeader({
             : "Журнал"
           : "Тренування";
 
-  // bv-first-pull-gaps: поки копія ще не наздогнала акаунт, «Перше
-  // тренування – попереду» неправда: журнал просто ще їде з хмари.
+  // bv-first-pull-gaps: поки копія ще не наздогнала акаунт, «Тренувань
+  // ще немає» неправда: журнал просто ще їде з хмари.
   const firstPullPhase = useFirstCloudPullPhase();
   const emptySubtitle =
     firstPullPhase === "loading"
       ? coreMessages.firstCloudPull.loadingTitle
       : firstPullPhase === "failed"
         ? coreMessages.firstCloudPull.failedTitle
-        : "Перше тренування – попереду";
+        : "Тренувань ще немає";
   const homeSubtitle =
     activeWorkout && !activeWorkout.endedAt
       ? `Активне · ${(activeWorkout.items || []).length} ${pluralExercises(

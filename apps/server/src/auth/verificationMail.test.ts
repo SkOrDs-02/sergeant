@@ -237,7 +237,7 @@ describe("accountExistsMail (sec-46)", () => {
     });
     const mail = m.accountExistsMail();
     expect(mail.text).not.toContain("http");
-    expect(mail.text).toContain("«Забули пароль?»");
+    expect(mail.text).toContain("«Не памʼятаєш пароль?»");
   });
 });
 

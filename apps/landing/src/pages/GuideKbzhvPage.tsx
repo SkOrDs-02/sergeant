@@ -132,8 +132,8 @@ export default function GuideKbzhvPage() {
         <section>
           <h2 className={h2}>Скільки похибки можна собі дозволити</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Похибка, однакова щодня, тренду не ламає. Ламає та, що стрибає між
-            способами запису, докладніше в{" "}
+            Чому для порівняння тижнів важливо записувати страву щоразу тим
+            самим способом, докладніше в{" "}
             <a
               href="/guides/foto-kalorii"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
@@ -143,9 +143,9 @@ export default function GuideKbzhvPage() {
             .
           </p>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Якщо один запис займає більше 20 секунд, на третьому тижні ти його
-            не зробиш. Повний тиждень приблизних записів дає кращу картину, ніж
-            три бездоганні дні і тиша до понеділка.
+            Якщо щодня заново набираєш склад того самого сніданку, збережи його
+            як рецепт. У формі прийому він стоїть у «Моїх рецептах», і лишається
+            вказати, скільки зʼїв.
           </p>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Перші кілька днів цифри виглядають хаотично: ти ще калібруєш і себе,
