@@ -5233,6 +5233,13 @@
       "canonical_owner": "docs/work/specs/nutrition-norm-without-login.md"
     },
     {
+      "old_path": "docs/work/specs/nutrition-photo-training-dataset.md",
+      "new_path": "docs/work/specs/nutrition-photo-training-dataset.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-photo-training-dataset.md"
+    },
+    {
       "old_path": "docs/work/specs/nutrition-plan-cross-device.md",
       "new_path": "docs/work/specs/nutrition-plan-cross-device.md",
       "action": "keep",
