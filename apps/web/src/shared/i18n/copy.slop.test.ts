@@ -10,7 +10,12 @@ import {
   NEGATION_STACK,
 } from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
-import { lineOf, literalsIn, webCopySources } from "./__tests__/webCopySources";
+import {
+  lineOf,
+  literalsIn,
+  stripComments,
+  webCopySources,
+} from "./__tests__/webCopySources";
 
 /**
  * Гейт тону застосунку: кириличний рядковий літерал, що закінчується окликом.
@@ -327,6 +332,21 @@ const MODEL_FACING: Record<string, string> = {
     "заголовки секцій контексту чату для моделі",
 };
 
+/**
+ * Юридичні документи `webCopySources` пропускає (регістр інший для решти
+ * тестів копії), але AI-патерни там так само вичищені: редакція 2026-12-14.
+ */
+function* legalSources(): Generator<{ rel: string; clean: string }> {
+  const dir = path.join(SRC, "core/legal");
+  for (const f of readdirSync(dir)) {
+    if (!/^[a-zA-Z]+\.ts$/.test(f)) continue;
+    yield {
+      rel: `core/legal/${f}`,
+      clean: stripComments(readFileSync(path.join(dir, f), "utf8")),
+    };
+  }
+}
+
 /** Текст JSX між тегами й виразами: `<p>Текст {n}</p>` і `<p>{n} текст</p>`. */
 const JSX_TEXT = /[>}]([^<>{}]+)(?=[<{])/g;
 
@@ -375,7 +395,7 @@ describe("копія застосунку без AI-патернів", () => {
 
   it("у src немає AI-патернів поза текстом для моделі", () => {
     const hits: string[] = [];
-    for (const { rel, clean } of webCopySources()) {
+    for (const { rel, clean } of [...webCopySources(), ...legalSources()]) {
       if (rel in MODEL_FACING) continue;
       const chunks = [
         ...literalsIn(clean),
