@@ -130,9 +130,17 @@ beforeEach(() => {
   executeActionsMock.mockReset();
   consumeSseMock.mockReset();
   speakMock.mockReset();
+  // Справжній `speak` вмикає стан «говорю» з події старту озвучення.
+  speakMock.mockImplementation(
+    (_text: string, handlers?: { onStart?: () => void }) => {
+      handlers?.onStart?.();
+    },
+  );
   flags.isPro = true;
   flags.online = true;
   localStorage.clear();
+  // Озвучення відповіді на голос вимкнене, доки людина його не ввімкне.
+  localStorage.setItem("hub_prefs_v1", JSON.stringify({ voiceReplyTts: true }));
 });
 
 afterEach(() => {
@@ -377,8 +385,19 @@ describe("useChatSend — TTS paths", () => {
     await act(async () => {
       await result.current.send("привіт", true /* fromVoice */);
     });
-    expect(speakMock).toHaveBeenCalledWith("Привіт!");
+    expect(speakMock).toHaveBeenCalledWith("Привіт!", expect.anything());
     expect(result.current.speaking).toBe(true);
+  });
+
+  it("fromVoice=true без увімкненого налаштування відповідь не озвучує", async () => {
+    localStorage.removeItem("hub_prefs_v1");
+    sendMock.mockResolvedValue({ text: "Привіт!" });
+    const { result } = renderWithCapture();
+    await act(async () => {
+      await result.current.send("привіт", true /* fromVoice */);
+    });
+    expect(speakMock).not.toHaveBeenCalled();
+    expect(result.current.speaking).toBe(false);
   });
 
   it("auto-TTS via stored key triggers speak when VOICE_KEYWORDS match", async () => {
@@ -388,7 +407,7 @@ describe("useChatSend — TTS paths", () => {
     await act(async () => {
       await result.current.send("голосом розкажи мені");
     });
-    expect(speakMock).toHaveBeenCalledWith("Ось відповідь.");
+    expect(speakMock).toHaveBeenCalledWith("Ось відповідь.", expect.anything());
     localStorage.removeItem("sergeant:hub-chat:auto-tts:v1");
   });
 });

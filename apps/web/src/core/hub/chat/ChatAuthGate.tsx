@@ -41,7 +41,7 @@ export function ChatAuthGate() {
             Сержант працює після входу
           </p>
           <p className="text-style-body text-muted leading-snug">
-            Я відповідаю на основі твоїх даних, тому потрібен акаунт.
+            Сержант відповідає на основі твоїх даних, тому потрібен акаунт.
           </p>
         </div>
       </div>

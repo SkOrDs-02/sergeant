@@ -382,7 +382,7 @@ export function AssetForm({
               role="status"
             >
               Це старий запис у {newAsset.currency}. Валюту не змінюю без
-              реального курсу, а суму поки не враховую в загальному капіталі.
+              реального курсу. Суму поки не враховую в загальному капіталі.
             </p>
           )}
           {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (

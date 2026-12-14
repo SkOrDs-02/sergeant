@@ -1,4 +1,5 @@
 import { safeReadLS } from "@shared/lib/storage/storage";
+import { HUB_PREF_VOICE_REPLY_TTS, readHubPref } from "../../settings/hubPrefs";
 
 /**
  * Тексти й прапорці конвеєра надсилання HubChat, винесені з `useChatSend.ts`
@@ -16,4 +17,13 @@ export const HUB_CHAT_HELP_TEXT = [
 
 export function isAutoTtsEnabled(): boolean {
   return safeReadLS<boolean>(AUTO_TTS_ENABLED_KEY) === true;
+}
+
+/**
+ * Чи озвучувати відповідь на повідомлення, надиктоване голосом. Вимкнено,
+ * доки людина сама не ввімкне в налаштуваннях: постійний голос у відповідь
+ * заважає (рішення власника 2026-12-14).
+ */
+export function isVoiceReplyTtsEnabled(): boolean {
+  return readHubPref<boolean>(HUB_PREF_VOICE_REPLY_TTS, false);
 }

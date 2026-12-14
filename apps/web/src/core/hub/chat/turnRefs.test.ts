@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../lib/hubChatUtils";
+import { historyHasFileContent } from "./fileTurn";
 import {
   TURN_REFS_HEADING,
   TURN_REFS_MAX_CHARS,
   collectTurnRefs,
-  historyHasFileContent,
   lastTurnRefs,
   turnRefsField,
   withTurnRefs,

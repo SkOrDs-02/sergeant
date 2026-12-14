@@ -88,6 +88,6 @@ describe("DayLogSheet — межа аркуша", () => {
     expect(
       screen.queryByRole("region", { name: `Записи за ${today}` }),
     ).toBeNull();
-    expect(screen.getByText("Поки немає записів")).toBeTruthy();
+    expect(screen.getByText("За цей день записів немає")).toBeTruthy();
   });
 });

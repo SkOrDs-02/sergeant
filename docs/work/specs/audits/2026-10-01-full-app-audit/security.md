@@ -1,7 +1,7 @@
 # Аудит 2026-10-01 · Безпека та доступ
 
 > **Status:** Active. 63 кластери (97 знахідок) за першопричиною. Загальний план, метод і обмеження — у [README](./README.md).
-> **Last touched:** 2026-12-14 by @claude (sec-50 для вебу, sec-51, sec-52 закрито); 2026-11-23 by @claude (sec-53: IP прод-сервера прибрано з доказів sec-01 і XFF); 2026-11-22 by @claude (sec-39: клас 23 іде в Sentry рівня warning); 2026-11-22 by @claude (рішення власника по решті питань беклогу); 2026-11-21 by @claude (рішення власника по кластерах, раунди 5–10); раніше перевірено 2026-10-02.
+> **Last touched:** 2026-12-14 by @claude (sec-50 закрито й для лендінга); 2026-12-14 by @claude (sec-50 для вебу, sec-51, sec-52 закрито); 2026-11-23 by @claude (sec-53: IP прод-сервера прибрано з доказів sec-01 і XFF); 2026-11-22 by @claude (sec-39: клас 23 іде в Sentry рівня warning); 2026-11-22 by @claude (рішення власника по решті питань беклогу); 2026-11-21 by @claude (рішення власника по кластерах, раунди 5–10); раніше перевірено 2026-10-02.
 > **Next review:** 2027-01-21
 > **Spec-lint:** skip. Реєстр знахідок аудиту, не специфікація реалізації.
 
@@ -3535,7 +3535,7 @@ docker-compose.yml:38 `- "5432:5432"`; ops/docker-compose.ops.yml:17 `"127.0.0.1
 
 ### `sec-50` [info] CSP script-src ширший, ніж потрібно: wildcard \*.posthog.com і зайві Sentry CDN-хости, Report-Only нічого не ловить, meta-CSP у проді теж діє
 
-- **Стан:** закрито для вебу (2026-12-14): `script-src` у `apps/web/vercel.json` і meta-CSP `index.html` звужено до `https://eu-assets.i.posthog.com` (asset-хост posthog-js 1.399 для EU `api_host`, `RequestRouter.endpointFor("assets")`), Sentry CDN-хости прибрано, бо `@sentry/react` іде в бандлі без CDN-лоадера; хибний коментар у `index.html` виправлено (браузер застосовує обидві політики); Report-Only знято ще 2026-10-03; гейт `src/test/cspMonitoringAllowlist.test.ts` забороняє wildcard у `script-src`. Лендінг (`apps/landing/vercel.json`, `https://*.posthog.com`) лишається відкритим окремим кроком
+- **Стан:** закрито (2026-12-14). Веб: `script-src` у `apps/web/vercel.json` і meta-CSP `index.html` звужено до `https://eu-assets.i.posthog.com` (asset-хост posthog-js 1.399 для EU `api_host`, `RequestRouter.endpointFor("assets")`), Sentry CDN-хости прибрано, бо `@sentry/react` іде в бандлі без CDN-лоадера; хибний коментар у `index.html` виправлено (браузер застосовує обидві політики); Report-Only знято ще 2026-10-03; гейт `src/test/cspMonitoringAllowlist.test.ts` забороняє wildcard у `script-src`. Лендінг: `script-src` у `apps/landing/vercel.json` звужено так само до `'self' https://eu-assets.i.posthog.com` (та сама posthog-js 1.399 з EU `api_host`), гейт `apps/landing/src/lib/csp.test.ts` тримає точний список джерел і забороняє wildcard
 - **Перевірка:** підтверджено · **Зусилля:** S · **Область:** web+landing: CSP
 - **Де:** apps/web/vercel.json:41-46; apps/landing/vercel.json (Content-Security-Policy); apps/web/index.html:55-90
 - **Першопричина:** script-src обох сайтів дозволяє https://_.posthog.com, а веб ще \_.sentry-cdn.com, \*.sentry.io і js.sentry-cdn.com, хоча Sentry бандлиться з npm. Report-Only є строгим надмножинним варіантом enforced-політики. Коментар index.html:59 хибно стверджує, що meta-CSP у проді невидимий.

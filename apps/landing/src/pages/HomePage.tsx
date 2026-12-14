@@ -1,3 +1,4 @@
+import { FREE_LIMITS } from "../content/freeLimitsClaim";
 import SiteLayout from "../components/SiteLayout";
 import TelegramCta from "../components/TelegramCta";
 import {
@@ -162,14 +163,14 @@ export default function HomePage() {
                 href="/pomichnyk#limity"
                 className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
-                20 запитів до Сержанта щотижня
+                {FREE_LIMITS.aiActions} запитів до ШІ щотижня
               </a>{" "}
               · дані твої,{" "}
               <a
                 href="/vyhid"
                 className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
-                забрати можна будь-коли
+                як їх забрати
               </a>
             </p>
           </div>

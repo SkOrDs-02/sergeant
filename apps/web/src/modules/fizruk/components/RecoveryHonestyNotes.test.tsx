@@ -116,7 +116,9 @@ describe("RecoveryHonestyNotes", () => {
     );
     const details = container.querySelector("details")!;
     expect(details.open).toBe(false);
-    const summary = screen.getByText("Спостереження, не медична порада");
+    const summary = screen.getByText(
+      "Орієнтовна оцінка без медичних висновків",
+    );
     expect(details.querySelector("summary")!.contains(summary)).toBe(true);
     expect(details.querySelector("summary")!.textContent).not.toMatch(
       /на одному тілі|до лікаря/,

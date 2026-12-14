@@ -42,6 +42,7 @@ import {
   CANCELLED_BY_USER_TEXT,
   HUB_CHAT_HELP_TEXT,
   isAutoTtsEnabled,
+  isVoiceReplyTtsEnabled,
 } from "./chatSendText";
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
@@ -51,12 +52,8 @@ import {
   runSecondToolRound,
 } from "./secondToolRound";
 import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
-import {
-  historyForServer,
-  historyHasFileContent,
-  turnRefsField,
-  withTurnRefs,
-} from "./turnRefs";
+import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
+import { isFileTurn } from "./fileTurn";
 import {
   useDestructiveConfirm,
   type UseDestructiveConfirmResult,
@@ -292,8 +289,10 @@ export function useChatSend({
   const focusInputRef = useRef<(() => void) | null>(null);
 
   const maybeSpeak = useCallback((text: string) => {
-    speak(text);
-    setSpeaking(true);
+    speak(text, {
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   }, []);
 
   // Лічильник ходів, що ще несуть preset. Ref, а не state: `send`
@@ -362,8 +361,7 @@ export function useChatSend({
       }
 
       const shouldSpeak =
-        fromVoice ||
-        lastWasVoice.current ||
+        ((fromVoice || lastWasVoice.current) && isVoiceReplyTtsEnabled()) ||
         (isAutoTtsEnabled() && VOICE_KEYWORDS.test(msg));
       lastWasVoice.current = false;
 
@@ -407,8 +405,7 @@ export function useChatSend({
       let history = historyForServer(withoutInterrupted(next));
       // Хід, на якому модель бачить вміст файлу (щойно прикладеного чи ще
       // в історії): кожен запис чекає згоди людини.
-      const fileTurn =
-        files.length > 0 || historyHasFileContent(withoutInterrupted(next));
+      const fileTurn = isFileTurn(files.length, withoutInterrupted(next));
 
       // Fresh AbortController per send. If a previous one is still
       // alive (shouldn't be — `send` guards on `loading`) we abort it

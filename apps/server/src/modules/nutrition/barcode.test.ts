@@ -80,6 +80,7 @@ const budgetMock = vi.hoisted(() =>
   ),
 );
 vi.mock("./upstreamBudget.js", () => ({
+  UPSTREAM_BUDGET_EXHAUSTED: "UpstreamBudgetExhaustedError",
   tryConsumeUpstreamBudget: budgetMock,
   // Та сама семантика, що в модулі: вичерпаний бюджет кидає помилку з
   // іменем, за яким її відрізняє каскад.
@@ -381,7 +382,7 @@ describe("barcode handler", () => {
       vi.resetModules();
     });
 
-    it("вичерпаний глобальний бюджет UPCitemdb: апстрім не викликається, відповідь 503 без кешу, а не 404 (rel-35, G5)", async () => {
+    it("вичерпаний глобальний бюджет UPCitemdb після авторитетного miss OFF: апстрім не викликається, 404 без кешу (rel-35)", async () => {
       budgetMock.mockImplementation(
         async (upstream) => upstream !== "upcitemdb",
       );
@@ -391,10 +392,10 @@ describe("barcode handler", () => {
         .mockResolvedValueOnce(USDA_MISS);
       const res1 = mockRes();
       await handler(asReq({ barcode: "1234567890123" }), res1);
-      // «Не питали» не означає «немає в базі»: той самий 503, що й збій
-      // джерела, і без публічного кешу роутера.
-      expect(res1.statusCode).toBe(503);
-      expect(res1.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
+      // OFF відповів, а UPCitemdb пропущений лише за квотою: людина бачить
+      // «не знайдено» і йде в ручне введення, але без публічного кешу.
+      expect(res1.statusCode).toBe(404);
+      expect(res1.body).toMatchObject({ code: "BARCODE_NOT_FOUND" });
       expect(res1.headers["Cache-Control"]).toBe("no-store");
       const urls = vi.mocked(global.fetch).mock.calls.map((c) => String(c[0]));
       expect(urls).toHaveLength(2);
@@ -464,6 +465,65 @@ describe("barcode handler", () => {
         product: { source: "usda" },
       });
       expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("OFF miss, USDA 429, UPCitemdb miss → 404 «не знайдено» без кешу, а не 503", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(OFF_MISS)
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 429 }))
+        .mockResolvedValueOnce(UPCITEMDB_MISS);
+      const res1 = mockRes();
+      await handler(asReq({ barcode: "0818290015938" }), res1);
+      expect(res1.statusCode).toBe(404);
+      expect(res1.body).toMatchObject({ code: "BARCODE_NOT_FOUND" });
+      expect(res1.headers["Cache-Control"]).toBe("no-store");
+
+      // Miss-sentinel не записаний: коли ліміт USDA спаде, той самий код
+      // знову проходить каскад, а не віддається з кешу.
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(OFF_MISS)
+        .mockResolvedValueOnce(USDA_HIT);
+      const res2 = mockRes();
+      await handler(asReq({ barcode: "0818290015938" }), res2);
+      expect(res2.statusCode).toBe(200);
+      expect(res2.body).toMatchObject({ product: { source: "usda" } });
+    });
+
+    it("OFF miss, USDA 500 → 503: справжній збій джерела лишається «бази не відповідають»", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(OFF_MISS)
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 500 }))
+        .mockResolvedValueOnce(UPCITEMDB_MISS);
+      const res = mockRes();
+      await handler(asReq({ barcode: "4820086635547" }), res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
+    });
+
+    it("OFF 403, USDA 429, UPCitemdb miss → 503: відмова OFF не є авторитетним miss", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 403 }))
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 429 }))
+        .mockResolvedValueOnce(UPCITEMDB_MISS);
+      const res = mockRes();
+      await handler(asReq({ barcode: "4820086635547" }), res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
+    });
+
+    it("OFF 429, USDA і UPCitemdb miss → 503: без відповіді OFF «не знайдено» не кажемо", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(mockFetchResponse({ ok: false, status: 429 }))
+        .mockResolvedValueOnce(USDA_MISS)
+        .mockResolvedValueOnce(UPCITEMDB_MISS);
+      const res = mockRes();
+      await handler(asReq({ barcode: "4820086635547" }), res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body).toMatchObject({ code: "BARCODE_SOURCES_UNAVAILABLE" });
     });
 
     it("всі три upstream кидають → 503 «бази не відповідають», а не 404", async () => {
