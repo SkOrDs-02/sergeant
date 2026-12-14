@@ -50,6 +50,42 @@ describe("listFinykItems", () => {
     expect(out).toContain("800");
   });
 
+  it("підписка показує наступне списання, а без операцій не вигадує останнє", () => {
+    const out = list("subscriptions") as string;
+    expect(out).toMatch(
+      /Netflix[^;]*наступне списання \d{2}\.\d{2} \((через \d+ дн\.|сьогодні)\)/,
+    );
+    expect(out).toMatch(/Спортзал[^;]*наступне списання \d{2}\.\d{2}/);
+    expect(out).not.toContain("останнє списання");
+  });
+
+  it("підписка зі списанням за ключовим словом показує останнє списання", () => {
+    const d = new Date();
+    const iso = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    seed({
+      subscriptions: [
+        {
+          id: "s3",
+          name: "Спотіфай",
+          expectedAmount: 9900,
+          billingDay: 3,
+          keyword: "spotify",
+        },
+      ],
+      manualExpenses: [
+        {
+          id: "m1",
+          date: iso,
+          amount: 99,
+          description: "SPOTIFY AB",
+          category: "subs",
+        },
+      ],
+    });
+    const out = list("subscriptions") as string;
+    expect(out).toContain("останнє списання");
+  });
+
   it("активи з id", () => {
     expect(list("assets")).toContain("Депозит (id:a1)");
   });
@@ -82,6 +118,24 @@ describe("editSubscription", () => {
     expect(first.find((s) => s["id"] === "s1")!["amount"]).toBe(300);
     const second = write.mock.calls[1]![1] as Array<Record<string, unknown>>;
     expect(second.find((s) => s["id"] === "s2")!["expectedAmount"]).toBe(90000);
+  });
+
+  it("keyword: задає, знімає порожнім рядком, undo повертає", () => {
+    const out = sub({
+      sub_id: "s1",
+      keyword: " netflix ",
+    }) as ChatActionUndoableResult;
+    expect(out.result).toContain("ключове слово «netflix»");
+    const set = write.mock.calls[0]![1] as Array<Record<string, unknown>>;
+    expect(set.find((s) => s["id"] === "s1")!["keyword"]).toBe("netflix");
+    seed({
+      subscriptions: [{ id: "s1", name: "Netflix", keyword: "netflix" }],
+    });
+    sub({ sub_id: "s1", keyword: "" });
+    const cleared = write.mock.calls[1]![1] as Array<Record<string, unknown>>;
+    expect(cleared[0]).not.toHaveProperty("keyword");
+    out.undo?.();
+    expect(write).toHaveBeenCalledTimes(3);
   });
 
   it("remove видаляє, undo повертає", () => {

@@ -504,7 +504,7 @@ export const FINYK_TOOLS: AnthropicTool[] = [
   {
     name: "edit_subscription",
     description:
-      "Змінити або видалити підписку (id з list_finyk_items): name, amount в грн, day_of_month. remove=true видаляє.",
+      "Змінити або видалити підписку (id з list_finyk_items): name, amount в грн, day_of_month, keyword. remove=true видаляє.",
     input_schema: {
       type: "object",
       properties: {
@@ -512,6 +512,11 @@ export const FINYK_TOOLS: AnthropicTool[] = [
         name: { type: "string", description: "Нова назва" },
         amount: { type: "number", description: "Нова сума в грн" },
         day_of_month: { type: "number", description: "День списання 1-31" },
+        keyword: {
+          type: "string",
+          description:
+            "Слово з опису банківської операції, за яким підписка сама знаходить списання; порожній рядок знімає",
+        },
         remove: { type: "boolean", description: "true видаляє" },
       },
       required: ["sub_id"],

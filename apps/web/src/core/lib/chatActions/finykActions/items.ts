@@ -3,6 +3,10 @@
 // 2026-12-03). Усі id, які потребують записи, віддає `list_finyk_items`.
 import { formatNumberUk } from "@sergeant/shared";
 import { rawManualId } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import { buildFinykFlowSchedule } from "@sergeant/finyk-domain/domain/flowSchedule";
+import { getLastTxForSubscription } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { toKyivISODate } from "@sergeant/shared";
+import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { resolveExpenseCategoryMeta } from "../../../../modules/finyk/utils";
 import { readReceiptLinks } from "../../../../modules/finyk/lib/receiptLinks";
 import { isReceiptPantryApplied } from "../../../../modules/nutrition/lib/receiptPantry";
@@ -32,6 +36,8 @@ interface SubRow {
   expectedAmount?: unknown;
   dayOfMonth?: unknown;
   billingDay?: unknown;
+  keyword?: unknown;
+  linkedTxId?: unknown;
   [k: string]: unknown;
 }
 
@@ -43,8 +49,89 @@ function subAmountUah(sub: SubRow): number | null {
 }
 
 function subDay(sub: SubRow): number | null {
-  const day = Number(sub.dayOfMonth ?? sub.billingDay);
+  const day = Number(sub.billingDay ?? sub.dayOfMonth);
   return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
+interface CanonSub {
+  id: string;
+  billingDay?: number;
+  expectedAmount?: number;
+  keyword?: string;
+  linkedTxId?: string;
+  currency?: string;
+}
+
+/**
+ * Старі підписки, створені чатом, мають `amount` (грн) і `dayOfMonth`.
+ * Доменну нормалізацію ще не злито, тож для розрахунку розкладу
+ * підставляємо канонічні поля локально.
+ */
+function withCanonicalShape(sub: SubRow): CanonSub {
+  const day = Number(sub.billingDay ?? sub.dayOfMonth);
+  const amt = Number(sub.amount);
+  const expected = Number(sub.expectedAmount);
+  const out: CanonSub = { id: sub.id };
+  if (Number.isInteger(day) && day >= 1 && day <= 31) out.billingDay = day;
+  if (Number.isFinite(expected) && expected > 0) out.expectedAmount = expected;
+  else if (Number.isFinite(amt) && amt > 0) {
+    out.expectedAmount = Math.round(amt * 100);
+  }
+  if (typeof sub.keyword === "string") out.keyword = sub.keyword;
+  if (typeof sub.linkedTxId === "string") out.linkedTxId = sub.linkedTxId;
+  if (typeof sub["currency"] === "string") out.currency = sub["currency"];
+  return out;
+}
+
+function dayKeyDdMm(key: string): string {
+  const [, m, d] = key.split("-");
+  return `${d}.${m}`;
+}
+
+function ddmm(ms: number): string {
+  const [, m, d] = toKyivISODate(ms).split("-");
+  return `${d}.${m}`;
+}
+
+function daysWord(n: number): string {
+  if (n === 0) return "сьогодні";
+  if (n < 0) return `прострочено на ${-n} дн.`;
+  return `через ${n} дн.`;
+}
+
+/** «наступне списання DD.MM (через N дн.)» і «останнє списання DD.MM». */
+function chargeHints(subs: SubRow[]): string[] {
+  let txs: ReturnType<typeof readFinykStatsContext>["txs"] = [];
+  try {
+    txs = readFinykStatsContext().txs;
+  } catch {
+    txs = [];
+  }
+  const flowTxs = txs.map((t) => ({
+    id: String(t.id ?? ""),
+    amount: Number(t.amount) || 0,
+    time: t.time,
+    description: t.description,
+  }));
+  const canon = subs.map(withCanonicalShape);
+  const flows = buildFinykFlowSchedule({
+    subscriptions: canon,
+    manualDebts: [],
+    transactions: flowTxs,
+    nowMs: Date.now(),
+  }).subscriptionFlows;
+  return canon.map((s, i) => {
+    const flow = flows[i];
+    const parts: string[] = [];
+    if (flow) {
+      parts.push(
+        `наступне списання ${dayKeyDdMm(flow.dueDayKey)} (${daysWord(flow.daysLeft)})`,
+      );
+    }
+    const last = getLastTxForSubscription(s, flowTxs);
+    if (last?.time) parts.push(`останнє списання ${ddmm(last.time * 1000)}`);
+    return parts.length ? ` · ${parts.join(", ")}` : "";
+  });
 }
 
 function capped(rows: string[], total: number): string {
@@ -82,10 +169,12 @@ export function listFinykItems(action: ListFinykItemsAction): ChatActionResult {
   if (kind === "subscriptions") {
     const subs = cache.subscriptions as SubRow[];
     if (subs.length === 0) return "Підписок немає.";
-    const rows = subs.slice(0, LIST_CAP).map((s) => {
+    const shown = subs.slice(0, LIST_CAP);
+    const hints = chargeHints(shown);
+    const rows = shown.map((s, i) => {
       const amount = subAmountUah(s);
       const day = subDay(s);
-      return `${s.name || "без назви"} (id:${s.id})${amount !== null ? ` · ${formatNumberUk(amount)} грн` : ""}${day ? ` · ${day}-го числа` : ""}`;
+      return `${s.name || "без назви"} (id:${s.id})${amount !== null ? ` · ${formatNumberUk(amount)} грн` : ""}${day ? ` · ${day}-го числа` : ""}${hints[i] ?? ""}`;
     });
     return `Підписки: ${capped(rows, subs.length)}`;
   }
@@ -161,9 +250,10 @@ export function editSubscription(
       },
     };
   }
-  const { name, amount, day_of_month } = action.input;
+  const { name, amount, day_of_month, keyword } = action.input;
   const patch: Record<string, unknown> = {};
   const changed: string[] = [];
+  let clearKeyword = false;
   if (typeof name === "string" && name.trim()) {
     patch["name"] = name.trim();
     changed.push("назва");
@@ -185,12 +275,27 @@ export function editSubscription(
     if (prev.dayOfMonth !== undefined) patch["dayOfMonth"] = day;
     changed.push(`день ${day}`);
   }
+  if (typeof keyword === "string") {
+    const kw = keyword.trim();
+    if (kw) {
+      patch["keyword"] = kw;
+      changed.push(`ключове слово «${kw}»`);
+    } else {
+      clearKeyword = true;
+      changed.push("ключове слово знято");
+    }
+  }
   if (changed.length === 0) {
-    return "Не вказано, що змінити: потрібне хоч одне з name, amount, day_of_month або remove=true.";
+    return "Не вказано, що змінити: потрібне хоч одне з name, amount, day_of_month, keyword або remove=true.";
   }
   void finykChatWrite(
     "finyk_subs",
-    subs.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    subs.map((s) => {
+      if (s.id !== id) return s;
+      const next: SubRow = { ...s, ...patch };
+      if (clearKeyword) delete next.keyword;
+      return next;
+    }),
   );
   return {
     result: `Підписку «${title}» оновлено: ${changed.join(", ")} (id:${id})`,
