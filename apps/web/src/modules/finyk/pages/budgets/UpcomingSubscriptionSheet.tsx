@@ -144,7 +144,7 @@ function CandidatesBody({
                     : null,
                 )
               }
-              className="focus-ring touch-target min-h-[44px] w-full rounded-xl border border-line bg-panel px-3 py-2.5 text-left flex items-center justify-between gap-3"
+              className="focus-ring touch-target min-h-[44px] w-full rounded-lg border border-line bg-panel px-3 py-2.5 text-left flex items-center justify-between gap-3"
             >
               <span className="min-w-0">
                 <span className="block text-style-body truncate">
