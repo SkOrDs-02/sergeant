@@ -1,0 +1,63 @@
+name: PR size
+
+# Owner: @klas149. М'який гейт розміру PR (REVIEW.md § 7): лише попередження,
+# мерж не блокує і не є required-чеком.
+#
+# Навіщо: із 60 PR за 26.11-14.12.2026 сім мали понад 150 змінених файлів.
+# Такий PR не перевірить ні AI-рецензент, ні людина, а CodeRabbit пропускає
+# його повністю. Пороги рахуються без lock-файлу, снапшотів і згенерованих
+# артефактів, бо вони не потребують ревю.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  size:
+    name: PR size (soft gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      MAX_FILES: "40"
+      MAX_LINES: "1500"
+    steps:
+      - name: Count reviewable changes
+        run: |
+          set -euo pipefail
+          : > files.tsv
+          page=1
+          while :; do
+            batch=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100&page=${page}" \
+              --jq '.[] | [.filename, (.additions + .deletions)] | @tsv')
+            [ -z "$batch" ] && break
+            printf '%s\n' "$batch" >> files.tsv
+            page=$((page + 1))
+            [ "$page" -gt 30 ] && break
+          done
+          grep -Ev '(^|/)pnpm-lock\.yaml[[:blank:]]|/__snapshots__/|\.snap[[:blank:]]|(^|/)openapi[^/]*\.(json|ya?ml)[[:blank:]]|^docs/governance/pr-ledger/' files.tsv > reviewable.tsv || true
+          files=$(wc -l < reviewable.tsv | tr -d ' ')
+          lines=$(awk -F'\t' '{s += $2} END {print s + 0}' reviewable.tsv)
+          total=$(wc -l < files.tsv | tr -d ' ')
+          {
+            echo "### PR size"
+            echo ""
+            echo "| | Факт | Поріг |"
+            echo "|---|---|---|"
+            echo "| Файлів для ревю | ${files} (усього ${total}) | ${MAX_FILES} |"
+            echo "| Змінених рядків для ревю | ${lines} | ${MAX_LINES} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$files" -gt "$MAX_FILES" ] || [ "$lines" -gt "$MAX_LINES" ]; then
+            echo "::warning title=PR завеликий для ревю::${files} файлів і ${lines} рядків для ревю (пороги ${MAX_FILES} і ${MAX_LINES}). Розбий PR за поверхнями, див. REVIEW.md § 7."
+          else
+            echo "Розмір у межах: ${files} файлів, ${lines} рядків."
+          fi

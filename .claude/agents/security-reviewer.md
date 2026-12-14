@@ -46,6 +46,8 @@ If you cannot confirm the anchor, drop the finding rather than guessing a line. 
 
 ## Report format
 
+Severity levels, the verification pass and the final PR comment are defined once in [`REVIEW.md`](../../REVIEW.md) (§4-§6); the lead (local `sergeant-review-squad` or the CI reviewer `.github/workflows/ai-review.yml`) merges your findings into that format. Keep your own report in the shape below.
+
 Group by Hard Rule number. Each finding: `file:line`, exact snippet, severity (always BLOCKER). "✅ None" under a clean rule. Send findings to the lead.
 
 ## Навігація по коду
