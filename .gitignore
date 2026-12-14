@@ -94,3 +94,7 @@ bash.exe.stackdump
 # після кожного мерджу (рішення власника 2026-10-01, див.
 # docs/governance/governance/doc-freshness.md § «Чому дашборд не комітиться»).
 docs/governance/governance/freshness-dashboard.html
+
+# memanto memory sync writes MEMORY.md into each session cwd; it holds private
+# agent memory and must never land in this public repo.
+MEMORY.md
