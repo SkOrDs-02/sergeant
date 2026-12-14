@@ -15,6 +15,7 @@
     "./openapi": "./src/openapi/index.ts",
     "./test-utils": "./src/test-utils.ts",
     "./lib/pii": "./src/lib/pii.ts",
+    "./lib/copySlop": "./src/lib/copySlop.ts",
     "./lib/analyticsEvents": "./src/lib/analyticsEvents.ts",
     "./lib/landingAttribution": "./src/lib/landingAttribution.ts"
   },

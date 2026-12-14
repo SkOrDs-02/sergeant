@@ -81,12 +81,19 @@ export const MIN_DEPRECATION_DAYS = 14;
  * застосовує незалежні GDPR-redaction та avatar DDL у стабільному
  * лексикографічному порядку. Виняток лише для цих двох назв: третій
  * 160-файл і далі помилка; нова міграція має взяти наступний номер.
+ *
+ * 2026-12-14: #1810 і #1808 змерджені один за одним; обидва взяли 186.
+ * Перший міг уже доїхати в прод, тож імена лишаються. Міграції незалежні:
+ * `186_ai_usage_daily_speech_buckets` міняє CHECK у `ai_usage_daily`,
+ * `186_finyk_merchant_category_cache` створює нову таблицю.
  */
 export const APPLIED_DUPLICATE_FILENAMES = new Set([
   "091_privat_connection.sql",
   "091_telegram_beta_survey.sql",
   "160_gdpr_cleanup_email_redaction.sql",
   "160_user_avatars.sql",
+  "186_ai_usage_daily_speech_buckets.sql",
+  "186_finyk_merchant_category_cache.sql",
 ]);
 
 /**

@@ -185,11 +185,11 @@ describe("FinykScanEntryPoints", () => {
     expect(onOpenAuth).not.toHaveBeenCalled();
   });
 
-  it("анонім бачить підпис «Потрібен акаунт» на «Чек» і «Документи»", () => {
+  it("анонім бачить підпис «Доступно після входу» на «Чек» і «Документи»", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     renderEntryPoints();
     fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(screen.getAllByText("Потрібен акаунт")).toHaveLength(2);
+    expect(screen.getAllByText("Доступно після входу")).toHaveLength(2);
   });
 
   it("анонім, який тапає «Документи», теж отримує onOpenAuth", () => {

@@ -13,6 +13,7 @@ import {
 } from "@sergeant/finyk-domain/domain/trends";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type {
@@ -74,6 +75,7 @@ export function useMonthlyTrend(
   fetchRange?: FetchBankRange,
 ): MonthlyTrend {
   const bank: readonly Transaction[] = useFinykMirrorTransactions();
+  const modelDecisions = useMerchantModelDecisions();
   // Денний ключ у залежностях: вкладка, відкрита через північ, отримує
   // новий день і місяць на першому ж рендері, а не лише зі зміною даних.
   const dayKey = getKyivDayKey();
@@ -119,6 +121,7 @@ export function useMonthlyTrend(
         txCategories ?? {},
         merchantRules,
         customCategories ?? [],
+        modelDecisions,
       ),
       customCategories: customCategories ?? [],
       categoryId,
@@ -145,5 +148,6 @@ export function useMonthlyTrend(
     excludedStatTxIds,
     hiddenTxIds,
     categoryId,
+    modelDecisions,
   ]);
 }

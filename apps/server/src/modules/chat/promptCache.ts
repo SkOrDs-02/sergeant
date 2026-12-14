@@ -16,7 +16,7 @@ import {
 import { MORE_TOOLS_TOOL } from "./toolDefs/moreTools.js";
 import { toolScopeScreen } from "./chatToolScope.js";
 import { HEALTH_CONSENT_SYSTEM_NOTE } from "./healthGate.js";
-import { isStateMutatingTool, type DashboardModuleId } from "@sergeant/shared";
+import type { DashboardModuleId } from "@sergeant/shared";
 import { wrapAndScanUserContext } from "./toolOutputWrapping.js";
 import {
   buildToolSearchPayload,
@@ -375,8 +375,26 @@ export function buildSynthesisToolsPayload(
 }
 
 /**
- * Інструменти другого раунду (С-2 (б), `chatSecondRound.ts`): усі інструменти
- * запису, які цей хід мав би й так (той самий зріз модулів і згоди на дані про
+ * Інструменти запису, заради яких існує другий раунд (С-2 (б)): дії над
+ * операцією, знайденою `find_transaction`. Явний allowlist, а не «усе, що
+ * пише»: інакше після пошуку моделі відкривались би нагадування, памʼять,
+ * чужі модулі й решта запису, яких людина в цьому ході не просила
+ * (аудит безпеки 2026-12). Нові дії над операцією додаються сюди свідомо.
+ */
+export const SECOND_ROUND_WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "change_category",
+  "batch_categorize",
+  "hide_transaction",
+  "delete_transaction",
+  "update_transaction",
+  "split_transaction",
+  "annotate_transaction",
+]);
+
+/**
+ * Інструменти другого раунду (С-2 (б), `chatSecondRound.ts`): інструменти
+ * запису з `SECOND_ROUND_WRITE_TOOL_NAMES`, які цей хід мав би й так (той
+ * самий зріз модулів і згоди на дані про
  * здоровʼя, що на першому ході), плюс визначення інструментів першого раунду,
  * чиї `tool_use` лежать у розмові (той самий аргумент, що в
  * `buildSynthesisToolsPayload`: payload без їхніх схем живим запитом не
@@ -394,7 +412,9 @@ export function buildSecondRoundToolsPayload(
   const registry = filterToolsByHealthConsent(
     filterToolsByActiveModules(TOOLS, activeModules),
     healthConsent,
-  ).filter((t) => isStateMutatingTool(t.name) || used.has(t.name));
+  ).filter(
+    (t) => SECOND_ROUND_WRITE_TOOL_NAMES.has(t.name) || used.has(t.name),
+  );
   const base = env.CHAT_STRICT_TOOLS
     ? keepStrictTrueOnly(registry)
     : stripStrictModeForAnthropic(registry);

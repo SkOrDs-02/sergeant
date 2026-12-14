@@ -58,6 +58,8 @@ export function RecoveryFocusCard({
     [rec.avoid, musclesUk],
   );
 
+  const hasHistory = Object.values(rec.by).some((row) => row.lastAt != null);
+
   const atlasButton = (
     <Button
       variant="outline"
@@ -74,12 +76,7 @@ export function RecoveryFocusCard({
   return (
     <Card
       as="section"
-      prominence={
-        Object.values(rec.by).some((row) => row.lastAt != null) ||
-        rec.avoid.length > 0
-          ? "hero"
-          : "panel"
-      }
+      prominence={hasHistory || rec.avoid.length > 0 ? "hero" : "panel"}
       tone="fizruk"
       aria-label="Відновлення та фокус тренування"
     >
@@ -163,25 +160,40 @@ export function RecoveryFocusCard({
           )}
 
           <div className="mt-4 pt-3 border-t border-line">
-            <SectionHeading as="p" size="xs" variant="text" className="mb-2">
-              Пріоритет після відпочинку
-            </SectionHeading>
-            <div className="flex flex-wrap gap-2">
-              {focus.map((m) => (
-                <span
-                  key={m.id}
-                  className="px-2.5 py-1 bg-panelHi text-text text-style-caption rounded-lg border border-line"
+            {hasHistory ? (
+              <>
+                <SectionHeading
+                  as="p"
+                  size="xs"
+                  variant="text"
+                  className="mb-2"
                 >
-                  {m.label}
-                  {m.daysSince == null ? "" : ` · ${m.daysSince}д без`}
-                </span>
-              ))}
-              {focus.length === 0 && (
-                <span className="text-style-caption text-muted">
-                  Додай завершені тренування, зʼявиться пріоритет груп.
-                </span>
-              )}
-            </div>
+                  Пріоритет після відпочинку
+                </SectionHeading>
+                <div className="flex flex-wrap gap-2">
+                  {focus.map((m) => (
+                    <span
+                      key={m.id}
+                      className="px-2.5 py-1 bg-panelHi text-text text-style-caption rounded-lg border border-line"
+                    >
+                      {m.label}
+                      {m.daysSince == null ? "" : ` · ${m.daysSince}д без`}
+                    </span>
+                  ))}
+                  {focus.length === 0 && (
+                    <span className="text-style-caption text-muted">
+                      Додай завершені тренування, зʼявиться пріоритет груп.
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="text-style-caption text-muted">
+                Порада зʼявиться після першого тренування.
+              </p>
+            )}
+            {/* Травми наповнюють `avoid` і без тренувань: цей рядок не
+                залежить від історії. */}
             {avoid.length > 0 && (
               <p className="text-style-caption text-muted mt-3 leading-relaxed">
                 <span className="font-semibold text-text">Почекати:</span>{" "}

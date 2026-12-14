@@ -218,7 +218,21 @@ export const ANTHROPIC_PRICING_USD_PER_MTOK: Record<
     cacheWrite: 0.21,
     cacheRead: 0.075,
   },
-  // Уточнення категорії комори (`env/aiRoutingEnv.ts::
+  // Вкладення чату, основна модель (`OPENROUTER_ATTACHMENTS_MODEL`).
+  // Ендпойнти 2026-12-12 (Google Vertex і AI Studio): стандартні 0.25/1.50,
+  // cache write 0.0833, cache read 0.025. Дешевші 0.125/0.75 це flex, дорожчі
+  // 0.45/2.70 priority: без `service_tier` запит іде на стандартний.
+  "google/gemini-3.1-flash-lite": {
+    input: 0.25,
+    output: 1.5,
+    cacheWrite: 0.0833,
+    cacheRead: 0.025,
+  },
+  // Вкладення чату, запасна модель (`OPENROUTER_ATTACHMENTS_FALLBACK_MODEL`).
+  // Ендпойнти 2026-12-12 від 8 біт (fp4 і mxfp4 відсікає
+  // `OPENROUTER_QUANTIZATION_FLOOR`): максимум 0.58/2.40 (Crusoe), cache read
+  // 0.03; ціни запису кешу немає → = input.
+  // Та сама модель уточнює категорію комори (`env/aiRoutingEnv.ts::
   // OPENROUTER_PANTRY_CATEGORY_MODEL`, рішення власника 2026-12-13, OD-33).
   // Ендпойнти 2026-12-13 під межею 8 біт (fp8 і без позначки; fp4 і mxfp4
   // відкинуто): максимум вхід і вихід 0.58/2.40 (Crusoe fp8/fast), cache

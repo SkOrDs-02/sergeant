@@ -19,9 +19,17 @@ const NOISE_RATIO = 2.5;
 /** Перші мілісекунди не рахуємо: там тап по кнопці й розгін мікрофона. */
 const WARMUP_MS = 300;
 /** Стільки гучних кадрів поспіль треба, щоб повірити, що це мова, а не стук. */
-const VOICED_FRAMES_TO_TRUST = 3;
+const VOICED_FRAMES_TO_TRUST = 2;
 /** Пауза після мови, після якої запис завершується. */
-export const SILENCE_STOP_MS = 1400;
+export const SILENCE_STOP_MS = 1000;
+/**
+ * Кадр рахується голосом, лише якщо він не набагато тихіший за найгучніше
+ * почуте. На iPhone шум кімнати між словами плаває і сам перелазив через
+ * поріг від фону, тож пауза тяглась довше за задуману.
+ */
+const PEAK_RATIO = 0.2;
+/** Пік повільно згасає, щоб один вигук не заглушив решту запису. */
+const PEAK_DECAY = 0.99;
 
 export interface SilenceDetector {
   /** Повертає `true`, коли після мови настала достатня пауза. */
@@ -38,6 +46,7 @@ export function createSilenceDetector(
   let voicedRun = 0;
   let heard = false;
   let lastVoiceAt = 0;
+  let peak = 0;
 
   const threshold = () =>
     Math.min(
@@ -52,11 +61,15 @@ export function createSilenceDetector(
       // тож мінімум тримається на рівні кімнати.
       if (rms < noise) noise = rms;
       if (now - startedAt < WARMUP_MS) return false;
-      if (rms > threshold()) {
+      peak *= PEAK_DECAY;
+      if (rms > Math.max(threshold(), peak * PEAK_RATIO)) {
         voicedRun += 1;
         if (voicedRun >= VOICED_FRAMES_TO_TRUST) {
           heard = true;
           lastVoiceAt = now;
+          // Пік росте лише з підтвердженої мови: одиночний стук не має
+          // заглушити фразу, що йде за ним.
+          if (rms > peak) peak = rms;
         }
       } else {
         voicedRun = 0;

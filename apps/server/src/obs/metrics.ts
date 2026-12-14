@@ -42,6 +42,7 @@ export {
   aiQuotaFailOpenTotal,
   aiQuotaCircuitOpenTotal,
   transcribeUsdCapEventsTotal,
+  speechUsdCapEventsTotal,
   syncConflictsTotal,
   pushSendsTotal,
   barcodeLookupsTotal,

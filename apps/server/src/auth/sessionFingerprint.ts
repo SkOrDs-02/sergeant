@@ -56,9 +56,15 @@ export function ipPrefix(ip: string | null | undefined): string | null {
     }
     return trimmed;
   }
-  const family = isIP(trimmed);
+  // IPv4-mapped IPv6 (`::ffff:203.0.113.42`) віддає Node на dual-stack
+  // сокеті. Як IPv6 воно розгорталось би в `0:0:0:0::/64`, тобто всі
+  // IPv4-клієнти злипались би в один префікс і drift між ними був би
+  // невидимий; тому зводимо до IPv4 /24.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(trimmed)?.[1];
+  const address = mapped && isIP(mapped) === 4 ? mapped : trimmed;
+  const family = isIP(address);
   if (family === 4) {
-    const parts = trimmed.split(".");
+    const parts = address.split(".");
     if (parts.length !== 4) return null;
     return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
   }
@@ -96,6 +102,8 @@ function expandIpv6Prefix(addr: string): string {
   const prefix = allGroups.slice(0, 4).map(canonicalGroup).join(":");
   return `${prefix}::`;
 }
+
+const UNSPECIFIED_V6_PREFIX = "0:0:0:0::/64";
 
 export interface FingerprintInputs {
   storedUserAgent: string | null | undefined;
@@ -152,8 +160,14 @@ export function detectFingerprintDrift({
     !!currentUserAgent &&
     storedUserAgent !== currentUserAgent;
 
+  // `0:0:0:0::/64` про мережу не каже нічого: так до 2026-12-14 зберігались
+  // IPv4-mapped адреси (`::ffff:a.b.c.d`), і так само дає loopback. Сесія
+  // такий префікс не переписує, тож без пропуску кожен її запит давав би drift.
   const ipDrift =
-    !!storedIpPrefix && !!currentIpPrefix && storedIpPrefix !== currentIpPrefix;
+    !!storedIpPrefix &&
+    storedIpPrefix !== UNSPECIFIED_V6_PREFIX &&
+    !!currentIpPrefix &&
+    storedIpPrefix !== currentIpPrefix;
 
   if (!uaDrift && !ipDrift) return null;
 

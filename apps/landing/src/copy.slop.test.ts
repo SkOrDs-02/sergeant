@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ANTITHESIS,
+  CYRILLIC_LETTER,
+  META_HONESTY,
+} from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
 import routeMeta from "./lib/routeMeta.json";
 import { ROUTE_PAGES } from "./routing/routes";
@@ -19,7 +24,8 @@ import { ROUTE_PAGES } from "./routing/routes";
  *
  * Для коротких сторінок густина на 100 слів вироджується (одна антитеза
  * на 130-словній головній – уже 0,77), тож у кожного порогу є абсолютний
- * мінімум: слоган «рахує, а не читає лекцій» лишається за рішенням §8 п. 2.
+ * мінімум. Слоган «рахує, а не читає лекцій», що жив за рішенням §8 п. 2,
+ * прибрано з hero рішенням власника 2026-12-14 (аудит слопу 2026-12-13).
  */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 
@@ -86,17 +92,12 @@ const PAGES: Record<string, { files: string[]; words: number }> = {
   "/404": { files: ["pages/NotFoundPage.tsx"], words: 400 },
 };
 
-const L = "[а-яіїєґА-ЯІЇЄҐʼ]";
+const L = CYRILLIC_LETTER;
 
 const DASH = / – /g;
-/** «X, а не Y», «, а Y.» як поворот, «не X, а Y» (крім «а ти / а я»). */
-const ANTITHESIS = new RegExp(
-  `(?:,| )а не |, а (?!ти(?!${L})|я(?!${L}))[^,.;]{1,50}[.;]|(?<!${L})не [^,.;]{2,70}, а `,
-  "giu",
-);
+// ANTITHESIS («X, а не Y», «, а Y.» як поворот, «не X, а Y») і META_HONESTY
+// спільні з гейтом застосунку: `@sergeant/shared/lib/copySlop`.
 const CHESN = /чесн/gi;
-const META_HONESTY =
-  /чесна відповідь|скажу прямо|пишу це прямо|каж(?:е|у) (?:це )?прямо|Чесно:|чесно каж|це чесн|чесний опис|чесна межа|чесно мовчить/giu;
 /** Інженерний стоп-список; «борг» – лише з малої літери, бо є шкала Борга. */
 const JARGON = new RegExp(
   `aria-label|промпт|(?<!${L})тест(?:ом|и|ами|ів|у)?(?!${L})|батч|ендпоінт|windows-1251|Атвотер|(?<!${L})у коді(?!${L})|ратиф|(?<!${L})канон|(?<!${L})гейт|(?<!${L})коміт|прапорц`,
@@ -147,7 +148,7 @@ function words(text: string): number {
 
 function headings(src: string): string {
   return [...src.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)]
-    .map((m) => m[1] ?? "")
+    .map((m) => (m[1] ?? "").replace(/\s+/g, " ").trim())
     .join("\n");
 }
 
@@ -156,6 +157,10 @@ describe("регекси ловлять рівно ті конструкції, 
     expect(count("Це облік, а не банкінг.", ANTITHESIS)).toBe(1);
     expect(
       count("Не десять днів взагалі, а десять днів роботи.", ANTITHESIS),
+    ).toBe(1);
+    // Заголовок без крапки: перевірка h1/h2 дописує її в кінець рядка.
+    expect(
+      count("Харчування: що рахує код, а що вгадує модель.", ANTITHESIS),
     ).toBe(1);
     expect(count("Серія це переживає, а ти нічого не робиш.", ANTITHESIS)).toBe(
       0,
@@ -197,6 +202,17 @@ describe("тон сайту в межах порогів аудиту копії
       check(
         "«чесн*» у h1/h2",
         count(sources.map(headings).join("\n"), CHESN),
+        0,
+      );
+      // Антитеза в заголовку – найвидніше місце сторінки, і саме там вона
+      // читається як шаблон (аудит слопу 2026-12-13; рішення власника
+      // 2026-12-14 вичитати сайт на AI-патерни повністю).
+      check(
+        "антитез у h1/h2",
+        count(
+          sources.map(headings).join("\n").replace(/\s*$/gm, "."),
+          ANTITHESIS,
+        ),
         0,
       );
       check("мета-чесності", count(text, META_HONESTY), 0);

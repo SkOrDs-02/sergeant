@@ -44,6 +44,45 @@ export interface Subscription {
   expectedAmount?: number | undefined;
 }
 
+/**
+ * Стара форма підписки, яку до 2026-12-14 писав чат (`recurring_expense`):
+ * гривні в `amount` і день у `dayOfMonth` замість `expectedAmount` і
+ * `billingDay`. Решта Фініка читає лише канонічні поля, тож така підписка
+ * списувалась «1-го» з невідомою сумою.
+ */
+interface LegacySubscriptionFields {
+  dayOfMonth?: unknown;
+  amount?: unknown;
+}
+
+/**
+ * Канонічна форма підписки при читанні: `billingDay ??= dayOfMonth`,
+ * `expectedAmount ??= round(amount * 100)`. Канонічні поля, якщо вони є,
+ * перемагають. Застосовується на читанні (SQLite-кеш і слот вебу, серверний
+ * push), тож масового переписування записів немає; рядок, який людина
+ * змінить, далі пишеться вже з канонічними полями. Повертає той самий
+ * обʼєкт, коли міняти нічого.
+ */
+export function normalizeSubscriptionShape<S extends object>(sub: S): S {
+  const legacy = sub as S & Subscription & LegacySubscriptionFields;
+  const patch: Partial<Subscription> = {};
+  const hasDay =
+    legacy.billingDay !== undefined &&
+    legacy.billingDay !== null &&
+    String(legacy.billingDay).trim() !== "";
+  if (!hasDay) {
+    const day = Number(legacy.dayOfMonth);
+    if (Number.isInteger(day) && day >= 1 && day <= 31) patch.billingDay = day;
+  }
+  if (!(Number(legacy.expectedAmount) > 0)) {
+    const uah = Number(legacy.amount);
+    if (Number.isFinite(uah) && uah > 0) {
+      patch.expectedAmount = Math.round(uah * 100);
+    }
+  }
+  return Object.keys(patch).length === 0 ? sub : { ...sub, ...patch };
+}
+
 interface Transaction {
   id: string;
   amount: number;

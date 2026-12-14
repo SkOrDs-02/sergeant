@@ -2,13 +2,17 @@ import { cn } from "@shared/lib/ui/cn";
 import { fieldFocus } from "@shared/components/ui/Input";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
+import { isIOS } from "@shared/lib/platform/iosStandalone";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
-import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import { stopReplySpeech, unlockReplySpeech } from "../lib/hubChatCloudSpeech";
+import { VoiceLevelBars } from "@shared/components/ui/voice/VoiceLevelBars";
 import {
   voicePhase,
   voiceStatusText,
 } from "@shared/components/ui/voice/voiceStatusText";
 import { useSpeech } from "../hooks/useSpeech";
+import { isVoiceReplyTtsEnabled } from "../hub/chat/chatSendText";
+import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 import {
   useRef,
   useCallback,
@@ -18,6 +22,8 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
+
+const ATTACH_LABEL = hubChatAttachmentsMessages.attach;
 
 interface ChatInputProps {
   input: string;
@@ -37,6 +43,10 @@ interface ChatInputProps {
    * потім викликає `.focus()`.
    */
   focusInputRef?: MutableRefObject<(() => void) | null>;
+  /** Скріпка вкладень; без обробника кнопки немає. */
+  onAttach?: (() => void) | undefined;
+  /** Є вибрані файли: надіслати можна й без тексту. */
+  hasAttachments?: boolean | undefined;
 }
 
 export function ChatInput({
@@ -50,6 +60,8 @@ export function ChatInput({
   onHelp,
   sendRef,
   focusInputRef,
+  onAttach,
+  hasAttachments = false,
 }: ChatInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -111,13 +123,26 @@ export function ChatInput({
     ? "Зупинити запис"
     : uploading
       ? "Розпізнаю…"
-      : "Голосовий ввід";
+      : starting
+        ? "Скасувати запис"
+        : "Голосовий ввід";
 
   const toggleMic = useCallback(() => {
     setVoiceError(null);
-    unlockTTS();
+    // AI-DANGER: `unlockTTS()` не можна кликати перед стартом запису. Він
+    // програє порожню репліку через `speechSynthesis`, а на iPhone це
+    // перемикає аудіосесію на відтворення саме тоді, коли `getUserMedia`
+    // вмикає мікрофон. Чат був єдиною голосовою поверхнею з цим викликом
+    // і єдиною, де на живому iPhone запис не розпізнавався і не
+    // зупинявся (2026-12-14). На iPhone розблоковуємо озвучення на тапі
+    // зупинки; коли запис завершився сам, відповідь може лишитись без
+    // голосу.
+    // Без увімкненої озвучки відповідей розблоковувати нічого.
+    if (isVoiceReplyTtsEnabled() && (listening || !isIOS())) {
+      unlockReplySpeech();
+    }
     rawToggleMic();
-  }, [rawToggleMic]);
+  }, [listening, rawToggleMic]);
 
   // Розміри тут свідомо в px, а не в rem. Кнопки — іконки фіксованого
   // розміру з 44px floor, а rem-утиліти (`w-11`) при 200% кореневого
@@ -138,9 +163,9 @@ export function ChatInput({
       ) : voiceStatus ? (
         <p
           role="status"
-          data-voice-level={level}
-          className="px-4 pt-2 text-style-caption text-muted"
+          className="px-4 pt-2 flex items-center gap-2 text-style-caption text-muted"
         >
+          {listening ? <VoiceLevelBars level={level} /> : null}
           {voiceStatus}
         </p>
       ) : null}
@@ -171,6 +196,31 @@ export function ChatInput({
             </svg>
           </button>
         </Tooltip>
+        {onAttach && (
+          <button
+            type="button"
+            onClick={onAttach}
+            disabled={loading || !online}
+            className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-panel border-line text-muted hover:text-text hover:border-muted disabled:opacity-40 focus-ring"
+            aria-label={ATTACH_LABEL}
+            title={ATTACH_LABEL}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              focusable="false"
+            >
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+          </button>
+        )}
         <input
           ref={inputRef}
           className={cn(
@@ -198,7 +248,7 @@ export function ChatInput({
           <button
             type="button"
             onClick={() => {
-              stopSpeaking();
+              stopReplySpeech();
               setSpeaking(false);
             }}
             className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-warning/15 border-warning text-warning-strong dark:text-warning motion-safe:animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
@@ -221,13 +271,16 @@ export function ChatInput({
           <button
             type="button"
             onClick={toggleMic}
-            disabled={uploading}
+            // Поки Сержант відповідає, новий запис не починаємо: надіслане
+            // голосом скасувало б відповідь, що ще йде («Запит скасовано»).
+            disabled={uploading || (loading && !listening && !starting)}
             className={cn(
               "size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
               listening
                 ? "bg-danger-strong text-white border-danger-strong motion-safe:animate-pulse"
                 : "bg-panel border-line text-muted hover:text-text hover:border-muted",
               (uploading || starting) && "opacity-40 motion-safe:animate-pulse",
+              loading && !listening && !starting && "opacity-40",
             )}
             title={micLabel}
             aria-label={micLabel}
@@ -258,7 +311,7 @@ export function ChatInput({
           // `mouseup`, і перший тап губився (`keepFieldFocus.ts`).
           {...keepFieldFocusProps}
           onClick={onSend}
-          disabled={loading || !input.trim() || !online}
+          disabled={loading || (!input.trim() && !hasAttachments) || !online}
           className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           aria-label={online ? "Надіслати" : "Надсилання недоступне офлайн"}
           title={online ? "Надіслати" : "Немає інтернету, Сержант офлайн"}

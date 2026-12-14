@@ -18,7 +18,7 @@
  * людини (коли саме «напередодні») вирішує викликач і передає готовий
  * `dueDayKey` у `selectFinykChargesDueOn`.
  */
-import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
+import { deviceDayKey, kyivDayStartMs, toKyivISODate } from "@sergeant/shared";
 import {
   SUBSCRIPTION_PERIOD_MONTHS,
   getSubscriptionAmountMeta,
@@ -47,6 +47,18 @@ function localCalendarDaysBetween(a: Date, b: Date): number {
   const au = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
   const bu = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
   return Math.round((au - bu) / 86_400_000);
+}
+
+/**
+ * Момент початку київського дня, що його дата несе в ЛОКАЛЬНИХ полях
+ * (`new Date(y, m, d)`). `getTime()` такої дати - опівніч пристрою, а не
+ * Києва, тож для порівняння з часом операції її треба перевести.
+ */
+function kyivStartOfLocalDay(d: Date): number {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return kyivDayStartMs(
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+  );
 }
 
 /** Київські частини дати: рік, 1-based місяць, день. */
@@ -124,29 +136,14 @@ export function getSubscriptionDueDate(
   lastChargeSec?: number | null,
   cadence?: SubscriptionCadenceOptions,
 ): Date {
-  const period = normalizeSubscriptionPeriod(cadence?.period);
-  let resolved: SubscriptionCadenceOptions | undefined;
-  if (period !== "monthly") {
-    const billingMonth =
-      normalizeBillingMonth(cadence?.billingMonth) ??
-      (lastChargeSec != null
-        ? kyivParts(lastChargeSec * 1000).month
-        : undefined);
-    if (billingMonth !== undefined) resolved = { period, billingMonth };
-  }
-  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
-  if (lastChargeSec == null) return due;
-  // Перша дата списання не раніше ніж за один період (31 день для місячної,
-  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
-  // сусідніми датами завжди менше. Для місячної це 28-31 день.
-  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
-  const prevDue = getSubscriptionNextBillingDate(
+  const { due, closesFromMs, resolved } = subscriptionCycle(
     billingDay,
-    new Date(due.getTime() - lookbackDays * 86400000),
-    resolved,
+    now,
+    lastChargeSec,
+    cadence,
   );
-  const midpoint = (prevDue.getTime() + due.getTime()) / 2;
-  if (lastChargeSec * 1000 < midpoint) return due;
+  if (lastChargeSec == null) return due;
+  if (lastChargeSec * 1000 < closesFromMs) return due;
   // Наступний день календарно, полудень UTC: +24 год від опівночі пристрою
   // у день переходу з літнього часу чи на пристрої східніше Києва лишались
   // у тому самому київському дні, і цикл не перемикався. `due` несе
@@ -159,6 +156,62 @@ export function getSubscriptionDueDate(
     ),
     resolved,
   );
+}
+
+/**
+ * Поточний цикл підписки: найближча дата списання `due` і момент, з якого
+ * списання вважається оплатою саме цього циклу (середина між попередньою
+ * датою і `due`). Спільне для `getSubscriptionDueDate` і кандидатів на
+ * оплату (`subscriptionCandidates.ts`): операція, раніша за `closesFromMs`,
+ * цикл не закриває, тож пропонувати її як оплату немає сенсу.
+ */
+export function subscriptionCycle(
+  billingDay: number,
+  now: Date,
+  lastChargeSec?: number | null,
+  cadence?: SubscriptionCadenceOptions,
+): {
+  due: Date;
+  closesFromMs: number;
+  resolved: SubscriptionCadenceOptions | undefined;
+} {
+  const period = normalizeSubscriptionPeriod(cadence?.period);
+  let resolved: SubscriptionCadenceOptions | undefined;
+  if (period !== "monthly") {
+    const billingMonth =
+      normalizeBillingMonth(cadence?.billingMonth) ??
+      (lastChargeSec != null
+        ? kyivParts(lastChargeSec * 1000).month
+        : undefined);
+    if (billingMonth !== undefined) resolved = { period, billingMonth };
+  }
+  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
+  // Перша дата списання не раніше ніж за один період (31 день для місячної,
+  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
+  // сусідніми датами завжди менше. Для місячної це 28-31 день.
+  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
+  // Відступ рахується календарно від полудня UTC київського дня `due`:
+  // його опівніч на пристрої східніше Києва ще попередній київський день.
+  const prevDue = getSubscriptionNextBillingDate(
+    billingDay,
+    new Date(
+      Date.UTC(
+        due.getFullYear(),
+        due.getMonth(),
+        due.getDate() - lookbackDays,
+        12,
+      ),
+    ),
+    resolved,
+  );
+  // Середина між київськими опівночами обох дат, а не опівночами пристрою:
+  // інакше межа циклу їхала б на різницю поясів, і списання біля межі
+  // закривало чи не закривало цикл залежно від того, де лежить телефон.
+  return {
+    due,
+    closesFromMs: (kyivStartOfLocalDay(prevDue) + kyivStartOfLocalDay(due)) / 2,
+    resolved,
+  };
 }
 
 /** Підписка, як її зберігає Фінік (`finyk_subscriptions`). */

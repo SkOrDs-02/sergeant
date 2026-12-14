@@ -87,6 +87,7 @@ export const MODULE_EXPORT_TABLES = {
     "fizruk_custom_activities",
     "fizruk_custom_exercises",
     "fizruk_daily_log",
+    "fizruk_exercise_aliases",
     "fizruk_exercise_prefs",
     "fizruk_injuries",
     "fizruk_measurements",
@@ -241,6 +242,12 @@ export const EXPORT_EXCLUSIONS: ReadonlyArray<{
     tables: ["silpo_pantry_skip_counts"],
     reason:
       "Лічильник знятих галочок в аркуші чека Сільпо: підказка, які продукти ти зазвичай не додаєш у комору, а не твої записи. Самі чеки їдуть у секції silpo.",
+  },
+  {
+    group: "sharedMerchantCategories",
+    tables: ["finyk_merchant_category_cache"],
+    reason:
+      "Спільний для всіх довідник «продавець і його категорія», який підбирає модель. У ньому немає ні тебе, ні твоїх операцій, лише назви продавців.",
   },
   {
     group: "serviceQueues",

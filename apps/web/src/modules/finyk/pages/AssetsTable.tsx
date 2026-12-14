@@ -91,7 +91,7 @@ export function AssetsTable({
           iconName="trending-up"
           iconTone="success"
           summary={
-            showBalance ? (
+            totalAssets + totalDebt === 0 ? undefined : showBalance ? (
               <Money amount={totalAssets} signed />
             ) : (
               "\u2022\u2022\u2022\u2022"
@@ -114,7 +114,7 @@ export function AssetsTable({
           iconName="trending-down"
           iconTone="danger"
           summary={
-            showBalance ? (
+            totalAssets + totalDebt === 0 ? undefined : showBalance ? (
               <Money amount={-totalDebt} />
             ) : (
               "\u2022\u2022\u2022\u2022"

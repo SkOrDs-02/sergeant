@@ -37,6 +37,8 @@ const EXIT_MARKERS = [
   "api.anthropic.com",
   "api.voyageai.com",
   "api.groq.com",
+  "api.elevenlabs.io",
+  "tts-rt.soniox.com",
   "openrouter.ai",
   "anthropicMessages(",
   "anthropicMessagesStream(",
@@ -53,6 +55,15 @@ const KNOWN_EXITS: Record<string, string> = {
   // байти голосу, у яких немає полів для редакції. Маскується РЕЗУЛЬТАТ —
   // транскрипт іде далі звичайним шляхом через `invokeLLM`, тобто через
   // `maskGenerateOpts` у `lib/llm/provider.ts`.
+  // Озвучка відповіді чату: текст іде немаскованим свідомо, бо замасковане
+  // число в голосі зробило б відповідь неправдивою. Вихід задекларовано
+  // людині (попередження при вмиканні озвучки) і в `llm-subprocessors.md`.
+  "lib/elevenlabs.ts":
+    "неможливо — текст відповіді озвучується дослівно, вихід задекларовано",
+  "lib/openrouterTts.ts":
+    "неможливо — текст відповіді озвучується дослівно (Gemini TTS через шлюз), вихід задекларовано; data_collection=deny",
+  "lib/sonioxTts.ts":
+    "неможливо — текст відповіді озвучується дослівно, вихід задекларовано",
   "lib/groq.ts": "неможливо — аудіо, маскується вже результат",
   "lib/llm/provider.ts": "маскує сам (maskGenerateOpts) для всіх invokeLLM",
   // Не вихід, а будівник промпту: згадка в docstring-у. Лишаємо в
@@ -84,6 +95,8 @@ const KNOWN_EXITS: Record<string, string> = {
     "неможливо — фото чека (receipts/analyze); замість маски бейдж «розпізнано з фото, перевір суми» на review-екрані (той самий патерн, що nutrition analyze-photo.ts)",
   "modules/finyk/import/visionClient.ts":
     "неможливо — фото скріна банкінгу (import/screenshot/analyze, масове ведення Фаза 2а); замість маски той самий бейдж «розпізнано з фото, перевір суми» на bulk-review, що receipts/visionClient.ts",
+  "modules/attachments/visionClient.ts":
+    "неможливо — фото й скріни, надіслані в чат (chat/attachments/recognize); замість маски попередження про приватність перед першим вкладенням і картка з даними на перевірку перед записом",
   // Не вихід, а докстрінг-згадка `anthropicMessages({allowOpenRouter:true})`
   // для контексту (LLM_RECEIPT_PROVIDER). Той самий випадок, що
   // lib/mcc/batchPrompt.ts вище — лишаємо в реєстрі свідомо.

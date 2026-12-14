@@ -342,7 +342,7 @@ describe("AuthPage — mode switching", () => {
       </MemoryRouter>,
     );
 
-    for (const name of [/Немає акаунту/, /Забули пароль/]) {
+    for (const name of [/Немає акаунту/, /Не памʼятаєш пароль/]) {
       const cls = screen.getByRole("button", { name }).className;
       expect(cls).toContain("text-brand-strong");
       expect(cls).not.toMatch(/(^|\s)dark:text-/);
@@ -440,7 +440,9 @@ describe("AuthPage — UX polish (autoFocus / password toggle / a11y)", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Забули пароль/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Не памʼятаєш пароль/ }),
+    );
 
     const forgotEmail = screen.getByLabelText(
       "Email для скидання",
@@ -461,7 +463,9 @@ describe("AuthPage — UX polish (autoFocus / password toggle / a11y)", () => {
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "user@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Забули пароль/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Не памʼятаєш пароль/ }),
+    );
 
     const forgotEmail = screen.getByLabelText(
       "Email для скидання",
@@ -514,7 +518,9 @@ describe("AuthPage — forgot password (UX roast 2026-Q2 A14)", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Забули пароль/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Не памʼятаєш пароль/ }),
+    );
     fireEvent.change(screen.getByLabelText("Email для скидання"), {
       target: { value: "alice@example.com" },
     });
@@ -544,7 +550,9 @@ describe("AuthPage — forgot password (UX roast 2026-Q2 A14)", () => {
         </MemoryRouter>,
       );
 
-      fireEvent.click(screen.getByRole("button", { name: /Забули пароль/ }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /Не памʼятаєш пароль/ }),
+      );
       fireEvent.change(screen.getByLabelText("Email для скидання"), {
         target: { value: "alice@example.com" },
       });

@@ -22,7 +22,7 @@ import {
   CHAT_HISTORY_WRITE_DEBOUNCE_MS,
   normalizeStoredMessages,
 } from "../../lib/hubChatUtils";
-import { stopSpeaking } from "../../lib/hubChatSpeech";
+import { stopReplySpeech } from "../../lib/hubChatCloudSpeech";
 
 type ChatMessage = HubChatSession["messages"][number];
 
@@ -286,7 +286,7 @@ export function useChatSessions(): UseChatSessionsResult {
   // session. It starts with ZERO messages: `normalizeStoredMessages` adds
   // no intro (PR-A7), the quick-action chips in the composer do that job.
   const handleCreateSession = useCallback(() => {
-    stopSpeaking();
+    stopReplySpeech();
     persistCurrentMessages();
     const fresh = createSession();
     fresh.title = "Нова бесіда";
@@ -307,7 +307,7 @@ export function useChatSessions(): UseChatSessionsResult {
         setHistoryOpen(false);
         return;
       }
-      stopSpeaking();
+      stopReplySpeech();
       persistCurrentMessages();
       const target = sessions.find((s) => s.id === id);
       if (!target) return;

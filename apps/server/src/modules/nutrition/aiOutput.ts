@@ -27,6 +27,22 @@ export function makeAiBadOutputError(
   );
 }
 
+/**
+ * Модель уперлася в `max_tokens` (OpenRouter `finish_reason: "length"`,
+ * Anthropic `stop_reason: "max_tokens"`). Такий вивід обірваний посеред JSON,
+ * і хендлер віддає 502 `AI_BAD_OUTPUT`; без окремого логу це не відрізнити від
+ * сміття у відповіді моделі.
+ */
+export function isMaxTokensCut(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const r = raw as {
+    stop_reason?: unknown;
+    choices?: Array<{ finish_reason?: unknown } | undefined>;
+  };
+  if (r.stop_reason === "max_tokens") return true;
+  return Array.isArray(r.choices) && r.choices[0]?.finish_reason === "length";
+}
+
 /** Розібраний JSON має форму обʼєкта чи масиву (не `null`, не примітив). */
 export function isParsedJson(parsed: unknown): boolean {
   return parsed !== null && typeof parsed === "object";

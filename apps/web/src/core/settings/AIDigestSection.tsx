@@ -3,12 +3,22 @@
  * Status: Active
  */
 import { useState } from "react";
-import { useHubPref, HUB_PREF_MONDAY_AUTO } from "./hubPrefs";
+import {
+  useHubPref,
+  HUB_PREF_MONDAY_AUTO,
+  HUB_PREF_VOICE_REPLY_TTS,
+  HUB_PREF_CLOUD_VOICE,
+  HUB_PREF_CLOUD_VOICE_PROVIDER,
+} from "./hubPrefs";
+import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { settingsSectionTitle } from "../hub/settingsSectionsCatalog";
 import { useWeeklyDigest } from "../insights/useWeeklyDigest";
 import { IosInstallPushHint } from "@shared/components/ui/IosInstallPushHint";
 import { requestNotificationPermission } from "@shared/hooks/useModuleReminder";
 import { usePushNotifications } from "@shared/hooks/usePushNotifications";
+import { SPEECH_PROVIDER_IDS } from "@sergeant/api-client";
+import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
+import { Segmented } from "@shared/components/ui/Segmented";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { isIOSBrowserTab } from "@shared/lib/platform/iosStandalone";
@@ -50,6 +60,28 @@ export function AIDigestSection() {
     HUB_PREF_MONDAY_AUTO,
     true,
   );
+
+  const [voiceReplyTts, setVoiceReplyTts] = useHubPref<boolean>(
+    HUB_PREF_VOICE_REPLY_TTS,
+    false,
+  );
+
+  const [cloudVoice, setCloudVoice] = useHubPref<boolean>(
+    HUB_PREF_CLOUD_VOICE,
+    false,
+  );
+  const [cloudVoiceNoticeOpen, setCloudVoiceNoticeOpen] = useState(false);
+  const [cloudVoiceProvider, setCloudVoiceProvider] = useHubPref<string>(
+    HUB_PREF_CLOUD_VOICE_PROVIDER,
+    "",
+  );
+
+  // Вмикання йде лише через попередження: текст відповіді виходить до
+  // стороннього сервісу (рішення власника 2026-12-14).
+  const handleToggleCloudVoice = (next: boolean) => {
+    if (next) setCloudVoiceNoticeOpen(true);
+    else setCloudVoice(false);
+  };
 
   // Живе на сервері, а не в localStorage: цей прапорець читає серверний
   // шедулер тоді, коли жодного клієнта не запущено.
@@ -139,6 +171,55 @@ export function AIDigestSection() {
           onChange={handleToggleMondayAuto}
         />
       </SettingsSubGroup>
+
+      {isVoiceInputEnabled() && (
+        <SettingsSubGroup variant="bounded" title={sergeantCopy.voiceTitle}>
+          <ToggleRow
+            label={sergeantCopy.voiceReplyToggleLabel}
+            description={sergeantCopy.voiceReplyToggleDescription}
+            checked={voiceReplyTts}
+            onChange={setVoiceReplyTts}
+          />
+          <ToggleRow
+            label={sergeantCopy.cloudVoiceToggleLabel}
+            description={sergeantCopy.cloudVoiceToggleDescription}
+            checked={cloudVoice}
+            onChange={handleToggleCloudVoice}
+          />
+          {cloudVoice && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              <span className="text-style-caption text-muted">
+                {sergeantCopy.cloudVoiceProviderLabel}
+              </span>
+              <Segmented
+                ariaLabel={sergeantCopy.cloudVoiceProviderLabel}
+                semantics="filter"
+                size="md"
+                value={cloudVoiceProvider}
+                onChange={setCloudVoiceProvider}
+                items={[
+                  { value: "", label: sergeantCopy.cloudVoiceProviderDefault },
+                  ...SPEECH_PROVIDER_IDS.map((id) => ({
+                    value: id as string,
+                    label: sergeantCopy.cloudVoiceProviderNames[id],
+                  })),
+                ]}
+              />
+            </div>
+          )}
+          <ConfirmDialog
+            open={cloudVoiceNoticeOpen}
+            title={sergeantCopy.cloudVoiceNoticeTitle}
+            description={sergeantCopy.cloudVoiceNoticeDescription}
+            confirmLabel={sergeantCopy.cloudVoiceNoticeConfirm}
+            onConfirm={() => {
+              setCloudVoice(true);
+              setCloudVoiceNoticeOpen(false);
+            }}
+            onCancel={() => setCloudVoiceNoticeOpen(false)}
+          />
+        </SettingsSubGroup>
+      )}
 
       <SettingsSubGroup variant="bounded" title="Повідомлення">
         <ToggleRow

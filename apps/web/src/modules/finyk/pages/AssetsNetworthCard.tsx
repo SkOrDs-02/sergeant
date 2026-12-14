@@ -95,7 +95,7 @@ export function AssetsNetworthCard({
           </Button>
         </div>
       )}
-      {showBalance ? (
+      {isEmpty ? null : showBalance ? (
         <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 pt-4 border-t border-line text-style-label">
           <div>
             <div className="font-semibold tabular-nums text-text">

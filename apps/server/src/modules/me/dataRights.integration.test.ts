@@ -408,6 +408,7 @@ describe("GET /api/me/export — GDPR data export", () => {
       "billingProviderIds",
       "integrationSecrets",
       "silpoPantryLearning",
+      "sharedMerchantCategories",
       "serviceQueues",
     ]);
     expect(res.body.data.avatar).toMatchObject({

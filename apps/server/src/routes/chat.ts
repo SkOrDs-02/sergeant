@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import {
   rateLimitExpress,
   requireAiQuota,
@@ -7,8 +7,14 @@ import {
   setModule,
 } from "../http/index.js";
 import chatHandler from "../modules/chat/chat.js";
-import { hasRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
+import { claimRoundTripTicket } from "../modules/chat/chatRoundTripTicket.js";
 import chatUsageHandler from "../modules/chat/usage.js";
+import recognizeAttachmentsHandler, {
+  attachmentsEnabled,
+} from "../modules/attachments/recognize.js";
+import attachmentTableHandler from "../modules/attachments/table.js";
+import { requireHealthConsent } from "../lib/healthConsent.js";
+import { AppError } from "../obs/errors.js";
 
 export function createChatRouter(): Router {
   const r = Router();
@@ -24,6 +30,47 @@ export function createChatRouter(): Router {
     setModule("chat"),
     requireSession(),
     chatUsageHandler,
+  );
+  const attachmentsRateLimit = rateLimitExpress({
+    key: "chat:attachments",
+    limit: 10,
+    windowMs: 60_000,
+    failMode: "closed",
+  });
+  const attachmentsKillSwitch: RequestHandler = (_req, _res, next) => {
+    if (attachmentsEnabled()) {
+      next();
+      return;
+    }
+    next(
+      new AppError("Вкладення тимчасово недоступні.", {
+        status: 503,
+        code: "ATTACHMENTS_DISABLED",
+      }),
+    );
+  };
+  // Вкладення чату (спека `docs/work/specs/hubchat-attachments.md`).
+  // Порядок: сесія → per-user ліміт → вимикач → згода на дані про здоровʼя
+  // (тип відомий лише після моделі, тож згода потрібна завжди і до квоти) →
+  // хендлер, який сам перевіряє й списує квоту за типами записів.
+  r.post(
+    "/api/chat/attachments/recognize",
+    setModule("chat"),
+    requireSession(),
+    attachmentsRateLimit,
+    attachmentsKillSwitch,
+    requireHealthConsent(),
+    recognizeAttachmentsHandler,
+  );
+  // Таблиці тренувань (крок 5c): ті самі гейти й те саме відро ліміту.
+  r.post(
+    "/api/chat/attachments/table",
+    setModule("chat"),
+    requireSession(),
+    attachmentsRateLimit,
+    attachmentsKillSwitch,
+    requireHealthConsent(),
+    attachmentTableHandler,
   );
   r.post(
     "/api/chat",
@@ -69,11 +116,13 @@ export function createChatRouter(): Router {
     //
     // Продовження ходу з квитком (синтез після інструмента) лімітом не
     // рахується: людина бачить один хід, а не два запити (рішення власника
-    // 2026-12-08, живий QA чату). Межу тримає одноразовий квиток, див.
-    // `hasRoundTripTicket`.
+    // 2026-12-08, живий QA чату). Межу тримає одноразовий квиток, який
+    // гаситься тут же, синхронно з рішенням обійти ліміт: паралельні запити з
+    // одним квитком обходять ліміт лише один раз (`claimRoundTripTicket`).
+    // `requireAiQuota` нижче читає погашений раунд з `req`, а не гасить знову.
     (req, res, next) => {
       const userId = (req as Request & { user?: { id?: unknown } }).user?.id;
-      if (typeof userId === "string" && hasRoundTripTicket(req, userId)) {
+      if (typeof userId === "string" && claimRoundTripTicket(req, userId)) {
         next();
         return;
       }

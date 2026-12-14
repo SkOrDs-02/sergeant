@@ -238,6 +238,14 @@ export function NutritionDashboard({
     goal: prefs.dailyTargetCarbs_g || todayGoal.carbsG || 0,
   };
 
+  // День без жодного запису: нулі макросів і тире сегментів не показуємо,
+  // замість них одна дія (див. `MealStrip.emptyDay`).
+  const isEmptyDay =
+    !heroLoading &&
+    summary.loggedMealTypesCount === 0 &&
+    !protein.consumed &&
+    !fat.consumed &&
+    !carbs.consumed;
   // Phase 5d — nutrition insight triggers.
   // Both hooks return null when their condition is not met; InsightCard
   // additionally checks the dismissal LS key so dismissed cards stay gone.
@@ -339,6 +347,7 @@ export function NutritionDashboard({
                 unit: "г",
               },
             ]}
+            emptyDay={isEmptyDay}
             onSetGoal={heroLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)}
             // Канон §5.2: підпис «Записано N із 4» від цілі не залежить.
             incompleteNote={
@@ -350,14 +359,14 @@ export function NutritionDashboard({
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
           {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):
               другий явний крок поряд із «Задати ціль» у hero. */}
-          {isNewcomer && !firstPullLoading && (
+          {isEmptyDay && !firstPullLoading && (
             <div>
               <Button
                 variant="solid"
                 size="md"
                 onClick={() => onPickMeal(quickMealType())}
               >
-                Додай перший прийом
+                {isNewcomer ? "Додай перший прийом" : "Додай прийом"}
               </Button>
             </div>
           )}

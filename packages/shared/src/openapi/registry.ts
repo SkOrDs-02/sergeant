@@ -3,6 +3,8 @@ import { z } from "zod";
 import * as schemas from "../schemas/api";
 import * as nutritionSchemas from "../schemas/nutrition";
 import * as receiptSchemas from "../schemas/receipts";
+import * as attachmentSchemas from "../schemas/attachments";
+import * as attachmentTableSchemas from "../schemas/attachmentTables";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
 import * as reminderSchemas from "../schemas/reminders";
@@ -114,6 +116,19 @@ const ManualExpenseCreateResponse =
   finykSchemas.ManualExpenseCreateResponseSchema.meta({
     id: "ManualExpenseCreateResponse",
     description: "Відповідь 201 POST /api/finyk/manual-expenses.",
+  });
+const MerchantCategoryResolve = finykSchemas.MerchantCategoryResolveSchema.meta(
+  {
+    id: "MerchantCategoryResolve",
+    description:
+      "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим».",
+  },
+);
+const MerchantCategoryResolveResponse =
+  finykSchemas.MerchantCategoryResolveResponseSchema.meta({
+    id: "MerchantCategoryResolveResponse",
+    description:
+      "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
   });
 const ChatRequest = schemas.ChatRequestSchema.meta({
   id: "ChatRequest",
@@ -508,11 +523,42 @@ const TranscribeResponse = schemas.TranscribeResponseSchema.meta({
   description:
     "Відповідь на POST /api/transcribe — розпізнаний текст + тривалість аудіо.",
 });
+const SpeechRequest = schemas.SpeechRequestSchema.meta({
+  id: "SpeechRequest",
+  description:
+    "POST /api/speech — текст відповіді чату для озвучки голосом ElevenLabs.",
+});
 const WebVitalsPayload = schemas.WebVitalsPayloadSchema.meta({
   id: "WebVitalsPayload",
   description:
     "POST /api/metrics/web-vitals — батч Core Web Vitals (LCP/INP/FCP/TTFB/CLS).",
 });
+
+// ─────────────── Вкладення чату (/api/chat/attachments/*) ───────────────
+const AttachmentRecognizeRequest =
+  attachmentSchemas.AttachmentRecognizeRequestSchema.meta({
+    id: "AttachmentRecognizeRequest",
+    description:
+      "POST /api/chat/attachments/recognize — до 10 картинок base64, 20 МБ на пачку.",
+  });
+const AttachmentRecognizeResponse =
+  attachmentSchemas.AttachmentRecognizeResponseSchema.meta({
+    id: "AttachmentRecognizeResponse",
+    description:
+      "Записи конверта `{kind, sourceApp, files, confidence, status, data, checks}`; нічого не записано.",
+  });
+const AttachmentTableRequest =
+  attachmentTableSchemas.AttachmentTableRequestSchema.meta({
+    id: "AttachmentTableRequest",
+    description:
+      "POST /api/chat/attachments/table — один CSV чи XLSX base64, до 5 МБ.",
+  });
+const AttachmentTableResponse =
+  attachmentTableSchemas.AttachmentTableResponseSchema.meta({
+    id: "AttachmentTableResponse",
+    description:
+      "Шапка, рядки даних і мапа колонок; `source: strong` означає, що моделі не було.",
+  });
 
 // ────────────────────── Чек-скан v1 (/api/finyk/receipts/*) ───────────────
 const ReceiptLookupRequest = receiptSchemas.ReceiptLookupRequestSchema.meta({
@@ -658,6 +704,8 @@ export const namedSchemas = {
   CspReportBody,
   ManualExpenseCreate,
   ManualExpenseCreateResponse,
+  MerchantCategoryResolve,
+  MerchantCategoryResolveResponse,
   ChatRequest,
   ChatFirstTurnResponse,
   ChatStreamFrame,
@@ -738,10 +786,15 @@ export const namedSchemas = {
   ManualAccessConflictCode,
   TranscribeQuery,
   TranscribeResponse,
+  SpeechRequest,
   WebVitalsPayload,
   ReceiptLookupRequest,
   ReceiptAnalyzeRequest,
   ReceiptDraftResponse,
+  AttachmentRecognizeRequest,
+  AttachmentRecognizeResponse,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ReceiptSaveRequest,
   ReceiptSaveResponse,
   ReceiptGetResponse,

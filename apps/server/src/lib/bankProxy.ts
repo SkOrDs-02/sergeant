@@ -115,6 +115,39 @@ function hashForCache(...parts: unknown[]): string {
   return h.digest("hex").slice(0, 16);
 }
 
+/**
+ * Query-параметри, що несуть секрет (ДПС вимагає `token` саме в query).
+ * У cache-ключ іде лише їх sha256-префікс: сирий токен лишається тільки
+ * в outbound URL і не живе в ключах in-memory `Map` (дамп купи, дебаг-хук
+ * `state.cache`, майбутній лог ключа).
+ */
+const SECRET_QUERY_PARAMS: ReadonlySet<string> = new Set([
+  "token",
+  "access_token",
+  "api_key",
+  "apikey",
+  "key",
+  "secret",
+  "client_secret",
+  "password",
+  "signature",
+  "sig",
+]);
+
+function isSecretQueryParam(name: string): boolean {
+  const lower = name.toLowerCase();
+  return SECRET_QUERY_PARAMS.has(lower) || lower.endsWith("token");
+}
+
+function cacheKeyQuery(query: Record<string, string> | undefined): string {
+  if (!query) return "";
+  const safe: Record<string, string> = {};
+  for (const [k, v] of Object.entries(query)) {
+    safe[k] = isSecretQueryParam(k) ? `sha256:${hashForCache(v)}` : v;
+  }
+  return new URLSearchParams(safe).toString();
+}
+
 function getBreaker(upstream: string): BreakerState {
   let s = state.breakers.get(upstream);
   if (!s) {
@@ -222,7 +255,7 @@ export async function bankProxyFetch(
 
   const cacheable = method === "GET";
   const cacheKey = cacheable
-    ? `${upstream}|${path}|${qs}|${hashForCache(cacheKeySecret)}`
+    ? `${upstream}|${path}|${cacheKeyQuery(query)}|${hashForCache(cacheKeySecret)}`
     : null;
 
   if (cacheKey) {

@@ -317,6 +317,7 @@ describe("statementPreviewHandler — невідомий формат", () => {
       direction: "expense",
       description: "Кава",
       occurrenceIndex: 0,
+      categoryHint: "cafe",
     });
     expect(body.rows[1]).toEqual({
       date: "2026-01-16",
@@ -880,6 +881,7 @@ describe("statement/preview — файл замість тексту", () => {
         direction: "expense",
         description: "Coffee",
         occurrenceIndex: 0,
+        categoryHint: "cafe",
       },
     ]);
   });

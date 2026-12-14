@@ -19,10 +19,11 @@ export type PaywallSurface =
   | "csv_export"
   | "unlimited_ai_photo"
   | "week_plan"
-  | "finyk_vision";
+  | "finyk_vision"
+  | "chat_attachments";
 
 /** Лічильники, які сервер віддає в знімку доступу. */
-export type MeterId = "aiActions" | "aiPhoto" | "finykVision";
+export type MeterId = "aiActions" | "aiPhoto" | "finykVision" | "attachments";
 
 export interface FeatureSpec {
   free: Access;
@@ -54,6 +55,14 @@ export const FEATURES = {
     pro: true,
     surface: "finyk_vision",
     meter: "finykVision",
+  },
+  // Вкладення в чаті (спека `hubchat-attachments.md`): тренування, плани й
+  // «інше». Чек і їжа з вкладення списуються з `ai.finykVision` і `ai.photo`.
+  "ai.attachments": {
+    free: { perWeek: 5 },
+    pro: true,
+    surface: "chat_attachments",
+    meter: "attachments",
   },
   "ai.voice": { free: false, pro: true },
   // Перегляд і стирання фактів лишаються Free (GDPR). Явний recall

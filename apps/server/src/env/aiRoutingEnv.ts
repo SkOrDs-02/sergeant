@@ -241,12 +241,22 @@ export const aiRoutingEnvShape = {
 
   /**
    * Нульове зберігання даних (ZDR) для всіх запитів у шлюз. Незадана або
-   * порожня — `off`: діє лише `data_collection=deny` (заборона тренуватись,
-   * транзитне зберігання можливе). `on` додає `provider.zdr=true` кожному
-   * запиту, крім моделей з `OPENROUTER_ZDR_EXCLUDE_MODELS`. Вмикає власник у
-   * Coolify; підстава — замір 2026-12-03
-   * (`docs/work/specs/planning/model-eval-2026-12-03-zdr.md`): шість із семи
-   * прод-моделей мають ZDR-ендпойнти, якість і латентність не гірші.
+   * порожня — `on` (з 2026-12-14; до того `off`): кожен запит несе
+   * `provider.zdr=true`, крім моделей з `OPENROUTER_ZDR_EXCLUDE_MODELS`.
+   * `off` — аварійний відкат без релізу: лишається тільки
+   * `data_collection=deny` (заборона тренуватись, транзитне зберігання
+   * можливе). Підстава — замір 2026-12-03
+   * (`docs/work/specs/planning/model-eval-2026-12-03-zdr.md`) і жива проба
+   * 2026-12-14: кожна прод-модель, крім зору нутриції, має ZDR-ендпойнт під
+   * квантизацією від 8 біт і без Baidu.
+   *
+   * AI-CONTEXT: у Google (Vertex) і OpenAI (крім Azure) ZDR-ендпойнти мають
+   * позначку Safety Retention: постачальник може тримати запит для виявлення
+   * зловживань (не для навчання). Шлюз бере їх, доки в акаунті OpenRouter
+   * (`/settings/privacy`) стоїть «Allow Safety Retention». Перемкнути на
+   * «ZDR only» означає 404 на всіх Gemini-шляхах, бо інших ендпойнтів у них
+   * немає. Тому `on` сам по собі не дає права писати «ніхто не зберігає».
+   *
    * Якщо модель лишиться без ZDR-ендпойнта, шлюз відповість 404 «No endpoints
    * found matching your data policy» (лог `openrouter_data_policy_no_endpoints`
    * з `zdr: true`); відкат без релізу: `off` або модель у список винятків.
@@ -255,7 +265,7 @@ export const aiRoutingEnvShape = {
    */
   OPENROUTER_ZDR: z.preprocess(
     (v) => (typeof v === "string" ? v.trim().toLowerCase() || undefined : v),
-    z.enum(OPENROUTER_ZDR_MODES).default("off"),
+    z.enum(OPENROUTER_ZDR_MODES).default("on"),
   ),
 
   /**
@@ -350,6 +360,21 @@ export const aiRoutingEnvShape = {
    * змінну `google/gemini-2.5-flash-lite`.
    */
   OPENROUTER_RECEIPT_MODEL: stringWithDefault("openai/gpt-6-luna"),
+
+  /**
+   * Розпізнавання вкладень чату (`POST /api/chat/attachments/recognize`,
+   * спека `docs/work/specs/hubchat-attachments.md` § Модель розпізнавання).
+   * Замір 2026-12-12 на 6 скрінах GymUp: `gemini-3.1-flash-lite` 20/20
+   * підходів, 4-5,5 с, ~$0.0044; запасна `deepseek-v4.1-flash` 20/20,
+   * 8-15 с, ~$0.0013. Обидві з вимкненими міркуваннями. Запасна йде лише
+   * після збою основної на тому самому запиті.
+   */
+  OPENROUTER_ATTACHMENTS_MODEL: stringWithDefault(
+    "google/gemini-3.1-flash-lite",
+  ),
+  OPENROUTER_ATTACHMENTS_FALLBACK_MODEL: stringWithDefault(
+    "deepseek/deepseek-v4.1-flash",
+  ),
 
   /**
    * Глибина міркувань для `OPENROUTER_RECEIPT_MODEL`, лише через шлюз.
@@ -483,6 +508,14 @@ export const aiRoutingEnvShape = {
    * `stub` — без мережі взагалі (тести/dev без ключів).
    */
   LLM_RECEIPT_PROVIDER: llmProviderEnum("openrouter"),
+  /** Вкладення чату: `stub` без мережі для тестів і dev без ключів. */
+  LLM_ATTACHMENTS_PROVIDER: llmProviderEnum("openrouter"),
+  /**
+   * Аварійний вимикач `POST /api/chat/attachments/recognize`
+   * (feature-flags.md § 3.2). `false`, `0` або `off` (без регістру) вимикає,
+   * усе інше, включно з порожнім, лишає ввімкненим.
+   */
+  CHAT_ATTACHMENTS_ENABLED: z.string().optional(),
 
   LLM_FALLBACK_ENABLED: boolFromEnvLocal(true),
   LLM_DIGEST_FALLBACK_ON_ERROR: boolFromEnvLocal(true),

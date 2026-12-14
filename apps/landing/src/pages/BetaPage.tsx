@@ -1,7 +1,7 @@
 import SiteLayout from "../components/SiteLayout";
 import TelegramCta from "../components/TelegramCta";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
-import { EXPORT_CLAIM } from "../content/exportClaim";
+import ExportClaimShort from "../components/ExportClaimShort";
 
 const GIVE = [
   // До 2026-10-08 тут стояло «на час бети відкрито й те, що потім увійде в
@@ -9,7 +9,6 @@ const GIVE = [
   // коротко, без обіцянки Premium (аудит сайту 2026-10-08, T5).
   "Повний доступ до всіх чотирьох модулів. Ядро безкоштовне назавжди.",
   "Прямий канал до автора: на питання відповідаю сам",
-  "Вплив на те, які звʼязки зʼявляться першими",
 ];
 
 const ASK =
@@ -26,7 +25,12 @@ const MINI_FAQ = [
   },
   {
     q: "Що з моїми даними, якщо бета закриється?",
-    a: `Попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме. ${EXPORT_CLAIM}`,
+    a: (
+      <>
+        Попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме.{" "}
+        <ExportClaimShort />
+      </>
+    ),
   },
 ];
 

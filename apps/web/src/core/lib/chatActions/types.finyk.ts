@@ -90,6 +90,7 @@ export interface EditSubscriptionAction {
     name?: string;
     amount?: number | string;
     day_of_month?: number | string;
+    keyword?: string;
     remove?: boolean;
   };
 }

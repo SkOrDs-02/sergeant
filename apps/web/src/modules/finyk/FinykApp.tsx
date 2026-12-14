@@ -51,6 +51,7 @@ import { useUnifiedFinanceData } from "./hooks/useUnifiedFinanceData";
 import { useCashHistoryBackfill } from "./hooks/useCashHistoryBackfill";
 import { useFinykQuickStatsWriter } from "./hooks/useFinykQuickStatsWriter";
 import { useFinykPersonalization } from "./hooks/useFinykPersonalization";
+import { useFinykMerchantCategoryRefine } from "./hooks/useMerchantCategoryRefine";
 import { useFinykReceiptLinks } from "./hooks/useFinykReceiptLinks";
 import { useMonoTokenMigration } from "./hooks/useMonoTokenMigration";
 import { useSessionReady } from "../../core/auth/useSessionReady";
@@ -263,6 +264,7 @@ export default function App({
   // Keep the Hub finyk bento card's quick-stats snapshot in sync with real
   // data (manual expenses + Monobank), not just the onboarding demo seed.
   useFinykQuickStatsWriter({ mono: mergedMono, storage });
+  useFinykMerchantCategoryRefine(storage);
   const { frequentCategories, frequentMerchants } = useFinykPersonalization({
     mono: mergedMono,
     storage,
@@ -374,6 +376,10 @@ export default function App({
             storage={storage}
             showBalance={showBalance}
             onConnectBank={() => setShowLoginOverlay(true)}
+            onAddExpense={() => {
+              setEditingManualExpenseId(null);
+              setShowExpenseSheet(true);
+            }}
             onSelectCategory={(categoryId, period) => {
               // Порядок важливий: спершу кладемо категорію, тоді
               // переходимо. `Transactions` монтується вже з нею й одразу

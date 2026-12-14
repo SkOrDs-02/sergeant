@@ -324,7 +324,10 @@ describe("NutritionPantryPage", () => {
     renderPantryPage({ pantrySubTab: "items", pantry: { pantryItems: [] } });
     // Компактний варіант у шапці списку порожня `PantryCard` не рендерить
     // (тут вона замокана), тож перевіряється лише окрема картка.
-    expect(screen.getByText("Місце перегляду")).toBeTruthy();
+    expect(screen.getAllByLabelText("Місце зберігання").length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText("Місце перегляду")).toBeNull();
   });
 
   it("shows ShoppingListCard when pantrySubTab is 'shopping'", () => {

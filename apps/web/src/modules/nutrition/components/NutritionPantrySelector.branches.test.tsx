@@ -38,6 +38,12 @@ describe("NutritionPantrySelector — фільтр місць", () => {
     }
   });
 
+  it("не дублює значення селекта окремим підписом «Місце перегляду»", () => {
+    render(<NutritionPantrySelector pantry={makePantry()} />);
+    expect(screen.queryByText("Місце перегляду")).toBeNull();
+    expect(screen.getAllByText("Усі місця")).toHaveLength(1);
+  });
+
   // Числа в підписах читались як кількість МІСЦЬ, хоча означали продукти
   // (звіт власника 2026-09-02). Лічильник живе в заголовку картки списку.
   it("не пише чисел у підписах місць", () => {

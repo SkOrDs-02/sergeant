@@ -148,6 +148,8 @@ const NOT_USER_SCOPED: Record<string, string> = {
   "GET /api/food-search": "глобальний довідник продуктів, відкритий без сесії",
   "POST /api/nutrition/category-cache/resolve":
     "спільний кеш категорій товарів: таблиця без user_id за дизайном (спека pantry-categorization-ai, §3); відповідь містить лише назви, які користувач сам запитав, і їхню категорію, повного дзеркала чужих назв немає",
+  "POST /api/finyk/merchant-categories/resolve":
+    "спільний кеш категорій мерчантів: таблиця без user_id за дизайном (спека finyk-smart-categorization, етап 2); відповідь містить лише ключі мерчантів, які користувач сам запитав, і їхню категорію, дзеркала чужих немає",
   "GET /api/push/vapid-public": "публічний VAPID-ключ",
   "GET /api/billing/providers":
     "перелік провайдерів за країною, без user-даних",
@@ -184,6 +186,8 @@ function isInternal(key: string): boolean {
 const TODO_UNCOVERED: readonly string[] = [
   // AI-шар: LLM-виклик потребує мока апстріма Anthropic і стріму
   "POST /api/chat",
+  "POST /api/chat/attachments/recognize", // vision-LLM, БД лише лічильники квоти
+  "POST /api/chat/attachments/table", // сітка таблиці + мапа колонок, БД лише лічильники квоти
   "POST /api/coach/insight",
   "POST /api/weekly-digest",
   // Finyk / Mono / Privat / Silpo: зовнішній виклик (банк, ДПС, MCP Сільпо,
@@ -228,6 +232,7 @@ const TODO_UNCOVERED: readonly string[] = [
   "GET /api/v2/sync/stream", // SSE: довгий потік, потребує окремого стенда
   // Інше
   "POST /api/transcribe", // зовнішній STT
+  "POST /api/speech", // зовнішній TTS, чужих рядків не читає
 ];
 
 // ───────────────────────── Частина 2: ізоляція ─────────────────────────

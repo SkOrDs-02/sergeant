@@ -42,6 +42,7 @@ import {
   CANCELLED_BY_USER_TEXT,
   HUB_CHAT_HELP_TEXT,
   isAutoTtsEnabled,
+  isVoiceReplyTtsEnabled,
 } from "./chatSendText";
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
@@ -52,15 +53,20 @@ import {
 } from "./secondToolRound";
 import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
 import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
+import { isFileTurn } from "./fileTurn";
 import {
   useDestructiveConfirm,
   type UseDestructiveConfirmResult,
 } from "./useDestructiveConfirm";
-import { VOICE_KEYWORDS, speak } from "../../lib/hubChatSpeech";
+import { VOICE_KEYWORDS } from "../../lib/hubChatSpeech";
+import { isReplySpeaking } from "../../lib/hubChatCloudSpeech";
+import { useSpeakReply } from "./useSpeakReply";
 import { setHubStreaming } from "../streamingStore";
 import { useFinykHubPreview } from "../useFinykHubPreview";
 import type { HubChatSession } from "../hubChatSessions";
 import { usePlan } from "../../billing/usePlan";
+import { runAttachmentPhase } from "./attachments/attachmentPhase";
+import { hubChatAttachmentsMessages as ATTACHMENTS_COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { useSessionReady } from "../../auth/useSessionReady";
 
 type ChatMessage = HubChatSession["messages"][number];
@@ -105,6 +111,8 @@ export interface UseChatSendOptions {
   onOpenCatalogue?: (() => void) | undefined;
   /** Сценарний режим (кнопки секції «Памʼять ШІ»). Див. `PRESET_TURNS`. */
   preset?: ChatPreset | undefined;
+  /** Вибрані файли композера (`useChatAttachments`); йдуть з наступним ходом. */
+  attachments?: { files: File[]; clear: () => void } | undefined;
 }
 
 export interface UseChatSendResult {
@@ -165,6 +173,7 @@ export function useChatSend({
   autoSendInitial,
   onOpenCatalogue,
   preset,
+  attachments,
 }: UseChatSendOptions): UseChatSendResult {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -269,7 +278,7 @@ export function useChatSend({
   useEffect(() => {
     if (!speaking) return;
     const id = setInterval(() => {
-      if (!window.speechSynthesis?.speaking) setSpeaking(false);
+      if (!isReplySpeaking()) setSpeaking(false);
     }, 300);
     return () => clearInterval(id);
   }, [speaking]);
@@ -281,10 +290,7 @@ export function useChatSend({
   // ChatQuickActions so focus lands on the input immediately.
   const focusInputRef = useRef<(() => void) | null>(null);
 
-  const maybeSpeak = useCallback((text: string) => {
-    speak(text);
-    setSpeaking(true);
-  }, []);
+  const maybeSpeak = useSpeakReply(toast, setSpeaking);
 
   // Лічильник ходів, що ще несуть preset. Ref, а не state: `send`
   // читає його всередині і не має перестворюватись на кожному ході.
@@ -293,7 +299,9 @@ export function useChatSend({
   const send = useCallback(
     async (text?: string, fromVoice = false) => {
       const msg = (text || input).trim();
-      if (!msg || loading) return;
+      // Голос і «Ще раз» передають `text` і файлів із собою не беруть.
+      const files = text ? [] : (attachments?.files ?? []);
+      if ((!msg && files.length === 0) || loading) return;
 
       if (isHelpCommand(msg)) {
         // `/help` (and the composer's "?" button) open the assistant
@@ -336,7 +344,9 @@ export function useChatSend({
       const turnPreset = presetTurnsRef.current > 0 ? preset : undefined;
       if (turnPreset) presetTurnsRef.current -= 1;
 
-      if (!isPro && !turnPreset) {
+      // Пачка без тексту не робить ходу чату й `week:ai` не списує, тож
+      // пейвол чату на ній не спрацьовує; квоту вкладень гейтить сервер.
+      if (!isPro && !turnPreset && files.length === 0) {
         if (
           usageData &&
           usageData.remaining != null &&
@@ -348,8 +358,7 @@ export function useChatSend({
       }
 
       const shouldSpeak =
-        fromVoice ||
-        lastWasVoice.current ||
+        ((fromVoice || lastWasVoice.current) && isVoiceReplyTtsEnabled()) ||
         (isAutoTtsEnabled() && VOICE_KEYWORDS.test(msg));
       lastWasVoice.current = false;
 
@@ -374,6 +383,7 @@ export function useChatSend({
         }
       };
       setInput("");
+      if (files.length > 0) attachments?.clear();
       setLoading(true);
       setHubStreaming(true);
 
@@ -389,7 +399,10 @@ export function useChatSend({
       });
 
       // С-1 (а): обірвана відповідь лишається на екрані, але не в історії.
-      const history = historyForServer(withoutInterrupted(next));
+      let history = historyForServer(withoutInterrupted(next));
+      // Хід, на якому модель бачить вміст файлу (щойно прикладеного чи ще
+      // в історії): кожен запис чекає згоди людини.
+      const fileTurn = isFileTurn(files.length, withoutInterrupted(next));
 
       // Fresh AbortController per send. If a previous one is still
       // alive (shouldn't be — `send` guards on `loading`) we abort it
@@ -410,6 +423,25 @@ export function useChatSend({
       const reply = createStreamedReply(setTurnMessages, () => ac.abort());
 
       try {
+        if (files.length > 0) {
+          setStep(ATTACHMENTS_COPY.recognizing);
+          const phase = await runAttachmentPhase({
+            files,
+            text: msg,
+            userMsgId: userMsg.id,
+            setMessages: setTurnMessages,
+            signal,
+          });
+          if (!phase.chatTurn) return;
+          const { attachmentContext } = phase;
+          history = historyForServer(
+            withoutInterrupted([
+              ...messages,
+              { ...userMsg, attachmentContext },
+            ]),
+          );
+          setStep(null);
+        }
         // The idle snapshot can predate a pull, a local write in another
         // module, or midnight. Read canonical data at the user's turn;
         // a Finyk-only preview notification cannot invalidate every input.
@@ -482,6 +514,7 @@ export function useChatSend({
           // підтвердження в кожному з них розповзлось би шістьма копіями.
           const confirmItems = destructiveConfirmItems(toolCalls, {
             userMessage: msg,
+            fileTurn,
           });
           if (
             confirmItems.length > 0 &&
@@ -583,6 +616,7 @@ export function useChatSend({
               const second = await runSecondToolRound(outcome.data, {
                 confirm: requestDestructiveConfirm,
                 onExecuting: (names) => setStep(describeToolStep(names)),
+                fileTurn,
               });
               if (second.kind === "cancelled") {
                 // Перший раунд лише шукав, тож справді нічого не змінено.
@@ -738,6 +772,7 @@ export function useChatSend({
     [
       activeId,
       activeModule,
+      attachments,
       input,
       isPro,
       loading,

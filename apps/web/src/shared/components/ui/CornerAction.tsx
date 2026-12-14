@@ -29,6 +29,12 @@ export interface CornerActionProps {
   onClick: () => void;
   /** Іконка «+» перед підписом: лише для «Додати». */
   plus?: boolean;
+  /**
+   * Лише іконка «+» 56 px, підпис іде в accessible name. Для екранів, де
+   * та сама дія вже стоїть у порожньому стані: повна кнопка перекривала
+   * картки під собою (Їжа, Огляд, слоп-аудит 2026-12).
+   */
+  iconOnly?: boolean;
   className?: string;
 }
 
@@ -41,6 +47,7 @@ export function CornerAction({
   label,
   onClick,
   plus = false,
+  iconOnly = false,
   className,
 }: CornerActionProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -70,7 +77,7 @@ export function CornerAction({
       observer?.disconnect();
       root.style.removeProperty(FAB_WIDTH_VAR);
     };
-  }, [kbOpen, label, plus]);
+  }, [kbOpen, label, plus, iconOnly]);
   if (kbOpen) return null;
 
   return (
@@ -88,14 +95,18 @@ export function CornerAction({
       <button
         ref={buttonRef}
         type="button"
-        className="pointer-events-auto inline-flex h-11 items-center gap-1.5 rounded-lg bg-text px-4 text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring motion-safe:transition-colors"
+        aria-label={iconOnly ? label : undefined}
+        className={cn(
+          "pointer-events-auto inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring motion-safe:transition-colors",
+          iconOnly ? "h-14 w-14 justify-center" : "h-11 gap-1.5 px-4",
+        )}
         onClick={() => {
           hapticTap();
           onClick();
         }}
       >
-        {plus && <Icon name="plus" size="lg" aria-hidden />}
-        {label}
+        {(plus || iconOnly) && <Icon name="plus" size="lg" aria-hidden />}
+        {!iconOnly && label}
       </button>
     </div>
   );
@@ -122,6 +133,7 @@ export function AddAction({
   sources,
   lead,
   hidden = false,
+  iconOnly = false,
   className,
 }: {
   sources: readonly AddSource[];
@@ -131,6 +143,8 @@ export function AddAction({
    * «Додати» / «Скасувати»: друга «Додати» в куті лягала на них.
    */
   hidden?: boolean | undefined;
+  /** Кнопка в куті лише з іконкою, див. `CornerActionProps.iconOnly`. */
+  iconOnly?: boolean | undefined;
   /** Ширина колонки модуля (напр. `max-w-4xl`); без нього кнопка у `max-w-lg`. */
   className?: string | undefined;
 }) {
@@ -143,6 +157,7 @@ export function AddAction({
         <CornerAction
           label={title}
           plus
+          iconOnly={iconOnly}
           onClick={() => setOpen(true)}
           {...(className ? { className } : {})}
         />

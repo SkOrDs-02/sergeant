@@ -32,6 +32,7 @@ import type {
 import { isFizrukDualWriteRegistered } from "./sqliteWriter/index.js";
 import {
   type FizrukCustomActivitySnapshot,
+  type FizrukExerciseAliasSnapshot,
   type FizrukExercisePrefSnapshot,
   type FizrukCustomExerciseSnapshot,
   type FizrukDailyLogSnapshot,
@@ -105,6 +106,7 @@ export const EMPTY_FIZRUK_DUAL_WRITE_STATE: FizrukDualWriteState = {
   customActivities: [],
   programs: null,
   exercisePrefs: [],
+  exerciseAliases: [],
 };
 
 /**
@@ -131,6 +133,9 @@ export function peekFizrukDualWriteState(): FizrukDualWriteState | null {
       ),
       programs: extractProgramsSnapshot(cache.programs),
       exercisePrefs: extractExercisePrefSnapshots(cache.exercisePrefs ?? {}),
+      exerciseAliases: extractExerciseAliasSnapshots(
+        cache.exerciseAliases ?? {},
+      ),
     };
   } catch {
     return null;
@@ -173,6 +178,18 @@ export function extractExercisePrefSnapshots(
   for (const id of Object.keys(prefs).sort()) {
     const measure = prefs[id];
     if (id && isExerciseMeasure(measure)) out.push({ id, measure });
+  }
+  return out;
+}
+
+/** Памʼять зіставлень (назва → id вправи) як рядки для дифу, у стабільному порядку. */
+export function extractExerciseAliasSnapshots(
+  aliases: Readonly<Record<string, string | undefined>>,
+): FizrukExerciseAliasSnapshot[] {
+  const out: FizrukExerciseAliasSnapshot[] = [];
+  for (const id of Object.keys(aliases).sort()) {
+    const exerciseId = aliases[id];
+    if (id && exerciseId) out.push({ id, exerciseId });
   }
   return out;
 }

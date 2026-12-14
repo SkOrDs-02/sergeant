@@ -24,6 +24,10 @@ import {
   upsertCustomActivity,
 } from "./adapter.customActivities.js";
 import {
+  softDeleteExerciseAlias,
+  upsertExerciseAlias,
+} from "./adapter.exerciseAliases.js";
+import {
   softDeleteExercisePref,
   upsertExercisePref,
 } from "./adapter.exercisePrefs.js";
@@ -137,6 +141,14 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
     },
     "exercise-pref-delete": async (client, op, rt) => {
       await softDeleteExercisePref(client, op.exerciseId, rt);
+      return "applied";
+    },
+    "exercise-alias-upsert": async (client, op, rt) => {
+      await upsertExerciseAlias(client, op.alias, rt);
+      return "applied";
+    },
+    "exercise-alias-delete": async (client, op, rt) => {
+      await softDeleteExerciseAlias(client, op.aliasKey, rt);
       return "applied";
     },
     "measurement-upsert": async (client, op, rt) => {

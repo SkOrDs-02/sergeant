@@ -1512,6 +1512,250 @@
         }
       }
     },
+    "/api/chat/attachments/recognize": {
+      "post": {
+        "summary": "Розпізнати вкладення чату — записи-чернетки БЕЗ запису в БД",
+        "description": "Потрібна згода на дані про здоровʼя. Квота Free списується після розпізнавання по 1 з відра кожного знайденого типу; запис із вичерпаним відром приходить зі `status: quota_exceeded` і `data: null`.",
+        "tags": ["chat"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentRecognizeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Записи пачки.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentRecognizeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HEALTH_CONSENT_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "TOO_LARGE (з `fileIndex`) | BATCH_TOO_LARGE — НЕ канонічний ApiError envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_BASE64 | TRUNCATED | MAGIC_MISMATCH (з `fileIndex`) — НЕ канонічний ApiError envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "AI_ATTACHMENTS_QUOTA (вичерпані всі три тижневі відра Free) | AI_ATTACHMENTS_DAILY_QUOTA (Pro, 60/добу).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AI_BAD_OUTPUT або збій моделі; квота не списується.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ATTACHMENTS_DISABLED (вимикач) | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/attachments/table": {
+      "post": {
+        "summary": "Таблиця тренувань із чату: сітка й мапа колонок БЕЗ запису в БД",
+        "description": "Потрібна згода на дані про здоровʼя. Експорт Strong мапиться за шапкою без моделі й без квоти; іншу таблицю мапить модель за шапкою й першими 10 рядками і списує 1 з відра `week:attachments`.",
+        "tags": ["chat"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentTableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Шапка, рядки й мапа колонок.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідне тіло | TABLE_EMPTY | TABLE_UNREADABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HEALTH_CONSENT_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "TOO_LARGE | TABLE_TOO_MANY_ROWS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_BASE64 | TABLE_UNREADABLE | TABLE_LEGACY_XLS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "TABLE_NOT_WORKOUTS: модель не знайшла журналу тренувань.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "AI_ATTACHMENTS_QUOTA | AI_ATTACHMENTS_DAILY_QUOTA (лише для таблиць через модель).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AI_BAD_OUTPUT або збій моделі.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ATTACHMENTS_DISABLED | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai-memory": {
       "delete": {
         "summary": "Очистити серверну памʼять AI поточного користувача.",
@@ -5343,6 +5587,84 @@
         }
       }
     },
+    "/api/speech": {
+      "post": {
+        "summary": "Озвучка відповіді чату голосом ElevenLabs (текст → audio/mpeg)",
+        "description": "Потребує активну сесію, фічу `ai.voice` і сконфігурований ключ ElevenLabs (503 інакше). Вартість резервується в денній стелі витрат на людину (402 при вичерпанні). На будь-яку відмову веб озвучує голосом пристрою.",
+        "tags": ["transcribe"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "mp3 цілком.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "SPEECH_USD_CAP: денну стелю витрат на озвучку вичерпано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SPEECH_UNAVAILABLE: ключ або голос ElevenLabs не задано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/metrics/web-vitals": {
       "post": {
         "summary": "Ingest Core Web Vitals (LCP / INP / FCP / TTFB / CLS)",
@@ -5421,6 +5743,62 @@
         }
       }
     },
+    "/api/finyk/merchant-categories/resolve": {
+      "post": {
+        "summary": "Спитати спільний кеш моделі про категорію мерчантів, яких автоматика лишила «Іншим» (без списання AI-квоти)",
+        "tags": ["finyk"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MerchantCategoryResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Рішення в порядку запиту; `pending` означає, що модель ще питаємо у фоні.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantCategoryResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/csp-report": {
       "post": {
         "summary": "Приймач CSP-порушень від браузера",
@@ -5444,8 +5822,8 @@
     },
     "/api/email/unsubscribe": {
       "get": {
-        "summary": "Відписка від листів за HMAC-токеном із футера",
-        "description": "Публічний лінк із листа: `?u=<userId>.<hmac>`. Повертає HTML-сторінку (успіх або «недійсне посилання»).",
+        "summary": "Сторінка-підтвердження відписки за HMAC-токеном із футера",
+        "description": "Публічний лінк із листа: `?u=<userId>.<hmac>`. Нічого не пише (сканери посилань відкривають кожен лінк): повертає HTML-сторінку з формою, що POST-ить той самий токен, або «недійсне посилання».",
         "tags": ["email"],
         "parameters": [
           {
@@ -5459,7 +5837,7 @@
         ],
         "responses": {
           "200": {
-            "description": "HTML-сторінка (успіх або невалідний токен).",
+            "description": "HTML-сторінка (підтвердження з формою або невалідний токен).",
             "content": {
               "text/html": {
                 "schema": {
@@ -5475,7 +5853,7 @@
       },
       "post": {
         "summary": "One-click відписка (RFC 8058) за HMAC-токеном",
-        "description": "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
+        "description": "Викликає поштовий клієнт за заголовком `List-Unsubscribe-Post: List-Unsubscribe=One-Click` або форма зі сторінки GET. Токен — у query `?u=<userId>.<hmac>`, тіло (`List-Unsubscribe=One-Click`) не читається. Без сесії й CSRF-заголовка.",
         "tags": ["email"],
         "parameters": [
           {
@@ -6756,6 +7134,58 @@
           }
         },
         "description": "POST /api/chat — Anthropic-чат із tool-results і опційним streaming."
+      },
+      "AttachmentRecognizeRequest": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mime_type": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "application/pdf"
+                  ]
+                },
+                "data_base64": {
+                  "type": "string",
+                  "minLength": 100,
+                  "maxLength": 7000000
+                }
+              },
+              "required": ["mime_type", "data_base64"]
+            }
+          },
+          "today": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": ["files"],
+        "description": "POST /api/chat/attachments/recognize — до 10 картинок base64, 20 МБ на пачку."
+      },
+      "AttachmentTableRequest": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": ["csv", "xlsx"]
+          },
+          "data_base64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 7000000
+          }
+        },
+        "required": ["format", "data_base64"],
+        "description": "POST /api/chat/attachments/table — один CSV чи XLSX base64, до 5 МБ."
       },
       "RecallMemoryRequest": {
         "type": "object",
@@ -8795,7 +9225,8 @@
               "csv_export",
               "unlimited_ai_photo",
               "week_plan",
-              "finyk_vision"
+              "finyk_vision",
+              "chat_attachments"
             ]
           },
           "page": {
@@ -8809,6 +9240,24 @@
         },
         "required": ["surface"],
         "description": "POST /api/billing/manual-access — запит ручного Premium з пейволу: поверхня пейволу і контекст сторінки."
+      },
+      "SpeechRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000,
+            "description": "Текст для озвучки, уже без markdown-розмітки."
+          },
+          "provider": {
+            "description": "Тимчасово, на час порівняння провайдерів: хто озвучує. Без поля сервер бере типового (`SPEECH_PROVIDER`).",
+            "type": "string",
+            "enum": ["elevenlabs", "gemini", "soniox"]
+          }
+        },
+        "required": ["text"],
+        "description": "POST /api/speech — текст відповіді чату для озвучки голосом ElevenLabs."
       },
       "WebVitalsPayload": {
         "type": "object",
@@ -8890,6 +9339,41 @@
         "required": ["amount", "category"],
         "additionalProperties": false,
         "description": "Тіло POST /api/finyk/manual-expenses (сума в копійках)."
+      },
+      "MerchantCategoryResolve": {
+        "type": "object",
+        "properties": {
+          "merchants": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "mcc": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9999
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["description"]
+            }
+          }
+        },
+        "required": ["merchants"],
+        "description": "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим»."
       },
       "CspReportBody": {
         "anyOf": [
@@ -10080,6 +10564,1735 @@
         "required": ["plan", "limit", "remaining"],
         "additionalProperties": false,
         "description": "GET /api/chat/usage — денний Free-tier ліміт AI-чату (PR-42 chat counter)."
+      },
+      "AttachmentRecognizeResponse": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "workout"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "startTime": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^\\d{2}:\\d{2}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "durationSec": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 86400
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "exercises": {
+                              "maxItems": 40,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "nameSource": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "catalogId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "matchConfidence": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "sets": {
+                                    "maxItems": 60,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "weight": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "reps": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 1000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "durationSec": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 86400
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "distanceM": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 1000000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "setType": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "warmup",
+                                                "drop",
+                                                "failure"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "rpe": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 1,
+                                              "maximum": 10
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "file": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "weight",
+                                        "reps",
+                                        "durationSec",
+                                        "distanceM",
+                                        "setType",
+                                        "rpe",
+                                        "file"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "shownTotals": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "tonnageKg": {
+                                            "anyOf": [
+                                              {
+                                                "type": "number",
+                                                "minimum": 0
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "reps": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "sets": {
+                                            "anyOf": [
+                                              {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "tonnageKg",
+                                          "reps",
+                                          "sets"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "nameSource",
+                                  "catalogId",
+                                  "matchConfidence",
+                                  "sets",
+                                  "shownTotals"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "shownTotals": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "tonnageKg": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "reps": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "sets": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": ["tonnageKg", "reps", "sets"],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "startTime",
+                            "durationSec",
+                            "exercises",
+                            "shownTotals"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "receipt"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": ["dps", "vision"]
+                            },
+                            "fiscalNum": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "store": {
+                              "type": "string",
+                              "maxLength": 300
+                            },
+                            "storeTaxId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "purchasedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                            },
+                            "totalKopiykas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000
+                            },
+                            "items": {
+                              "maxItems": 200,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "position": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 10000
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 300
+                                  },
+                                  "qty": {
+                                    "type": "number",
+                                    "minimum": -1000000,
+                                    "maximum": 1000000
+                                  },
+                                  "priceKopiykas": {
+                                    "type": "integer",
+                                    "minimum": -1000000000,
+                                    "maximum": 1000000000
+                                  },
+                                  "sumKopiykas": {
+                                    "type": "integer",
+                                    "minimum": -1000000000,
+                                    "maximum": 1000000000
+                                  }
+                                },
+                                "required": [
+                                  "position",
+                                  "name",
+                                  "qty",
+                                  "priceKopiykas",
+                                  "sumKopiykas"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "confidence": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "rawPayload": {},
+                            "clientScanId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "fiscalNum",
+                            "store",
+                            "storeTaxId",
+                            "purchasedAt",
+                            "totalKopiykas",
+                            "items",
+                            "rawPayload"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "meal"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "isFood": {
+                              "type": "boolean"
+                            },
+                            "notFoodKind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": ["animal", "person", "other"]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "notFoodHint": {
+                              "type": "string",
+                              "enum": ["receipt", "menu"]
+                            },
+                            "dishName": {
+                              "type": "string"
+                            },
+                            "confidence": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "portion": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": ["string", "null"]
+                                    },
+                                    "gramsApprox": {
+                                      "type": ["number", "null"]
+                                    }
+                                  },
+                                  "required": ["label", "gramsApprox"],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ingredients": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "notes": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["name", "notes"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "macros": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kcal": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number",
+                                            "minimum": 0
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "protein_g": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number",
+                                            "minimum": 0
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fat_g": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number",
+                                            "minimum": 0
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "carbs_g": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number",
+                                            "minimum": 0
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kcal",
+                                      "protein_g",
+                                      "fat_g",
+                                      "carbs_g"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "gramsApprox": {
+                                    "type": ["number", "null"]
+                                  },
+                                  "confidence": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "macros",
+                                  "gramsApprox",
+                                  "confidence"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "macros": {
+                              "type": "object",
+                              "properties": {
+                                "kcal": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "protein_g": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "fat_g": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "carbs_g": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kcal",
+                                "protein_g",
+                                "fat_g",
+                                "carbs_g"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "questions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "isFood",
+                            "notFoodKind",
+                            "dishName",
+                            "confidence",
+                            "portion",
+                            "ingredients",
+                            "items",
+                            "macros",
+                            "questions"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "training_plan"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "days": {
+                              "maxItems": 14,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "exercises": {
+                                    "maxItems": 40,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "nameSource": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "catalogId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 100
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "matchConfidence": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "sets": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 100
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "reps": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "weight": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 2000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "notes": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 200
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "nameSource",
+                                        "catalogId",
+                                        "matchConfidence",
+                                        "sets",
+                                        "reps",
+                                        "weight",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": ["label", "exercises"],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": ["title", "days"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "meal_plan"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "days": {
+                              "maxItems": 14,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  "meals": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "time": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 20
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "kcal": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number",
+                                              "minimum": 0,
+                                              "maximum": 20000
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "notes": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 200
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "time",
+                                        "kcal",
+                                        "notes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": ["label", "meals"],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": ["title", "days"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "sourceApp": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9
+                      }
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "quota_exceeded"]
+                    },
+                    "quotaCode": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "exercise_tonnage",
+                              "exercise_reps",
+                              "exercise_sets",
+                              "total_tonnage",
+                              "total_reps",
+                              "total_sets",
+                              "receipt_items_sum"
+                            ]
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "expected": {
+                            "type": "number"
+                          },
+                          "actual": {
+                            "type": "number"
+                          },
+                          "exerciseIndex": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "ok",
+                          "expected",
+                          "actual",
+                          "exerciseIndex"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "other"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "description": {
+                              "type": "string",
+                              "maxLength": 4000
+                            }
+                          },
+                          "required": ["description"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sourceApp",
+                    "files",
+                    "confidence",
+                    "status",
+                    "checks",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["records"],
+        "additionalProperties": false,
+        "description": "Записи конверта `{kind, sourceApp, files, confidence, status, data, checks}`; нічого не записано."
+      },
+      "AttachmentTableResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["strong", "mapped"]
+          },
+          "header": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "rows": {
+            "maxItems": 20000,
+            "type": "array",
+            "items": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "mapping": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "exercise": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "workoutName": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "duration": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "setOrder": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "weight": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reps": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "distance": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "seconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rpe": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "exercise",
+                  "workoutName",
+                  "duration",
+                  "setOrder",
+                  "weight",
+                  "reps",
+                  "distance",
+                  "seconds",
+                  "rpe"
+                ],
+                "additionalProperties": false
+              },
+              "weightUnit": {
+                "type": "string",
+                "enum": ["kg", "lb"]
+              },
+              "distanceUnit": {
+                "type": "string",
+                "enum": ["m", "km", "mi"]
+              },
+              "dateOrder": {
+                "type": "string",
+                "enum": ["ymd", "dmy", "mdy"]
+              },
+              "durationUnit": {
+                "type": "string",
+                "enum": ["text", "min", "sec"]
+              }
+            },
+            "required": [
+              "columns",
+              "weightUnit",
+              "distanceUnit",
+              "dateOrder",
+              "durationUnit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["source", "header", "rows", "mapping"],
+        "additionalProperties": false,
+        "description": "Шапка, рядки даних і мапа колонок; `source: strong` означає, що моделі не було."
       },
       "AiMemoryClearResponse": {
         "type": "object",
@@ -12103,9 +14316,41 @@
                     },
                     "required": ["used", "limit", "resetsAt"],
                     "additionalProperties": false
+                  },
+                  "attachments": {
+                    "type": "object",
+                    "properties": {
+                      "used": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "resetsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["used", "limit", "resetsAt"],
+                    "additionalProperties": false
                   }
                 },
-                "required": ["aiActions", "aiPhoto", "finykVision"],
+                "required": [
+                  "aiActions",
+                  "aiPhoto",
+                  "finykVision",
+                  "attachments"
+                ],
                 "additionalProperties": false
               },
               "manualAccess": {
@@ -12263,6 +14508,82 @@
         "required": ["ok", "expense"],
         "additionalProperties": false,
         "description": "Відповідь 201 POST /api/finyk/manual-expenses."
+      },
+      "MerchantCategoryResolveResponse": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "resolved"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    },
+                    "categoryId": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "merchantKey",
+                    "categoryId",
+                    "confidence"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "pending"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "merchantKey"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "skipped"
+                    },
+                    "merchantKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "merchantKey"],
+                  "additionalProperties": false
+                }
+              ],
+              "type": "object"
+            }
+          }
+        },
+        "required": ["catalogVersion", "entries"],
+        "additionalProperties": false,
+        "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
       },
       "SilpoDisconnectResponse": {
         "type": "object",

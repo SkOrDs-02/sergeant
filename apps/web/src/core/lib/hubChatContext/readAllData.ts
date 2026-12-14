@@ -6,6 +6,7 @@
 import { buildFinykSpendingUniverse } from "@sergeant/finyk-domain";
 import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { readMerchantModelDecisions } from "../../../modules/finyk/lib/merchantCategoryDecisions";
 import { buildMerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 
 import { getVisibleFinykMonoMirrorState } from "../../../modules/finyk/lib/monoMirrorReader";
@@ -80,6 +81,7 @@ export function readAllData(): AllData {
     txCategories,
     buildMerchantRuleIndex(sqlite.merchantRules),
     customCategories,
+    readMerchantModelDecisions(),
   ) as Record<string, string>;
 
   return {

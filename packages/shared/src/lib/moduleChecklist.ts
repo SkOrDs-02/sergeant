@@ -253,7 +253,7 @@ export const MODULE_CHECKLISTS: Record<DashboardModuleId, ChecklistDefinition> =
       moduleId: "nutrition",
       title: "Їжа: Перші кроки",
       steps: [
-        { id: "log_meal", label: "Залогати прийом їжі", action: "log_meal" },
+        { id: "log_meal", label: "Записати прийом їжі", action: "log_meal" },
         {
           id: "photo_analysis",
           label: "Спробувати фото-аналіз",

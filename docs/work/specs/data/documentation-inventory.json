@@ -4827,6 +4827,20 @@
       "canonical_owner": "docs/work/specs/finyk-savings-assets.md"
     },
     {
+      "old_path": "docs/work/specs/finyk-smart-categorization.md",
+      "new_path": "docs/work/specs/finyk-smart-categorization.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/finyk-smart-categorization.md"
+    },
+    {
+      "old_path": "docs/work/specs/finyk-subscription-charge-matching.md",
+      "new_path": "docs/work/specs/finyk-subscription-charge-matching.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/finyk-subscription-charge-matching.md"
+    },
+    {
       "old_path": "docs/work/specs/finyk-unified-category-catalog.md",
       "new_path": "docs/work/specs/finyk-unified-category-catalog.md",
       "action": "keep",
@@ -4932,6 +4946,13 @@
       "canonical_owner": "docs/work/specs/hub-quick-expense-action.md"
     },
     {
+      "old_path": "docs/work/specs/hubchat-attachments.md",
+      "new_path": "docs/work/specs/hubchat-attachments.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/hubchat-attachments.md"
+    },
+    {
       "old_path": "docs/work/specs/hubchat-find-then-change.md",
       "new_path": "docs/work/specs/hubchat-find-then-change.md",
       "action": "keep",
@@ -4951,6 +4972,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/hubchat-second-tool-round.md"
+    },
+    {
+      "old_path": "docs/work/specs/hubchat-voice-reply-elevenlabs.md",
+      "new_path": "docs/work/specs/hubchat-voice-reply-elevenlabs.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/hubchat-voice-reply-elevenlabs.md"
     },
     {
       "old_path": "docs/work/specs/import-external-trackers.md",
@@ -5511,6 +5539,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/silpo-pantry-confirm.md"
+    },
+    {
+      "old_path": "docs/work/specs/silpo-weekly-shopping-agent.md",
+      "new_path": "docs/work/specs/silpo-weekly-shopping-agent.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/silpo-weekly-shopping-agent.md"
     },
     {
       "old_path": "docs/work/specs/site-ia/page-hroshi.md",

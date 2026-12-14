@@ -13,8 +13,8 @@ export const nutritionPageMessages = {
     deleteAria: "Видалити {name}",
   },
   journalEmpty: {
-    title: "Поки немає записів",
-    description: "Сьогодні 0 записів",
+    title: "За цей день записів немає",
+    description: "Додай перший прийом їжі за сьогодні.",
   },
   // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): ті самі джерела,
   // що в кроці «Джерело страви» аркуша прийому.

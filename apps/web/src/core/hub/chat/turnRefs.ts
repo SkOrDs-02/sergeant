@@ -123,7 +123,11 @@ export function withTurnRefs(
  * Записи `toolRefs` сюди НЕ йдуть: вони живуть у блоці ДАНІ (`withTurnRefs`).
  */
 export function historyForServer(
-  messages: ReadonlyArray<{ role: string; text: string }>,
+  messages: ReadonlyArray<{
+    role: string;
+    text: string;
+    attachmentContext?: unknown;
+  }>,
 ): Array<{ role: "user" | "assistant"; content: string }> {
   return (
     messages
@@ -131,10 +135,25 @@ export function historyForServer(
         (m): m is { role: "user" | "assistant"; text: string } =>
           m.role === "user" || m.role === "assistant",
       )
+      .map((m) => ({ role: m.role, content: withAttachmentContext(m) }))
       // Порожня відповідь (обірваний або скасований синтез) у history
       // валить zod-валідацію сервера, і вся розмова ламається до «Нова».
-      .filter((m) => m.text.trim() !== "")
+      // Репліка з картками вкладень теж порожня й сюди не йде.
+      .filter((m) => m.content.trim() !== "")
       .slice(-10)
-      .map((m) => ({ role: m.role, content: m.text }))
   );
+}
+
+/**
+ * Текст репліки людини разом із розпізнаним вмістом її вкладень
+ * (`attachments/attachmentContext.ts`): модель має бачити файли і на
+ * наступних ходах, поки повідомлення в останніх десяти.
+ */
+export function withAttachmentContext(m: {
+  text: string;
+  attachmentContext?: unknown;
+}): string {
+  const ctx = m.attachmentContext;
+  if (typeof ctx !== "string" || ctx === "") return m.text;
+  return m.text.trim() ? `${m.text}\n\n${ctx}` : ctx;
 }

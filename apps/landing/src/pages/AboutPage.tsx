@@ -4,7 +4,7 @@ import TelegramCta from "../components/TelegramCta";
 import { telegramStartLink } from "../lib/links";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import { AUTHOR_NAME } from "../content/author";
-import { MOBILE_CLAIM } from "../content/mobileClaim";
+import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 export default function AboutPage() {
   usePageMeta({
@@ -32,7 +32,7 @@ export default function AboutPage() {
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-foreground">
           Sergeant – український застосунок для грошей, тренувань, звичок і їжі.
-          Він показує, як вони впливають одне на одне.
+          Він показує, що в цих сферах збігається в часі.
         </p>
       </section>
 
@@ -40,20 +40,21 @@ export default function AboutPage() {
         <div className="flex max-w-2xl flex-col gap-5">
           <p className="leading-relaxed text-foreground">
             Я роками вів облік у чотирьох застосунках: банк, тренування, звички,
-            їжа. Кожен показував свої цифри, і жоден не бачив цілої картини.
-            Найцікавіше ховалось на стиках: чому в тижні без тренувань більшає
-            доставки, чому зірваний сніданок тягне за собою зірваний день.
+            їжа. Кожен показував свої цифри, а звʼязувати їх доводилось у
+            голові. Найцікавіше ховалось на стиках: чому в тижні без тренувань
+            більшає доставки, чому в дні без сніданку частіше зривається й решта
+            дня.
           </p>
           <p className="leading-relaxed text-foreground">
-            Sergeant – місце, де чотири сфери бачать одна одну. Користуюсь ним
+            Sergeant зводить ці чотири сфери в один застосунок. Користуюсь ним
             щодня і відкрито розповідаю про розробку.
           </p>
           <p className="text-subtle">– {AUTHOR_NAME}, автор Sergeant</p>
         </div>
         <figure className="paper-shadow rotate-[1.2deg] rounded-[var(--radius-card)] bg-note px-7 py-6">
           <blockquote className="text-lg font-medium leading-normal text-foreground sm:text-xl">
-            «Трекери зазвичай або тренери-мотиватори, або бухгалтери. Мені був
-            потрібен сержант: той, хто щодня поруч, тримає лад і каже як є»
+            «Мені був потрібен сержант: щоденний облік без нотацій і
+            мотиваційних промов»
           </blockquote>
         </figure>
       </section>
@@ -66,9 +67,9 @@ export default function AboutPage() {
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
               Відстежувати можна й сон, настрій, читання, воду. У Sergeant
-              чотири сфери, бо кожна щодня лишає слід майже без зусиль і помітно
-              впливає на інші: гроші записує банк, а їжа, тренування і звички
-              записуються за секунди.
+              чотири сфери, бо кожна щодня лишає слід майже без зусиль і
+              перетинається з іншими: гроші записує банк, а їжа, тренування і
+              звички записуються за секунди.
             </p>
           </div>
 
@@ -77,12 +78,13 @@ export default function AboutPage() {
               Як я його роблю
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
-              Сам, щодня і на собі. Нова можливість зʼявляється, лише коли
-              закриває мою власну незручність: без команди це єдиний спосіб не
-              розповзтись на всі боки.
+              Роблю його сам. Нова можливість зʼявляється, коли закриває
+              незручність, на яку я натрапив у власному обліку. Команди немає,
+              тож беру лише те, що встигаю довести до кінця.
             </p>
             <p className="mt-4 leading-relaxed text-foreground">
-              {MOBILE_CLAIM} Обіцяти дві повноцінні версії одночасно не буду.
+              {MOBILE_CLAIM_SHORT} Обіцяти дві повноцінні версії одночасно не
+              буду.
             </p>
           </div>
 
@@ -91,9 +93,10 @@ export default function AboutPage() {
               Звідки назва
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
-              Сержант не мотивує промовами і не веде облік заради обліку. Він не
-              святкує дрібниць і не соромить за пропуск: показує, що сталось, і
-              мовчить, коли сказати нема чого.
+              Назва з цитати вище. Застосунок показує, що сталось за день, без
+              похвал і докорів. Пару сфер можна порівняти, коли спільних днів
+              набирається щонайменше десять, а звʼязок зʼявляється, лише якщо
+              збіг помітний.
             </p>
           </div>
         </div>
@@ -125,7 +128,7 @@ export default function AboutPage() {
             Стеж за розробкою
           </h2>
           <p className="mt-4 max-w-lg leading-relaxed text-ink-muted">
-            Пишу про розробку: цифри, помилки, рішення.
+            Що змінилось у застосунку і чому, пишу в Threads і в боті бети.
           </p>
           <div className="mt-8 grid max-w-3xl gap-10 sm:grid-cols-2">
             <a

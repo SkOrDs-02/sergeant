@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -182,13 +182,86 @@ test.describe("голос в iOS standalone-PWA", () => {
     await expect(
       page.getByText("Слухаю. Договориш, зупинюсь сам."),
     ).toBeVisible();
-    await page.waitForTimeout(1000);
+    // Стовпчики гучності в чаті показують, що голос чути.
+    await expect(page.locator("[data-voice-level]")).not.toHaveAttribute(
+      "data-voice-level",
+      "0",
+    );
+    await page.screenshot({
+      path: test.info().outputPath("chat-listening.png"),
+    });
     await stop.click();
 
     await expect(page.getByText(transcript)).toBeVisible({ timeout: 10_000 });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.module).toBe("hub");
     expect(await webSpeechStarts(page)).toBe(0);
+  });
+
+  test("чат: відповідь на голосове звучить природним голосом через /api/speech", async ({
+    page,
+  }) => {
+    const reply = "За тиждень ти витратив 1 250 грн.";
+    await boot(page, "скільки я витратив цього тижня");
+    // Обидва тумблери ввімкнені: озвучка відповідей на голосові і природний
+    // голос (його людина вмикає через попередження в налаштуваннях).
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "hub_prefs_v1",
+        JSON.stringify({ voiceReplyTts: true, cloudVoice: true }),
+      );
+    });
+    await page.context().route(/\/api\/(v\d+\/)?chat$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ text: reply }),
+      });
+    });
+    const speechTexts: string[] = [];
+    await page.context().route(/\/api\/(v\d+\/)?speech$/, async (route) => {
+      const body = route.request().postDataJSON() as { text: string };
+      speechTexts.push(body.text);
+      // Справжній сервер віддає mp3; тут той самий WAV, що грає мікрофон
+      // (тон до третьої секунди), щоб відтворення тривало помітний час.
+      await route.fulfill({
+        status: 200,
+        contentType: "audio/wav",
+        body: readFileSync(FAKE_MIC_FILE),
+      });
+    });
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page
+      .getByRole("button", { name: "Відкрити Сержанта" })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Голосовий ввід" }).click();
+    // Зупиняємо, коли мікрофон уже чує голос: коротший запис відкидається.
+    await expect(page.locator("[data-voice-level]")).not.toHaveAttribute(
+      "data-voice-level",
+      "0",
+    );
+    await page.getByRole("button", { name: "Зупинити запис" }).click();
+
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: reply }),
+    ).toBeVisible({
+      timeout: 15_000,
+    });
+    // Кнопка «зупинити озвучення» зʼявляється, лише коли аудіо справді грає.
+    const stopSpeech = page.getByRole("button", { name: "Зупинити озвучення" });
+    await expect(stopSpeech).toBeVisible({ timeout: 10_000 });
+    expect(speechTexts).toEqual([reply]);
+    await page.screenshot({
+      path: test.info().outputPath("chat-speaking.png"),
+    });
+
+    // Після кінця аудіо на місці кнопки знову мікрофон.
+    await expect(
+      page.getByRole("button", { name: "Голосовий ввід" }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(stopSpeech).toBeHidden();
   });
 
   test("комора: надиктована назва лягає в поле без крапки Whisper", async ({

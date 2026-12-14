@@ -25,7 +25,10 @@ import {
   isSilpoConnectedUser,
   lookupSilpoBarcode,
 } from "../silpo/foodSource.js";
-import { consumeUpstreamBudgetOrThrow } from "./upstreamBudget.js";
+import {
+  consumeUpstreamBudgetOrThrow,
+  UPSTREAM_BUDGET_EXHAUSTED,
+} from "./upstreamBudget.js";
 
 /**
  * Best-effort session peek. `/api/barcode` is deliberately session-less
@@ -171,9 +174,24 @@ function isTransientHttpStatus(status: number): boolean {
 }
 
 function transientHttpError(source: string, status: number): Error {
-  const error = new Error(`${source} upstream HTTP ${status}`);
+  const error = Object.assign(new Error(`${source} upstream HTTP ${status}`), {
+    status,
+  });
   error.name = "TransientUpstreamHttpError";
   return error;
+}
+
+/**
+ * Джерело не відповіло через нашу квоту, а не через збій: HTTP 429 від
+ * апстріму або вичерпаний глобальний бюджет (rel-35). Сама база при цьому
+ * жива, просто ми її сьогодні не питаємо.
+ */
+function isQuotaSkip(e: unknown): boolean {
+  if (hasErrorName(e, UPSTREAM_BUDGET_EXHAUSTED)) return true;
+  return (
+    hasErrorName(e, "TransientUpstreamHttpError") &&
+    (e as { status?: unknown }).status === 429
+  );
 }
 
 function nonOkOutcome(status: number): "miss" | "rate_limited" | "error" {
@@ -240,7 +258,10 @@ async function lookupOFF(barcode: string): Promise<NormalizedProduct | null> {
     });
     if (!r.ok) {
       recordLookup("off", nonOkOutcome(r.status), elapsedMs(start));
-      if (isTransientHttpStatus(r.status)) {
+      // Авторитетний miss від OFF лише 404. Решта не-2xx (403 від
+      // антибот-шлюзу, 401, 400) означає «не відповів», і каскад не має
+      // перетворити її на «не знайдено» (G5).
+      if (isTransientHttpStatus(r.status) || r.status !== 404) {
         throw transientHttpError("off", r.status);
       }
       return null;
@@ -522,24 +543,34 @@ export default async function handler(
     // Cascade: OFF → USDA → UPCitemdb → Silpo
     let product: NormalizedProduct | null = null;
     let upstreamThrew = false;
+    // OFF відповів (hit чи авторитетний miss), а не кинув.
+    let offAnswered = false;
+    // Хоч одне джерело кинуло справжній збій (5xx, мережа, таймаут), а не
+    // пропуск за квотою.
+    let hardFailure = false;
+    const noteThrow = (e: unknown): void => {
+      upstreamThrew = true;
+      if (!isQuotaSkip(e)) hardFailure = true;
+    };
 
     try {
       product = await lookupOFF(barcode);
-    } catch {
-      upstreamThrew = true;
+      offAnswered = true;
+    } catch (e) {
+      noteThrow(e);
     }
     if (!product) {
       try {
         product = await lookupUSDA(barcode);
-      } catch {
-        upstreamThrew = true;
+      } catch (e) {
+        noteThrow(e);
       }
     }
     if (!product) {
       try {
         product = await lookupUPCitemdb(barcode);
-      } catch {
-        upstreamThrew = true;
+      } catch (e) {
+        noteThrow(e);
       }
     }
     if (!product && silpoConnected) {
@@ -559,6 +590,17 @@ export default async function handler(
       // продукт, можливо, у базі є, а просто не відповіло джерело. Наслідок —
       // людина вручну заводить те, що система вміє знайти, або вважає скан
       // зламаним.
+      // Живий замір 2026-12-13: на 67 українських кодах USDA і UPCitemdb не
+      // знайшли жодного, а `DEMO_KEY` і тріал UPCitemdb віддають 429 майже
+      // одразу. Тож невідомий український код стабільно отримував 503 і
+      // кнопку «Спробувати ще», яка нічого не змінює. Якщо OFF відповів
+      // авторитетно, а решта пропущені лише за квотою, кажемо «не знайдено»
+      // (людина одразу йде в ручне введення), але miss-sentinel НЕ кешуємо:
+      // коли квота відновиться, наступний скан пройде каскад повністю.
+      if (upstreamThrew && offAnswered && !hardFailure) {
+        res.setHeader("Cache-Control", "no-store");
+        throw productNotFound();
+      }
       if (upstreamThrew) {
         // 503, а не 404: відповідь неавторитетна. Не кешуємо — повторний
         // запит має пройти cascade знову. (504 поруч лишається за

@@ -32,6 +32,7 @@ import {
   getSavingsRate,
 } from "@sergeant/finyk-domain/domain/trends";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import type {
@@ -92,6 +93,8 @@ export interface AnalyticsProps {
   onSelectCategory?: (categoryId: string, period: AnalyticsPeriod) => void;
   /** Відкрити оверлей підключення Monobank (без навігації, URL не чіпає). */
   onConnectBank?: (() => void) | undefined;
+  /** Відкрити форму нової витрати: дія єдиного порожнього стану вкладки. */
+  onAddExpense?: (() => void) | undefined;
   /**
    * «Приховати суми» (PR-F3 founder-UX audit 2026-09-13): доти сторінка
    * не приймала цей проп узагалі, тож перемикач з Огляду не діяв тут —
@@ -117,6 +120,7 @@ export function Analytics({
   storage,
   onSelectCategory,
   onConnectBank,
+  onAddExpense,
   showBalance = true,
 }: AnalyticsProps) {
   // Київський день: «поточний період» живе за межами доби Europe/Kyiv.
@@ -255,6 +259,7 @@ export function Analytics({
 
   // Явні override-и + виведене правилами мерчантів: кільце категорій і дельти
   // рахуються тією самою категорією, що намальована в списку. Лише читання.
+  const modelDecisions = useMerchantModelDecisions();
   const analyticsStorage = useMemo(
     () => ({
       ...storage,
@@ -264,9 +269,10 @@ export function Analytics({
         storage.txCategories ?? {},
         storage.merchantRuleIndex,
         storage.customCategories ?? [],
+        modelDecisions,
       ),
     }),
-    [storage, activeTx, prevTx, prevLoaded, refundCredits],
+    [storage, activeTx, prevTx, prevLoaded, refundCredits, modelDecisions],
   );
 
   const comparison = useMemo(() => {
@@ -381,11 +387,24 @@ export function Analytics({
       >
         {copy.resetFilter}
       </Button>
-    ) : emptyCopy.kind === "current" && !hasBank && onConnectBank ? (
-      <Button variant="outline" size="sm" onClick={onConnectBank}>
-        {messages.finykRedesign.connectMonobank}
-      </Button>
+    ) : emptyCopy.kind === "current" &&
+      (onAddExpense || (!hasBank && onConnectBank)) ? (
+      <div className="flex flex-wrap justify-center gap-2">
+        {onAddExpense && (
+          <Button variant="outline" size="sm" onClick={onAddExpense}>
+            {copy.addExpense}
+          </Button>
+        )}
+        {!hasBank && onConnectBank && (
+          <Button variant="outline" size="sm" onClick={onConnectBank}>
+            {messages.finykRedesign.connectMonobank}
+          </Button>
+        )}
+      </div>
     ) : undefined;
+  // Категорії й продавці порожні разом: один стан на вкладку, не два однакові.
+  const nothingToShow =
+    !pageLoading && distribution.length === 0 && topMerchants.length === 0;
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -424,18 +443,28 @@ export function Analytics({
           </div>
         )}
 
-        <AnalyticsSummary
-          title={copy.summaryTitle[period.kind]}
-          loading={pageLoading}
-          summary={summary}
-          savingsRate={savingsRate}
-          // План фінплану місячний і діє лише на поточний місяць: для
-          // минулих місяців його тоді ще не було.
-          plannedSavings={
-            period.kind === "month" && isCurrent ? plannedSavings : 0
-          }
-          showBalance={showBalance}
-        />
+        {/* Порожній місяць без фільтра: підсумок «0 ₴ · 0 ₴ · 0 ₴» нічого не
+            каже, порожній стан нижче вже пояснює й пропонує дію. */}
+        {!(
+          nothingToShow &&
+          emptyCopy.kind === "current" &&
+          summary.spentMinor === 0 &&
+          summary.incomeMinor === 0 &&
+          !(period.kind === "month" && isCurrent && plannedSavings > 0)
+        ) && (
+          <AnalyticsSummary
+            title={copy.summaryTitle[period.kind]}
+            loading={pageLoading}
+            summary={summary}
+            savingsRate={savingsRate}
+            // План фінплану місячний і діє лише на поточний місяць: для
+            // минулих місяців його тоді ще не було.
+            plannedSavings={
+              period.kind === "month" && isCurrent ? plannedSavings : 0
+            }
+            showBalance={showBalance}
+          />
+        )}
         <AnalyticsBankNotes
           transactions={activeTx}
           fromKey={period.fromKey}
@@ -558,27 +587,29 @@ export function Analytics({
         {/* Дельти продавців рахуються з того ж `prevTx`, що й порівняння
             вище, тож у незавершеному періоді це теж «ті ж дні». */}
         {/* Заголовок описує вміст: це список продавців, а не витрат. */}
-        <Section title="Найбільші продавці">
-          {pageLoading ? (
-            <div className="space-y-2">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-8 rounded-lg" />
-              ))}
-            </div>
-          ) : topMerchants.length === 0 ? (
-            <EmptyState
-              compact
-              title={emptyCopy.title}
-              action={emptyCopy.kind === "filter" ? emptyAction : undefined}
-            />
-          ) : (
-            <MerchantList
-              merchants={topMerchants}
-              showBalance={showBalance}
-              className=""
-            />
-          )}
-        </Section>
+        {!nothingToShow && (
+          <Section title="Найбільші продавці">
+            {pageLoading ? (
+              <div className="space-y-2">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-8 rounded-lg" />
+                ))}
+              </div>
+            ) : topMerchants.length === 0 ? (
+              <EmptyState
+                compact
+                title={emptyCopy.title}
+                action={emptyCopy.kind === "filter" ? emptyAction : undefined}
+              />
+            ) : (
+              <MerchantList
+                merchants={topMerchants}
+                showBalance={showBalance}
+                className=""
+              />
+            )}
+          </Section>
+        )}
       </div>
     </div>
   );

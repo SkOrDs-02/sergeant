@@ -124,7 +124,7 @@ describe("AssetsNetworthCard: копія", () => {
         onAddAsset={onAddAsset}
       />,
     );
-    expect(screen.getByText(/активи мінус борги/)).toBeInTheDocument();
+    expect(screen.getByText(/зʼявиться твій капітал/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Додати актив" }));
     expect(onAddAsset).toHaveBeenCalled();
   });

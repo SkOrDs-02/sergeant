@@ -11,7 +11,7 @@ function hooks() {
     isLockContention: () => false,
     onRetry: vi.fn(),
     onGiveUp: vi.fn(),
-    sleep: vi.fn(async () => {}),
+    sleep: vi.fn(async (_ms: number) => {}),
   };
 }
 
@@ -56,12 +56,15 @@ describe("openWithRetry", () => {
     expect(h.onGiveUp).toHaveBeenCalledTimes(1);
   });
 
-  it("конкуренція за пул повторюється не більше двох разів", async () => {
+  it("конкуренція за пул повторюється не більше чотирьох разів", async () => {
     const h = { ...hooks(), isLockContention: () => true };
     const attempt = vi.fn(async () => {
       throw new Error("busy");
     });
     expect(await openWithRetry(attempt, h)).toBeNull();
-    expect(attempt).toHaveBeenCalledTimes(3);
+    expect(attempt).toHaveBeenCalledTimes(5);
+    expect(h.sleep.mock.calls.map(([ms]) => ms)).toEqual([
+      150, 400, 1000, 2000,
+    ]);
   });
 });

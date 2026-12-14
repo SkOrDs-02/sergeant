@@ -86,3 +86,63 @@ export type ManualExpense = z.infer<typeof ManualExpenseSchema>;
 export type ManualExpenseCreateResponse = z.infer<
   typeof ManualExpenseCreateResponseSchema
 >;
+
+// ────────────── Категорія мерчанта від моделі (крок 5 каскаду) ──────────────
+//
+// Спека `docs/work/specs/finyk-smart-categorization.md`, етап 2. Клієнт питає
+// лише про банківські витрати, яких уся автоматика лишила «Іншим». У тілі
+// опис операції і MCC (рішення власника 2026-12-14: опис у модель можна), без
+// суми, картки, дати й користувача. Ключ мерчанта рахує сервер тією самою
+// `normalizeMerchantKey`, що й правила мерчантів.
+
+/** Скільки мерчантів клієнт може спитати одним запитом. */
+export const MERCHANT_CATEGORY_RESOLVE_MAX = 30;
+/** Довший опис банк не шле; ліміт тримає вартість запиту до моделі. */
+export const MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN = 200;
+
+/** POST /api/finyk/merchant-categories/resolve */
+export const MerchantCategoryResolveSchema = z.object({
+  merchants: z
+    .array(
+      z.object({
+        description: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN),
+        mcc: z.number().int().min(0).max(9999).nullish(),
+      }),
+    )
+    .min(1)
+    .max(MERCHANT_CATEGORY_RESOLVE_MAX),
+});
+export type MerchantCategoryResolveBody = z.infer<
+  typeof MerchantCategoryResolveSchema
+>;
+
+export const MerchantCategoryResolveEntrySchema = z.discriminatedUnion(
+  "status",
+  [
+    z.object({
+      status: z.literal("resolved"),
+      merchantKey: z.string(),
+      /** Id категорії витрат або `"other"`: модель не знає, і це теж відповідь. */
+      categoryId: z.string(),
+      confidence: z.number().min(0).max(1),
+    }),
+    z.object({ status: z.literal("pending"), merchantKey: z.string() }),
+    /** Ключа немає або автоматика вже знає категорію: модель не питаємо. */
+    z.object({ status: z.literal("skipped"), merchantKey: z.string() }),
+  ],
+);
+export type MerchantCategoryResolveEntry = z.infer<
+  typeof MerchantCategoryResolveEntrySchema
+>;
+
+export const MerchantCategoryResolveResponseSchema = z.object({
+  catalogVersion: z.number().int(),
+  entries: z.array(MerchantCategoryResolveEntrySchema),
+});
+export type MerchantCategoryResolveResponse = z.infer<
+  typeof MerchantCategoryResolveResponseSchema
+>;

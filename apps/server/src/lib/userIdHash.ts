@@ -54,6 +54,24 @@ export function hashUserId(userId: string | null | undefined): string | null {
   // hash-ів для одного й того ж UUID-у написаного у різних регістрах.
   const normalized = userId.toLowerCase();
   if (isUserIdHash(normalized)) return normalized;
+  return digestUserId(normalized);
+}
+
+/**
+ * Як `hashUserId`, але без пропуску значень, що вже схожі на хеш: завжди
+ * повертає `sha256`-префікс. Для лог-редактора, який бачить довільні
+ * значення під ключами `*userId`: 16-значний числовий ID чи 16 hex-символів
+ * інакше пройшли б у лог сирими. Хеш від того самого сирого ID збігається
+ * з `hashUserId`, тож кореляція з `userIdHash` із `mixin()` не ламається.
+ */
+export function hashUserIdAlways(
+  userId: string | null | undefined,
+): string | null {
+  if (!userId) return null;
+  return digestUserId(userId.toLowerCase());
+}
+
+function digestUserId(normalized: string): string {
   return createHash("sha256")
     .update(normalized)
     .digest("hex")

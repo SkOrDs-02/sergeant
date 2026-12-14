@@ -860,6 +860,25 @@ describe("useOverviewData", () => {
       expect(result.current.todayRemaining).toBeCloseTo(500, 5);
     });
 
+    it("clamps the day plan to zero once the monthly plan is spent", () => {
+      // Фідбек власника 2026-12-14: план 45 000, витрачено 336 451, і hero
+      // казав «Понад бюджет дня −16 798 ₴ · План дня −16 184 ₴». Тепер план
+      // дня 0, а понад бюджет рівно сьогоднішня витрата.
+      const { result } = renderHook(() =>
+        useOverviewData({
+          mono: buildMono({
+            realTx: [
+              mkTx("past", -50_000_00, { time: sec("2026-08-05T09:00:00Z") }),
+              mkTx("today", -614_00, { time: sec(NOW_ISO) }),
+            ],
+          } as Partial<UseOverviewDataParams["mono"]>),
+          storage: planStorage(45_000),
+        }),
+      );
+      expect(result.current.dayBudget).toBe(0);
+      expect(result.current.todayRemaining).toBeCloseTo(-614, 5);
+    });
+
     it("keeps todayRemaining null when there is no monthly plan", () => {
       // `null − 500` у JS дало б −500, тобто без плану hero показав би
       // «−500 ₴ понад бюджет дня» замість CTA «Постав план».

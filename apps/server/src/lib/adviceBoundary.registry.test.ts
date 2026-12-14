@@ -49,12 +49,24 @@ const EXTRACTION_PROMPTS = new Map([
   ],
   ["mono/batchEnrichmentWorker.ts", "категоризує транзакції, JSON-вихід"],
   [
+    "finyk/merchantCategory/model.ts",
+    "визначає категорію витрат за назвою продавця, повертає JSON id категорії і впевненості; відповідь іде в спільний кеш, а не до користувача",
+  ],
+  [
     "finyk/receipts/prompts.ts",
     "розпізнає товарний чек із фото (чек-скан v1 vision-fallback), повертає структурований JSON магазину/сум/позицій — не поради",
   ],
   [
     "finyk/import/prompts.ts",
     "розпізнає скрін банкінгу з фото (масове ведення, Фаза 2а), повертає структурований JSON doc_type/bank/транзакцій-рядків — не поради",
+  ],
+  [
+    "attachments/prompt.ts",
+    "розпізнає фото й скріни, надіслані в чат (тренування, чек, їжа, план), повертає структурований JSON записів для картки на перевірку — не поради",
+  ],
+  [
+    "attachments/tableMapping.ts",
+    "мапить колонки таблиці тренувань за шапкою й 10 рядками, повертає JSON індексів колонок і одиниць — не поради",
   ],
   [
     "chat/toolEval/judge.ts",
@@ -88,6 +100,14 @@ const PROMPT_CONSUMERS = new Map([
   [
     "finyk/receipts/visionClient.ts",
     "передає RECEIPT_VISION_SYSTEM_PROMPT з prompts.ts у payload.system — сам тексту не визначає",
+  ],
+  [
+    "attachments/visionClient.ts",
+    "передає ATTACHMENTS_SYSTEM_PROMPT з prompt.ts у payload.system — сам тексту не визначає",
+  ],
+  [
+    "attachments/table.ts",
+    "передає TABLE_MAPPING_SYSTEM_PROMPT з tableMapping.ts у system — сам тексту не визначає",
   ],
   [
     "finyk/import/visionClient.ts",

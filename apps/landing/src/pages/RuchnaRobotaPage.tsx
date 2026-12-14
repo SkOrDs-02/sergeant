@@ -44,7 +44,8 @@ export default function RuchnaRobotaPage() {
         Скільки ручної роботи лишається
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
-        Менше, ніж у блокноті, і більше, ніж обіцяє реклама трекерів.
+        Більшість записів приходить сама або ставиться одним тапом. Нижче по
+        кожній сфері, що лишається руками.
       </p>
       <p className="mt-3 text-sm text-subtle">
         Ідеться про браузерну версію. Оновлено{" "}

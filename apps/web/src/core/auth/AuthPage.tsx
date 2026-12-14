@@ -231,7 +231,8 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
                 Поки що пропустити
               </Button>
               <p className="text-center text-style-body text-subtle leading-relaxed px-2">
-                Без акаунта все працює на цьому пристрої.
+                Без акаунта облік працює на цьому пристрої. Вхід потрібен для
+                Сержанта, чеків і нагадувань при закритому застосунку.
               </p>
             </div>
           )}

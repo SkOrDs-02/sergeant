@@ -49,7 +49,7 @@ export function addAsset(action: AddAssetAction): ChatActionResult {
 export function recurringExpense(
   action: RecurringExpenseAction,
 ): ChatActionResult {
-  const { name, amount, day_of_month, category } = action.input;
+  const { name, amount, day_of_month } = action.input;
   const trimmed = (name || "").trim();
   if (!trimmed) return "Потрібна назва платежу.";
   const amt = Number(amount);
@@ -58,19 +58,14 @@ export function recurringExpense(
   const dayN = Number.isInteger(day) && day >= 1 && day <= 31 ? day : 1;
   const cache = warmFinykCache();
   if (!cache) return FINYK_COLD_CACHE_MESSAGE;
-  const subs: Array<{
-    id: string;
-    name: string;
-    amount?: number;
-    dayOfMonth?: number;
-    category?: string;
-  }> = [...cache.subscriptions];
+  // Канонічна форма підписки: день і очікувана сума в копійках (як у формі
+  // Фініка), щоб розклад і зіставлення списань читали її без міграції.
+  const subs: Array<Record<string, unknown>> = [...cache.subscriptions];
   const newSub = {
     id: `sub_${Date.now().toString(36)}_${crypto.randomUUID()}`,
     name: trimmed,
-    amount: amt,
-    dayOfMonth: dayN,
-    category: category?.trim() || "",
+    billingDay: dayN,
+    expectedAmount: Math.round(amt * 100),
   };
   subs.push(newSub);
   void finykChatWrite("finyk_subs", subs);
