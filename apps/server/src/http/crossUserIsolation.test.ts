@@ -148,6 +148,8 @@ const NOT_USER_SCOPED: Record<string, string> = {
   "GET /api/food-search": "глобальний довідник продуктів, відкритий без сесії",
   "POST /api/nutrition/category-cache/resolve":
     "спільний кеш категорій товарів: таблиця без user_id за дизайном (спека pantry-categorization-ai, §3); відповідь містить лише назви, які користувач сам запитав, і їхню категорію, повного дзеркала чужих назв немає",
+  "POST /api/finyk/merchant-categories/resolve":
+    "спільний кеш категорій мерчантів: таблиця без user_id за дизайном (спека finyk-smart-categorization, етап 2); відповідь містить лише ключі мерчантів, які користувач сам запитав, і їхню категорію, дзеркала чужих немає",
   "GET /api/push/vapid-public": "публічний VAPID-ключ",
   "GET /api/billing/providers":
     "перелік провайдерів за країною, без user-даних",

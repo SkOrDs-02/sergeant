@@ -1,0 +1,154 @@
+// Ендпоінт кроку 5 каскаду: шар БД і резолвер підмінені, модель недосяжна.
+import type { Request, Response } from "express";
+import { normalizeMerchantKey } from "@sergeant/finyk-domain/lib";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { lookupMerchantCategories, schedule } = vi.hoisted(() => ({
+  lookupMerchantCategories: vi.fn(),
+  schedule: vi.fn(),
+}));
+
+vi.mock("./cache.js", () => ({ lookupMerchantCategories }));
+vi.mock("./resolver.js", () => ({
+  getMerchantCategoryResolver: () => ({ schedule }),
+}));
+
+import {
+  resolveMerchantCategoriesHandler,
+  resolveMerchantsCost,
+} from "./handler.js";
+
+interface TestRes {
+  statusCode: number;
+  body: unknown;
+  status(code: number): TestRes;
+  json(payload: unknown): TestRes;
+}
+
+function makeRes(): TestRes & Response {
+  const res: TestRes = {
+    statusCode: 200,
+    body: undefined,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.body = payload;
+      return this;
+    },
+  };
+  return res as TestRes & Response;
+}
+
+const req = (body: unknown) => ({ body }) as unknown as Request;
+
+const OPAQUE = "ФОП Ковальчук Ірина";
+const OPAQUE_KEY = normalizeMerchantKey(OPAQUE);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  lookupMerchantCategories.mockResolvedValue(new Map());
+});
+
+describe("POST /api/finyk/merchant-categories/resolve", () => {
+  it("кеш-хіт: resolved з категорією й впевненістю, модель не кличеться", async () => {
+    lookupMerchantCategories.mockResolvedValue(
+      new Map([
+        [
+          OPAQUE_KEY,
+          {
+            merchantKey: OPAQUE_KEY,
+            categoryId: "beauty",
+            confidence: 0.9,
+            source: "ai",
+          },
+        ],
+      ]),
+    );
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({ merchants: [{ description: OPAQUE, mcc: 7299 }] }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      catalogVersion: 1,
+      entries: [
+        {
+          status: "resolved",
+          merchantKey: OPAQUE_KEY,
+          categoryId: "beauty",
+          confidence: 0.9,
+        },
+      ],
+    });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it("промах: pending і один schedule на ключ навіть для дублів", async () => {
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({
+        merchants: [
+          { description: OPAQUE, mcc: null },
+          { description: `${OPAQUE} 123`, mcc: null },
+        ],
+      }),
+      res,
+    );
+    const body = res.body as { entries: Array<{ status: string }> };
+    expect(body.entries.map((e) => e.status)).toEqual(["pending", "pending"]);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith(OPAQUE_KEY, {
+      description: OPAQUE,
+      mcc: null,
+    });
+  });
+
+  it("мерчант, якого знає автоматика, skipped і моделі не коштує", async () => {
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({
+        merchants: [
+          { description: "Люксоптика", mcc: 5999 },
+          { description: "Будь-що", mcc: 5912 },
+        ],
+      }),
+      res,
+    );
+    const body = res.body as { entries: Array<{ status: string }> };
+    expect(body.entries.map((e) => e.status)).toEqual(["skipped", "skipped"]);
+    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 1);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it("опис без літер дає порожній ключ і skipped", async () => {
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({ merchants: [{ description: "12345" }] }),
+      res,
+    );
+    expect(res.body).toEqual({
+      catalogVersion: 1,
+      entries: [{ status: "skipped", merchantKey: "" }],
+    });
+  });
+
+  it("невалідне тіло: 400 від parseBody", async () => {
+    await expect(
+      resolveMerchantCategoriesHandler(req({ merchants: [] }), makeRes()),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("resolveMerchantsCost", () => {
+  it("рахує мерчантів валідного тіла, невалідне коштує 1", () => {
+    expect(
+      resolveMerchantsCost(
+        req({ merchants: [{ description: "a" }, { description: "b" }] }),
+      ),
+    ).toBe(2);
+    expect(resolveMerchantsCost(req({ merchants: "x" }))).toBe(1);
+  });
+});
