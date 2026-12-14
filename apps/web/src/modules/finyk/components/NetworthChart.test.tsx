@@ -119,15 +119,15 @@ describe("NetworthChart", () => {
     expect(monthTexts).toHaveLength(3);
   });
 
-  it("clamps the value label inside the viewBox and flips below the point near the top edge (bug fix)", () => {
-    // A sharp spike on the last point pushes its y-position near the top
-    // (viewBox top = 0, plot top = PAD.top = 10) — the label must not
-    // paint above y=8 nor overlap the card header.
+  it("підписи крайніх значень стоять у верхній смузі, над лінією", () => {
+    // Останній місяць мінімум, лінія приходить у точку згори зліва: підпис
+    // над самою точкою лягав на відрізок (візуальний аудит 2026-12-14).
     const { container } = render(
       <NetworthChart
         data={[
           { month: "2026-01", networth: 0 },
           { month: "2026-02", networth: 100000 },
+          { month: "2026-03", networth: 0 },
         ]}
       />,
     );
@@ -138,5 +138,7 @@ describe("NetworthChart", () => {
     expect(valueLabel).toBeDefined();
     const y = Number(valueLabel?.getAttribute("y"));
     expect(y).toBeGreaterThanOrEqual(8);
+    // Плот починається з PAD.top = 18: базова лінія підпису вище за нього.
+    expect(y).toBeLessThan(18);
   });
 });
