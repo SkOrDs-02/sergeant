@@ -110,6 +110,21 @@ describe("summarizeDestructiveToolInput", () => {
     expect(summarizeDestructiveToolInput("remember", {})).toBeUndefined();
   });
 
+  it("set_one_time_reminder: текст пушу і момент до згоди", () => {
+    expect(
+      summarizeDestructiveToolInput("set_one_time_reminder", {
+        text: " Сплатити оренду ",
+        due_at: "2026-12-11T18:00",
+      }),
+    ).toBe("«Сплатити оренду» на 2026-12-11 18:00");
+    expect(
+      summarizeDestructiveToolInput("set_one_time_reminder", { text: "Ліки" }),
+    ).toBe("«Ліки»");
+    expect(
+      summarizeDestructiveToolInput("set_one_time_reminder", {}),
+    ).toBeUndefined();
+  });
+
   it("create_transaction: тип, сума, категорія", () => {
     expect(
       summarizeDestructiveToolInput("create_transaction", {

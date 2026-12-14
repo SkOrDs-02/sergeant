@@ -80,8 +80,11 @@ function getAllowedOriginRegex(): RegExp | null {
     return null;
   }
   try {
+    // Якоримо весь патерн: без `^...$` значення `https://.*\.example\.com`
+    // пропускало `https://evil.example.com.attacker.io` (`test()` шукає
+    // підрядок). Група `(?:...)` тримає альтернативи `a|b` під одним якорем.
     // eslint-disable-next-line security/detect-non-literal-regexp -- src is operator-controlled env (ALLOWED_ORIGIN_REGEX) by design; pattern is fail-closed (try/catch + null-cache).
-    cachedRegex = new RegExp(src);
+    cachedRegex = new RegExp(`^(?:${src})$`);
   } catch (err) {
     cachedRegex = null;
     if (process.env["NODE_ENV"] !== "test") {
