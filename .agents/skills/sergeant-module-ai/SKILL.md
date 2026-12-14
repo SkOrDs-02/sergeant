@@ -41,7 +41,7 @@ Tool-и визначаються на сервері, а виконуються 
 
 - Технічні правила поверхні: `sergeant-server-api` / `sergeant-web-ui`.
 - Делегування виконання: агент `ai-owner` (`.claude/agents/ai-owner.md`). Межа: owner працює **всередині AI-шару**; крос-поверхневу фічу по стадіях веде `sergeant-deliver-squad`.
-- Playbooks: [add-hubchat-tool.md](../../../docs/start/instructions/add-hubchat-tool.md), [debug-chat-tool.md](../../../docs/start/instructions/debug-chat-tool.md), [enable-prompt-caching.md](../../../docs/start/instructions/enable-prompt-caching.md), [tune-system-prompt.md](../../../docs/start/instructions/tune-system-prompt.md).
+- Playbooks: [add-hubchat-tool.md](../../../docs/start/instructions/add-hubchat-tool.md), [debug-chat-tool.md](../../../docs/start/instructions/debug-chat-tool.md), [enable-prompt-caching.md](../../../docs/start/instructions/enable-prompt-caching.md), [tune-system-prompt.md](../../../docs/start/instructions/tune-system-prompt.md), [rerecord-ai-eval.md](../../../docs/start/instructions/rerecord-ai-eval.md).
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
 - [embedding-provider-migration.md](../../../docs/start/instructions/embedding-provider-migration.md): зміна провайдера ембедингів ai-memory.
 
