@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 const useLocalUserIdMock = vi.fn();
 const bootMock = vi.fn();
@@ -62,5 +62,42 @@ describe("useFinykMonoMirrorBoot", () => {
     bootMock.mockResolvedValue(true);
     renderHook(() => useFinykMonoMirrorBoot());
     await waitFor(() => expect(bootMock).toHaveBeenCalledWith("demo-local"));
+  });
+  // Фідбек власника 2026-12-14: збій буту на хабі (iPhone, зайнята база)
+  // лишав кеш холодним до перезапуску, і знімок хаба не переписувався.
+  it("повторює невдалий бут, коли вкладка знову у фокусі, і лише до успіху", async () => {
+    useLocalUserIdMock.mockReturnValue("u3");
+    bootMock.mockResolvedValueOnce(false).mockResolvedValue(true);
+    renderHook(() => useFinykMonoMirrorBoot());
+    await waitFor(() => expect(bootMock).toHaveBeenCalledTimes(1));
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(notifyMock).toHaveBeenCalledTimes(1));
+    expect(bootMock).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(bootMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("відхилений бут теж повторюється на фокусі", async () => {
+    useLocalUserIdMock.mockReturnValue("u4");
+    bootMock
+      .mockRejectedValueOnce(new Error("pool busy"))
+      .mockResolvedValue(true);
+    renderHook(() => useFinykMonoMirrorBoot());
+    await waitFor(() => expect(bootMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(notifyMock).toHaveBeenCalledTimes(1));
   });
 });
