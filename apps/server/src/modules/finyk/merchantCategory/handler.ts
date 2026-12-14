@@ -51,7 +51,7 @@ export async function resolveMerchantCategoriesHandler(
     const mcc = m.mcc ?? null;
     const askable =
       merchantKey !== "" && getCategory(m.description, mcc ?? 0).id === "other";
-    return { merchantKey, description: m.description, mcc, askable };
+    return { merchantKey, askable };
   });
 
   const askableKeys = [
@@ -68,10 +68,8 @@ export async function resolveMerchantCategoriesHandler(
     if (!k.askable || hits.has(k.merchantKey) || scheduled.has(k.merchantKey))
       continue;
     scheduled.add(k.merchantKey);
-    resolver.schedule(k.merchantKey, {
-      description: k.description,
-      mcc: k.mcc,
-    });
+    // Модель бачить лише ключ, не опис (AI-DANGER у `model.ts`).
+    resolver.schedule(k.merchantKey);
   }
 
   const entries: MerchantCategoryResolveEntry[] = keyed.map((k) => {

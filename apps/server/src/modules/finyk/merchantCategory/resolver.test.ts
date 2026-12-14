@@ -14,8 +14,6 @@ const OK_BEAUTY: MerchantModelAnswer = {
   audit: { model: "m", category: "beauty" },
 };
 
-const Q = { description: "ФОП Ковальчук", mcc: null };
-
 function setup(over: Partial<MerchantResolverDeps> = {}) {
   const clock = { t: 1_000_000 };
   let calls = 0;
@@ -41,9 +39,9 @@ function setup(over: Partial<MerchantResolverDeps> = {}) {
 describe("резолвер мерчантів", () => {
   it("питає модель і пише відповідь із впевненістю й версією", async () => {
     const { resolver, ask, store } = setup();
-    expect(resolver.schedule("фоп ковальчук", Q)).toBe("scheduled");
+    expect(resolver.schedule("фоп ковальчук")).toBe("scheduled");
     await resolver.idle();
-    expect(ask).toHaveBeenCalledWith(Q);
+    expect(ask).toHaveBeenCalledWith("фоп ковальчук");
     expect(store).toHaveBeenCalledWith({
       merchantKey: "фоп ковальчук",
       catalogVersion: 3,
@@ -55,15 +53,15 @@ describe("резолвер мерчантів", () => {
 
   it("один ключ дає один виклик, навіть якщо його ставлять двічі", async () => {
     const { resolver, ask } = setup();
-    resolver.schedule("k", Q);
-    expect(resolver.schedule("k", Q)).toBe("in_flight");
+    resolver.schedule("k");
+    expect(resolver.schedule("k")).toBe("in_flight");
     await resolver.idle();
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it("рішення, що вже є в кеші, моделі не коштує", async () => {
     const { resolver, ask } = setup({ exists: vi.fn(async () => true) });
-    resolver.schedule("k", Q);
+    resolver.schedule("k");
     await resolver.idle();
     expect(ask).not.toHaveBeenCalled();
   });
@@ -72,26 +70,26 @@ describe("резолвер мерчантів", () => {
     const { resolver, store, clock } = setup({
       ask: vi.fn(async () => ({ ok: false, failure: "unavailable" }) as const),
     });
-    resolver.schedule("k", Q);
+    resolver.schedule("k");
     await resolver.idle();
     expect(store).not.toHaveBeenCalled();
-    expect(resolver.schedule("k", Q)).toBe("deferred");
+    expect(resolver.schedule("k")).toBe("deferred");
     clock.t += DEFAULT_MERCHANT_RESOLVER_LIMITS.unavailableCooldownMs + 1;
-    expect(resolver.schedule("k", Q)).toBe("scheduled");
+    expect(resolver.schedule("k")).toBe("scheduled");
   });
 
   it("годинна стеля зупиняє виклики", async () => {
     const { resolver, ask } = setup({
       limits: { ...DEFAULT_MERCHANT_RESOLVER_LIMITS, maxCallsPerHour: 1 },
     });
-    resolver.schedule("a", Q);
-    resolver.schedule("b", Q);
+    resolver.schedule("a");
+    resolver.schedule("b");
     await resolver.idle();
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it("вичерпаний бюджет: не ставить у чергу", () => {
     const { resolver } = setup({ budgetBreached: () => true });
-    expect(resolver.schedule("k", Q)).toBe("deferred");
+    expect(resolver.schedule("k")).toBe("deferred");
   });
 });

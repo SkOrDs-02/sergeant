@@ -25,7 +25,6 @@ import { merchantCategoryExists, storeMerchantAiResolution } from "./cache.js";
 import {
   askModelForMerchantCategory,
   type MerchantModelAnswer,
-  type MerchantModelQuestion,
 } from "./model.js";
 
 export interface MerchantResolverLimits {
@@ -47,7 +46,7 @@ export const DEFAULT_MERCHANT_RESOLVER_LIMITS: MerchantResolverLimits = {
 };
 
 export interface MerchantResolverDeps {
-  ask: (q: MerchantModelQuestion) => Promise<MerchantModelAnswer>;
+  ask: (merchantKey: string) => Promise<MerchantModelAnswer>;
   store: typeof storeMerchantAiResolution;
   exists: (merchantKey: string, catalogVersion: number) => Promise<boolean>;
   consumeHourlyCall: (limit: number) => Promise<boolean>;
@@ -60,10 +59,7 @@ export interface MerchantResolverDeps {
 export type MerchantScheduleOutcome = "scheduled" | "in_flight" | "deferred";
 
 export interface MerchantCategoryResolver {
-  schedule: (
-    merchantKey: string,
-    question: MerchantModelQuestion,
-  ) => MerchantScheduleOutcome;
+  schedule: (merchantKey: string) => MerchantScheduleOutcome;
   idle: () => Promise<void>;
   stats: () => { running: number; queued: number };
 }
@@ -73,7 +69,7 @@ export function createMerchantCategoryResolver(
 ): MerchantCategoryResolver {
   const { limits } = deps;
   const inFlight = new Set<string>();
-  const queue: Array<{ key: string; question: MerchantModelQuestion }> = [];
+  const queue: string[] = [];
   const cooldownUntil = new Map<string, number>();
   let running = 0;
   let idleWaiters: Array<() => void> = [];
@@ -102,10 +98,7 @@ export function createMerchantCategoryResolver(
     }
   }
 
-  async function resolveOne(
-    key: string,
-    question: MerchantModelQuestion,
-  ): Promise<void> {
+  async function resolveOne(key: string): Promise<void> {
     if (deps.budgetBreached()) {
       startCooldown(key, limits.unavailableCooldownMs);
       logger.warn({
@@ -134,7 +127,7 @@ export function createMerchantCategoryResolver(
     }
     let answer: MerchantModelAnswer;
     try {
-      answer = await deps.ask(question);
+      answer = await deps.ask(key);
     } catch {
       answer = { ok: false, failure: "unavailable" };
     }
@@ -170,9 +163,9 @@ export function createMerchantCategoryResolver(
       const next = queue.shift();
       if (next === undefined) break;
       running += 1;
-      void resolveOne(next.key, next.question).finally(() => {
+      void resolveOne(next).finally(() => {
         running -= 1;
-        inFlight.delete(next.key);
+        inFlight.delete(next);
         pump();
         notifyIdle();
       });
@@ -180,12 +173,12 @@ export function createMerchantCategoryResolver(
   }
 
   return {
-    schedule(key, question) {
+    schedule(key) {
       if (inFlight.has(key)) return "in_flight";
       if (inCooldown(key) || queue.length >= limits.maxQueue) return "deferred";
       if (deps.budgetBreached()) return "deferred";
       inFlight.add(key);
-      queue.push({ key, question });
+      queue.push(key);
       pump();
       return "scheduled";
     },

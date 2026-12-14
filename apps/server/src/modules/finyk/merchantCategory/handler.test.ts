@@ -100,10 +100,8 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     const body = res.body as { entries: Array<{ status: string }> };
     expect(body.entries.map((e) => e.status)).toEqual(["pending", "pending"]);
     expect(schedule).toHaveBeenCalledTimes(1);
-    expect(schedule).toHaveBeenCalledWith(OPAQUE_KEY, {
-      description: OPAQUE,
-      mcc: null,
-    });
+    // Модель отримує лише ключ: хвіст опису до неї не доходить.
+    expect(schedule).toHaveBeenCalledWith(OPAQUE_KEY);
   });
 
   it("мерчант, якого знає автоматика, skipped і моделі не коштує", async () => {
