@@ -313,6 +313,59 @@ describe("add_to_silpo_cart", () => {
     expect(out).toContain("Оформлення й оплата");
   });
 
+  it("ваговий товар кладе в кілограмах з потреби списку, як аркуш", async () => {
+    h.list = {
+      categories: [
+        {
+          name: "Овочі",
+          items: [item("a", "Капуста", "300 г"), item("b", "Цибуля", "2")],
+        },
+      ],
+    };
+    expect(resolveSilpoCartItems({})).toEqual([
+      { name: "Капуста", need: "300 г" },
+      { name: "Цибуля", quantity: 2 },
+    ]);
+    h.cartPreview.mockResolvedValue({
+      results: [
+        {
+          query: "Капуста",
+          matches: [
+            {
+              ...match("k1", "Капуста білоголова", 1990),
+              unit: "кг",
+              weighted: true,
+            },
+          ],
+          unmatched: false,
+        },
+        {
+          query: "Цибуля",
+          matches: [
+            { ...match("c1", "Цибуля ріпчаста 1 кг", 3490), weighted: false },
+          ],
+          unmatched: false,
+        },
+      ],
+    });
+    h.cartApply.mockResolvedValue({ items: [], totalKop: 7577, cartUrl: null });
+
+    const out = await addToSilpoCartChat({
+      name: "add_to_silpo_cart",
+      input: {},
+    });
+
+    expect(h.cartPreview).toHaveBeenCalledWith([
+      { name: "Капуста" },
+      { name: "Цибуля", quantity: 2 },
+    ]);
+    expect(h.cartApply).toHaveBeenCalledWith([
+      { lagerId: "k1", quantity: 0.3 },
+      { lagerId: "c1", quantity: 2 },
+    ]);
+    expect(out).toContain("Капуста білоголова ×0,3 кг");
+  });
+
   it("Сільпо не підключено: нічого не пише й підказує, де підключити", async () => {
     const { ApiError } = await import("@sergeant/api-client");
     h.cartPreview.mockRejectedValue(

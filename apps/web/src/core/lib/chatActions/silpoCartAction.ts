@@ -26,23 +26,29 @@ import type { SilpoCartMatchDto } from "../../../shared/api";
 import { loadPantries } from "../../../modules/nutrition/lib/nutritionStorage";
 import { loadShoppingList } from "../../../modules/nutrition/lib/shoppingListStorage";
 import { getShoppingPantryMathEnabled } from "../../../modules/nutrition/lib/shoppingPantryMathToggle";
-import { parseLeadingQuantity } from "../../../modules/nutrition/lib/silpoCartItems";
 import {
-  calculateShoppingList,
-  toBuyItems,
-} from "../../../modules/nutrition/lib/shoppingToBuy";
+  collectUncheckedShoppingItems,
+  toSilpoPreviewItems,
+  type SilpoCartSourceItem,
+} from "../../../modules/nutrition/lib/silpoCartItems";
+import {
+  formatCartLineQty,
+  isWeightedMatch,
+  seedQty,
+} from "../../../modules/nutrition/lib/silpoCartQty";
+import { calculateShoppingList } from "../../../modules/nutrition/lib/shoppingToBuy";
 import type { AddToSilpoCartAction, ChatActionResult } from "./types";
 
 /** Стеля одного виклику: preview шле до 100, але чат не набирає кошик «на все». */
 export const SILPO_CHAT_ITEMS_MAX = 60;
 /** Стеля кількості одного товару з чату: 20 упаковок уже більше за тиждень. */
 const QTY_MAX = 20;
+/** Стеля ваги одного вагового товару з чату, кг. */
+const WEIGHT_MAX_KG = 10;
 const LIST_CAP = 20;
 
-export interface SilpoChatCartItem {
-  name: string;
-  quantity: number;
-}
+/** Той самий рядок, що й в аркуші кошика: `need` («300 г») лише для кількості. */
+export type SilpoChatCartItem = SilpoCartSourceItem;
 
 function clampQty(raw: unknown): number {
   const n = Number(raw);
@@ -79,12 +85,12 @@ export function resolveSilpoCartItems(
     pantryItems,
     getShoppingPantryMathEnabled(),
   );
-  return toBuyItems(calculated)
+  // Той самий збір, що й у кнопки «У кошик Сільпо»: список після комори.
+  return collectUncheckedShoppingItems(calculated)
     .map((i) => ({
+      ...i,
       name: i.name.slice(0, 120),
-      // «500 г» — маса інгредієнта, а не кількість упаковок: як і аркуш,
-      // беремо лише чисте число, інакше 1.
-      quantity: clampQty(parseLeadingQuantity(i.quantity) ?? 1),
+      ...(i.quantity != null ? { quantity: clampQty(i.quantity) } : {}),
     }))
     .slice(0, SILPO_CHAT_ITEMS_MAX);
 }
@@ -97,7 +103,13 @@ export function silpoCartConfirmSummary(
   if (items.length === 0) return "У списку покупок нічого купувати.";
   const shown = items
     .slice(0, 8)
-    .map((i) => (i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name))
+    .map((i) =>
+      i.quantity != null && i.quantity > 1
+        ? `${i.name} ×${i.quantity}`
+        : i.need
+          ? `${i.name} ${i.need}`
+          : i.name,
+    )
     .join(", ");
   const more = items.length > 8 ? ` і ще ${items.length - 8}` : "";
   return `Товарів: ${items.length}. ${shown}${more}. Оформлення й оплата лишаються в Сільпо.`;
@@ -144,9 +156,7 @@ export async function addToSilpoCartChat(
 
   let preview;
   try {
-    preview = await apiClient.silpo.cartPreview(
-      items.map((i) => ({ name: i.name, quantity: i.quantity })),
-    );
+    preview = await apiClient.silpo.cartPreview(toSilpoPreviewItems(items));
   } catch (err) {
     return errorMessage(err);
   }
@@ -167,10 +177,16 @@ export async function addToSilpoCartChat(
       unavailable.push(match.name);
       return;
     }
-    const quantity = item?.quantity ?? 1;
+    // Як в аркуші кошика: ваговий товар у кілограмах з потреби списку,
+    // фасований в упаковках за `displayRatio` (`seedQty`).
+    const seeded = seedQty(match, item?.need, item?.quantity);
+    const quantity = Math.min(
+      isWeightedMatch(match) ? WEIGHT_MAX_KG : QTY_MAX,
+      seeded,
+    );
     selections.push({ lagerId: match.lagerId, quantity });
     added.push(
-      `${match.name} ×${quantity} ${match.unit} (${money(match.priceKop * quantity)})`,
+      `${match.name} ×${formatCartLineQty(quantity)} ${match.unit} (${money(Math.round(match.priceKop * quantity))})`,
     );
   });
 
