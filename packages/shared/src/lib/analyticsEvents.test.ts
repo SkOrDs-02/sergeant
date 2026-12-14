@@ -245,6 +245,7 @@ describe("ANALYTICS_EVENTS registry", () => {
       ANALYTICS_EVENTS.ADVICE_SHOWN,
       ANALYTICS_EVENTS.ADVICE_DISMISSED,
       ANALYTICS_EVENTS.ENTRY_COMPOSE_FINISHED,
+      ANALYTICS_EVENTS.FINYK_MODEL_CATEGORY_REVIEWED,
     ];
 
     // Тип мусить лишатись ЛІТЕРАЛЬНИМ після spread-у, а не розширитись до
