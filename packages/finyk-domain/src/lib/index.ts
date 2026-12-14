@@ -19,4 +19,5 @@ export * from "./recurringDetect.js";
 export * from "./bankCommissions.js";
 export * from "./merchantRules.js";
 export * from "./merchantRuleOverrides.js";
+export * from "./merchantModelCategory.js";
 export * from "./forecastEngine.js";
