@@ -186,16 +186,18 @@ export function RecoveryFocusCard({
                     </span>
                   )}
                 </div>
-                {avoid.length > 0 && (
-                  <p className="text-style-caption text-muted mt-3 leading-relaxed">
-                    <span className="font-semibold text-text">Почекати:</span>{" "}
-                    {avoid.map((x) => x.label).join(", ")}
-                  </p>
-                )}
               </>
             ) : (
               <p className="text-style-caption text-muted">
                 Порада зʼявиться після першого тренування.
+              </p>
+            )}
+            {/* Травми наповнюють `avoid` і без тренувань: цей рядок не
+                залежить від історії. */}
+            {avoid.length > 0 && (
+              <p className="text-style-caption text-muted mt-3 leading-relaxed">
+                <span className="font-semibold text-text">Почекати:</span>{" "}
+                {avoid.map((x) => x.label).join(", ")}
               </p>
             )}
           </div>

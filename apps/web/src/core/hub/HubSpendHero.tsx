@@ -103,7 +103,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
       </Card>
     );
   }
-  const hasPoints = view.todayPoints.length > 0;
+  const hasPoints = view.todayPoints.length > 0 || view.todaySpent > 0;
   const left = view.dayPlan === null ? null : view.dayPlan - view.todaySpent;
 
   return (

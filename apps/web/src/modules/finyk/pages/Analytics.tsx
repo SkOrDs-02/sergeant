@@ -446,7 +446,8 @@ export function Analytics({
           nothingToShow &&
           emptyCopy.kind === "current" &&
           summary.spentMinor === 0 &&
-          summary.incomeMinor === 0
+          summary.incomeMinor === 0 &&
+          !(period.kind === "month" && isCurrent && plannedSavings > 0)
         ) && (
           <AnalyticsSummary
             title={copy.summaryTitle[period.kind]}
