@@ -200,6 +200,12 @@ vi.mock("./meal-sheet/BarcodeSection", () => ({
 // PhotoStep owns usePhotoAnalysis + the Premium gate + PaywallModal — its
 // internals are covered by PhotoAnalyzeCard tests; here we only exercise
 // the step wiring: entering the step and applying a result to the form.
+// Датасет фото: аркуш має віддати збережені рядки разом із ключем кадру.
+const { reportPhotoFeedback } = vi.hoisted(() => ({
+  reportPhotoFeedback: vi.fn(),
+}));
+vi.mock("../lib/photoFeedback", () => ({ reportPhotoFeedback }));
+
 vi.mock("./meal-sheet/PhotoStep", () => ({
   PhotoStep: ({
     onApply,
@@ -216,7 +222,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
           foodId?: string | null;
         }>;
       },
-      file: File | null,
+      photo: { file: File | null; imageBase64?: string | null },
     ) => void;
   }) => (
     <div data-testid="photo-step">
@@ -229,7 +235,10 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
               dishName: "Борщ",
               macros: { kcal: 250, protein_g: 10, fat_g: 5, carbs_g: 30 },
             },
-            new File(["img"], "borsch.png", { type: "image/png" }),
+            {
+              file: new File(["img"], "borsch.png", { type: "image/png" }),
+              imageBase64: "img-b64",
+            },
           )
         }
       >
@@ -262,7 +271,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
                 },
               ],
             },
-            new File(["img"], "borsch.png", { type: "image/png" }),
+            { file: new File(["img"], "borsch.png", { type: "image/png" }) },
           )
         }
       >
@@ -282,7 +291,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
                 carbs_g: null,
               },
             },
-            null,
+            { file: null },
           )
         }
       >
@@ -1175,6 +1184,10 @@ describe("AddMealSheet — photo step", () => {
     });
     // Оригінал фото їде разом зі стравою — з нього host зробить мініатюру.
     expect(onSave.mock.calls[0]![1]).toBeInstanceOf(File);
+    // Датасет фото: збережений рядок іде з ключем кадру, який бачив аналіз.
+    expect(reportPhotoFeedback).toHaveBeenCalledWith("img-b64", [
+      expect.objectContaining({ name: "Борщ", macroSource: "photoAI" }),
+    ]);
   });
 
   it("saves N journal rows from a multi-item photo result — one per position (init. 0023 PR-3)", async () => {

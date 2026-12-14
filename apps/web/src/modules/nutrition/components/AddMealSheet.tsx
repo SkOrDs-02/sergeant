@@ -79,6 +79,7 @@ import {
 } from "./meal-sheet/MealSheetActions";
 import { BarcodeBindRow } from "./meal-sheet/BarcodeBindRow";
 import { buildPhotoQuickMeals } from "./meal-sheet/photoQuickSave";
+import { reportPhotoFeedback, type PhotoSource } from "../lib/photoFeedback";
 import type { AddMealSheetProps } from "./meal-sheet/addMealSheetProps";
 import { useFavoritesFirst } from "../hooks/useNutritionFavorites";
 
@@ -107,9 +108,8 @@ export { MAX_KCAL_PER_MEAL, MAX_MACRO_GRAMS } from "./meal-sheet/mealFormUtils";
  * лишаються без змін): PR-3 (ініціатива 0023) читає звідси `items[]`, щоб
  * писати N рядків журналу замість одного злитого.
  */
-interface AppliedPhoto {
+interface AppliedPhoto extends PhotoSource {
   result: NutritionPhotoResult;
-  file: File | null;
 }
 
 export function AddMealSheet({
@@ -430,6 +430,7 @@ export function AddMealSheet({
         ? date
         : undefined;
     const extras = { multiRow: meals.length > 1, pantryTicket };
+    reportPhotoFeedback(appliedPhoto?.imageBase64, meals);
     meals.forEach((meal) =>
       onSave(
         initialMeal?.demo ? { ...meal, demo: true } : meal,
@@ -453,19 +454,22 @@ export function AddMealSheet({
   // the old host-held photoResult used at sheet-open) and remember the
   // applied result for macroSource/thumbnail. A picked food/pantry item
   // from an earlier detour must not survive alongside photoAI macros.
-  function handlePhotoApply(result: NutritionPhotoResult, file: File | null) {
+  function handlePhotoApply(result: NutritionPhotoResult, photo: PhotoSource) {
     // Х-2 (а): запис одразу, тип прийому за контекстом. Збій лишає крок фото.
     const quick = onPhotoSave
       ? buildPhotoQuickMeals(result, quickMealType(initialMealType), draftId)
       : null;
     if (quick && onPhotoSave) {
-      if (onPhotoSave(quick, file)) hapticSuccess();
+      if (onPhotoSave(quick, photo.file)) {
+        hapticSuccess();
+        reportPhotoFeedback(photo.imageBase64, quick.meals);
+      }
       return;
     }
     setPickedFood(null);
     setFromPantryItem(null);
     setForm((previous) => photoResultToForm(result, previous));
-    setAppliedPhoto({ result, file });
+    setAppliedPhoto({ result, ...photo });
     setStep("fill");
   }
 
