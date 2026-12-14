@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.20.0",
+  "current": "8.20.1",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1014,6 +1014,14 @@
       "releasedAt": "2026-12-05",
       "changes": [
         "bump from 8.19.1 -> 8.20.0: AGENTS.md modified; skill file added/modified"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.20.1": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "bump from 8.20.0 -> 8.20.1: typo / link / freshness-only change"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
