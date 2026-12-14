@@ -112,16 +112,27 @@ describe("writeFinykQuickStatsSnapshot", () => {
     expect(result.dayPlan - result.todaySpent).toBeCloseTo(499.449);
   });
 
-  it("keeps a deficit and follows the Kyiv month at a UTC boundary", () => {
+  it("follows the Kyiv month at a UTC boundary", () => {
     const nowMs = Date.parse("2026-07-31T21:30:00Z"); // August 1 in Kyiv
     const payload = writeFinykQuickStatsSnapshot({
       transactions: [tx("last-month", -999999, nowMs - 3600000)],
-      planExpense: 31,
+      planExpense: 93,
       manualDebts: [
         { id: "bill", amount: 62, totalAmount: 62, dueDate: "2026-08-02" },
       ],
       nowMs,
     });
-    expect(JSON.parse(payload).dayPlan).toBe(-1);
+    // Липнева витрата в серпневу норму не входить: (93 − 62) / 31.
+    expect(JSON.parse(payload).dayPlan).toBe(1);
+  });
+
+  it("clamps a spent-out month to a zero day plan", () => {
+    const nowMs = Date.parse("2026-08-10T09:00:00Z");
+    const payload = writeFinykQuickStatsSnapshot({
+      transactions: [tx("big", -500000, Date.parse("2026-08-05T09:00:00Z"))],
+      planExpense: 1000,
+      nowMs,
+    });
+    expect(JSON.parse(payload).dayPlan).toBe(0);
   });
 });
