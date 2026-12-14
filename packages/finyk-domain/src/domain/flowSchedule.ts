@@ -18,7 +18,7 @@
  * людини (коли саме «напередодні») вирішує викликач і передає готовий
  * `dueDayKey` у `selectFinykChargesDueOn`.
  */
-import { deviceDayKey, toKyivISODate } from "@sergeant/shared";
+import { deviceDayKey, kyivDayStartMs, toKyivISODate } from "@sergeant/shared";
 import {
   SUBSCRIPTION_PERIOD_MONTHS,
   getSubscriptionAmountMeta,
@@ -47,6 +47,18 @@ function localCalendarDaysBetween(a: Date, b: Date): number {
   const au = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
   const bu = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
   return Math.round((au - bu) / 86_400_000);
+}
+
+/**
+ * Момент початку київського дня, що його дата несе в ЛОКАЛЬНИХ полях
+ * (`new Date(y, m, d)`). `getTime()` такої дати - опівніч пристрою, а не
+ * Києва, тож для порівняння з часом операції її треба перевести.
+ */
+function kyivStartOfLocalDay(d: Date): number {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return kyivDayStartMs(
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+  );
 }
 
 /** Київські частини дати: рік, 1-based місяць, день. */
@@ -178,14 +190,26 @@ export function subscriptionCycle(
   // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
   // сусідніми датами завжди менше. Для місячної це 28-31 день.
   const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
+  // Відступ рахується календарно від полудня UTC київського дня `due`:
+  // його опівніч на пристрої східніше Києва ще попередній київський день.
   const prevDue = getSubscriptionNextBillingDate(
     billingDay,
-    new Date(due.getTime() - lookbackDays * 86400000),
+    new Date(
+      Date.UTC(
+        due.getFullYear(),
+        due.getMonth(),
+        due.getDate() - lookbackDays,
+        12,
+      ),
+    ),
     resolved,
   );
+  // Середина між київськими опівночами обох дат, а не опівночами пристрою:
+  // інакше межа циклу їхала б на різницю поясів, і списання біля межі
+  // закривало чи не закривало цикл залежно від того, де лежить телефон.
   return {
     due,
-    closesFromMs: (prevDue.getTime() + due.getTime()) / 2,
+    closesFromMs: (kyivStartOfLocalDay(prevDue) + kyivStartOfLocalDay(due)) / 2,
     resolved,
   };
 }
