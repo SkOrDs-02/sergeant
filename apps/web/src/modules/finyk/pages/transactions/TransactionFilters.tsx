@@ -98,9 +98,9 @@ export function TransactionFilters({
           size="xs"
           variant="outline"
           onClick={() => onChangeFilter("all")}
-          className="shrink-0"
+          className="min-w-0 max-w-full"
         >
-          {activeCategoryLabel}
+          <span className="min-w-0 truncate">{activeCategoryLabel}</span>
           <span aria-hidden>×</span>
           <span className="sr-only">{messages.finyk.clearCategoryFilter}</span>
         </Button>

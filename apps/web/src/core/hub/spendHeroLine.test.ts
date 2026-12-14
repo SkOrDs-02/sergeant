@@ -90,16 +90,20 @@ describe("placeNowLabel", () => {
     });
   });
 
-  it("о 20:35 підпис не налазить на 23:00, а займає її місце", () => {
+  it("о 20:35 підпис не налазить на 23:00: мітку 23:00 сховано", () => {
     const p = placeNowLabel(xAt(20 * 60 + 35));
-    expect(p.align).toBe("end");
+    expect(p.align).toBe("center");
     expect(p.showEnd).toBe(false);
+    expect(p.showStart).toBe(true);
   });
 
-  it("о 08:30 підпис займає місце мітки 06:00", () => {
-    const p = placeNowLabel(xAt(8 * 60 + 30));
-    expect(p.align).toBe("start");
+  it("о 08:30 підпис стоїть під точкою, а мітку 06:00 сховано", () => {
+    const x = xAt(8 * 60 + 30);
+    const p = placeNowLabel(x);
+    expect(p.align).toBe("center");
+    expect(p.leftPct).toBeCloseTo((x / LINE_W) * 100, 0);
     expect(p.showStart).toBe(false);
+    expect(p.showEnd).toBe(true);
   });
 
   it("зранку підпис займає місце мітки 06:00", () => {

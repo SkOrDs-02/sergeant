@@ -68,8 +68,8 @@ export function buildSpendLine(
 }
 
 /**
- * Межа, ближче за яку мітка «зараз» стає на місце крайньої мітки (06:00 чи
- * 23:00) замість того, щоб налізти на неї. Частка ширини лінії.
+ * Межа, ближче за яку мітка «зараз» ховає крайню мітку (06:00 чи 23:00),
+ * щоб не налізти на неї. Частка ширини лінії.
  *
  * Мітка «HH:MM» займає ~36 px, картка на 320-393 px екрані дає лінії
  * 288-330 px: крайня мітка забирає 11-12.5% ширини, половина центрованої
@@ -77,6 +77,13 @@ export function buildSpendLine(
  * лягав на «23:00» (візуальний аудит 2026-12-14), тому 0.22.
  */
 export const NOW_LABEL_EDGE = 0.22;
+
+/**
+ * Ближче за цю частку центрована мітка вилізла б за край лінії (половина
+ * мітки ~6.3% на 288 px), тож вона притискається до краю. Між цією межею і
+ * {@link NOW_LABEL_EDGE} мітка стоїть під точкою, а сховано лише крайню.
+ */
+export const NOW_LABEL_CLAMP = 0.07;
 
 export interface NowLabelPlacement {
   /** Позиція мітки «зараз» у відсотках ширини, під точкою на лінії. */
@@ -90,18 +97,19 @@ export interface NowLabelPlacement {
  * Де стоїть підпис часу «зараз» під лінією. Раніше він завжди стояв по
  * центру між 06:00 і 23:00, тож о 23:11 рядок читався «06:00 23:11 23:00»,
  * а о 08:00 підпис був далеко від точки (browser-QA 2026-12-08). Тепер він
- * під точкою, а біля краю займає місце крайньої мітки.
+ * під точкою, біля краю ховає крайню мітку, а
+ * впритул до краю займає її місце.
  */
 export function placeNowLabel(nowX: number): NowLabelPlacement {
   const share = Math.min(1, Math.max(0, nowX / LINE_W));
-  if (share <= NOW_LABEL_EDGE)
+  if (share <= NOW_LABEL_CLAMP)
     return { leftPct: 0, align: "start", showStart: false, showEnd: true };
-  if (share >= 1 - NOW_LABEL_EDGE)
+  if (share >= 1 - NOW_LABEL_CLAMP)
     return { leftPct: 100, align: "end", showStart: true, showEnd: false };
   return {
     leftPct: Math.round(share * 1000) / 10,
     align: "center",
-    showStart: true,
-    showEnd: true,
+    showStart: share > NOW_LABEL_EDGE,
+    showEnd: share < 1 - NOW_LABEL_EDGE,
   };
 }
