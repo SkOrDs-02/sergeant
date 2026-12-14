@@ -47,7 +47,7 @@ describe("WorkoutsHeader", () => {
     expect(
       screen.queryByRole("button", { name: "Повернутись до тренувань" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Перше тренування – попереду")).toBeInTheDocument();
+    expect(screen.getByText("Тренувань ще немає")).toBeInTheDocument();
   });
 
   it("shows the 'Завершено: N' subtitle on home when finishedCount > 0 and no active workout", () => {
@@ -183,13 +183,13 @@ describe("WorkoutsHeader під час першого pull (bv-first-pull-gaps)"
     );
   }
 
-  it("журнал ще їде з хмари: замість «Перше тренування – попереду» стан завантаження", () => {
+  it("журнал ще їде з хмари: замість «Тренувань ще немає» стан завантаження", () => {
     renderHome();
     act(() => markFirstPullPending());
     expect(
       screen.getByText(coreMessages.firstCloudPull.loadingTitle),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Перше тренування – попереду")).toBeNull();
+    expect(screen.queryByText("Тренувань ще немає")).toBeNull();
   });
 
   it("вичерпані повтори: підзаголовок каже про збій", () => {

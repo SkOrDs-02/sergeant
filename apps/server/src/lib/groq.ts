@@ -161,9 +161,9 @@ export async function transcribeAudio(
     );
   }
 
-  let data: { text?: unknown; duration?: unknown } = {};
+  let data: { text?: unknown; duration?: unknown; segments?: unknown } = {};
   try {
-    data = (await response.json()) as { text?: unknown; duration?: unknown };
+    data = (await response.json()) as typeof data;
   } catch {
     recordExternalHttp("groq", "parse_error", ms);
     throw new GroqTranscribeError(
@@ -174,10 +174,44 @@ export async function transcribeAudio(
   }
 
   recordExternalHttp("groq", "ok", ms);
-  const text = typeof data.text === "string" ? data.text.trim() : "";
+  const text = spokenText(data);
   const durationSec =
     typeof data.duration === "number" && Number.isFinite(data.duration)
       ? data.duration
       : null;
   return { text, durationSec };
+}
+
+/**
+ * Сегмент, який Whisper сам вважає тишею з такою ймовірністю, у текст не
+ * бере. Справжня мова тримається біля нуля, вигадана на тиші біля одиниці.
+ */
+const NO_SPEECH_PROB_MAX = 0.5;
+
+/**
+ * Текст лише з тих сегментів, де справді була мова.
+ *
+ * AI-CONTEXT: на тиші Whisper не повертає порожній рядок, а вигадує
+ * коротку ввічливу фразу. На живому iPhone 2026-12-14 запис без жодного
+ * слова пішов у чат як «Дякую!». Сам Whisper при цьому знає, що мови не
+ * було: `no_speech_prob` сегмента високий. Відповідь без сегментів (або
+ * без цього поля) лишається як була.
+ */
+export function spokenText(data: {
+  text?: unknown;
+  segments?: unknown;
+}): string {
+  const whole = typeof data.text === "string" ? data.text.trim() : "";
+  if (!Array.isArray(data.segments) || data.segments.length === 0) {
+    return whole;
+  }
+  const kept: string[] = [];
+  for (const raw of data.segments as unknown[]) {
+    if (typeof raw !== "object" || raw === null) return whole;
+    const seg = raw as { text?: unknown; no_speech_prob?: unknown };
+    if (typeof seg.text !== "string") return whole;
+    if (typeof seg.no_speech_prob !== "number") return whole;
+    if (seg.no_speech_prob <= NO_SPEECH_PROB_MAX) kept.push(seg.text.trim());
+  }
+  return kept.filter(Boolean).join(" ");
 }

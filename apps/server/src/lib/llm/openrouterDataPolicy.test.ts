@@ -7,7 +7,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const loggerMock = vi.hoisted(() => ({ warn: vi.fn() }));
+const loggerMock = vi.hoisted(() => {
+  // Більшість кейсів нижче перевіряє інші осі (`data_collection`,
+  // квантизацію, обхід) і читає env без аргументу ZDR. Дефолт ZDR з
+  // 2026-12-14 `on`; тут вісь ZDR зафіксовано `off`, щоб ці кейси міряли
+  // лише свою вісь. Сам дефолт `on` перевіряє «OPENROUTER_ZDR (env)», а
+  // поведінку під ZDR — «openRouterProviderPrefs під OPENROUTER_ZDR».
+  process.env["OPENROUTER_ZDR"] = "off";
+  return { warn: vi.fn() };
+});
 vi.mock("../../obs/logger.js", () => ({ logger: loggerMock }));
 
 import { aiRoutingEnvShape } from "../../env/aiRoutingEnv.js";
@@ -211,12 +219,16 @@ describe("OPENROUTER_ZDR (env)", () => {
       })
       .parse(raw);
 
-  it("незадана або порожня → off, винятки за дефолтом", () => {
+  it("незадана або порожня → on, винятки за дефолтом", () => {
     expect(parse({})).toEqual({
-      OPENROUTER_ZDR: "off",
+      OPENROUTER_ZDR: "on",
       OPENROUTER_ZDR_EXCLUDE_MODELS: ["google/gemini-2.5-flash-lite"],
     });
-    expect(parse({ OPENROUTER_ZDR: "  " }).OPENROUTER_ZDR).toBe("off");
+    expect(parse({ OPENROUTER_ZDR: "  " }).OPENROUTER_ZDR).toBe("on");
+  });
+
+  it("off лишається аварійним відкатом", () => {
+    expect(parse({ OPENROUTER_ZDR: "Off" }).OPENROUTER_ZDR).toBe("off");
   });
 
   it("on без урахування регістру; сміття валить старт", () => {

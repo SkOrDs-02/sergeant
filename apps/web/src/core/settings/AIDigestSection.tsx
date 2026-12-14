@@ -3,7 +3,12 @@
  * Status: Active
  */
 import { useState } from "react";
-import { useHubPref, HUB_PREF_MONDAY_AUTO } from "./hubPrefs";
+import {
+  useHubPref,
+  HUB_PREF_MONDAY_AUTO,
+  HUB_PREF_VOICE_REPLY_TTS,
+} from "./hubPrefs";
+import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
 import { settingsSectionTitle } from "../hub/settingsSectionsCatalog";
 import { useWeeklyDigest } from "../insights/useWeeklyDigest";
 import { IosInstallPushHint } from "@shared/components/ui/IosInstallPushHint";
@@ -49,6 +54,11 @@ export function AIDigestSection() {
   const [mondayAuto, setMondayAuto] = useHubPref<boolean>(
     HUB_PREF_MONDAY_AUTO,
     true,
+  );
+
+  const [voiceReplyTts, setVoiceReplyTts] = useHubPref<boolean>(
+    HUB_PREF_VOICE_REPLY_TTS,
+    false,
   );
 
   // Живе на сервері, а не в localStorage: цей прапорець читає серверний
@@ -139,6 +149,17 @@ export function AIDigestSection() {
           onChange={handleToggleMondayAuto}
         />
       </SettingsSubGroup>
+
+      {isVoiceInputEnabled() && (
+        <SettingsSubGroup variant="bounded" title={sergeantCopy.voiceTitle}>
+          <ToggleRow
+            label={sergeantCopy.voiceReplyToggleLabel}
+            description={sergeantCopy.voiceReplyToggleDescription}
+            checked={voiceReplyTts}
+            onChange={setVoiceReplyTts}
+          />
+        </SettingsSubGroup>
+      )}
 
       <SettingsSubGroup variant="bounded" title="Повідомлення">
         <ToggleRow

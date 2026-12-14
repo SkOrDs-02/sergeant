@@ -315,7 +315,7 @@ function MonthlyPlanCardComponent({
             </div>
           ) : (
             <div className="text-style-label text-text">
-              Постав план, і побачиш, скільки безпечно витрачати на день.
+              Постав план на місяць, і я порахую денний ліміт витрат.
             </div>
           )}
 

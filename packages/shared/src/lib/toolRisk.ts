@@ -34,6 +34,7 @@ import {
   ASSISTANT_CAPABILITIES,
   getCapabilityServerTool,
 } from "./assistantCatalogue";
+import { TOOL_OUTCOME_CLASS } from "../hubchat/toolOutcomeClass";
 
 /**
  * - `destructive` — незворотне: видалення або перезапис даних. Виконанню
@@ -195,4 +196,27 @@ export function requiresConfirmation(name: string): boolean {
   const risk = TOOL_RISK[name];
   if (risk !== undefined) return risk === "destructive";
   return !KNOWN_SERVER_TOOLS.has(name);
+}
+
+/**
+ * `true` — на ході, де людина приклала файл, виконанню цього інструмента
+ * має передувати згода людини.
+ *
+ * Текст на фото, у PDF чи таблиці пише хто завгодно, і він доходить до
+ * моделі в повідомленні людини. Обгортка `<user_data>` і правило промпту
+ * кажуть моделі читати його як дані, але це ймовірнісний захист. Тому на
+ * такому ході будь-яка дія, що змінює дані, йде через той самий діалог, що
+ * й незворотні (рішення власника 2026-12-14, спека
+ * `docs/work/specs/hubchat-attachments.md` § Відповідь чату). Без згоди
+ * лишаються тільки інструменти, які лише читають (`"advice"` у
+ * `TOOL_OUTCOME_CLASS`).
+ *
+ * AI-DANGER: невідомий інструмент (немає в `TOOL_OUTCOME_CLASS`) питає
+ * згоди. Новий читальний інструмент без запису там дасть зайве питання, а
+ * не тихий запис за інструкцією з чужого файлу.
+ */
+export function requiresConfirmationOnFileTurn(name: string): boolean {
+  if (requiresConfirmation(name)) return true;
+  const cls = (TOOL_OUTCOME_CLASS as Readonly<Record<string, string>>)[name];
+  return cls !== "advice";
 }

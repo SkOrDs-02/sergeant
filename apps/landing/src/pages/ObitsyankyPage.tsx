@@ -1,7 +1,6 @@
 import SiteLayout from "../components/SiteLayout";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import TelegramCta from "../components/TelegramCta";
-import { PREMIUM_CLAIM } from "../content/premiumClaim";
 import { FREE_LIMITS_CLAIM } from "../content/freeLimitsClaim";
 import ExportClaimShort from "../components/ExportClaimShort";
 import { NO_SALE_CLAIM } from "../content/noSaleClaim";
@@ -24,14 +23,14 @@ const RULES = [
   },
   {
     n: "02",
-    title: "Висновки з доказами",
+    title: "Висновки з підставою",
     text: "Кожен звʼязок підписаний рівнем впевненості і розгортається в дні, на яких порахований. Коли даних замало, звʼязок не показується.",
     extra: null,
     link: { href: "/zvyazky", label: "Як це влаштовано" },
   },
   {
     n: "03",
-    title: "Нічого не записує мовчки",
+    title: "Розпізнане спершу перевіряєш ти",
     text: "Розпізнаний чек чи фото страви лягає чернеткою, яку ти підтверджуєш або правиш. Токен банку лише читає: заплатити ним неможливо.",
     extra: null,
     link: { href: "/data", label: "Що саме бачить Sergeant" },
@@ -52,14 +51,14 @@ const RULES = [
     n: "05",
     title: "Ядро безкоштовне назавжди",
     text: "Чотири модулі, ручні записи і підключення банку платними не стануть.",
-    extra: `${PREMIUM_CLAIM}. ${FREE_LIMITS_CLAIM}, а банк, синхронізація між пристроями і ручні записи лишаються безкоштовними.`,
-    link: null,
+    extra: `${FREE_LIMITS_CLAIM}, а банк, синхронізація між пристроями і ручні записи лишаються безкоштовними. Premium ці ліміти знімає.`,
+    link: { href: "/pomichnyk", label: "Що ще дає Premium" },
   },
 ];
 
 const CHECKS = [
-  "«Нічого не записує мовчки»: сфотографуй чек і подивись, що зʼявиться чернетка, ще не витрата.",
-  "«Висновки з доказами»: розгорни будь-який звʼязок у список днів.",
+  "«Розпізнане спершу перевіряєш ти»: сфотографуй чек і подивись, що зʼявиться чернетка, ще не витрата.",
+  "«Висновки з підставою»: розгорни будь-який звʼязок у список днів.",
   "«Забрати своє можна завжди»: вивантаж дані, поки їх ще мало.",
   "«Жодних нотацій»: пропусти звичку навмисно і подивись, що скаже продукт.",
 ];
@@ -88,7 +87,8 @@ export default function ObitsyankyPage() {
         Що обіцяю
       </h1>
       <p className="mt-5 max-w-xl leading-relaxed text-muted">
-        Пʼять пунктів, за які мене можна тримати.
+        Пʼять пунктів про те, як працює Sergeant. Чотири з них можна перевірити
+        вже зараз.
       </p>
 
       <div className="mt-10 flex flex-col">
@@ -130,7 +130,7 @@ export default function ObitsyankyPage() {
 
       <div className="mt-12 border-t-2 border-foreground-strong pt-8">
         <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
-          Як перевірити кожен пункт
+          Що можна перевірити вже зараз
         </h2>
         <ul className="mt-5 flex max-w-2xl flex-col gap-3">
           {CHECKS.map((check) => (

@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ANTITHESIS,
+  CYRILLIC_LETTER,
+  META_HONESTY,
+} from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
 import routeMeta from "./lib/routeMeta.json";
 import { ROUTE_PAGES } from "./routing/routes";
@@ -87,17 +92,12 @@ const PAGES: Record<string, { files: string[]; words: number }> = {
   "/404": { files: ["pages/NotFoundPage.tsx"], words: 400 },
 };
 
-const L = "[а-яіїєґА-ЯІЇЄҐʼ]";
+const L = CYRILLIC_LETTER;
 
 const DASH = / – /g;
-/** «X, а не Y», «, а Y.» як поворот, «не X, а Y» (крім «а ти / а я»). */
-const ANTITHESIS = new RegExp(
-  `(?:,| )а не |, а (?!ти(?!${L})|я(?!${L}))[^,.;]{1,50}[.;]|(?<!${L})не [^,.;]{2,70}, а `,
-  "giu",
-);
+// ANTITHESIS («X, а не Y», «, а Y.» як поворот, «не X, а Y») і META_HONESTY
+// спільні з гейтом застосунку: `@sergeant/shared/lib/copySlop`.
 const CHESN = /чесн/gi;
-const META_HONESTY =
-  /чесна відповідь|скажу прямо|пишу це прямо|каж(?:е|у) (?:це )?прямо|Чесно:|чесно каж|це чесн|чесний опис|чесна межа|чесно мовчить/giu;
 /** Інженерний стоп-список; «борг» – лише з малої літери, бо є шкала Борга. */
 const JARGON = new RegExp(
   `aria-label|промпт|(?<!${L})тест(?:ом|и|ами|ів|у)?(?!${L})|батч|ендпоінт|windows-1251|Атвотер|(?<!${L})у коді(?!${L})|ратиф|(?<!${L})канон|(?<!${L})гейт|(?<!${L})коміт|прапорц`,

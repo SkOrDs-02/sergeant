@@ -182,21 +182,29 @@ const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
  * Скрипт робить понад 50 запитів за прогін, тож один тимчасовий 502 від
  * GitHub (2026-12-07, джоба «Pipeline duration») валив увесь замір. Тимчасові
  * статуси й мережеві збої повторюються з наростальною затримкою; 4xx, крім
- * 429, падають одразу, бо повтор їх не змінить.
+ * 429, падають одразу, бо повтор їх не змінить. Кожен повтор лишає рядок у
+ * stderr: без нього зелена джоба не показує, чи збій узагалі був.
  *
  * @param {string} url
  * @param {string} token
- * @param {{ fetchImpl?: typeof fetch, retries?: number, baseDelayMs?: number }} [opts]
+ * @param {{ fetchImpl?: typeof fetch, retries?: number, baseDelayMs?: number, log?: (message: string) => void }} [opts]
  * @returns {Promise<any>}
  */
 export async function ghFetch(url, token, opts = {}) {
-  const { fetchImpl = fetch, retries = 3, baseDelayMs = 1000 } = opts;
+  const {
+    fetchImpl = fetch,
+    retries = 3,
+    baseDelayMs = 1000,
+    log = console.warn,
+  } = opts;
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     if (attempt > 0) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)),
+      const delayMs = baseDelayMs * 2 ** (attempt - 1);
+      log(
+        `[ghFetch] retry ${attempt}/${retries} in ${delayMs}ms: ${lastError.message}`,
       );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
     let res;
     try {

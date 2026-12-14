@@ -25,7 +25,7 @@ export default function GuideMonobankPage() {
       // HowTo більше не малює (зняв у вересні 2023), тож адресат тут –
       // AI-споживачі, ті самі, заради яких у нас llms.txt і markdown.
       "@type": "HowTo",
-      name: "Як підʼєднати Monobank до трекера витрат – і що він реально бачить",
+      name: "Як підʼєднати Monobank до трекера витрат і що бачить токен",
       inLanguage: "uk",
       dateModified: ROUTE_META["/guides/monobank"].lastmod,
       author: AUTHOR_JSON_LD,
@@ -49,7 +49,7 @@ export default function GuideMonobankPage() {
             Гайди <span className="font-sans">·</span> Фінанси
           </p>
           <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
-            Як підʼєднати Monobank до трекера витрат – і що він реально бачить
+            Як підʼєднати Monobank до трекера витрат і що бачить токен
           </h1>
           <p className="mt-4 text-sm text-subtle">
             Оновлено <UpdatedOn iso={ROUTE_META["/guides/monobank"].lastmod} />{" "}
@@ -92,11 +92,11 @@ export default function GuideMonobankPage() {
         </section>
 
         <section>
-          <h2 className={h2}>Скільки історії приїжджає одразу</h2>
+          <h2 className={h2}>За який період завантажується виписка</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             На старті трекер забирає виписку за останні три місяці по кожному
             рахунку. Цього вистачає, щоб уже перший тиждень було з чим
-            порівняти. Історію за кілька років одним махом не забрати: банк
+            порівняти. Історію за кілька років за один раз не забрати: банк
             віддає її вікнами, по одному запиту на хвилину.
           </p>
         </section>
@@ -105,8 +105,7 @@ export default function GuideMonobankPage() {
           <h2 className={h2}>Коли витрата зʼявляється в трекері</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Після підключення банк сам надсилає кожну нову операцію, щойно вона
-            сталась. Покупка зʼявляється у витратах, поки ти ще не вийшов із
-            магазину.
+            сталась.
           </p>
         </section>
 

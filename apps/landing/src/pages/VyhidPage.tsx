@@ -54,7 +54,7 @@ export default function VyhidPage() {
         <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-2">
           <div className="bg-background p-6">
             <h3 className="text-xl font-bold leading-tight text-foreground-strong">
-              Акаунтські дані
+              Дані з акаунта
             </h3>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">
               Усе, що знає сервер: витрати й операції, тренування, звички,

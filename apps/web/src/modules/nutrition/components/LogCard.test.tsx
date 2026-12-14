@@ -64,8 +64,10 @@ describe("LogCard", () => {
   it("renders 'Сьогодні' and the empty state with no meals", () => {
     renderLog();
     expect(screen.getByText("Сьогодні")).toBeInTheDocument();
-    expect(screen.getByText("Поки немає записів")).toBeInTheDocument();
-    expect(screen.getByText("Сьогодні 0 записів")).toBeVisible();
+    expect(screen.getByText("За цей день записів немає")).toBeInTheDocument();
+    expect(
+      screen.getByText("Додай перший прийом їжі за сьогодні."),
+    ).toBeVisible();
   });
 
   it("ховає пошук і тренди, поки днів із записами менше тижня", () => {

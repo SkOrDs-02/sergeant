@@ -42,6 +42,7 @@ import {
   CANCELLED_BY_USER_TEXT,
   HUB_CHAT_HELP_TEXT,
   isAutoTtsEnabled,
+  isVoiceReplyTtsEnabled,
 } from "./chatSendText";
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
@@ -52,6 +53,7 @@ import {
 } from "./secondToolRound";
 import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
 import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
+import { isFileTurn } from "./fileTurn";
 import {
   useDestructiveConfirm,
   type UseDestructiveConfirmResult,
@@ -287,8 +289,10 @@ export function useChatSend({
   const focusInputRef = useRef<(() => void) | null>(null);
 
   const maybeSpeak = useCallback((text: string) => {
-    speak(text);
-    setSpeaking(true);
+    speak(text, {
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+    });
   }, []);
 
   // Лічильник ходів, що ще несуть preset. Ref, а не state: `send`
@@ -357,8 +361,7 @@ export function useChatSend({
       }
 
       const shouldSpeak =
-        fromVoice ||
-        lastWasVoice.current ||
+        ((fromVoice || lastWasVoice.current) && isVoiceReplyTtsEnabled()) ||
         (isAutoTtsEnabled() && VOICE_KEYWORDS.test(msg));
       lastWasVoice.current = false;
 
@@ -400,6 +403,9 @@ export function useChatSend({
 
       // С-1 (а): обірвана відповідь лишається на екрані, але не в історії.
       let history = historyForServer(withoutInterrupted(next));
+      // Хід, на якому модель бачить вміст файлу (щойно прикладеного чи ще
+      // в історії): кожен запис чекає згоди людини.
+      const fileTurn = isFileTurn(files.length, withoutInterrupted(next));
 
       // Fresh AbortController per send. If a previous one is still
       // alive (shouldn't be — `send` guards on `loading`) we abort it
@@ -511,6 +517,7 @@ export function useChatSend({
           // підтвердження в кожному з них розповзлось би шістьма копіями.
           const confirmItems = destructiveConfirmItems(toolCalls, {
             userMessage: msg,
+            fileTurn,
           });
           if (
             confirmItems.length > 0 &&
@@ -612,6 +619,7 @@ export function useChatSend({
               const second = await runSecondToolRound(outcome.data, {
                 confirm: requestDestructiveConfirm,
                 onExecuting: (names) => setStep(describeToolStep(names)),
+                fileTurn,
               });
               if (second.kind === "cancelled") {
                 // Перший раунд лише шукав, тож справді нічого не змінено.

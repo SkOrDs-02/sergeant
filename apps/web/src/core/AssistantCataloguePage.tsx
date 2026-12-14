@@ -126,8 +126,6 @@ export function AssistantCataloguePage({
     dispatchOpenChat(cap.prompt, !cap.requiresInput);
   };
 
-  const totalCount = ASSISTANT_CAPABILITIES.length;
-
   return (
     <main
       id="main"
@@ -165,9 +163,8 @@ export function AssistantCataloguePage({
                 {messages.sergeant.capabilitiesSectionTitle}
               </h1>
               <p className="text-style-body text-subtle mt-1 leading-relaxed">
-                Усе, що вміє робити Сержант ({totalCount}{" "}
-                {pluralizeUk(totalCount, ["сценарій", "сценарії", "сценаріїв"])}
-                ). Натисни картку щоб запустити або побачити приклади.
+                Що можна попросити в Сержанта. Натисни картку, щоб запустити дію
+                або побачити приклади запитів.
               </p>
             </div>
           </div>
@@ -351,15 +348,15 @@ function CapabilityRow({ capability, onActivate }: CapabilityRowProps) {
           {capability.isQuickAction && (
             <BadgeChip
               tone="brand"
-              label="Чіп"
-              title="Швидкий сценарій (показується chip-ом у чаті)"
+              label="У чаті"
+              title="Є готовою кнопкою над полем чату"
             />
           )}
           {capability.risky && (
             <BadgeChip
               tone="warning"
-              label="Ризик"
-              title="Критична дія: скасувати не можна"
+              label="Без скасування"
+              title="Цю дію не можна скасувати"
             />
           )}
         </span>
@@ -385,12 +382,12 @@ function CapabilityLegend({ showNew }: { showNew: boolean }) {
         Позначки:
       </span>
       <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-        <BadgeChip tone="brand" label="Чіп" />
-        швидкий сценарій
+        <BadgeChip tone="brand" label="У чаті" />
+        готова кнопка над полем чату
       </span>
       <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-        <BadgeChip tone="warning" label="Ризик" />
-        критична дія
+        <BadgeChip tone="warning" label="Без скасування" />
+        дію не можна скасувати
       </span>
       {showNew && (
         <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">

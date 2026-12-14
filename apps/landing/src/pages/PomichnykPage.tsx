@@ -169,7 +169,7 @@ export default function PomichnykPage() {
       </section>
 
       <section className="mt-14">
-        <h2 className={h2}>Куди їдуть твої слова</h2>
+        <h2 className={h2}>Хто обробляє повідомлення</h2>
         <p className={body}>
           Повідомлення чату обробляє сторонній ШІ-провайдер. Через шлюз
           OpenRouter вони йдуть лише до постачальників, які за його умовами не
