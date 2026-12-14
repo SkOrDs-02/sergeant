@@ -103,6 +103,8 @@ function tabularError(err: TabularImportError): AppError {
   return new AppError(e.message, { status: e.status, code: e.code });
 }
 
+export const TABLE_MAX_TOTAL_CHARS = 6_000_000;
+
 function cell(v: string | undefined): string {
   return (v ?? "").trim().slice(0, ATTACHMENT_TABLE_MAX_CELL);
 }
@@ -130,6 +132,17 @@ export function readTableGrid(bytes: Buffer): TableGrid {
   }
   if (rows.length > ATTACHMENT_TABLE_MAX_ROWS) {
     throw tabularError(new TabularImportError("too_many_rows"));
+  }
+  // Стеля на весь текст відповіді: 5 МБ XLSX зі спільними рядками
+  // розгортається в сотні мегабайт JSON, якщо кожна клітинка посилається
+  // на той самий довгий рядок. Справжній експорт Strong на 20 000 рядків
+  // займає ~2,5 млн символів.
+  let chars = 0;
+  for (const r of rows) {
+    for (const c of r) chars += c.length;
+    if (chars > TABLE_MAX_TOTAL_CHARS) {
+      throw tabularError(new TabularImportError("too_many_rows"));
+    }
   }
   return { header, rows };
 }

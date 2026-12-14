@@ -153,6 +153,15 @@ describe(
             workout?.kind === "workout" &&
               workout.data?.exercises[0]?.sets[0]?.setType,
           ).toBe("warmup");
+          // Числові поля конверта й тренування лишаються числами (Hard Rule #3).
+          expect(typeof workout?.confidence).toBe("number");
+          expect(typeof workout?.files[0]).toBe("number");
+          if (workout?.kind === "workout") {
+            expect(typeof workout.data?.durationSec).toBe("number");
+            expect(typeof workout.data?.exercises[0]?.sets[0]?.reps).toBe(
+              "number",
+            );
+          }
           expect(receipt).toMatchObject({
             status: "quota_exceeded",
             quotaCode: "AI_FINYK_VISION_QUOTA",
@@ -266,6 +275,7 @@ describe(
           expect(out.source).toBe("strong");
           expect(out.rows[0]?.[3]).toBe("Bench Press (Barbell)");
           expect(out.mapping.columns.setOrder).toBe(4);
+          expect(typeof out.mapping.columns.date).toBe("number");
         });
     });
 

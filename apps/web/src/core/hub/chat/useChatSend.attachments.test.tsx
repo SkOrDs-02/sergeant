@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AttachmentRecord } from "@sergeant/shared";
+import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 
 // Вкладення в ході чату (спека `hubchat-attachments.md` § Відповідь чату):
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
@@ -178,6 +179,31 @@ describe("useChatSend — вкладення", () => {
       "workout_table",
     ]);
     expect(cards[1]!.options).toEqual({ weightUnit: "lb" });
+    expect(firstTurnMock).not.toHaveBeenCalled();
+  });
+
+  it("помилка таблиці не губить розпізнані картки", async () => {
+    const { ApiError } = await import("@shared/api");
+    recognizeMock.mockResolvedValue({ records: [WORKOUT] });
+    tableMock.mockRejectedValue(
+      new ApiError({
+        kind: "http",
+        status: 422,
+        message: "not workouts",
+        url: "/api/chat/attachments/table",
+        body: { code: "TABLE_NOT_WORKOUTS" },
+      }),
+    );
+    const csv = new File(["a,b"], "bank.csv", { type: "text/csv" });
+    const { result, thread } = setup([png(), csv]);
+    await act(async () => {
+      await result.current.send();
+    });
+    const cards = thread().flatMap((m) => m.attachmentCards ?? []);
+    expect(cards.map((c) => c.record.kind)).toEqual(["workout"]);
+    expect(thread().at(-1)?.text).toBe(
+      hubChatAttachmentsMessages.tableNotWorkouts,
+    );
     expect(firstTurnMock).not.toHaveBeenCalled();
   });
 

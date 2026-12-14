@@ -115,6 +115,17 @@ describe("recordAttachmentWorkout", () => {
     expect(span.endTs).toBe(NOW);
   });
 
+  it("сьогоднішня дата без часу одразу по опівночі не лягає на вчора", () => {
+    const justAfterMidnight = new Date(2026, 11, 13, 0, 20).getTime();
+    const span = attachmentWorkoutSpan(
+      { date: "2026-12-13", startTime: null, durationSec: 3600 },
+      justAfterMidnight,
+    );
+    expect(new Date(span.startTs).getDate()).toBe(13);
+    expect(new Date(span.startTs).getHours()).toBe(0);
+    expect(span.endTs - span.startTs).toBe(3600_000);
+  });
+
   it("час з екрана має перевагу; майбутня дата відхиляється", () => {
     const span = attachmentWorkoutSpan(
       { date: "2026-11-30", startTime: "18:40", durationSec: null },

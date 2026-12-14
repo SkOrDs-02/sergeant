@@ -61,7 +61,7 @@ export function AttachmentDraftCard({
         </p>
         <Link
           to="/pricing"
-          className="mt-1 inline-flex min-h-11 items-center text-style-label font-semibold text-text underline underline-offset-2 focus-ring"
+          className="mt-1 inline-flex min-h-[44px] items-center text-style-label font-semibold text-text underline underline-offset-2 focus-ring"
         >
           {COPY.upgrade}
         </Link>

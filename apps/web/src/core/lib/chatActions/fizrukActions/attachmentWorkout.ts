@@ -120,7 +120,7 @@ function buildItem(
 
 /**
  * Початок тренування. Час видно на екрані: беремо його. Ні, а дата
- * сьогоднішня: зараз мінус тривалість. Минула дата без часу: полудень
+ * сьогоднішня: зараз мінус тривалість, але не раніше опівночі. Минула дата без часу: полудень
  * (як `log_workout`), у картці його можна поправити.
  */
 export function attachmentWorkoutSpan(
@@ -135,8 +135,10 @@ export function attachmentWorkoutSpan(
   const durationMs = w.durationSec ? w.durationSec * 1000 : DEFAULT_DURATION_MS;
   let startTs: number;
   if (w.startTime) startTs = deviceWallClockTs(day, w.startTime);
-  else if (day === today) startTs = now - durationMs;
-  else startTs = deviceWallClockTs(day, "12:00");
+  // Не раніше опівночі: о 00:20 «зараз мінус година» лягло б на вчора.
+  else if (day === today) {
+    startTs = Math.max(now - durationMs, deviceWallClockTs(day, "00:00"));
+  } else startTs = deviceWallClockTs(day, "12:00");
   if (!Number.isFinite(startTs)) {
     throw new AttachmentWorkoutError("Некоректна дата або час тренування.");
   }

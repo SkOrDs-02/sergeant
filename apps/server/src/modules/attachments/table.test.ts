@@ -184,6 +184,27 @@ describe("POST /api/chat/attachments/table", () => {
     ).rejects.toMatchObject({ code: "TABLE_EMPTY" });
     expect(textMock).not.toHaveBeenCalled();
   });
+
+  it("XLSX зі спільним довгим рядком понад стелю символів: 413 до моделі", async () => {
+    // Кожна клітинка вказує на той самий рядок: файл малий, сітка величезна.
+    const xlsx = makeXlsx({
+      sharedStrings: ["Date", "Exercise", "Note", "x".repeat(200)],
+      rows: [
+        [0, 1, 2].map((index) => ({ kind: "shared" as const, index })),
+        ...Array.from({ length: 12_000 }, () =>
+          Array.from({ length: 3 }, () => ({
+            kind: "shared" as const,
+            index: 3,
+          })),
+        ),
+      ],
+    });
+    await expect(table(req(xlsx, "xlsx"), makeRes())).rejects.toMatchObject({
+      code: "TABLE_TOO_MANY_ROWS",
+    });
+    expect(textMock).not.toHaveBeenCalled();
+    expect(precheckMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("normalizeTableMapping", () => {

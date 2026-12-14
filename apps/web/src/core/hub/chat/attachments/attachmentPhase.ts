@@ -157,21 +157,30 @@ export async function runAttachmentPhase({
       );
     }
     const tableRecords: AttachmentCardRecord[] = [];
+    // Помилка однієї таблиці не губить уже розпізнані (і списані з квоти)
+    // картки: вона стає окремим повідомленням, решта карток лишається.
+    const tableErrors: string[] = [];
     for (const [index, file] of files.entries()) {
       if (!tableFormatOf(file)) continue;
-      const table = await chatApi.attachmentTable(
-        await prepareTableFile(file),
-        { signal },
-      );
-      const record = buildTableRecord(table, index);
-      tableRecords.push(record);
-      cards.push({
-        record,
-        state: "pending",
-        reviewed: false,
-        writeKey: crypto.randomUUID(),
-        options: { weightUnit: table.mapping.weightUnit },
-      });
+      try {
+        const table = await chatApi.attachmentTable(
+          await prepareTableFile(file),
+          { signal },
+        );
+        const record = buildTableRecord(table, index);
+        tableRecords.push(record);
+        cards.push({
+          record,
+          state: "pending",
+          reviewed: false,
+          writeKey: crypto.randomUUID(),
+          options: { weightUnit: table.mapping.weightUnit },
+        });
+      } catch (e) {
+        const message = phaseErrorText(e);
+        if (message == null) throw e;
+        tableErrors.push(message);
+      }
     }
     if (cards.length > 0) {
       setMessages((m) => [
@@ -179,9 +188,15 @@ export async function runAttachmentPhase({
         { id: newMsgId(), role: "assistant", text: "", attachmentCards: cards },
       ]);
     }
+    if (tableErrors.length > 0) {
+      setMessages((m) => [...m, ...tableErrors.map((t) => makeErrorMsg(t))]);
+      // Нічого не розпізнано: хід чату без вкладення був би відповіддю не на те.
+      if (cards.length === 0 && records.length === 0)
+        return { chatTurn: false };
+    }
 
     if (!needsChatTurn(text, records)) {
-      if (cards.length === 0) {
+      if (cards.length === 0 && tableErrors.length === 0) {
         setMessages((m) => [
           ...m,
           { id: newMsgId(), role: "assistant", text: COPY.nothingFound },

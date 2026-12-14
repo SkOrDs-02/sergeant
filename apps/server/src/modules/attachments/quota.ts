@@ -12,8 +12,13 @@
  *    знайденого типу; відро, яке вичерпалось, повертається як «відмовлене»,
  *    і записи цього типу йдуть без даних.
  *
- * Невдалий виклик моделі квоту не списує: Free на кроці 1 нічого не
- * списував, Pro отримує refund свого денного тікета.
+ * Free на кроці 1 ще списує 1 з тижневого лічильника викликів моделі
+ * (`week:attachments-calls`, стеля = сума трьох відер): без нього виклик,
+ * усі записи якого впали на вичерпане відро, не коштував би нічого, і
+ * Free з одним вільним відром міг би ганяти модель без меж.
+ *
+ * Невдалий виклик моделі квоту не списує: Free і Pro отримують refund
+ * тікета з кроку 1.
  *
  * Збій сховища: fail-open, як `assertAiQuota`, але з тим самим
  * circuit-breaker-ом (при відкритому 503 `AI_QUOTA_DB_DOWN`).
@@ -59,7 +64,9 @@ const PRO_DAILY_BUCKET = "day:attachments";
 export type AttachmentsQuotaPlan =
   | { mode: "unlimited" }
   | { mode: "pro"; ticket: ConsumedTicket }
-  | { mode: "free"; userId: string };
+  | { mode: "free"; userId: string; ticket?: ConsumedTicket };
+
+const FREE_CALLS_BUCKET = "week:attachments-calls";
 
 export type PrecheckResult =
   | { ok: true; plan: AttachmentsQuotaPlan }
@@ -82,8 +89,13 @@ function storeFailed(e: unknown): void {
   });
 }
 
+/**
+ * `only`: виклик може дати лише цей тип (таблиця тренувань), тож Free
+ * проходить, лише якщо лишилось саме в ньому.
+ */
 export async function precheckAttachmentsQuota(
   userId: string,
+  only?: AttachmentMeter,
 ): Promise<PrecheckResult> {
   if (isAiQuotaDisabled() || isFounderUser(userId)) {
     return { ok: true, plan: { mode: "unlimited" } };
@@ -125,21 +137,40 @@ export async function precheckAttachmentsQuota(
     }
   }
 
+  const exhausted: PrecheckResult = {
+    ok: false,
+    status: 429,
+    body: {
+      error: WEEKLY_METERS.attachments.error,
+      code: WEEKLY_METERS.attachments.code,
+    },
+  };
+  const freeLimit = (m: AttachmentMeter): number =>
+    weeklyLimit("free", WEEKLY_METERS[m].feature) ?? 0;
   const used = await getWeeklyUsage(userId);
-  const anyLeft = METERS.some(
-    (m) => used[m] < (weeklyLimit("free", WEEKLY_METERS[m].feature) ?? 0),
-  );
-  if (!anyLeft) {
-    return {
-      ok: false,
-      status: 429,
-      body: {
-        error: WEEKLY_METERS.attachments.error,
-        code: WEEKLY_METERS.attachments.code,
-      },
-    };
+  const candidates = only ? [only] : METERS;
+  if (!candidates.some((m) => used[m] < freeLimit(m))) return exhausted;
+
+  const ticket: ConsumedTicket = {
+    subject: subjectForUser(userId),
+    day: weekStartKyiv(),
+    bucket: FREE_CALLS_BUCKET,
+    cost: 1,
+  };
+  try {
+    const r = await consumeQuota({
+      ...ticket,
+      limit: METERS.reduce((sum, m) => sum + freeLimit(m), 0),
+    });
+    aiQuotaCircuitBreaker.recordSuccess();
+    if (!r.ok) return exhausted;
+    return { ok: true, plan: { mode: "free", userId, ticket } };
+  } catch (e) {
+    storeFailed(e);
+    return aiQuotaCircuitBreaker.isAllowing()
+      ? { ok: true, plan: { mode: "free", userId } }
+      : DB_DOWN;
   }
-  return { ok: true, plan: { mode: "free", userId } };
 }
 
 /**
@@ -172,11 +203,14 @@ export async function chargeAttachmentsQuota(
   return denied;
 }
 
-/** Повертає денний тікет Pro, якщо виклик моделі не вдався. */
+/** Повертає тікет кроку 1 (денний Pro, тижневий виклик Free), якщо модель не відповіла. */
 export async function refundAttachmentsPrecheck(
   plan: AttachmentsQuotaPlan,
 ): Promise<void> {
   if (plan.mode === "pro") await refundConsumed(plan.ticket);
+  else if (plan.mode === "free" && plan.ticket) {
+    await refundConsumed(plan.ticket);
+  }
 }
 
 export function quotaCodeFor(meter: AttachmentMeter): string {

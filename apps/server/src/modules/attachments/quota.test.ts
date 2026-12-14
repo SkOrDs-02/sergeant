@@ -76,7 +76,7 @@ describe("precheckAttachmentsQuota", () => {
     expect(consumeMock).not.toHaveBeenCalled();
   });
 
-  it("Free, лишилось лише фото → проходить без списання", async () => {
+  it("Free, лишилось лише фото → проходить і списує виклик з тижневої стелі", async () => {
     usageMock.mockResolvedValue({
       ai: 0,
       photo: 2,
@@ -84,7 +84,42 @@ describe("precheckAttachmentsQuota", () => {
       attachments: 5,
     });
     const r = await precheckAttachmentsQuota("u1");
-    expect(r).toEqual({ ok: true, plan: { mode: "free", userId: "u1" } });
+    expect(r).toMatchObject({
+      ok: true,
+      plan: {
+        mode: "free",
+        userId: "u1",
+        ticket: { bucket: "week:attachments-calls" },
+      },
+    });
+    // Стеля викликів = сума трьох відер Free (3 + 5 + 5).
+    expect(consumeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ bucket: "week:attachments-calls", limit: 13 }),
+    );
+    if (r.ok) await refundAttachmentsPrecheck(r.plan);
+    expect(refundMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("Free з вичерпаною стелею викликів → 429, хоч відро ще є", async () => {
+    consumeMock.mockResolvedValue({ ok: false, remaining: 0, limit: 13 });
+    expect(await precheckAttachmentsQuota("u1")).toMatchObject({
+      ok: false,
+      status: 429,
+      body: { code: "AI_ATTACHMENTS_QUOTA" },
+    });
+  });
+
+  it("таблиця (only=attachments) не проходить на чужому відрі", async () => {
+    usageMock.mockResolvedValue({
+      ai: 0,
+      photo: 0,
+      "finyk-vision": 0,
+      attachments: 5,
+    });
+    expect(await precheckAttachmentsQuota("u1", "attachments")).toMatchObject({
+      ok: false,
+      status: 429,
+    });
     expect(consumeMock).not.toHaveBeenCalled();
   });
 

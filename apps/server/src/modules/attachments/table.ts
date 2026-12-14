@@ -74,7 +74,7 @@ async function mapWithModel(
       { status: 503, code: "ATTACHMENTS_VISION_UNAVAILABLE" },
     );
   }
-  const pre = await precheckAttachmentsQuota(userId);
+  const pre = await precheckAttachmentsQuota(userId, "attachments");
   if (!pre.ok) {
     throw new AppError(pre.body.error, {
       status: pre.status,
