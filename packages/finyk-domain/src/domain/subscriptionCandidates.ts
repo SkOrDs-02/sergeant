@@ -72,8 +72,25 @@ export function subscriptionNameTokens(name: string | undefined): string[] {
   return out;
 }
 
-function kyivDayOfMonth(sec: number): number {
-  return Number(toKyivISODate(sec * 1000).slice(8, 10));
+const DAY_MS = 86_400_000;
+
+/**
+ * Відстань у днях від дати операції (Київ) до найближчої дати списання в її
+ * місяці, попередньому чи наступному. День за межами місяця притискається до
+ * останнього (31-ше в лютому = 28-ме), як у розкладі.
+ */
+function daysToBillingDay(sec: number, billingDay: number): number {
+  const [y, m, d] = toKyivISODate(sec * 1000)
+    .split("-")
+    .map(Number) as [number, number, number];
+  const txOrdinal = Date.UTC(y, m - 1, d);
+  let best = Infinity;
+  for (const shift of [-1, 0, 1]) {
+    const lastDay = new Date(Date.UTC(y, m - 1 + shift + 1, 0)).getUTCDate();
+    const due = Date.UTC(y, m - 1 + shift, Math.min(billingDay, lastDay));
+    best = Math.min(best, Math.abs(txOrdinal - due) / DAY_MS);
+  }
+  return best;
 }
 
 function escapeRegExp(t: string): string {
@@ -89,12 +106,6 @@ function startsWordIn(desc: string, token: string): boolean {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(token)}`, "u").test(
     desc,
   );
-}
-
-/** Відстань між днями місяця з переходом через межу місяця. */
-function dayOfMonthDistance(a: number, b: number): number {
-  const d = Math.abs(a - b);
-  return Math.min(d, 31 - d);
 }
 
 /**
@@ -123,6 +134,9 @@ export function findSubscriptionChargeCandidates<T extends CandidateTxInput>(
     current?.time ?? null,
     { period: sub.period, billingMonth: sub.billingMonth },
   );
+  // Зіставлене списання вже закрило цей цикл: розклад показує наступну дату,
+  // а її цикл ще не почався, тож кандидатів на неї бути не може.
+  if (current?.time != null && current.time * 1000 >= closesFromMs) return [];
   const fromSec = Math.max(
     closesFromMs / 1000,
     nowMs / 1000 - SUBSCRIPTION_CANDIDATE_LOOKBACK_DAYS * 86400,
@@ -155,8 +169,7 @@ export function findSubscriptionChargeCandidates<T extends CandidateTxInput>(
       refMinor > 0 &&
       Math.abs(Math.abs(tx.amount) - refMinor) <= refMinor * AMOUNT_TOLERANCE;
     const dateMatch =
-      hasDay &&
-      dayOfMonthDistance(kyivDayOfMonth(tx.time), billingDay) <= DAY_TOLERANCE;
+      hasDay && daysToBillingDay(tx.time, billingDay) <= DAY_TOLERANCE;
 
     const score =
       (nameMatch ? 2 : 0) + (amountMatch ? 1 : 0) + (dateMatch ? 1 : 0);

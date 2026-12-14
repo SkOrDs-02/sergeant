@@ -80,6 +80,17 @@ interface SubCardProps {
 
 // Картка підписки. Всередині тримає лише локальний стан редагування,
 // тож memo уникає перерендеру при змінах інших підписок/сторінки.
+function subscriptionForm(sub: SubCardProps["sub"]) {
+  return {
+    name: sub.name,
+    emoji: sub.emoji,
+    keyword: sub.keyword || "",
+    billingDay: sub.billingDay,
+    currency: sub.currency || "UAH",
+    ...readSubscriptionCadence(sub),
+  };
+}
+
 function SubCardComponent({
   sub,
   transactions,
@@ -91,17 +102,24 @@ function SubCardComponent({
   editSignal,
   onEditSignalConsumed,
 }: SubCardProps) {
-  // Запит «Редагувати» зі шторки: картка, що змонтувалась уже з ним (список
-  // був згорнутий), одразу у формі; змонтована відкриває форму на зміну.
   const [editing, setEditing] = useState(editSignal !== undefined);
   const editCardRef = useRef<HTMLDivElement>(null);
-  const seenEditSignal = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (editSignal === undefined || editSignal === seenEditSignal.current) {
-      return;
-    }
-    seenEditSignal.current = editSignal;
+  const [form, setForm] = useState(() => subscriptionForm(sub));
+  // Підписку міняють і поза формою (ключове слово зі шторки), тож закрита
+  // форма щоразу стартує з поточного запису, а не зі знімка монтування.
+  const startEditing = () => {
+    if (!editing) setForm(subscriptionForm(sub));
     setEditing(true);
+  };
+  // Новий запит відкриває форму ще під час рендеру (картка, що змонтувалась
+  // із ним, уже у формі); ефект лише гасить запит і докручує до картки.
+  const [seenEditSignal, setSeenEditSignal] = useState(editSignal);
+  if (editSignal !== undefined && editSignal !== seenEditSignal) {
+    setSeenEditSignal(editSignal);
+    startEditing();
+  }
+  useEffect(() => {
+    if (editSignal === undefined) return;
     onEditSignalConsumed?.();
     // Подвійний кадр: форма зʼявляється рендером після цього ефекту.
     requestAnimationFrame(() =>
@@ -110,14 +128,6 @@ function SubCardComponent({
       ),
     );
   }, [editSignal, onEditSignalConsumed]);
-  const [form, setForm] = useState({
-    name: sub.name,
-    emoji: sub.emoji,
-    keyword: sub.keyword || "",
-    billingDay: sub.billingDay,
-    currency: sub.currency || "UAH",
-    ...readSubscriptionCadence(sub),
-  });
 
   const lastTx = getLastTxForSubscription(sub, [...transactions]);
   const { amount, currency } = getSubscriptionAmountMeta(sub, [
@@ -251,14 +261,7 @@ function SubCardComponent({
             size="md"
             className="flex-1"
             onClick={() => {
-              setForm({
-                name: sub.name,
-                emoji: sub.emoji,
-                keyword: sub.keyword || "",
-                billingDay: sub.billingDay,
-                currency: sub.currency || "UAH",
-                ...readSubscriptionCadence(sub),
-              });
+              setForm(subscriptionForm(sub));
               setEditing(false);
             }}
           >
@@ -312,7 +315,7 @@ function SubCardComponent({
               <button
                 type="button"
                 className="mt-0.5 block text-style-caption text-text underline"
-                onClick={() => setEditing(true)}
+                onClick={startEditing}
               >
                 {finykOpsMessages.recurring.needsMonth}
               </button>
@@ -372,7 +375,7 @@ function SubCardComponent({
             size="xs"
             iconOnly
             aria-label="Редагувати підписку"
-            onClick={() => setEditing(true)}
+            onClick={startEditing}
             className="text-subtle hover:text-text"
           >
             <Icon name="edit" size="md" aria-hidden />

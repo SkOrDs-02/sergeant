@@ -204,6 +204,39 @@ describe("findSubscriptionChargeCandidates", () => {
   });
 });
 
+describe("findSubscriptionChargeCandidates: межі циклу", () => {
+  it("дата рахується через межу короткого місяця: 28 лютого близько до 1 березня", () => {
+    const now = Date.parse("2027-02-28T12:00:00+02:00");
+    const sub = { id: "v", name: "VPN", billingDay: 1, expectedAmount: 20_000 };
+    const tx = {
+      id: "tx-feb",
+      amount: -20_000,
+      time: sec("2027-02-28T09:00:00+02:00"),
+      description: "PADDLE.NET",
+    };
+    const [c] = findSubscriptionChargeCandidates(sub, [tx], now);
+    expect(c?.tx.id).toBe("tx-feb");
+    expect(c?.score).toBe(2);
+  });
+
+  it("цикл уже закрито зіставленим списанням: кандидатів на наступну дату немає", () => {
+    const linked = {
+      ...shSystemsDec,
+      id: "tx-12",
+      time: sec("2026-12-12T10:00:00+02:00"),
+    };
+    const sub = {
+      id: "s",
+      name: "sh.systems",
+      billingDay: 17,
+      linkedTxId: "tx-12",
+    };
+    expect(
+      findSubscriptionChargeCandidates(sub, [linked, shSystemsDec], NOW),
+    ).toEqual([]);
+  });
+});
+
 describe("normalizeSubscriptionShape", () => {
   it("підписка зі старого чату отримує billingDay і expectedAmount", () => {
     const legacy = { id: "c", name: "iCloud", amount: 49.5, dayOfMonth: 20 };

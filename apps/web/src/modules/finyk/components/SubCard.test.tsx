@@ -239,4 +239,20 @@ describe("SubCard", () => {
     // Back to read mode.
     expect(screen.getByText("Netflix")).toBeInTheDocument();
   });
+
+  it("запит редагування зі шторки бере ключове слово, збережене після монтування", () => {
+    const sub = { ...baseSub, keyword: "" };
+    const { rerender } = render(
+      <SubCard sub={sub} transactions={[]} onDelete={vi.fn()} />,
+    );
+    rerender(
+      <SubCard
+        sub={{ ...sub, keyword: "sh.systems" }}
+        transactions={[]}
+        onDelete={vi.fn()}
+        editSignal={1}
+      />,
+    );
+    expect(screen.getByDisplayValue("sh.systems")).toBeInTheDocument();
+  });
 });
