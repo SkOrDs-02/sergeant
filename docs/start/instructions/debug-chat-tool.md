@@ -74,7 +74,7 @@ flowchart TD
     Q1{"Q1: tool_use у response?"}
     Q1 -- "Так" --> Q2
     Q1 -- "Тільки text" --> Q1a
-    Q1 -- "5xx / NetworkError" --> API_KEY["Перевір\nANTHROPIC_API_KEY"]
+    Q1 -- "5xx / NetworkError" --> API_KEY["Перевір ключ:\nOPENROUTER_API_KEY або\nANTHROPIC_API_KEY"]
 
     Q1a{"Q1a: Чому модель\nне викликала tool?"}
     Q1a -- "Tool не в TOOLS" --> ADD_TOOL["Анатомія:\nadd-hubchat-tool.md"]
@@ -119,7 +119,7 @@ HubChat tool execution path має 5 ланок (див. `AGENTS.md` → _Archit
 
 - Відкрий DevTools → Console + Network → `/api/chat`.
 - Включи логування у браузері: `localStorage.setItem("hubchat:debug", "1")` і перезавантаж сторінку (якщо фіча є; інакше додай локально `console.log` у потрібну точку).
-- Перевір що `ANTHROPIC_API_KEY` справді є у `.env`. Без нього сервер віддає 500 і UI показує generic error.
+- Перевір, що ключ провайдера справді є у `.env`: `OPENROUTER_API_KEY` під `CHAT_VIA_OPENROUTER`, інакше `ANTHROPIC_API_KEY`. Без нього сервер віддає 500 і UI показує generic error.
 
 ### 1. Чи tool call взагалі дійшов до клієнта?
 
