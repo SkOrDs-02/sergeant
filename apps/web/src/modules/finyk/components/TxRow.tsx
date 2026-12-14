@@ -21,6 +21,7 @@ import {
   type TxRowTx,
 } from "./txRowHelpers";
 import { TxRowMetaChips } from "./TxRowMetaChips";
+import { useMerchantModelVerdict } from "../lib/merchantCategoryDecisions";
 import { MaskedAmount } from "@shared/components/ui/MaskedAmount";
 import { Money } from "@shared/components/ui/Money";
 
@@ -84,6 +85,14 @@ function TxRowImpl({
   // Картка не в гривні з курсом НБУ: `amount` уже гривневий еквівалент
   // (`normalizeTransaction`), а валютна сума їде підписом (finyk-fx-nbu.md).
   const converted = foreignCode === null ? fxConversion(tx) : null;
+  // Крок 5 каскаду: впевнена відповідь моделі ставить категорію сама, і
+  // рядок показує її з тією самою позначкою «визначив Сержант», що й MCC.
+  const modelVerdict = useMerchantModelVerdict(
+    tx,
+    overrideCatId,
+    merchantRules,
+    customCategories as readonly unknown[],
+  );
   const cat = isIncome
     ? getIncomeCategoryForTransaction(
         tx,
@@ -93,7 +102,7 @@ function TxRowImpl({
       )
     : getExpenseCategoryForTransaction(
         tx,
-        overrideCatId,
+        overrideCatId ?? (modelVerdict?.auto ? modelVerdict.categoryId : null),
         customCategories as readonly unknown[],
         merchantRules,
       );

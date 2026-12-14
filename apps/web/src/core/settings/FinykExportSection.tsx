@@ -6,6 +6,7 @@
 import { useMemo } from "react";
 import type { ManualExpenseEntry } from "@sergeant/finyk-domain/domain/transactions";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
+import { readMerchantModelDecisions } from "@finyk/lib/merchantCategoryDecisions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import { Button } from "@shared/components/ui/Button";
 import { useToast } from "@shared/hooks/useToast";
@@ -50,6 +51,7 @@ export function FinykExportSection({
       txCategories,
       merchantRuleIndex,
       customCategories,
+      readMerchantModelDecisions(),
     );
     try {
       const { count, result } = await exportAllHistoryCsv(all, (tx) =>
