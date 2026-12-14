@@ -27,14 +27,15 @@ export class SpeechUpstreamError extends Error {
 }
 
 const DETAIL_MAX_LENGTH = 200;
+const ECHO_WINDOW = 6;
 
 /**
  * Коротка причина відмови з тіла відповіді провайдера (`error.message`,
  * `message` або `error` рядком).
  *
  * AI-DANGER: тіло відмови може повторювати текст, який ми озвучували, а він
- * іде без маскування. Тому причина обрізається, а якщо в ній є початок
- * тексту, не повертається зовсім.
+ * іде без маскування. Тому причина обрізається, а якщо в ній є будь-який
+ * фрагмент тексту від 6 знаків, не повертається зовсім.
  */
 export async function readUpstreamDetail(
   response: Response,
@@ -60,7 +61,15 @@ export async function readUpstreamDetail(
     return undefined;
   }
   if (typeof detail !== "string" || !detail.trim()) return undefined;
-  const probe = text.trim().slice(0, 24);
-  if (probe && detail.includes(probe)) return undefined;
-  return detail.trim().slice(0, DETAIL_MAX_LENGTH);
+  const short = detail.trim().slice(0, DETAIL_MAX_LENGTH);
+  return quotesText(short, text) ? undefined : short;
+}
+
+/** Чи є в поясненні хоч один фрагмент тексту завдовжки `ECHO_WINDOW`. */
+function quotesText(detail: string, text: string): boolean {
+  if (text.length < ECHO_WINDOW) return detail.includes(text.trim());
+  for (let i = 0; i + ECHO_WINDOW <= detail.length; i++) {
+    if (text.includes(detail.slice(i, i + ECHO_WINDOW))) return true;
+  }
+  return false;
 }

@@ -100,7 +100,7 @@ describe("synthesizeSpeechViaOpenRouter", () => {
     mockFetch(
       () =>
         new Response(
-          JSON.stringify({ error: { message: `Bad input: ${base.text}` } }),
+          JSON.stringify({ error: { message: "Bad input near: 1 250 грн" } }),
           { status: 400 },
         ),
     );
