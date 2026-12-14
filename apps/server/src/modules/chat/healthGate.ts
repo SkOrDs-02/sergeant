@@ -131,6 +131,9 @@ export const INPUT_DEPENDENT_HEALTH_TOOL_NAMES: ReadonlySet<string> = new Set([
   "my_profile",
   "morning_briefing",
   "weekly_summary",
+  // Вердикт залежить від результату: підсумок відкатаної дії може бути
+  // підходом Фізрука чи прийомом їжі зі значеннями.
+  "undo_last_action",
 ]);
 
 /**
@@ -252,7 +255,6 @@ export const HEALTH_NEUTRAL_TOOL_NAMES: Readonly<Record<string, string>> = {
   list_notes:
     "довільний текст нотаток людини, не дані модулів; фільтр тексту окремим рішенням",
   notification_settings: "налаштування сповіщень",
-  undo_last_action: "повертає назву відкатаної дії, без значень",
   set_one_time_reminder: "текст нагадування від людини",
   one_time_reminders: "список нагадувань людини",
   forget: "видаляє запис памʼяті за id, повертає підтвердження",
@@ -312,6 +314,7 @@ function classifyToolUse(name: string, rawInput: unknown): ToolVerdict {
         : "filter-lines";
     case "morning_briefing":
     case "weekly_summary":
+    case "undo_last_action":
       return "filter-lines";
     default:
       return NON_HEALTH_REF_TOOL_NAMES.has(name) ||
@@ -321,7 +324,18 @@ function classifyToolUse(name: string, rawInput: unknown): ToolVerdict {
   }
 }
 
+/**
+ * `undoHandlers.ts` повертає «Скасовано: <summary>», а summary це початок
+ * тексту результату мутатора, тобто для Фізрука чи Харчування вага, підходи
+ * чи калорії. Без згоди лишаємо сам факт відкату.
+ */
+const UNDO_DONE_RESULT = /^Скасовано: /;
+export const HEALTH_CONSENT_UNDO_NOTICE = "Скасовано останню дію.";
+
 function filterHealthLines(name: string, text: string): string {
+  if (name === "undo_last_action") {
+    return UNDO_DONE_RESULT.test(text) ? HEALTH_CONSENT_UNDO_NOTICE : text;
+  }
   const drop =
     name === "my_profile"
       ? isHealthProfileEntryLine

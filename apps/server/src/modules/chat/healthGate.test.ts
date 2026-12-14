@@ -16,6 +16,7 @@ import {
   INPUT_DEPENDENT_HEALTH_TOOL_NAMES,
   redactHealthToolCalls,
   HEALTH_CONSENT_REMEMBER_SAVED_NOTICE,
+  HEALTH_CONSENT_UNDO_NOTICE,
   redactHealthToolResults,
   stripHealthContext,
   stripHealthFromCoachInput,
@@ -583,5 +584,37 @@ describe("вердикт згоди на здоровʼя для кожного 
     expect(out[0]?.content).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
     expect(out[1]?.content).toBe("Витрати ростуть");
     expect(redactHealthToolCalls(calls)[0]).toMatchObject({ input: {} });
+  });
+});
+
+describe("undo_last_action без згоди (ревю #1830)", () => {
+  const calls = [
+    { type: "tool_use", id: "u1", name: "undo_last_action", input: {} },
+  ];
+  it("підсумок скасованої дії не несе значень здоровʼя", () => {
+    const [out] = redactHealthToolResults(
+      [
+        {
+          type: "tool_result",
+          tool_use_id: "u1",
+          content: 'Скасовано: Додано підходи "жим": 80x10.',
+        },
+      ],
+      calls,
+    );
+    expect(out?.content).toBe(HEALTH_CONSENT_UNDO_NOTICE);
+  });
+  it("відповідь без скасування лишається як є", () => {
+    const [out] = redactHealthToolResults(
+      [
+        {
+          type: "tool_result",
+          tool_use_id: "u1",
+          content: "Нема що скасовувати.",
+        },
+      ],
+      calls,
+    );
+    expect(out?.content).toBe("Нема що скасовувати.");
   });
 });
