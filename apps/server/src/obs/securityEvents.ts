@@ -83,7 +83,8 @@ export const MAX_EVENTS_PER_MINUTE_GLOBAL = 60;
 
 /**
  * Upper bound on tracked buckets. Only expired windows are evicted; while the
- * map is full of open windows, events from new sources are suppressed.
+ * map is full of open windows, new sources share one overflow bucket per event
+ * type (same per-source and global limits).
  */
 export const MAX_RATE_BUCKETS = 1000;
 
@@ -96,6 +97,11 @@ interface RateBucket {
 
 const rateBuckets = new Map<string, RateBucket>();
 const globalBuckets = new Map<string, RateBucket>();
+/**
+ * Спільний бакет на тип події для джерел, яким не знайшлось місця в повній
+ * мапі. Розмір обмежений кількістю типів подій, тож окремої стелі не треба.
+ */
+const overflowBuckets = new Map<string, RateBucket>();
 
 /**
  * Звільняє місце в мапі лише за рахунок вікон, що вже закрились. Відкрите
@@ -145,13 +151,21 @@ function isRateLimited(
   nowMs: number,
 ): boolean {
   const key = bucketKey(event, ip);
+  let sourceMap = rateBuckets;
+  let sourceKey = key;
   if (!rateBuckets.has(key) && rateBuckets.size >= MAX_RATE_BUCKETS) {
     evictExpiredBuckets(nowMs);
-    // Мапа повна відкритими вікнами: нове джерело глушимо, доки якесь вікно
-    // не закриється. Відомі джерела рахуються далі за своїми лічильниками.
-    if (rateBuckets.size >= MAX_RATE_BUCKETS) return true;
+    // Мапа повна відкритими вікнами. Нове джерело не глушимо наглухо (інакше
+    // флуд однієї події заглушив би перші алерти всіх інших), а рахуємо в
+    // спільному overflow-бакеті свого типу події. Відомі джерела рахуються
+    // далі за своїми лічильниками, відкриті вікна не скидаються.
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      sourceMap = overflowBuckets;
+      sourceKey = event;
+    }
   }
-  if (!takeToken(rateBuckets, key, MAX_EVENTS_PER_MINUTE, nowMs)) return true;
+  if (!takeToken(sourceMap, sourceKey, MAX_EVENTS_PER_MINUTE, nowMs))
+    return true;
   return !takeToken(globalBuckets, event, MAX_EVENTS_PER_MINUTE_GLOBAL, nowMs);
 }
 
@@ -277,6 +291,7 @@ export function emitSecurityEvent(event: SecurityEvent): void {
 export function _resetRateLimitState(): void {
   rateBuckets.clear();
   globalBuckets.clear();
+  overflowBuckets.clear();
 }
 
 /** Number of tracked per-source buckets. For tests only. */

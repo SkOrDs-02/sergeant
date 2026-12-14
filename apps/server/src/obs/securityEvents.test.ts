@@ -341,6 +341,17 @@ describe("securityEvents emitter", () => {
     expect(received.filter((e) => e.details === "A")).toHaveLength(before);
     expect(before).toBe(MAX_EVENTS_PER_MINUTE);
 
+    // Флуд однієї події не глушить перший алерт іншої: нове джерело при
+    // повній мапі йде в overflow-бакет свого типу події, а не в нікуди.
+    emitSecurityEvent({
+      event: "stripe_webhook_bad_sig",
+      severity: "high",
+      details: "other-event",
+      ip: "198.51.100.7",
+    });
+    expect(received.at(-1)?.details).toBe("other-event");
+    expect(_rateBucketCount()).toBe(MAX_RATE_BUCKETS);
+
     // Після закриття вікон нове джерело знову проходить.
     vi.advanceTimersByTime(61_000);
     emitSecurityEvent({
