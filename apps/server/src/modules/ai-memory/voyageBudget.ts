@@ -8,7 +8,7 @@
  *      (RAG digests, background-цикли).
  *
  * Чому in-memory + UTC-key, а не Prometheus query: на dev/single-replica
- * Railway-deploy-і це найдешевший спосіб дістати "сьогоднішній run-rate"
+ * деплої (Coolify, одна репліка) це найдешевший спосіб дістати "сьогоднішній run-rate"
  * без виходу за межі процесу. На multi-replica setup-і кожна репліка має
  * свій лічильник — це OK для soft-gate-у (мета: захист від runaway loop-у,
  * не точна biling-точка; Prometheus-side `VoyageDailyBudget*Breach` лишається
