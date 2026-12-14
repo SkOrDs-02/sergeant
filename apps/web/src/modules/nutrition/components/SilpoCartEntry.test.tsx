@@ -397,4 +397,34 @@ describe("SilpoCartEntry", () => {
     expect(option).toHaveTextContent("45,00");
     expect(option.textContent).not.toMatch(/45\.00/);
   });
+
+  it("підпис рядка: ціна «за» фасовку і скільки просить список, без «/»", async () => {
+    const user = userEvent.setup();
+    syncStateMock.mockReturnValue({ status: "connected" });
+    cartPreviewMock.mockResolvedValue({
+      results: [
+        {
+          query: "Молоко",
+          matches: [{ ...MATCHED_TOP, displayRatio: "0.9 л" }],
+          unmatched: false,
+        },
+        { query: "Стільниковий мед", matches: [], unmatched: true },
+      ],
+    });
+
+    renderWithClient(<SilpoCartEntry shoppingList={SHOPPING_LIST} />);
+    await user.click(screen.getByRole("button", { name: /У кошик Сільпо/i }));
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /Молоко Яготинське/i,
+    });
+    expect(checkbox.closest("li")).toHaveTextContent(/45,00\s*₴ за 0\.9 л/);
+    expect(checkbox.closest("li")).not.toHaveTextContent(" / ");
+    expect(screen.getByText("За списком: 1 л")).toBeInTheDocument();
+    // «1 л» лише підпис: у запит до Сільпо він не йде.
+    expect(cartPreviewMock).toHaveBeenCalledWith(
+      [{ name: "Молоко" }, { name: "Стільниковий мед" }],
+      expect.anything(),
+    );
+  });
 });

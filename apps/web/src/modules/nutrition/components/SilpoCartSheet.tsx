@@ -14,7 +14,7 @@
  * пропускаємо нагору — список покупок і решта сторінки лишаються
  * робочими, навіть якщо Сільпо зараз недоступне.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Select } from "@shared/components/ui/Select";
 import { formatMoneyFromKopecks, safeSilpoHref } from "@sergeant/shared";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -32,7 +32,10 @@ import {
   type SilpoCartErrorKind,
   type SilpoCartRow as SilpoCartRowData,
 } from "../hooks/useSilpoCart";
-import type { SilpoCartSourceItem } from "../lib/silpoCartItems";
+import {
+  toSilpoPreviewItems,
+  type SilpoCartSourceItem,
+} from "../lib/silpoCartItems";
 
 export interface SilpoCartSheetProps {
   open: boolean;
@@ -164,8 +167,18 @@ function MatchPicker({
   );
 }
 
+function NeedLine({ need }: { need: string | undefined }) {
+  if (!need) return null;
+  return (
+    <span className="min-w-0 truncate text-style-caption text-subtle">
+      {COPY.needFromList} {need}
+    </span>
+  );
+}
+
 function CartRow({
   row,
+  need,
   index,
   disabled,
   onToggle,
@@ -173,6 +186,8 @@ function CartRow({
   onSelectMatch,
 }: {
   row: SilpoCartRowData;
+  /** Кількість зі списку покупок ("360 г"), якщо вона не голе число. */
+  need: string | undefined;
   index: number;
   disabled: boolean;
   onToggle: (index: number) => void;
@@ -184,7 +199,10 @@ function CartRow({
       <li className="flex items-start gap-2.5 py-2">
         <div className="min-w-0 flex-1">
           <div className="text-style-label text-text truncate">{row.query}</div>
-          <div className="text-style-caption text-subtle">{COPY.unmatched}</div>
+          <div className="grid text-style-caption text-subtle">
+            <NeedLine need={need} />
+            <span>{COPY.unmatched}</span>
+          </div>
         </div>
       </li>
     );
@@ -215,6 +233,8 @@ function CartRow({
               {selected && (
                 <span className="min-w-0 truncate text-style-caption text-subtle">
                   <Money amount={selected.priceKop / 100} kopecks />
+                  {` ${COPY.pricePer} `}
+                  {selected.displayRatio ?? selected.unit}
                   {/* Стара ціна поруч, а не замість: сам по собі значок
                       «-14%» не каже, скільки це в гривнях, а перекреслена
                       сума робить вигоду видимою без арифметики. Сервер уже
@@ -234,8 +254,6 @@ function CartRow({
                       </span>
                     </>
                   )}
-                  {" / "}
-                  {selected.displayRatio ?? selected.unit}
                   {!selected.available && (
                     <span className="ml-1 text-text font-semibold">
                       {COPY.outOfStock}
@@ -243,6 +261,7 @@ function CartRow({
                   )}
                 </span>
               )}
+              <NeedLine need={need} />
             </span>
           }
         />
@@ -354,6 +373,8 @@ function SuccessView({
 }
 
 export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
+  // `need` лише для показу: у тіло й ключ preview-запиту він не йде.
+  const previewItems = useMemo(() => toSilpoPreviewItems(items), [items]);
   const {
     isLoading,
     previewErrorKind,
@@ -373,7 +394,7 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
     clearPending,
     clearErrorKind,
     reset,
-  } = useSilpoCart({ enabled: open, items });
+  } = useSilpoCart({ enabled: open, items: previewItems });
 
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -470,6 +491,7 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
                   <CartRow
                     key={`${i}:${row.query}`}
                     row={row}
+                    need={items[i]?.need}
                     index={i}
                     disabled={busy}
                     onToggle={toggleRow}
