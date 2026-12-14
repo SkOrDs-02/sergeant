@@ -202,6 +202,35 @@ describe("initSentry", () => {
   });
 });
 
+describe("captureExceptionWhenReady", () => {
+  it("тримає подію до init і відправляє одразу після нього", async () => {
+    const sentry = await import("./sentry");
+    const err = new Error("pool busy");
+    sentry.captureExceptionWhenReady(err, { level: "warning" });
+    expect(captureException).not.toHaveBeenCalled();
+
+    await sentry.initSentry();
+
+    expect(captureException).toHaveBeenCalledWith(err, { level: "warning" });
+  });
+
+  it("після init відправляє одразу", async () => {
+    const sentry = await import("./sentry");
+    await sentry.initSentry();
+    const err = new Error("late");
+    sentry.captureExceptionWhenReady(err);
+    expect(captureException).toHaveBeenCalledWith(err, undefined);
+  });
+
+  it("буфер обмежений: без DSN не росте понад пʼять подій", async () => {
+    const sentry = await import("./sentry");
+    for (let i = 0; i < 8; i++)
+      sentry.captureExceptionWhenReady(new Error(`e${i}`));
+    await sentry.initSentry();
+    expect(captureException).toHaveBeenCalledTimes(5);
+  });
+});
+
 describe("setSentryTag", () => {
   it("forwards to Sentry.setTag once the SDK is initialised", async () => {
     const sentry = await import("./sentry");

@@ -8,7 +8,7 @@
  * Два незалежні види повтору:
  *
  * 1. Конкуренція за OPFS-пул (`isLockContention`) - до
- *    {@link OPFS_LOCK_RETRY_DELAYS_MS}.length коротких пауз.
+ *    {@link OPFS_LOCK_RETRY_DELAYS_MS}.length пауз.
  * 2. Таймаут відкриття (`SqliteWorkerOpenTimeoutError`) - РІВНО одна
  *    повторна спроба з новим воркером і коротшим таймаутом.
  *
@@ -35,7 +35,7 @@ function isOpenTimeout(err: unknown): boolean {
 }
 
 /**
- * Паузи між спробами взяти SAH-пул. Дві, і обидві короткі.
+ * Паузи між спробами взяти SAH-пул: дві короткі (Chrome) і дві довші (WebKit).
  *
  * AI-CONTEXT: пул захоплює `FileSystemSyncAccessHandle` на СВОЇ файли в
  * `SAH_POOL_DIRECTORY`, тож два власники пулу в одному origin виключають
@@ -45,8 +45,13 @@ function isOpenTimeout(err: unknown): boolean {
  * Handles cannot be created…» через 70 мс після старту, і через одну спробу
  * вся сесія лишалась на kvvfs. Закривати пул на `pagehide` не можна: закриття
  * асинхронне, і сторінка, яку вивантажують, відповіді не дочекається.
+ *
+ * Дві довші паузи (1 і 2 с) - для WebKit (iPhone, фідбек власника
+ * 2026-12-14): там лок файлу живе в мережевому процесі, і воркер
+ * попередньої сторінки відпускає його довше, ніж 550 мс двох перших пауз.
+ * У найгіршому разі це ~3,5 с до фолбеку замість цілої сесії в памʼяті.
  */
-export const OPFS_LOCK_RETRY_DELAYS_MS = [150, 400] as const;
+export const OPFS_LOCK_RETRY_DELAYS_MS = [150, 400, 1000, 2000] as const;
 
 /** Пауза між таймаутом і повторним відкриттям: воркер-невдаха встигає померти. */
 export const OPEN_TIMEOUT_RETRY_PAUSE_MS = 200;

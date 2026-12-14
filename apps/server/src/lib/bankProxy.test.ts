@@ -104,6 +104,69 @@ describe("bankProxyFetch", () => {
     expect(mocks.recordExternalHttp).toHaveBeenCalledWith("testbank", "hit", 0);
   });
 
+  it("тримає секретний query-параметр лише в URL, а в cache-ключі хеш", async () => {
+    const fetch = fetchMock().mockImplementation(async () =>
+      response(200, "{}"),
+    );
+    const secret = "dps-secret-token-123";
+
+    await bankProxyFetch({
+      ...BASE_OPTS,
+      query: { id: "42", token: secret },
+      cacheKeySecret: secret,
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      `https://bank.example/personal/client-info?id=42&token=${secret}`,
+      expect.anything(),
+    );
+    const keys = [...__bankProxyTestHooks().state.cache.keys()];
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).not.toContain(secret);
+    expect(keys[0]).toContain("id=42");
+
+    // Той самий токен дає кеш-хіт, інший токен - окремий запит.
+    await bankProxyFetch({
+      ...BASE_OPTS,
+      query: { id: "42", token: secret },
+      cacheKeySecret: secret,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await bankProxyFetch({
+      ...BASE_OPTS,
+      query: { id: "42", token: "other-token" },
+      cacheKeySecret: "other-token",
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const key of __bankProxyTestHooks().state.cache.keys()) {
+      expect(key).not.toContain("other-token");
+    }
+  });
+
+  it("зміна лише секретного query-параметра при тому самому cacheKeySecret не дає кеш-хіта", async () => {
+    const fetch = fetchMock().mockImplementation(async () =>
+      response(200, "{}"),
+    );
+    const call = (token: string) =>
+      bankProxyFetch({
+        ...BASE_OPTS,
+        query: { id: "42", token },
+        cacheKeySecret: "fixed-shard",
+      });
+
+    await call("token-a");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const second = await call("token-b");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(second.fromCache).toBe(false);
+    const third = await call("token-b");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(third.fromCache).toBe(true);
+    for (const key of __bankProxyTestHooks().state.cache.keys()) {
+      expect(key).not.toMatch(/token-[ab]/);
+    }
+  });
+
   it("does not cache non-GET responses", async () => {
     const fetch = fetchMock()
       .mockResolvedValueOnce(response(200, "first"))

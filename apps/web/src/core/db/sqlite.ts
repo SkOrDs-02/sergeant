@@ -5,7 +5,11 @@ import {
   openWithRetry,
   type WorkerOpenAttemptOptions,
 } from "./workerOpenRetry.js";
-import { addSentryBreadcrumb, setSentryTag } from "../observability/sentry.js";
+import {
+  addSentryBreadcrumb,
+  captureExceptionWhenReady,
+  setSentryTag,
+} from "../observability/sentry.js";
 import {
   isChunkLoadError,
   reloadOnceForChunkError,
@@ -465,7 +469,11 @@ async function openWorkerBackedDb(userKey: string): Promise<OpenedDb | null> {
       // Ретраї вичерпано, а пул усе ще зайнятий - отже тримає його не наш
       // попередній воркер, а щось довговічніше. Причина доїжджає до аркуша
       // «Синхронізація» окремим рядком: її людина усуває сама.
-      const busy = isOpfsLockContention(err);
+      // `InvalidStateError` WebKit сюди не входить: він не каже, ЩО тримає
+      // файл, тож банер «інша вкладка» міг би збрехати; лишається загальний.
+      const busy =
+        isOpfsLockContention(err) &&
+        !(err instanceof Error && err.name === "InvalidStateError");
       if (busy) noteSqliteVfsFallbackReason("pool-busy");
       const unsupported = !busy && isOpfsUnsupported(err);
       if (unsupported) noteUnsupportedDevice(userKey);
@@ -478,6 +486,22 @@ async function openWorkerBackedDb(userKey: string): Promise<OpenedDb | null> {
           error: err instanceof Error ? err.message : String(err),
           poolBusy: busy,
           unsupported,
+        },
+      });
+      // Подія, а не лише крихта: сесія без збереження - втрата даних, і
+      // її мусить бути видно, навіть якщо далі нічого не впаде. Крихта
+      // вище до lazy-load SDK губиться, подія чекає в буфері.
+      captureExceptionWhenReady(err, {
+        level: "warning",
+        tags: {
+          "sqlite.fallback": "memory",
+          "sqlite.fallback.error_name":
+            err instanceof Error ? err.name : "unknown",
+          "sqlite.fallback.reason": busy
+            ? "pool-busy"
+            : unsupported
+              ? "unsupported"
+              : "other",
         },
       });
     },
@@ -494,6 +518,14 @@ async function openWorkerBackedDb(userKey: string): Promise<OpenedDb | null> {
 function isOpfsLockContention(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err.name === "NoModificationAllowedError") return true;
+  // WebKit (iPhone): файл, який ще тримає воркер попередньої сторінки, дає
+  // `FileSystemStorageError::InvalidState` (`FileSystemStorageHandle.cpp`,
+  // `createSyncAccessHandle`: `if (!acquired) return makeUnexpected(...)`),
+  // тобто `InvalidStateError`. Без цього рядка iPhone не мав жодного
+  // повтору і з першої відмови йшов у памʼять (фідбек власника 2026-12-14,
+  // банер «Записи зараз не зберігаються» при доступному OPFS). Він буває й
+  // тимчасовим з інших причин - тим більше повтор тут доречний.
+  if (err.name === "InvalidStateError") return true;
   return /createSyncAccessHandle|Access Handles cannot be created/i.test(
     err.message,
   );
@@ -510,7 +542,8 @@ function isOpfsUnsupported(err: unknown): boolean {
   // чи встановлення пулу, коли сховище заборонене (приватний режим, політика
   // сайту) або API відсутній: повтор їх не лікує, тож reload не обіцяємо.
   // Ім'я доїжджає з воркера (`SqliteWorkerError.name`). `InvalidStateError`
-  // сюди навмисно не входить: він буває й тимчасовим.
+  // сюди навмисно не входить: він буває й тимчасовим, і на WebKit саме так
+  // виглядає зайнятий файл пулу (`isOpfsLockContention`).
   if (err.name === "SecurityError" || err.name === "NotSupportedError") {
     return true;
   }

@@ -32,6 +32,13 @@ describe("isSensitiveQueryKey — namespace exclusions", () => {
     expect(isSensitiveQueryKey(["me", "finance", "balance"])).toBe(true);
   });
 
+  it("excludes AI-memory, chat reminders and weekly digest", () => {
+    expect(isSensitiveQueryKey(["ai-memory", "list"])).toBe(true);
+    expect(isSensitiveQueryKey(["chat-reminders", "list", "all"])).toBe(true);
+    expect(isSensitiveQueryKey(["weekly-digest", "history"])).toBe(true);
+    expect(isSensitiveQueryKey(["weekly-digest", "2026-W50"])).toBe(true);
+  });
+
   it("excludes the coach namespace", () => {
     expect(isSensitiveQueryKey(["coach"])).toBe(true);
     expect(isSensitiveQueryKey(["coach", "memory"])).toBe(true);
@@ -121,11 +128,14 @@ describe("SENSITIVE_QUERY_KEY_NAMESPACES contents", () => {
     // explicitly. The list is small and security-sensitive — silent
     // drift is exactly what this test is meant to catch.
     expect([...SENSITIVE_QUERY_KEY_NAMESPACES].sort()).toEqual([
+      "ai-memory",
       "auth",
       "billing",
+      "chat-reminders",
       "coach",
       "me",
       "sync",
+      "weekly-digest",
     ]);
   });
 });

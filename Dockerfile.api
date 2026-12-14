@@ -78,9 +78,16 @@
 # Static `busybox:stable-musl` цю проблему обходить — у нього INTERP
 # відсутній, NEEDED порожній.
 
+# Усі базові образи запінено за digest-ом (`образ:тег@sha256:...`) мульти-
+# арх індексу, знятого з реєстру 2026-12-14. Тег лишається для читабельності,
+# тягнеться саме digest, тож переписаний upstream-ом тег не змінить збірку
+# мовчки. Бамп: Dependabot (екосистема `docker`) або вручну, digest брати з
+# заголовка `docker-content-digest` на HEAD-запит до manifests/<тег> з
+# Accept для OCI index і manifest list.
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Stage 1: builder — full dev deps + pnpm build
-FROM --platform=linux/amd64 node:22.16.0-alpine AS builder
+FROM --platform=linux/amd64 node:22.16.0-alpine@sha256:41e4389f3d988d2ed55392df4db1420ad048ae53324a8e2b7c6d19508288107e AS builder
 WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@9.15.1 --activate
@@ -147,7 +154,7 @@ RUN pnpm build
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Stage 2: deps — production-only node_modules + CVE-cleanup (potrebuje shell)
-FROM --platform=linux/amd64 node:22.16.0-alpine AS deps
+FROM --platform=linux/amd64 node:22.16.0-alpine@sha256:41e4389f3d988d2ed55392df4db1420ad048ae53324a8e2b7c6d19508288107e AS deps
 WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@9.15.1 --activate
@@ -210,7 +217,7 @@ RUN find node_modules -maxdepth 3 -type d \
 # `/bin/sh -c "migrate && exec index"`, і health check Coolify виконується
 # всередині контейнера як `curl || wget`. Без нього міграції не запускаються
 # взагалі, а healthcheck завалює КОЖЕН деплой.
-FROM --platform=linux/amd64 gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
+FROM --platform=linux/amd64 gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533 AS runtime
 WORKDIR /app
 
 # Запікаємо static busybox як `/bin/sh`. ВАЖЛИВО взяти його саме з
@@ -221,7 +228,7 @@ WORKDIR /app
 # до user-space — pre-deploy не отримує жодного логу.
 # Власник `root:root`, права `0755` — runtime user `nonroot` (uid
 # 65532) виконує його через PATH-lookup, write-доступ йому не потрібен.
-COPY --from=busybox:stable-musl /bin/busybox /bin/sh
+COPY --from=busybox:stable-musl@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213 /bin/busybox /bin/sh
 
 # Той самий бінарник удруге, під імʼям `wget`. BusyBox диспетчеризує за
 # `argv[0]`, тож копія з такою назвою поводиться як wget — а `wget` є
@@ -234,7 +241,7 @@ COPY --from=busybox:stable-musl /bin/busybox /bin/sh
 # перевірка завжди падає з `/bin/sh: wget: not found`, новий контейнер
 # ніколи не стає healthy, і Coolify відкочує КОЖЕН деплой — включно з
 # цілком справним. Саме так і сталося 2026-08-06.
-COPY --from=busybox:stable-musl /bin/busybox /bin/wget
+COPY --from=busybox:stable-musl@sha256:3c6ae8008e2c2eedd141725c30b20d9c36b026eb796688f88205845ef17aa213 /bin/busybox /bin/wget
 
 # ENTRYPOINT образу обгорнутий у `/bin/sh -c "node … && exec node …"`. Default
 # PATH у distroless — `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,

@@ -2,7 +2,7 @@ import pino, { type Logger, type LoggerOptions } from "pino";
 import pinoHttp, { type HttpLogger } from "pino-http";
 import { REDACT_KEY_NAMES } from "@sergeant/shared";
 import { env } from "../env/env.js";
-import { hashUserId } from "../lib/userIdHash.js";
+import { hashUserId, hashUserIdAlways } from "../lib/userIdHash.js";
 import { als } from "./requestContext.js";
 import { buildLokiTarget, resolveLokiConfig } from "./lokiTransport.js";
 
@@ -98,6 +98,25 @@ const REDACT_KEY_SET: ReadonlySet<string> = new Set(
 const USER_ID_REDACT_KEYS: ReadonlySet<string> = new Set(["userid", "user_id"]);
 
 /**
+ * Ключі з ID користувача під іншими іменами: `actorId`, `requestedUserId`
+ * (sync-аудит), `targetUserId` (push-аудит). Точного списку мало, тож
+ * хешується будь-який ключ, що закінчується на `userid` / `user_id`, плюс
+ * `actorid`. `userIdHash` під правило не підпадає: він закінчується на
+ * `hash`. Під правило підпадають і `founderUserId`, `ledgerUserId`,
+ * `ackByTgUserId` (Telegram, число): у Loki вони тепер хеші, запити за
+ * сирим значенням треба переписати на `hashUserId(<id>)`.
+ */
+function isUserIdKey(lowerKey: string): boolean {
+  return (
+    USER_ID_REDACT_KEYS.has(lowerKey) ||
+    lowerKey === "actorid" ||
+    lowerKey === "actor_id" ||
+    lowerKey.endsWith("userid") ||
+    lowerKey.endsWith("user_id")
+  );
+}
+
+/**
  * S4 (audit `docs/audits/2026-05-13-security-observability-roast.md`) —
  * рекурсивний non-mutating редактор, що ходить по всіх рівнях лог-обʼєкта
  * і маскує значення ключів з `REDACT_KEY_NAMES` за іменем (case-insensitive).
@@ -153,11 +172,21 @@ export function redactKeysRecursively(
   for (const key of Object.keys(src)) {
     const v = src[key];
     const lowerKey = key.toLowerCase();
-    if (USER_ID_REDACT_KEYS.has(lowerKey)) {
+    if (isUserIdKey(lowerKey)) {
       // Hash-censor, не `"[redacted]"` — див. doc-comment на
       // `USER_ID_REDACT_KEYS` вище: кореляція подій одного юзера має
       // лишитись можливою, а сирий ID — ні.
-      const hashed = typeof v === "string" ? hashUserId(v) : null;
+      // Числові ID (Telegram `ackByTgUserId`) теж хешуються, а не
+      // стають `"[redacted]"`: інакше губиться кореляція подій.
+      // `hashUserIdAlways`, не `hashUserId`: значення, що лише схоже на
+      // хеш (16 hex чи 16-значне число), інакше пройшло б сирим. Сюди
+      // вже-захешоване не потрапляє: `mixin()` пише ключ `userIdHash`.
+      const hashed =
+        typeof v === "string"
+          ? hashUserIdAlways(v)
+          : typeof v === "number" || typeof v === "bigint"
+            ? hashUserIdAlways(String(v))
+            : null;
       next[key] =
         hashed ?? (v != null && typeof v === "object" ? null : "[redacted]");
       mutated = true;

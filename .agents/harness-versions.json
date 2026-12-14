@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.21.0",
+  "current": "8.22.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1022,6 +1022,22 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "AGENTS.md: .claude/ layer lists project skills (premortem, spec, worktree start/cleanup, commit gate, PR ship, CI watch, deploy verify, memanto capture)"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.21.1": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "bump from 8.21.0 -> 8.21.1: typo / link / freshness-only change"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.22.0": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "AGENTS.md and root CLAUDE.md: em dashes replaced, Last touched trimmed to latest entry"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

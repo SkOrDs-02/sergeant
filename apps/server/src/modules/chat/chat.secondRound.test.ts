@@ -38,6 +38,10 @@ import {
   issueRoundTripTicket,
   redeemRoundTripTicket,
 } from "./chatRoundTripTicket.js";
+import {
+  SECOND_ROUND_WRITE_TOOL_NAMES,
+  buildSecondRoundToolsPayload,
+} from "./promptCache.js";
 
 const anthropicMessages = _anthropicMessages as unknown as Mock;
 
@@ -137,6 +141,56 @@ describe("pickSecondRoundWrites", () => {
     expect(pickSecondRoundWrites([CHANGE, FIND], 7)).toBeNull();
     expect(pickSecondRoundWrites([{ type: "text", text: "?" }], 7)).toBeNull();
     expect(pickSecondRoundWrites([CHANGE, CHANGE], 1)).toBeNull();
+  });
+
+  it("запис поза allowlist раунду (нагадування, памʼять, інший модуль) не приймається", () => {
+    for (const name of ["remember", "set_one_time_reminder", "create_debt"]) {
+      expect(
+        pickSecondRoundWrites(
+          [{ type: "tool_use", id: "x", name, input: {} }],
+          7,
+        ),
+      ).toBeNull();
+    }
+  });
+});
+
+describe("buildSecondRoundToolsPayload", () => {
+  it("пропонує лише запис над операцією з allowlist плюс інструменти першого раунду", () => {
+    const names = (
+      buildSecondRoundToolsPayload(["find_transaction"], null, true) as Array<{
+        name: string;
+      }>
+    ).map((t) => t.name);
+    expect(names).toContain("find_transaction");
+    for (const n of names) {
+      if (n === "find_transaction") continue;
+      expect(SECOND_ROUND_WRITE_TOOL_NAMES.has(n)).toBe(true);
+    }
+    for (const forbidden of [
+      "remember",
+      "forget",
+      "set_one_time_reminder",
+      "create_debt",
+      "set_budget_limit",
+      "create_transaction",
+    ]) {
+      expect(names).not.toContain(forbidden);
+    }
+  });
+
+  it("allowlist містить лише справжні імена реєстру", () => {
+    const all = new Set(
+      (
+        buildSecondRoundToolsPayload(
+          [...SECOND_ROUND_WRITE_TOOL_NAMES],
+          null,
+          true,
+        ) as Array<{ name: string }>
+      ).map((t) => t.name),
+    );
+    for (const n of SECOND_ROUND_WRITE_TOOL_NAMES)
+      expect(all.has(n)).toBe(true);
   });
 });
 

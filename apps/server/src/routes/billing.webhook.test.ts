@@ -5,6 +5,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createBillingRouter } from "./billing.js";
 import { errorHandler } from "../http/errorHandler.js";
+import { __resetRateLimitMemoryForTests } from "../http/rateLimit.js";
+
+// `rateLimitExpress` спершу йде в Redis, потім у Postgres, і лише тоді в
+// in-memory бакет. Тест на 429 скидає саме in-memory стан, тож Redis і
+// Postgres глушимо явно: інакше з досяжною локальною базою чи Redis ліміт
+// рахувався б там і не скидався між кейсами.
+vi.mock("../lib/redis.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/redis.js")>()),
+  getRedis: () => null,
+}));
+vi.mock("../db.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db.js")>()),
+  pool: {
+    query: () =>
+      Promise.reject(
+        Object.assign(new Error("db disabled"), { code: "42P01" }),
+      ),
+  },
+}));
 
 /**
  * Route-level e2e для `POST /api/billing/stripe-webhook`. Закриває gap D1
@@ -251,4 +270,42 @@ describe("POST /api/billing/stripe-webhook (route-level e2e)", () => {
     // Idempotency rows are still recorded, subscription branches skip.
     expect(pool.connect).toHaveBeenCalled();
   });
+});
+
+describe("billing webhooks: per-IP rate limit", () => {
+  afterEach(() => {
+    __resetRateLimitMemoryForTests();
+    delete process.env["STRIPE_WEBHOOK_SECRET"];
+  });
+
+  it.each([
+    ["/api/billing/stripe-webhook", "application/json", "{}"],
+    [
+      "/api/billing/liqpay-callback",
+      "application/x-www-form-urlencoded",
+      "data=x&signature=y",
+    ],
+    ["/api/billing/plata-status", "application/json", "{}"],
+  ])(
+    "%s відповідає 429 після 120 запитів за хвилину з однієї IP",
+    async (path, type, body) => {
+      __resetRateLimitMemoryForTests();
+      process.env["STRIPE_WEBHOOK_SECRET"] = SECRET;
+      const app = express();
+      app.use(path, express.raw({ type }));
+      app.use(createBillingRouter({ pool: makePool(1) as never }));
+      app.use(errorHandler);
+
+      const statuses: number[] = [];
+      for (let i = 0; i < 121; i++) {
+        const res = await request(app)
+          .post(path)
+          .set("Content-Type", type)
+          .send(body);
+        statuses.push(res.status);
+      }
+      expect(statuses.slice(0, 120).every((s) => s !== 429)).toBe(true);
+      expect(statuses[120]).toBe(429);
+    },
+  );
 });

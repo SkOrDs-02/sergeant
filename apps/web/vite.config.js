@@ -6,6 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
+import { assertNoSecretViteEnv } from "./viteEnvGuard.js";
 
 // `apps/web/package.json` has `"type": "module"`, so the CJS `__dirname`
 // global isn't available. Vite itself shims it at runtime, but static
@@ -58,8 +59,11 @@ function dropUnusedSqliteWorker1() {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  // sec-51: прод-білд падає, якщо `VITE_*` з INTERNAL/SECRET/PRIVATE в імені
+  // потрапив би в публічний бандл (див. `viteEnvGuard.js`).
+  assertNoSecretViteEnv({ mode, command, env, processEnv: process.env });
   const apiProxyTarget = (
     env.VITE_API_PROXY_TARGET || "http://127.0.0.1:3000"
   ).replace(/\/$/, "");

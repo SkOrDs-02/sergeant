@@ -35,6 +35,7 @@ import {
 vi.mock("@sqlite.org/sqlite-wasm", () => import("./sqlite-wasm-fake"));
 vi.mock("../../observability/sentry.js", () => ({
   addSentryBreadcrumb: vi.fn(),
+  captureExceptionWhenReady: vi.fn(),
   setSentryTag: vi.fn(),
 }));
 
