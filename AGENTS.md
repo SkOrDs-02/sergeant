@@ -1,6 +1,6 @@
 ﻿# Agents in Sergeant
 
-> **Last touched:** 2026-12-04 by @claude (стеля JS 1.68 → 1.73 MB рішенням власника: гілка `claude/optimistic-feynman-5ugsyj` 1 705 277 B за 38 нових інструментів чату з виконавцями, відкат словами, разові нагадування і чек у комору, усе в лінивих чанках; `main` 1 654 416 B, eager у межах; фабрика `chatReminderKeys`; § Performance budgets). Історія стель JS/eager: [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md). **Next review:** 2027-01-09.
+> **Last touched:** 2026-12-14 by @claude (довгі тире прибрано з тексту, крім заголовків Hard Rules у таблиці; шапка скорочена до останнього запису, історія стель JS/eager у [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md); харнес 8.21.0). **Next review:** 2027-01-09.
 > **Status:** Active
 
 > **If you are an agent:** start with `.agents/skills/sergeant-start-here/SKILL.md`, then load one owner skill for the primary touched surface. Load extra workflow/squad/helper skills only when `docs/start/agents/agent-workflows.md` or the routing catalog explicitly says to. The routing catalog lives in `docs/start/agents/agent-skills-catalog.md`.
