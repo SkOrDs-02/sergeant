@@ -60,7 +60,7 @@ interface OverviewProps {
 }
 
 const overviewLoadingSkeleton = (
-  <div className="flex-1 overflow-y-auto">
+  <div className="flex-1">
     <div className="px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
       <Skeleton className="h-[168px] rounded-panel" />
       <Skeleton className="h-[120px] opacity-80 rounded-panel" />
@@ -153,174 +153,182 @@ export function Overview({
           Відступи: власний `pt-4` тут і `pt-4` у контейнерах нижче дають
           16px між заголовком і першою карткою — однаково для скелетона й
           для завантаженого стану, бо обидва лежать під цим блоком.
-          `shrink-0`, щоб flex-колонка не стискала рядок. */}
-      <div className="shrink-0 w-full max-w-4xl mx-auto px-5 pt-4">
-        <h1 className="text-style-headline text-text">
-          {messages.nav.finykOverview}
-        </h1>
-      </div>
-      <DataState
-        query={overviewQuery}
-        skeleton={overviewLoadingSkeleton}
-        className="flex-1 flex flex-col min-h-0"
-      >
-        {() => (
-          <div className="flex-1 overflow-y-auto overscroll-contain">
-            <div className="px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
-              {/* Статус синку лише в не-«ок» станах (redesign v3.2, 07):
-                  «Синхронізовано · 14:22» над hero нічого не повідомляло. */}
-              {(d.syncState?.status === "error" ||
-                d.syncState?.status === "partial" ||
-                d.syncState?.status === "loading" ||
-                d.monoError) && (
-                <SyncStatusBadge
-                  syncState={d.syncState}
-                  lastUpdated={d.lastUpdated}
-                  error={d.monoError}
-                  onRetry={d.monoRefresh}
-                  loading={d.loadingTx}
-                />
-              )}
+          `shrink-0`, щоб flex-колонка не стискала рядок.
 
-              {/* Канон §6.2 — durability. Банер сам вирішує, чи показуватись:
+          Заголовок лежить УСЕРЕДИНІ спільної прокрутки, як на інших
+          вкладках Фініка (Операції, План, Аналіз, Активи). Доки прокрутка
+          починалась під ним, картки зрізались упритул під «Огляд», об
+          виносний елемент «д», і читалось як обрізаний заголовок (фідбек
+          власника 2026-12-14). */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain">
+        <div className="shrink-0 w-full max-w-4xl mx-auto px-5 pt-4">
+          <h1 className="text-style-headline text-text">
+            {messages.nav.finykOverview}
+          </h1>
+        </div>
+        <DataState
+          query={overviewQuery}
+          skeleton={overviewLoadingSkeleton}
+          className="flex-1 flex flex-col"
+        >
+          {() => (
+            <div className="flex-1">
+              <div className="px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
+                {/* Статус синку лише в не-«ок» станах (redesign v3.2, 07):
+                  «Синхронізовано · 14:22» над hero нічого не повідомляло. */}
+                {(d.syncState?.status === "error" ||
+                  d.syncState?.status === "partial" ||
+                  d.syncState?.status === "loading" ||
+                  d.monoError) && (
+                  <SyncStatusBadge
+                    syncState={d.syncState}
+                    lastUpdated={d.lastUpdated}
+                    error={d.monoError}
+                    onRetry={d.monoRefresh}
+                    loading={d.loadingTx}
+                  />
+                )}
+
+                {/* Канон §6.2 — durability. Банер сам вирішує, чи показуватись:
                 лише коли поточний id несинхронізований (той самий предикат,
                 що вимикає запис у outbox). Ставимо ВИЩЕ staleness-банера:
                 «твої дані можуть зникнути назавжди» важливіше за «дані
                 банку не оновлювались N днів». */}
-              <LocalOnlyDataBanner onSignIn={onOpenAuth} />
+                <LocalOnlyDataBanner onSignIn={onOpenAuth} />
 
-              {showDisconnectedLine && (
-                <MonoDisconnectedLine
-                  historyAsOf={mono.historyAsOf ?? null}
-                  onOpenSettings={onOpenSettings}
-                />
-              )}
-
-              {showStalenessBanner && monoStaleness.days !== null && (
-                <MonoStalenessBanner
-                  days={monoStaleness.days}
-                  onReconnect={onOpenSettings}
-                />
-              )}
-
-              {!d.hasAnyData ? (
-                // Рішення founder-а 2026-07-25: перший вхід у finyk — порожній
-                // екран із ненавʼязливими підказками. До цього новачок бачив
-                // стіну карток по ₴0 (нетворт, пульс місяця, алерти бюджетів,
-                // планові потоки) — усі порожні, всі однаково безмовні.
-                // Інлайн-CTA тут свідомо НЕМА: глобальний FAB «+ Додати
-                // витрату» вже висить на цьому екрані, а дублювати його
-                // всередині empty-state — антипатерн із docs/design/
-                // empty-states.md (той самий коментар у TransactionList).
-                <ModuleEmptyState
-                  module="finyk"
-                  goalContext={onboardingGoals}
-                />
-              ) : (
-                <>
-                  <HeroCard
-                    networth={d.networth}
-                    monoTotal={d.monoTotal}
-                    totalDebt={d.totalDebt}
-                    daysInMonth={d.daysInMonth}
-                    daysPassed={d.daysPassed}
-                    dayBudget={d.dayBudget}
-                    todayRemaining={d.todayRemaining}
-                    todaySpent={d.todaySpent}
-                    unconvertedSubscriptions={d.unconvertedSubscriptions}
-                    dailySpend={d.dailySpend}
-                    todayKey={d.todayKey}
-                    spent={d.spent}
-                    planExpense={d.planExpense}
-                    hasExpensePlan={d.hasExpensePlan}
-                    spendPlanRatio={d.spendPlanRatio}
-                    showBalance={showBalance}
-                    onSetPlan={
-                      onNavigate ? () => onNavigate("budgets") : undefined
-                    }
-                    onOpenDay={(dayKey) =>
-                      navigate(`/finyk/transactions?date=${dayKey}`)
-                    }
+                {showDisconnectedLine && (
+                  <MonoDisconnectedLine
+                    historyAsOf={mono.historyAsOf ?? null}
+                    onOpenSettings={onOpenSettings}
                   />
+                )}
 
-                  <TodayOperations
-                    transactions={d.todayTransactions}
-                    summary={{
-                      expense: d.todaySpent,
-                      income: d.todayIncome,
-                      balance: d.todayIncome - d.todaySpent,
-                    }}
-                    showBalance={showBalance}
-                    onOpenToday={() =>
-                      navigate("/finyk/transactions?date=today")
-                    }
+                {showStalenessBanner && monoStaleness.days !== null && (
+                  <MonoStalenessBanner
+                    days={monoStaleness.days}
+                    onReconnect={onOpenSettings}
                   />
+                )}
 
-                  <OverviewTextRows
-                    income={d.income}
-                    savedThisMonth={d.savedThisMonth.totalMinor / 100}
-                    showMonthForecast={d.showMonthForecast && showBalance}
-                    projectedSpend={d.projectedSpend}
-                    hasExpensePlan={d.hasExpensePlan}
-                    recurringOutThisMonth={d.recurringOutThisMonth}
-                    recurringInThisMonth={d.recurringInThisMonth}
-                    unknownOutCount={d.unknownOutCount}
-                    showBalance={showBalance}
+                {!d.hasAnyData ? (
+                  // Рішення founder-а 2026-07-25: перший вхід у finyk — порожній
+                  // екран із ненавʼязливими підказками. До цього новачок бачив
+                  // стіну карток по ₴0 (нетворт, пульс місяця, алерти бюджетів,
+                  // планові потоки) — усі порожні, всі однаково безмовні.
+                  // Інлайн-CTA тут свідомо НЕМА: глобальний FAB «+ Додати
+                  // витрату» вже висить на цьому екрані, а дублювати його
+                  // всередині empty-state — антипатерн із docs/design/
+                  // empty-states.md (той самий коментар у TransactionList).
+                  <ModuleEmptyState
+                    module="finyk"
+                    goalContext={onboardingGoals}
                   />
+                ) : (
+                  <>
+                    <HeroCard
+                      networth={d.networth}
+                      monoTotal={d.monoTotal}
+                      totalDebt={d.totalDebt}
+                      daysInMonth={d.daysInMonth}
+                      daysPassed={d.daysPassed}
+                      dayBudget={d.dayBudget}
+                      todayRemaining={d.todayRemaining}
+                      todaySpent={d.todaySpent}
+                      unconvertedSubscriptions={d.unconvertedSubscriptions}
+                      dailySpend={d.dailySpend}
+                      todayKey={d.todayKey}
+                      spent={d.spent}
+                      planExpense={d.planExpense}
+                      hasExpensePlan={d.hasExpensePlan}
+                      spendPlanRatio={d.spendPlanRatio}
+                      showBalance={showBalance}
+                      onSetPlan={
+                        onNavigate ? () => onNavigate("budgets") : undefined
+                      }
+                      onOpenDay={(dayKey) =>
+                        navigate(`/finyk/transactions?date=${dayKey}`)
+                      }
+                    />
 
-                  <FinykInsightsBlock
-                    transactions={d.insightTx}
-                    recurringTransactions={d.recurringTx}
-                    budgets={storage.budgets}
-                    subscriptions={storage.subscriptions}
-                    dismissedRecurring={storage.dismissedRecurring}
-                    txCategories={d.txCategories}
-                    txSplits={d.txSplits}
-                    customCategories={d.customCategories}
-                    refundCredits={d.refundCredits}
-                    excludedTxIds={storage.excludedTxIds}
-                  />
+                    <TodayOperations
+                      transactions={d.todayTransactions}
+                      summary={{
+                        expense: d.todaySpent,
+                        income: d.todayIncome,
+                        balance: d.todayIncome - d.todaySpent,
+                      }}
+                      showBalance={showBalance}
+                      onOpenToday={() =>
+                        navigate("/finyk/transactions?date=today")
+                      }
+                    />
 
-                  <NetworthSection
-                    networthHistory={d.networthHistory}
-                    showBalance={showBalance}
-                  />
+                    <OverviewTextRows
+                      income={d.income}
+                      savedThisMonth={d.savedThisMonth.totalMinor / 100}
+                      showMonthForecast={d.showMonthForecast && showBalance}
+                      projectedSpend={d.projectedSpend}
+                      hasExpensePlan={d.hasExpensePlan}
+                      recurringOutThisMonth={d.recurringOutThisMonth}
+                      recurringInThisMonth={d.recurringInThisMonth}
+                      unknownOutCount={d.unknownOutCount}
+                      showBalance={showBalance}
+                    />
 
-                  {d.nonUahManualAssetCount > 0 && (
-                    <div className="rounded-panel px-4 py-3 border bg-panel border-warning/20">
-                      <span className="text-style-caption text-warning-strong dark:text-warning">
-                        {d.nonUahManualAssetCount}{" "}
-                        {pluralize(
-                          d.nonUahManualAssetCount,
-                          messages.finyk.nonUahAssetsExcluded.one,
-                          messages.finyk.nonUahAssetsExcluded.few,
-                          messages.finyk.nonUahAssetsExcluded.many,
-                        )}
-                      </span>
-                    </div>
-                  )}
+                    <FinykInsightsBlock
+                      transactions={d.insightTx}
+                      recurringTransactions={d.recurringTx}
+                      budgets={storage.budgets}
+                      subscriptions={storage.subscriptions}
+                      dismissedRecurring={storage.dismissedRecurring}
+                      txCategories={d.txCategories}
+                      txSplits={d.txSplits}
+                      customCategories={d.customCategories}
+                      refundCredits={d.refundCredits}
+                      excludedTxIds={storage.excludedTxIds}
+                    />
 
-                  <BudgetAlertsList
-                    budgetAlerts={d.budgetAlerts}
-                    customCategories={d.customCategories}
-                    onOpenLimit={(categoryId) =>
-                      navigate(
-                        `/finyk/budgets?cat=${encodeURIComponent(categoryId)}`,
-                      )
-                    }
-                  />
-                </>
-              )}
+                    <NetworthSection
+                      networthHistory={d.networthHistory}
+                      showBalance={showBalance}
+                    />
 
-              {d.loadingTx && (
-                <p className="text-center text-style-caption text-subtle py-4">
-                  {messages.status.updating}
-                </p>
-              )}
+                    {d.nonUahManualAssetCount > 0 && (
+                      <div className="rounded-panel px-4 py-3 border bg-panel border-warning/20">
+                        <span className="text-style-caption text-warning-strong dark:text-warning">
+                          {d.nonUahManualAssetCount}{" "}
+                          {pluralize(
+                            d.nonUahManualAssetCount,
+                            messages.finyk.nonUahAssetsExcluded.one,
+                            messages.finyk.nonUahAssetsExcluded.few,
+                            messages.finyk.nonUahAssetsExcluded.many,
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    <BudgetAlertsList
+                      budgetAlerts={d.budgetAlerts}
+                      customCategories={d.customCategories}
+                      onOpenLimit={(categoryId) =>
+                        navigate(
+                          `/finyk/budgets?cat=${encodeURIComponent(categoryId)}`,
+                        )
+                      }
+                    />
+                  </>
+                )}
+
+                {d.loadingTx && (
+                  <p className="text-center text-style-caption text-subtle py-4">
+                    {messages.status.updating}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </DataState>
+          )}
+        </DataState>
+      </div>
     </>
   );
 }
