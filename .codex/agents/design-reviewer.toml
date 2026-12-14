@@ -100,6 +100,8 @@ If you cannot confirm the anchor, drop the finding rather than guessing a line. 
 
 ## Report format
 
+Severity levels, the verification pass and the final PR comment are defined once in [`REVIEW.md`](../../REVIEW.md) (§4-§6); the lead (local `sergeant-review-squad` or the CI reviewer `.github/workflows/ai-review.yml`) merges your findings into that format. Keep your own report in the shape below.
+
 Group by convention name. Each finding: `file:line`, the offending class, the convention violated, severity (BLOCKER / WARNING / QUESTION). "✅ None" under clean conventions.
 
 **`QUESTION` is a required final group whenever you ran the slop test** — a separate heading, never folded into WARNING, even when it holds a single item or an explicit "✅ passes, and here is what only we could have built". The lead aggregates by group name (`sergeant-review-squad` § Synthesis protocol), so a QUESTION merged into WARNING either reads as a proven defect and gets "fixed" by repainting, or sinks among style notes and goes unanswered. Send findings to the lead.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.22.0",
+  "current": "8.23.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1038,6 +1038,16 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "AGENTS.md and root CLAUDE.md: em dashes replaced, Last touched trimmed to latest entry"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.23.0": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "REVIEW.md: single review rubric (lens routing, BLOCKER/WARNING/QUESTION, verification pass, report format, author-reviewer loop capped at 2 re-reviews)",
+        "CI reviewer .github/workflows/ai-review.yml (claude-code-action running the *-reviewer lenses) and soft PR size gate .github/workflows/pr-size.yml",
+        "sergeant-review-squad, sergeant-review-and-merge, sergeant-pr-ship, run-squad-review and the 4 *-reviewer agents point to REVIEW.md"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

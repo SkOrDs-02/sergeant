@@ -1,6 +1,6 @@
 ﻿# Agents in Sergeant
 
-> **Last touched:** 2026-12-14 by @claude (довгі тире прибрано з тексту, крім заголовків Hard Rules у таблиці; шапка скорочена до останнього запису, історія стель JS/eager у [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md); харнес 8.21.0). **Next review:** 2027-01-09.
+> **Last touched:** 2026-12-14 by @claude (абзац «Ревю PR»: REVIEW.md, CI-рецензент ai-review.yml і гейт pr-size.yml; раніше того ж дня довгі тире прибрано з тексту, крім заголовків Hard Rules у таблиці; шапка скорочена до останнього запису, історія стель JS/eager у [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md); харнес 8.21.0). **Next review:** 2027-01-09.
 > **Status:** Active
 
 > **If you are an agent:** start with `.agents/skills/sergeant-start-here/SKILL.md`, then load one owner skill for the primary touched surface. Load extra workflow/squad/helper skills only when `docs/start/agents/agent-workflows.md` or the routing catalog explicitly says to. The routing catalog lives in `docs/start/agents/agent-skills-catalog.md`.
@@ -231,6 +231,8 @@ PR body follows [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMP
 Bitbucket (`skords01/sergeant`, remote `bitbucket`) був основою 2026-09-23..29 і тепер лише архів: його PR #1..#105 і посилання `bitbucket.org/.../pull-requests/NNN` у доках читаються як історія. Архівні GitHub-remote `oldgh` і `deadgh-zaebal` теж **не видаляй**: у них лежать refs, яких немає більше ніде (локальний `oldgh` на 731 ref). Посилання `github.com/Skords-01/Sergeant/pull/NNN` - історія старого репо, нумерація PR там своя.
 
 **PR створюється через `gh pr create`** (CLI залогінений на власника). Тіло за шаблоном вище; кирилицю передавай файлом (`--body-file`). Агент відкриває PR як draft; draft -> ready і мерж - рішення власника.
+
+**Ревю PR.** Рубрика для всіх рецензентів одна: [`REVIEW.md`](./REVIEW.md). CI-рецензент [`ai-review.yml`](./.github/workflows/ai-review.yml) (Claude з лінзами `.claude/agents/*-reviewer.md`) запускається сам при відкритті PR і переведенні в ready, повторно за коментарем `@claude review`; мерж не блокує. Агент-автор виправляє BLOCKER і WARNING, відповідає на QUESTION і просить повторне ревю щонайбільше двічі, далі вирішує власник ([`REVIEW.md` § 8](./REVIEW.md#8-петля-автор--рецензент)). М'який гейт [`pr-size.yml`](./.github/workflows/pr-size.yml) попереджає про PR понад 40 файлів або 1 500 рядків для ревю.
 
 Захист `main` на GitHub: заборонені force-push і видалення, required-чеки `check`, `Critical-flow E2E (Playwright)`, `Migration lint (AGENTS rule #4)`, `Migration down drill (AGENTS rule #4)`, `Commit messages (commitlint)` і `Secret scan (gitleaks)` (з 2026-10-01; `Lighthouse CI` прибрано, бо на PR він не запускається). Required-чек звіряється з `name:` джоби буквально: перейменував джобу в `ci.yml` - онови список у налаштуваннях `main` тим самим кроком, інакше PR чекатимуть на чек, якого більше немає. Апрувів не вимагається.
 
