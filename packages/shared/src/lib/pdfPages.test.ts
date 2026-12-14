@@ -63,4 +63,49 @@ describe("countPdfPages", () => {
     expect(isPdfBytes(enc("PNG...."))).toBe(false);
     expect(await countPdfPages(enc("hello /Type /Page"), inflate)).toBeNull();
   });
+
+  it("/Count занижено відносно обʼєктів сторінок: береться більше", async () => {
+    const pages = "<< /Type /Page >>".repeat(12);
+    const s = `%PDF-1.4\n1 0 obj\n<< /Type /Pages /Count 2 >>\nendobj\n${pages}`;
+    expect(await countPdfPages(enc(s), inflate)).toBe(12);
+  });
+
+  it("зашифрований PDF не рахується", async () => {
+    const s = "%PDF-1.4\n<< /Type /Page >>\ntrailer\n<< /Encrypt 9 0 R >>";
+    expect(await countPdfPages(enc(s), inflate)).toBeNull();
+  });
+
+  it("потік обʼєктів з іншим фільтром: не рахується", async () => {
+    const s =
+      "%PDF-1.5\n<< /Type /Page >>\n9 0 obj\n<< /Type /ObjStm /Filter /LZWDecode >>\nstream\nxx\nendstream\nendobj\n";
+    expect(await countPdfPages(enc(s), inflate)).toBeNull();
+  });
+
+  it("бюджет розпаковки на файл: багато потоків по трохи", async () => {
+    const big = deflateSync(Buffer.alloc(6 * 1024 * 1024, 0x20));
+    const part = (n: number) =>
+      Buffer.concat([
+        Buffer.from(
+          `${n} 0 obj\n<< /Type /ObjStm /Filter /FlateDecode >>\nstream\n`,
+        ),
+        big,
+        Buffer.from("\nendstream\nendobj\n"),
+      ]);
+    const file = Buffer.concat([
+      Buffer.from("%PDF-1.5\n<< /Type /Page >>\n"),
+      part(1),
+      part(2),
+      part(3),
+      part(4),
+    ]);
+    expect(await countPdfPages(new Uint8Array(file), inflate)).toBeNull();
+  });
+
+  it("багато вузлів дерева сторінок розбирається лінійно", async () => {
+    const node = "<< /Type /Pages /Count 1 >>";
+    const s = `%PDF-1.4\n${node.repeat(200_000)}`;
+    const t0 = Date.now();
+    await countPdfPages(enc(s), inflate);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
 });

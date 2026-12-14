@@ -6,22 +6,28 @@
  * сторінок. Сторінки рахує той самий `countPdfPages`, що й клієнт; PDF, у
  * якому їх порахувати не вдалося (зашифрований, битий), моделі не йде.
  */
-import { inflateSync } from "node:zlib";
+import { inflate as inflateCb } from "node:zlib";
+import { promisify } from "node:util";
 import {
   ATTACHMENTS_MAX_FILE_BYTES,
   ATTACHMENTS_MAX_PDF_PAGES,
   countPdfPages,
+  PDF_MAX_INFLATED_TOTAL,
   isPdfBytes,
   type PdfInflate,
 } from "@sergeant/shared";
 
-/** Стеля розпакованого потоку обʼєктів: захист від zip-бомби. */
-const MAX_INFLATED_BYTES = 20 * 1024 * 1024;
+const inflateAsync = promisify(inflateCb);
 
+/**
+ * Асинхронний zlib не тримає event loop на великому потоці. Стеля одного
+ * потоку тут, сумарну по файлу (`PDF_MAX_INFLATED_TOTAL`) веде
+ * `countPdfPages`.
+ */
 const inflate: PdfInflate = async (data) => {
   try {
     return new Uint8Array(
-      inflateSync(data, { maxOutputLength: MAX_INFLATED_BYTES }),
+      await inflateAsync(data, { maxOutputLength: PDF_MAX_INFLATED_TOTAL }),
     );
   } catch {
     return null;
