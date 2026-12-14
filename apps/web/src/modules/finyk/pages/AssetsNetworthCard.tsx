@@ -79,7 +79,7 @@ export function AssetsNetworthCard({
             )}
           </p>
           {onSetFxRate && (
-            <Button variant="text" size="sm" onClick={onSetFxRate}>
+            <Button variant="outline" size="sm" onClick={onSetFxRate}>
               {debtAssets.fxExcludedAction}
             </Button>
           )}
@@ -90,7 +90,7 @@ export function AssetsNetworthCard({
           <p className="text-style-caption text-text">
             {debtAssets.networthExplain}
           </p>
-          <Button variant="text" size="sm" onClick={onAddAsset}>
+          <Button variant="outline" size="sm" onClick={onAddAsset}>
             {debtAssets.networthAddAsset}
           </Button>
         </div>
