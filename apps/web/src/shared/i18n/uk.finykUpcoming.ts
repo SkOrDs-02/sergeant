@@ -10,11 +10,11 @@ export const finykUpcomingMessages = {
   paidHint: "схоже, вже сплачено",
   rowActionsAria: "Дії з платежем {name}",
   nextCharge: "Наступне списання",
-  candidatesTitle: "Яка з цих операцій це оплата?",
+  candidatesTitle: "Схожі списання за місяць",
   candidateLikely: "Схоже на це",
   noCandidates:
     "Схожої операції за останній місяць не бачу. Щойно Моно її підтягне, вона зʼявиться тут.",
-  rememberKeyword: "Запамʼятати «{token}», щоб далі зіставлялось саме",
+  rememberKeyword: "Запамʼятати «{token}» для наступних списань",
   linkedToast: "Привʼязав оплату до «{name}»",
   editSubscription: "Редагувати",
   deleteSubscription: "Видалити",

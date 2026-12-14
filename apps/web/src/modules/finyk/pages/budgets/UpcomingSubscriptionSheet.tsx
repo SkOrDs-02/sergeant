@@ -17,7 +17,6 @@ import { Money } from "@shared/components/ui/Money";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Switch } from "@shared/components/ui/Switch";
 import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
-import { cn } from "@shared/lib/ui/cn";
 import { fmtDate } from "@sergeant/finyk-domain/lib/formatting";
 import type { SubscriptionChargeCandidate } from "@sergeant/finyk-domain/domain/subscriptionCandidates";
 import { HIDDEN_AMOUNT_MASK } from "../../lib/balanceVisibility";
@@ -123,12 +122,7 @@ function CandidatesBody({
                     : null,
                 )
               }
-              className={cn(
-                "focus-ring touch-target min-h-[44px] w-full rounded-xl border px-3 py-2.5 text-left flex items-center justify-between gap-3",
-                c.likely
-                  ? "border-finyk-strong bg-finyk-tint"
-                  : "border-line bg-panel",
-              )}
+              className="focus-ring touch-target min-h-[44px] w-full rounded-xl border border-line bg-panel px-3 py-2.5 text-left flex items-center justify-between gap-3"
             >
               <span className="min-w-0">
                 <span className="block text-style-body truncate">
