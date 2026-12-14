@@ -58,7 +58,7 @@ const LOG_PATH = join(REPO_ROOT, ".husky", ".pre-commit-timings.log");
 // NODE_OPTIONS ceiling set by the caller wins.
 function withHeapCeiling(env) {
   const current = env.NODE_OPTIONS ?? "";
-  if (current.includes("--max-old-space-size")) return env;
+  if (/--max[-_]old[-_]space[-_]size/.test(current)) return env;
   return {
     ...env,
     NODE_OPTIONS: `${current} --max-old-space-size=4096`.trim(),
