@@ -231,6 +231,11 @@ test("ci.yml: прогони main мають групу на коміт і не 
   assert.match(block, /group: ci-\$\{\{ github\.ref \}\}.*github\.sha/);
   assert.match(
     block,
+    /github\.ref == 'refs\/heads\/main' && format\('-\{0\}', github\.sha\) \|\| ''/,
+    "суфікс коміту лише для main: на PR-гілках спільна група, інакше старі прогони не скасовуються",
+  );
+  assert.match(
+    block,
     /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/,
   );
 });
