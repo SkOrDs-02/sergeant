@@ -280,7 +280,7 @@ export function NotificationsSection() {
           <p className="text-style-caption text-muted mt-0.5">
             {pushDailyCap.value === 0
               ? "Усі нагадування вимкнено, і від Сержанта теж."
-              : "Якщо нагадувань більше, вони прийдуть одним сповіщенням."}
+              : "Якщо нагадувань більше, вони приходять разом, і сповіщень за день не більше за обране число."}
           </p>
           <ChoiceGroup
             size="sm"
