@@ -88,42 +88,24 @@ export function attachmentsModelChain(): string[] {
   return fallback && fallback !== primary ? [primary, fallback] : [primary];
 }
 
-async function callOnce(
-  model: string,
-  input: AttachmentsVisionInput,
-): Promise<string> {
+/** Один запит до моделі: системний промпт, вміст повідомлення людини. */
+interface AttachmentsCall {
+  system: string;
+  content: unknown[];
+  maxTokens: number;
+  endpoint: string;
+  userId?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+async function callOnce(model: string, call: AttachmentsCall): Promise<string> {
   const viaOpenRouter = attachmentsViaOpenRouter();
   const payload = {
     model,
-    // Пачка з 10 скрінів дає кілька записів із десятками підходів; 8000
-    // токенів лишають запас, обрізаний JSON коштує всієї пачки.
-    max_tokens: 8000,
+    max_tokens: call.maxTokens,
     temperature: 0.1,
-    system: ATTACHMENTS_SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: [
-          // PDF іде документом: шлюз і Anthropic приймають `document`
-          // з base64 (живий виклик обох моделей ланцюжка 2026-12-14).
-          ...input.images.map((img) => ({
-            type: img.mediaType === "application/pdf" ? "document" : "image",
-            source: {
-              type: "base64",
-              media_type: img.mediaType,
-              data: img.base64,
-            },
-          })),
-          {
-            type: "text",
-            text: buildAttachmentsUserPrompt({
-              fileCount: input.images.length,
-              today: input.today,
-            }),
-          },
-        ],
-      },
-    ],
+    system: call.system,
+    messages: [{ role: "user", content: call.content }],
     ...(viaOpenRouter ? attachmentsReasoningFields(model) : {}),
   };
   const { response, data } = await anthropicMessages(
@@ -131,11 +113,11 @@ async function callOnce(
     payload,
     {
       timeoutMs: 30_000,
-      endpoint: "chat-attachments-recognize",
+      endpoint: call.endpoint,
       allowOpenRouter: viaOpenRouter,
       traceId: als.getStore()?.traceId ?? undefined,
-      ...(input.userId ? { userId: input.userId } : {}),
-      signal: input.signal,
+      ...(call.userId ? { userId: call.userId } : {}),
+      signal: call.signal,
     },
   );
   if (!response || !response.ok) {
@@ -148,6 +130,28 @@ async function callOnce(
   return extractAnthropicText(data);
 }
 
+/** Основна модель, після її збою запасна; обрив клієнтом запасну не кличе. */
+async function callChain(
+  call: AttachmentsCall,
+): Promise<{ text: string; model: string }> {
+  const chain = attachmentsModelChain();
+  let lastErr: unknown;
+  for (const model of chain) {
+    try {
+      return { text: await callOnce(model, call), model };
+    } catch (err) {
+      lastErr = err;
+      if (call.signal?.aborted) break;
+      logger.warn({
+        msg: "attachments_vision_model_failed",
+        model,
+        err: { message: (err as Error)?.message || String(err) },
+      });
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Повертає сирий текст моделі. Кидає, якщо впали всі моделі ланцюжка.
  * Обрив клієнтом (`signal.aborted`) запасну модель не запускає.
@@ -158,20 +162,56 @@ export async function callAttachmentsVision(
   if (env.LLM_ATTACHMENTS_PROVIDER === "stub") {
     return { text: STUB_TEXT, model: "stub" };
   }
-  const chain = attachmentsModelChain();
-  let lastErr: unknown;
-  for (const model of chain) {
-    try {
-      return { text: await callOnce(model, input), model };
-    } catch (err) {
-      lastErr = err;
-      if (input.signal?.aborted) break;
-      logger.warn({
-        msg: "attachments_vision_model_failed",
-        model,
-        err: { message: (err as Error)?.message || String(err) },
-      });
-    }
+  return callChain({
+    system: ATTACHMENTS_SYSTEM_PROMPT,
+    // Пачка з 10 скрінів дає кілька записів із десятками підходів; 8000
+    // токенів лишають запас, обрізаний JSON коштує всієї пачки.
+    maxTokens: 8000,
+    endpoint: "chat-attachments-recognize",
+    userId: input.userId,
+    signal: input.signal,
+    content: [
+      // PDF іде документом: шлюз і Anthropic приймають `document`
+      // з base64 (живий виклик обох моделей ланцюжка 2026-12-14).
+      ...input.images.map((img) => ({
+        type: img.mediaType === "application/pdf" ? "document" : "image",
+        source: {
+          type: "base64",
+          media_type: img.mediaType,
+          data: img.base64,
+        },
+      })),
+      {
+        type: "text",
+        text: buildAttachmentsUserPrompt({
+          fileCount: input.images.length,
+          today: input.today,
+        }),
+      },
+    ],
+  });
+}
+
+/**
+ * Текстовий виклик мапінгу колонок таблиці (крок 5c): лише шапка й перші
+ * рядки, без файлу. `stubText` віддається в режимі `stub`.
+ */
+export async function callAttachmentsText(input: {
+  system: string;
+  prompt: string;
+  stubText: string;
+  userId?: string | undefined;
+  signal?: AbortSignal | undefined;
+}): Promise<{ text: string; model: string }> {
+  if (env.LLM_ATTACHMENTS_PROVIDER === "stub") {
+    return { text: input.stubText, model: "stub" };
   }
-  throw lastErr;
+  return callChain({
+    system: input.system,
+    maxTokens: 1000,
+    endpoint: "chat-attachments-table",
+    userId: input.userId,
+    signal: input.signal,
+    content: [{ type: "text", text: input.prompt }],
+  });
 }

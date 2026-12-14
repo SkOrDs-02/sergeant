@@ -4,6 +4,7 @@ import * as schemas from "../schemas/api";
 import * as nutritionSchemas from "../schemas/nutrition";
 import * as receiptSchemas from "../schemas/receipts";
 import * as attachmentSchemas from "../schemas/attachments";
+import * as attachmentTableSchemas from "../schemas/attachmentTables";
 import * as importSchemas from "../schemas/import";
 import * as silpoSchemas from "../schemas/silpo";
 import * as reminderSchemas from "../schemas/reminders";
@@ -528,6 +529,18 @@ const AttachmentRecognizeResponse =
     description:
       "Записи конверта `{kind, sourceApp, files, confidence, status, data, checks}`; нічого не записано.",
   });
+const AttachmentTableRequest =
+  attachmentTableSchemas.AttachmentTableRequestSchema.meta({
+    id: "AttachmentTableRequest",
+    description:
+      "POST /api/chat/attachments/table — один CSV чи XLSX base64, до 5 МБ.",
+  });
+const AttachmentTableResponse =
+  attachmentTableSchemas.AttachmentTableResponseSchema.meta({
+    id: "AttachmentTableResponse",
+    description:
+      "Шапка, рядки даних і мапа колонок; `source: strong` означає, що моделі не було.",
+  });
 
 // ────────────────────── Чек-скан v1 (/api/finyk/receipts/*) ───────────────
 const ReceiptLookupRequest = receiptSchemas.ReceiptLookupRequestSchema.meta({
@@ -759,6 +772,8 @@ export const namedSchemas = {
   ReceiptDraftResponse,
   AttachmentRecognizeRequest,
   AttachmentRecognizeResponse,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ReceiptSaveRequest,
   ReceiptSaveResponse,
   ReceiptGetResponse,

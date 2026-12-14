@@ -1629,6 +1629,133 @@
         }
       }
     },
+    "/api/chat/attachments/table": {
+      "post": {
+        "summary": "Таблиця тренувань із чату: сітка й мапа колонок БЕЗ запису в БД",
+        "description": "Потрібна згода на дані про здоровʼя. Експорт Strong мапиться за шапкою без моделі й без квоти; іншу таблицю мапить модель за шапкою й першими 10 рядками і списує 1 з відра `week:attachments`.",
+        "tags": ["chat"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentTableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Шапка, рядки й мапа колонок.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідне тіло | TABLE_EMPTY | TABLE_UNREADABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HEALTH_CONSENT_REQUIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "TOO_LARGE | TABLE_TOO_MANY_ROWS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "INVALID_BASE64 | TABLE_UNREADABLE | TABLE_LEGACY_XLS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "TABLE_NOT_WORKOUTS: модель не знайшла журналу тренувань.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "AI_ATTACHMENTS_QUOTA | AI_ATTACHMENTS_DAILY_QUOTA (лише для таблиць через модель).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AI_BAD_OUTPUT або збій моделі.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ATTACHMENTS_DISABLED | ATTACHMENTS_VISION_UNAVAILABLE | AI_QUOTA_DB_DOWN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai-memory": {
       "delete": {
         "summary": "Очистити серверну памʼять AI поточного користувача.",
@@ -6910,6 +7037,22 @@
         "required": ["files"],
         "description": "POST /api/chat/attachments/recognize — до 10 картинок base64, 20 МБ на пачку."
       },
+      "AttachmentTableRequest": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": ["csv", "xlsx"]
+          },
+          "data_base64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 7000000
+          }
+        },
+        "required": ["format", "data_base64"],
+        "description": "POST /api/chat/attachments/table — один CSV чи XLSX base64, до 5 МБ."
+      },
       "RecallMemoryRequest": {
         "type": "object",
         "properties": {
@@ -11778,6 +11921,191 @@
         "required": ["records"],
         "additionalProperties": false,
         "description": "Записи конверта `{kind, sourceApp, files, confidence, status, data, checks}`; нічого не записано."
+      },
+      "AttachmentTableResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["strong", "mapped"]
+          },
+          "header": {
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "rows": {
+            "maxItems": 20000,
+            "type": "array",
+            "items": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "mapping": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "exercise": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "workoutName": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "duration": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "setOrder": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "weight": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reps": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "distance": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "seconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rpe": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 63
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "exercise",
+                  "workoutName",
+                  "duration",
+                  "setOrder",
+                  "weight",
+                  "reps",
+                  "distance",
+                  "seconds",
+                  "rpe"
+                ],
+                "additionalProperties": false
+              },
+              "weightUnit": {
+                "type": "string",
+                "enum": ["kg", "lb"]
+              },
+              "distanceUnit": {
+                "type": "string",
+                "enum": ["m", "km", "mi"]
+              },
+              "dateOrder": {
+                "type": "string",
+                "enum": ["ymd", "dmy", "mdy"]
+              },
+              "durationUnit": {
+                "type": "string",
+                "enum": ["text", "min", "sec"]
+              }
+            },
+            "required": [
+              "columns",
+              "weightUnit",
+              "distanceUnit",
+              "dateOrder",
+              "durationUnit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["source", "header", "rows", "mapping"],
+        "additionalProperties": false,
+        "description": "Шапка, рядки даних і мапа колонок; `source: strong` означає, що моделі не було."
       },
       "AiMemoryClearResponse": {
         "type": "object",

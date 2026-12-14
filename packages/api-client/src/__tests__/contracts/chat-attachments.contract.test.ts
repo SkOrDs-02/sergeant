@@ -26,6 +26,11 @@ import { CONTRACT_SUITE_OPTIONS, createPact } from "./_pact";
 const PNG_B64 = "iVBORw0KGgoAAAAN" + "A".repeat(120);
 // Підпис `%PDF-1.4` у base64 і хвіст: форма запиту, вміст не розбирається.
 const PDF_B64 = "JVBERi0xLjQK" + "A".repeat(120);
+// Експорт Strong з одним підходом і виписка, яка журналом не є.
+const STRONG_CSV_B64 =
+  "RGF0ZSxXb3Jrb3V0IE5hbWUsRHVyYXRpb24sRXhlcmNpc2UgTmFtZSxTZXQgT3JkZXIsV2VpZ2h0LFJlcHMsRGlzdGFuY2UsU2Vjb25kcyxSUEUKMjAyNi0xMi0wMSAxODowMDowMCzQktC10YfRltGALDFoIDVtLEJlbmNoIFByZXNzIChCYXJiZWxsKSwxLDYwLDEwLDAsMCwK";
+const BANK_CSV_B64 =
+  "0JTQsNGC0LA70J7Qv9C40YE70KHRg9C80LAKMDEuMTIuMjAyNjvQmtCw0LLQsDstNTUK";
 
 describe(
   "contract @ POST /api/v1/chat/attachments/recognize",
@@ -189,6 +194,110 @@ describe(
           ).rejects.toMatchObject({
             status: 400,
             body: { code: "PDF_TOO_MANY_PAGES" },
+          });
+        });
+    });
+
+    it("returns a Strong table grid with its column map", async () => {
+      const header = [
+        "Date",
+        "Workout Name",
+        "Duration",
+        "Exercise Name",
+        "Set Order",
+        "Weight",
+        "Reps",
+        "Distance",
+        "Seconds",
+        "RPE",
+      ];
+      const row = [
+        "2026-12-01 18:00:00",
+        "Вечір",
+        "1h 5m",
+        "Bench Press (Barbell)",
+        "1",
+        "60",
+        "10",
+        "0",
+        "0",
+        "",
+      ];
+      const mapping = {
+        columns: {
+          date: 0,
+          exercise: 3,
+          workoutName: 1,
+          duration: 2,
+          setOrder: 4,
+          weight: 5,
+          reps: 6,
+          distance: 7,
+          seconds: 8,
+          rpe: 9,
+        },
+        weightUnit: "kg",
+        distanceUnit: "m",
+        dateOrder: "ymd",
+        durationUnit: "text",
+      };
+      await pact
+        .addInteraction()
+        .given("authenticated user-pact-001 with health consent")
+        .uponReceiving("a POST /api/v1/chat/attachments/table request")
+        .withRequest("POST", "/api/v1/chat/attachments/table", (req) => {
+          req.headers({
+            accept: "application/json",
+            "content-type": "application/json",
+          });
+          req.jsonBody({ format: "csv", data_base64: STRONG_CSV_B64 });
+        })
+        .willRespondWith(200, (res) => {
+          res.headers({ "content-type": "application/json" });
+          res.jsonBody({ source: "strong", header, rows: [row], mapping });
+        })
+        .executeTest(async (mockServer) => {
+          const http = createHttpClient({ baseUrl: mockServer.url });
+          const chat = createChatEndpoints(http);
+          const out = await chat.attachmentTable({
+            format: "csv",
+            data_base64: STRONG_CSV_B64,
+          });
+          expect(out.source).toBe("strong");
+          expect(out.rows[0]?.[3]).toBe("Bench Press (Barbell)");
+          expect(out.mapping.columns.setOrder).toBe(4);
+        });
+    });
+
+    it("rejects a table that is not a workout log with 422", async () => {
+      await pact
+        .addInteraction()
+        .given("authenticated user-pact-001 with health consent")
+        .uponReceiving(
+          "a POST /api/v1/chat/attachments/table request with a bank statement",
+        )
+        .withRequest("POST", "/api/v1/chat/attachments/table", (req) => {
+          req.headers({
+            accept: "application/json",
+            "content-type": "application/json",
+          });
+          req.jsonBody({ format: "csv", data_base64: BANK_CSV_B64 });
+        })
+        .willRespondWith(422, (res) => {
+          res.headers({ "content-type": "application/json" });
+          res.jsonBody({
+            error: "Не схоже на журнал тренувань.",
+            code: "TABLE_NOT_WORKOUTS",
+          });
+        })
+        .executeTest(async (mockServer) => {
+          const http = createHttpClient({ baseUrl: mockServer.url });
+          const chat = createChatEndpoints(http);
+          await expect(
+            chat.attachmentTable({ format: "csv", data_base64: BANK_CSV_B64 }),
+          ).rejects.toMatchObject({
+            status: 422,
+            body: { code: "TABLE_NOT_WORKOUTS" },
           });
         });
     });

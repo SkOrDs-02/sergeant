@@ -2943,6 +2943,113 @@
       }
     },
     {
+      "description": "a POST /api/v1/chat/attachments/table request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 with health consent"
+        }
+      ],
+      "request": {
+        "body": {
+          "data_base64": "RGF0ZSxXb3Jrb3V0IE5hbWUsRHVyYXRpb24sRXhlcmNpc2UgTmFtZSxTZXQgT3JkZXIsV2VpZ2h0LFJlcHMsRGlzdGFuY2UsU2Vjb25kcyxSUEUKMjAyNi0xMi0wMSAxODowMDowMCzQktC10YfRltGALDFoIDVtLEJlbmNoIFByZXNzIChCYXJiZWxsKSwxLDYwLDEwLDAsMCwK",
+          "format": "csv"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/chat/attachments/table"
+      },
+      "response": {
+        "body": {
+          "header": [
+            "Date",
+            "Workout Name",
+            "Duration",
+            "Exercise Name",
+            "Set Order",
+            "Weight",
+            "Reps",
+            "Distance",
+            "Seconds",
+            "RPE"
+          ],
+          "mapping": {
+            "columns": {
+              "date": 0,
+              "distance": 7,
+              "duration": 2,
+              "exercise": 3,
+              "reps": 6,
+              "rpe": 9,
+              "seconds": 8,
+              "setOrder": 4,
+              "weight": 5,
+              "workoutName": 1
+            },
+            "dateOrder": "ymd",
+            "distanceUnit": "m",
+            "durationUnit": "text",
+            "weightUnit": "kg"
+          },
+          "rows": [
+            [
+              "2026-12-01 18:00:00",
+              "Вечір",
+              "1h 5m",
+              "Bench Press (Barbell)",
+              "1",
+              "60",
+              "10",
+              "0",
+              "0",
+              ""
+            ]
+          ],
+          "source": "strong"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/v1/chat/attachments/table request with a bank statement",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001 with health consent"
+        }
+      ],
+      "request": {
+        "body": {
+          "data_base64": "0JTQsNGC0LA70J7Qv9C40YE70KHRg9C80LAKMDEuMTIuMjAyNjvQmtCw0LLQsDstNTUK",
+          "format": "csv"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/chat/attachments/table"
+      },
+      "response": {
+        "body": {
+          "code": "TABLE_NOT_WORKOUTS",
+          "error": "Не схоже на журнал тренувань."
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 422
+      }
+    },
+    {
       "description": "a POST /api/v1/finyk/import/commit request",
       "providerStates": [
         {

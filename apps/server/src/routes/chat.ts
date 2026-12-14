@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import {
   rateLimitExpress,
   requireAiQuota,
@@ -12,6 +12,7 @@ import chatUsageHandler from "../modules/chat/usage.js";
 import recognizeAttachmentsHandler, {
   attachmentsEnabled,
 } from "../modules/attachments/recognize.js";
+import attachmentTableHandler from "../modules/attachments/table.js";
 import { requireHealthConsent } from "../lib/healthConsent.js";
 import { AppError } from "../obs/errors.js";
 
@@ -30,6 +31,24 @@ export function createChatRouter(): Router {
     requireSession(),
     chatUsageHandler,
   );
+  const attachmentsRateLimit = rateLimitExpress({
+    key: "chat:attachments",
+    limit: 10,
+    windowMs: 60_000,
+    failMode: "closed",
+  });
+  const attachmentsKillSwitch: RequestHandler = (_req, _res, next) => {
+    if (attachmentsEnabled()) {
+      next();
+      return;
+    }
+    next(
+      new AppError("Вкладення тимчасово недоступні.", {
+        status: 503,
+        code: "ATTACHMENTS_DISABLED",
+      }),
+    );
+  };
   // Вкладення чату (спека `docs/work/specs/hubchat-attachments.md`).
   // Порядок: сесія → per-user ліміт → вимикач → згода на дані про здоровʼя
   // (тип відомий лише після моделі, тож згода потрібна завжди і до квоти) →
@@ -38,26 +57,20 @@ export function createChatRouter(): Router {
     "/api/chat/attachments/recognize",
     setModule("chat"),
     requireSession(),
-    rateLimitExpress({
-      key: "chat:attachments",
-      limit: 10,
-      windowMs: 60_000,
-      failMode: "closed",
-    }),
-    (_req, _res, next) => {
-      if (attachmentsEnabled()) {
-        next();
-        return;
-      }
-      next(
-        new AppError("Вкладення тимчасово недоступні.", {
-          status: 503,
-          code: "ATTACHMENTS_DISABLED",
-        }),
-      );
-    },
+    attachmentsRateLimit,
+    attachmentsKillSwitch,
     requireHealthConsent(),
     recognizeAttachmentsHandler,
+  );
+  // Таблиці тренувань (крок 5c): ті самі гейти й те саме відро ліміту.
+  r.post(
+    "/api/chat/attachments/table",
+    setModule("chat"),
+    requireSession(),
+    attachmentsRateLimit,
+    attachmentsKillSwitch,
+    requireHealthConsent(),
+    attachmentTableHandler,
   );
   r.post(
     "/api/chat",

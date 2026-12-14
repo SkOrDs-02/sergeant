@@ -21,7 +21,7 @@ export const ATTACHMENTS_MAX_BATCH_BYTES = 20 * 1024 * 1024;
 /** Стеля одного файлу: як у фото їжі й чека (`validateImageBase64`, 5 МБ). */
 export const ATTACHMENTS_MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-/** Картинки (PR-1) і PDF (PR-5). Таблиці розбирає клієнт, моделі вони не йдуть. */
+/** Картинки (PR-1) і PDF (PR-5). Таблиці йдуть окремим ендпоінтом (`attachmentTables.ts`). */
 export const ATTACHMENT_MIME_TYPES = [
   "image/jpeg",
   "image/png",

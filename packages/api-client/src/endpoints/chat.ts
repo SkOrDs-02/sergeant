@@ -1,5 +1,6 @@
 import {
   AttachmentRecordSchema,
+  AttachmentTableResponseSchema,
   ChatStreamFrameSchema,
   ChatUsageResponseSchema,
 } from "@sergeant/shared";
@@ -7,6 +8,8 @@ import type {
   AttachmentRecognizeRequest,
   AttachmentRecognizeResponse,
   AttachmentRecord,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ChatFirstTurnResponse,
   ChatPreset,
   ChatStreamFrame,
@@ -19,6 +22,8 @@ export type {
   AttachmentRecognizeRequest,
   AttachmentRecognizeResponse,
   AttachmentRecord,
+  AttachmentTableRequest,
+  AttachmentTableResponse,
   ChatFirstTurnResponse,
   ChatPreset,
   ChatStreamFrame,
@@ -255,6 +260,16 @@ export interface ChatEndpoints {
     body: AttachmentRecognizeRequest,
     opts?: ChatCallOpts,
   ) => Promise<AttachmentRecognizeResponse>;
+  /**
+   * `POST /api/chat/attachments/table`: CSV чи XLSX → шапка, рядки й мапа
+   * колонок (крок 5c). Помилки: 413 `TOO_LARGE` / `TABLE_TOO_MANY_ROWS`,
+   * 400 `TABLE_EMPTY` / `TABLE_UNREADABLE`, 415 `TABLE_LEGACY_XLS`,
+   * 422 `TABLE_NOT_WORKOUTS`, 429 квотні коди, 403 `HEALTH_CONSENT_REQUIRED`.
+   */
+  attachmentTable: (
+    body: AttachmentTableRequest,
+    opts?: ChatCallOpts,
+  ) => Promise<AttachmentTableResponse>;
 }
 
 export function createChatEndpoints(http: HttpClient): ChatEndpoints {
@@ -297,6 +312,14 @@ export function createChatEndpoints(http: HttpClient): ChatEndpoints {
           return parsed.success ? [parsed.data] : [];
         }),
       };
+    },
+    attachmentTable: async (body, opts = {}) => {
+      const raw = await http.post<unknown>(
+        "/api/chat/attachments/table",
+        body,
+        { signal: opts.signal },
+      );
+      return AttachmentTableResponseSchema.parse(raw);
     },
   };
 }
