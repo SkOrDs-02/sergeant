@@ -128,14 +128,13 @@ describe("Analytics page", () => {
     await act(async () => {
       render(<Analytics mono={buildMono()} storage={buildStorage()} />);
     });
-    expect(screen.getByText("Підсумок місяця")).toBeInTheDocument();
+    // Порожній місяць: підсумку з трьох нулів немає, лишається один стан.
+    expect(screen.queryByText("Підсумок місяця")).toBeNull();
     expect(screen.getByText("Категорії")).toBeInTheDocument();
-    // Поточний місяць: дельти продавців теж міряються тими ж днями.
-    expect(screen.getByText("Найбільші продавці")).toBeInTheDocument();
-    // empty-state copy for no data: однаковий заголовок у «Категоріях» і в
-    // «Найбільших продавцях» (поточний місяць).
+    // Без витрат один порожній стан на вкладку: секції продавців немає.
+    expect(screen.queryByText("Найбільші продавці")).toBeNull();
     expect(screen.getAllByText("Цього місяця витрат ще немає.")).toHaveLength(
-      2,
+      1,
     );
   });
 
@@ -312,7 +311,7 @@ describe("Analytics page", () => {
     expect(
       screen.queryByText("Не вдалось завантажити операції"),
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText("За цей період витрат немає.")).toHaveLength(2);
+    expect(screen.getAllByText("За цей період витрат немає.")).toHaveLength(1);
   });
 
   it("clamps the bank slice to the selected month (mirror-overlay leak)", async () => {
@@ -813,7 +812,6 @@ describe("Analytics page", () => {
       render(<Analytics mono={buildMono()} storage={buildStorage()} />);
     });
     await choosePeriod("Тиждень");
-    expect(screen.getByText("Підсумок тижня")).toBeInTheDocument();
     expect(screen.getByLabelText("Наступний тиждень")).toBeDisabled();
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Попередній тиждень"));
@@ -918,6 +916,26 @@ describe("Analytics: порожні стани й URL (звіт 2026-11-29)", ()
     expect(screen.getByTestId("search").textContent).toBe(before);
   });
 
+  it("порожній поточний місяць: одна дія «Додати витрату»", async () => {
+    const onAddExpense = vi.fn();
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <Analytics
+            mono={buildMono()}
+            storage={buildStorage()}
+            onAddExpense={onAddExpense}
+          />
+        </MemoryRouter>,
+      );
+    });
+    expect(screen.getAllByText("Цього місяця витрат ще немає.")).toHaveLength(
+      1,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати витрату" }));
+    expect(onAddExpense).toHaveBeenCalledTimes(1);
+  });
+
   it("минулий місяць без витрат: «За цей період витрат немає», без Monobank", async () => {
     await act(async () => {
       renderRouted();
@@ -989,7 +1007,7 @@ describe("Analytics: порожні стани й URL (звіт 2026-11-29)", ()
     await act(async () => {
       renderRouted("/finyk/analytics?p=year&from=2026-01-01");
     });
-    expect(screen.getByText("Підсумок року")).toBeInTheDocument();
+    expect(screen.getByLabelText("Наступний рік")).toBeInTheDocument();
     // Параметри лишаються на місці й не переписуються.
     expect(screen.getByTestId("search")).toHaveTextContent(
       "?p=year&from=2026-01-01",

@@ -59,6 +59,9 @@ export function NutritionAddAction({
   const src = messages.nutrition.addSources;
   return (
     <AddAction
+      // На Огляді порожній стан уже має «Додай перший прийом», а повна
+      // кнопка перекривала «+750» у картці «Вода» (слоп-аудит 2026-12).
+      iconOnly={activePage === "start"}
       // Рахується в мить відкриття аркуша: тип прийому і «вчора» беруть
       // годинник тапу, а не рендеру сторінки.
       lead={(close) => {
