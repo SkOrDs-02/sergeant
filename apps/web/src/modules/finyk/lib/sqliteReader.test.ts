@@ -124,8 +124,10 @@ describe("refreshFinykSqliteState", () => {
     expect(cache.budgets).toEqual([
       { id: "b1", categoryId: "groceries", limitUah: 5000 },
     ]);
+    // Стара форма чату (`amount` у гривнях) читається з канонічною
+    // `expectedAmount` у копійках (`normalizeSubscriptionShape`).
     expect(cache.subscriptions).toEqual([
-      { id: "s1", name: "Netflix", amount: 250 },
+      { id: "s1", name: "Netflix", amount: 250, expectedAmount: 25000 },
     ]);
     expect(cache.manualAssets).toEqual([
       { id: "a1", name: "Cash", value: 100 },

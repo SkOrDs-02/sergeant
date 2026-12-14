@@ -124,29 +124,14 @@ export function getSubscriptionDueDate(
   lastChargeSec?: number | null,
   cadence?: SubscriptionCadenceOptions,
 ): Date {
-  const period = normalizeSubscriptionPeriod(cadence?.period);
-  let resolved: SubscriptionCadenceOptions | undefined;
-  if (period !== "monthly") {
-    const billingMonth =
-      normalizeBillingMonth(cadence?.billingMonth) ??
-      (lastChargeSec != null
-        ? kyivParts(lastChargeSec * 1000).month
-        : undefined);
-    if (billingMonth !== undefined) resolved = { period, billingMonth };
-  }
-  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
-  if (lastChargeSec == null) return due;
-  // Перша дата списання не раніше ніж за один період (31 день для місячної,
-  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
-  // сусідніми датами завжди менше. Для місячної це 28-31 день.
-  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
-  const prevDue = getSubscriptionNextBillingDate(
+  const { due, closesFromMs, resolved } = subscriptionCycle(
     billingDay,
-    new Date(due.getTime() - lookbackDays * 86400000),
-    resolved,
+    now,
+    lastChargeSec,
+    cadence,
   );
-  const midpoint = (prevDue.getTime() + due.getTime()) / 2;
-  if (lastChargeSec * 1000 < midpoint) return due;
+  if (lastChargeSec == null) return due;
+  if (lastChargeSec * 1000 < closesFromMs) return due;
   // Наступний день календарно, полудень UTC: +24 год від опівночі пристрою
   // у день переходу з літнього часу чи на пристрої східніше Києва лишались
   // у тому самому київському дні, і цикл не перемикався. `due` несе
@@ -159,6 +144,50 @@ export function getSubscriptionDueDate(
     ),
     resolved,
   );
+}
+
+/**
+ * Поточний цикл підписки: найближча дата списання `due` і момент, з якого
+ * списання вважається оплатою саме цього циклу (середина між попередньою
+ * датою і `due`). Спільне для `getSubscriptionDueDate` і кандидатів на
+ * оплату (`subscriptionCandidates.ts`): операція, раніша за `closesFromMs`,
+ * цикл не закриває, тож пропонувати її як оплату немає сенсу.
+ */
+export function subscriptionCycle(
+  billingDay: number,
+  now: Date,
+  lastChargeSec?: number | null,
+  cadence?: SubscriptionCadenceOptions,
+): {
+  due: Date;
+  closesFromMs: number;
+  resolved: SubscriptionCadenceOptions | undefined;
+} {
+  const period = normalizeSubscriptionPeriod(cadence?.period);
+  let resolved: SubscriptionCadenceOptions | undefined;
+  if (period !== "monthly") {
+    const billingMonth =
+      normalizeBillingMonth(cadence?.billingMonth) ??
+      (lastChargeSec != null
+        ? kyivParts(lastChargeSec * 1000).month
+        : undefined);
+    if (billingMonth !== undefined) resolved = { period, billingMonth };
+  }
+  const due = getSubscriptionNextBillingDate(billingDay, now, resolved);
+  // Перша дата списання не раніше ніж за один період (31 день для місячної,
+  // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
+  // сусідніми датами завжди менше. Для місячної це 28-31 день.
+  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
+  const prevDue = getSubscriptionNextBillingDate(
+    billingDay,
+    new Date(due.getTime() - lookbackDays * 86400000),
+    resolved,
+  );
+  return {
+    due,
+    closesFromMs: (prevDue.getTime() + due.getTime()) / 2,
+    resolved,
+  };
 }
 
 /** Підписка, як її зберігає Фінік (`finyk_subscriptions`). */

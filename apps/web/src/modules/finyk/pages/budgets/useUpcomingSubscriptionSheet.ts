@@ -8,6 +8,7 @@
  * видалення й запит на редагування.
  */
 import { useMemo, useState } from "react";
+import { formatNumberUk } from "@sergeant/shared";
 import { findSubscriptionChargeCandidates } from "@sergeant/finyk-domain/domain/subscriptionCandidates";
 import { useToast } from "@shared/hooks/useToast";
 import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
@@ -29,6 +30,8 @@ export interface UpcomingFlowLike {
   title: string;
   hint?: string;
   dueDate: Date;
+  amount: number | null;
+  currency: string;
 }
 
 interface Params<F extends UpcomingFlowLike> {
@@ -158,6 +161,10 @@ export function useUpcomingSubscriptionSheet<F extends UpcomingFlowLike>({
       open: !!openSub && !!openFlow,
       onClose: close,
       name: openSub?.name || openFlow?.title || "",
+      amountText:
+        openFlow && openFlow.amount !== null && openFlow.currency
+          ? `${formatNumberUk(openFlow.amount, { maximumFractionDigits: 2 })} ${openFlow.currency}`
+          : null,
       dueHint: openFlow?.hint ?? "",
       dueDateLabel: openFlow
         ? openFlow.dueDate.toLocaleDateString("uk-UA", {

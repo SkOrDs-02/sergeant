@@ -3,7 +3,6 @@ import { FlowRow, type FlowItem } from "../overview/FlowRow";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
-import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
 
 interface PlannedFlowsCardProps {
   plannedFlows: (FlowItem & { id: string })[];
@@ -51,10 +50,6 @@ const PlannedFlowsCardImpl = function PlannedFlowsCard({
                 ? () => onSelectSubscription(f.id)
                 : undefined
             }
-            ariaLabel={finykUpcomingMessages.rowActionsAria.replace(
-              "{name}",
-              f.title,
-            )}
           />
         ))}
       </div>

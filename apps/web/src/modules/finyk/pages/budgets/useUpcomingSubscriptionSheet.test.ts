@@ -52,6 +52,8 @@ const flow = {
   title: "sh.systems",
   hint: "через 3 дні",
   dueDate: new Date(2026, 11, 17),
+  amount: 86.29,
+  currency: "₴",
 };
 
 function setup(txCategories: Record<string, string | undefined> = {}) {

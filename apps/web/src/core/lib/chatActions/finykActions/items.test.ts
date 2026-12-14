@@ -111,11 +111,13 @@ describe("listFinykItems", () => {
 });
 
 describe("editSubscription", () => {
-  it("гривневу суму пише в amount, копійкову в expectedAmount", () => {
+  it("суму пише в expectedAmount у копійках і знімає стару гривневу amount", () => {
     sub({ sub_id: "s1", amount: 300 });
     sub({ sub_id: "s2", amount: 900 });
     const first = write.mock.calls[0]![1] as Array<Record<string, unknown>>;
-    expect(first.find((s) => s["id"] === "s1")!["amount"]).toBe(300);
+    const s1 = first.find((s) => s["id"] === "s1")!;
+    expect(s1["expectedAmount"]).toBe(30000);
+    expect(s1).not.toHaveProperty("amount");
     const second = write.mock.calls[1]![1] as Array<Record<string, unknown>>;
     expect(second.find((s) => s["id"] === "s2")!["expectedAmount"]).toBe(90000);
   });

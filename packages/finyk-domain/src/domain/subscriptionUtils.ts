@@ -58,9 +58,10 @@ interface LegacySubscriptionFields {
 /**
  * Канонічна форма підписки при читанні: `billingDay ??= dayOfMonth`,
  * `expectedAmount ??= round(amount * 100)`. Канонічні поля, якщо вони є,
- * перемагають. Запис у сховищі не переписується: нормалізація лише на
- * читанні (веб-слот і серверний push), щоб синк не отримав хвилю змін.
- * Повертає той самий обʼєкт, коли міняти нічого.
+ * перемагають. Застосовується на читанні (SQLite-кеш і слот вебу, серверний
+ * push), тож масового переписування записів немає; рядок, який людина
+ * змінить, далі пишеться вже з канонічними полями. Повертає той самий
+ * обʼєкт, коли міняти нічого.
  */
 export function normalizeSubscriptionShape<S extends object>(sub: S): S {
   const legacy = sub as S & Subscription & LegacySubscriptionFields;

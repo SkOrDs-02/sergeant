@@ -24,10 +24,12 @@ export function AssetsSubscriptionsSection({
   state,
   fxRates,
   editRequest,
+  onEditRequestConsumed,
 }: {
   state: State;
   /** «Редагувати» зі шторки «Найближчих платежів»: яку картку відкрити. */
   editRequest?: { subId: string; n: number } | null | undefined;
+  onEditRequestConsumed?: (() => void) | undefined;
   /** Курси «Можна сьогодні»: те саме джерело для рядка сум підписок. */
   fxRates?: FxRates | undefined;
 }) {
@@ -128,6 +130,7 @@ export function AssetsSubscriptionsSection({
               ? editRequest.n
               : undefined
           }
+          onEditSignalConsumed={onEditRequestConsumed}
           onDelete={() => {
             const removed = sub;
             const removedIdx = i;

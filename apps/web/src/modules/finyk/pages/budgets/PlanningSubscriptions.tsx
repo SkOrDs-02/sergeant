@@ -3,7 +3,7 @@ import { Card } from "@shared/components/ui/Card";
  * Last validated: 2026-09-11
  * Status: Active
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
@@ -148,6 +148,10 @@ export function PlanningSubscriptions({
     subId: string;
     n: number;
   } | null>(null);
+  // Монотонний номер запиту: після скидання в `null` новий запит не має
+  // збігтися з уже баченим карткою.
+  const editRequestSeq = useRef(0);
+  const clearEditRequest = useCallback(() => setEditRequest(null), []);
   const upcoming = useUpcomingSubscriptionSheet({
     plannedFlows,
     subscriptions,
@@ -159,7 +163,8 @@ export function PlanningSubscriptions({
     overrideCategory: storage.overrideCategory,
     onRequestEdit: (subId) => {
       setOpen((v) => ({ ...v, subscriptions: true }));
-      setEditRequest((r) => ({ subId, n: (r?.n ?? 0) + 1 }));
+      editRequestSeq.current += 1;
+      setEditRequest({ subId, n: editRequestSeq.current });
     },
   });
 
@@ -229,6 +234,7 @@ export function PlanningSubscriptions({
               state={state}
               fxRates={fxRates}
               editRequest={editRequest}
+              onEditRequestConsumed={clearEditRequest}
             />
           </div>
         )}

@@ -70,7 +70,7 @@ describe("findSubscriptionChargeCandidates", () => {
     const sub = {
       id: "g",
       name: "Google One",
-      billingDay: 1,
+      billingDay: 20,
       expectedAmount: 9_900,
     };
     const purchase = {
@@ -88,13 +88,13 @@ describe("findSubscriptionChargeCandidates", () => {
     const sub = {
       id: "x",
       name: "Хостинг",
-      billingDay: 12,
+      billingDay: 16,
       expectedAmount: 20_000,
     };
     const tx = {
       id: "tx-x",
       amount: -20_500,
-      time: sec("2026-12-11T09:00:00+02:00"),
+      time: sec("2026-12-13T09:00:00+02:00"),
       description: "HETZNER ONLINE",
     };
     const res = findSubscriptionChargeCandidates(sub, [tx], NOW);
@@ -107,14 +107,14 @@ describe("findSubscriptionChargeCandidates", () => {
     const sub = {
       id: "x",
       name: "Хостинг",
-      billingDay: 12,
+      billingDay: 16,
       expectedAmount: 20_000,
     };
     const txs = [
       {
         id: "date-only",
         amount: -500,
-        time: sec("2026-12-12T09:00:00+02:00"),
+        time: sec("2026-12-13T09:00:00+02:00"),
         description: "АТБ",
       },
       {
@@ -137,7 +137,7 @@ describe("findSubscriptionChargeCandidates", () => {
     const sub = {
       id: "n",
       name: "Netflix",
-      billingDay: 10,
+      billingDay: 16,
       expectedAmount: 38_989,
     };
     const txs = [1, 2, 3, 4].map((d) => ({
@@ -150,6 +150,57 @@ describe("findSubscriptionChargeCandidates", () => {
     expect(res).toHaveLength(3);
     expect(res.filter((c) => c.likely)).toHaveLength(1);
     expect(res[0]?.likely).toBe(true);
+  });
+
+  it("минуломісячне списання не кандидат: воно не закриває поточний цикл", () => {
+    // День 17, сьогодні 14.12, оплата 17.11 без привʼязки: грудня ще не було.
+    const sub = { id: "s", name: "sh.systems", billingDay: 17 };
+    const nov17 = { ...shSystemsNov, time: sec("2026-11-17T10:00:00+02:00") };
+    expect(findSubscriptionChargeCandidates(sub, [nov17], NOW)).toEqual([]);
+  });
+
+  it("операція, новіша за «зараз» сторінки, теж кандидат", () => {
+    const sub = {
+      id: "s1",
+      name: "sh.systems",
+      billingDay: 17,
+      linkedTxId: "tx-nov",
+    };
+    const later = { ...shSystemsDec, time: sec("2026-12-14T18:00:00+02:00") };
+    expect(
+      findSubscriptionChargeCandidates(sub, [shSystemsNov, later], NOW).map(
+        (c) => c.tx.id,
+      ),
+    ).toEqual(["tx-dec"]);
+  });
+
+  it("слово назви збігається лише на початку слова опису", () => {
+    const sub = { id: "g", name: "Google One", billingDay: 16 };
+    const phone = {
+      id: "p",
+      amount: -9_900,
+      time: sec("2026-12-14T09:00:00+02:00"),
+      description: "iPhone Store",
+    };
+    expect(findSubscriptionChargeCandidates(sub, [phone], NOW)).toEqual([]);
+  });
+
+  it("сума в іншій валюті не рахується збігом суми", () => {
+    const sub = {
+      id: "u",
+      name: "Хмара",
+      billingDay: 16,
+      expectedAmount: 1_000,
+      currency: "USD",
+    };
+    const uah = {
+      id: "uah",
+      amount: -1_000,
+      time: sec("2026-12-14T09:00:00+02:00"),
+      description: "Кавʼярня",
+      currencyCode: 980,
+    };
+    expect(findSubscriptionChargeCandidates(sub, [uah], NOW)).toEqual([]);
   });
 });
 

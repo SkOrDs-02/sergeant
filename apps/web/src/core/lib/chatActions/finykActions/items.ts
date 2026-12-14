@@ -50,10 +50,12 @@ interface SubRow {
 }
 
 function subAmountUah(sub: SubRow): number | null {
-  const direct = Number(sub.amount);
-  if (Number.isFinite(direct) && direct > 0) return direct;
+  // Канонічна сума перша, як у `normalizeSubscriptionShape`: інакше чат і
+  // Планування показували б різне для рядка з обома полями.
   const minor = Number(sub.expectedAmount);
-  return Number.isFinite(minor) && minor > 0 ? minor / 100 : null;
+  if (Number.isFinite(minor) && minor > 0) return minor / 100;
+  const direct = Number(sub.amount);
+  return Number.isFinite(direct) && direct > 0 ? direct : null;
 }
 
 function subDay(sub: SubRow): number | null {
@@ -254,9 +256,9 @@ export function editSubscription(
   if (amount != null && amount !== "") {
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) return "Сума має бути додатною.";
-    // Підписка з UI тримає очікувану суму в копійках, створена чатом гривні в `amount`.
-    if (prev.amount !== undefined) patch["amount"] = amt;
-    else patch["expectedAmount"] = Math.round(amt * 100);
+    // Канонічна сума в копійках; стару гривневу `amount` нижче знімаємо,
+    // щоб вона не розходилась з новою.
+    patch["expectedAmount"] = Math.round(amt * 100);
     changed.push(`сума ${formatNumberUk(amt)} грн`);
   }
   if (day_of_month != null && day_of_month !== "") {
@@ -265,7 +267,6 @@ export function editSubscription(
       return "День місяця має бути від 1 до 31.";
     }
     patch["billingDay"] = day;
-    if (prev.dayOfMonth !== undefined) patch["dayOfMonth"] = day;
     changed.push(`день ${day}`);
   }
   if (typeof keyword === "string") {
@@ -287,6 +288,10 @@ export function editSubscription(
       if (s.id !== id) return s;
       const next: SubRow = { ...s, ...patch };
       if (clearKeyword) delete next.keyword;
+      // Старі поля чату (`amount` у гривнях, `dayOfMonth`) поступаються
+      // канонічним, щойно ті змінено.
+      if ("expectedAmount" in patch) delete next.amount;
+      if ("billingDay" in patch) delete next.dayOfMonth;
       return next;
     }),
   );

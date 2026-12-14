@@ -74,6 +74,8 @@ interface SubCardProps {
    * зміна значення відкриває форму і прокручує до неї.
    */
   editSignal?: number | undefined;
+  /** Запит виконано: батько скидає його, щоб перемонтування не відкрило форму знову. */
+  onEditSignalConsumed?: (() => void) | undefined;
 }
 
 // Картка підписки. Всередині тримає лише локальний стан редагування,
@@ -87,6 +89,7 @@ function SubCardComponent({
   showBalance = true,
   needsBillingMonth = false,
   editSignal,
+  onEditSignalConsumed,
 }: SubCardProps) {
   // Запит «Редагувати» зі шторки: картка, що змонтувалась уже з ним (список
   // був згорнутий), одразу у формі; змонтована відкриває форму на зміну.
@@ -99,13 +102,14 @@ function SubCardComponent({
     }
     seenEditSignal.current = editSignal;
     setEditing(true);
+    onEditSignalConsumed?.();
     // Подвійний кадр: форма зʼявляється рендером після цього ефекту.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         editCardRef.current?.scrollIntoView?.({ block: "center" }),
       ),
     );
-  }, [editSignal]);
+  }, [editSignal, onEditSignalConsumed]);
   const [form, setForm] = useState({
     name: sub.name,
     emoji: sub.emoji,

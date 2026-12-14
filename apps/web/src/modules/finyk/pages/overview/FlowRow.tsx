@@ -15,10 +15,11 @@ export interface FlowItem {
 interface FlowRowProps {
   flow: FlowItem;
   showAmount?: boolean;
-  /** Рядок відкриває дії (шторка підписки): уся площа рядка це кнопка. */
+  /**
+   * Рядок відкриває дії (шторка підписки): уся площа рядка це кнопка, а
+   * доступна назва складається з вмісту (назва, строк, сума).
+   */
   onClick?: (() => void) | undefined;
-  /** Доступна назва кнопки, коли є `onClick`. */
-  ariaLabel?: string | undefined;
 }
 
 /**
@@ -29,7 +30,6 @@ export const FlowRow = memo(function FlowRow({
   flow,
   showAmount = true,
   onClick,
-  ariaLabel,
 }: FlowRowProps) {
   /*
     AI-CONTEXT (2026-08-07): тут стояло `const isGreen = flow.color ===
@@ -58,27 +58,23 @@ export const FlowRow = memo(function FlowRow({
   const Root = onClick ? "button" : "div";
   return (
     <Root
-      {...(onClick
-        ? {
-            type: "button" as const,
-            onClick,
-            "aria-label": ariaLabel,
-          }
-        : {})}
+      {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
         "flex w-full justify-between items-center py-3 border-b border-line last:border-0 text-left",
         onClick && "focus-ring touch-target min-h-[44px]",
       )}
     >
-      <div className="min-w-0 mr-3">
-        <div className="text-style-body leading-snug truncate">
+      <span className="block min-w-0 mr-3">
+        <span className="block text-style-body leading-snug truncate">
           {flow.title}
-        </div>
-        <div className="text-style-caption text-subtle mt-0.5">{flow.hint}</div>
-      </div>
-      <div
+        </span>
+        <span className="block text-style-caption text-subtle mt-0.5">
+          {flow.hint}
+        </span>
+      </span>
+      <span
         className={cn(
-          "text-style-title tabular-nums shrink-0",
+          "block text-style-title tabular-nums shrink-0",
           negative
             ? "text-danger-strong dark:text-danger"
             : "text-success-strong dark:text-success",
@@ -108,7 +104,7 @@ export const FlowRow = memo(function FlowRow({
             maxFractionDigits={2}
           />
         )}
-      </div>
+      </span>
       {onClick && (
         <Icon
           name="chevron-right"

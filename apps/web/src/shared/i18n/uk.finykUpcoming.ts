@@ -8,7 +8,6 @@
  */
 export const finykUpcomingMessages = {
   paidHint: "схоже, вже сплачено",
-  rowActionsAria: "Дії з платежем {name}",
   nextCharge: "Наступне списання",
   candidatesTitle: "Схожі списання за місяць",
   candidateLikely: "Схоже на це",

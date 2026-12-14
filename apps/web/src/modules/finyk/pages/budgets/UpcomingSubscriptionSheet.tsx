@@ -18,6 +18,8 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { Switch } from "@shared/components/ui/Switch";
 import { finykUpcomingMessages } from "@shared/i18n/uk.finykUpcoming";
 import { fmtDate } from "@sergeant/finyk-domain/lib/formatting";
+import { CURRENCY_SYMBOL } from "@sergeant/finyk-domain/constants";
+import { txAmountCurrencyCode } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import type { SubscriptionChargeCandidate } from "@sergeant/finyk-domain/domain/subscriptionCandidates";
 import { HIDDEN_AMOUNT_MASK } from "../../lib/balanceVisibility";
 
@@ -28,6 +30,15 @@ export interface SheetCandidateTx {
   amount: number;
   time?: number | undefined;
   description?: string | undefined;
+  currencyCode?: number | undefined;
+  operationAmount?: number | undefined;
+  accountCurrencyCode?: unknown;
+}
+
+/** Символ валюти рахунку операції; порожній, коли валюта невідома. */
+function txSymbol(tx: SheetCandidateTx): string {
+  const code = txAmountCurrencyCode(tx);
+  return code === null ? "" : (CURRENCY_SYMBOL[code] ?? "");
 }
 
 export interface UpcomingSubscriptionSheetProps {
@@ -35,6 +46,8 @@ export interface UpcomingSubscriptionSheetProps {
   onClose: () => void;
   /** Назва підписки. */
   name: string;
+  /** Сума підписки підписом («86,29 ₴»), `null` коли невідома. */
+  amountText: string | null;
   /** «через 3 дні» та дата списання, вже підписані. */
   dueHint: string;
   dueDateLabel: string;
@@ -50,13 +63,22 @@ export interface UpcomingSubscriptionSheetProps {
 export function UpcomingSubscriptionSheet(
   props: UpcomingSubscriptionSheetProps,
 ) {
-  const { open, onClose, name, dueHint, dueDateLabel, onEdit, onDelete } =
-    props;
+  const {
+    open,
+    onClose,
+    name,
+    amountText,
+    showBalance,
+    dueHint,
+    dueDateLabel,
+    onEdit,
+    onDelete,
+  } = props;
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={name}
+      title={showBalance && amountText ? `${name} · ${amountText}` : name}
       description={`${t.nextCharge} ${dueHint} · ${dueDateLabel}`}
       footer={
         <div className="flex gap-2">
@@ -138,7 +160,7 @@ function CandidatesBody({
                   <Money
                     amount={c.tx.amount / 100}
                     signed
-                    symbol="₴"
+                    symbol={txSymbol(c.tx)}
                     tone="inherit"
                     maxFractionDigits={2}
                   />

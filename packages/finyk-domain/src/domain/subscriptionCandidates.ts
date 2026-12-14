@@ -13,9 +13,12 @@
  * хаб і push (рішення власника 2026-12-14, «на боці критика»).
  */
 import { toKyivISODate } from "@sergeant/shared";
+import { subscriptionCycle } from "./flowSchedule.js";
 import {
   getLastTxForSubscription,
   getSubscriptionAmountMeta,
+  getSubscriptionCurrencyCode,
+  txAmountCurrencyCode,
   type Subscription,
 } from "./subscriptionUtils.js";
 
@@ -73,6 +76,21 @@ function kyivDayOfMonth(sec: number): number {
   return Number(toKyivISODate(sec * 1000).slice(8, 10));
 }
 
+function escapeRegExp(t: string): string {
+  return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Слово знайдено на початку слова опису: «one» з «Google One» не
+ * збігається з «phone» чи «monobank», а «sh.systems» з «SH.SYSTEMS KYIV»
+ * збігається.
+ */
+function startsWordIn(desc: string, token: string): boolean {
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(token)}`, "u").test(
+    desc,
+  );
+}
+
 /** Відстань між днями місяця з переходом через межу місяця. */
 function dayOfMonthDistance(a: number, b: number): number {
   const d = Math.abs(a - b);
@@ -92,14 +110,28 @@ export function findSubscriptionChargeCandidates<T extends CandidateTxInput>(
 ): SubscriptionChargeCandidate<T>[] {
   const txs = transactions as T[];
   const current = getLastTxForSubscription(sub, txs);
-  const afterSec = current?.time ?? -Infinity;
-  const fromSec = nowMs / 1000 - SUBSCRIPTION_CANDIDATE_LOOKBACK_DAYS * 86400;
-  const toSec = nowMs / 1000;
+  const billingDay = Number(sub.billingDay);
+  const hasDay = Number.isInteger(billingDay) && billingDay >= 1;
+  // Кандидат має закривати ПОТОЧНИЙ цикл: раніша за середину циклу операція
+  // його не закриває (`subscriptionCycle`), і «схоже, вже сплачено» на
+  // минуломісячному списанні було б неправдою. Верхньої межі немає:
+  // `nowMs` на сторінці оновлюється раз на добу, а банк майбутніх операцій
+  // не дає.
+  const { closesFromMs } = subscriptionCycle(
+    hasDay ? billingDay : 1,
+    new Date(nowMs),
+    current?.time ?? null,
+    { period: sub.period, billingMonth: sub.billingMonth },
+  );
+  const fromSec = Math.max(
+    closesFromMs / 1000,
+    nowMs / 1000 - SUBSCRIPTION_CANDIDATE_LOOKBACK_DAYS * 86400,
+    current?.time ?? -Infinity,
+  );
 
   const { amount } = getSubscriptionAmountMeta(sub, txs);
   const refMinor = amount !== null ? Math.round(amount * 100) : null;
-  const billingDay = Number(sub.billingDay);
-  const hasDay = Number.isInteger(billingDay) && billingDay >= 1;
+  const refCurrency = getSubscriptionCurrencyCode(sub, txs);
 
   const keyword = (sub.keyword || "").trim().toLowerCase();
   const tokens = [
@@ -111,13 +143,15 @@ export function findSubscriptionChargeCandidates<T extends CandidateTxInput>(
   for (const tx of txs) {
     if (tx.amount >= 0 || tx.time == null) continue;
     if (tx.id === sub.linkedTxId || tx.id === current?.id) continue;
-    if (tx.time <= afterSec || tx.time < fromSec || tx.time > toSec) continue;
+    if (tx.time <= fromSec) continue;
 
     const desc = (tx.description || "").toLowerCase();
-    const matchedToken = tokens.find((t) => desc.includes(t)) ?? null;
+    const matchedToken = tokens.find((t) => startsWordIn(desc, t)) ?? null;
     const nameMatch = matchedToken !== null;
     const amountMatch =
       refMinor !== null &&
+      refCurrency !== null &&
+      txAmountCurrencyCode(tx) === refCurrency &&
       refMinor > 0 &&
       Math.abs(Math.abs(tx.amount) - refMinor) <= refMinor * AMOUNT_TOLERANCE;
     const dateMatch =
