@@ -14,6 +14,9 @@ import type { ChatActionCardModule } from "../lib/hubChatActionCards";
 
 vi.mock("../lib/hubChatSpeech", () => ({
   speak: vi.fn(),
+  stopSpeaking: vi.fn(),
+  unlockTTS: vi.fn(),
+  cleanTextForSpeech: (t: string) => t,
 }));
 
 vi.mock("@shared/components/ui/Icon", () => ({
@@ -114,7 +117,7 @@ describe("ChatMessage — assistant messages", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("clicking speak button calls speak() and onSpeak callback", () => {
+  it("кнопка «Озвучити» кличе speak(), а onSpeak спрацьовує, коли голос зазвучав", () => {
     const onSpeak = vi.fn();
     renderInRouter(
       <ChatMessage
@@ -123,7 +126,12 @@ describe("ChatMessage — assistant messages", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Озвучити відповідь" }));
-    expect(speak).toHaveBeenCalledWith("Long answer text");
+    expect(speak).toHaveBeenCalledWith("Long answer text", expect.anything());
+    // До старту озвучення стан «говорю» не вмикаємо: природний голос
+    // спершу завантажується, а голос пристрою може не стартувати зовсім.
+    expect(onSpeak).not.toHaveBeenCalled();
+    const handlers = vi.mocked(speak).mock.calls[0]![1];
+    handlers?.onStart?.();
     expect(onSpeak).toHaveBeenCalledTimes(1);
   });
 

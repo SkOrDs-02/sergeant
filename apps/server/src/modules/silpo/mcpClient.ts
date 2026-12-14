@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { env } from "../../env/env.js";
 import { logger } from "../../obs/logger.js";
+import { logToolRefusal, withProtocolContext } from "./mcpProtocolContext.js";
 import { recordExternalHttp } from "../../lib/externalHttp.js";
 import { elapsedMs, isAbortError, sleep } from "../../lib/timing.js";
 import {
@@ -89,6 +90,12 @@ export interface McpError {
   kind: McpErrorKind;
   message: string;
   status?: number;
+  /** Код JSON-RPC-помилки (`-32602` тощо), коли Сільпо відповів нею. */
+  rpcCode?: number;
+  /** Тула, на якій стався `protocol_error`. */
+  tool?: string;
+  /** Крок, на якому стався `protocol_error`: handshake чи сам виклик тули. */
+  step?: "initialize" | "tools/call";
 }
 
 export type McpResult<T> =
@@ -457,7 +464,8 @@ async function mcpRpcCall(opts: {
       recordExternalHttp("silpo", "ok", ms);
       return rpcErr({
         kind: "protocol_error",
-        message: `Silpo MCP JSON-RPC error: ${failure.data.error.message}`,
+        message: `Silpo MCP JSON-RPC error ${failure.data.error.code}: ${failure.data.error.message}`,
+        rpcCode: failure.data.error.code,
       });
     }
 
@@ -558,8 +566,7 @@ async function cachedInitialize(
   return init;
 }
 
-/** Скільки символів тексту відмови Сільпо потрапляє в лог. */
-export const SILPO_REFUSAL_LOG_MAX_CHARS = 200;
+export { SILPO_REFUSAL_LOG_MAX_CHARS } from "./mcpProtocolContext.js";
 
 export async function callMcpTool<T>(opts: {
   accessToken: string;
@@ -570,7 +577,11 @@ export async function callMcpTool<T>(opts: {
   signal?: AbortSignal | undefined;
 }): Promise<McpResult<T>> {
   const init = await cachedInitialize(opts.accessToken, opts.signal);
-  if (!init.ok) return errResult(init.error);
+  if (!init.ok) {
+    return errResult(
+      withProtocolContext(init.error, opts.toolName, "initialize"),
+    );
+  }
 
   const callResult = await mcpRpcCall({
     accessToken: opts.accessToken,
@@ -587,21 +598,14 @@ export async function callMcpTool<T>(opts: {
     if (kind !== "rate_limited" && kind !== "upstream_unavailable") {
       sessionCache.delete(sessionKey(opts.accessToken));
     }
-    return errResult(callResult.error);
+    return errResult(
+      withProtocolContext(callResult.error, opts.toolName, "tools/call"),
+    );
   }
 
   const refusal = toolRefusal(callResult.result);
   if (refusal !== null) {
-    // Текст відмови пише Сільпо, і він може зачепити поля покупки (Hard
-    // Rule #21). Для діагностики вистачає початку, тож у лог іде не більше
-    // `SILPO_REFUSAL_LOG_MAX_CHARS` символів і повна довжина (рішення
-    // власника 2026-10-23). Повний текст лишається лише в `message` помилки.
-    logger.warn({
-      msg: "silpo_mcp_tool_error",
-      tool: opts.toolName,
-      detail: refusal.slice(0, SILPO_REFUSAL_LOG_MAX_CHARS),
-      detailLength: refusal.length,
-    });
+    logToolRefusal(opts.toolName, refusal);
     // Відмова через протухлу авторизацію мусить піти тим самим шляхом, що й
     // HTTP 401, інакше `callWithFreshAccessToken` не зробить refresh і людина
     // побачить помилку там, де вистачало б мовчазного оновлення токена.

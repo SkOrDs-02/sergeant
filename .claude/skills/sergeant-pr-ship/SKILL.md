@@ -33,6 +33,8 @@ gh pr create --draft --base main --head <branch> --title "<type>(<scope>): <subj
 
 Заголовок за тими ж правилами commitlint, що й коміт (див. `sergeant-commit-gate`).
 
+Після відкриття PR CI-рецензент [`ai-review.yml`](../../../.github/workflows/ai-review.yml) публікує звіт `AI review · раунд 1 з 3`. Далі петля з [`REVIEW.md`](../../../REVIEW.md) § 8: виправ усі BLOCKER і WARNING, на кожне QUESTION відповідай у PR, запуш і напиши коментар `@claude review`. Повторних раундів щонайбільше два; після третього звіту або за незгоди рішення за користувачем, `@claude review` більше не пиши.
+
 **Draft → ready і merge вирішує тільки користувач.** Не запускай `gh pr ready` і `gh pr merge` без його прямого слова в цій сесії.
 
 ## 4. Підтягнути main у PR-гілку

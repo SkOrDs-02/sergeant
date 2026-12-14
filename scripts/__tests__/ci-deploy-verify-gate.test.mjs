@@ -15,6 +15,10 @@
 //      (2026-09-14) або зібрати вже задеплоєний коміт.
 //   4. fail-closed і без `continue-on-error` - саме він колись зробив
 //      пʼятиденний простій невидимим.
+//   5. Коміт прибито через `git_commit_sha` і повернуто `HEAD` після деплою,
+//      а прогони `main` не витісняють один одного. Доти при частих мержах
+//      кожен прогін або скасовувався, або пропускав деплой, бо `main` уже
+//      пішов далі, і бекенд не доїжджав зовсім (2026-12-14).
 //
 // Парсер навмисно рядковий і без залежностей - той самий компроміс, що й
 // у ci-bundle-budget-gates.test.mjs поруч.
@@ -172,4 +176,66 @@ test("jq-вираз перевірки справді знаходить сві�
     "потрібен `jq` - ним розбирає відповідь і сам крок деплою",
   );
   assert.equal(out.stdout.trim(), "bbb");
+});
+
+const pinIndex = STEPS.findIndex((s) =>
+  /- name: Прибити коміт у Coolify/.test(s),
+);
+const unpinIndex = STEPS.findIndex((s) =>
+  /- name: Повернути HEAD у Coolify/.test(s),
+);
+
+test("коміт прибивається до тригера і повертається після перевірки", () => {
+  assert.notEqual(
+    pinIndex,
+    -1,
+    "крок прибиття коміту зник - Coolify збере голову main",
+  );
+  assert.notEqual(
+    unpinIndex,
+    -1,
+    "крок повернення HEAD зник - ручні деплої збиратимуть старий коміт",
+  );
+  assert.ok(pinIndex < triggerIndex, "коміт прибивають ДО тригера");
+  assert.ok(unpinIndex > verifyIndex, "HEAD повертають після перевірки");
+  assert.match(STEPS[pinIndex], /-X PATCH/);
+  assert.match(STEPS[pinIndex], /git_commit_sha/);
+  assert.match(STEPS[pinIndex], /TARGET_SHA/);
+  assert.match(
+    STEPS[pinIndex],
+    /exit 1/,
+    "без прибитого коміту деплой не замовляється",
+  );
+  assert.match(STEPS[unpinIndex], /"git_commit_sha":"HEAD"/);
+  assert.match(
+    STEPS[unpinIndex],
+    /if: always\(\)/,
+    "HEAD повертають і після падіння деплою",
+  );
+});
+
+test("рух main не пропускає деплой, а старіший за прод коміт - пропускає", () => {
+  const plan = STEPS.find((s) => /- name: Чи є що викочувати/.test(s));
+  assert.ok(plan, "крок плану зник");
+  assert.doesNotMatch(
+    plan,
+    /ls-remote/,
+    "пропуск через новішу голову main морить деплой голодом при частих мержах",
+  );
+  assert.match(plan, /merge-base --is-ancestor "\$TARGET_SHA" "\$PROD_SHA"/);
+  assert.match(plan, /merge-base --is-ancestor "\$TARGET_SHA" origin\/main/);
+});
+
+test("ci.yml: прогони main мають групу на коміт і не скасовуються", () => {
+  const block = CI.split("\nconcurrency:\n")[1]?.split("\n\n")[0] ?? "";
+  assert.match(block, /group: ci-\$\{\{ github\.ref \}\}.*github\.sha/);
+  assert.match(
+    block,
+    /github\.ref == 'refs\/heads\/main' && format\('-\{0\}', github\.sha\) \|\| ''/,
+    "суфікс коміту лише для main: на PR-гілках спільна група, інакше старі прогони не скасовуються",
+  );
+  assert.match(
+    block,
+    /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/,
+  );
 });

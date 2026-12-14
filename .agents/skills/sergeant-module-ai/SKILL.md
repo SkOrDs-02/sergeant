@@ -21,14 +21,9 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 - Web (executors): `apps/web/src/core/lib/hubChatActions.ts`, `apps/web/src/core/lib/chatActions/` (per-domain executor-и: `finykActions`, `fizrukActions`, `nutritionActions`, `routineActions`, `serverActions`, `crossActions`, `query*Actions`), `apps/web/src/core/lib/hubChatActionCards.ts`.
 - RQ-ключі: `hubKeys`, `coachKeys`, `chatKeys`, `digestKeys`, `aiMemoryKeys` з `apps/web/src/shared/lib/api/queryKeys.ts` (Hard Rule #2).
 
-## HubChat: обовʼязкова координація
+## HubChat: стандарт інструмента
 
-Tool-и визначаються на сервері, а виконуються на клієнті. Для нового або зміненого tool-а одним проходом перевір:
-
-- `apps/server/src/modules/chat/toolDefs/*.ts` і `apps/server/src/modules/chat/tools.ts`
-- `apps/web/src/core/lib/hubChatActions.ts` + фактичний executor у `apps/web/src/core/lib/chatActions/`
-- `apps/web/src/core/lib/hubChatActionCards.ts`
-- quick actions або risky-tool маркіровку, коли змінюється user-visible поведінка
+Tool-и визначаються на сервері, а виконуються на клієнті, і один інструмент займає 17 місць у `packages/shared`, `apps/server` і `apps/web`. Новий, змінений, перейменований чи видалений інструмент іде **лише** за [add-hubchat-tool.md](../../../docs/start/instructions/add-hubchat-tool.md): там анатомія з гейтами, пʼять рішень класифікації (ризик, клас результату, здоровʼя, гарячий чи відкладений, каталог), чесний контракт, кейс стенду й касети, визначення готовності. Власного списку тут не тримай.
 
 ## Жорсткі правила
 
@@ -39,9 +34,8 @@ Tool-и визначаються на сервері, а виконуються 
 
 ## Верифікація
 
-- Протестуй executor-шлях і принаймні один error-шлях; перевір, чи tool слід позначити risky або відрендерити з action card.
-- Зміна tool def wording → `pnpm --filter @sergeant/server test -- promptPrefixBudget toolSearch`.
-- `apps/web/src/core/lib/chatActions/toolParity.test.ts` — механічний гейт: кожне ім'я з `toolDefs/` має executor у `chatActions/` і навпаки. Прогони, коли додаєш/перейменовуєш tool.
+- Інструменти чату: скоуповані команди з § Verification у [add-hubchat-tool.md](../../../docs/start/instructions/add-hubchat-tool.md).
+- Інші зміни шару (коуч, дайджест, ai-memory): тести поруч зі зміненим модулем плюс `pnpm --filter @sergeant/server test -- promptPrefixBudget toolSearch`, якщо зачеплено промпт чи реєстр.
 
 ## Роутинг далі
 

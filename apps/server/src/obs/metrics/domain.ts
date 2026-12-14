@@ -211,8 +211,10 @@ export const nutritionPhotoRejectedTotal = new client.Counter({
  * M8 — chat tool_result content matched a prompt-injection marker (`ignore
  * previous instructions`, `<system>`, `act as ...`). Лічильник інкрементиться
  * один раз на tool_result; `tool` — whitelisted tool name (з `TOOLS`-реєстру)
- * або `unknown` для orphan-блоків. Cardinality dominated by кількістю tools
- * (~25), безпечно для Prometheus.
+ * або `unknown` для orphan-блоків, плюс два сталі значення: `user_context`
+ * (клієнтський `context`) і `attachments` (вміст прикладених файлів у
+ * репліці людини, `scanAttachmentFences`). Cardinality обмежена реєстром,
+ * безпечно для Prometheus.
  *
  * See `docs/security/hardening/M8-prompt-injection-tool-output.md`.
  */
@@ -364,6 +366,17 @@ export const aiQuotaCircuitOpenTotal = new client.Counter({
 export const transcribeUsdCapEventsTotal = new client.Counter({
   name: "transcribe_usd_cap_events_total",
   help: "H9 — transcribe per-user USD cap circuit-breaker events",
+  labelNames: ["outcome"], // cap_hit | store_unavailable
+  registers: [register],
+});
+
+/**
+ * `/api/speech` (озвучка ElevenLabs): події денної стелі витрат. Ті самі
+ * два значення `outcome`, що й у `transcribeUsdCapEventsTotal`.
+ */
+export const speechUsdCapEventsTotal = new client.Counter({
+  name: "speech_usd_cap_events_total",
+  help: "speech (TTS) per-user USD cap circuit-breaker events",
   labelNames: ["outcome"], // cap_hit | store_unavailable
   registers: [register],
 });

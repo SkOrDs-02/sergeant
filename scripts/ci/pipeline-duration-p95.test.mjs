@@ -335,7 +335,7 @@ function scripted(steps) {
   return { fetchImpl, calls };
 }
 
-const FAST = { baseDelayMs: 1 };
+const FAST = { baseDelayMs: 1, log: () => {} };
 
 it("тимчасовий 502 повторюється і віддає успішну відповідь", async () => {
   const { fetchImpl, calls } = scripted([
@@ -379,4 +379,32 @@ it("стійкий 502 після вичерпаних повторів пада
     /GitHub API 502/,
   );
   assert.equal(calls.length, 3);
+});
+
+it("кожен повтор лишає рядок у лозі, успіх з першої спроби мовчить", async () => {
+  const lines = [];
+  const log = (message) => lines.push(message);
+  const flaky = scripted([
+    response(502),
+    new Error("ECONNRESET"),
+    response(200, {}),
+  ]);
+  await ghFetch("https://api.test/x", "tok", {
+    fetchImpl: flaky.fetchImpl,
+    baseDelayMs: 1,
+    log,
+  });
+  assert.deepEqual(lines, [
+    "[ghFetch] retry 1/3 in 1ms: GitHub API 502: S502 — https://api.test/x",
+    "[ghFetch] retry 2/3 in 2ms: GitHub API network error: ECONNRESET — https://api.test/x",
+  ]);
+
+  lines.length = 0;
+  const clean = scripted([response(200, {})]);
+  await ghFetch("https://api.test/x", "tok", {
+    fetchImpl: clean.fetchImpl,
+    baseDelayMs: 1,
+    log,
+  });
+  assert.deepEqual(lines, []);
 });

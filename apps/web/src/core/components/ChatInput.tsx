@@ -4,13 +4,14 @@ import { Tooltip } from "@shared/components/ui/Tooltip";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { isIOS } from "@shared/lib/platform/iosStandalone";
 import { isVoiceInputEnabled } from "@shared/components/ui/voice/resolveVoiceProvider";
-import { stopSpeaking, unlockTTS } from "../lib/hubChatSpeech";
+import { stopReplySpeech, unlockReplySpeech } from "../lib/hubChatCloudSpeech";
 import { VoiceLevelBars } from "@shared/components/ui/voice/VoiceLevelBars";
 import {
   voicePhase,
   voiceStatusText,
 } from "@shared/components/ui/voice/voiceStatusText";
 import { useSpeech } from "../hooks/useSpeech";
+import { isVoiceReplyTtsEnabled } from "../hub/chat/chatSendText";
 import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 import {
   useRef,
@@ -136,7 +137,10 @@ export function ChatInput({
     // зупинявся (2026-12-14). На iPhone розблоковуємо озвучення на тапі
     // зупинки; коли запис завершився сам, відповідь може лишитись без
     // голосу.
-    if (listening || !isIOS()) unlockTTS();
+    // Без увімкненої озвучки відповідей розблоковувати нічого.
+    if (isVoiceReplyTtsEnabled() && (listening || !isIOS())) {
+      unlockReplySpeech();
+    }
     rawToggleMic();
   }, [listening, rawToggleMic]);
 
@@ -244,7 +248,7 @@ export function ChatInput({
           <button
             type="button"
             onClick={() => {
-              stopSpeaking();
+              stopReplySpeech();
               setSpeaking(false);
             }}
             className="size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border bg-warning/15 border-warning text-warning-strong dark:text-warning motion-safe:animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
@@ -267,13 +271,16 @@ export function ChatInput({
           <button
             type="button"
             onClick={toggleMic}
-            disabled={uploading}
+            // Поки Сержант відповідає, новий запис не починаємо: надіслане
+            // голосом скасувало б відповідь, що ще йде («Запит скасовано»).
+            disabled={uploading || (loading && !listening && !starting)}
             className={cn(
               "size-[44px] rounded-lg flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity] border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
               listening
                 ? "bg-danger-strong text-white border-danger-strong motion-safe:animate-pulse"
                 : "bg-panel border-line text-muted hover:text-text hover:border-muted",
               (uploading || starting) && "opacity-40 motion-safe:animate-pulse",
+              loading && !listening && !starting && "opacity-40",
             )}
             title={micLabel}
             aria-label={micLabel}

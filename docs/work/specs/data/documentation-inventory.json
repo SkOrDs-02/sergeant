@@ -4827,6 +4827,13 @@
       "canonical_owner": "docs/work/specs/finyk-savings-assets.md"
     },
     {
+      "old_path": "docs/work/specs/finyk-smart-categorization.md",
+      "new_path": "docs/work/specs/finyk-smart-categorization.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/finyk-smart-categorization.md"
+    },
+    {
       "old_path": "docs/work/specs/finyk-subscription-charge-matching.md",
       "new_path": "docs/work/specs/finyk-subscription-charge-matching.md",
       "action": "keep",
@@ -4965,6 +4972,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/hubchat-second-tool-round.md"
+    },
+    {
+      "old_path": "docs/work/specs/hubchat-voice-reply-elevenlabs.md",
+      "new_path": "docs/work/specs/hubchat-voice-reply-elevenlabs.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/hubchat-voice-reply-elevenlabs.md"
     },
     {
       "old_path": "docs/work/specs/import-external-trackers.md",

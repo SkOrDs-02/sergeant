@@ -67,3 +67,4 @@ export {
 export { productCatalog } from "./productCatalog.js";
 export { genericFoods } from "./genericFoods.js";
 export { pantryCategoryCache } from "./pantryCategoryCache.js";
+export { finykMerchantCategoryCache } from "./finykMerchantCategoryCache.js";

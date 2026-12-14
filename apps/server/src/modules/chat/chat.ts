@@ -55,6 +55,7 @@ import {
   setCachedChatResponse,
 } from "./chatResponseCache.js";
 import { prepareToolResults } from "./prepareToolResults.js";
+import { scanAttachmentFences } from "./toolOutputWrapping.js";
 import { shadowVerifyNumbers } from "./numberVerify/shadow.js";
 import { validateToolCallsRawProvenance } from "./validateToolCallsRaw.js";
 import { als } from "../../obs/requestContext.js";
@@ -411,6 +412,13 @@ export default async function handler(
     ...m,
     content: maskUserText(m.content),
   }));
+
+  // Вміст прикладених файлів рахуємо раз на хід: на другому кроці та сама
+  // репліка приходить знову.
+  if (!tool_results) {
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (lastUser) scanAttachmentFences(lastUser.content);
+  }
 
   // Другий крок: клієнт виконав tool calls і повертає результати
   if (tool_results && tool_calls_raw) {

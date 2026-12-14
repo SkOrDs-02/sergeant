@@ -23,6 +23,19 @@ const HUB_PREFS_KEY = STORAGE_KEYS.HUB_PREFS;
  * «не знайшлось», і людина побачила б дефолт).
  */
 export const HUB_PREF_MONDAY_AUTO = "mondayAutoDigest";
+/** Озвучувати відповідь Сержанта на надиктоване повідомлення. */
+export const HUB_PREF_VOICE_REPLY_TTS = "voiceReplyTts";
+/**
+ * Озвучувати відповіді голосом стороннього сервісу замість голосу пристрою.
+ * Вмикається лише через попередження, що текст відповіді йде туди; без цього
+ * прапорця чат до `/api/speech` не ходить.
+ */
+export const HUB_PREF_CLOUD_VOICE = "cloudVoice";
+/**
+ * Тимчасово, поки власник порівнює провайдерів озвучки: хто говорить
+ * природним голосом. Порожній рядок означає типового на сервері.
+ */
+export const HUB_PREF_CLOUD_VOICE_PROVIDER = "cloudVoiceProvider";
 
 function loadHubPrefs(): HubPrefs {
   return safeReadLSValidated(HUB_PREFS_KEY, HubPrefsSchema, {});
@@ -87,6 +100,12 @@ __setHubPrefsUnsyncedAdapter({
   mark: setHubPrefsUnsynced,
   has: hasHubPrefsUnsynced,
 });
+
+/** Разове читання одного налаштування поза React. */
+export function readHubPref<T>(key: string, defaultValue: T): T {
+  const prefs = loadHubPrefs();
+  return key in prefs ? (prefs[key] as T) : defaultValue;
+}
 
 /** Читання локального мішка у серверній формі — для гідратації. */
 export function readHubPrefsBag(): HubPrefsBag {

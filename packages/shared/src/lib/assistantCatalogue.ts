@@ -1324,7 +1324,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     progressLabel: "Додаю продукти з чека",
     icon: "shopping-cart",
     description:
-      "Покласти продукти зі зсканованого чека в комору й закреслити куплене в списку покупок.",
+      "Покласти продукти з відсканованого чека в комору й закреслити куплене в списку покупок.",
     examples: ["додай куплене з чека в комору", "поклади продукти з чека"],
     prompt: "Додай у комору продукти з останнього чека",
     requiresInput: false,

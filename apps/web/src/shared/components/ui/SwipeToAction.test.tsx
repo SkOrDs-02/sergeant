@@ -295,7 +295,7 @@ describe("SwipeToAction — підказка і дії без свайпу", () 
     vi.unstubAllGlobals();
   });
 
-  it("підказка лежить усередині контейнера, а не в обрізаному -top-8", () => {
+  it("підказка стоїть окремим рядком під рядком, а не поверх нього", () => {
     vi.useFakeTimers();
     localStorage.clear();
     const { getByText, container } = render(
@@ -307,11 +307,12 @@ describe("SwipeToAction — підказка і дії без свайпу", () 
       vi.advanceTimersByTime(2000);
     });
     const hint = getByText("Потягни картку").parentElement as HTMLElement;
-    expect(container.firstChild).toContainElement(hint);
+    // Не в обрізаному `-top-8` і не `absolute bottom-0` поверх категорії й
+    // суми: сусід рядка в потоці.
     expect(hint.className).not.toContain("-top-8");
-    // У потоці над рядком, не поверх нього: інакше закриває вміст рядка.
     expect(hint.className).not.toContain("absolute");
-    expect(hint.nextElementSibling?.textContent).toContain("tx");
+    expect(container.firstChild).not.toContainElement(hint);
+    expect(container.firstChild?.nextSibling).toBe(hint);
   });
 
   it("на fine pointer (desktop) підказка про свайп не показується", () => {

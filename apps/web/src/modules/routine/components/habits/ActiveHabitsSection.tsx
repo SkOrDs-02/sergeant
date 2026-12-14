@@ -109,7 +109,7 @@ export function ActiveHabitsSection({
             title={messages.routine.emptyHabits}
             description={messages.routine.emptyHabitsDescription}
             onAction={onCreateHabit}
-            actionLabel={messages.routine.createHabit}
+            actionLabel={messages.routine.newHabit}
           />
         </RoutineEmptyGate>
       )}

@@ -53,8 +53,8 @@ export default function AboutPage() {
         </div>
         <figure className="paper-shadow rotate-[1.2deg] rounded-[var(--radius-card)] bg-note px-7 py-6">
           <blockquote className="text-lg font-medium leading-normal text-foreground sm:text-xl">
-            «Трекери зазвичай або тренери-мотиватори, або бухгалтери. Мені був
-            потрібен сержант: той, хто щодня поруч, тримає лад і каже як є»
+            «Мені був потрібен сержант: щоденний облік без нотацій і
+            мотиваційних промов»
           </blockquote>
         </figure>
       </section>
@@ -78,9 +78,9 @@ export default function AboutPage() {
               Як я його роблю
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
-              Сам, щодня і на собі. Нова можливість зʼявляється, лише коли
-              закриває мою власну незручність: без команди це єдиний спосіб не
-              розповзтись на всі боки.
+              Роблю його сам. Нова можливість зʼявляється, коли закриває
+              незручність, на яку я натрапив у власному обліку. Команди немає,
+              тож беру лише те, що встигаю довести до кінця.
             </p>
             <p className="mt-4 leading-relaxed text-foreground">
               {MOBILE_CLAIM_SHORT} Обіцяти дві повноцінні версії одночасно не
@@ -93,9 +93,10 @@ export default function AboutPage() {
               Звідки назва
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
-              Назва з цитати вище: сержант щодня поруч і тримає лад без промов.
-              Застосунок поводиться так само: показує, що сталось, без похвал і
-              докорів, і мовчить, коли сказати нема чого.
+              Назва з цитати вище. Застосунок показує, що сталось за день, без
+              похвал і докорів. Пару сфер можна порівняти, коли спільних днів
+              набирається щонайменше десять, а звʼязок зʼявляється, лише якщо
+              збіг помітний.
             </p>
           </div>
         </div>
@@ -127,7 +128,7 @@ export default function AboutPage() {
             Стеж за розробкою
           </h2>
           <p className="mt-4 max-w-lg leading-relaxed text-ink-muted">
-            Пишу про розробку: цифри, помилки, рішення.
+            Що змінилось у застосунку і чому, пишу в Threads і в боті бети.
           </p>
           <div className="mt-8 grid max-w-3xl gap-10 sm:grid-cols-2">
             <a

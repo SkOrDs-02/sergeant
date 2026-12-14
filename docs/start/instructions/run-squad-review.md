@@ -2,11 +2,13 @@
 
 # Playbook: Squad review — паралельний PR review через 4 lens-агентів
 
-> **Last touched:** 2026-09-11 by @claude. **Next review:** 2026-12-30.
+> **Last touched:** 2026-12-14 by @claude. **Next review:** 2026-12-30.
 > **Status:** Active
 > **Runtime-specific:** no
 
 **Trigger:** PR торкається ≥3 governed surfaces одночасно: SQL migrations, server serializers, web UI, mobile UI, SKILL.md, або HubChat tool defs.
+
+> Рубрика (маршрут лінз, рівні, перевірка знахідок, формат звіту, петля) живе в [`REVIEW.md`](../../../REVIEW.md); де цей плейбук з нею розходиться, перемагає `REVIEW.md`. Ті самі лінзи на кожному PR сам запускає CI-рецензент [`ai-review.yml`](../../../.github/workflows/ai-review.yml), тож цей ручний рецепт потрібен для ревю до пушу або окремого проходу на прохання власника.
 
 ## Prerequisites
 
@@ -48,7 +50,7 @@ Give each teammate the PR diff. Ask each to send findings to the lead when done.
 
 Після отримання всіх 4 звітів:
 
-- Агрегуй за рівнем ризику: BLOCKER → WARNING → INFO
+- Агрегуй за рівнем ризику: BLOCKER → WARNING → QUESTION ([`REVIEW.md`](../../../REVIEW.md) § 4)
 - Якщо є BLOCKER — PR не мерджити
 - Поверни consolidated review comment
 
@@ -66,7 +68,7 @@ Give each teammate the PR diff. Ask each to send findings to the lead when done.
 
 - [ ] Всі 4 reviewer-агенти (contract, design, security, docs) завершили і надіслали findings
 - [ ] Немає BLOCKERs — або вони задокументовані і вирішені перед merge
-- [ ] Consolidated review comment виведено за рівнями ризику (BLOCKER → WARNING → INFO)
+- [ ] Consolidated review comment виведено за рівнями ризику (BLOCKER → WARNING → QUESTION)
 
 ## Common mistakes
 

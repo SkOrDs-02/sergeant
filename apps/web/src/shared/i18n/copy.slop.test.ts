@@ -2,7 +2,20 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  AI_CLICHE,
+  APHORISM,
+  META_HONESTY,
+  NEGATIVE_PARALLELISM,
+  NEGATION_STACK,
+} from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
+import {
+  lineOf,
+  literalsIn,
+  stripComments,
+  webCopySources,
+} from "./__tests__/webCopySources";
 
 /**
  * Гейт тону застосунку: кириличний рядковий літерал, що закінчується окликом.
@@ -70,15 +83,11 @@ describe("копія застосунку без окликів", () => {
  *  - префікс-підказка «Порада:» / «Увага:» / «Важливо:» з лампочкою: «Tip:»
  *    генераторів.
  */
-const L = "[а-яіїєґА-ЯІЇЄҐʼ]";
 // Лише негативний паралелізм («X, а не Y», «не X, а Y»), той самий, що
 // Pew рахує як «not just X, but Y». Нейтральне «, а …» лендінг рахує теж,
 // але там копія коротка; у «Що нового» звичайні сполучники («…зі Strong, а
 // вправи отримали…») давали 10 хибних на 759 слів.
-const ANTITHESIS = new RegExp(
-  `(?:,| )а не |(?<!${L})не [^,.;]{2,70}, а `,
-  "giu",
-);
+const ANTITHESIS = NEGATIVE_PARALLELISM;
 const TRUTH_CLAIM =
   /(?<![а-яіїєґ])(насправді|покаже правду|реальн(?:у|а|ий) картин|чесн(?:у|а|ий) картин)/giu;
 const HINT_PREFIX = /(^|["'`])(Порада|Увага|Важливо|Підказка):/gmu;
@@ -291,4 +300,116 @@ describe("копія без суфлера", () => {
       );
     expect([...new Set(hits)]).toEqual([]);
   });
+});
+
+/**
+ * Гейт AI-патернів на всю копію застосунку (аудит слопу 2026-12-13, рішення
+ * власника 2026-12-14 вичищати ці конструкції повністю, а не тримати під
+ * густинною стелею). Правила спільні з лендінгом
+ * (`@sergeant/shared/lib/copySlop`), поріг нуль на кожен рядок:
+ *  - негативний паралелізм «не X, а Y», «X, а не Y», «Це не X. Це Y»;
+ *  - афоризм-закривач («Слухай себе.», «саме так це й лагодиться»);
+ *  - стос заперечень («Без X. Без Y.», «без X, без Y»);
+ *  - кліше генератора й мета-чесність («чесні серії», «інсайти»).
+ *
+ * Обхід той самий, що в інших тестах копії (`webCopySources`: без
+ * `core/DesignShowcase` і юридичного `core/legal`), плюс текст JSX між
+ * тегами, який регекс літералів не бачить.
+ */
+const AI_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["негативний паралелізм", NEGATIVE_PARALLELISM],
+  ["афоризм-закривач", APHORISM],
+  ["стос заперечень", NEGATION_STACK],
+  ["кліше", AI_CLICHE],
+  ["мета-чесність", META_HONESTY],
+];
+
+/** Файл → чому його рядки не є копією для людини. Лише текст для моделі. */
+const MODEL_FACING: Record<string, string> = {
+  "core/hub/chat/attachments/attachmentContext.ts":
+    "рамка для моделі навколо розпізнаного вкладення, людина її не бачить",
+  "core/lib/hubChatContext/sections.ts":
+    "заголовки секцій контексту чату для моделі",
+};
+
+/**
+ * Юридичні документи `webCopySources` пропускає (регістр інший для решти
+ * тестів копії), але AI-патерни там так само вичищені: редакція 2026-12-14.
+ */
+function* legalSources(): Generator<{ rel: string; clean: string }> {
+  const dir = path.join(SRC, "core/legal");
+  for (const f of readdirSync(dir)) {
+    if (!/^[a-zA-Z]+\.ts$/.test(f)) continue;
+    yield {
+      rel: `core/legal/${f}`,
+      clean: stripComments(readFileSync(path.join(dir, f), "utf8")),
+    };
+  }
+}
+
+/** Текст JSX між тегами й виразами: `<p>Текст {n}</p>` і `<p>{n} текст</p>`. */
+const JSX_TEXT = /[>}]([^<>{}]+)(?=[<{])/g;
+
+function aiPatternHits(text: string): string[] {
+  return AI_PATTERNS.flatMap(([label, re]) =>
+    (text.match(re) ?? []).map((m) => `${label} «${m.trim()}»`),
+  );
+}
+
+describe("копія застосунку без AI-патернів", () => {
+  it("правила ловлять форми, заради яких поставлено гейт", () => {
+    expect(aiPatternHits("Це чек, а не їжа")).toEqual([
+      "негативний паралелізм «а не»",
+    ]);
+    expect(aiPatternHits("Це не трекер. Це твій щоденник.")).toHaveLength(1);
+    expect(
+      aiPatternHits("Пороги підібрані на одному тілі. Слухай себе."),
+    ).toEqual(["афоризм-закривач «Слухай себе»"]);
+    expect(aiPatternHits("Без спаму. Без автосписань.")).toHaveLength(1);
+    expect(aiPatternHits("Пиши далі. Саме так це й лагодиться.")).toHaveLength(
+      1,
+    );
+    expect(aiPatternHits("паузи, нагадування та чесні серії")).toEqual([
+      "кліше «чесні»",
+    ]);
+    // Звичайні сполучники й факти не чіпаємо.
+    expect(
+      aiPatternHits(
+        "Доки ти не відповіси, а також після відмови, подій немає.",
+      ),
+    ).toEqual([]);
+    expect(aiPatternHits("Без спаму й автосписань.")).toEqual([]);
+    expect(
+      aiPatternHits(
+        "Внесок і повернення не рахуються ні витратою, ні доходом.",
+      ),
+    ).toEqual([]);
+  });
+
+  it("текст JSX видно і перед виразом, і після нього", () => {
+    const texts = (src: string) =>
+      [...src.matchAll(JSX_TEXT)].map((m) => (m[1] ?? "").trim());
+    expect(texts("<p>Слухай себе. {count}</p>")).toContain("Слухай себе.");
+    expect(texts("<p>{count} Слухай себе.</p>")).toContain("Слухай себе.");
+  });
+
+  it("у src немає AI-патернів поза текстом для моделі", () => {
+    const hits: string[] = [];
+    for (const { rel, clean } of [...webCopySources(), ...legalSources()]) {
+      if (rel in MODEL_FACING) continue;
+      const chunks = [
+        ...literalsIn(clean),
+        ...[...clean.matchAll(JSX_TEXT)].map((m) => ({
+          value: m[1] ?? "",
+          index: m.index ?? 0,
+        })),
+      ];
+      for (const { value, index } of chunks) {
+        if (!CYRILLIC.test(value)) continue;
+        for (const hit of aiPatternHits(value.replace(/\s+/g, " ")))
+          hits.push(`${rel}:${lineOf(clean, index)}: ${hit}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  }, 180_000);
 });

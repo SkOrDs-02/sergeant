@@ -153,10 +153,18 @@ beforeEach(() => {
   executeActionsMock.mockReset();
   consumeSseMock.mockReset();
   speakMock.mockReset();
+  // Справжній `speak` вмикає стан «говорю» з події старту озвучення.
+  speakMock.mockImplementation(
+    (_text: string, handlers?: { onStart?: () => void }) => {
+      handlers?.onStart?.();
+    },
+  );
   showUndoToastMock.mockReset();
   flags.isPro = true;
   flags.online = true;
   localStorage.clear();
+  // Озвучення відповіді на голос вимкнене, доки людина його не ввімкне.
+  localStorage.setItem("hub_prefs_v1", JSON.stringify({ voiceReplyTts: true }));
 });
 
 afterEach(() => {

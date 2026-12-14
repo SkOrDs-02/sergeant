@@ -49,6 +49,10 @@ const EXTRACTION_PROMPTS = new Map([
   ],
   ["mono/batchEnrichmentWorker.ts", "категоризує транзакції, JSON-вихід"],
   [
+    "finyk/merchantCategory/model.ts",
+    "визначає категорію витрат за назвою продавця, повертає JSON id категорії і впевненості; відповідь іде в спільний кеш, а не до користувача",
+  ],
+  [
     "finyk/receipts/prompts.ts",
     "розпізнає товарний чек із фото (чек-скан v1 vision-fallback), повертає структурований JSON магазину/сум/позицій — не поради",
   ],

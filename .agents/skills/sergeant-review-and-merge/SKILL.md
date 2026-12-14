@@ -9,6 +9,8 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 Спершу — production-safety, потім — поліровка. Ревʼю в Sergeant не вважається завершеним, поки governance-ризики репо не перевірені поряд з якістю коду.
 
+Рубрика ревю для всіх рецензентів (CI, squad, людина) одна: [`REVIEW.md`](../../../REVIEW.md). Цей скіл додає до неї рішення на межі мержу.
+
 ## Two-stage review
 
 Ревʼю Sergeant PR розділене на **дві окремі стадії**. Не змішуй їх — спершу переконайся, що diff робить те, що мав, потім оцінюй, чи робить це якісно. Stage 2 без passed Stage 1 — марнування часу: якщо implementation не відповідає spec, code-quality критика буде нерелевантна після переробки.

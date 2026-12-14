@@ -20,7 +20,8 @@ import { collectUncheckedShoppingItems } from "../lib/silpoCartItems";
 import type { ShoppingList } from "@sergeant/nutrition-domain";
 
 export interface SilpoCartEntryProps {
-  shoppingList: ShoppingList | null;
+  /** Список після врахування комори (`useShoppingListPantryMath().calculated`). */
+  shoppingList: Pick<ShoppingList, "categories"> | null;
 }
 
 export function SilpoCartEntry({ shoppingList }: SilpoCartEntryProps) {

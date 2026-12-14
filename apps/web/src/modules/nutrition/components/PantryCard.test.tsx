@@ -91,7 +91,7 @@ describe("PantryCard перший pull (rel-10)", () => {
     render(<Card {...baseProps()} />);
     expect(screen.getByText("Синхронізую комору")).toBeTruthy();
     expect(screen.queryByPlaceholderText("Продукт")).toBeNull();
-    expect(screen.queryByText("Продуктів удома ще немає")).toBeNull();
+    expect(screen.queryByText("У коморі ще немає продуктів")).toBeNull();
   });
 
   it("непорожню комору не ховає, навіть поки pull іде", () => {
@@ -256,7 +256,7 @@ describe("PantryCard inventory", () => {
   it("renders an empty state instead of hiding the inventory card", () => {
     render(<Card {...baseProps()} />);
     expect(screen.queryByText("Моя комора")).not.toBeInTheDocument();
-    expect(screen.getByText("Продуктів удома ще немає")).toBeInTheDocument();
+    expect(screen.getByText("У коморі ще немає продуктів")).toBeInTheDocument();
   });
 
   it("renders inventory items and routes edit/remove", () => {
@@ -483,7 +483,7 @@ describe("PantryCard: режим «Списком» на порожній ком
     // Фантомної позиції «я» у списку немає: лишається порожній стан комори.
     expect(screen.queryByLabelText("Редагувати я")).not.toBeInTheDocument();
     expect(screen.queryByText("Моя комора")).not.toBeInTheDocument();
-    expect(screen.getByText("Продуктів удома ще немає")).toBeInTheDocument();
+    expect(screen.getByText("У коморі ще немає продуктів")).toBeInTheDocument();
   });
 
   it("далі набір триває: наступні символи теж лягають у те саме поле", () => {

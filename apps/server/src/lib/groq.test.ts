@@ -23,6 +23,40 @@ async function transcribe(
   });
 }
 
+describe("spokenText", () => {
+  it("відкидає фразу, яку Whisper вигадав на тиші", async () => {
+    const { spokenText } = await import("./groq.js");
+    expect(
+      spokenText({
+        text: " Дякую!",
+        segments: [{ text: " Дякую!", no_speech_prob: 0.93 }],
+      }),
+    ).toBe("");
+  });
+
+  it("лишає справжню мову і зшиває сегменти", async () => {
+    const { spokenText } = await import("./groq.js");
+    expect(
+      spokenText({
+        text: " Кава шістдесят гривень. Дякую за перегляд!",
+        segments: [
+          { text: " Кава шістдесят", no_speech_prob: 0.02 },
+          { text: " гривень.", no_speech_prob: 0.05 },
+          { text: " Дякую за перегляд!", no_speech_prob: 0.88 },
+        ],
+      }),
+    ).toBe("Кава шістдесят гривень.");
+  });
+
+  it("без сегментів або без оцінки тиші повертає текст як є", async () => {
+    const { spokenText } = await import("./groq.js");
+    expect(spokenText({ text: "  привіт  " })).toBe("привіт");
+    expect(spokenText({ text: "привіт", segments: [{ text: "привіт" }] })).toBe(
+      "привіт",
+    );
+  });
+});
+
 describe("transcribeAudio", () => {
   const fetchMock = vi.fn();
 

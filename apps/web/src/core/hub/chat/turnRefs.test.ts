@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../lib/hubChatUtils";
+import { historyHasFileContent } from "./fileTurn";
 import {
   TURN_REFS_HEADING,
   TURN_REFS_MAX_CHARS,
@@ -145,5 +146,29 @@ describe("turnRefsField", () => {
         [{ result: "Кафе: 1 грн", ok: true }],
       ),
     ).toEqual({});
+  });
+});
+
+describe("historyHasFileContent", () => {
+  const user = (text: string, attachmentContext?: string) => ({
+    role: "user",
+    text,
+    ...(attachmentContext ? { attachmentContext } : {}),
+  });
+  const bot = (text: string) => ({ role: "assistant", text });
+
+  it("бачить вміст файлу, поки репліка у вікні з 10", () => {
+    const withFile = user("що тут?", "<user_data>чек</user_data>");
+    expect(historyHasFileContent([withFile, bot("це чек"), user("ок")])).toBe(
+      true,
+    );
+    const later = Array.from({ length: 10 }, (_, i) =>
+      i % 2 ? bot(`b${i}`) : user(`u${i}`),
+    );
+    expect(historyHasFileContent([withFile, ...later])).toBe(false);
+  });
+
+  it("без вкладень false", () => {
+    expect(historyHasFileContent([user("привіт"), bot("привіт")])).toBe(false);
   });
 });

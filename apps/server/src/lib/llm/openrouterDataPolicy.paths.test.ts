@@ -19,6 +19,8 @@ vi.hoisted(() => {
   delete process.env["OPENROUTER_DATA_COLLECTION"];
   delete process.env["OPENROUTER_QUANTIZATION_FLOOR"];
   delete process.env["OPENROUTER_IGNORE_PROVIDERS"];
+  delete process.env["OPENROUTER_ZDR"];
+  delete process.env["OPENROUTER_ZDR_EXCLUDE_MODELS"];
 });
 
 const loggerMock = vi.hoisted(() => ({
@@ -50,6 +52,8 @@ const DENY = {
   // Рішення власника 2026-11-19: Baidu обходимо за замовчуванням.
   ignore: ["baidu"],
 };
+/** Дефолт з 2026-12-14: ZDR на кожній моделі поза винятками. */
+const DENY_ZDR = { ...DENY, zdr: true };
 const NO_ENDPOINTS = "No endpoints found matching your data policy";
 
 function sseResponse(): globalThis.Response {
@@ -129,6 +133,7 @@ beforeEach(() => {
   env.OPENROUTER_DATA_COLLECTION = "deny";
   env.OPENROUTER_QUANTIZATION_FLOOR = "fp8";
   env.OPENROUTER_IGNORE_PROVIDERS = ["baidu"];
+  env.OPENROUTER_ZDR = "on";
 });
 
 afterEach(() => {
@@ -136,6 +141,7 @@ afterEach(() => {
   env.OPENROUTER_DATA_COLLECTION = "deny";
   env.OPENROUTER_QUANTIZATION_FLOOR = "fp8";
   env.OPENROUTER_IGNORE_PROVIDERS = ["baidu"];
+  env.OPENROUTER_ZDR = "on";
 });
 
 const CHAT_PAYLOAD = {
@@ -144,7 +150,7 @@ const CHAT_PAYLOAD = {
   messages: [{ role: "user", content: "привіт" }],
 };
 
-describe("provider: deny + квантизація від 8 біт + обхід Baidu на кожному транспорті OpenRouter", () => {
+describe("provider: deny + квантизація від 8 біт + обхід Baidu + ZDR на кожному транспорті OpenRouter", () => {
   it("перший хід чату (стрім /api/v1/messages)", async () => {
     fetchMock.mockResolvedValueOnce(sseResponse());
     const result = await streamFirstTurnToSse({
@@ -162,7 +168,7 @@ describe("provider: deny + квантизація від 8 біт + обхід B
     });
     expect(result.outcome).toBe("ok");
     expect(sentUrl()).toBe("https://openrouter.ai/api/v1/messages");
-    expect(sentBody()["provider"]).toEqual(DENY);
+    expect(sentBody()["provider"]).toEqual(DENY_ZDR);
     expect(sentBody()["stream"]).toBe(true);
   });
 
@@ -170,14 +176,14 @@ describe("provider: deny + квантизація від 8 біт + обхід B
     fetchMock.mockResolvedValueOnce(sseResponse());
     await streamAnthropicToSse(req, makeRes(), "", CHAT_PAYLOAD, "chat");
     expect(sentUrl()).toBe("https://openrouter.ai/api/v1/messages");
-    expect(sentBody()["provider"]).toEqual(DENY);
+    expect(sentBody()["provider"]).toEqual(DENY_ZDR);
   });
 
   it("JSON-шлях чату без стріму (/api/v1/messages)", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(MESSAGES_OK));
     await callAnthropicWithContinuation("", CHAT_PAYLOAD, { endpoint: "chat" });
     expect(sentUrl()).toBe("https://openrouter.ai/api/v1/messages");
-    expect(sentBody()["provider"]).toEqual(DENY);
+    expect(sentBody()["provider"]).toEqual(DENY_ZDR);
   });
 
   it("зір: фото чека (/api/v1/messages з image-блоком)", async () => {
@@ -185,8 +191,27 @@ describe("provider: deny + квантизація від 8 біт + обхід B
     await callReceiptVision({ base64: "abc", mediaType: "image/jpeg" });
     expect(sentUrl()).toBe("https://openrouter.ai/api/v1/messages");
     const body = sentBody();
-    expect(body["provider"]).toEqual(DENY);
+    expect(body["provider"]).toEqual(DENY_ZDR);
     expect(JSON.stringify(body["messages"])).toContain('"type":"image"');
+  });
+
+  it("нативний /api/v1/chat/completions: модель поза винятками несе zdr", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ choices: [{ message: { content: "ok" } }] }),
+    );
+    await new OpenRouterProvider("sk-or-test").generate({
+      model: "google/gemini-3.5-flash-lite",
+      messages: [{ role: "user", content: "x" }],
+      maxTokens: 10,
+    });
+    expect(sentBody()["provider"]).toEqual(DENY_ZDR);
+  });
+
+  it("OPENROUTER_ZDR=off: відкат знімає лише zdr", async () => {
+    env.OPENROUTER_ZDR = "off";
+    fetchMock.mockResolvedValueOnce(jsonResponse(MESSAGES_OK));
+    await callAnthropicWithContinuation("", CHAT_PAYLOAD, { endpoint: "chat" });
+    expect(sentBody()["provider"]).toEqual(DENY);
   });
 
   it("нативний /api/v1/chat/completions (коуч, дайджест, Mono, категоризація)", async () => {
@@ -200,11 +225,18 @@ describe("provider: deny + квантизація від 8 біт + обхід B
     });
     expect(r.ok).toBe(true);
     expect(sentUrl()).toBe("https://openrouter.ai/api/v1/chat/completions");
+    // Модель у `OPENROUTER_ZDR_EXCLUDE_MODELS` за замовчуванням: без `zdr`.
     expect(sentBody()["provider"]).toEqual(DENY);
   });
 });
 
 describe("відкати OPENROUTER_DATA_COLLECTION, OPENROUTER_QUANTIZATION_FLOOR і OPENROUTER_IGNORE_PROVIDERS", () => {
+  // Ці кейси міряють три інші осі; ZDR тримає `deny` навіть при `allow`,
+  // тож тут вісь ZDR вимкнено, щоб відкати було видно окремо.
+  beforeEach(() => {
+    env.OPENROUTER_ZDR = "off";
+  });
+
   it("лише allow: лишаються quantizations і ignore", async () => {
     env.OPENROUTER_DATA_COLLECTION = "allow";
     fetchMock.mockResolvedValueOnce(jsonResponse(MESSAGES_OK));
@@ -340,7 +372,7 @@ describe("404 «No endpoints found matching your data policy»", () => {
     });
     expect(response?.status).toBe(404);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(sentBody()["provider"]).toEqual(DENY);
+    expect(sentBody()["provider"]).toEqual(DENY_ZDR);
     expect(loggerMock.warn).toHaveBeenCalledWith(
       expect.objectContaining({
         msg: "openrouter_data_policy_no_endpoints",
@@ -349,7 +381,7 @@ describe("404 «No endpoints found matching your data policy»", () => {
     );
   });
 
-  it("стрім першого ходу: причина в лозі, кожна спроба теж із deny", async () => {
+  it("стрім першого ходу: причина в лозі, кожна спроба теж із deny і zdr", async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(
         jsonResponse(
@@ -380,7 +412,7 @@ describe("404 «No endpoints found matching your data policy»", () => {
     ).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     for (let i = 0; i < fetchMock.mock.calls.length; i++) {
-      expect(sentBody(i)["provider"]).toEqual(DENY);
+      expect(sentBody(i)["provider"]).toEqual(DENY_ZDR);
     }
     expect(loggerMock.warn).toHaveBeenCalledWith(
       expect.objectContaining({

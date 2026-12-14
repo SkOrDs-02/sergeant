@@ -3,7 +3,7 @@
 import type { LegalDocument } from "./legalDocumentTypes";
 import { EFFECTIVE_DATE, PRIVACY_EMAIL } from "./legalShared";
 
-const LAST_UPDATED = "25 листопада 2026";
+const LAST_UPDATED = "14 грудня 2026";
 
 export const cookiesDocument: LegalDocument = {
   eyebrow: "Cookie Policy",
@@ -37,7 +37,7 @@ export const cookiesDocument: LegalDocument = {
         "• Локальні ключі стану у localStorage та IndexedDB: обрані модулі, тема, мова, стан онбордингу, чернетки й кеш даних модулів. Живуть у пристрої, доки ти не очистиш дані сайту.",
         "• Кеш service worker: офлайн-доступ до статичних ресурсів і останнього стану, керується браузером.",
         "• Push-токени Firebase та APNs: у браузері або ОС, для надсилання пушів за твоєю згодою.",
-        "Захист від CSRF реалізований не через cookie, а через обовʼязковий заголовок запиту й перевірку джерела, окремої cookie для цього немає.",
+        "Захист від CSRF тримається на обовʼязковому заголовку запиту й перевірці джерела, окремої cookie для цього немає.",
       ],
     },
     {

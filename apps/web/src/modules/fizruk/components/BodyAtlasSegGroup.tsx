@@ -1,9 +1,8 @@
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 
 /**
- * Режим і бік атласу: взаємовиключний вибір без пігулок. Трек із межею
- * контролу (`border-control`) і фоном сторінки, щоб необраний сегмент
- * (`bg-panel`) не зливався з панеллю картки й читався як кнопка.
+ * Режим і бік атласу: radiogroup у вигляді `Segmented`, як вкладки інших
+ * модулів (рішення власника 2026-12-14: один стиль перемикачів скрізь).
  */
 export function BodyAtlasSegGroup<T extends string>({
   options,
@@ -19,7 +18,7 @@ export function BodyAtlasSegGroup<T extends string>({
   return (
     <ChoiceGroup<T>
       ariaLabel={ariaLabel}
-      className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-lg border border-control bg-bg p-0.5"
+      variant="segment"
       items={options.map((option) => ({
         value: option.id,
         label: option.label,

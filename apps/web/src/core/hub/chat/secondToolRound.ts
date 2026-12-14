@@ -14,6 +14,7 @@ import {
   getToolModule,
   isStateMutatingTool,
   requiresConfirmation,
+  requiresConfirmationOnFileTurn,
 } from "@sergeant/shared";
 import { logger } from "@shared/lib";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -42,10 +43,13 @@ type ToastApi = Parameters<typeof showUndoToast>[0];
  */
 export function destructiveConfirmItems(
   toolCalls: readonly ToolCallEnvelope[],
-  opts: { userMessage?: string } = {},
+  opts: { userMessage?: string; fileTurn?: boolean } = {},
 ): Array<{ name: string; summary?: string }> {
   return toolCalls
     .filter((tc) => {
+      // Хід із файлом: згоди просить усе, що змінює дані (текст файлу
+      // пише хто завгодно). Виняток для «скасуй» тут не діє.
+      if (opts.fileTurn) return requiresConfirmationOnFileTurn(tc.name);
       if (tc.name === "undo_last_action" && isUndoRequest(opts.userMessage)) {
         return false;
       }
@@ -123,6 +127,8 @@ export async function runSecondToolRound(
     confirm: ConfirmRequest;
     /** Підпис кроку на час виконання (С-1 (б)). */
     onExecuting: (toolNames: string[]) => void;
+    /** Людина приклала до цього ходу файл: згоди просить будь-який запис. */
+    fileTurn?: boolean;
   },
 ): Promise<SecondRoundOutcome> {
   const parsed = parseToolCalls(data.tool_calls);
@@ -134,7 +140,9 @@ export async function runSecondToolRound(
     return { kind: "invalid" };
   }
   const toolCalls = parsed.value;
-  const confirmItems = destructiveConfirmItems(toolCalls);
+  const confirmItems = destructiveConfirmItems(toolCalls, {
+    fileTurn: deps.fileTurn ?? false,
+  });
   if (confirmItems.length > 0 && !(await deps.confirm(confirmItems))) {
     return { kind: "cancelled" };
   }

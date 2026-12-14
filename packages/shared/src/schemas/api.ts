@@ -2526,6 +2526,33 @@ export const TranscribeResponseSchema = z.object({
 });
 export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
 
+// ────────────────────── Speech (озвучка відповідей чату) ───────────────────
+// `POST /api/speech`: текст відповіді чату → mp3 голосом ElevenLabs. Успішна
+// відповідь бінарна (`audio/mpeg`), тому схеми відповіді немає.
+
+/** Стеля моделі `eleven_flash_v2_5` на один запит (документація ElevenLabs). */
+export const SPEECH_MAX_TEXT_LENGTH = 40_000;
+
+/** Провайдери озвучки, яких уміє сервер (`apps/server/src/modules/speech`). */
+export const SPEECH_PROVIDER_IDS = ["elevenlabs", "gemini", "soniox"] as const;
+export type SpeechProviderId = (typeof SPEECH_PROVIDER_IDS)[number];
+
+export const SpeechRequestSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SPEECH_MAX_TEXT_LENGTH)
+    .describe("Текст для озвучки, уже без markdown-розмітки."),
+  provider: z
+    .enum(SPEECH_PROVIDER_IDS)
+    .optional()
+    .describe(
+      "Тимчасово, на час порівняння провайдерів: хто озвучує. Без поля сервер бере типового (`SPEECH_PROVIDER`).",
+    ),
+});
+export type SpeechRequest = z.infer<typeof SpeechRequestSchema>;
+
 // ────────────────────── Web Vitals ingestion ────────────────────────────────
 // `POST /api/metrics/web-vitals` — анонімний beacon-endpoint, приймає батч
 // Core Web Vitals замірів. Server завжди відповідає 204 No Content.

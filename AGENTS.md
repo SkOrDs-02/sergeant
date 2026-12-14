@@ -1,6 +1,6 @@
 ﻿# Agents in Sergeant
 
-> **Last touched:** 2026-12-14 by @claude (довгі тире прибрано з тексту, крім заголовків Hard Rules у таблиці; шапка скорочена до останнього запису, історія стель JS/eager у [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md); харнес 8.21.0). **Next review:** 2027-01-09.
+> **Last touched:** 2026-12-14 by @claude (автодеплой прибиває коміт у Coolify, прогони `main` не витісняють один одного; раніше того ж дня абзац «Ревю PR»: REVIEW.md, CI-рецензент ai-review.yml і гейт pr-size.yml; раніше того ж дня довгі тире прибрано з тексту, крім заголовків Hard Rules у таблиці; шапка скорочена до останнього запису, історія стель JS/eager у [`bundle-budget-ratchet-log.md`](./docs/work/specs/tech-debt/bundle-budget-ratchet-log.md); харнес 8.21.0). **Next review:** 2027-01-09.
 > **Status:** Active
 
 > **If you are an agent:** start with `.agents/skills/sergeant-start-here/SKILL.md`, then load one owner skill for the primary touched surface. Load extra workflow/squad/helper skills only when `docs/start/agents/agent-workflows.md` or the routing catalog explicitly says to. The routing catalog lives in `docs/start/agents/agent-skills-catalog.md`.
@@ -232,6 +232,8 @@ Bitbucket (`skords01/sergeant`, remote `bitbucket`) був основою 2026-0
 
 **PR створюється через `gh pr create`** (CLI залогінений на власника). Тіло за шаблоном вище; кирилицю передавай файлом (`--body-file`). Агент відкриває PR як draft; draft -> ready і мерж - рішення власника.
 
+**Ревю PR.** Рубрика для всіх рецензентів одна: [`REVIEW.md`](./REVIEW.md). CI-рецензент [`ai-review.yml`](./.github/workflows/ai-review.yml) (Claude з лінзами `.claude/agents/*-reviewer.md`) запускається сам при відкритті PR і переведенні в ready, повторно за коментарем `@claude review`; мерж не блокує. Агент-автор виправляє BLOCKER і WARNING, відповідає на QUESTION і просить повторне ревю щонайбільше двічі, далі вирішує власник ([`REVIEW.md` § 8](./REVIEW.md#8-петля-автор--рецензент)). М'який гейт [`pr-size.yml`](./.github/workflows/pr-size.yml) попереджає про PR понад 40 файлів або 1 500 рядків для ревю.
+
 Захист `main` на GitHub: заборонені force-push і видалення, required-чеки `check`, `Critical-flow E2E (Playwright)`, `Migration lint (AGENTS rule #4)`, `Migration down drill (AGENTS rule #4)`, `Commit messages (commitlint)` і `Secret scan (gitleaks)` (з 2026-10-01; `Lighthouse CI` прибрано, бо на PR він не запускається). Required-чек звіряється з `name:` джоби буквально: перейменував джобу в `ci.yml` - онови список у налаштуваннях `main` тим самим кроком, інакше PR чекатимуть на чек, якого більше немає. Апрувів не вимагається.
 
 **Власник мерджить швидко, часто поки сесія ще працює.** Перед тим, як дописати щось у свою гілку, звір стан PR (`gh pr view <n> --json state`): якщо його вже змерджено, коміт доїде в гілку, але в `main` не потрапить, а `git push` при цьому скаже `ok`. Тоді нова гілка від свіжого `main` і cherry-pick. Механічної перевірки в хуку більше немає: вона читала Bitbucket API і знята разом із переїздом.
@@ -263,7 +265,8 @@ Bitbucket (`skords01/sergeant`, remote `bitbucket`) був основою 2026-0
 Назва секції історична: з 2026-09-30 бекенд **автодеплоїться**, але лише після зеленого CI ([ADR-0102](./docs/governance/adr/0102-github-actions-ci-and-autodeploy.md)). Міграції їдуть в ENTRYPOINT образу, тож кожен деплой застосовує схему з нового коду на живій базі, і гейт тут обовʼязковий.
 
 - **Тригер:** push у `main` -> джоба `deploy-api` у [`ci.yml`](./.github/workflows/ci.yml) з `needs: [check, critical-flow, migration-lint, migration-down-drill]` -> reusable [`deploy-api.yml`](./.github/workflows/deploy-api.yml). Власного `on: push` він не має, щоб не обійти гейт.
-- **Умови:** секрети репо `COOLIFY_URL` і `COOLIFY_TOKEN` задані (інакше зелений пропуск); `main` ще на цьому коміті (Coolify збирає голову гілки, тож новіший коміт задеплоїть його власний CI); від коміту в проді змінились шляхи, що потрапляють в образ.
+- **Умови:** секрети репо `COOLIFY_URL` і `COOLIFY_TOKEN` задані (інакше зелений пропуск); прод не на цьому коміті і не на новішому, що його містить (прогони CI закінчуються не по порядку); від коміту в проді змінились шляхи, що потрапляють в образ. Що `main` уже пішов далі, не причина пропускати: до 2026-12-14 це було умовою, і при мержах частіших за прогін CI бекенд не доїжджав зовсім.
+- **Коміт прибито:** перед деплоєм джоба виставляє в Coolify `git_commit_sha` = `github.sha`, після деплою (і після падіння теж) повертає `HEAD`, тож ручний деплой збирає голову `main`, як і раніше. Прогони CI на `main` мають групу concurrency на коміт: спільна група тримала лише один очікуваний прогін і витісняла решту, навіть із `cancel-in-progress: false`.
 - **Перевірка:** статус деплою по uuid = `finished`, **задеплоєний коміт = `github.sha`**, `/health` = 200. Інакше джоба червона. Деплой коротший за хвилину найчастіше означає, що зібрано вже задеплоєний коміт, тому звіряється коміт, а не статус.
 - Фронт web і лендінг викочує сам Vercel з `main` (див. § Deployment), не CI.
 

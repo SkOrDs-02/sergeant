@@ -67,6 +67,7 @@ export function AssetsTable({
           Додавання - лише кутова кнопка з аркушем джерел (redesign v3.2,
           позиція 02), без «+ Актив» / «+ Пасив» над списком. */}
       <AddAction
+        hidden={state.showAssetForm || state.showDebtForm || state.showRecvForm}
         sources={[
           {
             id: "asset",

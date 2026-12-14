@@ -455,9 +455,9 @@ export function CrossModuleLinkCard({
           {days && days.length > 0 && (
             <>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="mt-2 -ml-2"
+                className="mt-2"
                 aria-expanded={daysOpen}
                 onClick={() => setDaysOpen((v) => !v)}
               >
