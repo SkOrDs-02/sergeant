@@ -73,7 +73,7 @@ export const BarcodeProductSchema = z.object({
   carbs_100g: z.number().nullable(),
   servingSize: z.string().nullable(),
   servingGrams: z.number().nullable(),
-  source: z.enum(["off", "usda", "upcitemdb", "silpo"]),
+  source: z.enum(["off", "usda", "upcitemdb", "silpo", "zakaz"]),
   // `partial` is only set by UPCitemdb today (macros missing, serving
   // present); keep optional (not nullable) to avoid forcing other sources
   // to emit it explicitly.

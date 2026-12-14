@@ -30,6 +30,7 @@ import { logger } from "../../obs/logger.js";
  */
 const SOURCE_PRIORITY: readonly BarcodeProduct["source"][] = [
   "off",
+  "zakaz",
   "usda",
   "upcitemdb",
 ];

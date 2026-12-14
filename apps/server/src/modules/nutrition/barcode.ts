@@ -25,6 +25,7 @@ import {
   isSilpoConnectedUser,
   lookupSilpoBarcode,
 } from "../silpo/foodSource.js";
+import { lookupZakazBarcode } from "./zakazLookup.js";
 import {
   consumeUpstreamBudgetOrThrow,
   UPSTREAM_BUDGET_EXHAUSTED,
@@ -425,7 +426,7 @@ async function lookupUPCitemdb(
 // Handler
 // ──────────────────────────────────────────────────────────────────────────────
 /**
- * GET /api/barcode?barcode=... — каскадний lookup через OFF → USDA →
+ * GET /api/barcode?barcode=... — каскадний lookup через OFF → zakaz.ua → USDA →
  * UPCitemdb → Silpo (четверте джерело, лише для юзера зі звʼязаним акаунтом
  * — `modules/silpo/foodSource.ts`). Middleware-и роутера (`setModule`,
  * `rateLimitExpress`) забезпечують module-tag і rate-limit; тут лише
@@ -540,7 +541,7 @@ export default async function handler(
   const silpoConnected = userId ? await isSilpoConnectedUser(userId) : false;
 
   try {
-    // Cascade: OFF → USDA → UPCitemdb → Silpo
+    // Cascade: OFF → zakaz.ua → USDA → UPCitemdb → Silpo
     let product: NormalizedProduct | null = null;
     let upstreamThrew = false;
     // OFF відповів (hit чи авторитетний miss), а не кинув.
@@ -559,6 +560,10 @@ export default async function handler(
     } catch (e) {
       noteThrow(e);
     }
+    // zakaz.ua одразу після OFF: на українських кодах USDA і UPCitemdb
+    // дають нуль (замір 2026-12-13), тож він береже їхні квоти. Бонусне
+    // джерело за вимикачем, ніколи не кидає (`zakazLookup.ts`).
+    if (!product) product = await lookupZakazBarcode(barcode);
     if (!product) {
       try {
         product = await lookupUSDA(barcode);

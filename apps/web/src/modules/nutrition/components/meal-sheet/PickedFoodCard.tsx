@@ -215,6 +215,11 @@ export function PickedFoodCard({
                 · Open Food Facts
               </span>
             )}
+            {pickedFood.source === "zakaz" && (
+              <span className="ml-1 text-style-caption font-normal text-subtle">
+                · zakaz.ua
+              </span>
+            )}
           </div>
           <div className="text-style-caption text-muted mt-0.5 tabular-nums">
             <Measure
