@@ -565,7 +565,8 @@ wipe|sync-state|receipts|receipts/:id` + реєстрація в `routes/index.t
 Checkout/оплата — завжди за людиною (tool у MCP відсутній); live-прогін
 кошика на реальному акаунті — після merge (превʼю/запис верифіковані
 моками за живими формами зі спайку §0). Трек H (тижневий агент
-закупівлі) не стартував — окреме рішення founder-а після тестування G.
+закупівлі): рішення founder-а 2026-12-14 (OD-7) робимо, окрема спека
+[`silpo-weekly-shopping-agent.md`](./silpo-weekly-shopping-agent.md).
 
 ### Колізія з receipt-scan при злитті з main (2026-08-18)
 
