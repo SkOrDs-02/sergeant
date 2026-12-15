@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.24.1",
+  "current": "8.25.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1064,6 +1064,14 @@
       "releasedAt": "2026-12-14",
       "changes": [
         "add-hubchat-tool.md переписано як стандарт інструмента чату; sergeant-module-ai, ai-owner, chat/CLAUDE.md і REVIEW.md посилаються на нього замість власних списків"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.25.0": {
+      "releasedAt": "2026-12-14",
+      "changes": [
+        "agent PRs merge via auto-merge.yml by risk tier (REVIEW.md § 10): risk-tier.yml, AI review verdict status, ai-autofix.yml for red CI and review findings; AGENTS.md, owner-working-protocol and sergeant-pr-ship updated (agent marks ready)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
