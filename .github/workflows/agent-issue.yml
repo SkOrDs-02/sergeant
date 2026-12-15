@@ -77,7 +77,7 @@ jobs:
           can_write "$AUTHOR" || refuse "issue відкрив не учасник з правом запису, а агент виконує лише їхні задачі. Скопіюй суть у новий issue."
           [ "$HAS_TOKENS" = "true" ] || refuse "немає секрету CLAUDE_CODE_OAUTH_TOKEN або AUTOMERGE_TOKEN."
           open=$(gh api --paginate "repos/${repo}/pulls?state=open&per_page=100" --jq \
-            ".[] | select(.head.ref | startswith(\"claude/issue-${N}-\")) | .html_url" | head -n1)
+            ".[] | select(.head.ref | startswith(\"claude/issue-${N}-\")) | .html_url" | awk 'NR == 1')
           [ -z "$open" ] || refuse "для цього issue вже відкрито PR ${open}."
           # run=true до зміни міток: якщо далі щось упаде, publish усе одно
           # напише в issue і зніме мітки.
@@ -251,7 +251,7 @@ jobs:
           for f in questions.md pr-title.txt pr-body.md summary.md; do
             [ -f "/tmp/out/$f" ] && cp "/tmp/out/$f" /tmp/texts/
           done
-          if ! gitleaks dir --redact --no-banner --exit-code 1 /tmp/texts >/dev/null 2>&1; then
+          if ! gitleaks dir --redact --no-banner --ignore-gitleaks-allow --exit-code 1 /tmp/texts >/dev/null 2>&1; then
             say "Скан секретів знайшов збіг у текстах агента, нічого не опубліковано. Деталі: ${run_url}"
             exit 1
           fi
@@ -282,7 +282,15 @@ jobs:
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1
           fi
-          if ! gitleaks git --log-opts="${BASE}..HEAD" --redact --no-banner --exit-code 1 . >/dev/null 2>&1; then
+          # Конфіг і ignore gitleaks лише з BASE (main), не з коміту агента: інакше
+          # він міг би послабити скан. gitleaks читає .gitleaksignore з робочої
+          # теки, тож підміняємо його там довіреною копією.
+          mkdir -p /tmp/gl
+          git show "${BASE}:.gitleaks.toml" > /tmp/gl/config.toml 2>/dev/null || printf '[extend]\nuseDefault = true\n' > /tmp/gl/config.toml
+          git show "${BASE}:.gitleaksignore" > /tmp/gl/ignore 2>/dev/null || : > /tmp/gl/ignore
+          cp /tmp/gl/config.toml .gitleaks.toml && cp /tmp/gl/ignore .gitleaksignore
+          if ! gitleaks git --log-opts="${BASE}..HEAD" --config /tmp/gl/config.toml --gitleaks-ignore-path /tmp/gl/ignore \
+            --ignore-gitleaks-allow --redact --no-banner --exit-code 1 . >/dev/null 2>&1; then
             say "Скан секретів знайшов збіг у комітах агента, PR не відкрито. Деталі: ${run_url}"
             exit 1
           fi

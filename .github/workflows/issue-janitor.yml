@@ -93,10 +93,16 @@ jobs:
               close)
                 # Мітку захисту могли поставити вже після збору даних.
                 keep=$(node -e 'import("./scripts/ci/issue-janitor.mjs").then(m => console.log(m.KEEP.join(" ")))')
-                now=$(gh api "repos/${repo}/issues/${n}" --jq '[.labels[].name] | join(" ")')
+                cur=$(gh api "repos/${repo}/issues/${n}")
+                now=$(jq -r '[.labels[].name] | join(" ")' <<< "$cur")
+                # Як у планувальнику: security на issue бота не захищає.
+                bot=$(jq -r '.user.type == "Bot"' <<< "$cur")
                 skip=false
-                for k in $keep; do [[ " $now " == *" $k "* ]] && skip=true; done
-                if [ "$skip" = "true" ] && [ "$(jq -r '.addLabels // [] | index("duplicate")' <<< "$a")" = "null" ]; then
+                for k in $keep; do
+                  [ "$k" = "security" ] && [ "$bot" = "true" ] && continue
+                  [[ " $now " == *" $k "* ]] && skip=true
+                done
+                if [ "$skip" = "true" ]; then
                   echo "#${n}: пропущено, з'явилась мітка захисту"; continue
                 fi
                 for l in $(jq -r '.addLabels // [] | .[]' <<< "$a"); do
