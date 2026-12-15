@@ -621,3 +621,52 @@ describe("data-08: debts built on the canonical SQLite cache", () => {
     });
   });
 });
+
+describe("markDebtPaid без суми гасить залишок, а не повну суму", () => {
+  const writtenExpense = () =>
+    (
+      mockWrite.mock.calls.find(
+        (c) => c[0] === "finyk_manual_expenses_v1",
+      )![1] as Array<{ amount: number }>
+    )[0]!;
+
+  it("частково сплачений борг: витрата на залишок 400, а не на 1000", () => {
+    seedFinykCache({
+      manualDebts: [
+        {
+          id: "d_1",
+          name: "Оренда",
+          totalAmount: 1000,
+          linkedTxIds: ["m_a"],
+          txLinks: { m_a: { role: "payment", amount: 600 } },
+        },
+      ],
+    });
+    const out = markDebtPaid({
+      name: "mark_debt_paid",
+      input: { debt_id: "d_1" },
+    }) as ChatActionUndoableResult;
+    expect(writtenExpense().amount).toBe(400);
+    expect(out.result).toContain("борг закрито");
+  });
+
+  it("борг зі зростанням: 1000 + 500 закривається витратою на 1500", () => {
+    seedFinykCache({
+      manualDebts: [
+        {
+          id: "d_1",
+          name: "Позика",
+          totalAmount: 1000,
+          linkedTxIds: ["m_i"],
+          txLinks: { m_i: { role: "increase", amount: 500 } },
+        },
+      ],
+    });
+    const out = markDebtPaid({
+      name: "mark_debt_paid",
+      input: { debt_id: "d_1" },
+    }) as ChatActionUndoableResult;
+    expect(writtenExpense().amount).toBe(1500);
+    expect(out.result).toContain("борг закрито");
+  });
+});

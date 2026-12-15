@@ -121,7 +121,10 @@ export function markDebtPaid(action: MarkDebtPaidAction): ChatActionResult {
   const payAmount =
     amount != null && Number.isFinite(Number(amount))
       ? Math.abs(Number(amount))
-      : Number(debt.totalAmount) || 0;
+      : // Без суми гасимо залишок, а не повну суму боргу: частково сплачений
+        // борг інакше давав ручну витрату на всю суму, а борг зі зростанням
+        // (`increase`) не закривався.
+        debtRemaining(debt) || Number(debt.totalAmount) || 0;
   if (payAmount <= 0) return "Сума погашення має бути додатною.";
   const txId = `m_${crypto.randomUUID()}`;
   const debtId = debt.id;
