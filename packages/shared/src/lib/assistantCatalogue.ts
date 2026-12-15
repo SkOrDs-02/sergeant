@@ -1355,6 +1355,40 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     requiresOnline: true,
   },
   {
+    id: "build_shopping_list",
+    module: "nutrition",
+    label: "Скласти список покупок",
+    progressLabel: "Складаю список покупок",
+    icon: "shopping-cart",
+    description:
+      "Скласти список покупок з тижневого плану чи збережених рецептів і відняти те, що вже є в коморі.",
+    examples: [
+      "склади список покупок на тиждень",
+      "що купити для борщу й плову",
+    ],
+    prompt: "Склади список покупок з тижневого плану",
+    requiresInput: false,
+    requiresOnline: true,
+  },
+  {
+    id: "add_to_silpo_cart",
+    module: "nutrition",
+    label: "У кошик Сільпо",
+    progressLabel: "Кладу в кошик Сільпо",
+    icon: "shopping-cart",
+    description:
+      "Покласти список покупок у кошик Сільпо після твого підтвердження. Оформлення й оплата лишаються в Сільпо.",
+    examples: [
+      "поклади список покупок у кошик Сільпо",
+      "додай молоко в кошик Сільпо",
+    ],
+    prompt: "Поклади список покупок у кошик Сільпо",
+    requiresInput: false,
+    risky: true,
+    requiresOnline: true,
+    keywords: ["сільпо", "кошик", "замовити", "silpo"],
+  },
+  {
     id: "query_pantry",
     module: "nutrition",
     label: "Що в коморі",

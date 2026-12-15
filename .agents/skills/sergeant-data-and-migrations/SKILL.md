@@ -51,6 +51,7 @@ Sergeant використовує **два шляхи до БД поверх о�
 
 - [docs/start/instructions/add-sql-migration.md](../../../docs/start/instructions/add-sql-migration.md)
 - [docs/start/instructions/pre-merge-migration-checklist.md](../../../docs/start/instructions/pre-merge-migration-checklist.md)
+- [add-sync-table.md](../../../docs/start/instructions/add-sync-table.md): таблиця, що має їхати між пристроями (міграція плюс реєстр синку).
 - [docs/governance/adr/0074-hosting-hetzner-coolify.md](../../../docs/governance/adr/0074-hosting-hetzner-coolify.md) — актуальний backend-хостинг (Hetzner + Coolify); міграції в ENTRYPOINT — [`AGENTS.md`](../../../AGENTS.md) § Deployment
 - [db-index-audit-template.md](../../../docs/start/instructions/db-index-audit-template.md): аудит індексів.
 - [database-backup-restore.md](../../../docs/start/instructions/database-backup-restore.md): бекап і відновлення Postgres на Coolify.

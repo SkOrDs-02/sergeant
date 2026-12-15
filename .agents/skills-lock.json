@@ -39,7 +39,7 @@
     "sergeant-data-and-migrations": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "3f03ee54f95a4f21a2db1f61d6363cff0c6248a9c3a19378cdfc265cd08d9d8e"
+      "computedHash": "a0a88df3c35d8adf46059d2a719437cf7533f63258ce61cc31e2457fdb4fefe2"
     },
     "sergeant-deliver-squad": {
       "source": "local",
@@ -79,7 +79,7 @@
     "sergeant-module-ai": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "a21c7c5be02b307877e8834824dc5ca3d4931bec9515cd19febc3d65e9618735"
+      "computedHash": "ec1ac23dbbba2b77836252aabeb57db767906e8bee3180ff9ab99bcacd6ba158"
     },
     "sergeant-module-billing": {
       "source": "local",
@@ -119,7 +119,7 @@
     "sergeant-module-sync": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "d23d9c875544aa077443a478f66211af12fdf42ed47d1d1ee4a238ff5c1fe761"
+      "computedHash": "3ffa11f5eb83f3943e69f2d3dbe7c08efa6ee84b82cdd42e0f993d3a30312227"
     },
     "sergeant-monorepo-boundaries": {
       "source": "local",

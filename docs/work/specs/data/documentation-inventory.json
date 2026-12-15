@@ -2188,13 +2188,6 @@
       "canonical_owner": "docs/operations/deploy/README.md"
     },
     {
-      "old_path": "docs/operations/deploy/rollback-drill.md",
-      "new_path": "docs/operations/deploy/rollback-drill.md",
-      "action": "keep",
-      "genre": "reference",
-      "canonical_owner": "docs/operations/deploy/rollback-drill.md"
-    },
-    {
       "old_path": "docs/operations/deploy/vercel.md",
       "new_path": "docs/operations/deploy/vercel.md",
       "action": "keep",
@@ -2909,6 +2902,13 @@
       "canonical_owner": "docs/start/instructions/add-sql-migration.md"
     },
     {
+      "old_path": "docs/start/instructions/add-sync-table.md",
+      "new_path": "docs/start/instructions/add-sync-table.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/add-sync-table.md"
+    },
+    {
       "old_path": "docs/start/instructions/audit-ci-gates.md",
       "new_path": "docs/start/instructions/audit-ci-gates.md",
       "action": "keep",
@@ -3194,6 +3194,13 @@
       "action": "keep",
       "genre": "instruction",
       "canonical_owner": "docs/start/instructions/release.md"
+    },
+    {
+      "old_path": "docs/start/instructions/rerecord-ai-eval.md",
+      "new_path": "docs/start/instructions/rerecord-ai-eval.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/rerecord-ai-eval.md"
     },
     {
       "old_path": "docs/start/instructions/restore-from-backup.md",
