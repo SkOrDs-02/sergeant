@@ -85,6 +85,7 @@ export function useSessionItemEditing({
       const cf = recoveryConflictsForExercise(
         {
           exerciseId: exercise.id,
+          primaryGroup: exercise.primaryGroup,
           muscles: {
             primary: exercise.muscles?.primary ?? [],
             secondary: exercise.muscles?.secondary ?? [],

@@ -6,7 +6,7 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { cn } from "@shared/lib/ui/cn";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import { PRIMARY_GROUP_ORDER, type FizrukData } from "@sergeant/fizruk-domain";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 
@@ -59,24 +59,6 @@ type Step = "choose" | "pick";
  * search input is kept sticky at the top of the body so it never
  * scrolls out of view.
  */
-
-// Canonical primary-group order, mirrors `WorkoutCatalogSection` /
-// `Workouts.tsx` `grouped` factory. Keep in sync if either side moves.
-const PRIMARY_GROUP_ORDER = [
-  "chest",
-  "back",
-  "shoulders",
-  "biceps",
-  "triceps",
-  "forearms",
-  "core",
-  "quadriceps",
-  "hamstrings",
-  "calves",
-  "glutes",
-  "full_body",
-  "cardio",
-];
 
 export function QuickStartSheet({
   open,

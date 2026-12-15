@@ -26,7 +26,16 @@ describe("parseLocalDate", () => {
   it("falls back to today (midnight) for missing or malformed input", () => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    for (const bad of [null, undefined, "", "not-a-date", "1969-01-01"]) {
+    for (const bad of [
+      null,
+      undefined,
+      "",
+      "not-a-date",
+      "1969-01-01",
+      "2026-13-99",
+      "2026-02-30",
+      "2026-00-10",
+    ]) {
       const d = parseLocalDate(bad as string);
       expect(d.getTime()).toBe(today.getTime());
     }

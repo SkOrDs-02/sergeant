@@ -509,6 +509,7 @@ describe("stripHealthFromCoachInput", () => {
     expect(d?.fizruk).toBeNull();
     expect(d?.nutrition).toBeNull();
     expect(d?.correlations).toEqual([]);
+    expect(d?.overallRecommendations).toEqual([]);
     expect(d?.finyk?.summary).toBe("фінанси");
     expect(d?.routine?.summary).toBe("звички");
     // вхід не мутовано

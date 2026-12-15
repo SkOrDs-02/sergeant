@@ -33,11 +33,11 @@
 - [#78](https://bitbucket.org/skords01/sergeant/pull-requests/78) — fix(web): копі сайту за аудитом: глосарій, жаргон, факт у Політиці приватності _(2026-09-26)_
 - [#61](https://bitbucket.org/skords01/sergeant/pull-requests/61) — docs(docs): синк реєстру PR (#41-#64) _(2026-09-26)_
 
-## 🔵 В роботі — 46 відкритих документів
+## 🔵 В роботі — 49 відкритих документів
 
 | Трекер        | Відкрито |
 | ------------- | -------- |
-| Активні спеки | 46       |
+| Активні спеки | 49       |
 
 **Найактивніше (8, за останніми PR):**
 
@@ -45,10 +45,10 @@
 - [`work/specs/tech-debt/frontend.md`](./work/specs/tech-debt/frontend.md) — Frontend Tech Debt — Sergeant Web — Active _(Активні спеки)_
 - [`work/specs/tech-debt/backend.md`](./work/specs/tech-debt/backend.md) — Backend Tech Debt Inventory — Active _(Активні спеки)_
 - [`work/specs/launch/product-os/ftux-master-tracker.md`](./work/specs/launch/product-os/ftux-master-tracker.md) — FTUX Master Tracker — стан, проблеми, план — Active — **single source of truth** для First-Time User Experience. _(Активні спеки)_
+- [`work/specs/audits/2026-12-15-llm-data-masking-audit.md`](./work/specs/audits/2026-12-15-llm-data-masking-audit.md) — Аудит маскування даних на дорозі до AI (2026-12-15) — Active - закрито кодом: M1, M3, M4a, M4c, M6a, M10, M12 (нові записи), M13, M14a; закрито кодом у веб-частині, що їде ок _(Активні спеки)_
 - [`work/specs/finyk-smart-categorization.md`](./work/specs/finyk-smart-categorization.md) — SPEC: Розумна категоризація банківських операцій Фініка — Active _(Активні спеки)_
 - [`work/specs/audits/2026-11-25-copy-visual-audit.md`](./work/specs/audits/2026-11-25-copy-visual-audit.md) — Візуальний аудит тексту після вичитки копії (PR #1724) — Draft _(Активні спеки)_
 - [`work/specs/audits/2026-10-01-full-app-audit/domain-logic.md`](./work/specs/audits/2026-10-01-full-app-audit/domain-logic.md) — Аудит 2026-10-01 · Логіка доменів — Active. 67 кластерів (90 знахідок) за першопричиною. Загальний план, метод і обмеження — у _(Активні спеки)_
-- [`work/specs/audits/2026-10-01-full-app-audit/reliability.md`](./work/specs/audits/2026-10-01-full-app-audit/reliability.md) — Аудит 2026-10-01 · Надійність, продуктивність, експлуатація — Active. 64 кластери (91 знахідка) за першопричиною. Загальний план, метод і обмеження — у _(Активні спеки)_
 
 ## ⏭️ Наступний крок / заблоковано
 

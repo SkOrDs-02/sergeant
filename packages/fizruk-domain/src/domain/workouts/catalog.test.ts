@@ -68,11 +68,12 @@ describe("filterExercisesBySearch", () => {
         .map((x) => x.id)
         .sort(),
     ).toEqual(["bench", "pushup"]);
+    // Підпис групи береться з мапи каталогу, коли в записі його немає.
     expect(
       filterExercisesBySearch(POOL, "груди")
         .map((x) => x.id)
         .sort(),
-    ).toEqual(["bench"]);
+    ).toEqual(["bench", "pushup"]);
   });
 
   it("returns a copy when the query is empty", () => {

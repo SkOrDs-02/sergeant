@@ -14,6 +14,7 @@ import {
 import {
   isSetCompleted,
   isWorkingSet,
+  positiveOrZero,
   type CompletableSet,
 } from "./setCompletion.js";
 
@@ -34,11 +35,6 @@ export interface RecordWorkoutLike {
   readonly [key: string]: unknown;
 }
 
-function num(v: unknown): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
 /** Значення підходу за лічильною величиною часу чи дистанції; інакше `null`. */
 export function setMeasureValue(
   set: RecordSetLike | null | undefined,
@@ -49,7 +45,7 @@ export function setMeasureValue(
   if (dim === "reps" || !set || !isWorkingSet(set, item)) return null;
   return {
     dimension: dim,
-    value: num(dim === "time" ? set.durationSec : set.distanceM),
+    value: positiveOrZero(dim === "time" ? set.durationSec : set.distanceM),
   };
 }
 
@@ -79,7 +75,7 @@ export function sumCompletedSets(
     if (!s || !isSetCompleted(s, item)) continue;
     if (s[field] === undefined || s[field] === null) continue;
     any = true;
-    total += num(s[field]);
+    total += positiveOrZero(s[field]);
   }
   return any ? total : null;
 }

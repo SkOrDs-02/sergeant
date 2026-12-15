@@ -12,6 +12,9 @@
  * отримує `skipped` і моделі не коштує. Так старий клієнт із вужчим
  * каталогом не палить виклики на те, що вже вирішено.
  *
+ * Опис переказу з імʼям людини отримує `skipped` так само: спільний кеш
+ * чужих імен не зберігає.
+ *
  * Кеш спільний і без посилань на користувача: `req.user` тут не читається.
  * AI-квоту не списує; ліміти ставить роутер.
  */
@@ -27,6 +30,7 @@ import {
   type MerchantCategoryResolveEntry,
 } from "@sergeant/shared/schemas";
 import { parseBody } from "../../../http/validate.js";
+import { hasTransferParty } from "../../../lib/llmRedaction.js";
 import { logger } from "../../../obs/logger.js";
 import { lookupMerchantCategories } from "./cache.js";
 import { getMerchantCategoryResolver } from "./resolver.js";
@@ -49,8 +53,12 @@ export async function resolveMerchantCategoriesHandler(
   const keyed = merchants.map((m) => {
     const merchantKey = normalizeMerchantKey(m.description);
     const mcc = m.mcc ?? null;
+    // Переказ від людини чи людині («Від: Олена Ш.») не мерчант: ключ з
+    // іменем не має осідати у спільному кеші й іти моделі (аудит M12).
     const askable =
-      merchantKey !== "" && getCategory(m.description, mcc ?? 0).id === "other";
+      merchantKey !== "" &&
+      !hasTransferParty(m.description) &&
+      getCategory(m.description, mcc ?? 0).id === "other";
     return { merchantKey, askable };
   });
 

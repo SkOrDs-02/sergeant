@@ -6,11 +6,13 @@
  * DOM-free.
  */
 
+import { MOBILITY_GROUP } from "../constants.js";
+
 /**
  * Стандартний час відпочинку (секунди) за категорією вправи.
  *  - compound: chest/back/legs/glutes/full_body
  *  - isolation: shoulders/arms/core
- *  - cardio: cardio
+ *  - cardio: cardio, mobility
  */
 export const REST_DEFAULTS = {
   compound: 90,
@@ -33,7 +35,8 @@ const ISOLATION_GROUPS = [
   "core",
   "calves",
 ];
-const CARDIO_GROUPS = ["cardio"];
+// Розтяжка не потребує паузи силового підходу: найкоротша з наявних категорій.
+const CARDIO_GROUPS = ["cardio", MOBILITY_GROUP];
 
 export type RestCategory = keyof typeof REST_DEFAULTS;
 

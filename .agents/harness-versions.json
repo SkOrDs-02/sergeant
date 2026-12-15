@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.28.0",
+  "current": "8.31.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1096,6 +1096,30 @@
       "releasedAt": "2026-12-15",
       "changes": [
         "плейбуки add-sync-table (нова таблиця в синку: 15 місць, які без гейта) і rerecord-ai-eval (перезапис касет стенду вибору інструментів); посилання з sergeant-module-sync, sergeant-data-and-migrations, sergeant-module-ai"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.29.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "bump from 8.28.0 -> 8.29.0: AGENTS.md modified"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.30.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "AGENTS.md § Прод не оновлюється сам: deploy-api викочує найновіший коміт main із зеленими обовʼязковими джобами (checks: read), а не конче свій"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.31.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "AGENTS.md скорочено до правил і маршрутів (323 -> 200 рядків, 69 -> 25 КБ): конфіг харнесів у docs/start/agents/harness-config.md, хости коду й захист main у docs/operations/deploy/git-hosting.md, конвеєр деплою в docs/operations/deploy/deploy-pipeline.md, тач-таргети в apps/web/AGENTS.md, уроки ратчетів у bundle-budget-ratchet-log.md, кешування лінту в sergeant-tech-debt"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

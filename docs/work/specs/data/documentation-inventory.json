@@ -2167,6 +2167,20 @@
       "canonical_owner": "docs/open-work.md"
     },
     {
+      "old_path": "docs/operations/deploy/deploy-pipeline.md",
+      "new_path": "docs/operations/deploy/deploy-pipeline.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/deploy-pipeline.md"
+    },
+    {
+      "old_path": "docs/operations/deploy/git-hosting.md",
+      "new_path": "docs/operations/deploy/git-hosting.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/git-hosting.md"
+    },
+    {
       "old_path": "docs/operations/deploy/monorepo-deploy-filtering.md",
       "new_path": "docs/operations/deploy/monorepo-deploy-filtering.md",
       "action": "keep",
@@ -2711,6 +2725,13 @@
       "action": "keep",
       "genre": "reference",
       "canonical_owner": "docs/start/agents/decisions.md"
+    },
+    {
+      "old_path": "docs/start/agents/harness-config.md",
+      "new_path": "docs/start/agents/harness-config.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/start/agents/harness-config.md"
     },
     {
       "old_path": "docs/start/agents/harness-golden-tasks.json",
@@ -4029,6 +4050,20 @@
       "canonical_owner": "docs/work/specs/audits/2026-11-29-finyk-full-review.md"
     },
     {
+      "old_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
+      "new_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md",
+      "new_path": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "new_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "action": "keep",
@@ -4883,6 +4918,13 @@
       "canonical_owner": "docs/work/specs/fizruk-activity-logging.md"
     },
     {
+      "old_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "new_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-catalogs-and-stress.md"
+    },
+    {
       "old_path": "docs/work/specs/fizruk-edit-finished-workout.md",
       "new_path": "docs/work/specs/fizruk-edit-finished-workout.md",
       "action": "keep",
@@ -5252,6 +5294,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/nutrition-norm-without-login.md"
+    },
+    {
+      "old_path": "docs/work/specs/nutrition-photo-training-dataset.md",
+      "new_path": "docs/work/specs/nutrition-photo-training-dataset.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-photo-training-dataset.md"
     },
     {
       "old_path": "docs/work/specs/nutrition-plan-cross-device.md",

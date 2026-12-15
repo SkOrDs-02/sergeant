@@ -29,7 +29,14 @@ export function clipText(
   x: unknown,
   max: number = LLM_BOUNDS.shortText,
 ): string {
-  const str = x == null ? "" : String(x);
+  // Лише рядок або скінченне число: `String({})` дав би «[object Object]» у
+  // назві страви чи позиції списку.
+  const str =
+    typeof x === "string"
+      ? x
+      : typeof x === "number" && Number.isFinite(x)
+        ? String(x)
+        : "";
   return str.trim().slice(0, max);
 }
 

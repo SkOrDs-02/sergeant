@@ -44,6 +44,7 @@ import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import { MuscleVolumeBlock } from "../components/MuscleWeekMatrix";
 import { buildMuscleWeekMatrix } from "../lib/muscleWeekMatrix";
 import { fmt, fmtLoose } from "../lib/numberFmt";
+import { buildFizrukPath } from "../lib/fizrukRouter";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 
 interface ProgressProps {
@@ -543,13 +544,15 @@ export function Progress({ onNavigate }: ProgressProps) {
                     prFilter={prFilter}
                     onPrFilterChange={setPrFilter}
                     primaryGroupsUk={primaryGroupsUk}
-                    onSelect={(id) => onNavigate(`exercise/${id}`)}
+                    onSelect={(id) =>
+                      onNavigate(buildFizrukPath("exercise", id))
+                    }
                   />
                 )}
 
                 <MeasureRecordsBoard
                   rows={measureRecordRows}
-                  onSelect={(id) => onNavigate(`exercise/${id}`)}
+                  onSelect={(id) => onNavigate(buildFizrukPath("exercise", id))}
                 />
               </>
             )}

@@ -92,9 +92,12 @@ function sumQuantities(a: string, b: string): string | null {
   if (!pa || !pb) return null;
   const dim = unitDimension(pa.unit);
   if (dim == null || dim !== unitDimension(pb.unit)) return null;
+  // Додатна сума не нижча за один крок показу: «0.2 шт» + «0.2 шт» не має
+  // стати «0 шт», яке парситься як «кількості немає» і з'їдає потребу.
   const round = (v: number, unit: string) => {
     const f = 10 ** displayDecimalsFor(unit);
-    return Math.round((v + Number.EPSILON) * f) / f;
+    const rounded = Math.round((v + Number.EPSILON) * f) / f;
+    return v > 0 ? Math.max(1 / f, rounded) : rounded;
   };
   if (pa.unit === pb.unit) {
     return `${round(pa.value + pb.value, pa.unit)} ${pa.unit}`;
@@ -184,11 +187,25 @@ export function normalizeShoppingList(raw: unknown): ShoppingList {
       // назви) зливаються як і раніше.
       const existingIdx = slots.find((idx) => {
         const prev = bucket.items[idx]!;
-        return !(
-          prev.checked !== item.checked &&
+        if (prev.checked !== item.checked && prev.quantity && item.quantity) {
+          return false;
+        }
+        // Дві різні кількості, що не додаються («300 г» і «500 мл», «2
+        // помідори»): `mergeItem` лишив би одну й мовчки стер другу, тож
+        // вони лишаються окремими рядками. Ручна позиція з AI-двійником
+        // навмисно зливається без суми, цього правила не стосується.
+        const sameOrigin =
+          (prev.source === "manual") === (item.source === "manual");
+        if (
+          sameOrigin &&
           prev.quantity &&
-          item.quantity
-        );
+          item.quantity &&
+          prev.quantity !== item.quantity &&
+          sumQuantities(prev.quantity, item.quantity) == null
+        ) {
+          return false;
+        }
+        return true;
       });
       if (existingIdx == null) {
         slots.push(bucket.items.length);

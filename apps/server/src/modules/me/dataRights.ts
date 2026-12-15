@@ -73,6 +73,9 @@ const DEFAULT_PREFERENCES: Omit<UserPreferences, "updatedAt"> = {
   // GDPR Art. 9 — health-adjacent data (fizruk/nutrition) needs explicit
   // opt-in; DEFAULT FALSE matches the DB column (migration 111).
   healthDataConsent: false,
+  // Міграція 189: датасет фото страв для навчання моделі, opt-out за рішенням
+  // власника 2026-12-14. Збігається з DEFAULT TRUE колонки.
+  aiTrainingConsent: true,
   // `null`, НЕ `[]` — «сервер ще не знає вибору модулів», а не «вибір є
   // і він порожній». Дефолт `[]` тут відтворив би знахідку B2 з іншого
   // боку: клієнт вирішив би, що людина свідомо вимкнула все, і затер
@@ -118,6 +121,8 @@ function serializePreferences(
         ? row["push_daily_cap"]
         : PUSH_DAILY_CAP_DEFAULT,
     healthDataConsent: row["health_data_consent"] === true,
+    // Рядок без колонки (до міграції 189) читаємо дефолтом колонки.
+    aiTrainingConsent: row["ai_training_consent"] !== false,
     // `pg` round-trip-ить `text[]` як `string[]`, але shape-guard тут не
     // зайвий: до міграції 116 колонки не існувало, тож старий рядок (або
     // ручний запит без неї) дасть `undefined`, і воно має читатись як
@@ -183,8 +188,8 @@ export async function getUserPreferences(
 ): Promise<UserPreferences> {
   const result = await db.query<Record<string, unknown>>(
     `SELECT analytics, ai_memory, push_notifications, sergeant_nudges,
-            push_daily_cap, health_data_consent, active_modules, hub_prefs,
-            time_zone, quiet_hours_enabled, quiet_hours_start_min,
+            push_daily_cap, health_data_consent, ai_training_consent,
+            active_modules, hub_prefs, time_zone, quiet_hours_enabled, quiet_hours_start_min,
             quiet_hours_end_min, push_mono_transactions, push_finyk_alerts,
             updated_at
        FROM user_preferences
@@ -207,6 +212,7 @@ export async function upsertUserPreferences(
     sergeantNudges: patch.sergeantNudges ?? current.sergeantNudges,
     pushDailyCap: patch.pushDailyCap ?? current.pushDailyCap,
     healthDataConsent: patch.healthDataConsent ?? current.healthDataConsent,
+    aiTrainingConsent: patch.aiTrainingConsent ?? current.aiTrainingConsent,
     // AI-DANGER: тут `??` був би багом. Для булевих полів «поля нема в
     // патчі» і «поле = false» розрізняє сам `??`, бо `false` не nullish.
     // Для `activeModules` осмислене значення саме `null` («прибрати
@@ -234,9 +240,9 @@ export async function upsertUserPreferences(
          health_data_consent, active_modules, hub_prefs, push_daily_cap,
          time_zone, quiet_hours_enabled, quiet_hours_start_min,
          quiet_hours_end_min, push_mono_transactions, push_finyk_alerts,
-         updated_at)
+         ai_training_consent, updated_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-              $10, $11, $12, $13, $14, $15, NOW())
+              $10, $11, $12, $13, $14, $15, $16, NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         analytics = EXCLUDED.analytics,
         ai_memory = EXCLUDED.ai_memory,
@@ -252,12 +258,14 @@ export async function upsertUserPreferences(
         quiet_hours_end_min = EXCLUDED.quiet_hours_end_min,
         push_mono_transactions = EXCLUDED.push_mono_transactions,
         push_finyk_alerts = EXCLUDED.push_finyk_alerts,
+        ai_training_consent = EXCLUDED.ai_training_consent,
         updated_at = NOW()
       RETURNING analytics, ai_memory, push_notifications, sergeant_nudges,
                 push_daily_cap, health_data_consent, active_modules,
                 hub_prefs, time_zone, quiet_hours_enabled,
                 quiet_hours_start_min, quiet_hours_end_min,
-                push_mono_transactions, push_finyk_alerts, updated_at`,
+                push_mono_transactions, push_finyk_alerts,
+                ai_training_consent, updated_at`,
     [
       userId,
       next.analytics,
@@ -274,8 +282,18 @@ export async function upsertUserPreferences(
       next.quietHoursEndMin,
       next.pushMonoTransactions,
       next.pushFinykAlerts,
+      next.aiTrainingConsent,
     ],
   );
+  // Відкликання згоди на навчання або на дані здоровʼя стирає вже зібрані фото
+  // й виправлення: фото їжі це дані здоровʼя, тож без тієї згоди їх не тримаємо.
+  const revokedTraining = current.aiTrainingConsent && !next.aiTrainingConsent;
+  const revokedHealth = current.healthDataConsent && !next.healthDataConsent;
+  if (revokedTraining || revokedHealth) {
+    await db.query("DELETE FROM ai_photo_training_samples WHERE user_id = $1", [
+      userId,
+    ]);
+  }
   return serializePreferences(result.rows[0]);
 }
 

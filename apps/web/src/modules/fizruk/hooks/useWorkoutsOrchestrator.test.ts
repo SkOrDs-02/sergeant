@@ -197,6 +197,7 @@ vi.mock("@sergeant/fizruk-domain", async () => {
   return {
     resolveExerciseMeasure: actual.resolveExerciseMeasure,
     measureToItemType: actual.measureToItemType,
+    PRIMARY_GROUP_ORDER: actual.PRIMARY_GROUP_ORDER,
     ACTIVE_WORKOUT_KEY: "fizruk_active_workout",
     // `collectLastByExerciseId` збирає сесії для підказки (logic-04).
     collectStrengthSessionPoints: () => [],
