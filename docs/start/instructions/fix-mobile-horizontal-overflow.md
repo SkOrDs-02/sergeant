@@ -1,6 +1,6 @@
 # Playbook: Поле або блок ширші за екран (горизонтальний overflow)
 
-> **Last touched:** 2026-09-19 by @claude. **Next review:** 2026-12-21.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-03-18.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -30,7 +30,7 @@
 ## 1. Відтворити й заміряти, а не вгадувати
 
 ```bash
-pnpm --filter @sergeant/web e2e:mobile          # блокуючий PR-гейт, coarse pointer
+pnpm --filter @sergeant/web e2e:mobile          # coarse pointer; у CI щопонеділка і вручну, не на PR, тож проганяй локально
 ```
 
 Спек ходить по списку `ROUTES` у [`mobile-ui-audit.spec.ts`](../../../apps/web/tests/mobile/mobile-ui-audit.spec.ts). **Твоєї поверхні там може не бути**, і це найчастіша причина, чому баг доїхав до людини: гейт зелений не тому, що все добре, а тому, що рядок, який розпирає трек, у steady-state не рендериться взагалі (порожня комора, згорнутий аркуш, форма за кнопкою). Тоді:
@@ -133,7 +133,7 @@ pnpm --filter @sergeant/web e2e:mobile          # обидві overflow-пере
 ## See also
 
 - [`apps/web/tests/mobile/audit.ts`](../../../apps/web/tests/mobile/audit.ts) — обидві перевірки з поясненням, чому їх дві
-- [`AGENTS.md § Touch targets`](../../../AGENTS.md#touch-targets) — той самий спек і той самий гейт
+- [`apps/web/AGENTS.md § Touch targets`](../../../apps/web/AGENTS.md#touch-targets) — той самий спек і той самий гейт
 - [`deep-module-audit.md`](./deep-module-audit.md) — коли overflow знайдено як частину ширшого аудиту модуля
 
 <!-- AUTO-GENERATED: PR-BACKLINKS-START -->
