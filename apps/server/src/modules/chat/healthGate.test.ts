@@ -6,17 +6,24 @@
  * tools і tool_results до моделі не доходить; зі згодою — усе як було.
  */
 import { describe, expect, it } from "vitest";
-import { HEALTH_CONSENT_REQUIRED_MESSAGE } from "@sergeant/shared";
+import {
+  ALL_HUBCHAT_TOOL_NAMES,
+  HEALTH_CONSENT_REQUIRED_MESSAGE,
+} from "@sergeant/shared";
 import {
   HEALTH_CONSENT_SYSTEM_NOTE,
+  HEALTH_NEUTRAL_TOOL_NAMES,
+  INPUT_DEPENDENT_HEALTH_TOOL_NAMES,
   redactHealthToolCalls,
   HEALTH_CONSENT_REMEMBER_SAVED_NOTICE,
+  HEALTH_CONSENT_UNDO_NOTICE,
   redactHealthToolResults,
   stripHealthContext,
   stripHealthFromCoachInput,
 } from "./healthGate.js";
 import {
   HEALTH_ONLY_TOOL_NAMES,
+  NON_HEALTH_REF_TOOL_NAMES,
   TOOLS,
   filterToolsByHealthConsent,
 } from "./tools.js";
@@ -25,6 +32,7 @@ import {
   buildSystem,
   buildToolsPayload,
 } from "./promptCache.js";
+import { MORE_TOOLS_NAME } from "./toolDefs/moreTools.js";
 import type { CoachMemory, CoachSnapshot } from "./coach.js";
 
 // Рядки контексту дослівно як їх пише
@@ -512,5 +520,101 @@ describe("stripHealthFromCoachInput", () => {
     expect(
       stripHealthFromCoachInput({ snapshot, memory: null }).memory,
     ).toBeNull();
+  });
+});
+
+describe("вердикт згоди на здоровʼя для кожного інструмента (гейт, 2026-12-14)", () => {
+  // AI-CONTEXT: `classifyToolUse` раніше закінчувався `default: "pass"`, і
+  // новий крос-модульний інструмент із вагою чи калоріями йшов у модель без
+  // згоди. Стандарт: `docs/start/instructions/add-hubchat-tool.md`, крок 2.
+  const neutral = new Set(Object.keys(HEALTH_NEUTRAL_TOOL_NAMES));
+  const buckets = (name: string): string[] =>
+    [
+      HEALTH_ONLY_TOOL_NAMES.has(name) && "health-only",
+      // `switch` у classifyToolUse іде раніше за групу модуля, тож
+      // залежний від входу вердикт перекриває «модульний не-health»
+      // (`habit_correlation` у Рутині з метрикою тренувань).
+      NON_HEALTH_REF_TOOL_NAMES.has(name) &&
+        !INPUT_DEPENDENT_HEALTH_TOOL_NAMES.has(name) &&
+        "модульний не-health",
+      INPUT_DEPENDENT_HEALTH_TOOL_NAMES.has(name) && "залежний від входу",
+      neutral.has(name) && "нейтральний",
+    ].filter((b): b is string => typeof b === "string");
+
+  it("кожне імʼя реєстру має рівно один явний вердикт", () => {
+    const problems = ALL_HUBCHAT_TOOL_NAMES.flatMap((name) => {
+      const b = buckets(name);
+      return b.length === 1
+        ? []
+        : [`${name}: ${b.join(", ") || "без вердикту"}`];
+    });
+    expect(
+      problems,
+      "Новий інструмент поза Фізруком і Харчуванням: додай case у classifyToolUse (і в INPUT_DEPENDENT_HEALTH_TOOL_NAMES) або запис із причиною в HEALTH_NEUTRAL_TOOL_NAMES",
+    ).toEqual([]);
+  });
+
+  it("нейтральний і залежний від входу списки не містять привидів", () => {
+    const known = new Set<string>([...ALL_HUBCHAT_TOOL_NAMES, MORE_TOOLS_NAME]);
+    expect(
+      [...neutral, ...INPUT_DEPENDENT_HEALTH_TOOL_NAMES].filter(
+        (n) => !known.has(n),
+      ),
+    ).toEqual([]);
+  });
+
+  it("кожен нейтральний запис несе причину", () => {
+    for (const [name, reason] of Object.entries(HEALTH_NEUTRAL_TOOL_NAMES)) {
+      expect(reason.trim().length, name).toBeGreaterThan(0);
+    }
+  });
+
+  it("невідоме імʼя блокується, а не пропускається", () => {
+    const calls = [
+      { type: "tool_use", id: "u1", name: "new_cross_tool", input: {} },
+      { type: "tool_use", id: "u2", name: "spending_trend", input: {} },
+    ];
+    const out = redactHealthToolResults(
+      [
+        { tool_use_id: "u1", content: "Вага 80 кг" },
+        { tool_use_id: "u2", content: "Витрати ростуть" },
+      ],
+      calls,
+    );
+    expect(out[0]?.content).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
+    expect(out[1]?.content).toBe("Витрати ростуть");
+    expect(redactHealthToolCalls(calls)[0]).toMatchObject({ input: {} });
+  });
+});
+
+describe("undo_last_action без згоди (ревю #1830)", () => {
+  const calls = [
+    { type: "tool_use", id: "u1", name: "undo_last_action", input: {} },
+  ];
+  it("підсумок скасованої дії не несе значень здоровʼя", () => {
+    const [out] = redactHealthToolResults(
+      [
+        {
+          type: "tool_result",
+          tool_use_id: "u1",
+          content: 'Скасовано: Додано підходи "жим": 80x10.',
+        },
+      ],
+      calls,
+    );
+    expect(out?.content).toBe(HEALTH_CONSENT_UNDO_NOTICE);
+  });
+  it("відповідь без скасування лишається як є", () => {
+    const [out] = redactHealthToolResults(
+      [
+        {
+          type: "tool_result",
+          tool_use_id: "u1",
+          content: "Нема що скасовувати.",
+        },
+      ],
+      calls,
+    );
+    expect(out?.content).toBe("Нема що скасовувати.");
   });
 });

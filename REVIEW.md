@@ -37,7 +37,7 @@
 Якщо diff додає, змінює, перейменовує чи видаляє інструмент HubChat (`packages/shared/src/hubchat/toolNames.ts`, `apps/server/src/modules/chat/toolDefs/**`, `apps/web/src/core/lib/chatActions/**`), лід звіряє PR з визначенням готовності в [`add-hubchat-tool.md`](./docs/start/instructions/add-hubchat-tool.md). Механічні гейти паритету ловить CI, тож рецензент дивиться те, чого тести не бачать:
 
 - опис обіцяє більше, ніж робить виконавець, або модель має вигадати значення, якого людина не давала: `WARNING`;
-- крос-модульний, utility- чи memory-інструмент може повернути дані про здоровʼя, а `case` у `healthGate.ts::classifyToolUse` немає: `BLOCKER` (дані йдуть у модель без згоди);
+- інструмент потрапив у `HEALTH_NEUTRAL_TOOL_NAMES` (`healthGate.ts`), хоча його вихід може нести вагу, калорії, тренування чи самопочуття: `BLOCKER` (дані йдуть у модель без згоди; тест цього не бачить, бо список і є вердиктом);
 - мутатор без zod-схеми в `toolCallSchema.ts` або без `undo`, без запису в `TOOL_RISK` і без винятку в `KNOWN_NO_UNDO` з причиною: `WARNING`;
 - новий `destructive` без незворотного наслідку чи новий гарячий інструмент без причини в описі PR: `QUESTION`.
 
