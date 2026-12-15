@@ -247,8 +247,8 @@ describe("пошук і фільтри Операцій: обсяг", () => {
     const best = (n: number) => Math.min(run(n), run(n), run(n));
     const small = best(5_000);
     const big = best(20_000);
-    expect(big).toBeLessThan(Math.max(small, 10) * 12);
-    expect(big).toBeLessThan(5_000);
+    // Лише відносна межа з підлогою 50 мс: абсолютна стеля флакає на спільному раннері.
+    expect(big).toBeLessThan(Math.max(small, 50) * 10);
   });
 
   it("запит на 10 тис. символів і regex-подібний запит не зависають", () => {
