@@ -282,12 +282,13 @@ jobs:
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1
           fi
-          # Конфіг і ignore gitleaks лише з BASE (main), не з коміту агента: інакше
-          # він міг би послабити скан. gitleaks читає .gitleaksignore з робочої
-          # теки, тож підміняємо його там довіреною копією.
+          # Для комітів агента лише вбудовані правила gitleaks, без винятків
+          # репо (у .gitleaks.toml є винятки цілих шляхів, куди агент може
+          # писати) і без .gitleaksignore. gitleaks читає обидва файли з
+          # робочої теки, тож підміняємо їх там довіреними.
           mkdir -p /tmp/gl
-          git show "${BASE}:.gitleaks.toml" > /tmp/gl/config.toml 2>/dev/null || printf '[extend]\nuseDefault = true\n' > /tmp/gl/config.toml
-          git show "${BASE}:.gitleaksignore" > /tmp/gl/ignore 2>/dev/null || : > /tmp/gl/ignore
+          printf '[extend]\nuseDefault = true\n' > /tmp/gl/config.toml
+          : > /tmp/gl/ignore
           cp /tmp/gl/config.toml .gitleaks.toml && cp /tmp/gl/ignore .gitleaksignore
           if ! gitleaks git --log-opts="${BASE}..HEAD" --config /tmp/gl/config.toml --gitleaks-ignore-path /tmp/gl/ignore \
             --ignore-gitleaks-allow --redact --no-banner --exit-code 1 . >/dev/null 2>&1; then
