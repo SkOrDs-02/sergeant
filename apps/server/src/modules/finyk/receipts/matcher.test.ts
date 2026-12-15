@@ -39,7 +39,7 @@ describe("matchReceiptToMono", () => {
         expect(sql).toContain("t.receipt_id = $2");
         return { rows: [] };
       }
-      expect(sql).toContain("ABS(t.amount) = $2::bigint");
+      expect(sql).toContain("END) = $2::bigint");
       expect(sql).toContain("Europe/Kyiv");
       return { rows: [{ mono_tx_id: "mono-weak-1" }] };
     });
@@ -55,7 +55,7 @@ describe("matchReceiptToMono", () => {
 
   it("fiscalNum: null — одразу слабкий запит, сильний пропускається", async () => {
     const client = mockClient(async (sql) => {
-      expect(sql).toContain("ABS(t.amount)");
+      expect(sql).toContain("END) = $2::bigint");
       return { rows: [{ mono_tx_id: "mono-weak-2" }] };
     });
 
