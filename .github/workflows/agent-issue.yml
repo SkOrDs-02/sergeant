@@ -13,8 +13,9 @@ name: Agent from issue
 # репо, а issue мають бути від власника чи колаборатора; агент читає лише
 # коментарі таких самих людей. Агент не має токена на пуш і не чіпає
 # `.github`, `.husky`, `.claude`, `.codex`, `scripts/ci`: гілку пушить і PR
-# відкриває окремий крок від AUTOMERGE_TOKEN (PAT власника, бо PR від
-# GITHUB_TOKEN не запускає CI), і він же відкидає діф із цими шляхами.
+# відкриває окрема джоба `publish` на чистому раннері від AUTOMERGE_TOKEN
+# (PAT власника, бо PR від GITHUB_TOKEN не запускає CI); вона ж відкидає діф
+# із цими шляхами. Від агента до неї доходять лише бандл комітів і тексти.
 # Без CLAUDE_CODE_OAUTH_TOKEN чи AUTOMERGE_TOKEN джоба пише причину в issue.
 
 on:
@@ -38,6 +39,10 @@ jobs:
       contents: read
       issues: write
       id-token: write
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      branch: ${{ steps.gate.outputs.branch }}
+      base: ${{ steps.branch.outputs.base }}
     # GH_TOKEN лише в env кроків-обгорток, не всієї джоби: агент і хуки його
     # комітів (агент може змінити .husky у робочій теці) його не бачать.
     env:
@@ -149,46 +154,75 @@ jobs:
             --max-turns 120
             --allowedTools "Read,Edit,Write,Grep,Glob,${{ env.WORKSPACE_TOOLS }}Bash(pnpm exec eslint:*),Bash(pnpm exec prettier:*),Bash(pnpm exec tsc:*),Bash(pnpm exec vitest:*),Bash(pnpm docs:gen-inventory),Bash(pnpm docs:gen-open-work),Bash(pnpm docs:gen-status),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(ls:*)"
 
-      # Робоча тека після агента недовірена: у нього є Write, тож він міг
-      # переписати .git/config (insteadOf, credential.helper, proxy, хуки), і
-      # будь-який git-виклик там із PAT у env віддав би токен. Тому коміти
-      # виносимо бандлом кроком без секретів, а пушимо з чистого репо в /tmp.
-      - name: Bundle agent commits
-        if: always() && steps.gate.outputs.run == 'true' && steps.agent.outcome == 'success'
-        env:
-          BASE: ${{ steps.branch.outputs.base }}
-        run: |
-          set -euo pipefail
-          [ -n "$BASE" ] || { echo "::error::Немає бази гілки"; exit 1; }
-          if [ "$(git rev-list --count "${BASE}..HEAD")" != "0" ]; then
-            git bundle create /tmp/agent.bundle "${BASE}..HEAD"
-          fi
-
-      - name: Push and open PR
-        id: pr
+      # Після агента весь раннер недовірений: у нього є Write, тож він міг
+      # переписати .git/config, ~/.gitconfig, конфіг gh чи файли GITHUB_ENV і
+      # GITHUB_PATH, і будь-яка команда тут із PAT у env віддала б токен. Тому
+      # з цієї джоби виходять лише дані (бандл комітів і тексти), а PAT живе
+      # в окремій джобі publish на чистому раннері.
+      - name: Pack agent output
         if: always() && steps.gate.outputs.run == 'true'
         env:
-          PAT: ${{ secrets.AUTOMERGE_TOKEN }}
-          BRANCH: ${{ steps.gate.outputs.branch }}
-          AGENT_OUTCOME: ${{ steps.agent.outcome }}
           BASE: ${{ steps.branch.outputs.base }}
-          GH_TOKEN: ${{ github.token }}
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/out
+          echo "${AGENT_OUTCOME:-skipped}" > /tmp/out/outcome
+          # Лише звичайні файли, не симлінки: тексти йдуть у публічні коментарі.
+          for f in questions.md pr-title.txt pr-body.md summary.md; do
+            if [ -f "/tmp/$f" ] && [ ! -L "/tmp/$f" ]; then head -c 60000 "/tmp/$f" > "/tmp/out/$f"; fi
+          done
+          if [ "$AGENT_OUTCOME" = "success" ] && [ -n "$BASE" ] \
+            && [ "$(git rev-list --count "${BASE}..HEAD")" != "0" ]; then
+            git bundle create /tmp/out/agent.bundle "${BASE}..HEAD"
+          fi
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && steps.gate.outputs.run == 'true'
+        with:
+          name: agent-issue-out
+          path: /tmp/out
+          retention-days: 3
+
+  publish:
+    name: Push and open PR
+    needs: work
+    if: always() && needs.work.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        continue-on-error: true
+        with:
+          name: agent-issue-out
+          path: /tmp/out
+
+      - name: Push and open PR
+        env:
+          PAT: ${{ secrets.AUTOMERGE_TOKEN }}
+          BRANCH: ${{ needs.work.outputs.branch }}
+          BASE: ${{ needs.work.outputs.base }}
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           say() { gh api "repos/${repo}/issues/${N}/comments" -F body=@- >/dev/null <<< "<!-- sergeant-agent-issue -->
           $1"; }
           run_url="${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}"
-          rm -rf /tmp/push && git init -q /tmp/push && cd /tmp/push
-          if [ "$AGENT_OUTCOME" != "success" ]; then
+          if [ "$(cat /tmp/out/outcome 2>/dev/null || true)" != "success" ]; then
             say "Агент не дійшов до кінця (збій або ліміт часу), PR не відкрито. Постав \`agent:go\` ще раз або передай задачу сесії Claude. Деталі: ${run_url}"
             exit 1
           fi
-          if [ ! -s /tmp/agent.bundle ]; then
-            if [ -s /tmp/questions.md ]; then
+          if [ ! -s /tmp/out/agent.bundle ]; then
+            if [ -s /tmp/out/questions.md ]; then
               say "Агенту потрібні уточнення, перш ніж братися:
 
-          $(head -c 10000 /tmp/questions.md)
+          $(head -c 10000 /tmp/out/questions.md)
 
           Відповідай коментарем і постав мітку \`agent:go\` знову."
               gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=agent:needs-info" >/dev/null
@@ -197,32 +231,32 @@ jobs:
             fi
             exit 0
           fi
+          [ -n "$BASE" ] || { echo "::error::Немає бази гілки"; exit 1; }
+          git init -q /tmp/push && cd /tmp/push
           # Репо публічне: базовий коміт тягнемо з GitHub, коміти агента з бандла.
           git fetch -q --depth=1 "https://github.com/${repo}.git" "$BASE"
-          git fetch -q /tmp/agent.bundle "HEAD:refs/heads/agent"
+          git fetch -q /tmp/out/agent.bundle "HEAD:refs/heads/agent"
           git checkout -q agent
           forbidden=$(git diff --name-only --no-renames "${BASE}..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1
           fi
-          title=$(head -n1 /tmp/pr-title.txt 2>/dev/null || true)
+          title=$(head -n1 /tmp/out/pr-title.txt 2>/dev/null || true)
           [ -n "$title" ] || title=$(git log -1 --format=%s)
-          [ -s /tmp/pr-body.md ] || printf 'Closes #%s\n\nТіло PR агент не залишив; див. %s\n' "$N" "$run_url" > /tmp/pr-body.md
-          grep -q "Closes #${N}" /tmp/pr-body.md || sed -i "1i Closes #${N}\n" /tmp/pr-body.md
-          # Чисте репо без хуків; коміти агента хуки вже пройшли.
-          git -c core.hooksPath=/dev/null push "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
+          body=/tmp/out/pr-body.md
+          [ -s "$body" ] || printf 'Closes #%s\n\nТіло PR агент не залишив; див. %s\n' "$N" "$run_url" > "$body"
+          grep -q "Closes #${N}" "$body" || sed -i "1i Closes #${N}\n" "$body"
+          git push -q "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
           url=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="$title" -f head="$BRANCH" -f base=main \
-            -F body=@/tmp/pr-body.md --jq .html_url)
+            -F body=@"$body" --jq .html_url)
           say "PR готовий: ${url}. Далі він сам проходить перевірки і мерджиться; issue закриється разом з мержем.
 
-          $(head -c 5000 /tmp/summary.md 2>/dev/null || true)"
+          $(head -c 5000 /tmp/out/summary.md 2>/dev/null || true)"
           echo "### Issue #${N}: ${url}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Release labels
-        if: always() && steps.gate.outputs.run == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+        if: always()
         run: |
           gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent%3Aworking" >/dev/null || true
           gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent%3Ago" >/dev/null || true

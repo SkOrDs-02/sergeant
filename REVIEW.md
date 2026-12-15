@@ -151,7 +151,7 @@
 **Задача агенту з issue.** Опиши ідею чи баг в issue (з телефона теж) і постав мітку `agent:go`. [`agent-issue.yml`](./.github/workflows/agent-issue.yml) запускає Claude на свіжому `main`, і той або робить PR `claude/issue-<N>-<ts>` із `Closes #N`, або пише в issue 1-3 питання з варіантами (мітка `agent:needs-info`): відповідаєш коментарем і ставиш `agent:go` знову. PR далі йде звичайним шляхом (§ 8, § 10) і мерджиться сам, issue закривається з мержем.
 
 - Мітку може поставити лише учасник з правом запису, issue має бути від учасника, агент читає лише коментарі учасників (репо публічне).
-- Агент не має токена на пуш: гілку і PR робить окремий крок від `AUTOMERGE_TOKEN` і відкидає діф, що чіпає `.github`, `.husky`, `.claude`, `.codex` або `scripts/ci`.
+- Агент не має токена на пуш: гілку і PR робить окрема джоба на чистому раннері від `AUTOMERGE_TOKEN` (від агента туди доходять лише бандл комітів і тексти) і відкидає діф, що чіпає `.github`, `.husky`, `.claude`, `.codex` або `scripts/ci`.
 - Поки агент працює, на issue мітка `agent:working`; повторна `agent:go` при відкритому PR цього issue нічого не запускає.
 
 **Прибиральник.** [`issue-janitor.yml`](./.github/workflows/issue-janitor.yml) щопонеділка о 07:17 за Києвом, без LLM, за правилами [`scripts/ci/issue-janitor.mjs`](./scripts/ci/issue-janitor.mjs):
