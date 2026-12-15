@@ -1,6 +1,6 @@
 # Playbook: Hotfix Production Regression
 
-> **Last touched:** 2026-12-15 by @claude (швидкий відкат бекенду `rollback-api.yml`). **Next review:** 2027-02-22.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-02-22.
 > **Status:** Active
 > **Runtime-specific:** no
 
