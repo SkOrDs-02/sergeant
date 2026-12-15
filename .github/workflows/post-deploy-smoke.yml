@@ -172,6 +172,8 @@ jobs:
         if: steps.smoke.outputs.smoke_exit == '1' && github.event_name != 'workflow_dispatch'
         # actions/github-script v8.0.0 (SHA-pinned for supply-chain hardening)
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          SMOKE_TIER: ${{ inputs.tier || 'all' }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -188,7 +190,11 @@ jobs:
             const trigger = context.eventName;
             const env =
               context.payload?.deployment_status?.environment ?? (process.env.TARGET_BASE_URL || 'staging');
-            const title = `[Smoke] Post-deploy smoke failed — ${env} ${date}`;
+            const tier = process.env.SMOKE_TIER || 'all';
+            // Ціль і тир у назві: прод-смоук не закриває issue стейджингу, а
+            // тир critical не закриває падіння тесту з ширшого тиру.
+            const key = `— ${env} (${tier})`;
+            const title = `[Smoke] Post-deploy smoke failed ${key} ${date}`;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
               '## Post-deploy smoke failed',
@@ -226,10 +232,10 @@ jobs:
               repo: context.repo.repo,
               state: 'open',
               labels: 'smoke-test-fail',
-              per_page: 5,
+              per_page: 100,
             });
-            const existing = issues.find((i) =>
-              i.title.startsWith('[Smoke]'),
+            const existing = issues.find(
+              (i) => i.title.startsWith('[Smoke]') && i.title.includes(key),
             );
 
             if (existing) {
@@ -266,6 +272,8 @@ jobs:
         if: steps.smoke.outputs.smoke_exit == '0' && github.event_name != 'workflow_dispatch'
         # actions/github-script v8.0.0 (SHA-pinned for supply-chain hardening)
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          SMOKE_TIER: ${{ inputs.tier || 'all' }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -277,9 +285,17 @@ jobs:
               repo: context.repo.repo,
               state: 'open',
               labels: 'smoke-test-fail',
-              per_page: 10,
+              per_page: 100,
             });
-            for (const issue of issues.filter((i) => i.title.startsWith('[Smoke]'))) {
+            const tier = process.env.SMOKE_TIER || 'all';
+            // Закриває лише issue тієї самої цілі, і лише тир, який цей прогін
+            // покрив: прогін `all` покриває будь-який тир, `critical` лише свій.
+            const covers = (t) =>
+              t.includes(`— ${env} (${tier})`) ||
+              (tier === 'all' && t.includes(`— ${env} (`));
+            for (const issue of issues.filter(
+              (i) => i.title.startsWith('[Smoke]') && covers(i.title),
+            )) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
