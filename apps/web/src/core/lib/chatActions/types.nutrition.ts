@@ -155,7 +155,11 @@ export interface BuildShoppingListAction {
 
 export interface AddToSilpoCartAction {
   name: "add_to_silpo_cart";
-  input: { items?: unknown };
+  /**
+   * `pinned` і `after_build` ставить клієнт у момент згоди
+   * (`pinSilpoCartItems`), модель їх не шле: схема інструмента їх не знає.
+   */
+  input: { items?: unknown; pinned?: boolean; after_build?: boolean };
 }
 
 export interface QueryRecipesAction {

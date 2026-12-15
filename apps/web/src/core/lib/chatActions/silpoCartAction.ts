@@ -68,7 +68,9 @@ export function resolveSilpoCartItems(
   pantryItems: readonly PantryItem[] = buildPlacedItems(loadPantries()),
 ): SilpoChatCartItem[] {
   const raw = input?.items;
-  if (Array.isArray(raw) && raw.length > 0) {
+  // Закріплений у момент згоди перелік беремо як є, і порожній теж: інакше
+  // виконавець перерахував би список, якого людина не бачила.
+  if (Array.isArray(raw) && (raw.length > 0 || input?.pinned === true)) {
     const out: SilpoChatCartItem[] = [];
     for (const entry of raw) {
       if (!entry || typeof entry !== "object") continue;
@@ -105,18 +107,37 @@ export function resolveSilpoCartItems(
 /**
  * Закріпити перелік у `input` у момент згоди.
  *
- * AI-CONTEXT: синхронні інструменти батча (`add_to_shopping_list`,
+ * AI-CONTEXT: інструменти списку з того ж батча (`add_to_shopping_list`,
  * `remove_shopping_item`, `build_shopping_list`) виконуються ПІСЛЯ діалогу,
- * але до цього виконавця, тож без закріплення людина погоджувалась на один
- * список, а в кошик ішов інший (незалежне ревю PR #1821). Кличе
- * `destructiveConfirmItems` перед підсумком діалогу.
+ * тож без закріплення людина погоджувалась на один список, а в кошик ішов
+ * інший (незалежне ревю PR #1821). Кличе `destructiveConfirmItems` перед
+ * підсумком діалогу.
+ *
+ * `listBuiltInBatch`: у тому ж батчі `build_shopping_list`, тобто списку, який
+ * піде в кошик, ще не існує і показати його в діалозі нема як. Тоді кошик
+ * не наповнюємо зовсім (`after_build`), людина спершу бачить новий список
+ * (CI-ревю PR #1821).
  */
-export function pinSilpoCartItems(input: Record<string, unknown>): void {
+export function pinSilpoCartItems(
+  input: Record<string, unknown>,
+  opts: { listBuiltInBatch?: boolean } = {},
+): void {
   const raw = input["items"];
   if (Array.isArray(raw) && raw.length > 0) return;
+  input["pinned"] = true;
+  if (opts.listBuiltInBatch) {
+    input["items"] = [];
+    input["after_build"] = true;
+    return;
+  }
   input["items"] = resolveSilpoCartItems(
     input as AddToSilpoCartAction["input"],
   );
+}
+
+/** Кошик, який чекає на список із того ж батча: дії немає, згода не потрібна. */
+export function isSilpoCartDeferred(input: Record<string, unknown>): boolean {
+  return input["after_build"] === true;
 }
 
 /** Опис для діалогу згоди: скільки товарів і які саме. */
@@ -173,6 +194,9 @@ function money(kop: number): string {
 export async function addToSilpoCartChat(
   action: AddToSilpoCartAction,
 ): Promise<ChatActionResult> {
+  if (action.input?.after_build === true) {
+    return "Не вдалося покласти в кошик: список щойно складено, спершу переглянь його. Попроси покласти в кошик наступним повідомленням. (для моделі: кошик не наповнено, бо список складався в цьому ж ході; не викликай add_to_silpo_cart повторно без прохання людини)";
+  }
   const items = resolveSilpoCartItems(action.input);
   if (items.length === 0) {
     return "Немає що класти в кошик: у списку покупок нічого купувати. (для моделі: запропонуй скласти список через build_shopping_list або назви товари в items)";

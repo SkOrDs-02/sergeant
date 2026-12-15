@@ -349,6 +349,53 @@ describe("add_to_silpo_cart", () => {
     ]);
   });
 
+  it("закріплений порожній перелік не перераховується на виконанні", async () => {
+    const tc = { id: "t1", name: "add_to_silpo_cart", input: {} };
+    destructiveConfirmItems([tc]);
+    h.list = {
+      categories: [{ name: "Молочне", items: [item("a", "Молоко", "2")] }],
+    };
+    const out = await addToSilpoCartChat({
+      name: "add_to_silpo_cart",
+      input: tc.input as never,
+    });
+    expect(out).toContain("Немає що класти в кошик");
+    expect(h.cartPreview).not.toHaveBeenCalled();
+  });
+
+  it("у батчі з build_shopping_list кошик не наповнюється і згоди не просить", async () => {
+    h.list = {
+      categories: [{ name: "Молочне", items: [item("a", "Молоко", "2")] }],
+    };
+    const build = {
+      id: "t1",
+      name: "build_shopping_list",
+      input: { source: "week_plan" },
+    };
+    const cart = { id: "t2", name: "add_to_silpo_cart", input: {} };
+    expect(destructiveConfirmItems([build, cart])).toEqual([]);
+    const out = await addToSilpoCartChat({
+      name: "add_to_silpo_cart",
+      input: cart.input as never,
+    });
+    expect(out).toContain("список щойно складено");
+    expect(isFailureResult(out as string, "add_to_silpo_cart")).toBe(true);
+    expect(h.cartPreview).not.toHaveBeenCalled();
+    expect(h.cartApply).not.toHaveBeenCalled();
+  });
+
+  it("явні items моделі в батчі зі складанням списку йдуть через згоду", () => {
+    const build = { id: "t1", name: "build_shopping_list", input: {} };
+    const cart = {
+      id: "t2",
+      name: "add_to_silpo_cart",
+      input: { items: [{ name: "Хліб" }] },
+    };
+    const confirm = destructiveConfirmItems([build, cart]);
+    expect(confirm).toHaveLength(1);
+    expect(confirm[0]?.summary).toContain("Хліб");
+  });
+
   it("ваговий товар кладе в кілограмах з потреби списку, як аркуш", async () => {
     h.list = {
       categories: [
