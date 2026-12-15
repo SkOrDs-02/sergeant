@@ -9,13 +9,14 @@ import type { ProgramEquipment } from "./types.js";
 /**
  * Обладнання вправи в каталозі це перелік варіантів («штанга або гантелі»),
  * тож вправа підходить мітці, коли хоч один варіант з дозволених: та сама
- * логіка, що й у `getExerciseLocations`. Турніка й брусів окремим ключем у
- * словнику немає, вони під `bodyweight`.
+ * логіка, що й у `getExerciseLocations`. Лави тут немає навмисно: вона
+ * опора, а не снаряд, тож «штанга або лава» мітку гантелей не проходить.
+ * Турніка й брусів окремим ключем у словнику немає, вони під `bodyweight`.
  */
 const EQUIPMENT_ALLOWED: Readonly<
   Record<Exclude<ProgramEquipment, "gym">, readonly string[]>
 > = {
-  dumbbells: ["dumbbell", "bench", "bodyweight"],
+  dumbbells: ["dumbbell", "bodyweight"],
   kettlebell: ["kettlebell", "bodyweight"],
   bands: ["band", "bodyweight"],
   bodyweight: ["bodyweight"],
@@ -80,6 +81,15 @@ describe("гейти каталогу програм", () => {
     expect(mobility).toEqual([]);
   });
 
+  it("кожна мітка обладнання, крім залу, має хоч одну програму", () => {
+    for (const label of Object.keys(EQUIPMENT_ALLOWED)) {
+      expect(
+        PROGRAM_CATALOGUE.filter((p) => p.equipment === label).length,
+        label,
+      ).toBeGreaterThan(0);
+    }
+  });
+
   it("вправи програми відповідають мітці обладнання", () => {
     const offenders: string[] = [];
     for (const p of PROGRAM_CATALOGUE) {
@@ -103,6 +113,9 @@ describe("гейти каталогу програм", () => {
   it("id і порядок слотів розкладу збігаються зі знімком", () => {
     const actual = Object.fromEntries(
       PROGRAM_CATALOGUE.map((p) => [p.id, p.schedule.map((e) => e.sessionKey)]),
+    );
+    expect(Object.keys(slotsSnapshot).sort()).toEqual(
+      Object.keys(actual).sort(),
     );
     for (const [id, slots] of Object.entries(slotsSnapshot)) {
       expect(actual[id], id).toEqual(slots);
