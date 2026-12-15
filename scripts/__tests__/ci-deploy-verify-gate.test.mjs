@@ -248,6 +248,11 @@ test("викочується найновіший зелений коміт main
   );
   assert.match(plan, /check-runs/);
   assert.match(plan, /conclusion == "success"/);
+  assert.match(
+    plan,
+    /group_by\(\.check_suite\.id\)/,
+    "успіхи з різних прогонів одного коміту не мають складатись",
+  );
   assert.match(plan, /DEPLOY_SHA=\$DEPLOY_SHA" >> "\$GITHUB_ENV"/);
   assert.match(
     plan,

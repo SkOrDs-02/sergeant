@@ -114,14 +114,18 @@ jobs:
           # старішого коміту витісняв новіший, а потім пропускав деплой
           # («бекенд не змінювався»), і новий бекенд стояв до наступного
           # мержу (2026-12-15, 5c562d5). Перевіряються ті самі джоби, що в
-          # `needs:` джоби `deploy-api` у ci.yml; читати їх дає `checks: read`.
+          # `needs:` джоби `deploy-api` у ci.yml, і всі чотири мусять бути
+          # зеленими в одному check suite: успіхи з різних прогонів одного
+          # коміту не складаються. Читати їх дає `checks: read`.
           DEPLOY_SHA="$TARGET_SHA"
           for SHA in $(git rev-list --first-parent --max-count=30 origin/main); do
             [ "$SHA" = "$TARGET_SHA" ] && break
             GREEN=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
               --jq '["check", "Critical-flow E2E (Playwright)",
-                  "Migration lint (AGENTS rule #4)", "Migration down drill (AGENTS rule #4)"]
-                - [.check_runs[] | select(.conclusion == "success") | .name] | length == 0' 2>/dev/null) || GREEN=false
+                  "Migration lint (AGENTS rule #4)", "Migration down drill (AGENTS rule #4)"] as $req
+                | [.check_runs | group_by(.check_suite.id)[]
+                   | [.[] | select(.conclusion == "success") | .name] as $ok
+                   | select(($req - $ok) | length == 0)] | length > 0' 2>/dev/null) || GREEN=false
             if [ "$GREEN" = "true" ] && git merge-base --is-ancestor "$TARGET_SHA" "$SHA"; then
               DEPLOY_SHA="$SHA"
               echo "Новіший ${SHA:0:9} уже зелений - викочуємо його замість ${TARGET_SHA:0:9}."
