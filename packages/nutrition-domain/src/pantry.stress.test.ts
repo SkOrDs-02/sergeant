@@ -15,6 +15,7 @@ import {
 } from "./pantrySources.js";
 import {
   canonicalFoodKey,
+  displayFoodName,
   normalizeUnit,
   type PantryItem,
 } from "./pantryTextParser.js";
@@ -435,11 +436,14 @@ describe("mergeItems", () => {
     expect(Number(out[0]?.qty)).toBe(100);
   });
 
-  // Ключ `itemKey` журналу комори зберігається в БД: зміна `canonicalFoodKey`
-  // для назв з апострофом осиротила б наявні події. Потрібне рішення власника.
-  it.fails("назви, що різняться лише апострофом, дають один ключ", () => {
+  it("назви, що різняться лише апострофом, дають один ключ", () => {
     const names = ["Мʼясо", "М'ясо", "М’ясо", "м`ясо"];
-    expect(new Set(names.map(canonicalFoodKey)).size).toBe(1);
+    expect(new Set(names.map(canonicalFoodKey))).toEqual(new Set(["мʼясо"]));
+  });
+
+  it("лапки навколо слова не стають апострофом, показ назви не міняється", () => {
+    expect(canonicalFoodKey("Сир 'Комо'")).toBe("сир 'комо'");
+    expect(displayFoodName("М’ясо")).toBe("М’ясо");
   });
 });
 
