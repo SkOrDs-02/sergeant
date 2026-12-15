@@ -401,7 +401,7 @@ describe("сміття від vision-моделі", () => {
           if (i.gramsApprox !== null)
             expect(i.gramsApprox > 0 && i.gramsApprox <= 100_000).toBe(true);
         });
-        // Сума позицій: до PHOTO_ITEMS_LIMIT стель; точна стеля суми в `it.fails` нижче.
+        // Сума позицій: до PHOTO_ITEMS_LIMIT стель однієї позиції.
         sane(r.macros, PHOTO_ITEMS_LIMIT);
         const g = r.portion?.gramsApprox;
         if (g != null) expect(g > 0 && g <= 100_000).toBe(true);
