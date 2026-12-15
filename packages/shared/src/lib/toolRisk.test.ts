@@ -19,6 +19,7 @@ import {
 import {
   RISKY_TOOL_IDS,
   TOOL_RISK,
+  capabilityAsksConfirmation,
   isRiskyTool,
   requiresConfirmation,
   requiresConfirmationOnFileTurn,
@@ -151,7 +152,7 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
     // тримається і не мусить. `change_category` має `risky: true`, але
     // `requiresInput: true` — заготовка лягає в поле, людина шле її сама,
     // і картка їй жодного підтвердження не обіцяє. Там роль `risky` —
-    // попереджувальний блок «Критична дія», не гейт.
+    // попереджувальний блок у картці, не гейт.
     const riskyAutoSend = ASSISTANT_CAPABILITIES.filter(
       (c) => c.risky && !c.requiresInput,
     );
@@ -163,6 +164,26 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
         `${c.id}: risky-можливість без серверного тула`,
       ).not.toBeNull();
       expect(requiresConfirmation(tool!), c.id).toBe(true);
+    }
+  });
+});
+
+describe("capabilityAsksConfirmation", () => {
+  it("бейдж підтвердження лише там, де гейт справді перепитує", () => {
+    for (const c of ASSISTANT_CAPABILITIES) {
+      const tool = getCapabilityServerTool(c);
+      const expected = tool !== null && requiresConfirmation(tool);
+      expect(capabilityAsksConfirmation(c), c.id).toBe(expected);
+    }
+  });
+
+  it("скасовні дії (reversible) не позначені як такі, що перепитують", () => {
+    const reversible = ASSISTANT_CAPABILITIES.filter(
+      (c) => TOOL_RISK[getCapabilityServerTool(c) ?? ""] === "reversible",
+    );
+    expect(reversible.length).toBeGreaterThan(0);
+    for (const c of reversible) {
+      expect(capabilityAsksConfirmation(c), c.id).toBe(false);
     }
   });
 });

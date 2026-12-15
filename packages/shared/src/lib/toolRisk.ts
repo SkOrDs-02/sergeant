@@ -33,6 +33,7 @@
 import {
   ASSISTANT_CAPABILITIES,
   getCapabilityServerTool,
+  type AssistantCapability,
 } from "./assistantCatalogue";
 import { TOOL_OUTCOME_CLASS } from "../hubchat/toolOutcomeClass";
 
@@ -203,6 +204,21 @@ export function requiresConfirmation(name: string): boolean {
   const risk = TOOL_RISK[name];
   if (risk !== undefined) return risk === "destructive";
   return !KNOWN_SERVER_TOOLS.has(name);
+}
+
+/**
+ * `true` — перед виконанням цієї можливості каталогу Сержант перепитає.
+ *
+ * AI-CONTEXT (повторний аудит слопу 2026-12-15): каталог показував бейдж
+ * «Без скасування» на кожній `risky`-можливості, тобто і на тих, чий тул
+ * `reversible` («Видалити борг (можна скасувати)», «Змінити категорію»).
+ * П'ять моделей з п'яти назвали це суперечністю. Бейдж тепер означає
+ * рівно те, що робить гейт: підтвердження до дії. Можливість без
+ * серверного тула (клієнтська навігація) не питає ніколи.
+ */
+export function capabilityAsksConfirmation(cap: AssistantCapability): boolean {
+  const tool = getCapabilityServerTool(cap);
+  return tool !== null && requiresConfirmation(tool);
 }
 
 /**
