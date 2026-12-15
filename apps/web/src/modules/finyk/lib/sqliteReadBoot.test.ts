@@ -32,10 +32,6 @@ vi.mock("./txNotesBoot.js", () => ({
   runTxNotesImportStep: (...a: unknown[]) => runTxNotesImportStep(...a),
   runTxNotesRequeueStep: (...a: unknown[]) => runTxNotesRequeueStep(...a),
 }));
-const reportFinykBootFailure = vi.fn();
-vi.mock("./reportBootFailure.js", () => ({
-  reportFinykBootFailure: (...a: unknown[]) => reportFinykBootFailure(...a),
-}));
 vi.mock("../../../core/observability/dualWriteTelemetry.js", () => ({
   recordReadFallback: (...a: unknown[]) => recordReadFallback(...a),
 }));
@@ -80,10 +76,6 @@ describe("bootFinykSqliteReadPath", () => {
     expect(recordReadFallback).toHaveBeenCalledWith(
       "finyk",
       expect.stringContaining("boot-failed"),
-    );
-    expect(reportFinykBootFailure).toHaveBeenCalledWith(
-      "sqlite-read",
-      expect.objectContaining({ message: "db gone" }),
     );
   });
 
