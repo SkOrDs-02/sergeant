@@ -211,6 +211,27 @@ describe("webhookHandler", () => {
     expect(pool.connect).not.toHaveBeenCalled();
   });
 
+  // Такі значення проходили схему й падали вже в Postgres (U+0000 і одинокий
+  // сурогат у TEXT/JSONB) або на `toISOString()` (мітка поза діапазоном Date):
+  // 500 замість 400, а 5xx Monobank ретраїть і зрештою вимикає вебхук.
+  it.each([
+    ["U+0000 в описі", { description: "Ка\u0000ва" }],
+    ["одинокий сурогат в id", { id: "x\udc00y" }],
+    ["одинокий сурогат у контрагента", { counterName: "\ud83c" }],
+    ["мітка часу поза діапазоном Date", { time: 8.64e12 + 1 }],
+    ["мітка часу після 9999 року", { time: 253_402_300_800 }],
+  ])("%s: 400 до будь-якого запису", async (_label, patch) => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const body = validPayload();
+    Object.assign(body.data.statementItem, patch);
+
+    const res = makeRes();
+    await webhookHandler(makeReq(VALID_SECRET, body), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
   it("processes valid webhook: upserts transaction, updates balance and last_event_at", async () => {
     dbQuery.mockResolvedValueOnce({
       rows: [{ user_id: "user_1" }],

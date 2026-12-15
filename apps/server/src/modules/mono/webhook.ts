@@ -85,10 +85,26 @@ export function stubAccountCurrencyCode(item: {
   return CURRENCY.UAH;
 }
 
+// Postgres не приймає U+0000 ні в TEXT, ні в JSONB (`raw`), а одинокий
+// сурогат ламає JSONB: такий рядок проходив схему і падав на INSERT з 500
+// замість 400. Той самий критерій, що `hasUnstorableText` у синку.
+const UNSTORABLE_TEXT_RE =
+  // eslint-disable-next-line no-control-regex -- U+0000 і є тим, що шукаємо.
+  /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((s) => !UNSTORABLE_TEXT_RE.test(s), "unstorable_text");
+
+// 9999-12-31T23:59:59Z: далі `new Date(time * 1000).toISOString()` кидає
+// RangeError (500) ще до запису, а такої мітки в Monobank бути не може.
+const MAX_STATEMENT_TIME_SEC = 253_402_300_799;
+
 const StatementItemSchema = z.object({
-  id: z.string().min(1).max(64),
-  time: z.number().int().nonnegative().finite(),
-  description: z.string().max(500).optional().default(""),
+  id: text(64).min(1),
+  time: z.number().int().nonnegative().max(MAX_STATEMENT_TIME_SEC),
+  description: text(500).optional().default(""),
   mcc: z.number().int().nonnegative().max(99_999).default(0),
   originalMcc: z.number().int().nonnegative().max(99_999).optional(),
   hold: z.boolean().optional(),
@@ -98,18 +114,18 @@ const StatementItemSchema = z.object({
   commissionRate: z.number().int().finite().optional(),
   cashbackAmount: z.number().int().finite().optional(),
   balance: z.number().int().finite().optional(),
-  comment: z.string().max(500).optional(),
-  receiptId: z.string().max(64).optional(),
-  invoiceId: z.string().max(64).optional(),
-  counterEdrpou: z.string().max(32).optional(),
-  counterIban: z.string().max(64).optional(),
-  counterName: z.string().max(200).optional(),
+  comment: text(500).optional(),
+  receiptId: text(64).optional(),
+  invoiceId: text(64).optional(),
+  counterEdrpou: text(32).optional(),
+  counterIban: text(64).optional(),
+  counterName: text(200).optional(),
 });
 
 const WebhookPayloadSchema = z.object({
   type: z.literal("StatementItem"),
   data: z.object({
-    account: z.string().min(1).max(64),
+    account: text(64).min(1),
     statementItem: StatementItemSchema,
   }),
 });
