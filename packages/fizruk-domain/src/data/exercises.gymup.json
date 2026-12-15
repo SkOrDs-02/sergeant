@@ -3540,6 +3540,1216 @@
       "description": "Стань на долоні й носки, коліна за кілька сантиметрів від підлоги. Рухайся вперед протилежними рукою й ногою, тримаючи таз низько й рівно. Типова помилка: підіймати таз угору й розгойдувати корпус."
     },
     {
+      "id": "archer_pushup",
+      "name": {
+        "uk": "Віджимання лучником",
+        "en": "Archer Push-up"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": [
+          "triceps",
+          "front_deltoid",
+          "serratus_anterior",
+          "obliques"
+        ]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["віджимання зі зсувом"],
+      "description": "Упор лежачи, руки значно ширше плечей. Зігни одну руку й зсунь корпус до неї, а друга рука лишається майже прямою. Виштовхнись і повтори в інший бік. Типова помилка: скручувати таз замість зсуву плечей."
+    },
+    {
+      "id": "scapular_pushup",
+      "name": {
+        "uk": "Віджимання з рухом лопаток",
+        "en": "Scapular Push-up"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["serratus_anterior"],
+        "secondary": ["pectoralis_minor", "trapezius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["лопаткові віджимання"],
+      "description": "Упор лежачи на прямих руках, тіло однією лінією. Не згинаючи ліктів, опусти груди між лопатками, зводячи їх, потім розведи лопатки й підніми корпус. Типова помилка: згинати лікті, як у звичайному віджиманні."
+    },
+    {
+      "id": "pushup_knees",
+      "name": {
+        "uk": "Віджимання з колін",
+        "en": "Knee Push-up"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "triceps"],
+        "secondary": ["front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["полегшені віджимання", "віджимання від колін"],
+      "description": "Упор на долоні й коліна, долоні під плечима, тіло прямою лінією від колін до потилиці. Опустись, поки груди майже торкнуться підлоги, і виштовхнись угору. Типова помилка: відставляти таз назад і згинатись у поясниці."
+    },
+    {
+      "id": "scapular_pullup",
+      "name": {
+        "uk": "Лопаткові підтягування",
+        "en": "Scapular Pull-up"
+      },
+      "primaryGroup": "back",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["trapezius", "upper_back"],
+        "secondary": ["latissimus_dorsi", "rhomboids", "forearms"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["підтягування лопатками"],
+      "description": "Повисни на перекладині хватом трохи ширше плечей, руки прямі. Опусти й зведи лопатки, підтягнувши тіло на кілька сантиметрів, потім повільно повернись у віс. Типова помилка: згинати лікті замість руху лопаток."
+    },
+    {
+      "id": "prone_y_raise",
+      "name": {
+        "uk": "Підйом рук по діагоналі лежачи на животі",
+        "en": "Prone Y Raise"
+      },
+      "primaryGroup": "back",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["trapezius", "upper_back"],
+        "secondary": ["rear_deltoid", "rhomboids", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["Y-підйом лежачи"],
+      "description": "Ляж на живіт, руки витягнуті вперед і в сторони літерою Y, великі пальці вгору. Підніми руки від підлоги, зводячи лопатки, зроби паузу й повільно опусти. Типова помилка: задирати голову й прогинатись у попереку."
+    },
+    {
+      "id": "prone_t_raise",
+      "name": {
+        "uk": "Розведення рук лежачи на животі",
+        "en": "Prone T Raise"
+      },
+      "primaryGroup": "back",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rear_deltoid", "rhomboids"],
+        "secondary": ["trapezius", "upper_back", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["T-підйом лежачи"],
+      "description": "Ляж на живіт, руки розведені в сторони під прямим кутом до тіла, великі пальці вгору. Підніми руки, зводячи лопатки, затримайся на секунду й опусти. Типова помилка: піднімати руки за рахунок розгинання поперека."
+    },
+    {
+      "id": "pullup_top_hold",
+      "name": {
+        "uk": "Утримання над перекладиною",
+        "en": "Pull-up Top Hold"
+      },
+      "primaryGroup": "back",
+      "met": 5,
+      "measure": "time",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "biceps"],
+        "secondary": ["rhomboids", "forearms", "rear_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["утримання підборіддя над перекладиною", "pull-up hold"],
+      "description": "Підтягнись так, щоб підборіддя було вище перекладини, лопатки зведені. Утримуй це положення задану кількість секунд, не розгойдуючись. Типова помилка: витягувати шию вперед замість підняття корпусу."
+    },
+    {
+      "id": "hindu_pushup",
+      "name": {
+        "uk": "Індійські віджимання",
+        "en": "Hindu Push-up"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["front_deltoid", "triceps"],
+        "secondary": ["pectoralis_major", "serratus_anterior", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["хінду-віджимання"],
+      "description": "Стань у позу щуки, таз високо. Пронеси груди низько до підлоги між руками по дузі, випрями руки й прогнись угору, а потім поверни таким самим рухом назад. Типова помилка: різко кидати корпус униз."
+    },
+    {
+      "id": "elevated_pike_pushup",
+      "name": {
+        "uk": "Віджимання щукою з підвищення",
+        "en": "Elevated Pike Push-up"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["front_deltoid", "triceps"],
+        "secondary": ["lateral_deltoid", "trapezius", "serratus_anterior"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["щука з ногами на підвищенні", "pike push-up elevated"],
+      "description": "Поклади ступні на стійку опору, руки на підлозі, таз високо, корпус у формі перевернутої літери V. Зігни лікті й опусти голову між рук до підлоги, потім випрями їх. Типова помилка: розводити лікті широко в сторони."
+    },
+    {
+      "id": "dolphin_pushup",
+      "name": {
+        "uk": "Віджимання дельфіном",
+        "en": "Dolphin Push-up"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["front_deltoid", "triceps"],
+        "secondary": ["lateral_deltoid", "trapezius", "latissimus_dorsi"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["дельфін на передпліччях"],
+      "description": "Стань у позу щуки з упором на передпліччя, таз високо. Опусти голову до підлоги між передпліччями й жми корпус угору та назад, повертаючи таз. Типова помилка: опускати таз замість руху плечей вперед."
+    },
+    {
+      "id": "bodyweight_triceps_extension",
+      "name": {
+        "uk": "Розгинання рук від опори",
+        "en": "Bodyweight Triceps Extension"
+      },
+      "primaryGroup": "triceps",
+      "met": 3.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["front_deltoid", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "французький жим власною вагою",
+        "розгинання рук від стільця",
+        "skull crusher bodyweight"
+      ],
+      "description": "Стань у нахилі й упрись долонями в край стійкого столу, тіло пряме. Зігни руки в ліктях, опускаючи лоб до столу, потім розігни, не зводячи лікті з місця. Типова помилка: розводити лікті, перетворюючи рух на віджимання."
+    },
+    {
+      "id": "dips_negative",
+      "name": {
+        "uk": "Негативні віджимання на брусах",
+        "en": "Negative Dips"
+      },
+      "primaryGroup": "triceps",
+      "met": 3.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["pectoralis_major", "front_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["повільне опускання на брусах"],
+      "description": "Стань на бруси в упор на прямих руках, корпус трохи нахилений. Повільно за 3-5 секунд опустись до кута в лікті близько 90 градусів, зістрибни чи зійди з брусів і повтори. Типова помилка: падати вниз без контролю."
+    },
+    {
+      "id": "bar_support_hold",
+      "name": {
+        "uk": "Утримання в упорі на брусах",
+        "en": "Parallel Bar Support Hold"
+      },
+      "primaryGroup": "triceps",
+      "met": 3.5,
+      "measure": "time",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["front_deltoid", "trapezius", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["упор на брусах", "support hold"],
+      "description": "Стань на бруси в упор на прямих руках, плечі відтягнуті вниз від вух, ноги разом. Утримуй положення задану кількість секунд, дихаючи рівно. Типова помилка: підтягувати плечі до вух і провалюватись у суглобі."
+    },
+    {
+      "id": "bodyweight_biceps_curl",
+      "name": {
+        "uk": "Згинання рук під перекладиною",
+        "en": "Bodyweight Biceps Curl"
+      },
+      "primaryGroup": "biceps",
+      "met": 3.5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["biceps"],
+        "secondary": ["brachialis", "forearms"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "згинання рук власною вагою",
+        "біцепс під столом",
+        "bodyweight curl"
+      ],
+      "description": "Ляж під низькою перекладиною й візьмись за неї хватом знизу, тіло пряме, п'яти на підлозі. Зігни руки, підтягуючи чоло до перекладини, і повільно випрями. Типова помилка: піднімати таз, допомагаючи спиною."
+    },
+    {
+      "id": "plank_shoulder_tap",
+      "name": {
+        "uk": "Планка з торканням плеча",
+        "en": "Plank Shoulder Tap"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rectus_abdominis", "obliques"],
+        "secondary": ["erector_spinae", "front_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["торкання плечей у планці", "shoulder taps"],
+      "description": "Стань у планку на прямих руках, ноги трохи ширше плечей. По черзі торкайся долонею протилежного плеча, утримуючи таз нерухомо. Типова помилка: розгойдувати таз із боку в бік при кожному дотику."
+    },
+    {
+      "id": "flutter_kicks",
+      "name": {
+        "uk": "Ножиці лежачи",
+        "en": "Flutter Kicks"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["ножиці", "флаттер-кікс"],
+      "description": "Ляж на спину, поперек притиснутий до підлоги, прямі ноги підняті на 20-30 сантиметрів. По черзі піднімай і опускай ноги короткими рухами, не торкаючись підлоги. Типова помилка: відривати поперек від підлоги."
+    },
+    {
+      "id": "heel_touch",
+      "name": {
+        "uk": "Дотягування до п'ят",
+        "en": "Heel Touch"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["торкання п'ят", "бокові скручування лежачи", "heel touches"],
+      "description": "Ляж на спину, коліна зігнуті, стопи на підлозі, лопатки трохи підняті. Тягнись правою рукою до правої п'яти, потім лівою до лівої, згинаючись убік. Типова помилка: тягнути шию замість скорочення боку."
+    },
+    {
+      "id": "side_plank_hip_dip",
+      "name": {
+        "uk": "Бокова планка з опусканням тазу",
+        "en": "Side Plank Hip Dip"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["gluteus_medius", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["бокова планка з рухом тазу", "hip dips"],
+      "description": "Прийми положення бокової планки на передпліччі. Опусти таз до підлоги, не торкаючись її, і підніми назад до прямої лінії від голови до п'ят. Типова помилка: повертати корпус уперед чи назад під час руху."
+    },
+    {
+      "id": "plank_up_down",
+      "name": {
+        "uk": "Планка з переходом на прямі руки",
+        "en": "Plank Up-Down"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rectus_abdominis", "obliques"],
+        "secondary": ["triceps", "front_deltoid", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["вгору-вниз з планки", "plank up down"],
+      "description": "Стань у планку на передпліччях. По черзі ставлячи долоні, випрями руки в упор лежачи, потім так само по черзі повернись на передпліччя. Типова помилка: розгойдувати таз, а не тримати корпус однією лінією."
+    },
+    {
+      "id": "hanging_knee_raise",
+      "name": {
+        "uk": "Підйом колін у висі",
+        "en": "Hanging Knee Raise"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques", "forearms"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["підйом колін на турніку"],
+      "description": "Повисни на перекладині хватом на ширині плечей. Підніми зігнуті коліна до рівня тазу чи вище, підкручуючи таз, і повільно опусти. Типова помилка: розгойдуватись і піднімати коліна ривком."
+    },
+    {
+      "id": "hanging_oblique_knee_raise",
+      "name": {
+        "uk": "Підйом колін убік у висі",
+        "en": "Hanging Oblique Knee Raise"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "forearms"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["бокові коліна у висі", "косі на турніку"],
+      "description": "Повисни на перекладині. Підтягни зігнуті коліна до одного ліктя, скручуючи таз, повільно опусти й повтори в інший бік. Типова помилка: розгойдувати корпус замість скорочення косих м'язів."
+    },
+    {
+      "id": "l_sit",
+      "name": {
+        "uk": "Утримання кута",
+        "en": "L-sit"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["triceps", "front_deltoid", "forearms"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["куточок", "L-сит"],
+      "description": "Обіпрись на бруси чи підлогу, руки прямі, плечі відтягнуті вниз. Підніми прямі або зігнуті ноги до горизонталі й утримуй задану кількість секунд. Типова помилка: опускати ноги й округлювати спину під час утримання."
+    },
+    {
+      "id": "sit_up",
+      "name": {
+        "uk": "Підйом корпусу",
+        "en": "Sit-up"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["підйом тулуба", "прес повний", "sit up"],
+      "description": "Ляж на спину, коліна зігнуті, стопи на підлозі, руки схрещені на грудях. Підніми корпус до положення сидячи, повільно опусти, торкнувшись лопатками підлоги. Типова помилка: смикати шию руками замість роботи преса."
+    },
+    {
+      "id": "lateral_lunge",
+      "name": {
+        "uk": "Бічні випади",
+        "en": "Lateral Lunge"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["adductors", "quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["випади вбік", "side lunge"],
+      "description": "Стань прямо, потім широко крокни вбік, відводячи таз назад і згинаючи цю ногу, інша лишається прямою. Відштовхнись і поверни стопу до другої. Типова помилка: відривати п'яту й завалювати коліно всередину."
+    },
+    {
+      "id": "cossack_squat",
+      "name": {
+        "uk": "Козацькі присідання",
+        "en": "Cossack Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["adductors", "quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings", "abductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["присідання вбік"],
+      "description": "Стань дуже широко, носки трохи розвернуті. Сядь на одну ногу, а друга лишається прямою з носком угору, потім перекоти вагу на інший бік. Типова помилка: відривати п'яту опорної ноги від підлоги."
+    },
+    {
+      "id": "reverse_nordic_curl",
+      "name": {
+        "uk": "Зворотний нордичний підйом",
+        "en": "Reverse Nordic Curl"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["rectus_abdominis", "adductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["зворотний нордик", "reverse nordic"],
+      "description": "Стань на коліна, стопи зафіксовані, корпус прямий. Повільно відхиляйся назад, зберігаючи пряму лінію від колін до плечей, і поверни корпус угору силою стегон. Типова помилка: згинатись у тазу під час відхилення."
+    },
+    {
+      "id": "copenhagen_plank",
+      "name": {
+        "uk": "Копенгагенська планка",
+        "en": "Copenhagen Plank"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "time",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["obliques", "rectus_abdominis", "gluteus_medius"]
+      },
+      "equipment": ["bodyweight", "bench"],
+      "aliases": ["планка для привідних"],
+      "description": "Прийми бокову планку на передпліччі, верхня нога лежить зверху на лаві, нижня підвішена. Підніми таз і утримуй пряму лінію задану кількість секунд. Типова помилка: заваливати таз уперед чи назад."
+    },
+    {
+      "id": "side_lying_adductor_lift",
+      "name": {
+        "uk": "Підйом нижньої ноги лежачи на боці",
+        "en": "Side-Lying Adductor Lift"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["quadriceps", "obliques"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["привідні лежачи на боці", "adductor lift"],
+      "description": "Ляж на бік, верхню ногу зігни й постав стопу перед нижньою, нижня нога пряма. Підніми нижню ногу вгору без обертання тазу, затримайся й опусти. Типова помилка: перевертатись корпусом при підйомі ноги."
+    },
+    {
+      "id": "hamstring_walkout",
+      "name": {
+        "uk": "Крокування стопами з містка",
+        "en": "Hamstring Walkout"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["erector_spinae", "calves"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["вихід з ягідного містка"],
+      "description": "Прийми положення ягідного містка. Не опускаючи таз, повільно переступай п'ятами вперед, випрямляючи ноги, потім так само повернись у вихідне положення. Типова помилка: опускати таз і прогинатись у попереку."
+    },
+    {
+      "id": "reverse_plank",
+      "name": {
+        "uk": "Зворотна планка",
+        "en": "Reverse Plank"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5,
+      "measure": "time",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings"],
+        "secondary": ["erector_spinae", "triceps", "rear_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["планка обличчям угору"],
+      "description": "Сядь на підлогу, руки позаду на прямих, пальці до стоп. Підніми таз, щоб тіло було прямою лінією від плечей до п'ят, і утримуй задану кількість секунд. Типова помилка: провалювати таз і сутулити плечі."
+    },
+    {
+      "id": "bodyweight_good_morning",
+      "name": {
+        "uk": "Нахили вперед з прямою спиною",
+        "en": "Bodyweight Good Morning"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["доброго ранку без ваги", "нахили з руками за головою"],
+      "description": "Стань прямо, коліна злегка зігнуті, руки за головою чи на грудях. Відведи таз назад і нахили корпус майже до паралелі з підлогою, потім випрямись силою сідниць. Типова помилка: округляти спину замість руху тазу."
+    },
+    {
+      "id": "donkey_kick",
+      "name": {
+        "uk": "Відведення ноги назад на чотирьох",
+        "en": "Donkey Kick"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["ослячий мах", "мах ногою назад"],
+      "description": "Стань на чотири точки, спина нейтральна, коліна під тазом. Підніми зігнуту ногу п'ятою до стелі до рівня тазу, зведи сідницю й повільно опусти. Типова помилка: прогинатись у попереку замість руху в стегні."
+    },
+    {
+      "id": "side_lying_leg_raise",
+      "name": {
+        "uk": "Відведення ноги лежачи на боці",
+        "en": "Side-Lying Leg Raise"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["gluteus_maximus", "abductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "мах ногою вбік лежачи",
+        "відведення ноги вбік",
+        "side leg raise"
+      ],
+      "description": "Ляж на бік, нижня нога зігнута для опори, верхня пряма на лінії тулуба. Підніми верхню ногу вбік на 30-40 сантиметрів, носок трохи вниз, і повільно опусти. Типова помилка: перекочувати таз назад."
+    },
+    {
+      "id": "marching_glute_bridge",
+      "name": {
+        "uk": "Ягідний місток із підняттям колін",
+        "en": "Marching Glute Bridge"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "gluteus_medius"],
+        "secondary": ["hamstrings", "rectus_abdominis", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["місток з маршем", "glute bridge march"],
+      "description": "Прийми положення ягідного містка. Утримуючи таз рівно, по черзі піднімай зігнуту ногу до грудей, не даючи тазу провалюватись на бік. Типова помилка: розгойдувати таз і прогинатись у попереку."
+    },
+    {
+      "id": "side_plank_leg_raise",
+      "name": {
+        "uk": "Бокова планка з підйомом ноги",
+        "en": "Side Plank Leg Raise"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["obliques", "abductors", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["бокова планка з відведенням ноги", "side plank abduction"],
+      "description": "Прийми бокову планку на передпліччі, таз піднятий. Підніми верхню ногу вгору до рівня тазу, затримайся й опусти без провалу корпусу. Типова помилка: повертати таз уперед, замість того щоб тримати лінію."
+    },
+    {
+      "id": "toe_walk",
+      "name": {
+        "uk": "Ходьба на носках",
+        "en": "Toe Walk"
+      },
+      "primaryGroup": "calves",
+      "met": 3.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["хода на носках"],
+      "description": "Стань на носки якнайвище й іди короткими рівними кроками, не опускаючи п'ят. Руки вздовж тіла, корпус прямий. Типова помилка: перекочувати стопи всередину або назовні замість рівного упору на носки."
+    },
+    {
+      "id": "heel_walk",
+      "name": {
+        "uk": "Ходьба на п'ятах",
+        "en": "Heel Walk"
+      },
+      "primaryGroup": "calves",
+      "met": 3.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["хода на п'ятах"],
+      "description": "Став стопи на п'яти, носки підтягнуті вгору до гомілки. Іди короткими рівними кроками, не опускаючи носки на підлогу. Типова помилка: нахилятись корпусом назад замість прямого положення."
+    },
+    {
+      "id": "soleus_raise",
+      "name": {
+        "uk": "Підйоми на носки зі зігнутими колінами",
+        "en": "Bent-Knee Calf Raise"
+      },
+      "primaryGroup": "calves",
+      "met": 3.3,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": ["quadriceps"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "камбалоподібний м'яз",
+        "підйоми в напівприсіді",
+        "soleus raise"
+      ],
+      "description": "Стань у неглибокий присід, коліна зігнуті приблизно на 45 градусів, руки на стіні для балансу. Піднімайся на носки, не випрямляючи колін, і повільно опускайся. Типова помилка: випрямляти коліна для допомоги."
+    },
+    {
+      "id": "crab_walk",
+      "name": {
+        "uk": "Хода крабом",
+        "en": "Crab Walk"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "time",
+      "muscles": {
+        "primary": ["triceps", "gluteus_maximus"],
+        "secondary": ["rear_deltoid", "hamstrings", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["краб"],
+      "description": "Сядь, обіпрись на руки позаду й підніми таз так, щоб тіло було у зворотній планці. Іди короткими кроками руками й ногами вперед чи назад, не опускаючи таз. Типова помилка: опускати таз на підлогу."
+    },
+    {
+      "id": "broad_jump",
+      "name": {
+        "uk": "Стрибок у довжину з місця",
+        "en": "Standing Broad Jump"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings", "calves"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["стрибок з місця вперед", "broad jump"],
+      "description": "Стань стопами на ширині плечей, відведи руки назад і зігни коліна. Різко розмахни руками вперед і стрибни якомога далі. Приземляйся на обидві ноги в напівприсід. Тримай корпус рівно, не падай уперед."
+    },
+    {
+      "id": "tuck_jump",
+      "name": {
+        "uk": "Стрибок із підтягуванням колін",
+        "en": "Tuck Jump"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "calves", "rectus_abdominis"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["стрибок з групуванням"],
+      "description": "Стань прямо, зроби невеликий присід і вистрибни вгору, підтягнувши коліна до грудей. Приземляйся на носки з м'яко зігнутими колінами й одразу готуйся до наступного стрибка. Не округлюй спину у польоті."
+    },
+    {
+      "id": "skater_jump",
+      "name": {
+        "uk": "Стрибки ковзанярем убік",
+        "en": "Skater Jump"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_medius", "gluteus_maximus"],
+        "secondary": ["quadriceps", "calves", "adductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["бокові стрибки з ноги на ногу", "skater hops"],
+      "description": "Стань на одну ногу, інша зігнута позаду. Відштовхнись убік і приземлись на протилежну ногу, вільну ногу заведи назад за опорну. Корпус злегка нахилений, руки балансують. Зупиняйся на секунду на кожному приземленні."
+    },
+    {
+      "id": "depth_jump",
+      "name": {
+        "uk": "Глибинний стрибок",
+        "en": "Depth Jump"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "calves", "hamstrings"]
+      },
+      "equipment": ["other"],
+      "aliases": ["стрибок із тумби вгору"],
+      "description": "Стань на край тумби висотою 30-50 см. Зійди вперед, не стрибаючи, приземлись на обидві ноги і без паузи вистрибни якомога вище. Контакт із підлогою короткий, коліна не заходять досередини. Починай із низької тумби."
+    },
+    {
+      "id": "bounding",
+      "name": {
+        "uk": "Скачки з ноги на ногу",
+        "en": "Bounding"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings"],
+        "secondary": ["quadriceps", "calves", "gluteus_medius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["скачки", "довгі стрибки з ноги на ногу"],
+      "description": "Розбіжись кількома кроками й відштовхнись однією ногою, виносячи коліно іншої вперед і вгору. Приземлись на ту ногу, що йшла вперед, і одразу відштовхнись знову. Крокуй широко, руки працюють як при бігу."
+    },
+    {
+      "id": "split_jump",
+      "name": {
+        "uk": "Стрибки зі зміною ніг у випаді",
+        "en": "Jumping Lunge"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings", "calves"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["стрибкові випади", "jumping lunges"],
+      "description": "Прийми положення випаду, зігнувши обидва коліна до прямого кута. Вистрибни вгору і в повітрі поміняй ноги місцями. Приземлись у випад з іншою ногою попереду, корпус рівний. Передня п'ята не відривається в момент приземлення."
+    },
+    {
+      "id": "hurdle_hop",
+      "name": {
+        "uk": "Стрибки через бар'єри",
+        "en": "Hurdle Hop"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings", "calves"]
+      },
+      "equipment": ["other"],
+      "aliases": ["стрибки через планки", "hurdle jumps"],
+      "description": "Постав у ряд кілька низьких бар'єрів на відстані одного кроку. Стань перед першим, зігни коліна й перестрибни обома ногами, підтягнувши коліна. Приземлись м'яко на носки й одразу стрибай через наступний. Не зупиняйся між бар'єрами."
+    },
+    {
+      "id": "single_leg_hop",
+      "name": {
+        "uk": "Підскоки на одній нозі",
+        "en": "Single-Leg Hop"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["calves", "gluteus_maximus", "gluteus_medius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["стрибки на одній нозі", "single leg hops"],
+      "description": "Стань на одну ногу, інша злегка зігнута над підлогою. Підстрибуй уперед або на місці, відштовхуючись носком і приземляючись на ту саму ногу. Коліно опорної ноги дивиться за носок, таз не провалюється. Роби підходи на кожну ногу."
+    },
+    {
+      "id": "medicine_ball_slam",
+      "name": {
+        "uk": "Удар медбола об підлогу",
+        "en": "Medicine Ball Slam"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rectus_abdominis", "latissimus_dorsi"],
+        "secondary": ["quadriceps", "gluteus_maximus", "pectoralis_major"]
+      },
+      "equipment": ["other"],
+      "aliases": ["слем медболом", "кидок медбола в підлогу", "ball slam"],
+      "description": "Підніми медбол над головою, піднявшись на носки. Різким рухом усього тіла вдар м'яч об підлогу перед собою, трохи присівши. Підніми м'яч і повтори. Використовуй м'яч, що не відскакує, і тримай стопи подалі від точки удару."
+    },
+    {
+      "id": "medball_overhead_throw",
+      "name": {
+        "uk": "Кидок медбола з-за голови вперед",
+        "en": "Overhead Medicine Ball Throw"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rectus_abdominis"],
+        "secondary": ["quadriceps", "gluteus_maximus", "pectoralis_major"]
+      },
+      "equipment": ["other"],
+      "aliases": ["кидок медбола над головою", "overhead ball throw"],
+      "description": "Стань обличчям до стіни або партнера, тримай медбол двома руками за головою. Прогнись, зроби напівприсід і потужно кинь м'яч уперед, випрямляючи ноги й тіло. Лови м'яч, що повертається, і поглинай його руками й ногами."
+    },
+    {
+      "id": "medball_chest_pass",
+      "name": {
+        "uk": "Передача медбола від грудей",
+        "en": "Medicine Ball Chest Pass"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "triceps", "serratus_anterior"]
+      },
+      "equipment": ["other"],
+      "aliases": ["кидок медбола від грудей", "chest throw"],
+      "description": "Стань обличчям до стіни, тримай медбол обома руками біля грудей, лікті вниз. Зроби крок уперед і виштовхни м'яч прямо в стіну, повністю випрямляючи руки. Лови його на відскоці й відразу повертай до грудей для наступного кидка."
+    },
+    {
+      "id": "medball_rotational_throw",
+      "name": {
+        "uk": "Ротаційний кидок медбола у стіну",
+        "en": "Rotational Medicine Ball Throw"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "erector_spinae", "gluteus_medius"]
+      },
+      "equipment": ["other"],
+      "aliases": ["обертальний кидок медбола", "кидок медбола збоку"],
+      "description": "Стань боком до стіни, ноги на ширині плечей, тримай медбол біля стегна. Різко повернись тазом і корпусом до стіни та кинь м'яч. Лови його на відскоці й повертайся у вихідне положення. Рух іде від ніг через таз, не лише від рук."
+    },
+    {
+      "id": "medball_backward_toss",
+      "name": {
+        "uk": "Кидок медбола назад через голову",
+        "en": "Backward Medicine Ball Toss"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings"],
+        "secondary": ["quadriceps", "erector_spinae", "trapezius"]
+      },
+      "equipment": ["other"],
+      "aliases": ["кидок медбола за спину", "scoop toss"],
+      "description": "Стань спиною до відкритого простору, тримай медбол внизу між ногами в напівприсіді. Різко випрями ноги і таз та закинь м'яч назад над головою якомога далі. Спина рівна, руки лише спрямовують кидок. Перевір, що позаду нікого немає."
+    },
+    {
+      "id": "medball_situp_throw",
+      "name": {
+        "uk": "Підйом корпусу з кидком медбола",
+        "en": "Medicine Ball Sit-Up Throw"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques", "pectoralis_major", "front_deltoid"]
+      },
+      "equipment": ["other"],
+      "aliases": ["сід-ап з кидком м'яча", "підйом корпусу з медболом"],
+      "description": "Сядь на підлогу обличчям до стіни на відстані близько двох метрів, коліна зігнуті. Тримай медбол над головою, відхились назад, потім підніми корпус і кинь м'яч у стіну. Лови його на відскоці й плавно опускайся назад на спину."
+    },
+    {
+      "id": "medball_shot_put",
+      "name": {
+        "uk": "Штовхання медбола однією рукою",
+        "en": "Medicine Ball Shot Put"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid"],
+        "secondary": ["triceps", "pectoralis_major", "quadriceps"]
+      },
+      "equipment": ["other"],
+      "aliases": ["штовхання ядра медболом", "кидок медбола від плеча"],
+      "description": "Тримай легкий медбол однією рукою біля плеча, інша рука спрямована вперед. Розвернись тазом і виштовхни м'яч уперед-вгору під кутом приблизно 45 градусів, підштовхуючи ногами. Роби однакову кількість кидків кожною рукою."
+    },
+    {
+      "id": "medball_side_slam",
+      "name": {
+        "uk": "Косий удар медбола об підлогу",
+        "en": "Medicine Ball Side Slam"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "latissimus_dorsi", "gluteus_medius"]
+      },
+      "equipment": ["other"],
+      "aliases": ["боковий слем медболом", "side slam"],
+      "description": "Підніми медбол над одним плечем, ноги на ширині плечей. Різко розвернись і вдар м'яч об підлогу біля зовнішнього боку протилежної стопи. Підніми м'яч і повтори. Відпрацюй однакову кількість повторів на кожен бік."
+    },
+    {
+      "id": "sled_pull_backward",
+      "name": {
+        "uk": "Тяга саней задом наперед",
+        "en": "Backward Sled Drag"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5,
+      "measure": "weight_distance",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["calves", "gluteus_maximus", "forearms"]
+      },
+      "equipment": ["other"],
+      "aliases": ["ходьба задом із санями", "зворотна тяга саней"],
+      "description": "Візьмись за стійки або трос саней, повернись обличчям до них. Крокуй назад короткими кроками, відхиляючись тілом назад і не випрямляючи коліна повністю. Тримай руки прямо, корпус напружений. Задня нога не ставиться на п'яту."
+    },
+    {
+      "id": "sled_harness_drag",
+      "name": {
+        "uk": "Тяга саней за лямки вперед",
+        "en": "Harness Sled Drag"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_distance",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus"],
+        "secondary": ["hamstrings", "erector_spinae", "trapezius"]
+      },
+      "equipment": ["other"],
+      "aliases": ["тяга саней за пояс", "sled drag"],
+      "description": "Надінь лямки або пояс і стань обличчям уперед, трос напнутий. Крокуй уперед, нахилившись тілом, роби широкі потужні кроки. Корпус рівний, не підтягуй лямки до себе руками. Зупиняйся, коли техніка починає розпадатись."
+    },
+    {
+      "id": "sandbag_bear_hug_carry",
+      "name": {
+        "uk": "Переноска мішка з піском на грудях",
+        "en": "Sandbag Bear Hug Carry"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_time",
+      "muscles": {
+        "primary": ["rectus_abdominis", "erector_spinae"],
+        "secondary": ["quadriceps", "gluteus_maximus", "forearms", "trapezius"]
+      },
+      "equipment": ["other"],
+      "aliases": ["ведмежі обійми з мішком", "переноска мішка спереду"],
+      "description": "Підніми мішок із піском і обійми його обома руками біля грудей, лікті щільно під ним. Крокуй короткими кроками задану відстань чи час. Тримай спину рівно, не відхиляйся назад. Якщо мішок сповзає, постав його на підлогу."
+    },
+    {
+      "id": "sandbag_shouldering",
+      "name": {
+        "uk": "Закидання мішка з піском на плече",
+        "en": "Sandbag Shouldering"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "quadriceps"],
+        "secondary": [
+          "hamstrings",
+          "erector_spinae",
+          "latissimus_dorsi",
+          "trapezius"
+        ]
+      },
+      "equipment": ["other"],
+      "aliases": ["закидання мішка", "sandbag to shoulder"],
+      "description": "Присядь над мішком і візьми його обома руками. Піднімаючись, потягни мішок на коліна, потім різко випрями ноги й закинь його на одне плече. Скинь мішок із плеча, поверни на підлогу і повтори на інше плече."
+    },
+    {
+      "id": "suitcase_carry",
+      "name": {
+        "uk": "Переноска ваги в одній руці",
+        "en": "Suitcase Carry"
+      },
+      "primaryGroup": "core",
+      "met": 4.3,
+      "measure": "weight_time",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": [
+          "forearms",
+          "erector_spinae",
+          "trapezius",
+          "gluteus_medius"
+        ]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": ["валіза", "хода з гантеллю в одній руці"],
+      "description": "Візьми важку гантель в одну руку, іншу руку тримай вільно. Крокуй рівно, не нахиляючись убік до ваги і не піднімаючи плече. Корпус вертикальний, таз рівний. Після кожного підходу переклади гантель в іншу руку."
+    },
+    {
+      "id": "plate_front_carry",
+      "name": {
+        "uk": "Переноска млинця перед собою",
+        "en": "Plate Front Carry"
+      },
+      "primaryGroup": "full_body",
+      "met": 6,
+      "measure": "weight_time",
+      "muscles": {
+        "primary": ["rectus_abdominis", "forearms"],
+        "secondary": [
+          "front_deltoid",
+          "trapezius",
+          "quadriceps",
+          "erector_spinae"
+        ]
+      },
+      "equipment": ["other"],
+      "aliases": ["хода з млинцем", "переноска диска"],
+      "description": "Візьми важкий млинець обома руками за краї на рівні грудей, лікті злегка зігнуті. Крокуй рівними кроками задану відстань, не відхиляючи корпус назад. Дихай рівно й тримай плечі опущеними. Постав млинець на підлогу, не кидаючи його."
+    },
+    {
+      "id": "power_clean",
+      "name": {
+        "uk": "Підйом штанги на груди з підлоги",
+        "en": "Power Clean"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus", "trapezius"],
+        "secondary": [
+          "hamstrings",
+          "erector_spinae",
+          "front_deltoid",
+          "forearms"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["взяття на груди", "пауер-кліни"],
+      "description": "Стань над штангою, стопи на ширині тазу, хват трохи ширше плечей. Піднімай штангу з підлоги, потім різко випрями ноги й підстрибни, підтягуючи гриф уздовж тіла. Підсядь і прийми штангу на передні дельти. Починай із легкої ваги."
+    },
+    {
+      "id": "hang_power_clean",
+      "name": {
+        "uk": "Підйом штанги на груди з виса",
+        "en": "Hang Power Clean"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "quadriceps", "trapezius"],
+        "secondary": [
+          "hamstrings",
+          "erector_spinae",
+          "front_deltoid",
+          "forearms"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["кліни з виса", "взяття на груди з виса"],
+      "description": "Тримай штангу в руках на рівні колін, спина рівна, коліна злегка зігнуті, таз відведено назад. Різко подай таз уперед, підтягни гриф уздовж тіла і підсядь під нього. Прийми штангу на груди й випрямись."
+    },
+    {
+      "id": "push_press",
+      "name": {
+        "uk": "Жимовий швунг штанги",
+        "en": "Push Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "triceps"],
+        "secondary": ["quadriceps", "trapezius", "lateral_deltoid"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["швунг", "жим із поштовхом ногами"],
+      "description": "Тримай штангу на грудях, лікті трохи попереду грифа. Зроби короткий неглибокий присід, різко випрями ноги й одразу виштовхни штангу над головою. Зафіксуй руки над головою і повільно опусти штангу на груди."
+    },
+    {
+      "id": "push_jerk",
+      "name": {
+        "uk": "Швунг штовхальний",
+        "en": "Push Jerk"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "triceps"],
+        "secondary": ["quadriceps", "trapezius", "gluteus_maximus"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["джерк", "штовхання штанги з підсідом"],
+      "description": "Тримай штангу на грудях, зроби короткий присід і різко випрями ноги. Коли штанга піднялась, швидко підсядь під неї й зафіксуй руки над головою. Випрямись повністю й опусти штангу на груди. Тримай корпус вертикально."
+    },
+    {
+      "id": "clean_pull",
+      "name": {
+        "uk": "Тяга штанги на високий підйом",
+        "en": "Clean Pull"
+      },
+      "primaryGroup": "back",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["trapezius", "erector_spinae"],
+        "secondary": ["quadriceps", "gluteus_maximus", "hamstrings", "forearms"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["клін-тяга", "тяга як у кліні"],
+      "description": "Стань над штангою як для станової тяги. Піднімай її з підлоги по лінії тіла, потім різко випрями ноги й тіло і підтягни плечі вгору. Руки не згинай до кінця руху. Опусти штангу на підлогу під контролем."
+    },
+    {
+      "id": "barbell_jump_squat",
+      "name": {
+        "uk": "Присідання зі штангою зі стрибком",
+        "en": "Barbell Jump Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings", "calves"]
+      },
+      "equipment": ["barbell"],
+      "aliases": [
+        "присід зі стрибком зі штангою",
+        "стрибки зі штангою на плечах"
+      ],
+      "description": "Стань під штангою на плечах, стопи на ширині плечей. Присядь до зручної глибини й вибухово вистрибни вгору, випрямляючи ноги. Приземляйся на носки у напівприсід і гаси удар колінами. Роби стрибки з легкою вагою."
+    },
+    {
+      "id": "hang_power_snatch",
+      "name": {
+        "uk": "Ривок штанги з виса",
+        "en": "Hang Power Snatch"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "quadriceps", "trapezius"],
+        "secondary": [
+          "hamstrings",
+          "front_deltoid",
+          "triceps",
+          "erector_spinae"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["пауер-ривок з виса", "ривок з виса"],
+      "description": "Візьми штангу широким хватом і тримай на рівні колін, спина рівна. Різко подай таз уперед, підтягни гриф вгору вздовж тіла і підсядь під нього. Зафіксуй штангу над головою на прямих руках, потім опусти її під контролем."
+    },
+    {
       "id": "neck_side_stretch",
       "name": {
         "uk": "Нахил шиї вбік",
