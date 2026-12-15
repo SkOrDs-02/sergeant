@@ -117,7 +117,13 @@ function cacheSet(userId: string, ctx: SilpoBranchContext): void {
   // Знімаємо наявний ключ перед вставкою, щоб оновлення переїхало в кінець
   // черги вставки, а не витіснялось першим як «найстаріше».
   if (cache.has(userId)) cache.delete(userId);
-  cache.set(userId, { ctx, expiresAt: Date.now() + CONTEXT_TTL_MS });
+  // Слот не має протухнути в кеші: запис живе не довше за кінець слота.
+  const slotEnd = ctx.timeslotEnd ? Date.parse(ctx.timeslotEnd) : NaN;
+  const ttlEnd = Date.now() + CONTEXT_TTL_MS;
+  const expiresAt = Number.isFinite(slotEnd)
+    ? Math.min(ttlEnd, slotEnd)
+    : ttlEnd;
+  cache.set(userId, { ctx, expiresAt });
   while (cache.size > CONTEXT_MAX_SIZE) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -148,8 +154,14 @@ async function fetchFromCart(
   if (!cart.ok) return null;
 
   const branchId = cart.data.cart?.shipments?.find((s) => s.branchId)?.branchId;
-  const deliveryType = cart.data.cart?.deliveryType;
-  if (!branchId || !deliveryType) return null;
+  const cartDeliveryType = cart.data.cart?.deliveryType;
+  if (!branchId || !cartDeliveryType) return null;
+  // Опис `silpo_get_shopping_cart_by_id`: для експрес-доставки «за обіцянкою»
+  // усі інші тули (пошук, слоти) беруть `DeliveryHome`.
+  const deliveryType =
+    cartDeliveryType === "DeliveryExpressByPromise"
+      ? "DeliveryHome"
+      : cartDeliveryType;
   const cartSlot = cart.data.cart?.timeslot;
   const slot =
     cartSlot?.start && cartSlot.end && isFutureSlot(cartSlot.end)
@@ -186,7 +198,12 @@ async function fetchFirstSlot(
   const res = await callMcpTool({
     accessToken,
     toolName: "silpo_get_time_slots",
-    args: { branchId, deliveryTypes: [deliveryType], limit: 10 },
+    args: {
+      branchId,
+      deliveryTypes: [deliveryType],
+      start: new Date().toISOString(),
+      limit: 10,
+    },
     schema: TimeSlotsSchema,
     signal,
   });
@@ -255,6 +272,10 @@ export async function resolveBranchContext(
     };
   }
 
-  cacheSet(userId, ctx);
+  // Доставка без слота дає порожній каталог (2026-12-15), тож такий контекст
+  // віддаємо цьому запиту, але не кешуємо: наступний спробує слот знову.
+  if (ctx.deliveryType === "SelfPickup" || ctx.timeslotEnd) {
+    cacheSet(userId, ctx);
+  }
   return { ok: true, data: ctx };
 }

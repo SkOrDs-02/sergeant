@@ -118,8 +118,12 @@ describe("resolveBranchContext", () => {
   });
 
   it("кешує контекст: другий виклик того ж користувача без нових MCP-викликів", async () => {
+    const later = new Date(Date.now() + 7_200_000).toISOString();
     mocks.callMcpTool.mockImplementation(
-      async ({ toolName }: { toolName: string }) => CART_CHAIN[toolName],
+      async ({ toolName }: { toolName: string }) =>
+        toolName === "silpo_get_time_slots"
+          ? { ok: true, data: { slots: [{ start: "s", end: later }] } }
+          : CART_CHAIN[toolName],
     );
 
     await resolveBranchContext("user-1", "token");
@@ -128,6 +132,45 @@ describe("resolveBranchContext", () => {
 
     expect(second.ok).toBe(true);
     expect(mocks.callMcpTool.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  it("доставка без слота (get_time_slots упав) не кешується", async () => {
+    mocks.callMcpTool.mockImplementation(
+      async ({ toolName }: { toolName: string }) =>
+        toolName === "silpo_get_time_slots"
+          ? { ok: false, error: { kind: "upstream_unavailable", message: "x" } }
+          : CART_CHAIN[toolName],
+    );
+
+    const first = await resolveBranchContext("user-1", "token");
+    expect(first.ok && first.data.timeslotEnd).toBe("");
+    expect(__silpoBranchContextTestHooks().cacheSize()).toBe(0);
+  });
+
+  it("DeliveryExpressByPromise шукає й бере слоти як DeliveryHome", async () => {
+    mocks.callMcpTool.mockImplementation(
+      async ({ toolName, args }: { toolName: string; args: unknown }) => {
+        if (toolName === "silpo_get_shopping_cart_by_id") {
+          return {
+            ok: true,
+            data: {
+              cart: {
+                deliveryType: "DeliveryExpressByPromise",
+                shipments: [{ branchId: "branch-uuid-1" }],
+              },
+            },
+          };
+        }
+        if (toolName === "silpo_get_time_slots") {
+          expect(args).toMatchObject({ deliveryTypes: ["DeliveryHome"] });
+          return { ok: true, data: { slots: [] } };
+        }
+        return CART_CHAIN[toolName];
+      },
+    );
+
+    const ctx = await resolveBranchContext("user-1", "token");
+    expect(ctx.ok && ctx.data.deliveryType).toBe("DeliveryHome");
   });
 
   it("fallback: без кошика бере першу філію з silpo_list_branches + SelfPickup", async () => {
@@ -192,8 +235,12 @@ describe("resolveBranchContext", () => {
   });
 
   it("витісняє найстаріший запис, лишаючи найсвіжіший", async () => {
+    const later = new Date(Date.now() + 7_200_000).toISOString();
     mocks.callMcpTool.mockImplementation(
-      async ({ toolName }: { toolName: string }) => CART_CHAIN[toolName],
+      async ({ toolName }: { toolName: string }) =>
+        toolName === "silpo_get_time_slots"
+          ? { ok: true, data: { slots: [{ start: "s", end: later }] } }
+          : CART_CHAIN[toolName],
     );
 
     for (let i = 0; i < 600; i++) {
