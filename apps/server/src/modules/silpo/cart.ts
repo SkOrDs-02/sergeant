@@ -12,6 +12,7 @@ import {
   CartRefSchema,
   RawCartCatalogHitSchema,
   decodeLagerId,
+  describeApplyArgs,
   evaluateCartMatch,
   normalizeCartDetail,
   queryMatchKey,
@@ -473,7 +474,15 @@ function makeApplySelections(
       },
       schema: z.unknown(),
     });
-    if (!addResult.ok) return addResult;
+    if (!addResult.ok) {
+      if (addResult.error.kind !== "protocol_error") return addResult;
+      const argsShape = describeApplyArgs(
+        shoppingCartId,
+        decoded,
+        cartRef.data.exists,
+      );
+      return { ok: false, error: { ...addResult.error, argsShape } };
+    }
 
     // Tool contract mandates verifying via `silpo_get_shopping_cart_by_id`
     // immediately after a write (see `tools-list.json` description) — this

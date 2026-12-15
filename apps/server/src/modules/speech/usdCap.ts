@@ -75,7 +75,8 @@ function dailyCapMicros(): number {
   return Math.max(0, env.SPEECH_USD_CAP_DAILY_MICROS);
 }
 
-function estimateMicros(chars: number, model: string): number {
+/** Оцінка ціни озвучки в мікродоларах за тарифом моделі. */
+export function estimateSpeechUsdMicros(chars: number, model: string): number {
   if (chars <= 0) return 0;
   return chars * (USD_MICROS_PER_CHAR[model] ?? FALLBACK_MICROS_PER_CHAR);
 }
@@ -122,7 +123,7 @@ export async function assertSpeechUsdCap(
     return { cap_micros: cap };
   }
 
-  const estimate = estimateMicros(chars, model);
+  const estimate = estimateSpeechUsdMicros(chars, model);
   if (estimate <= 0) return { cap_micros: cap };
   const day = toKyivISODate();
   const bucket = bucketKey(model);
@@ -238,7 +239,7 @@ export function settleSpeechUsdReservation(req: Request): void {
 }
 
 export const __testing = {
-  estimateMicros,
+  estimateMicros: estimateSpeechUsdMicros,
   dailyCapMicros,
   bucketKey,
   SPEECH_ENDPOINT,
