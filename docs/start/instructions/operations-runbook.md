@@ -64,7 +64,7 @@ Vercel ──── apps/web (PWA)          Hetzner CX23 + Coolify
                                     └─ Redis 7.2
 ```
 
-Автодеплою на merge немає (ні для web, ні для API) — обидва деплоя вручну, `pnpm deploy:api` / `pnpm deploy:web`; розрив від `main` виміряй через `pnpm deploy:status`. Деталі — [`AGENTS.md § Прод не оновлюється сам`](../../../AGENTS.md).
+Прод оновлюється сам: web і лендінг викочує Vercel з `main`, бекенд викочує `deploy-api` після зеленого CI. Розрив від `main` виміряй через `pnpm deploy:status`; `pnpm deploy:api` / `pnpm deploy:web` з `--yes` лише запасний шлях. Деталі: [`deploy-pipeline.md`](../../operations/deploy/deploy-pipeline.md).
 
 Surface-і та їх deploy targets:
 
@@ -99,7 +99,7 @@ Surface-і та їх deploy targets:
 git checkout main && git pull origin main
 git checkout -b hotfix/$(date +%s)-<short-description>
 # ... fix ...
-git commit -m "fix(<scope>): <subject>"  # див. AGENTS.md §5 для scope enum
+git commit -m "fix(<scope>): <subject>"  # scope enum: AGENTS.md § Commit and PR conventions
 git push -u origin hotfix/...
 gh pr create --base main --title "fix(<scope>): <subject>" --body-file <заповнений-шаблон>.md  # шаблон: .github/PULL_REQUEST_TEMPLATE.md
 
