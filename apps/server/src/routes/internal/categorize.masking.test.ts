@@ -46,7 +46,7 @@ describe("categorizeTransaction: що маскується перед відпр
     await categorizeTransaction(
       {
         description:
-          "ivan@example.com +380501112233 4141-1111-1111-1111 UA123456789012345678901234567 1234567890",
+          "ivan@example.com +380501112233 4111-1111-1111-1111 UA123456789012345678901234567 ІПН 1234567890",
         amount: -10000,
         mcc: 0,
       },
@@ -57,7 +57,7 @@ describe("categorizeTransaction: що маскується перед відпр
     for (const [label, raw] of [
       ["[email]", "ivan@example.com"],
       ["[phone]", "+380501112233"],
-      ["[card]", "4141-1111-1111-1111"],
+      ["[card]", "4111-1111-1111-1111"],
       ["[iban]", "UA123456789012345678901234567"],
       ["[taxid]", "1234567890"],
     ] as const) {
@@ -71,7 +71,7 @@ describe("categorizeTransaction: що маскується перед відпр
 
     await categorizeTransaction(
       {
-        description: "оплата 4141111111111111 магазин",
+        description: "оплата 4111111111111111 магазин",
         amount: -10000,
         mcc: 0,
       },
@@ -80,7 +80,7 @@ describe("categorizeTransaction: що маскується перед відпр
 
     const payload = JSON.stringify(generateMock.mock.calls[0]?.[0]);
     expect(payload).toContain("[card]");
-    expect(payload).not.toContain("4141111111111111");
+    expect(payload).not.toContain("4111111111111111");
   });
 
   it("імʼя після маркера переказу маскується шаблоном, без userId (рішення 2026-12-15)", async () => {

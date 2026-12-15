@@ -5,7 +5,7 @@ import { maskPii, maskPiiObject } from "./pii-mask.js";
 describe("maskPii", () => {
   it("masks common identifiers in plain text", () => {
     const masked = maskPii(
-      "Email test.user+tag@example.com, phone +380501112233, IBAN UA123456789012345678901234567, card 4141-1111-1111-1111, tax 1234567890",
+      "Email test.user+tag@example.com, phone +380501112233, IBAN UA123456789012345678901234567, card 4111-1111-1111-1111, ІПН 1234567890",
     );
 
     expect(masked).toContain("[email]");
@@ -18,9 +18,9 @@ describe("maskPii", () => {
   });
 
   it("masks a card number written without separators", () => {
-    const masked = maskPii("оплата картка 4141111111111111 магазин");
+    const masked = maskPii("оплата картка 4111111111111111 магазин");
     expect(masked).toBe("оплата картка [card] магазин");
-    expect(maskPii("4141 1111 1111 1111")).toBe("[card]");
+    expect(maskPii("4111 1111 1111 1111")).toBe("[card]");
   });
 
   it("does not touch ordinary amounts and short numbers", () => {
@@ -30,7 +30,7 @@ describe("maskPii", () => {
   });
 
   it("is safe to apply repeatedly", () => {
-    const once = maskPii("buyer@example.com paid with 4141 1111 1111 1111");
+    const once = maskPii("buyer@example.com paid with 4111 1111 1111 1111");
 
     expect(maskPii(once)).toBe(once);
   });
@@ -116,7 +116,7 @@ const EMAIL_CORPUS = [
   "a@b.c",
   "@example.com",
   "user@",
-  "card 4141-1111-1111-1111 user@example.com tel 0501112233",
+  "card 4111-1111-1111-1111 user@example.com tel 0501112233",
 ];
 
 describe("maskPii: email, еквівалентність старій формі", () => {
@@ -132,7 +132,7 @@ describe("maskPii: email, еквівалентність старій формі
     expect(maskPii("Пиши на ivan.p+shop@mail.kyiv.ua, дякую")).toBe(
       "Пиши на [email], дякую",
     );
-    expect(maskPii("Іванivan@example.com")).toBe("Іван[email]");
+    expect(maskPii("Іванivan@example.com")).toBe("[email]");
     expect(maskPii("a@x.com;b@y.org")).toBe("[email];[email]");
   });
 
@@ -173,7 +173,7 @@ describe("maskPii: email, еквівалентність старій формі
     expect(maskPii("price 100-200 and a.b.c")).toBe("price 100-200 and a.b.c");
     expect(maskPii("a@b")).toBe("a@b");
     expect(maskPii("user@")).toBe("user@");
-    expect(maskPii("@example.com")).toBe("@example.com");
+    expect(maskPii("@x.io")).toBe("@x.io");
   });
 });
 
@@ -200,6 +200,19 @@ describe("maskPii: захист від ReDoS (rel-07)", () => {
     "a@",
     "a@a.",
     "1-",
+    // Правила 2026-12-15: кирилична пошта, нік, паспорт, підпис ІПН.
+    "я-",
+    "я.",
+    "я@я.",
+    "@",
+    "@a",
+    "@aaaa.",
+    "t.me/",
+    "АВ ",
+    "АВ№",
+    "код ",
+    "ІПН ",
+    "ІПН 123456789 ",
   ];
 
   function timeMs(fn: () => void): number {
@@ -352,6 +365,124 @@ describe("maskPii: рахунки й телефони інших країн (а�
     const started = performance.now();
     maskPii(input);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("maskPii: правила з рішення власника 2026-12-15", () => {
+  it.each([
+    ["іван@пошта.укр", "[email]"],
+    ["ivan@приклад.укр", "[email]"],
+    ["Пиши на олена@укр.нет. Дякую", "Пиши на [email]. Дякую"],
+    ["пошта:петро.іваненко@мій-домен.укр;", "пошта:[email];"],
+  ])("пошта з кирилицею %j", (input, expected) => {
+    expect(maskPii(input)).toBe(expected);
+  });
+
+  it.each([
+    ["пиши @olena_k в телеграм", "пиши [nick] в телеграм"],
+    ["мій нік @olena_k.", "мій нік [nick]."],
+    ["інста @olena.k, пиши", "інста [nick], пиши"],
+    ["t.me/olena_k", "[nick]"],
+    ["канал https://t.me/Olena_K123.", "канал [nick]."],
+    ["telegram.me/olena_k", "[nick]"],
+  ])("нік у Telegram %j", (input, expected) => {
+    expect(maskPii(input)).toBe(expected);
+  });
+
+  it.each([
+    "ціна @ 50 грн",
+    "іконка @2x",
+    "@abc",
+    "ivan@localhost",
+    "a@b",
+    "t.me/+AbCdEfGh",
+    "сайт example.me/olena_k",
+  ])("не нік: %j", (input) => {
+    expect(maskPii(input)).toBe(input);
+  });
+
+  it.each([
+    ["паспорт АВ 123456 виданий", "паспорт [passport] виданий"],
+    ["МЕ123456", "[passport]"],
+    ["серія КС №123456", "серія [passport]"],
+    ["КС № 123456.", "[passport]."],
+    ["АВ\u00a0123456", "[passport]"],
+    // Разом і через «№» прийменник серією лишається: суму так не пишуть.
+    ["ЗА123456", "[passport]"],
+    ["НА №123456", "[passport]"],
+  ])("паспорт-книжечка %j", (input, expected) => {
+    expect(maskPii(input)).toBe(expected);
+  });
+
+  it.each([
+    "ОПЛАТА ЗА 202611",
+    "ПЕРЕКАЗ НА 150000 ГРН",
+    "ДОГОВІР ВІД 010126",
+    "ТОВ 123456",
+    "АВ 1234567",
+    "АВ 12345",
+    "ав 123456",
+    "AB 123456",
+    "ЧЕК123456",
+  ])("не паспорт: %j", (input) => {
+    expect(maskPii(input)).toBe(input);
+  });
+
+  it.each([
+    "4111 1111 1111 1111",
+    "4242424242424242",
+    "5555-5555-5555-4444",
+    "4222222222222",
+    "6304000000000000000",
+  ])("картка з контрольною сумою Луна %j", (pan) => {
+    expect(maskPii(`оплата ${pan} магазин`)).toBe("оплата [card] магазин");
+  });
+
+  it.each([
+    // ТТН і штрихкод тієї ж довжини, що картка, але без контрольної суми.
+    "ТТН 20450123456789",
+    "штрихкод 4820024700016",
+    "замовлення 1234 5678 9012 3456",
+    "4111111111111112",
+  ])("число без контрольної суми лишається як є: %j", (input) => {
+    expect(maskPii(input)).toBe(input);
+  });
+
+  it.each([
+    ["ІПН 3012345678", "ІПН [taxid]"],
+    ["мій ІПН: 3012345678.", "мій ІПН: [taxid]."],
+    ["РНОКПП 3012345678", "РНОКПП [taxid]"],
+    ["іпн платника - 3012345678", "іпн платника - [taxid]"],
+    [
+      "ідентифікаційний номер платника податків: 3012345678",
+      "ідентифікаційний номер платника податків: [taxid]",
+    ],
+    ["податковий номер 3012345678", "податковий номер [taxid]"],
+    ["код 3012345678", "код [taxid]"],
+    ["Код платника: 3012345678", "Код платника: [taxid]"],
+  ])("ІПН після підпису %j", (input, expected) => {
+    expect(maskPii(input)).toBe(expected);
+  });
+
+  it.each([
+    "замовлення 3012345678",
+    "сума 1234567890 копійок",
+    "штрихкод 3012345678",
+    "промокод 3012345678",
+    "ІПН 301234567",
+    "ІПН 31234567891",
+    "код підтвердження з листа 3012345678",
+    "ІПН\n3012345678",
+  ])("10 цифр без підпису лишаються як є: %j", (input) => {
+    expect(maskPii(input)).toBe(input);
+  });
+
+  it("повторний прохід нічого не міняє", () => {
+    const once = maskPii(
+      "@olena_k іван@пошта.укр АВ 123456 ІПН 3012345678 4111 1111 1111 1111",
+    );
+    expect(once).toBe("[nick] [email] [passport] ІПН [taxid] [card]");
+    expect(maskPii(once)).toBe(once);
   });
 });
 
