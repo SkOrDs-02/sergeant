@@ -1130,6 +1130,23 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/nutrition/photo-feedback": {
+    post: {
+      summary: "Записати збережену версію страви для датасету фото",
+      tags: ["nutrition"],
+      security: cookieOrBearer,
+      requestBody: {
+        content: {
+          "application/json": { schema: namedSchemas.PhotoFeedback },
+        },
+      },
+      responses: {
+        "200": okEmpty,
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
   "/api/nutrition/parse-pantry": {
     post: {
       summary: "Розпарсити вільнорядковий список комори у структурний",

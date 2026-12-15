@@ -33,6 +33,10 @@ name: Deploy API (Coolify)
 
 on:
   workflow_call:
+    outputs:
+      deployed:
+        description: "true, коли цей прогін справді викотив коміт (а не пропустив)"
+        value: ${{ jobs.deploy.outputs.deployed }}
   workflow_dispatch:
 
 permissions:
@@ -54,6 +58,11 @@ jobs:
       group: deploy-api
       cancel-in-progress: false
     timeout-minutes: 30
+    # Смоук після деплою (джоба `post-deploy-smoke` у ci.yml) біжить лише
+    # тоді, коли прод справді змінився: пропуск «прод уже на цьому коміті»
+    # чи «бекенд не зачеплено» перевіряти нема чого.
+    outputs:
+      deployed: ${{ steps.plan.outputs.deploy }}
     env:
       COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}

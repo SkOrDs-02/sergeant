@@ -756,6 +756,9 @@ const SQL_ONLY_TABLES = [
   // Гранти refine-photo (міграція 153): SHA-256 кадру, який analyze-photo
   // проаналізував для користувача. Лише серверна звірка квоти, клієнт не читає.
   "ai_photo_refine_grants",
+  // Датасет фото страв для навчання моделі (міграція 189): кадр, відповідь
+  // моделі й версія людини. Пише й читає лише сервер і скрипт експорту.
+  "ai_photo_training_samples",
   "ai_usage_daily",
   // Billing / subscriptions / revenue — керуються серверними billing-воркерами
   // та webhook-хендлерами (Stripe / Apple IAP / LiqPay), клієнт читає через API.

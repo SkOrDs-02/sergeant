@@ -86,6 +86,13 @@ export function parseLocalDate(isoDate: string | undefined | null): Date {
     today.setHours(0, 0, 0, 0);
     return today;
   }
+  // `new Date` перекочує неіснуючий день («2026-13-99», 30 лютого) у
+  // сусідній місяць, тож такий рядок теж іде у фолбек вище. Перевірка через
+  // UTC: календар однаковий у будь-якому поясі, а годинник тут не потрібен.
+  const utc = new Date(Date.UTC(y as number, (m as number) - 1, d as number));
+  if (utc.getUTCMonth() !== (m as number) - 1 || utc.getUTCDate() !== d) {
+    return parseLocalDate(null);
+  }
   return new Date(y as number, (m as number) - 1, d as number);
 }
 
