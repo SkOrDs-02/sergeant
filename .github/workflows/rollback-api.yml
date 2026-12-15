@@ -226,6 +226,18 @@ jobs:
             esac
           fi
           if [ "$MODE" = "redeploy" ]; then
+            # Прибитий коміт спільний з deploy-api.yml, а черги в них різні:
+            # деплой, що ще йде, у кінці повертає `HEAD` і перебив би наш пін
+            # до того, як Coolify візьметься за відкат. Чекаємо, поки в Coolify
+            # не лишиться активних деплоїв (до 20 хв). Якщо гонка все ж
+            # станеться, перевірка коміту нижче зробить прогін червоним.
+            for _ in $(seq 1 80); do
+              ACTIVE=$(curl -fsS --max-time 30 "${AUTH[@]}" "$BASE/api/v1/deployments/applications/$APP_UUID" \
+                | jq '[(.deployments // [])[] | select(.status == "queued" or .status == "in_progress")] | length') || ACTIVE=0
+              [ "$ACTIVE" = "0" ] && break
+              echo "У Coolify ще йде деплой ($ACTIVE) - чекаю."
+              sleep 15
+            done
             echo "pinned=true" >> "$GITHUB_OUTPUT"
             CODE=$(curl -sS -X PATCH -o /tmp/pin.txt -w '%{http_code}' --max-time 30 "${AUTH[@]}" \
               -H "Content-Type: application/json" --data "{\"git_commit_sha\":\"$TARGET\"}" \
@@ -251,6 +263,14 @@ jobs:
             esac
           fi
           jq -r '.deployment_uuid // .deployments[0].deployment_uuid // empty' /tmp/order.json > /tmp/deployment-uuid
+          if [ ! -s /tmp/deployment-uuid ]; then
+            # Відповідь без uuid: беремо найновіший деплой цього коміту, що
+            # ще не завершився, з історії Coolify.
+            sleep 5
+            curl -fsS --max-time 30 "${AUTH[@]}" "$BASE/api/v1/deployments/applications/$APP_UUID" \
+              | jq -r --arg t "$TARGET" '[(.deployments // [])[] | select((.commit // "") as $c | ($c | length) >= 7 and ($t | startswith($c)))
+                | select(.status == "queued" or .status == "in_progress")][0].deployment_uuid // empty' > /tmp/deployment-uuid || true
+          fi
           if [ ! -s /tmp/deployment-uuid ]; then
             echo "::error::Coolify прийняв запит, але не повернув deployment_uuid - перевірити результат нічим."
             exit 1
