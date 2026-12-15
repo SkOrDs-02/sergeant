@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import {
   BarcodeLookupSuccessSchema,
+  BarcodeProductSchema,
   type BarcodeProduct,
 } from "@sergeant/shared/schemas";
 import { env } from "../../env.js";
@@ -179,6 +180,36 @@ export function __barcodeTestHooks(): BarcodeTestHooks {
 
 // Raw upstream types imported from ../lib/normalizers/index.js
 
+/**
+ * Відповідь апстріму, придатна до кешу й клієнта, або `null` (рахується як miss
+ * цього джерела).
+ *
+ * AI-CONTEXT: перевірка стоїть ДО `cacheSet`. Раніше рядок із нестроковою
+ * назвою клався в кеш, а потім `BarcodeLookupSuccessSchema.parse` кидав 500, і
+ * кожен наступний запит на цей код отримував 500 із кешу на 6 годин.
+ */
+function acceptUpstreamProduct(
+  product: NormalizedProduct | null,
+  source: string,
+): NormalizedProduct | null {
+  if (!product) return null;
+  const inBounds = (v: number | null, max: number) =>
+    v == null || (v >= 0 && v <= max);
+  const ok =
+    BarcodeProductSchema.safeParse(product).success &&
+    inBounds(product.kcal_100g, 1000) &&
+    // 105, а не 100: OFF через округлення інколи віддає 100.x г на 100 г.
+    inBounds(product.protein_100g, 105) &&
+    inBounds(product.fat_100g, 105) &&
+    inBounds(product.carbs_100g, 105) &&
+    inBounds(product.servingGrams, 10000);
+  if (!ok) {
+    logger.warn({ msg: "barcode_upstream_row_rejected", source });
+    return null;
+  }
+  return product;
+}
+
 function hasErrorName(e: unknown, name: string): boolean {
   return !!e && typeof e === "object" && (e as { name?: string }).name === name;
 }
@@ -356,7 +387,7 @@ async function lookupUSDA(barcode: string): Promise<NormalizedProduct | null> {
     // write-through у спільний `product_catalog` (data-56). Немає збігу → miss.
     const wanted = canonicalGtin(barcode);
     const food = wanted
-      ? foods.find((f) => canonicalGtin(String(f.gtinUpc ?? "")) === wanted)
+      ? foods.find((f) => canonicalGtin(String(f?.gtinUpc ?? "")) === wanted)
       : undefined;
     const product = food ? normalizeUSDA(food) : null;
     recordLookup("usda", product ? "hit" : "miss", elapsedMs(start));
@@ -491,6 +522,9 @@ export default async function handler(
   if (!/^\d{8,14}$/.test(barcode)) {
     throw new ValidationError("Неправильний штрихкод: потрібно 8–14 цифр.");
   }
+  // UPC-A і EAN-13 одного товару різняться лише провідними нулями: спільний
+  // ключ не проганяє каскад двічі і не палить квоту апстрімів.
+  const key = canonicalGtin(barcode);
 
   // Cache hit short-circuits the cascade entirely. Miss-sentinel returns the
   // same 404 без чергового round-trip-у на upstream-и. Safe regardless of
@@ -498,7 +532,7 @@ export default async function handler(
   // shared cache (see the `product.source === "silpo"` guard around
   // `cacheSet` below), so anything found here is public OFF/USDA/UPCitemdb
   // data, not scoped to any one user.
-  const cached = cacheGet(barcode);
+  const cached = cacheGet(key);
   if (cached) {
     if (cached.product) {
       res
@@ -570,7 +604,7 @@ export default async function handler(
         // ні спільного кешу процесу, ні публічного `Cache-Control`.
         res.setHeader("Cache-Control", "private, no-store");
       } else {
-        cacheSet(barcode, fromCatalog);
+        cacheSet(key, fromCatalog);
       }
       res.status(200).json(payload);
       return;
@@ -611,7 +645,7 @@ export default async function handler(
     };
 
     try {
-      product = await lookupOFF(barcode);
+      product = acceptUpstreamProduct(await lookupOFF(barcode), "off");
       offAnswered = true;
     } catch (e) {
       noteThrow(e);
@@ -628,14 +662,17 @@ export default async function handler(
     }
     if (!product) {
       try {
-        product = await lookupUSDA(barcode);
+        product = acceptUpstreamProduct(await lookupUSDA(barcode), "usda");
       } catch (e) {
         noteThrow(e);
       }
     }
     if (!product) {
       try {
-        product = await lookupUPCitemdb(barcode);
+        product = acceptUpstreamProduct(
+          await lookupUPCitemdb(barcode),
+          "upcitemdb",
+        );
       } catch (e) {
         noteThrow(e);
       }
@@ -684,7 +721,7 @@ export default async function handler(
       // штрихкоду. Лише це кешуємо як miss-sentinel. Апстрім, пропущений за
       // глобальним бюджетом (rel-35), сюди не доходить: він кидає і ставить
       // `upstreamThrew`, бо «не питали» не означає «немає в базі».
-      cacheSet(barcode, null);
+      cacheSet(key, null);
       throw productNotFound();
     }
 
@@ -698,7 +735,7 @@ export default async function handler(
         "private, no-store, no-cache, must-revalidate",
       );
     } else {
-      cacheSet(barcode, product);
+      cacheSet(key, product);
     }
     res.status(200).json(BarcodeLookupSuccessSchema.parse({ product }));
 
