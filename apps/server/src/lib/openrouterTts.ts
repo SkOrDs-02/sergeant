@@ -1,6 +1,9 @@
 import { recordExternalHttp } from "./externalHttp.js";
 import { openRouterProviderPrefs } from "./llm/openrouterDataPolicy.js";
-import { SpeechUpstreamError } from "./speechUpstreamError.js";
+import {
+  readUpstreamDetail,
+  SpeechUpstreamError,
+} from "./speechUpstreamError.js";
 import { elapsedMs, isAbortError } from "./timing.js";
 
 /**
@@ -71,11 +74,16 @@ export async function synthesizeSpeechViaOpenRouter(
             ? "upstream_error"
             : "error";
       recordExternalHttp("openrouter_tts", outcome, elapsedMs(startedAt));
-      // Тіло відмови не читаємо в повідомлення: воно може повторювати текст.
+      // Причина з тіла відмови йде лише через `readUpstreamDetail`: тіло
+      // може повторювати текст.
       throw new SpeechUpstreamError(
         `OpenRouter TTS повернув ${response.status}`,
         response.status === 429 ? 429 : 502,
         outcome,
+        {
+          status: response.status,
+          detail: await readUpstreamDetail(response, text),
+        },
       );
     }
 

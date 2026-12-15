@@ -61,7 +61,7 @@ describe("DailyPlanGoalSelectors — biometrics incomplete", () => {
     computeTargets.mockReturnValue(null);
     renderSel();
 
-    fireEvent.click(screen.getByText("Підказати з пресету"));
+    fireEvent.click(screen.getByText("Підібрати за ціллю"));
 
     expect(screen.getByRole("menu")).toBeInTheDocument();
     // No hardcoded fallback goal options — only the "Скинути вибір" reset
@@ -88,7 +88,7 @@ describe("DailyPlanGoalSelectors — biometrics incomplete", () => {
     computeTargets.mockReturnValue(null);
     renderSel();
 
-    fireEvent.click(screen.getByText("Підказати з пресету"));
+    fireEvent.click(screen.getByText("Підібрати за ціллю"));
 
     expect(
       screen.getByText("У профілі бракує: стать, рівень активності."),
@@ -111,7 +111,7 @@ describe("DailyPlanGoalSelectors — biometrics incomplete", () => {
     computeTargets.mockReturnValue(null);
     renderSel();
 
-    fireEvent.click(screen.getByText("Підказати з пресету"));
+    fireEvent.click(screen.getByText("Підібрати за ціллю"));
 
     expect(
       screen.getByText("У профілі бракує: стать, рівень активності."),
@@ -130,7 +130,7 @@ describe("DailyPlanGoalSelectors — biometrics complete", () => {
     });
     const { setPrefs } = renderSel();
 
-    fireEvent.click(screen.getByText("Підказати з пресету"));
+    fireEvent.click(screen.getByText("Підібрати за ціллю"));
     expect(screen.getAllByText("розраховано з профілю").length).toBeGreaterThan(
       0,
     );
@@ -157,7 +157,7 @@ describe("DailyPlanGoalSelectors — biometrics complete", () => {
       dailyTargetFat_g: 70,
       dailyTargetCarbs_g: 210,
     });
-    expect(screen.getByText(/^Пресет: /)).toBeInTheDocument();
+    expect(screen.getByText(/^Ціль: /)).toBeInTheDocument();
   });
 
   it("resets all targets via the reset menu item", () => {
@@ -170,7 +170,7 @@ describe("DailyPlanGoalSelectors — biometrics complete", () => {
     });
     const { setPrefs } = renderSel();
 
-    fireEvent.click(screen.getByText("Підказати з пресету"));
+    fireEvent.click(screen.getByText("Підібрати за ціллю"));
     fireEvent.click(screen.getByText("Скинути вибір"));
 
     const updater = setPrefs.mock.calls.at(-1)?.[0];

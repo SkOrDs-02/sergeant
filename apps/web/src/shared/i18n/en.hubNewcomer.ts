@@ -14,6 +14,7 @@ const newcomerTimelineEn: MessageGroupShape<
   linksWhat: "Links between areas",
   linksWhen: "After {days} {unit} with entries in two areas",
   linksProgress: "{value} of {max} {unit}",
+  linksReached: "{days} {unit} recorded, no notable link yet",
 };
 
 const bankFactsEn: MessageGroupShape<(typeof ukMessages)["hub"]["bankFacts"]> =

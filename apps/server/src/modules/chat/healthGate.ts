@@ -119,8 +119,10 @@ const TURN_REF_LINE = /^- ([a-z][a-z0-9_]*): /;
 const LOOSE_TURN_REF_LINE = /^\s*-\s*([a-z][a-z0-9_]*)\s*:/;
 
 // Tools, чий вердикт `classifyToolUse` залежить від входу; у блоці записів
-// входу немає, тож без згоди їхній результат вирізається цілком.
-const INPUT_DEPENDENT_TOOLS: ReadonlySet<string> = new Set([
+// входу немає, тож без згоди їхній результат вирізається цілком. Список іде в
+// парі зі `switch` у `classifyToolUse`: гейт у `healthGate.test.ts` вимагає,
+// щоб кожне імʼя реєстру мало рівно один вердикт.
+export const INPUT_DEPENDENT_HEALTH_TOOL_NAMES: ReadonlySet<string> = new Set([
   "get_daily_series",
   "habit_correlation",
   "compare_weeks",
@@ -129,6 +131,9 @@ const INPUT_DEPENDENT_TOOLS: ReadonlySet<string> = new Set([
   "my_profile",
   "morning_briefing",
   "weekly_summary",
+  // Вердикт залежить від результату: підсумок відкатаної дії може бути
+  // підходом Фізрука чи прийомом їжі зі значеннями.
+  "undo_last_action",
 ]);
 
 /**
@@ -146,7 +151,7 @@ function keepTurnRefLine(line: string): boolean {
   return (
     name !== undefined &&
     NON_HEALTH_REF_TOOL_NAMES.has(name) &&
-    !INPUT_DEPENDENT_TOOLS.has(name)
+    !INPUT_DEPENDENT_HEALTH_TOOL_NAMES.has(name)
   );
 }
 
@@ -226,6 +231,38 @@ const BRIEFING_HEALTH_LINE =
 
 type ToolVerdict = "block" | "filter-lines" | "pass";
 
+/**
+ * Інструменти поза групами модулів (крос-модульні, утиліти, памʼять), які
+ * даних про здоровʼя не повертають. Кожен запис несе причину.
+ *
+ * AI-DANGER: до 2026-12-14 `classifyToolUse` закінчувався `default: "pass"`,
+ * тож новий крос-модульний інструмент із вагою чи калоріями йшов у модель
+ * без згоди, і жоден тест цього не бачив. Тепер невідоме імʼя блокується, а
+ * `healthGate.test.ts` вимагає, щоб кожне імʼя реєстру мало явний вердикт:
+ * health-only, модульний не-health, залежний від входу або запис тут. Не
+ * додавай сюди інструмент, щоб тест позеленів: спершу переконайся, що його
+ * вихід справді не несе даних Фізрука чи Харчування.
+ */
+export const HEALTH_NEUTRAL_TOOL_NAMES: Readonly<Record<string, string>> = {
+  spending_trend: "фінанси",
+  category_breakdown: "фінанси",
+  detect_anomalies: "аномалії витрат, лише фінанси",
+  habit_trend: "звички Рутини",
+  calculate_1rm: "калькулятор над числами з входу, збережених даних не читає",
+  convert_units: "калькулятор одиниць",
+  save_note: "повертає лише підтвердження запису нотатки",
+  delete_note: "повертає лише підтвердження видалення",
+  list_notes:
+    "довільний текст нотаток людини, не дані модулів; фільтр тексту окремим рішенням",
+  notification_settings: "налаштування сповіщень",
+  set_one_time_reminder: "текст нагадування від людини",
+  one_time_reminders: "список нагадувань людини",
+  forget: "видаляє запис памʼяті за id, повертає підтвердження",
+  recall_memory:
+    "health-рядки ai_memories фільтрує сервіс памʼяті без згоди (ai-memory/healthRows.ts)",
+  more_tools: "мета-інструмент звуженого реєстру, повертає назви інструментів",
+};
+
 function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 }
@@ -277,13 +314,28 @@ function classifyToolUse(name: string, rawInput: unknown): ToolVerdict {
         : "filter-lines";
     case "morning_briefing":
     case "weekly_summary":
+    case "undo_last_action":
       return "filter-lines";
     default:
-      return "pass";
+      return NON_HEALTH_REF_TOOL_NAMES.has(name) ||
+        Object.hasOwn(HEALTH_NEUTRAL_TOOL_NAMES, name)
+        ? "pass"
+        : "block";
   }
 }
 
+/**
+ * `undoHandlers.ts` повертає «Скасовано: <summary>», а summary це початок
+ * тексту результату мутатора, тобто для Фізрука чи Харчування вага, підходи
+ * чи калорії. Без згоди лишаємо сам факт відкату.
+ */
+const UNDO_DONE_RESULT = /^Скасовано: /;
+export const HEALTH_CONSENT_UNDO_NOTICE = "Скасовано останню дію.";
+
 function filterHealthLines(name: string, text: string): string {
+  if (name === "undo_last_action") {
+    return UNDO_DONE_RESULT.test(text) ? HEALTH_CONSENT_UNDO_NOTICE : text;
+  }
   const drop =
     name === "my_profile"
       ? isHealthProfileEntryLine

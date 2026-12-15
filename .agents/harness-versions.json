@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.25.0",
+  "current": "8.26.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1068,18 +1068,18 @@
       "agentsTestedWith": [],
       "passRateBaseline": null
     },
-    "8.24.2": {
+    "8.25.0": {
       "releasedAt": "2026-12-14",
       "changes": [
-        "bump from 8.24.1 -> 8.24.2: typo / link / freshness-only change"
+        "agent PRs merge via auto-merge.yml by risk tier (REVIEW.md § 10): risk-tier.yml, AI review verdict status, ai-autofix.yml for red CI and review findings; AGENTS.md, owner-working-protocol and sergeant-pr-ship updated (agent marks ready)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
     },
-    "8.25.0": {
-      "releasedAt": "2026-12-14",
+    "8.26.0": {
+      "releasedAt": "2026-12-15",
       "changes": [
-        "bump from 8.24.2 -> 8.25.0: AGENTS.md modified"
+        "bump from 8.25.0 -> 8.26.0: AGENTS.md modified"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
