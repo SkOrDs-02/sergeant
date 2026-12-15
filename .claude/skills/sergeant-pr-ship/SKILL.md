@@ -1,6 +1,6 @@
 ---
 name: sergeant-pr-ship
-description: "Use when pushing a Sergeant branch and opening a draft PR, or syncing main into a PR branch. Follows the repo PR template; ready and merge stay with the owner; UA: відкрити PR, запушити, підтягнути main."
+description: "Use when pushing a Sergeant branch and opening a draft PR, or syncing main into a PR branch. Follows the repo PR template; the agent marks ready, auto-merge.yml merges; UA: відкрити PR, запушити, підтягнути main."
 lang: uk
 lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in description for routing."
 ---
@@ -33,9 +33,9 @@ gh pr create --draft --base main --head <branch> --title "<type>(<scope>): <subj
 
 Заголовок за тими ж правилами commitlint, що й коміт (див. `sergeant-commit-gate`).
 
-Після відкриття PR CI-рецензент [`ai-review.yml`](../../../.github/workflows/ai-review.yml) публікує звіт `AI review · раунд 1 з 3`. Далі петля з [`REVIEW.md`](../../../REVIEW.md) § 8: виправ усі BLOCKER і WARNING, на кожне QUESTION відповідай у PR, запуш і напиши коментар `@claude review`. Повторних раундів щонайбільше два; після третього звіту або за незгоди рішення за користувачем, `@claude review` більше не пиши.
+Після відкриття PR CI-рецензент [`ai-review.yml`](../../../.github/workflows/ai-review.yml) публікує звіт `AI review · раунд 1 з 3`. Далі петля з [`REVIEW.md`](../../../REVIEW.md) § 8: виправ усі BLOCKER і WARNING, на кожне QUESTION відповідай у PR і запуш. Якщо сесія вже завершилась, BLOCKER, WARNING і червоний CI на гілці `claude/` лагодить `ai-autofix.yml`.
 
-**Draft → ready і merge вирішує тільки користувач.** Не запускай `gh pr ready` і `gh pr merge` без його прямого слова в цій сесії.
+**Ready робить агент, мерж робить `auto-merge.yml`** ([`REVIEW.md`](../../../REVIEW.md) § 10). Коли верифікація зелена, переведи PR у ready (`gh pr ready <n>`); push у ready-PR сам запускає повторне ревю. Для червоної смуги заповни в тілі `Backout plan:`. `gh pr merge` руками не запускай, якщо користувач прямо не попросив.
 
 ## 4. Підтягнути main у PR-гілку
 

@@ -173,6 +173,27 @@ describe("POST /api/speech", () => {
     expect(synthMock).not.toHaveBeenCalled();
   });
 
+  it("відмова апстріму віддає статус провайдера і його пояснення", async () => {
+    synthMock.mockRejectedValue(
+      new SpeechUpstreamError("OpenRouter TTS повернув 404", 502, "error", {
+        status: 404,
+        detail: "No endpoints found",
+      }),
+    );
+    const port = await startServer();
+
+    const res = await post(port, { text: SECRET_TEXT });
+
+    expect(res.status).toBe(502);
+    const raw = await res.text();
+    expect(JSON.parse(raw)).toMatchObject({
+      code: "SPEECH_UPSTREAM_FAILED",
+      upstreamStatus: 404,
+      detail: "No endpoints found",
+    });
+    expect(raw).not.toContain("1 250");
+  });
+
   it("відмова апстріму повертає резерв і не світить текст ні в тілі, ні в логах", async () => {
     synthMock.mockRejectedValue(
       new SpeechUpstreamError("ElevenLabs повернув 500", 502, "upstream_error"),

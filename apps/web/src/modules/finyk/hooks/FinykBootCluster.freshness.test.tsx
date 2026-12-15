@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import {
   act,
   cleanup,
@@ -142,7 +143,11 @@ beforeEach(async () => {
   ]);
   localStorage.setItem(
     STORAGE_KEYS.FINYK_QUICK_STATS,
-    JSON.stringify({ todaySpent: 100, todayPoints: [] }),
+    JSON.stringify({
+      dayKey: getKyivDayKey(Date.now()),
+      todaySpent: 100,
+      todayPoints: [],
+    }),
   );
   server.use(
     http.get("*/api/v1/mono/sync-state", () =>

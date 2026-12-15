@@ -1,0 +1,95 @@
+name: Risk tier
+
+# Owner: @klas149. Смуга ризику PR (REVIEW.md § 10): ставить одну з міток
+# `tier:green`, `tier:yellow`, `tier:red` і пише причину в summary.
+# Класифікатор: scripts/ci/risk-tier.mjs (тести поруч у __tests__).
+#
+# Навіщо: за 20.11-14.12.2026 змерджено 99 PR, кожен через власника, навіть
+# правки доки. Смуга відділяє те, що можна віддати автомержу, від того, що
+# має бачити людина. Сама джоба нічого не мерджить і мерж не блокує; автомерж
+# зеленої смуги вмикається окремим рішенням (REVIEW.md § 10).
+#
+# Безпека (репо публічне): pull_request, не pull_request_target, тож PR з
+# форку отримає read-only токен і мітку не поставить; код PR не виконується,
+# читаються лише назви файлів через API.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: risk-tier-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tier:
+    name: Risk tier
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      # Класифікатор береться з main, а не з гілки PR: інакше PR міг би
+      # переписати правила, за якими його самого класифікують.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: scripts/ci/risk-tier.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Classify
+        id: classify
+        run: |
+          set -euo pipefail
+          : > files.tsv
+          page=1
+          while :; do
+            batch=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100&page=${page}" \
+              --jq '.[] | [.filename, (.additions + .deletions)] | @tsv')
+            [ -z "$batch" ] && break
+            printf '%s\n' "$batch" >> files.tsv
+            page=$((page + 1))
+            [ "$page" -gt 30 ] && break
+          done
+          if [ -f scripts/ci/risk-tier.mjs ]; then
+            result=$(node scripts/ci/risk-tier.mjs --file files.tsv)
+          else
+            # Перший PR, що додає класифікатор: у main його ще немає.
+            result='{"tier":"yellow","reasons":["класифікатора ще немає в main"],"files":0,"lines":0}'
+          fi
+          tier=$(jq -r .tier <<< "$result")
+          echo "tier=${tier}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Смуга ризику: ${tier}"
+            echo ""
+            jq -r '.reasons[] | "- " + .' <<< "$result"
+            echo ""
+            jq -r '"Файлів для ревю: \(.files), рядків: \(.lines)"' <<< "$result"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Смуга ризику ${tier}::$(jq -r '.reasons | join("; ")' <<< "$result")"
+
+      - name: Label
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TIER: ${{ steps.classify.outputs.tier }}
+        run: |
+          set -euo pipefail
+          declare -A color=([green]=2da44e [yellow]=d4a72c [red]=e5534b)
+          for t in green yellow red; do
+            gh api "repos/${GITHUB_REPOSITORY}/labels" -f name="tier:${t}" -f color="${color[$t]}" \
+              -f description="Смуга ризику PR, REVIEW.md § 10" >/dev/null 2>&1 || true
+          done
+          for t in green yellow red; do
+            [ "$t" = "$TIER" ] && continue
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/tier%3A${t}" >/dev/null 2>&1 || true
+          done
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" -f "labels[]=tier:${TIER}" >/dev/null

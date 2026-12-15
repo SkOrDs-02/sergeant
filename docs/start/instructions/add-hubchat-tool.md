@@ -1,6 +1,6 @@
 # Playbook: Додати інструмент чату (HubChat tool)
 
-> **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-03-14.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-04-11.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -27,7 +27,7 @@
 | 5   | `apps/server/src/modules/chat/toolDefs/<домен>.ts`                             | опис, `input_schema`, `strict`                               | `registry-shape.test`, `strict.test`, старт (≤20 strict)      |
 | 6   | `apps/server/src/modules/chat/toolDefs/systemPrompt.ts`                        | `SYSTEM_PROMPT_VERSION` і рядок журналу версій               | `systemPrompt.test` (знімок)                                  |
 | 7   | `apps/server/src/modules/chat/toolSearch.ts` (`HOT_TOOL_NAMES`)                | гарячий чи відкладений                                       | `promptPrefixBudget.test`                                     |
-| 8   | `apps/server/src/modules/chat/tools.ts` + `healthGate.ts`                      | вердикт про дані здоровʼя                                    | лише для груп Фізрука й Харчування; решта немає               |
+| 8   | `apps/server/src/modules/chat/tools.ts` + `healthGate.ts`                      | вердикт про дані здоровʼя                                    | `healthGate.test` (кожне імʼя має рівно один вердикт)         |
 | 9   | група модуля в `tools.ts` (`TOOL_NAMES_BY_MODULE`)                             | звужений реєстр за модулем екрана                            | `toolsByModule.test`, `chatToolScope.test`                    |
 | 10  | `apps/web/src/core/hub/chat/toolCallSchema.ts`                                 | zod-схема входу мутатора                                     | імʼя так; схема мутатора немає                                |
 | 11  | `apps/web/src/core/lib/chatActions/types.<домен>.ts`, `types.ts`               | тип дії                                                      | typecheck                                                     |
@@ -64,7 +64,7 @@
 2. Ухвали пʼять рішень і запиши їх у PR:
    - **Ризик** (`TOOL_RISK`): видалення чи перезапис, яке не скасувати, це `destructive` і підтвердження. Решта мутацій повертає `undo` і в `TOOL_RISK` не потрапляє. «Про всяк випадок» не додавай: зайве підтвердження вчить клацати «Так» не читаючи.
    - **Клас результату** (`toolOutcomeClass.ts`): `state-mutating`, якщо дія відбулась на клієнті; `advice`, якщо цінність у синтезі другого туру.
-   - **Здоровʼя**: група Фізрука чи Харчування блокується без згоди автоматично. Комора й покупки Харчування йдуть у `NON_HEALTH_NUTRITION_TOOLS`. Крос-модульний, utility- чи memory-інструмент, що може повернути вагу, калорії, тренування або самопочуття, отримує `case` у `healthGate.ts::classifyToolUse`: без нього спрацює `default: "pass"`.
+   - **Здоровʼя**: група Фізрука чи Харчування блокується без згоди автоматично. Комора й покупки Харчування йдуть у `NON_HEALTH_NUTRITION_TOOLS` (`tools.ts`). Крос-модульний, utility- чи memory-інструмент отримує або `case` у `healthGate.ts::classifyToolUse` плюс запис у `INPUT_DEPENDENT_HEALTH_TOOL_NAMES` (вердикт залежить від входу), або запис із причиною в `HEALTH_NEUTRAL_TOOL_NAMES` (вихід даних про здоровʼя не несе). Без вердикту `healthGate.test` червоний, а в проді невідоме імʼя блокується без згоди.
    - **Гарячий чи відкладений**: за замовчуванням відкладений. У `HOT_TOOL_NAMES` лише те, що потрібне майже кожному першому ходу; зміна гарячого набору інвалідовує кеш префікса ([ADR-0039](../../governance/adr/0039-anthropic-prompt-cache-policy.md)).
    - **Каталог** (`assistantCatalogue.ts`): рядок можливості з прикладом. З нього генерується список інструментів у системному промпті, тож крок 3 змінить знімок.
 
@@ -122,7 +122,7 @@ pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typechec
 
 ## Видалення і перейменування
 
-Ті самі 17 місць у зворотному порядку. Перейменування це видалення старого імені плюс новий інструмент: касети й кейси стенду перезаписуються, а старе імʼя прибирається з `TOOL_RISK`, `KNOWN_NO_UNDO` і `toolContractHonesty.test` (як `add_program_day`, рішення 2026-10-20).
+Ті самі 17 місць у зворотному порядку. Перейменування, видалення і нове обовʼязкове поле йдуть двома PR за [ADR-0107](../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md) п. 7, бо фронт викочується раніше за бекенд, а невідоме імʼя чи вхід поза схемою валить весь пакет викликів: при видаленні перший PR прибирає інструмент із бекенду, другий з фронту; при перейменуванні перший додає нове імʼя і лишає старе на фронті, другий прибирає старе. При цьому касети й кейси стенду перезаписуються, а старе імʼя прибирається з `TOOL_RISK`, `KNOWN_NO_UNDO` і `toolContractHonesty.test` (як `add_program_day`, рішення 2026-10-20).
 
 ## When not to use this playbook
 
@@ -135,6 +135,7 @@ pnpm --filter @sergeant/web typecheck && pnpm --filter @sergeant/server typechec
 - Skill: `sergeant-web-ui`, `sergeant-server-api` (правила поверхонь)
 - Playbooks: [`debug-chat-tool.md`](./debug-chat-tool.md), [`enable-prompt-caching.md`](./enable-prompt-caching.md), [`tune-system-prompt.md`](./tune-system-prompt.md)
 - Ревю: [`REVIEW.md`](../../../REVIEW.md) § «Інструменти чату»
+- Рішення про життєвий цикл: [ADR-0107](../../governance/adr/0107-chat-tool-lifecycle-as-practiced.md)
 
 <!-- AUTO-GENERATED: PR-BACKLINKS-START -->
 

@@ -1,0 +1,147 @@
+name: Auto-merge
+
+# Owner: @klas149. Мерджить агентні PR без власника, коли всі перевірки
+# зійшлись (REVIEW.md § 10). Рішення власника 2026-12-15: мерджать агенти,
+# людина лише просить відкат, якщо щось пройшло в прод.
+#
+# Умови для PR з гілки `claude/` (усі разом):
+#   - не draft, без міток `no-automerge` і `needs-owner`;
+#   - є мітка смуги (`tier:*` від risk-tier.yml);
+#   - статус `AI review verdict` = success саме на поточному коміті;
+#   - усі check-run-и поточного коміту завершені і жоден не червоний;
+#   - розмір у межах pr-size.yml (40 файлів, 1 500 рядків для ревю);
+#   - червона смуга: у тілі PR заповнено `Backout plan:`; міграція з DROP не
+#     мерджиться сама (мітка `needs-owner`);
+#   - останній прогін CI на `main` не червоний (не кладемо зміни на зламаний main).
+# За один прохід мерджиться щонайбільше один PR: merge queue немає, тож кожен
+# наступний проходить CI вже поверх попереднього.
+#
+# Відкати (гілка `claude/revert-*` з міткою `revert-pr` від rollback.yml) йдуть
+# першими і вимагають лише зелених чеків: без вердикту ревю і смуги, і навіть
+# коли `main` червоний, бо саме вони його лагодять (REVIEW.md § 11).
+#
+# Вмикається змінною репо AUTO_MERGE=on і секретом AUTOMERGE_TOKEN (PAT
+# власника: Contents і Pull requests на запис). PAT потрібен, бо мерж від
+# GITHUB_TOKEN не запускає CI на `main`, а отже й deploy-api. Без них джоба
+# лише пише, що змерджила б.
+
+on:
+  workflow_run:
+    workflows: [CI, AI review, Risk tier]
+    types: [completed]
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    name: Auto-merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ENABLED: ${{ vars.AUTO_MERGE == 'on' && secrets.AUTOMERGE_TOKEN != '' }}
+      PAT: ${{ secrets.AUTOMERGE_TOKEN }}
+      MAX_FILES: "40"
+      MAX_LINES: "1500"
+    steps:
+      - name: Sweep open agent PRs
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          say() { echo "$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; }
+          hold() { # $1 PR, $2 причина: мітка needs-owner і один коментар
+            gh api "repos/${repo}/issues/$1/labels" -f "labels[]=needs-owner" >/dev/null || true
+            gh api "repos/${repo}/issues/$1/comments" -f body="<!-- sergeant-auto-merge-hold -->
+          Автомерж зупинено: $2. Потрібне рішення власника або сесії Claude (REVIEW.md § 10)." >/dev/null || true
+            say "#$1: тримаю, $2"
+          }
+
+          main_ci=$(gh api "repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // "none"')
+
+          # Відкати першими.
+          prs=$(gh api "repos/${repo}/pulls?state=open&per_page=100" --jq \
+            "[.[] | select(.head.repo.full_name == \"${repo}\" and (.head.ref | startswith(\"claude/\")) and (.draft | not))]
+             | sort_by(if (.head.ref | startswith(\"claude/revert-\")) then 0 else 1 end)")
+          for n in $(jq -r '.[].number' <<< "$prs"); do
+            pr=$(gh api "repos/${repo}/pulls/${n}")
+            sha=$(jq -r .head.sha <<< "$pr")
+            labels=$(jq -r '[.labels[].name] | join(",")' <<< "$pr")
+            case ",$labels," in *,no-automerge,*|*,needs-owner,*) say "#$n: мітка зупинки"; continue ;; esac
+            revert=false
+            case "$(jq -r .head.ref <<< "$pr")" in
+              claude/revert-*) case ",$labels," in *,revert-pr,*) revert=true ;; esac ;;
+            esac
+
+            if [ "$revert" = "true" ]; then
+              tier=revert
+            else
+              if [ "$main_ci" = "failure" ]; then
+                say "#$n: останній CI на main червоний, чекаю відкату чи фіксу"; continue
+              fi
+              tier=$(tr ',' '\n' <<< "$labels" | sed -n 's/^tier://p' | head -1)
+              [ -n "$tier" ] || { say "#$n: ще немає смуги"; continue; }
+              verdict=$(gh api "repos/${repo}/commits/${sha}/statuses" --jq \
+                '[.[] | select(.context == "AI review verdict")][0].state // "none"')
+              [ "$verdict" = "success" ] || { say "#$n: вердикт ревю на ${sha:0:7}: ${verdict}"; continue; }
+            fi
+
+            : > runs.json
+            page=1
+            while :; do
+              batch=$(gh api "repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}" --jq '.check_runs[]' | jq -c .)
+              [ -z "$batch" ] && break
+              printf '%s\n' "$batch" >> runs.json
+              page=$((page + 1)); [ "$page" -gt 10 ] && break
+            done
+            checks=$(jq -s '{pending: [.[] | select(.status != "completed")] | length,
+                bad: [.[] | select(.conclusion as $c | ["failure","cancelled","timed_out","action_required"] | index($c))] | length,
+                total: length}' runs.json)
+            [ "$(jq .total <<< "$checks")" -gt 0 ] || { say "#$n: чеків ще немає"; continue; }
+            [ "$(jq .pending <<< "$checks")" = "0" ] || { say "#$n: чеки ще йдуть"; continue; }
+            [ "$(jq .bad <<< "$checks")" = "0" ] || { say "#$n: є червоні чеки"; continue; }
+
+            files=$(gh api "repos/${repo}/pulls/${n}/files?per_page=100" --paginate --jq '.[] | [.filename, (.additions + .deletions), (.patch // "" | test("(?i)\\bdrop\\s+(table|column|index|schema)\\b"))] | @tsv')
+            reviewable=$(grep -Ev '(^|/)pnpm-lock\.yaml	|/__snapshots__/|\.snap	|(^|/)openapi[^/]*\.(json|ya?ml)	|^docs/governance/pr-ledger/' <<< "$files" || true)
+            nf=$(grep -c . <<< "$reviewable" || true)
+            nl=$(awk -F'\t' '{s += $2} END {print s + 0}' <<< "$reviewable")
+            if [ "$revert" != "true" ] && { [ "$nf" -gt "$MAX_FILES" ] || [ "$nl" -gt "$MAX_LINES" ]; }; then
+              hold "$n" "PR завеликий для надійного ревю (${nf} файлів, ${nl} рядків), його треба розбити"; continue
+            fi
+
+            if [ "$tier" = "red" ]; then
+              if awk -F'\t' '$1 ~ /^apps\/server\/src\/migrations\// && $3 == "true"' <<< "$files" | grep -q .; then
+                hold "$n" "міграція з DROP, її не відкотиш простим revert"; continue
+              fi
+              jq -r '.body // ""' <<< "$pr" | grep -qE '^- Backout plan: *[^ ]' || { hold "$n" "червона смуга без заповненого Backout plan в описі"; continue; }
+            fi
+
+            if [ "$ENABLED" != "true" ]; then
+              say "#$n (${tier}): змерджив би, але AUTO_MERGE не on або немає AUTOMERGE_TOKEN"
+              continue
+            fi
+            title=$(jq -r .title <<< "$pr")
+            if GH_TOKEN="$PAT" gh api -X PUT "repos/${repo}/pulls/${n}/merge" \
+                -f merge_method=squash -f sha="$sha" -f commit_title="${title} (#${n})" >/dev/null; then
+              say "#$n (${tier}): змерджено"
+              exit 0
+            else
+              say "#$n: GitHub відмовив у мержі (захист main чи конфлікт), спробую наступним проходом"
+            fi
+          done
+          say "Прохід завершено."

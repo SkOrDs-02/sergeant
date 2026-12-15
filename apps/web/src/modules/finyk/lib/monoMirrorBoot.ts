@@ -22,6 +22,7 @@
  */
 
 import { logger } from "@shared/lib";
+import { reportFinykBootFailure } from "./reportBootFailure.js";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
 import { migrateFinyk } from "./clientMigrate.js";
 import { refreshFinykMonoMirrorState } from "./monoMirrorReader.js";
@@ -55,6 +56,7 @@ export async function bootFinykMonoMirror(
       "[finyk.monoMirror] boot failed, falling back to LS",
       err instanceof Error ? err.message : err,
     );
+    reportFinykBootFailure("mono-mirror", err);
     return false;
   }
 }
