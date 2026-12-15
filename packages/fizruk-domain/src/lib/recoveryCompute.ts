@@ -3,7 +3,10 @@
  */
 
 import { deviceDayKey } from "@sergeant/shared";
-import { isSetCompleted } from "../domain/workouts/setCompletion.js";
+import {
+  isSetCompleted,
+  positiveOrZero,
+} from "../domain/workouts/setCompletion.js";
 import { sumCompletedSets } from "../domain/workouts/measureRecords.js";
 import { MOBILITY_GROUP } from "../constants.js";
 import type {
@@ -40,7 +43,7 @@ export function loadPointsForItem(
         // Незроблений рядок (`done: false`) не навантаження; розминка —
         // так (рішення власника 2026-11-19, П-Фз3-1).
         isSetCompleted(x, item)
-          ? s + (Number(x.weightKg) || 0) * (Number(x.reps) || 0)
+          ? s + positiveOrZero(x.weightKg) * positiveOrZero(x.reps)
           : s,
       0,
     );
@@ -53,14 +56,14 @@ export function loadPointsForItem(
   // коефіцієнти: формула відновлення не змінюється, лише джерело суми.
   if (item.type === "time") {
     const sec =
-      sumCompletedSets(item, "durationSec") ?? (Number(item.durationSec) || 0);
+      sumCompletedSets(item, "durationSec") ?? positiveOrZero(item.durationSec);
     return sec / 240;
   }
   if (item.type === "distance") {
     const metres =
-      sumCompletedSets(item, "distanceM") ?? (Number(item.distanceM) || 0);
+      sumCompletedSets(item, "distanceM") ?? positiveOrZero(item.distanceM);
     const sec =
-      sumCompletedSets(item, "durationSec") ?? (Number(item.durationSec) || 0);
+      sumCompletedSets(item, "durationSec") ?? positiveOrZero(item.durationSec);
     return metres / 1000 + sec / 60 / 30;
   }
   return 0;

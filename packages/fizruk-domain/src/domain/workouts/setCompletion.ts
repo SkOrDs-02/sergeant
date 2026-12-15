@@ -61,6 +61,15 @@ function positive(n: unknown): boolean {
   return Number.isFinite(x) && x > 0;
 }
 
+/**
+ * Величина підходу для арифметики (кг, повтори): збережене відʼємне,
+ * нескінченне чи не-число дає 0, а не мінус чи Infinity в обʼємі й 1ПМ.
+ */
+export function positiveOrZero(n: unknown): number {
+  const x = Number(n);
+  return Number.isFinite(x) && x > 0 ? x : 0;
+}
+
 export function isSetCompleted(
   set: CompletableSet | null | undefined,
   item?: SetCompletionItemContext | null,

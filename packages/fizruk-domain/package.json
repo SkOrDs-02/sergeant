@@ -29,6 +29,7 @@
     "@sergeant/config": "workspace:*",
     "@types/node": "^20.19.41",
     "@vitest/coverage-v8": "^4.1.10",
+    "fast-check": "^3.23.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.11"
   }
