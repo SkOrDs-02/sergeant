@@ -751,6 +751,32 @@ describe("streamAnthropicToSse — B46 in-stream error event", () => {
     expect(refund).toHaveBeenCalledTimes(1);
   });
 
+  it("logs the provider error text masked: it may quote the user's request", async () => {
+    const { logger } = await import("../../obs/logger.js");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    anthropicMessagesStream.mockResolvedValueOnce({
+      response: makeUpstreamSse([
+        {
+          type: "error",
+          error: {
+            message: `invalid message: "передзвони +380501112233" ${"x".repeat(300)}`,
+          },
+        },
+      ]),
+      recordStreamEnd: vi.fn(),
+    });
+
+    const res = makeSseRes();
+    await streamAnthropicToSse(makeReq(), res, "key", PAYLOAD);
+
+    const failed = warn.mock.calls
+      .map(([entry]) => entry as { msg?: string; reason?: string })
+      .find((entry) => entry.msg === "chat_stream_failed_empty");
+    warn.mockRestore();
+    expect(failed?.reason).toContain('"передзвони [phone]"');
+    expect(failed?.reason).toHaveLength(200);
+  });
+
   it("keeps the quota spent when partial text already reached the user", async () => {
     // Половина відповіді дострімилась — людина щось отримала, тож повертати
     // квоту було б неправильно (та сама логіка, що в continuation-гілці).

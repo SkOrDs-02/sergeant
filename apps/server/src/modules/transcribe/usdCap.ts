@@ -242,8 +242,9 @@ export async function assertTranscribeUsdCap(
     } catch {
       /* ignore */
     }
-    // Структурований event для Sentry/алертингу. Pino-payload навмисно
-    // містить subject, бо ops має знати, кого розблокувати.
+    // Структурований event для Sentry/алертингу. `subject` у лозі це
+    // `u:<хеш>` (редактор у `obs/logger.ts`), той самий хеш, що `userIdHash`;
+    // кого розблокувати, видно з `ai_usage_daily`, де ключ сирий.
     logger.warn({
       msg: "transcribe.usd_cap_hit",
       subject,

@@ -4,13 +4,17 @@
  * removing identifiers that could re-identify a person.
  *
  * Masked patterns:
- *  - Email addresses
+ *  - Email addresses (Latin and Cyrillic local part and domain)
+ *  - Telegram handles (`@name`, `t.me/name`)
  *  - Ukrainian phone numbers (compact or with spaces/dashes/brackets, +38/+380)
  *  - IBAN (UA format, compact or grouped with spaces; other countries in the
  *    compact and the printed 4-char-group form)
  *  - International phone numbers written with a leading `+`
- *  - Payment card numbers (4–19 digits separated by spaces/dashes)
- *  - Ukrainian tax IDs (РНОКПП, 10 digits)
+ *  - Payment card numbers (13-19 digits, compact or 4x4) that pass the Luhn
+ *    checksum
+ *  - Ukrainian tax IDs (РНОКПП, 10 digits) that follow a label («ІПН», «код»)
+ *    or pass the РНОКПП check digit
+ *  - Old-style passport booklets (two Cyrillic capitals and 6 digits)
  */
 
 /**
@@ -39,9 +43,16 @@
  * старту й УХОДИЛА до LLM у відкритому вигляді: регрес приватності проти
  * старої форми. Тому старт дозволено і на початку прогону, і рівно там, де
  * закінчився попередній збіг.
+ *
+ * Кирилиця (рішення власника 2026-12-15): адреси на кшталт `іван@пошта.укр`
+ * проходили повз маску, бо класи були латинські. Тепер літера й цифра це
+ * `\p{L}` і `\p{N}`, структура розбору та сама, тож лінійність лишається.
+ * Замість `\b` наприкінці стоїть заборона літери, цифри чи `_` далі: `\b`
+ * рахує словом лише латиницю і після кириличного TLD не спрацьовував би.
  */
-const EMAIL_AT_POSITION = /[a-z0-9._%+-]+@(?:[a-z0-9-]*\.)+[a-z]{2,}\b/iy;
-const EMAIL_LOCAL_CHAR = /[a-z0-9._%+-]/i;
+const EMAIL_AT_POSITION =
+  /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]*\.)+\p{L}{2,}(?![\p{L}\p{N}_])/uy;
+const EMAIL_LOCAL_CHAR = /[\p{L}\p{N}._%+-]/u;
 
 function maskEmails(text: string): string {
   if (text.indexOf("@") === -1) return text;
@@ -160,10 +171,113 @@ const IBAN_FOREIGN = new RegExp(
 const PHONE_INTERNATIONAL =
   /(?<![\d+])\+\d(?:(?:[ \t\u00a0-]?\(|\)[ \t\u00a0-]?|[ \t\u00a0-])?\d){9,14}(?!\d)/g;
 
+/**
+ * Нік у Telegram: `@name` і посилання `t.me/name` (рішення власника
+ * 2026-12-15). Імʼя: латинська літера, далі 4-31 знак з літер, цифр і `_`.
+ * Крапка всередині дозволена, щоб нік з іншої мережі (`@olena.k`) не лишав
+ * хвоста; крапка наприкінці речення в збіг не входить.
+ *
+ * Перед `@` не може стояти літера, цифра, `_`, крапка чи `/`: так шматок
+ * адреси без TLD («ivan@localhost») і шлях у посиланні ніком не стають.
+ * Пошта маскується раніше, тож справжня адреса сюди не доходить.
+ */
+const HANDLE_NAME = "[A-Za-z](?:[A-Za-z0-9_]|\\.(?=[A-Za-z0-9_])){4,31}";
+// Джерело складене з літерального шматка вище, чужого вводу в ньому немає.
+const TELEGRAM_HANDLE = new RegExp(
+  `(?<![\\p{L}\\p{N}_.@/])@${HANDLE_NAME}(?![A-Za-z0-9_])`,
+  "gu",
+);
+const TELEGRAM_LINK = new RegExp(
+  `(?<![\\p{L}\\p{N}.])(?:https?://)?(?:t|telegram)\\.me/${HANDLE_NAME}(?![A-Za-z0-9_])`,
+  "giu",
+);
+
+/**
+ * Паспорт-книжечка: дві великі кириличні літери серії і 6 цифр номера,
+ * разом, через пробіл або через «№» (рішення власника 2026-12-15).
+ *
+ * Запис через пробіл збігається з прийменником перед сумою чи періодом у
+ * банківському описі великими літерами («ОПЛАТА ЗА 202611», «ПЕРЕКАЗ НА
+ * 150000»), тому для нього діє короткий список слів, які серією не
+ * вважаються. Запис разом і через «№» список не зачіпає. Серія малими
+ * літерами, закордонний паспорт (латиниця) і ID-картка (9 цифр) сюди не
+ * входять: без підпису вони не відрізняються від номера замовлення.
+ */
+const PASSPORT_BOOKLET =
+  /(?<![\p{L}\p{N}])[А-ЯІЇЄҐ]{2}(?:[ \t\u00a0]?№[ \t\u00a0]?|(?<!НА|ЗА|ДО|ПО|ІЗ|ЗІ|ТА|НЕ|ЧИ|ЯК|ЩО|ЦЕ|ТО|БО)[ \t\u00a0])?\d{6}(?!\d)/gu;
+
+/**
+ * Контрольна сума Луна. Номер картки її проходить завжди, а випадкове число
+ * тієї ж довжини (ТТН, штрихкод, номер замовлення) у дев'яти випадках із
+ * десяти ні. Рішення власника 2026-12-15: `[card]` лише для чисел, що її
+ * проходять; число без суми йде моделі як є.
+ */
+function passesLuhn(digits: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let d = digits.charCodeAt(i) - 48;
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function maskCardNumber(match: string): string {
+  return passesLuhn(match.replace(/\D/g, "")) ? "[card]" : match;
+}
+
+/**
+ * РНОКПП: 10 цифр після підпису (рішення власника 2026-12-15). Раніше
+ * `[taxid]` ставали будь-які 10 цифр, зокрема номер замовлення чи сума в
+ * копійках. Число без підпису маскується, лише якщо проходить контрольну
+ * суму РНОКПП (`passesTaxIdChecksum` нижче).
+ *
+ * Між підписом і числом дозволено короткий хвіст без цифр і переводу рядка
+ * («ІПН платника: », «код - »); для голого «код» хвіст коротший, бо слово
+ * загальне. «Штрихкод» і «промокод» підписом не вважаються: перед підписом
+ * не може стояти літера. Хвіст обмежений, старт можливий лише на підписі,
+ * тож прохід лінійний.
+ */
+const TAXID_LABELLED =
+  /(?<![\p{L}\p{N}])((?:(?:ІПН|РНОКПП|ІНН|ИНН|ідентифікаційн\p{L}*|податков\p{L}*)[^\d\n]{0,40}?|код\p{L}{0,2}[^\d\n]{0,12}?))(\d{10})(?!\d)/giu;
+
+/**
+ * Контрольна цифра РНОКПП: перші 9 цифр з вагами -1, 5, 7, 9, 4, 6, 10, 5,
+ * 7, сума за модулем 11, далі за модулем 10. Той самий принцип, що сума
+ * Луна для картки: справжній номер проходить завжди, випадкові 10 цифр в
+ * одному випадку з десяти. Так ІПН без підпису (призначення платежу виду
+ * `;101;3012345670;`) не йде моделі як є, а номер замовлення здебільшого
+ * лишається.
+ */
+const TAXID_WEIGHTS = [-1, 5, 7, 9, 4, 6, 10, 5, 7] as const;
+
+function passesTaxIdChecksum(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < TAXID_WEIGHTS.length; i += 1) {
+    sum += (digits.charCodeAt(i) - 48) * (TAXID_WEIGHTS[i] ?? 0);
+  }
+  const control = (((sum % 11) + 11) % 11) % 10;
+  return control === digits.charCodeAt(9) - 48;
+}
+
+function maskBareTaxId(match: string): string {
+  return passesTaxIdChecksum(match) ? "[taxid]" : match;
+}
+
+type Replacement = string | ((match: string, ...groups: string[]) => string);
+
 // Порядок важливий: IBAN до карток (група «4x4» сидить усередині IBAN
 // з пробілами), міжнародний телефон з `+` теж до карток, телефони до taxid
 // (компактний `0xxxxxxxxx` — теж 10 цифр).
-const PATTERNS: [RegExp, string][] = [
+const PATTERNS: [RegExp, Replacement][] = [
+  // Telegram handle: right after emails, which are masked before this list
+  [TELEGRAM_LINK, "[nick]"],
+  [TELEGRAM_HANDLE, "[nick]"],
   // Ukrainian IBAN: UA + 27 digits, optionally grouped with separators
   [IBAN_UA, "[iban]"],
   // IBAN of other countries: before cards for the same reason as IBAN_UA
@@ -171,16 +285,31 @@ const PATTERNS: [RegExp, string][] = [
   // Phone of any country written with a leading `+`: before cards, otherwise
   // a compact 13-digit number loses its digits to `[card]` and keeps the `+`
   [PHONE_INTERNATIONAL, "[phone]"],
-  // Card numbers: 4 groups of 4 digits (with spaces or dashes)
-  [/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, "[card]"],
-  // Card numbers written without separators: 13-19 contiguous digits (PAN).
-  [/\b\d{13,19}\b/g, "[card]"],
+  // Ukrainian number with the `00` international prefix: before cards, it is
+  // 14 digits long and no other phone rule starts inside such a run
+  [/(?<![\d+])00380\d{9}(?!\d)/g, "[phone]"],
+  // Card numbers: 4 groups of 4 digits (with spaces or dashes), Luhn only
+  [/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, maskCardNumber],
+  // Card numbers written without separators: 13-19 contiguous digits (PAN),
+  // Luhn only
+  [/\b\d{13,19}\b/g, maskCardNumber],
   // Phone with separators / brackets / +38 prefix
   [PHONE_WITH_SEPARATORS, "[phone]"],
-  // Phone: +380 / 0 prefix + 9 more digits (compact, incl. inside longer runs)
-  [/(?:\+380|0)\d{9}\b/g, "[phone]"],
-  // Ukrainian РНОКПП: standalone 10-digit number
-  [/\b\d{10}\b/g, "[taxid]"],
+  // Phone: +380 / 0 prefix + 9 more digits. Compact form inside a slightly
+  // longer run («80501234567») still counts. Inside a run with three or more
+  // digits before it (a long number that failed Luhn) only a tail with a
+  // mobile operator code counts («1230501112233»): any `0` + 9 digits there
+  // would turn the tail of every tenth order number into a phone.
+  [
+    /(?:\+380\d{9}|(?<!\d{3})0\d{9}|(?<=\d{3})0(?:39|50|6[3678]|7[357]|89|9[1-9])\d{7})\b/g,
+    "[phone]",
+  ],
+  // Ukrainian РНОКПП: 10 digits after a label, the label stays
+  [TAXID_LABELLED, (_match, label) => `${label ?? ""}[taxid]`],
+  // РНОКПП without a label: standalone 10 digits with a valid check digit
+  [/\b\d{10}\b/g, maskBareTaxId],
+  // Old-style passport booklet: series and number
+  [PASSPORT_BOOKLET, "[passport]"],
 ];
 
 /**
@@ -190,7 +319,10 @@ const PATTERNS: [RegExp, string][] = [
 export function maskPii(text: string): string {
   let out = maskEmails(text);
   for (const [pattern, replacement] of PATTERNS) {
-    out = out.replace(pattern, replacement);
+    out =
+      typeof replacement === "string"
+        ? out.replace(pattern, replacement)
+        : out.replace(pattern, replacement);
   }
   return out;
 }
