@@ -4883,6 +4883,13 @@
       "canonical_owner": "docs/work/specs/fizruk-activity-logging.md"
     },
     {
+      "old_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "new_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-catalogs-and-stress.md"
+    },
+    {
       "old_path": "docs/work/specs/fizruk-edit-finished-workout.md",
       "new_path": "docs/work/specs/fizruk-edit-finished-workout.md",
       "action": "keep",
