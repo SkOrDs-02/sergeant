@@ -212,7 +212,7 @@ describe("NutritionMenuPage", () => {
   it("shows the real DailyPlanCard when menuSubTab is 'plan' and query is ready", () => {
     renderMenuPage({ menuSubTab: "plan" });
     // Real DailyPlanCard content — not a mock testid.
-    expect(screen.getByText("Денний план")).toBeInTheDocument();
+    expect(screen.getByLabelText("План на день")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Згенерувати денний план" }),
     ).toBeInTheDocument();
@@ -223,7 +223,7 @@ describe("NutritionMenuPage", () => {
     renderMenuPage({ menuSubTab: "recipes" });
     // RecipesCard's SavedSection renders the "Мої рецепти" collapsible.
     expect(await screen.findByText("Мої рецепти")).toBeInTheDocument();
-    expect(screen.queryByText("Денний план")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("План на день")).not.toBeInTheDocument();
   });
 
   it("clicking 'Рецепти' tab calls setMenuSubTab('recipes')", async () => {
@@ -248,7 +248,7 @@ describe("NutritionMenuPage", () => {
       dayPlanQuery: makeLoadingQuery<NutritionDayPlan | null>(),
     });
     expect(screen.getByTestId("skeleton")).toBeTruthy();
-    expect(screen.queryByText("Денний план")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("План на день")).not.toBeInTheDocument();
   });
 
   it("перша генерація: «Генерую план…» зі «Скасувати», поля цілей і скелетон під ними", () => {
