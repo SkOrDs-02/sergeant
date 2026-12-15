@@ -69,6 +69,8 @@ jobs:
     steps:
       - name: Resolve PR
         id: pr
+        env:
+          PAT: ${{ secrets.AUTOMERGE_TOKEN }}
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
@@ -92,7 +94,11 @@ jobs:
           title=$(jq -r .title <<< "$pr")
           case "$title" in revert*|Revert*) skip "PR #${n} сам є відкатом; повторний відкат лише вручну." ;; esac
           if gh api "repos/${repo}/branches/claude/revert-${n}" >/dev/null 2>&1; then
-            skip "Гілка claude/revert-${n} уже є: відкат цього PR уже запущено."
+            open_pr=$(gh api "repos/${repo}/pulls?state=all&head=${GITHUB_REPOSITORY_OWNER}:claude/revert-${n}" \
+              --jq '[.[] | select(.state == "open" or .merged_at != null)] | length')
+            [ "$open_pr" = "0" ] || skip "Відкат #${n} уже відкрито або змерджено."
+            # Попередній revert-PR закрили без мержу: прибираємо стару гілку.
+            GH_TOKEN="$PAT" gh api -X DELETE "repos/${repo}/git/refs/heads/claude/revert-${n}" >/dev/null
           fi
           {
             echo "number=${n}"
