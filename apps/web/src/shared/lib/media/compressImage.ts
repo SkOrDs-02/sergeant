@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-22
+ * Last validated: 2026-12-15
  * Status: Active
  *
  * Клієнтське стиснення фото перед AI-аналізом (чек-скан finyk і КБЖВ-фото
@@ -18,18 +18,20 @@
  *   re-encode їх відкидає, а коли перекодування пропущено (малий web-safe
  *   файл) чи відкинуто (не виграло в розмірі, декодер або canvas
  *   недоступні), JPEG-оригінал проходить `stripJpegExif` — байтове
- *   вирізання APP1 без перекодування (priv-21). Малі PNG/WebP йдуть як є:
- *   їхні EXIF-чанки не вирізаються.
+ *   вирізання APP1 без перекодування (priv-21). Малі PNG і WebP так само
+ *   проходять `stripPngWebpMetadata`: чанки з EXIF і XMP вирізаються
+ *   байтово (аудит 2026-12-15).
  *
  * `null` = «лишай оригінал»: стискати нема сенсу і вирізати нічого
- * (малий web-safe файл без EXIF), або декодувати не вдалося і це не JPEG
- * з EXIF (битий файл, формат без підтримки браузером, тестовий jsdom без
- * canvas). Колер у відповідь МУСИТЬ падати назад на оригінальний файл і
+ * (малий web-safe файл без метаданих), або декодувати не вдалося і це не
+ * JPEG, PNG чи WebP з метаданими (битий файл, формат без підтримки
+ * браузером, тестовий jsdom без canvas). Колер у відповідь МУСИТЬ падати назад на оригінальний файл і
  * наявну валідацію розміру/типу — стиснення ніколи не перетворює робочий
  * кейс на помилку.
  */
 
 import { stripJpegExif } from "./stripJpegExif";
+import { stripPngWebpMetadata } from "./stripPngWebpMetadata";
 
 export const COMPRESS_MAX_SIDE_PX = 2048;
 export const COMPRESS_JPEG_QUALITY = 0.85;
@@ -130,13 +132,15 @@ async function decodeImage(file: File): Promise<Decoded | null> {
 
 /**
  * Стискає фото у JPEG ≤2048px по довшій стороні; якщо перекодування
- * пропущено чи відкинуто, JPEG-оригінал повертається без EXIF/XMP.
- * `null` = лишай оригінал (див. докстрінг модуля).
+ * пропущено чи відкинуто, оригінал JPEG, PNG чи WebP повертається без
+ * EXIF/XMP. `null` = лишай оригінал (див. докстрінг модуля).
  */
 export async function compressImageFile(file: File): Promise<File | null> {
   const reencoded = await reencodeImageFile(file).catch(() => null);
   if (reencoded) return reencoded;
-  return await stripJpegExif(file).catch(() => null);
+  const jpeg = await stripJpegExif(file).catch(() => null);
+  if (jpeg) return jpeg;
+  return await stripPngWebpMetadata(file).catch(() => null);
 }
 
 async function reencodeImageFile(file: File): Promise<File | null> {
