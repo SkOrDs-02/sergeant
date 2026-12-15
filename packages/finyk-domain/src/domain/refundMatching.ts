@@ -92,6 +92,11 @@ export interface RefundTxLike {
   id: string;
   /** Копійки; від'ємна — списання, додатна — надходження. */
   amount: number;
+  /**
+   * Сума у валюті РАХУНКУ для операції не-гривневої картки (центи), зі знаком
+   * як `amount`. Там `amount` це гривня за курсом НБУ на день операції.
+   */
+  accountAmount?: number | null | undefined;
   /** Секунди (або мілісекунди — нормалізується). */
   time?: number | string | undefined;
   description?: string | undefined;
@@ -149,6 +154,20 @@ function currencyOf(tx: RefundTxLike): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * Сума, за якою звіряються ноги. Для валютної картки це центи рахунку:
+ * гривневий `amount` списання і скасування рахується за курсом НБУ кожного
+ * свого дня, тож «точно та сама сума» в гривні не збігається майже ніколи.
+ */
+function pairAmountOf(tx: RefundTxLike): number {
+  const account = tx.accountAmount;
+  return typeof account === "number" &&
+    Number.isFinite(account) &&
+    account !== 0
+    ? Math.abs(account)
+    : Math.abs(tx.amount);
+}
+
 function sameWhenKnown<V>(a: V | null, b: V | null): boolean {
   return a === null || b === null || a === b;
 }
@@ -193,7 +212,7 @@ export function findCancellationPairs<T extends RefundTxLike>(
     }
     const key = refundKeyOf(tx.description);
     if (!key) continue;
-    const bucketKey = `${key}|${-tx.amount}`;
+    const bucketKey = `${key}|${pairAmountOf(tx)}`;
     const bucket = debits.get(bucketKey);
     if (bucket) bucket.push({ tx, timeMs });
     else debits.set(bucketKey, [{ tx, timeMs }]);
@@ -206,7 +225,7 @@ export function findCancellationPairs<T extends RefundTxLike>(
   const pairs: CancellationPair<T>[] = [];
 
   for (const credit of credits) {
-    const bucket = debits.get(`${credit.key}|${credit.tx.amount}`);
+    const bucket = debits.get(`${credit.key}|${pairAmountOf(credit.tx)}`);
     if (!bucket) continue;
 
     // Ранг кандидата: спершу попередні списання (gap ≥ 0) за відстанню, і

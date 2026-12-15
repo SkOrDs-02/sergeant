@@ -371,3 +371,49 @@ describe("findCancellationPairs — допуск годинника", () => {
     expect(pairs[0]?.gapMs).toBe(60_000);
   });
 });
+
+describe("скасування на валютній картці", () => {
+  // Операція доларової картки приходить з гривневою сумою за курсом НБУ на
+  // СВІЙ день (`amount`), а центи рахунку лежать в `accountAmount`. Скасування
+  // через два дні має ті самі центи, але іншу гривневу суму.
+  const debit = {
+    id: "usd-debit",
+    amount: -41_250, // 10.00 $ × 41.25
+    accountAmount: -1_000,
+    time: 1_764_583_200,
+    description: "Booking.com",
+    accountId: "usd-card",
+    currencyCode: 840,
+  };
+  const credit = {
+    id: "usd-credit",
+    amount: 41_400, // 10.00 $ × 41.40
+    accountAmount: 1_000,
+    time: 1_764_583_200 + 2 * 86_400,
+    description: "Скасування. Booking.com",
+    accountId: "usd-card",
+    currencyCode: 840,
+  };
+
+  it("пара ловиться за сумою у валюті рахунку, а не за гривневим еквівалентом", () => {
+    const pairs = findCancellationPairs([debit, credit]);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]!.debit.id).toBe("usd-debit");
+    expect(pairs[0]!.credit.id).toBe("usd-credit");
+  });
+
+  it("часткове скасування у валюті рахунку не парується", () => {
+    expect(
+      findCancellationPairs([debit, { ...credit, accountAmount: 900 }]),
+    ).toEqual([]);
+  });
+
+  it("однакова гривня з різними центами рахунку не парується", () => {
+    expect(
+      findCancellationPairs([
+        debit,
+        { ...credit, amount: 41_250, accountAmount: 996 },
+      ]),
+    ).toEqual([]);
+  });
+});
