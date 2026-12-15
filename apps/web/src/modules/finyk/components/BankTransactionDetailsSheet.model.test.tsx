@@ -7,7 +7,10 @@ import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 
 vi.mock("../../../core/observability/analytics", () => ({
   trackEvent: vi.fn(),
-  ANALYTICS_EVENTS: { FINYK_TX_CATEGORIZED: "finyk_tx_categorized" },
+  ANALYTICS_EVENTS: {
+    FINYK_TX_CATEGORIZED: "finyk_tx_categorized",
+    FINYK_MODEL_CATEGORY_REVIEWED: "finyk_model_category_reviewed",
+  },
 }));
 
 // `SilpoReceiptSection` (rendered for every non-income transaction) reads
@@ -36,6 +39,7 @@ vi.mock("@shared/api", async () => {
   };
 });
 
+import { trackEvent } from "../../../core/observability/analytics";
 import { BankTransactionDetailsSheet } from "./BankTransactionDetailsSheet";
 import {
   __resetMerchantCategoryDecisionsForTests,
@@ -95,6 +99,7 @@ function renderSheet(
 
 afterEach(() => {
   cleanup();
+  vi.mocked(trackEvent).mockClear();
   window.localStorage.clear();
   __resetMerchantCategoryDecisionsForTests();
 });
@@ -131,5 +136,37 @@ describe("BankTransactionDetailsSheet: рішення моделі", () => {
     ]);
     renderSheet({ overrideCatId: "health" });
     expect(screen.queryByTestId("merchant-model-auto")).toBeNull();
+  });
+
+  it("«Не те» ховає підказку для мерчанта і не міняє категорію", () => {
+    recordMerchantModelDecisions([
+      { merchantKey: KEY, categoryId: "beauty", confidence: 0.6 },
+    ]);
+    const { onCategoryChange } = renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: /^Не те/ }));
+    expect(screen.queryByTestId("merchant-model-suggestion")).toBeNull();
+    expect(onCategoryChange).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith(
+      "finyk_model_category_reviewed",
+      expect.objectContaining({ outcome: "dismissed", chosen_kind: "none" }),
+    );
+
+    cleanup();
+    renderSheet({ transaction: { ...OPAQUE, id: "bank-opaque-2" } });
+    expect(screen.queryByTestId("merchant-model-suggestion")).toBeNull();
+  });
+
+  it("відхилення не гасить впевнене рішення", () => {
+    recordMerchantModelDecisions([
+      { merchantKey: KEY, categoryId: "beauty", confidence: 0.6 },
+    ]);
+    renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: /^Не те/ }));
+    cleanup();
+    recordMerchantModelDecisions([
+      { merchantKey: KEY, categoryId: "beauty", confidence: 0.9 },
+    ]);
+    renderSheet();
+    expect(screen.getByTestId("merchant-model-auto")).toBeInTheDocument();
   });
 });

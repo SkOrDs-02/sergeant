@@ -17,7 +17,10 @@ import {
 } from "./receiptLinks";
 import {
   MERCHANT_CATEGORY_DECISIONS_KEY,
+  MERCHANT_CATEGORY_DISMISSED_KEY,
   __resetMerchantCategoryDecisionsForTests,
+  dismissMerchantModelHint,
+  readDismissedMerchants,
   readMerchantModelDecisions,
   recordMerchantModelDecisions,
 } from "./merchantCategoryDecisions";
@@ -50,6 +53,7 @@ const KEYS = [
   SAVED_TX_FILTERS_KEY,
   RECEIPT_LINKS_KEY,
   MERCHANT_CATEGORY_DECISIONS_KEY,
+  MERCHANT_CATEGORY_DISMISSED_KEY,
   FINYK_STORAGE_KEYS.transactions,
   FINYK_STORAGE_KEYS.categories,
 ];
@@ -91,6 +95,11 @@ describe("локальне сховище Фініка: зіпсований в�
           expect(typeof d.confidence).toBe("number");
         }
 
+        for (const [k, at] of Object.entries(readDismissedMerchants())) {
+          expect(k).not.toBe("");
+          expect(typeof at).toBe("number");
+        }
+
         expect(Array.isArray(getTransactions())).toBe(true);
         expect(Array.isArray(getCategories())).toBe(true);
         expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
@@ -116,6 +125,10 @@ describe("локальне сховище Фініка: зіпсований в�
           categoryId: "food",
           confidence: 0.9,
         });
+
+        localStorage.setItem(MERCHANT_CATEGORY_DISMISSED_KEY, raw);
+        dismissMerchantModelHint("сільпо", 1);
+        expect(readDismissedMerchants()["сільпо"]).toBe(1);
       }),
     );
   });

@@ -16,6 +16,11 @@
  * Друга частина: журнал «питав о» (`asked`), щоб повторне відкриття Фініка
  * не слало про ті самі ключі щоразу. Ключ без рішення перепитується не
  * частіше ніж раз на `ASK_AGAIN_MS`.
+ *
+ * Третя частина: відхилені підказки (`dismissed`). Людина натиснула «Не
+ * те» на невпевненій підказці, і для цього мерчанта вона більше не
+ * показується. Впевнене рішення («авто») відхилення не гасить: там
+ * категорія вже стоїть і міняється через вибір категорії.
  */
 import { useMemo, useSyncExternalStore } from "react";
 import {
@@ -24,9 +29,10 @@ import {
   type MerchantModelDecisions,
   type MerchantModelVerdict,
 } from "@sergeant/finyk-domain/lib/merchantModelCategory";
-import type {
-  MerchantRuleIndex,
-  MerchantRuleTxLike,
+import {
+  merchantKeyOfTransaction,
+  type MerchantRuleIndex,
+  type MerchantRuleTxLike,
 } from "@sergeant/finyk-domain/lib/merchantRules";
 import {
   safeReadLS,
@@ -38,11 +44,14 @@ import { useStorageReady } from "../../../core/db/storageReady";
 export const MERCHANT_CATEGORY_DECISIONS_KEY =
   "finyk_merchant_category_decisions_v1";
 export const MERCHANT_CATEGORY_ASKED_KEY = "finyk_merchant_category_asked_v1";
+export const MERCHANT_CATEGORY_DISMISSED_KEY =
+  "finyk_merchant_category_dismissed_v1";
 
 /** Ключ без рішення перепитується не раніше. */
 export const ASK_AGAIN_MS = 6 * 60 * 60_000;
 const MAX_DECISIONS = 3000;
 const MAX_ASKED = 4000;
+const MAX_DISMISSED = 2000;
 
 interface DecisionsRecord {
   v: number;
@@ -54,6 +63,11 @@ interface AskedRecord {
   a: Record<string, number>;
 }
 
+interface DismissedRecord {
+  v: number;
+  k: Record<string, number>;
+}
+
 const listeners = new Set<() => void>();
 let revision = 0;
 
@@ -63,6 +77,7 @@ function bump(): void {
 }
 
 let unwatchStorage: (() => void) | null = null;
+let unwatchDismissed: (() => void) | null = null;
 
 /**
  * Одна підписка на зовнішні зміни ключа (інша вкладка, перезавантаження
@@ -71,28 +86,39 @@ let unwatchStorage: (() => void) | null = null;
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   unwatchStorage ??= webKVStore.onChange(MERCHANT_CATEGORY_DECISIONS_KEY, bump);
+  unwatchDismissed ??= webKVStore.onChange(
+    MERCHANT_CATEGORY_DISMISSED_KEY,
+    bump,
+  );
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0 && unwatchStorage) {
-      unwatchStorage();
+    if (listeners.size === 0) {
+      unwatchStorage?.();
       unwatchStorage = null;
+      unwatchDismissed?.();
+      unwatchDismissed = null;
     }
   };
 }
 
-let cache: {
-  revision: number;
-  ready: boolean;
-  value: MerchantModelDecisions | null;
-} | null = null;
+interface CachedState {
+  decisions: MerchantModelDecisions | null;
+  dismissed: ReadonlySet<string>;
+}
+
+let cache: { revision: number; ready: boolean; value: CachedState } | null =
+  null;
 
 /** Розбір сховища раз на ревізію, а не в кожному рядку. */
-function cachedDecisions(ready: boolean): MerchantModelDecisions | null {
+function cachedState(ready: boolean): CachedState {
   if (cache && cache.revision === revision && cache.ready === ready) {
     return cache.value;
   }
   const decisions = readMerchantModelDecisions();
-  const value = Object.keys(decisions).length === 0 ? null : decisions;
+  const value: CachedState = {
+    decisions: Object.keys(decisions).length === 0 ? null : decisions,
+    dismissed: new Set(Object.keys(readDismissedMerchants())),
+  };
   cache = { revision, ready, value };
   return value;
 }
@@ -138,6 +164,36 @@ export function readAskedAt(): Record<string, number> {
     if (k && typeof v === "number") out[k] = v;
   }
   return out;
+}
+
+export function readDismissedMerchants(): Record<string, number> {
+  const raw = safeReadLS<unknown>(MERCHANT_CATEGORY_DISMISSED_KEY);
+  if (!isPlainObject(raw) || raw["v"] !== MERCHANT_MODEL_CATALOG_VERSION)
+    return {};
+  const k = raw["k"];
+  if (!isPlainObject(k)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, at] of Object.entries(k)) {
+    if (key && typeof at === "number") out[key] = at;
+  }
+  return out;
+}
+
+/** «Не те» на підказці: для цього мерчанта вона більше не показується. */
+export function dismissMerchantModelHint(
+  merchantKey: string,
+  now: number,
+): void {
+  if (!merchantKey) return;
+  const k = readDismissedMerchants();
+  delete k[merchantKey];
+  k[merchantKey] = now;
+  const record: DismissedRecord = {
+    v: MERCHANT_MODEL_CATALOG_VERSION,
+    k: trimOldest(k, MAX_DISMISSED),
+  };
+  safeWriteLS(MERCHANT_CATEGORY_DISMISSED_KEY, record);
+  bump();
 }
 
 export function recordMerchantModelDecisions(
@@ -201,12 +257,24 @@ export function useMerchantModelDecisions(): MerchantModelDecisions | null {
   );
   // `rev` це тригер перечитування; саме значення бере модульний кеш.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => cachedDecisions(ready), [ready, rev]);
+  return useMemo(() => cachedState(ready).decisions, [ready, rev]);
+}
+
+function useDismissedMerchants(): ReadonlySet<string> {
+  const ready = useStorageReady();
+  const rev = useSyncExternalStore(
+    subscribe,
+    () => revision,
+    () => revision,
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => cachedState(ready).dismissed, [ready, rev]);
 }
 
 /**
  * Що каже модель про одну операцію (рядок списку, аркуш деталей). `null`,
- * коли рішення немає або сильніший доказ уже дав категорію.
+ * коли рішення немає, сильніший доказ уже дав категорію або людина
+ * відхилила невпевнену підказку для цього мерчанта.
  */
 export function useMerchantModelVerdict(
   tx: MerchantRuleTxLike,
@@ -215,13 +283,18 @@ export function useMerchantModelVerdict(
   customCategories: readonly unknown[] | undefined,
 ): MerchantModelVerdict | null {
   const decisions = useMerchantModelDecisions();
-  return merchantModelVerdict(
+  const dismissed = useDismissedMerchants();
+  const verdict = merchantModelVerdict(
     tx,
     decisions,
     overrideCatId,
     merchantRules,
     customCategories ?? [],
   );
+  if (verdict && !verdict.auto && dismissed.has(merchantKeyOfTransaction(tx))) {
+    return null;
+  }
+  return verdict;
 }
 
 /** Лише для тестів. */
@@ -231,4 +304,6 @@ export function __resetMerchantCategoryDecisionsForTests(): void {
   listeners.clear();
   unwatchStorage?.();
   unwatchStorage = null;
+  unwatchDismissed?.();
+  unwatchDismissed = null;
 }

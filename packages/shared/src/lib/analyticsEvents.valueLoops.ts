@@ -261,9 +261,10 @@ export const VALUE_LOOP_ANALYTICS_EVENTS = Object.freeze({
   //
   //   FINYK_MODEL_CATEGORY_REVIEWED {
   //     mode: "auto" | "suggestion",          // як модель показала рішення
-  //     outcome: "accepted" | "corrected",    // прийняла підказку / змінила авто
+  //     outcome: "accepted" | "corrected" | "dismissed",
+  //                       // прийняла підказку / змінила авто / «Не те» на підказці
   //     model_category: string,               // id вбудованої категорії моделі
-  //     chosen_kind: "builtin" | "custom" | "cleared",
+  //     chosen_kind: "builtin" | "custom" | "cleared" | "none", // none: dismissed
   //     chosen_category: string | null,       // лише для builtin, інакше null
   //     confidence_bucket: "lt50" | "50_80" | "gte80" }
   //
