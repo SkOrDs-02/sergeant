@@ -16,9 +16,13 @@ name: Auto-merge
 # За один прохід мерджиться щонайбільше один PR: merge queue немає, тож кожен
 # наступний проходить CI вже поверх попереднього.
 #
-# Відкати (гілка `claude/revert-*` з міткою `revert-pr` від rollback.yml) йдуть
+# Відкати (гілка `claude/revert-<N>` з міткою `revert-pr` від rollback.yml) йдуть
 # першими і вимагають лише зелених чеків: без вердикту ревю і смуги, і навіть
-# коли `main` червоний, бо саме вони його лагодять (REVIEW.md § 11).
+# коли `main` червоний, бо саме вони його лагодять (REVIEW.md § 11). Назви
+# гілки й мітки для цього мало: їх може поставити будь-хто з правом запису.
+# Швидкий шлях відкритий лише PR, чий діф дорівнює `git revert` мерж-коміту
+# змердженого PR #N (scripts/ci/pure-revert.mjs); інший PR під цією назвою
+# отримує `needs-owner`.
 #
 # Вмикається змінною репо AUTO_MERGE=on і секретом AUTOMERGE_TOKEN (PAT
 # власника: Contents і Pull requests на запис). PAT потрібен, бо мерж від
@@ -59,6 +63,22 @@ jobs:
       MAX_FILES: "40"
       MAX_LINES: "1500"
     steps:
+      - name: Count revert PRs
+        id: reverts
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" --jq \
+            '[.[] | select(.head.ref | startswith("claude/revert-"))] | length')
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+
+      # Клон потрібен лише для звірки відкату. Завжди `main`: і скрипт звірки,
+      # і історія беруться не з гілки PR, а код з неї тут не виконується.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.reverts.outputs.count != '0'
+        with:
+          ref: main
+          fetch-depth: 0
+
       - name: Sweep open agent PRs
         run: |
           set -euo pipefail
@@ -69,6 +89,22 @@ jobs:
             gh api "repos/${repo}/issues/$1/comments" -f body="<!-- sergeant-auto-merge-hold -->
           Автомерж зупинено: $2. Потрібне рішення власника або сесії Claude (REVIEW.md § 10)." >/dev/null || true
             say "#$1: тримаю, $2"
+          }
+
+          # Друкує причину. 0: діф PR дорівнює revert-у змердженого PR з номера
+          # в назві гілки; 1: ні; 2: звірити не вдалося (спроба наступним проходом).
+          pure_revert() { # $1 гілка, $2 sha голови
+            local src merged
+            [ -f scripts/ci/pure-revert.mjs ] || { echo "немає клону репо"; return 2; }
+            src="${1#claude/revert-}"
+            [[ "$src" =~ ^[0-9]+$ ]] || { echo "гілка не має вигляду claude/revert-<номер PR>"; return 1; }
+            merged=$(gh api "repos/${repo}/pulls/${src}" --jq \
+              'if .merged and .base.ref == "main" then .merge_commit_sha else "" end' 2>/dev/null) \
+              || { echo "не вдалося прочитати PR #${src}"; return 2; }
+            [ -n "$merged" ] || { echo "PR #${src} не змерджено в main"; return 1; }
+            git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "$2" 2>/dev/null \
+              || { echo "не вдалося отримати коміти"; return 2; }
+            node scripts/ci/pure-revert.mjs --head "$2" --merge "$merged"
           }
 
           main_ci=$(gh api "repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1" \
@@ -84,12 +120,19 @@ jobs:
             labels=$(jq -r '[.labels[].name] | join(",")' <<< "$pr")
             case ",$labels," in *,no-automerge,*|*,needs-owner,*) say "#$n: мітка зупинки"; continue ;; esac
             revert=false
-            case "$(jq -r .head.ref <<< "$pr")" in
+            ref=$(jq -r .head.ref <<< "$pr")
+            case "$ref" in
               claude/revert-*) case ",$labels," in *,revert-pr,*) revert=true ;; esac ;;
             esac
 
             if [ "$revert" = "true" ]; then
-              tier=revert
+              rc=0
+              why=$(pure_revert "$ref" "$sha") || rc=$?
+              case "$rc" in
+                0) tier=revert ;;
+                1) hold "$n" "гілка claude/revert-* з міткою revert-pr, але це не чистий відкат (${why}). Без ревю мерджиться лише revert від rollback.yml; інша зміна йде звичайним PR з іншої гілки"; continue ;;
+                *) say "#$n: відкат не звірено (${why}), спробую наступним проходом"; continue ;;
+              esac
             else
               if [ "$main_ci" = "failure" ]; then
                 say "#$n: останній CI на main червоний, чекаю відкату чи фіксу"; continue
