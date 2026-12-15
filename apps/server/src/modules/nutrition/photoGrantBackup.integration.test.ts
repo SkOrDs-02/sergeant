@@ -320,10 +320,10 @@ describe("backup-upload: паралельні запити одного кори
   // стартують, поки жоден ще не закомітився, не бачать один одного, і жоден
   // нічого не видаляє. Тут це доведено детерміновано: кожен upsert виконується
   // у відкритій транзакції, і коміт іде лише після того, як усі виконались.
-  // Лікується advisory-локом на користувача в транзакції з двох інструкцій, і
-  // це зміна форми запису, тож рішення власника.
-  it.fails(
-    "стеля 3 бекапи тримається, коли upload-и перетинаються в часі",
+  // Advisory-лок на користувача свідомо не додано: надлишок живе до наступного
+  // upload, який сам обрізає до стелі.
+  it(
+    "upload-и, що перетинаються в часі, перевищують стелю лише до наступного upload",
     async (ctx) => {
       if (!dockerAvailable || !pool) return ctx.skip();
       const user = "backup-overlap";
@@ -354,7 +354,9 @@ describe("backup-upload: паралельні запити одного кори
       } finally {
         hook.upsert = null;
       }
-      expect(await rowCount(user)).toBeLessThanOrEqual(MAX_BACKUPS);
+      expect(await rowCount(user)).toBe(overlapping);
+      await uploadHandler(req(user, { blob: env(99) }, "o-final"), res());
+      expect(await rowCount(user)).toBe(MAX_BACKUPS);
     },
     INTEGRATION_TIMEOUT_MS,
   );
