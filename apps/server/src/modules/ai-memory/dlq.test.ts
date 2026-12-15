@@ -77,6 +77,22 @@ describe("recordIngestDlq", () => {
     ]);
   });
 
+  it("текст помилки лягає в таблицю під маскою класу А і не довший за 200", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 1 });
+
+    await recordIngestDlq({
+      payload: sample,
+      errorMsg: `Voyage HTTP 400: input "подзвони +380501112233, ivan@example.com" ${"x".repeat(300)}`,
+      attempts: 1,
+    });
+
+    const [, values] = queryMock.mock.calls[0]!;
+    const stored = (values as unknown[])[4] as string;
+    expect(stored).toContain('input "подзвони [phone], [email]"');
+    expect(stored).not.toContain("380501112233");
+    expect(stored).toHaveLength(200);
+  });
+
   it("plain INSERT (без ON CONFLICT) для row БЕЗ sourceRef", async () => {
     queryMock.mockResolvedValueOnce({ rows: [], rowCount: 1 });
 

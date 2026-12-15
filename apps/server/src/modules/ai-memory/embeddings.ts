@@ -31,6 +31,7 @@ import {
 import { VoyageSoftBudgetExceededError } from "./voyageBudgetError.js";
 
 import { maskUserText } from "../../lib/llmRedaction.js";
+import { safeProviderErrorText } from "../../lib/providerErrorText.js";
 
 const VOYAGE_URL = "https://api.voyageai.com/v1/embeddings";
 
@@ -162,7 +163,12 @@ export class VoyageHttpError extends Error {
   readonly status: number;
   readonly retryable: boolean;
   constructor(status: number, body: string, retryable: boolean) {
-    super(`Voyage HTTP ${status}${body ? `: ${body.slice(0, 200)}` : ""}`);
+    // Тіло відмови Voyage може цитувати надісланий текст (факт памʼяті чи
+    // пошуковий запит): у повідомлення помилки, а з нього в лог, DLQ і
+    // Sentry, воно йде лише під маскою класу А.
+    super(
+      `Voyage HTTP ${status}${body ? `: ${safeProviderErrorText(body)}` : ""}`,
+    );
     this.name = "VoyageHttpError";
     this.status = status;
     this.retryable = retryable;
