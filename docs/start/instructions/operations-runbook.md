@@ -104,14 +104,14 @@ git push -u origin hotfix/...
 gh pr create --base main --title "fix(<scope>): <subject>" --body-file <заповнений-шаблон>.md  # шаблон: .github/PULL_REQUEST_TEMPLATE.md
 
 # 2. CI має пройти. Required-чеки `main` зелені → власник мерджить через
-#    "Squash and merge"; апрув не вимагається (AGENTS.md § Де живе код).
+#    "Squash and merge"; апрув не вимагається (docs/operations/deploy/git-hosting.md).
 #    Якщо required-чек червоний з причини поза фіксом і incident severity
 #    SEV-1/SEV-2:
 #    - адмін override через Settings → Branches (потрібні admin права на repo)
 #    - АБО merge through admin-bypass і одразу post у Telegram з посиланням на PR
 #    - повний flow → docs/start/instructions/hotfix-prod-regression.md
 
-# 3. Автодеплою немає — викотити вручну після merge (AGENTS.md § Прод не оновлюється сам):
+# 3. Автодеплою немає — викотити вручну після merge (docs/operations/deploy/deploy-pipeline.md):
 pnpm deploy:api -- --yes   # server-side build на Coolify, ~4 хв; без --yes лише прев'ю
 pnpm deploy:web -- --yes   # локальний Vercel CLI, прямо в прод; без --yes лише прев'ю
 
