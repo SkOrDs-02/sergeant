@@ -65,8 +65,9 @@ describe("budgetLimitsRule", () => {
     expect(recs[0]?.id).toBe("budget_over_food");
     expect(recs[0]?.priority).toBeGreaterThanOrEqual(80);
     expect(recs[0]?.severity).toBe("danger");
-    // Over-budget тягне pwaAction, щоб одним тапом дописати ще свіжі витрати.
-    expect(recs[0]?.pwaAction).toBe("add_expense");
+    // Перевитрата веде на картку ліміту, а не у форму нової витрати.
+    expect(recs[0]?.pwaAction).toBeUndefined();
+    expect(recs[0]?.actionHash).toBe("budgets?cat=food");
   });
 
   it("warn-стадія НЕ тягне pwaAction (review-only)", () => {

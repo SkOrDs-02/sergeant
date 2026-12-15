@@ -54,12 +54,12 @@ export const budgetLimitsRule: Rule<FinanceContext> = {
           // пробіл не дає «₴» переноситись окремим рядком.
           title: `Бюджет «${catLabel}» перевищено на ${formatNumberUk(usage.spent - usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
           body: `Витрачено ${formatNumberUk(usage.spent, { maximumFractionDigits: 2 })}\u202F₴ з ${formatNumberUk(usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
+          // Дія веде на картку ліміту в Плануванні, не у форму витрати.
+          // AI-CONTEXT (повторний аудит слопу 2026-12-15, 5 моделей з 5):
+          // «Додати витрату» під повідомленням про перевитрату читалось як
+          // заклик витратити ще. Дописати витрату лишається в hero хабу.
           action: "finyk",
           actionHash,
-          // Ліміт уже пробито — часто це означає, що є ще незафіксовані
-          // витрати, які б затягнули картину ще гірше. Одним тапом відкриваємо
-          // sheet, щоб дописати їх, поки деталі свіжі в памʼяті.
-          pwaAction: "add_expense" as const,
         });
       } else if (usage.warnLimit) {
         // Поріг попередження — спільна шкала ліміту з finyk-domain
