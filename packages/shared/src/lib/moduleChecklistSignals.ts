@@ -86,7 +86,9 @@ export function deriveChecklistSignals(
       const hasPlan = num(stats, "budgetLeft") !== null;
       const hasLimit = (num(stats, "limitsCount") ?? 0) > 0;
       return {
-        add_expense: hasEntry || num(stats, "todaySpent") !== null,
+        // Нуль за сьогодні Фінік пише і людині без жодного запису, тож
+        // першу витрату доводить лише додатна сума.
+        add_expense: hasEntry || (num(stats, "todaySpent") ?? 0) > 0,
         set_budget: hasPlan || hasLimit,
       };
     }

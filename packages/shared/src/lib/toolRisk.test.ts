@@ -172,9 +172,20 @@ describe("capabilityAsksConfirmation", () => {
   it("бейдж підтвердження лише там, де гейт справді перепитує", () => {
     for (const c of ASSISTANT_CAPABILITIES) {
       const tool = getCapabilityServerTool(c);
-      const expected = tool !== null && requiresConfirmation(tool);
+      const expected =
+        tool !== null &&
+        tool !== "undo_last_action" &&
+        requiresConfirmation(tool);
       expect(capabilityAsksConfirmation(c), c.id).toBe(expected);
     }
+  });
+
+  it("відкат із каталогу не обіцяє перепитування: запуск і є проханням скасувати", () => {
+    const undo = ASSISTANT_CAPABILITIES.find(
+      (c) => c.id === "undo_last_action",
+    );
+    expect(undo).toBeDefined();
+    expect(capabilityAsksConfirmation(undo!)).toBe(false);
   });
 
   it("скасовні дії (reversible) не позначені як такі, що перепитують", () => {
