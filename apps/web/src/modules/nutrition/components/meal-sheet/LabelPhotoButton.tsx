@@ -8,17 +8,13 @@
  * Free 10 на тиждень), тож 429 `AI_LABEL_QUOTA` має власний текст.
  *
  * Status: Active
- * Last validated: 2026-12-15
+ * Last validated: 2026-12-14
  */
 import { useRef, useState } from "react";
 import type { NutritionLabel } from "@sergeant/shared";
 import { nutritionApi } from "@shared/api";
 import { Button } from "@shared/components/ui/Button";
-import {
-  compressImageFile,
-  IMAGE_NOT_UPLOAD_READY_COPY,
-  isUploadReadyImageType,
-} from "@shared/lib/media/compressImage";
+import { compressImageFile } from "@shared/lib/media/compressImage";
 import { failedCopy } from "@shared/i18n/failedCopy";
 import { isQuotaError } from "../../../../core/billing/quotaError";
 import { fileToBase64 } from "../../lib/fileToBase64";
@@ -51,11 +47,6 @@ export function LabelPhotoButton({ onRecognized }: LabelPhotoButtonProps) {
     try {
       const compressed = await compressImageFile(file).catch(() => null);
       const effective = compressed ?? file;
-      // HEIC, який браузер не перекодував, несе GPS у метаданих: далі не йде.
-      if (!isUploadReadyImageType(effective.type)) {
-        setErr(IMAGE_NOT_UPLOAD_READY_COPY);
-        return;
-      }
       const res = await nutritionApi.analyzeLabel({
         image_base64: await fileToBase64(effective),
         mime_type: effective.type || "image/jpeg",

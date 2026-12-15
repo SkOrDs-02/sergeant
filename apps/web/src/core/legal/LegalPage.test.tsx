@@ -61,7 +61,7 @@ describe("LegalPage", () => {
   // Нова редакція 2026-12-14 (прибрано антитези, гейт копії) змінила
   // приватність, cookies і умови; оферта лишається з 25 листопада.
   it.each([
-    [LEGAL_PRIVACY_PATH, "15 грудня 2026"],
+    [LEGAL_PRIVACY_PATH, "14 грудня 2026"],
     [LEGAL_COOKIES_PATH, "14 грудня 2026"],
     [LEGAL_TERMS_PATH, "14 грудня 2026"],
     [LEGAL_OFFER_PATH, "25 листопада 2026"],

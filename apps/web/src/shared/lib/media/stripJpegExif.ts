@@ -24,7 +24,7 @@ const MARKER_SOS = 0xda;
 export const MARKER_APP1 = 0xe1;
 const TAG_ORIENTATION = 0x0112;
 
-export async function readBytes(file: Blob): Promise<Uint8Array | null> {
+async function readBytes(file: Blob): Promise<Uint8Array | null> {
   try {
     if (typeof file.arrayBuffer === "function") {
       return new Uint8Array(await file.arrayBuffer());

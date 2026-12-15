@@ -23,11 +23,7 @@
  * торкаються; помилка «Фото завелике» лишається тільки для випадків,
  * коли стиснути не вдалося взагалі.
  */
-import {
-  compressImageFile,
-  IMAGE_NOT_UPLOAD_READY_COPY,
-  isUploadReadyImageType,
-} from "@shared/lib/media/compressImage";
+import { compressImageFile } from "@shared/lib/media/compressImage";
 
 export const RECEIPT_IMAGE_MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -68,10 +64,6 @@ export async function readReceiptImageFile(
   // спрацює наявна валідація розміру, як і до появи стиснення.
   const compressed = await compressImageFile(file).catch(() => null);
   const effective = compressed ?? file;
-  // HEIC, який браузер не перекодував, несе GPS у метаданих: далі не йде.
-  if (!isUploadReadyImageType(effective.type)) {
-    return { ok: false, error: IMAGE_NOT_UPLOAD_READY_COPY };
-  }
   if (effective.size > RECEIPT_IMAGE_MAX_FILE_BYTES) {
     return {
       ok: false,

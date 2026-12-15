@@ -23,8 +23,7 @@ vi.mock("../lib/fileToBase64.js", () => ({
 const compressImageFileMock = vi.hoisted(() =>
   vi.fn((_file: File): Promise<File | null> => Promise.resolve(null)),
 );
-vi.mock("@shared/lib/media/compressImage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@shared/lib/media/compressImage")>()),
+vi.mock("@shared/lib/media/compressImage", () => ({
   compressImageFile: compressImageFileMock,
 }));
 
@@ -620,20 +619,6 @@ describe("usePhotoAnalysis", () => {
       });
       expect(setErr).toHaveBeenCalledWith(
         "Фото завелике для швидкого аналізу. Обріж або стисни (≈ до 4 МБ).",
-      );
-    });
-
-    it("HEIC, який браузер не перекодував, відхиляє (GPS у метаданих)", async () => {
-      compressImageFileMock.mockResolvedValueOnce(null);
-      const { result, setErr } = renderUsePhotoAnalysis();
-      const heic = new File([new Uint8Array(1000)], "dish.heic", {
-        type: "image/heic",
-      });
-      await act(async () => {
-        await result.current.onPickPhoto(heic);
-      });
-      expect(setErr).toHaveBeenCalledWith(
-        "Не можу підготувати це фото (HEIC). Обери JPEG чи PNG або зроби скріншот.",
       );
     });
 

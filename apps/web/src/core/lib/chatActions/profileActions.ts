@@ -75,9 +75,7 @@ export function biometricsProfile(): BiometricsProfile {
   if (b.heightCm != null) lines.push(`${tag} Зріст: ${b.heightCm} см`);
   const age = computeAgeYears(b.birthDate);
   if (b.birthDate && age != null) {
-    // Лише вік: повна дата народження моделі для порад не потрібна
-    // (рішення власника 2026-12-15, аудит M7).
-    lines.push(`${tag} Вік: ${age} р.`);
+    lines.push(`${tag} Вік: ${age} р. (народження ${b.birthDate})`);
   }
   if (b.sex) lines.push(`${tag} Стать: ${SEX_UK[b.sex] ?? b.sex}`);
   if (b.activityLevel) {

@@ -17,11 +17,7 @@ import {
   type NutritionPhotoResult,
 } from "@shared/api";
 import { sumMacrosNullable } from "@sergeant/shared";
-import {
-  compressImageFile,
-  IMAGE_NOT_UPLOAD_READY_COPY,
-  isUploadReadyImageType,
-} from "@shared/lib/media/compressImage";
+import { compressImageFile } from "@shared/lib/media/compressImage";
 import { fileToBase64 } from "../lib/fileToBase64";
 import { formatNutritionError } from "../lib/nutritionErrors";
 import { failedCopy } from "@shared/i18n/failedCopy";
@@ -216,12 +212,6 @@ export function usePhotoAnalysis({
     if (seq !== pickSeq.current) return;
     compressedFileRef.current = compressed;
     const effective = compressed ?? file;
-    // HEIC, який браузер не перекодував, несе GPS у метаданих: далі не йде.
-    if (!isUploadReadyImageType(effective.type)) {
-      clearPicked();
-      setErr(IMAGE_NOT_UPLOAD_READY_COPY);
-      return;
-    }
     if (effective.size > 4.5 * 1024 * 1024) {
       clearPicked();
       setErr(

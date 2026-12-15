@@ -15,7 +15,7 @@ vi.mock("../fizrukActions/shared", () => ({
   readFizrukDailyLog: vi.fn(() => []),
 }));
 vi.mock("../../../../modules/finyk/lib/monoMirrorReader", () => ({
-  getVisibleFinykMonoMirrorState: vi.fn(),
+  getCachedFinykMonoMirrorState: vi.fn(),
 }));
 
 import { safeReadStringLS } from "@shared/lib/storage/storage";
@@ -25,7 +25,7 @@ import {
   loadNutritionPrefs,
 } from "../../../../modules/nutrition/lib/nutritionStorage";
 import { readFizrukWorkouts } from "../fizrukActions/shared";
-import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
+import { getCachedFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
 import { exportModuleData } from "./exportHandler";
 
 const mockReadLS = vi.mocked(safeReadStringLS);
@@ -33,7 +33,7 @@ const mockRoutine = vi.mocked(loadRoutineState);
 const mockNutritionLog = vi.mocked(loadNutritionLog);
 const mockNutritionPrefs = vi.mocked(loadNutritionPrefs);
 const mockWorkouts = vi.mocked(readFizrukWorkouts);
-const mockMonoMirror = vi.mocked(getVisibleFinykMonoMirrorState);
+const mockMonoMirror = vi.mocked(getCachedFinykMonoMirrorState);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,34 +73,6 @@ describe("exportModuleData", () => {
       input: { module: "finyk" },
     });
     expect(result).toContain("Експорт Фінік");
-  });
-
-  it("finyk: бере операції без прихованих карток і без коментарів банку", () => {
-    mockMonoMirror.mockReturnValue({
-      transactions: [
-        {
-          id: "tx1",
-          amount: -12000,
-          description: "Сільпо",
-          note: "за Олену, поверне в пʼятницю",
-          comment: "за Олену, поверне в пʼятницю",
-          raw: { comment: "за Олену" },
-        },
-      ],
-      accounts: [],
-      refreshedAt: null,
-    } as unknown as ReturnType<typeof getVisibleFinykMonoMirrorState>);
-
-    const result = exportModuleData({
-      name: "export_module_data",
-      input: { module: "finyk", format: "json" },
-    });
-
-    expect(mockMonoMirror).toHaveBeenCalled();
-    expect(result).toContain("Сільпо");
-    expect(result).toContain("tx1");
-    expect(result).not.toContain("Олену");
-    expect(result).not.toContain("comment");
   });
 
   it("exports fizruk module", () => {

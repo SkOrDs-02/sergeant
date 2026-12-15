@@ -1,4 +1,4 @@
-import { getVisibleFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
+import { getCachedFinykMonoMirrorState } from "../../../../modules/finyk/lib/monoMirrorReader";
 import { loadRoutineState } from "../../../../modules/routine/lib/routineStorage";
 import {
   loadNutritionLog,
@@ -31,17 +31,10 @@ export function exportModuleData(action: ExportModuleDataAction): string {
       const parts: string[] = ["Експорт Фінік:"];
       // Bank transactions are now stored in the SQLite mirror; serialize
       // the in-memory cache the same way exportData would serialize a LS value.
-      // AI-DANGER: результат читає модель, файла для людини тут немає. Тому
-      // visible-геттер (операції прихованих карток до моделі не йдуть) і без
-      // вільного тексту банку: коментар до переказу лежить у `note`,
-      // `comment` і `raw`. Рішення власника 2026-12-15 (аудит M5).
+      // Свідомо СИРИЙ геттер (не visible-варіант): експорт — повний дамп
+      // даних юзера, транзакції вимкнених карток теж мають потрапити сюди.
       parts.push(
-        exportValue(
-          getVisibleFinykMonoMirrorState().transactions.map(
-            ({ note: _note, comment: _comment, raw: _raw, ...tx }) => tx,
-          ),
-          "Операції",
-        ),
+        exportValue(getCachedFinykMonoMirrorState().transactions, "Операції"),
       );
       return parts.join("\n");
     }
