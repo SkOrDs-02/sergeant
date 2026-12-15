@@ -929,6 +929,7 @@
         "body": {
           "activeModules": null,
           "aiMemory": true,
+          "aiTrainingConsent": false,
           "analytics": false,
           "healthDataConsent": true,
           "hubPrefs": null,

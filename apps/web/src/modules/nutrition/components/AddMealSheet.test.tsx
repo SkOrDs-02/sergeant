@@ -216,7 +216,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
           foodId?: string | null;
         }>;
       },
-      file: File | null,
+      photo: { file: File | null; imageBase64?: string | null },
     ) => void;
   }) => (
     <div data-testid="photo-step">
@@ -229,7 +229,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
               dishName: "Борщ",
               macros: { kcal: 250, protein_g: 10, fat_g: 5, carbs_g: 30 },
             },
-            new File(["img"], "borsch.png", { type: "image/png" }),
+            { file: new File(["img"], "borsch.png", { type: "image/png" }) },
           )
         }
       >
@@ -262,7 +262,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
                 },
               ],
             },
-            new File(["img"], "borsch.png", { type: "image/png" }),
+            { file: new File(["img"], "borsch.png", { type: "image/png" }) },
           )
         }
       >
@@ -282,7 +282,7 @@ vi.mock("./meal-sheet/PhotoStep", () => ({
                 carbs_g: null,
               },
             },
-            null,
+            { file: null },
           )
         }
       >

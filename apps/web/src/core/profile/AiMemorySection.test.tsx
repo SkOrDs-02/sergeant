@@ -36,6 +36,7 @@ vi.mock("@shared/api", () => {
     sergeantNudges: false,
     pushDailyCap: 2,
     healthDataConsent: false,
+    aiTrainingConsent: true,
     activeModules: null,
     hubPrefs: null,
     updatedAt: null,
