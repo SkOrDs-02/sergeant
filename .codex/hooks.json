@@ -7,6 +7,11 @@
           {
             "type": "command",
             "command": "node scripts/claude-hooks/block-dangerous-git.mjs"
+          },
+          {
+            "type": "command",
+            "command": "node scripts/claude-hooks/block-push-to-merged-pr.mjs",
+            "timeout": 20
           }
         ]
       },

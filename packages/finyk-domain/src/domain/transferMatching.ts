@@ -182,18 +182,27 @@ export function findInternalTransferSuggestions(
    */
   const pairedTransferIds = new Set<string>();
 
-  for (let i = 0; i < list.length; i += 1) {
-    const left = list[i];
-    if (!left || left.amount === 0) continue;
-    for (let j = i + 1; j < list.length; j += 1) {
-      const right = list[j];
-      if (
-        !right ||
-        right.amount === 0 ||
-        Math.sign(left.amount) === Math.sign(right.amount)
-      ) {
-        continue;
-      }
+  // Пари шукаються лише всередині вікна часу: перебір усіх пар історії був
+  // квадратичним (50 000 операцій - десятки секунд на кожну зміну списку).
+  // Усі умови ребра симетричні, тож порядок ніг у парі нічого не міняє.
+  const timed = list
+    .flatMap((tx, index) => {
+      if (!tx || tx.amount === 0) return [];
+      const time = timeSecondsOf(tx);
+      return time === null ? [] : [{ tx, time, index }];
+    })
+    .sort((a, b) => a.time - b.time || a.index - b.index);
+
+  for (let i = 0; i < timed.length; i += 1) {
+    const leftEntry = timed[i];
+    if (!leftEntry) continue;
+    const left = leftEntry.tx;
+    for (let j = i + 1; j < timed.length; j += 1) {
+      const rightEntry = timed[j];
+      if (!rightEntry) continue;
+      if (rightEntry.time - leftEntry.time > maxTimeDeltaSeconds) break;
+      const right = rightEntry.tx;
+      if (Math.sign(left.amount) === Math.sign(right.amount)) continue;
       if (!amountsMatch(left, right)) continue;
 
       const leftAccountId = accountIdOf(left);
@@ -216,11 +225,7 @@ export function findInternalTransferSuggestions(
         continue;
       }
 
-      const leftTime = timeSecondsOf(left);
-      const rightTime = timeSecondsOf(right);
-      if (leftTime === null || rightTime === null) continue;
-      const timeDeltaSeconds = Math.abs(leftTime - rightTime);
-      if (timeDeltaSeconds > maxTimeDeltaSeconds) continue;
+      const timeDeltaSeconds = rightEntry.time - leftEntry.time;
 
       const leftDescription = descriptionOf(left);
       const rightDescription = descriptionOf(right);
@@ -269,11 +274,28 @@ export function findInternalTransferSuggestions(
       !pairedTransferIds.has(edge.incoming.id),
   );
 
-  const accepted = openEdges.filter((edge) => {
-    const outgoingBest = bestUnambiguousEdge(edge.outgoing.id, openEdges);
-    const incomingBest = bestUnambiguousEdge(edge.incoming.id, openEdges);
-    return outgoingBest === edge && incomingBest === edge;
-  });
+  // Ребра кожної операції збираються один раз: пошук найкращого по всіх
+  // ребрах для кожного ребра теж був квадратичним.
+  const edgesByTx = new Map<string, MatchEdge[]>();
+  for (const edge of openEdges) {
+    for (const id of new Set([edge.outgoing.id, edge.incoming.id])) {
+      const bucket = edgesByTx.get(id);
+      if (bucket) bucket.push(edge);
+      else edgesByTx.set(id, [edge]);
+    }
+  }
+  const bestByTx = new Map<string, MatchEdge | null>();
+  const bestFor = (txId: string): MatchEdge | null => {
+    if (!bestByTx.has(txId)) {
+      bestByTx.set(txId, bestUnambiguousEdge(txId, edgesByTx.get(txId) ?? []));
+    }
+    return bestByTx.get(txId) ?? null;
+  };
+
+  const accepted = openEdges.filter(
+    (edge) =>
+      bestFor(edge.outgoing.id) === edge && bestFor(edge.incoming.id) === edge,
+  );
 
   return accepted
     .sort((a, b) => {

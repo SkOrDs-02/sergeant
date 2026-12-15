@@ -61,11 +61,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # Turborepo remote cache — speeds up turbo tasks across CI runs.
-  # Secrets are configured in the repo's GitHub settings; when absent
-  # turbo silently falls back to local-only caching (no CI breakage).
+  # Turborepo remote cache (Vercel Remote Cache, рішення власника 2026-12-15).
+  # `TURBO_TOKEN` - секрет репо (team-scoped токен Vercel), `TURBO_TEAM` -
+  # змінна репо (slug команди Vercel; секрет з тим самим іменем теж читається).
+  # Без них turbo мовчки працює без кешу: до 2026-12-15 так і було, джоба
+  # check ішла ~42 хв і жодна з 52 задач не бралась з кешу.
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM || secrets.TURBO_TEAM }}
 
 jobs:
   commitlint:
@@ -1160,9 +1162,41 @@ jobs:
       - name: Run server integration suite
         run: pnpm --filter @sergeant/server test:integration
 
+  ai-eval-scope:
+    name: AI eval scope
+    # Евали AI-шару (rag-eval, tool-eval) мережі й ключів не потребують, але
+    # до 2026-12-15 бігли лише щопонеділка: PR, що міняв промпт чи схеми
+    # інструментів, мерджився без них (#1800, #1810). Тепер на PR вони
+    # біжать, коли діф чіпає шляхи нижче. Фільтр тут, а не `paths:` у `on:`,
+    # бо пропущена за `if:` джоба рахується зеленою, а пропущений через
+    # `paths:` workflow лишив би required-чеки висіти. Упала сама ця джоба:
+    # евали біжать обидва, а не тихо пропускаються.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tool: ${{ steps.scope.outputs.tool }}
+      rag: ${{ steps.scope.outputs.rag }}
+    steps:
+      # actions/checkout v6.0.2 (SHA-pinned for supply-chain hardening)
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Which AI evals does this diff touch
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ai-eval-scope.mjs "$BASE_SHA" HEAD >> "$GITHUB_OUTPUT"
+
   rag-eval:
     name: RAG eval gate (cached embeddings)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [ai-eval-scope]
+    if: >-
+      always() &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       needs.ai-eval-scope.outputs.rag == 'true' ||
+       needs.ai-eval-scope.result == 'failure')
     runs-on: ubuntu-latest
     # Окрема джоба, а не крок у `check` — свідомо. `size-limit` колись
     # стояв кроком ПІСЛЯ «Format, lint, test, build», і коли той червонів,
@@ -1202,7 +1236,12 @@ jobs:
 
   tool-eval:
     name: Tool eval gate (recorded cassette)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [ai-eval-scope]
+    if: >-
+      always() &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       needs.ai-eval-scope.outputs.tool == 'true' ||
+       needs.ai-eval-scope.result == 'failure')
     runs-on: ubuntu-latest
     # Окрема джоба з тієї самої причини, що й rag-eval: гейт, який стоїть
     # кроком після потенційно червоного кроку, не є гейтом — він просто не
@@ -1409,6 +1448,26 @@ jobs:
     needs: [check, critical-flow, migration-lint, migration-down-drill]
     uses: ./.github/workflows/deploy-api.yml
     secrets: inherit
+
+  post-deploy-smoke:
+    name: Post-deploy smoke (prod API)
+    # Health віддає лише "ok" і зламаний маршрут не ловить, а деплой іде
+    # автоматично після кожного мержу, тож перевірка після нього теж має
+    # бути автоматичною. Лише коли `deploy-api` справді викотив коміт.
+    # Секрети навмисно не передаються: смоук ходить анонімно, сесійний тест
+    # пропущено, `/healthz` перевіряється як закритий (401). Червона джоба
+    # відкриває issue `smoke-test-fail` (логіка в post-deploy-smoke.yml).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy-api.outputs.deployed == 'true'
+    needs: [deploy-api]
+    permissions:
+      contents: read
+      issues: write
+      deployments: read
+    uses: ./.github/workflows/post-deploy-smoke.yml
+    with:
+      base_url: https://api.sergeant.com.ua
+      tier: critical
+      skip: auth:me-session
 
   pipeline-duration-summary:
     name: Pipeline duration (p95 trend)
