@@ -42,3 +42,5 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 - Технічні правила поверхні: `sergeant-server-api`; мобільні канали — `sergeant-mobile-expo`.
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [add-push-notification.md](../../../docs/start/instructions/add-push-notification.md): новий тип push-сповіщення або fan-out.
+

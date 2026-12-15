@@ -37,7 +37,7 @@ const audioRes = () =>
   });
 
 describe("synthesizeSpeechViaOpenRouter", () => {
-  it("просить mp3 і забороняє шлюзу зберігати дані", async () => {
+  it("просить wav і забороняє шлюзу зберігати дані", async () => {
     const fetchMock = mockFetch(audioRes);
 
     const audio = await synthesizeSpeechViaOpenRouter(base);
@@ -52,7 +52,7 @@ describe("synthesizeSpeechViaOpenRouter", () => {
       model: "google/gemini-3.1-flash-tts-preview",
       input: "Витрачено 1 250 грн",
       voice: "Zephyr",
-      response_format: "mp3",
+      response_format: "wav",
       provider: { data_collection: "deny" },
     });
   });

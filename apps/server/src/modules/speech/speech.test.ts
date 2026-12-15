@@ -19,6 +19,7 @@ const {
 } = vi.hoisted(() => ({
   providerState: {
     configured: true,
+    contentType: "audio/mpeg",
     requested: undefined as string | undefined,
   },
   synthMock: vi.fn(),
@@ -32,7 +33,11 @@ vi.mock("./provider.js", () => ({
   resolveSpeechProvider: (requested?: string) => {
     providerState.requested = requested;
     return providerState.configured
-      ? { model: "eleven_flash_v2_5", synthesize: synthMock }
+      ? {
+          model: "eleven_flash_v2_5",
+          contentType: providerState.contentType,
+          synthesize: synthMock,
+        }
       : null;
   },
 }));
@@ -101,6 +106,18 @@ afterEach(async () => {
 });
 
 describe("POST /api/speech", () => {
+  it("тип аудіо у відповіді бере від провайдера (Gemini віддає wav)", async () => {
+    providerState.contentType = "audio/wav";
+    synthMock.mockResolvedValue(Buffer.from([1, 2]));
+    const port = await startServer();
+    try {
+      const res = await post(port, { text: "Привіт" });
+      expect(res.headers.get("content-type")).toBe("audio/wav");
+    } finally {
+      providerState.contentType = "audio/mpeg";
+    }
+  });
+
   it("віддає mp3 і фіксує резерв як витрату", async () => {
     synthMock.mockResolvedValue(Buffer.from([1, 2, 3, 4]));
     const port = await startServer();

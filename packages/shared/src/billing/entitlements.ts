@@ -64,6 +64,11 @@ export const FEATURES = {
     surface: "chat_attachments",
     meter: "attachments",
   },
+  // Розпізнавання етикетки (спека `nutrition-shared-products.md`, Р10):
+  // окреме відро від фото страв, рішення власника 2026-12-14. Без пейволу
+  // й лічильника в знімку: на вичерпаному ліміті людина вводить етикетку
+  // руками, як і раніше.
+  "ai.label": { free: { perWeek: 10 }, pro: true },
   "ai.voice": { free: false, pro: true },
   // Перегляд і стирання фактів лишаються Free (GDPR). Явний recall
   // (`POST /api/ai-memory/recall`, tool `recall_memory`) лише Premium; RAG

@@ -17,6 +17,10 @@ import { FIXTURES } from "../../scripts/eval/pipelines.finance.js";
 import { NUTRITION_FIXTURES } from "../../scripts/eval/pipelines.nutrition.js";
 import { ADVICE_BOUNDARY_RULE } from "./adviceBoundary.js";
 import { buildCategorizePrompt } from "../routes/internal/categorize.js";
+import {
+  buildMerchantUserMessage,
+  MERCHANT_CATEGORY_SYSTEM,
+} from "../modules/finyk/merchantCategory/model.js";
 import { buildWeeklyDigestPrompt } from "../modules/digest/weekly-digest.js";
 import { buildCoachInsightPrompt } from "../modules/chat/coach.js";
 import { buildBatchPrompt } from "./mcc/batchPrompt.js";
@@ -78,6 +82,12 @@ describe("стенд моделей подає продові промпти", (
     expect(byKey("classify").system).toBe(
       buildCategorizePrompt({ description: "x" }).system,
     );
+  });
+
+  it("finyk-merchant — байт у байт з MERCHANT_CATEGORY_SYSTEM і продова user-репліка", () => {
+    const p = byKey("finyk-merchant");
+    expect(p.system).toBe(MERCHANT_CATEGORY_SYSTEM);
+    expect(p.cases[0]?.user).toBe(buildMerchantUserMessage("епіцентр к"));
   });
 
   it("digest — байт у байт з buildWeeklyDigestPrompt", () => {
@@ -184,6 +194,7 @@ describe("стенд моделей подає продові промпти", (
       "shopping-list",
       "recommend-recipes",
       "parse-pantry",
+      "finyk-merchant",
     ];
     expect(PIPELINES.map((p) => p.key).sort()).toEqual([...expected].sort());
   });

@@ -32,3 +32,4 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 - Деплой/env-механіка: `sergeant-deploy-and-observability`; клієнтський код: `sergeant-web-ui`.
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [retire-feature-flag.md](../../../docs/start/instructions/retire-feature-flag.md): зняття прапорця, коли умова зняття виконана.

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { startViewTransition } from "@shared/lib/ui/viewTransition";
+import { routeViewTransition } from "@shared/lib/ui/viewTransition";
 import { useSyncedFromKey } from "@shared/hooks/useSyncedFromKey";
 import { isHubModuleId, type HubModuleId } from "@shared/lib/modules/hubNav";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -109,15 +109,11 @@ export function useHubNavigation(): HubNavigation {
   >("module-enter");
 
   const goToHub = useCallback(() => {
-    // R2-V-1/V-2 · Wrap the visible module→hub swap in a view transition
-    // so the module card morphs back into its hub tile. Keep the state swap
-    // and URL mutation in the same transition transaction so neither can
-    // race the other during rapid taps.
-    startViewTransition(() => {
-      setModuleAnimClass("hub-enter");
-      setActiveModule(null);
-      navigate("/", { replace: false });
-    });
+    // R2-V-1/V-2 · модуль морфиться назад у плитку хаба. Перехід стартує
+    // роутер, коли хаб готовий (див. AI-DANGER у `viewTransition.ts`);
+    // `activeModule` і клас анімації синхронізує `useSyncedFromKey` нижче
+    // в тому ж рендері, де комітиться маршрут.
+    navigate("/", { replace: false, viewTransition: routeViewTransition() });
   }, [navigate]);
 
   const goBackOrHub = useCallback(() => {
@@ -128,11 +124,7 @@ export function useHubNavigation(): HubNavigation {
       return;
     }
     // Fresh entry / deep link with no in-app history — land on the hub.
-    startViewTransition(() => {
-      setModuleAnimClass("hub-enter");
-      setActiveModule(null);
-      navigate("/", { replace: false });
-    });
+    navigate("/", { replace: false, viewTransition: routeViewTransition() });
   }, [navigate]);
 
   const goToModuleSettings = useCallback(
@@ -172,13 +164,6 @@ export function useHubNavigation(): HubNavigation {
         /* ignore */
       }
 
-      // R2-V-1/V-2 · Hub→module entry: the tapped hub tile morphs into
-      // the module header via matching `view-transition-name`s while the
-      // rest of the surface crossfades.
-      startViewTransition(() => {
-        setModuleAnimClass("module-enter");
-        setActiveModule(typedId);
-      });
       // Best-effort tracker for `prefetchCriticalModules` priority —
       // see `core/lib/recentModules.ts`. Storage failures are swallowed
       // there; nothing here cares about the result.
@@ -192,7 +177,13 @@ export function useHubNavigation(): HubNavigation {
         module: typedId,
         source: opts.source ?? "other",
       });
-      navigate(`/${typedId}${pathSuffix}`, { replace: false });
+      // R2-V-1/V-2 · плитка хаба морфиться в шапку модуля через спільні
+      // `view-transition-name`. Перехід, як і в `goToHub`, стартує роутер,
+      // коли чанк модуля завантажено; стан підтягує `useSyncedFromKey`.
+      navigate(`/${typedId}${pathSuffix}`, {
+        replace: false,
+        viewTransition: routeViewTransition(),
+      });
     },
     [navigate],
   );

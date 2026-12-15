@@ -23,6 +23,12 @@ import backupDownload from "../modules/nutrition/backup-download.js";
 import dayPlan from "../modules/nutrition/day-plan.js";
 import shoppingList from "../modules/nutrition/shopping-list.js";
 import {
+  reportContributionHandler,
+  saveContributionHandler,
+  withdrawContributionHandler,
+} from "../modules/nutrition/contributions.js";
+import analyzeLabel from "../modules/nutrition/analyze-label.js";
+import {
   resolveCategoryCacheHandler,
   resolveNamesCost,
 } from "../modules/nutrition/category-cache.js";
@@ -219,6 +225,45 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       cost: resolveNamesCost,
     }),
     resolveCategoryCacheHandler,
+  );
+  // Спільна база продуктів (спека `nutrition-shared-products.md`). Без моделі
+  // й квот: лише запис у Postgres. Сесія вже обовʼязкова вище (Р2: анонім не
+  // ділиться).
+  const contributionsLimit = rateLimitExpress({
+    key: "nutrition:contributions",
+    limit: 20,
+    windowMs: 60_000,
+  });
+  r.put(
+    "/api/nutrition/contributions/:barcode",
+    contributionsLimit,
+    saveContributionHandler,
+  );
+  r.delete(
+    "/api/nutrition/contributions/:barcode",
+    contributionsLimit,
+    withdrawContributionHandler,
+  );
+  r.post(
+    "/api/nutrition/contributions/:barcode/report",
+    contributionsLimit,
+    reportContributionHandler,
+  );
+  // Розпізнавання етикетки (Р6, Р10, Р11 спеки): той самий vision-транспорт,
+  // що й фото страв, але окреме тижневе відро `week:label` (Free 10) і БЕЗ
+  // `requireHealthConsent()`: етикетка упаковки не є даними про здоровʼя
+  // людини (рішення власника 2026-12-14).
+  r.post(
+    "/api/nutrition/analyze-label",
+    rateLimitExpress({
+      key: "nutrition:analyze-label",
+      limit: 20,
+      windowMs: 60_000,
+      cost: () => 3,
+    }),
+    requireLlmUpstream("vision"),
+    requireAiQuota("label"),
+    analyzeLabel,
   );
   r.post(
     "/api/nutrition/backup-upload",

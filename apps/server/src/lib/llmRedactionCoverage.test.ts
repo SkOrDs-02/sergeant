@@ -87,6 +87,8 @@ const KNOWN_EXITS: Record<string, string> = {
     "отримує вже замаскований tool_result із prepareToolResults (maskMachineText + усічення); ZDR, data_collection=deny",
   "modules/chat/toolEval/jev.ts":
     "стенд евалу eval:tools:jev на синтетичних кейсах (toolSelectionCases, injectionCases); реальних даних користувачів не бачить",
+  "modules/nutrition/analyze-label.ts":
+    "неможливо, фото етикетки упаковки; персональних даних у кадрі не очікується, поля людина звіряє перед збереженням",
   "modules/nutrition/analyze-photo.ts":
     "неможливо — фото; замість маски попередження в UI",
   "modules/nutrition/refine-photo.ts":
