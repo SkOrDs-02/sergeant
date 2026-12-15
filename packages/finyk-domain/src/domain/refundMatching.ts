@@ -383,14 +383,38 @@ export function suggestRefundLinks<T extends RefundTxLike>(
   }
 
   credits.sort((a, b) => a.timeMs - b.timeMs || a.tx.id.localeCompare(b.tx.id));
+  // Кошик мерчанта за часом: кандидати повернення беруться з вікна бінарним
+  // пошуком. Перебір усього кошика на кожне надходження був квадратичним
+  // (200 000 операцій частого мерчанта - десятки секунд).
+  for (const bucket of debitsByKey.values()) {
+    bucket.sort((a, b) => a.timeMs - b.timeMs);
+  }
+  const debitsInWindow = (
+    bucket: readonly Debit[],
+    fromMs: number,
+    toMs: number,
+  ) => {
+    let lo = 0;
+    let hi = bucket.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((bucket[mid] as Debit).timeMs < fromMs) lo = mid + 1;
+      else hi = mid;
+    }
+    let end = lo;
+    while (end < bucket.length && (bucket[end] as Debit).timeMs <= toMs) end++;
+    return bucket.slice(lo, end);
+  };
 
   const out: RefundLinkSuggestion[] = [];
   for (const credit of credits) {
-    const candidates = (debitsByKey.get(credit.key) ?? []).filter((d) => {
-      const gap = credit.timeMs - d.timeMs;
+    const window = debitsInWindow(
+      debitsByKey.get(credit.key) ?? [],
+      credit.timeMs - maxGapMs,
+      credit.timeMs + CLOCK_SKEW_MS,
+    );
+    const candidates = window.filter((d) => {
       return (
-        gap >= -CLOCK_SKEW_MS &&
-        gap <= maxGapMs &&
         d.remaining >= credit.tx.amount &&
         sameWhenKnown(accountIdOf(d.tx), accountIdOf(credit.tx)) &&
         sameWhenKnown(currencyOf(d.tx), currencyOf(credit.tx))
@@ -402,7 +426,11 @@ export function suggestRefundLinks<T extends RefundTxLike>(
       const gap = credit.timeMs - d.timeMs;
       return gap >= 0 ? gap : maxGapMs + 1 - gap;
     };
-    const best = candidates.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+    // За рівного рангу менший id: інакше вибір залежав би від порядку списку,
+    // і ключ відхиленої пари не збігся б при наступному показі.
+    const best = candidates.reduce((a, b) =>
+      rank(b) < rank(a) || (rank(b) === rank(a) && b.tx.id < a.tx.id) ? b : a,
+    );
     best.remaining -= credit.tx.amount;
     const single = candidates.length === 1;
     const confidence: RefundLinkConfidence =
