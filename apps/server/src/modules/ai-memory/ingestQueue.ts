@@ -149,7 +149,7 @@ interface MemoryIngestModuleState {
   worker: Worker<MemoryIngestPayload> | null;
   // BullMQ не закриває externally-наданий ioredis — тримаємо ref-и самі
   // і quit()-имо у `closeMemoryIngestModule()`. Інакше vitest leaks-перевірка
-  // показує open handles, а Railway shutdown — брудний.
+  // показує open handles, а shutdown контейнера в Coolify брудний.
   queueConnection: IORedisClient | null;
   workerConnection: IORedisClient | null;
   // Fallback-direct-dispatch promise pool — те саме рішення, що й у
