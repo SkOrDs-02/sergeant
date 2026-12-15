@@ -25,9 +25,11 @@ name: Rollback API (Coolify)
 # схемі, і це безпечно, бо схема змінюється лише додаванням (Hard Rule #4),
 # а DROP автомерж не пропускає. Зміни міграцій між цілями пишуться в summary.
 #
-# Відкат тримається, поки в `main` не приїде revert: deploy-api.yml не
-# викочує коміт, що ще містить зміну з відкритим revert-PR (мітка
-# `revert-pr`), тож наступний мерж не поверне погане в прод.
+# Відкат тримається: PR, чиї зміни бекенду зникли з проду, отримують мітку
+# `rolled-back`, і deploy-api.yml не викочує коміт із таким PR, доки в `main`
+# немає його revert (або мітку не зняли, бо зміну полагодили інакше). З
+# `bad_sha` мітку отримує лише поганий PR; ручний відкат (`commit` чи без
+# входів) мітить усі PR бекенду між ціллю і продом.
 #
 # Секрети ті самі, що в deploy-api.yml: `COOLIFY_URL` і `COOLIFY_TOKEN`
 # (право deploy, write і читання деплоїв).
@@ -58,6 +60,9 @@ concurrency:
 
 permissions:
   contents: read
+  # Мітка `rolled-back` і коментар на відкочених PR.
+  issues: write
+  pull-requests: read
 
 jobs:
   rollback:
@@ -181,6 +186,13 @@ jobs:
           fi
           echo "Шлях: $MODE (api = готовий образ через ендпоінт відкату, redeploy = деплой прибитого коміту)."
           echo "Шлях відкату: \`$MODE\`." >> "$GITHUB_STEP_SUMMARY"
+          # Чиї зміни зникають з проду: з `bad_sha` лише поганий коміт, інакше
+          # усі коміти бекенду між ціллю і продом. Тут коміти, PR - на мітці.
+          if [ -n "${BAD:-}" ]; then
+            echo "$BAD" > /tmp/rolled.txt
+          else
+            git log --format=%H "${TARGET}..${PROD_SHA}" -- "${BACKEND_PATHS[@]}" > /tmp/rolled.txt
+          fi
           {
             echo "TARGET=$TARGET"
             echo "MODE=$MODE"
@@ -244,6 +256,36 @@ jobs:
             exit 1
           fi
           echo "Відкат замовлено ($MODE): $(cat /tmp/deployment-uuid)."
+
+      - name: Позначити відкочені PR
+        # Одразу після замовлення, а не після перевірки: тримання деплою
+        # (deploy-api.yml) має діяти, поки відкат ще їде. Без мітки наступний
+        # мерж повернув би погану зміну в прод.
+        if: steps.order.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/${repo}/labels" -f name=rolled-back -f color=b60205 \
+            -f description="Зміни бекенду прибрано з проду rollback-api.yml; деплой чекає revert" >/dev/null 2>&1 || true
+          FAIL=0
+          while read -r C; do
+            [ -n "$C" ] || continue
+            N=$(gh api "repos/${repo}/commits/${C}/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty') || N=""
+            if [ -z "$N" ]; then
+              echo "::warning::Коміт ${C:0:9} без змердженого PR - мітку ставити нікуди, тримання для нього немає."
+              continue
+            fi
+            if gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=rolled-back" >/dev/null; then
+              gh api "repos/${repo}/issues/${N}/comments" -f body="Зміни бекенду з цього PR прибрано з проду (rollback-api.yml, прод на ${TARGET:0:9}). Автодеплой не викочуватиме їх, доки в main немає revert цього PR або доки не знято мітку \`rolled-back\`." >/dev/null || true
+              echo "#${N}: мітка rolled-back." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Мітку rolled-back на #${N} не поставлено - наступний деплой може повернути цю зміну в прод."
+              FAIL=1
+            fi
+          done < /tmp/rolled.txt
+          exit $FAIL
 
       - name: Перевірити, що прод відкотився
         if: steps.plan.outputs.go == 'true'

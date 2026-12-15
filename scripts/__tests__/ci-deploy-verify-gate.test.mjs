@@ -338,8 +338,31 @@ test("rollback.yml запускає швидкий відкат бекенду, 
   assert.match(ROLLBACK, /inputs\[bad_sha\]/);
   assert.match(ROLLBACK, /actions: write/);
   const plan = STEPS.find((s) => /- name: Чи є що викочувати/.test(s));
-  assert.match(plan, /revert-pr/, "деплой поверне в прод зміну, яку відкотили");
-  assert.match(DEPLOY.split("\njobs:")[0], /pull-requests: read/);
-  const job = CI.split("\n  deploy-api:\n")[1].split("\n\n")[0];
-  assert.match(job, /pull-requests: read/);
+  assert.match(
+    plan,
+    /labels=rolled-back/,
+    "деплой поверне в прод зміну, яку відкотили",
+  );
+  assert.doesNotMatch(
+    plan,
+    /state=open/,
+    "тримання не може залежати від відкритого revert-PR: його може не бути (конфлікт, ручний відкат)",
+  );
+  assert.match(
+    plan,
+    /\^revert\.\*\\\(#\$\{N\}\\\)/,
+    "revert у main знімає тримання",
+  );
+  for (const perm of [/issues: read/, /pull-requests: read/]) {
+    assert.match(DEPLOY.split("\njobs:")[0], perm);
+    const job = CI.split("\n  deploy-api:\n")[1].split("\n\n")[0];
+    assert.match(job, perm);
+  }
+  const label = extractSteps(ROLLBACK_API).find((s) =>
+    /- name: Позначити відкочені PR/.test(s),
+  );
+  assert.ok(label, "без мітки rolled-back відкат не тримається");
+  assert.match(label, /if: steps\.order\.outcome == 'success'/);
+  assert.match(label, /labels\[\]=rolled-back/);
+  assert.match(ROLLBACK_API.split("\njobs:")[0], /issues: write/);
 });

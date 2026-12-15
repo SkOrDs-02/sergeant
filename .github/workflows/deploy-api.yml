@@ -43,7 +43,8 @@ permissions:
   contents: read
   # Читати статуси перевірок новіших комітів `main` (крок «Чи є що викочувати»).
   checks: read
-  # Шукати відкриті revert-PR (крок «Чи є що викочувати», rollback-api.yml).
+  # PR з міткою `rolled-back` (крок «Чи є що викочувати», rollback-api.yml).
+  issues: read
   pull-requests: read
 
 jobs:
@@ -158,25 +159,25 @@ jobs:
             skip "прод уже на ${DEPLOY_SHA:0:9}."
           fi
 
-          # Бекенд відкотили (rollback-api.yml), а revert у `main` ще не
-          # приїхав: будь-який новіший коміт досі містить погану зміну, і
-          # деплой повернув би її в прод. Чекаємо мержу revert-PR (мітка
-          # `revert-pr`, гілка `claude/revert-N`): після нього PR закритий, і
-          # цей фільтр нічого не тримає. Зміни лише фронту бекенд не тримають.
-          OPEN_REVERTS=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-            --jq '.[] | select((.head.ref | startswith("claude/revert-")) and any(.labels[]; .name == "revert-pr"))
-              | .head.ref | ltrimstr("claude/revert-")' 2>/dev/null) || OPEN_REVERTS=""
-          for N in $OPEN_REVERTS; do
+          # Бекенд відкотили (rollback-api.yml): він ставить мітку
+          # `rolled-back` на PR, чиї зміни бекенду прибрав з проду. Поки в
+          # коміті, що викочується, є такий PR без свого revert, деплой
+          # повернув би погане в прод, тож чекаємо. Сигнал - мітка, а не
+          # відкритий revert-PR: revert може й не створитись (конфлікт), а
+          # ручний відкат його не створює зовсім. Знімається тримання revert-ом
+          # у `main` (коміт `revert...(#N)`) або зняттям мітки, коли зміну
+          # полагодили інакше.
+          ROLLED=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=rolled-back&state=all&per_page=100" \
+            --jq '.[] | select(.pull_request) | .number' 2>/dev/null) || ROLLED=""
+          for N in $ROLLED; do
             [[ "$N" =~ ^[0-9]+$ ]] || continue
             M=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$N" --jq '.merge_commit_sha // empty' 2>/dev/null) || M=""
             [ -n "$M" ] && git cat-file -e "${M}^{commit}" 2>/dev/null || continue
             git merge-base --is-ancestor "$M" "$DEPLOY_SHA" || continue
-            if [ -n "$(git diff --name-only "${M}^1" "$M" -- \
-              Dockerfile.api .dockerignore pnpm-lock.yaml pnpm-workspace.yaml package.json patches \
-              apps/server packages/shared packages/config packages/db-schema \
-              packages/finyk-domain packages/routine-domain packages/tabular-import)" ]; then
-              skip "у ${DEPLOY_SHA:0:9} ще є зміна #$N, яку відкочують; бекенд чекає мержу revert-PR."
+            if git log --format=%s "${M}..${DEPLOY_SHA}" | grep -qiE "^revert.*\(#${N}\)"; then
+              continue
             fi
+            skip "у ${DEPLOY_SHA:0:9} є зміна #$N, яку відкотили з проду (мітка rolled-back), а її revert ще не в main."
           done
 
           # Прогони CI закінчуються не в порядку комітів: новіший міг уже
