@@ -3315,6 +3315,13 @@
       "canonical_owner": "docs/start/instructions/security-pen-test-checklist.md"
     },
     {
+      "old_path": "docs/start/instructions/sentry-triage.md",
+      "new_path": "docs/start/instructions/sentry-triage.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/sentry-triage.md"
+    },
+    {
       "old_path": "docs/start/instructions/stabilize-flaky-test.md",
       "new_path": "docs/start/instructions/stabilize-flaky-test.md",
       "action": "keep",
@@ -4055,6 +4062,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md",
+      "new_path": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md"
     },
     {
       "old_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",

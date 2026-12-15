@@ -19,7 +19,7 @@ vi.mock("../obs/logger.js", () => ({
 import {
   requireHealthConsent,
   resolveHealthConsent,
-  scrubGoalWithoutHealthConsent,
+  scrubHealthFieldsWithoutConsent,
 } from "./healthConsent.js";
 
 const req = (user: { id: string } | undefined, body?: unknown): Request =>
@@ -94,23 +94,47 @@ describe("requireHealthConsent", () => {
   });
 });
 
-describe("scrubGoalWithoutHealthConsent", () => {
+describe("scrubHealthFieldsWithoutConsent", () => {
   it("без згоди прибирає preferences.goal, решту лишає", async () => {
     hasHealthDataConsentMock.mockResolvedValue(false);
     const body = { preferences: { goal: "lose", servings: 2 } };
-    await run(scrubGoalWithoutHealthConsent(), req({ id: "u1" }, body));
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, body));
     expect(body.preferences).toEqual({ servings: 2 });
   });
 
   it("зі згодою тіло не чіпає", async () => {
     hasHealthDataConsentMock.mockResolvedValue(true);
     const body = { preferences: { goal: "lose" } };
-    await run(scrubGoalWithoutHealthConsent(), req({ id: "u1" }, body));
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, body));
     expect(body.preferences).toEqual({ goal: "lose" });
   });
 
+  it("без згоди прибирає targets (калорії й БЖВ тижневого плану)", async () => {
+    hasHealthDataConsentMock.mockResolvedValue(false);
+    const body: Record<string, unknown> = {
+      targets: { kcal: 1800, protein_g: 120 },
+      pantry: [{ name: "рис" }],
+    };
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, body));
+    expect(body).toEqual({ pantry: [{ name: "рис" }] });
+  });
+
+  it("зі згодою targets лишаються", async () => {
+    hasHealthDataConsentMock.mockResolvedValue(true);
+    const body = { targets: { kcal: 1800 } };
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, body));
+    expect(body).toEqual({ targets: { kcal: 1800 } });
+  });
+
+  it("preferences.exclude без згоди лишається: алерген не викидаємо мовчки", async () => {
+    hasHealthDataConsentMock.mockResolvedValue(false);
+    const body = { preferences: { goal: "lose", exclude: "арахіс" } };
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, body));
+    expect(body.preferences).toEqual({ exclude: "арахіс" });
+  });
+
   it("без preferences.goal — БД не питаємо", async () => {
-    await run(scrubGoalWithoutHealthConsent(), req({ id: "u1" }, {}));
+    await run(scrubHealthFieldsWithoutConsent(), req({ id: "u1" }, {}));
     expect(hasHealthDataConsentMock).not.toHaveBeenCalled();
   });
 });

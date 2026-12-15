@@ -294,24 +294,22 @@ describe("порядок гейтів", () => {
     },
   );
 
-  // Калорійні цілі в промпті week-plan: `scrubGoalWithoutHealthConsent` прибирає
-  // лише `preferences.goal`, а `targets` (ккал/БЖВ) без згоди їде в модель.
-  // day-plan це закриває 403 («калорії, тобто дані про здоров'я»); що робити
-  // тут, зачистити чи відмовити, вирішує власник.
-  it.fails(
-    "week-plan без згоди не передає калорійні цілі в модель",
-    async () => {
-      h.db.consent = false;
-      invokeSpy.mockResolvedValue({
-        ok: true,
-        text: endpoint("week-plan").okText,
-      } as never);
-      await post(endpoint("week-plan").path, {
-        json: { ...endpoint("week-plan").body, targets: { kcal: 1777 } },
-      });
-      expect(promptsSent()).not.toContain("1777");
-    },
-  );
+  // Калорійні цілі в промпті week-plan: без згоди `targets` (ккал/БЖВ)
+  // зачищаються так само, як `preferences.goal`, план будується без них
+  // (`scrubHealthFieldsWithoutConsent`, аудит маскування 2026-12-15, M4a).
+  // day-plan на тому самому місці відмовляє 403.
+  it("week-plan без згоди не передає калорійні цілі в модель", async () => {
+    h.db.consent = false;
+    invokeSpy.mockResolvedValue({
+      ok: true,
+      text: endpoint("week-plan").okText,
+    } as never);
+    const res = await post(endpoint("week-plan").path, {
+      json: { ...endpoint("week-plan").body, targets: { kcal: 1777 } },
+    });
+    expect(res.status).toBe(200);
+    expect(promptsSent()).not.toContain("1777");
+  });
 });
 
 describe("збої апстріму", () => {
