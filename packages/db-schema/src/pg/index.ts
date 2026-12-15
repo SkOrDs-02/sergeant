@@ -65,6 +65,10 @@ export {
   finykPrefs,
 } from "./finyk.js";
 export { productCatalog } from "./productCatalog.js";
+export {
+  productContributions,
+  productContributionReports,
+} from "./productContributions.js";
 export { genericFoods } from "./genericFoods.js";
 export { pantryCategoryCache } from "./pantryCategoryCache.js";
 export { finykMerchantCategoryCache } from "./finykMerchantCategoryCache.js";

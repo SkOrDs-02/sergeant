@@ -48,6 +48,7 @@ import { SilpoReceiptSection } from "./SilpoReceiptSection";
 import { TxRowCategoryPicker } from "./TxRowCategoryPicker";
 import { MerchantModelHint } from "./MerchantModelHint";
 import { useMerchantModelVerdict } from "../lib/merchantCategoryDecisions";
+import { trackModelCategoryReviewed } from "../lib/merchantModelAnalytics";
 import { TxRowSplitEditor } from "./TxRowSplitEditor";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
 import { fxConversion } from "./txRowHelpers";
@@ -382,7 +383,10 @@ export function BankTransactionDetailsSheet({
             currentCatId={category.id}
             overrideCatId={overrideCatId}
             txId={transaction.id}
-            onCatChange={onCategoryChange}
+            onCatChange={(id, catId) => {
+              trackModelCategoryReviewed(modelVerdict, catId, "picker");
+              onCategoryChange(id, catId);
+            }}
             note={note}
             onNoteChange={onNoteChange}
             onClose={() => undefined}
@@ -391,7 +395,10 @@ export function BankTransactionDetailsSheet({
             <MerchantModelHint
               verdict={modelVerdict}
               customCategories={customCategories as readonly unknown[]}
-              onAccept={(id) => onCategoryChange(transaction.id, id)}
+              onAccept={(id) => {
+                trackModelCategoryReviewed(modelVerdict, id, "hint");
+                onCategoryChange(transaction.id, id);
+              }}
             />
           )}
         </section>

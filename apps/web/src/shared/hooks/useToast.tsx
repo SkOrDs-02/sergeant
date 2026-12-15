@@ -494,3 +494,12 @@ export function useToast(): ToastContextValue {
   if (!ctx) throw new Error("useToast must be used within <ToastProvider>");
   return ctx;
 }
+
+/**
+ * Варіант без винятку: `null` поза `<ToastProvider>`. Для аркушів, які
+ * юніт-тести рендерять без провайдера, а тост там лише повідомлення
+ * про фонову дію (напр. відмова спільної бази продуктів).
+ */
+export function useToastOptional(): ToastContextValue | null {
+  return useContext(ToastContext);
+}

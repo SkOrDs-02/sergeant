@@ -13,16 +13,16 @@ import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
  * Status: Active
  */
 import { useMemo } from "react";
-import { STORAGE_KEYS, formatNumberUk } from "@sergeant/shared";
+import { formatNumberUk } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { Icon } from "@shared/components/ui/Icon";
 import { openHubModuleWithAction } from "@shared/lib/modules/hubNav";
-import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
+import { readFreshFinykQuickStatsRaw } from "@finyk/lib/quickStatsSnapshot";
 import { cn } from "@shared/lib/ui/cn";
 import { buildSpendLine, LINE_H, LINE_W, placeNowLabel } from "./spendHeroLine";
 
@@ -32,8 +32,8 @@ interface SpendSnapshot {
   todayPoints: Array<[number, number]>;
 }
 
-function readSnapshot(): SpendSnapshot | null {
-  const raw = safeReadStringLS(STORAGE_KEYS.FINYK_QUICK_STATS);
+function readSnapshot(nowMs: number): SpendSnapshot | null {
+  const raw = readFreshFinykQuickStatsRaw(nowMs);
   if (!raw) return null;
   try {
     const s = JSON.parse(raw) as Partial<SpendSnapshot>;
@@ -68,7 +68,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
   const nowMs = useMinuteNow();
   const view = useMemo(() => {
     void storageBump;
-    const snap = readSnapshot();
+    const snap = readSnapshot(nowMs);
     if (!snap) return null;
     const { hour, minute } = getKyivDateParts(nowMs);
     const nowMinute = hour * 60 + minute;

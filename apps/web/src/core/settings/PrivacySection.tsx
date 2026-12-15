@@ -56,6 +56,9 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   sergeantNudges: false,
   pushDailyCap: PUSH_DAILY_CAP_DEFAULT,
   healthDataConsent: false,
+  // Міграція 189: збір фото страв для навчання моделі, opt-out (рішення
+  // власника 2026-12-14). Збігається з DEFAULT TRUE колонки.
+  aiTrainingConsent: true,
   // Приватність цим екраном не керує — вибір модулів живе в «Головна»
   // (`DashboardSection`) і синхронізується окремо (`activeModulesSync`).
   activeModules: null,
@@ -64,7 +67,11 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 };
 
 type PreferenceKey =
-  "analytics" | "aiMemory" | "pushNotifications" | "healthDataConsent";
+  | "analytics"
+  | "aiMemory"
+  | "pushNotifications"
+  | "healthDataConsent"
+  | "aiTrainingConsent";
 
 /**
  * «Дані та приватність» — згоди на обробку даних і правові документи.
@@ -254,6 +261,25 @@ export function PrivacySection() {
               disabled={savingPreferences.healthDataConsent === true}
               onChange={(checked) =>
                 void updatePreference("healthDataConsent", checked)
+              }
+            />
+            {/* Рішення власника 2026-12-14: opt-out. Фото страв і те, як
+                людина їх виправила, лягають у датасет для навчання власної
+                моделі розпізнавання (міграція 189). Збір іде лише з фото, які
+                й так аналізуються за згодою на дані про здоровʼя вище.
+                Вимкнення СТИРАЄ зібране (`upsertUserPreferences`), і копія
+                каже саме це. */}
+            <ToggleRow
+              label="Фото страв для навчання моделі"
+              description={
+                savingPreferences.aiTrainingConsent
+                  ? "Зберігаю…"
+                  : "Фото, які ти зберіг у журнал, і твої виправлення назв, ваги й КБЖВ допомагають навчити розпізнавання точніше. Вимкнення стирає вже зібране."
+              }
+              checked={preferences.aiTrainingConsent}
+              disabled={savingPreferences.aiTrainingConsent === true}
+              onChange={(checked) =>
+                void updatePreference("aiTrainingConsent", checked)
               }
             />
             {preferencesError ? (

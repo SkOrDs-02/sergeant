@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ModuleAccent } from "@sergeant/design-tokens";
 import { safeReadStringLS } from "@shared/lib/storage/storage";
+import { readFreshFinykQuickStatsRaw } from "@finyk/lib/quickStatsSnapshot";
 import {
   STORAGE_KEYS,
   selectModulePreview,
@@ -177,10 +178,7 @@ export const MODULE_CONFIGS: Record<ModuleId, ModuleConfig> = {
       { action: "add_expense", label: "Витрата", icon: "minus-circle" },
     ],
     getPreview: () =>
-      selectModulePreview(
-        "finyk",
-        safeReadStringLS(STORAGE_KEYS.FINYK_QUICK_STATS),
-      ),
+      selectModulePreview("finyk", readFreshFinykQuickStatsRaw()),
   },
   fizruk: {
     icon: (

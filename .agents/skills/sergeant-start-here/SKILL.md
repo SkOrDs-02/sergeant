@@ -92,3 +92,7 @@ The script is zero-dep and offline-safe (`[gh unavailable: ...]` for sections th
 ## Політика generic-skill-ів
 
 Не покладайся на repo-owned обгортки generic-browser-, design- чи meta-skill-ів. Використовуй вбудовані у платформу можливості browsing, planning, testing або design — потім застосовуй той Sergeant-skill, що керує зачепленою поверхнею.
+
+## Плейбуки
+
+Скіл поверхні веде до своїх плейбуків. Якщо скіл мовчить, шукай за тригером у [INDEX.md](../../../docs/start/instructions/INDEX.md) і назви знайдений плейбук у полі «Playbook» опису PR.

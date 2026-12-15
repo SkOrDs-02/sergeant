@@ -17,6 +17,11 @@ import {
   noteFirstPullFailure,
 } from "../syncEngine/initialPullState";
 import { coreMessages } from "@shared/i18n/uk.core";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+
+/** Знімок за сьогоднішній київський день (на момент виклику, з фейковим часом теж). */
+const snap = (fields: Record<string, unknown>) =>
+  JSON.stringify({ dayKey: getKyivDayKey(Date.now()), ...fields });
 
 vi.mock("@shared/lib/storage/storage", () => ({ safeReadStringLS: vi.fn() }));
 vi.mock(
@@ -40,7 +45,7 @@ afterEach(() => {
 describe("HubSpendHero quick expense action", () => {
   it("кнопка «Додати витрату» поруч із числом викликає інтент add_expense", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 250, dayPlan: 1000, todayPoints: [] }),
+      snap({ todaySpent: 250, dayPlan: 1000, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     const btn = screen.getByRole("button", { name: "Додати витрату" });
@@ -55,7 +60,7 @@ describe("HubSpendHero quick expense action", () => {
 
   it("порожній день (0 ₴) лишає кнопку: число показано нулем", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+      snap({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     expect(
@@ -72,7 +77,7 @@ describe("HubSpendHero quick expense action", () => {
   it("при прихованих сумах кнопка лишається, суми замасковані", () => {
     vi.mocked(isFinykBalanceHidden).mockReturnValue(true);
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 1234, dayPlan: null, todayPoints: [] }),
+      snap({ todaySpent: 1234, dayPlan: null, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     expect(
@@ -86,7 +91,7 @@ describe("HubSpendHero money presentation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-15T06:00:00Z"));
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({
+      snap({
         todaySpent: 100,
         dayPlan: null,
         todayPoints: [[480, 100]],
@@ -106,7 +111,7 @@ describe("HubSpendHero money presentation", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-15T20:59:00Z"));
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({
+      snap({
         todaySpent: 50,
         dayPlan: null,
         todayPoints: [[480, 50]],
@@ -118,14 +123,42 @@ describe("HubSpendHero money presentation", () => {
       vi.setSystemTime(new Date("2026-10-16T06:00:00Z"));
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("09:00");
+    // Знімок учорашній: його витрати не видаються за сьогоднішні.
+    expect(screen.queryByTestId("hub-spend-hero")).toBeNull();
+  });
+
+  it("не показує знімок без дня або за інший день (фідбек власника 2026-12-14)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T19:46:00Z"));
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      JSON.stringify({ todaySpent: 614, dayPlan: -8252, todayPoints: [] }),
+    );
+    const { rerender } = render(<HubSpendHero />);
+    expect(screen.queryByTestId("hub-spend-hero")).toBeNull();
+
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      JSON.stringify({
+        dayKey: "2026-12-13",
+        todaySpent: 614,
+        dayPlan: 0,
+        todayPoints: [],
+      }),
+    );
+    rerender(<HubSpendHero storageBump={1} />);
+    expect(screen.queryByTestId("hub-spend-hero")).toBeNull();
+
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      snap({ todaySpent: 614, dayPlan: 0, todayPoints: [] }),
+    );
+    rerender(<HubSpendHero storageBump={2} />);
+    expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("614");
   });
 
   it("до першої витрати дня не показує шкалу 06:00 … 23:00", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-15T06:00:00Z"));
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+      snap({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     const hero = screen.getByTestId("hub-spend-hero");
@@ -136,7 +169,7 @@ describe("HubSpendHero money presentation", () => {
 
   it("shows whole hryvnias for fractional plans and expenses, like Finyk", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({
+      snap({
         todaySpent: 100.55,
         dayPlan: 1666.6667,
         todayPoints: [],
@@ -151,7 +184,7 @@ describe("HubSpendHero money presentation", () => {
   it("при прихованих сумах не розкриває план, витрати й залишок", () => {
     vi.mocked(isFinykBalanceHidden).mockReturnValue(true);
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 1234, dayPlan: 4321, todayPoints: [] }),
+      snap({ todaySpent: 1234, dayPlan: 4321, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     const hero = screen.getByTestId("hub-spend-hero");
@@ -165,7 +198,7 @@ describe("HubSpendHero під час першого pull (bv-first-pull-gaps)", 
 
   it("нуль дня до кінця першого pull: «Завантажую з хмари…», а не «0 ₴»", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 0, dayPlan: 1000, todayPoints: [] }),
+      snap({ todaySpent: 0, dayPlan: 1000, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     expect(screen.getByText("0")).toBeInTheDocument();
@@ -177,7 +210,7 @@ describe("HubSpendHero під час першого pull (bv-first-pull-gaps)", 
 
   it("вичерпані повтори: помилка з «Ще раз»", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+      snap({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     act(() => {
@@ -192,7 +225,7 @@ describe("HubSpendHero під час першого pull (bv-first-pull-gaps)", 
 
   it("ненульові витрати під час pull показуються як є", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
-      JSON.stringify({ todaySpent: 250, dayPlan: null, todayPoints: [] }),
+      snap({ todaySpent: 250, dayPlan: null, todayPoints: [] }),
     );
     render(<HubSpendHero />);
     act(() => markFirstPullPending());

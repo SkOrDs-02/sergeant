@@ -20,6 +20,7 @@ import {
 import { MODULE_LABELS } from "@shared/lib/modules/moduleLabels";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import {
   MODULE_HUE,
   MODULE_ORDER,
@@ -35,13 +36,17 @@ export interface ModulePanelProps {
 
 export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
   const balanceHidden = isFinykBalanceHidden();
+  // Знімок Фініка дійсний лише в день запису: о київській півночі рядок
+  // має перечитатись, навіть якщо в сховище ніхто не писав.
+  const kyivNow = useKyivDayNow();
   const rows = useMemo(() => {
     void storageBump;
+    void kyivNow;
     return MODULE_ORDER.map((id) => ({
       id,
       preview: readModulePreview(id),
     }));
-  }, [storageBump]);
+  }, [storageBump, kyivNow]);
 
   return (
     <nav aria-label={coreMessages.hub.moduleRail} data-testid="module-panel">

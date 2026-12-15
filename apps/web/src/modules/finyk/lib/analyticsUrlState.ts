@@ -13,6 +13,7 @@ import {
   type AnalyticsPeriod,
   type CalendarPeriodKind,
 } from "@sergeant/finyk-domain/domain/analyticsPeriod";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 
 export interface AnalyticsUrlState {
   period: AnalyticsPeriod;
@@ -23,9 +24,17 @@ export interface AnalyticsUrlState {
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const CALENDAR_KINDS = new Set<string>(["week", "month", "year"]);
 
-function validDay(value: string | null): value is string {
+/**
+ * Справжній календарний день у межах вибору дат (`HARD_MIN/HARD_MAX_DAY_KEY`).
+ * `Date.parse` пропускав «30 лютого», а без меж ручна адреса з
+ * `from=0001-01-01` тягнула окремий запит за кожен місяць періоду й
+ * порівняння.
+ */
+function validDay(value: string | null, todayKey: string): value is string {
   return (
-    value !== null && DAY_KEY.test(value) && !Number.isNaN(Date.parse(value))
+    value !== null &&
+    DAY_KEY.test(value) &&
+    classifyDateBound(value, todayKey) !== "invalid"
   );
 }
 
@@ -40,10 +49,14 @@ export function parseAnalyticsUrl(
   let period = fallback;
   // Майбутні періоди відкидаємо (як і в «Операціях»): початок після сьогодні
   // повертає поточний місяць.
-  if (kind !== null && CALENDAR_KINDS.has(kind) && validDay(from)) {
+  if (kind !== null && CALENDAR_KINDS.has(kind) && validDay(from, todayKey)) {
     const candidate = periodOf(kind as CalendarPeriodKind, from);
     if (candidate.fromKey <= todayKey) period = candidate;
-  } else if (kind === "range" && validDay(from) && validDay(to)) {
+  } else if (
+    kind === "range" &&
+    validDay(from, todayKey) &&
+    validDay(to, todayKey)
+  ) {
     const candidate = rangePeriod(from, to);
     if (candidate.fromKey <= todayKey) period = candidate;
   }

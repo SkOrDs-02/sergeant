@@ -204,10 +204,12 @@ export async function applyScenario(
   page: Page,
   id: WorldId,
   path: string,
+  /** Похідний світ того самого id (наприклад, з додатковою операцією). */
+  override?: ScenarioWorld,
 ): Promise<void> {
   // Два холодні бути (до і після `reload`) плюс запис: дефолтних 30 с замало.
   test.info().setTimeout(test.info().timeout + 60_000);
-  const world = getWorld(id);
+  const world = override ?? getWorld(id);
   await installWorld(page, world);
   await page.goto(path, { waitUntil: "domcontentloaded" });
   await expect

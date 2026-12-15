@@ -620,6 +620,35 @@ describe("transactionsHandler", () => {
     expect(params).toContain("tx_25");
   });
 
+  // id операції може містити «:» (схема вебхука приймає будь-який рядок):
+  // ділення на останній двокрапці відправляло хвіст id у час, і Postgres
+  // падав з 500 на наступній сторінці.
+  it("курсор з двокрапкою в id: час і id розділено на першому `Z:`", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [] });
+
+    const res = makeRes();
+    await transactionsHandler(
+      makeReq({ cursor: "2025-01-15T12:00:00.000Z:ab:Z:cd" }),
+      res,
+    );
+
+    expect(res.statusCode).toBe(200);
+    const params = queryMock!.mock.calls[0]![1] as unknown[];
+    expect(params).toContain("2025-01-15T12:00:00.000Z");
+    expect(params).toContain("ab:Z:cd");
+  });
+
+  it.each(["no-colon", "abcZ:tx", "2025-13-45T99:00:00.000Z:tx", ":tx"])(
+    "нечитний курсор %s: 400 без запиту в БД",
+    async (cursor) => {
+      const res = makeRes();
+      await transactionsHandler(makeReq({ cursor }), res);
+
+      expect(res.statusCode).toBe(400);
+      expect(queryMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("returns 401 if no user", async () => {
     const res = makeRes();
     await transactionsHandler({ query: {} } as unknown as Request, res);

@@ -1,6 +1,6 @@
 # Playbook Catalog
 
-> **Last touched:** 2026-10-03 by @claude (тригери bump-dep-safely / dependency-sweeper: Renovate → Dependabot, ADR-0103). **Next review:** 2027-01-01.
+> **Last touched:** 2026-12-14 by @claude (add-sync-table, rerecord-ai-eval; раніше 2026-10-03: тригери bump-dep-safely / dependency-sweeper: Renovate → Dependabot, ADR-0103). **Next review:** 2027-01-01.
 > **Status:** Active
 
 Scenario catalog: which playbook to open, which skill governs the work, and whether the document is primarily for humans, agents, or both.
@@ -9,7 +9,9 @@ Scenario catalog: which playbook to open, which skill governs the work, and whet
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------- |
 | Add a new API endpoint                               | [`add-api-endpoint.md`](./add-api-endpoint.md)                                               | `sergeant-server-api`                                   | Human + agent |
 | Add or change DB schema                              | [`add-sql-migration.md`](./add-sql-migration.md)                                             | `sergeant-data-and-migrations`                          | Human + agent |
+| Add a table to sync                                  | [`add-sync-table.md`](./add-sync-table.md)                                                   | `sergeant-module-sync`                                  | Human + agent |
 | Add or change HubChat tool                           | [`add-hubchat-tool.md`](./add-hubchat-tool.md)                                               | `sergeant-module-ai`                                    | Human + agent |
+| Re-record tool-selection eval cassette               | [`rerecord-ai-eval.md`](./rerecord-ai-eval.md)                                               | `sergeant-module-ai`                                    | Human + agent |
 | Fix red CI on a PR                                   | [`fix-failing-ci.md`](./fix-failing-ci.md)                                                   | `sergeant-bugfix-and-regression`                        | Human + agent |
 | Червоний бандл-бюджет (size-limit / eager)           | [`fix-red-bundle-budget.md`](./fix-red-bundle-budget.md)                                     | `sergeant-web-ui`                                       | Human + agent |
 | Гейт мовчить замість того, щоб падати                | [`audit-ci-gates.md`](./audit-ci-gates.md)                                                   | `sergeant-deploy-and-observability`                     | Human + agent |

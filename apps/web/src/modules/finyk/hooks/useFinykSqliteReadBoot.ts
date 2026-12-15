@@ -7,15 +7,15 @@
  * in the finyk slot bundle (`useFinykStorageSlots`) overlay from the
  * local `finyk_*` SQLite tables instead of LS.
  *
- * Fire-and-forget — boot failures fall back to LS silently (console
- * warning only). The caller does NOT need to gate rendering on the
+ * Fire-and-forget — boot failures fall back to LS (console warning) and
+ * are retried when the tab regains focus (`useRetryingBoot`). The caller does NOT need to gate rendering on the
  * boot promise.
  *
  * Mirrors `apps/web/src/modules/nutrition/hooks/useNutritionSqliteReadBoot.ts`
  * and `apps/web/src/modules/fizruk/hooks/useFizrukSqliteReadBoot.ts`.
  */
 
-import { useEffect, useRef } from "react";
+import { useRetryingBoot } from "./useRetryingBoot";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { bootFinykSqliteReadPath } from "../lib/sqliteReadBoot";
 import { notifyFinykSqliteCacheRefresh } from "../lib/sqliteReadGate";
@@ -26,18 +26,9 @@ export function useFinykSqliteReadBoot(): void {
   // — the sibling modules already had the demo half of this fallback.
   // `useLocalUserId` is the single resolver both boots share.
   const userId = useLocalUserId();
-  const didBoot = useRef(false);
-
-  useEffect(() => {
-    if (didBoot.current || !userId) return;
-    didBoot.current = true;
-
-    void bootFinykSqliteReadPath(userId).then((activated) => {
-      if (activated) {
-        // Notify consumers (`useFinykStorageSlots` overlay) that the
-        // cache is fresh so they re-render with the SQLite overlay.
-        notifyFinykSqliteCacheRefresh();
-      }
-    });
-  }, [userId]);
+  useRetryingBoot(
+    userId,
+    bootFinykSqliteReadPath,
+    notifyFinykSqliteCacheRefresh,
+  );
 }

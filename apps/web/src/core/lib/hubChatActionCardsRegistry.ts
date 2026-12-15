@@ -357,6 +357,17 @@ const SUMMARY_REGISTRY: Record<string, SummaryFn> = {
   },
   check_shopping_item: (input) => stringField(input, "name"),
   remove_shopping_item: (input) => stringField(input, "name"),
+  build_shopping_list: (input) => {
+    const recipes = Array.isArray(input["recipes"])
+      ? input["recipes"].filter((r): r is string => typeof r === "string")
+      : [];
+    if (input["source"] === "recipes" || recipes.length > 0) {
+      return recipes.length > 0
+        ? `Рецепти: ${recipes.slice(0, 3).join(", ")}`
+        : "Рецепти";
+    }
+    return "Тижневий план";
+  },
   update_meal: (input) =>
     joinParts([stringField(input, "name"), stringField(input, "date")]),
   delete_meal: (input) => stringField(input, "date"),

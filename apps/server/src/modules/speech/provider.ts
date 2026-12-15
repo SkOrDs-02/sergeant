@@ -13,6 +13,8 @@ import { synthesizeSpeechViaSoniox } from "../../lib/sonioxTts.js";
 export interface SpeechProvider {
   /** Іде в бакет стелі (`speech:<model>`) і в тариф. */
   model: string;
+  /** Формат аудіо від провайдера, іде в `Content-Type` відповіді. */
+  contentType: "audio/mpeg" | "audio/wav";
   synthesize: (text: string, signal: AbortSignal) => Promise<Buffer>;
 }
 
@@ -28,6 +30,7 @@ export function resolveSpeechProvider(
     const voice = env.OPENROUTER_TTS_VOICE;
     return {
       model,
+      contentType: "audio/wav",
       synthesize: (text, signal) =>
         synthesizeSpeechViaOpenRouter({ apiKey, model, voice, text, signal }),
     };
@@ -40,6 +43,7 @@ export function resolveSpeechProvider(
     const voice = env.SONIOX_TTS_VOICE;
     return {
       model,
+      contentType: "audio/mpeg",
       synthesize: (text, signal) =>
         synthesizeSpeechViaSoniox({ apiKey, model, voice, text, signal }),
     };
@@ -51,6 +55,7 @@ export function resolveSpeechProvider(
   const model = env.ELEVENLABS_TTS_MODEL;
   return {
     model,
+    contentType: "audio/mpeg",
     synthesize: (text, signal) =>
       synthesizeSpeech({ apiKey, voiceId, model, text, signal }),
   };

@@ -1,11 +1,15 @@
 import type { PoolClient } from "pg";
 import type { SyncV2Op } from "../../../http/schemas.js";
 import {
+  isWithinTextBound,
+  parseOptionalBoundedInt,
   parseOptionalBoundedNumber,
   parseOptionalDate,
   parseOptionalTzOffsetMin,
 } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
+import { isValidDayKey } from "../../../lib/routineScheduleFields.js";
+import { ROW_ID_MAX_LEN } from "./idBound.js";
 
 /**
  * Pre-beta input-boundaries audit (2026-08-04): `nutrition_goal_periods`
@@ -73,9 +77,6 @@ const GOAL_WATER_ML_MAX = 10_000;
 /** Закритий enum `origin`. Дзеркалить CHECK у міграції 087. */
 const GOAL_ORIGINS = new Set(["manual", "preset", "tdee", "backfill"]);
 
-/** Kyiv-локальний day key 'YYYY-MM-DD'. Дзеркалить CHECK у міграції 087. */
-const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export async function applyNutritionGoalPeriods(
   client: PoolClient,
   op: SyncV2Op,
@@ -86,6 +87,9 @@ export async function applyNutritionGoalPeriods(
 
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };
@@ -132,7 +136,7 @@ export async function applyNutritionGoalPeriods(
   // ISO-instant, і день «поїхав» би на межі доби.
   const effectiveFrom =
     typeof row["effective_from"] === "string" ? row["effective_from"] : "";
-  if (!DAY_KEY_RE.test(effectiveFrom)) {
+  if (!isValidDayKey(effectiveFrom)) {
     return { status: "rejected", reason: "missing_date_key" };
   }
 
@@ -144,10 +148,12 @@ export async function applyNutritionGoalPeriods(
     return { status: "rejected", reason: "invalid_goal_origin" };
   }
 
+  // `kcal` і `water_ml` - INTEGER-колонки: дробове значення Postgres відхилив би
+  // (`22P02`), тож цілі приводимо через floor, як `kcal` у `applyNutritionMeals`.
   // Кожна ціль NULLABLE — «ціль не задана» це валідний стан, і він НЕ
   // дорівнює нулю. `parseOptionalNumber` розрізняє `null` (нема) і
   // `"invalid"` (є, але сміття) — друге відхиляємо, перше пропускаємо.
-  const kcal = parseOptionalBoundedNumber(row["kcal"], { max: GOAL_KCAL_MAX });
+  const kcal = parseOptionalBoundedInt(row["kcal"], { max: GOAL_KCAL_MAX });
   if (kcal === "invalid") return { status: "rejected", reason: "invalid_kcal" };
   const proteinG = parseOptionalBoundedNumber(row["protein_g"], {
     max: GOAL_MACRO_G_MAX,
@@ -171,7 +177,7 @@ export async function applyNutritionGoalPeriods(
   // літерала: кожен новий reason коштує кардинальності в
   // `sync_op_log_apply_total{reason}` (metrics.md §4), а окремий дашборд
   // саме по воді ніхто не будує.
-  const waterMl = parseOptionalBoundedNumber(row["water_ml"], {
+  const waterMl = parseOptionalBoundedInt(row["water_ml"], {
     max: GOAL_WATER_ML_MAX,
   });
   if (waterMl === "invalid") {
