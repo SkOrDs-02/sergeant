@@ -45,6 +45,7 @@ export const SOURCES = {
 export const KEEP = [
   "agent:go",
   "agent:working",
+  "agent:needs-info",
   "pinned",
   "keep",
   "security",
@@ -80,7 +81,7 @@ export function planActions({ now, issues, sources = {} }) {
     if (keep) continue;
     const newest = newestByTitle.get(issue.title);
 
-    if (newest && newest.number !== issue.number) {
+    if (isBot(issue) && newest && newest.number !== issue.number) {
       actions.push({
         number: issue.number,
         action: "close",

@@ -47,6 +47,19 @@ describe("issue-janitor", () => {
     assert.deepEqual(actions, []);
   });
 
+  it("never closes a human issue as a duplicate of a bot issue", () => {
+    for (const [h, b] of [
+      [10, 12],
+      [12, 10],
+    ]) {
+      const actions = plan([
+        issue(h, { title: "Bug" }),
+        issue(b, { title: "Bug", user: bot }),
+      ]);
+      assert.deepEqual(actions, [], `human #${h}, bot #${b}`);
+    }
+  });
+
   it("closes a bot alert once its workflow ran green after it opened", () => {
     const actions = plan(
       [issue(5, { user: bot, labels: [{ name: "mutation-testing" }] })],
@@ -111,6 +124,7 @@ describe("issue-janitor", () => {
     const actions = plan([
       issue(1, { labels: ["agent:go"], updated_at: old }),
       issue(2, { labels: ["agent:working"], updated_at: old }),
+      issue(5, { labels: ["agent:needs-info"], updated_at: old }),
       issue(3, { labels: ["keep"], updated_at: old }),
       issue(4, { labels: ["security"], updated_at: old }),
     ]);

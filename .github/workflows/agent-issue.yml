@@ -10,8 +10,7 @@ name: Agent from issue
 # ставиш `agent:go` знову.
 #
 # Безпека (репо публічне): мітку може поставити лише той, хто має запис у
-# репо, а issue мають бути від власника чи колаборатора; агент читає лише
-# коментарі таких самих людей. Агент не має токена на пуш і не чіпає
+# репо, і лише від таких людей агент бере текст issue і коментарі. Агент не має токена на пуш і не чіпає
 # `.github`, `.husky`, `.claude`, `.codex`, `scripts/ci`: гілку пушить і PR
 # відкриває окрема джоба `publish` на чистому раннері від AUTOMERGE_TOKEN
 # (PAT власника, бо PR від GITHUB_TOKEN не запускає CI); вона ж відкидає діф
@@ -48,7 +47,7 @@ jobs:
     env:
       N: ${{ github.event.issue.number }}
       SENDER: ${{ github.event.sender.login }}
-      AUTHOR_ASSOC: ${{ github.event.issue.author_association }}
+      AUTHOR: ${{ github.event.issue.user.login }}
       HAS_TOKENS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && secrets.AUTOMERGE_TOKEN != '' }}
       # Як в ai-autofix.yml: лише фіксовані `test` і `typecheck` воркспейсів,
       # без `pnpm --filter:*`, що пропустив би `exec <будь-що>`.
@@ -67,21 +66,35 @@ jobs:
             gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent%3Ago" >/dev/null || true
             echo "::notice::$1"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
           }
-          perm=$(gh api "repos/${repo}/collaborators/${SENDER}/permission" --jq .permission 2>/dev/null || echo none)
-          case "$perm" in admin|maintain|write) ;; *) echo "::notice::${SENDER} без права запису"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
-          case "$AUTHOR_ASSOC" in OWNER|MEMBER|COLLABORATOR) ;; *) refuse "issue відкрив не учасник репо, а агент виконує лише задачі учасників. Скопіюй суть у новий issue." ;; esac
+          # author_association не каже про право запису (колаборатор може бути
+          # лише на читання), тож довіряємо лише тим, у кого запис є насправді.
+          can_write() {
+            case "$(gh api "repos/${repo}/collaborators/$1/permission" --jq .permission 2>/dev/null || echo none)" in
+              admin|maintain|write) return 0 ;; *) return 1 ;;
+            esac
+          }
+          can_write "$SENDER" || { echo "::notice::${SENDER} без права запису"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          can_write "$AUTHOR" || refuse "issue відкрив не учасник з правом запису, а агент виконує лише їхні задачі. Скопіюй суть у новий issue."
           [ "$HAS_TOKENS" = "true" ] || refuse "немає секрету CLAUDE_CODE_OAUTH_TOKEN або AUTOMERGE_TOKEN."
-          open=$(gh api "repos/${repo}/pulls?state=open&per_page=100" --jq \
-            "[.[] | select(.head.ref | startswith(\"claude/issue-${N}-\"))][0].html_url // empty")
+          open=$(gh api --paginate "repos/${repo}/pulls?state=open&per_page=100" --jq \
+            ".[] | select(.head.ref | startswith(\"claude/issue-${N}-\")) | .html_url" | head -n1)
           [ -z "$open" ] || refuse "для цього issue вже відкрито PR ${open}."
+          # run=true до зміни міток: якщо далі щось упаде, publish усе одно
+          # напише в issue і зніме мітки.
+          echo "run=true" >> "$GITHUB_OUTPUT"
           gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent%3Aneeds-info" >/dev/null 2>&1 || true
           gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=agent:working" >/dev/null
-          # Задача для агента: issue і коментарі лише учасників репо.
+          # Задача для агента: issue і коментарі лише учасників із правом запису.
           gh api "repos/${repo}/issues/${N}" --jq '"# \(.title)\n\n\(.body // "")"' > /tmp/issue.md
-          gh api "repos/${repo}/issues/${N}/comments?per_page=100" --jq \
-            '.[] | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") | "\n---\n\(.user.login), \(.created_at):\n\(.body)"' >> /tmp/issue.md
+          gh api --paginate "repos/${repo}/issues/${N}/comments?per_page=100" --jq '.[] | @base64' > /tmp/comments.b64
+          declare -A ok=()
+          while read -r c; do
+            row=$(base64 -d <<< "$c"); login=$(jq -r .user.login <<< "$row")
+            [ -n "${ok[$login]:-}" ] || { if can_write "$login"; then ok[$login]=1; else ok[$login]=0; fi; }
+            [ "${ok[$login]}" = "1" ] || continue
+            jq -r '"\n---\n\(.user.login), \(.created_at):\n\(.body)"' <<< "$row" >> /tmp/issue.md
+          done < /tmp/comments.b64
           echo "branch=claude/issue-${N}-$(date +%s)" >> "$GITHUB_OUTPUT"
-          echo "run=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         if: steps.gate.outputs.run == 'true'
@@ -203,6 +216,22 @@ jobs:
           name: agent-issue-out
           path: /tmp/out
 
+      # Хук gitleaks у джобі агента не гарантія: агент міг змінити .husky чи
+      # .git/config. Тож перед пушем і перед будь-яким текстом агента в issue
+      # скануємо тут, на чистому раннері.
+      # actions/setup-go v6.5.0 (SHA-pinned for supply-chain hardening)
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: v8.30.1
+        run: |
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Push and open PR
         env:
           PAT: ${{ secrets.AUTOMERGE_TOKEN }}
@@ -216,6 +245,14 @@ jobs:
           run_url="${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}"
           if [ "$(cat /tmp/out/outcome 2>/dev/null || true)" != "success" ]; then
             say "Агент не дійшов до кінця (збій або ліміт часу), PR не відкрито. Постав \`agent:go\` ще раз або передай задачу сесії Claude. Деталі: ${run_url}"
+            exit 1
+          fi
+          mkdir -p /tmp/texts
+          for f in questions.md pr-title.txt pr-body.md summary.md; do
+            [ -f "/tmp/out/$f" ] && cp "/tmp/out/$f" /tmp/texts/
+          done
+          if ! gitleaks dir --redact --no-banner --exit-code 1 /tmp/texts >/dev/null 2>&1; then
+            say "Скан секретів знайшов збіг у текстах агента, нічого не опубліковано. Деталі: ${run_url}"
             exit 1
           fi
           if [ ! -s /tmp/out/agent.bundle ]; then
@@ -237,9 +274,16 @@ jobs:
           git fetch -q --depth=1 "https://github.com/${repo}.git" "$BASE"
           git fetch -q /tmp/out/agent.bundle "HEAD:refs/heads/agent"
           git checkout -q agent
-          forbidden=$(git diff --name-only --no-renames "${BASE}..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
+          # -z і без quotePath: шлях із не-ASCII символами інакше приходить у
+          # лапках і проскакує повз регулярку.
+          forbidden=$(git -c core.quotePath=false diff -z --name-only --no-renames "${BASE}..HEAD" \
+            | { grep -zE '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true; } | tr '\0' '\n')
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
+            exit 1
+          fi
+          if ! gitleaks git --log-opts="${BASE}..HEAD" --redact --no-banner --exit-code 1 . >/dev/null 2>&1; then
+            say "Скан секретів знайшов збіг у комітах агента, PR не відкрито. Деталі: ${run_url}"
             exit 1
           fi
           title=$(head -n1 /tmp/out/pr-title.txt 2>/dev/null || true)
@@ -248,8 +292,11 @@ jobs:
           [ -s "$body" ] || printf 'Closes #%s\n\nТіло PR агент не залишив; див. %s\n' "$N" "$run_url" > "$body"
           grep -q "Closes #${N}" "$body" || sed -i "1i Closes #${N}\n" "$body"
           git push -q "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
-          url=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="$title" -f head="$BRANCH" -f base=main \
-            -F body=@"$body" --jq .html_url)
+          if ! url=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="${title:0:200}" -f head="$BRANCH" -f base=main \
+            -F body=@"$body" --jq .html_url); then
+            say "Гілку ${BRANCH} запушено, але PR відкрити не вдалося. Деталі: ${run_url}"
+            exit 1
+          fi
           say "PR готовий: ${url}. Далі він сам проходить перевірки і мерджиться; issue закриється разом з мержем.
 
           $(head -c 5000 /tmp/out/summary.md 2>/dev/null || true)"
