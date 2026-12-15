@@ -7,6 +7,7 @@ import {
   recordAnthropicUsage,
 } from "../../lib/anthropic.js";
 import { replaceLongDash } from "../../lib/modelText.js";
+import { safeProviderErrorText } from "../../lib/providerErrorText.js";
 import type { AiProvider } from "../../lib/posthogAi.js";
 import { makeAiProviderError } from "../../obs/errors.js";
 import { logger } from "../../obs/logger.js";
@@ -292,7 +293,10 @@ async function readIteration(
     }
     if (ev.type === "error") {
       result.outcome = "error";
-      result.reason = ev.error?.message || ev.error?.type || "unknown";
+      // Текст провайдера може цитувати запит: далі лише під маскою.
+      result.reason = safeProviderErrorText(
+        ev.error?.message || ev.error?.type || "unknown",
+      );
     }
   };
 
@@ -327,7 +331,9 @@ async function readIteration(
     if (result.escalate) void reader.cancel().catch(() => undefined);
   } catch (e: unknown) {
     result.outcome = "error";
-    result.reason = e instanceof Error ? e.name || e.message : String(e);
+    result.reason = safeProviderErrorText(
+      e instanceof Error ? e.name || e.message : e,
+    );
   }
   if (result.outcome === "ok" && !sawEvent) {
     // Тіло закрилось, не давши жодної події: це збій, а не порожня відповідь.
@@ -509,7 +515,7 @@ export async function streamFirstTurnToSse(
       model,
       shown: state.shown,
       status: lastStatus,
-      reason: lastMessage.slice(0, 200),
+      reason: safeProviderErrorText(lastMessage),
     });
     if (!sse.opened) {
       // Потік ще не відкрито: та сама JSON-помилка, що в нестрімовому шляху

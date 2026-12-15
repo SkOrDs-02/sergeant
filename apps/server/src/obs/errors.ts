@@ -7,6 +7,8 @@
  * Все інше (undefined is not a function, DB ECONNREFUSED тощо) — це
  * programmer error: 500 + `error` + Sentry.
  */
+import { safeProviderErrorText } from "../lib/providerErrorText.js";
+
 export interface AppErrorOptions {
   status?: number | undefined;
   code?: string | undefined;
@@ -109,6 +111,11 @@ export function makeAiProviderError(opts: {
   // 2026-08-04, знахідка 6). Семантика для клієнта: 429 → 503 (перевантажений
   // провайдер, спробуй пізніше), усе інше — 502 Bad Gateway.
   const status = opts.status === 429 ? 503 : 502;
+  // Текст провайдера може цитувати запит людини, а `cause` їде в лог:
+  // клас А і стеля довжини (аудит 2026-12-15, M14).
+  const providerMessage = opts.rawProviderMessage
+    ? safeProviderErrorText(opts.rawProviderMessage)
+    : "(no message)";
   const err = new ExternalServiceError(
     "Сержант тимчасово недоступний. Спробуй пізніше.",
     {
@@ -117,10 +124,8 @@ export function makeAiProviderError(opts: {
       // `message` у cause — навмисно: pino приклеює `String(cause)` до
       // повідомлення помилки, і без message виходило «…: [object Object]».
       cause: {
-        message: `anthropic upstream ${opts.status ?? "?"}: ${
-          opts.rawProviderMessage ?? "(no message)"
-        }`,
-        rawProviderMessage: opts.rawProviderMessage ?? "(no message)",
+        message: `anthropic upstream ${opts.status ?? "?"}: ${providerMessage}`,
+        rawProviderMessage: providerMessage,
         upstreamStatus: opts.status,
       },
     },

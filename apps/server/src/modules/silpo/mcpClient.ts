@@ -96,6 +96,10 @@ export interface McpError {
   tool?: string;
   /** Крок, на якому стався `protocol_error`: handshake чи сам виклик тули. */
   step?: "initialize" | "tools/call";
+  /** Коди й шляхи zod-issues з відмови `-32602`, без значень (`summarizeRpcIssues`). */
+  issues?: string;
+  /** Форма нашого запиту без значень: скільки рядків, скільки id не UUID тощо. */
+  argsShape?: string;
 }
 
 export type McpResult<T> =

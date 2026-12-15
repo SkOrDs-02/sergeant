@@ -1,5 +1,8 @@
 import { safeReadLS } from "@shared/lib/storage/storage";
-import { triggerFizrukDualWrite } from "../../../../modules/fizruk/lib/sqliteWriter/index";
+import {
+  isFizrukDualWriteRegistered,
+  triggerFizrukDualWrite,
+} from "../../../../modules/fizruk/lib/sqliteWriter/index";
 import {
   EMPTY_FIZRUK_DUAL_WRITE_STATE,
   extractCustomExerciseSnapshots,
@@ -39,6 +42,45 @@ export function readWorkouts(): Workout[] {
 }
 
 /**
+ * Список тренувань, який чат щойно віддав у чергу dual-write, і знімок кешу,
+ * поверх якого його записано.
+ *
+ * AI-DANGER: `executeActions` виконує sync-дії ходу підряд в одному тіку, а
+ * warm-кеш Фізрука оновлюється лише після асинхронного apply черги (на
+ * відміну від Їжі, батч на неї не чекає, data-22). Без цієї накладки виклик
+ * N+1 читав кеш без запису виклику N: «присідання 100×5 і жим 80×8» без
+ * активного тренування заводили два тренування, другий `start_workout` не
+ * бачив першого, а `finish_workout` після `log_set` не знаходив тренування
+ * (`workouts.batch.test.ts`). Накладка живе, доки кеш не оновився (новий
+ * обʼєкт кешу вже з нашим записом) і доки черга не дійшла до кінця з будь-яким
+ * результатом. Друге важливе: запуск, що вийшов зі `skipped` (немає SQLite чи
+ * userId) або з помилкою, кеш не оновлює, і без цієї умови чат до кінця сесії
+ * бачив би тренування, якого немає ніде.
+ */
+// ponytail: накладка лише на зріз workouts і лише для чату; оновлення кешу від
+// чужого запуску до нашого apply її скине. Якщо стане тісно, `executeActions`
+// має чекати чергу Фізрука, як чекає Їжу (потрібен idle-API у sqliteWriter).
+let chatWritten: {
+  readonly workouts: DomainWorkout[];
+  readonly over: ReturnType<typeof getCachedFizrukSqliteState>;
+  readonly notifies: number;
+} | null = null;
+
+/**
+ * Скільки разів гейт читання Фізрука сповістив про оновлення. Гейт мовчить,
+ * поки в черзі dual-write відкрите бодай одне вікно запису, тож зміна числа
+ * після нашого запису означає, що черга дійшла до кінця, хоч би чим
+ * закінчився запуск (`createSqliteReadGate`, лічильник
+ * `__sergeantSqliteRefreshCounts`).
+ */
+function fizrukQueueNotifies(): number {
+  const counts = (
+    globalThis as { __sergeantSqliteRefreshCounts?: Record<string, number> }
+  ).__sergeantSqliteRefreshCounts;
+  return counts?.["fizruk"] ?? 0;
+}
+
+/**
  * Read the canonical workout list from the SQLite warm-cache.
  * `fizruk_workouts_v1` is tombstoned (#057f-tombstone) — `useWorkouts` reads
  * this cache, so chat-action mutators must too (the LS key is drained on boot
@@ -46,21 +88,43 @@ export function readWorkouts(): Workout[] {
  */
 export function readFizrukWorkouts(): DomainWorkout[] {
   const cache = getCachedFizrukSqliteState();
+  if (
+    chatWritten?.over === cache &&
+    chatWritten.notifies === fizrukQueueNotifies()
+  ) {
+    return chatWritten.workouts;
+  }
+  chatWritten = null;
   return cache.refreshedAt === null ? [] : cache.workouts;
+}
+
+function rememberChatWorkouts(workouts: DomainWorkout[]): void {
+  if (!isFizrukDualWriteRegistered()) return;
+  chatWritten = {
+    workouts,
+    over: getCachedFizrukSqliteState(),
+    notifies: fizrukQueueNotifies(),
+  };
 }
 
 /**
  * Persist the workout list through the dual-write pipeline — mirror of
- * `useWorkouts.persist`. Fire-and-forget; a no-op pre-auth.
+ * `useWorkouts.persist`. Fire-and-forget; a no-op pre-auth. `prev` теж із
+ * накладки: черга послідовна, тож запуск застосовується поверх попереднього
+ * запису чату, і diff несе лише свою зміну.
  */
 export function persistFizrukWorkouts(workouts: DomainWorkout[]): void {
   const prevDualWrite =
     peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
   try {
-    triggerFizrukDualWrite(prevDualWrite, {
-      ...prevDualWrite,
-      workouts: extractWorkoutSnapshots(workouts),
-    });
+    triggerFizrukDualWrite(
+      {
+        ...prevDualWrite,
+        workouts: extractWorkoutSnapshots(readFizrukWorkouts()),
+      },
+      { ...prevDualWrite, workouts: extractWorkoutSnapshots(workouts) },
+    );
+    rememberChatWorkouts(workouts);
   } catch {
     /* trigger is fire-and-forget — never propagate */
   }
@@ -77,16 +141,13 @@ export function deleteFizrukWorkout(workout: DomainWorkout): void {
   const withWorkout = current.some((w) => w.id === workout.id)
     ? current
     : [workout, ...current];
+  const without = current.filter((w) => w.id !== workout.id);
   try {
     triggerFizrukDualWrite(
       { ...cached, workouts: extractWorkoutSnapshots(withWorkout) },
-      {
-        ...cached,
-        workouts: extractWorkoutSnapshots(
-          current.filter((w) => w.id !== workout.id),
-        ),
-      },
+      { ...cached, workouts: extractWorkoutSnapshots(without) },
     );
+    rememberChatWorkouts(without);
   } catch {
     /* trigger is fire-and-forget — never propagate */
   }

@@ -9,6 +9,7 @@ import {
 import type { AiProvider } from "../../lib/posthogAi.js";
 import { makeAiProviderError } from "../../obs/errors.js";
 import { replaceLongDash } from "../../lib/modelText.js";
+import { safeProviderErrorText } from "../../lib/providerErrorText.js";
 import { logger } from "../../obs/logger.js";
 import { aiFirstTokenMs } from "../../obs/metrics.js";
 import { type GivenSources } from "./numberVerify/givenCorpus.js";
@@ -230,7 +231,10 @@ async function streamOneIterationToSse(
           // та сама політика, що в `!firstResponse.ok` вище: назовні йде
           // generic-рядок, деталь лишається в лозі й метриці.
           outcome = "error";
-          streamErrorReason = ev.error?.message || ev.error?.type || "unknown";
+          // Текст провайдера може цитувати запит: у лог лише під маскою.
+          streamErrorReason = safeProviderErrorText(
+            ev.error?.message || ev.error?.type || "unknown",
+          );
           if (!res.writableEnded) {
             res.write(
               `data: ${JSON.stringify({ err: SSE_GENERIC_ERROR })}\n\n`,
@@ -247,7 +251,9 @@ async function streamOneIterationToSse(
     // B33. Тут стояв сирий `e.message` — будь-яке повідомлення undici/zlib/
     // fetch доїжджало до браузера. Двома гілками нижче той самий файл
     // свідомо шле generic-текст; уніфікуємо.
-    streamErrorReason = e instanceof Error ? e.message : String(e);
+    streamErrorReason = safeProviderErrorText(
+      e instanceof Error ? e.message : e,
+    );
     if (!res.writableEnded) {
       res.write(`data: ${JSON.stringify({ err: SSE_GENERIC_ERROR })}\n\n`);
     }

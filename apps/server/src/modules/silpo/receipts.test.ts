@@ -1334,6 +1334,27 @@ describe("silpoErrorToAppError → Sentry на решті збоїв інтег�
     );
   });
 
+  it("protocol_error: issues і форма запиту теж ідуть в extra", () => {
+    silpoErrorToAppError({
+      kind: "protocol_error",
+      message: "silpo_add_or_update_cart_products: Молоко 2,5%",
+      tool: "silpo_add_or_update_cart_products",
+      step: "tools/call",
+      rpcCode: -32602,
+      issues: "invalid_format:uuid@products.#.productId x3",
+      argsShape: "lines=3 cartIdUuid=1 productIdNotUuid=3",
+    });
+    const [, opts] = vi.mocked(Sentry.captureException).mock.calls[0]!;
+    expect(opts).toMatchObject({
+      extra: {
+        rpcCode: "-32602",
+        issues: "invalid_format:uuid@products.#.productId x3",
+        argsShape: "lines=3 cartIdUuid=1 productIdNotUuid=3",
+      },
+    });
+    expect(JSON.stringify(opts)).not.toContain("Молоко");
+  });
+
   it("дедупає повтор того самого виду в межах вікна", () => {
     silpoErrorToAppError({ kind: "upstream_unavailable", message: "503" });
     silpoErrorToAppError({ kind: "upstream_unavailable", message: "503" });
