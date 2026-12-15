@@ -25,11 +25,8 @@ vi.mock("./zakazLookup.js", () => ({ lookupZakazBarcode: mocks.lookupZakaz }));
 const lookupContributionMock = vi.hoisted(() =>
   vi.fn<(barcode: string) => Promise<BarcodeProduct | null>>(async () => null),
 );
-vi.mock("./productContributions.js", () => ({
-  lookupContribution: lookupContributionMock,
-}));
-
 vi.mock("./productCatalog.js", () => ({
+  lookupContribution: lookupContributionMock,
   lookupInCatalog: mocks.lookupInCatalog,
   upsertIntoCatalog: mocks.upsertIntoCatalog,
 }));

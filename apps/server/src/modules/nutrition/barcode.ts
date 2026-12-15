@@ -12,7 +12,11 @@ import { getSessionUser } from "../../auth.js";
 import { barcodeLookupsTotal } from "../../obs/metrics.js";
 import { logger } from "../../obs/logger.js";
 import { AppError, ValidationError } from "../../obs/errors.js";
-import { lookupInCatalog, upsertIntoCatalog } from "./productCatalog.js";
+import {
+  lookupContribution,
+  lookupInCatalog,
+  upsertIntoCatalog,
+} from "./productCatalog.js";
 import {
   normalizeOFFBarcode,
   normalizeUPCitemdb,
@@ -26,7 +30,6 @@ import {
   lookupSilpoBarcode,
 } from "../silpo/foodSource.js";
 import { lookupZakazBarcode } from "./zakazLookup.js";
-import { lookupContribution } from "./productContributions.js";
 import {
   consumeUpstreamBudgetOrThrow,
   UPSTREAM_BUDGET_EXHAUSTED,
