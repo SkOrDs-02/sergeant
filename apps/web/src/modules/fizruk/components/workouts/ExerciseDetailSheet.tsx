@@ -11,6 +11,7 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { WorkoutItemTypeSwitcher } from "./WorkoutItemTypeSwitcher";
 import { useExerciseMeasurePrefs } from "../../hooks/useExerciseMeasurePrefs";
 import { ExercisePhotoViewer } from "./ExercisePhotoViewer";
+import { buildFizrukPath } from "../../lib/fizrukRouter";
 
 type RecExerciseFn = typeof recoveryConflictsForExerciseFn;
 type RecoveryByMap = Parameters<RecExerciseFn>[1];
@@ -333,7 +334,7 @@ export function ExerciseDetailSheet({
             variant="outline"
             className="h-12"
             onClick={() => {
-              onNavigate(`exercise/${selected.id}`);
+              onNavigate(buildFizrukPath("exercise", selected.id));
               onClose();
             }}
           >
