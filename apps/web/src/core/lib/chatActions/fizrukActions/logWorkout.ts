@@ -27,7 +27,7 @@ import {
   persistFizrukWorkouts,
   readFizrukWorkouts,
 } from "./shared";
-import { chatWallClock, withMeasure } from "./workouts";
+import { BAD_WALL_CLOCK, chatWallClock, withMeasure } from "./workouts";
 import type { ChatActionResult, LogWorkoutAction } from "../types";
 
 const MAX_EXERCISES = 30;
@@ -35,7 +35,7 @@ const MAX_EXERCISES = 30;
 export function logWorkout(action: LogWorkoutAction): ChatActionResult {
   const { date, time, duration_min, note, exercises } = action.input ?? {};
   const start = chatWallClock(date, time, "12:00");
-  if (!start) return "Некоректна дата або час.";
+  if (!start) return BAD_WALL_CLOCK;
   if (start.day > deviceDayKey()) {
     return "Це майбутня дата: записати можна лише те, що вже було. Для майбутнього є plan_workout.";
   }

@@ -580,10 +580,10 @@ describe("planWorkout", () => {
     mockReadWorkouts.mockReturnValue([]);
     expect(
       planWorkout({ name: "plan_workout", input: { date: "2026-02-30" } }),
-    ).toBe("Некоректна дата або час.");
+    ).toContain("Некоректна дата або час");
     expect(
       planWorkout({ name: "plan_workout", input: { time: "24:00" } }),
-    ).toBe("Некоректна дата або час.");
+    ).toContain("Некоректна дата або час");
     expect(mockPersist).not.toHaveBeenCalled();
   });
 });

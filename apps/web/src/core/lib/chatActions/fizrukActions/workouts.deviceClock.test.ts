@@ -84,7 +84,7 @@ describe("start_workout · годинник пристрою", () => {
       name: "start_workout",
       input: { date: "2026-02-30", time: "09:00" },
     });
-    expect(out).toBe("Некоректна дата або час.");
+    expect(out).toContain("Некоректна дата або час");
     expect(mockPersist).not.toHaveBeenCalled();
   });
 
@@ -101,7 +101,7 @@ describe("start_workout · годинник пристрою", () => {
         name: "start_workout",
         input: input as never,
       });
-      expect(out).toBe("Некоректна дата або час.");
+      expect(out).toContain("Некоректна дата або час");
       expect(mockPersist).not.toHaveBeenCalled();
     },
   );

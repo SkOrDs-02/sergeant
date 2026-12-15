@@ -70,13 +70,18 @@ export function chatSetCount(raw: unknown, fallback: number): number {
  * ціле, `WORKOUT_SET_*_BOUNDS`) і з верхніми межами. Величина, яку модель
  * передала, але не числом (NaN, Infinity, «80кг», відʼємна), дає відмову, а
  * не мовчазний нуль: інакше «Додано» звітувало б підхід без ваги.
+ * `requireAmount: false` для плану (`plan_workout`): там вправа може бути й
+ * без повторів, секунд і метрів.
  */
-export function parseChatSetValues(input: {
-  weight_kg?: unknown;
-  reps?: unknown;
-  duration_sec?: unknown;
-  distance_m?: unknown;
-}): ParsedChatSet {
+export function parseChatSetValues(
+  input: {
+    weight_kg?: unknown;
+    reps?: unknown;
+    duration_sec?: unknown;
+    distance_m?: unknown;
+  },
+  requireAmount = true,
+): ParsedChatSet {
   const weightKg = amount(input.weight_kg);
   if (weightKg === null) {
     return {
@@ -95,7 +100,11 @@ export function parseChatSetValues(input: {
   const rawDuration = amount(input.duration_sec);
   const rawDistance = amount(input.distance_m);
   if (rawReps === null) {
-    return { ok: false, error: "Некоректна кількість повторень." };
+    return {
+      ok: false,
+      error:
+        "Некоректна кількість повторень: потрібне ціле число, більше за 0.",
+    };
   }
   if (rawDuration === null) {
     return { ok: false, error: "Некоректна тривалість підходу." };
@@ -124,11 +133,16 @@ export function parseChatSetValues(input: {
       error: `Задовга дистанція підходу (максимум ${formatNumberUk(WORKOUT_SET_DISTANCE_M_BOUNDS.max)} м). Перевір число і спробуй ще раз.`,
     };
   }
-  if (reps <= 0 && durationSec <= 0 && distanceM <= 0) {
+  if (
+    reps <= 0 &&
+    durationSec <= 0 &&
+    distanceM <= 0 &&
+    (requireAmount || provided(input.reps))
+  ) {
     return {
       ok: false,
       error: provided(input.reps)
-        ? "Некоректна кількість повторень."
+        ? "Некоректна кількість повторень: потрібне ціле число, більше за 0."
         : "Потрібне хоч одне: повторення (reps), секунди (duration_sec) чи метри (distance_m) підходу.",
     };
   }

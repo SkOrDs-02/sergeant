@@ -50,7 +50,7 @@ import {
   readFizrukWorkouts,
 } from "./shared";
 import { __resetPendingChatExercisesForTests } from "./exerciseResolve";
-import { finishWorkout, logSet, startWorkout } from "./workouts";
+import { finishWorkout, logSet, planWorkout, startWorkout } from "./workouts";
 import { logWorkout } from "./logWorkout";
 import { editSet } from "./editSet";
 import { saveWorkoutTemplate } from "./workoutTemplates";
@@ -100,17 +100,28 @@ const numish = fc.oneof(
   fc.jsonValue({ maxDepth: 1 }),
 );
 
-/** Число з аргументу так, як його мусить прийняти виконавець, або `null`. */
-function validAmount(raw: unknown): number | null {
-  if (raw === undefined || raw === null || String(raw).trim() === "") return 0;
-  const n =
-    typeof raw === "number"
-      ? raw
-      : typeof raw === "string"
-        ? Number(raw.trim().replace(",", "."))
-        : NaN;
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
+/** Значення, які виконавець мусить відхилити, хоч би в якому полі вони прийшли. */
+const BAD_AMOUNTS: readonly unknown[] = [
+  -5,
+  -0.5,
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+  "80кг",
+  "-5",
+  "abc",
+  "NaN",
+  "Infinity",
+  true,
+  { kg: 80 },
+];
+
+/** Валідний підхід, у якому одне поле можна «отруїти». */
+const GOOD_SET = {
+  exercise_name: "Станова тяга",
+  weight_kg: 100,
+  reps: 5,
+} as const;
 
 const isInt = (n: unknown): boolean =>
   typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -185,10 +196,7 @@ describe("log_set: довільні аргументи", () => {
           );
           expect(out.length).toBeGreaterThan(0);
           const saved = persistedWorkouts();
-          const anyBad = [weight, reps, dur, dist].some(
-            (v) => validAmount(v) === null,
-          );
-          if (!name.trim() || anyBad) expect(saved).toBeNull();
+          if (!name.trim()) expect(saved).toBeNull();
           if (!saved) return;
           expect(out).toContain("Додано");
           expectSaneWorkouts(saved);
@@ -196,10 +204,83 @@ describe("log_set: довільні аргументи", () => {
           expect(added).toBeGreaterThanOrEqual(1);
           expect(added).toBeLessThanOrEqual(20);
           expect(out).toContain(`Додано ${added} підх`);
-          const w = validAmount(weight)!;
-          if (w > 0 && saved[0]!.items[0]!.sets![0]!.weightKg > 0) {
-            expect(saved[0]!.items[0]!.sets![0]!.weightKg).toBe(w);
-          }
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it.each([
+    { weight: 80, stored: 80 },
+    { weight: "80", stored: 80 },
+    { weight: "80,5", stored: 80.5 },
+    { weight: " 12 ", stored: 12 },
+    { weight: 0, stored: 0 },
+    { weight: null, stored: 0 },
+    { weight: "", stored: 0 },
+    { weight: "1e3", stored: 1000 },
+  ])("вага $weight записується як $stored кг", ({ weight, stored }) => {
+    const out = logSet({
+      name: "log_set",
+      input: { ...GOOD_SET, weight_kg: weight } as never,
+    });
+    expect(text(out)).toContain("Додано");
+    expect(persistedWorkouts()![0]!.items[0]!.sets![0]!.weightKg).toBe(stored);
+  });
+
+  it.each([
+    { reps: 5, stored: 5 },
+    { reps: "8", stored: 8 },
+    { reps: 7.6, stored: 8 },
+    { reps: "7,4", stored: 7 },
+  ])("повтори $reps записуються як $stored", ({ reps, stored }) => {
+    logSet({ name: "log_set", input: { ...GOOD_SET, reps } as never });
+    expect(persistedWorkouts()![0]!.items[0]!.sets![0]!.reps).toBe(stored);
+  });
+
+  it("некоректне значення в будь-якому полі дає відмову без запису", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom("weight_kg", "reps", "duration_sec", "distance_m"),
+        fc.constantFrom(...BAD_AMOUNTS),
+        (field, bad) => {
+          vi.clearAllMocks();
+          ls.clear();
+          const out = text(
+            logSet({
+              name: "log_set",
+              input: { ...GOOD_SET, [field]: bad } as never,
+            }),
+          );
+          expect(persist).not.toHaveBeenCalled();
+          expect(out).toMatch(/Некоректн/);
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it("вага числом і та сама вага рядком з крапкою чи комою записуються однаково", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 100_000 }).map((n) => n / 100),
+        (w) => {
+          const stored = ["number", "dot", "comma"].map((form) => {
+            vi.clearAllMocks();
+            ls.clear();
+            const weight =
+              form === "number"
+                ? w
+                : form === "dot"
+                  ? String(w)
+                  : String(w).replace(".", ",");
+            logSet({
+              name: "log_set",
+              input: { ...GOOD_SET, weight_kg: weight } as never,
+            });
+            return persistedWorkouts()![0]!.items[0]!.sets![0]!.weightKg;
+          });
+          expect(stored).toEqual([w, w, w]);
         },
       ),
       RUNS,
@@ -264,7 +345,7 @@ describe("start_workout: довільні дата й час", () => {
         );
         const saved = persistedWorkouts();
         if (!saved) {
-          expect(out).toBe("Некоректна дата або час.");
+          expect(out).toContain("Некоректна дата або час");
           return;
         }
         expectSaneWorkouts(saved);
@@ -273,8 +354,16 @@ describe("start_workout: довільні дата й час", () => {
         expect(deviceDayKey(started)).toBe(day || deviceDayKey());
         const hhmm = String(time ?? "").trim();
         if (hhmm) {
-          const [h, m] = hhmm.split(":").map(Number);
-          expect([started.getHours(), started.getMinutes()]).toEqual([h, m]);
+          const [h = NaN, m = NaN] = hhmm.split(":").map(Number);
+          // Година, якої на пристрої не існує (перехід на літній час),
+          // переїжджає вперед; її пропускаємо, а не вимагаємо неможливого.
+          const [y = NaN, mo = NaN, d = NaN] = deviceDayKey(started)
+            .split("-")
+            .map(Number);
+          const probe = new Date(y, mo - 1, d, h, m);
+          if (probe.getHours() === h && probe.getMinutes() === m) {
+            expect([started.getHours(), started.getMinutes()]).toEqual([h, m]);
+          }
         }
         expect(ls.get(ACTIVE_KEY)).toBe(saved[0]!.id);
       }),
@@ -367,14 +456,8 @@ describe("log_workout: довільні вправи, дата й тривалі
           );
           expect(out.length).toBeGreaterThan(0);
           const saved = persistedWorkouts();
-          const anyBad = exercises.some(
-            (ex) =>
-              !String(ex.name ?? "").trim() ||
-              [ex.weight_kg, ex.reps, ex.duration_sec, ex.distance_m].some(
-                (v) => validAmount(v) === null,
-              ),
-          );
-          if (anyBad || exercises.length === 0 || exercises.length > 30) {
+          const blank = exercises.some((ex) => !String(ex.name ?? "").trim());
+          if (blank || exercises.length === 0 || exercises.length > 30) {
             expect(saved).toBeNull();
           }
           if (!saved) return;
@@ -535,5 +618,126 @@ describe("set_active_program: довільний program_id", () => {
       ),
       RUNS,
     );
+  });
+});
+
+const goodExercises = fc.array(
+  fc.record({
+    name: fc.constantFrom("Станова тяга", "Присідання", "Мій рух"),
+    reps: fc.integer({ min: 1, max: 30 }),
+    weight_kg: fc.integer({ min: 0, max: 300 }),
+  }),
+  { minLength: 1, maxLength: 5 },
+);
+
+describe("log_workout: одне погане значення", () => {
+  it("будь-яке некоректне поле будь-якої вправи дає відмову без запису", () => {
+    fc.assert(
+      fc.property(
+        goodExercises,
+        fc.nat(),
+        fc.constantFrom("weight_kg", "reps", "duration_sec", "distance_m"),
+        fc.constantFrom(...BAD_AMOUNTS),
+        (exercises, at, field, bad) => {
+          vi.clearAllMocks();
+          const poisoned = exercises.map((ex, i) =>
+            i === at % exercises.length ? { ...ex, [field]: bad } : ex,
+          );
+          const out = text(
+            logWorkout({
+              name: "log_workout",
+              input: { exercises: poisoned } as never,
+            }),
+          );
+          expect(persist).not.toHaveBeenCalled();
+          expect(out).toMatch(/Некоректн/);
+        },
+      ),
+      RUNS,
+    );
+  });
+});
+
+describe("plan_workout: довільні аргументи", () => {
+  it("не кидає; план пише лише коректні числа й не зараховані підходи", () => {
+    fc.assert(
+      fc.property(
+        dateArg,
+        timeArg,
+        fc.array(
+          fc.record(
+            {
+              name: exerciseName,
+              sets: numish,
+              reps: numish,
+              weight: numish,
+              seconds: numish,
+            },
+            { requiredKeys: ["name"] },
+          ),
+          { maxLength: 8 },
+        ),
+        (date, time, exercises) => {
+          vi.clearAllMocks();
+          read.mockReturnValue([]);
+          const out = text(
+            planWorkout({
+              name: "plan_workout",
+              input: { date, time, exercises } as never,
+            }),
+          );
+          expect(out.length).toBeGreaterThan(0);
+          const saved = persistedWorkouts();
+          if (!saved) return;
+          expectSaneWorkouts(saved);
+          const w = saved[0]!;
+          expect(w["planned"]).toBe(true);
+          expect(
+            w.items.every((it) => (it.sets ?? []).every((st) => !st.done)),
+          ).toBe(true);
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it("будь-яке некоректне поле будь-якої вправи дає відмову без запису", () => {
+    fc.assert(
+      fc.property(
+        goodExercises.map((list) =>
+          list.map(({ weight_kg, ...ex }) => ({ ...ex, weight: weight_kg })),
+        ),
+        fc.nat(),
+        fc.constantFrom("weight", "reps", "seconds"),
+        fc.constantFrom(...BAD_AMOUNTS),
+        (exercises, at, field, bad) => {
+          vi.clearAllMocks();
+          const poisoned = exercises.map((ex, i) =>
+            i === at % exercises.length ? { ...ex, [field]: bad } : ex,
+          );
+          const out = text(
+            planWorkout({
+              name: "plan_workout",
+              input: { exercises: poisoned } as never,
+            }),
+          );
+          expect(persist).not.toHaveBeenCalled();
+          expect(out).toMatch(/Некоректн/);
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it("вага понад максимум відмовляє, у межах записується як є", () => {
+    const run = (weight: number) =>
+      planWorkout({
+        name: "plan_workout",
+        input: { exercises: [{ name: "Станова тяга", reps: 5, weight }] },
+      });
+    expect(run(MAX_WEIGHT_KG + 1)).toContain("занадто велика");
+    expect(persist).not.toHaveBeenCalled();
+    run(120);
+    expect(persistedWorkouts()![0]!.items[0]!.sets![0]!.weightKg).toBe(120);
   });
 });
