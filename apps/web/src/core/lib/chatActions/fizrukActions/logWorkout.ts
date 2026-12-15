@@ -2,12 +2,7 @@
 // вправи з підходами. Підходи записуються як зроблені (`done: true`), як у
 // `log_set`; тренування одразу завершене й НЕ стає активним. Майбутня дата
 // відхиляється: для неї є `plan_workout`.
-import {
-  deviceDayKey,
-  formatNumberUk,
-  pluralExercises,
-} from "@sergeant/shared";
-import { MAX_WEIGHT_KG } from "@fizruk/lib/numericBounds";
+import { deviceDayKey, pluralExercises } from "@sergeant/shared";
 import { currentExerciseMeasurePrefs } from "@fizruk/lib/exerciseMeasurePrefsCache";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 import {
@@ -22,6 +17,7 @@ import {
 } from "./exerciseResolve";
 import {
   buildChatSets,
+  chatSetCount,
   measureForChatSet,
   parseChatSetValues,
 } from "./setMeasure";
@@ -31,35 +27,29 @@ import {
   persistFizrukWorkouts,
   readFizrukWorkouts,
 } from "./shared";
-import { deviceWallClockTs, withMeasure } from "./workouts";
+import { BAD_WALL_CLOCK, chatWallClock, withMeasure } from "./workouts";
 import type { ChatActionResult, LogWorkoutAction } from "../types";
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_EXERCISES = 30;
 
 export function logWorkout(action: LogWorkoutAction): ChatActionResult {
   const { date, time, duration_min, note, exercises } = action.input ?? {};
-  const today = deviceDayKey();
-  const day =
-    date && DAY_RE.test(String(date).trim()) ? String(date).trim() : today;
-  if (day > today) {
+  const start = chatWallClock(date, time, "12:00");
+  if (!start) return BAD_WALL_CLOCK;
+  if (start.day > deviceDayKey()) {
     return "Це майбутня дата: записати можна лише те, що вже було. Для майбутнього є plan_workout.";
   }
-  const timeStr =
-    time && /^\d{1,2}:\d{2}$/.test(String(time).trim())
-      ? String(time).trim().padStart(5, "0")
-      : "12:00";
-  const startTs = deviceWallClockTs(day, timeStr);
-  if (!Number.isFinite(startTs)) return "Некоректна дата або час.";
+  const startTs = start.ts;
   if (!Array.isArray(exercises) || exercises.length === 0) {
     return "Потрібен хоч один запис у exercises: name і reps (або duration_sec, distance_m).";
   }
   if (exercises.length > MAX_EXERCISES) {
     return `Забагато вправ за раз: не більше ${MAX_EXERCISES}.`;
   }
-  const minutes = Number(duration_min);
+  // Ціла хвилина щонайменше: 5e-324 хв давали endedAt === startedAt.
+  const minutes = Math.round(Number(duration_min));
   const durationMs =
-    (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 600) : 60) *
+    (Number.isFinite(minutes) && minutes >= 1 ? Math.min(minutes, 600) : 60) *
     60_000;
 
   const resolver = createChatExerciseResolver();
@@ -70,14 +60,9 @@ export function logWorkout(action: LogWorkoutAction): ChatActionResult {
   for (const [i, ex] of exercises.entries()) {
     const name = String(ex?.name ?? "").trim();
     if (!name) return `Вправа №${i + 1} без назви.`;
-    const weightN = Number(ex.weight_kg);
-    const weightKg = Number.isFinite(weightN) && weightN >= 0 ? weightN : 0;
-    if (weightKg > MAX_WEIGHT_KG) {
-      return `«${name}»: вага занадто велика (максимум ${formatNumberUk(MAX_WEIGHT_KG)} кг).`;
-    }
-    const parsed = parseChatSetValues(ex, weightKg);
+    const parsed = parseChatSetValues(ex);
     if (!parsed.ok) return `«${name}»: ${parsed.error}`;
-    const setsN = Math.max(1, Math.min(20, Number(ex.sets) || 1));
+    const setsN = chatSetCount(ex.sets, 1);
     const def = resolver.resolve(name);
     const existing = byExercise.get(def.id);
     let measure: ExerciseMeasure;

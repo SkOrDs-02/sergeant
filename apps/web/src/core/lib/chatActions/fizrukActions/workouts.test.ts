@@ -165,14 +165,25 @@ describe("logSet", () => {
     expect(computeWorkoutSetCount(w)).toBe(2);
   });
 
-  it("uses 0kg when weight is absent/negative", () => {
+  it("uses 0kg when weight is absent", () => {
     mockReadWorkouts.mockReturnValue([]);
     logSet({
       name: "log_set",
-      input: { exercise_name: "Squat", reps: 10, weight_kg: -50, sets: 1 },
+      input: { exercise_name: "Squat", reps: 10, sets: 1 },
     });
     const persisted = mockPersist.mock.calls[0]![0] as Workout[];
     expect(persisted[0]?.items[0]?.sets?.[0]?.weightKg).toBe(0);
+  });
+
+  // До 2026-12-15 відʼємна чи нечислова вага мовчки ставала 0 кг, а
+  // результат звітував «Додано»: підхід осідав без ваги.
+  it("refuses a negative weight instead of writing 0 kg", () => {
+    const result = logSet({
+      name: "log_set",
+      input: { exercise_name: "Squat", reps: 10, weight_kg: -50, sets: 1 },
+    });
+    expect(result).toContain("Некоректна вага");
+    expect(mockPersist).not.toHaveBeenCalled();
   });
 
   // Голосовий ввід («сто пʼятдесят на десять» → 15000) інакше назавжди
@@ -465,6 +476,8 @@ describe("planWorkout", () => {
       input: {
         exercises: [
           { name: "", sets: 2 },
+          // Лише пробіли раніше проходили фільтр і ставали вправою без назви.
+          { name: "   ", sets: 2 },
           { name: "Squat", sets: 2 },
         ],
       },
@@ -567,10 +580,10 @@ describe("planWorkout", () => {
     mockReadWorkouts.mockReturnValue([]);
     expect(
       planWorkout({ name: "plan_workout", input: { date: "2026-02-30" } }),
-    ).toBe("Некоректна дата або час.");
+    ).toContain("Некоректна дата або час");
     expect(
       planWorkout({ name: "plan_workout", input: { time: "24:00" } }),
-    ).toBe("Некоректна дата або час.");
+    ).toContain("Некоректна дата або час");
     expect(mockPersist).not.toHaveBeenCalled();
   });
 });

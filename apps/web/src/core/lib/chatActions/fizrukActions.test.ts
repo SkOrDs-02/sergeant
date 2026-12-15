@@ -188,7 +188,7 @@ describe("start_workout", () => {
   // `fizrukActions/workouts.deviceClock.test.ts`.
   it("неможлива година відхиляється, а не пишеться в майбутнє", () => {
     const out = call({ name: "start_workout", input: { time: "99:00" } });
-    expect(out).toBe("Некоректна дата або час.");
+    expect(out).toContain("Некоректна дата або час");
   });
 });
 

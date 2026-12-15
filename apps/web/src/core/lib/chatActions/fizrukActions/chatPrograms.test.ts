@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_PROGRAMS } from "@sergeant/fizruk-domain";
+import { INJURY_SITE_IDS } from "@sergeant/fizruk-domain/data";
 import {
   __setFizrukSqliteCacheForTests,
   clearFizrukSqliteCache,
@@ -20,6 +21,7 @@ import { triggerFizrukDualWrite } from "../../../../modules/fizruk/lib/sqliteWri
 import {
   deleteFizrukWorkout,
   persistFizrukWorkouts,
+  readFizrukInjuries,
   readFizrukWorkouts,
 } from "./shared";
 import {
@@ -46,6 +48,7 @@ const start = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(readFizrukInjuries).mockReturnValue([]);
   localStorage.clear();
   seedCache(null);
 });
@@ -142,5 +145,40 @@ describe("startWorkoutFromProgramDay", () => {
     expect(saved?.endedAt).toBeNull();
     out.undo?.();
     expect(deleteFizrukWorkout).toHaveBeenCalledWith(saved);
+    expect(out.result).not.toContain("травм");
+  });
+
+  // UI (`useFizrukProgramStart`) на активній позначці травми питає
+  // підтвердження до старту; чат до 2026-12-15 стартував мовчки.
+  it("називає вправи дня на зони з активною травмою і не мовчить про них", () => {
+    seedCache(program.id);
+    vi.mocked(readFizrukInjuries).mockReturnValue(
+      INJURY_SITE_IDS.map((site, i) => ({
+        id: `inj_${i}`,
+        site,
+        startedAt: "2026-12-01T10:00:00.000Z",
+        clearedAt: null,
+      })) as never,
+    );
+    const out = start();
+    if (typeof out === "string") throw new Error(`очікував undo: ${out}`);
+    expect(out.result).toContain("активною травмою");
+    const saved = vi.mocked(persistFizrukWorkouts).mock.calls[0]?.[0][0];
+    expect(out.result).toContain(saved!.items[0]!.nameUk);
+  });
+
+  it("знята позначка травми застереження не дає", () => {
+    seedCache(program.id);
+    vi.mocked(readFizrukInjuries).mockReturnValue(
+      INJURY_SITE_IDS.map((site, i) => ({
+        id: `inj_${i}`,
+        site,
+        startedAt: "2026-12-01T10:00:00.000Z",
+        clearedAt: "2026-12-05T10:00:00.000Z",
+      })) as never,
+    );
+    const out = start();
+    if (typeof out === "string") throw new Error(`очікував undo: ${out}`);
+    expect(out.result).not.toContain("травм");
   });
 });
