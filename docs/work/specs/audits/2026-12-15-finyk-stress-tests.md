@@ -113,4 +113,4 @@
 | [#1849](https://github.com/SkOrDs-02/sergeant/pull/1849) | сервер: S-1..S-7                                                                                                                              |
 | [#1850](https://github.com/SkOrDs-02/sergeant/pull/1850) | сервер: S-10, тести лімітерів і конкурентності                                                                                                |
 | [#1863](https://github.com/SkOrDs-02/sergeant/pull/1863) | домен: хибний оракул property-тесту розкладу з #1844 (n діб по 24 год через перехід часу дають n±1 календарний день), контрприклад закріплено |
-| гілка `claude/finyk-stress-mono-integration`             | інтеграційні стрес-тести Monobank з `it.fails` для M-3; PR після #1846                                                                        |
+| [#1870](https://github.com/SkOrDs-02/sergeant/pull/1870) | Monobank: інтеграційні стрес-тести на Postgres без змін коду, `it.fails` для M-3                                                              |
