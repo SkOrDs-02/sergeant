@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ASSISTANT_CAPABILITIES } from "@sergeant/shared";
 import { isUndoRequest } from "./undoRequest";
 
 describe("isUndoRequest", () => {
@@ -32,5 +33,17 @@ describe("isUndoRequest", () => {
   it("порожнє й відсутнє повідомлення не є проханням", () => {
     expect(isUndoRequest(undefined)).toBe(false);
     expect(isUndoRequest(null)).toBe(false);
+  });
+});
+
+describe("каталог Сержанта", () => {
+  // `capabilityAsksConfirmation` не ставить бейдж підтвердження на відкат,
+  // бо запуск із каталогу проходить цю перевірку і гейт знімається.
+  it("промпт можливості «Скасувати останню дію» є проханням скасувати", () => {
+    const undo = ASSISTANT_CAPABILITIES.find(
+      (c) => c.id === "undo_last_action",
+    );
+    expect(undo?.prompt).toBeDefined();
+    expect(isUndoRequest(undo?.prompt)).toBe(true);
   });
 });

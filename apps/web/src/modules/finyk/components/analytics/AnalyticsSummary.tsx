@@ -32,6 +32,10 @@ export function AnalyticsSummary({
   plannedSavings,
   showBalance,
 }: AnalyticsSummaryProps) {
+  // Баланс з уже округлених складових: інакше 45 000 − 31 493 давало
+  // «+13 508» через окреме округлення 13 507,50. Те саме число йде у факт
+  // плану накопичень, щоб два рядки не розходились на гривню.
+  const roundedBalance = Math.round(summary.income) - Math.round(summary.spent);
   return (
     <AnalyticsSection
       title={title}
@@ -55,13 +59,7 @@ export function AnalyticsSummary({
           )}{" "}
           · {messages.finykRedesign.balance}{" "}
           {showBalance ? (
-            // Баланс з уже округлених складових: інакше 45 000 − 31 493
-            // давало «+13 508» через окреме округлення 13 507,50.
-            <Money
-              amount={Math.round(summary.income) - Math.round(summary.spent)}
-              signed
-              tone="inherit"
-            />
+            <Money amount={roundedBalance} signed tone="inherit" />
           ) : (
             "••••"
           )}
@@ -80,11 +78,7 @@ export function AnalyticsSummary({
           {plannedSavings > 0 && showBalance && (
             <p>
               {copy.planPrefix} <Money amount={plannedSavings} tone="inherit" />
-              , {copy.planFact}{" "}
-              <Money
-                amount={(summary.incomeMinor - summary.spentMinor) / 100}
-                tone="inherit"
-              />
+              , {copy.planFact} <Money amount={roundedBalance} tone="inherit" />
             </p>
           )}
         </div>

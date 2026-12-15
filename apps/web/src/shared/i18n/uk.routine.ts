@@ -132,6 +132,8 @@ export const routinePageMessages = {
     increment: "Додати: {name}",
     decrement: "Відняти: {name}",
     progressAria: "{name}: {progress}",
+    // Стан для скрінрідера: виконаний день лічильник показує лише вагою.
+    doneSr: ", зроблено",
   },
   // Автовідмітка (OD-29, Р-1 (в), рішення founder-а 2026-11-18).
   autoMark: {

@@ -64,7 +64,7 @@ describe("CapabilityDetailModal", () => {
     }
   });
 
-  it("скасовна risky-можливість обіцяє кнопку «Скасувати», а не незворотність", () => {
+  it("risky-можливість без гейту каже, що змінює дані одразу, і не обіцяє кнопку", () => {
     render(
       <CapabilityDetailModal
         capability={riskyCapability}
@@ -73,7 +73,8 @@ describe("CapabilityDetailModal", () => {
       />,
     );
 
-    expect(screen.getByText(/зʼявиться кнопка «Скасувати»/)).toBeTruthy();
+    expect(screen.getByText(/без перепитування/)).toBeTruthy();
+    expect(screen.queryByText(/кнопка «Скасувати»/)).toBeNull();
     expect(screen.queryByText(/не скасувати/)).toBeNull();
   });
 
