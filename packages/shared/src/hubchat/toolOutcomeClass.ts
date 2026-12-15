@@ -146,6 +146,9 @@ export const TOOL_OUTCOME_CLASS: Readonly<
   apply_receipt_to_pantry: "state-mutating",
   check_shopping_item: "state-mutating",
   remove_shopping_item: "state-mutating",
+  build_shopping_list: "state-mutating",
+  // Пише в зовнішній кошик Сільпо: дія сталась незалежно від синтезу.
+  add_to_silpo_cart: "state-mutating",
   delete_recipe: "state-mutating",
   log_recipe: "state-mutating",
   favorite_food: "state-mutating",
