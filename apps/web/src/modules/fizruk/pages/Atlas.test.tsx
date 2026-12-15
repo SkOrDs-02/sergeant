@@ -39,6 +39,19 @@ describe("Atlas page", () => {
     );
   });
 
+  it.each(["nope", "a/b", "__proto__", "'\"<x>"])(
+    "сміттєвий focusMuscleId %j не підсвічує нічого і не падає",
+    (id) => {
+      render(<Atlas focusMuscleId={id} />);
+      expect(screen.getByText("Атлас мʼязів")).toBeInTheDocument();
+      expect(
+        screen
+          .queryAllByRole("button")
+          .filter((b) => b.getAttribute("aria-pressed") === "true"),
+      ).toHaveLength(0);
+    },
+  );
+
   it("does not reserve the 88px bottom-tabbar clearance — Atlas renders without a bottom nav", () => {
     // `FizrukApp.showBottomNav` excludes "atlas", so the 88px
     // `page-tabbar-pad` clearance meant for that chrome is dead space

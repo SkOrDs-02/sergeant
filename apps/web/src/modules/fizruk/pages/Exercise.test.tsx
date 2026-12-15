@@ -64,6 +64,18 @@ describe("Exercise page — no exerciseId", () => {
 });
 
 describe("Exercise page — unknown exerciseId (no history)", () => {
+  it.each([
+    "a/b",
+    "50%",
+    "a?b=1#c",
+    "з пробілом",
+    "'\"<script>",
+    "constructor",
+  ])("сміттєвий id %j дає «Вправу не знайдено», а не падіння", (id) => {
+    render(<Exercise exerciseId={id} onNavigate={mockNavigate} />);
+    expect(screen.getByText("Вправу не знайдено")).toBeInTheDocument();
+  });
+
   it("renders 'Вправу не знайдено' when the id is unknown and no history", () => {
     render(
       <Exercise exerciseId="unknown_exercise_xyz" onNavigate={mockNavigate} />,

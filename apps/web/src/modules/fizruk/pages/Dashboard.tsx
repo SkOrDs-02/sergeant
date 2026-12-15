@@ -57,6 +57,7 @@ import { messages } from "@shared/i18n/uk";
 import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
 import { findActiveWorkout } from "../lib/findActiveWorkout";
 import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
+import { buildFizrukPath } from "../lib/fizrukRouter";
 
 interface DashboardTodaySession {
   sessionKey: string;
@@ -185,7 +186,7 @@ export function Dashboard({
     if (templateId) markTemplateUsed(templateId);
     trackFizrukWorkoutStarted(w.id, templateId ? "template" : "quick_start");
     safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
-    onNavigate(`workout/${w.id}`);
+    onNavigate(buildFizrukPath("workout", w.id));
   };
 
   const requestWorkoutFromPlan = (
@@ -472,7 +473,11 @@ export function Dashboard({
   }, [heroState, primaryAction, recentlyUsed, templates, exercises]);
 
   const openWorkoutsTab = () => {
-    onNavigate(activeWorkout?.id ? `workout/${activeWorkout.id}` : "workouts");
+    onNavigate(
+      activeWorkout?.id
+        ? buildFizrukPath("workout", activeWorkout.id)
+        : "workouts",
+    );
   };
   const openTemplates = () => {
     // PR-Z8: канонічний маршрут, а не `workouts` + прапорець у
@@ -494,7 +499,7 @@ export function Dashboard({
   // сегмент `atlas/<id>` (той самий приймач, що вже носить `exercise/<id>`
   // і `workout/<id>`).
   const openAtlas = (atlasId: string) => {
-    onNavigate(`atlas/${atlasId}`);
+    onNavigate(buildFizrukPath("atlas", atlasId));
   };
 
   // Скелетон, поки дані ще їдуть — і рівно доти.

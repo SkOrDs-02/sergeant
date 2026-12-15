@@ -20,6 +20,7 @@ import {
 import { safeWriteLS } from "@shared/lib/storage/storage";
 import { programStartWeightKg } from "../lib/programStartWeight";
 import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
+import { buildFizrukPath } from "../lib/fizrukRouter";
 
 interface Exercise {
   id: string;
@@ -151,7 +152,7 @@ export function useFizrukProgramStart({
         }
         safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
         trackFizrukWorkoutStarted(w.id, "template");
-        navigate(`workout/${w.id}`);
+        navigate(buildFizrukPath("workout", w.id));
       };
       const proceed = () => {
         if (workouts.some((workout) => !workout.endedAt) && onConflict) {
