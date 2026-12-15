@@ -174,16 +174,41 @@ export function useStorage(
     ],
   );
 
-  // Скасовані платежі («Uklon −189» + «Скасування. Uklon +189», рішення
-  // власника 2026-10-01): обидві ноги теж виходять зі статистики. Банківські
-  // операції беремо з SQLite-дзеркала, а не з `mono`: цей хук від банку не
-  // залежить, а пара потребує обох ніг (вікно історії — те, що вже в дзеркалі).
+  // Банківські операції мусять пройти ті самі правила рівня транзакції, що
+  // й ручні: скасовані пари («Uklon −189» + «Скасування. Uklon +189»,
+  // рішення власника 2026-10-01), переказ, позначений на самій операції, і
+  // операція валютної картки без курсу НБУ (центи не стають гривнями,
+  // Журнал рішень 2026-11-25). Банк беремо з SQLite-дзеркала, а не з `mono`:
+  // цей хук від банку не залежить, а пара потребує обох ніг.
+  //
+  // AI-CONTEXT: доки сюди йшли лише скасовані пари, Огляд рахував витратою
+  // доларову покупку без курсу (центи як копійки), а хаб і решта споживачів
+  // `buildFinykExcludedTxIds` її виключали, і витрати дня в Огляді й на хабі
+  // розходились (фідбек власника 2026-12-14). Правила готівки тут не застосовуються
+  // (`cashOnHand` не передано), вони йдуть окремо нижче.
   //
   // AI-CONTEXT: у залежності йде ключ-рядок, а не сам Set. Дзеркало
   // оновлюється після кожного мережевого запиту, і нова ідентичність
   // `excludedTxIds` на кожне оновлення перераховувала б усю статистику
-  // Огляду, хоча набір скасованих майже ніколи не змінюється.
+  // Огляду, хоча набір виключених банківських операцій майже не змінюється.
   const bankTxs = useFinykMirrorTransactions();
+  const txLevelKey = useMemo(
+    () =>
+      JSON.stringify(
+        [
+          ...buildFinykExcludedTxIds({
+            transactions: [...manualTxs, ...bankTxs],
+          }),
+        ].sort(),
+      ),
+    [manualTxs, bankTxs],
+  );
+  const txLevelExcludedIds = useMemo(
+    () => new Set<string>(JSON.parse(txLevelKey) as string[]),
+    [txLevelKey],
+  );
+  // Скасовані пари окремо: Операції підписують ними рядки «Скасовано».
+  // Вони вже є в `txLevelExcludedIds`, тож у статистику це нічого не додає.
   const cancelledKey = useMemo(
     () =>
       JSON.stringify(
@@ -202,18 +227,23 @@ export function useStorage(
   const { cashTransferTxIds, cashFlowExcludedTxIds } = cash;
   const excludedTxIds = useMemo(() => {
     if (
-      cancelledTxIds.size === 0 &&
+      txLevelExcludedIds.size === 0 &&
       cashTransferTxIds.size === 0 &&
       cashFlowExcludedTxIds.size === 0
     ) {
       return excludedBase;
     }
     const merged = new Set(excludedBase);
-    for (const id of cancelledTxIds) merged.add(id);
+    for (const id of txLevelExcludedIds) merged.add(id);
     for (const id of cashTransferTxIds) merged.add(id);
     for (const id of cashFlowExcludedTxIds) merged.add(id);
     return merged;
-  }, [excludedBase, cancelledTxIds, cashTransferTxIds, cashFlowExcludedTxIds]);
+  }, [
+    excludedBase,
+    txLevelExcludedIds,
+    cashTransferTxIds,
+    cashFlowExcludedTxIds,
+  ]);
 
   const saveNetworthSnapshot = (networth: number) => {
     const today = toKyivISODate();

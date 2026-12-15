@@ -80,6 +80,17 @@ export function deriveUnit(
   return weighted ? "кг" : "шт";
 }
 
+/** Крок із хіта: число або числовий рядок («0.1», «0,5»), інакше `null`. */
+export function parseCatalogStep(value: unknown): number | null {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number(value.trim().replace(",", "."))
+        : Number.NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 // ──────────────────── Raw shapes — silpo_find_products_batch ────────────────
 
 /** `queries[].products[]` hit (спайк §0 shape, see `tools-list.json`). */
@@ -104,8 +115,13 @@ export const RawCartCatalogHitSchema = z
     companyId: z.string().nullable().optional(),
     branchId: z.string().nullable().optional(),
     weighted: z.boolean().optional(),
-    /** Мінімальний крок кількості в кошику; для вагових це кілограми. */
-    step: z.number().optional(),
+    /**
+     * Мінімальний крок кількості в кошику; для вагових це кілограми.
+     * Свідомо `unknown`: це лише підказка степеру, і хіт не можна відкидати
+     * через її форму. З `z.number()` прод 2026-12-14 показав «Не знайшлось
+     * у Сільпо» на кожен рядок, бо живий каталог дає тут не число.
+     */
+    step: z.unknown().optional(),
     displayRatio: z.string().nullable().optional(),
   })
   .passthrough();
@@ -248,10 +264,7 @@ export function evaluateCartMatch(
       // Відсутній прапорець лишається невідомим, а не `false`: клієнт рахує
       // упаковки лише за явного «не ваговий».
       ...(raw.weighted !== undefined ? { weighted: raw.weighted } : {}),
-      step:
-        raw.step !== undefined && Number.isFinite(raw.step) && raw.step > 0
-          ? raw.step
-          : null,
+      step: parseCatalogStep(raw.step),
     },
   };
 }

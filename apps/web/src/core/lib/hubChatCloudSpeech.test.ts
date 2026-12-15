@@ -29,6 +29,7 @@ vi.mock("../settings/hubPrefs", () => ({
 import {
   __resetReplySpeechForTests,
   isReplySpeaking,
+  setReplySpeechFailureListener,
   setReplySpeechTimingListener,
   speakReply,
   stopReplySpeech,
@@ -251,6 +252,26 @@ describe("тимчасовий вибір провайдера", () => {
       provider: "soniox",
       msToSound: expect.any(Number),
     });
+  });
+
+  it("відмова вибраного провайдера повідомляє причину і вмикає голос пристрою", async () => {
+    prefs.cloudVoiceProvider = "gemini";
+    synthesizeMock.mockResolvedValue({
+      outcome: "unavailable",
+      status: 502,
+      reason: "SPEECH_UPSTREAM_FAILED, 404",
+    });
+    const onFailure = vi.fn();
+    setReplySpeechFailureListener(onFailure);
+
+    speakReply("Привіт");
+    await flush();
+
+    expect(onFailure).toHaveBeenCalledWith({
+      provider: "gemini",
+      reason: "SPEECH_UPSTREAM_FAILED, 404",
+    });
+    expect(speakMock).toHaveBeenCalledTimes(1);
   });
 
   it("сміття в налаштуванні читається як типовий провайдер", async () => {

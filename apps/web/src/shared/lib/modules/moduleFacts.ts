@@ -15,6 +15,7 @@ import {
 } from "@sergeant/shared";
 import { safeReadStringLS, webKVStore } from "@shared/lib/storage/storage";
 import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
+import { readFreshFinykQuickStatsRaw } from "@finyk/lib/quickStatsSnapshot";
 import type { HubModuleId } from "./hubNav";
 
 export const MODULE_ORDER: readonly HubModuleId[] = [
@@ -39,6 +40,10 @@ const QUICK_STATS_KEY: Record<HubModuleId, string> = {
 };
 
 export function readModulePreview(id: HubModuleId): ModulePreview {
+  // Фінік показує витрати ДНЯ: знімок іншого дня не годиться.
+  if (id === "finyk") {
+    return selectModulePreview(id, readFreshFinykQuickStatsRaw());
+  }
   return selectModulePreview(id, safeReadStringLS(QUICK_STATS_KEY[id]));
 }
 

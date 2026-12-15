@@ -1,0 +1,158 @@
+name: Rollback
+
+# Owner: @klas149. Відкат змердженого PR в одну дію (REVIEW.md § 11).
+# Рішення власника 2026-12-15: PR мерджать агенти, а власник, який код не
+# читає, має мати простий спосіб повернути погану зміну з проду.
+#
+# Три входи:
+#   - мітка `revert` на змердженому PR (з телефона теж);
+#   - workflow_dispatch з номером PR (так відкочує сесія Claude, коли власник
+#     пише в чаті «відкоти»);
+#   - сам: прогін `CI` на `main` упав саме на джобі смоуку після деплою, тоді
+#     відкочується PR, чий мерж-коміт той прогін перевіряв. Джоба
+#     «Post-deploy smoke (prod API)» з'являється в ci.yml лише з PR #1823; до
+#     його мержу цей вхід завжди виходить через skip, а працюють два перші.
+#
+# Що робить: `git revert` мерж-коміту від свіжого `main` у гілці
+# `claude/revert-<N>`, PR з міткою `revert-pr`. Такий PR auto-merge.yml мерджить
+# першим, лише за зеленими чеками, без AI-ревю і смуги, навіть коли `main`
+# червоний. Конфлікт revert-а: мітка `needs-owner` на вихідному PR.
+#
+# Токен: AUTOMERGE_TOKEN (PAT власника), бо гілка й PR від GITHUB_TOKEN не
+# запустили б CI. Міграції revert не відкочує: схема лише додається (Hard Rule
+# #4), а DROP автомерж і так не пропускає.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Номер змердженого PR, який треба відкотити"
+        required: true
+        type: string
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: rollback
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  revert:
+    name: Revert merged PR
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.label.name == 'revert' &&
+       github.event.pull_request.merged) ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAS_PAT: ${{ secrets.AUTOMERGE_TOKEN != '' }}
+      LABEL_PR: ${{ github.event.pull_request.number }}
+      INPUT_PR: ${{ inputs.pr }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Resolve PR
+        id: pr
+        env:
+          PAT: ${{ secrets.AUTOMERGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          skip() { echo "::notice::$1"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) n="$LABEL_PR"; why="мітка revert" ;;
+            workflow_dispatch)
+              [[ "$INPUT_PR" =~ ^[0-9]+$ ]] || { echo "::error::pr має бути номером"; exit 1; }
+              n="$INPUT_PR"; why="запит на відкат" ;;
+            workflow_run)
+              failed=$(gh api "repos/${repo}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq \
+                '[.jobs[] | select((.name | startswith("Post-deploy smoke")) and .conclusion == "failure")] | length')
+              [ "$failed" -gt 0 ] || skip "CI на main червоний не через смоук після деплою: відкат не автоматичний."
+              n=$(gh api "repos/${repo}/commits/${RUN_SHA}/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty')
+              [ -n "$n" ] || skip "Коміт ${RUN_SHA} не належить жодному змердженому PR."
+              why="смоук після деплою червоний (прогін ${RUN_ID})" ;;
+          esac
+          [ "$HAS_PAT" = "true" ] || { echo "::error::Немає AUTOMERGE_TOKEN: revert-PR без нього не запустить CI."; exit 1; }
+          pr=$(gh api "repos/${repo}/pulls/${n}")
+          [ "$(jq -r .merged <<< "$pr")" = "true" ] || skip "PR #${n} не змерджено, відкочувати нічого."
+          title=$(jq -r .title <<< "$pr")
+          case "$title" in revert*|Revert*) skip "PR #${n} сам є відкатом; повторний відкат лише вручну." ;; esac
+          if gh api "repos/${repo}/branches/claude/revert-${n}" >/dev/null 2>&1; then
+            open_pr=$(gh api "repos/${repo}/pulls?state=all&head=${GITHUB_REPOSITORY_OWNER}:claude/revert-${n}" \
+              --jq '[.[] | select(.state == "open" or .merged_at != null)] | length')
+            [ "$open_pr" = "0" ] || skip "Відкат #${n} уже відкрито або змерджено."
+            # Попередній revert-PR закрили без мержу: прибираємо стару гілку.
+            GH_TOKEN="$PAT" gh api -X DELETE "repos/${repo}/git/refs/heads/claude/revert-${n}" >/dev/null
+          fi
+          {
+            echo "number=${n}"
+            echo "merge_sha=$(jq -r .merge_commit_sha <<< "$pr")"
+            echo "why=${why}"
+            echo "run=true"
+          } >> "$GITHUB_OUTPUT"
+          printf '%s' "$title" > /tmp/title.txt
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.pr.outputs.run == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.AUTOMERGE_TOKEN }}
+
+      - name: Revert and open PR
+        if: steps.pr.outputs.run == 'true'
+        env:
+          N: ${{ steps.pr.outputs.number }}
+          MERGE_SHA: ${{ steps.pr.outputs.merge_sha }}
+          WHY: ${{ steps.pr.outputs.why }}
+          PAT: ${{ secrets.AUTOMERGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          title=$(cat /tmp/title.txt)
+          # Conventional Commits: scope беремо з вихідного заголовка, інакше root.
+          scope=$(sed -nE 's/^[a-z]+\(([a-z-]+)\)!?:.*/\1/p' <<< "$title")
+          subject=$(sed -E 's/^[a-z]+(\([a-z-]+\))?!?: *//' <<< "$title")
+          msg="revert(${scope:-root}): ${subject} (#${N})"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "claude/revert-${N}"
+          parents=$(git rev-list --parents -n 1 "$MERGE_SHA" | wc -w)
+          mainline=""
+          [ "$parents" -gt 2 ] && mainline="-m 1"
+          # shellcheck disable=SC2086
+          if ! git revert --no-edit $mainline "$MERGE_SHA"; then
+            git revert --abort || true
+            gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=needs-owner" >/dev/null || true
+            gh api "repos/${repo}/issues/${N}/comments" -f body="Автовідкат не вдався: revert конфліктує з пізнішими змінами в main. Потрібна сесія Claude (REVIEW.md § 11)." >/dev/null
+            exit 1
+          fi
+          git commit --amend -m "$msg" -m "Відкат #${N}: ${WHY}. Створено rollback.yml."
+          git push origin "claude/revert-${N}"
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Відкат #${N} (${title}). Причина: ${WHY}." \
+            "Мерджиться auto-merge.yml першим, лише за зеленими чеками (REVIEW.md § 11)." \
+            "- Backout plan: повернути зміну новим PR з виправленням.")
+          new=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="$msg" -f head="claude/revert-${N}" \
+            -f base=main -f body="$body" --jq .number)
+          gh api "repos/${repo}/issues/${new}/labels" -f "labels[]=revert-pr" >/dev/null
+          gh api "repos/${repo}/issues/${N}/comments" -f body="Відкат запущено: #${new} (${WHY})." >/dev/null
+          echo "### Відкат #${N}: PR #${new}" >> "$GITHUB_STEP_SUMMARY"

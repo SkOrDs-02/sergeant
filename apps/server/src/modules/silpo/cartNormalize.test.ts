@@ -6,7 +6,9 @@ import {
   evaluateCartMatch,
   normalizeCartDetail,
   normalizeCartMatch,
+  parseCatalogStep,
   queryMatchKey,
+  RawCartCatalogHitSchema,
 } from "./cartNormalize.js";
 
 describe("encodeLagerId / decodeLagerId (opaque cart-selection token)", () => {
@@ -167,6 +169,19 @@ describe("normalizeCartMatch", () => {
     expect(normalizeCartMatch({ ...RAW_HIT, weighted: false })).toMatchObject({
       weighted: false,
     });
+  });
+
+  it("крок будь-якої форми не відкидає хіт (прод 2026-12-14: «Не знайшлось» на все)", () => {
+    for (const step of [null, "0.1", "0,5", {}, "", -1, 0.25]) {
+      const parsed = RawCartCatalogHitSchema.safeParse({ ...RAW_HIT, step });
+      expect(parsed.success).toBe(true);
+      expect(normalizeCartMatch({ ...RAW_HIT, step })).not.toBeNull();
+    }
+    expect(parseCatalogStep("0,5")).toBe(0.5);
+    expect(parseCatalogStep(0.25)).toBe(0.25);
+    expect(parseCatalogStep(null)).toBeNull();
+    expect(parseCatalogStep("")).toBeNull();
+    expect(parseCatalogStep(-1)).toBeNull();
   });
 
   it("drops a hit missing companyId/branchId — a match unusable for /cart/apply is worse than none", () => {

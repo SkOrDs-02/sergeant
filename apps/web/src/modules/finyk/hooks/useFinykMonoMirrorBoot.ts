@@ -6,11 +6,11 @@
  * now boots unconditionally after mount so `useMonobankWebhook` can
  * overlay reads from the local `finyk_mono_*` tables.
  *
- * Fire-and-forget — boot failures fall back to LS silently (console
- * warning only).
+ * Fire-and-forget — boot failures fall back to LS (console warning) and
+ * are retried when the tab regains focus (`useRetryingBoot`).
  */
 
-import { useEffect, useRef } from "react";
+import { useRetryingBoot } from "./useRetryingBoot";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { bootFinykMonoMirror } from "../lib/monoMirrorBoot";
 import { notifyFinykMonoMirrorRefresh } from "../lib/monoMirrorGate";
@@ -25,16 +25,5 @@ export function useFinykMonoMirrorBoot(): void {
   // Для залогінених користувачів резолвер віддає той самий справжній id,
   // тож їхня поведінка не змінюється.
   const userId = useLocalUserId();
-  const didBoot = useRef(false);
-
-  useEffect(() => {
-    if (didBoot.current || !userId) return;
-    didBoot.current = true;
-
-    void bootFinykMonoMirror(userId).then((activated) => {
-      if (activated) {
-        notifyFinykMonoMirrorRefresh();
-      }
-    });
-  }, [userId]);
+  useRetryingBoot(userId, bootFinykMonoMirror, notifyFinykMonoMirrorRefresh);
 }

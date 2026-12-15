@@ -114,6 +114,8 @@ export function writeFinykQuickStatsSnapshot({
   });
   const payload = JSON.stringify({
     ...stats,
+    // День, за який пораховано `todaySpent`: хаб не показує знімок іншого дня.
+    dayKey: getKyivDayKey(nowMs),
     todaySpent,
     ...(dayPlan !== null ? { dayPlan } : {}),
     ...(limitsCount > 0 ? { limitsCount } : {}),
