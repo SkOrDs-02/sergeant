@@ -64,7 +64,8 @@ const MAX_RPC_ISSUES = 5;
 function issueLabel(issue: unknown): string | null {
   if (issue === null || typeof issue !== "object") return null;
   const rec = issue as Record<string, unknown>;
-  if (typeof rec["code"] !== "string") return null;
+  const code = rec["code"];
+  if (typeof code !== "string" || !/^[\w-]{1,30}$/.test(code)) return null;
   const qualifier = [rec["format"], rec["expected"]].find(
     (v): v is string => typeof v === "string" && /^[\w-]{1,30}$/.test(v),
   );
@@ -74,7 +75,7 @@ function issueLabel(issue: unknown): string | null {
         .filter((p) => /^[\w#-]{1,40}$/.test(p))
         .join(".")
     : "";
-  return `${rec["code"]}${qualifier ? `:${qualifier}` : ""}@${path}`;
+  return `${code}${qualifier ? `:${qualifier}` : ""}@${path}`;
 }
 
 /**

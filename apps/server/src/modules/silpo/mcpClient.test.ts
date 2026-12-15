@@ -281,6 +281,9 @@ describe("callMcpTool", () => {
     ).toBe("too_small@q");
     expect(summarizeRpcIssues('[{"message":"no code"}]')).toBeUndefined();
     expect(
+      summarizeRpcIssues('[{"code":"Молоко 2,5% за 45 грн","path":["q"]}]'),
+    ).toBeUndefined();
+    expect(
       summarizeRpcIssues('[{"code":"custom","path":["a b c; drop"]}]'),
     ).toBe("custom@");
   });
