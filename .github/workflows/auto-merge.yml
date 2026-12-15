@@ -109,7 +109,12 @@ jobs:
               printf '%s\n' "$batch" >> runs.json
               page=$((page + 1)); [ "$page" -gt 10 ] && break
             done
-            checks=$(jq -s '{pending: [.[] | select(.status != "completed")] | length,
+            # Один чек може мати кілька прогонів на коміті: concurrency скасовує
+            # дублікат (cancelled), а наступний прогін зелений. Рахуємо лише
+            # найновіший прогін кожного імені, інакше скасований дублікат
+            # вічно тримає PR (#1841, 2026-12-15).
+            checks=$(jq -s 'group_by(.name) | map(max_by(.id)) |
+              {pending: [.[] | select(.status != "completed")] | length,
                 bad: [.[] | select(.conclusion as $c | ["failure","cancelled","timed_out","action_required"] | index($c))] | length,
                 total: length}' runs.json)
             [ "$(jq .total <<< "$checks")" -gt 0 ] || { say "#$n: чеків ще немає"; continue; }
