@@ -5,6 +5,7 @@
 import { deviceDayKey } from "@sergeant/shared";
 import { isSetCompleted } from "../domain/workouts/setCompletion.js";
 import { sumCompletedSets } from "../domain/workouts/measureRecords.js";
+import { MOBILITY_GROUP } from "../domain/workouts/catalog.js";
 import type {
   MuscleState,
   RecoveryStatus,
@@ -298,6 +299,8 @@ export function computeRecoveryBy(
     const in7d = age >= 0 && age <= WEEK;
     const in14d = age >= 0 && age <= FORTNIGHT;
     for (const it of w.items || []) {
+      // Розтяжка тягне мʼяз, а не втомлює його (рішення власника 2026-12-15).
+      if (it.primaryGroup === MOBILITY_GROUP) continue;
       const ptsBase = loadPointsForItem(it);
       // Вправа без зарахованого навантаження (усі рядки `done:false`) не
       // чіпає мʼяз: інакше `lastAt` ставив би «червоний» при fatigue 0.

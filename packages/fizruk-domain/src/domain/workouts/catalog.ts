@@ -15,9 +15,13 @@ import type {
 } from "./types.js";
 
 /**
- * Stable ordering for primary-group buckets. Mirrors the web
- * `primaryGroupOrder` array in `Workouts.tsx`.
+ * Група розтяжки й мобільності. Її вправи тягнуть мʼязи, а не навантажують
+ * їх: відновлення, тижневий обсяг і підбір заміни силовій вправі їх не
+ * рахують (рішення власника 2026-12-15).
  */
+export const MOBILITY_GROUP = "mobility";
+
+/** Stable ordering for primary-group buckets, shared by web and mobile. */
 export const PRIMARY_GROUP_ORDER: readonly string[] = [
   "chest",
   "back",
@@ -30,6 +34,7 @@ export const PRIMARY_GROUP_ORDER: readonly string[] = [
   "hamstrings",
   "calves",
   "glutes",
+  MOBILITY_GROUP,
   "full_body",
   "cardio",
 ];
