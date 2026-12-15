@@ -117,10 +117,12 @@ export function Programs({
                             {messages.fizruk.programs.active}
                           </span>
                         )}
-                        <span className="text-style-caption text-muted border border-line rounded-lg px-2 py-0.5">
+                      </div>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <Badge variant="neutral" tone="outline">
                           {prog.days}{" "}
                           {messages.fizruk.programs.daysPerWeekSuffix}
-                        </span>
+                        </Badge>
                         <Badge variant="neutral" tone="outline">
                           <span className="sr-only">
                             {messages.fizruk.programs.levelSrPrefix}{" "}

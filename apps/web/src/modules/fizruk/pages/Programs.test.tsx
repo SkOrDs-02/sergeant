@@ -105,6 +105,9 @@ describe("Programs page", () => {
       .closest(".rounded-panel") as HTMLElement;
     expect(within(kettlebell).getByText("Гиря")).toBeTruthy();
     expect(within(kettlebell).getByText("Початковий")).toBeTruthy();
+    const labelsRow = within(kettlebell).getByText("Гиря").parentElement!;
+    expect(labelsRow.textContent).toContain("дн/тиждень");
+    expect(within(labelsRow).queryByRole("heading")).toBeNull();
   });
 
   it("shows an Активувати CTA for an inactive program", () => {
