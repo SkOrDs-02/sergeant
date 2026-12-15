@@ -1,9 +1,12 @@
 import {
   AMOUNT_MINOR_MAX,
   RECEIPT_DRAFT_ITEMS_MAX,
+  RECEIPT_ITEM_NAME_MAX_LEN,
   RECEIPT_ITEM_POSITION_MAX,
   RECEIPT_ITEM_QTY_ABS_MAX,
+  RECEIPT_STORE_MAX_LEN,
 } from "@sergeant/shared";
+import { truncateImportText } from "../import/rowLimits.js";
 import { kyivWallClockToUtc } from "./kyivClock.js";
 
 /**
@@ -167,6 +170,10 @@ function extractAllTagBlocks(xml: string, tag: string): TagBlock[] {
   return out;
 }
 
+function boundedId(value: string | null, max: number): string | null {
+  return value && value.length <= max ? value : null;
+}
+
 function extractAttr(attrs: string, name: string): string | null {
   // eslint-disable-next-line security/detect-non-literal-regexp -- `name` завжди хардкоджений літерал (напр. "ROWNUM"), той самий обґрунтований case, що `extractFirstTagRaw` вище.
   const re = new RegExp(`${name}\\s*=\\s*"([^"]*)"`, "i");
@@ -254,6 +261,8 @@ function parseDpsDate(
     month: Number(digits.slice(2, 4)),
     day: Number(digits.slice(0, 2)),
   };
+  // Round-trip місяця через Date.UTC відсікає і місяць/день поза межами, і
+  // неіснуючі дні («31 лютого»), які інакше мовчки ставали б березнем.
   const plausible = (p: {
     year: number;
     month: number;
@@ -262,9 +271,8 @@ function parseDpsDate(
     p.year >= 2000 &&
     p.year <= 2100 &&
     p.month >= 1 &&
-    p.month <= 12 &&
-    p.day >= 1 &&
-    p.day <= 31;
+    new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCMonth() ===
+      p.month - 1;
   if (plausible(asYyyyMmDd)) return asYyyyMmDd;
   if (plausible(asDdMmYyyy)) return asDdMmYyyy;
   return null;
@@ -278,21 +286,18 @@ function parseDpsTime(raw: string | null): {
   second: number;
 } {
   const digits = (raw ?? "").replace(/\D/g, "");
-  if (digits.length >= 6) {
-    return {
-      hour: Number(digits.slice(0, 2)),
-      minute: Number(digits.slice(2, 4)),
-      second: Number(digits.slice(4, 6)),
-    };
-  }
-  if (digits.length >= 4) {
-    return {
-      hour: Number(digits.slice(0, 2)),
-      minute: Number(digits.slice(2, 4)),
-      second: 0,
-    };
-  }
-  return { hour: 12, minute: 0, second: 0 };
+  const noon = { hour: 12, minute: 0, second: 0 };
+  if (digits.length < 4) return noon;
+  const parsed = {
+    hour: Number(digits.slice(0, 2)),
+    minute: Number(digits.slice(2, 4)),
+    second: digits.length >= 6 ? Number(digits.slice(4, 6)) : 0,
+  };
+  // «99:59» Date.UTC переносить на наступні дні, тож чек отримав би чужу
+  // дату (а наприкінці 2100 року вийшов би за межі схеми draft-у).
+  return parsed.hour <= 23 && parsed.minute <= 59 && parsed.second <= 59
+    ? parsed
+    : noon;
 }
 
 /**
@@ -318,11 +323,15 @@ export function parseDpsCheckXml(xml: string): ParsedDpsCheck | null {
   const body = extractFirstTagRaw(checkXml, "CHECKBODY");
   if (head == null || body == null) return null;
 
-  const store = extractFirstTag(head, "ORGNM");
-  if (!store) return null;
+  const storeRaw = extractFirstTag(head, "ORGNM");
+  if (!storeRaw) return null;
+  const store = truncateImportText(storeRaw, RECEIPT_STORE_MAX_LEN);
 
-  const storeTaxId = extractFirstTag(head, "ORGTIN");
-  const fiscalNum = extractFirstTag(head, "ORDERTAXNUM");
+  // Порожній чи задовгий ідентифікатор не проходить схему draft-у (`min(1)`,
+  // `max`), а обрізаний ідентифікатор був би чужим: краще його не мати
+  // (`lookup.ts` тоді бере fiscalNum з QR).
+  const storeTaxId = boundedId(extractFirstTag(head, "ORGTIN"), 32);
+  const fiscalNum = boundedId(extractFirstTag(head, "ORDERTAXNUM"), 64);
 
   const dateParts = parseDpsDate(extractFirstTag(head, "ORDATE"));
   if (!dateParts) return null;
@@ -344,8 +353,9 @@ export function parseDpsCheckXml(xml: string): ParsedDpsCheck | null {
     if (items.length >= RECEIPT_DRAFT_ITEMS_MAX) break;
     const block = rowBlocks[i];
     if (!block) continue;
-    const name = extractFirstTag(block.content, "NAME");
-    if (!name) continue; // пропускаємо нерозбірливий рядок, не валимо весь чек
+    const nameRaw = extractFirstTag(block.content, "NAME");
+    if (!nameRaw) continue; // пропускаємо нерозбірливий рядок, не валимо весь чек
+    const name = truncateImportText(nameRaw, RECEIPT_ITEM_NAME_MAX_LEN);
 
     const qtyRaw = extractFirstTag(block.content, "AMOUNT");
     const qtyParsed = qtyRaw != null ? Number(qtyRaw.replace(",", ".")) : 1;
