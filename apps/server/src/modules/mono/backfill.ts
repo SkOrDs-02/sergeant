@@ -25,6 +25,7 @@ import {
   nextStatementPageTo,
 } from "./statementWindows.js";
 import { reconcileCancelledHolds } from "./holdReconcile.js";
+import { storableRow } from "./storableText.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -327,7 +328,9 @@ async function fetchStatementPage(
     logger.warn({ msg: "mono_backfill_statement_not_array", accountId });
     return null;
   }
-  return data as MonoStatementRaw[];
+  // Рядки пишуться без схеми, тож один U+0000 чи одинокий сурогат в описі
+  // назавжди зупиняв би бекфіл рахунку на цій сторінці.
+  return storableRow(data as MonoStatementRaw[]);
 }
 
 async function upsertTransaction(

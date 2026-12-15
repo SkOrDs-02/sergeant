@@ -80,6 +80,8 @@ function makeRes(): TestRes & Response {
 
 const VALID_SECRET = "a".repeat(64);
 
+const REPLACEMENT_CHAR = String.fromCharCode(0xfffd);
+
 function validPayload() {
   return {
     type: "StatementItem",
@@ -208,6 +210,51 @@ describe("webhookHandler", () => {
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toBe("Invalid payload");
     expect(counter.inc).toHaveBeenCalledWith({ status: "bad_payload" });
+    expect(pool.connect).not.toHaveBeenCalled();
+  });
+
+  // U+0000 і одинокий сурогат проходили схему й падали вже в Postgres (500).
+  // Будь-який не-2xx Monobank ретраїть і зрештою вимикає вебхук, тож текст
+  // чиститься, а подія зберігається.
+  it.each([
+    ["U+0000 в описі", { description: "Ка\u0000ва" }, "Кава"],
+    ["одинокий сурогат в id", { id: "x\udc00y" }, `x${REPLACEMENT_CHAR}y`],
+    [
+      "одинокий сурогат у контрагента",
+      { counterName: "\ud83c" },
+      REPLACEMENT_CHAR,
+    ],
+  ])("%s: 200, у базу йде очищений рядок", async (_label, patch, stored) => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const client = makeClient();
+    queueHappyPathClient(client, { inserted: true });
+    pool.connect.mockResolvedValue(client);
+    const body = validPayload();
+    Object.assign(body.data.statementItem, patch);
+
+    const res = makeRes();
+    await webhookHandler(makeReq(VALID_SECRET, body), res);
+
+    expect(res.statusCode).toBe(200);
+    const params = client.query.mock.calls[4]![1] as unknown[];
+    expect(params).toContain(stored);
+    expect(JSON.stringify(params)).not.toMatch(/\\u0000|\\ud83c|\\udc00/);
+  });
+
+  // `new Date(time * 1000).toISOString()` кидав RangeError (500); такої мітки
+  // в Monobank бути не може, тож це 400.
+  it.each([
+    ["мітка часу поза діапазоном Date", { time: 8.64e12 + 1 }],
+    ["мітка часу після 9999 року", { time: 253_402_300_800 }],
+  ])("%s: 400 до будь-якого запису", async (_label, patch) => {
+    dbQuery.mockResolvedValueOnce({ rows: [{ user_id: "user_1" }] });
+    const body = validPayload();
+    Object.assign(body.data.statementItem, patch);
+
+    const res = makeRes();
+    await webhookHandler(makeReq(VALID_SECRET, body), res);
+
+    expect(res.statusCode).toBe(400);
     expect(pool.connect).not.toHaveBeenCalled();
   });
 
