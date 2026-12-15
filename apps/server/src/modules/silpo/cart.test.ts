@@ -8,10 +8,7 @@ const mocks = vi.hoisted(() => ({
   dbQuery: vi.fn(),
   loggerWarn: vi.fn(),
   loggerInfo: vi.fn(),
-  captureMessage: vi.fn(),
 }));
-
-vi.mock("@sentry/node", () => ({ captureMessage: mocks.captureMessage }));
 
 vi.mock("./tokenStore.js", () => ({
   callWithFreshAccessToken: mocks.callWithFreshAccessToken,
@@ -52,7 +49,6 @@ beforeEach(() => {
   mocks.dbQuery.mockReset();
   mocks.loggerWarn.mockReset();
   mocks.loggerInfo.mockReset();
-  mocks.captureMessage.mockReset();
 });
 
 /** Mirrors `foodSource.test.ts`'s helper — makes `callWithFreshAccessToken` actually invoke the passed `fn`. */
@@ -501,7 +497,7 @@ describe("previewCart", () => {
     });
   });
 
-  it("прев'ю без жодного матчу дзвонить у Sentry лічильниками, без назв товарів", async () => {
+  it("прев'ю без жодного матчу пише підсумок лічильниками, без назв товарів", async () => {
     passThroughAccessToken();
     mocks.resolveBranchContext.mockResolvedValue(BRANCH_CTX);
     mocks.callMcpTool.mockResolvedValue({
@@ -515,12 +511,11 @@ describe("previewCart", () => {
     ]);
 
     expect(results.every((r) => r.unmatched)).toBe(true);
-    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
-    const [, ctx] = mocks.captureMessage.mock.calls[0] as [
-      string,
-      { extra: Record<string, unknown> },
-    ];
-    expect(ctx.extra).toMatchObject({
+    const call = mocks.loggerWarn.mock.calls.find(
+      ([arg]) => (arg as { msg?: string }).msg === "silpo_cart_preview_empty",
+    );
+    const ctx = call?.[0] as Record<string, unknown>;
+    expect(ctx).toMatchObject({
       items: 2,
       received: 0,
       kept: 0,
@@ -530,7 +525,7 @@ describe("previewCart", () => {
     expect(JSON.stringify(ctx)).not.toMatch(/Молоко|Яйця/);
   });
 
-  it("прев'ю з матчами в Sentry не пише", async () => {
+  it("прев'ю з матчами підсумок не пише", async () => {
     passThroughAccessToken();
     mocks.resolveBranchContext.mockResolvedValue(BRANCH_CTX);
     mocks.callMcpTool.mockResolvedValue({
@@ -548,7 +543,9 @@ describe("previewCart", () => {
       },
     });
     await previewCart("user-1", [{ name: "Хліб" }]);
-    expect(mocks.captureMessage).not.toHaveBeenCalled();
+    expect(mocks.loggerWarn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "silpo_cart_preview_empty" }),
+    );
   });
 
   it("propagates a branch-context resolution failure as a mapped AppError (never crashes)", async () => {
