@@ -5,8 +5,10 @@ import { SpeechUpstreamError } from "../../lib/speechUpstreamError.js";
 import { AppError } from "../../obs/errors.js";
 import { logger } from "../../obs/logger.js";
 import { resolveSpeechProvider } from "./provider.js";
+import { recordSpeechTrace } from "./trace.js";
 import {
   assertSpeechUsdCap,
+  estimateSpeechUsdMicros,
   releaseSpeechUsdReservation,
   settleSpeechUsdReservation,
 } from "./usdCap.js";
@@ -46,15 +48,32 @@ export default async function speechHandler(
     if (!res.writableFinished) abortController.abort();
   });
 
+  const startedAt = Date.now();
   try {
     const audio = await provider.synthesize(text, abortController.signal);
     settleSpeechUsdReservation(req);
+    recordSpeechTrace({
+      provider: provider.id,
+      model,
+      chars: text.length,
+      upstreamMs: Date.now() - startedAt,
+      outcome: "ok",
+      audioBytes: audio.length,
+      costMicrosEstimate: estimateSpeechUsdMicros(text.length, model),
+    });
     res.setHeader("Content-Type", provider.contentType);
     res.setHeader("Cache-Control", "no-store");
     res.status(200).send(audio);
   } catch (err) {
     await releaseSpeechUsdReservation(req);
     if (err instanceof SpeechUpstreamError) {
+      recordSpeechTrace({
+        provider: provider.id,
+        model,
+        chars: text.length,
+        upstreamMs: Date.now() - startedAt,
+        outcome: err.outcome,
+      });
       logger.warn({
         msg: "speech_upstream_failed",
         status: err.status,

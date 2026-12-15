@@ -105,6 +105,12 @@ export const SENTRY_SAMPLING_RULES: readonly SentrySamplingRule[] = [
       "Той самий vision-shape, що й analyze-photo, і та сама ціна — мертвим правилом теж не покривався.",
   },
   {
+    match: "/speech",
+    rate: 1.0,
+    reason:
+      "Тимчасово, на час порівняння провайдерів озвучки: кожен виклик /api/speech несе атрибути speech.* (провайдер, знаки, затримка, оцінка ціни). Обсяг малий (стеля $0.25 на людину на день). Зняти разом із селектором «Хто озвучує».",
+  },
+  {
     match: "/api/v2/sync/",
     rate: 0.01,
     reason:
