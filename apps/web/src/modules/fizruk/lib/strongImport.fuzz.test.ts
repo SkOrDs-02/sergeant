@@ -81,7 +81,7 @@ const fileArb = fc.record({
 });
 type File = typeof fileArb extends fc.Arbitrary<infer T> ? T : never;
 
-function cell(value: string, delimiter: string, quoteAll: boolean): string {
+function cell(value: string, quoteAll: boolean): string {
   const needs = quoteAll || /[",;\n\r]/.test(value) || value !== value.trim();
   return needs ? `"${value.replace(/"/g, '""')}"` : value;
 }
@@ -96,7 +96,6 @@ function toCsv(file: File): string {
         .map((h) =>
           cell(
             (COLUMNS as readonly string[]).includes(h) ? row[h as Column] : "z",
-            file.delimiter,
             file.quoteAll,
           ),
         )
@@ -169,7 +168,8 @@ describe("Strong CSV: фазинг рядків і заголовків", () => 
         );
         expect(importedSetCount).toBe(draft.setCount);
         const stored = next.workouts.reduce(
-          (n, w) => n + w.items.reduce((m, it) => m + it.sets.length, 0),
+          (n, w) =>
+            n + w.items.reduce((m, it) => m + (it.sets ?? []).length, 0),
           0,
         );
         expect(stored).toBe(draft.setCount);

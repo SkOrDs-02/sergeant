@@ -174,7 +174,7 @@ describe("повний бекап Фізрука на довільних дан�
         // поточна, а не знімається.
         const expected = {
           ...sourceState,
-          programs: sourceState.programs ?? targetState.programs,
+          programs: sourceState.programs ?? targetState.programs ?? null,
         };
         expect(rowsById(next)).toEqual(rowsById(expected));
       }),
