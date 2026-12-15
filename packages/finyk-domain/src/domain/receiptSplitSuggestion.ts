@@ -86,6 +86,13 @@ const NAME_KEYWORD_MAP: ReadonlyArray<readonly [RegExp, string]> = [
   ],
 ];
 
+/**
+ * «Пиво безалкогольне», «Вино безалкогольне»: назва сама заперечує алкоголь.
+ * `(?<!без)` у регексі вище цього не покриває, бо слово «пиво» чи «вино»
+ * збігається окремо від «алкогол».
+ */
+const NON_ALCOHOLIC_RE = /безалкогол/iu;
+
 /** Мапить одну позицію чека в категорію finyk (`groceries` за замовчуванням). */
 export function mapReceiptItemToCategory(item: ReceiptItemForSplit): string {
   const slug = item.categorySlug?.trim();
@@ -95,6 +102,7 @@ export function mapReceiptItemToCategory(item: ReceiptItemForSplit): string {
     }
   }
   for (const [re, categoryId] of NAME_KEYWORD_MAP) {
+    if (categoryId === "alcohol" && NON_ALCOHOLIC_RE.test(item.name)) continue;
     if (re.test(item.name)) return categoryId;
   }
   return "groceries";
