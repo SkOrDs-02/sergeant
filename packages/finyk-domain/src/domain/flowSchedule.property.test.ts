@@ -256,12 +256,32 @@ describe("розклад потоків не залежить від поясу 
           });
           for (const r of results.slice(1)) expect(r).toEqual(results[0]);
           const debt = results[0]?.find((r) => r.startsWith("debt-d@"));
-          expect(debt).toBe(
-            `debt-d@${toKyivISODate(nowMs + debtInDays * DAY)}/${debtInDays}`,
-          );
+          // daysLeft рахується в календарних днях Києва: через перехід часу
+          // зсув на n діб по 24 год може дати n±1 календарний день.
+          const dueKey = toKyivISODate(nowMs + debtInDays * DAY);
+          const calendarDays =
+            (Date.parse(dueKey) - Date.parse(toKyivISODate(nowMs))) / DAY;
+          expect(debt).toBe(`debt-d@${dueKey}/${calendarDays}`);
         },
       ),
-      { numRuns: 60 },
+      {
+        numRuns: 60,
+        // 23:00 за Києвом, борг за 34 доби до того: між датами перехід на зимовий час.
+        examples: [
+          [
+            1_795_813_200_000,
+            [
+              {
+                billingDay: 1,
+                period: undefined,
+                billingMonth: undefined,
+                paidDaysAgo: undefined,
+              },
+            ],
+            -34,
+          ],
+        ],
+      },
     );
   });
 

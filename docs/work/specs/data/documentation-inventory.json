@@ -4029,6 +4029,13 @@
       "canonical_owner": "docs/work/specs/audits/2026-11-29-finyk-full-review.md"
     },
     {
+      "old_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
+      "new_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "new_path": "docs/work/specs/audits/ai-abuse-2026-08-05.md",
       "action": "keep",
@@ -4881,6 +4888,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/fizruk-activity-logging.md"
+    },
+    {
+      "old_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "new_path": "docs/work/specs/fizruk-catalogs-and-stress.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-catalogs-and-stress.md"
     },
     {
       "old_path": "docs/work/specs/fizruk-edit-finished-workout.md",

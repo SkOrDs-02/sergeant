@@ -3,7 +3,10 @@
 import { deviceMondayStart } from "@sergeant/shared";
 import { itemHasMeasureRecord } from "../domain/workouts/measureRecords.js";
 import { itemHasVolume } from "../domain/workouts/measureItem.js";
-import { isWorkingSet } from "../domain/workouts/setCompletion.js";
+import {
+  isWorkingSet,
+  positiveOrZero,
+} from "../domain/workouts/setCompletion.js";
 
 interface StatsSet {
   weightKg?: number | null | undefined;
@@ -35,8 +38,8 @@ export function epley1rm(
   weightKg: number | null | undefined,
   reps: number | null | undefined,
 ): number {
-  const wg = Number(weightKg) || 0;
-  const r = Number(reps) || 0;
+  const wg = positiveOrZero(weightKg);
+  const r = positiveOrZero(reps);
   if (wg <= 0 || r <= 0 || r > E1RM_REP_CAP) return 0;
   // Один повтор і є максимум: Епплі дала б w × 1.033 для 1×w, тобто «рекорд»
   // вище за вагу, яку людина реально підняла (аудит Фізрука 2026-11-29).
@@ -63,8 +66,8 @@ export function progressionTopSet<T extends ProgressionSet>(
   let topR = 0;
   for (const s of sets ?? []) {
     if (!isWorkingSet(s)) continue;
-    const w = Number(s?.weightKg) || 0;
-    const r = Number(s?.reps) || 0;
+    const w = positiveOrZero(s?.weightKg);
+    const r = positiveOrZero(s?.reps);
     if (w <= 0 || r <= 0) continue;
     if (w > topW || (w === topW && r > topR)) {
       top = s;
@@ -90,8 +93,8 @@ export function progressionTopSet<T extends ProgressionSet>(
 export function epley1rmClamped(
   set: ProgressionSet | null | undefined,
 ): number {
-  const w = Number(set?.weightKg) || 0;
-  const r = Number(set?.reps) || 0;
+  const w = positiveOrZero(set?.weightKg);
+  const r = positiveOrZero(set?.reps);
   if (w <= 0 || r <= 0) return 0;
   return epley1rm(w, Math.min(r, E1RM_REP_CAP));
 }
@@ -355,8 +358,8 @@ export function suggestNextSet(
   lastBestSet: StatsSet | null | undefined,
   options: SuggestNextSetOptions = {},
 ): SuggestedNextSetResult | null {
-  const w = Number(lastBestSet?.weightKg) || 0;
-  const r = Number(lastBestSet?.reps) || 0;
+  const w = positiveOrZero(lastBestSet?.weightKg);
+  const r = positiveOrZero(lastBestSet?.reps);
   if (w <= 0 || r <= 0) return null;
 
   const targetReps = options.targetReps ?? targetRepRange(options.exercise);
@@ -555,7 +558,7 @@ export function compareIsoDesc(
  * інакше фікс уніфікації обнулить людям тижневий обʼєм. Розбір — у
  * `docs/work/specs/audits/unification-modules.md` §1.4.
  *
- * Коерція `Number(x) || 0` лишається тут, а не на call-site-ах: дані
+ * Коерція `positiveOrZero` лишається тут, а не на call-site-ах: дані
  * приходять із SQLite і з сервера, де числове поле може приїхати рядком.
  */
 export function itemTonnageKg(item: StatsItem | null | undefined): number {
@@ -567,7 +570,7 @@ export function itemTonnageKg(item: StatsItem | null | undefined): number {
   for (const s of item.sets || []) {
     // Розминка й незроблене поза обʼємом (П-Фз3-1, спека прапорця).
     if (!isWorkingSet(s)) continue;
-    t += (Number(s.weightKg) || 0) * (Number(s.reps) || 0);
+    t += positiveOrZero(s.weightKg) * positiveOrZero(s.reps);
   }
   return t;
 }

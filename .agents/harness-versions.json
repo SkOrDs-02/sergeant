@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.29.0",
+  "current": "8.30.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1104,6 +1104,14 @@
       "releasedAt": "2026-12-15",
       "changes": [
         "bump from 8.28.0 -> 8.29.0: AGENTS.md modified"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.30.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "AGENTS.md § Прод не оновлюється сам: deploy-api викочує найновіший коміт main із зеленими обовʼязковими джобами (checks: read), а не конче свій"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

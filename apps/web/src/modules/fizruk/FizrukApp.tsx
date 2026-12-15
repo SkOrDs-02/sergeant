@@ -44,6 +44,7 @@ import {
 import { FizrukHeader } from "./shell/FizrukHeader";
 import { FizrukRouter } from "./shell/FizrukRouter";
 import { type FizrukPage } from "./shell/fizrukRoute";
+import { buildFizrukPath } from "./lib/fizrukRouter";
 import { RestTimerProvider } from "./context/RestTimerProvider";
 import { RestTimerOverlayConnected } from "./components/workouts/RestTimerOverlayConnected";
 
@@ -211,7 +212,7 @@ function FizrukAppBody({
   // should read as active on routes that don't own one of their own
   // (Атлас → «Моє тіло», Вправа → «Тренування», …).
   const handleFabClick = () => {
-    if (activeWorkoutId) navigate(`workout/${activeWorkoutId}`);
+    if (activeWorkoutId) navigate(buildFizrukPath("workout", activeWorkoutId));
   };
   // FAB лише в режимі «Продовжити» (рішення власника 2026-08-08): стан
   // «Почати» дублював таб «Тренування» в нижній навігації та hero-картку

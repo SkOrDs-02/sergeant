@@ -10,7 +10,9 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ExerciseDetailSheet } from "./ExerciseDetailSheet";
+import { useFizrukRoute } from "../../hooks/useFizrukRoute";
 import {
   recoveryConflictsForExercise,
   type FizrukData,
@@ -499,4 +501,42 @@ describe("ExerciseDetailSheet - close and detail buttons", () => {
     render(<ExerciseDetailSheet {...baseProps()} />);
     expect(screen.queryByText(/Копіювати назву/)).not.toBeInTheDocument();
   });
+});
+
+// Справжній шлях: кнопка -> `useFizrukRoute().navigate` -> адреса -> розбір.
+// Id зі збережених даних може нести `/` чи `%`, і сирий рядок розрізався б.
+function RoutedSheet({ id }: { id: string }) {
+  const route = useFizrukRoute();
+  return (
+    <>
+      <output data-testid="route">
+        {JSON.stringify([route.page, ...route.segments])}
+      </output>
+      <ExerciseDetailSheet
+        {...baseProps({
+          selected: makeExercise({ id }),
+          onNavigate: route.navigate,
+        })}
+      />
+    </>
+  );
+}
+
+describe("ExerciseDetailSheet – «Детальніше» через маршрутизатор", () => {
+  it.each(["ex-1", "a/b", "50%", "x%2Fy", "кастом 1", "?#&"])(
+    "id %j відкриває сторінку вправи з тим самим id",
+    (id) => {
+      render(
+        <MemoryRouter initialEntries={["/fizruk/catalog"]}>
+          <Routes>
+            <Route path="/fizruk/*" element={<RoutedSheet id={id} />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByText("Детальніше"));
+      expect(JSON.parse(screen.getByTestId("route").textContent ?? "")).toEqual(
+        ["exercise", id],
+      );
+    },
+  );
 });

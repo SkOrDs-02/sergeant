@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import {
+  FoodSearchProductSchema,
   FoodSearchSuccessSchema,
   type FoodSearchProduct,
 } from "@sergeant/shared/schemas";
@@ -107,6 +108,30 @@ function upstreamHttpError(source: string, status: number): Error {
   error.name = "UpstreamHttpError";
   (error as Error & { status?: number }).status = status;
   return error;
+}
+
+/**
+ * 200 із тілом не тієї форми (не масив там, де чекали масив) це теж «апстрім
+ * не відповів», а не «нічого не знайдено»: порожня видача жила б у публічному
+ * кеші.
+ */
+function upstreamShapeError(source: string): Error {
+  const error = new Error(`${source} upstream returned an unexpected body`);
+  error.name = "UpstreamShapeError";
+  return error;
+}
+
+/**
+ * Рядки сирої видачі апстріму. Не-обʼєкти (`null`, числа, рядки) відкидаємо
+ * поштучно: один зіпсований елемент не мусить губити решту живої видачі.
+ */
+function upstreamRows<T>(raw: unknown, source: string): T[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw upstreamShapeError(source);
+  return raw.filter(
+    (row): row is T =>
+      typeof row === "object" && row !== null && !Array.isArray(row),
+  );
 }
 
 function failureOutcome(e: unknown): "timeout" | "rate_limited" | "error" {
@@ -221,11 +246,13 @@ async function fetchOFF(
     signal,
   });
   if (!r.ok) throw upstreamHttpError("OFF", r.status);
-  const data = (await r.json()) as { hits?: OFFSearchHit[] };
-  return (data?.hits || []).map(({ brands, ...rest }) => {
-    const brand = offBrands(brands);
-    return brand ? { ...rest, brands: brand } : rest;
-  });
+  const data = (await r.json()) as { hits?: unknown } | null;
+  return upstreamRows<OFFSearchHit>(data?.hits, "OFF").map(
+    ({ brands, ...rest }) => {
+      const brand = offBrands(brands);
+      return brand ? { ...rest, brands: brand } : rest;
+    },
+  );
 }
 
 function usdaApiKey(): string {
@@ -247,8 +274,57 @@ async function fetchUSDA(
 
   const r = await fetch(url.toString(), { signal });
   if (!r.ok) throw upstreamHttpError("USDA", r.status);
-  const data = (await r.json()) as { foods?: USDASearchFood[] };
-  return data?.foods || [];
+  const data = (await r.json()) as { foods?: unknown } | null;
+  return upstreamRows<USDASearchFood>(data?.foods, "USDA");
+}
+
+// Ті самі фізичні межі, що CHECK-и `product_catalog` (міграція 123): на 100 г
+// не буває відʼємного чи понад 1000 ккал, а білків, жирів і вуглеводів понад 100 г.
+// Макро з допуском: OFF через округлення інколи віддає 100.x г на 100 г, і
+// такий продукт не має зникати з видачі.
+const MAX_KCAL_100G = 1000;
+const MAX_MACRO_100G = 105;
+const MAX_DEFAULT_GRAMS = 10_000;
+
+/**
+ * Нормалізує один рядок апстріму й пропускає лише придатний до відповіді.
+ *
+ * AI-CONTEXT: апстрім це чужі дані. Один рядок із `serving_quantity: "abc"`
+ * (NaN), числовою назвою чи відʼємними КБЖВ раніше валив
+ * `FoodSearchSuccessSchema.parse` усієї відповіді, тобто 500 на запит, де решта
+ * рядків була справною. Тепер непридатний рядок випадає, а зіпсована порція
+ * замінюється на 100 г.
+ */
+function acceptRow(
+  build: () => NormalizedSearchProduct | null,
+): NormalizedSearchProduct | null {
+  let row: NormalizedSearchProduct | null;
+  try {
+    row = build();
+  } catch {
+    return null;
+  }
+  if (!row) return null;
+  const grams = row.defaultGrams;
+  const parsed = FoodSearchProductSchema.safeParse({
+    ...row,
+    defaultGrams:
+      Number.isFinite(grams) && grams > 0 && grams <= MAX_DEFAULT_GRAMS
+        ? grams
+        : 100,
+  });
+  if (!parsed.success) return null;
+  const { kcal, protein_g, fat_g, carbs_g } = parsed.data.per100;
+  const inBounds = (v: number, max: number) => v >= 0 && v <= max;
+  if (
+    !inBounds(kcal, MAX_KCAL_100G) ||
+    !inBounds(protein_g, MAX_MACRO_100G) ||
+    !inBounds(fat_g, MAX_MACRO_100G) ||
+    !inBounds(carbs_g, MAX_MACRO_100G)
+  ) {
+    return null;
+  }
+  return parsed.data;
 }
 
 /** USDA пропущено за глобальним бюджетом (rel-35): «не питали», а не «порожньо». */
@@ -409,11 +485,11 @@ export default async function handler(
     const usdaRaw = usdaRawOrNull ?? [];
 
     const offProducts = [...ukOff, ...enOff]
-      .map((p) => normalizeOFFProduct(p))
+      .map((p) => acceptRow(() => normalizeOFFProduct(p)))
       .filter((p): p is NormalizedSearchProduct => p != null);
 
     const usdaProducts = usdaRaw
-      .map((p) => normalizeUSDAProduct(p))
+      .map((p) => acceptRow(() => normalizeUSDAProduct(p)))
       .filter((p): p is NormalizedSearchProduct => p != null);
 
     // OFF (з українськими назвами) йде першим, USDA — як fallback, Silpo —
@@ -439,8 +515,18 @@ export default async function handler(
     const allTokens = [...qTokens, ...enTokens];
 
     const seen = new Set<string>();
+    const seenIds = new Set<string>();
     const keyOf = (p: NormalizedSearchProduct) =>
       `${(p.name || "").toLowerCase()}|${(p.brand || "").toLowerCase()}`;
+    // Той самий `id` під різними назвами (uk і en гілки OFF) дав би клієнту два
+    // рядки з однаковим React-ключем.
+    const isDuplicate = (p: NormalizedSearchProduct): boolean => {
+      const key = keyOf(p);
+      if (seen.has(key) || seenIds.has(p.id)) return true;
+      seen.add(key);
+      seenIds.add(p.id);
+      return false;
+    };
 
     // AI-CONTEXT: токен-фільтр застосовується ЛИШЕ до upstream-результатів.
     // Власні джерела вже відібрали релевантне в самій БД, причому кількома
@@ -450,17 +536,10 @@ export default async function handler(
     // «помідор» базова їжа знаходить «Томат» — буквального токена запиту
     // в назві немає в обох випадках, і фільтр мовчки зʼїв би влучний
     // результат.
-    const ownFirst = ownProducts.filter((p) => {
-      const key = keyOf(p);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const ownFirst = ownProducts.filter((p) => !isDuplicate(p));
 
     const upstreamFiltered = upstreamProducts.filter((p) => {
-      const key = keyOf(p);
-      if (seen.has(key)) return false;
-      seen.add(key);
+      if (isDuplicate(p)) return false;
       if (!allTokens.length) return true;
       const n = (p.name || "").toLowerCase();
       return allTokens.some((t) => n.includes(t));
