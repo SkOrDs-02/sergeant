@@ -113,6 +113,77 @@ export function redactKnownValues(
 }
 
 /**
+ * Правові форми, після яких стоїть назва бізнесу, а не імʼя людини. Власник
+ * (#10): назви крамниць ідуть як є, і ФОП свого імені не втрачає.
+ */
+const LEGAL_FORMS: ReadonlySet<string> = new Set([
+  "тов",
+  "фоп",
+  "пп",
+  "ат",
+  "пат",
+  "прат",
+  "кп",
+  "дп",
+  "тзов",
+  "тдв",
+  "го",
+  "бф",
+  "осбб",
+  "llc",
+  "ltd",
+  "inc",
+  "gmbh",
+]);
+
+const NAME_WORD = "\\p{Lu}[\\p{L}'ʼ’-]+";
+const NAME_INITIAL = "\\p{Lu}\\.";
+/**
+ * Сторона переказу в банківському описі: «Від: Олена Ш.», «Кому: Іван
+ * Петренко», «Переказ від Олега». Клас Б такого не ловить: банк пише імʼя
+ * скорочено чи у відмінку, а він шукає точний збіг із `counter_name`.
+ *
+ * Імʼя тут це 1-4 слова з великої літери або ініціали. Крапка дозволена
+ * лише після однієї літери, інакше «Від: Олена. Дякую» зʼїло б і «Дякую».
+ * Без прапорця `i`: з `u` він зрівнює `\p{Lu}` з малими літерами.
+ */
+const TRANSFER_PARTY_SOURCE =
+  "(?<![\\p{L}\\p{N}])" +
+  "((?:Від|від|ВІД|Кому|кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)[ \\t]*:[ \\t]*" +
+  "|(?:Переказ|переказ) від[ \\t]+)" +
+  `((?:${NAME_WORD}|${NAME_INITIAL})(?:[ \\t]*${NAME_INITIAL}|[ \\t]+${NAME_WORD}){0,3})`;
+// Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
+
+const TRANSFER_PARTY = new RegExp(TRANSFER_PARTY_SOURCE, "gu");
+
+const TRANSFER_PARTY_ONCE = new RegExp(TRANSFER_PARTY_SOURCE, "u");
+
+function isLegalForm(name: string): boolean {
+  const first = name.split(/[ \t]/u, 1)[0] ?? "";
+  return LEGAL_FORMS.has(first.toLocaleLowerCase("uk"));
+}
+
+/**
+ * Вирізає імʼя сторони переказу після маркера («Від:», «Кому:», «Переказ
+ * від»), лишаючи сам маркер. Рішення власника 2026-12-15 (аудит M3).
+ *
+ * Свідома ціна: бізнес без правової форми після маркера («Від: Укрпошта»)
+ * теж стане `[особа]`. Опис без маркера (саме «Олена Ш.») лишається.
+ */
+export function redactTransferParties(text: string): string {
+  if (!text) return text;
+  return text.replace(TRANSFER_PARTY, (match, marker: string, name: string) =>
+    isLegalForm(name) ? match : `${marker}${PERSON_PLACEHOLDER}`,
+  );
+}
+
+/** Чи схожий опис на переказ від людини чи людині (маркер плюс імʼя). */
+export function hasTransferParty(text: string): boolean {
+  const found = TRANSFER_PARTY_ONCE.exec(text);
+  return found !== null && !isLegalForm(found[2] ?? "");
+}
+
+/**
  * Текст, який людина набрала руками → тільки клас А.
  *
  * Ідемпотентно: повторний виклик нічого не змінює, тож безпечно ставити
@@ -124,18 +195,20 @@ export function maskUserText(text: string): string {
 
 /**
  * Текст машинного походження (знімок фінансів, результат інструмента,
- * факт памʼяті) → клас А, а з переданими `knownValues` ще й клас Б.
+ * опис операції) → клас А, сторона переказу за шаблоном, а з переданими
+ * `knownValues` ще й клас Б.
  *
- * Без `knownValues` це рівно клас А. Так іде Voyage (`embeddings.ts`):
- * запис факту й пошуковий запит мусять бачити однаковий текст, а список
- * імен у користувача з часом змінюється.
+ * Voyage (`embeddings.ts`) сюди не ходить: там `maskUserText`, бо запис
+ * факту й пошуковий запит мусять бачити однаковий текст, а вже збережені
+ * вектори рахувались під класом А.
  */
 export function maskMachineText(
   text: string,
   knownValues: readonly string[] = [],
 ): string {
   const afterClassA = maskPii(text);
-  return knownValues.length
+  const afterClassB = knownValues.length
     ? redactKnownValues(afterClassA, knownValues)
     : afterClassA;
+  return redactTransferParties(afterClassB);
 }

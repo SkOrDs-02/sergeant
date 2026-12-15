@@ -11,10 +11,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   PERSON_PLACEHOLDER,
+  hasTransferParty,
   maskMachineText,
   maskUserText,
   normalizeKnownValues,
   redactKnownValues,
+  redactTransferParties,
 } from "./llmRedaction.js";
 
 describe("normalizeKnownValues", () => {
@@ -161,5 +163,75 @@ describe("maskMachineText", () => {
     // перетворювати «[особа]» на «[[особа]]».
     const once = maskMachineText("Від: Іван Петренко", ["Іван Петренко"]);
     expect(maskMachineText(once, ["Іван Петренко"])).toBe(once);
+  });
+});
+
+describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
+  const P = PERSON_PLACEHOLDER;
+
+  it.each([
+    ["Від: Олена Ш.", `Від: ${P}`],
+    ["Від: Петренко Іван;UA21", `Від: ${P};UA21`],
+    ["Кому: Іван Петренко, дякую", `Кому: ${P}, дякую`],
+    ["ВІД: ІВАН ПЕТРЕНКО", `ВІД: ${P}`],
+    ["Від: Петренко І.І. 500 грн", `Від: ${P} 500 грн`],
+    ["Від: І. Петренко", `Від: ${P}`],
+    ["Від: Мар'яна О'Коннор-Шевченко", `Від: ${P}`],
+    ["Переказ від Олега: «перевір»", `Переказ від ${P}: «перевір»`],
+    ["From: John Smith", `From: ${P}`],
+    ["Отримувач: Ганна К.", `Отримувач: ${P}`],
+    ["+500 грн | Від: Олена Ш. | 12.12", `+500 грн | Від: ${P} | 12.12`],
+  ])("%s", (input, expected) => {
+    expect(redactTransferParties(input)).toBe(expected);
+    expect(hasTransferParty(input)).toBe(true);
+  });
+
+  it("крапка після повного слова це кінець речення, а не імені", () => {
+    expect(redactTransferParties("Від: Олена. Дякую за каву")).toBe(
+      `Від: ${P}. Дякую за каву`,
+    );
+  });
+
+  it.each([
+    // Бізнес із правовою формою лишається: назви крамниць ідуть як є.
+    "Від: ТОВ Сільпо-Фуд",
+    "Від: ФОП Іваненко І.І.",
+    "Кому: LLC Wolt",
+    // Немає маркера з двокрапкою або після нього не імʼя.
+    "Від 2026-11-18 (PR-T1)",
+    "Від стадії 3 це безумовний крок",
+    "Переказ на картку",
+    "Переказ на свою картку 5375***1234",
+    "Переказ від 12.12",
+    "Кому: мамі на ліки",
+    "Завідувач: Іван",
+    "Сільпо, продукти, 342.50 грн",
+    "Олена Ш.",
+  ])("не чіпає: %s", (input) => {
+    expect(redactTransferParties(input)).toBe(input);
+    expect(hasTransferParty(input)).toBe(false);
+  });
+
+  it("ідемпотентне", () => {
+    const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
+    expect(once).toBe(`Від: ${P}, Кому: ${P}`);
+    expect(redactTransferParties(once)).toBe(once);
+  });
+
+  it("лінійний час на ворожому вході", () => {
+    const hostile = `Від: ${"А ".repeat(40_000)}${"Від: ".repeat(10_000)}`;
+    const startedAt = performance.now();
+    redactTransferParties(hostile);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
+  it("maskMachineText ловить сторону переказу без списку відомих імен", () => {
+    expect(maskMachineText("Від: Олена Ш., 500 грн", [])).toBe(
+      `Від: ${P}, 500 грн`,
+    );
+  });
+
+  it("maskUserText сторони переказу не чіпає: це текст людини (клас В)", () => {
+    expect(maskUserText("напиши: Від: Олена Ш.")).toBe("напиши: Від: Олена Ш.");
   });
 });

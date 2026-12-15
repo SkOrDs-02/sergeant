@@ -121,6 +121,23 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
+  it("переказ від людини skipped: імʼя не йде в спільний кеш і моделі", async () => {
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({
+        merchants: [
+          { description: "Від: Олена Ш." },
+          { description: "Кому: Іван Петренко", mcc: 4829 },
+        ],
+      }),
+      res,
+    );
+    const body = res.body as { entries: Array<{ status: string }> };
+    expect(body.entries.map((e) => e.status)).toEqual(["skipped", "skipped"]);
+    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 2);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
   it("опис без літер дає порожній ключ і skipped", async () => {
     const res = makeRes();
     await resolveMerchantCategoriesHandler(
