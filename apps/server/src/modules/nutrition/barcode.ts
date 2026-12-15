@@ -137,7 +137,7 @@ function cacheSet(key: string, product: NormalizedProduct | null): void {
  * би стару відповідь до кінця TTL (до 6 год для hit, 30 хв для miss).
  */
 export function invalidateBarcodeCache(barcode: string): void {
-  cache.delete(barcode);
+  cache.delete(canonicalGtin(barcode));
 }
 
 export interface BarcodeTestHooks {

@@ -53,8 +53,11 @@ vi.mock("../../db.js", async (importOriginal) => {
   return { ...actual, default: pool, pool };
 });
 
-const { default: rawHandler, __barcodeTestHooks } =
-  await import("./barcode.js");
+const {
+  default: rawHandler,
+  __barcodeTestHooks,
+  invalidateBarcodeCache,
+} = await import("./barcode.js");
 const { errorHandler } = await import("../../http/errorHandler.js");
 const { createBarcodeRouter } = await import("../../routes/barcode.js");
 const { __resetRateLimitMemoryForTests } =
@@ -373,6 +376,14 @@ describe("barcode stress: кеш хітів і промахів", () => {
     }
     expect(calls.off).toBe(1);
     expect(__barcodeTestHooks().cacheSize()).toBe(1);
+  });
+
+  it("інвалідація за EAN-13 скидає запис, закешований сканом UPC-A", async () => {
+    routeFetch({ off: "hit", usda: "miss", upc: "miss" }, "x");
+    expect((await call({ barcode: "036000291452" })).statusCode).toBe(200);
+    expect(__barcodeTestHooks().cacheSize()).toBe(1);
+    invalidateBarcodeCache("0036000291452");
+    expect(__barcodeTestHooks().cacheSize()).toBe(0);
   });
 
   it("5000 унікальних кодів не виводять кеш за стелю", async () => {
