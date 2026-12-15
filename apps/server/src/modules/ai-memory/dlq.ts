@@ -33,6 +33,7 @@
  */
 
 import { query } from "../../db.js";
+import { safeProviderErrorText } from "../../lib/providerErrorText.js";
 import { logger, serializeError } from "../../obs/logger.js";
 import { Sentry } from "../../sentry.js";
 import type { MemoryIngestPayload } from "./ingestQueue.js";
@@ -106,7 +107,10 @@ export async function recordIngestDlq(input: {
   attempts: number;
   now?: Date;
 }): Promise<void> {
-  const { payload, errorMsg, attempts } = input;
+  const { payload, attempts } = input;
+  // Текст помилки лягає в `error_msg` надовго і їде в Sentry: відмова
+  // провайдера може цитувати текст факту, тож лише під маскою класу А.
+  const errorMsg = safeProviderErrorText(input.errorMsg);
   const now = input.now ?? new Date();
 
   try {

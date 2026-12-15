@@ -74,6 +74,24 @@ describe("makeAiProviderError", () => {
     ).toBe(502);
   });
 
+  it("текст провайдера в cause йде під маскою класу А і не довший за 200", () => {
+    // Провайдер іноді цитує у відмові шматок запиту, а cause їде в лог
+    // (аудит 2026-12-15, M14).
+    const cause = makeAiProviderError({
+      rawProviderMessage: `invalid message: "передзвони +380501112233" ${"x".repeat(300)}`,
+      status: 400,
+    }).cause as { message: string; rawProviderMessage: string };
+    expect(cause.rawProviderMessage).toContain('"передзвони [phone]"');
+    expect(cause.rawProviderMessage).toHaveLength(200);
+    expect(cause.message).not.toContain("380501112233");
+    expect(
+      (
+        makeAiProviderError({ rawProviderMessage: null, status: 500 })
+          .cause as { rawProviderMessage: string }
+      ).rawProviderMessage,
+    ).toBe("(no message)");
+  });
+
   it("429 upstream → 503 (спробуй пізніше), не власний rate-limit клієнта", () => {
     expect(
       makeAiProviderError({ rawProviderMessage: "x", status: 429 }).status,

@@ -53,6 +53,13 @@ export interface ProgramSessionPlan {
   readonly reps: number;
 }
 
+/** Рівень підготовки, на який розрахована програма (мітка картки). */
+export type ProgramLevel = "beginner" | "intermediate";
+
+/** Обладнання, якого вимагає програма (мітка картки). */
+export type ProgramEquipment =
+  "gym" | "dumbbells" | "kettlebell" | "bands" | "bodyweight";
+
 /**
  * Full definition of a built-in training program.
  *
@@ -69,6 +76,8 @@ export interface TrainingProgramDef {
   readonly days: number;
   /** Nominal plan length, in weeks. */
   readonly durationWeeks: number;
+  readonly level: ProgramLevel;
+  readonly equipment: ProgramEquipment;
   readonly schedule: readonly ProgramScheduleEntry[];
   readonly sessions: Readonly<Record<string, ProgramSessionDef>>;
 }

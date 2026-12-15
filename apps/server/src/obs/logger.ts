@@ -117,6 +117,24 @@ function isUserIdKey(lowerKey: string): boolean {
 }
 
 /**
+ * Ключ квоти (`subject`) у логах лімітів AI, транскрипції й озвучки має
+ * вигляд `u:<userId>` або `ip:<адреса>`. Під правило `*userId` він не
+ * підпадає, тож сирий ID їхав у Loki (аудит 2026-12-15, M14; рішення
+ * власника: хешувати так само, як `userId`). Префікс лишається, після нього
+ * той самий хеш, що в `userIdHash`, тож події однієї людини зводяться за
+ * одним значенням. Кого розблокувати після `usd_cap_hit`, видно з таблиці
+ * `ai_usage_daily`: там `subject_key` сирий. `ip:` і будь-який інший рядок
+ * під цим ключем не чіпаються.
+ */
+const USER_SUBJECT_PREFIX = "u:";
+
+function hashQuotaSubject(subject: string): string {
+  if (!subject.startsWith(USER_SUBJECT_PREFIX)) return subject;
+  const hashed = hashUserIdAlways(subject.slice(USER_SUBJECT_PREFIX.length));
+  return hashed ? `${USER_SUBJECT_PREFIX}${hashed}` : subject;
+}
+
+/**
  * S4 (audit `docs/audits/2026-05-13-security-observability-roast.md`) —
  * рекурсивний non-mutating редактор, що ходить по всіх рівнях лог-обʼєкта
  * і маскує значення ключів з `REDACT_KEY_NAMES` за іменем (case-insensitive).
@@ -191,6 +209,14 @@ export function redactKeysRecursively(
         hashed ?? (v != null && typeof v === "object" ? null : "[redacted]");
       mutated = true;
       continue;
+    }
+    if (lowerKey === "subject" && typeof v === "string") {
+      const hashedSubject = hashQuotaSubject(v);
+      if (hashedSubject !== v) {
+        next[key] = hashedSubject;
+        mutated = true;
+        continue;
+      }
     }
     if (REDACT_KEY_SET.has(lowerKey)) {
       next[key] = v != null && typeof v === "object" ? null : "[redacted]";

@@ -216,6 +216,45 @@ describe("logger", () => {
     });
   });
 
+  describe("ключ квоти `subject` (аудит 2026-12-15, M14)", () => {
+    it("хешує ID після `u:` тим самим хешем, що userId, на будь-якій глибині", () => {
+      const { logger, chunks } = makeTestLogger();
+
+      logger.warn({
+        msg: "transcribe.usd_cap_hit",
+        subject: "u:user-abc-123",
+        nested: { subject: "u:user-abc-123" },
+      });
+
+      const parsed = JSON.parse(chunks[0]!) as Record<string, unknown> & {
+        nested: Record<string, unknown>;
+      };
+      expect(parsed["subject"]).toBe(`u:${hashUserId("user-abc-123")}`);
+      expect(parsed.nested["subject"]).toBe(`u:${hashUserId("user-abc-123")}`);
+      expect(chunks[0]).not.toContain("user-abc-123");
+    });
+
+    it("не чіпає `ip:`, довільний рядок і не-рядок під тим самим ключем", () => {
+      const { logger, chunks } = makeTestLogger();
+
+      logger.info({
+        msg: "edge",
+        subject: "ip:203.0.113.7",
+        mail: { subject: "Тижневий звіт" },
+        list: [{ subject: 42 }],
+      });
+
+      const parsed = JSON.parse(chunks[0]!) as {
+        subject: unknown;
+        mail: { subject: unknown };
+        list: { subject: unknown }[];
+      };
+      expect(parsed.subject).toBe("ip:203.0.113.7");
+      expect(parsed.mail.subject).toBe("Тижневий звіт");
+      expect(parsed.list[0]?.subject).toBe(42);
+    });
+  });
+
   // M3 — `docs/security/hardening/M3-pino-redact-paths.md`
   // Table-driven: для кожного нового entry у redactPaths переконуємось,
   // що pino дійсно маскує його при дамп-у. Single source of truth — цей

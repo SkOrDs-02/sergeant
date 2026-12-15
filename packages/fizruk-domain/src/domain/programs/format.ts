@@ -7,7 +7,25 @@
  * polyfill weight on Hermes).
  */
 
-import type { TrainingProgramDef } from "./types.js";
+import type {
+  ProgramEquipment,
+  ProgramLevel,
+  TrainingProgramDef,
+} from "./types.js";
+
+export const PROGRAM_LEVEL_UK: Readonly<Record<ProgramLevel, string>> = {
+  beginner: "Початковий",
+  intermediate: "Середній",
+};
+
+export const PROGRAM_EQUIPMENT_UK: Readonly<Record<ProgramEquipment, string>> =
+  {
+    gym: "Зал",
+    dumbbells: "Гантелі",
+    kettlebell: "Гиря",
+    bands: "Резинки",
+    bodyweight: "Власна вага",
+  };
 
 /**
  * Ukrainian plural category for a non-negative integer.

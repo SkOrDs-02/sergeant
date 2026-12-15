@@ -130,7 +130,7 @@ describe("POST /api/chat/attachments/table", () => {
     const statement = [
       "Дата;Опис;Рахунок;Телефон;Пошта",
       "01.12.2026;Від: Петренко Іван;UA213223130000026007233566001;+380671234567;ivan@example.com",
-      "02.12.2026;Сільпо;4149 4991 1234 5678;;",
+      "02.12.2026;Сільпо;4111 1111 1111 1111;;",
     ].join("\n");
     const res = makeRes();
     await table(req(statement), res);
@@ -140,7 +140,7 @@ describe("POST /api/chat/attachments/table", () => {
       "UA213223130000026007233566001",
       "+380671234567",
       "ivan@example.com",
-      "4149 4991 1234 5678",
+      "4111 1111 1111 1111",
     ]) {
       expect(prompt).not.toContain(raw);
     }

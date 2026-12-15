@@ -57,9 +57,9 @@ describe("programExercisePlan", () => {
     });
   });
 
-  it("власний план мають рівно чотири сесії з 23", () => {
+  it("власний план мають рівно чотири сесії з 70", () => {
     const all = PROGRAM_CATALOGUE.flatMap((p) => Object.entries(p.sessions));
-    expect(all).toHaveLength(23);
+    expect(all).toHaveLength(70);
     const withPlan = all
       .filter(([, s]) => s.plan != null)
       .map(([k]) => k)
@@ -147,6 +147,40 @@ describe("вправи на час у програмах (доручення fou
     for (const id of Object.keys(PROGRAM_TIMED_EXERCISES)) {
       expect(used.has(id)).toBe(true);
       expect(findExerciseById(id)).not.toBeNull();
+    }
+  });
+
+  it("кожна вправа програм, що за каталогом на час, має клас у мапі", () => {
+    const missing = PROGRAM_CATALOGUE.flatMap((p) =>
+      Object.values(p.sessions).flatMap((s) => s.exerciseIds),
+    ).filter((id) => {
+      const measure = findExerciseById(id)?.measure;
+      return (
+        (measure === "time" || measure === "weight_time") &&
+        !PROGRAM_TIMED_EXERCISES[id]
+      );
+    });
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("дефолтний план будується для кожної вправи кожної сесії всіх програм", () => {
+    for (const program of PROGRAM_CATALOGUE) {
+      for (const entry of program.schedule) {
+        const s = program.sessions[entry.sessionKey]!;
+        for (const id of s.exerciseIds) {
+          const plan = programExercisePlan(s, findExerciseById(id));
+          const [min, max] =
+            plan.kind === "time"
+              ? [plan.secMin, plan.secMax]
+              : [plan.repsMin, plan.repsMax];
+          for (const n of [plan.sets, min, max]) {
+            expect(Number.isFinite(n) && n > 0, `${program.id}:${id}`).toBe(
+              true,
+            );
+          }
+          expect(min).toBeLessThanOrEqual(max);
+        }
+      }
     }
   });
 

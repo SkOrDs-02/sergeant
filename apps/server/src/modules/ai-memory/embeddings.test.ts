@@ -211,6 +211,18 @@ describe("createVoyageEmbeddings", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("тіло відмови в повідомленні помилки йде під маскою класу А", async () => {
+    const { VoyageHttpError } = await import("./embeddings.js");
+    const error = new VoyageHttpError(
+      400,
+      `{"detail":"bad input: 'мій номер 0501112233, пошта ivan@example.com'"}`,
+      false,
+    );
+    expect(error.message).toBe(
+      `Voyage HTTP 400: {"detail":"bad input: 'мій номер [phone], пошта [email]'"}`,
+    );
+  });
+
   it("кидає VoyageHttpError з retryable=false на final 5xx після retry-ів", async () => {
     process.env["VOYAGE_MAX_RETRIES"] = "1"; // 2 спроби максимум
     const { createVoyageEmbeddings, VoyageHttpError } =
