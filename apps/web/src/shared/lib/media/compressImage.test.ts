@@ -42,11 +42,16 @@ describe("shouldAttemptCompression", () => {
     );
   });
 
-  it("ігнорує не-зображення і порожній тип", () => {
+  it("ігнорує не-зображення", () => {
     expect(
       shouldAttemptCompression({ size: 9_000_000, type: "application/pdf" }),
     ).toBe(false);
-    expect(shouldAttemptCompression({ size: 9_000_000, type: "" })).toBe(false);
+  });
+
+  it("пробує перекодувати файл без MIME незалежно від розміру", () => {
+    // Частина Android-файлових менеджерів віддає фото з порожнім type:
+    // без перекодування його відхилив би isUploadReadyImageType.
+    expect(shouldAttemptCompression({ size: 100, type: "" })).toBe(true);
   });
 });
 
