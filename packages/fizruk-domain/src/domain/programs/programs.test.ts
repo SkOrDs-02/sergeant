@@ -83,6 +83,8 @@ describe("findProgramById / resolveActiveProgram", () => {
       description: "",
       days: 1,
       durationWeeks: 1,
+      level: "beginner",
+      equipment: "gym",
       schedule: [{ day: 1, sessionKey: "x", name: "X" }],
       sessions: {
         x: {
@@ -152,6 +154,8 @@ describe("getProgramSessionForDay", () => {
       description: "",
       days: 1,
       durationWeeks: 1,
+      level: "beginner",
+      equipment: "gym",
       schedule: [{ day: 1, sessionKey: "ghost", name: "Ghost" }],
       sessions: {},
     };
@@ -205,6 +209,8 @@ describe("resolveNextScheduledSession", () => {
       description: "",
       days: 1,
       durationWeeks: 1,
+      level: "beginner",
+      equipment: "gym",
       schedule: [{ day: 1, sessionKey: "x", name: "X" }],
       sessions: {
         x: {
@@ -229,6 +235,8 @@ describe("resolveNextScheduledSession", () => {
       description: "",
       days: 1,
       durationWeeks: 1,
+      level: "beginner",
+      equipment: "gym",
       schedule: [{ day: 1, sessionKey: "ghost", name: "Ghost" }],
       sessions: {},
     };
@@ -265,6 +273,8 @@ describe("resolveTodaySession", () => {
       description: "",
       days: 1,
       durationWeeks: 1,
+      level: "beginner",
+      equipment: "gym",
       schedule: [{ day: 1, sessionKey: "ghost", name: "Ghost" }],
       sessions: {},
     };

@@ -111,6 +111,26 @@ describe("setActiveProgram", () => {
     expect(triggerFizrukDualWrite).not.toHaveBeenCalled();
   });
 
+  it("бачить нову програму каталогу: перелік, активація, старт дня", () => {
+    expect(describePrograms()).toContain("id:kettlebell_full_body");
+    const out = set("kettlebell_full_body");
+    expect(out).toMatchObject({
+      result: expect.stringContaining("«Гиря: все тіло»"),
+    });
+    const [, next] = vi.mocked(triggerFizrukDualWrite).mock.calls[0] ?? [];
+    expect(next?.programs?.activeProgramId).toBe("kettlebell_full_body");
+
+    seedCache("kettlebell_full_body");
+    const started = start();
+    if (typeof started === "string") throw new Error(started);
+    const saved = vi.mocked(persistFizrukWorkouts).mock.calls[0]?.[0][0];
+    expect(saved?.programRef?.programId).toBe("kettlebell_full_body");
+    expect(saved?.items.length).toBeGreaterThan(0);
+    expect(
+      saved?.items.some((i) => i.exerciseId.startsWith("kettlebell_")),
+    ).toBe(true);
+  });
+
   it("повторна активація тієї ж програми нічого не пише", () => {
     seedCache(program.id);
     expect(set(program.id)).toContain("уже активна");

@@ -1,0 +1,42 @@
+{
+  "ppl": ["push", "pull", "legs", "push", "pull", "legs"],
+  "upper_lower": ["upper_a", "lower_a", "upper_b", "lower_b"],
+  "full_body": ["full_a", "full_b", "full_a"],
+  "starting_strength": ["ss_a", "ss_b", "ss_a"],
+  "home_bodyweight": ["home_push", "home_pull", "home_legs"],
+  "two_day_minimum": ["min_a", "min_b"],
+  "five_day_split": [
+    "chest_day",
+    "back_day",
+    "legs_day",
+    "shoulders_day",
+    "arms_day"
+  ],
+  "strength_5x5": ["fivexfive_a", "fivexfive_b", "fivexfive_a"],
+  "dumbbell_home": ["dh_a", "dh_b", "dh_c"],
+  "glutes_legs": ["gl_a", "gl_b", "gl_c"],
+  "machines_beginner": ["mb_a", "mb_b"],
+  "bands_travel": ["bt_upper", "bt_lower", "bt_full"],
+  "kettlebell_full_body": ["kb_a", "kb_b", "kb_c"],
+  "bodyweight_minimum": ["bwm_a", "bwm_b"],
+  "core_short": ["core_a", "core_b", "core_c"],
+  "back_posture": ["bp_a", "bp_b", "bp_c"],
+  "ppl_three_day": ["ppl3_push", "ppl3_pull", "ppl3_legs"],
+  "calisthenics": ["cal_upper_a", "cal_lower_a", "cal_upper_b", "cal_lower_b"],
+  "upper_lower_dumbbell": [
+    "uld_upper_a",
+    "uld_lower_a",
+    "uld_upper_b",
+    "uld_lower_b"
+  ],
+  "shoulders_arms": ["sa_push_a", "sa_pull_a", "sa_push_b", "sa_pull_b"],
+  "big_three": ["b3_squat", "b3_bench", "b3_deadlift", "b3_bench_b"],
+  "chest_back_split": [
+    "cbs_chest_back_a",
+    "cbs_arms_a",
+    "cbs_legs_a",
+    "cbs_chest_back_b",
+    "cbs_arms_b",
+    "cbs_legs_b"
+  ]
+}
