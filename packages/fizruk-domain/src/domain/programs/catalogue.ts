@@ -403,7 +403,7 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Три дні на тиждень, по три базові рухи, пʼять підходів по пʼять повторень. Мало вправ, багато ваги: для тих, хто хоче саме сили.",
     days: 3,
     durationWeeks: 12,
-    level: "intermediate",
+    level: "beginner",
     equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "fivexfive_a", name: "5×5 A" },
