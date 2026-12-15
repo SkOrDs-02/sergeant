@@ -31,6 +31,7 @@
 
 - **Фронт (web, лендінг):** у Vercel промоутни попередній production-деплой (Instant Rollback), без нового коміту.
 - **Тумблер:** серверний env-прапорець чи kill-switch з [`feature-flags.md`](../../engineering/architecture/feature-flags.md), якщо зламана поведінка за ним. Зміна env у Coolify діє лише після redeploy.
+- **Бекенд, швидкий відкат:** [`rollback-api.yml`](../../../.github/workflows/rollback-api.yml) повертає попередній успішний деплой Coolify за кілька хвилин, без збірки і CI. Запускається сам разом із `rollback.yml` (мітка `revert` на PR) або вручну з вкладки Actions ([`deploy-pipeline.md` § Швидкий відкат бекенду](../../operations/deploy/deploy-pipeline.md#швидкий-відкат-бекенду)).
 - **Revert PR у `main`:** `deploy-api` викотить бекенд після зеленого CI (близько 25 хвилин, [ADR-0102](../../governance/adr/0102-github-actions-ci-and-autodeploy.md)); фронт Vercel збере одразу.
 - **Ручний деплой бекенду:** `pnpm deploy:api -- --yes`, лише після зеленого CI і лише коли `pnpm deploy:status` показує тільки потрібні коміти (`AGENTS.md` § «Прод не оновлюється сам»).
 - **Малий hotfix** тим самим шляхом, що й revert.

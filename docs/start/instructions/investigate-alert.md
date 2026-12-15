@@ -68,5 +68,6 @@
 ## Related playbooks and skills
 
 - [hotfix-prod-regression.md](./hotfix-prod-regression.md)
+- [sentry-triage.md](./sentry-triage.md): щоденний розбір нових issue Sentry
 - [fix-failing-ci.md](./fix-failing-ci.md)
 - Skill: `sergeant-deploy-and-observability`

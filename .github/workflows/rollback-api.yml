@@ -1,0 +1,376 @@
+name: Rollback API (Coolify)
+
+# Owner: @klas149. Швидкий відкат бекенду `sergeant-api-v2` без нової збірки
+# і без очікування CI (REVIEW.md § 11). Рішення власника 2026-12-15: відкат
+# має бути одною дією, а revert-PR повертає бекенд лише через два прогони CI
+# (на PR і на `main`), тобто близько години.
+#
+# Що робить: повертає в прод образ коміту, який уже стояв у проді раніше.
+# Coolify тримає кілька останніх образів на сервері; спершу пробуємо його
+# ендпоінт відкату (`POST /applications/{uuid}/rollback`). Якщо інстанс його
+# не має або образу вже немає, прибиваємо `git_commit_sha` до того коміту і
+# замовляємо звичайний деплой: Coolify сам бере готовий образ, а коли його
+# прибрано, збирає старий коміт, що теж швидше за CI.
+#
+# Три входи (усі через workflow_dispatch):
+#   - `bad_sha`: мерж-коміт поганої зміни. Так кличе rollback.yml разом із
+#     revert-PR. Ціль: найновіший успішний деплой, у якому цієї зміни ще не
+#     було. Пропуск, коли зміна не чіпала бекенд або прод її не містить.
+#   - `commit`: конкретний коміт (сесія Claude, коли власник просить
+#     «відкоти бекенд на ...»).
+#   - нічого: попередній успішний деплой перед тим, що в проді зараз.
+#   - `dry_run`: лише показати план і доступні образи, нічого не міняти.
+#
+# Чого НЕ робить: міграції назад не повертає. Старий код працює на новій
+# схемі, і це безпечно, бо схема змінюється лише додаванням (Hard Rule #4),
+# а DROP автомерж не пропускає. Зміни міграцій між цілями пишуться в summary.
+#
+# Відкат тримається: PR, чиї зміни бекенду зникли з проду, отримують мітку
+# `rolled-back`, і deploy-api.yml не викочує коміт із таким PR, доки в `main`
+# немає його revert (або мітку не зняли, бо зміну полагодили інакше). З
+# `bad_sha` мітку отримує лише поганий PR; ручний відкат (`commit` чи без
+# входів) мітить усі PR бекенду між ціллю і продом.
+#
+# Секрети ті самі, що в deploy-api.yml: `COOLIFY_URL` і `COOLIFY_TOKEN`
+# (право deploy, write і читання деплоїв).
+
+on:
+  workflow_dispatch:
+    inputs:
+      bad_sha:
+        description: "Мерж-коміт поганої зміни: відкотити прод на деплой без неї"
+        required: false
+        type: string
+      commit:
+        description: "Або конкретний коміт, на який відкотити бекенд"
+        required: false
+        type: string
+      dry_run:
+        description: "Лише показати план, нічого не міняти"
+        required: false
+        type: boolean
+        default: false
+
+# Своя група, не `deploy-api`: GitHub тримає в групі один очікуваний прогін і
+# витісняє його новішим, тож відкат у спільній черзі міг би тихо зникнути
+# через звичайний деплой. Coolify сам ставить деплої одного застосунку в чергу.
+concurrency:
+  group: rollback-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # Мітка `rolled-back` і коментар на відкочених PR.
+  issues: write
+  pull-requests: read
+
+jobs:
+  rollback:
+    name: Rollback sergeant-api-v2
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    timeout-minutes: 30
+    env:
+      COOLIFY_URL: ${{ secrets.COOLIFY_URL }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      APP_UUID: hlyvmjeoqa31w6mewpfg9qgc
+      HEALTH_URL: https://api.sergeant.com.ua/health
+      IN_BAD: ${{ inputs.bad_sha }}
+      IN_COMMIT: ${{ inputs.commit }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Секрети на місці?
+        run: |
+          if [ -z "$COOLIFY_URL" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::error::COOLIFY_URL або COOLIFY_TOKEN не задані - відкотити бекенд нічим."
+            exit 1
+          fi
+
+      # actions/checkout v6.0.2 (SHA-pinned). Повна історія: звірка, які
+      # коміти містять погану зміну.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Обрати коміт для відкату
+        id: plan
+        run: |
+          set -euo pipefail
+          BASE="${COOLIFY_URL%/}"
+          skip() {
+            echo "$1"
+            echo "Відкат **не потрібен**: $1" >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          resolve() { # короткий чи повний SHA -> повний коміт з історії репо
+            [[ "$1" =~ ^[0-9a-fA-F]{7,40}$ ]] || { echo "::error::'$1' не схожий на коміт." >&2; exit 1; }
+            git rev-parse --verify --quiet "$1^{commit}" || { echo "::error::Коміту $1 немає в репо." >&2; exit 1; }
+          }
+          # Ті самі шляхи, що потрапляють в образ (COPY у Dockerfile.api і
+          # список у deploy-api.yml).
+          BACKEND_PATHS=(Dockerfile.api .dockerignore pnpm-lock.yaml pnpm-workspace.yaml package.json patches
+            apps/server packages/shared packages/config packages/db-schema
+            packages/finyk-domain packages/routine-domain packages/tabular-import)
+
+          curl -fsS --max-time 30 -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$BASE/api/v1/deployments/applications/$APP_UUID" -o /tmp/history.json
+          # Коміти успішних деплоїв, від найновішого, без повторів.
+          jq -r '[(.deployments // [])[] | select(.status == "finished") | .commit // empty]
+            | reduce .[] as $c ([]; if index([$c]) then . else . + [$c] end) | .[]' \
+            /tmp/history.json > /tmp/finished.txt
+          PROD_SHA=$(head -1 /tmp/finished.txt)
+          [ -n "$PROD_SHA" ] || { echo "::error::Coolify не показав жодного успішного деплою - не знаю, що в проді."; exit 1; }
+          git cat-file -e "${PROD_SHA}^{commit}" 2>/dev/null || { echo "::error::Коміту з проду ${PROD_SHA} немає в репо."; exit 1; }
+          echo "Прод зараз на ${PROD_SHA:0:9}."
+
+          TARGET=""
+          if [ -n "$IN_COMMIT" ]; then
+            TARGET=$(resolve "$IN_COMMIT")
+            git merge-base --is-ancestor "$TARGET" origin/main \
+              || { echo "::error::${TARGET:0:9} не з main - такий коміт не викочується."; exit 1; }
+            [ "$TARGET" != "$PROD_SHA" ] || skip "прод уже на ${TARGET:0:9}."
+          elif [ -n "$IN_BAD" ]; then
+            BAD=$(resolve "$IN_BAD")
+            git merge-base --is-ancestor "$BAD" "$PROD_SHA" \
+              || skip "прод (${PROD_SHA:0:9}) не містить ${BAD:0:9}, бекенд відкочувати не треба."
+            if [ -z "$(git diff --name-only "${BAD}^1" "$BAD" -- "${BACKEND_PATHS[@]}")" ]; then
+              skip "зміна ${BAD:0:9} не чіпала бекенд, його відкат не потрібен (фронт повертає revert-PR)."
+            fi
+            while read -r C; do
+              [ "$C" = "$PROD_SHA" ] && continue
+              git cat-file -e "${C}^{commit}" 2>/dev/null || continue
+              if ! git merge-base --is-ancestor "$BAD" "$C"; then TARGET="$C"; break; fi
+            done < /tmp/finished.txt
+          else
+            while read -r C; do
+              [ "$C" = "$PROD_SHA" ] && continue
+              git cat-file -e "${C}^{commit}" 2>/dev/null || continue
+              if git merge-base --is-ancestor "$C" "$PROD_SHA"; then TARGET="$C"; break; fi
+            done < /tmp/finished.txt
+          fi
+          if [ -z "$TARGET" ]; then
+            echo "::error::В історії деплоїв Coolify немає придатного попереднього деплою. Лишається revert-PR (rollback.yml)."
+            exit 1
+          fi
+
+          {
+            echo "### Відкат бекенду: ${PROD_SHA:0:9} -> ${TARGET:0:9}"
+            echo ""
+            echo "Зміни бекенду, що зникнуть з проду до мержу revert-PR:"
+            echo '```'
+            git log --oneline --no-decorate "${TARGET}..${PROD_SHA}" -- "${BACKEND_PATHS[@]}" | head -30
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          MIG=$(git diff --name-only "$TARGET" "$PROD_SHA" -- apps/server/src/migrations || true)
+          if [ -n "$MIG" ]; then
+            echo "::warning::Між ${TARGET:0:9} і ${PROD_SHA:0:9} є міграції. Схема лишається новою, старий код працюватиме на ній (Hard Rule #4: схема лише додається)."
+            { echo ""; echo "**Міграції не відкочуються**, схема лишається новою:"; echo '```'; echo "$MIG"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Образи, що лишились на сервері. 404/405: старий Coolify без
+          # ендпоінта відкату, тоді лише шлях через прибитий коміт.
+          CODE=$(curl -sS -o /tmp/images.json -w '%{http_code}' --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "$BASE/api/v1/applications/$APP_UUID/rollback-images") || CODE="000"
+          MODE=redeploy
+          if [ "$CODE" = "200" ]; then
+            jq -r '(.images // [])[] | "\(.tag) \(.source) \(.created_at // "")"' /tmp/images.json | sed 's/^/образ: /' || true
+            HAS=$(jq -r --arg t "$TARGET" '[(.images // [])[] | .tag // "" | select(length >= 7)
+              | . as $tag | select($tag == $t or ($t | startswith($tag)))] | length' /tmp/images.json)
+            [ "$HAS" -gt 0 ] && MODE=api
+          else
+            echo "Список образів недоступний (HTTP $CODE) - відкат через прибитий коміт."
+          fi
+          echo "Шлях: $MODE (api = готовий образ через ендпоінт відкату, redeploy = деплой прибитого коміту)."
+          echo "Шлях відкату: \`$MODE\`." >> "$GITHUB_STEP_SUMMARY"
+          # Чиї зміни зникають з проду: з `bad_sha` лише поганий коміт, інакше
+          # усі коміти бекенду між ціллю і продом. Тут коміти, PR - на мітці.
+          if [ -n "${BAD:-}" ]; then
+            echo "$BAD" > /tmp/rolled.txt
+          else
+            git log --format=%H "${TARGET}..${PROD_SHA}" -- "${BACKEND_PATHS[@]}" > /tmp/rolled.txt
+          fi
+          {
+            echo "TARGET=$TARGET"
+            echo "MODE=$MODE"
+          } >> "$GITHUB_ENV"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Пробний прогін: нічого не змінено." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Замовити відкат
+        id: order
+        if: steps.plan.outputs.go == 'true'
+        run: |
+          set -uo pipefail
+          BASE="${COOLIFY_URL%/}"
+          AUTH=(-H "Authorization: Bearer $COOLIFY_TOKEN")
+          if [ "$MODE" = "api" ]; then
+            CODE=$(curl -sS -X POST -o /tmp/order.json -w '%{http_code}' --max-time 30 "${AUTH[@]}" \
+              -H "Content-Type: application/json" --data "{\"commit\":\"$TARGET\"}" \
+              "$BASE/api/v1/applications/$APP_UUID/rollback") || CODE="000"
+            case "$CODE" in
+              2??) ;;
+              *)
+                head -c 300 /tmp/order.json | tr -d '\r' | sed 's/^/| /' || true
+                echo
+                echo "Ендпоінт відкату відповів HTTP $CODE - пробую через прибитий коміт."
+                MODE=redeploy
+                ;;
+            esac
+          fi
+          if [ "$MODE" = "redeploy" ]; then
+            # Прибитий коміт спільний з deploy-api.yml, а черги в них різні:
+            # деплой, що ще йде, у кінці повертає `HEAD` і перебив би наш пін
+            # до того, як Coolify візьметься за відкат. Чекаємо, поки в Coolify
+            # не лишиться активних деплоїв (до 20 хв). Якщо гонка все ж
+            # станеться, перевірка коміту нижче зробить прогін червоним.
+            for _ in $(seq 1 80); do
+              ACTIVE=$(curl -fsS --max-time 30 "${AUTH[@]}" "$BASE/api/v1/deployments/applications/$APP_UUID" \
+                | jq '[(.deployments // [])[] | select(.status == "queued" or .status == "in_progress")] | length') || ACTIVE=0
+              [ "$ACTIVE" = "0" ] && break
+              echo "У Coolify ще йде деплой ($ACTIVE) - чекаю."
+              sleep 15
+            done
+            echo "pinned=true" >> "$GITHUB_OUTPUT"
+            CODE=$(curl -sS -X PATCH -o /tmp/pin.txt -w '%{http_code}' --max-time 30 "${AUTH[@]}" \
+              -H "Content-Type: application/json" --data "{\"git_commit_sha\":\"$TARGET\"}" \
+              "$BASE/api/v1/applications/$APP_UUID") || CODE="000"
+            case "$CODE" in
+              2??) ;;
+              *)
+                head -c 300 /tmp/pin.txt | tr -d '\r' | sed 's/^/| /' || true
+                echo "::error::Coolify не прийняв git_commit_sha (HTTP $CODE) - відкат НЕ замовлено."
+                exit 1
+                ;;
+            esac
+            # Без force: Coolify бере готовий образ цього коміту, якщо він є.
+            CODE=$(curl -sS -X POST -o /tmp/order.json -w '%{http_code}' --max-time 30 "${AUTH[@]}" \
+              "$BASE/api/v1/deploy?uuid=$APP_UUID") || CODE="000"
+            case "$CODE" in
+              2??) ;;
+              *)
+                head -c 300 /tmp/order.json | tr -d '\r' | sed 's/^/| /' || true
+                echo "::error::Coolify відповів HTTP $CODE - відкат НЕ замовлено."
+                exit 1
+                ;;
+            esac
+          fi
+          jq -r '.deployment_uuid // .deployments[0].deployment_uuid // empty' /tmp/order.json > /tmp/deployment-uuid
+          if [ ! -s /tmp/deployment-uuid ]; then
+            # Відповідь без uuid: беремо найновіший деплой цього коміту, що
+            # ще не завершився, з історії Coolify.
+            sleep 5
+            curl -fsS --max-time 30 "${AUTH[@]}" "$BASE/api/v1/deployments/applications/$APP_UUID" \
+              | jq -r --arg t "$TARGET" '[(.deployments // [])[] | select((.commit // "") as $c | ($c | length) >= 7 and ($t | startswith($c)))
+                | select(.status == "queued" or .status == "in_progress")][0].deployment_uuid // empty' > /tmp/deployment-uuid || true
+          fi
+          if [ ! -s /tmp/deployment-uuid ]; then
+            echo "::error::Coolify прийняв запит, але не повернув deployment_uuid - перевірити результат нічим."
+            exit 1
+          fi
+          echo "Відкат замовлено ($MODE): $(cat /tmp/deployment-uuid)."
+
+      - name: Позначити відкочені PR
+        # Одразу після замовлення, а не після перевірки: тримання деплою
+        # (deploy-api.yml) має діяти, поки відкат ще їде. Без мітки наступний
+        # мерж повернув би погану зміну в прод.
+        if: steps.order.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/${repo}/labels" -f name=rolled-back -f color=b60205 \
+            -f description="Зміни бекенду прибрано з проду rollback-api.yml; деплой чекає revert" >/dev/null 2>&1 || true
+          FAIL=0
+          while read -r C; do
+            [ -n "$C" ] || continue
+            N=$(gh api "repos/${repo}/commits/${C}/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty') || N=""
+            if [ -z "$N" ]; then
+              echo "::warning::Коміт ${C:0:9} без змердженого PR - мітку ставити нікуди, тримання для нього немає."
+              continue
+            fi
+            if gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=rolled-back" >/dev/null; then
+              gh api "repos/${repo}/issues/${N}/comments" -f body="Зміни бекенду з цього PR прибрано з проду (rollback-api.yml, прод на ${TARGET:0:9}). Автодеплой не викочуватиме їх, доки в main немає revert цього PR або доки не знято мітку \`rolled-back\`." >/dev/null || true
+              echo "#${N}: мітка rolled-back." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Мітку rolled-back на #${N} не поставлено - наступний деплой може повернути цю зміну в прод."
+              FAIL=1
+            fi
+          done < /tmp/rolled.txt
+          exit $FAIL
+
+      - name: Перевірити, що прод відкотився
+        if: steps.plan.outputs.go == 'true'
+        # AI-DANGER: як і в deploy-api.yml, звіряються статус, КОМІТ і
+        # `/health`. Coolify приймає запит і може тихо лишити старий контейнер.
+        run: |
+          set -uo pipefail
+          BASE="${COOLIFY_URL%/}"
+          UUID=$(cat /tmp/deployment-uuid)
+          DEADLINE=$(( $(date +%s) + 1500 ))
+          STATUS=""
+          while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+            sleep 10
+            CODE=$(curl -sS -o /tmp/history.json -w '%{http_code}' --max-time 30 \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" \
+              "$BASE/api/v1/deployments/applications/$APP_UUID") || CODE="000"
+            case "$CODE" in
+              401|403|404) echo "::error::Статус відкату не прочитано (HTTP $CODE)."; exit 1 ;;
+              2??) ;;
+              *) continue ;;
+            esac
+            STATUS=$(jq -r --arg u "$UUID" '[(.deployments // [])[] | select(.deployment_uuid == $u)][0].status // empty' /tmp/history.json)
+            case "$STATUS" in
+              finished|failed|cancelled|error) break ;;
+            esac
+          done
+          if [ "$STATUS" != "finished" ]; then
+            echo "::error::Відкат $UUID не завершився (статус: ${STATUS:-таймаут}). На сервері лишився попередній контейнер; лог - у Coolify."
+            exit 1
+          fi
+          DEPLOYED=$(jq -r --arg u "$UUID" '[(.deployments // [])[] | select(.deployment_uuid == $u)][0].commit // empty' /tmp/history.json)
+          case "$TARGET" in
+            "${DEPLOYED:-none}"*) ;;
+            *)
+              echo "::error::Coolify викотив ${DEPLOYED:-невідомий коміт}, а не ${TARGET}."
+              exit 1
+              ;;
+          esac
+          for _ in 1 2 3 4 5 6; do
+            HCODE=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL") || HCODE="000"
+            [ "$HCODE" = "200" ] && break
+            sleep 10
+          done
+          if [ "$HCODE" != "200" ]; then
+            echo "::error::Відкат $UUID finished на ${TARGET:0:9}, але $HEALTH_URL віддає $HCODE."
+            exit 1
+          fi
+          echo "Прод відкочено на ${TARGET:0:9} ($UUID), /health 200."
+          echo "Прод відкочено на \`${TARGET:0:9}\`, \`/health\` 200." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Повернути HEAD у Coolify
+        # Як у deploy-api.yml: інакше ручний деплой з UI збирав би старий коміт.
+        if: always() && steps.order.outputs.pinned == 'true'
+        run: |
+          set -uo pipefail
+          BASE="${COOLIFY_URL%/}"
+          CODE=$(curl -sS -X PATCH -o /tmp/unpin.txt -w '%{http_code}' --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
+            --data '{"git_commit_sha":"HEAD"}' \
+            "$BASE/api/v1/applications/$APP_UUID") || CODE="000"
+          case "$CODE" in
+            2??) echo "Coolify знову збирає голову main." ;;
+            *)
+              head -c 300 /tmp/unpin.txt | tr -d '\r' | sed 's/^/| /' || true
+              echo "::error::Не вдалося повернути git_commit_sha=HEAD (HTTP $CODE). Виправити в Coolify: Configuration -> Git Source -> Commit SHA."
+              exit 1
+              ;;
+          esac
