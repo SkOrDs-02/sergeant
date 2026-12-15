@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { Badge } from "@shared/components/ui/Badge";
 import { Button } from "@shared/components/ui/Button";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { messages } from "@shared/i18n/uk";
@@ -12,6 +13,8 @@ import { captureException } from "../../../core/observability/sentry";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import {
   BUILTIN_PROGRAMS,
+  PROGRAM_EQUIPMENT_UK,
+  PROGRAM_LEVEL_UK,
   formatProgramExercisePlan,
   programExercisePlan,
   weekdayIndex,
@@ -118,6 +121,18 @@ export function Programs({
                           {prog.days}{" "}
                           {messages.fizruk.programs.daysPerWeekSuffix}
                         </span>
+                        <Badge variant="neutral" tone="outline">
+                          <span className="sr-only">
+                            {messages.fizruk.programs.levelSrPrefix}{" "}
+                          </span>
+                          {PROGRAM_LEVEL_UK[prog.level]}
+                        </Badge>
+                        <Badge variant="neutral" tone="outline">
+                          <span className="sr-only">
+                            {messages.fizruk.programs.equipmentSrPrefix}{" "}
+                          </span>
+                          {PROGRAM_EQUIPMENT_UK[prog.equipment]}
+                        </Badge>
                       </div>
                       <p className="text-style-caption text-muted mt-1.5 leading-relaxed">
                         {prog.description}

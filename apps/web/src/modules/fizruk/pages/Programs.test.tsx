@@ -17,8 +17,18 @@
  * clock — proving the page reads the device day, not Kyiv's.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import { BUILTIN_PROGRAMS } from "@sergeant/fizruk-domain";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  within,
+} from "@testing-library/react";
+import {
+  BUILTIN_PROGRAMS,
+  PROGRAM_EQUIPMENT_UK,
+  PROGRAM_LEVEL_UK,
+} from "@sergeant/fizruk-domain";
 import type { FizrukData } from "@sergeant/fizruk-domain";
 
 const mockWeekdayIndex = vi.fn<() => number>(() => 0);
@@ -75,6 +85,26 @@ describe("Programs page", () => {
     for (const prog of BUILTIN_PROGRAMS) {
       expect(screen.getAllByText(prog.name).length).toBeGreaterThan(0);
     }
+  });
+
+  it("показує на кожній картці мітки рівня й обладнання з контекстом для скрінрідера", () => {
+    render(<Programs {...baseProps()} />);
+    for (const prog of BUILTIN_PROGRAMS) {
+      const card = screen
+        .getByRole("heading", { name: prog.name })
+        .closest(".rounded-panel") as HTMLElement;
+      expect(card.textContent).toContain(
+        `Рівень: ${PROGRAM_LEVEL_UK[prog.level]}`,
+      );
+      expect(card.textContent).toContain(
+        `Обладнання: ${PROGRAM_EQUIPMENT_UK[prog.equipment]}`,
+      );
+    }
+    const kettlebell = screen
+      .getByRole("heading", { name: "Гиря: все тіло" })
+      .closest(".rounded-panel") as HTMLElement;
+    expect(within(kettlebell).getByText("Гиря")).toBeTruthy();
+    expect(within(kettlebell).getByText("Початковий")).toBeTruthy();
   });
 
   it("shows an Активувати CTA for an inactive program", () => {
