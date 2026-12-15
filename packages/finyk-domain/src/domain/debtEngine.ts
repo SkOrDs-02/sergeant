@@ -170,7 +170,8 @@ function resolveLinks(
   }
   return [...byOperation.values()].map((id) => {
     const meta = txLinks?.[id];
-    if (meta) return { role: meta.role, amount: Math.abs(meta.amount || 0) };
+    if (meta)
+      return { role: meta.role, amount: Math.abs(finiteUah(meta.amount)) };
     const tx = index.get(id);
     if (!tx) return { role: "source" as LinkedTxRole, amount: 0 };
     return { role: fallbackRole(tx), amount: toAmountUAH(tx) };
@@ -184,6 +185,12 @@ function sumByRole(
   return links
     .filter((link) => link.role === role)
     .reduce((sum, link) => sum + link.amount, 0);
+}
+
+/** Сума з файлу бекапу чи старого блоба може бути нечисловою: тоді 0, не NaN. */
+function finiteUah(value: unknown): number {
+  const n = Number(value || 0);
+  return Number.isFinite(n) ? n : 0;
 }
 
 function roundHryvnia(value: number): number {
@@ -324,7 +331,7 @@ export function getDebtEffectiveTotal(
   transactions: readonly Tx[] = [],
 ): number {
   const base = Math.max(
-    Number(debt?.totalAmount || 0),
+    finiteUah(debt?.totalAmount),
     getDebtSourced(debt, transactions),
   );
   return roundHryvnia(base + getDebtOriginated(debt, transactions));
@@ -359,7 +366,7 @@ export function getReceivableEffectiveTotal(
   transactions: readonly Tx[] = [],
 ): number {
   const base = Math.max(
-    Number(receivable?.amount || 0),
+    finiteUah(receivable?.amount),
     getReceivableSourced(receivable, transactions),
   );
   return roundHryvnia(base + getReceivableOriginated(receivable, transactions));
