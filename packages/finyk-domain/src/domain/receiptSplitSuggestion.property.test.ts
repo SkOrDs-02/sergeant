@@ -146,8 +146,12 @@ describe("mapReceiptItemToCategory: ворожі назви", () => {
     "Вино безалкогольне червоне",
     "Пиво Оболонь безалкогольне",
     "Напій безалкогольний",
-  ])("«%s» не алкоголь", (name) => {
+    "Пиво Stella Artois б/а 0,5л",
+  ])("«%s» не алкоголь, і зі слагом пива теж", (name) => {
     expect(mapReceiptItemToCategory({ name, priceKop: 1 })).not.toBe("alcohol");
+    expect(
+      mapReceiptItemToCategory({ name, priceKop: 1, categorySlug: "pyvo" }),
+    ).not.toBe("alcohol");
   });
 
   it.each(["Пиво Львівське світле", "Вино біле сухе", "Горілка 0,5л"])(
