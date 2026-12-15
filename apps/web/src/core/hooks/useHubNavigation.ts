@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { routeViewTransition } from "@shared/lib/ui/viewTransition";
 import { useSyncedFromKey } from "@shared/hooks/useSyncedFromKey";
 import { isHubModuleId, type HubModuleId } from "@shared/lib/modules/hubNav";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -108,12 +107,20 @@ export function useHubNavigation(): HubNavigation {
     "module-enter" | "hub-enter"
   >("module-enter");
 
+  // AI-DANGER: без View Transitions між хабом і модулем. Обидві спроби
+  // (репорти власника 2026-12-15) ламали навігацію:
+  // - власний `document.startViewTransition` + `flushSync` не чекав
+  //   data-роутер (lazy-маршрут, `startTransition`): анімувався модуль у
+  //   модуль, хаб підмінявся під накладкою, тапи доїжджали до хаба;
+  // - `navigate(to, { viewTransition: true })` чекає повного рендеру
+  //   цільового екрана, і весь цей час браузер тримає заморожений кадр:
+  //   на телефоні з реальними даними ~5 с без відгуку.
+  // `flushSync` теж не варіант: у `<Outlet />` немає власної межі
+  // Suspense, і будь-яке довантаження показало б порожній екран.
+  // Вхідна анімація лишається CSS-класом `moduleAnimClass`, а
+  // `activeModule` синхронізує `useSyncedFromKey` у рендері коміту маршруту.
   const goToHub = useCallback(() => {
-    // R2-V-1/V-2 · модуль морфиться назад у плитку хаба. Перехід стартує
-    // роутер, коли хаб готовий (див. AI-DANGER у `viewTransition.ts`);
-    // `activeModule` і клас анімації синхронізує `useSyncedFromKey` нижче
-    // в тому ж рендері, де комітиться маршрут.
-    navigate("/", { replace: false, viewTransition: routeViewTransition() });
+    navigate("/", { replace: false });
   }, [navigate]);
 
   const goBackOrHub = useCallback(() => {
@@ -124,7 +131,7 @@ export function useHubNavigation(): HubNavigation {
       return;
     }
     // Fresh entry / deep link with no in-app history — land on the hub.
-    navigate("/", { replace: false, viewTransition: routeViewTransition() });
+    navigate("/", { replace: false });
   }, [navigate]);
 
   const goToModuleSettings = useCallback(
@@ -177,13 +184,7 @@ export function useHubNavigation(): HubNavigation {
         module: typedId,
         source: opts.source ?? "other",
       });
-      // R2-V-1/V-2 · плитка хаба морфиться в шапку модуля через спільні
-      // `view-transition-name`. Перехід, як і в `goToHub`, стартує роутер,
-      // коли чанк модуля завантажено; стан підтягує `useSyncedFromKey`.
-      navigate(`/${typedId}${pathSuffix}`, {
-        replace: false,
-        viewTransition: routeViewTransition(),
-      });
+      navigate(`/${typedId}${pathSuffix}`, { replace: false });
     },
     [navigate],
   );

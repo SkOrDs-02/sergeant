@@ -1011,9 +1011,10 @@
 
 /* ── R2-V-1 / V-2 · Hub ↔ module view transitions ───────────────────── */
 /*
- * The hub↔module swap runs as a React Router view transition
- * (`navigate(to, { viewTransition })` in `useHubNavigation`, gated by
- * `shared/lib/ui/viewTransition.ts`).
+ * Зараз НЕ використовується: навігація хаб ↔ модуль ходить без View
+ * Transitions (причина в AI-DANGER біля `goToHub` у `useHubNavigation`).
+ * Правила нижче й `view-transition-name` у `ModuleHeader` інертні, доки
+ * ніхто не викликає `document.startViewTransition`.
  *
  * V-1 — the root snapshots crossfade (browser default), tuned here to a
  *        calm 260ms ease so the surface change reads as one motion rather
@@ -1022,10 +1023,8 @@
  *        `sgt-module-<id>` name, so the browser morphs the tile's bounds
  *        into the header (container-transform) and back on exit.
  *
- * The JS gate already skips the transition under `prefers-reduced-motion`,
- * but we defensively neutralise the animations
- * in CSS too — both for the OS setting and the in-app
- * `.simulate-reduced-motion` toggle — so a snapshot can never animate.
+ * Under `prefers-reduced-motion` and the in-app `.simulate-reduced-motion`
+ * toggle the animations are neutralised, so a snapshot can never animate.
  */
 ::view-transition-group(root) {
   animation-duration: 260ms;
