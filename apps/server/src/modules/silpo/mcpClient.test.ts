@@ -28,6 +28,7 @@ import {
   SILPO_REFUSAL_LOG_MAX_CHARS,
   __silpoMcpTestHooks,
 } from "./mcpClient.js";
+import { summarizeRpcIssues } from "./mcpProtocolContext.js";
 
 function jsonResponse(
   body: unknown,
@@ -218,6 +219,70 @@ describe("callMcpTool", () => {
       step: "tools/call",
       detail: message,
     });
+  });
+
+  it("-32602 з zod-issues: коди й шляхи полів без значень і без message", async () => {
+    const issues = [
+      {
+        origin: "string",
+        code: "invalid_format",
+        format: "uuid",
+        path: ["products", 0, "productId"],
+        message: "Invalid UUID: Молоко 2,5%",
+      },
+      {
+        origin: "string",
+        code: "invalid_format",
+        format: "uuid",
+        path: ["products", 1, "productId"],
+        message: "Invalid UUID",
+      },
+      {
+        code: "invalid_type",
+        expected: "number",
+        path: ["products", 1, "quantity"],
+        message: "Invalid input: expected number, received string",
+      },
+    ];
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          jsonrpc: "2.0",
+          id: 2,
+          error: {
+            code: -32602,
+            message: `MCP error -32602: Invalid arguments for tool silpo_add_or_update_cart_products: ${JSON.stringify(issues, null, 2)}`,
+          },
+        }),
+      );
+
+    const result = await callMcpTool({
+      accessToken: "token-abc",
+      toolName: "silpo_add_or_update_cart_products",
+      schema,
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.issues).toBe(
+      "invalid_format:uuid@products.#.productId x2, invalid_type:number@products.#.quantity",
+    );
+    expect(result.error.issues).not.toContain("Молоко");
+  });
+
+  it("summarizeRpcIssues: без JSON-масиву issues нічого не вигадує", () => {
+    expect(summarizeRpcIssues("Invalid params")).toBeUndefined();
+    expect(summarizeRpcIssues("bad [not json]")).toBeUndefined();
+    expect(
+      summarizeRpcIssues('tool [x]: [{"code":"too_small","path":["q"]}]'),
+    ).toBe("too_small@q");
+    expect(summarizeRpcIssues('[{"message":"no code"}]')).toBeUndefined();
+    expect(
+      summarizeRpcIssues('[{"code":"custom","path":["a b c; drop"]}]'),
+    ).toBe("custom@");
   });
 
   it("HTTP 4xx на initialize: protocol_error теж несе тулу, крок і статус", async () => {

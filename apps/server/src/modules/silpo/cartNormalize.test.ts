@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeApplyArgs,
   decodeLagerId,
   deriveUnit,
   encodeLagerId,
@@ -374,5 +375,39 @@ describe("normalizeCartDetail", () => {
   it("returns null (schema drift) when the raw payload isn't an object at all", () => {
     expect(normalizeCartDetail("not-an-object")).toBeNull();
     expect(normalizeCartDetail(null)).toBeNull();
+  });
+});
+
+describe("describeApplyArgs", () => {
+  const UUID_A = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  const UUID_B = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
+
+  it("лише лічильники: UUID-патерн тули по кожному id і дробові кількості", () => {
+    const shape = describeApplyArgs(UUID_A, [
+      {
+        ref: { productId: UUID_A, companyId: UUID_B, branchId: UUID_B },
+        quantity: 2,
+      },
+      {
+        ref: { productId: "795319", companyId: UUID_B, branchId: "42" },
+        quantity: 0.6,
+      },
+    ]);
+    expect(shape).toBe(
+      "lines=2 cartIdUuid=1 productIdNotUuid=1 companyIdNotUuid=0 branchIdNotUuid=1 fractionalQty=1",
+    );
+  });
+
+  it("UUID без версії й варіанта RFC теж не проходить патерн тули", () => {
+    const sequential = "00000000-0000-0000-0000-00000000002a";
+    const shape = describeApplyArgs(sequential, [
+      {
+        ref: { productId: sequential, companyId: UUID_A, branchId: UUID_A },
+        quantity: 1,
+      },
+    ]);
+    expect(shape).toContain("cartIdUuid=0");
+    expect(shape).toContain("productIdNotUuid=1");
+    expect(shape).not.toContain(sequential);
   });
 });

@@ -416,3 +416,33 @@ export function normalizeCartDetail(
     itemsDropped,
   };
 }
+
+/** Той самий UUID-патерн, що в `inputSchema` тул кошика (`tools-list.json`). */
+const SILPO_UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+
+/**
+ * Форма запиту `silpo_add_or_update_cart_products` без жодного значення:
+ * скільки рядків, скільки id не проходять UUID-патерн тули, скільки дробових
+ * кількостей. Йде в Sentry поруч із `issues`, коли Сільпо відкинув запит, щоб
+ * відрізнити «наші id не того формату» від «не та кількість» (Hard Rule #21:
+ * лише лічильники).
+ */
+export function describeApplyArgs(
+  shoppingCartId: string,
+  lines: Array<{ ref: SelectionRef; quantity: number }>,
+): string {
+  const notUuid = (pick: (ref: SelectionRef) => string) =>
+    lines.filter(({ ref }) => !SILPO_UUID_RE.test(pick(ref))).length;
+  const fractional = lines.filter(
+    ({ quantity }) => !Number.isInteger(quantity),
+  ).length;
+  return [
+    `lines=${lines.length}`,
+    `cartIdUuid=${SILPO_UUID_RE.test(shoppingCartId) ? 1 : 0}`,
+    `productIdNotUuid=${notUuid((r) => r.productId)}`,
+    `companyIdNotUuid=${notUuid((r) => r.companyId)}`,
+    `branchIdNotUuid=${notUuid((r) => r.branchId)}`,
+    `fractionalQty=${fractional}`,
+  ].join(" ");
+}
