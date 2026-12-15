@@ -1832,6 +1832,679 @@
       "description": "Стань широко, носки назовні, візьмись за гриф усередині ніг. Штовхай підлогу ногами, тримаючи гриф близько до тіла, і випрямись. Типова помилка: підіймати таз раніше за плечі на старті."
     },
     {
+      "id": "kettlebell_press_one_arm",
+      "name": {
+        "uk": "Жим гирі однією рукою стоячи",
+        "en": "One-arm Kettlebell Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "trapezius", "obliques"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["жим гирі стоячи", "військовий жим з гирею"],
+      "description": "Візьми гирю в положення на грудях, лікоть притиснутий, кулак на рівні ключиці. Видихни, вижми гирю вертикально вгору до повного випрямлення руки і опусти назад. Типова помилка: прогинатися в попереку."
+    },
+    {
+      "id": "kettlebell_push_press",
+      "name": {
+        "uk": "Швунг гирі",
+        "en": "Kettlebell Push Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "quadriceps", "gluteus_maximus"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["швунговий жим гирі", "жим гирі з підсідом"],
+      "description": "Гиря на грудях, ноги на ширині плечей. Злегка присядь і різко випрями ноги, використовуючи імпульс, щоб вижати гирю вгору. Опусти її на груди. Типова помилка: починати рух руками замість ніг."
+    },
+    {
+      "id": "kettlebell_bottoms_up_press",
+      "name": {
+        "uk": "Жим гирі дном догори",
+        "en": "Bottoms-up Kettlebell Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "forearms", "trapezius"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["жим гирі догори дном", "баланс гирі", "bottoms-up press"],
+      "description": "Тримай гирю за ручку дном догори біля плеча, зап'ястя пряме. Вижми гирю вгору, не даючи їй хитатися, і повільно опусти. Типова помилка: брати вагу, при якій зап'ястя падає і гиря перекидається."
+    },
+    {
+      "id": "kettlebell_floor_press",
+      "name": {
+        "uk": "Жим гирі лежачи на підлозі",
+        "en": "Kettlebell Floor Press"
+      },
+      "primaryGroup": "chest",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["triceps", "front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["флор-прес з гирею", "жим гирі з підлоги"],
+      "description": "Ляж на спину, ноги зігнуті, гиря в руці біля плеча. Вижми гирю вгору над грудьми і опусти, поки трицепс торкнеться підлоги. Типова помилка: розводити лікоть далеко в сторону від корпусу."
+    },
+    {
+      "id": "kettlebell_row_one_arm",
+      "name": {
+        "uk": "Тяга гирі в нахилі однією рукою",
+        "en": "One-arm Kettlebell Row"
+      },
+      "primaryGroup": "back",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rhomboids"],
+        "secondary": ["biceps", "rear_deltoid", "erector_spinae"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["гиря в нахилі", "тяга гирі однією рукою"],
+      "description": "Нахились із прямою спиною, вільною рукою обіпрись на опору, гиря висить у другій руці. Потягни гирю до пояса, зводячи лопатку, і опусти. Типова помилка: розвертати корпус ривком для набору висоти."
+    },
+    {
+      "id": "kettlebell_renegade_row",
+      "name": {
+        "uk": "Тяга гирі з упору лежачи",
+        "en": "Kettlebell Renegade Row"
+      },
+      "primaryGroup": "back",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rhomboids"],
+        "secondary": ["rectus_abdominis", "obliques", "biceps", "rear_deltoid"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["ренегат-тяга", "тяга гирі в упорі", "renegade row"],
+      "description": "Стань в упор лежачи на ручки двох гир, ноги ширше плечей. Потягни одну гирю до пояса, не розвертаючи таз, опусти і повтори другою рукою. Типова помилка: гойдати корпус із боку в бік."
+    },
+    {
+      "id": "kettlebell_halo",
+      "name": {
+        "uk": "Гало з гирею",
+        "en": "Kettlebell Halo"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid", "rear_deltoid"],
+        "secondary": ["trapezius", "triceps", "obliques"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["обведення гирі навколо голови", "гало"],
+      "description": "Тримай гирю дном догори обома руками біля грудей. Проведи її колом навколо голови, не торкаючись, і поверни на груди, потім змінюй напрямок. Типова помилка: відхиляти голову й корпус назад."
+    },
+    {
+      "id": "kettlebell_windmill",
+      "name": {
+        "uk": "Вітряк з гирею",
+        "en": "Kettlebell Windmill"
+      },
+      "primaryGroup": "core",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": [
+          "rectus_abdominis",
+          "erector_spinae",
+          "gluteus_maximus",
+          "hamstrings"
+        ]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["вітряк", "нахил із гирею над головою"],
+      "description": "Тримай гирю на випрямленій руці над головою, стопи ширше плечей, носки вбік. Зсувай таз убік і нахиляйся до підлоги, дивлячись на гирю, потім повернись. Типова помилка: згинати спину замість відведення таза."
+    },
+    {
+      "id": "kettlebell_figure_eight",
+      "name": {
+        "uk": "Вісімка з гирею",
+        "en": "Kettlebell Figure-eight"
+      },
+      "primaryGroup": "core",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques", "rectus_abdominis"],
+        "secondary": ["erector_spinae", "gluteus_maximus", "forearms"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": [
+        "вісімка між ніг",
+        "перекладання гирі між ніг",
+        "kettlebell figure 8"
+      ],
+      "description": "Стань широко, зігни коліна, нахили корпус із прямою спиною. Проводь гирю вісімкою навколо ніг, передаючи з руки в руку під коліном. Типова помилка: округляти спину під час перехоплення."
+    },
+    {
+      "id": "kettlebell_side_bend",
+      "name": {
+        "uk": "Нахили вбік з гирею",
+        "en": "Kettlebell Side Bend"
+      },
+      "primaryGroup": "core",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["erector_spinae", "forearms"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["бокові нахили з гирею", "нахили в сторону з обтяженням"],
+      "description": "Стань рівно, гиря в одній руці вздовж тіла, друга рука за головою. Нахились у бік гирі, ковзаючи нею вздовж ноги, і поверни корпус у вертикаль. Типова помилка: нахилятися уперед чи назад."
+    },
+    {
+      "id": "kettlebell_suitcase_deadlift",
+      "name": {
+        "uk": "Станова тяга гирі збоку",
+        "en": "Kettlebell Suitcase Deadlift"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["obliques", "erector_spinae", "forearms"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["тяга гирі валізою", "суїткейс-тяга", "suitcase deadlift"],
+      "description": "Постав гирю збоку біля стопи, візьмись однією рукою і сядь тазом назад. Підведись, випрямляючи ноги, і не дай корпусу нахилитися вбік під вагою. Опусти гирю. Типова помилка: хилитися в бік гирі."
+    },
+    {
+      "id": "kettlebell_glute_bridge",
+      "name": {
+        "uk": "Ягідний місток з гирею",
+        "en": "Kettlebell Glute Bridge"
+      },
+      "primaryGroup": "glutes",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius", "erector_spinae"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["місток із гирею на тазі", "ягідний міст з обтяженням"],
+      "description": "Ляж на спину, коліна зігнуті, гиря лежить на тазі, ти притримуєш її руками. Підніми таз до прямої лінії плечі-коліна, стисни сідниці й повільно опусти. Типова помилка: прогинатися в попереку нагорі."
+    },
+    {
+      "id": "kettlebell_rack_lunge",
+      "name": {
+        "uk": "Випади з гирею на грудях",
+        "en": "Kettlebell Front Rack Lunge"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus"],
+        "secondary": ["adductors", "hamstrings", "obliques"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["випади з гирею біля грудей", "випади з гирею в стійці"],
+      "description": "Тримай гирю в рек-позиції: гиря лежить на передпліччі біля плеча, лікоть притиснутий. Зроби крок назад і опустись, поки заднє коліно майже торкнеться підлоги, і поверни ногу. Типова помилка: переносити вагу на носок передньої ноги."
+    },
+    {
+      "id": "kettlebell_cossack_squat",
+      "name": {
+        "uk": "Козацьке присідання з гирею",
+        "en": "Kettlebell Cossack Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "adductors"],
+        "secondary": ["gluteus_maximus", "hamstrings", "gluteus_medius"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["присідання вбік з гирею", "бічне присідання з гирею"],
+      "description": "Стань широко, гиря біля грудей. Перенеси вагу на одну ногу, присядь глибоко, а друга нога лишається прямою з носком догори. Підведись і повтори в інший бік. Типова помилка: відривати п'яту опорної ноги."
+    },
+    {
+      "id": "kettlebell_front_squat",
+      "name": {
+        "uk": "Фронтальне присідання з двома гирями",
+        "en": "Double Kettlebell Front Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus"],
+        "secondary": ["adductors", "erector_spinae", "rectus_abdominis"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": [
+        "присідання з двома гирями",
+        "присідання з гирями на грудях",
+        "double kettlebell squat"
+      ],
+      "description": "Тримай дві гирі в стійці біля грудей, лікті притиснуті до корпусу. Присядь до паралелі стегон з підлогою, тримаючи груди піднятими, і підведись. Типова помилка: опускати лікті й завалювати корпус уперед."
+    },
+    {
+      "id": "kettlebell_swing_one_arm",
+      "name": {
+        "uk": "Свінг гирі однією рукою",
+        "en": "One-arm Kettlebell Swing"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["erector_spinae", "obliques", "quadriceps", "forearms"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["одноручний свінг", "мах гирі однією рукою"],
+      "description": "Стань ширше плечей, гиря між ногами, одна рука за ручку. Різким рухом тазу вперед викинь гирю до рівня грудей, не напружуючи руку, і дай їй повернутися між ноги. Типова помилка: розвертати корпус услід за гирею."
+    },
+    {
+      "id": "kettlebell_snatch",
+      "name": {
+        "uk": "Ривок гирі однією рукою",
+        "en": "Kettlebell Snatch"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings", "trapezius"],
+        "secondary": [
+          "front_deltoid",
+          "quadriceps",
+          "erector_spinae",
+          "forearms"
+        ]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["ривок гирі", "снетч з гирею"],
+      "description": "Почни як свінг: гиря між ногами, поштовх тазом. Протягни гирю по короткій дузі вгору і зафіксуй її над головою на прямій руці, потім опусти. Типова помилка: широка дуга, що б'є по передпліччю."
+    },
+    {
+      "id": "kettlebell_clean_and_press",
+      "name": {
+        "uk": "Взяття і жим гирі",
+        "en": "Kettlebell Clean and Press"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "front_deltoid", "quadriceps"],
+        "secondary": ["hamstrings", "triceps", "trapezius", "rectus_abdominis"]
+      },
+      "equipment": ["kettlebell"],
+      "aliases": ["клін і жим гирі", "взяття на груди і жим"],
+      "description": "Підніми гирю з підлоги на груди рухом тазу, потім вижми її вгору над головою. Опусти гирю на груди, а звідти назад між ноги. Типова помилка: починати жим, не зафіксувавши гирю біля грудей."
+    },
+    {
+      "id": "band_face_pull",
+      "name": {
+        "uk": "Тяга резинки до обличчя",
+        "en": "Band Face Pull"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["rhomboids", "trapezius", "upper_back"]
+      },
+      "equipment": ["band"],
+      "aliases": ["фейс-пул з резинкою", "тяга гумки до обличчя"],
+      "description": "Закріпи резинку на рівні очей, візьми кінці обома руками і відійди, щоб вона натягнулась. Потягни кінці до обличчя, розводячи лікті в сторони, і повернись. Типова помилка: відхиляти корпус назад."
+    },
+    {
+      "id": "band_front_raise",
+      "name": {
+        "uk": "Підйом резинки перед собою",
+        "en": "Band Front Raise"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid"],
+        "secondary": ["pectoralis_major", "trapezius"]
+      },
+      "equipment": ["band"],
+      "aliases": ["підйом гумки перед собою", "фронтальний мах з резинкою"],
+      "description": "Стань на середину резинки, кінці в руках уздовж стегон. Підніми прямі руки перед собою до рівня плечей і повільно опусти. Типова помилка: розгойдувати корпус, щоб допомогти руху."
+    },
+    {
+      "id": "band_overhead_press",
+      "name": {
+        "uk": "Жим резинки над головою",
+        "en": "Band Overhead Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "trapezius"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "жим гумки стоячи",
+        "жим із резинкою над головою",
+        "band shoulder press"
+      ],
+      "description": "Стань на резинку, кінці візьми біля плечей. Вижми руки вгору до повного випрямлення над головою і повільно опусти. Типова помилка: прогинатися в попереку, коли опір зростає у верхній точці."
+    },
+    {
+      "id": "band_external_rotation",
+      "name": {
+        "uk": "Зовнішня ротація плеча з резинкою",
+        "en": "Band External Rotation"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["upper_back", "rhomboids"]
+      },
+      "equipment": ["band"],
+      "aliases": ["ротація плеча з гумкою", "ротатори з гумкою"],
+      "description": "Закріпи резинку на рівні ліктя, лікоть зігнутий на 90 градусів і притиснутий до боку. Відведи передпліччя назовні, не відриваючи лікоть, і поверни. Типова помилка: відводити лікоть від корпусу."
+    },
+    {
+      "id": "band_straight_arm_pulldown",
+      "name": {
+        "uk": "Тяга резинки прямими руками",
+        "en": "Band Straight-arm Pulldown"
+      },
+      "primaryGroup": "back",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi"],
+        "secondary": ["triceps", "rear_deltoid", "rectus_abdominis"]
+      },
+      "equipment": ["band"],
+      "aliases": ["пуловер з резинкою", "тяга гумки прямими руками"],
+      "description": "Закріпи резинку вгорі, візьми кінці прямими руками, корпус злегка нахилений. Потягни руки вниз до стегон, не згинаючи лікті, і повільно поверни вгору. Типова помилка: згинати руки, перетворюючи рух на тягу."
+    },
+    {
+      "id": "band_single_arm_row",
+      "name": {
+        "uk": "Тяга резинки однією рукою стоячи",
+        "en": "Single-arm Band Row"
+      },
+      "primaryGroup": "back",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rhomboids"],
+        "secondary": ["biceps", "rear_deltoid", "obliques"]
+      },
+      "equipment": ["band"],
+      "aliases": ["тяга гумки однією рукою", "одноручна тяга з резинкою"],
+      "description": "Закріпи резинку на рівні грудей, візьми кінець однією рукою і відійди. Потягни лікоть назад до пояса, зводячи лопатку, і повільно поверни. Типова помилка: розвертати корпус услід за рукою."
+    },
+    {
+      "id": "band_squat",
+      "name": {
+        "uk": "Присідання з резинкою",
+        "en": "Band Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus"],
+        "secondary": ["hamstrings", "adductors", "erector_spinae"]
+      },
+      "equipment": ["band"],
+      "aliases": ["присід із гумкою", "присідання з опором резинки"],
+      "description": "Стань на резинку, кінці візьми біля плечей. Присядь до паралелі стегон з підлогою, тримаючи спину рівною, і підведись, долаючи опір. Типова помилка: заводити коліна всередину під натягом."
+    },
+    {
+      "id": "band_leg_extension",
+      "name": {
+        "uk": "Розгинання ноги з резинкою",
+        "en": "Band Leg Extension"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["adductors"]
+      },
+      "equipment": ["band"],
+      "aliases": ["розгинання коліна з гумкою", "квадрицепс із гумкою"],
+      "description": "Сядь на стілець, резинка закріплена ззаду на рівні гомілки і накинута на щиколотку. Розігни коліно до повного випрямлення ноги і повільно зігни. Типова помилка: відхилятися назад, щоб допомогти руху."
+    },
+    {
+      "id": "band_hip_thrust",
+      "name": {
+        "uk": "Ягідний місток із резинкою",
+        "en": "Band Hip Thrust"
+      },
+      "primaryGroup": "glutes",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius"]
+      },
+      "equipment": ["band", "bench"],
+      "aliases": [
+        "місток з гумкою на стегнах",
+        "ягідний міст з опором резинки"
+      ],
+      "description": "Обіпрись лопатками об лаву, резинку натягни через таз і закріпи під стопами або за опору. Підіймай таз до прямої лінії корпусу, стисни сідниці і повільно опусти. Типова помилка: прогинатися в попереку нагорі."
+    },
+    {
+      "id": "band_standing_hip_abduction",
+      "name": {
+        "uk": "Відведення ноги вбік із резинкою стоячи",
+        "en": "Band Standing Hip Abduction"
+      },
+      "primaryGroup": "glutes",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["gluteus_maximus", "abductors"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "махи ногою вбік з гумкою",
+        "відведення стегна з резинкою",
+        "band hip abduction"
+      ],
+      "description": "Стань біля опори, резинка над щиколотками. Відведи ногу вбік, тримаючи корпус вертикально і носок уперед, і повільно поверни. Типова помилка: нахиляти корпус у протилежний бік."
+    },
+    {
+      "id": "band_seated_hip_abduction",
+      "name": {
+        "uk": "Розведення колін сидячи з резинкою",
+        "en": "Band Seated Hip Abduction"
+      },
+      "primaryGroup": "glutes",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["abductors", "gluteus_maximus"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "розведення колін із гумкою",
+        "відведення стегон сидячи",
+        "seated band abduction"
+      ],
+      "description": "Сядь на край стільця, резинка над колінами, стопи на підлозі. Розведи коліна в сторони проти опору, стисни сідниці і повільно зведи назад. Типова помилка: відхилятися на спинку стільця."
+    },
+    {
+      "id": "band_hip_adduction",
+      "name": {
+        "uk": "Зведення ноги з резинкою",
+        "en": "Band Hip Adduction"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["quadriceps"]
+      },
+      "equipment": ["band"],
+      "aliases": ["зведення стегна з гумкою", "привідні м'язи з резинкою"],
+      "description": "Закріпи резинку біля підлоги і накинь на щиколотку ближньої ноги, стань боком до кріплення. Зведи ногу поперек перед опорною і повільно поверни. Типова помилка: розвертати таз услід за ногою."
+    },
+    {
+      "id": "band_pull_through",
+      "name": {
+        "uk": "Протяжка з резинкою між ніг",
+        "en": "Band Pull-through"
+      },
+      "primaryGroup": "glutes",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings"],
+        "secondary": ["erector_spinae", "gluteus_medius"]
+      },
+      "equipment": ["band"],
+      "aliases": ["протяжка гумки між ніг", "тяга резинки між ніг"],
+      "description": "Закріпи резинку біля підлоги, стань спиною до неї, кінці візьми між ніг. Нахились у тазі з прямою спиною, а потім випрями таз уперед, стискаючи сідниці. Типова помилка: згинати спину замість відведення таза."
+    },
+    {
+      "id": "band_pushup",
+      "name": {
+        "uk": "Віджимання з резинкою на спині",
+        "en": "Band-resisted Push-up"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["triceps", "front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["band", "bodyweight"],
+      "aliases": [
+        "віджимання з опором резинки",
+        "віджимання з гумкою",
+        "band push-up"
+      ],
+      "description": "Пропусти резинку за спину і візьми її кінці в долоні. Прийми упор лежачи, опустись і відіжмись, долаючи додатковий опір. Типова помилка: розводити лікті строго в сторони."
+    },
+    {
+      "id": "band_chest_fly",
+      "name": {
+        "uk": "Зведення рук з резинкою",
+        "en": "Band Chest Fly"
+      },
+      "primaryGroup": "chest",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["band"],
+      "aliases": ["розводка з гумкою", "розведення рук резинкою"],
+      "description": "Закріпи резинку за спиною на рівні грудей, кінці в руках, лікті злегка зігнуті. Зведи руки перед грудьми по дузі і повільно розведи. Типова помилка: згинати лікті, перетворюючи рух на жим."
+    },
+    {
+      "id": "band_kneeling_crunch",
+      "name": {
+        "uk": "Скручування на колінах із резинкою",
+        "en": "Band Kneeling Crunch"
+      },
+      "primaryGroup": "core",
+      "met": 3.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "скручування з гумкою",
+        "складання тулуба на колінах з резинкою"
+      ],
+      "description": "Закріпи резинку вгорі, встань на коліна обличчям до неї, кінці тримай біля голови. Скрути корпус вниз, зближуючи ребра з тазом, і повільно випрямись. Типова помилка: тягнути руками замість скручування корпусу."
+    },
+    {
+      "id": "band_woodchop",
+      "name": {
+        "uk": "Дроворуб із резинкою",
+        "en": "Band Woodchop"
+      },
+      "primaryGroup": "core",
+      "met": 3.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "front_deltoid", "erector_spinae"]
+      },
+      "equipment": ["band"],
+      "aliases": ["рубка дров з гумкою", "діагональна тяга резинки"],
+      "description": "Закріпи резинку вгорі збоку, візьми кінці двома руками. По діагоналі протягни руки через корпус вниз до протилежного стегна, повертаючи корпус, і повернись. Типова помилка: рухати лише руками."
+    },
+    {
+      "id": "band_shrug",
+      "name": {
+        "uk": "Шраги з резинкою",
+        "en": "Band Shrug"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["trapezius"],
+        "secondary": ["upper_back", "forearms"]
+      },
+      "equipment": ["band"],
+      "aliases": ["підйом плечей з гумкою", "шраги з опором резинки"],
+      "description": "Стань на резинку, кінці візьми в опущені вздовж тіла руки. Підніми плечі вгору до вух, не згинаючи лікті, затримайся і повільно опусти. Типова помилка: рухати плечима по колу."
+    },
+    {
+      "id": "band_tricep_kickback",
+      "name": {
+        "uk": "Відведення руки назад із резинкою",
+        "en": "Band Tricep Kickback"
+      },
+      "primaryGroup": "triceps",
+      "met": 3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["rear_deltoid"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "розгинання руки в нахилі з гумкою",
+        "кікбек з резинкою",
+        "band triceps kickback"
+      ],
+      "description": "Нахились із прямою спиною, лікоть притиснутий до боку, резинка закріплена під стопою або в другій руці. Розігни руку назад до повного випрямлення і поверни. Типова помилка: рухати плечем замість передпліччя."
+    },
+    {
       "id": "abductor_machine",
       "name": {
         "uk": "Відведення стегна в тренажері",
