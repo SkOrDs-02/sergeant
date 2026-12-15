@@ -126,6 +126,11 @@ jobs:
           # `needs:` джоби `deploy-api` у ci.yml, і всі чотири мусять бути
           # зеленими в одному check suite: успіхи з різних прогонів одного
           # коміту не складаються. Читати їх дає `checks: read`.
+          # checkout з `ref: refs/heads/main` прибиває `origin/main` до коміту
+          # прогону, тож голову `main` треба забрати окремо, інакше обхід
+          # нижче зупиниться на першому ж кроці. Репо публічне, токен не
+          # потрібен.
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
           DEPLOY_SHA="$TARGET_SHA"
           for SHA in $(git rev-list --first-parent --max-count=30 origin/main); do
             [ "$SHA" = "$TARGET_SHA" ] && break

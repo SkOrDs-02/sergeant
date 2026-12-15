@@ -246,6 +246,15 @@ test("викочується найновіший зелений коміт main
     plan,
     /git rev-list --first-parent --max-count=\d+ origin\/main/,
   );
+  assert.match(
+    plan,
+    /git fetch [^\n]*\+refs\/heads\/main:refs\/remotes\/origin\/main/,
+    "checkout прибиває origin/main до коміту прогону: без окремого fetch новіший коміт не видно",
+  );
+  assert.ok(
+    plan.indexOf("refs/remotes/origin/main") < plan.indexOf("git rev-list"),
+    "fetch голови main має стояти до обходу",
+  );
   assert.match(plan, /check-runs/);
   assert.match(plan, /conclusion == "success"/);
   assert.match(
