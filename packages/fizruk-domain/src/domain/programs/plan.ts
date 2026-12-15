@@ -58,6 +58,8 @@ export const PROGRAM_TIMED_EXERCISES: Readonly<
   hollow_hold: "hold",
   wall_sit: "hold",
   dead_hang: "hold",
+  side_plank: "hold",
+  l_sit: "hold",
   farmers_walk: "carry",
 };
 

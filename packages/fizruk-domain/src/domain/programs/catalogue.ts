@@ -9,6 +9,8 @@
  * `progressionKg` — kg to add per session for compound lifts.
  */
 
+import { BEGINNER_PROGRAMS } from "./catalogue.beginner.js";
+import { INTERMEDIATE_PROGRAMS } from "./catalogue.intermediate.js";
 import type { ProgramSessionPlan, TrainingProgramDef } from "./types.js";
 
 /**
@@ -425,6 +427,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       },
     },
   },
+  ...BEGINNER_PROGRAMS,
+  ...INTERMEDIATE_PROGRAMS,
 ];
 
 /**
