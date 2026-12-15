@@ -83,11 +83,30 @@ describe("categorizeTransaction: що маскується перед відпр
     expect(payload).not.toContain("4141111111111111");
   });
 
-  it("імена фізосіб в описі (невідомий MCC) НЕ маскуються: політика цього не обіцяє", async () => {
+  it("імʼя після маркера переказу маскується шаблоном, без userId (рішення 2026-12-15)", async () => {
     const { categorizeTransaction } = await import("./categorize.js");
 
     await categorizeTransaction(
       { description: "Від: Олена Ш.", amount: 50000, mcc: 0 },
+      "test-key",
+    );
+
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    const opts = generateMock.mock.calls[0]?.[0] as {
+      userId?: string;
+      messages: { content: string }[];
+    };
+    expect(opts.userId).toBeUndefined();
+    const sent = opts.messages.map((m) => m.content).join("\n");
+    expect(sent).toContain("Від: [особа]");
+    expect(sent).not.toContain("Олена");
+  });
+
+  it("імʼя в описі без маркера НЕ маскується: політика цього не обіцяє", async () => {
+    const { categorizeTransaction } = await import("./categorize.js");
+
+    await categorizeTransaction(
+      { description: "Олена Ш.", amount: 50000, mcc: 0 },
       "test-key",
     );
 

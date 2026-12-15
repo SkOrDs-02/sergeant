@@ -191,6 +191,36 @@ describe("nutrition refine-photo handler — Anthropic invocation", () => {
     expect(text).toContain("Скільки олії?");
   });
 
+  it("маскує пошту й телефон у відповідях на уточнення (клас А)", async () => {
+    anthropicMessages.mockResolvedValueOnce(
+      anthropicResponses.text('{"dishName":"Плов"}'),
+    );
+
+    await handler(
+      makeReq(
+        baseReq({
+          qna: [
+            {
+              question: "Де замовляв?",
+              answer: "у Олі, +380671234567, olya@example.com",
+            },
+          ],
+        }),
+      ),
+      makeRes(),
+    );
+
+    const payload = asRecord(anthropicMessages.mock.calls[0]?.[1]);
+    const messages = payload["messages"] as Array<{
+      content: Array<{ type: string; text?: string }>;
+    }>;
+    const text = messages[0]?.content.find((b) => b.type === "text")?.text;
+    expect(text).toContain("[phone]");
+    expect(text).toContain("[email]");
+    expect(text).not.toContain("+380671234567");
+    expect(text).not.toContain("olya@example.com");
+  });
+
   it("uses portion_grams as a fallback portion when the model omits one", async () => {
     anthropicMessages.mockResolvedValueOnce(
       anthropicResponses.text('{"dishName":"Салат"}'),

@@ -127,6 +127,9 @@ describe("my_profile: біометрія", () => {
     expect(bio.lines.every((l) => l.startsWith("  - [Здоровʼя] "))).toBe(true);
     expect(bio.lines.join("\n")).toContain("Зріст: 180 см");
     expect(bio.lines.join("\n")).toContain("Стать: жіноча");
+    // Модель бачить вік, а не дату народження (аудит 2026-12-15, M7).
+    expect(bio.lines.join("\n")).toMatch(/Вік: \d+ р\.$/m);
+    expect(bio.lines.join("\n")).not.toContain("1990");
     expect(bio.note).toBe("");
   });
 });

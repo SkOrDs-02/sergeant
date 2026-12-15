@@ -83,28 +83,46 @@ export function requireHealthConsent(
 }
 
 /**
- * Для ендпоінтів, де health — лише ОДНЕ необовʼязкове поле (`preferences.goal`
- * у рецептах і тижневому плані: «схуднути / набрати»). Блокувати їх заради
- * цього означало б зламати кулінарну фічу; тож без згоди поле мовчки
- * прибирається з тіла, а хендлер бере свій дефолт (`balanced`) — рецепти
- * працюють, лише без підлаштування під ціль.
+ * Для ендпоінтів, де health лежить у необовʼязкових полях, а ядро фічі
+ * кулінарне: `preferences.goal` («схуднути / набрати») у рецептах і тижневому
+ * плані та `targets` (денні цілі калорій і БЖВ) у тижневому плані. Блокувати
+ * їх заради цього означало б зламати кулінарну фічу; тож без згоди поля мовчки
+ * прибираються з тіла, а хендлер бере свій дефолт (`balanced`, без цілей):
+ * рецепти й план працюють, лише без підлаштування під ціль.
+ *
+ * AI-DANGER: `targets` це ті самі калорії, за які `day-plan` відповідає 403
+ * (`requireHealthConsent` у `routes/nutrition.ts`). Тижневий план отримав їх
+ * пізніше за гейт (D4), і до 2026-12-15 вони йшли в модель без згоди. Додаєш
+ * у тіло цих ендпоінтів нове поле про здоровʼя: допиши його сюди.
+ *
+ * `preferences.exclude` (що виключити, зокрема алергени) тут НЕ прибирається:
+ * мовчки викинути алерген із запиту небезпечніше, ніж передати його моделі.
  */
-export function scrubGoalWithoutHealthConsent(): (
+export function scrubHealthFieldsWithoutConsent(): (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => void {
   return (req, _res, next) => {
     const body = req.body as
-      { preferences?: Record<string, unknown> | null } | undefined;
-    const prefs = body?.preferences;
-    if (!prefs || typeof prefs !== "object" || !("goal" in prefs)) {
+      | { preferences?: Record<string, unknown> | null; targets?: unknown }
+      | undefined;
+    const prefs =
+      body?.preferences && typeof body.preferences === "object"
+        ? body.preferences
+        : null;
+    const hasGoal = prefs !== null && "goal" in prefs;
+    const hasTargets = body?.targets != null;
+    if (!body || (!hasGoal && !hasTargets)) {
       next();
       return;
     }
     void resolveHealthConsent((req as WithSessionUser).user?.id).then(
       (granted) => {
-        if (!granted) delete prefs["goal"];
+        if (!granted) {
+          if (hasGoal && prefs) delete prefs["goal"];
+          if (hasTargets) delete body.targets;
+        }
         next();
       },
     );

@@ -64,7 +64,7 @@ Vercel ──── apps/web (PWA)          Hetzner CX23 + Coolify
                                     └─ Redis 7.2
 ```
 
-Автодеплою на merge немає (ні для web, ні для API) — обидва деплоя вручну, `pnpm deploy:api` / `pnpm deploy:web`; розрив від `main` виміряй через `pnpm deploy:status`. Деталі — [`AGENTS.md § Прод не оновлюється сам`](../../../AGENTS.md).
+Прод оновлюється сам: web і лендінг викочує Vercel з `main`, бекенд викочує `deploy-api` після зеленого CI. Розрив від `main` виміряй через `pnpm deploy:status`; `pnpm deploy:api` / `pnpm deploy:web` з `--yes` лише запасний шлях. Деталі: [`deploy-pipeline.md`](../../operations/deploy/deploy-pipeline.md).
 
 Surface-і та їх deploy targets:
 
@@ -99,19 +99,21 @@ Surface-і та їх deploy targets:
 git checkout main && git pull origin main
 git checkout -b hotfix/$(date +%s)-<short-description>
 # ... fix ...
-git commit -m "fix(<scope>): <subject>"  # див. AGENTS.md §5 для scope enum
+git commit -m "fix(<scope>): <subject>"  # scope enum: AGENTS.md § Commit and PR conventions
 git push -u origin hotfix/...
 gh pr create --base main --title "fix(<scope>): <subject>" --body-file <заповнений-шаблон>.md  # шаблон: .github/PULL_REQUEST_TEMPLATE.md
 
 # 2. CI має пройти. Required-чеки `main` зелені → власник мерджить через
-#    "Squash and merge"; апрув не вимагається (AGENTS.md § Де живе код).
+#    "Squash and merge"; апрув не вимагається (docs/operations/deploy/git-hosting.md).
 #    Якщо required-чек червоний з причини поза фіксом і incident severity
 #    SEV-1/SEV-2:
 #    - адмін override через Settings → Branches (потрібні admin права на repo)
 #    - АБО merge through admin-bypass і одразу post у Telegram з посиланням на PR
 #    - повний flow → docs/start/instructions/hotfix-prod-regression.md
 
-# 3. Автодеплою немає — викотити вручну після merge (AGENTS.md § Прод не оновлюється сам):
+# 3. Прод оновлюється сам (Vercel з main, бекенд через deploy-api після зеленого CI).
+#    Спершу pnpm deploy:status; вручну лише якщо автодеплой пропущено чи впав
+#    (docs/operations/deploy/deploy-pipeline.md):
 pnpm deploy:api -- --yes   # server-side build на Coolify, ~4 хв; без --yes лише прев'ю
 pnpm deploy:web -- --yes   # локальний Vercel CLI, прямо в прод; без --yes лише прев'ю
 

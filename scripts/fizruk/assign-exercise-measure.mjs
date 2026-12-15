@@ -10,10 +10,11 @@
  * Дефолти — доручення founder-а 2026-11-18 («зробити типу під вправи наші
  * дефолти але можна змінювати», § 11.9 розбору), людина міняє тип у сесії.
  * Правила, зверху вниз:
- *   1. Явні винятки `BY_ID` (утримання, переноски, кардіо без дистанції).
- *   2. `cardio` → дистанція × час (чинна евристика вебу до цієї фічі).
- *   3. Обладнання лише `bodyweight` → лише повтори.
- *   4. Решта → вага × повтори.
+ *   1. Явні винятки `BY_ID` (утримання, переноски, сани, стрибки, кардіо без дистанції).
+ *   2. `mobility` → час (розтяжку й ролик тримають, а не рахують повторами).
+ *   3. `cardio` → дистанція × час (чинна евристика вебу до цієї фічі).
+ *   4. Обладнання лише `bodyweight` → лише повтори.
+ *   5. Решта → вага × повтори.
  * Переноски міряються часом, а не дистанцією: план програм уже задає їм
  * 30–60 с на підхід (`PROGRAM_TIMED_SEC_RANGES.carry`).
  *
@@ -46,10 +47,27 @@ const BY_ID = {
   sled_push: "weight_distance",
   burpee: "reps",
   box_jump: "reps",
+  pullup_top_hold: "time",
+  bar_support_hold: "time",
+  l_sit: "time",
+  copenhagen_plank: "time",
+  reverse_plank: "time",
+  toe_walk: "time",
+  heel_walk: "time",
+  crab_walk: "time",
+  jumping_jacks: "time",
+  depth_jump: "reps",
+  hurdle_hop: "reps",
+  sled_pull_backward: "weight_distance",
+  sled_harness_drag: "weight_distance",
+  sandbag_bear_hug_carry: "weight_time",
+  suitcase_carry: "weight_time",
+  plate_front_carry: "weight_time",
 };
 
 export function measureFor(ex) {
   if (BY_ID[ex.id]) return BY_ID[ex.id];
+  if (ex.primaryGroup === "mobility") return "time";
   if (ex.primaryGroup === "cardio") return "distance_time";
   const eq = Array.isArray(ex.equipment) ? ex.equipment : [];
   if (eq.length === 1 && eq[0] === "bodyweight") return "reps";

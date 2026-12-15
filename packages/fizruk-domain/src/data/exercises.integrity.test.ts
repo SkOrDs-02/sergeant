@@ -24,20 +24,11 @@ const DESCRIPTION_MAX = 240;
 const GROUP_MISMATCH_EXCEPTIONS = new Set<string>([
   "adductor_machine",
   "farmers_walk",
-  "running",
-  "cycling",
-  "jump_rope",
-  "burpee",
-  "box_jump",
-  "rowing_machine",
-  "stairclimber",
-  "battle_ropes",
-  "walking",
-  "incline_treadmill_walk",
-  "swimming",
-  "elliptical",
-  "sprint_intervals",
 ]);
+
+// Група з порожнім списком мʼязів (кардіо) не має з чим звіряти, тож гейт
+// її пропускає. Список таких груп зафіксовано, щоб нова група не проскочила.
+const GROUPS_WITHOUT_MUSCLES = ["cardio"];
 
 function offenders(pick: (ex: (typeof EXERCISES)[number]) => boolean) {
   return EXERCISES.filter(pick).map((ex) => ex.id);
@@ -112,6 +103,7 @@ describe("catalog entry gates", () => {
   it("works a primary muscle of its own group", () => {
     const mismatched = offenders((ex) => {
       const allowed = MUSCLES_BY_PRIMARY_GROUP[ex.primaryGroup] ?? [];
+      if (allowed.length === 0) return false;
       return !(ex.muscles?.primary ?? []).some((m) => allowed.includes(m));
     });
     expect(
@@ -120,6 +112,14 @@ describe("catalog entry gates", () => {
     expect(
       [...GROUP_MISMATCH_EXCEPTIONS].filter((id) => !mismatched.includes(id)),
     ).toEqual([]);
+  });
+
+  it("leaves only the known groups without a muscle list", () => {
+    expect(
+      Object.keys(PRIMARY_GROUPS_UK).filter(
+        (g) => (MUSCLES_BY_PRIMARY_GROUP[g] ?? []).length === 0,
+      ),
+    ).toEqual(GROUPS_WITHOUT_MUSCLES);
   });
 });
 
