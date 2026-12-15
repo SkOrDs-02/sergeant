@@ -55,7 +55,13 @@ export function AnalyticsSummary({
           )}{" "}
           · {messages.finykRedesign.balance}{" "}
           {showBalance ? (
-            <Money amount={summary.balance} signed tone="inherit" />
+            // Баланс з уже округлених складових: інакше 45 000 − 31 493
+            // давало «+13 508» через окреме округлення 13 507,50.
+            <Money
+              amount={Math.round(summary.income) - Math.round(summary.spent)}
+              signed
+              tone="inherit"
+            />
           ) : (
             "••••"
           )}
@@ -66,7 +72,9 @@ export function AnalyticsSummary({
         <div className="mt-4 pt-3 border-t border-line text-style-label text-text space-y-0.5">
           <p>
             {savingsRate >= 0
-              ? `Відкладено ${Math.round(savingsRate)}${NARROW_NBSP}% доходу`
+              ? // Різниця доходу й витрат ще не заощадження: «Відкладено»
+                // приписувало людині дію (повторний аудит слопу 2026-12-15).
+                `Лишилось ${Math.round(savingsRate)}${NARROW_NBSP}% доходу`
               : `Витрати перевищили дохід на ${Math.round(-savingsRate)}${NARROW_NBSP}%`}
           </p>
           {plannedSavings > 0 && showBalance && (

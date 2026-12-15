@@ -212,9 +212,7 @@ describe("PricingPage (Phase 7 D3 — Free + Premium)", () => {
   it("does not promise that tapping Premium opens payment (B4)", () => {
     renderPricing();
     expect(screen.queryByText(/відкриється оплата/i)).toBeNull();
-    expect(
-      screen.getByText(/Один платний план\. Без рівнів/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Без рівнів/)).toBeNull();
     // Кнопка checkout лишається на місці — прибрано лише обіцянку в тексті.
     expect(
       screen.getByRole("button", { name: /Спробувати Premium/i }),
@@ -230,7 +228,7 @@ describe("PricingPage (Phase 7 D3 — Free + Premium)", () => {
     });
 
     const submit = screen.getByRole("button", {
-      name: /Підписатись на waitlist/i,
+      name: /Повідомити мене про запуск/i,
     });
     fireEvent.click(submit);
 
@@ -261,7 +259,7 @@ describe("PricingPage (Phase 7 D3 — Free + Premium)", () => {
     const emailInput = screen.getByLabelText(/email/i);
     fireEvent.change(emailInput, { target: { value: "not-an-email" } });
     fireEvent.click(
-      screen.getByRole("button", { name: /Підписатись на waitlist/i }),
+      screen.getByRole("button", { name: /Повідомити мене про запуск/i }),
     );
 
     await waitFor(() => {
@@ -615,7 +613,7 @@ describe("PricingPage (Phase 7 D3 — Free + Premium)", () => {
     ).toBe(true);
 
     const includedRows = screen
-      .getAllByText("Ручний трекінг без числових лімітів")
+      .getAllByText("Ручні записи без обмежень")
       .map((n) => n.closest("li"))
       .filter((li): li is HTMLLIElement => li !== null);
     expect(

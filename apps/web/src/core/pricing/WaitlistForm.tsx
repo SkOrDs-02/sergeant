@@ -30,14 +30,14 @@ const TIER_OPTIONS: ReadonlyArray<{
   {
     value: "pro",
     label: "Premium",
-    hint: "Сержант без тижневої стелі, фото і голос, PDF-звіти",
+    hint: "Чат, фото і голос без тижневого ліміту, PDF-звіти",
   },
   {
     value: "free",
     label: "Залишусь на Free",
-    hint: "Просто слідкувати за новинами",
+    hint: "Лише стежити за новинами",
   },
-  { value: "unsure", label: "Ще не знаю", hint: "Розкажи мені більше" },
+  { value: "unsure", label: "Ще не знаю", hint: "Вирішу, коли побачу ціну" },
 ];
 
 /**
@@ -200,7 +200,7 @@ export function WaitlistForm({
       onSubmit={submit}
       className={className}
       noValidate
-      aria-label="Підписатись на waitlist Premium-тіру"
+      aria-label="Повідомити про запуск Premium"
     >
       <div className="space-y-3">
         <div>
@@ -263,15 +263,8 @@ export function WaitlistForm({
         )}
 
         <Button type="submit" variant="solid" size="lg" loading={isSubmitting}>
-          Підписатись на waitlist
+          Повідомити мене про запуск
         </Button>
-
-        {/* AI-NOTE: дисклеймер під кнопкою відправки — названий виняток
-            `no-sentence-in-caption`. Він свідомо тихіший за саму дію, бо
-            читається один раз і не конкурує з CTA. */}
-        <p className="text-style-caption text-muted">
-          Ціна зʼявиться на запуску.
-        </p>
       </div>
     </form>
   );

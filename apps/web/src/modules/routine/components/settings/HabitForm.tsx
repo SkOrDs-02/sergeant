@@ -129,7 +129,7 @@ export function HabitForm({
   const nameRef = useRef<HTMLInputElement | null>(null);
   const weekdaysRef = useRef<HTMLDivElement | null>(null);
   // Scroll the weekday picker into view when the parent surfaces a
-  // weekdays error (e.g. user picked «По тижню» but no days). Without
+  // weekdays error (e.g. user picked «Дні тижня» but no days). Without
   // this the inline error can sit off-screen on small viewports.
   useEffect(() => {
     if (!errors?.weekdays) return;
@@ -258,7 +258,7 @@ export function HabitForm({
         />
       </div>
 
-      {/* When user picks «По тижню», surface the weekday selector inline
+      {/* When user picks «Дні тижня», surface the weekday selector inline
           — previously buried under «Більше опцій», which meant the user
           had to pick a recurrence, then Save, then hunt for the hidden
           disclosure when the toast complained. S3 / S10. */}

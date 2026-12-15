@@ -144,9 +144,10 @@ afterEach(() => {
 // ─── Tests ────────────────────────────────────────────────────────────────
 
 describe("DailyPlanCard — basic render", () => {
-  it("renders the 'Денний план' heading", () => {
+  it("без заголовка-повтору вкладки «План на день»", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
-    expect(screen.getByText("Денний план")).toBeInTheDocument();
+    expect(screen.queryByText("Денний план")).toBeNull();
+    expect(screen.getByRole("region", { name: "План на день" })).toBeTruthy();
   });
 
   it("без пояснювального абзацу; автокалібрування - тиха кнопка в Налаштування", () => {
@@ -155,7 +156,9 @@ describe("DailyPlanCard — basic render", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     expect(screen.queryByText(/Складу план прийомів їжі/i)).toBeNull();
     expect(screen.queryByText(/вмикається в Налаштуваннях/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Автокалібрування" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Коригувати норму за вагою" }),
+    );
     window.removeEventListener("hub:open-settings", onOpen);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });

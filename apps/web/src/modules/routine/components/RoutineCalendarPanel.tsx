@@ -52,6 +52,14 @@ function rowSubtitle(subtitle: string): string {
   return rest ? ` · ${rest}` : "";
 }
 
+/**
+ * Підпис рядка в режимі одного дня: без дати й без «Звичка»/«Зроблено»
+ * (стан і так на кнопці). Порожній рядок означає «підпису немає».
+ */
+function singleDayDetail(subtitle: string): string {
+  return subtitle.replace(/^(?:Звичка|Зроблено)(?: · )?/, "").trim();
+}
+
 type GroupedListItem =
   { kind: "header"; label: string } | { kind: "event"; e: HubCalendarEvent };
 
@@ -106,6 +114,8 @@ export function RoutineCalendarPanel({
     onSetHabitSkip,
     onClearHabitSkip,
   } = useRoutineCalendarActions();
+  const singleDay =
+    timeMode === "today" || timeMode === "tomorrow" || timeMode === "day";
 
   const streakInsight = useStreakRecordPendingInsight(routine);
   const askAiDisabled = useAskAiQuotaExhausted();
@@ -369,14 +379,29 @@ export function RoutineCalendarPanel({
                           <p className="font-semibold text-text text-style-label-lg leading-snug [overflow-wrap:anywhere]">
                             {e.title}
                           </p>
-                          <p className="text-style-label text-muted mt-0.5">
-                            {parseDateKey(e.date).toLocaleDateString("uk-UA", {
-                              weekday: "short",
-                              day: "numeric",
-                              month: "short",
-                            })}
-                            {rowSubtitle(e.subtitle)}
-                          </p>
+                          {singleDay ? (
+                            // Один день: дата вже в заголовку, стан видно з
+                            // кнопки праворуч. Лишається лише те, що додає
+                            // інформацію (час, «2 з 3»), повторний аудит
+                            // слопу 2026-12-15.
+                            singleDayDetail(e.subtitle) && (
+                              <p className="text-style-label text-muted mt-0.5">
+                                {singleDayDetail(e.subtitle)}
+                              </p>
+                            )
+                          ) : (
+                            <p className="text-style-label text-muted mt-0.5">
+                              {parseDateKey(e.date).toLocaleDateString(
+                                "uk-UA",
+                                {
+                                  weekday: "short",
+                                  day: "numeric",
+                                  month: "short",
+                                },
+                              )}
+                              {rowSubtitle(e.subtitle)}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-start gap-2 shrink-0">
                           {e.fizruk && (

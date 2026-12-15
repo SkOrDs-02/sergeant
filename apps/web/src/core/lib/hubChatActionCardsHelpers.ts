@@ -581,7 +581,7 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Звички на сьогодні відмічено${failedSuffix}`;
     // Cross-module
     case "morning_briefing":
-      return `Ранковий брифінг${failedSuffix}`;
+      return `План на сьогодні${failedSuffix}`;
     case "weekly_summary":
       return `Тижневий підсумок${failedSuffix}`;
     case "compare_weeks":
@@ -650,7 +650,7 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
     case "query_habits":
       return `Статистика звичок${failedSuffix}`;
     case "habit_correlation":
-      return `Кореляція звички${failedSuffix}`;
+      return `Звʼязок звички${failedSuffix}`;
     case "query_nutrition":
       return `Харчування за запитом${failedSuffix}`;
     case "nutrition_averages":

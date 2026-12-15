@@ -64,7 +64,7 @@ describe("CapabilityDetailModal", () => {
     }
   });
 
-  it("shows a warning banner for risky capabilities", () => {
+  it("скасовна risky-можливість обіцяє кнопку «Скасувати», а не незворотність", () => {
     render(
       <CapabilityDetailModal
         capability={riskyCapability}
@@ -73,9 +73,20 @@ describe("CapabilityDetailModal", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/Критична дія\. Перевір дані перед відправкою/),
-    ).toBeTruthy();
+    expect(screen.getByText(/зʼявиться кнопка «Скасувати»/)).toBeTruthy();
+    expect(screen.queryByText(/не скасувати/)).toBeNull();
+  });
+
+  it("можливість із гейтом підтвердження каже, що Сержант чекатиме «Так»", () => {
+    render(
+      <CapabilityDetailModal
+        capability={{ ...riskyCapability, id: "delete_habit" }}
+        onClose={vi.fn()}
+        onTryInChat={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/чекатиме твого «Так»/)).toBeTruthy();
   });
 
   it("fires onTryInChat with the capability when the primary action is clicked", () => {

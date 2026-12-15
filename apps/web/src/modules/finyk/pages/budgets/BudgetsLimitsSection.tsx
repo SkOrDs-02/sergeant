@@ -121,9 +121,12 @@ export function BudgetsLimitsSection({
               timeZone: "Europe/Kyiv",
             })}
             {limitBudgets.length > 0 && (
-              <span className="ml-1 text-subtle font-normal">
-                ({limitBudgets.length})
-              </span>
+              <>
+                {" "}
+                <span className="ml-1 text-style-label font-normal text-muted tabular-nums">
+                  {limitBudgets.length}
+                </span>
+              </>
             )}
           </SectionHeading>
           {overCount > 0 && (

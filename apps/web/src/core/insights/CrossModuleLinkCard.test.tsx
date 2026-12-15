@@ -297,7 +297,7 @@ describe("CrossModuleLinkCard — право мовчати (порожній с
     // Спостережень досить, тож картка не каже «даних замало» і не тримає
     // смугу прогресу: проблема у відсутності самого звʼязку.
     expect(
-      screen.getByText("Порівняно 40 спостережень, помітного збігу немає."),
+      screen.getByText("Порівняв 40 спостережень, помітного збігу немає."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Даних ще замало.")).toBeNull();
     expect(screen.queryByText(/10 з 10/)).toBeNull();

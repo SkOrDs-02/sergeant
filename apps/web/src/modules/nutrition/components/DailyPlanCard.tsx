@@ -166,12 +166,10 @@ export function DailyPlanCard({
   const pantryIgnored = prefs.recipePantryMode === "ignore";
 
   return (
-    <Card as="section" padding="md">
-      <SectionHeading as="div" size="lg">
-        Денний план
-      </SectionHeading>
-
-      <div className="mt-5 space-y-7">
+    // Без власного заголовка: вкладка над карткою вже «План на день», і
+    // «Денний план» під нею був третім повтором (повторний аудит 2026-12-15).
+    <Card as="section" padding="md" aria-label="План на день">
+      <div className="space-y-7">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SectionHeading as="div" size="md">
@@ -242,7 +240,7 @@ export function DailyPlanCard({
               className="-ml-2 self-start"
               onClick={() => openHubSettingsSection("nutrition")}
             >
-              Автокалібрування
+              Коригувати норму за вагою
             </Button>
           )}
 

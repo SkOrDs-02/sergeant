@@ -126,7 +126,7 @@ describe("AIDigestSection — текст автогенерації", () => {
     expect(screen.getByText("Автогенерація звіту")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта не витрачає.",
+        "Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта цей звіт не зменшує.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/щопонеділка/)).toBeNull();
