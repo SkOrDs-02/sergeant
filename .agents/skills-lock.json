@@ -9,7 +9,7 @@
     "sergeant-adr": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "3d7e71db7e5dd1a32aeec303f4ac49254fc187dc5c3ac175d2d956e24767b6bc"
+      "computedHash": "9df53a3b70b025fb9957a9942a2576188150131cdd5516e42b96e0e4abf85474"
     },
     "sergeant-analytics": {
       "source": "local",
@@ -39,7 +39,7 @@
     "sergeant-data-and-migrations": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "c059a3a38d19927cf19304308ccb4ac4f206cb39a29edd2d75383b4ca8aadb3d"
+      "computedHash": "a0a88df3c35d8adf46059d2a719437cf7533f63258ce61cc31e2457fdb4fefe2"
     },
     "sergeant-deliver-squad": {
       "source": "local",
@@ -49,7 +49,7 @@
     "sergeant-deploy-and-observability": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "b7fdd9c52bbe3e048eedf098dd70bec742d059dd5174030a7371e378e852e77f"
+      "computedHash": "07b25662126be6b0e556967fe5ca01b92c57bbb7bc418769e8afb796fc1b36a1"
     },
     "sergeant-e2e-testing": {
       "source": "local",
@@ -64,7 +64,7 @@
     "sergeant-feature-flags": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "68bbe2e2d4de17f692282b740f06b627f75e6ff3132fa4a250de0f6a2db7d595"
+      "computedHash": "776462a09f8d405a9a4ded5a6ae7f3609886a80016f258d55e979301005be33d"
     },
     "sergeant-hubchat": {
       "source": "local",
@@ -74,17 +74,17 @@
     "sergeant-mobile-expo": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "e1881978ccf8da28fea40e2d397cf2749ab75567ef3005c11ae7433c2cfaed3f"
+      "computedHash": "0552770e912af0d5f632e59855d4d1ccd087e2775a81369563a9fa3c901de8a9"
     },
     "sergeant-module-ai": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "6add67ae8d5395d285a03a57226973cf94d1398ce1b9c27d4382afcf919377cd"
+      "computedHash": "ec1ac23dbbba2b77836252aabeb57db767906e8bee3180ff9ab99bcacd6ba158"
     },
     "sergeant-module-billing": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "45731c0d50fcbcd94a5c9302dcb5540e1a904cf031de8ff4395f8a00edc7f6eb"
+      "computedHash": "45bcb6b2540f12f9adf6132426de6a75a8f71aa6b833d070d196f55ee8dd28fd"
     },
     "sergeant-module-finyk": {
       "source": "local",
@@ -99,7 +99,7 @@
     "sergeant-module-integrations": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "9fa7355009e1054dbefc2c7e89b93a94ee46d7a8a599a59287b852faafcbcfbd"
+      "computedHash": "4187febd779db6fc774dd2557ec7f3261f37dc9dc07383d8a42291c5abd60c9f"
     },
     "sergeant-module-nutrition": {
       "source": "local",
@@ -109,7 +109,7 @@
     "sergeant-module-push": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "809b83e28751aaf8ff59d6e3ff54662f8b73f0ae14832e19a7d80e9178d3bb02"
+      "computedHash": "bccb375ae17cebe80d430ea1d0aae404f49a08d475d98d08c0882cbd309fcf58"
     },
     "sergeant-module-routine": {
       "source": "local",
@@ -119,7 +119,7 @@
     "sergeant-module-sync": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "1abaed2a11fa6a38bbaa8c8f1c4b9c1e1c07a91a4816f4042c51d466fef837cd"
+      "computedHash": "3ffa11f5eb83f3943e69f2d3dbe7c08efa6ee84b82cdd42e0f993d3a30312227"
     },
     "sergeant-monorepo-boundaries": {
       "source": "local",
@@ -149,7 +149,7 @@
     "sergeant-security-audit": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "0ddba20abb672178c0b4a0f088150bbe7ad0f5b21155c5cbd36a9a17747daf65"
+      "computedHash": "2b3ad09a17b4823da7fc05f402f39a5092562488d8ea53ad3b118181bf553805"
     },
     "sergeant-server-api": {
       "source": "local",
@@ -164,12 +164,12 @@
     "sergeant-start-here": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "ad7bf2892823e1d43f415fe88f2b913d69d7882afd2f02bc032a4898c3c9e0bf"
+      "computedHash": "35a5b9eae2992172227605bf75c0d3258eaedafb0fe12f3cac57841ed7b2cb22"
     },
     "sergeant-tech-debt": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "4597bde0d1c171e3c02346e3a1f963a07984143ff6ad4c3636faa1b538a80694"
+      "computedHash": "c0b49d7a8ff545fce53fbfe84e0d19c7928747afd083935e1e08aed37a24b7b2"
     },
     "sergeant-verify-before-done": {
       "source": "local",
@@ -184,7 +184,7 @@
     "sergeant-web-ui": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "a0bb58276f9ce649ca28e63d641b23847b6784ab08089cf875e4d95e010d5c71"
+      "computedHash": "384d671f0cfcf778114d2f29355c0b12effe94e33ebf966c699ec464d6ad9ea4"
     },
     "sergeant-writing-skills": {
       "source": "local",

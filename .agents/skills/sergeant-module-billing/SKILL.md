@@ -43,3 +43,5 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 - Технічні правила поверхні: `sergeant-server-api` / `sergeant-data-and-migrations`.
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [billing-payments-launch.md](../../../docs/start/instructions/billing-payments-launch.md): запуск платежів, runtime-процедура.
+

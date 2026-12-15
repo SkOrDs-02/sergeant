@@ -156,7 +156,7 @@
    `OPENROUTER_API_KEY=proxy-injected pnpm --filter @sergeant/server eval:stream --first-turn --models=google/gemini-3.7-flash --repeat=5`
    (3 сценарії × 5 = 15 викликів). Таблиця «перший кадр / ранній підпис /
    повна відповідь» іде в цю спеку, ціль ратифікує founder.
-3. Після деплою (`AGENTS.md` § Прод не оновлюється сам): у Grafana
+3. Після деплою (`docs/operations/deploy/deploy-pipeline.md` § Прод не оновлюється сам): у Grafana
    `histogram_quantile(0.5, sum by (le, kind) (rate(chat_first_turn_first_visible_ms_bucket{source="model"}[1h])))`
    нижче за `chat_first_turn_phase_ms{phase="total"}` того ж вікна;
    `rate(chat_first_turn_silent_retry_total[1h])` порядку колишніх повторів

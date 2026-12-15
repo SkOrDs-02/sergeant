@@ -1,6 +1,6 @@
 # Playbook: Додати інструмент чату (HubChat tool)
 
-> **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-03-14.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-04-11.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -92,7 +92,7 @@
   OPENROUTER_API_KEY=… pnpm --filter @sergeant/server eval:tools --record
   ```
 
-- Числа відтворення не мають просісти проти базової лінії (`cassette.test`). Просіли: розбери кейси, перш ніж правити опис.
+- Числа відтворення не мають просісти проти базової лінії (`cassette.test`). Просіли: розбери кейси, перш ніж правити опис. Повний порядок перезапису, касета інʼєкцій і `baseline.json`: [rerecord-ai-eval.md](./rerecord-ai-eval.md).
 
 ### 6. Канон (місце 17)
 

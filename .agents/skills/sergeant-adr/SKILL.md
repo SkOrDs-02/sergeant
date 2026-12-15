@@ -32,3 +32,5 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 ## Роутинг далі
 
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [add-hard-rule.md](../../../docs/start/instructions/add-hard-rule.md): рішення стає новим Hard Rule.
+

@@ -87,16 +87,18 @@ const KNOWN_EXITS: Record<string, string> = {
     "отримує вже замаскований tool_result із prepareToolResults (maskMachineText + усічення); ZDR, data_collection=deny",
   "modules/chat/toolEval/jev.ts":
     "стенд евалу eval:tools:jev на синтетичних кейсах (toolSelectionCases, injectionCases); реальних даних користувачів не бачить",
+  "modules/nutrition/analyze-label.ts":
+    "неможливо, фото етикетки упаковки; персональних даних у кадрі не очікується, поля людина звіряє перед збереженням",
   "modules/nutrition/analyze-photo.ts":
     "неможливо — фото; замість маски попередження в UI",
   "modules/nutrition/refine-photo.ts":
-    "неможливо — фото; замість маски попередження в UI",
+    "фото неможливо, замість маски попередження в UI; текст уточнення (відповіді людини) іде через maskUserText",
   "modules/finyk/receipts/visionClient.ts":
     "неможливо — фото чека (receipts/analyze); замість маски бейдж «розпізнано з фото, перевір суми» на review-екрані (той самий патерн, що nutrition analyze-photo.ts)",
   "modules/finyk/import/visionClient.ts":
     "неможливо — фото скріна банкінгу (import/screenshot/analyze, масове ведення Фаза 2а); замість маски той самий бейдж «розпізнано з фото, перевір суми» на bulk-review, що receipts/visionClient.ts",
   "modules/attachments/visionClient.ts":
-    "неможливо — фото й скріни, надіслані в чат (chat/attachments/recognize); замість маски попередження про приватність перед першим вкладенням і картка з даними на перевірку перед записом",
+    "неможливо — фото й скріни, надіслані в чат (chat/attachments/recognize); замість маски попередження про приватність перед першим вкладенням і картка з даними на перевірку перед записом. Зразок CSV/XLSX (table.ts) іде сюди вже під maskMachineText з іменами контрагентів",
   // Не вихід, а докстрінг-згадка `anthropicMessages({allowOpenRouter:true})`
   // для контексту (LLM_RECEIPT_PROVIDER). Той самий випадок, що
   // lib/mcc/batchPrompt.ts вище — лишаємо в реєстрі свідомо.

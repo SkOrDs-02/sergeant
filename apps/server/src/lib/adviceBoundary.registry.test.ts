@@ -40,6 +40,7 @@ const ADVICE_PROMPTS = new Set([
  */
 const EXTRACTION_PROMPTS = new Map([
   ["nutrition/parse-pantry.ts", "розбирає текст комори у JSON"],
+  ["nutrition/analyze-label.ts", "переписує числа з етикетки, порад не дає"],
   ["nutrition/analyze-photo.ts", "оцінює КБЖВ із фото, повертає числа"],
   ["nutrition/refine-photo.ts", "уточнює попередню оцінку фото"],
   ["nutrition/shopping-list.ts", "групує позиції списку покупок"],

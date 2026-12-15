@@ -16,6 +16,8 @@ import { SourceTabs, type SourceTabId } from "./SourceTabs";
 
 interface SourceStepProps {
   packageRequest?: number;
+  /** Штрихкод без збігу, яким можна поділитися (spec Р2). */
+  packageBarcode?: string | null;
   initialSourceChosen?: boolean;
   singleMealOnly?: boolean;
   yesterdayMeals: readonly Meal[];
@@ -35,6 +37,7 @@ interface SourceStepProps {
  */
 export function SourceStep({
   packageRequest = 0,
+  packageBarcode = null,
   initialSourceChosen = false,
   singleMealOnly = false,
   yesterdayMeals,
@@ -127,6 +130,7 @@ export function SourceStep({
           <ManualEntryTab
             packageRequest={packageRequest + localPackageRequest}
             packageInitialName={packageName}
+            packageBarcode={packageBarcode}
             onCreated={(product, grams) => {
               setPackageName("");
               onPackageCreated(product, grams);

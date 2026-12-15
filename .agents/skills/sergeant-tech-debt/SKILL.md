@@ -68,6 +68,14 @@ const first = items[0].name;
 const first = items[0]?.name ?? "default";
 ```
 
+## Lint caching and the `pnpm lint` chain
+
+Moved from `AGENTS.md` § Verification before PR on 2026-12-15.
+
+- Lint is cached on two levels ([ADR-0093](../../../docs/governance/adr/0093-eslint-kept-lint-pipeline-cached.md)): Turbo caches the `lint` task per workspace, ESLint caches per file in `.eslintcache` (gitignored, shipped through the task `outputs`). Root `eslint.*.js`, `.prettierrc.json`, `.prettierignore` and `eslint-plugin-sergeant-design/index.js` are listed in `globalDependencies` in `turbo.json`. Before they were, a rule change did not invalidate the cache and `turbo run lint` reported `17 cached` green on a tree that `--force` failed. **Adding a root linter config file: add it to `globalDependencies`, otherwise you bring back a false green.**
+- The resolved config is pinned by the snapshot gate `pnpm lint:eslint-config-diff` (a CI step in the `check` job, not in the `pnpm lint` chain). A rule change flips the fixtures under `scripts/__fixtures__/eslint-print-config/`: that is expected, update with `--update` and show the diff in the PR.
+- The `pnpm lint` chain calls scripts directly (`node scripts/…`), not via `pnpm lint:…`: the wrapper cost ~760 ms per call, 22 s over 29 calls. Named scripts stay for standalone runs. **Adding a check to the chain: use `node …`, not `pnpm …`.**
+
 ## Prioritization
 
 | Type | Priority | Signal |
@@ -107,3 +115,7 @@ Do not mix dead-code deletion, lint-rule cleanup, and module decomposition in on
 
 - `docs/start/instructions/cleanup-dead-code.md` — step-by-step dead code removal with lifecycle marker guards.
 - Skill catalog: `docs/start/agents/agent-skills-catalog.md`.
+- [dependency-sweeper.md](../../../docs/start/instructions/dependency-sweeper.md): пакетне оновлення залежностей.
+- [prettier-pass-on-docs.md](../../../docs/start/instructions/prettier-pass-on-docs.md): масовий Prettier по доках.
+- [deep-module-audit.md](../../../docs/start/instructions/deep-module-audit.md): глибокий аудит модуля.
+

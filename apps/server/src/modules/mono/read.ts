@@ -169,18 +169,16 @@ export async function transactionsHandler(
     params.push(accountId);
     paramIdx++;
   }
-  if (cursor) {
-    const lastColon = cursor.lastIndexOf(":");
-    if (lastColon === -1 || lastColon === 0) {
-      res.status(400).json({ error: "Invalid cursor format" });
-      return;
-    }
-    const cursorTime = cursor.slice(0, lastColon);
-    const cursorTxId = cursor.slice(lastColon + 1);
+  const parsedCursor = cursor ? parseCursor(cursor) : null;
+  if (cursor && !parsedCursor) {
+    res.status(400).json({ error: "Invalid cursor format" });
+    return;
+  }
+  if (parsedCursor) {
     conditions.push(
       `(t.time < $${paramIdx} OR (t.time = $${paramIdx} AND t.mono_tx_id < $${paramIdx + 1}))`,
     );
-    params.push(cursorTime, cursorTxId);
+    params.push(parsedCursor.time, parsedCursor.txId);
     paramIdx += 2;
   }
 
@@ -278,7 +276,7 @@ export async function transactionsHandler(
     from,
     to,
     accountId,
-    cursor: cursor ?? null,
+    cursor: parsedCursor,
     lowerBound: hasMore && lastItem ? lastItem : null,
   });
   const tombstones = deletedIds.length > 0 ? { deletedIds } : {};
@@ -295,6 +293,23 @@ export async function transactionsHandler(
       ...tombstones,
     }),
   );
+}
+
+/**
+ * Курсор `<ISO-час>:<id>`. Час іде з `toISOString()` і закінчується на `Z`, а
+ * id операції (до 64 довільних символів зі схеми вебхука) може містити «:»,
+ * тож ділимо на першому `Z:`, а не на останній двокрапці: інакше хвіст id
+ * потрапляв у час і запит падав з 500. Нечитний час теж відсікається тут
+ * (400), а не в Postgres.
+ */
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+
+function parseCursor(cursor: string): { time: string; txId: string } | null {
+  const sep = cursor.indexOf("Z:");
+  if (sep <= 0) return null;
+  const time = cursor.slice(0, sep + 1);
+  if (!ISO_UTC_RE.test(time) || Number.isNaN(Date.parse(time))) return null;
+  return { time, txId: cursor.slice(sep + 2) };
 }
 
 /** Стеля надгробків на одну сторінку (захист розміру відповіді). */
@@ -318,7 +333,7 @@ async function loadDeletedIds(input: {
   from: string | undefined;
   to: string | undefined;
   accountId: string | undefined;
-  cursor: string | null;
+  cursor: { time: string; txId: string } | null;
   lowerBound: { time: string; monoTxId: string } | null;
 }): Promise<string[]> {
   const conditions = ["t.user_id = $1", "t.deleted_at IS NOT NULL"];
@@ -330,10 +345,8 @@ async function loadDeletedIds(input: {
   if (input.accountId)
     conditions.push(`t.mono_account_id = $${add(input.accountId)}`);
   if (input.cursor) {
-    // Формат курсора уже перевірено основним запитом.
-    const i = input.cursor.lastIndexOf(":");
-    const ct = add(input.cursor.slice(0, i));
-    const ci = add(input.cursor.slice(i + 1));
+    const ct = add(input.cursor.time);
+    const ci = add(input.cursor.txId);
     conditions.push(
       `(t.time < $${ct} OR (t.time = $${ct} AND t.mono_tx_id < $${ci}))`,
     );

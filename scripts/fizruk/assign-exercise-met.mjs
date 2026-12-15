@@ -111,6 +111,7 @@ function main() {
     // шукає око, коли читає групу.
     const next = {};
     for (const [key, value] of Object.entries(exercise)) {
+      if (key === "met") continue;
       next[key] = value;
       if (key === "primaryGroup") next.met = metForExercise(exercise);
     }

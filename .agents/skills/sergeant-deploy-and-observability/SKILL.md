@@ -16,7 +16,7 @@ Production-facing зміни в Sergeant не вважаються заверш�
 - Sentry, readiness/liveness, маршрутизація алертів, release-верифікація
 - operator-facing доки для деплою або реакції на інцидент
 
-## Deploy targets (актуально — AGENTS.md § «Де живе код» і § «Прод не оновлюється сам»)
+## Deploy targets (повний опис: [deploy-pipeline.md](../../../docs/operations/deploy/deploy-pipeline.md), хости коду і захист `main`: [git-hosting.md](../../../docs/operations/deploy/git-hosting.md))
 
 CI - GitHub Actions (`ci.yml`; на PR лише мінімальний набір, решта щотижня), з 2026-09-30 ([ADR-0102](../../../docs/governance/adr/0102-github-actions-ci-and-autodeploy.md)). Бекенд автодеплоїться лише після зелених `check`, `critical-flow`, `migration-lint`, `migration-down-drill`. Web і лендінг викочує в прод сам Vercel з `main`, без CI і без чекання бекенду.
 
@@ -49,8 +49,17 @@ OpenClaw Gateway decommissioned ([ADR-0075](../../../docs/governance/adr/0075-op
 
 ## Корисні доки
 
+- [docs/operations/deploy/deploy-pipeline.md](../../../docs/operations/deploy/deploy-pipeline.md): конвеєр деплою, умови автодеплою, `deploy:status`, межа автономії ручного деплою
+- [docs/operations/deploy/git-hosting.md](../../../docs/operations/deploy/git-hosting.md): GitHub, дзеркало, архівні remote, required-чеки `main`
 - [docs/governance/adr/0074-hosting-hetzner-coolify.md](../../../docs/governance/adr/0074-hosting-hetzner-coolify.md) — актуальна backend-топологія (Hetzner + Coolify)
 - [docs/engineering/integrations/railway-vercel.md](../../../docs/engineering/integrations/railway-vercel.md) — Vercel/cookie контракт (Railway-секції історичні)
 - [docs/operations/observability/README.md](../../../docs/operations/observability/README.md)
 - [docs/governance/security/logging-redaction-policy.md](../../../docs/governance/security/logging-redaction-policy.md)
 - [docs/start/instructions/investigate-alert.md](../../../docs/start/instructions/investigate-alert.md)
+- [deploy-config-change.md](../../../docs/start/instructions/deploy-config-change.md): зміна env, Coolify чи Vercel-конфігу.
+- [operations-runbook.md](../../../docs/start/instructions/operations-runbook.md): операторська карта проду.
+- [run-locally-after-merge.md](../../../docs/start/instructions/run-locally-after-merge.md): локальний прогін після мержу.
+- [audit-ci-gates.md](../../../docs/start/instructions/audit-ci-gates.md): аудит CI-гейтів, що мовчать.
+- [operational-continuity.md](../../../docs/start/instructions/operational-continuity.md): власник недоступний, L2-ескалація.
+- [run-weekly-operator-digest.md](../../../docs/start/instructions/run-weekly-operator-digest.md): щотижневий операторський дайджест.
+

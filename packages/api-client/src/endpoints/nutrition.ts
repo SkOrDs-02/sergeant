@@ -1,5 +1,10 @@
 import type { HttpClient } from "../httpClient";
 import type {
+  AnalyzeLabelResponse,
+  ProductContributionInput,
+  ProductContributionReported,
+  ProductContributionSaved,
+  ProductContributionWithdrawn,
   PantryCategoryResolveEntry as SharedPantryCategoryResolveEntry,
   PantryCategoryResolveResponse as SharedPantryCategoryResolveResponse,
   PantryCategorySource as SharedPantryCategorySource,
@@ -238,6 +243,30 @@ export interface NutritionBackupUploadResponse {
   savedAt: number;
 }
 
+/**
+ * Відповідь `POST /api/nutrition/photo-feedback`. `stored: false` - не
+ * помилка: збір вимкнено, кадр протух чи пару вже закрито.
+ */
+export interface NutritionPhotoFeedbackResponse {
+  stored: boolean;
+}
+
+/** Позиція, як її збережено в журнал після фото-аналізу. */
+export interface NutritionPhotoFeedbackItem {
+  name: string;
+  grams: number | null;
+  kcal: number | null;
+  protein_g: number | null;
+  fat_g: number | null;
+  carbs_g: number | null;
+}
+
+export interface NutritionPhotoFeedbackBody {
+  /** SHA-256 (hex) рядка `image_base64.trim()`, який ішов в analyze-photo. */
+  image_sha256: string;
+  items: NutritionPhotoFeedbackItem[];
+}
+
 export interface NutritionBackupDownloadResponse {
   ok: true;
   blob: unknown;
@@ -261,6 +290,13 @@ export interface NutritionEndpoints {
     body: unknown,
     opts?: NutritionRequestOptions,
   ) => Promise<NutritionPhotoResponse>;
+  /**
+   * Версія людини для датасету фото страв. Не списує квоту; клієнт шле у
+   * фоні й відповідь ігнорує.
+   */
+  photoFeedback: (
+    body: NutritionPhotoFeedbackBody,
+  ) => Promise<NutritionPhotoFeedbackResponse>;
   recommendRecipes: (
     body: unknown,
     opts?: NutritionRequestOptions,
@@ -295,6 +331,25 @@ export interface NutritionEndpoints {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
   backupDownload: () => Promise<NutritionBackupDownloadResponse>;
+  /**
+   * Прочитати таблицю харчової цінності з фото етикетки (спека
+   * `nutrition-shared-products.md`). Тіло як у `analyzePhoto`. Free 10 на
+   * тиждень, 429 `AI_LABEL_QUOTA` на вичерпаному ліміті.
+   */
+  analyzeLabel: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<AnalyzeLabelResponse>;
+  /** Поділитися продуктом зі штрихкодом; 422 на непройденій автоперевірці. */
+  saveContribution: (
+    barcode: string,
+    body: ProductContributionInput,
+  ) => Promise<ProductContributionSaved>;
+  withdrawContribution: (
+    barcode: string,
+  ) => Promise<ProductContributionWithdrawn>;
+  /** «Неправильні дані» на продукті зі спільної бази. */
+  reportContribution: (barcode: string) => Promise<ProductContributionReported>;
 }
 
 export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
@@ -322,6 +377,11 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
         "/api/nutrition/refine-photo",
         body,
         opts,
+      ),
+    photoFeedback: (body) =>
+      postNutrition<NutritionPhotoFeedbackResponse>(
+        "/api/nutrition/photo-feedback",
+        body,
       ),
     recommendRecipes: (body, opts) =>
       postNutrition<NutritionRecipesResponse>(
@@ -367,6 +427,26 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
     backupDownload: () =>
       postNutrition<NutritionBackupDownloadResponse>(
         "/api/nutrition/backup-download",
+        {},
+      ),
+    analyzeLabel: (body, opts) =>
+      postNutrition<AnalyzeLabelResponse>(
+        "/api/nutrition/analyze-label",
+        body,
+        opts,
+      ),
+    saveContribution: (barcode, body) =>
+      http.put<ProductContributionSaved>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}`,
+        body,
+      ),
+    withdrawContribution: (barcode) =>
+      http.del<ProductContributionWithdrawn>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}`,
+      ),
+    reportContribution: (barcode) =>
+      postNutrition<ProductContributionReported>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}/report`,
         {},
       ),
   };

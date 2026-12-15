@@ -58,6 +58,8 @@ export function moduleFor(name: string): ChatActionCardModule {
     name === "apply_receipt_to_pantry" ||
     name === "check_shopping_item" ||
     name === "remove_shopping_item" ||
+    name === "build_shopping_list" ||
+    name === "add_to_silpo_cart" ||
     name === "delete_recipe" ||
     name === "log_recipe" ||
     // Query / analytics ("talk to your data", PR3)
@@ -204,6 +206,9 @@ export function iconFor(name: string): string | undefined {
       return "check";
     case "remove_shopping_item":
       return "minus-circle";
+    case "build_shopping_list":
+    case "add_to_silpo_cart":
+      return "shopping-cart";
     case "set_daily_plan":
       return "target";
     case "suggest_meal":
@@ -487,6 +492,10 @@ export function titleFor(name: string, status: "completed" | "failed"): string {
       return `Позицію списку покупок оновлено${failedSuffix}`;
     case "remove_shopping_item":
       return `Позицію прибрано зі списку покупок${failedSuffix}`;
+    case "build_shopping_list":
+      return `Список покупок складено${failedSuffix}`;
+    case "add_to_silpo_cart":
+      return `Кошик Сільпо${failedSuffix}`;
     case "delete_recipe":
       return `Рецепт видалено${failedSuffix}`;
     case "log_recipe":

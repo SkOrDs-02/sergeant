@@ -253,4 +253,23 @@ export const VALUE_LOOP_ANALYTICS_EVENTS = Object.freeze({
   // Вмісту запису тут немає: ні назви страви, ні ваги, ні вправ —
   // лише enum-и, прапорці й тривалість (Hard Rule #21).
   ENTRY_COMPOSE_FINISHED: "entry_compose_finished",
+
+  // §4. Людина змінила рішення моделі про категорію мерчанта (спека
+  // `docs/work/specs/finyk-smart-categorization.md`, ризик 3). Без цієї
+  // події поріг автопідстановки 0,8 не можна ні підтвердити, ні зсунути:
+  // частка виправлених «авто» і є помилкою моделі, яку бачить людина.
+  //
+  //   FINYK_MODEL_CATEGORY_REVIEWED {
+  //     mode: "auto" | "suggestion",          // як модель показала рішення
+  //     outcome: "accepted" | "corrected",    // прийняла підказку / змінила авто
+  //     model_category: string,               // id вбудованої категорії моделі
+  //     chosen_kind: "builtin" | "custom" | "cleared",
+  //     chosen_category: string | null,       // лише для builtin, інакше null
+  //     confidence_bucket: "lt50" | "50_80" | "gte80" }
+  //
+  // Модель відповідає лише вбудованими id (каталог фіксований), тож
+  // `model_category` має низьку кардинальність. Id кастомної категорії
+  // створює людина: його не шлемо (Hard Rule #21), лише `chosen_kind`.
+  // Назви мерчанта й суми тут немає.
+  FINYK_MODEL_CATEGORY_REVIEWED: "finyk_model_category_reviewed",
 } as const);

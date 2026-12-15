@@ -3,7 +3,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import {
-  EQUIPMENT_UK,
   EXERCISE_CATALOG,
   EXERCISES,
   EXERCISE_IMAGE_IDS,
@@ -348,35 +347,23 @@ describe("searchExercises", () => {
   });
 
   it("ignores technique descriptions", () => {
-    const word = normalizeExerciseQuery("лікті");
-    const fieldsOf = (ex: (typeof EXERCISES)[number]) => {
-      const group = ex.primaryGroup ?? "";
-      const muscles = [
-        ...(ex.muscles?.primary ?? []),
-        ...(ex.muscles?.secondary ?? []),
-      ];
-      return [
-        ex.name?.uk,
-        ex.name?.en,
-        ...(ex.aliases ?? []),
-        group,
-        PRIMARY_GROUPS_UK[group],
-        ...muscles.flatMap((id) => [id, MUSCLES_UK[id]]),
-        ...(ex.equipment ?? []).flatMap((id) => [id, EQUIPMENT_UK[id]]),
-      ].map(normalizeExerciseQuery);
-    };
-    const found = searchExercises("лікті");
-    for (const ex of found) {
-      expect(fieldsOf(ex).some((f) => f.includes(word))).toBe(true);
-    }
-    const foundIds = new Set(found.map((ex) => ex.id));
+    // Слово стоїть в описах і ніде більше: ні в інших полях вправ, ні в
+    // словниках підписів, тож знайти вправу за ним можна лише через опис.
+    const word = normalizeExerciseQuery("помилка");
+    const withoutDescription = (ex: (typeof EXERCISES)[number]) =>
+      normalizeExerciseQuery(JSON.stringify({ ...ex, description: "" }));
     expect(
-      EXERCISES.some(
-        (ex) =>
-          normalizeExerciseQuery(ex.description).includes(word) &&
-          !foundIds.has(ex.id),
+      EXERCISES.some((ex) =>
+        normalizeExerciseQuery(ex.description).includes(word),
       ),
     ).toBe(true);
+    expect(EXERCISES.some((ex) => withoutDescription(ex).includes(word))).toBe(
+      false,
+    );
+    expect(
+      normalizeExerciseQuery(JSON.stringify(EXERCISE_CATALOG.labels)),
+    ).not.toContain(word);
+    expect(searchExercises(word)).toEqual([]);
   });
 
   it("ranks exact name, then name prefix, then words in a name, then the rest", () => {

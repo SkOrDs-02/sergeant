@@ -184,9 +184,36 @@ const AnalyzePhoto = schemas.AnalyzePhotoSchema.meta({
   id: "AnalyzePhoto",
   description: "POST /api/nutrition/analyze-photo — base64 фото страви.",
 });
+const ProductContributionInput =
+  nutritionSchemas.ProductContributionInputSchema.meta({
+    id: "ProductContributionInput",
+    description:
+      "PUT /api/nutrition/contributions/{barcode}: версія продукту автора для спільної бази (значення на 100 г).",
+  });
+const ProductContributionSaved =
+  nutritionSchemas.ProductContributionSavedSchema.meta({
+    id: "ProductContributionSaved",
+    description: "Внесок збережено; `versionKey` це округлені КБЖВ версії.",
+  });
+const ProductContributionReported =
+  nutritionSchemas.ProductContributionReportedSchema.meta({
+    id: "ProductContributionReported",
+    description:
+      "Скаргу записано; `hidden: true`, якщо версія набрала скарг на приховання.",
+  });
+const AnalyzeLabelResponse = nutritionSchemas.AnalyzeLabelResponseSchema.meta({
+  id: "AnalyzeLabelResponse",
+  description:
+    "POST /api/nutrition/analyze-label: значення етикетки на 100 г, які прочитала модель.",
+});
 const RefinePhoto = schemas.RefinePhotoSchema.meta({
   id: "RefinePhoto",
   description: "POST /api/nutrition/refine-photo — Q&A + portion override.",
+});
+const PhotoFeedback = schemas.PhotoFeedbackSchema.meta({
+  id: "PhotoFeedback",
+  description:
+    "POST /api/nutrition/photo-feedback — версія людини для кадру в датасеті фото страв.",
 });
 const ParsePantry = schemas.ParsePantrySchema.meta({
   id: "ParsePantry",
@@ -717,7 +744,12 @@ export const namedSchemas = {
   AiMemoryListResponse,
   AiMemoryDeleteResponse,
   AnalyzePhoto,
+  ProductContributionInput,
+  ProductContributionSaved,
+  ProductContributionReported,
+  AnalyzeLabelResponse,
   RefinePhoto,
+  PhotoFeedback,
   ParsePantry,
   PantryCategoryResolve,
   PantryCategoryResolveResponse,

@@ -37,6 +37,7 @@ import {
   nextStatementPageTo,
 } from "./statementWindows.js";
 import { reconcileCancelledHolds } from "./holdReconcile.js";
+import { storableString } from "./storableText.js";
 
 const MONO_API_TIMEOUT_MS = 15_000;
 /** Monobank personal statement rate limit: 1 req / 60 s per token. */
@@ -91,9 +92,9 @@ export function buildMemoryContent(
 }
 
 export const BackfillItemSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: storableString(64, 1),
   time: z.number().int().nonnegative().finite(),
-  description: z.string().max(500).optional().default(""),
+  description: storableString(500).optional().default(""),
   mcc: z.number().int().nonnegative().max(99_999).default(0),
   originalMcc: z.number().int().nonnegative().max(99_999).optional(),
   hold: z.boolean().optional(),
@@ -103,12 +104,12 @@ export const BackfillItemSchema = z.object({
   commissionRate: z.number().int().finite().optional(),
   cashbackAmount: z.number().int().finite().optional(),
   balance: z.number().int().finite().optional(),
-  comment: z.string().max(500).optional(),
-  receiptId: z.string().max(64).optional(),
-  invoiceId: z.string().max(64).optional(),
-  counterEdrpou: z.string().max(32).optional(),
-  counterIban: z.string().max(64).optional(),
-  counterName: z.string().max(200).optional(),
+  comment: storableString(500).optional(),
+  receiptId: storableString(64).optional(),
+  invoiceId: storableString(64).optional(),
+  counterEdrpou: storableString(32).optional(),
+  counterIban: storableString(64).optional(),
+  counterName: storableString(200).optional(),
 });
 type BackfillItem = z.infer<typeof BackfillItemSchema>;
 

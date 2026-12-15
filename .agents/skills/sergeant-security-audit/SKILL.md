@@ -130,3 +130,6 @@ Unchecked is a legitimate answer when the diff does not touch that boundary. Say
 - `docs/start/instructions/rotate-secrets.md` — rotate when a credential is exposed.
 - `docs/start/instructions/bump-dep-safely.md` — safe dependency updates after audit findings.
 - Skill catalog: `docs/start/agents/agent-skills-catalog.md`.
+- [security-events.md](../../../docs/start/instructions/security-events.md): реакція на подію безпеки в проді.
+- [encryption-key-rotation.md](../../../docs/start/instructions/encryption-key-rotation.md): ротація ключів шифрування у спокої.
+
