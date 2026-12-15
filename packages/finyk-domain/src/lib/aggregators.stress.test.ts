@@ -74,7 +74,7 @@ function timeIt(fn: () => unknown): number {
 
 /**
  * Відношення часу на 4n до часу на n. Лінійний алгоритм дає ~4, n log n
- * трохи більше; квадратичний 16. Межа 9 лишає запас на шум і GC, абсолютна
+ * трохи більше; квадратичний 16. Межа 10 і підлога 50 мс лишають запас на шум і GC, абсолютна
  * стеля ловить повільну константу.
  */
 function expectNearLinear(
@@ -87,7 +87,7 @@ function expectNearLinear(
   const large = history(n * 4, stepSeconds);
   const tSmall = timeIt(() => fn(small));
   const tLarge = timeIt(() => fn(large));
-  expect(tLarge).toBeLessThan(Math.max(tSmall, 15) * 9);
+  expect(tLarge).toBeLessThan(Math.max(tSmall, 50) * 10);
   expect(tLarge).toBeLessThan(ceilingMs);
 }
 

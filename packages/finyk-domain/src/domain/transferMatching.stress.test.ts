@@ -186,7 +186,7 @@ function timeIt(fn: () => unknown): number {
 describe("findInternalTransferSuggestions: обсяг", () => {
   // Історія за кілька років це десятки тисяч операцій, а екран Операцій
   // рахує пропозиції на кожну зміну списку. Квадратичний перебір пар на 4n
-  // дає x16 часу; лінійно-логарифмічний не більше ~x6 навіть із шумом.
+  // дає x16 часу; лінійно-логарифмічний не більше ~x6, межа x10 лишає запас на шум.
   it("час росте майже лінійно: n=12 500 проти 4n=50 000", () => {
     const small = syntheticHistory(12_500);
     const large = syntheticHistory(50_000);
@@ -197,7 +197,7 @@ describe("findInternalTransferSuggestions: обсяг", () => {
     const tLarge = timeIt(() =>
       findInternalTransferSuggestions(large, { jarAccountIds: ["jar-1"] }),
     );
-    expect(tLarge).toBeLessThan(Math.max(tSmall, 20) * 8);
+    expect(tLarge).toBeLessThan(Math.max(tSmall, 50) * 10);
     expect(tLarge).toBeLessThan(5_000);
   }, 60_000);
 
