@@ -16,7 +16,9 @@ const {
   releaseMock,
   settleMock,
   warnMock,
+  traceMock,
 } = vi.hoisted(() => ({
+  traceMock: vi.fn(),
   providerState: {
     configured: true,
     contentType: "audio/mpeg",
@@ -34,6 +36,7 @@ vi.mock("./provider.js", () => ({
     providerState.requested = requested;
     return providerState.configured
       ? {
+          id: "elevenlabs",
           model: "eleven_flash_v2_5",
           contentType: providerState.contentType,
           synthesize: synthMock,
@@ -41,7 +44,9 @@ vi.mock("./provider.js", () => ({
       : null;
   },
 }));
+vi.mock("./trace.js", () => ({ recordSpeechTrace: traceMock }));
 vi.mock("./usdCap.js", () => ({
+  estimateSpeechUsdMicros: (chars: number) => chars * 40,
   assertSpeechUsdCap: assertCapMock,
   releaseSpeechUsdReservation: releaseMock,
   settleSpeechUsdReservation: settleMock,
@@ -127,6 +132,15 @@ describe("POST /api/speech", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(traceMock).toHaveBeenCalledWith({
+      provider: "elevenlabs",
+      model: "eleven_flash_v2_5",
+      chars: SECRET_TEXT.length,
+      upstreamMs: expect.any(Number),
+      outcome: "ok",
+      audioBytes: 4,
+      costMicrosEstimate: SECRET_TEXT.length * 40,
+    });
     expect((await res.arrayBuffer()).byteLength).toBe(4);
     expect(synthMock).toHaveBeenCalledWith(
       SECRET_TEXT,

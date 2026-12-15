@@ -82,11 +82,17 @@ describe("pickTracesSampleRate", () => {
       "/api/v2/sync/push",
       "/api/sync/poll",
       "/api/health",
+      "/api/v1/speech",
     ];
     const dead = SENTRY_SAMPLING_RULES.filter(
       (r) => !REAL_PATHS.some((p) => p.includes(r.match)),
     ).map((r) => r.match);
     expect(dead).toEqual([]);
+  });
+
+  it("трасує кожен виклик озвучки, з префіксом версії і без", () => {
+    expect(pickTracesSampleRate("/api/speech", 0.05)).toBe(1.0);
+    expect(pickTracesSampleRate("/api/v1/speech", 0.05)).toBe(1.0);
   });
 
   it("samples /api/sync/poll at 1% (chatty heartbeat)", () => {
