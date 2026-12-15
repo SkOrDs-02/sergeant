@@ -8,6 +8,12 @@
  * розпізнавання з тижневого відра вкладень. Файл ніде не зберігається.
  *
  * Hard Rule #21: ні base64, ні клітинки не логуються, лише розміри.
+ *
+ * AI-DANGER: клітинки зразка йдуть до моделі ТЕКСТОМ, тож маскуються тут
+ * (`maskMachineText`, клас А і клас Б), на відміну від фото й PDF у
+ * `recognize.ts`, де маскувати нічим. Сюди потрапляє будь-яка таблиця з
+ * чату, зокрема банківська виписка: модель мусить відповісти «не журнал»,
+ * не побачивши IBAN, карток і телефонів. Клієнту рядки повертаються як є.
  */
 import type { Request, Response } from "express";
 import {
@@ -25,6 +31,8 @@ import {
 } from "../../obs/errors.js";
 import { logger } from "../../obs/logger.js";
 import { env } from "../../env.js";
+import { getCounterpartyNames } from "../../lib/counterpartyNames.js";
+import { maskMachineText } from "../../lib/llmRedaction.js";
 import {
   isNonEmptyObject,
   makeAiBadOutputError,
@@ -86,7 +94,10 @@ async function mapWithModel(
   try {
     ({ text, model } = await callAttachmentsText({
       system: TABLE_MAPPING_SYSTEM_PROMPT,
-      prompt: buildTableMappingPrompt(header, rows),
+      prompt: maskMachineText(
+        buildTableMappingPrompt(header, rows),
+        await getCounterpartyNames(userId),
+      ),
       stubText: TABLE_MAPPING_STUB,
       userId,
       signal: abortOnClientClose(res),

@@ -431,6 +431,11 @@ export function redactHealthToolCalls(
  * Коуч без згоди: знімок і памʼять без Фізрука/Харчування, кореляції
  * (крос-модульні, зшивають health з рештою) скинуті. Фінанси й звички
  * лишаються — повідомлення дня не ламається, лише вужчає. Вхід не мутується.
+ *
+ * `overallRecommendations` скидаються разом із кореляціями: це рядки, які
+ * модель написала на минулих дайджестах по ВСІХ модулях одразу («спи більше»,
+ * «добери білок»), і відділити в них health від фінансів нічим. Дайджест,
+ * зібраний до відкликання згоди, інакше ніс би їх у промпт коуча далі.
  */
 export function stripHealthFromCoachInput(input: {
   snapshot: CoachSnapshot;
@@ -450,6 +455,7 @@ export function stripHealthFromCoachInput(input: {
               fizruk: null,
               nutrition: null,
               correlations: [],
+              overallRecommendations: [],
             }))
           : input.memory.weeklyDigests,
       }

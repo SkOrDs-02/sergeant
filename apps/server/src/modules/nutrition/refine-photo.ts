@@ -10,6 +10,7 @@ import {
   anthropicMessages,
   extractAnthropicText,
 } from "../../lib/anthropic.js";
+import { maskUserText } from "../../lib/llmRedaction.js";
 import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
 import { validateImageBase64 } from "../../lib/imageMagic.js";
 import { nutritionPhotoRejectedTotal } from "../../obs/metrics.js";
@@ -165,7 +166,10 @@ export default async function handler(
             type: "image",
             source: { type: "base64", media_type: mediaType, data: b64 },
           },
-          { type: "text", text: prompt.user },
+          // Фото маскувати нічим, а текст поруч із ним можна: відповіді
+          // людини на уточнення (`qna`) набрані руками, тож ідуть під клас А
+          // (`lib/llmRedaction.ts`), як репліки в чаті.
+          { type: "text", text: maskUserText(prompt.user) },
         ],
       },
     ],

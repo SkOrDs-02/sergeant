@@ -6,7 +6,9 @@
  * Masked patterns:
  *  - Email addresses
  *  - Ukrainian phone numbers (compact or with spaces/dashes/brackets, +38/+380)
- *  - IBAN (UA format, compact or grouped with spaces)
+ *  - IBAN (UA format, compact or grouped with spaces; other countries in the
+ *    compact and the printed 4-char-group form)
+ *  - International phone numbers written with a leading `+`
  *  - Payment card numbers (4–19 digits separated by spaces/dashes)
  *  - Ukrainian tax IDs (РНОКПП, 10 digits)
  */
@@ -86,11 +88,51 @@ const PHONE_WITH_SEPARATORS =
 /** IBAN UA: 27 цифр після `UA`, будь-яке групування (зазвичай по 4). */
 const IBAN_UA = /\bUA(?:[ \t\u00a0-]?\d){27}(?!\d)/gi;
 
+/**
+ * IBAN інших країн (аудит 2026-12-15): рахунок у польському чи німецькому
+ * банку для українця за кордоном така сама адреса грошей, як `UA…`.
+ *
+ * Три запобіжники від хибних спрацювань, бо на відміну від `UA` + 27 цифр
+ * тут дозволені літери:
+ *  - код країни лише з реєстру IBAN, а не будь-які дві літери;
+ *  - лише ВЕЛИКІ літери (так рахунок друкують банки), прапорця `i` немає;
+ *  - групи рівно по 4 знаки з щонайбільше одним пробілом між ними, тож
+ *    «GT86 TOYOTA SPORT» чи довільний ідентифікатор сюди не лягає.
+ * Довжина BBAN від 11 (Норвегія) до 31 знака. Повтори обмежені, старт можливий
+ * лише на коді країни, тож прохід лінійний.
+ */
+const IBAN_COUNTRIES =
+  "AD|AE|AL|AT|AZ|BA|BE|BG|BH|BR|BY|CH|CR|CY|CZ|DE|DK|DO|EE|EG|ES|FI|FO|FR|GB|GE|GI|GL|GR|GT|HR|HU|IE|IL|IQ|IS|IT|JO|KW|KZ|LB|LC|LI|LT|LU|LV|MC|MD|ME|MK|MR|MT|MU|NL|NO|PK|PL|PS|PT|QA|RO|RS|SA|SC|SE|SI|SK|SM|ST|SV|TL|TN|TR|VA|VG|XK";
+const IBAN_FOREIGN = new RegExp(
+  `\\b(?:${IBAN_COUNTRIES})\\d{2}(?:(?:[ \\t\\u00a0]?[A-Z0-9]{4}){3,7}(?:[ \\t\\u00a0]?[A-Z0-9]{1,3})?|(?:[ \\t\\u00a0]?[A-Z0-9]{4}){2}[ \\t\\u00a0]?[A-Z0-9]{3})(?![A-Za-z0-9])`,
+  "g",
+);
+
+/**
+ * Телефон будь-якої країни в міжнародному записі: `+`, далі 10-15 цифр
+ * (аудит 2026-12-15). Українські номери з `+` теж лягають сюди, без `+` їх
+ * беруть правила нижче.
+ *
+ * Поріг у 10 цифр свідомий: сума з плюсом («+12 500 000») має менше, а
+ * номери з кодом країни коротшими майже не бувають. Крапка роздільником не
+ * вважається, щоб «+12 500 000.00» лишалось сумою. Між цифрами щонайбільше
+ * один роздільник, дужка з роздільником перед нею або після неї: три гілки
+ * починаються з різних символів, тож розбір однозначний і відкотів немає.
+ */
+const PHONE_INTERNATIONAL =
+  /(?<![\d+])\+\d(?:(?:[ \t\u00a0-]?\(|\)[ \t\u00a0-]?|[ \t\u00a0-])?\d){9,14}(?!\d)/g;
+
 // Порядок важливий: IBAN до карток (група «4x4» сидить усередині IBAN
-// з пробілами), телефони до taxid (компактний `0xxxxxxxxx` — теж 10 цифр).
+// з пробілами), міжнародний телефон з `+` теж до карток, телефони до taxid
+// (компактний `0xxxxxxxxx` — теж 10 цифр).
 const PATTERNS: [RegExp, string][] = [
   // Ukrainian IBAN: UA + 27 digits, optionally grouped with separators
   [IBAN_UA, "[iban]"],
+  // IBAN of other countries: before cards for the same reason as IBAN_UA
+  [IBAN_FOREIGN, "[iban]"],
+  // Phone of any country written with a leading `+`: before cards, otherwise
+  // a compact 13-digit number loses its digits to `[card]` and keeps the `+`
+  [PHONE_INTERNATIONAL, "[phone]"],
   // Card numbers: 4 groups of 4 digits (with spaces or dashes)
   [/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, "[card]"],
   // Card numbers written without separators: 13-19 contiguous digits (PAN).

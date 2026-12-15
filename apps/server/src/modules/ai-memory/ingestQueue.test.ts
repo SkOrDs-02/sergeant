@@ -950,6 +950,9 @@ describe("B12: очищення памʼяті і задачі в черзі", (
       "delayed",
       "prioritized",
       "paused",
+      // Завершені й провалені тримають текст факту в `job.data`.
+      "completed",
+      "failed",
     ]);
     expect(mine.remove).toHaveBeenCalledOnce();
     expect(other.remove).not.toHaveBeenCalled();

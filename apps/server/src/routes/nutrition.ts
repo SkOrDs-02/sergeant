@@ -10,7 +10,7 @@ import {
 import { requireFeature } from "../modules/billing/index.js";
 import {
   requireHealthConsent,
-  scrubGoalWithoutHealthConsent,
+  scrubHealthFieldsWithoutConsent,
 } from "../lib/healthConsent.js";
 import analyzePhoto from "../modules/nutrition/analyze-photo.js";
 import parsePantry from "../modules/nutrition/parse-pantry.js";
@@ -149,7 +149,7 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       windowMs: 60_000,
       cost: () => 2,
     }),
-    scrubGoalWithoutHealthConsent(),
+    scrubHealthFieldsWithoutConsent(),
     ...aiText,
     recommendRecipes,
   );
@@ -164,7 +164,7 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       cost: () => 3,
     }),
     requireFeature(pool, "nutrition.weekPlan"),
-    scrubGoalWithoutHealthConsent(),
+    scrubHealthFieldsWithoutConsent(),
     ...aiText,
     weekPlan,
   );
