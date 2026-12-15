@@ -1,79 +1,39 @@
 /**
  * Sergeant Design System — View Transitions helper (R2-V-1 / R2-V-2)
  *
- * A thin, dependency-free wrapper around the native
- * [View Transitions API](https://developer.mozilla.org/docs/Web/API/View_Transitions_API)
- * used for the hub ↔ module navigation crossfade + shared-element morph.
+ * Хаб ↔ модуль крос-фейдиться нативним
+ * [View Transitions API](https://developer.mozilla.org/docs/Web/API/View_Transitions_API),
+ * а сам перехід запускає React Router: `navigate(to, { viewTransition })`.
+ * Цей модуль лише вирішує, чи його вмикати.
  *
- * Design goals:
- *  - **Progressive enhancement.** Where the API is missing (Firefox at
- *    time of writing, older Safari) or the user prefers reduced motion,
- *    we run the DOM mutation immediately with no animation — the app
- *    behaves exactly as before this feature landed.
- *  - **Synchronous commit.** The browser snapshots the "old" state when
- *    `startViewTransition` is called and the "new" state when the passed
- *    callback returns. Because our navigation mutates React state, we
- *    wrap the callback in `flushSync` so React commits the new tree
- *    *before* the browser takes the second snapshot — otherwise the
- *    morph captures a stale frame and nothing animates.
- *  - **No throwing.** A failed transition must never block navigation.
- *    Any error falls through to running the mutation directly.
+ * AI-DANGER: не обгортай `navigate()` у власний `document.startViewTransition`.
+ * Data-роутер (`createBrowserRouter`) комітить навігацію асинхронно: спершу
+ * резолвить `lazy()` маршруту, потім рендерить у `startTransition`, і
+ * `flushSync` цього не прискорює. Браузер знімав «новий» кадр зі старим
+ * модулем, анімував модуль у нього ж, а хаб підмінявся вже під накладкою
+ * переходу: секунда тиші, «перезавантаження» того самого екрана, і тапи по
+ * навбару модуля доїжджали до кнопок хаба (репорт власника 2026-12-15).
+ * Роутер стартує перехід, коли маршрут готовий, і чекає коміту.
  *
- * The visual choreography (crossfade + which elements morph) lives in
- * CSS via `::view-transition-*` pseudo-elements and `view-transition-name`
- * — see `styles/animations.css`. This module only orchestrates *when* a
- * transition happens.
+ * Хореографія (крос-фейд, морф плитки в шапку) живе в CSS через
+ * `::view-transition-*` і `view-transition-name`, див. `styles/animations.css`.
  */
-import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "./motion";
-
-/**
- * Minimal structural view of the API surface we use. Declared as an
- * intersection rather than `extends Document` so we don't clash with the
- * (broader) `startViewTransition` overloads shipped in recent lib.dom.
- */
-type DocumentWithViewTransition = Document & {
-  startViewTransition?: (callback: () => void) => { finished: Promise<void> };
-};
 
 /** Whether the current environment can run a native view transition. */
 export function supportsViewTransitions(): boolean {
   if (typeof document === "undefined") return false;
   return (
-    typeof (document as DocumentWithViewTransition).startViewTransition ===
-    "function"
+    typeof (document as Document & { startViewTransition?: unknown })
+      .startViewTransition === "function"
   );
 }
 
 /**
- * Run `mutate` inside a view transition when possible, otherwise run it
- * directly. `mutate` should perform the synchronous state change that
- * swaps the view (e.g. `setActiveModule(id)` + `navigate(...)`).
- *
- * Safe to call unconditionally from navigation handlers — it degrades to
- * a plain function call when transitions aren't available or wanted.
+ * Значення для `navigate(to, { viewTransition })`: `true`, коли API є і
+ * користувач не просив менше руху. Без API роутер і сам пропускає перехід,
+ * тут перевірка лише робить намір явним.
  */
-export function startViewTransition(mutate: () => void): void {
-  const doc =
-    typeof document === "undefined"
-      ? undefined
-      : (document as DocumentWithViewTransition);
-
-  // Fallback path: no API, SSR, or reduced motion → mutate immediately.
-  if (!doc?.startViewTransition || prefersReducedMotion()) {
-    mutate();
-    return;
-  }
-
-  try {
-    doc.startViewTransition(() => {
-      // Force React to commit synchronously so the browser's "new"
-      // snapshot reflects the post-navigation tree.
-      flushSync(mutate);
-    });
-  } catch {
-    // Any failure (e.g. flushSync called from an unexpected context)
-    // must not swallow the navigation itself.
-    mutate();
-  }
+export function routeViewTransition(): boolean {
+  return supportsViewTransitions() && !prefersReducedMotion();
 }

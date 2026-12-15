@@ -29,6 +29,7 @@ import {
   finykTransactionLabel,
   normalizeFinykId,
 } from "../../lib/chatActions/finykActions/entityLookup";
+import { silpoCartConfirmSummary } from "../../lib/chatActions/silpoCartAction";
 
 const BATCH_CATEGORIZE_DEFAULT_LIMIT = 20;
 
@@ -111,6 +112,10 @@ export function summarizeDestructiveToolInput(
         typeof rawDue === "string" ? rawDue.trim().replace("T", " ") : "";
       return due ? `${shown} на ${due}` : shown;
     }
+    case "add_to_silpo_cart":
+      // Зовнішній запис: людина бачить ТОЙ САМИЙ перелік, який візьме
+      // виконавець (спільний `resolveSilpoCartItems`), а не переказ моделі.
+      return silpoCartConfirmSummary(input);
     case "create_transaction": {
       const amount = Number(input["amount"]);
       if (!Number.isFinite(amount)) return undefined;
