@@ -74,7 +74,7 @@ const ZAKAZ_MILK: BarcodeProduct = {
   imageUrl: null,
 };
 
-describe("barcode handler — zakaz.ua у каскаді", () => {
+describe("barcode handler: zakaz.ua у каскаді", () => {
   beforeEach(() => {
     __barcodeTestHooks().reset();
     vi.restoreAllMocks();

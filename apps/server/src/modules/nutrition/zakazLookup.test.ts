@@ -124,6 +124,18 @@ describe("lookupZakazBarcode", () => {
     });
   });
 
+  it("403 від анти-бота: не відповів, а не miss", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({}),
+    } as never);
+    expect(await lookupZakazBarcode("4820222760249")).toEqual({
+      product: null,
+      skipped: true,
+    });
+  });
+
   it("заглушка невідомого коду: авторитетний miss", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(ok(PLACEHOLDER));
     expect(await lookupZakazBarcode("4820000000001")).toEqual({

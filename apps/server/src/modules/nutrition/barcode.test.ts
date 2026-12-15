@@ -1043,6 +1043,34 @@ describe("barcode handler — Tier-1 (власний каталог)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("рядок OFF без ккал не ховає внесок людини, а внесок не кешується публічно", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch");
+    lookupInCatalogMock.mockResolvedValue({
+      ...CATALOG_PRODUCT,
+      kcal_100g: null,
+    });
+    const shared = { ...CATALOG_PRODUCT, source: "user" as const };
+    lookupContributionMock.mockResolvedValueOnce(shared);
+
+    const res = mockRes();
+    await handler(asReq({ barcode: "4823005203865" }), res);
+
+    expect(res.body).toEqual({ product: shared });
+    expect(res.headers["Cache-Control"]).toBe("private, no-store");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("повний рядок OFF має перевагу над внеском", async () => {
+    lookupInCatalogMock.mockResolvedValue(CATALOG_PRODUCT);
+    lookupContributionMock.mockClear();
+
+    const res = mockRes();
+    await handler(asReq({ barcode: "4823005203865" }), res);
+
+    expect(res.body).toEqual({ product: CATALOG_PRODUCT });
+    expect(lookupContributionMock).not.toHaveBeenCalled();
+  });
+
   it("miss у каталозі пропускає запит далі в каскад", async () => {
     lookupInCatalogMock.mockResolvedValue(null);
     vi.spyOn(global, "fetch").mockResolvedValue(OFF_HIT as never);

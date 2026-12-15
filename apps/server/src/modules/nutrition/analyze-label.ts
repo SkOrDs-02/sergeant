@@ -122,6 +122,12 @@ export function normalizeLabelResult(raw: Record<string, unknown>): {
   for (const [key, max] of NUMBER_FIELDS) {
     label[key] = toNumber(l[key], max);
   }
+  // кДж понад 1000 (усе, що калорійніше за ~239 ккал) межа поля вже
+  // обнулила б; читаємо сире число з межею кДж і перераховуємо нижче.
+  if (label.kcal_100g == null) {
+    const raw = toNumber(l["kcal_100g"], 1000 * 4.184);
+    if (raw != null) label.kcal_100g = raw;
+  }
   // Модель інколи переписує кДж у поле ккал («485 кДж (116 ккал)» → 485).
   // Якщо число не сходиться з макросами за Атвотером, а його перерахунок
   // із кДж сходиться, беремо перерахунок: та сама перевірка, що й для
@@ -135,6 +141,7 @@ export function normalizeLabelResult(raw: Record<string, unknown>): {
     ) {
       label.kcal_100g = fromKj;
     }
+    if (label.kcal_100g > 1000) label.kcal_100g = null;
   }
   const anyMacro =
     label.kcal_100g != null ||

@@ -439,7 +439,7 @@ async function lookupUPCitemdb(
 // Handler
 // ──────────────────────────────────────────────────────────────────────────────
 /**
- * GET /api/barcode?barcode=... — каскадний lookup через OFF → zakaz.ua → USDA →
+ * GET /api/barcode?barcode=...: каскадний lookup через OFF → zakaz.ua → USDA →
  * UPCitemdb → Silpo (четверте джерело, лише для юзера зі звʼязаним акаунтом
  * — `modules/silpo/foodSource.ts`). Middleware-и роутера (`setModule`,
  * `rateLimitExpress`) забезпечують module-tag і rate-limit; тут лише
@@ -535,7 +535,13 @@ export default async function handler(
       "product_catalog lookup failed, falling through to upstreams",
     );
   }
-  if (!fromCatalog || !LABEL_SOURCES.has(fromCatalog.source)) {
+  // Рядок OFF чи zakaz без калорійності веб читає як неповний і веде людину
+  // вводити етикетку вручну; такий рядок не має ховати її ж внесок.
+  const labelRowComplete =
+    fromCatalog != null &&
+    LABEL_SOURCES.has(fromCatalog.source) &&
+    fromCatalog.kcal_100g != null;
+  if (!labelRowComplete) {
     try {
       const fromUsers = await lookupContribution(barcode);
       if (fromUsers) fromCatalog = fromUsers;
@@ -559,7 +565,13 @@ export default async function handler(
         product: fromCatalog,
       });
       recordCatalogLookup("hit");
-      cacheSet(barcode, fromCatalog);
+      if (fromCatalog.source === "user") {
+        // Внесок можуть відкликати чи сховати скаргами будь-якої миті:
+        // ні спільного кешу процесу, ні публічного `Cache-Control`.
+        res.setHeader("Cache-Control", "private, no-store");
+      } else {
+        cacheSet(barcode, fromCatalog);
+      }
       res.status(200).json(payload);
       return;
     }

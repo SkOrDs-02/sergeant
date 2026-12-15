@@ -85,6 +85,10 @@ describe("parseZakazEnergyKcal", () => {
   it("кома як десятковий роздільник", () => {
     expect(parseZakazEnergyKcal("53,5 ккал")).toBe(53.5);
   });
+  it("коми в обох числах і пробіл між тисячами", () => {
+    expect(parseZakazEnergyKcal("1046,00кДж/250,00ккал")).toBe(250);
+    expect(parseZakazEnergyKcal("1 046 кДж")).toBe(250);
+  });
   it("сміття дає null", () => {
     expect(parseZakazEnergyKcal("н/д")).toBeNull();
     expect(parseZakazEnergyKcal(undefined)).toBeNull();

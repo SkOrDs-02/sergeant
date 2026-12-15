@@ -51,8 +51,13 @@ export interface NormalizedZakazBarcode {
 
 const KJ_PER_KCAL = 4.184;
 
+/** Кома як десятковий роздільник і пробіл між тисячами: "1 046,00" → "1046.00". */
+function normalizeNumberText(raw: string): string {
+  return raw.replace(/(\d)[\s\u00a0\u202f]+(?=\d)/g, "$1").replace(/,/g, ".");
+}
+
 function firstNumber(raw: string): number | null {
-  const m = raw.replace(",", ".").match(/-?\d+(?:\.\d+)?/);
+  const m = normalizeNumberText(raw).match(/-?\d+(?:\.\d+)?/);
   if (!m) return null;
   const n = Number(m[0]);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -76,7 +81,7 @@ export function parseZakazEnergyKcal(value: unknown): number | null {
     return Number.isFinite(value) && value >= 0 ? value : null;
   }
   if (typeof value !== "string") return null;
-  const s = value.toLowerCase().replace(",", ".");
+  const s = normalizeNumberText(value.toLowerCase());
   const kcal = s.match(/(\d+(?:\.\d+)?)\s*ккал|(\d+(?:\.\d+)?)\s*kcal/);
   if (kcal) return Number(kcal[1] ?? kcal[2]);
   const kj = s.match(/(\d+(?:\.\d+)?)\s*(?:кдж|kj)/);

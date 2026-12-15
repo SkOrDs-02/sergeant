@@ -78,7 +78,9 @@ async function lookupInStore(
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!r.ok) {
-    const transient = r.status === 429 || r.status >= 500;
+    // Авторитетний промах лише 404. 401/403 (анти-бот) і 429/5xx означають
+    // «не відповів», і кешувати промах тоді не можна.
+    const transient = r.status !== 404;
     record(
       r.status === 429 ? "rate_limited" : transient ? "error" : "miss",
       elapsedMs(start),

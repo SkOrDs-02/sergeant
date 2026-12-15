@@ -43,6 +43,15 @@ describe("normalizeLabelResult", () => {
     expect(out.label?.kcal_100g).toBe(116);
   });
 
+  it("кДж понад 1000 у полі ккал теж перераховуються", () => {
+    // Хліб: «1046 кДж / 250 ккал», Б 8, Ж 3, В 47.
+    const out = normalizeLabelResult({
+      isLabel: true,
+      label: { kcal_100g: 1046, protein_100g: 8, fat_100g: 3, carbs_100g: 47 },
+    });
+    expect(out.label?.kcal_100g).toBe(250);
+  });
+
   it("ккал, що сходяться з макросами, не чіпаються", () => {
     const out = normalizeLabelResult({
       isLabel: true,
