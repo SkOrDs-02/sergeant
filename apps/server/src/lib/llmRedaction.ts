@@ -151,6 +151,11 @@ const NEXT_MARKER =
   `|Переказ від${SEP}`;
 const NAME_WORD = `(?!${NEXT_MARKER})\\p{Lu}${NAME_LETTERS}+`;
 const NAME_INITIAL = "\\p{Lu}\\.";
+// Плейсхолдер класу Б теж частина імені. Клас Б іде першим, і коли відоме
+// значення покриває лише імʼя («Іван»), після нього стоїть «Від: [особа]
+// Петренко»: без цього токена шаблон не впізнавав прізвище за дужкою.
+const NAME_MASKED = "\\[особа\\]";
+const NAME_TOKEN = `(?:${NAME_WORD}|${NAME_MASKED})`;
 /**
  * Сторона переказу в банківському описі: «Від: Олена Ш.», «Кому: Іван
  * Петренко», «Переказ від Олега». Клас Б такого не ловить: банк пише імʼя
@@ -167,7 +172,7 @@ const TRANSFER_PARTY_SOURCE =
   "(?<![\\p{L}\\p{N}])" +
   `((?:Від|від|ВІД|Кому|кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)${SEP}*:${SEP}*` +
   `|(?:Переказ|переказ) від${SEP}+)` +
-  `((?:${NAME_WORD}|${NAME_INITIAL})(?:${SEP}*${NAME_INITIAL}|${SEP}+${NAME_WORD}){0,3})`;
+  `((?:${NAME_TOKEN}|${NAME_INITIAL})(?:${SEP}*${NAME_INITIAL}|${SEP}+${NAME_TOKEN}){0,3})`;
 // Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
 const TRANSFER_PARTY = new RegExp(TRANSFER_PARTY_SOURCE, "gu");
 
@@ -223,11 +228,13 @@ export function maskMachineText(
   text: string,
   knownValues: readonly string[] = [],
 ): string {
-  // Шаблон переказу стоїть ДО класу Б: якщо серед відомих значень є лише
-  // імʼя («Іван»), клас Б лишав би «Від: [особа] Петренко», і шаблон уже не
-  // впізнавав би прізвище за плейсхолдером.
-  const afterTransfer = redactTransferParties(maskPii(text));
-  return knownValues.length
-    ? redactKnownValues(afterTransfer, knownValues)
-    : afterTransfer;
+  // Клас Б стоїть ДО шаблону переказу: відоме імʼя з малою часткою («Олена
+  // ван Дейк») шаблон узяв би лише до «ван», і точний збіг класу Б після
+  // цього вже не знайшовся б. Залишок після часткового збігу класу Б
+  // («Від: [особа] Петренко») шаблон добирає через `NAME_MASKED`.
+  const afterClassA = maskPii(text);
+  const afterClassB = knownValues.length
+    ? redactKnownValues(afterClassA, knownValues)
+    : afterClassA;
+  return redactTransferParties(afterClassB);
 }
