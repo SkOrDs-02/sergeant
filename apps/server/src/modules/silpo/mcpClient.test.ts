@@ -274,11 +274,16 @@ describe("callMcpTool", () => {
     expect(result.error.issues).not.toContain("Молоко");
   });
 
-  it("asciiRefusalHint: без кирилиці, id і пошти, числа лишаються", () => {
-    const hint = asciiRefusalHint(
-      "Silpo MCP JSON-RPC error -32602: Молоко 2,5% 3f2504e0-4f89-41d3-9a0c-0305e82c3301 max 30 items, owner a@b.ua",
+  it("asciiRefusalHint: лише слова зі списку і короткі числа", () => {
+    expect(
+      asciiRefusalHint(
+        "Silpo MCP JSON-RPC error -32602: Array must contain at most 30 element(s)",
+      ),
+    ).toBe("msg: Array must contain at most 30 element ( s )");
+    const leaky = asciiRefusalHint(
+      "Silpo MCP JSON-RPC error -32602: Invalid cart 380501234567 for Ivan Petrenko, Молоко 3f2504e0-4f89-41d3-9a0c-0305e82c3301 a@b.ua eyJhbGciOiJIUzI1NiJ9",
     );
-    expect(hint).toBe("msg: 2,5 <id> max 30 items, owner <email>");
+    expect(leaky).toBe("msg: Invalid cart ? for ? , ? a ? . ?");
     expect(asciiRefusalHint("Silpo MCP JSON-RPC error -32602: Молоко")).toBe(
       undefined,
     );

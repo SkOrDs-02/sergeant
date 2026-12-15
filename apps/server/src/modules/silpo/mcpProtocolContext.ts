@@ -33,7 +33,8 @@ export function logToolRefusal(toolName: string, refusal: string): void {
  * решту видів повертає як є. Текст пише Сільпо
  * (HTTP-статус чи JSON-RPC-помилка), тож у лог іде той самий обрізаний
  * початок, що й у відмови тули (Hard Rule #21, рішення власника
- * 2026-10-23); у Sentry текст не йде (`protocolErrorExtra` у `receipts.ts`).
+ * 2026-10-23). У Sentry сирий текст не йде: лише коди й шляхи zod-issues
+ * або, без них, слова з білого списку й короткі числа (`asciiRefusalHint`).
  */
 export function withProtocolContext(
   error: McpError,
@@ -111,26 +112,53 @@ export function summarizeRpcIssues(message: string): string | undefined {
   return rest > 0 ? `${shown} (+${rest})` : shown;
 }
 
-/** Скільки символів ASCII-підказки відмови йде в Sentry. */
-const ASCII_HINT_MAX_CHARS = 160;
+/** Скільки символів підказки відмови йде в Sentry. */
+const REFUSAL_HINT_MAX_CHARS = 160;
+
+/**
+ * Слова, які можуть стояти в тексті відмови валідації (zod, MCP SDK, типові
+ * бізнес-перевірки). Усе інше, зокрема імена, адреси й токени, стає `?`.
+ */
+const REFUSAL_HINT_WORDS = new Set(
+  (
+    "invalid input arguments argument params parameters for tool expected " +
+    "received array must contain at most least element elements items item " +
+    "too big small max maximum min minimum limit required number string " +
+    "integer boolean object undefined null products product quantity " +
+    "productid companyid branchid shoppingcartid cart branch company to have " +
+    "be of not a an the is are multiple step stock exceeds exceed greater " +
+    "less than or equal unknown unrecognized key keys missing found " +
+    "duplicate uuid format type value values error mcp path code message " +
+    "too_big too_small invalid_type invalid_format invalid_value custom out " +
+    "range available per request batch allowed only with in on and " +
+    "addquantity comment positive negative s"
+  ).split(" "),
+);
 
 /**
  * Запасна підказка, коли в `-32602` немає JSON-масиву zod-issues
- * (2026-12-15 саме так: `issues` лишився порожнім). Лишає тільки ASCII:
- * кирилиця (назви товарів, адреси) вирізається цілком, UUID стають `<id>`,
- * числа лишаються, бо саме вони кажуть про ліміти. Hard Rule #21.
+ * (2026-12-15 саме так: `issues` лишився порожнім). Пропускає лише слова зі
+ * списку {@link REFUSAL_HINT_WORDS} і числа до 4 цифр (саме вони кажуть про
+ * ліміти); решта стає `?`, тож імена, адреси, телефони, номери замовлень і
+ * токени в Sentry не потрапляють (Hard Rule #21).
  */
 export function asciiRefusalHint(message: string): string | undefined {
   const body = message.replace(/^.*?JSON-RPC error -?\d+:\s*/, "");
-  const hint = body
-    .replace(/\S+@\S+/g, "<email>")
-    .replace(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
-      "<id>",
-    )
-    .replace(/[^A-Za-z0-9 _.,:;()[\]{}"'<>=/+-]/g, " ")
+  const tokens = body.split(/([^A-Za-z0-9_]+)/).map((part, idx) => {
+    if (idx % 2 === 1) {
+      // Роздільник може нести кирилицю: лишаємо лише пунктуацію.
+      const punct = part.replace(/[^,.:;()[\]<>=]/g, "");
+      return punct || " ";
+    }
+    if (part === "") return "";
+    if (/^\d{1,4}$/.test(part)) return part;
+    return REFUSAL_HINT_WORDS.has(part.toLowerCase()) ? part : "?";
+  });
+  const hint = tokens
+    .join(" ")
     .replace(/\s+/g, " ")
+    .replace(/\?(?:\s*\?)+/g, "?")
     .trim()
-    .slice(0, ASCII_HINT_MAX_CHARS);
-  return hint ? `msg: ${hint}` : undefined;
+    .slice(0, REFUSAL_HINT_MAX_CHARS);
+  return /[A-Za-z]/.test(hint) ? `msg: ${hint}` : undefined;
 }
