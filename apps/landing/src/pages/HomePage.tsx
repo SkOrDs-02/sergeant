@@ -163,7 +163,7 @@ export default function HomePage() {
                 href="/pomichnyk#limity"
                 className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
-                {FREE_LIMITS.aiActions} запитів до ШІ щотижня
+                {FREE_LIMITS.aiActions} дій Сержанта щотижня
               </a>{" "}
               · дані твої,{" "}
               <a

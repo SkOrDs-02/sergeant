@@ -1,6 +1,5 @@
 import SiteLayout from "../components/SiteLayout";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
-import ExportClaimShort from "../components/ExportClaimShort";
 import UpdatedOn from "../components/UpdatedOn";
 
 export default function TermsPage() {
@@ -47,9 +46,15 @@ export default function TermsPage() {
       <h2 className={h2}>Що обіцяю</h2>
       <p className={p}>
         Ядро (модулі, ручний трекінг і підключення банку) безкоштовне назавжди.
-        Твої дані належать тобі. <ExportClaimShort /> Якщо продукт
-        зупинятиметься, попереджу щонайменше за 30 днів, і весь цей час експорт
-        працюватиме: забереш усе.
+        Твої дані належать тобі, і забрати їх можна будь-коли (
+        <a
+          href="/vyhid"
+          className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          як саме
+        </a>
+        ). Якщо продукт зупинятиметься, попереджу щонайменше за 30 днів, і весь
+        цей час експорт працюватиме.
       </p>
 
       <h2 className={h2}>Що не варто робити</h2>

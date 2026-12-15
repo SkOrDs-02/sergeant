@@ -64,9 +64,6 @@ export function ModulesSection() {
           <p className={body}>
             Витрати з банку, фото чека, виписки або вручну.
           </p>
-          <p className="mt-3 text-xs leading-relaxed">
-            Витрати на доставку видно поруч з обʼємом тренувань.
-          </p>
         </a>
 
         <a
@@ -76,9 +73,6 @@ export function ModulesSection() {
           <p className={`${label} text-fizruk`}>модуль Фізрук</p>
           <h3 className={`${title} group-hover:underline`}>Тренування</h3>
           <p className={body}>Щоденник тренувань і порада, коли відпочити.</p>
-          <p className="mt-3 text-xs leading-relaxed">
-            Обʼєм тренувань зіставляється з виконанням звичок.
-          </p>
         </a>
 
         <a
@@ -88,21 +82,15 @@ export function ModulesSection() {
           <p className={`${label} text-routine-kicker`}>модуль Рутина</p>
           <h3 className={`${title} group-hover:underline`}>Звички</h3>
           <p className={body}>Пропуск із причиною не обнуляє серію.</p>
-          <p className="mt-3 text-xs leading-relaxed">
-            Виконання звичок стоїть поруч із калоріями й витратами.
-          </p>
         </a>
 
         <a
           href="/yizha"
           className="group flex flex-col gap-1 bg-nutrition-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
-          <p className={`${label} text-nutrition`}>модуль Харчування</p>
-          <h3 className={`${title} group-hover:underline`}>Їжа</h3>
+          <p className={`${label} text-nutrition`}>модуль Їжа</p>
+          <h3 className={`${title} group-hover:underline`}>Харчування</h3>
           <p className={body}>КБЖВ, навіть коли продукту немає в базі.</p>
-          <p className="mt-3 text-xs leading-relaxed">
-            Калорії зіставляються з вагою і звичками.
-          </p>
         </a>
       </div>
     </section>
@@ -146,7 +134,7 @@ export function ConnectionExamples() {
           aria-hidden="true"
           className="flex items-center gap-3 text-[13px] font-bold"
         >
-          <span className="text-nutrition">Харчування</span>
+          <span className="text-nutrition">Їжа</span>
           <PairArrow />
           <span className="text-routine-strong">Рутина</span>
         </div>

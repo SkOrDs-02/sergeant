@@ -50,7 +50,7 @@ export default function SiteFooter() {
           </div>
           <div className="flex flex-col">
             <p className="pb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
-              Про продукт
+              Проєкт
             </p>
             <FooterLink href="/obitsyanky">Що обіцяю</FooterLink>
             <FooterLink href="/stan">Доповідь про стан</FooterLink>

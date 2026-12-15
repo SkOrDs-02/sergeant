@@ -98,7 +98,7 @@ export default function ZvyazkyPage() {
       </section>
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
-        <h2 className={h2}>Перший висновок після десяти спільних днів</h2>
+        <h2 className={h2}>Коли можна порівнювати</h2>
         <p className={body}>
           Звʼязок рахується, коли є щонайменше десять днів, у які ти вів обидві
           сфери.

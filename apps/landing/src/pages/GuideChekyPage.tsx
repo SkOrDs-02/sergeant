@@ -38,7 +38,7 @@ export default function GuideChekyPage() {
       // HowTo більше не малює (зняв у вересні 2023), тож адресат тут –
       // AI-споживачі, ті самі, заради яких у нас llms.txt і markdown.
       "@type": "HowTo",
-      name: "Як перетворити паперовий чек на облік витрат, коли QR не сканується",
+      name: "Як сканувати чеки у витрати, якщо QR не працює",
       inLanguage: "uk",
       dateModified: ROUTE_META["/guides/cheky"].lastmod,
       author: AUTHOR_JSON_LD,
@@ -62,7 +62,7 @@ export default function GuideChekyPage() {
             Гайди <span className="font-sans">·</span> Фінанси
           </p>
           <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
-            Як перетворити паперовий чек на облік витрат, коли QR не сканується
+            Як сканувати чеки у витрати, якщо QR не працює
           </h1>
           <p className="mt-4 text-sm text-subtle">
             Оновлено <UpdatedOn iso={ROUTE_META["/guides/cheky"].lastmod} /> ·{" "}
@@ -160,7 +160,7 @@ export default function GuideChekyPage() {
 
         <section>
           <p className="text-sm text-subtle">
-            Усі входи витрат Фініка –{" "}
+            Інші способи додати витрату у Фініку –{" "}
             <a
               href="/hroshi"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

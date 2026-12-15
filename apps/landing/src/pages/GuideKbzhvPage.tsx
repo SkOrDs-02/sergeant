@@ -130,10 +130,12 @@ export default function GuideKbzhvPage() {
         </section>
 
         <section>
-          <h2 className={h2}>Скільки похибки можна собі дозволити</h2>
+          <h2 className={h2}>Як порівнювати тижні</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Чому для порівняння тижнів важливо записувати страву щоразу тим
-            самим способом, докладніше в{" "}
+            Окремого допустимого відсотка похибки немає. Для порівняння тижнів
+            важливіше записувати ту саму страву щоразу однаково: тоді похибка
+            однакова теж і не заважає бачити зміни. Чому фото не бачить олії й
+            соусу, докладніше в{" "}
             <a
               href="/guides/foto-kalorii"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
@@ -156,7 +158,7 @@ export default function GuideKbzhvPage() {
 
         <section>
           <p className="text-sm text-subtle">
-            Як влаштоване Харчування –{" "}
+            Як влаштована Їжа –{" "}
             <a
               href="/yizha"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

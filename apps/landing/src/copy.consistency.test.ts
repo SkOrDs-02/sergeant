@@ -49,9 +49,9 @@ describe("узгодженість копії між сторінками", () =
   });
 
   it("сторінки, що обіцяють експорт, беруть формулу з одного джерела", () => {
+    // /beta і /terms лише посилаються на /vyhid і механіки експорту не
+    // описують (повторний аудит слопу 2026-12-15), тож їх тут немає.
     for (const file of [
-      "pages/BetaPage.tsx",
-      "pages/TermsPage.tsx",
       "pages/PrivacyPage.tsx",
       "pages/GuideBankBezpekaPage.tsx",
       "pages/ObitsyankyPage.tsx",
