@@ -476,6 +476,8 @@ describe("planWorkout", () => {
       input: {
         exercises: [
           { name: "", sets: 2 },
+          // Лише пробіли раніше проходили фільтр і ставали вправою без назви.
+          { name: "   ", sets: 2 },
           { name: "Squat", sets: 2 },
         ],
       },

@@ -133,7 +133,7 @@ export function planWorkout(action: PlanWorkoutAction): ChatActionResult {
   const prefs = currentExerciseMeasurePrefs();
   const items: WorkoutItem[] = Array.isArray(exercises)
     ? exercises
-        .filter((ex) => ex && ex.name)
+        .filter((ex) => ex && String(ex.name ?? "").trim())
         .map((ex, i) => {
           const setsN = chatSetCount(ex.sets, 3);
           const weightKg =
