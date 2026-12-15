@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   dbQuery: vi.fn(),
   loggerWarn: vi.fn(),
   loggerInfo: vi.fn(),
+  captureMessage: vi.fn(),
 }));
+
+vi.mock("@sentry/node", () => ({ captureMessage: mocks.captureMessage }));
 
 vi.mock("./tokenStore.js", () => ({
   callWithFreshAccessToken: mocks.callWithFreshAccessToken,
@@ -36,6 +39,7 @@ import {
   applyCart,
   buildPreviewResults,
   clearCart,
+  emptyPreviewStats,
   getCart,
   previewCart,
 } from "./cart.js";
@@ -48,6 +52,7 @@ beforeEach(() => {
   mocks.dbQuery.mockReset();
   mocks.loggerWarn.mockReset();
   mocks.loggerInfo.mockReset();
+  mocks.captureMessage.mockReset();
 });
 
 /** Mirrors `foodSource.test.ts`'s helper — makes `callWithFreshAccessToken` actually invoke the passed `fn`. */
@@ -201,6 +206,33 @@ describe("buildPreviewResults (pure)", () => {
       expect(results[0]?.query).toBe("Хліб  білий");
     });
 
+    it("поле незнайомої форми не валить хіт: зайвий тип ігнорується, без ціни відпадає з причиною", () => {
+      const stats = emptyPreviewStats();
+      const results = buildPreviewResults(
+        [{ name: "Хліб" }],
+        [
+          {
+            query: "Хліб",
+            totalFound: 2,
+            products: [
+              hit(1, { price: "21.5" }),
+              hit(2, { step: null, weighted: null, stock: "5", available: 1 }),
+            ],
+          },
+        ],
+        { stats },
+      );
+      expect(results[0]?.matches.map((m) => m.name)).toEqual(["Хліб 2"]);
+      expect(stats).toMatchObject({
+        received: 2,
+        kept: 1,
+        dropped: { no_price: 1 },
+        missingQueries: 0,
+        queryKeys: ["products", "query", "totalFound"],
+      });
+      expect(stats.hitKeys).toContain("price");
+    });
+
     it("однакові рядки списку беруть різні записи, а не один двічі", () => {
       const results = buildPreviewResults(
         [{ name: "хліб" }, { name: "Хліб" }],
@@ -329,7 +361,7 @@ describe("buildPreviewResults (pure)", () => {
               hit(1, { companyId: null }),
               hit(2, { companyId: null }),
               hit(3, { price: undefined }),
-              { name: "Не обʼєкт-хіт", price: "дорого" },
+              "не обʼєкт-хіт",
             ],
           },
         ],
@@ -467,6 +499,56 @@ describe("previewCart", () => {
       companyId: "c",
       branchId: "branch-1",
     });
+  });
+
+  it("прев'ю без жодного матчу дзвонить у Sentry лічильниками, без назв товарів", async () => {
+    passThroughAccessToken();
+    mocks.resolveBranchContext.mockResolvedValue(BRANCH_CTX);
+    mocks.callMcpTool.mockResolvedValue({
+      ok: true,
+      data: { queries: [{ query: "Молоко", totalFound: 0, products: [] }] },
+    });
+
+    const results = await previewCart("user-1", [
+      { name: "Молоко" },
+      { name: "Яйця" },
+    ]);
+
+    expect(results.every((r) => r.unmatched)).toBe(true);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+    const [, ctx] = mocks.captureMessage.mock.calls[0] as [
+      string,
+      { extra: Record<string, unknown> },
+    ];
+    expect(ctx.extra).toMatchObject({
+      items: 2,
+      received: 0,
+      kept: 0,
+      missingQueries: 1,
+      queryKeys: ["products", "query", "totalFound"],
+    });
+    expect(JSON.stringify(ctx)).not.toMatch(/Молоко|Яйця/);
+  });
+
+  it("прев'ю з матчами в Sentry не пише", async () => {
+    passThroughAccessToken();
+    mocks.resolveBranchContext.mockResolvedValue(BRANCH_CTX);
+    mocks.callMcpTool.mockResolvedValue({
+      ok: true,
+      data: {
+        queries: [
+          {
+            query: "Хліб",
+            totalFound: 1,
+            products: [
+              { id: "p1", name: "Х", price: 20, companyId: "c", branchId: "b" },
+            ],
+          },
+        ],
+      },
+    });
+    await previewCart("user-1", [{ name: "Хліб" }]);
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
   });
 
   it("propagates a branch-context resolution failure as a mapped AppError (never crashes)", async () => {
