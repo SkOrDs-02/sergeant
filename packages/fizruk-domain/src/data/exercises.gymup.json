@@ -4340,6 +4340,1224 @@
       "equipment": ["bodyweight"],
       "aliases": ["джампінг джек", "стрибки зірочкою"],
       "description": "Стань прямо, ноги разом, руки вздовж тіла. Стрибком розведи ноги ширше плечей, одночасно підіймаючи руки над головою. Наступним стрибком поверни ноги й руки у вихідне положення. Дихай рівно, приземляйся на носки."
+    },
+    {
+      "id": "floor_press_barbell",
+      "name": {
+        "uk": "Жим штанги лежачи з підлоги",
+        "en": "Barbell Floor Press"
+      },
+      "primaryGroup": "chest",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "triceps"],
+        "secondary": ["front_deltoid"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["флор-жим", "жим з підлоги", "floor press"],
+      "description": "Ляж на підлогу під стійками, коліна зігнуті, гриф над грудьми. Опусти штангу, поки трицепси торкнуться підлоги, зроби коротку паузу й вижми вгору. Не відпочивай на підлозі й не підкидай таз."
+    },
+    {
+      "id": "decline_dumbbell_press",
+      "name": {
+        "uk": "Жим гантелей на лаві з від'ємним нахилом",
+        "en": "Decline Dumbbell Press"
+      },
+      "primaryGroup": "chest",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "pectoralis_minor"],
+        "secondary": ["triceps", "front_deltoid"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": [
+        "деклайн жим гантелями",
+        "жим гантелей головою вниз",
+        "decline dumbbell bench press"
+      ],
+      "description": "Зафіксуй ноги на лаві з від'ємним нахилом, гантелі на рівні низу грудей. Вижми їх вгору по невеликій дузі до зведення над грудьми й повільно опусти. Бери вагу, з якою контролюєш старт, бо підстрахувати складно."
+    },
+    {
+      "id": "decline_dumbbell_flyes",
+      "name": {
+        "uk": "Розводка гантелей на лаві з від'ємним нахилом",
+        "en": "Decline Dumbbell Flyes"
+      },
+      "primaryGroup": "chest",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "pectoralis_minor"],
+        "secondary": ["front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": ["деклайн розводка", "розводка головою вниз", "decline flys"],
+      "description": "Ляж на лаву з від'ємним нахилом, гантелі над низом грудей, лікті злегка зігнуті. Розведи руки в сторони до розтягнення грудей і зведи назад по тій самій дузі. Кут у ліктях не змінюй, інакше вийде жим."
+    },
+    {
+      "id": "svend_press",
+      "name": {
+        "uk": "Жим млинців долонями перед грудьми",
+        "en": "Svend Press"
+      },
+      "primaryGroup": "chest",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "serratus_anterior", "triceps"]
+      },
+      "equipment": ["other"],
+      "aliases": ["жим Свенда", "стискання млинців", "plate squeeze press"],
+      "description": "Стоячи, стисни два млинці долонями на рівні грудей, лікті притиснуті. Витягни їх уперед до повного випрямлення рук, не послаблюючи стискання, і поверни до грудей. Весь рух стискай млинці долонями."
+    },
+    {
+      "id": "meadows_row",
+      "name": {
+        "uk": "Тяга Медоуза",
+        "en": "Meadows Row"
+      },
+      "primaryGroup": "back",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "upper_back"],
+        "secondary": ["rhomboids", "rear_deltoid", "biceps", "forearms"]
+      },
+      "equipment": ["barbell"],
+      "aliases": [
+        "тяга Медоуза з лендмайном",
+        "одностороння тяга грифа",
+        "landmine row"
+      ],
+      "description": "Стань боком до грифа, закріпленого в кутку, і візьмися за його кінець біля манжети. З нахилом корпусу тягни лікоть вгору й назад до пояса, потім контрольовано випрями руку. Корпус не прокручуй."
+    },
+    {
+      "id": "seal_row",
+      "name": {
+        "uk": "Тяга штанги лежачи на високій лаві",
+        "en": "Seal Row"
+      },
+      "primaryGroup": "back",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["upper_back", "rhomboids", "latissimus_dorsi"],
+        "secondary": ["rear_deltoid", "biceps", "forearms"]
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": ["сіл-тяга", "тяга з упором на лаву"],
+      "description": "Ляж животом на високу лаву так, щоб штанга висіла під тобою на витягнутих руках. Тягни гриф до низу грудей, зводячи лопатки, і повільно опускай. Лава знімає навантаження з попереку, тому не підкидай тулуб."
+    },
+    {
+      "id": "prone_incline_shrug",
+      "name": {
+        "uk": "Шраги лежачи грудьми на похилій лаві",
+        "en": "Prone Incline Shrug"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["trapezius"],
+        "secondary": ["rhomboids", "upper_back", "rear_deltoid"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": [
+        "шраги на лаві животом",
+        "зведення лопаток лежачи на лаві",
+        "prone shrug"
+      ],
+      "description": "Ляж грудьми на похилу лаву з гантелями на витягнутих руках. Зведи лопатки й підніми плечі назад-вгору, не згинаючи ліктів, на секунду затримайся й опусти. Рух короткий, амплітуду створюють лопатки."
+    },
+    {
+      "id": "seated_barbell_press",
+      "name": {
+        "uk": "Жим штанги сидячи",
+        "en": "Seated Barbell Shoulder Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "trapezius"]
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": [
+        "військовий жим сидячи",
+        "жим штанги від грудей сидячи",
+        "seated military press"
+      ],
+      "description": "Сядь на лаву зі спинкою, гриф на рівні ключиць, лікті трохи попереду. Вижми штангу вгору над головою до випрямлення рук і повільно опусти до ключиць. Не прогинай поперек, спина лежить на спинці."
+    },
+    {
+      "id": "behind_neck_press",
+      "name": {
+        "uk": "Жим штанги з-за голови",
+        "en": "Behind-the-Neck Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["lateral_deltoid", "front_deltoid"],
+        "secondary": ["triceps", "trapezius"]
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": [
+        "жим з-за голови",
+        "жим позаду голови",
+        "behind the neck press"
+      ],
+      "description": "Сядь на лаву, гриф на верху трапецій, хват трохи ширший за плечі. Вижми штангу вгору над головою й опусти до рівня вух, не нижче. Потрібна гарна рухливість плечей, вагу бери легшу, ніж у звичайному жимі."
+    },
+    {
+      "id": "incline_y_raise",
+      "name": {
+        "uk": "Підйом гантелей по діагоналі лежачи грудьми на лаві",
+        "en": "Incline Y Raise"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid", "trapezius"],
+        "secondary": ["upper_back", "lateral_deltoid"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": ["Y-підйоми", "підйом Y на лаві"],
+      "description": "Ляж грудьми на похилу лаву, гантелі звисають. Підніми руки вперед-вгору під кутом, що нагадує літеру Y, великі пальці вгору, і повільно опусти. Вага мала, плечі не підтягуй до вух."
+    },
+    {
+      "id": "z_press",
+      "name": {
+        "uk": "Жим штанги сидячи на підлозі",
+        "en": "Z Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": [
+          "triceps",
+          "trapezius",
+          "erector_spinae",
+          "rectus_abdominis"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["Z-жим", "жим із підлоги сидячи"],
+      "description": "Сядь на підлогу з прямими ногами, штанга лежить на стійці або на ключицях. Вижми гриф вгору, утримуючи корпус вертикально без опори спиною, і опусти до ключиць. Без відхилу назад, прес напружений."
+    },
+    {
+      "id": "scaption_raise",
+      "name": {
+        "uk": "Підйом гантелей у площині лопатки",
+        "en": "Scaption Raise"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["lateral_deltoid", "front_deltoid"],
+        "secondary": ["trapezius", "serratus_anterior"]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": ["підйом під кутом 30 градусів", "скепшн", "scaption"],
+      "description": "Стій із гантелями, великі пальці вгору. Підніми руки вперед-вбік під кутом близько 30 градусів до фронтальної площини до рівня плечей і повільно опусти. Лікті злегка зігнуті, плечі не підтягуй."
+    },
+    {
+      "id": "side_lying_external_rotation",
+      "name": {
+        "uk": "Зовнішня ротація плеча з гантеллю лежачи на боці",
+        "en": "Side-Lying Dumbbell External Rotation"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["trapezius"]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": [
+        "ротація плеча з гантеллю",
+        "зовнішня ротація лежачи",
+        "side-lying external rotation"
+      ],
+      "description": "Ляж на бік, лікоть зігнутий під 90 градусів притиснутий до тулуба, гантель легка. Поверни передпліччя вгору, не відриваючи ліктя від боку, і повільно опусти. Вага мінімальна, рух повільний."
+    },
+    {
+      "id": "drag_curl",
+      "name": {
+        "uk": "Згинання зі штангою вздовж тулуба",
+        "en": "Drag Curl"
+      },
+      "primaryGroup": "biceps",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["biceps"],
+        "secondary": ["brachialis", "forearms", "rear_deltoid"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["драг-кьорл", "підйом штанги вздовж тіла"],
+      "description": "Стоячи, штанга в опущених руках. Піднімай гриф уздовж тулуба до грудей, відводячи лікті назад, і повільно опускай тією ж лінією. Гриф ковзає по тілу, плечі не виносять уперед."
+    },
+    {
+      "id": "jm_press",
+      "name": {
+        "uk": "Жим Джей-Ем",
+        "en": "JM Press"
+      },
+      "primaryGroup": "triceps",
+      "met": 4.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["pectoralis_major", "front_deltoid"]
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": ["JM-жим", "жим Джей-Ем зі штангою"],
+      "description": "Ляж на лаву, штанга над грудьми, хват вузький. Зігни лікті, опускаючи гриф до низу грудей або підборіддя, лікті спрямовані вперед, і розігни руки. Це гібрид жиму й французького жиму, вагу піднімай поступово."
+    },
+    {
+      "id": "tate_press",
+      "name": {
+        "uk": "Жим Тейта",
+        "en": "Tate Press"
+      },
+      "primaryGroup": "triceps",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["forearms"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": ["тейт-прес", "розгинання з гантелями лікті в сторони"],
+      "description": "Ляж на лаву, гантелі над грудьми, лікті розведені вбік. Згинай лікті, опускаючи гантелі до грудей, і розгинай руки, не рухаючи плечей. Лікті ведуть рух, гантелі лише опускаються назустріч грудям."
+    },
+    {
+      "id": "barbell_finger_curl",
+      "name": {
+        "uk": "Згинання пальців зі штангою",
+        "en": "Barbell Finger Curl"
+      },
+      "primaryGroup": "forearms",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["forearms"],
+        "secondary": []
+      },
+      "equipment": ["barbell"],
+      "aliases": ["перекат штанги на пальцях", "фінгер-кьорл", "finger curl"],
+      "description": "Стоячи, тримай штангу хватом зверху на витягнутих руках. Дай грифу скотитися на кінчики пальців, потім зігни пальці й підніми його назад у долоні, а в кінці додай згин зап'ястя. Вага помірна."
+    },
+    {
+      "id": "dumbbell_side_bend",
+      "name": {
+        "uk": "Нахили в сторону з гантеллю",
+        "en": "Dumbbell Side Bend"
+      },
+      "primaryGroup": "core",
+      "met": 4.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["erector_spinae", "forearms"]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": [
+        "бічні нахили з гантеллю",
+        "нахили з обтяженням",
+        "side bends"
+      ],
+      "description": "Стій прямо з гантеллю в одній руці, друга рука за головою або на поясі. Нахились убік до гантелі, а потім підніми корпус угору за рахунок косих м'язів. Не нахиляйся вперед і не розгойдуй вагу."
+    },
+    {
+      "id": "landmine_rotation",
+      "name": {
+        "uk": "Ротація зі штангою в лендмайні",
+        "en": "Landmine Rotation"
+      },
+      "primaryGroup": "core",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "front_deltoid", "erector_spinae"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["лендмайн-ротація", "ротація штанги дугою", "landmine twist"],
+      "description": "Візьми кінець грифа в кутку обома руками на рівні грудей, стопи на ширині плечей. Веди гриф дугою з боку в бік, повертаючи корпус і стопи, руки майже прямі. Рух йде від корпусу, а не від плечей."
+    },
+    {
+      "id": "weighted_situp_plate",
+      "name": {
+        "uk": "Підйом корпусу на лаві з млинцем",
+        "en": "Weighted Decline Sit-Up"
+      },
+      "primaryGroup": "core",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques"]
+      },
+      "equipment": ["other", "bench"],
+      "aliases": [
+        "скручування з млинцем",
+        "підйом корпусу з обтяженням",
+        "weighted sit-up"
+      ],
+      "description": "Зафіксуй ноги на похилій лаві, млинець тримай притиснутим до грудей. Підніми корпус до сидячого положення, скручуючи хребет, і повільно опустись. Не смикай шию і не відривай стопи від упорів."
+    },
+    {
+      "id": "zercher_squat",
+      "name": {
+        "uk": "Присідання Зерхера",
+        "en": "Zercher Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": [
+          "gluteus_maximus",
+          "erector_spinae",
+          "rectus_abdominis",
+          "biceps"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["присідання зі штангою в згинах ліктів", "зерхер"],
+      "description": "Постав штангу в згини ліктів, руки складені перед грудьми, корпус рівний. Присядь до паралелі стегон з підлогою, тримаючи лікті під грифом, і підведись. Гриф тисне на лікті, тож підклади щось м'яке."
+    },
+    {
+      "id": "overhead_squat",
+      "name": {
+        "uk": "Присідання зі штангою над головою",
+        "en": "Overhead Squat"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": [
+          "gluteus_maximus",
+          "erector_spinae",
+          "rectus_abdominis",
+          "trapezius",
+          "front_deltoid"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["присід зі штангою вгорі", "оверхед-сквот"],
+      "description": "Тримай штангу на витягнутих руках широким хватом над головою, лопатки зведені. Присядь якомога глибше, не опускаючи гриф і не завалюючи корпус уперед, і підведись. Потрібна рухливість плечей і гомілок."
+    },
+    {
+      "id": "lateral_lunge_dumbbell",
+      "name": {
+        "uk": "Бічний випад з гантеллю",
+        "en": "Dumbbell Lateral Lunge"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps", "adductors"],
+        "secondary": ["gluteus_maximus", "gluteus_medius", "hamstrings"]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": [
+        "випад убік",
+        "боковий випад з гантеллю",
+        "dumbbell side lunge"
+      ],
+      "description": "Стій із гантеллю біля грудей. Зроби широкий крок убік, згинаючи одну ногу й відводячи таз назад, друга нога пряма. Відштовхнись зігнутою ногою назад до центру. Стопи паралельно, коліно по лінії носка."
+    },
+    {
+      "id": "seated_good_morning",
+      "name": {
+        "uk": "Доброго ранку сидячи",
+        "en": "Seated Good Morning"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["erector_spinae"]
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": ["нахили зі штангою сидячи", "сидячий гуд-морнінг"],
+      "description": "Сядь на лаву, штанга на трапеціях, стопи на підлозі, спина пряма. Нахили корпус уперед від тазу до майже горизонтального положення й підніми його назад. Поперек не округлюй, вага помірна."
+    },
+    {
+      "id": "dumbbell_leg_curl_lying",
+      "name": {
+        "uk": "Згинання ніг з гантеллю лежачи",
+        "en": "Lying Dumbbell Leg Curl"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings"],
+        "secondary": ["calves"]
+      },
+      "equipment": ["dumbbell", "bench"],
+      "aliases": [
+        "згинання ніг з гантеллю",
+        "підйом гантелі п'ятами",
+        "dumbbell leg curl"
+      ],
+      "description": "Ляж животом на лаву, затисни гантель стопами, ноги прямі за край лави. Зігни коліна, піднімаючи гантель до сідниць, і повільно випрями ноги. Таз тримай притиснутим до лави, не розгойдуй вагу."
+    },
+    {
+      "id": "barbell_calf_raise_standing",
+      "name": {
+        "uk": "Підйоми на носки зі штангою на плечах",
+        "en": "Standing Barbell Calf Raise"
+      },
+      "primaryGroup": "calves",
+      "met": 4.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": ["erector_spinae"]
+      },
+      "equipment": ["barbell"],
+      "aliases": [
+        "ікри зі штангою",
+        "підйом на носки з грифом",
+        "barbell calf raise"
+      ],
+      "description": "Постав штангу на трапеції, носки на підвищенні, п'яти вільно звисають. Підведись на носки якомога вище, зроби паузу вгорі й повільно опусти п'яти нижче рівня носків. Коліна майже прямі."
+    },
+    {
+      "id": "barbell_calf_raise_seated",
+      "name": {
+        "uk": "Підйоми на носки сидячи зі штангою на колінах",
+        "en": "Barbell Seated Calf Raise"
+      },
+      "primaryGroup": "calves",
+      "met": 4.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["barbell", "bench"],
+      "aliases": [
+        "камбалоподібні зі штангою",
+        "підйом на носки сидячи з грифом",
+        "seated barbell calf raise"
+      ],
+      "description": "Сядь на лаву, носки на підвищенні, штанга лежить на колінах, притримуй її руками. Підніми п'яти якомога вище, з паузою вгорі, і повільно опусти нижче рівня носків. Накладай на гриф подушку або рушник."
+    },
+    {
+      "id": "barbell_glute_bridge",
+      "name": {
+        "uk": "Ягідний місток зі штангою з підлоги",
+        "en": "Barbell Glute Bridge"
+      },
+      "primaryGroup": "glutes",
+      "met": 6,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius", "erector_spinae"]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["міст зі штангою", "глют-брідж зі штангою"],
+      "description": "Ляж на спину на підлогу, штанга лежить на тазі (підклади подушку), коліна зігнуті, стопи на підлозі. Підніми таз до прямої лінії тулуба зі стегнами, стисни сідниці вгорі й повільно опустися. Ребра не розводь."
+    },
+    {
+      "id": "side_lying_hip_abduction_weighted",
+      "name": {
+        "uk": "Відведення ноги вбік лежачи з гантеллю",
+        "en": "Weighted Side-Lying Hip Abduction"
+      },
+      "primaryGroup": "glutes",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["gluteus_maximus", "abductors"]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": [
+        "підйом ноги лежачи на боці з гантеллю",
+        "відведення стегна з обтяженням",
+        "weighted side leg raise"
+      ],
+      "description": "Ляж на бік, ноги прямі, нижня нога трохи зігнута для стійкості, гантель лежить на верхньому стегні. Підніми верхню ногу вгору до відчуття скорочення бічної сідниці й повільно опусти. Таз не перекочуй назад."
+    },
+    {
+      "id": "dumbbell_snatch",
+      "name": {
+        "uk": "Ривок гантелі однією рукою",
+        "en": "Single-Arm Dumbbell Snatch"
+      },
+      "primaryGroup": "full_body",
+      "met": 6.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus", "hamstrings"],
+        "secondary": [
+          "quadriceps",
+          "front_deltoid",
+          "trapezius",
+          "erector_spinae"
+        ]
+      },
+      "equipment": ["dumbbell"],
+      "aliases": ["ривок гантелі", "снетч з гантеллю", "dumbbell snatch"],
+      "description": "Стань над гантеллю між стопами, спина рівна. Різким розгинанням ніг і тазу підніми гантель по прямій і зафіксуй над головою на витягнутій руці. Опускай гантель під контролем спершу до плеча, потім між стоп."
+    },
+    {
+      "id": "deficit_deadlift",
+      "name": {
+        "uk": "Станова тяга з дефіциту",
+        "en": "Deficit Deadlift"
+      },
+      "primaryGroup": "full_body",
+      "met": 7,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": [
+          "erector_spinae",
+          "latissimus_dorsi",
+          "quadriceps",
+          "trapezius",
+          "forearms"
+        ]
+      },
+      "equipment": ["barbell"],
+      "aliases": ["дефіцитна тяга", "тяга з платформи"],
+      "description": "Стань на невисоку платформу на ширині таза, гриф біля гомілок, спина рівна. Тисни стопами в платформу й випрями корпус до повного розгинання тазу. Платформа збільшує амплітуду, тому вагу бери нижчою."
+    },
+    {
+      "id": "cable_crossover_low_to_high",
+      "name": {
+        "uk": "Зведення рук на блоці знизу вгору",
+        "en": "Low-to-High Cable Fly"
+      },
+      "primaryGroup": "chest",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["верх грудей на блоці", "low to high fly"],
+      "description": "Постав ручки блоків внизу, нахились трохи вперед, лікті злегка зігнуті. Зведи руки по дузі вгору перед обличчям до рівня очей і повільно розведи назад. Підказка: рухається плече, лікоть тримай у тому ж куті."
+    },
+    {
+      "id": "cable_chest_press_standing",
+      "name": {
+        "uk": "Жим на блоках стоячи",
+        "en": "Standing Cable Chest Press"
+      },
+      "primaryGroup": "chest",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "triceps", "serratus_anterior"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["жим у кросовері", "cable chest press"],
+      "description": "Стань спиною до стійки, ручки блоків на рівні грудей, один крок уперед для стійкості. Витискай руки вперед до майже повного випрямлення і повертай до розтягнення грудей. Підказка: корпус не розгойдуй."
+    },
+    {
+      "id": "smith_incline_press",
+      "name": {
+        "uk": "Жим на похилій лаві у Сміті",
+        "en": "Smith Machine Incline Press"
+      },
+      "primaryGroup": "chest",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "front_deltoid"],
+        "secondary": ["triceps", "serratus_anterior"]
+      },
+      "equipment": ["machine", "bench"],
+      "aliases": ["інклайн у Сміті", "жим під кутом у Сміті"],
+      "description": "Постав лаву під кутом 30-45 градусів так, щоб гриф опускався до верху грудей. Зніми гриф з фіксаторів, опусти до грудей і вижми вгору. Підказка: стопи й лопатки тримай нерухомо, гриф не відбивай від грудей."
+    },
+    {
+      "id": "machine_incline_chest_press",
+      "name": {
+        "uk": "Жим у тренажері на верх грудей",
+        "en": "Incline Machine Chest Press"
+      },
+      "primaryGroup": "chest",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major", "front_deltoid"],
+        "secondary": ["triceps"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["інклайн-тренажер", "жим під кутом у тренажері"],
+      "description": "Сядь у тренажер, спина притиснута, ручки на рівні верху грудей. Витискай ручки вперед і вгору до майже прямих рук і повільно повертай. Підказка: плечі опущені, не здіймай їх до вух."
+    },
+    {
+      "id": "cable_fly_bench",
+      "name": {
+        "uk": "Зведення рук на блоках лежачи",
+        "en": "Cable Bench Fly"
+      },
+      "primaryGroup": "chest",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["pectoralis_major"],
+        "secondary": ["front_deltoid", "serratus_anterior"]
+      },
+      "equipment": ["cable", "bench"],
+      "aliases": ["розводка на блоках лежачи", "cable fly"],
+      "description": "Лягай на лаву між нижніми блоками, ручки в руках над грудьми, лікті злегка зігнуті. Розведи руки в сторони до розтягнення грудей і зведи назад по тій самій дузі. Підказка: не опускай лікті нижче лінії лави."
+    },
+    {
+      "id": "cable_row_single_arm",
+      "name": {
+        "uk": "Тяга нижнього блоку однією рукою",
+        "en": "Single-Arm Cable Row"
+      },
+      "primaryGroup": "back",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rhomboids"],
+        "secondary": ["biceps", "rear_deltoid", "upper_back"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["нижня тяга однією рукою", "one arm cable row"],
+      "description": "Сядь перед нижнім блоком, одна рука тягне ручку, інша упирається. Потягни ручку до пояса, зводячи лопатку, і повільно випрями руку. Підказка: корпус не провертай, рух іде від лопатки."
+    },
+    {
+      "id": "machine_high_row",
+      "name": {
+        "uk": "Тяга у тренажері під кутом",
+        "en": "High Row Machine"
+      },
+      "primaryGroup": "back",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "upper_back"],
+        "secondary": ["rhomboids", "rear_deltoid", "biceps"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["хай-роу", "хаммер тяга зверху"],
+      "description": "Сядь у тренажер, груди притиснуті до опори, ручки вище рівня грудей. Потягни ручки донизу й назад до зведення лопаток, потім повільно поверни. Підказка: не відкидай корпус назад."
+    },
+    {
+      "id": "smith_shrug",
+      "name": {
+        "uk": "Шраги у тренажері Сміта",
+        "en": "Smith Machine Shrug"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["trapezius"],
+        "secondary": ["upper_back", "forearms"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["шраги у Сміті", "smith shrug"],
+      "description": "Стань до грифа, візьми його хватом на ширині плечей, руки випрямлені. Підніми плечі вертикально до вух, затримайся на секунду і опусти. Підказка: не крути плечі по колу, рух суто вертикальний."
+    },
+    {
+      "id": "assisted_pullup_machine",
+      "name": {
+        "uk": "Підтягування в гравітроні",
+        "en": "Assisted Pull-up Machine"
+      },
+      "primaryGroup": "back",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi"],
+        "secondary": ["biceps", "rhomboids", "upper_back"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["гравітрон", "підтягування з противаги", "assisted pull-up"],
+      "description": "Став коліна на платформу, обери вагу противаги, візьмись за ручки. Підтягнись, поки підборіддя не підніметься над ручками, і повільно опустись до прямих рук. Підказка: менша вага противаги означає складніше."
+    },
+    {
+      "id": "machine_back_extension",
+      "name": {
+        "uk": "Розгинання спини в тренажері",
+        "en": "Machine Back Extension"
+      },
+      "primaryGroup": "back",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["erector_spinae"],
+        "secondary": ["gluteus_maximus", "hamstrings"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["гіпера сидячи", "back extension machine"],
+      "description": "Сядь у тренажер, фіксуй стегна, валик опори за лопатками. Розігни корпус назад до прямої лінії зі стегнами і повільно нахились вперед. Підказка: у кінці не прогинайся в попереку."
+    },
+    {
+      "id": "smith_bent_over_row",
+      "name": {
+        "uk": "Тяга в нахилі у тренажері Сміта",
+        "en": "Smith Machine Bent-over Row"
+      },
+      "primaryGroup": "back",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "rhomboids"],
+        "secondary": ["upper_back", "rear_deltoid", "biceps", "erector_spinae"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["тяга у Сміті", "smith row"],
+      "description": "Нахились з прямою спиною, гриф у витягнутих руках. Потягни гриф до низу живота, зводячи лопатки, і повільно опусти. Підказка: кут корпусу тримай сталим, спину не округляй."
+    },
+    {
+      "id": "machine_pullover",
+      "name": {
+        "uk": "Пуловер у тренажері",
+        "en": "Machine Pullover"
+      },
+      "primaryGroup": "back",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi"],
+        "secondary": ["triceps", "pectoralis_major"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["пуловер-машина", "pullover machine"],
+      "description": "Сядь у тренажер, лікті на подушках, спина притиснута. Веди лікті по дузі вниз до боків корпусу і повільно повертай до розтягнення. Підказка: не штовхай ручку кистями, працюють лікті."
+    },
+    {
+      "id": "reverse_grip_lat_pulldown",
+      "name": {
+        "uk": "Тяга верхнього блоку зворотним хватом",
+        "en": "Reverse-Grip Lat Pulldown"
+      },
+      "primaryGroup": "back",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["latissimus_dorsi"],
+        "secondary": ["biceps", "rhomboids"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["тяга до грудей зворотним хватом", "underhand pulldown"],
+      "description": "Сядь, зафіксуй стегна, візьми гриф хватом знизу на ширині плечей. Потягни гриф до верху грудей, опускаючи лікті до боків, і повільно поверни. Підказка: корпус нахили трохи назад, не розгойдуйся."
+    },
+    {
+      "id": "smith_overhead_press",
+      "name": {
+        "uk": "Жим над головою у тренажері Сміта",
+        "en": "Smith Machine Overhead Press"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid", "lateral_deltoid"],
+        "secondary": ["triceps", "trapezius"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["жим у Сміті сидячи", "smith shoulder press"],
+      "description": "Сядь на лаву з прямою спиною, гриф на рівні підборіддя. Вижми гриф вгору до майже прямих рук і повільно опусти до підборіддя. Підказка: поперек не прогинай, ребра тримай опущеними."
+    },
+    {
+      "id": "cable_rear_delt_fly",
+      "name": {
+        "uk": "Розведення на блоках на задню дельту",
+        "en": "Cable Rear Delt Fly"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["trapezius", "rhomboids"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["зворотна розводка на блоках", "cable reverse fly"],
+      "description": "Стань між стійками, візьми ручки навхрест: праву в ліву руку. Розведи руки в сторони до рівня плечей, зводячи лопатки, і повільно поверни. Підказка: лікті злегка зігнуті, не тягни трапеціями."
+    },
+    {
+      "id": "cable_front_raise",
+      "name": {
+        "uk": "Підйом перед собою на блоці",
+        "en": "Cable Front Raise"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["front_deltoid"],
+        "secondary": ["lateral_deltoid", "pectoralis_major"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["махи перед собою на блоці"],
+      "description": "Стань спиною до нижнього блоку, ручка в руці між ногами. Підніми пряму руку перед собою до рівня плеча і повільно опусти. Підказка: корпус не відхиляй, інакше навантаження піде на поперек."
+    },
+    {
+      "id": "cable_upright_row",
+      "name": {
+        "uk": "Тяга до підборіддя на блоці",
+        "en": "Cable Upright Row"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["lateral_deltoid", "trapezius"],
+        "secondary": ["front_deltoid", "biceps"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["протяжка з блоку"],
+      "description": "Стань до нижнього блоку з прямим грифом чи канатом у руках. Тягни вгору вздовж тіла до рівня грудей, лікті вище кистей, і повільно опусти. Підказка: не піднімай лікті вище плечей."
+    },
+    {
+      "id": "machine_lateral_raise",
+      "name": {
+        "uk": "Відведення рук у тренажері через сторони",
+        "en": "Machine Lateral Raise"
+      },
+      "primaryGroup": "shoulders",
+      "met": 5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["lateral_deltoid"],
+        "secondary": ["trapezius", "front_deltoid"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["махи в тренажері", "lateral raise machine"],
+      "description": "Сядь у тренажер, лікті під валиками, спина притиснута. Відводь лікті вгору в сторони до рівня плечей і повільно опускай. Підказка: тисни ліктями, а не кистями, плечі не здіймай."
+    },
+    {
+      "id": "cable_external_rotation",
+      "name": {
+        "uk": "Зовнішня ротація плеча на блоці",
+        "en": "Cable External Rotation"
+      },
+      "primaryGroup": "shoulders",
+      "met": 4.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["trapezius"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["ротатори на блоці"],
+      "description": "Стань боком до блоку, лікоть зігнутий під 90 градусів притиснутий до боку. Розверни передпліччя назовні до лінії корпусу і повільно поверни. Підказка: лікоть не відривай від боку, вага мала."
+    },
+    {
+      "id": "cable_high_curl",
+      "name": {
+        "uk": "Згинання рук на верхніх блоках",
+        "en": "High Cable Curl"
+      },
+      "primaryGroup": "biceps",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["biceps"],
+        "secondary": ["brachialis", "forearms"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["біцепс у кросовері", "double biceps cable curl"],
+      "description": "Стань між верхніми блоками, руки підняті в боки на рівні плечей, долоні вгору. Зігни лікті, підтягуючи ручки до голови, і повільно випрями. Підказка: плечі й лікті тримай нерухомо."
+    },
+    {
+      "id": "machine_bicep_curl",
+      "name": {
+        "uk": "Згинання рук у тренажері",
+        "en": "Machine Bicep Curl"
+      },
+      "primaryGroup": "biceps",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["biceps"],
+        "secondary": ["brachialis", "forearms"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["біцепс у тренажері", "bicep curl machine"],
+      "description": "Сядь у тренажер, плечі на подушці, ручки в руках долонями вгору. Зігни руки до повного скорочення біцепса і повільно випрями. Підказка: плечі з подушки не відривай."
+    },
+    {
+      "id": "assisted_dip_machine",
+      "name": {
+        "uk": "Віджимання на брусах у гравітроні",
+        "en": "Assisted Dip Machine"
+      },
+      "primaryGroup": "triceps",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["pectoralis_major", "front_deltoid"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["бруси в гравітроні", "assisted dip"],
+      "description": "Стань колінами на платформу, візьмись за рукоятки, обери вагу противаги. Опустись, зводячи лікті назад, поки плечі не зрівняються з ліктями, і виштовхнись. Підказка: корпус вертикальний."
+    },
+    {
+      "id": "smith_close_grip_press",
+      "name": {
+        "uk": "Жим вузьким хватом у тренажері Сміта",
+        "en": "Smith Machine Close-grip Press"
+      },
+      "primaryGroup": "triceps",
+      "met": 4,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["pectoralis_major", "front_deltoid"]
+      },
+      "equipment": ["machine", "bench"],
+      "aliases": ["вузький жим у Сміті", "close grip smith press"],
+      "description": "Ляж на лаву під гриф, візьмись хватом трохи вужче плечей. Опусти гриф до низу грудей, лікті біля тулуба, і вижми вгору. Підказка: зап'ястя над ліктями, лікті не розводь."
+    },
+    {
+      "id": "cable_wrist_curl",
+      "name": {
+        "uk": "Згинання зап'ястя на нижньому блоці",
+        "en": "Cable Wrist Curl"
+      },
+      "primaryGroup": "forearms",
+      "met": 3.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["forearms"],
+        "secondary": ["biceps"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["згинання кисті на блоці"],
+      "description": "Сядь на лаву, передпліччя на стегні долонями вгору, гриф нижнього блоку в руці. Зігни кисть угору і повільно опусти, не відриваючи передпліччя. Підказка: рухається лише зап'ясток."
+    },
+    {
+      "id": "machine_crunch",
+      "name": {
+        "uk": "Скручування в тренажері",
+        "en": "Machine Crunch"
+      },
+      "primaryGroup": "core",
+      "met": 4.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["obliques"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["прес у тренажері", "ab crunch machine"],
+      "description": "Сядь у тренажер, ручки біля грудей чи за головою, стопи зафіксовані. Скрути корпус вперед, стискаючи прес, і повільно повернись. Підказка: рухається грудна клітка до таза, а не руки донизу."
+    },
+    {
+      "id": "cable_side_bend",
+      "name": {
+        "uk": "Нахили вбік на блоці",
+        "en": "Cable Side Bend"
+      },
+      "primaryGroup": "core",
+      "met": 4.1,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "erector_spinae"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["косі на блоці"],
+      "description": "Стань боком до нижнього блоку, ручка в руці з боку блоку, ноги на ширині плечей. Нахились убік від блоку, потім підніми корпус до вертикалі. Підказка: не нахиляйся вперед чи назад."
+    },
+    {
+      "id": "rotary_torso_machine",
+      "name": {
+        "uk": "Повороти корпусу в тренажері",
+        "en": "Rotary Torso Machine"
+      },
+      "primaryGroup": "core",
+      "met": 4.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["rectus_abdominis", "erector_spinae"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["ротаційний тренажер", "torso rotation machine"],
+      "description": "Сядь у тренажер, стегна зафіксовані, руки на упорі перед грудьми. Поверни корпус убік до комфортного кінця, повільно поверни в центр. Підказка: повертай грудну клітку, таз лишається нерухомим."
+    },
+    {
+      "id": "smith_lunge",
+      "name": {
+        "uk": "Випади у тренажері Сміта",
+        "en": "Smith Machine Lunge"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "adductors", "hamstrings"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["випади у Сміті", "smith split squat"],
+      "description": "Стань під гриф, одна нога попереду на півкроку, друга позаду на носку. Опустись, поки заднє коліно майже торкнеться підлоги, і піднімись. Підказка: переднє коліно над стопою, корпус прямий."
+    },
+    {
+      "id": "single_leg_press",
+      "name": {
+        "uk": "Жим однією ногою в тренажері",
+        "en": "Single-Leg Leg Press"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus", "hamstrings"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["жим ногою", "single leg press"],
+      "description": "Сядь у тренажер, одна стопа в центрі платформи, друга ззаду або на підлозі. Опусти платформу до кута в коліні близько 90 градусів і витисни. Підказка: коліно не заводь всередину, таз від спинки не відривай."
+    },
+    {
+      "id": "cable_hip_adduction",
+      "name": {
+        "uk": "Зведення ноги на блоці",
+        "en": "Cable Hip Adduction"
+      },
+      "primaryGroup": "quadriceps",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["quadriceps", "gluteus_medius"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["привідні на блоці", "cable adduction"],
+      "description": "Закріпи петлю на нижньому блоці на ближній ступні, стань боком, тримаючись за опору. Зведи ногу поперек тіла до центру і повільно поверни. Підказка: корпус вертикально, рухається лише нога."
+    },
+    {
+      "id": "standing_leg_curl_machine",
+      "name": {
+        "uk": "Згинання ноги стоячи в тренажері",
+        "en": "Standing Leg Curl Machine"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings"],
+        "secondary": ["calves", "gluteus_maximus"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["біцепс стегна стоячи", "standing leg curl"],
+      "description": "Стань у тренажері, валик на задній поверхні гомілки, обіпрись руками. Зігни ногу, підтягуючи п'яту до сідниці, і повільно випрями. Підказка: стегно нерухоме, таз не вихиляй."
+    },
+    {
+      "id": "smith_romanian_deadlift",
+      "name": {
+        "uk": "Румунська тяга у тренажері Сміта",
+        "en": "Smith Machine Romanian Deadlift"
+      },
+      "primaryGroup": "hamstrings",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["hamstrings", "gluteus_maximus"],
+        "secondary": ["erector_spinae", "forearms"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["румунка у Сміті", "smith RDL"],
+      "description": "Стань до грифа, стопи на ширині стегон, коліна злегка зігнуті. Відводячи таз назад, веди гриф вздовж ніг до середини гомілки і повернись, розгинаючи стегна. Підказка: спина пряма."
+    },
+    {
+      "id": "smith_calf_raise",
+      "name": {
+        "uk": "Підйоми на носки у тренажері Сміта",
+        "en": "Smith Machine Calf Raise"
+      },
+      "primaryGroup": "calves",
+      "met": 3.8,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["machine"],
+      "aliases": ["ікри у Сміті", "smith calf raise"],
+      "description": "Стань носками на підвищення під гриф, гриф на трапеціях, п'яти внизу. Піднімись на носки до максимуму, затримайся і повільно опустись до розтягнення. Підказка: коліна майже прямі, без пружинних поштовхів."
+    },
+    {
+      "id": "cable_hip_abduction",
+      "name": {
+        "uk": "Відведення ноги вбік на блоці",
+        "en": "Cable Hip Abduction"
+      },
+      "primaryGroup": "glutes",
+      "met": 5.3,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_medius"],
+        "secondary": ["abductors", "gluteus_maximus"]
+      },
+      "equipment": ["cable"],
+      "aliases": ["махи ногою вбік на блоці", "cable abduction"],
+      "description": "Закріпи петлю на нижньому блоці на дальній ступні, стань боком, тримаючись за опору. Відведи ногу вбік на 30-40 см і повільно поверни. Підказка: корпус не нахиляй, таз стабільний."
+    },
+    {
+      "id": "machine_glute_kickback",
+      "name": {
+        "uk": "Відведення ноги назад у тренажері",
+        "en": "Machine Glute Kickback"
+      },
+      "primaryGroup": "glutes",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius"]
+      },
+      "equipment": ["machine"],
+      "aliases": ["кікбек у тренажері", "glute kickback machine"],
+      "description": "Стань у тренажері, груди на опорі, стопа на платформі. Виштовхни ногу назад і вгору до розгинання стегна і повільно поверни. Підказка: поперек не прогинай, рух іде від сідниці."
+    },
+    {
+      "id": "smith_hip_thrust",
+      "name": {
+        "uk": "Ягідний міст у тренажері Сміта",
+        "en": "Smith Machine Hip Thrust"
+      },
+      "primaryGroup": "glutes",
+      "met": 5.5,
+      "measure": "weight_reps",
+      "muscles": {
+        "primary": ["gluteus_maximus"],
+        "secondary": ["hamstrings", "gluteus_medius"]
+      },
+      "equipment": ["machine", "bench"],
+      "aliases": ["хіп траст у Сміті", "smith glute bridge"],
+      "description": "Сядь на підлогу спиною до лави, лопатки на краю, гриф на тазі. Підніми таз до прямої лінії плечі-коліна-стегна, стисни сідниці і опусти. Підказка: підборіддя до грудей, поперек не прогинай."
     }
   ]
 }
