@@ -12,6 +12,9 @@ import {
   type FoodSearchProduct,
 } from "@sergeant/shared/schemas";
 
+// Сільпо вимкнено: каскад не резолвить сесію і не кличе привʼязаний акаунт.
+vi.hoisted(() => vi.stubEnv("SILPO_ENABLED", "false"));
+
 const mocks = vi.hoisted(() => ({
   searchCatalog: vi.fn<(q: string, n: number) => Promise<unknown[]>>(
     async () => [],
@@ -21,17 +24,6 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
-vi.mock("../../auth.js", () => ({ getSessionUser: vi.fn(async () => null) }));
-vi.mock("../../env.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../env.js")>();
-  return {
-    ...actual,
-    env: new Proxy(actual.env, {
-      get: (target, prop) =>
-        prop === "SILPO_ENABLED" ? false : Reflect.get(target, prop),
-    }),
-  };
-});
 vi.mock("../silpo/foodSource.js", () => ({
   isSilpoConnectedUser: vi.fn(async () => false),
   searchSilpoProducts: vi.fn(async () => []),

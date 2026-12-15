@@ -8,6 +8,9 @@ import request from "supertest";
 import type { Request, Response } from "express";
 import type { BarcodeProduct } from "@sergeant/shared/schemas";
 
+// Сільпо вимкнено: каскад не резолвить сесію і не кличе привʼязаний акаунт.
+vi.hoisted(() => vi.stubEnv("SILPO_ENABLED", "false"));
+
 const mocks = vi.hoisted(() => ({
   lookupInCatalog: vi.fn<(b: string) => Promise<BarcodeProduct | null>>(
     async () => null,
@@ -15,17 +18,6 @@ const mocks = vi.hoisted(() => ({
   upsertIntoCatalog: vi.fn(async () => undefined),
 }));
 
-vi.mock("../../auth.js", () => ({ getSessionUser: vi.fn(async () => null) }));
-vi.mock("../../env.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../env.js")>();
-  return {
-    ...actual,
-    env: new Proxy(actual.env, {
-      get: (target, prop) =>
-        prop === "SILPO_ENABLED" ? false : Reflect.get(target, prop),
-    }),
-  };
-});
 vi.mock("../silpo/foodSource.js", () => ({
   isSilpoConnectedUser: vi.fn(async () => false),
   lookupSilpoBarcode: vi.fn(async () => null),
