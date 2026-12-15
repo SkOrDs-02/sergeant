@@ -21,8 +21,8 @@ name: Auto-merge
 # коли `main` червоний, бо саме вони його лагодять (REVIEW.md § 11). Назви
 # гілки й мітки для цього мало: їх може поставити будь-хто з правом запису.
 # Швидкий шлях відкритий лише PR, чий діф дорівнює `git revert` мерж-коміту
-# змердженого PR #N (scripts/ci/pure-revert.mjs); інший PR під цією назвою
-# отримує `needs-owner`.
+# змердженого PR #N (scripts/ci/pure-revert.mjs), і лише коли #N сам не є
+# відкатом; інший PR під цією назвою отримує `needs-owner`.
 #
 # Вмикається змінною репо AUTO_MERGE=on і секретом AUTOMERGE_TOKEN (PAT
 # власника: Contents і Pull requests на запис). PAT потрібен, бо мерж від
@@ -94,14 +94,20 @@ jobs:
           # Друкує причину. 0: діф PR дорівнює revert-у змердженого PR з номера
           # в назві гілки; 1: ні; 2: звірити не вдалося (спроба наступним проходом).
           pure_revert() { # $1 гілка, $2 sha голови
-            local src merged
+            local src info merged
             [ -f scripts/ci/pure-revert.mjs ] || { echo "немає клону репо"; return 2; }
             src="${1#claude/revert-}"
             [[ "$src" =~ ^[0-9]+$ ]] || { echo "гілка не має вигляду claude/revert-<номер PR>"; return 1; }
-            merged=$(gh api "repos/${repo}/pulls/${src}" --jq \
-              'if .merged and .base.ref == "main" then .merge_commit_sha else "" end' 2>/dev/null) \
+            # Ті самі межі, що в rollback.yml: лише змерджений у main PR, і не
+            # відкат. Відкат відкату повертав би в main уже відкочену зміну.
+            info=$(gh api "repos/${repo}/pulls/${src}" --jq \
+              '[(.merged and .base.ref == "main"),
+                ((.title | test("^revert"; "i")) or (.head.ref | startswith("claude/revert-"))),
+                (.merge_commit_sha // "")] | @tsv' 2>/dev/null) \
               || { echo "не вдалося прочитати PR #${src}"; return 2; }
-            [ -n "$merged" ] || { echo "PR #${src} не змерджено в main"; return 1; }
+            IFS=$'\t' read -r is_merged is_revert merged <<< "$info"
+            [ "$is_merged" = "true" ] && [ -n "$merged" ] || { echo "PR #${src} не змерджено в main"; return 1; }
+            [ "$is_revert" = "false" ] || { echo "PR #${src} сам є відкатом, відкат відкату лише через ревю"; return 1; }
             git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "$2" 2>/dev/null \
               || { echo "не вдалося отримати коміти"; return 2; }
             node scripts/ci/pure-revert.mjs --head "$2" --merge "$merged"

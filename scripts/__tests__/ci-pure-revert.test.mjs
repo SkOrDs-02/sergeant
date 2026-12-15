@@ -194,6 +194,20 @@ test("auto-merge.yml: смуга revert ставиться лише після �
   );
 });
 
+test("auto-merge.yml: відкат відкату швидким шляхом не йде", () => {
+  // Та сама межа, що в rollback.yml: інакше чистий revert revert-PR повернув
+  // би в main уже відкочену зміну без ревю.
+  assert.match(AUTO_MERGE, /\(\.title \| test\("\^revert"; "i"\)\)/);
+  assert.match(
+    AUTO_MERGE,
+    /\.head\.ref \| startswith\("claude\/revert-"\)\)\),/,
+  );
+  assert.match(
+    AUTO_MERGE,
+    /\[ "\$is_revert" = "false" \] \|\| \{ echo "[^"]+"; return 1; \}/,
+  );
+});
+
 test("auto-merge.yml: скрипт звірки береться з main, не з гілки PR", () => {
   const checkout = AUTO_MERGE.split("\n      - ").find((step) =>
     step.startsWith("uses: actions/checkout@"),
