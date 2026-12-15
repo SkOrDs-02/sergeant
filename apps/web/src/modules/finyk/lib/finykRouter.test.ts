@@ -42,6 +42,12 @@ describe("parseFinykSegments", () => {
   it("falls back to overview for unknown pages", () => {
     expect(parseFinykSegments(["nope"])).toEqual({ page: "overview" });
   });
+
+  it("не бере ключі прототипу за аліас сторінки", () => {
+    for (const seg of ["constructor", "__proto__", "toString", "valueOf"]) {
+      expect(parseFinykSegments([seg])).toEqual({ page: "overview" });
+    }
+  });
 });
 
 describe("buildFinykPath", () => {

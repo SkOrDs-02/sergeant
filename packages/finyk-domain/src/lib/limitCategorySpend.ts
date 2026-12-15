@@ -39,6 +39,7 @@ import { txSplitsFor } from "../domain/debtLinkKeys.js";
 import { netOfRefund, type RefundCredit } from "./refundNet.js";
 import {
   getTxStatAmount,
+  sanitizeTxSplitList,
   type SpendingTxLike,
   type TxCategoriesLike,
   type TxSplitsLike,
@@ -82,9 +83,10 @@ function toCategoryIdList(category: LimitCategoryInput): string[] {
   return out;
 }
 
+// Через `sanitizeTxSplitList`, як `getTxStatAmount`: рядкова частка інакше
+// склеїлась би в рядок, а відʼємна зменшила б ліміт.
 function readSplits(txSplits: TxSplitsLike, id: string): readonly SplitLike[] {
-  const value = txSplitsFor(txSplits, id);
-  return Array.isArray(value) ? (value as readonly SplitLike[]) : [];
+  return sanitizeTxSplitList(txSplitsFor(txSplits, id));
 }
 
 /**

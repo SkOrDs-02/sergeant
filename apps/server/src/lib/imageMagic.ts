@@ -193,6 +193,21 @@ export function validateImageBase64(
     };
   }
 
+  // `Buffer.from` зупиняється на першому `=` і ігнорує хвіст, а апстріму йде
+  // ОРИГІНАЛЬНИЙ рядок. Без цієї перевірки magic-байти читаються з префікса,
+  // а за ним їде що завгодно (`=` посеред рядка, байти після padding).
+  const compact = input.replace(/\s+/g, "");
+  if (
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(compact) ||
+    compact.replace(/=+$/, "").length % 4 === 1
+  ) {
+    return {
+      ok: false,
+      code: "INVALID_BASE64",
+      detail: "Malformed base64: misplaced padding or impossible length",
+    };
+  }
+
   const buf = Buffer.from(input, "base64");
   if (buf.length === 0) {
     return {

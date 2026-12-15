@@ -21,6 +21,7 @@ import {
   normalizePlanEquipment,
 } from "../../lib/equipmentNormalize.js";
 import { fixMixedScript } from "../../lib/planText.js";
+import { clipText } from "../../lib/nutritionResponse.js";
 import { NUTRITION_AI_TIMEOUTS_MS } from "./timeouts.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
@@ -108,9 +109,9 @@ function normalizeWeekPlan(
         return { label: `День ${i + 1}`, note: "", meals: [] };
       const rec = d as Record<string, unknown>;
       const label = fixMixedScript(
-        String(rec["label"] || `День ${i + 1}`).slice(0, 40),
+        clipText(rec["label"], 40) || `День ${i + 1}`,
       );
-      const note = fixMixedScript(String(rec["note"] || "").slice(0, 500));
+      const note = fixMixedScript(clipText(rec["note"], 500));
       const rawMeals = Array.isArray(rec["meals"])
         ? (rec["meals"] as unknown[]).slice(0, MAX_MEALS_PER_DAY)
         : [];
@@ -120,11 +121,7 @@ function normalizeWeekPlan(
       const meals: string[] = [];
       const mealEquipment: (PlanMealEquipment | null)[] = [];
       rawMeals.forEach((x, idx) => {
-        const text = fixMixedScript(
-          String(x || "")
-            .trim()
-            .slice(0, 400),
-        );
+        const text = fixMixedScript(clipText(x, 400));
         if (!text) return;
         meals.push(text);
         // Прилад іде за індексом страви: порожню страву знімаємо разом із ним.

@@ -148,6 +148,20 @@ export interface RemoveShoppingItemAction {
   input: { name: string };
 }
 
+export interface BuildShoppingListAction {
+  name: "build_shopping_list";
+  input: { source?: "week_plan" | "recipes" | string; recipes?: unknown };
+}
+
+export interface AddToSilpoCartAction {
+  name: "add_to_silpo_cart";
+  /**
+   * `pinned` і `after_build` ставить клієнт у момент згоди
+   * (`pinSilpoCartItems`), модель їх не шле: схема інструмента їх не знає.
+   */
+  input: { items?: unknown; pinned?: boolean; after_build?: boolean };
+}
+
 export interface QueryRecipesAction {
   name: "query_recipes";
   input: { query?: string };

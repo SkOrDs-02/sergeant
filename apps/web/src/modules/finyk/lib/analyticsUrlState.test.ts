@@ -36,4 +36,20 @@ describe("parseAnalyticsUrl", () => {
       });
     }
   });
+
+  it("неіснуючий день і дата поза вибором дат дають поточний місяць", () => {
+    for (const s of [
+      "p=month&from=2026-02-30",
+      "p=week&from=2026-02-31",
+      "p=range&from=2026-02-30&to=2026-03-05",
+      "p=range&from=0001-01-01&to=2026-11-29",
+      "p=year&from=1969-01-01",
+      "p=range&from=2026-11-01&to=9999-12-31",
+    ]) {
+      expect(parseAnalyticsUrl(q(s), TODAY).period).toMatchObject({
+        kind: "month",
+        fromKey: "2026-11-01",
+      });
+    }
+  });
 });
