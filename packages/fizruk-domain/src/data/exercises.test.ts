@@ -328,6 +328,23 @@ describe("searchExercises", () => {
     expect(searchExercises("відʼємним").map((ex) => ex.id)).toEqual(typed);
   });
 
+  it("finds exercises by equipment label", () => {
+    const labels = (ex: (typeof EXERCISES)[number]) =>
+      [ex.name.uk, ex.name.en, ...(ex.aliases ?? [])].join(" ").toLowerCase();
+    const dumbbell = searchExercises("гантелі");
+    expect(dumbbell.every((ex) => ex.equipment?.includes("dumbbell"))).toBe(
+      true,
+    );
+    expect(dumbbell.some((ex) => !labels(ex).includes("гантел"))).toBe(true);
+
+    const press = searchExercises("жим гантелі");
+    expect(press.length).toBeGreaterThan(0);
+    for (const ex of press) {
+      expect(ex.equipment).toContain("dumbbell");
+      expect(labels(ex)).toContain("жим");
+    }
+  });
+
   it("ignores technique descriptions", () => {
     expect(searchExercises("лікті")).toEqual([]);
   });

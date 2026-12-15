@@ -151,6 +151,7 @@ export interface SearchableExerciseDef {
   primaryGroup?: string;
   primaryGroupUk?: string;
   muscles?: { primary?: string[]; secondary?: string[] };
+  equipment?: string[];
 }
 
 function labelsOf(ex: SearchableExerciseDef | null | undefined): string[] {
@@ -158,8 +159,8 @@ function labelsOf(ex: SearchableExerciseDef | null | undefined): string[] {
 }
 
 /**
- * Поля, у яких шукається кожне слово запиту: назви, аліаси, мʼязи (id і
- * підпис) і група (id і підпис). Опис техніки сюди не входить: «лікті»
+ * Поля, у яких шукається кожне слово запиту: назви, аліаси, мʼязи, група й
+ * обладнання (id і підпис кожного). Опис техніки сюди не входить: «лікті»
  * знаходили 46 вправ, бо слово стоїть у половині описів.
  *
  * AI-DANGER: `primaryGroupUk` у вбудованому каталозі не заповнене, підпис
@@ -174,11 +175,18 @@ function searchFieldsOf(
     ...(ex?.muscles?.primary || []),
     ...(ex?.muscles?.secondary || []),
   ].flatMap((id) => [id, MUSCLES_UK[id]]);
+  const equipment = (ex?.equipment || []).flatMap((id) => [
+    id,
+    EQUIPMENT_UK[id],
+  ]);
   return [
     ...labelsOf(ex),
-    ...[group, ex?.primaryGroupUk || PRIMARY_GROUPS_UK[group], ...muscles].map(
-      norm,
-    ),
+    ...[
+      group,
+      ex?.primaryGroupUk || PRIMARY_GROUPS_UK[group],
+      ...muscles,
+      ...equipment,
+    ].map(norm),
   ].filter(Boolean);
 }
 
