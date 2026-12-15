@@ -1,0 +1,107 @@
+name: Issue janitor
+
+# Owner: @klas149. Щотижневе прибирання issue (REVIEW.md § 12): дублікати,
+# полагоджені й застарілі алерти workflow-ів, тихі issue людей. Правила і
+# пороги в scripts/ci/issue-janitor.mjs, тут лише GitHub API.
+#
+# Без LLM: рішення детерміновані, тож прибиральник не витрачає ліміт Claude і
+# його не можна підбити текстом issue. Ручний запуск з dry_run=true лише пише
+# план у summary.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # понеділок, 07:17 за Києвом (зима)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Лише показати план, нічого не закривати"
+        type: boolean
+        default: false
+
+concurrency:
+  group: issue-janitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  janitor:
+    name: Issue janitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Collect issues and alert sources
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          : > /tmp/issues.ndjson
+          # --paginate інколи мовчки зупиняється на першій сторінці, тож гортаємо самі.
+          for page in $(seq 1 20); do
+            batch=$(gh api "repos/${repo}/issues?state=open&per_page=100&page=${page}")
+            [ "$(jq length <<< "$batch")" -gt 0 ] || break
+            jq -c '.[] | select(.pull_request == null)' <<< "$batch" >> /tmp/issues.ndjson
+          done
+          # Для issue з міткою stale треба знати, чи останнє слово за прибиральником.
+          while read -r row; do
+            n=$(jq -r .number <<< "$row")
+            if jq -e '[.labels[].name] | index("stale")' <<< "$row" >/dev/null; then
+              last=$(gh api "repos/${repo}/issues/${n}/comments?per_page=100" --jq '.[-1].body // ""')
+              mine=false; [[ "$last" == "<!-- sergeant-issue-janitor -->"* ]] && mine=true
+              row=$(jq -c --argjson m "$mine" '. + {last_comment_by_janitor: $m}' <<< "$row")
+            fi
+            echo "$row"
+          done < /tmp/issues.ndjson | jq -s . > /tmp/issues.json
+          sources='{}'
+          for pair in $(node -e 'import("./scripts/ci/issue-janitor.mjs").then(m => { for (const [l, f] of Object.entries(m.SOURCES)) console.log(`${l}=${f}`); })'); do
+            label=${pair%%=*}; file=${pair#*=}
+            run=$(gh api "repos/${repo}/actions/workflows/${file}/runs?branch=main&status=completed&per_page=1" \
+              --jq '.workflow_runs[0] // {} | {conclusion, created_at, html_url}' 2>/dev/null || echo '{}')
+            sources=$(jq -c --arg l "$label" --argjson r "$run" '. + {($l): $r}' <<< "$sources")
+          done
+          jq -n --arg now "$(date -u +%FT%TZ)" --slurpfile issues /tmp/issues.json --argjson sources "$sources" \
+            '{now: $now, issues: $issues[0], sources: $sources}' > /tmp/input.json
+          echo "Відкритих issue: $(jq length /tmp/issues.json)"
+
+      - name: Plan and apply
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          node scripts/ci/issue-janitor.mjs --file /tmp/input.json > /tmp/actions.json
+          count=$(jq length /tmp/actions.json)
+          {
+            echo "### Прибиральник issue: дій ${count}$([ "$DRY_RUN" = "true" ] && echo ' (dry run)')"
+            jq -r '.[] | "- #\(.number) \(.action): \(.reason)"' /tmp/actions.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$DRY_RUN" = "true" ] && { cat /tmp/actions.json; exit 0; }
+          comment() { gh api "repos/${repo}/issues/$1/comments" -f body="<!-- sergeant-issue-janitor -->
+          $2" >/dev/null; }
+          jq -c '.[]' /tmp/actions.json | while read -r a; do
+            n=$(jq -r .number <<< "$a"); reason=$(jq -r .reason <<< "$a")
+            case "$(jq -r .action <<< "$a")" in
+              close)
+                for l in $(jq -r '.addLabels // [] | .[]' <<< "$a"); do
+                  gh api "repos/${repo}/issues/${n}/labels" -f "labels[]=${l}" >/dev/null || true
+                done
+                comment "$n" "Закриваю автоматично: ${reason}."
+                gh api -X PATCH "repos/${repo}/issues/${n}" -f state=closed \
+                  -f state_reason="$(jq -r .stateReason <<< "$a")" >/dev/null ;;
+              stale)
+                gh api "repos/${repo}/issues/${n}/labels" -f "labels[]=stale" >/dev/null
+                comment "$n" "Позначаю як застаріле: ${reason}." ;;
+              unstale)
+                gh api -X DELETE "repos/${repo}/issues/${n}/labels/stale" >/dev/null || true ;;
+            esac
+            echo "#${n}: $(jq -r .action <<< "$a")"
+          done
