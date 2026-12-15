@@ -298,12 +298,14 @@ describe("злиття finyk_prefs: конкурентні опи кількох
       fc.property(concurrentOps, fc.nat(), (ops, s) => {
         const { state } = serverBase();
         const merged = applyAll(state, permute(ops, s));
-        // Скаляр LWW: результат дорівнює базі або значенню одного з опів.
-        const plans = new Set([
-          state.monthlyPlanJson,
-          ...ops.flatMap((o) => o.delta.scalars?.monthlyPlanJson ?? []),
-        ]);
-        expect(plans.has(merged.monthlyPlanJson)).toBe(true);
+        // Скаляр LWW: виграє оп з найбільшою парою (ts, tag); база лише коли план ніхто не писав.
+        const winner = ops
+          .filter((o) => o.delta.scalars?.monthlyPlanJson !== undefined)
+          .sort((a, b) => a.ts - b.ts || (a.tag < b.tag ? -1 : 1))
+          .at(-1);
+        expect(merged.monthlyPlanJson).toBe(
+          winner?.delta.scalars?.monthlyPlanJson ?? state.monthlyPlanJson,
+        );
         // Множина: add без конкурентного remove того самого id не губиться.
         const removed = new Set(
           ops.flatMap((o) => o.delta.excluded?.remove ?? []),
