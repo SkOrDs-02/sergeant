@@ -237,6 +237,26 @@ describe("training_stats", () => {
     expect(out).toContain("Жим лежачи (2)"); // bench in w1 + w3
   });
 
+  it("does not count a stretch towards top muscles", () => {
+    mem.workouts = [
+      {
+        id: "wm",
+        startedAt: "2026-04-21T10:00:00",
+        endedAt: "2026-04-21T11:00:00",
+        items: [
+          item("Тяга", ["Спина"], [{ weightKg: 50, reps: 10 }]),
+          {
+            ...item("Розтяжка", ["Задня поверхня"], []),
+            primaryGroup: "mobility",
+          },
+        ],
+      },
+    ];
+    const out = call({ name: "training_stats", input: {} });
+    expect(out).toContain("Топ мʼязи: Спина (1)");
+    expect(out).not.toContain("Задня поверхня");
+  });
+
   it("error: empty window returns no-data message", () => {
     seed();
     const out = call({ name: "training_stats", input: { period_days: 1 } });

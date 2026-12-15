@@ -5,7 +5,7 @@ import {
   readFizrukWorkouts,
 } from "./shared";
 import { siteLabel } from "./injuries";
-import { activeInjurySites } from "@sergeant/fizruk-domain";
+import { MOBILITY_GROUP, activeInjurySites } from "@sergeant/fizruk-domain";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import {
   BODY_ATLAS_MUSCLE_LABELS_UK,
@@ -37,7 +37,9 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   const muscleLastTrained: Record<string, number> = {};
   for (const w of completed) {
     const ts = new Date(w.startedAt).getTime();
-    for (const item of w.items) {
+    for (const item of w.items.filter(
+      (it) => it.primaryGroup !== MOBILITY_GROUP,
+    )) {
       for (const mg of [...item.musclesPrimary, ...item.musclesSecondary]) {
         if (!muscleLastTrained[mg] || muscleLastTrained[mg] < ts) {
           muscleLastTrained[mg] = ts;

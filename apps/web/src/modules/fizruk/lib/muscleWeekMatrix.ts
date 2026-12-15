@@ -18,7 +18,7 @@
  * послідовно, а нова форма на кожен модуль — це той самий слоп, лише
  * дорожчий.
  */
-import { isWorkingSet } from "@sergeant/fizruk-domain";
+import { MOBILITY_GROUP, isWorkingSet } from "@sergeant/fizruk-domain";
 import { deviceMondayStart } from "@sergeant/shared";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,6 +57,7 @@ interface MatrixSet {
 interface MatrixItem {
   type?: string | null | undefined;
   measure?: string | null | undefined;
+  primaryGroup?: string | null | undefined;
   musclesPrimary?: string[] | null | undefined;
   musclesSecondary?: string[] | null | undefined;
   sets?: MatrixSet[] | null | undefined;
@@ -129,6 +130,8 @@ export const SECONDARY_SET_WEIGHT = 0.5;
  * дистанції без рядків підходів, як і раніше, дають нуль.
  */
 function itemSets(item: MatrixItem): number {
+  // Розтяжка не робочий підхід для мʼяза, як і у відновленні.
+  if (item.primaryGroup === MOBILITY_GROUP) return 0;
   return (item.sets || []).filter((s) => isWorkingSet(s, item)).length;
 }
 

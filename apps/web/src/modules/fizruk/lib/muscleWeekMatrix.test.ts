@@ -262,4 +262,27 @@ describe("buildMuscleWeekMatrix", () => {
     expect(m.max).toBe(1);
     expect(m.weeksWithData).toBe(0);
   });
+
+  it("розтяжка не додає мʼязу робочих підходів", () => {
+    const m = buildMuscleWeekMatrix(
+      [
+        strengthWorkout(NOW - DAY, "chest", 3),
+        {
+          startedAt: new Date(NOW - DAY).toISOString(),
+          items: [
+            {
+              type: "time",
+              measure: "time",
+              primaryGroup: "mobility",
+              musclesPrimary: ["chest", "hamstrings"],
+              sets: [{ weightKg: 0, reps: 0, durationSec: 60 }],
+            },
+          ],
+        },
+      ],
+      null,
+      NOW,
+    );
+    expect(m.rows.map((r) => [r.id, r.latest])).toEqual([["chest", 3]]);
+  });
 });
