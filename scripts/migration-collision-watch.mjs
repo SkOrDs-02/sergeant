@@ -112,7 +112,9 @@ function main(argv) {
       if (batch.length < 100) break;
     }
     const added = migrationNumbers(
-      files.filter((f) => f.status === "added").map((f) => f.filename),
+      files
+        .filter((f) => f.status === "added" || f.status === "renamed")
+        .map((f) => f.filename),
     );
     if (added.length) prs.push({ number: pr.number, added });
   }
