@@ -212,6 +212,12 @@ describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
     expect(hasTransferParty(input)).toBe(false);
   });
 
+  it("людина після бізнесу в тому самому описі не ховається за ним", () => {
+    const text = "Від: ТОВ Сільпо-Фуд, Кому: Олена Ш.";
+    expect(hasTransferParty(text)).toBe(true);
+    expect(redactTransferParties(text)).toBe(`Від: ТОВ Сільпо-Фуд, Кому: ${P}`);
+  });
+
   it("ідемпотентне", () => {
     const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
     expect(once).toBe(`Від: ${P}, Кому: ${P}`);

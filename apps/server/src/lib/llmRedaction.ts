@@ -153,10 +153,7 @@ const TRANSFER_PARTY_SOURCE =
   "|(?:Переказ|переказ) від[ \\t]+)" +
   `((?:${NAME_WORD}|${NAME_INITIAL})(?:[ \\t]*${NAME_INITIAL}|[ \\t]+${NAME_WORD}){0,3})`;
 // Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
-
 const TRANSFER_PARTY = new RegExp(TRANSFER_PARTY_SOURCE, "gu");
-
-const TRANSFER_PARTY_ONCE = new RegExp(TRANSFER_PARTY_SOURCE, "u");
 
 function isLegalForm(name: string): boolean {
   const first = name.split(/[ \t]/u, 1)[0] ?? "";
@@ -179,8 +176,12 @@ export function redactTransferParties(text: string): string {
 
 /** Чи схожий опис на переказ від людини чи людині (маркер плюс імʼя). */
 export function hasTransferParty(text: string): boolean {
-  const found = TRANSFER_PARTY_ONCE.exec(text);
-  return found !== null && !isLegalForm(found[2] ?? "");
+  // Усі збіги, не перший: у «Від: ТОВ Сільпо, Кому: Олена Ш.» перший це
+  // бізнес, а людина стоїть другою.
+  for (const found of text.matchAll(TRANSFER_PARTY)) {
+    if (!isLegalForm(found[2] ?? "")) return true;
+  }
+  return false;
 }
 
 /**
