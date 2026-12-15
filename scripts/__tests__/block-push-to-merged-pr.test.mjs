@@ -30,6 +30,9 @@ test("розбирає цілі push", () => {
   assert.deepEqual(pushTargets("git -C ../wt push"), [
     T(null, "HEAD", "../wt"),
   ]);
+  assert.deepEqual(pushTargets("git -C scripts -C hooks push"), [
+    T(null, "HEAD", "scripts/hooks"),
+  ]);
 });
 
 const merged = {
