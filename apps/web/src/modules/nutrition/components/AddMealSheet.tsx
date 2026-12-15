@@ -182,6 +182,7 @@ export function AddMealSheet({
     bindMissedBarcode,
     pendingBarcodeBind,
     declineBarcodeBind,
+    shareableBarcode,
   } = useBarcodeLookup({
     pickedFood,
     setPickedFood,
@@ -623,6 +624,7 @@ export function AddMealSheet({
             <SourceStep
               singleMealOnly={Boolean(initialMeal?.id)}
               packageRequest={packageRequest}
+              packageBarcode={shareableBarcode}
               yesterdayMeals={yesterdayMeals}
               onCopyYesterday={initialMeal?.id ? undefined : onCopyYesterday}
               initialSourceChosen={

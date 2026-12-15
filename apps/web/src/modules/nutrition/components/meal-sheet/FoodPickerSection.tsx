@@ -80,6 +80,8 @@ export interface PickedFood {
    * його пише `AddMealSheet` разом із записом (скасування нічого не лишає).
    */
   unsaved?: boolean;
+  /** Штрихкод, під яким людина ділиться продуктом (spec nutrition-shared-products). */
+  sharedBarcode?: string | undefined;
   /**
    * «Продукт» зібрано з порції самого запису (оцінка Сержанта з чату чи
    * фото): у базі його немає, `id` синтетичний. Дає поле ваги з
