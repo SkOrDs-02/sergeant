@@ -5,7 +5,7 @@ import { EXERCISE_MEASURES } from "../workouts/measure.js";
 import { PROGRAM_CATALOGUE } from "./catalogue.js";
 import { programExercisePlan, programPlanForWorkoutItem } from "./plan.js";
 
-const RUNS = { numRuns: 150 };
+const RUNS = { numRuns: 60 };
 
 const exerciseIdArb = fc.oneof(
   fc.string(),

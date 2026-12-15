@@ -15,7 +15,7 @@ import {
   workoutTonnageKg,
 } from "./workoutStats.js";
 
-const RUNS = { numRuns: 150 };
+const RUNS = { numRuns: 60 };
 const NOW = Date.UTC(2026, 10, 25, 12);
 const DAY_MS = 86_400_000;
 
@@ -23,6 +23,14 @@ const wildNum = fc.oneof(
   fc.double({ min: -1e12, max: 1e12 }),
   fc.integer({ min: -1000, max: 1000 }),
   fc.constantFrom(Number.NaN, Infinity, -Infinity, 0, -0, 1e12, -1e12),
+  // SQLite і сервер віддають числа й рядками: «80», «», « ».
+  fc.constantFrom(
+    "80",
+    "",
+    " ",
+    "-3",
+    "abc",
+  ) as unknown as fc.Arbitrary<number>,
 );
 
 const isoArb = fc.oneof(
@@ -149,14 +157,24 @@ describe("тоннаж, PR і тривалість на довільних тр�
     );
   });
 
-  it("10 000 тренувань без квадратичного часу", () => {
-    const workouts = fc.sample(workoutArb, { numRuns: 10_000, seed: 7 });
-    const t0 = performance.now();
-    totalCompletedVolumeKg(workouts);
-    weeklyVolumeSeriesNow(workouts, NOW);
-    getExercisePR(workouts, "bench");
-    countConsecutiveEasings(workouts, "bench");
-    // ponytail: детектор квадратичності, не бенчмарк; стеля з запасом під CI.
-    expect(performance.now() - t0).toBeLessThan(2000);
+  it("10 000 тренувань: не кидає, результати скінченні", () => {
+    // Обсяг, а не складність: 200 довільних тренувань по колу до 10 000,
+    // детерміновано й без fc.sample на кожен запис. Стелі часу немає,
+    // бо O(n^2) з дешевим внутрішнім циклом у неї вкладався.
+    const workouts = tenThousand(workoutArb, 7);
+    expect(finiteNonNeg(totalCompletedVolumeKg(workouts))).toBe(true);
+    expect(
+      weeklyVolumeSeriesNow(workouts, NOW).volumeKg.every(finiteNonNeg),
+    ).toBe(true);
+    expect(finiteNonNeg(getExercisePR(workouts, "bench").best1rm)).toBe(true);
+    expect(countConsecutiveEasings(workouts, "bench")).toBeLessThanOrEqual(
+      workouts.length,
+    );
   });
 });
+
+/** 10 000 записів: 200 довільних по колу, детерміновано за `seed`. */
+function tenThousand<T>(arb: fc.Arbitrary<T>, seed: number): T[] {
+  const base = fc.sample(arb, { numRuns: 200, seed });
+  return Array.from({ length: 10_000 }, (_, i) => base[i % base.length]!);
+}

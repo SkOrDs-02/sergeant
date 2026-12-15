@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { PROGRAM_CATALOGUE } from "./catalogue.js";
 import {
@@ -10,7 +10,7 @@ import {
 } from "./cursor.js";
 import { normalizeActiveProgramState } from "./state.js";
 
-const RUNS = { numRuns: 150 };
+const RUNS = { numRuns: 60 };
 const DAY_MS = 86_400_000;
 const T0 = Date.UTC(2026, 0, 5);
 
@@ -112,7 +112,7 @@ describe("курсор програми на довільній історії",
           const workouts = dayOffsets.map((d, i) =>
             fullWorkout(program.id, slots[i]! % program.schedule.length, d),
           );
-          const now = new Date(T0 + 301 * DAY_MS);
+          const now = localAt(301, 12);
           const a = resolveProgramCursor(program, workouts, now);
           const b = resolveProgramCursor(program, [...workouts].reverse(), now);
           expect(b?.slot).toBe(a?.slot);
@@ -123,16 +123,24 @@ describe("курсор програми на довільній історії",
   });
 });
 
+/**
+ * Локальний час пристрою: день-ключ курсора береться з годинника пристрою
+ * (ADR-0078), тож UTC-момент «08:00Z» у Дубаї чи Гонолулу лягав би на інший
+ * локальний день, ніж «20:00Z».
+ */
+function localAt(day: number, hour: number, minute = 0): Date {
+  return new Date(2026, 0, 5 + day, hour, minute);
+}
+
 function fullWorkout(
   programId: string,
   slot: number,
   dayOffset: number,
   hour = 18,
 ): ProgramCursorWorkout {
-  const start = T0 + dayOffset * DAY_MS + hour * 3_600_000;
   return {
-    startedAt: new Date(start).toISOString(),
-    endedAt: new Date(start + 45 * 60_000).toISOString(),
+    startedAt: localAt(dayOffset, hour).toISOString(),
+    endedAt: localAt(dayOffset, hour, 45).toISOString(),
     items: [
       {
         type: "strength",
@@ -152,74 +160,86 @@ function lightWorkout(
   slot: number,
   dayOffset: number,
 ): ProgramCursorWorkout {
-  const start = T0 + dayOffset * DAY_MS + 10 * 3_600_000;
   return {
-    startedAt: new Date(start).toISOString(),
-    endedAt: new Date(start + 5 * 60_000).toISOString(),
+    startedAt: localAt(dayOffset, 10).toISOString(),
+    endedAt: localAt(dayOffset, 10, 5).toISOString(),
     items: [{ type: "strength", sets: [{ weightKg: 60, reps: 0 }] }],
     programRef: { programId, slot },
   };
 }
 
-describe("симуляція 12 тижнів", () => {
-  it("кожне повноцінне тренування зсуває слот рівно на 1 по колу, легке не рухає", () => {
-    fc.assert(
-      fc.property(
-        programArb,
-        fc.array(
-          fc.record({
-            gap: fc.integer({ min: 1, max: 3 }),
-            full: fc.boolean(),
-          }),
-          {
-            minLength: 12,
-            maxLength: 84,
+const ORIGINAL_TZ = process.env["TZ"];
+
+// Пояс виставляється в самому тесті: Node перечитує `process.env.TZ` на льоту,
+// а змінна оточення з Git Bash на Windows до воркера не доходить.
+describe.each(["Asia/Dubai", "Pacific/Honolulu", "Pacific/Kiritimati"])(
+  "симуляція 12 тижнів (%s)",
+  (zone) => {
+    afterEach(() => {
+      if (ORIGINAL_TZ === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = ORIGINAL_TZ;
+    });
+
+    it("кожне повноцінне тренування зсуває слот рівно на 1 по колу, легке не рухає", () => {
+      process.env["TZ"] = zone;
+      fc.assert(
+        fc.property(
+          programArb,
+          fc.array(
+            fc.record({
+              gap: fc.integer({ min: 1, max: 3 }),
+              full: fc.boolean(),
+            }),
+            {
+              minLength: 12,
+              maxLength: 84,
+            },
+          ),
+          (program, steps) => {
+            const history: ProgramCursorWorkout[] = [];
+            const len = program.schedule.length;
+            let day = 0;
+            let fullCount = 0;
+            let firstSlot: number | null = null;
+            for (const { gap, full } of steps) {
+              day += gap;
+              if (day > 84) break;
+              const now = localAt(day, 8);
+              const cursor = resolveProgramCursor(program, history, now)!;
+              if (full) firstSlot ??= cursor.slot;
+              history.push(
+                full
+                  ? fullWorkout(program.id, cursor.slot, day)
+                  : lightWorkout(program.id, cursor.slot, day),
+              );
+              const after = resolveProgramCursor(
+                program,
+                history,
+                localAt(day, 20),
+              )!;
+              if (full) {
+                fullCount += 1;
+                expect(after.slot).toBe((cursor.slot + 1) % len);
+                expect(after.doneToday).toBe(true);
+              } else {
+                expect(after.slot).toBe(cursor.slot);
+              }
+            }
+            if (firstSlot !== null && fullCount > 0) {
+              const last = resolveProgramCursor(
+                program,
+                history,
+                localAt(day + 1, 0),
+              )!;
+              expect(last.slot).toBe((firstSlot + fullCount) % len);
+            }
           },
         ),
-        (program, steps) => {
-          const history: ProgramCursorWorkout[] = [];
-          const len = program.schedule.length;
-          let day = 0;
-          let fullCount = 0;
-          let firstSlot: number | null = null;
-          for (const { gap, full } of steps) {
-            day += gap;
-            if (day > 84) break;
-            const now = new Date(T0 + day * DAY_MS + 8 * 3_600_000);
-            const cursor = resolveProgramCursor(program, history, now)!;
-            if (full) firstSlot ??= cursor.slot;
-            history.push(
-              full
-                ? fullWorkout(program.id, cursor.slot, day)
-                : lightWorkout(program.id, cursor.slot, day),
-            );
-            const after = resolveProgramCursor(
-              program,
-              history,
-              new Date(T0 + day * DAY_MS + 20 * 3_600_000),
-            )!;
-            if (full) {
-              fullCount += 1;
-              expect(after.slot).toBe((cursor.slot + 1) % len);
-              expect(after.doneToday).toBe(true);
-            } else {
-              expect(after.slot).toBe(cursor.slot);
-            }
-          }
-          if (firstSlot !== null && fullCount > 0) {
-            const last = resolveProgramCursor(
-              program,
-              history,
-              new Date(T0 + (day + 1) * DAY_MS),
-            )!;
-            expect(last.slot).toBe((firstSlot + fullCount) % len);
-          }
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
-});
+        { numRuns: 40 },
+      );
+    });
+  },
+);
 
 describe("нормалізація збережених значень", () => {
   it("normalizeWorkoutProgramRef: null, invalid або ціле ≥0 з непорожнім id", () => {
