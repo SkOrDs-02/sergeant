@@ -7,6 +7,8 @@
  * аргументами; нічого не читає зі сховища.
  */
 
+import { MOBILITY_GROUP } from "../../constants.js";
+
 /** Мінімум полів вправи каталогу, потрібних для підбору. */
 export interface SubstituteExercise {
   id: string;
@@ -79,6 +81,12 @@ export function findSubstituteExercises<T extends SubstituteExercise>(
   const matches: SubstituteMatch<T>[] = [];
   for (const exercise of catalog) {
     if (!exercise?.id || skip.has(exercise.id)) continue;
+    // Розтяжка не заміняє силову вправу і навпаки: мʼязи ті самі, робота ні.
+    if (
+      (exercise.primaryGroup === MOBILITY_GROUP) !==
+      (target.primaryGroup === MOBILITY_GROUP)
+    )
+      continue;
     const primary = exercise.muscles?.primary ?? [];
     const secondary = exercise.muscles?.secondary ?? [];
     let shared = 0;

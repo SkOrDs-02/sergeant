@@ -8,6 +8,7 @@ import type {
   Workout,
 } from "@sergeant/fizruk-domain";
 import {
+  PRIMARY_GROUP_ORDER,
   collectStrengthSessionPoints,
   latestClearedInjuryAtForExercise,
 } from "@sergeant/fizruk-domain";
@@ -22,24 +23,10 @@ import { MAX_PLAUSIBLE_SESSION_MS } from "../lib/sessionDuration";
 
 /**
  * Render order for primary muscle groups in the catalog browser.
- * Anything not in the list falls to the end alphabetically — see
+ * Anything not in the list falls to the end alphabetically, see
  * `buildGroupedExercises` below.
  */
-export const MUSCLE_GROUP_ORDER: readonly string[] = [
-  "chest",
-  "back",
-  "shoulders",
-  "biceps",
-  "triceps",
-  "forearms",
-  "core",
-  "quadriceps",
-  "hamstrings",
-  "calves",
-  "glutes",
-  "full_body",
-  "cardio",
-];
+export const MUSCLE_GROUP_ORDER: readonly string[] = PRIMARY_GROUP_ORDER;
 
 export interface GroupedExercises {
   id: string;

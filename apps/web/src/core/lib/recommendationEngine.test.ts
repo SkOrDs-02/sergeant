@@ -496,6 +496,39 @@ describe("generateRecommendations", () => {
     expect(rec!.body).toContain("Задня поверхня стегна");
   });
 
+  it("розтяжка не рахується тренуванням мʼяза", () => {
+    const old = new Date();
+    old.setDate(old.getDate() - 10);
+    const recent = new Date();
+    recent.setDate(recent.getDate() - 1);
+    const done = (at: Date) => new Date(at.getTime() + 3600000).toISOString();
+    setLS("fizruk_workouts_v1", [
+      {
+        id: "w1",
+        startedAt: old.toISOString(),
+        endedAt: done(old),
+        items: [{ nameUk: "Custom Ex", musclesPrimary: ["hamstrings"] }],
+      },
+      {
+        id: "w2",
+        startedAt: recent.toISOString(),
+        endedAt: done(recent),
+        items: [
+          {
+            nameUk: "Розтяжка",
+            primaryGroup: "mobility",
+            musclesPrimary: ["hamstrings"],
+          },
+        ],
+      },
+    ]);
+
+    const rec = generateRecommendations().find(
+      (r) => r.id === "fizruk_muscle_balance",
+    );
+    expect(rec?.title).toBe("Задня поверхня стегна не тренували 10 днів");
+  });
+
   it("жодної англійської назви мʼяза в тексті картки — навіть для дрібної анатомії з каталогу", () => {
     // Регресія 2026-08-18: `musclesPrimary` каталогу несе доменні id
     // (`rhomboids`, `erector_spinae`, `rectus_abdominis`), а рушій мав

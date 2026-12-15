@@ -80,12 +80,13 @@ export function buildRecipeLogEntry(
     };
   }
   const servings = r.servings && r.servings > 0 ? r.servings : 1;
+  // Те саме правило, що в `scaleMacros`: інакше вага рахувалась би з NaN, а
+  // макроси з 1.
+  const k = Number.isFinite(factor) && factor > 0 ? factor : 1;
   return {
-    macros: scaleMacros(r.macros, factor),
+    macros: scaleMacros(r.macros, k),
     amount_g:
-      cooked != null
-        ? Math.round((cooked / servings) * factor * 10) / 10
-        : null,
+      cooked != null ? Math.round((cooked / servings) * k * 10) / 10 : null,
     macroSource,
   };
 }
