@@ -97,7 +97,10 @@ describe("start_workout · годинник пристрою", () => {
   ])(
     "дата чи час не у форматі ($date, $time): відмова, без запису",
     (input) => {
-      const out = startWorkout({ name: "start_workout", input });
+      const out = startWorkout({
+        name: "start_workout",
+        input: input as never,
+      });
       expect(out).toBe("Некоректна дата або час.");
       expect(mockPersist).not.toHaveBeenCalled();
     },

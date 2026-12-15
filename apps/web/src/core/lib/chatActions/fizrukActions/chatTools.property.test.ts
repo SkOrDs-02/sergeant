@@ -257,7 +257,10 @@ describe("start_workout: довільні дата й час", () => {
         ls.clear();
         read.mockReturnValue([]);
         const out = text(
-          startWorkout({ name: "start_workout", input: { date, time } }),
+          startWorkout({
+            name: "start_workout",
+            input: { date, time } as never,
+          }),
         );
         const saved = persistedWorkouts();
         if (!saved) {
@@ -308,7 +311,7 @@ describe("finish_workout: довільний стан і workout_id", () => {
           const out = text(
             finishWorkout({
               name: "finish_workout",
-              input: { workout_id: workoutId },
+              input: { workout_id: workoutId } as never,
             }),
           );
           expect(out.length).toBeGreaterThan(0);
