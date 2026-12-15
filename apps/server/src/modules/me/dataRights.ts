@@ -73,7 +73,7 @@ const DEFAULT_PREFERENCES: Omit<UserPreferences, "updatedAt"> = {
   // GDPR Art. 9 — health-adjacent data (fizruk/nutrition) needs explicit
   // opt-in; DEFAULT FALSE matches the DB column (migration 111).
   healthDataConsent: false,
-  // Міграція 187: датасет фото страв для навчання моделі, opt-out за рішенням
+  // Міграція 189: датасет фото страв для навчання моделі, opt-out за рішенням
   // власника 2026-12-14. Збігається з DEFAULT TRUE колонки.
   aiTrainingConsent: true,
   // `null`, НЕ `[]` — «сервер ще не знає вибору модулів», а не «вибір є
@@ -121,7 +121,7 @@ function serializePreferences(
         ? row["push_daily_cap"]
         : PUSH_DAILY_CAP_DEFAULT,
     healthDataConsent: row["health_data_consent"] === true,
-    // Рядок без колонки (до міграції 187) читаємо дефолтом колонки.
+    // Рядок без колонки (до міграції 189) читаємо дефолтом колонки.
     aiTrainingConsent: row["ai_training_consent"] !== false,
     // `pg` round-trip-ить `text[]` як `string[]`, але shape-guard тут не
     // зайвий: до міграції 116 колонки не існувало, тож старий рядок (або

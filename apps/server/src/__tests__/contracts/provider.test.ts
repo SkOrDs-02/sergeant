@@ -585,7 +585,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
           sergeant_nudges: expected.sergeantNudges,
           push_daily_cap: expected.pushDailyCap,
           health_data_consent: expected.healthDataConsent,
-          // Міграція 187: згода на збір фото для навчання моделі.
+          // Міграція 189: згода на збір фото для навчання моделі.
           ai_training_consent: expected.aiTrainingConsent,
           // Nullable-колонка без DEFAULT (міграція 116): персона pact-а
           // ще не робила вибору модулів, тож `pg` віддає `null`, а
