@@ -9,8 +9,9 @@
 // шум ховає справжні сигнали.
 //
 // Правила (по черзі, issue отримує першу дію, що підійшла):
-//   1. Дублікат: відкрите issue з такою самою назвою, як новіше відкрите,
-//      закривається з посиланням на новіше.
+//   1. Дублікат: відкрите issue бота з такою самою назвою, як новіше відкрите
+//      issue бота, закривається з посиланням на новіше. Issue людей не
+//      згортаються: однакова назва («Bug») ще не означає ту саму суть.
 //   2. Алерт полагоджено: issue від бота з міткою зі SOURCES закривається,
 //      якщо останній завершений прогін того workflow на `main` зелений і
 //      почався пізніше за створення issue.
@@ -63,7 +64,7 @@ export function planActions({ now, issues, sources = {} }) {
   const actions = [];
 
   const newestByTitle = new Map();
-  for (const issue of open) {
+  for (const issue of open.filter(isBot)) {
     const prev = newestByTitle.get(issue.title);
     if (!prev || issue.number > prev.number)
       newestByTitle.set(issue.title, issue);
@@ -79,7 +80,7 @@ export function planActions({ now, issues, sources = {} }) {
     if (keep) continue;
     const newest = newestByTitle.get(issue.title);
 
-    if (newest.number !== issue.number) {
+    if (newest && newest.number !== issue.number) {
       actions.push({
         number: issue.number,
         action: "close",

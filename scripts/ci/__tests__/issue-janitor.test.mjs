@@ -39,6 +39,14 @@ describe("issue-janitor", () => {
     assert.deepEqual(actions[0].addLabels, ["duplicate"]);
   });
 
+  it("does not fold human issues with the same title", () => {
+    const actions = plan([
+      issue(1, { title: "Bug" }),
+      issue(2, { title: "Bug" }),
+    ]);
+    assert.deepEqual(actions, []);
+  });
+
   it("closes a bot alert once its workflow ran green after it opened", () => {
     const actions = plan(
       [issue(5, { user: bot, labels: [{ name: "mutation-testing" }] })],

@@ -174,7 +174,7 @@ jobs:
             fi
             exit 0
           fi
-          forbidden=$(git diff --name-only "$(cat /tmp/base-sha)..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
+          forbidden=$(git diff --name-only --no-renames "$(cat /tmp/base-sha)..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1
