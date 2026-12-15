@@ -293,21 +293,19 @@ describe("журнал комори: межі вводу (відмова на р
     expect(Object.keys(r!)).not.toContain("constructor");
   });
 
-  it.each([
-    ["consume з додатною", { delta_qty: 250 }],
-    ["replenish з відʼємною", { kind: "replenish", delta_qty: -250 }],
-  ])("%s delta_qty відхиляється до SQL", async (_n, over) => {
+  it("consume з додатною delta_qty відхиляється до SQL", async () => {
     const db = new FakeDb();
-    await expect(push(db, ev(1, over))).resolves.toEqual({
+    await expect(push(db, ev(1, { delta_qty: 250 }))).resolves.toEqual({
       status: "rejected",
       reason: "invalid_qty",
     });
     expect(db.queryCount).toBe(0);
   });
 
-  it("replenish з нульовою і додатною delta_qty проходить", async () => {
+  // Відʼємний replenish це «Повернути» після поповнення (`revertReplenish`).
+  it("replenish проходить з будь-яким знаком delta_qty", async () => {
     const db = new FakeDb();
-    for (const [i, delta_qty] of [0, 250].entries()) {
+    for (const [i, delta_qty] of [-250, 0, 250].entries()) {
       await expect(
         push(db, ev(i, { kind: "replenish", delta_qty })),
       ).resolves.toEqual({ status: "applied" });
