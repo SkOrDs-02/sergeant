@@ -135,15 +135,23 @@ const REFUSAL_HINT_WORDS = new Set(
   ).split(" "),
 );
 
+/** Слова, після яких число в підказці лишається (межа ліміту). */
+const LIMIT_WORDS = new Set(
+  "most least than max maximum min minimum limit step have exceeds exceed equal".split(
+    " ",
+  ),
+);
+
 /**
  * Запасна підказка, коли в `-32602` немає JSON-масиву zod-issues
  * (2026-12-15 саме так: `issues` лишився порожнім). Пропускає лише слова зі
- * списку {@link REFUSAL_HINT_WORDS} і числа до 4 цифр (саме вони кажуть про
- * ліміти); решта стає `?`, тож імена, адреси, телефони, номери замовлень і
+ * списку {@link REFUSAL_HINT_WORDS} і одне число до 4 цифр одразу після слова
+ * ліміту ({@link LIMIT_WORDS}); решта стає `?`, тож імена, адреси, телефони, номери замовлень і
  * токени в Sentry не потрапляють (Hard Rule #21).
  */
 export function asciiRefusalHint(message: string): string | undefined {
   const body = message.replace(/^.*?JSON-RPC error -?\d+:\s*/, "");
+  let prevWord = "";
   const tokens = body.split(/([^A-Za-z0-9_]+)/).map((part, idx) => {
     if (idx % 2 === 1) {
       // Роздільник може нести кирилицю: лишаємо лише пунктуацію.
@@ -151,13 +159,23 @@ export function asciiRefusalHint(message: string): string | undefined {
       return punct || " ";
     }
     if (part === "") return "";
-    if (/^\d{1,4}$/.test(part)) return part;
-    return REFUSAL_HINT_WORDS.has(part.toLowerCase()) ? part : "?";
+    const word = part.toLowerCase();
+    // Число лише одне і лише одразу після слова ліміту («at most 30»):
+    // група цифр після іншої групи (картка, телефон, дата) стає `?`.
+    const kept = /^\d{1,4}$/.test(part)
+      ? LIMIT_WORDS.has(prevWord)
+        ? part
+        : "?"
+      : REFUSAL_HINT_WORDS.has(word)
+        ? part
+        : "?";
+    prevWord = kept === "?" || /^\d/.test(kept) ? "" : word;
+    return kept;
   });
   const hint = tokens
     .join(" ")
     .replace(/\s+/g, " ")
-    .replace(/\?(?:\s*\?)+/g, "?")
+    .replace(/\?(?:\s*[,.:;]?\s*\?)+/g, "?")
     .trim()
     .slice(0, REFUSAL_HINT_MAX_CHARS);
   return /[A-Za-z]/.test(hint) ? `msg: ${hint}` : undefined;

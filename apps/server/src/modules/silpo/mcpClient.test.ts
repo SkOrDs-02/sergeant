@@ -283,7 +283,12 @@ describe("callMcpTool", () => {
     const leaky = asciiRefusalHint(
       "Silpo MCP JSON-RPC error -32602: Invalid cart 380501234567 for Ivan Petrenko, Молоко 3f2504e0-4f89-41d3-9a0c-0305e82c3301 a@b.ua eyJhbGciOiJIUzI1NiJ9",
     );
-    expect(leaky).toBe("msg: Invalid cart ? for ? , ? a ? . ?");
+    expect(leaky).toBe("msg: Invalid cart ? for ? a ?");
+    expect(
+      asciiRefusalHint(
+        "Silpo MCP JSON-RPC error -32602: Invalid card 4149-4993-1234-5678, not found +380 50 123 4567 on 2026.12.15",
+      ),
+    ).toBe("msg: Invalid ? , not found ? on ?");
     expect(asciiRefusalHint("Silpo MCP JSON-RPC error -32602: Молоко")).toBe(
       undefined,
     );
