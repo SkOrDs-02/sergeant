@@ -23,6 +23,10 @@ import { stripTechnicalIds } from "../../lib/chatDisplayText";
 import { pushUndoEntry, runEntryUndo } from "../../lib/chatActions/undoStack";
 import { trackEvent } from "../../observability/analytics";
 import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
+import {
+  isSilpoCartDeferred,
+  pinSilpoCartItems,
+} from "../../lib/chatActions/silpoCartAction";
 import { keepReplayableToolBlocks } from "./replayableToolBlocks";
 import { parseToolCalls, type ToolCallEnvelope } from "./toolCallSchema";
 import { isUndoRequest } from "./undoRequest";
@@ -45,8 +49,25 @@ export function destructiveConfirmItems(
   toolCalls: readonly ToolCallEnvelope[],
   opts: { userMessage?: string; fileTurn?: boolean } = {},
 ): Array<{ name: string; summary?: string }> {
+  const listBuiltInBatch = toolCalls.some(
+    (tc) => tc.name === "build_shopping_list",
+  );
+  for (const tc of toolCalls) {
+    if (tc.name === "add_to_silpo_cart") {
+      pinSilpoCartItems(tc.input as Record<string, unknown>, {
+        listBuiltInBatch,
+      });
+    }
+  }
   return toolCalls
     .filter((tc) => {
+      // Кошик, відкладений до перегляду нового списку, нічого не пише.
+      if (
+        tc.name === "add_to_silpo_cart" &&
+        isSilpoCartDeferred(tc.input as Record<string, unknown>)
+      ) {
+        return false;
+      }
       // Хід із файлом: згоди просить усе, що змінює дані (текст файлу
       // пише хто завгодно). Виняток для «скасуй» тут не діє.
       if (opts.fileTurn) return requiresConfirmationOnFileTurn(tc.name);

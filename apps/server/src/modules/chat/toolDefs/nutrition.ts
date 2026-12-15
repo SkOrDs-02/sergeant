@@ -323,6 +323,51 @@ export const NUTRITION_TOOLS: AnthropicTool[] = [
     },
   },
   {
+    name: "build_shopping_list",
+    description:
+      "Скласти список покупок з тижневого плану харчування або рецептів книги (назви чи id, query_recipes не потрібен). Ручні позиції лишаються, комору віднімає застосунок. Для одного продукту бери add_to_shopping_list.",
+    input_schema: {
+      type: "object",
+      properties: {
+        source: {
+          type: "string",
+          enum: ["week_plan", "recipes"],
+          description: "Звідки: week_plan (default) або recipes",
+        },
+        recipes: {
+          type: "array",
+          items: { type: "string" },
+          description: "Для source=recipes: назви або id рецептів, до 20",
+        },
+      },
+    },
+  },
+  {
+    name: "add_to_silpo_cart",
+    description:
+      "Покласти товари в кошик Сільпо (людина підтверджує в застосунку, у чаті дозволу не питай). Без items бере те, що лишилось купити в списку покупок. Оформлення й оплата лише в Сільпо.",
+    input_schema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Товар" },
+              quantity: {
+                type: "number",
+                description: "Упаковок, ціле (default 1), не вага",
+              },
+            },
+            required: ["name"],
+          },
+          description: "Опційно, до 30 товарів",
+        },
+      },
+    },
+  },
+  {
     name: "delete_recipe",
     description:
       "Видалити рецепт з книги рецептів. recipe_id бери з query_recipes. Є кнопка скасування.",

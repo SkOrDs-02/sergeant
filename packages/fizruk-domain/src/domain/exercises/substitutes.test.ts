@@ -82,4 +82,25 @@ describe("findSubstituteExercises", () => {
       [],
     );
   });
+
+  it("не міняє силову вправу на розтяжку і розтяжку на силову", () => {
+    const catalog = [
+      ex("fly", ["pec"]),
+      ex("doorway_stretch", ["pec"], [], "mobility"),
+      ex("wall_stretch", ["pec"], [], "mobility"),
+    ];
+    expect(
+      findSubstituteExercises(target, catalog).map((r) => r.exercise.id),
+    ).toEqual(["fly"]);
+    expect(
+      findSubstituteExercises(
+        {
+          exerciseId: "doorway_stretch",
+          primaryGroup: "mobility",
+          musclesPrimary: ["pec"],
+        },
+        catalog,
+      ).map((r) => r.exercise.id),
+    ).toEqual(["wall_stretch"]);
+  });
 });

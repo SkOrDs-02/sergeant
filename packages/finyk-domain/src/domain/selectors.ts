@@ -13,7 +13,7 @@ import { normalizeMerchantKey } from "../lib/recurringDetect";
 import { applyRefundCreditsToUahBuckets } from "../lib/refundCredits";
 import { type RefundCredit } from "../lib/refundNet";
 import { netSpendWithRefunds } from "../lib/refundNetSpend";
-import type { SpendingTxLike } from "../lib/transactions";
+import { sanitizeTxSplitList, type SpendingTxLike } from "../lib/transactions";
 import type {
   AmountDelta,
   AnalyticsResult,
@@ -187,8 +187,12 @@ export function computeCategorySpendIndex(
   for (const tx of list) {
     if (!tx || excluded.has(tx.id) || tx.amount >= 0) continue;
     if (inMonth && !inMonth(tx)) continue;
-    const splits: TxSplit[] | undefined = txSplitsFor(txSplits, tx.id);
-    if (splits && splits.length > 0) {
+    // Той самий санітайзер, що в `getTxStatAmount`: інакше рядкова чи
+    // відʼємна частка склеює чи зменшує пай, а підсумок місяця її відкидає.
+    const splits = sanitizeTxSplitList(
+      txSplitsFor(txSplits, tx.id),
+    ) as TxSplit[];
+    if (splits.length > 0) {
       for (const s of splits) {
         if (!s.categoryId || !s.amount) continue;
         // Внутрішні перекази не є витратою — пропускаємо частку спліту,

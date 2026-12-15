@@ -2189,10 +2189,10 @@
     },
     {
       "old_path": "docs/operations/deploy/rollback-drill.md",
-      "new_path": "docs/operations/deploy/rollback-drill.md",
-      "action": "keep",
+      "new_path": "https://github.com/Skords-01/Sergeant/blob/041b02575ac38b069ac54675c3db59ca1a390c89/docs/operations/deploy/rollback-drill.md",
+      "action": "remove",
       "genre": "reference",
-      "canonical_owner": "docs/operations/deploy/rollback-drill.md"
+      "canonical_owner": "https://github.com/Skords-01/Sergeant/blob/041b02575ac38b069ac54675c3db59ca1a390c89/docs/operations/deploy/rollback-drill.md"
     },
     {
       "old_path": "docs/operations/deploy/vercel.md",
@@ -2909,6 +2909,13 @@
       "canonical_owner": "docs/start/instructions/add-sql-migration.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/start/instructions/add-sync-table.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/add-sync-table.md"
+    },
+    {
       "old_path": "docs/start/instructions/audit-ci-gates.md",
       "new_path": "docs/start/instructions/audit-ci-gates.md",
       "action": "keep",
@@ -3194,6 +3201,13 @@
       "action": "keep",
       "genre": "instruction",
       "canonical_owner": "docs/start/instructions/release.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/start/instructions/rerecord-ai-eval.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/rerecord-ai-eval.md"
     },
     {
       "old_path": "docs/start/instructions/restore-from-backup.md",
@@ -5252,6 +5266,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/nutrition-norm-without-login.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/work/specs/nutrition-photo-training-dataset.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-photo-training-dataset.md"
     },
     {
       "old_path": "docs/work/specs/nutrition-plan-cross-device.md",

@@ -20,6 +20,7 @@ import {
   sendPhotoRejection,
 } from "./aiOutput.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
+import { recordRefineSample } from "./photoTrainingSamples.js";
 
 type AnthropicErrorPayload = { error?: { message?: string } };
 type WithAnthropicKey = Request & {
@@ -208,6 +209,9 @@ export default async function handler(
   if (!result.isFood) {
     res.locals ??= {};
     res.locals["aiNotFoodRefund"] = true;
+  } else {
+    // Датасет (міграція 189): остання уточнена відповідь і відповіді людини.
+    await recordRefineSample({ userId, imageBase64: b64, result, qna });
   }
   res.status(200).json({ result, rawText: null });
 }

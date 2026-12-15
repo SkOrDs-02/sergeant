@@ -50,6 +50,8 @@ import { handleAddRecipe } from "./nutritionRecipeAction";
 import { deleteRecipe, logRecipe, queryRecipes } from "./nutritionRecipeTools";
 import { favoriteFood, queryFoods } from "./nutritionFoodTools";
 import { applyReceiptToPantryChat } from "./receiptPantryAction";
+import { buildShoppingListChat } from "./shoppingListBuildAction";
+import { addToSilpoCartChat } from "./silpoCartAction";
 import { oneTimeReminders, setOneTimeReminder } from "./chatReminderActions";
 import type {
   OneTimeRemindersAction,
@@ -57,7 +59,9 @@ import type {
 } from "./types.chatReminder";
 import type {
   AddRecipeAction,
+  AddToSilpoCartAction,
   ApplyReceiptToPantryAction,
+  BuildShoppingListAction,
   ChatAction,
   ChatActionResult,
   CreateTransactionAction,
@@ -354,6 +358,10 @@ export async function handleAsyncChatAction(
       return favoriteFood((action as FavoriteFoodAction).input);
     case "apply_receipt_to_pantry":
       return applyReceiptToPantryChat(action as ApplyReceiptToPantryAction);
+    case "build_shopping_list":
+      return buildShoppingListChat(action as BuildShoppingListAction);
+    case "add_to_silpo_cart":
+      return addToSilpoCartChat(action as AddToSilpoCartAction);
     case "set_one_time_reminder":
       return setOneTimeReminder(action as SetOneTimeReminderAction);
     case "one_time_reminders":
@@ -378,6 +386,8 @@ export const ASYNC_CHAT_ACTION_NAMES: ReadonlySet<string> = new Set([
   "query_foods",
   "favorite_food",
   "apply_receipt_to_pantry",
+  "build_shopping_list",
+  "add_to_silpo_cart",
   "set_one_time_reminder",
   "one_time_reminders",
 ]);

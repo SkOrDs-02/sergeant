@@ -33,6 +33,7 @@ import {
   mapDomainMuscleToAtlas,
   type BodyAtlasMuscleId,
 } from "@sergeant/fizruk-domain/data/bodyAtlas";
+import { MOBILITY_GROUP } from "@sergeant/fizruk-domain/constants";
 
 const { FINANCE_RULES, runRules } = Recommendations;
 export type Rec = Recommendations.Rec;
@@ -109,13 +110,16 @@ function parseFizrukWorkouts(): Workout[] {
   return workouts.map((w) => ({
     startedAt: w.startedAt,
     endedAt: w.endedAt ?? undefined,
-    items: (w.items ?? []).map((it) => ({
-      nameUk: it.nameUk,
-      muscleGroups: [
-        ...(it.musclesPrimary ?? []),
-        ...(it.musclesSecondary ?? []),
-      ],
-    })),
+    // Розтяжка не тренує мʼяз (рішення власника 2026-12-15).
+    items: (w.items ?? [])
+      .filter((it) => it.primaryGroup !== MOBILITY_GROUP)
+      .map((it) => ({
+        nameUk: it.nameUk,
+        muscleGroups: [
+          ...(it.musclesPrimary ?? []),
+          ...(it.musclesSecondary ?? []),
+        ],
+      })),
   }));
 }
 

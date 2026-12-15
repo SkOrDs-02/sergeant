@@ -117,6 +117,7 @@ export type {
   NutritionPhotoIngredient,
   NutritionPhotoPortion,
   NutritionPhotoResponse,
+  NutritionPhotoFeedbackItem,
   NutritionPhotoItem,
   NutritionPhotoResult,
   NutritionRecipe,

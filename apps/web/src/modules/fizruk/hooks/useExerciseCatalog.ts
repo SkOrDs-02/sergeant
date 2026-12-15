@@ -9,16 +9,9 @@ import {
 } from "../lib/fizrukDualWriteIntent";
 import { getCachedFizrukSqliteState } from "../lib/sqliteReader";
 import { useFizrukSqliteReadTick } from "../lib/sqliteReadGate";
-import { foldApostrophes } from "@sergeant/shared";
 import { isSameExerciseName } from "../lib/customExerciseId";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
-
-function norm(s: unknown) {
-  // Апостроф згортаємо (канон §1.10): «мʼяз» і «мʼяз» — те саме слово, і
-  // пошук не має залежати від того, яку форму дала клавіатура.
-  return foldApostrophes((s || "").toString().trim().toLowerCase());
-}
 
 /**
  * Хук-обгортка над каталогом вправ із пакета `@sergeant/fizruk-domain`.
@@ -77,42 +70,9 @@ export function useExerciseCatalog() {
   );
 
   const search = useCallback(
-    (query: string) => {
-      const q = norm(query);
-      if (!q) return exercises;
-
-      return exercises.filter((ex) => {
-        const nameUk = norm(ex?.name?.uk);
-        const nameEn = norm(ex?.name?.en);
-        const aliases = (ex?.aliases || []).map(norm).join(" ");
-        const desc = norm(ex?.description);
-        const group = norm(ex?.primaryGroup);
-        // AI-DANGER: `primaryGroupUk` у вбудованому каталозі НЕ заповнене
-        // (0 із 119 вправ) — українська назва групи живе лише в мапі
-        // `labels.primaryGroupsUk`. Поки шукали тільки по полю запису,
-        // «спина» не знаходила жодної з 13 вправ спини, хоча плейсхолдер
-        // поля пошуку рекламує саме цей запит (браузерне QA 2026-08-23).
-        // Тому лейбл резолвиться через мапу, а не читається з вправи.
-        const groupUk = norm(ex?.primaryGroupUk || primaryGroupsUk[group]);
-        // Мʼязи теж шукані: «спина» має ловити і «Найширший мʼяз спини».
-        const muscles = [
-          ...(ex?.muscles?.primary || []),
-          ...(ex?.muscles?.secondary || []),
-        ]
-          .map((id) => `${norm(id)} ${norm(musclesUk[id])}`)
-          .join(" ");
-        return (
-          nameUk.includes(q) ||
-          nameEn.includes(q) ||
-          aliases.includes(q) ||
-          desc.includes(q) ||
-          group.includes(q) ||
-          groupUk.includes(q) ||
-          muscles.includes(q)
-        );
-      });
-    },
-    [exercises, primaryGroupsUk, musclesUk],
+    (query: string) =>
+      query.trim() ? FizrukData.searchExercises(query, exercises) : exercises,
+    [exercises],
   );
 
   const addExercise = useCallback(

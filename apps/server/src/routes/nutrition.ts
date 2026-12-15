@@ -15,6 +15,7 @@ import {
 import analyzePhoto from "../modules/nutrition/analyze-photo.js";
 import parsePantry from "../modules/nutrition/parse-pantry.js";
 import refinePhoto from "../modules/nutrition/refine-photo.js";
+import photoFeedback from "../modules/nutrition/photo-feedback.js";
 import { requireRefineGrantOrQuota } from "../modules/nutrition/photoRefineGrant.js";
 import recommendRecipes from "../modules/nutrition/recommend-recipes.js";
 import weekPlan from "../modules/nutrition/week-plan.js";
@@ -144,6 +145,18 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
     // безкоштовним повним vision-аналізом довільного фото (sec-14).
     requireRefineGrantOrQuota(),
     refinePhoto,
+  );
+  // Версія людини для датасету фото страв (міграція 189): малий JSON із
+  // SHA-256 кадру, без моделі й без квоти. Згоду на збір перевірено ще на
+  // analyze-photo: без неї рядка для кадру просто немає.
+  r.post(
+    "/api/nutrition/photo-feedback",
+    rateLimitExpress({
+      key: "nutrition:photo-feedback",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    photoFeedback,
   );
   // Anthropic text generation — medium-weight (~5–8s, smaller payloads
   // than chat-stream). Cost 2.

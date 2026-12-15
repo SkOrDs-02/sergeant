@@ -20,6 +20,10 @@ describe("fizruk-domain/restSettings", () => {
     expect(getRestCategory("calves")).toBe("isolation");
   });
 
+  it("gives mobility the shortest existing rest, not compound", () => {
+    expect(getRestCategory("mobility")).toBe("cardio");
+  });
+
   it("keeps labels/defaults in sync with known rest categories", () => {
     expect(Object.keys(REST_CATEGORY_LABELS).sort()).toEqual(
       Object.keys(REST_DEFAULTS).sort(),

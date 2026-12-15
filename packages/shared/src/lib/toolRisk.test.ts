@@ -60,6 +60,8 @@ describe("TOOL_RISK ↔ каталог здібностей", () => {
     // рішенням, а не побічним ефектом рефакторингу.
     const confirming = [...RISKY_TOOL_IDS].filter(requiresConfirmation).sort();
     expect(confirming).toEqual([
+      // 2026-12-14 (рішення власника): запис у зовнішній кошик Сільпо без undo.
+      "add_to_silpo_cart",
       "batch_categorize",
       // Стирає всі позиції активної комори одним викликом, без undo.
       "clear_pantry",

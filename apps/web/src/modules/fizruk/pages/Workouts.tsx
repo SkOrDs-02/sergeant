@@ -37,6 +37,7 @@ import {
   countItemsByExerciseId,
   formatAddExerciseDoneLabel,
 } from "./Workouts.helpers";
+import { buildFizrukPath } from "../lib/fizrukRouter";
 import {
   markComposeSaved,
   useComposeTelemetry,
@@ -104,7 +105,7 @@ export function Workouts({
     requestedWorkoutId: workoutId,
     initialView: activeOnly ? "log" : (section ?? "home"),
     onWorkoutStarted: onNavigate
-      ? (id) => onNavigate(`workout/${id}`)
+      ? (id) => onNavigate(buildFizrukPath("workout", id))
       : undefined,
   });
   const cloudPullPending = useCloudPullPending();
@@ -249,7 +250,7 @@ export function Workouts({
             activeProgramName={activeProgram?.name ?? null}
             onOpenSession={() => {
               if (o.activeWorkout?.id && onNavigate) {
-                onNavigate(`workout/${o.activeWorkout.id}`);
+                onNavigate(buildFizrukPath("workout", o.activeWorkout.id));
               } else {
                 o.setView("log");
               }
@@ -264,7 +265,7 @@ export function Workouts({
             // Рядок «Останніх» веде у свій запис, а не в загальний журнал —
             // той самий маршрут, яким уже ходять `WorkoutHistory` і активна
             // сесія (аудит 2026-09-16, WF-7).
-            onOpenWorkout={(id) => onNavigate?.(`workout/${id}`)}
+            onOpenWorkout={(id) => onNavigate?.(buildFizrukPath("workout", id))}
             onOpenPrograms={() => onNavigate?.("programs")}
             onOpenStrongImport={() => setStrongImportOpen(true)}
             onRequestStart={() => setQuickStartOpen(true)}
@@ -361,7 +362,8 @@ export function Workouts({
                   focusItemId={focusItemId}
                   onOpenItem={(itemId) => {
                     if (!o.activeWorkout) return;
-                    const base = `workout/${o.activeWorkout.id}`;
+                    const workoutId = o.activeWorkout.id;
+                    const base = buildFizrukPath("workout", workoutId);
                     if (!itemId) {
                       // «Список»: повернення назад, коли попередній запис
                       // історії — список (інакше replace, без дубля).
@@ -369,9 +371,16 @@ export function Workouts({
                     } else if (focusItemId) {
                       // Між сусідніми вправами replace: системне «Назад»
                       // не ходить по всіх відкритих вправах.
-                      onNavigate?.(`${base}/${itemId}`, { replace: true });
+                      onNavigate?.(
+                        buildFizrukPath("workout", workoutId, itemId),
+                        {
+                          replace: true,
+                        },
+                      );
                     } else {
-                      onNavigate?.(`${base}/${itemId}`);
+                      onNavigate?.(
+                        buildFizrukPath("workout", workoutId, itemId),
+                      );
                     }
                   }}
                   onAddExercise={() => setCatalogSheetOpen(true)}
@@ -381,7 +390,7 @@ export function Workouts({
                     if (ex) o.setSelected(ex);
                   }}
                   onOpenExerciseStats={(exerciseId) =>
-                    onNavigate?.(`exercise/${exerciseId}`)
+                    onNavigate?.(buildFizrukPath("exercise", exerciseId))
                   }
                   pendingRetroEnd={o.pendingRetroEnd}
                   onPendingRetroEndChange={o.updatePendingRetroEnd}

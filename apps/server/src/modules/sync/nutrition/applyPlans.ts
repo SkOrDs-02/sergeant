@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { SyncV2Op } from "../../../http/schemas.js";
 import type { AppliedStatus } from "../syncV2-types.js";
+import { isValidDayKey } from "../../../lib/routineScheduleFields.js";
 import { applyIfNewer, assertRowUserId } from "../applySync-helpers.js";
 
 /**
@@ -19,7 +20,6 @@ import { applyIfNewer, assertRowUserId } from "../applySync-helpers.js";
  */
 
 const PLAN_KINDS = new Set(["day", "week"]);
-const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Стеля розміру документа в UTF-8 байтах. Реальний план - кілька КБ; CHECK у
@@ -90,7 +90,7 @@ export async function applyNutritionPlans(
   const planKeyRaw = row["plan_key"];
   let planKey: string | null = null;
   if (planKeyRaw != null) {
-    if (typeof planKeyRaw !== "string" || !DAY_KEY_RE.test(planKeyRaw)) {
+    if (typeof planKeyRaw !== "string" || !isValidDayKey(planKeyRaw)) {
       return { status: "rejected", reason: "missing_date_key" };
     }
     planKey = planKeyRaw;

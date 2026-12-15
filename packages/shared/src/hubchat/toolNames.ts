@@ -130,6 +130,8 @@ export const NUTRITION_TOOL_NAMES = [
   "apply_receipt_to_pantry",
   "check_shopping_item",
   "remove_shopping_item",
+  "build_shopping_list",
+  "add_to_silpo_cart",
   "delete_recipe",
   "log_recipe",
   "favorite_food",
