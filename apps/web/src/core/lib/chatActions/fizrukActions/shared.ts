@@ -51,8 +51,11 @@ export function readWorkouts(): Workout[] {
  * N+1 читав кеш без запису виклику N: «присідання 100×5 і жим 80×8» без
  * активного тренування заводили два тренування, другий `start_workout` не
  * бачив першого, а `finish_workout` після `log_set` не знаходив тренування
- * (`workouts.batch.test.ts`). Накладка живе, доки кеш не оновився: оновлення
- * публікує новий обʼєкт кешу вже з нашим записом.
+ * (`workouts.batch.test.ts`). Накладка живе, доки кеш не оновився (новий
+ * обʼєкт кешу вже з нашим записом) і доки черга не дійшла до кінця з будь-яким
+ * результатом. Друге важливе: запуск, що вийшов зі `skipped` (немає SQLite чи
+ * userId) або з помилкою, кеш не оновлює, і без цієї умови чат до кінця сесії
+ * бачив би тренування, якого немає ніде.
  */
 // ponytail: накладка лише на зріз workouts і лише для чату; оновлення кешу від
 // чужого запуску до нашого apply її скине. Якщо стане тісно, `executeActions`
@@ -60,7 +63,22 @@ export function readWorkouts(): Workout[] {
 let chatWritten: {
   readonly workouts: DomainWorkout[];
   readonly over: ReturnType<typeof getCachedFizrukSqliteState>;
+  readonly notifies: number;
 } | null = null;
+
+/**
+ * Скільки разів гейт читання Фізрука сповістив про оновлення. Гейт мовчить,
+ * поки в черзі dual-write відкрите бодай одне вікно запису, тож зміна числа
+ * після нашого запису означає, що черга дійшла до кінця, хоч би чим
+ * закінчився запуск (`createSqliteReadGate`, лічильник
+ * `__sergeantSqliteRefreshCounts`).
+ */
+function fizrukQueueNotifies(): number {
+  const counts = (
+    globalThis as { __sergeantSqliteRefreshCounts?: Record<string, number> }
+  ).__sergeantSqliteRefreshCounts;
+  return counts?.["fizruk"] ?? 0;
+}
 
 /**
  * Read the canonical workout list from the SQLite warm-cache.
@@ -70,14 +88,23 @@ let chatWritten: {
  */
 export function readFizrukWorkouts(): DomainWorkout[] {
   const cache = getCachedFizrukSqliteState();
-  if (chatWritten?.over === cache) return chatWritten.workouts;
+  if (
+    chatWritten?.over === cache &&
+    chatWritten.notifies === fizrukQueueNotifies()
+  ) {
+    return chatWritten.workouts;
+  }
   chatWritten = null;
   return cache.refreshedAt === null ? [] : cache.workouts;
 }
 
 function rememberChatWorkouts(workouts: DomainWorkout[]): void {
   if (!isFizrukDualWriteRegistered()) return;
-  chatWritten = { workouts, over: getCachedFizrukSqliteState() };
+  chatWritten = {
+    workouts,
+    over: getCachedFizrukSqliteState(),
+    notifies: fizrukQueueNotifies(),
+  };
 }
 
 /**

@@ -27,6 +27,7 @@ import {
   clearFizrukSqliteCache,
 } from "../../../../modules/fizruk/lib/sqliteReader";
 import { __resetPendingChatExercisesForTests } from "./exerciseResolve";
+import { readFizrukWorkouts } from "./shared";
 import { finishWorkout, logSet, startWorkout } from "./workouts";
 
 const enqueueMock = enqueueOutboxUpsert as unknown as ReturnType<typeof vi.fn>;
@@ -92,11 +93,17 @@ describe("кілька записів Фізрука в одному ході", 
     expect(workoutIds(outbox("fizruk_workouts")).size).toBe(1);
   });
 
-  it("другий start_workout у тому ж ході бачить перше тренування", () => {
+  it("другий start_workout у тому ж ході бачить перше тренування", async () => {
     const first = startWorkout({ name: "start_workout", input: {} });
     const second = startWorkout({ name: "start_workout", input: {} });
     expect(first).toContain("Тренування розпочато");
     expect(second).toContain("Вже є активне тренування");
+    // Дочекатись запису, щоб хвіст черги не влучив у БД наступного тесту.
+    await vi.waitFor(
+      () => expect(outbox("fizruk_workouts").length).toBeGreaterThan(0),
+      { timeout: 5000 },
+    );
+    expect(workoutIds(outbox("fizruk_workouts")).size).toBe(1);
   });
 
   it("start_workout і log_set одного ходу: підхід іде в щойно розпочате тренування", async () => {
@@ -122,6 +129,53 @@ describe("кілька записів Фізрука в одному ході", 
     await vi.waitFor(() => {
       const rows = outbox("fizruk_workouts");
       expect(rows.some((r) => r.row["ended_at"])).toBe(true);
+    });
+  });
+});
+
+const queueNotifies = (): number =>
+  (globalThis as { __sergeantSqliteRefreshCounts?: Record<string, number> })
+    .__sergeantSqliteRefreshCounts?.["fizruk"] ?? 0;
+
+describe("накладка чат-записів не переживає свій запис", () => {
+  it("запис, що вийшов зі skipped, не лишає тренування-привида в наступній дії", async () => {
+    __clearFizrukDualWriteContextForTests();
+    registerFizrukDualWriteContext({
+      getUserId: () => "user-1",
+      getMigrationClient: async () => {
+        throw new Error("sqlite недоступна");
+      },
+      getNow: () => "2026-05-01T10:00:00.000Z",
+      logger: () => {},
+    });
+    const before = queueNotifies();
+    expect(
+      logSet({
+        name: "log_set",
+        input: { exercise_name: "Станова тяга", reps: 5, weight_kg: 100 },
+      }),
+    ).toContain("Нове тренування розпочато");
+    expect(readFizrukWorkouts()).toHaveLength(1);
+    await vi.waitFor(() => expect(queueNotifies()).toBeGreaterThan(before), {
+      timeout: 5000,
+    });
+    expect(readFizrukWorkouts()).toEqual([]);
+    expect(finishWorkout({ name: "finish_workout", input: {} })).not.toContain(
+      "завершено",
+    );
+  });
+
+  it("оновлення кешу скидає накладку", async () => {
+    const before = queueNotifies();
+    logSet({
+      name: "log_set",
+      input: { exercise_name: "Станова тяга", reps: 5, weight_kg: 100 },
+    });
+    expect(readFizrukWorkouts()).toHaveLength(1);
+    __setFizrukSqliteCacheForTests({});
+    expect(readFizrukWorkouts()).toEqual([]);
+    await vi.waitFor(() => expect(queueNotifies()).toBeGreaterThan(before), {
+      timeout: 5000,
     });
   });
 });
