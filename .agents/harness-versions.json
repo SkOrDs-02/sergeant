@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.26.0",
+  "current": "8.28.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1080,6 +1080,22 @@
       "releasedAt": "2026-12-15",
       "changes": [
         "rollback.yml: one-step revert of a merged PR (label revert, workflow_dispatch from chat, auto on red post-deploy smoke); auto-merge.yml merges revert PRs first on green checks only; REVIEW.md § 11"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.27.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "скіли поверхонь ведуть до своїх плейбуків (69 з 71 досяжні, було 33; два Deprecated без посилань навмисно), sergeant-start-here вказує на INDEX.md; шаблон PR і README плейбуків: вхід через скіл"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.28.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "плейбуки add-sync-table (нова таблиця в синку: 15 місць, які без гейта) і rerecord-ai-eval (перезапис касет стенду вибору інструментів); посилання з sergeant-module-sync, sergeant-data-and-migrations, sergeant-module-ai"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

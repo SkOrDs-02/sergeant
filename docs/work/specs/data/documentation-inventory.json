@@ -2902,6 +2902,13 @@
       "canonical_owner": "docs/start/instructions/add-sql-migration.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/start/instructions/add-sync-table.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/add-sync-table.md"
+    },
+    {
       "old_path": "docs/start/instructions/audit-ci-gates.md",
       "new_path": "docs/start/instructions/audit-ci-gates.md",
       "action": "keep",
@@ -3187,6 +3194,13 @@
       "action": "keep",
       "genre": "instruction",
       "canonical_owner": "docs/start/instructions/release.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/start/instructions/rerecord-ai-eval.md",
+      "action": "keep",
+      "genre": "instruction",
+      "canonical_owner": "docs/start/instructions/rerecord-ai-eval.md"
     },
     {
       "old_path": "docs/start/instructions/restore-from-backup.md",
@@ -5364,6 +5378,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md"
     },
     {
       "old_path": "docs/work/specs/planning/nutrition-my-products.md",
