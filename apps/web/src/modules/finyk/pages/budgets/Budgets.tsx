@@ -1,3 +1,4 @@
+import { CardGroup } from "@shared/components/ui/CardGroup";
 import { getFinykDayPlan } from "../../lib/dayPlan";
 import { useRefundContext } from "../../hooks/useRefundContext";
 import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithRefunds";
@@ -691,48 +692,50 @@ export function Budgets({
               </p>
             )}
 
-            {planningSlot}
+            <CardGroup data-testid="plan-sections">
+              {planningSlot}
 
-            <BudgetsLimitsSection
-              limitsOpen={limitsOpen}
-              toggleLimits={toggleLimits}
-              monthStart={monthStart}
-              now={now}
-              limitBudgets={limitBudgets}
-              budgets={budgets}
-              setBudgets={setBudgets}
-              showBalance={showBalance}
-              editIdx={editIdx}
-              setEditIdx={setEditIdx}
-              customCategories={customCategories}
-              expenseCategoryList={expenseCategoryList}
-              calcSpent={calcSpent}
-              calcBreakdown={calcLimitBreakdown}
-              proactiveItems={proactiveItems}
-              proactiveAdvice={proactiveAdvice}
-              proactiveLoading={proactiveLoading}
-              dismissedAdvice={dismissedAdvice}
-              dismissAdvice={dismissAdvice}
-              highlightedCategoryId={highlightedCategoryId}
-              limitCardRefs={limitCardRefs}
-              toast={toast}
-            />
+              <BudgetsLimitsSection
+                limitsOpen={limitsOpen}
+                toggleLimits={toggleLimits}
+                monthStart={monthStart}
+                now={now}
+                limitBudgets={limitBudgets}
+                budgets={budgets}
+                setBudgets={setBudgets}
+                showBalance={showBalance}
+                editIdx={editIdx}
+                setEditIdx={setEditIdx}
+                customCategories={customCategories}
+                expenseCategoryList={expenseCategoryList}
+                calcSpent={calcSpent}
+                calcBreakdown={calcLimitBreakdown}
+                proactiveItems={proactiveItems}
+                proactiveAdvice={proactiveAdvice}
+                proactiveLoading={proactiveLoading}
+                dismissedAdvice={dismissedAdvice}
+                dismissAdvice={dismissAdvice}
+                highlightedCategoryId={highlightedCategoryId}
+                limitCardRefs={limitCardRefs}
+                toast={toast}
+              />
 
-            <BudgetsGoalsSection
-              goalsOpen={goalsOpen}
-              toggleGoals={toggleGoals}
-              goalBudgets={goalBudgets}
-              budgets={budgets}
-              setBudgets={setBudgets}
-              showBalance={showBalance}
-              editIdx={editIdx}
-              setEditIdx={setEditIdx}
-              now={now}
-              toast={toast}
-              jars={jars}
-              highlightedGoalId={highlightedGoalId}
-              goalCardRefs={goalCardRefs}
-            />
+              <BudgetsGoalsSection
+                goalsOpen={goalsOpen}
+                toggleGoals={toggleGoals}
+                goalBudgets={goalBudgets}
+                budgets={budgets}
+                setBudgets={setBudgets}
+                showBalance={showBalance}
+                editIdx={editIdx}
+                setEditIdx={setEditIdx}
+                now={now}
+                toast={toast}
+                jars={jars}
+                highlightedGoalId={highlightedGoalId}
+                goalCardRefs={goalCardRefs}
+              />
+            </CardGroup>
 
             {showForm && (
               <div ref={formWrapRef}>

@@ -116,7 +116,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
   it("groups are expanded by default and a representative row is visible", () => {
     render(<AssistantCataloguePage onClose={() => {}} />);
     expect(
-      screen.getByTestId("catalogue-capability-create_transaction"),
+      screen.getByTestId("catalogue-family-finyk-transactions"),
     ).toBeTruthy();
     const finykToggle = screen.getByTestId("catalogue-module-finyk-toggle");
     expect(finykToggle.getAttribute("aria-expanded")).toBe("true");
@@ -133,6 +133,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
         <AssistantChatHarness onClose={onClose} />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByTestId("catalogue-family-finyk-transactions"));
     fireEvent.click(
       screen.getByTestId("catalogue-capability-create_transaction"),
     );
@@ -155,7 +156,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
 
     expect(finykToggle.getAttribute("aria-expanded")).toBe("false");
     expect(
-      screen.queryByTestId("catalogue-capability-create_transaction"),
+      screen.queryByTestId("catalogue-family-finyk-transactions"),
     ).toBeNull();
     // Other groups stay expanded.
     expect(
@@ -185,7 +186,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(
-      screen.queryByTestId("catalogue-capability-create_transaction"),
+      screen.queryByTestId("catalogue-family-finyk-transactions"),
     ).toBeNull();
     // routine/nutrition headers stay expanded → at least one of their rows
     // is rendered.
@@ -202,7 +203,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
 
     fireEvent.click(toggleAll);
     expect(
-      screen.queryByTestId("catalogue-capability-create_transaction"),
+      screen.queryByTestId("catalogue-family-finyk-transactions"),
     ).toBeNull();
     expect(
       screen
@@ -213,7 +214,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
 
     fireEvent.click(toggleAll);
     expect(
-      screen.getByTestId("catalogue-capability-create_transaction"),
+      screen.getByTestId("catalogue-family-finyk-transactions"),
     ).toBeTruthy();
     expect(toggleAll.textContent).toMatch(/Сховати всі групи/);
   });
@@ -262,6 +263,8 @@ describe("AssistantCataloguePage — group collapsing", () => {
 
   it("does not mark established capabilities as new", () => {
     render(<AssistantCataloguePage onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId("catalogue-family-cross-summaries"));
+    fireEvent.click(screen.getByTestId("catalogue-family-finyk-transactions"));
     const row = screen.getByTestId("catalogue-capability-compare_weeks");
     expect(row.textContent).not.toMatch(/Новинка/);
     const plainRow = screen.getByTestId(
@@ -278,5 +281,27 @@ describe("AssistantCataloguePage — group collapsing", () => {
         .getByTestId("catalogue-module-finyk-toggle")
         .getAttribute("aria-expanded"),
     ).toBe("true");
+  });
+});
+
+describe("AssistantCataloguePage — родини можливостей", () => {
+  it("борги показано однією карткою, дії видно після розгортання", () => {
+    render(<AssistantCataloguePage onClose={() => {}} />);
+    const family = screen.getByTestId("catalogue-family-finyk-debts");
+    expect(family.textContent).toMatch(/Борги й позики/);
+    expect(family.textContent).toMatch(/6 дій/);
+    expect(screen.queryByTestId("catalogue-capability-create_debt")).toBeNull();
+    fireEvent.click(family);
+    expect(family.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("catalogue-capability-create_debt")).toBeTruthy();
+  });
+
+  it("пошук показує самі можливості без родин", () => {
+    render(<AssistantCataloguePage onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Пошук можливостей"), {
+      target: { value: "борг" },
+    });
+    expect(screen.queryByTestId("catalogue-family-finyk-debts")).toBeNull();
+    expect(screen.getByTestId("catalogue-capability-create_debt")).toBeTruthy();
   });
 });

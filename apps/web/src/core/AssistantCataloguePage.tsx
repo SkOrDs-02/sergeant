@@ -22,11 +22,17 @@ import {
   CAPABILITY_MODULE_ORDER,
   groupCapabilitiesByModule,
   isRecentCapability,
+  pluralUa,
   searchCapabilities,
   type AssistantCapability,
   type CapabilityModule,
 } from "@sergeant/shared";
 import { CapabilityDetailModal } from "./components/CapabilityDetailModal";
+import {
+  groupIntoFamilies,
+  type CapabilityFamily,
+  type CatalogueEntry,
+} from "./lib/assistantCatalogueFamilies";
 
 interface AssistantCataloguePageProps {
   onClose: () => void;
@@ -225,6 +231,7 @@ export function AssistantCataloguePage({
               module={g.module}
               capabilities={g.capabilities}
               collapsed={isModuleCollapsed(g.module)}
+              flat={isSearching}
               onToggle={() => toggleModule(g.module)}
               onActivate={handleActivate}
             />
@@ -245,6 +252,8 @@ interface ModuleGroupProps {
   module: CapabilityModule;
   capabilities: readonly AssistantCapability[];
   collapsed: boolean;
+  /** Під час пошуку показуємо самі можливості, без родин. */
+  flat: boolean;
   onToggle: () => void;
   onActivate: (cap: AssistantCapability) => void;
 }
@@ -253,6 +262,7 @@ function ModuleGroup({
   module,
   capabilities,
   collapsed,
+  flat,
   onToggle,
   onActivate,
 }: ModuleGroupProps) {
@@ -290,16 +300,89 @@ function ModuleGroup({
       </button>
       {!collapsed && (
         <ul id={listId} className="border-t border-line divide-y divide-line">
-          {capabilities.map((cap) => (
+          {(flat
+            ? capabilities.map((capability): CatalogueEntry => ({
+                kind: "single",
+                capability,
+              }))
+            : groupIntoFamilies(capabilities)
+          ).map((entry) =>
+            entry.kind === "single" ? (
+              <li key={entry.capability.id}>
+                <CapabilityRow
+                  capability={entry.capability}
+                  onActivate={onActivate}
+                />
+              </li>
+            ) : (
+              <li key={entry.family.id}>
+                <FamilyRow
+                  family={entry.family}
+                  items={entry.items}
+                  onActivate={onActivate}
+                />
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+    </ContentGroup>
+  );
+}
+
+interface FamilyRowProps {
+  family: CapabilityFamily;
+  items: readonly AssistantCapability[];
+  onActivate: (cap: AssistantCapability) => void;
+}
+
+function FamilyRow({ family, items, onActivate }: FamilyRowProps) {
+  const [open, setOpen] = useState(false);
+  const listId = `catalogue-family-${family.id}`;
+  return (
+    <>
+      <button
+        type="button"
+        data-testid={`catalogue-family-${family.id}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={listId}
+        className={cn(
+          "w-full text-left px-4 py-3 flex items-start gap-3",
+          "hover:bg-panelHi/60 transition-colors",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/45",
+        )}
+      >
+        <span className="flex-1 min-w-0">
+          <span className="block text-style-label text-text">
+            {family.label}
+          </span>
+          <span className="block text-style-body text-subtle mt-0.5">
+            {family.description}
+          </span>
+        </span>
+        <span className="shrink-0 flex items-center gap-1 text-style-caption text-subtle mt-0.5">
+          {items.length} {pluralUa(items.length, FAMILY_ACTION_FORMS)}
+          <MorphChevron open={open} className="text-subtle" />
+        </span>
+      </button>
+      {open && (
+        <ul
+          id={listId}
+          className="ml-4 border-l border-line divide-y divide-line"
+        >
+          {items.map((cap) => (
             <li key={cap.id}>
               <CapabilityRow capability={cap} onActivate={onActivate} />
             </li>
           ))}
         </ul>
       )}
-    </ContentGroup>
+    </>
   );
 }
+
+const FAMILY_ACTION_FORMS = { one: "дія", few: "дії", many: "дій" } as const;
 
 interface CapabilityRowProps {
   capability: AssistantCapability;

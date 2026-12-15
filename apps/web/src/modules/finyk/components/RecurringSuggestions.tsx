@@ -4,6 +4,7 @@
  */
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+import { useInCardGroup } from "@shared/components/ui/CardGroup";
 import { useMemo, useState } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { cn } from "@shared/lib/ui/cn";
@@ -125,6 +126,7 @@ export function RecurringSuggestions({
   defaultOpen = false,
 }: RecurringSuggestionsProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const inGroup = useInCardGroup();
   const [showWeak, setShowWeak] = useState(false);
 
   const candidates = useMemo<RecurringCandidate[]>(() => {
@@ -225,14 +227,17 @@ export function RecurringSuggestions({
   );
 
   return (
-    <section className="mb-4">
+    <section className={inGroup ? "border-t border-line" : "mb-4"}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         // Картка верхнього рівня «Плану», як «План на місяць» і «Підписки»:
         // панель без рамки й заголовок 20 / 700 (рішення власника 2026-12-14).
-        className="w-full flex items-center justify-between gap-3 px-5 py-3 bg-panel rounded-lg text-left transition-colors hover:bg-panelHi"
+        className={cn(
+          "w-full flex items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-panelHi",
+          inGroup ? "bg-transparent" : "bg-panel rounded-lg",
+        )}
       >
         <div className="flex items-center gap-2 min-w-0">
           <div className="min-w-0">

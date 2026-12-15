@@ -129,3 +129,40 @@ describe("CornerAction", () => {
     expect(root.style.getPropertyValue(FAB_INSET_VAR)).toBe("");
   });
 });
+
+describe("CornerAction: прокрутка", () => {
+  function scroller(scrollHeight: number, clientHeight: number) {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "scrollHeight", { value: scrollHeight });
+    Object.defineProperty(el, "clientHeight", { value: clientHeight });
+    document.body.appendChild(el);
+    const scrollTo = (y: number) => {
+      el.scrollTop = y;
+      fireEvent.scroll(el);
+    };
+    return { el, scrollTo };
+  }
+
+  it("ховається, поки гортають донизу, і вертається при прокрутці вгору", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    expect(btn.className).toContain("pointer-events-none");
+    scrollTo(300);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+
+  it("біля кінця сторінки кнопка на місці навіть при прокрутці донизу", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(1500);
+    scrollTo(2190);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+});

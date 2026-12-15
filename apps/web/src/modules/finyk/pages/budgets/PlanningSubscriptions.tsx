@@ -1,4 +1,5 @@
 import { Card } from "@shared/components/ui/Card";
+import { useInCardGroup } from "@shared/components/ui/CardGroup";
 /**
  * Last validated: 2026-09-11
  * Status: Active
@@ -75,6 +76,7 @@ export function PlanningSubscriptions({
    */
   openSubscriptionSignal?: number;
 }) {
+  const inGroup = useInCardGroup();
   const state = useAssetsState({
     mono,
     storage,
@@ -192,7 +194,10 @@ export function PlanningSubscriptions({
   }
 
   return (
-    <div className="space-y-7" id="finyk-subscriptions-section">
+    <div
+      className={inGroup ? undefined : "space-y-7"}
+      id="finyk-subscriptions-section"
+    >
       <PlannedFlowsCard
         plannedFlows={upcoming.flowsWithHints}
         showBalance={showBalance}

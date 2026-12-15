@@ -215,10 +215,13 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
       )}
     >
       {/* AI-DANGER: висота треку — МІНІМУМ, не фіксована; пояснення — у
-          `HubBottomNav` (там той самий трек). */}
+          `HubBottomNav` (там той самий трек).
+          На lg трек має ширину колонки сторінок модуля (`max-w-4xl`), а не
+          всього вікна: на моніторі чотири-пʼять табів розбігались по краях
+          екрана далеко від контенту (слоп-аудит 2026-12, F04). */}
       <div
         ref={tablistRef}
-        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-0.5"
+        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-0.5 lg:mx-auto lg:w-full lg:max-w-4xl"
         style={{
           gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
         }}
