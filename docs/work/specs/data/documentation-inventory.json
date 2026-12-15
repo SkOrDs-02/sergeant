@@ -2188,6 +2188,13 @@
       "canonical_owner": "docs/operations/deploy/README.md"
     },
     {
+      "old_path": "docs/operations/deploy/rollback-drill.md",
+      "new_path": "docs/operations/deploy/rollback-drill.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/rollback-drill.md"
+    },
+    {
       "old_path": "docs/operations/deploy/vercel.md",
       "new_path": "docs/operations/deploy/vercel.md",
       "action": "keep",
