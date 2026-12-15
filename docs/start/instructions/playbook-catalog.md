@@ -1,6 +1,6 @@
 # Playbook Catalog
 
-> **Last touched:** 2026-12-14 by @claude (add-sync-table, rerecord-ai-eval; раніше 2026-10-03: тригери bump-dep-safely / dependency-sweeper: Renovate → Dependabot, ADR-0103). **Next review:** 2027-01-01.
+> **Last touched:** 2026-12-15 by @claude (sentry-triage; раніше 2026-12-14: add-sync-table, rerecord-ai-eval; раніше 2026-10-03: тригери bump-dep-safely / dependency-sweeper: Renovate → Dependabot, ADR-0103). **Next review:** 2027-01-01.
 > **Status:** Active
 
 Scenario catalog: which playbook to open, which skill governs the work, and whether the document is primarily for humans, agents, or both.
@@ -21,6 +21,7 @@ Scenario catalog: which playbook to open, which skill governs the work, and whet
 | Run the app locally after a merge                    | [`run-locally-after-merge.md`](./run-locally-after-merge.md)                                 | `sergeant-verify-before-done`                           | Human         |
 | Respond to a prod regression                         | [`hotfix-prod-regression.md`](./hotfix-prod-regression.md)                                   | `sergeant-deploy-and-observability`                     | Human + agent |
 | Investigate an alert or degradation                  | [`investigate-alert.md`](./investigate-alert.md)                                             | `sergeant-deploy-and-observability`                     | Human + agent |
+| Щоденний розбір помилок Sentry                       | [`sentry-triage.md`](./sentry-triage.md)                                                     | `sergeant-deploy-and-observability`                     | Agent         |
 | Ship any production release                          | [`release.md`](./release.md)                                                                 | `sergeant-deploy-and-observability`                     | Human + agent |
 | Change deploy-config (vercel / Dockerfile / Coolify) | [`deploy-config-change.md`](./deploy-config-change.md)                                       | `sergeant-deploy-and-observability`                     | Human + agent |
 | Declare a production incident                        | [`declare-incident.md`](./declare-incident.md)                                               | `sergeant-deploy-and-observability`                     | Human + agent |
