@@ -8,7 +8,10 @@
  * lets vitest exercise the branches without a React host.
  */
 
-import { matchesExerciseSearch } from "../../data/index.js";
+import {
+  matchesExerciseSearch,
+  normalizeExerciseQuery,
+} from "../../data/index.js";
 import type {
   WorkoutCatalogGroup,
   WorkoutExerciseCatalogEntry,
@@ -39,12 +42,6 @@ export const PRIMARY_GROUP_ORDER: readonly string[] = [
   "cardio",
 ];
 
-function norm(s: unknown): string {
-  return String(s ?? "")
-    .trim()
-    .toLowerCase();
-}
-
 /** Pick the user-visible name for an exercise (uk → en → id). */
 export function exerciseDisplayName(
   ex: WorkoutExerciseCatalogEntry | null | undefined,
@@ -54,14 +51,15 @@ export function exerciseDisplayName(
 }
 
 /**
- * Full-text search across uk / en names, aliases, description and
- * primary group. Empty query returns the pool unchanged (copy).
+ * Word search across names, aliases, muscles and primary group
+ * ({@link matchesExerciseSearch}). Empty query returns the pool unchanged
+ * (copy).
  */
 export function filterExercisesBySearch(
   exercises: readonly WorkoutExerciseCatalogEntry[],
   query: string,
 ): WorkoutExerciseCatalogEntry[] {
-  const q = norm(query);
+  const q = normalizeExerciseQuery(query);
   if (!q) return exercises.slice();
   return exercises.filter((ex) => matchesExerciseSearch(ex, q));
 }

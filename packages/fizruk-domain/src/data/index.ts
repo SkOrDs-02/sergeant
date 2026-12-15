@@ -16,6 +16,7 @@ import type { ExerciseDef } from "../domain/types.js";
 // hint that the bundled JSON emitters already honour.
 import exercisesCatalog from "./exercises.gymup.json";
 import { mapDomainMuscleToAtlas } from "./bodyAtlas.js";
+import { foldApostrophes } from "@sergeant/shared";
 
 export * from "./activities.js";
 export * from "./bodyAtlas.js";
@@ -85,11 +86,19 @@ export const MUSCLES_UK: Record<string, string> =
 export const MUSCLES_BY_PRIMARY_GROUP: Record<string, string[]> =
   EXERCISE_CATALOG.labels?.musclesByPrimaryGroup || {};
 
-function norm(s: unknown): string {
-  return String(s ?? "")
-    .trim()
-    .toLowerCase();
+/**
+ * Нормалізація для пошуку вправ: регістр і апостроф (канон §1.10: «мʼяз» і
+ * «м'яз» це те саме слово, хоч би яку форму дала клавіатура).
+ */
+export function normalizeExerciseQuery(s: unknown): string {
+  return foldApostrophes(
+    String(s ?? "")
+      .trim()
+      .toLowerCase(),
+  );
 }
+
+const norm = normalizeExerciseQuery;
 
 /**
  * Пошук вправи за ID у вбудованому каталозі.
@@ -134,61 +143,84 @@ export function toExerciseDef(
   };
 }
 
-/** Structural shape needed by {@link matchesExerciseSearch} — satisfied by
+/** Structural shape needed by {@link matchesExerciseSearch}, satisfied by
  *  both `RawExerciseDef` and the mobile-side `WorkoutExerciseCatalogEntry`. */
 export interface SearchableExerciseDef {
   name?: { uk?: string; en?: string };
   aliases?: string[];
-  description?: string;
   primaryGroup?: string;
   primaryGroupUk?: string;
+  muscles?: { primary?: string[]; secondary?: string[] };
+}
+
+function labelsOf(ex: SearchableExerciseDef | null | undefined): string[] {
+  return [ex?.name?.uk, ex?.name?.en, ...(ex?.aliases || [])].map(norm);
 }
 
 /**
- * Full-text match across uk/en names, aliases, description and primary
- * group. `query` must already be normalized (see `norm`).
+ * Поля, у яких шукається кожне слово запиту: назви, аліаси, мʼязи (id і
+ * підпис) і група (id і підпис). Опис техніки сюди не входить: «лікті»
+ * знаходили 46 вправ, бо слово стоїть у половині описів.
+ *
+ * AI-DANGER: `primaryGroupUk` у вбудованому каталозі не заповнене, підпис
+ * групи живе лише в `labels.primaryGroupsUk`, тому береться з мапи. Інакше
+ * «спина» не знаходить вправ спини (браузерне QA 2026-08-23).
+ */
+function searchFieldsOf(
+  ex: SearchableExerciseDef | null | undefined,
+): string[] {
+  const group = ex?.primaryGroup ?? "";
+  const muscles = [
+    ...(ex?.muscles?.primary || []),
+    ...(ex?.muscles?.secondary || []),
+  ].flatMap((id) => [id, MUSCLES_UK[id]]);
+  return [
+    ...labelsOf(ex),
+    ...[group, ex?.primaryGroupUk || PRIMARY_GROUPS_UK[group], ...muscles].map(
+      norm,
+    ),
+  ].filter(Boolean);
+}
+
+function queryWords(normalizedQuery: string): string[] {
+  return normalizedQuery.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Вправа підходить, коли кожне слово запиту є в назві, аліасі, мʼязі чи
+ * групі, у будь-якому порядку. `normalizedQuery` пройшов
+ * {@link normalizeExerciseQuery}.
  */
 export function matchesExerciseSearch(
   ex: SearchableExerciseDef | null | undefined,
   normalizedQuery: string,
 ): boolean {
-  const nameUk = norm(ex?.name?.uk);
-  const nameEn = norm(ex?.name?.en);
-  const aliases = (ex?.aliases || []).map(norm).join(" ");
-  const desc = norm(ex?.description);
-  const group = norm(ex?.primaryGroup);
-  const groupUk = norm(ex?.primaryGroupUk);
-  return (
-    nameUk.includes(normalizedQuery) ||
-    nameEn.includes(normalizedQuery) ||
-    aliases.includes(normalizedQuery) ||
-    desc.includes(normalizedQuery) ||
-    group.includes(normalizedQuery) ||
-    groupUk.includes(normalizedQuery)
-  );
+  if (!ex) return false;
+  const words = queryWords(normalizedQuery);
+  const fields = searchFieldsOf(ex);
+  return words.every((w) => fields.some((f) => f.includes(w)));
 }
 
 /**
- * Наскільки влучно запит попадає у вправу: точна назва чи аліас важать
- * більше за випадкове входження в опис. Без цього «станова» ховає саму
- * станову за трьома вправами, у назві яких це слово теж є.
+ * Ранг: точна назва чи аліас, потім префікс назви, потім усі слова в назві
+ * чи аліасах, потім решта (збіг через мʼязи чи групу). Без цього «станова»
+ * ховає саму станову за вправами, у назві яких це слово теж є.
  */
 function searchRank(
   ex: SearchableExerciseDef | null | undefined,
   normalizedQuery: string,
 ): number {
-  const labels = [ex?.name?.uk, ex?.name?.en, ...(ex?.aliases || [])].map(norm);
+  const labels = labelsOf(ex);
   if (labels.some((l) => l === normalizedQuery)) return 3;
   if (labels.some((l) => l.startsWith(normalizedQuery))) return 2;
-  if (labels.some((l) => l.includes(normalizedQuery))) return 1;
+  const words = queryWords(normalizedQuery);
+  if (words.every((w) => labels.some((l) => l.includes(w)))) return 1;
   return 0;
 }
 
 /**
- * Повнотекстовий пошук по локальному каталогу (uk/en назви, aliases,
- * description, primary group). Повертає всі вправи, якщо query порожній.
- * Результати впорядковані за влучністю збігу, всередині рангу зберігають
- * порядок каталогу.
+ * Єдиний пошук вправ для web, мобілки й чату. Порожній запит повертає весь
+ * пул. Результати впорядковані за рангом, усередині рангу в порядку пулу.
  */
 export function searchExercises(
   query: string,
