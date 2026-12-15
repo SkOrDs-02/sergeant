@@ -182,8 +182,12 @@ import { ADVICE_BOUNDARY_RULE } from "../../../lib/adviceBoundary.js";
  * v32 (2026-12-06): +`query_foods`, `favorite_food` (пошук продукту й улюблені)
  *   і `set_active_program` (активна програма тренувань): три імені в списках
  *   «Харчування» і «Фізрук». Текст правил не мінявся.
+ *
+ * v33 (2026-12-14): +`build_shopping_list` (список покупок з тижневого плану
+ *   чи рецептів) і `add_to_silpo_cart` (кошик Сільпо за згодою людини): два
+ *   імені в списку «Харчування». Текст правил не мінявся.
  */
-export const SYSTEM_PROMPT_VERSION = "v32";
+export const SYSTEM_PROMPT_VERSION = "v33";
 
 // AI-CONTEXT: модульний label у промпті відрізняється від `CAPABILITY_MODULE_META.title`,
 // бо UI показує "Фінік", а промпту історично подавали "Фінанси" (тон-нейтральніше для
