@@ -27,7 +27,7 @@ import { logger } from "../../obs/logger.js";
  * стеля api.data.gov ковзна, тож годинний бюджет USDA взято вдвічі нижчим за
  * неї: два сусідні вирівняні вікна разом не перевищують ковзну годину.
  */
-export type BudgetedUpstream = "usda" | "upcitemdb";
+export type BudgetedUpstream = "usda" | "upcitemdb" | "zakaz";
 
 interface BudgetWindow {
   /** Суфікс ключа бакета: `day` / `hour`. */
@@ -46,11 +46,26 @@ export const USDA_KEYED_DEFAULT_HOURLY_BUDGET = 450;
 /** DEMO_KEY: 30 на годину і 50 на добу з однієї IP (тобто з нашого сервера). */
 export const USDA_DEMO_HOURLY_BUDGET = 15;
 export const USDA_DEMO_DAILY_BUDGET = 45;
+/**
+ * zakaz.ua: офіційної стелі немає, бо й офіційного API немає. 60 на годину
+ * (в середньому запит на хвилину) тримає навантаження на їхній бік
+ * мізерним і водночас покриває живі скани невідомих кодів.
+ */
+export const ZAKAZ_DEFAULT_HOURLY_BUDGET = 60;
 
 function budgetWindows(
   upstream: BudgetedUpstream,
   opts: { keyed: boolean },
 ): BudgetWindow[] {
+  if (upstream === "zakaz") {
+    return [
+      {
+        label: "hour",
+        limit: env.ZAKAZ_HOURLY_BUDGET ?? ZAKAZ_DEFAULT_HOURLY_BUDGET,
+        windowMs: HOUR_MS,
+      },
+    ];
+  }
   if (upstream === "upcitemdb") {
     return [
       {

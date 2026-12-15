@@ -313,6 +313,7 @@ describe("B28 — inflate:false на AI-роутах (gzip-тіло не роз�
     const ai = [
       "/api/nutrition/analyze-photo",
       "/api/nutrition/refine-photo",
+      "/api/nutrition/analyze-label",
       "/api/finyk/receipts/analyze",
       "/api/finyk/import/screenshot/analyze",
       "/api/chat",

@@ -20,28 +20,69 @@
  * Last validated: 2026-10-08
  */
 import { useState } from "react";
+import type { NutritionLabel } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
+import { Switch } from "@shared/components/ui/Switch";
+import { useAuthOptional } from "../../../../core/auth/AuthContext";
 import { makeFoodProduct } from "../../lib/foodDb/foodDb";
+import {
+  isShareableBarcode,
+  SHARE_NEEDS_ALL_FIELDS,
+} from "../../lib/sharedProducts";
 import { FoodFields } from "./FoodFields";
 import {
   EMPTY_FOOD_DRAFT,
   validateFoodDraft,
   type FoodDraft,
+  draftHasAllMacros,
 } from "./foodDraft";
 import type { PickedFood } from "./FoodPickerSection";
+import { LabelPhotoButton } from "./LabelPhotoButton";
+
+function labelField(value: number | null): string | null {
+  return value == null ? null : String(Math.round(value * 10) / 10);
+}
+
+/** Розпізнане з етикетки лягає поверх чернетки; невидиме не стирає введене. */
+export function applyLabelToDraft(
+  draft: FoodDraft,
+  label: NutritionLabel,
+): FoodDraft {
+  const name = [label.name, label.brand].filter(Boolean).join(" ").trim();
+  return {
+    ...draft,
+    name: draft.name.trim() ? draft.name : name,
+    kcal:
+      label.kcal_100g == null
+        ? draft.kcal
+        : String(Math.round(label.kcal_100g)),
+    protein_g: labelField(label.protein_100g) ?? draft.protein_g,
+    fat_g: labelField(label.fat_100g) ?? draft.fat_g,
+    carbs_g: labelField(label.carbs_100g) ?? draft.carbs_g,
+  };
+}
 
 interface PackageEntryStepProps {
   /** Назва, знайдена за штрихкодом без КБЖВ, — підставляється в поле назви. */
   initialName?: string | undefined;
+  /**
+   * Штрихкод, що не знайшовся ніде: продуктом під ним залогінена людина
+   * може поділитися зі всіма (spec nutrition-shared-products Р1, Р2).
+   */
+  barcode?: string | null | undefined;
   /** Обраний продукт — аркуш авто-переходить на крок «fill». */
   onCreated: (product: PickedFood, grams: string) => void;
 }
 
 export function PackageEntryStep({
   initialName,
+  barcode,
   onCreated,
 }: PackageEntryStepProps) {
+  const signedIn = Boolean(useAuthOptional()?.user);
+  const canShare = signedIn && isShareableBarcode(barcode);
+  const [share, setShare] = useState(true);
   const [draft, setDraft] = useState<FoodDraft>(
     initialName ? { ...EMPTY_FOOD_DRAFT, name: initialName } : EMPTY_FOOD_DRAFT,
   );
@@ -65,6 +106,10 @@ export function PackageEntryStep({
       setPortionErrors(result.portionErrors);
       return;
     }
+    if (canShare && share && !draftHasAllMacros(draft)) {
+      setErr(SHARE_NEEDS_ALL_FIELDS);
+      return;
+    }
     const serving = result.serving ?? 100;
     const product = makeFoodProduct({
       name: result.name,
@@ -73,6 +118,7 @@ export function PackageEntryStep({
       // Вага цієї порції стає й типовою для продукту: наступного разу
       // вона підставиться в пошуку, і її знову можна буде змінити.
       defaultGrams: serving,
+      ...(canShare && share ? { sharedBarcode: barcode } : {}),
     });
     setDraft(EMPTY_FOOD_DRAFT);
     setGrams("100");
@@ -84,6 +130,15 @@ export function PackageEntryStep({
       <p className="text-style-body text-muted">
         Введи значення на 100 г з етикетки та вагу зʼїденого.
       </p>
+      {signedIn && (
+        <LabelPhotoButton
+          onRecognized={(label) => {
+            setDraft((d) => applyLabelToDraft(d, label));
+            setErr("");
+            setPortionErrors({});
+          }}
+        />
+      )}
       <FoodFields
         idPrefix="package-food"
         draft={draft}
@@ -114,6 +169,14 @@ export function PackageEntryStep({
         <div className="text-style-caption text-danger-strong dark:text-danger">
           {err}
         </div>
+      )}
+      {canShare && (
+        <Switch
+          checked={share}
+          onChange={setShare}
+          label="Поділитися з усіма"
+          description="Хто відсканує цей штрихкод, одразу побачить продукт. Твого імені ніхто не побачить."
+        />
       )}
       <p className="text-style-body text-subtle">
         Продукт збережеться на цьому пристрої разом із записом і буде доступний

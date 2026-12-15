@@ -327,6 +327,13 @@ export const MeExportResponseSchema = z.object({
     emailUnsubscribes: z.array(ExportRecordSchema).default([]),
     waitlist: z.array(ExportRecordSchema).default([]),
     chatReminders: z.array(ExportRecordSchema).default([]),
+    /** Спільна база продуктів: власні внески (з відкликаними) і скарги. */
+    productContributions: z
+      .object({
+        contributions: z.array(ExportRecordSchema),
+        reports: z.array(ExportRecordSchema),
+      })
+      .default({ contributions: [], reports: [] }),
     privat: z
       .object({ connection: ExportRecordSchema.nullable() })
       .default({ connection: null }),
