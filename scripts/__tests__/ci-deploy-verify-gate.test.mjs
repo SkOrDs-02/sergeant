@@ -132,7 +132,7 @@ test("перевірка звіряє статус і КОМІТ, а не код
   assert.match(verify, /api\/v1\/deployments\/applications\//);
   assert.match(verify, /\.status/);
   assert.match(verify, /\.commit/);
-  assert.match(verify, /TARGET_SHA/);
+  assert.match(verify, /DEPLOY_SHA/);
   assert.match(verify, /HEALTH_URL/);
 });
 
@@ -200,7 +200,7 @@ test("коміт прибивається до тригера і поверта�
   assert.ok(unpinIndex > verifyIndex, "HEAD повертають після перевірки");
   assert.match(STEPS[pinIndex], /-X PATCH/);
   assert.match(STEPS[pinIndex], /git_commit_sha/);
-  assert.match(STEPS[pinIndex], /TARGET_SHA/);
+  assert.match(STEPS[pinIndex], /DEPLOY_SHA/);
   assert.match(
     STEPS[pinIndex],
     /exit 1/,
@@ -222,7 +222,7 @@ test("рух main не пропускає деплой, а старіший за
     /ls-remote/,
     "пропуск через новішу голову main морить деплой голодом при частих мержах",
   );
-  assert.match(plan, /merge-base --is-ancestor "\$TARGET_SHA" "\$PROD_SHA"/);
+  assert.match(plan, /merge-base --is-ancestor "\$DEPLOY_SHA" "\$PROD_SHA"/);
   assert.match(plan, /merge-base --is-ancestor "\$TARGET_SHA" origin\/main/);
 });
 
@@ -238,4 +238,43 @@ test("ci.yml: прогони main мають групу на коміт і не 
     block,
     /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/,
   );
+});
+
+test("викочується найновіший зелений коміт main, гейт той самий, що в needs", () => {
+  const plan = STEPS.find((s) => /- name: Чи є що викочувати/.test(s));
+  assert.match(
+    plan,
+    /git rev-list --first-parent --max-count=\d+ origin\/main/,
+  );
+  assert.match(plan, /check-runs/);
+  assert.match(plan, /conclusion == "success"/);
+  assert.match(plan, /DEPLOY_SHA=\$DEPLOY_SHA" >> "\$GITHUB_ENV"/);
+  assert.match(
+    plan,
+    /merge-base --is-ancestor "\$TARGET_SHA" "\$SHA"/,
+    "обраний коміт мусить містити коміт прогону",
+  );
+  // Кожна джоба з needs: у ci.yml має бути серед обовʼязкових чеків плану,
+  // інакше новіший коміт з червоною джобою поїде в прод.
+  const job = CI.split("\n  deploy-api:\n")[1].split("\n\n")[0];
+  const needs = job
+    .match(/needs: \[([^\]]+)\]/)[1]
+    .split(",")
+    .map((n) => n.trim());
+  for (const id of needs) {
+    const body = (CI.split(`\n  ${id}:\n`)[1] ?? "").split(
+      /\n {2}[a-z0-9_-]+:\n/,
+    )[0];
+    const checkName = body.match(/^ {4}name: "?([^"\n]+?)"?$/m)?.[1] ?? id;
+    assert.ok(
+      plan.includes(`"${checkName}"`),
+      `чек "${checkName}" (джоба ${id}) не перевіряється при виборі коміту`,
+    );
+  }
+  assert.match(
+    job,
+    /checks: read/,
+    "reusable workflow не отримає checks: read без виклику",
+  );
+  assert.match(DEPLOY.split("\njobs:")[0], /checks: read/);
 });

@@ -1407,6 +1407,11 @@ jobs:
     # Форму стереже `scripts/__tests__/ci-deploy-verify-gate.test.mjs`.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, critical-flow, migration-lint, migration-down-drill]
+    # Reusable workflow не отримає прав понад ті, що дав виклик: `checks:
+    # read` потрібен, щоб знайти найновіший зелений коміт `main`.
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/deploy-api.yml
     secrets: inherit
 
