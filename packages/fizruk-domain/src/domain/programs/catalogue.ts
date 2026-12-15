@@ -27,6 +27,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Класична 6-денна програма. Push (груди/плечі/трицепс), Pull (спина/біцепс), Legs (ноги/сідниці). Для тих, хто вже тренується регулярно.",
     days: 6,
     durationWeeks: 8,
+    level: "intermediate",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "push", name: "Push: Груди, плечі, трицепс" },
       { day: 2, sessionKey: "pull", name: "Pull: Спина, біцепс" },
@@ -84,6 +86,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "4-денна програма: два тренування на верх тіла та два на низ, кожна група працює двічі на тиждень. Підходить і новачкам, і тим, хто вже тренується.",
     days: 4,
     durationWeeks: 8,
+    level: "beginner",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "upper_a", name: "Upper A: Верх тіла (сила)" },
       { day: 2, sessionKey: "lower_a", name: "Lower A: Низ тіла (сила)" },
@@ -150,6 +154,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Три повних тренування тіла на тиждень (Пн/Ср/Пт), кожен мʼяз працює тричі. Для новачків і для тижнів, коли часу мало.",
     days: 3,
     durationWeeks: 6,
+    level: "beginner",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "full_a", name: "Full Body A" },
       { day: 3, sessionKey: "full_b", name: "Full Body B" },
@@ -189,6 +195,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "3-денна програма на базових багатосуглобових рухах. Щотренування +2,5 кг на штанзі. Для новачків, у яких сила ще росте від тренування до тренування.",
     days: 3,
     durationWeeks: 12,
+    level: "beginner",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "ss_a", name: "Workout A" },
       { day: 3, sessionKey: "ss_b", name: "Workout B" },
@@ -218,6 +226,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Три тренування на тиждень із власною вагою: жодної штанги, гантелей і тренажерів. Для тижнів без залу: вдома або на майданчику.",
     days: 3,
     durationWeeks: 6,
+    level: "intermediate",
+    equipment: "bodyweight",
     schedule: [
       { day: 1, sessionKey: "home_push", name: "Дім A: жим і прес" },
       { day: 3, sessionKey: "home_pull", name: "Дім B: тяга і корпус" },
@@ -272,6 +282,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Два повних тренування на тиждень: рівно поріг, за яким тижневий стрік тримається. Для тижнів, коли часу мало, а випадати з ритму не хочеться.",
     days: 2,
     durationWeeks: 8,
+    level: "intermediate",
+    equipment: "gym",
     schedule: [
       { day: 2, sessionKey: "min_a", name: "День A: верх у пріоритеті" },
       { day: 5, sessionKey: "min_b", name: "День B: низ у пріоритеті" },
@@ -310,6 +322,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Класичний спліт по групах: груди, спина, ноги, плечі, руки. Для того, хто вже тримає ритм і має пʼять вечорів на тиждень.",
     days: 5,
     durationWeeks: 8,
+    level: "intermediate",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "chest_day", name: "Груди" },
       { day: 2, sessionKey: "back_day", name: "Спина" },
@@ -387,6 +401,8 @@ export const PROGRAM_CATALOGUE: readonly TrainingProgramDef[] = [
       "Три дні на тиждень, по три базові рухи, пʼять підходів по пʼять повторень. Мало вправ, багато ваги: для тих, хто хоче саме сили.",
     days: 3,
     durationWeeks: 12,
+    level: "intermediate",
+    equipment: "gym",
     schedule: [
       { day: 1, sessionKey: "fivexfive_a", name: "5×5 A" },
       { day: 3, sessionKey: "fivexfive_b", name: "5×5 B" },
