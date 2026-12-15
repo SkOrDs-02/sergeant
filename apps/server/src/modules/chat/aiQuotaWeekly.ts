@@ -19,7 +19,8 @@ export const AI_QUOTA_ENDPOINT = "quota";
  * пейволи: чат, фото їжі, vision-скан Фініка. Ліміти беруться з реєстру
  * доступу, а не з констант тут.
  */
-export type WeeklyMeter = "ai" | "photo" | "finyk-vision" | "attachments";
+export type WeeklyMeter =
+  "ai" | "photo" | "finyk-vision" | "attachments" | "label";
 
 export const WEEKLY_METERS: Record<
   WeeklyMeter,
@@ -43,6 +44,13 @@ export const WEEKLY_METERS: Record<
     code: "AI_FINYK_VISION_QUOTA",
     error:
       "Тижневий ліміт сканів ШІ вичерпано. Чек із QR-кодом можна сканувати й далі, решта оновиться в понеділок.",
+  },
+  label: {
+    bucket: "week:label",
+    feature: "ai.label",
+    code: "AI_LABEL_QUOTA",
+    error:
+      "Тижневий ліміт розпізнавання етикеток вичерпано. Введи значення вручну, ліміт оновиться в понеділок.",
   },
   attachments: {
     bucket: "week:attachments",
@@ -68,6 +76,7 @@ export async function getWeeklyUsage(
     photo: 0,
     "finyk-vision": 0,
     attachments: 0,
+    label: 0,
   };
   if (!process.env["DATABASE_URL"]) return out;
   const meters = Object.keys(WEEKLY_METERS) as WeeklyMeter[];

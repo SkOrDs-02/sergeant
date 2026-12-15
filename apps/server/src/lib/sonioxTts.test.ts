@@ -66,6 +66,32 @@ describe("synthesizeSpeechViaSoniox", () => {
     expect(err.outcome).toBe("parse_error");
   });
 
+  it("причина відмови доходить коротко, а з фрагментом тексту відкидається", async () => {
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ message: "Unknown voice" }), {
+          status: 400,
+        }),
+    );
+    const err = (await synthesizeSpeechViaSoniox(base).catch(
+      (e: unknown) => e,
+    )) as SpeechUpstreamError;
+    expect(err.upstreamStatus).toBe(400);
+    expect(err.detail).toBe("Unknown voice");
+
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ message: "Cannot read: 72,4 кг" }), {
+          status: 400,
+        }),
+    );
+    const echoed = (await synthesizeSpeechViaSoniox(base).catch(
+      (e: unknown) => e,
+    )) as SpeechUpstreamError;
+    expect(echoed.upstreamStatus).toBe(400);
+    expect(echoed.detail).toBeUndefined();
+  });
+
   it.each([
     [429, 429, "rate_limited"],
     [500, 502, "upstream_error"],

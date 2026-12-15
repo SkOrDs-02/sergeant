@@ -105,12 +105,9 @@ export { MAX_KCAL_PER_MEAL, MAX_MACRO_GRAMS } from "./meal-sheet/mealFormUtils";
  *
  * `result` — повний `NutritionPhotoResult`, не звужений `MealFormPhotoResult`
  * (структурно сумісний із ним, тож `emptyForm(result)` і `MacrosEditor`
- * лишаються без змін): PR-3 (ініціатива 0023) читає звідси `items[]`, щоб
- * писати N рядків журналу замість одного злитого.
+ * лишаються без змін): PR-3 (ініціатива 0023) читає звідси `items[]`.
  */
-interface AppliedPhoto extends PhotoSource {
-  result: NutritionPhotoResult;
-}
+type AppliedPhoto = PhotoSource & { result: NutritionPhotoResult };
 
 export function AddMealSheet({
   open,
@@ -182,6 +179,7 @@ export function AddMealSheet({
     bindMissedBarcode,
     pendingBarcodeBind,
     declineBarcodeBind,
+    shareableBarcode,
   } = useBarcodeLookup({
     pickedFood,
     setPickedFood,
@@ -627,6 +625,7 @@ export function AddMealSheet({
             <SourceStep
               singleMealOnly={Boolean(initialMeal?.id)}
               packageRequest={packageRequest}
+              packageBarcode={shareableBarcode}
               yesterdayMeals={yesterdayMeals}
               onCopyYesterday={initialMeal?.id ? undefined : onCopyYesterday}
               initialSourceChosen={

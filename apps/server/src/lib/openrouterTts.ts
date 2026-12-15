@@ -1,6 +1,9 @@
 import { recordExternalHttp } from "./externalHttp.js";
 import { openRouterProviderPrefs } from "./llm/openrouterDataPolicy.js";
-import { SpeechUpstreamError } from "./speechUpstreamError.js";
+import {
+  readUpstreamDetail,
+  SpeechUpstreamError,
+} from "./speechUpstreamError.js";
 import { elapsedMs, isAbortError } from "./timing.js";
 
 /**
@@ -29,7 +32,7 @@ export interface OpenRouterSpeechOptions {
   signal?: AbortSignal | undefined;
 }
 
-/** Повертає mp3 цілком. Кидає `SpeechUpstreamError` на будь-яку відмову. */
+/** Повертає wav цілком. Кидає `SpeechUpstreamError` на будь-яку відмову. */
 export async function synthesizeSpeechViaOpenRouter(
   opts: OpenRouterSpeechOptions,
 ): Promise<Buffer> {
@@ -57,7 +60,9 @@ export async function synthesizeSpeechViaOpenRouter(
         model,
         input: text,
         voice,
-        response_format: "mp3",
+        // Gemini TTS на шлюзі вміє лише `pcm` і `wav` (відмова 400 на `mp3`,
+        // живий прогін 2026-12-15); `wav` браузер грає без перекодування.
+        response_format: "wav",
         ...(provider ? { provider } : {}),
       }),
       signal,
@@ -71,11 +76,16 @@ export async function synthesizeSpeechViaOpenRouter(
             ? "upstream_error"
             : "error";
       recordExternalHttp("openrouter_tts", outcome, elapsedMs(startedAt));
-      // Тіло відмови не читаємо в повідомлення: воно може повторювати текст.
+      // Причина з тіла відмови йде лише через `readUpstreamDetail`: тіло
+      // може повторювати текст.
       throw new SpeechUpstreamError(
         `OpenRouter TTS повернув ${response.status}`,
         response.status === 429 ? 429 : 502,
         outcome,
+        {
+          status: response.status,
+          detail: await readUpstreamDetail(response, text),
+        },
       );
     }
 

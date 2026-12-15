@@ -139,7 +139,7 @@ export const UserPreferencesSchema = z.object({
   healthDataConsent: z.boolean().default(false),
   /**
    * Окрема згода: фото страв і виправлення людини зберігаються як датасет
-   * для навчання моделі (міграція 187). Opt-out за рішенням власника
+   * для навчання моделі (міграція 189). Opt-out за рішенням власника
    * 2026-12-14: дефолт `true`, як у колонки, але збір іде лише з кадрів, які
    * й так пройшли гейт `healthDataConsent`. `.default(true)` з тієї ж
    * rolling-deploy причини, що й сусіди: збігається з DEFAULT колонки.
@@ -336,6 +336,13 @@ export const MeExportResponseSchema = z.object({
     emailUnsubscribes: z.array(ExportRecordSchema).default([]),
     waitlist: z.array(ExportRecordSchema).default([]),
     chatReminders: z.array(ExportRecordSchema).default([]),
+    /** Спільна база продуктів: власні внески (з відкликаними) і скарги. */
+    productContributions: z
+      .object({
+        contributions: z.array(ExportRecordSchema),
+        reports: z.array(ExportRecordSchema),
+      })
+      .default({ contributions: [], reports: [] }),
     privat: z
       .object({ connection: ExportRecordSchema.nullable() })
       .default({ connection: null }),

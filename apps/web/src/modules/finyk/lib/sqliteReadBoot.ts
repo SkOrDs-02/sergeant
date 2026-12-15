@@ -28,6 +28,7 @@
  */
 
 import { logger } from "@shared/lib";
+import { reportFinykBootFailure } from "./reportBootFailure.js";
 import { recordReadFallback } from "../../../core/observability/dualWriteTelemetry.js";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
 import { migrateFinyk } from "./clientMigrate.js";
@@ -96,6 +97,7 @@ export async function bootFinykSqliteReadPath(
       "[finyk.sqliteRead] boot failed, falling back to LS",
       err instanceof Error ? err.message : err,
     );
+    reportFinykBootFailure("sqlite-read", err);
     recordReadFallback(
       "finyk",
       err instanceof Error ? `boot-failed: ${err.message}` : "boot-failed",

@@ -19,7 +19,7 @@ type WithGroqKey = Request & { groqKey?: string };
  * (`whisper-large-v3-turbo` | `whisper-large-v3`) with a default in
  * `apps/server/src/env/env.ts`. An unknown / experimental model fails the
  * enum → boot fail-fast at env parse (before the HTTP server accepts
- * traffic), so whoever owns Railway env (or a leaked token) cannot silently
+ * traffic), so whoever owns the Coolify env (or a leaked token) cannot silently
  * swap models without a code-review trail on the enum.
  *
  * HR-2 (dead-code/hard-rules): this used to read `process.env` directly with

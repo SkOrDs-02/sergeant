@@ -17,6 +17,21 @@ vi.mock("../lib/foodDb/foodDb", async (importOriginal) => ({
   ...db,
 }));
 
+const share = vi.hoisted(() => ({
+  shareFood: vi.fn(),
+  withdrawSharedFood: vi.fn(),
+}));
+vi.mock("../lib/sharedProducts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/sharedProducts")>()),
+  ...share,
+}));
+
+const toastError = vi.fn();
+vi.mock("@shared/hooks/useToast", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/hooks/useToast")>()),
+  useToastOptional: () => ({ error: toastError }),
+}));
+
 import { MyFoodsSheet } from "./MyFoodsSheet";
 
 const bread = {
@@ -100,5 +115,67 @@ describe("MyFoodsSheet", () => {
     expect(screen.getByText(/Записи в щоденнику лишаться/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
     await waitFor(() => expect(db.deleteFood).toHaveBeenCalledWith("food_1"));
+  });
+
+  describe("продукт у спільній базі", () => {
+    const sharedBread = { ...bread, sharedBarcode: "4820000000001" };
+
+    beforeEach(() => {
+      db.listUserFoods.mockResolvedValue([sharedBread]);
+      db.upsertFood.mockResolvedValue({ ok: true, product: sharedBread });
+    });
+
+    async function openEdit() {
+      renderSheet();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Редагувати Тестовий хліб",
+        }),
+      );
+    }
+    const save = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+
+    it("порожнє поле не стає нулем у спільній базі", async () => {
+      await openEdit();
+      fireEvent.change(screen.getByLabelText("Жири / 100 г"), {
+        target: { value: "" },
+      });
+      save();
+      expect(
+        await screen.findByText(/заповни всі чотири поля з етикетки/),
+      ).toBeInTheDocument();
+      expect(db.upsertFood).not.toHaveBeenCalled();
+      expect(share.shareFood).not.toHaveBeenCalled();
+    });
+
+    it("відхилені дані лишають аркуш відкритим із причиною", async () => {
+      share.shareFood.mockResolvedValue({
+        ok: false,
+        rejected: true,
+        message: "Калорії не сходяться",
+      });
+      await openEdit();
+      save();
+      expect(
+        await screen.findByText("Калорії не сходяться"),
+      ).toBeInTheDocument();
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("збій мережі закриває аркуш і пропонує повтор у тості", async () => {
+      share.shareFood.mockResolvedValue({
+        ok: false,
+        rejected: false,
+        message: "Не вдалося поділитися продуктом.",
+      });
+      await openEdit();
+      save();
+      await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+      expect(toastError.mock.calls[0]?.[2]).toMatchObject({
+        label: "Повторити",
+      });
+      expect(screen.queryByRole("button", { name: "Зберегти" })).toBeNull();
+    });
   });
 });

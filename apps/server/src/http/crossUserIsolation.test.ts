@@ -209,6 +209,7 @@ const TODO_UNCOVERED: readonly string[] = [
   "POST /api/silpo/cart/preview",
   "POST /api/silpo/sync", // pull чеків із MCP Сільпо
   // Nutrition: LLM-виклики, DB-стану користувача не читають і не пишуть
+  "POST /api/nutrition/analyze-label",
   "POST /api/nutrition/analyze-photo",
   "POST /api/nutrition/day-plan",
   "POST /api/nutrition/parse-pantry",
@@ -292,7 +293,9 @@ const B_RECEIPT_FISCAL = "4000999001";
 const B_SILPO_RECEIPT = "iso-b-silpo-receipt";
 const B_SILPO_TX = "iso-b-silpo-tx";
 const B_DEVICE_TOKEN = "iso-b-device-token";
-/** SHA-256 кадру Б у датасеті фото страв (міграція 187). */
+/** Штрихкод, яким Б поділився у спільній базі продуктів. */
+const B_BARCODE = "4823999000024";
+/** SHA-256 кадру Б у датасеті фото страв (міграція 189). */
 const B_PHOTO_SHA = "b".repeat(64);
 /** Дата, якої нема в жодних даних А: слід Б у відповіді виявляє витік без маркера. */
 const B_ONLY_DATE = "2020-02-02";
@@ -377,6 +380,55 @@ const ISOLATION_CASES: IsolationCase[] = [
         request(app).delete(`/api/reminders/${ids.bReminderId}`).set(MUTATING),
       ),
     statuses: [404],
+  },
+  // ── спільна база продуктів (product_contributions) ──
+  {
+    route: "PUT /api/nutrition/contributions/:barcode",
+    // А вносить свою версію коду Б: лягає окремим рядком А, рядок Б
+    // не змінюється (знімок БД Б).
+    act: ({ app }) =>
+      asA(
+        request(app)
+          .put(`/api/nutrition/contributions/${B_BARCODE}`)
+          .set(MUTATING)
+          .send({
+            name: "ізоляція: версія А",
+            brand: null,
+            kcal_100g: 70,
+            protein_100g: 5,
+            fat_100g: 2.5,
+            carbs_100g: 6,
+          }),
+      ),
+    verify: async ({ pool }) => {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM product_contributions WHERE barcode = $1 AND user_id = $2`,
+        [B_BARCODE, USER_A],
+      );
+      expect(rows).toHaveLength(1);
+    },
+  },
+  {
+    route: "DELETE /api/nutrition/contributions/:barcode",
+    // Відкликання від А торкається лише рядка А; версія Б лишається живою.
+    act: ({ app }) =>
+      asA(
+        request(app)
+          .delete(`/api/nutrition/contributions/${B_BARCODE}`)
+          .set(MUTATING),
+      ),
+  },
+  {
+    route: "POST /api/nutrition/contributions/:barcode/report",
+    // Скарга А лягає рядком А; внесок і скарга Б не змінюються, у
+    // відповіді немає даних автора.
+    act: ({ app }) =>
+      asA(
+        request(app)
+          .post(`/api/nutrition/contributions/${B_BARCODE}/report`)
+          .set(MUTATING)
+          .send({}),
+      ),
   },
   // ── AI-квота (ai_usage_daily) ──
   {
@@ -1051,6 +1103,14 @@ const B_SNAPSHOT_QUERIES: ReadonlyArray<readonly [string, string]> = [
     `SELECT to_jsonb(t) AS r FROM chat_reminders t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
   ],
   [
+    "product_contributions",
+    `SELECT to_jsonb(t) AS r FROM product_contributions t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
+  ],
+  [
+    "product_contribution_reports",
+    `SELECT to_jsonb(t) AS r FROM product_contribution_reports t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
+  ],
+  [
     "receipt_items",
     `SELECT to_jsonb(i) AS r FROM receipt_items i JOIN receipts t ON t.id = i.receipt_id WHERE t.user_id = $1 ORDER BY to_jsonb(i)::text`,
   ],
@@ -1173,6 +1233,18 @@ async function seed(pool: Pool): Promise<SeedIds> {
      VALUES ($1, $3, now() + interval '1 day'), ($2, $4, now() + interval '1 day')
      RETURNING id, user_id`,
     [USER_A, USER_B, `${A_OWN} reminder`, `${B_SECRET} reminder`],
+  );
+  // Спільна база: Б поділився продуктом і поскаржився на чужу версію.
+  await pool.query(
+    `INSERT INTO product_contributions
+       (barcode, user_id, name, kcal_100g, protein_100g, fat_100g, carbs_100g, version_key)
+     VALUES ($1, $2, $3, 60, 5, 1.5, 6, '60|5.0|1.5|6.0')`,
+    [B_BARCODE, USER_B, `${B_SECRET} продукт`],
+  );
+  await pool.query(
+    `INSERT INTO product_contribution_reports (barcode, version_key, user_id)
+     VALUES ($1, '99|9.0|9.0|9.0', $2)`,
+    [B_BARCODE, USER_B],
   );
   const bReminderId = reminders.rows.find((r) => r.user_id === USER_B)?.id;
   if (!bReminderId) throw new Error("seed: нагадування Б не створено");

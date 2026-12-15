@@ -423,6 +423,7 @@ describe("createMeEndpoints", () => {
         feedback: [{ id: 7, category: "idea", message: "Привіт" }],
         emailUnsubscribes: [],
         waitlist: [],
+        productContributions: { contributions: [], reports: [] },
         privat: { connection: null },
         silpo: {
           connection: null,

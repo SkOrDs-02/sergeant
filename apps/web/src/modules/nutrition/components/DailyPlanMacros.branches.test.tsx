@@ -30,7 +30,7 @@ describe("MacroRatioBar", () => {
       />,
     );
     expect(
-      screen.getByText("Відсоткове співвідношення макро"),
+      screen.getByText("Частки білків, жирів і вуглеводів"),
     ).toBeInTheDocument();
     expect(screen.getByText(flatMatch(/Б \d+ %/))).toBeInTheDocument();
   });

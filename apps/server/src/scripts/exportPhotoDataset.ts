@@ -2,7 +2,7 @@
 /**
  * Status: Active
  *
- * Експорт датасету фото страв (`ai_photo_training_samples`, міграція 187;
+ * Експорт датасету фото страв (`ai_photo_training_samples`, міграція 189;
  * спека `docs/work/specs/nutrition-photo-training-dataset.md`).
  *
  * Віддає лише підтверджені пари: кадр, відповідь моделі (і останній refine),

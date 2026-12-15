@@ -73,7 +73,7 @@ await build({
   legalComments: "none",
 });
 
-// Експорт датасету фото страв (міграція 187): `docker exec <api> node
+// Експорт датасету фото страв (міграція 189): `docker exec <api> node
 // dist-server/exportPhotoDataset.js > dataset.jsonl` на VPS.
 await build({
   ...base,

@@ -1,5 +1,10 @@
 import type { HttpClient } from "../httpClient";
 import type {
+  AnalyzeLabelResponse,
+  ProductContributionInput,
+  ProductContributionReported,
+  ProductContributionSaved,
+  ProductContributionWithdrawn,
   PantryCategoryResolveEntry as SharedPantryCategoryResolveEntry,
   PantryCategoryResolveResponse as SharedPantryCategoryResolveResponse,
   PantryCategorySource as SharedPantryCategorySource,
@@ -326,6 +331,25 @@ export interface NutritionEndpoints {
     blob: unknown;
   }) => Promise<NutritionBackupUploadResponse>;
   backupDownload: () => Promise<NutritionBackupDownloadResponse>;
+  /**
+   * Прочитати таблицю харчової цінності з фото етикетки (спека
+   * `nutrition-shared-products.md`). Тіло як у `analyzePhoto`. Free 10 на
+   * тиждень, 429 `AI_LABEL_QUOTA` на вичерпаному ліміті.
+   */
+  analyzeLabel: (
+    body: unknown,
+    opts?: NutritionRequestOptions,
+  ) => Promise<AnalyzeLabelResponse>;
+  /** Поділитися продуктом зі штрихкодом; 422 на непройденій автоперевірці. */
+  saveContribution: (
+    barcode: string,
+    body: ProductContributionInput,
+  ) => Promise<ProductContributionSaved>;
+  withdrawContribution: (
+    barcode: string,
+  ) => Promise<ProductContributionWithdrawn>;
+  /** «Неправильні дані» на продукті зі спільної бази. */
+  reportContribution: (barcode: string) => Promise<ProductContributionReported>;
 }
 
 export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
@@ -403,6 +427,26 @@ export function createNutritionEndpoints(http: HttpClient): NutritionEndpoints {
     backupDownload: () =>
       postNutrition<NutritionBackupDownloadResponse>(
         "/api/nutrition/backup-download",
+        {},
+      ),
+    analyzeLabel: (body, opts) =>
+      postNutrition<AnalyzeLabelResponse>(
+        "/api/nutrition/analyze-label",
+        body,
+        opts,
+      ),
+    saveContribution: (barcode, body) =>
+      http.put<ProductContributionSaved>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}`,
+        body,
+      ),
+    withdrawContribution: (barcode) =>
+      http.del<ProductContributionWithdrawn>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}`,
+      ),
+    reportContribution: (barcode) =>
+      postNutrition<ProductContributionReported>(
+        `/api/nutrition/contributions/${encodeURIComponent(barcode)}/report`,
         {},
       ),
   };

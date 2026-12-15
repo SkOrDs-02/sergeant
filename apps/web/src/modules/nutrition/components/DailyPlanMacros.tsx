@@ -56,7 +56,7 @@ export function MacroRatioBar({ prefs }: { prefs: NutritionPrefs }) {
 
   return (
     <div className="space-y-1.5">
-      <div className={FIELD_LABEL}>Відсоткове співвідношення макро</div>
+      <div className={FIELD_LABEL}>Частки білків, жирів і вуглеводів</div>
       <div className="flex h-2 gap-0.5 overflow-hidden rounded-[3px]">
         {segments.map(
           (pct, i) =>

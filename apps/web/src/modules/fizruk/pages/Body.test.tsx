@@ -128,9 +128,7 @@ describe("Body page", () => {
   it("disables the submit button and shows a hint when every field is empty (Z1)", () => {
     render(<Body />);
     expect(screen.getByRole("button", { name: "Записати" })).toBeDisabled();
-    expect(
-      screen.getByText("Запис порожній. Заповни хоч одне поле."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Заповни хоч одне поле.")).toBeInTheDocument();
   });
 
   it("enables the submit button once any single field is filled (Z1)", () => {

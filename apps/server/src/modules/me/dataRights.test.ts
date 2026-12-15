@@ -327,7 +327,7 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
       420,
       false,
       false,
-      // ai_training_consent (міграція 187): патч його не чіпав, дефолт true.
+      // ai_training_consent (міграція 189): патч його не чіпав, дефолт true.
       true,
     ]);
     expect(() => UserPreferencesSchema.parse(result)).not.toThrow();

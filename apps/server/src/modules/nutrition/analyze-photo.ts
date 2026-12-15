@@ -224,7 +224,7 @@ export default async function handler(
     res.locals["aiNotFoodRefund"] = true;
   } else {
     await recordPhotoRefineGrant(userId, b64);
-    // Датасет для навчання моделі (міграція 187): кадр і відповідь моделі,
+    // Датасет для навчання моделі (міграція 189): кадр і відповідь моделі,
     // якщо людина не вимкнула збір. Не кидає.
     await recordAnalyzeSample({
       userId,

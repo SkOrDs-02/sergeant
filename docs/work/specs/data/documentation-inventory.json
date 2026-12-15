@@ -1649,6 +1649,13 @@
       "canonical_owner": "docs/governance/adr/0106-sync-state-hash-reconcile.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md",
+      "action": "keep",
+      "genre": "adr",
+      "canonical_owner": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md"
+    },
+    {
       "old_path": "docs/governance/adr/README.md",
       "new_path": "docs/governance/adr/README.md",
       "action": "keep",
@@ -5259,6 +5266,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/nutrition-recipes-in-meal-form-and-pantry-deduction.md"
+    },
+    {
+      "old_path": null,
+      "new_path": "docs/work/specs/nutrition-shared-products.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-shared-products.md"
     },
     {
       "old_path": "docs/work/specs/offline-cold-start.md",

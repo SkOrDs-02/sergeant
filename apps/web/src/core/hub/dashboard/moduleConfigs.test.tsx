@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
 import { STORAGE_KEYS } from "@sergeant/shared";
+import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { MODULE_CONFIGS, type ModuleId } from "./moduleConfigs";
 
 const MODULE_IDS: ModuleId[] = ["finyk", "fizruk", "routine", "nutrition"];
@@ -20,7 +21,11 @@ describe("MODULE_CONFIGS", () => {
   it("reads quick stats for every dashboard module from the shared storage keys", () => {
     localStorage.setItem(
       STORAGE_KEYS.FINYK_QUICK_STATS,
-      JSON.stringify({ todaySpent: 120, budgetLeft: 880 }),
+      JSON.stringify({
+        dayKey: getKyivDayKey(Date.now()),
+        todaySpent: 120,
+        budgetLeft: 880,
+      }),
     );
     localStorage.setItem(
       STORAGE_KEYS.FIZRUK_QUICK_STATS,

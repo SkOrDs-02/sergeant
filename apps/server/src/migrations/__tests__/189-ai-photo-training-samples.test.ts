@@ -1,4 +1,4 @@
-// Міграція 187 — датасет фото страв для навчання моделі
+// Міграція 189 — датасет фото страв для навчання моделі
 // (`ai_photo_training_samples` + `user_preferences.ai_training_consent`).
 //
 // Два лейни, як у `153-ai-photo-refine-grants.test.ts`.
@@ -49,8 +49,8 @@ const { upsertUserPreferences } =
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.resolve(__dirname, "..");
-const UP_FILE = "187_ai_photo_training_samples.sql";
-const DOWN_FILE = "187_ai_photo_training_samples.down.sql";
+const UP_FILE = "189_ai_photo_training_samples.sql";
+const DOWN_FILE = "189_ai_photo_training_samples.down.sql";
 const TIMEOUT_MS = 180_000;
 
 // Справжній JPEG-підпис + хвіст: кадр має пережити base64 -> BYTEA -> base64.
@@ -66,7 +66,7 @@ function statementsOnly(sql: string): string {
     .join("\n");
 }
 
-describe("187 — форма (статичний лейн)", () => {
+describe("189 — форма (статичний лейн)", () => {
   let up = "";
   let down = "";
   beforeAll(async () => {
@@ -102,7 +102,7 @@ describe("187 — форма (статичний лейн)", () => {
   });
 });
 
-describe("187 — живий Postgres", () => {
+describe("189 — живий Postgres", () => {
   let container: StartedTestContainer | null = null;
   let pool: pg.Pool | null = null;
   let dockerAvailable = false;
@@ -140,7 +140,7 @@ describe("187 — живий Postgres", () => {
       dockerAvailable = true;
     } catch (e) {
       console.warn(
-        `[187-ai-photo-training-samples] Skipping live lane: Testcontainers unavailable — ${
+        `[189-ai-photo-training-samples] Skipping live lane: Testcontainers unavailable — ${
           e instanceof Error ? e.message : String(e)
         }`,
       );

@@ -130,7 +130,7 @@ describe("budgetLimitsRule", () => {
     const recs = budgetLimitsRule.evaluate(ctx);
     expect(recs[0]?.id).toBe("budget_over_smoking");
     // 590 з 500: сума перевищення, як на картці ліміту
-    expect(recs[0]?.title).toContain("перевищено на 90 ₴");
+    expect(recs[0]?.title).toContain("перевищено на 90\u202F₴");
   });
 
   it("не округлює факт до відсотка: 807,50 з 500 → перевищено на 307,5 ₴", () => {
@@ -140,8 +140,9 @@ describe("budgetLimitsRule", () => {
       limitUsage: [usage({ id: "b", categoryId: "food", limit: 500 }, 807.5)],
     });
     const rec = budgetLimitsRule.evaluate(ctx)[0];
-    expect(rec?.title).toContain("перевищено на 307,5 ₴");
-    expect(rec?.body).toContain("808 ₴ з 500 ₴");
+    expect(rec?.title).toContain("перевищено на 307,5\u202F₴");
+    // Витрачене теж з копійками, інакше 808 − 500 не дає 307,5 у тому ж рядку.
+    expect(rec?.body).toContain("807,5\u202F₴ з 500\u202F₴");
   });
 
   it("мульти-категорійний ліміт: ключує rec набором і показує власну назву", () => {

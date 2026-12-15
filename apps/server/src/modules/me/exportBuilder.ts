@@ -163,6 +163,8 @@ export const EXPORT_EXPLICIT_TABLES: readonly string[] = [
   "email_unsubscribes",
   "waitlist_entries",
   "chat_reminders",
+  "product_contributions",
+  "product_contribution_reports",
 ];
 
 /**
@@ -383,6 +385,18 @@ const EXTRA_SQL = {
                     FROM chat_reminders
                    WHERE user_id = $1
                    ORDER BY due_at, id`,
+  productContributions: `SELECT barcode, name, brand, kcal_100g,
+                                protein_100g, fat_100g, carbs_100g,
+                                fiber_100g, sugars_100g, saturated_fat_100g,
+                                salt_100g, version_key, created_at, updated_at,
+                                withdrawn_at
+                           FROM product_contributions
+                          WHERE user_id = $1
+                          ORDER BY barcode`,
+  productReports: `SELECT barcode, version_key, created_at
+                     FROM product_contribution_reports
+                    WHERE user_id = $1
+                    ORDER BY barcode, version_key`,
   monoJars: `SELECT mono_jar_id, send_id, title, description, currency_code,
                     balance, goal, last_seen_at
                FROM mono_jar
@@ -472,6 +486,8 @@ export interface ExtraExportSections {
   emailUnsubscribes: Row[];
   waitlist: Row[];
   chatReminders: Row[];
+  /** Внесені у спільну базу продукти і скарги «Неправильні дані». */
+  productContributions: { contributions: Row[]; reports: Row[] };
   monoJars: Row[];
   privat: { connection: Row | null };
   silpo: {
@@ -502,6 +518,8 @@ export async function fetchExtraExportSections(
     emailUnsubscribes,
     waitlist,
     chatReminders,
+    productContributions,
+    productReports,
     monoJars,
     privatConnection,
     receipts,
@@ -519,6 +537,8 @@ export async function fetchExtraExportSections(
     q(EXTRA_SQL.emailUnsubscribes),
     q(EXTRA_SQL.waitlist),
     q(EXTRA_SQL.chatReminders),
+    q(EXTRA_SQL.productContributions),
+    q(EXTRA_SQL.productReports),
     q(EXTRA_SQL.monoJars),
     q(EXTRA_SQL.privatConnection),
     q(EXTRA_SQL.receipts),
@@ -538,6 +558,10 @@ export async function fetchExtraExportSections(
     emailUnsubscribes: coerceNumberColumns(emailUnsubscribes, ["id"]),
     waitlist: coerceNumberColumns(waitlist, ["id"]),
     chatReminders: rowArray(chatReminders),
+    productContributions: {
+      contributions: rowArray(productContributions),
+      reports: rowArray(productReports),
+    },
     monoJars: coerceNumberColumns(monoJars, ["balance", "goal"]),
     privat: {
       connection: privatConnection[0] ? { ...privatConnection[0] } : null,

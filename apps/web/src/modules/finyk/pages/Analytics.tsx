@@ -588,7 +588,7 @@ export function Analytics({
             вище, тож у незавершеному періоді це теж «ті ж дні». */}
         {/* Заголовок описує вміст: це список продавців, а не витрат. */}
         {!nothingToShow && (
-          <Section title="Найбільші продавці">
+          <Section title="Найбільші отримувачі">
             {pageLoading ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((i) => (

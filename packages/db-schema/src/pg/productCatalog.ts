@@ -139,7 +139,7 @@ export const productCatalog = pgTable(
     ),
     check(
       "product_catalog_source_check",
-      sql`${table.source} IN ('off', 'usda', 'upcitemdb')`,
+      sql`${table.source} IN ('off', 'usda', 'upcitemdb', 'zakaz')`,
     ),
     check(
       "product_catalog_barcode_check",

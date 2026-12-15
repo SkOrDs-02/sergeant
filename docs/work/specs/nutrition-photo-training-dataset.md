@@ -22,7 +22,7 @@
 
 ## Поверхня змін
 
-- Міграція `187_ai_photo_training_samples.sql`: колонка згоди і таблиця `ai_photo_training_samples` (UNIQUE `user_id, image_sha256`, FK з каскадом, часткові індекси під підчищення й експорт).
+- Міграція `189_ai_photo_training_samples.sql`: колонка згоди і таблиця `ai_photo_training_samples` (UNIQUE `user_id, image_sha256`, FK з каскадом, часткові індекси під підчищення й експорт).
 - Сервер: `modules/nutrition/photoTrainingSamples.ts`, хендлер `photo-feedback.ts`, виклики в `analyze-photo.ts` і `refine-photo.ts`, роут у `routes/nutrition.ts`, згода в `modules/me/dataRights.ts`, виняток в `exportBuilder.ts`, скрипт `src/scripts/exportPhotoDataset.ts` (і в `build.mjs`, щоб він був у прод-образі).
 - Контракт: `PhotoFeedbackSchema` і `aiTrainingConsent` у `@sergeant/shared`, `nutrition.photoFeedback` в `api-client`, OpenAPI.
 - Веб: `lib/photoFeedback.ts`, `PhotoStep` віддає разом із файлом рядок кадру, `AddMealSheet` звітує після обох шляхів запису (одразу з кроку фото і через форму), тумблер у `PrivacySection`, абзаци в політиці приватності.
@@ -46,7 +46,7 @@ docker exec <контейнер> node dist-server/exportPhotoDataset.js --since=
 
 ## Верифікація (обовʼязково)
 
-- `src/migrations/__tests__/187-ai-photo-training-samples.test.ts`: живий Postgres, справжній код збору, експорту і відкликання згоди (analyze -> refine -> збереження, вимкнена згода, відсутній рядок налаштувань, підчищення незбережених, експорт без `user_id`, каскад, down/up).
+- `src/migrations/__tests__/189-ai-photo-training-samples.test.ts`: живий Postgres, справжній код збору, експорту і відкликання згоди (analyze -> refine -> збереження, вимкнена згода, відсутній рядок налаштувань, підчищення незбережених, експорт без `user_id`, каскад, down/up).
 - `photo-feedback.test.ts` (хендлер), контракт `nutrition-photo-feedback.contract.test.ts`, `lib/photoFeedback.test.ts` (хеш збігається з серверним), `AddMealSheet.test.tsx` (звіт після запису).
 
 ## Ризики та відкриті питання

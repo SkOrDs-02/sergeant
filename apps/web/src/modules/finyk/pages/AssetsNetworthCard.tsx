@@ -95,23 +95,11 @@ export function AssetsNetworthCard({
           </Button>
         </div>
       )}
-      {isEmpty ? null : showBalance ? (
-        <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 pt-4 border-t border-line text-style-label">
-          <div>
-            <div className="font-semibold tabular-nums text-text">
-              <Money amount={totalAssets} signed tone="inherit" />
-            </div>
-            <div className="text-style-caption text-text mt-0.5">Активи</div>
-          </div>
-          <div className="w-px bg-line hidden sm:block self-stretch min-h-10" />
-          <div>
-            <div className="font-semibold tabular-nums text-text">
-              <Money amount={-totalDebt} tone="inherit" />
-            </div>
-            <div className="text-style-caption text-text mt-0.5">Пасиви</div>
-          </div>
-        </div>
-      ) : (
+      {/* Розкладки «Активи / Пасиви» з сумами тут більше немає: ті самі
+          суми стоять у рядках секцій одразу під карткою, і з даними число
+          капіталу читалось тричі (рішення власника 2026-12-14, аудит
+          екранів з даними). */}
+      {isEmpty || showBalance ? null : (
         <p className="text-style-caption text-text mt-3">Суми приховано</p>
       )}
       {/* Бар лише коли обидві частини ненульові: «100 % / 0 %» нічого не
