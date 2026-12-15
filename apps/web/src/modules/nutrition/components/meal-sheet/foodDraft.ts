@@ -40,6 +40,16 @@ export const EMPTY_FOOD_DRAFT: FoodDraft = {
   portions: [],
 };
 
+/**
+ * Порожнє поле КБЖВ локально означає 0, але в спільну базу нуль замість
+ * «не знаю» потрапити не може: ділитися можна лише повною етикеткою.
+ */
+export function draftHasAllMacros(draft: FoodDraft): boolean {
+  return (["kcal", "protein_g", "fat_g", "carbs_g"] as const).every(
+    (key) => draft[key].trim() !== "",
+  );
+}
+
 export function newPortionDraft(): PortionDraft {
   return { id: generatePrefixedId("portion"), name: "", grams: "" };
 }

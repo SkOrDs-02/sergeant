@@ -2366,6 +2366,49 @@
       }
     },
     {
+      "description": "a POST /api/nutrition/analyze-label request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; label quota available"
+        }
+      ],
+      "request": {
+        "body": {
+          "image_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "mime_type": "image/jpeg"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/analyze-label"
+      },
+      "response": {
+        "body": {
+          "isLabel": true,
+          "label": {
+            "brand": null,
+            "carbs_100g": 12,
+            "fat_100g": 1.5,
+            "fiber_100g": null,
+            "kcal_100g": 77,
+            "name": "Йогурт",
+            "protein_100g": 3.2,
+            "salt_100g": 0.1,
+            "saturatedFat_100g": null,
+            "sugars_100g": 11
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/nutrition/category-cache/resolve request with three names",
       "providerStates": [
         {
@@ -2410,6 +2453,35 @@
               "status": "skipped"
             }
           ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a POST /api/nutrition/contributions/:barcode/report request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; shared base has a version for 4820222760249"
+        }
+      ],
+      "request": {
+        "body": {},
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/nutrition/contributions/4820222760249/report"
+      },
+      "response": {
+        "body": {
+          "hidden": false,
+          "ok": true
         },
         "headers": {
           "Content-Type": "application/json",
@@ -5199,6 +5271,42 @@
             }
           ],
           "server_now": "2026-05-12T09:30:01.000Z"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a PUT /api/nutrition/contributions/:barcode request",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001"
+        }
+      ],
+      "request": {
+        "body": {
+          "brand": "Галичина",
+          "carbs_100g": 4.7,
+          "fat_100g": 2.5,
+          "kcal_100g": 53,
+          "name": "Молоко 2,5%",
+          "protein_100g": 2.8
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "PUT",
+        "path": "/api/v1/nutrition/contributions/4820222760249"
+      },
+      "response": {
+        "body": {
+          "ok": true,
+          "versionKey": "53|2.8|2.5|4.7"
         },
         "headers": {
           "Content-Type": "application/json",

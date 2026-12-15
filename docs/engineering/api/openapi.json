@@ -2259,6 +2259,265 @@
         }
       }
     },
+    "/api/nutrition/analyze-label": {
+      "post": {
+        "summary": "Прочитати таблицю харчової цінності з фото етикетки (Free 10 на тиждень)",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzePhoto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Значення на 100 г або `isLabel: false`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests — rate-limit перевищено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad gateway — `code: AI_BAD_OUTPUT`: модель віддала не-JSON, обірваний або порожній результат. Квота повертається (не більше 3 разів на добу на користувача).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nutrition/contributions/{barcode}": {
+      "put": {
+        "summary": "Поділитися продуктом зі штрихкодом у спільній базі",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barcode",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductContributionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Внесок збережено й видно всім.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductContributionSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Автоперевірка не пройдена: немає жодного макроса (`CONTRIBUTION_NO_MACROS`) або калорії не сходяться з макросами (`CONTRIBUTION_ATWATER`)."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Відкликати свій внесок",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barcode",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nutrition/contributions/{barcode}/report": {
+      "post": {
+        "summary": "Поскаржитись на дані продукту зі спільної бази",
+        "tags": ["nutrition"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barcode",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Скаргу записано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductContributionReported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Для коду немає продукту зі спільної бази."
+          }
+        }
+      }
+    },
     "/api/nutrition/refine-photo": {
       "post": {
         "summary": "Уточнити аналіз фото (Q&A + portion override)",
@@ -5612,9 +5871,15 @@
         },
         "responses": {
           "200": {
-            "description": "mp3 цілком.",
+            "description": "Аудіо цілком: mp3, для Gemini wav.",
             "content": {
               "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/wav": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -7730,6 +7995,132 @@
         },
         "required": ["image_base64"],
         "description": "POST /api/nutrition/analyze-photo — base64 фото страви."
+      },
+      "ProductContributionInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kcal_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protein_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fat_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carbs_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fiber_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sugars_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saturatedFat_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "salt_100g": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "brand",
+          "kcal_100g",
+          "protein_100g",
+          "fat_100g",
+          "carbs_100g"
+        ],
+        "description": "PUT /api/nutrition/contributions/{barcode}: версія продукту автора для спільної бази (значення на 100 г)."
       },
       "RefinePhoto": {
         "type": "object",
@@ -10104,6 +10495,37 @@
                   "additionalProperties": {}
                 }
               },
+              "productContributions": {
+                "default": {
+                  "contributions": [],
+                  "reports": []
+                },
+                "type": "object",
+                "properties": {
+                  "contributions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "reports": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  }
+                },
+                "required": ["contributions", "reports"],
+                "additionalProperties": false
+              },
               "privat": {
                 "default": {
                   "connection": null
@@ -10282,6 +10704,7 @@
               "emailUnsubscribes",
               "waitlist",
               "chatReminders",
+              "productContributions",
               "privat",
               "silpo",
               "billing",
@@ -12431,6 +12854,174 @@
         "required": ["memories"],
         "additionalProperties": false,
         "description": "Відповідь POST /api/ai-memory/recall — масив результатів (може бути порожнім)."
+      },
+      "AnalyzeLabelResponse": {
+        "type": "object",
+        "properties": {
+          "isLabel": {
+            "type": "boolean"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": ["string", "null"]
+                  },
+                  "brand": {
+                    "type": ["string", "null"]
+                  },
+                  "kcal_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "protein_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fat_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "carbs_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fiber_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sugars_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "saturatedFat_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "salt_100g": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "brand",
+                  "kcal_100g",
+                  "protein_100g",
+                  "fat_100g",
+                  "carbs_100g",
+                  "fiber_100g",
+                  "sugars_100g",
+                  "saturatedFat_100g",
+                  "salt_100g"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["isLabel", "label"],
+        "additionalProperties": false,
+        "description": "POST /api/nutrition/analyze-label: значення етикетки на 100 г, які прочитала модель."
+      },
+      "ProductContributionSaved": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "versionKey": {
+            "type": "string"
+          }
+        },
+        "required": ["ok", "versionKey"],
+        "additionalProperties": false,
+        "description": "Внесок збережено; `versionKey` це округлені КБЖВ версії."
+      },
+      "ProductContributionReported": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        },
+        "required": ["ok", "hidden"],
+        "additionalProperties": false,
+        "description": "Скаргу записано; `hidden: true`, якщо версія набрала скарг на приховання."
       },
       "PantryCategoryResolveResponse": {
         "type": "object",

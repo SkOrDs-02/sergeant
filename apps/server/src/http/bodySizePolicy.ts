@@ -108,6 +108,7 @@ export type BodySizeRule =
  *
  * Обчислені ліміти (schema-level max + запас під JSON-оверхед):
  *   nutrition/analyze-photo / refine-photo : 10mb (schema до ~7MB base64)
+ *   nutrition/analyze-label                : 10mb (та сама схема фото)
  *   nutrition/backup-upload                : 4mb  (internal cap 2.5MB)
  *   sync v1 push/pull + audit              : 6mb  (MAX_BLOB_SIZE = 5MB)
  *   sync v2 push/pull (/api/v2/sync)       : 6mb  (200 ops × 256KB row cap)
@@ -139,6 +140,15 @@ export const BODY_SIZE_POLICY: ReadonlyArray<BodySizeRule> = [
     kind: "json",
     limit: "10mb",
     reason: "Photo refinement second-pass",
+  },
+  {
+    pathPrefix: "/api/nutrition/analyze-label",
+    inflate: false,
+    requireCredentials: true,
+    kind: "json",
+    limit: "10mb",
+    reason:
+      "Фото етикетки base64 (vision, та сама схема AnalyzePhotoSchema): без entry дефолтні 128KB 413-лять будь-яке фото",
   },
   {
     pathPrefix: "/api/nutrition/backup-upload",

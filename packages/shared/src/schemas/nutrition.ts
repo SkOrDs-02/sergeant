@@ -73,7 +73,9 @@ export const BarcodeProductSchema = z.object({
   carbs_100g: z.number().nullable(),
   servingSize: z.string().nullable(),
   servingGrams: z.number().nullable(),
-  source: z.enum(["off", "usda", "upcitemdb", "silpo"]),
+  // `"user"`: спільна база продуктів, які люди ввели з етикетки (спека
+  // `nutrition-shared-products.md`); автор у відповідь не потрапляє.
+  source: z.enum(["off", "usda", "upcitemdb", "silpo", "zakaz", "user"]),
   // `partial` is only set by UPCitemdb today (macros missing, serving
   // present); keep optional (not nullable) to avoid forcing other sources
   // to emit it explicitly.
@@ -255,3 +257,74 @@ export const PantryCategoryResolveResponseSchema = z.object({
 export type PantryCategoryResolveResponse = z.infer<
   typeof PantryCategoryResolveResponseSchema
 >;
+
+// ── Спільна база продуктів (`/api/nutrition/contributions/:barcode`) ──────
+// Спека `docs/work/specs/nutrition-shared-products.md`.
+
+const per100 = (max: number) => z.number().min(0).max(max).nullable();
+
+/** Тіло `PUT /api/nutrition/contributions/:barcode`: версія автора. */
+export const ProductContributionInputSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  brand: z.string().trim().max(200).nullable(),
+  kcal_100g: per100(1000),
+  protein_100g: per100(100),
+  fat_100g: per100(100),
+  carbs_100g: per100(100),
+  fiber_100g: per100(100).optional(),
+  sugars_100g: per100(100).optional(),
+  saturatedFat_100g: per100(100).optional(),
+  salt_100g: per100(100).optional(),
+});
+export type ProductContributionInput = z.infer<
+  typeof ProductContributionInputSchema
+>;
+
+export const ProductContributionSavedSchema = z.object({
+  ok: z.literal(true),
+  versionKey: z.string(),
+});
+export type ProductContributionSaved = z.infer<
+  typeof ProductContributionSavedSchema
+>;
+
+export const ProductContributionWithdrawnSchema = z.object({
+  ok: z.literal(true),
+});
+export type ProductContributionWithdrawn = z.infer<
+  typeof ProductContributionWithdrawnSchema
+>;
+
+/** `POST /api/nutrition/contributions/:barcode/report`. */
+export const ProductContributionReportedSchema = z.object({
+  ok: z.literal(true),
+  /** Версія набрала скарг на приховання і більше не віддається. */
+  hidden: z.boolean(),
+});
+export type ProductContributionReported = z.infer<
+  typeof ProductContributionReportedSchema
+>;
+
+// ── Розпізнавання етикетки (`POST /api/nutrition/analyze-label`) ──────────
+
+/** Поля етикетки на 100 г, які модель прочитала; `null` = не видно. */
+export const NutritionLabelSchema = z.object({
+  name: z.string().nullable(),
+  brand: z.string().nullable(),
+  kcal_100g: per100(1000),
+  protein_100g: per100(100),
+  fat_100g: per100(100),
+  carbs_100g: per100(100),
+  fiber_100g: per100(100),
+  sugars_100g: per100(100),
+  saturatedFat_100g: per100(100),
+  salt_100g: per100(100),
+});
+export type NutritionLabel = z.infer<typeof NutritionLabelSchema>;
+
+export const AnalyzeLabelResponseSchema = z.object({
+  /** `false`: у кадрі немає таблиці харчової цінності. */
+  isLabel: z.boolean(),
+  label: NutritionLabelSchema.nullable(),
+});
+export type AnalyzeLabelResponse = z.infer<typeof AnalyzeLabelResponseSchema>;

@@ -15,7 +15,7 @@ import {
  * `POST /api/speech`: озвучує текст відповіді чату обраним провайдером
  * (ElevenLabs, Gemini TTS через OpenRouter або Soniox; типового задає
  * `SPEECH_PROVIDER`, запит може назвати іншого) і віддає
- * mp3 цілком (`audio/mpeg`).
+ * аудіо цілком (`audio/mpeg`, для Gemini `audio/wav`).
  *
  * Будь-яка відмова (503 без ключа, 402 при стелі, 4xx/5xx апстріму) для
  * веба означає одне: озвучити голосом пристрою. Текст у логи не йде.
@@ -49,7 +49,7 @@ export default async function speechHandler(
   try {
     const audio = await provider.synthesize(text, abortController.signal);
     settleSpeechUsdReservation(req);
-    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Type", provider.contentType);
     res.setHeader("Cache-Control", "no-store");
     res.status(200).send(audio);
   } catch (err) {

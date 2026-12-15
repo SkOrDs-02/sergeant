@@ -129,7 +129,7 @@ describe("lookupInCatalog", () => {
     await lookupInCatalog("4823005203865");
 
     const params = queryMock.mock.calls[0]?.[1] as unknown[];
-    expect(params[3]).toEqual(["off", "usda", "upcitemdb"]);
+    expect(params[3]).toEqual(["off", "zakaz", "usda", "upcitemdb"]);
   });
 
   it("відсіює рядок без ЖОДНОГО макроса — інакше він перекрив би каскад назавжди", async () => {
