@@ -41,7 +41,11 @@ export function parseFinykSegments(
 ): ParsedFinykRoute {
   const page = segments[0];
   if (!page) return { page: "overview" };
-  const redirect = LEGACY_REDIRECTS[page];
+  // Own keys only: `/finyk/constructor` would otherwise resolve to
+  // `Object.prototype.constructor` and become the "page".
+  const redirect = Object.hasOwn(LEGACY_REDIRECTS, page)
+    ? LEGACY_REDIRECTS[page]
+    : undefined;
   if (redirect) return { page: redirect, redirectFrom: page };
   if (!VALID_FINYK_PAGES.includes(page as FinykPage)) {
     return { page: "overview" };
