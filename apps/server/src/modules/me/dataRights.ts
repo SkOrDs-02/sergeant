@@ -285,9 +285,11 @@ export async function upsertUserPreferences(
       next.aiTrainingConsent,
     ],
   );
-  // Відкликання згоди на навчання стирає вже зібрані фото й виправлення: так
-  // обіцяє тумблер у «Згода та дані».
-  if (current.aiTrainingConsent && !next.aiTrainingConsent) {
+  // Відкликання згоди на навчання або на дані здоровʼя стирає вже зібрані фото
+  // й виправлення: фото їжі це дані здоровʼя, тож без тієї згоди їх не тримаємо.
+  const revokedTraining = current.aiTrainingConsent && !next.aiTrainingConsent;
+  const revokedHealth = current.healthDataConsent && !next.healthDataConsent;
+  if (revokedTraining || revokedHealth) {
     await db.query("DELETE FROM ai_photo_training_samples WHERE user_id = $1", [
       userId,
     ]);

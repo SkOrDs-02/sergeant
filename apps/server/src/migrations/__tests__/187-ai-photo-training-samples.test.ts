@@ -302,7 +302,7 @@ describe("187 — живий Postgres", () => {
     expect(rec.final_items[0].name).toBe("Сирники");
   });
 
-  it("відкликання згоди стирає зібране; видалення акаунта теж", async (ctx) => {
+  it("відкликання згоди на навчання чи на дані здоровʼя стирає зібране; видалення акаунта теж", async (ctx) => {
     if (!dockerAvailable) return ctx.skip();
     expect(await rows("ds-u1")).toHaveLength(1);
     const prefs = await upsertUserPreferences(pool!, "ds-u1", {
@@ -311,6 +311,15 @@ describe("187 — живий Postgres", () => {
     expect(prefs.aiTrainingConsent).toBe(false);
     expect(await rows("ds-u1")).toHaveLength(0);
 
+    expect(await rows("ds-u4")).toHaveLength(1);
+    await pool!.query(
+      `UPDATE user_preferences SET health_data_consent = true WHERE user_id = $1`,
+      ["ds-u4"],
+    );
+    await upsertUserPreferences(pool!, "ds-u4", { healthDataConsent: false });
+    expect(await rows("ds-u4")).toHaveLength(0);
+
+    await analyze("ds-u4");
     expect(await rows("ds-u4")).toHaveLength(1);
     await pool!.query(`DELETE FROM "user" WHERE id = $1`, ["ds-u4"]);
     expect(await rows("ds-u4")).toHaveLength(0);
