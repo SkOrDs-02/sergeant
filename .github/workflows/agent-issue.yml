@@ -38,8 +38,9 @@ jobs:
       contents: read
       issues: write
       id-token: write
+    # GH_TOKEN лише в env кроків-обгорток, не всієї джоби: агент і хуки його
+    # комітів (агент може змінити .husky у робочій теці) його не бачать.
     env:
-      GH_TOKEN: ${{ github.token }}
       N: ${{ github.event.issue.number }}
       SENDER: ${{ github.event.sender.login }}
       AUTHOR_ASSOC: ${{ github.event.issue.author_association }}
@@ -50,13 +51,15 @@ jobs:
     steps:
       - name: Gate
         id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           refuse() {
             gh api "repos/${repo}/issues/${N}/comments" -f body="<!-- sergeant-agent-issue -->
           Агент не взявся: $1" >/dev/null || true
-            gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent:go" >/dev/null || true
+            gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent%3Ago" >/dev/null || true
             echo "::notice::$1"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
           }
           perm=$(gh api "repos/${repo}/collaborators/${SENDER}/permission" --jq .permission 2>/dev/null || echo none)
@@ -66,7 +69,7 @@ jobs:
           open=$(gh api "repos/${repo}/pulls?state=open&per_page=100" --jq \
             "[.[] | select(.head.ref | startswith(\"claude/issue-${N}-\"))][0].html_url // empty")
           [ -z "$open" ] || refuse "для цього issue вже відкрито PR ${open}."
-          gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent:needs-info" >/dev/null 2>&1 || true
+          gh api -X DELETE "repos/${repo}/issues/${N}/labels/agent%3Aneeds-info" >/dev/null 2>&1 || true
           gh api "repos/${repo}/issues/${N}/labels" -f "labels[]=agent:working" >/dev/null
           # Задача для агента: issue і коментарі лише учасників репо.
           gh api "repos/${repo}/issues/${N}" --jq '"# \(.title)\n\n\(.body // "")"' > /tmp/issue.md
@@ -104,6 +107,7 @@ jobs:
           cache: false
 
       - name: Install gitleaks and create branch
+        id: branch
         if: steps.gate.outputs.run == 'true'
         env:
           GITLEAKS_VERSION: v8.30.1
@@ -115,7 +119,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git rev-parse HEAD > /tmp/base-sha
+          # База для перевірки шляхів іде в output кроку, а не у файл: агент
+          # має Write і міг би переписати файл, щоб обійти відсів.
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         id: agent
@@ -150,6 +156,8 @@ jobs:
           PAT: ${{ secrets.AUTOMERGE_TOKEN }}
           BRANCH: ${{ steps.gate.outputs.branch }}
           AGENT_OUTCOME: ${{ steps.agent.outcome }}
+          BASE: ${{ steps.branch.outputs.base }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
@@ -160,7 +168,8 @@ jobs:
             say "Агент не дійшов до кінця (збій або ліміт часу), PR не відкрито. Постав \`agent:go\` ще раз або передай задачу сесії Claude. Деталі: ${run_url}"
             exit 1
           fi
-          commits=$(git rev-list --count "$(cat /tmp/base-sha)..HEAD")
+          [ -n "$BASE" ] || { echo "::error::Немає бази гілки"; exit 1; }
+          commits=$(git rev-list --count "${BASE}..HEAD")
           if [ "$commits" = "0" ]; then
             if [ -s /tmp/questions.md ]; then
               say "Агенту потрібні уточнення, перш ніж братися:
@@ -174,7 +183,7 @@ jobs:
             fi
             exit 0
           fi
-          forbidden=$(git diff --name-only --no-renames "$(cat /tmp/base-sha)..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
+          forbidden=$(git diff --name-only --no-renames "${BASE}..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1
@@ -183,7 +192,9 @@ jobs:
           [ -n "$title" ] || title=$(git log -1 --format=%s)
           [ -s /tmp/pr-body.md ] || printf 'Closes #%s\n\nТіло PR агент не залишив; див. %s\n' "$N" "$run_url" > /tmp/pr-body.md
           grep -q "Closes #${N}" /tmp/pr-body.md || sed -i "1i Closes #${N}\n" /tmp/pr-body.md
-          git push "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
+          # Хуки беруться з робочої теки, яку правив агент, а тут у env є PAT:
+          # пуш без них. Коміти агента хуки вже пройшли.
+          git -c core.hooksPath=/dev/null push "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
           url=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="$title" -f head="$BRANCH" -f base=main \
             -F body=@/tmp/pr-body.md --jq .html_url)
           say "PR готовий: ${url}. Далі він сам проходить перевірки і мерджиться; issue закриється разом з мержем.
@@ -193,6 +204,8 @@ jobs:
 
       - name: Release labels
         if: always() && steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent:working" >/dev/null || true
-          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent:go" >/dev/null || true
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent%3Aworking" >/dev/null || true
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${N}/labels/agent%3Ago" >/dev/null || true
