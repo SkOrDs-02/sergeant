@@ -3315,7 +3315,7 @@
       "canonical_owner": "docs/start/instructions/security-pen-test-checklist.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/instructions/sentry-triage.md",
       "new_path": "docs/start/instructions/sentry-triage.md",
       "action": "keep",
       "genre": "instruction",
