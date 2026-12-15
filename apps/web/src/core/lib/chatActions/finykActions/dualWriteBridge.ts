@@ -264,8 +264,8 @@ function mirrorPrefsField(
 export function finykChatMirrorManualExpenses(
   prev: readonly unknown[],
   next: readonly unknown[],
-): void {
-  void mirrorFinykChatDualWrite(
+): Promise<boolean> {
+  return mirrorFinykChatDualWrite(
     stateWithSlice("manualExpenses", blobsFromArray(prev)),
     stateWithSlice("manualExpenses", blobsFromArray(next)),
   );

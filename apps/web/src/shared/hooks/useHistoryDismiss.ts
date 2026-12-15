@@ -38,7 +38,65 @@ let instanceCounter = 0;
  * збереження. Тому будь-який НОВИЙ екземпляр гасить усі заплановані відкати:
  * якщо зверху ліг чужий діалог, наш запис уже не наша справа.
  */
-const pendingRollbacks = new Set<ReturnType<typeof setTimeout>>();
+const pendingRollbacks = new Map<number, ReturnType<typeof setTimeout>>();
+
+// Після history.back() таймер уже не скасувати. Дочекаймося POP,
+// щоб він не перервав перехід, який ще вантажить модуль.
+let returning:
+  | {
+      id: number;
+      schedule: (navigate: () => void) => void;
+      cancel: () => void;
+    }
+  | undefined;
+
+export function navigateAfterDialogBack(navigate: () => void): boolean {
+  if (!returning || window.history.state?.[MARKER] !== returning.id)
+    return false;
+  returning.schedule(navigate);
+  return true;
+}
+
+function returnFromDialog(id: number, href: string) {
+  returning?.cancel();
+  let navigate: (() => void) | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  function cancel() {
+    window.removeEventListener("popstate", finish);
+    clearTimeout(expiry);
+    if (returning === request) returning = undefined;
+  }
+  function finish() {
+    if (returning !== request) return;
+    cancel();
+    if (window.location.href === href) navigate?.();
+  }
+  const request = {
+    id,
+    cancel,
+    schedule(next: () => void) {
+      navigate = next;
+      // Запис у SQLite може тривати довше за секунду. Відлік очікування
+      // починається з тапу по посиланню, коли маршрут уже відомий.
+      expiry ??= setTimeout(finish, 1000);
+    },
+  };
+  returning = request;
+  window.addEventListener("popstate", finish);
+  window.history.back();
+}
+
+/** Перехід замінить верхній запис закритого діалогу. Відкладений Back
+ * інакше скасує завантаження лінивого маршруту до зміни адреси. */
+export function takeDismissedEntryForNavigation(): boolean {
+  const id: unknown = window.history.state?.[MARKER];
+  if (typeof id !== "number") return false;
+  const timer = pendingRollbacks.get(id);
+  if (timer === undefined) return false;
+  clearTimeout(timer);
+  pendingRollbacks.delete(id);
+  return true;
+}
 
 /**
  * Затримка перед відкатом.
@@ -53,7 +111,7 @@ const pendingRollbacks = new Set<ReturnType<typeof setTimeout>>();
 const ROLLBACK_DEFER_MS = 150;
 
 function cancelPendingRollbacks(): void {
-  for (const timer of pendingRollbacks) clearTimeout(timer);
+  for (const timer of pendingRollbacks.values()) clearTimeout(timer);
   pendingRollbacks.clear();
 }
 
@@ -71,6 +129,9 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
 
     // Новий діалог перебирає верхній запис на себе — усе, що хтось запланував
     // відкотити, більше не актуальне.
+    // Повторне відкриття до спливу таймера має замінити запис закритого
+    // аркуша. Інакше Back повертає до нього замість батьківського діалогу.
+    const replaceDismissed = takeDismissedEntryForNavigation();
     cancelPendingRollbacks();
 
     let ownsEntry = true;
@@ -79,7 +140,9 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
     // Адреса на момент push-у: якщо до відкату вона змінилась, застосунок
     // кудись перейшов, і чіпати історію вже не можна.
     const hrefAtPush = window.location.href;
-    window.history.pushState({ [MARKER]: entryId }, "");
+    if (replaceDismissed)
+      window.history.replaceState({ [MARKER]: entryId }, "");
+    else window.history.pushState({ [MARKER]: entryId }, "");
 
     const handlePopState = (event: PopStateEvent) => {
       // Стос діалогів: `popstate` летить УСІМ відкритим. Коли вкладений аркуш
@@ -120,7 +183,7 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
       // «Перейти на Premium» лишав користувача на тій самій сторінці
       // (`paywall-locale-journeys.spec.ts`). Кадр дає транзиції завершитись.
       const timer = setTimeout(() => {
-        pendingRollbacks.delete(timer);
+        pendingRollbacks.delete(entryId);
         // Vitest/jsdom: таймер останнього закриття у тест-файлі може
         // спрацювати вже після teardown середовища, коли глобального
         // `window` не існує — тоді відкат безглуздий (у браузері window
@@ -130,9 +193,10 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
         // уже не верхній у жодному корисному сенсі.
         if (window.location.href !== hrefAtPush) return;
         const state = window.history.state as Record<string, unknown> | null;
-        if (state && state[MARKER] === entryId) window.history.back();
+        if (state && state[MARKER] === entryId)
+          returnFromDialog(entryId, hrefAtPush);
       }, ROLLBACK_DEFER_MS);
-      pendingRollbacks.add(timer);
+      pendingRollbacks.set(entryId, timer);
     };
   }, [open]);
 }

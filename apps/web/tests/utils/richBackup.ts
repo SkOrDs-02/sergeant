@@ -735,7 +735,7 @@ export interface RichSeedResult {
 }
 
 async function seedOnce(page: Page, payload: unknown) {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30_000 });
   await page
     .locator("main, [role='main'], #root > *")
     .first()
@@ -757,18 +757,30 @@ async function seedOnce(page: Page, payload: unknown) {
     if (missing().length > 0) {
       return { ok: false, stage: "boot" as const, detail: missing().join(",") };
     }
-    await sleep(500);
     type Counts = Record<string, number>;
     const counts = () =>
       ((globalThis as { __sergeantSqliteRefreshCounts?: Counts })
         .__sergeantSqliteRefreshCounts ?? {}) as Counts;
-    const before = { ...counts() };
     const url =
       loaded(/\/src\/core\/hub\/hubBackup[.]ts/) ??
       "/src/core/hub/hubBackup.ts";
     const hub = (await import(url)) as {
       applyHubBackupPayload: (x: unknown) => Promise<void>;
     };
+    // Завантажений JS ще не означає, що SQLite завершила читання.
+    const readinessUrl =
+      loaded(/\/src\/core\/hub\/hubBackupReadiness[.]ts/) ??
+      "/src/core/hub/hubBackupReadiness.ts";
+    const readiness = (await import(readinessUrl)) as {
+      getHubRestoreBlock: () => "loading" | "sync" | "failed" | null;
+    };
+    const readyBy = Date.now() + 15_000;
+    while (Date.now() < readyBy) {
+      const block = readiness.getHubRestoreBlock();
+      if (block === null || block === "failed") break;
+      await sleep(200);
+    }
+    const before = { ...counts() };
     await hub.applyHubBackupPayload(p);
     const landed = () =>
       ["finyk", "fizruk", "nutrition"].every(
@@ -833,7 +845,12 @@ export async function seedRichBackup(page: Page): Promise<RichSeedResult> {
         ms: Date.now() - started,
         attempts,
       };
-      if (!/Execution context was destroyed|Target closed/.test(msg)) break;
+      if (
+        !/Execution context was destroyed|page\.goto: (?:Timeout|net::ERR_ABORTED|NS_BINDING_ABORTED)/.test(
+          msg,
+        )
+      )
+        break;
     }
   }
   return last;
