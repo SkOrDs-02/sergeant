@@ -30,7 +30,7 @@ import {
 } from "./voyageBudget.js";
 import { VoyageSoftBudgetExceededError } from "./voyageBudgetError.js";
 
-import { maskMachineText } from "../../lib/llmRedaction.js";
+import { maskUserText } from "../../lib/llmRedaction.js";
 
 const VOYAGE_URL = "https://api.voyageai.com/v1/embeddings";
 
@@ -264,7 +264,11 @@ export function createVoyageEmbeddings(
     // мусять бачити однаково замаскований текст, інакше вектори перестають
     // сходитись і пошук по памʼяті тихо деградує — без жодної помилки в
     // логах. Перенесеш маску на один із двох шляхів — зламаєш recall.
-    const safeTexts = texts.map((t) => maskMachineText(t));
+    //
+    // Рівно клас А (`maskUserText`), без шаблону сторони переказу з
+    // `maskMachineText`: збережені вектори рахувались під класом А, і інша
+    // маска на запиті розвела б їх із новими.
+    const safeTexts = texts.map((t) => maskUserText(t));
 
     // PR-38 — soft daily-budget gate. Сам check ідемпотентний
     // (Sentry alert 1× на (day, threshold)); тут лиш вирішуємо,
