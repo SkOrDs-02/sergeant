@@ -4680,6 +4680,125 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/prod-2026-12-01/run.json"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/body.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/body.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/body.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons-recheck.csv",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons-recheck.csv",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons-recheck.csv"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/chat-action.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/chat-action.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/chat-action.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/checks.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/checks.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/checks.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-final.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-final.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-final.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-initial.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-initial.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-initial.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-reauth.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-reauth.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-reauth.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-repeat.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-repeat.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/durability-repeat.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/handoff.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/handoff.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/handoff.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/k6.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/k6.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/k6.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/mass-full.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/mass-full.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/mass-full.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/run.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/run.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/run.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/soak.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/soak.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/soak.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/sync-audit-2026-10-13/fresh-device.png",
       "new_path": "docs/work/specs/audits/verification/runs/sync-audit-2026-10-13/fresh-device.png",
       "action": "keep",

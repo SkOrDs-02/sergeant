@@ -105,13 +105,28 @@ function record(row: Record<string, unknown>): void {
 function psql(sql: string): string {
   return execFileSync(
     "docker",
-    ["exec", "hub-postgres", "psql", "-U", "hub", "-d", DB, "-Atc", sql],
+    [
+      "exec",
+      process.env["VERIFY_PG_CONTAINER"] ?? "hub-postgres",
+      "psql",
+      "-U",
+      "hub",
+      "-d",
+      DB,
+      "-Atc",
+      sql,
+    ],
     { encoding: "utf8" },
   ).trim();
 }
 
-async function addPantry(page: Page, title: string): Promise<void> {
+async function addPantry(
+  page: Page,
+  title: string,
+  existing?: string,
+): Promise<void> {
   await goto(page, "/nutrition/pantry");
+  if (existing) await expect(visibleText(page, existing)).toBeVisible();
   const input = page.getByPlaceholder("Продукт", { exact: true });
   const openSheet = page.getByRole("button", { name: "Додати продукти" });
   await expect(input.or(openSheet).first()).toBeVisible({ timeout: 30_000 });
@@ -126,12 +141,19 @@ async function addPantry(page: Page, title: string): Promise<void> {
   await expect(visibleText(page, title)).toBeVisible();
 }
 
-async function addBody(page: Page, kg: string, sleep: string): Promise<void> {
+async function addBody(
+  page: Page,
+  kg: string,
+  sleep: string,
+  note: string,
+): Promise<void> {
   await goto(page, "/fizruk/body");
   await page.getByLabel("Вага (кг)").fill(kg);
   await page.getByLabel("Сон (год)").fill(sleep);
+  await page.getByPlaceholder(/Як почуваєшся сьогодні/).fill(note);
   await page.getByRole("button", { name: "Записати" }).click();
-  await page.waitForTimeout(1500);
+  await expect(visibleText(page, /Записано|Оновлено|Збережено/)).toBeVisible();
+  await waitForServerSync(page, [note], 60_000);
 }
 
 /** Спроба з довільним вводом: не асертить, а повертає, чим закінчилось. */
@@ -233,7 +255,7 @@ const PERSONAS: readonly Persona[] = [
       const needles: string[] = [];
       for (const i of items) {
         const title = `${tag}${i}`;
-        await addPantry(page, title);
+        await addPantry(page, title, needles[0]);
         needles.push(title);
       }
       return needles;
@@ -243,9 +265,9 @@ const PERSONAS: readonly Persona[] = [
     id: "M5-fizruk",
     viewport: DESKTOP,
     dark: true,
-    seed: async (page) => {
-      await addBody(page, "81.2", "7.5");
-      return [];
+    seed: async (page, tag) => {
+      await addBody(page, "81.2", "7.5", tag);
+      return [tag];
     },
   },
   {
@@ -291,7 +313,7 @@ const PERSONAS: readonly Persona[] = [
       await addExpense(page, `${tag} квитки`, "1234.56");
       await addHabit(page, `${tag} медитація`);
       await addPantry(page, `${tag}рис`);
-      await addBody(page, "64.4", "8");
+      await addBody(page, "64.4", "8", `${tag}сон`);
       return [
         `${tag} вечеря`,
         `${tag} квитки`,
@@ -406,6 +428,11 @@ const registry: Record<
 
 test.describe.configure({ mode: "serial" });
 
+test.beforeEach(({ baseURL }) => {
+  expect(new URL(baseURL!).hostname).toBe("127.0.0.1");
+  expect(DB).toMatch(/^sergeant_verif/);
+});
+
 for (const p of PERSONAS) {
   test(`${p.id}: signup, наповнення, обхід, новий пристрій`, async ({
     browser,
@@ -431,7 +458,7 @@ for (const p of PERSONAS) {
       needles: needles.length,
       ms: Date.now() - t0,
     });
-    await walk(page, p, "a");
+    if (process.env["MASS_SKIP_WALK"] !== "1") await walk(page, p, "a");
     const state = `${OUT}/${p.id}/state.json`;
     await ctx.storageState({ path: state });
     registry[p.id] = { email, tag, needles, state };
@@ -442,20 +469,25 @@ for (const p of PERSONAS) {
     const page2 = await ctx2.newPage();
     await signIn(page2, email, QA_PASSWORD);
     const missing: string[] = [];
-    const where = p.id.includes("routine")
-      ? "/routine/habits"
-      : p.id.includes("nutrition")
-        ? "/nutrition/pantry"
-        : "/finyk/transactions";
-    // Змішана персона пише в кілька модулів, а «новий пристрій» перевіряється
-    // на одній сторінці: звичку й продукт на екрані операцій шукати марно.
+    const bodyOnly = p.id.includes("fizruk");
+    const where = bodyOnly
+      ? "/fizruk/body"
+      : p.id.includes("routine")
+        ? "/routine/habits"
+        : p.id.includes("nutrition")
+          ? "/nutrition/pantry"
+          : "/finyk/transactions";
+    // Спочатку операції змішаної персони, потім решта на власних екранах.
     const expected = p.id.includes("mixed")
-      ? needles.filter((n) => n.includes(" ") && !n.includes("медитація"))
+      ? [`${tag} вечеря`, `${tag} квитки`]
       : needles;
     if (expected.length > 0) {
       await goto(page2, where);
       for (const n of expected) {
-        const seen = await visibleText(page2, n)
+        const target = bodyOnly
+          ? page2.getByRole("button", { name: /81,2 кг/ })
+          : visibleText(page2, n);
+        const seen = await target
           .first()
           .waitFor({ timeout: 20_000 })
           .then(() => true)
@@ -467,11 +499,23 @@ for (const p of PERSONAS) {
         fullPage: true,
       });
     }
+    if (p.id.includes("mixed")) {
+      await goto(page2, "/routine/habits");
+      await expect(
+        visibleText(page2, `${tag} медитація`).first(),
+      ).toBeVisible();
+      await goto(page2, "/nutrition/pantry");
+      await expect(visibleText(page2, `${tag}рис`).first()).toBeVisible();
+      await goto(page2, "/fizruk/body");
+      await expect(
+        page2.getByRole("button", { name: /64,4 кг/ }).first(),
+      ).toBeVisible();
+    }
     record({
       kind: "device2",
       persona: p.id,
       where,
-      expected: expected.length,
+      expected: expected.length + (p.id.includes("mixed") ? 3 : 0),
       missing,
     });
     await ctx2.close();
@@ -491,7 +535,13 @@ test("ізоляція: pull одного акаунта не містить з�
     const res = await ctx.request.get(
       `${API}/api/v2/sync/pull?since=0&limit=500`,
     );
-    const body = await res.text();
+    expect(res.status(), `pull: ${id}`).toBe(200);
+    const payload: unknown = await res.json();
+    expect(payload).toMatchObject({ ops: expect.any(Array) });
+    const body = JSON.stringify((payload as { ops: unknown[] }).ops);
+    if (me.needles.length > 0) {
+      expect(body, `pull: немає власних записів ${id}`).toContain(me.tag);
+    }
     for (const other of ids) {
       if (other === id) continue;
       if (body.includes(registry[other]!.tag))

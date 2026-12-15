@@ -9,7 +9,12 @@
  * що колись була з розсипаними seed-мапами до появи `seedFTUX`).
  */
 
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  errors,
+  expect,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 
 /** Спільний пароль QA-акаунтів живих лейнів. */
 export const QA_PASSWORD = "QaProfile#2026";
@@ -114,6 +119,7 @@ export async function goto(page: Page, route: string): Promise<void> {
   page.on("requestfinished", onDone);
   page.on("requestfailed", onDone);
   const stopTracking = () => {
+    page.off("requestfailed", onFailed);
     page.off("request", onRequest);
     page.off("requestfinished", onDone);
     page.off("requestfailed", onDone);
@@ -122,22 +128,25 @@ export async function goto(page: Page, route: string): Promise<void> {
     await page.goto(route, { waitUntil: "domcontentloaded" });
   } catch (err) {
     // Клієнтський редірект (напр. пост-signup міграція стану) може перервати
-    // щойно розпочату навігацію — `net::ERR_ABORTED`. Це не дефект застосунку,
+    // щойно розпочату навігацію — `net::ERR_ABORTED` або `NS_BINDING_ABORTED` у Firefox. Це не дефект застосунку,
     // а гонка тесту з роутером: повторюємо один раз.
-    if (!String(err).includes("ERR_ABORTED")) throw err;
+    if (!/\b(?:ERR_ABORTED|NS_BINDING_ABORTED)\b/.test(String(err))) throw err;
     await page.goto(route, { waitUntil: "domcontentloaded" });
   }
-  // `#root` порожній довше за розумний час = застосунок не змонтувався. Це не
-  // повільність: entry-чанк або вже виконався, або його статичні залежності
-  // (`vendor-react*`) померли з `net::ERR_ABORTED`, і тоді екран лишається
-  // білим назавжди. Тому спершу даємо чесний таймаут, а вже потім — reload.
-  const rootChildren = () =>
-    page.evaluate(
-      () => document.getElementById("root")?.childElementCount ?? -1,
-    );
+  // Локатор переживає заміну документа. evaluate під час редіректу кидав
+  // помилку знищеного контексту, яку раніше приймали за 15 с порожнього #root.
+  const waitForMount = () =>
+    page
+      .locator("#root > *")
+      .first()
+      .waitFor({ state: "attached", timeout: 15_000 });
   try {
-    await expect.poll(rootChildren, { timeout: 15_000 }).toBeGreaterThan(0);
-  } catch {
+    await waitForMount();
+  } catch (err) {
+    if (!(err instanceof errors.TimeoutError)) {
+      stopTracking();
+      throw err;
+    }
     // Знімок стану в момент білого екрана: без нього B1 роками лишався
     // «гонкою SW» без доказів. readyState != "complete" означає, що подія
     // `load` не настала, і старий зовнішній `boot-watchdog.js` (він чекав саме `load`) не
@@ -236,26 +245,22 @@ export async function goto(page: Page, route: string): Promise<void> {
         ),
       )}`,
     );
-    await page.reload({ waitUntil: "domcontentloaded" });
-    page.off("requestfailed", onFailed);
     stopTracking();
-    const recovered = await expect
-      .poll(rootChildren, { timeout: 15_000 })
-      .toBeGreaterThan(0)
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const recovered = await waitForMount()
       .then(() => true)
       .catch(() => false);
     throw new Error(
       `Біла сторінка на ${route}: #root лишився порожнім. ` +
         `Reload ${recovered ? "врятував" : "НЕ врятував"} екран. ` +
-        `Симптом гонки service-worker-а з бутом (аудит 2026-08-05, знахідка B1) — ` +
+        `Причину треба звірити з діагностикою завантаження (B1) — ` +
         `дивись docs/work/specs/audits/2026-08-05-browser-profile-testing.md.`,
     );
   }
-  page.off("requestfailed", onFailed);
   stopTracking();
   await expect(
     page.getByRole("link", { name: "Перейти до основного вмісту" }),
-  ).toBeAttached();
+  ).toBeAttached({ timeout: 15_000 });
 }
 
 /**
@@ -276,7 +281,7 @@ export async function reload(page: Page): Promise<void> {
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
   } catch (err) {
-    if (!String(err).includes("ERR_ABORTED")) throw err;
+    if (!/\b(?:ERR_ABORTED|NS_BINDING_ABORTED)\b/.test(String(err))) throw err;
     await page.reload({ waitUntil: "domcontentloaded" });
   }
 }

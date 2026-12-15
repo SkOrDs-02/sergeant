@@ -39,6 +39,7 @@ import {
 } from "../utils";
 import {
   findMerchantRule,
+  merchantKeyOfTransaction,
   type MerchantRule,
   type MerchantRuleIndex,
 } from "@sergeant/finyk-domain/lib/merchantRules";
@@ -47,7 +48,10 @@ import { MerchantRuleOffer } from "./MerchantRuleOffer";
 import { SilpoReceiptSection } from "./SilpoReceiptSection";
 import { TxRowCategoryPicker } from "./TxRowCategoryPicker";
 import { MerchantModelHint } from "./MerchantModelHint";
-import { useMerchantModelVerdict } from "../lib/merchantCategoryDecisions";
+import {
+  dismissMerchantModelHint,
+  useMerchantModelVerdict,
+} from "../lib/merchantCategoryDecisions";
 import { trackModelCategoryReviewed } from "../lib/merchantModelAnalytics";
 import { TxRowSplitEditor } from "./TxRowSplitEditor";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
@@ -398,6 +402,13 @@ export function BankTransactionDetailsSheet({
               onAccept={(id) => {
                 trackModelCategoryReviewed(modelVerdict, id, "hint");
                 onCategoryChange(transaction.id, id);
+              }}
+              onDismiss={() => {
+                trackModelCategoryReviewed(modelVerdict, null, "dismiss");
+                dismissMerchantModelHint(
+                  merchantKeyOfTransaction(transaction),
+                  Date.now(),
+                );
               }}
             />
           )}

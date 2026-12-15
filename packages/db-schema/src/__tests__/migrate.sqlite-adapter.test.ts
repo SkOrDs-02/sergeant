@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withSqliteClientLock } from "../migrate/sqlite.js";
 
 import { createSqliteAdapter } from "../migrate/adapters/sqlite.js";
 import type { SqliteMigrationClient } from "../migrate/adapters/sqlite.js";
@@ -61,6 +62,31 @@ function makeFakeSqlite(): FakeSqlite {
 }
 
 describe("createSqliteAdapter — серіалізація на спільному клієнті", () => {
+  it("відновлює журнал лише після завершення транзакції міграції", async () => {
+    const { client, log } = makeFakeSqlite();
+    const adapter = createSqliteAdapter(client);
+    await Promise.all([
+      adapter.applyMigration(
+        "__migrations",
+        "routine.sql",
+        "ALTER TABLE routine_habits ADD COLUMN count_target INTEGER",
+      ),
+      withSqliteClientLock(client, async () => {
+        await client.exec("BEGIN IMMEDIATE");
+        await client.exec("INSERT INTO fizruk_daily_log VALUES (1)");
+        await client.exec("COMMIT");
+      }),
+    ]);
+    expect(log).toEqual([
+      "BEGIN",
+      "ALTER",
+      "COMMIT",
+      "BEGIN",
+      "INSERT",
+      "COMMIT",
+    ]);
+  });
+
   it("не вкладає BEGIN, коли два мігратори йдуть паралельно на одному клієнті", async () => {
     const fake = makeFakeSqlite();
     // Два адаптери, як два модульні мігратори — але клієнт один і той

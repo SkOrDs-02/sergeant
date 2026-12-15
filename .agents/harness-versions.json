@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.31.0",
+  "current": "8.31.1",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1120,6 +1120,14 @@
       "releasedAt": "2026-12-15",
       "changes": [
         "AGENTS.md скорочено до правил і маршрутів (323 -> 200 рядків, 69 -> 25 КБ): конфіг харнесів у docs/start/agents/harness-config.md, хости коду й захист main у docs/operations/deploy/git-hosting.md, конвеєр деплою в docs/operations/deploy/deploy-pipeline.md, тач-таргети в apps/web/AGENTS.md, уроки ратчетів у bundle-budget-ratchet-log.md, кешування лінту в sergeant-tech-debt"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.31.1": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "REVIEW.md § 11: швидкий шлях відкату (без AI-ревю і ліміту розміру) лише для PR, чий діф дорівнює git revert мерж-коміту; звірку робить scripts/ci/pure-revert.mjs в auto-merge.yml"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

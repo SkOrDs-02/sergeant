@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import {
   expect,
   test,
@@ -33,26 +34,32 @@ const addExpense = settled(addExpenseRaw);
 const addHabit = settled(addHabitRaw);
 // Непорожня комора ховає поле вводу в аркуш за «Додати продукти»; спільний
 // хелпер знає лише інлайн-форму порожньої комори.
-const addPantryItem = settled(async (page: Page, title: string) => {
-  await goto(page, "/nutrition/pantry");
-  const input = page.getByPlaceholder("Продукт", { exact: true });
-  const openSheet = page.getByRole("button", { name: "Додати продукти" });
-  await expect(input.or(openSheet).first()).toBeVisible({ timeout: 30_000 });
-  // Аркуш відкривається з анімацією, а перший клік одразу після появи кнопки
-  // (ще до гідратації комори) інколи губився: поле так і не з'являлось, і
-  // заповнення летіло в нікуди (прогін `full-2026-11-19`, P4; окремо 5/5
-  // відкриттів, тож це таймінг харнесу, не продукт). Клік повторюємо.
-  await expect(async () => {
-    if (!(await input.isVisible())) await openSheet.click();
-    await expect(input).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
-  await input.fill(title);
-  await expect(input).toHaveValue(title);
-  const add = page.getByRole("button", { name: "Додати", exact: true }).last();
-  await expect(add).toBeEnabled();
-  await add.click();
-  await expect(visibleText(page, title)).toBeVisible();
-});
+const addPantryItem = settled(
+  async (page: Page, title: string, existing?: string) => {
+    await goto(page, "/nutrition/pantry");
+    // До гідратації непорожня комора на мить показує форму порожнього стану.
+    if (existing) await expect(visibleText(page, existing)).toBeVisible();
+    const input = page.getByPlaceholder("Продукт", { exact: true });
+    const openSheet = page.getByRole("button", { name: "Додати продукти" });
+    await expect(input.or(openSheet).first()).toBeVisible({ timeout: 30_000 });
+    // Аркуш відкривається з анімацією, а перший клік одразу після появи кнопки
+    // (ще до гідратації комори) інколи губився: поле так і не з'являлось, і
+    // заповнення летіло в нікуди (прогін `full-2026-11-19`, P4; окремо 5/5
+    // відкриттів, тож це таймінг харнесу, не продукт). Клік повторюємо.
+    await expect(async () => {
+      if (!(await input.isVisible())) await openSheet.click();
+      await expect(input).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await input.fill(title);
+    await expect(input).toHaveValue(title);
+    const add = page
+      .getByRole("button", { name: "Додати", exact: true })
+      .last();
+    await expect(add).toBeEnabled();
+    await add.click();
+    await expect(visibleText(page, title)).toBeVisible();
+  },
+);
 
 const API = "http://127.0.0.1:3000";
 const DB = process.env["VERIFY_DB"] ?? "sergeant_verification_20260928";
@@ -62,7 +69,9 @@ const RUN = Date.now().toString(36).slice(-5);
 // ---------- запис результатів ----------
 
 type Verdict = "pass" | "fail";
+const failedChecks: string[] = [];
 function record(phase: string, check: string, verdict: Verdict, detail = "") {
+  if (verdict === "fail") failedChecks.push(`${phase}: ${check}`);
   const line = {
     at: new Date().toISOString(),
     run: RUN,
@@ -111,7 +120,7 @@ function sql(query: string): string {
     "docker",
     [
       "exec",
-      "hub-postgres",
+      process.env["VERIFY_PG_CONTAINER"] ?? "hub-postgres",
       "psql",
       "-U",
       "hub",
@@ -432,9 +441,16 @@ let userId = "";
 let A: { ctx: BrowserContext; page: Page };
 let B: { ctx: BrowserContext; page: Page };
 
-test.beforeAll(() => {
-  mkdirSync(".", { recursive: true });
+test.beforeAll(({ baseURL }) => {
+  expect(new URL(baseURL!).hostname).toBe("127.0.0.1");
+  expect(DB).toMatch(/^sergeant_verif/);
+  mkdirSync(dirname(OUT), { recursive: true });
   record("meta", `run=${RUN} db=${DB} email=${email}`, "pass");
+});
+
+// Усі фази мають спільні пристрої. Збираємо повний журнал до фінального вердикту.
+test.afterAll(() => {
+  expect(failedChecks, "Невдалі перевірки живучості даних").toEqual([]);
 });
 
 test("P1 анонім: записи в усіх модулях переживають reload", async ({
@@ -564,7 +580,7 @@ test("P4 офлайн на A: запис, reload без мережі, догон
 
   await check(ph, "offline: finyk F2", () => addExpense(p, T("F2"), "22"));
   await check(ph, "offline: nutrition N2", () =>
-    addPantryItem(p, T("N2").toLowerCase()),
+    addPantryItem(p, T("N2").toLowerCase(), T("N1").toLowerCase()),
   );
   await check(ph, "offline: routine R2", () => addHabit(p, T("R2")));
   await check(ph, "offline: fizruk Z2", () => addBody(p, "82.3", T("Z2")));

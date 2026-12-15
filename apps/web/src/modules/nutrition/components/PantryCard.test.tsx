@@ -392,6 +392,32 @@ describe("PantryCard: список першим, додавання в арку�
       pantryItemsLength: 1,
     });
 
+  it("під час читання локальної комори не ховає розпочатий ввід", () => {
+    const upsertItem = vi.fn();
+    function Fixture({ loaded }: { loaded: boolean }) {
+      const [name, setName] = useState("");
+      return (
+        <Card
+          {...(loaded ? filled() : baseProps())}
+          newItemName={name}
+          setNewItemName={setName}
+          upsertItem={upsertItem}
+        />
+      );
+    }
+    const { rerender } = render(<Fixture loaded={false} />);
+    const field = screen.getByPlaceholderText("Продукт");
+    field.focus();
+    fireEvent.change(field, { target: { value: "Вода" } });
+    rerender(<Fixture loaded />);
+    expect(screen.getByText("Молоко")).toBeVisible();
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Вода");
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(upsertItem).toHaveBeenCalledExactlyOnceWith("Вода");
+    expect(screen.queryByPlaceholderText("Продукт")).not.toBeInTheDocument();
+  });
+
   it("наповнена комора не показує форму інлайн, а «Додати» відкриває аркуш із фокусом у полі", () => {
     render(<Card {...filled()} />);
     expect(screen.queryByPlaceholderText("Продукт")).not.toBeInTheDocument();

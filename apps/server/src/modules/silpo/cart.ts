@@ -434,6 +434,33 @@ export interface CartSelectionInput {
   quantity: number;
 }
 
+/** Скільки позицій іде в один виклик `silpo_add_or_update_cart_products`. */
+export const APPLY_CHUNK_SIZE = 20;
+
+/**
+ * Один товар один раз: два рядки списку, що зійшлись на той самий товар,
+ * дають суму кількостей (REPLACE-запис інакше лишив би лише останню). Кількість
+ * округлюється до грама чи тисячної штуки, щоб у Сільпо не їхав float-шум
+ * на кшталт 0.30000000000000004.
+ */
+export function mergeApplyLines(
+  decoded: Array<{ ref: SelectionRef; quantity: number }>,
+): Array<{ ref: SelectionRef; quantity: number }> {
+  const byProduct = new Map<string, { ref: SelectionRef; quantity: number }>();
+  for (const line of decoded) {
+    const key = `${line.ref.productId}|${line.ref.companyId}|${line.ref.branchId}`;
+    const prev = byProduct.get(key);
+    byProduct.set(key, {
+      ref: line.ref,
+      quantity: (prev?.quantity ?? 0) + line.quantity,
+    });
+  }
+  return [...byProduct.values()].map((l) => ({
+    ref: l.ref,
+    quantity: Math.round(l.quantity * 1000) / 1000 || l.quantity,
+  }));
+}
+
 function makeApplySelections(
   decoded: Array<{ ref: SelectionRef; quantity: number }>,
 ): (accessToken: string) => Promise<McpResult<NormalizedCart>> {
@@ -459,29 +486,36 @@ function makeApplySelections(
     // `addQuantity: false` — REPLACE, not accumulate: confirm-before-write
     // means exactly these positions land in the cart, nothing on top of
     // whatever was already there.
-    const addResult = await callMcpTool({
-      accessToken,
-      toolName: "silpo_add_or_update_cart_products",
-      args: {
-        shoppingCartId,
-        products: decoded.map(({ ref, quantity }) => ({
-          productId: ref.productId,
-          companyId: ref.companyId,
-          branchId: ref.branchId,
-          quantity,
-          addQuantity: false,
-        })),
-      },
-      schema: z.unknown(),
-    });
-    if (!addResult.ok) {
-      if (addResult.error.kind !== "protocol_error") return addResult;
-      const argsShape = describeApplyArgs(
-        shoppingCartId,
-        decoded,
-        cartRef.data.exists,
-      );
-      return { ok: false, error: { ...addResult.error, argsShape } };
+    //
+    // Пачками по APPLY_CHUNK_SIZE: 2026-12-15 запис 35 позицій одним викликом
+    // Сільпо відкинув як -32602, а їхній пошук має стелю 30 на виклик.
+    const lines = mergeApplyLines(decoded);
+    for (let i = 0; i < lines.length; i += APPLY_CHUNK_SIZE) {
+      const chunk = lines.slice(i, i + APPLY_CHUNK_SIZE);
+      const addResult = await callMcpTool({
+        accessToken,
+        toolName: "silpo_add_or_update_cart_products",
+        args: {
+          shoppingCartId,
+          products: chunk.map(({ ref, quantity }) => ({
+            productId: ref.productId,
+            companyId: ref.companyId,
+            branchId: ref.branchId,
+            quantity,
+            addQuantity: false,
+          })),
+        },
+        schema: z.unknown(),
+      });
+      if (!addResult.ok) {
+        if (addResult.error.kind !== "protocol_error") return addResult;
+        const argsShape = `${describeApplyArgs(
+          shoppingCartId,
+          chunk,
+          cartRef.data.exists,
+        )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${Math.ceil(lines.length / APPLY_CHUNK_SIZE)} merged=${decoded.length - lines.length}`;
+        return { ok: false, error: { ...addResult.error, argsShape } };
+      }
     }
 
     // Tool contract mandates verifying via `silpo_get_shopping_cart_by_id`

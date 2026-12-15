@@ -71,7 +71,9 @@ export interface SqliteMigrationClient {
  */
 const clientLocks = new WeakMap<SqliteMigrationClient, Promise<void>>();
 
-function withClientLock<T>(
+// Пакет запису воркера теж відкриває транзакцію. Він має ділити чергу
+// з applyMigration на тому самому клієнті, зокрема під час відновлення журналу.
+export function withSqliteClientLock<T>(
   client: SqliteMigrationClient,
   task: () => Promise<T>,
 ): Promise<T> {
@@ -122,14 +124,14 @@ export function createSqliteAdapter(
 
     async applyMigration(tableName, name, sql) {
       const ident = quoteIdentifier(tableName);
-      // Серіалізовано по клієнту — див. `withClientLock` вище.
-      return withClientLock(client, async () => {
+      // Серіалізовано по клієнту — див. `withSqliteClientLock` вище.
+      return withSqliteClientLock(client, async () => {
         await client.exec("BEGIN");
         try {
           // AI-DANGER: перевірка лежить УСЕРЕДИНІ транзакції, а не
           // покладається на `appliedSet`, який раннер зняв ДО циклу.
           //
-          // `withClientLock` серіалізує по обʼєкту клієнта, а не по фізичній
+          // `withSqliteClientLock` серіалізує по обʼєкту клієнта, а не по фізичній
           // базі, тож два різні хендли на ОДНУ БД мають два незалежні замки.
           // Так буває у двох штатних станах: kvvfs-фолбек (старий iOS Safari)
           // тримає всі партиції в одному фізичному файлі, а перемикання

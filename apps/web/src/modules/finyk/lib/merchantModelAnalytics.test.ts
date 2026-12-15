@@ -43,4 +43,16 @@ describe("modelCategoryReviewPayload", () => {
         ?.confidence_bucket,
     ).toBe("lt50");
   });
+
+  it("«Не те» на підказці пише як dismissed без вибору", () => {
+    expect(modelCategoryReviewPayload(hint, null, "dismiss")).toEqual({
+      mode: "suggestion",
+      outcome: "dismissed",
+      model_category: "home",
+      chosen_kind: "none",
+      chosen_category: null,
+      confidence_bucket: "50_80",
+    });
+    expect(modelCategoryReviewPayload(auto, null, "dismiss")).toBeNull();
+  });
 });

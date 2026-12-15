@@ -1,8 +1,8 @@
 /**
  * Status: Active
  *
- * Подія `finyk_model_category_reviewed`: людина прийняла підказку моделі
- * або змінила категорію, яку модель поставила сама (спека
+ * Подія `finyk_model_category_reviewed`: людина прийняла підказку моделі,
+ * відхилила її («Не те») або змінила категорію, яку модель поставила сама (спека
  * `docs/work/specs/finyk-smart-categorization.md`, ризик 3). Контракт
  * payload описано в `analyticsEvents.valueLoops.ts` §4.
  */
@@ -20,9 +20,9 @@ const BUILTIN_IDS: ReadonlySet<string> = new Set([
 
 export type ModelCategoryReviewPayload = {
   mode: "auto" | "suggestion";
-  outcome: "accepted" | "corrected";
+  outcome: "accepted" | "corrected" | "dismissed";
   model_category: string;
-  chosen_kind: "builtin" | "custom" | "cleared";
+  chosen_kind: "builtin" | "custom" | "cleared" | "none";
   chosen_category: string | null;
   confidence_bucket: "lt50" | "50_80" | "gte80";
 };
@@ -43,8 +43,20 @@ function confidenceBucket(
 export function modelCategoryReviewPayload(
   verdict: MerchantModelVerdict,
   chosen: string | null,
-  via: "hint" | "picker",
+  via: "hint" | "picker" | "dismiss",
 ): ModelCategoryReviewPayload | null {
+  if (via === "dismiss") {
+    // Хрестик є лише на невпевненій підказці; категорію він не міняє.
+    if (verdict.auto) return null;
+    return {
+      mode: "suggestion",
+      outcome: "dismissed",
+      model_category: verdict.categoryId,
+      chosen_kind: "none",
+      chosen_category: null,
+      confidence_bucket: confidenceBucket(verdict.confidence),
+    };
+  }
   let outcome: ModelCategoryReviewPayload["outcome"];
   if (via === "hint") {
     if (chosen !== verdict.categoryId) return null;
@@ -69,7 +81,7 @@ export function modelCategoryReviewPayload(
 export function trackModelCategoryReviewed(
   verdict: MerchantModelVerdict | null,
   chosen: string | null,
-  via: "hint" | "picker",
+  via: "hint" | "picker" | "dismiss",
 ): void {
   if (!verdict) return;
   const payload = modelCategoryReviewPayload(verdict, chosen, via);

@@ -8,68 +8,19 @@
  *
  * Status: Scaffolded (тимчасовий інструмент прогону, не гейт).
  */
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { ROUTES } from "./routes";
 import AxeBuilder from "@axe-core/playwright";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { seedFTUX, type FtuxSeedMode } from "../utils/seedFTUX";
+import { seedFTUX } from "../utils/seedFTUX";
 import { seedRichBackup } from "../utils/richBackup";
 import { FLOOR_SELECTOR, mockApi } from "../mobile/audit";
 
 const OUT = process.env["SWEEP_OUT"] ?? "/tmp/sergeant-sweep/report.jsonl";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
-
-interface RouteCase {
-  id: string;
-  path: string;
-  seed?: FtuxSeedMode;
-}
-
-const ROUTES: readonly RouteCase[] = [
-  // Hub shell
-  { id: "HUB", path: "/" },
-  { id: "HUB_REPORTS", path: "/?tab=reports" },
-  { id: "HUB_SETTINGS_TAB", path: "/?tab=settings" },
-  { id: "HUB_PRE_FTUX", path: "/", seed: "pre-ftux" },
-  { id: "WELCOME", path: "/welcome", seed: "cold" },
-  // Finyk — п'ять сторінок з finykRouter.ts
-  { id: "FINYK_OVERVIEW", path: "/finyk" },
-  { id: "FINYK_TRANSACTIONS", path: "/finyk/transactions" },
-  { id: "FINYK_BUDGETS", path: "/finyk/budgets" },
-  { id: "FINYK_ANALYTICS", path: "/finyk/analytics" },
-  { id: "FINYK_ASSETS", path: "/finyk/assets" },
-  // Fizruk — з fizrukRouter.ts
-  { id: "FIZRUK_DASHBOARD", path: "/fizruk" },
-  { id: "FIZRUK_ATLAS", path: "/fizruk/atlas" },
-  { id: "FIZRUK_WORKOUTS", path: "/fizruk/workouts" },
-  { id: "FIZRUK_PROGRESS", path: "/fizruk/progress" },
-  { id: "FIZRUK_MEASUREMENTS", path: "/fizruk/measurements" },
-  { id: "FIZRUK_PROGRAMS", path: "/fizruk/programs" },
-  { id: "FIZRUK_BODY", path: "/fizruk/body" },
-  { id: "FIZRUK_HISTORY", path: "/fizruk/history" },
-  { id: "FIZRUK_CATALOG", path: "/fizruk/catalog" },
-  { id: "FIZRUK_TEMPLATES", path: "/fizruk/templates" },
-  // Nutrition — з nutritionRouter.ts
-  { id: "NUTRITION_START", path: "/nutrition" },
-  { id: "NUTRITION_PANTRY", path: "/nutrition/pantry" },
-  { id: "NUTRITION_LOG", path: "/nutrition/log" },
-  { id: "NUTRITION_MENU", path: "/nutrition/menu" },
-  // Routine — з routineRouter.ts
-  { id: "ROUTINE_CALENDAR", path: "/routine" },
-  { id: "ROUTINE_HABITS", path: "/routine/habits" },
-  { id: "ROUTINE_STATS", path: "/routine/stats" },
-  // Core surfaces
-  { id: "INSIGHTS", path: "/insights" },
-  { id: "SETTINGS", path: "/settings" },
-  { id: "ASSISTANT", path: "/assistant" },
-  { id: "CHAT", path: "/chat" },
-  { id: "PRICING", path: "/pricing" },
-  { id: "SIGN_IN", path: "/sign-in" },
-  { id: "STATUS", path: "/status" },
-  { id: "NOT_FOUND", path: "/zzz-no-such-route" },
-];
 
 test.describe.configure({ mode: "serial" });
 
@@ -147,14 +98,25 @@ for (const routeCase of ROUTES) {
     // який уже приземлився, інакше opacity предка підробляє контраст.
     // Наповнений акаунт на dev-сервері тримає скелетон модуля ~10 с
     // (трансформація чанків плюс читання SQLite), порожній укладається в 2.
-    await page
-      .locator('[aria-busy="true"]')
-      .first()
-      .waitFor({
-        state: "hidden",
-        timeout: process.env["SWEEP_RICH"] === "1" ? 20_000 : 8_000,
-      })
-      .catch(() => undefined);
+    if (!navError) {
+      try {
+        await page
+          .locator('[aria-busy="true"]:visible')
+          .first()
+          .waitFor({
+            state: "hidden",
+            timeout: process.env["SWEEP_RICH"] === "1" ? 20_000 : 8_000,
+          });
+        // Скелетон Фізрука має role=status без aria-busy.
+        if (routeCase.id === "FIZRUK_DASHBOARD") {
+          await page
+            .getByRole("status", { name: "Завантаження дашборду" })
+            .waitFor({ state: "hidden", timeout: 20_000 });
+        }
+      } catch (err) {
+        navError = String(err).slice(0, 300);
+      }
+    }
     await page
       .evaluate(async () => {
         const deadline = performance.now() + 3_000;
@@ -316,6 +278,12 @@ for (const routeCase of ROUTES) {
         richSeed,
       })}\n`,
       "utf8",
+    );
+    // Спершу зберігаємо докази, тоді відхиляємо непридатний замір.
+    expect(navError).toBeNull();
+    expect(metrics).toMatchObject({ rootEmpty: false });
+    expect(axeViolations).not.toContainEqual(
+      expect.objectContaining({ axeError: expect.any(String) }),
     );
   });
 }

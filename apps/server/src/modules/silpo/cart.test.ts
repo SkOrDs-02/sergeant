@@ -33,6 +33,7 @@ vi.mock("../../obs/logger.js", () => ({
 }));
 
 import {
+  APPLY_CHUNK_SIZE,
   applyCart,
   buildPreviewResults,
   clearCart,
@@ -628,6 +629,43 @@ describe("applyCart", () => {
           addQuantity: false,
         },
       ],
+    });
+  });
+
+  it("пише пачками по APPLY_CHUNK_SIZE і зливає однакові товари", async () => {
+    passThroughAccessToken();
+    mocks.callMcpTool.mockImplementation(
+      async ({ toolName }: { toolName: string }) => {
+        if (toolName === "silpo_get_my_shopping_cart") {
+          return { ok: true, data: { shoppingCartId: "cart-1" } };
+        }
+        if (toolName === "silpo_add_or_update_cart_products") {
+          return { ok: true, data: { success: true } };
+        }
+        return { ok: true, data: { cart: { shipments: [] } } };
+      },
+    );
+
+    const selections = Array.from({ length: APPLY_CHUNK_SIZE + 5 }, (_, i) => ({
+      lagerId: encodeLagerId({ ...REF, productId: `p-${i}` }),
+      quantity: 1,
+    }));
+    selections.push({
+      lagerId: encodeLagerId({ ...REF, productId: "p-0" }),
+      quantity: 0.1 + 0.2,
+    });
+    await applyCart("user-1", selections);
+
+    const adds = mocks.callMcpTool.mock.calls
+      .map((c) => c[0])
+      .filter((a) => a.toolName === "silpo_add_or_update_cart_products");
+    expect(adds.map((a) => a.args.products.length)).toEqual([
+      APPLY_CHUNK_SIZE,
+      5,
+    ]);
+    expect(adds[0].args.products[0]).toMatchObject({
+      productId: "p-0",
+      quantity: 1.3,
     });
   });
 

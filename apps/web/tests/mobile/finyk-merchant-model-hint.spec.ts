@@ -112,3 +112,43 @@ test("Фінік: підказка моделі для «Іншого» став
     sheet.getByRole("button", { name: /^Завжди так для / }),
   ).toBeVisible();
 });
+
+test("Фінік: «Не те» ховає підказку моделі для мерчанта", async ({ page }) => {
+  test.setTimeout(150_000);
+  await seedFTUX(page, "post-ftux");
+  const calls: ResolveCall[] = [];
+  await mockResolve(page, calls);
+  await applyScenario(
+    page,
+    "finyk-month",
+    "/finyk/transactions",
+    worldWithOtherMerchant(),
+  );
+  await expect
+    .poll(() => calls.flatMap((c) => c.descriptions), { timeout: 30_000 })
+    .toContain(MERCHANT);
+
+  const row = page.getByRole("button").filter({ hasText: MERCHANT }).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.click();
+
+  const sheet = page.getByRole("dialog");
+  const hint = sheet.getByTestId("merchant-model-suggestion");
+  await expect(hint).toBeVisible({ timeout: 15_000 });
+  await hint.getByRole("button", { name: /^Не те/ }).click();
+
+  // Категорію не поставлено: підказка зникла, правило не пропонується.
+  await expect(hint).toBeHidden();
+  await expect(
+    sheet.getByRole("button", { name: /^Завжди так для / }),
+  ).toHaveCount(0);
+
+  // Після перезавантаження відхилення тримається.
+  await page.reload();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByTestId("merchant-model-suggestion"),
+  ).toHaveCount(0);
+});
