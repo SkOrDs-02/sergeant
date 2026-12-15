@@ -243,6 +243,14 @@ describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
     );
   });
 
+  it("слово-маркер без двокрапки це прізвище, а не межа імені", () => {
+    expect(redactTransferParties("Від: Іван Платник")).toBe(`Від: ${P}`);
+    expect(redactTransferParties("Кому: Олена Переказ, дякую")).toBe(
+      `Кому: ${P}, дякую`,
+    );
+    expect(redactTransferParties("From: To Lam")).toBe(`From: ${P}`);
+  });
+
   it("ідемпотентне", () => {
     const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
     expect(once).toBe(`Від: ${P}, Кому: ${P}`);
