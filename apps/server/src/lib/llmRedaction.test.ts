@@ -218,6 +218,31 @@ describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
     expect(redactTransferParties(text)).toBe(`Від: ТОВ Сільпо-Фуд, Кому: ${P}`);
   });
 
+  it("два маркери поспіль без розділювача: друге імʼя не лишається", () => {
+    expect(redactTransferParties("Від: Олена Ш. Кому: Іван Петренко")).toBe(
+      `Від: ${P} Кому: ${P}`,
+    );
+    expect(redactTransferParties("Від: Олена Коваль Отримувач: Іван П.")).toBe(
+      `Від: ${P} Отримувач: ${P}`,
+    );
+    expect(redactTransferParties("Кому: Іван Петренко Переказ від Олега")).toBe(
+      `Кому: ${P} Переказ від ${P}`,
+    );
+  });
+
+  it("бізнес, а за ним маркер без розділювача: людина не ховається в назві", () => {
+    const text = "Від: ТОВ Сільпо Кому: Олена Ш.";
+    expect(hasTransferParty(text)).toBe(true);
+    expect(redactTransferParties(text)).toBe(`Від: ТОВ Сільпо Кому: ${P}`);
+  });
+
+  it("прізвище, що починається як маркер, лишається частиною імені", () => {
+    expect(redactTransferParties("From: John Toms")).toBe(`From: ${P}`);
+    expect(redactTransferParties("Кому: Олена Відправникова")).toBe(
+      `Кому: ${P}`,
+    );
+  });
+
   it("ідемпотентне", () => {
     const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
     expect(once).toBe(`Від: ${P}, Кому: ${P}`);
