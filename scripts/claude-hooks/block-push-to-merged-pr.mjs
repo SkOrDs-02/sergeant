@@ -20,7 +20,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MAIN = /^(main|master)$/;
@@ -47,7 +47,9 @@ export function pushTargets(command) {
     let i = g + 1;
     let dir = null;
     while (i < t.length && t[i].startsWith("-")) {
-      if (t[i] === "-C") dir = t[i + 1] ?? null;
+      // Кілька `-C` застосовуються послідовно, як у самого git.
+      if (t[i] === "-C" && t[i + 1])
+        dir = dir && !isAbsolute(t[i + 1]) ? join(dir, t[i + 1]) : t[i + 1];
       i += t[i] === "-C" || t[i] === "-c" ? 2 : 1;
     }
     if (t[i] !== "push") continue;
