@@ -71,7 +71,7 @@ If two surfaces overlap (e.g. web + e2e), load the **owner** first. Full catalog
 
 ## Quick commands
 
-`pnpm check` = `pnpm format:check && pnpm lint && pnpm check:typecheck-and-test && pnpm build` (`turbo run typecheck test --concurrency=2`). Той самий ланцюжок біжить у джобі `check` на кожному PR і push у `main`.
+`pnpm check` = `pnpm check:ci` (`format:check`, `lint`, `check:typecheck-and-test`, `build`) + `check-e2e-seed-boundary.mjs`. Той самий ланцюжок біжить у джобі `check` на кожному PR і push у `main`.
 
 ```bash
 pnpm install --frozen-lockfile        # exact deps from lockfile (Hard Rule, see CONTRIBUTING.md)
@@ -79,7 +79,7 @@ pnpm dev:db                           # docker postgres + run migrations
 pnpm dev:server                       # backend  → http://localhost:3000
 pnpm dev:web                          # frontend → http://localhost:5173
 
-pnpm format:check && pnpm lint && pnpm check:typecheck-and-test && pnpm build  # = pnpm check
+pnpm format:check && pnpm lint && pnpm check:typecheck-and-test && pnpm build  # = pnpm check:ci
 pnpm --filter @sergeant/web test      # focus a single workspace
 ```
 

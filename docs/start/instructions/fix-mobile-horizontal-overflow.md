@@ -30,7 +30,7 @@
 ## 1. Відтворити й заміряти, а не вгадувати
 
 ```bash
-pnpm --filter @sergeant/web e2e:mobile          # блокуючий PR-гейт, coarse pointer
+pnpm --filter @sergeant/web e2e:mobile          # coarse pointer; у CI щопонеділка і вручну, не на PR, тож проганяй локально
 ```
 
 Спек ходить по списку `ROUTES` у [`mobile-ui-audit.spec.ts`](../../../apps/web/tests/mobile/mobile-ui-audit.spec.ts). **Твоєї поверхні там може не бути**, і це найчастіша причина, чому баг доїхав до людини: гейт зелений не тому, що все добре, а тому, що рядок, який розпирає трек, у steady-state не рендериться взагалі (порожня комора, згорнутий аркуш, форма за кнопкою). Тоді:

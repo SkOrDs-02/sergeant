@@ -111,7 +111,9 @@ gh pr create --base main --title "fix(<scope>): <subject>" --body-file <запо
 #    - АБО merge through admin-bypass і одразу post у Telegram з посиланням на PR
 #    - повний flow → docs/start/instructions/hotfix-prod-regression.md
 
-# 3. Автодеплою немає — викотити вручну після merge (docs/operations/deploy/deploy-pipeline.md):
+# 3. Прод оновлюється сам (Vercel з main, бекенд через deploy-api після зеленого CI).
+#    Спершу pnpm deploy:status; вручну лише якщо автодеплой пропущено чи впав
+#    (docs/operations/deploy/deploy-pipeline.md):
 pnpm deploy:api -- --yes   # server-side build на Coolify, ~4 хв; без --yes лише прев'ю
 pnpm deploy:web -- --yes   # локальний Vercel CLI, прямо в прод; без --yes лише прев'ю
 
