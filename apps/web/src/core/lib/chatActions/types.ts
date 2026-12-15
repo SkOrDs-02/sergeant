@@ -98,6 +98,8 @@ import type {
   ApplyReceiptToPantryAction,
   CheckShoppingItemAction,
   RemoveShoppingItemAction,
+  BuildShoppingListAction,
+  AddToSilpoCartAction,
   QueryRecipesAction,
   DeleteRecipeAction,
   LogRecipeAction,
@@ -243,6 +245,8 @@ export type {
   ApplyReceiptToPantryAction,
   CheckShoppingItemAction,
   RemoveShoppingItemAction,
+  BuildShoppingListAction,
+  AddToSilpoCartAction,
   QueryRecipesAction,
   DeleteRecipeAction,
   LogRecipeAction,
@@ -371,6 +375,8 @@ export type ChatAction =
   | ApplyReceiptToPantryAction
   | CheckShoppingItemAction
   | RemoveShoppingItemAction
+  | BuildShoppingListAction
+  | AddToSilpoCartAction
   | QueryRecipesAction
   | DeleteRecipeAction
   | LogRecipeAction

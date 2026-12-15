@@ -154,8 +154,9 @@ export function computeWorkoutKcalBurned(
   weightKg: number | null | undefined,
 ): number | null {
   if (!workout) return null;
-  if (typeof workout.kcalBurned === "number" && workout.kcalBurned > 0) {
-    return workout.kcalBurned;
+  const stored = workout.kcalBurned;
+  if (typeof stored === "number" && Number.isFinite(stored) && stored > 0) {
+    return stored;
   }
   const items = (workout.items ?? []) as KcalItem[];
   if (items.length === 0) return null;

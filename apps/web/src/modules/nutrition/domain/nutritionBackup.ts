@@ -3,6 +3,7 @@
  * Status: Active
  */
 import {
+  isValidDayKey,
   normalizeNutritionPrefs,
   normalizeWaterLog,
   type WaterLog,
@@ -145,10 +146,13 @@ function normalizePantryItem(x: unknown): NutritionBackupPantryItem | null {
   const rec = x as Record<string, unknown>;
   const name = safeString(rec["name"], "").trim();
   if (!name) return null;
-  const qty =
+  // Відʼємна кількість не буває: канон `parsePantryQty` (>= 0 або null), бо
+  // залишок комори виводиться з qty, і мінус зіпсував би його.
+  const rawQty =
     rec["qty"] == null || rec["qty"] === ""
       ? null
       : safeNumber(rec["qty"], null);
+  const qty = rawQty != null && rawQty < 0 ? null : rawQty;
   const unit =
     rec["unit"] == null || rec["unit"] === ""
       ? null
@@ -188,6 +192,36 @@ function normalizePrefs(x: unknown): NutritionPrefs {
   return normalizeNutritionPrefs(x);
 }
 
+/**
+ * Однакові або порожні id комор зливалися б в одну (диф-записувач ключується
+ * за id, виграє остання), і позиції решти пропадали б мовчки.
+ */
+function normalizeBackupPantries(raw: unknown): NutritionBackupPantry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: NutritionBackupPantry[] = [];
+  for (const x of raw) {
+    const pantry = normalizePantry(x);
+    if (!pantry) continue;
+    let id = pantry.id;
+    for (let n = out.length; seen.has(id); n += 1) {
+      id = `p_${Date.now()}_${n}`;
+    }
+    seen.add(id);
+    out.push(id === pantry.id ? pantry : { ...pantry, id });
+  }
+  return out;
+}
+
+/** Лог із файлу без днів, яких немає в календарі (`2026-02-30`, `2026-13-45`). */
+function normalizeBackupLog(raw: unknown): NutritionLog {
+  return Object.fromEntries(
+    Object.entries(normalizeNutritionLog(raw)).filter(([day]) =>
+      isValidDayKey(day),
+    ),
+  );
+}
+
 export function buildNutritionBackupPayload(): NutritionBackupPayload {
   // Stage 8 PR #057n-tombstone: all four reads now hit the SQLite
   // warm cache (populated at boot by `useNutritionSqliteReadBoot`),
@@ -210,11 +244,7 @@ export function buildNutritionBackupPayload(): NutritionBackupPayload {
     exportedAt: new Date().toISOString(),
     data: {
       stateSchemaVersion: 1,
-      pantries: Array.isArray(pantries)
-        ? pantries
-            .map(normalizePantry)
-            .filter((v): v is NutritionBackupPantry => v != null)
-        : [],
+      pantries: normalizeBackupPantries(pantries),
       activePantryId: activePantryId || "home",
       prefs: normalizePrefs(prefs),
       log: log && typeof log === "object" && !Array.isArray(log) ? log : {},
@@ -250,11 +280,7 @@ function parseNutritionBackupPayload(payload: unknown): {
     throw new Error("Некоректні дані бекапу харчування.");
   }
 
-  const pantries = Array.isArray(data["pantries"])
-    ? data["pantries"]
-        .map(normalizePantry)
-        .filter((v): v is NutritionBackupPantry => v != null)
-    : [];
+  const pantries = normalizeBackupPantries(data["pantries"]);
   const activePantryId = safeString(data["activePantryId"], "home") || "home";
   const prefs = normalizePrefs(data["prefs"]);
   const log = data["log"];
@@ -325,7 +351,7 @@ export function applyNutritionBackupPayload(
     typeof data["log"] === "object" &&
     !Array.isArray(data["log"])
   ) {
-    persistNutritionLog(normalizeNutritionLog(data["log"]), NUTRITION_LOG_KEY);
+    persistNutritionLog(normalizeBackupLog(data["log"]), NUTRITION_LOG_KEY);
   }
   if (data["water"] != null) saveWaterLog(data["water"]);
   return applyNutritionBackupSections(sections, mode);
@@ -405,7 +431,7 @@ function mergeNutritionBackup(file: {
 
   const incomingLog =
     file.log && typeof file.log === "object" && !Array.isArray(file.log)
-      ? normalizeNutritionLog(file.log)
+      ? normalizeBackupLog(file.log)
       : null;
   if (!incomingLog) return;
   const currentLog = loadNutritionLog(NUTRITION_LOG_KEY);

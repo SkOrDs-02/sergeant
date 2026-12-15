@@ -9,6 +9,7 @@ import {
   AMOUNT_MINOR_MAX,
   RECEIPT_ITEM_NAME_MAX_LEN,
   RECEIPT_ITEM_QTY_ABS_MAX,
+  RECEIPT_PURCHASED_AT_MIN_MS,
   RECEIPT_STORE_MAX_LEN,
 } from "@sergeant/shared";
 import { validateImageBase64 } from "../../../lib/imageMagic.js";
@@ -147,7 +148,7 @@ export function normalizeVisionResult(raw: unknown): ReceiptDraft {
   // всього запиту чи криво "нормалізовану" Date.UTC-дату: review-екран
   // усе одно редагований (спека § Review-екран обовʼязковий), користувач
   // виправить дату вручну за потреби.
-  const purchasedAt = validDate
+  const wallClockUtc = validDate
     ? kyivWallClockToUtc({
         year: validDate.year,
         month: validDate.month,
@@ -156,7 +157,13 @@ export function normalizeVisionResult(raw: unknown): ReceiptDraft {
         minute: validTime.minute,
         second: 0,
       })
-    : new Date();
+    : null;
+  // Київ у 1970 році жив на +03:00, тож «1970-01-01 01:00» це ще 1969 рік
+  // за UTC і нижче межі схеми draft-у: така дата нечитабельна так само.
+  const purchasedAt =
+    wallClockUtc && wallClockUtc.getTime() >= RECEIPT_PURCHASED_AT_MIN_MS
+      ? wallClockUtc
+      : new Date();
 
   const rawItems = Array.isArray(obj["items"])
     ? (obj["items"] as unknown[])

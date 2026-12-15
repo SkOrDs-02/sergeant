@@ -377,7 +377,14 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // /finyk/merchant-categories/resolve`); росте й `expectedRoutes`. На
     // провайдері не реплеїться (потрібні таблиця кешу й резолвер моделі):
     // поведінку тримає `modules/finyk/merchantCategory/handler.test.ts`.
-    expect(pact.interactions).toHaveLength(119);
+    // 122, не 119: +3 інтеракції на НОВИХ маршрутах спільної бази продуктів
+    // і фото етикетки (spec nutrition-shared-products: `PUT
+    // /nutrition/contributions/:barcode`, `POST .../report`, `POST
+    // /nutrition/analyze-label`); росте й `expectedRoutes`. На провайдері не
+    // реплеїться (таблиці внесків, виклик моделі): поведінку тримають
+    // `modules/nutrition/productContributions.test.ts`, `analyze-label.test.ts`
+    // і `http/crossUserIsolation.test.ts`.
+    expect(pact.interactions).toHaveLength(122);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -489,6 +496,10 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/chat/attachments/recognize",
       // таблиці тренувань із чату: 2 інтеракції / 1 маршрут
       "POST /api/v1/chat/attachments/table",
+      // спільна база продуктів і фото етикетки: 3 інтеракції / 3 маршрути
+      "PUT /api/v1/nutrition/contributions/4820222760249",
+      "POST /api/v1/nutrition/contributions/4820222760249/report",
+      "POST /api/v1/nutrition/analyze-label",
     ]);
     const actualRoutes = new Set(
       pact.interactions.map((i) => `${i.request.method} ${i.request.path}`),
@@ -552,6 +563,7 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       sergeantNudges: boolean;
       pushDailyCap: number;
       healthDataConsent: boolean;
+      aiTrainingConsent: boolean;
       activeModules: string[] | null;
       hubPrefs: Record<string, unknown> | null;
       timeZone: string | null;
@@ -573,6 +585,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
           sergeant_nudges: expected.sergeantNudges,
           push_daily_cap: expected.pushDailyCap,
           health_data_consent: expected.healthDataConsent,
+          // Міграція 189: згода на збір фото для навчання моделі.
+          ai_training_consent: expected.aiTrainingConsent,
           // Nullable-колонка без DEFAULT (міграція 116): персона pact-а
           // ще не робила вибору модулів, тож `pg` віддає `null`, а
           // серіалізатор — `activeModules: null` («сервер не знає

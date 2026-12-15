@@ -211,6 +211,12 @@ export function mergeItemsDetailed(
       Number.isFinite(Number(it.qty))
         ? Number(it.qty)
         : null;
+    // Від'ємна кількість (повернення в чеку) не віднімає з комори: списання
+    // йде лише через журнал consume, а не через поповнення.
+    if (rawQty != null && rawQty < 0) {
+      record("noop", null, null, null);
+      continue;
+    }
     const rawUnit = it?.unit ? normalizeUnit(it.unit) : null;
     const incomingSources: readonly PantryItemSource[] = Array.isArray(
       it?.sources,

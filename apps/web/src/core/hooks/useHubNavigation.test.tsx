@@ -99,6 +99,39 @@ describe("useHubNavigation", () => {
     expect(result.current.activeModule).toBeNull();
   });
 
+  // Репорт власника 2026-12-15: «додому» з модуля секунду мовчало, потім
+  // знову показувало модуль, і лише тоді хаб. Стан більше не ставиться
+  // вручну всередині власного view transition: `activeModule` має
+  // злітати разом із маршрутом, з URL.
+  it("goToHub веде на / і знімає активний модуль разом із маршрутом", () => {
+    const { Wrapper, locationRef } = makeWrapper(["/routine"]);
+    const { result } = renderHook<HubNavigation, void>(
+      () => useHubNavigation(),
+      { wrapper: Wrapper },
+    );
+    expect(result.current.activeModule).toBe("routine");
+
+    act(() => result.current.goToHub());
+
+    expect(locationRef.current?.pathname).toBe("/");
+    expect(result.current.activeModule).toBeNull();
+    expect(result.current.moduleAnimClass).toBe("hub-enter");
+  });
+
+  it("openModule виставляє модуль із маршруту", () => {
+    const { Wrapper, locationRef } = makeWrapper(["/"]);
+    const { result } = renderHook<HubNavigation, void>(
+      () => useHubNavigation(),
+      { wrapper: Wrapper },
+    );
+
+    act(() => result.current.openModule("fizruk", { hash: "log" }));
+
+    expect(locationRef.current?.pathname).toBe("/fizruk/log");
+    expect(result.current.activeModule).toBe("fizruk");
+    expect(result.current.moduleAnimClass).toBe("module-enter");
+  });
+
   describe("openModule — MODULE_OPENED (базова лінія перед віссю дії хабу)", () => {
     beforeEach(() => trackEventMock.mockClear());
 

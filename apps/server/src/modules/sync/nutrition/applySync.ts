@@ -12,6 +12,7 @@ import {
 } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
 import { applyIfNewer } from "../applySync-helpers.js";
+import { ROW_ID_MAX_LEN } from "./idBound.js";
 
 // data-04: applier prefs винесено в окремий файл (ліміт 600 рядків), реекспорт
 // лишає імпорти `./applySync.js` робочими.
@@ -35,6 +36,9 @@ export async function applyNutritionMeals(
   const row = op.row;
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };
@@ -204,6 +208,9 @@ export async function applyNutritionPantries(
   const row = op.row;
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };
@@ -300,6 +307,9 @@ export async function applyNutritionPantryItems(
   const row = op.row;
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };
@@ -342,6 +352,9 @@ export async function applyNutritionPantryItems(
     typeof row["pantry_id"] === "string" ? row["pantry_id"] : null;
   if (!pantryId) {
     return { status: "rejected", reason: "missing_pantry_id" };
+  }
+  if (!isWithinTextBound(pantryId, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
   }
   const name = typeof row["name"] === "string" ? row["name"] : "";
   const qty = parseOptionalNumber(row["qty"]);
@@ -437,6 +450,9 @@ export async function applyNutritionRecipes(
   const row = op.row;
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };

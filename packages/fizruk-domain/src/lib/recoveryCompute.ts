@@ -3,8 +3,12 @@
  */
 
 import { deviceDayKey } from "@sergeant/shared";
-import { isSetCompleted } from "../domain/workouts/setCompletion.js";
+import {
+  isSetCompleted,
+  positiveOrZero,
+} from "../domain/workouts/setCompletion.js";
 import { sumCompletedSets } from "../domain/workouts/measureRecords.js";
+import { MOBILITY_GROUP } from "../constants.js";
 import type {
   MuscleState,
   RecoveryStatus,
@@ -39,7 +43,7 @@ export function loadPointsForItem(
         // Незроблений рядок (`done: false`) не навантаження; розминка —
         // так (рішення власника 2026-11-19, П-Фз3-1).
         isSetCompleted(x, item)
-          ? s + (Number(x.weightKg) || 0) * (Number(x.reps) || 0)
+          ? s + positiveOrZero(x.weightKg) * positiveOrZero(x.reps)
           : s,
       0,
     );
@@ -52,14 +56,14 @@ export function loadPointsForItem(
   // коефіцієнти: формула відновлення не змінюється, лише джерело суми.
   if (item.type === "time") {
     const sec =
-      sumCompletedSets(item, "durationSec") ?? (Number(item.durationSec) || 0);
+      sumCompletedSets(item, "durationSec") ?? positiveOrZero(item.durationSec);
     return sec / 240;
   }
   if (item.type === "distance") {
     const metres =
-      sumCompletedSets(item, "distanceM") ?? (Number(item.distanceM) || 0);
+      sumCompletedSets(item, "distanceM") ?? positiveOrZero(item.distanceM);
     const sec =
-      sumCompletedSets(item, "durationSec") ?? (Number(item.durationSec) || 0);
+      sumCompletedSets(item, "durationSec") ?? positiveOrZero(item.durationSec);
     return metres / 1000 + sec / 60 / 30;
   }
   return 0;
@@ -298,6 +302,8 @@ export function computeRecoveryBy(
     const in7d = age >= 0 && age <= WEEK;
     const in14d = age >= 0 && age <= FORTNIGHT;
     for (const it of w.items || []) {
+      // Розтяжка тягне мʼяз, а не втомлює його (рішення власника 2026-12-15).
+      if (it.primaryGroup === MOBILITY_GROUP) continue;
       const ptsBase = loadPointsForItem(it);
       // Вправа без зарахованого навантаження (усі рядки `done:false`) не
       // чіпає мʼяз: інакше `lastAt` ставив би «червоний» при fatigue 0.

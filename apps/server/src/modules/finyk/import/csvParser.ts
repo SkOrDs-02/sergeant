@@ -157,5 +157,8 @@ export function parseSignedAmountKopiykas(
   const n = Number(frac ? `${int}.${frac}` : int);
   if (!Number.isFinite(n)) return null;
   const kopiykas = Math.round(n * 100);
+  // Понад 2^53 копійки вже не точні: «99999999999999999.99» інакше
+  // поверталось би неточним цілим замість «не сума».
+  if (!Number.isSafeInteger(kopiykas)) return null;
   return cell.negative && kopiykas !== 0 ? -kopiykas : kopiykas;
 }

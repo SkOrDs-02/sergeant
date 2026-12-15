@@ -129,6 +129,8 @@ describe("FizrukRouter — page switch", () => {
     ["body", "page-body"],
     ["exercise", "page-exercise"],
     ["history", "page-history"],
+    ["catalog", "page-workouts"],
+    ["templates", "page-workouts"],
   ] as const)("renders the %s page", async (page, testid) => {
     render(<FizrukRouter {...baseProps({ page })} />);
     expect(await screen.findByTestId(testid)).toBeInTheDocument();

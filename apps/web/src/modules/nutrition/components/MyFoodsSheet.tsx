@@ -23,8 +23,11 @@ import {
   upsertFood,
   type FoodProduct,
 } from "../lib/foodDb/foodDb";
+import { useToastOptional } from "@shared/hooks/useToast";
+import { shareFood, withdrawSharedFood } from "../lib/sharedProducts";
 import { FoodFields } from "./meal-sheet/FoodFields";
 import {
+  draftHasAllMacros,
   portionsToDrafts,
   validateFoodDraft,
   type FoodDraft,
@@ -47,8 +50,13 @@ function toDraft(food: FoodProduct): FoodDraft {
   };
 }
 
+const SHARED_NEEDS_ALL_FIELDS =
+  "Цим продуктом ти ділишся з усіма, тож заповни всі чотири поля з етикетки.";
+const RETRY = "Повторити";
+
 export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
   const t = messages.nutrition.myFoods;
+  const toast = useToastOptional();
   const queryClient = useQueryClient();
   const [foods, setFoods] = useState<FoodProduct[] | null>(null);
   const [editing, setEditing] = useState<FoodProduct | null>(null);
@@ -94,6 +102,10 @@ export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
       setPortionErrors(result.portionErrors);
       return;
     }
+    if (editing.sharedBarcode && !draftHasAllMacros(draft)) {
+      setErr(SHARED_NEEDS_ALL_FIELDS);
+      return;
+    }
     const saved = await upsertFood({
       ...editing,
       name: result.name,
@@ -105,6 +117,37 @@ export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
       setErr(saved.error);
       return;
     }
+    // Spec nutrition-shared-products Р7: правка продукту оновлює його
+    // внесок у спільну базу. Локально продукт уже збережено. Відхилені
+    // дані (422) людина виправляє тут же, тож аркуш лишається відкритим;
+    // збій мережі не про дані: аркуш закривається, тост пропонує повтор.
+    const sharedBarcode = saved.product.sharedBarcode;
+    if (sharedBarcode) {
+      const product = saved.product;
+      const shared = await shareFood(sharedBarcode, product);
+      if (!shared.ok && shared.rejected) {
+        setEditing(product);
+        setErr(shared.message);
+        reload();
+        return;
+      }
+      if (!shared.ok) {
+        const attempt = () => {
+          void shareFood(sharedBarcode, product).then((r) => {
+            if (!r.ok) {
+              toast?.error(r.message, undefined, {
+                label: RETRY,
+                onClick: attempt,
+              });
+            }
+          });
+        };
+        toast?.error(shared.message, undefined, {
+          label: RETRY,
+          onClick: attempt,
+        });
+      }
+    }
     setEditing(null);
     setDraft(null);
     reload();
@@ -115,6 +158,7 @@ export function MyFoodsSheet({ open, onClose, zIndex }: MyFoodsSheetProps) {
     setDeleting(null);
     if (!target) return;
     await deleteFood(target.id);
+    if (target.sharedBarcode) void withdrawSharedFood(target.sharedBarcode);
     reload();
   }
 

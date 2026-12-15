@@ -103,6 +103,46 @@ describe("recoveryConflictsForExercise", () => {
     expect(cf.injury.viaZones).toEqual(["knee"]);
     expect(cf.injury.coverage).toBe("muscle-and-zone");
   });
+
+  describe("mobility", () => {
+    const stretch = {
+      primaryGroup: "mobility",
+      musclesPrimary: ["hamstrings"],
+      musclesSecondary: ["calves"],
+    };
+    const tired = {
+      hamstrings: { label: "Задня поверхня стегна", status: "red" as const },
+      calves: { label: "Ікри", status: "yellow" as const },
+    };
+
+    it("gives no recovery warning on a fatigued muscle", () => {
+      const cf = recoveryConflictsForWorkoutItem(stretch, tired);
+      expect(cf.red).toEqual([]);
+      expect(cf.yellow).toEqual([]);
+      expect(cf.hasWarning).toBe(false);
+      expect(cf.hasHardBlock).toBe(false);
+      expect(
+        recoveryConflictsForExercise(
+          {
+            primaryGroup: "mobility",
+            muscles: { primary: ["hamstrings"], secondary: ["calves"] },
+          },
+          tired,
+        ).hasWarning,
+      ).toBe(false);
+    });
+
+    it("is still blocked by an injury mark", () => {
+      const cf = recoveryConflictsForWorkoutItem(
+        stretch,
+        tired,
+        new Set(["hamstring"] as never),
+      );
+      expect(cf.red).toEqual([]);
+      expect(cf.injury.blocked).toBe(true);
+      expect(cf.hasHardBlock).toBe(true);
+    });
+  });
 });
 
 describe("recoveryConflictsForWorkoutItem", () => {

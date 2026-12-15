@@ -268,10 +268,16 @@ export function computeMacrosForKcal(
   weightKg: number,
   goal: NutritionGoalId | string,
 ): NutritionTargets {
-  const safeKcal = Math.max(1000, Math.round(kcal / 10) * 10);
+  // Нескінченне чи нечислове вхідне не має дійти до prefs: `JSON.stringify(NaN)`
+  // дає `null`, тобто мовчки стирає збережену ціль.
+  const safeKcal = Math.max(
+    1000,
+    Math.round((Number.isFinite(kcal) ? kcal : 0) / 10) * 10,
+  );
   const split = GOAL_MACRO_SPLIT[normalizeNutritionGoal(goal)];
-  const protein_g = Math.round(weightKg * split.proteinPerKg);
-  const fat_g = Math.round(weightKg * split.fatPerKg);
+  const kg = Number.isFinite(weightKg) && weightKg > 0 ? weightKg : 0;
+  const protein_g = Math.round(kg * split.proteinPerKg);
+  const fat_g = Math.round(kg * split.fatPerKg);
 
   const proteinKcal = protein_g * ATWATER_KCAL_PER_G.protein;
   const fatKcal = fat_g * ATWATER_KCAL_PER_G.fat;

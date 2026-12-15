@@ -74,6 +74,7 @@ describe("resolveSpeechProvider", () => {
     const signal = new AbortController().signal;
 
     expect(provider?.model).toBe("google/gemini-3.1-flash-tts-preview");
+    expect(provider?.contentType).toBe("audio/wav");
     await provider?.synthesize("привіт", signal);
 
     expect(openrouterMock).toHaveBeenCalledWith({

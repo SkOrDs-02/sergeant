@@ -49,3 +49,11 @@ Web-робота в Sergeant — це React 18 + Vite PWA + Tailwind з репо
 - `docs/start/instructions/add-feature-flag.md` — коли rollout gated.
 - `docs/start/instructions/release.md` — canonical release-playbook (секція web + API).
 - Каталог: `docs/start/agents/agent-skills-catalog.md`.
+- [add-new-page-route.md](../../../docs/start/instructions/add-new-page-route.md): новий екран або маршрут у `apps/web`.
+- [add-react-query-hook.md](../../../docs/start/instructions/add-react-query-hook.md): новий RQ-хук і ключ у фабриці (Hard Rule #2).
+- [fix-exhaustive-deps.md](../../../docs/start/instructions/fix-exhaustive-deps.md): попередження `react-hooks/exhaustive-deps`.
+- [fix-mobile-horizontal-overflow.md](../../../docs/start/instructions/fix-mobile-horizontal-overflow.md): бічний скрол чи обрізаний контент на вузькому екрані.
+- [unify-ui-to-canon.md](../../../docs/start/instructions/unify-ui-to-canon.md): зведення дублікатів UI до канону, храповик боргу.
+- [fix-red-bundle-budget.md](../../../docs/start/instructions/fix-red-bundle-budget.md): червоний `size-limit` чи eager-бюджет.
+- [verify-site-claims.md](../../../docs/start/instructions/verify-site-claims.md): звірка тверджень лендингу з кодом.
+

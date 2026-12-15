@@ -1,0 +1,54 @@
+name: Migration collision watch
+
+# Owner: @klas149. Попередження, не гейт: коментує відкриті PR, чий номер
+# міграції вже зайнятий у `main` або іншим відкритим PR. Мерж не блокує.
+#
+# Навіщо: `migration-lint` бачить лише `main` на момент свого прогону, тож
+# два паралельні PR з однаковим номером обидва зелені. Так сталось з 091
+# (2026-07-31) і 186 (2026-12-14, #1808 і #1810, фікс #1817), а міграцію,
+# уже накочену на прод, перейменувати не можна. Деталі в
+# scripts/migration-collision-watch.mjs.
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/server/src/migrations/**"]
+  pull_request:
+    paths: ["apps/server/src/migrations/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migration-collision-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Migration number collisions
+    # PR з форку отримує токен лише на читання, коментар би впав.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      # Завжди стан `main`: порівнюємо відкриті PR з тим, що вже змерджено.
+      # actions/checkout v6.0.2 (SHA-pinned for supply-chain hardening)
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: main
+          persist-credentials: false
+
+      # actions/setup-node v6.4.0 (SHA-pinned for supply-chain hardening)
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Comment on colliding PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/migration-collision-watch.mjs

@@ -7,6 +7,7 @@ import {
   parseOptionalTzOffsetMin,
 } from "../syncV2-core.js";
 import type { AppliedStatus } from "../syncV2-types.js";
+import { ROW_ID_MAX_LEN } from "./idBound.js";
 
 /**
  * Apply-шлях для `nutrition_pantry_events` — append-only журналу руху
@@ -58,6 +59,8 @@ import type { AppliedStatus } from "../syncV2-types.js";
 /** Закритий enum `kind`. Дзеркалить CHECK у міграції 086. */
 const EVENT_KINDS = new Set(["consume", "replenish", "adjust", "initial"]);
 
+const PANTRY_QTY_ABS_MAX = 1e12;
+
 /** Види, що несуть знакову `delta_qty`. */
 const DELTA_KINDS = new Set(["consume", "replenish"]);
 
@@ -71,6 +74,9 @@ export async function applyNutritionPantryEvents(
 
   const id = typeof row["id"] === "string" ? row["id"] : null;
   if (!id) return { status: "rejected", reason: "missing_id" };
+  if (!isWithinTextBound(id, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   if (row["user_id"] == null) {
     return { status: "rejected", reason: "missing_user_id" };
@@ -117,6 +123,9 @@ export async function applyNutritionPantryEvents(
   if (!pantryId) {
     return { status: "rejected", reason: "missing_pantry_id" };
   }
+  if (!isWithinTextBound(pantryId, ROW_ID_MAX_LEN)) {
+    return { status: "rejected", reason: "text_too_long" };
+  }
 
   // `item_key` (canonicalFoodKey) — те, на чому ключується згортка:
   // `item_id` містить індекс і назву, тож перейменування дає новий id.
@@ -143,6 +152,15 @@ export async function applyNutritionPantryEvents(
   }
   const absQty = parseOptionalNumber(row["abs_qty"]);
   if (absQty === "invalid") {
+    return { status: "rejected", reason: "invalid_qty" };
+  }
+
+  // Колонки REAL: понад ~3.4e38 Postgres кидає `22003`, і оп стає `apply_failed`.
+  // Стеля - sanity-межа (мільйон тонн у грамах), а не продуктове обмеження.
+  if (
+    (deltaQty != null && Math.abs(deltaQty) > PANTRY_QTY_ABS_MAX) ||
+    (absQty != null && Math.abs(absQty) > PANTRY_QTY_ABS_MAX)
+  ) {
     return { status: "rejected", reason: "invalid_qty" };
   }
 

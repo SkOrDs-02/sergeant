@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { RECEIPT_RAW_PAYLOAD_MAX_BYTES } from "@sergeant/shared";
 import { parseBody } from "../../../http/validate.js";
 import {
   ReceiptLookupRequestSchema,
@@ -43,7 +44,14 @@ export default async function lookupReceiptHandler(
     );
   }
 
-  const parsed = parseDpsCheckXml(result.xml);
+  // Парсер приймає XML до 512 KB, а `rawPayload` draft-у тримає до 256 KB:
+  // XML між межами проходив парсинг і валив `.parse()` відповіді в 500.
+  const rawPayload = { xml: result.xml };
+  const parsed =
+    Buffer.byteLength(JSON.stringify(rawPayload)) <=
+    RECEIPT_RAW_PAYLOAD_MAX_BYTES
+      ? parseDpsCheckXml(result.xml)
+      : null;
   if (!parsed) {
     throw new ExternalServiceError(
       "Не вдалося розпізнати відповідь реєстру ДПС, спробуй сфотографувати чек.",
@@ -63,7 +71,7 @@ export default async function lookupReceiptHandler(
     // Опаковий round-trip до save.ts (спека: raw_payload JSONB несе
     // сирий payload джерела); XML серіалізується в JSON-обгортку перед
     // збереженням — колонка НЕ приймає bare-рядок без обгортки тут.
-    rawPayload: { xml: result.xml },
+    rawPayload,
   };
 
   res.status(200).json(ReceiptDraftResponseSchema.parse({ draft }));

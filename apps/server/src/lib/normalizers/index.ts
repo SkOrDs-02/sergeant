@@ -50,3 +50,12 @@ export {
   type NormalizedSilpoReceiptSummary,
   type NormalizedSilpoReceiptDetail,
 } from "./silpo.js";
+
+export {
+  normalizeZakazBarcode,
+  parseZakazEnergyKcal,
+  parseZakazGrams,
+  type ZakazProduct,
+  type ZakazProductResponse,
+  type NormalizedZakazBarcode,
+} from "./zakaz.js";

@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { SyncV2Op } from "../../../http/schemas.js";
 import type { AppliedStatus } from "../syncV2-types.js";
+import { isValidDayKey } from "../../../lib/routineScheduleFields.js";
 import {
   applyIfNewer,
   assertRowUserId,
@@ -56,7 +57,9 @@ export async function applyNutritionWaterLog(
   if (userReject) return userReject;
 
   const dateKey = typeof row["date_key"] === "string" ? row["date_key"] : null;
-  if (!dateKey) return { status: "rejected", reason: "missing_date_key" };
+  if (!dateKey || !isValidDayKey(dateKey)) {
+    return { status: "rejected", reason: "missing_date_key" };
+  }
 
   if (row["delta_ml"] != null) {
     return applyWaterDelta(client, userId, dateKey, row["delta_ml"], clientTs);

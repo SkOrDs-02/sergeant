@@ -1,6 +1,6 @@
 # Інструкції Sergeant
 
-> **Last touched:** 2026-09-17 by @claude (виняток Trigger для runtime-runbook-ів; billing-payments-launch у § Runtime). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-14 by @claude (вхід у плейбук через скіл поверхні); 2026-09-17 by @claude (виняток Trigger для runtime-runbook-ів; billing-payments-launch у § Runtime). **Next review:** 2027-03-14.
 > **Status:** Active
 
 Це єдина бібліотека повторюваних процедур Sergeant. Skills визначають
@@ -42,7 +42,7 @@ Each playbook must include:
 ## How to use
 
 1. Identify the primary scenario.
-2. Open [playbook-catalog.md](./playbook-catalog.md).
+2. Відкрий скіл поверхні: його розділ Playbooks чи «Роутинг далі» веде до плейбуків цієї поверхні. Якщо скіл мовчить, шукай за тригером в [INDEX.md](./INDEX.md) або за жанром у [playbook-catalog.md](./playbook-catalog.md).
 3. Use exactly one primary playbook unless the scenario explicitly crosses into another operating class.
 4. If the task changes class mid-stream, switch playbooks intentionally and capture that in the PR or incident note.
 

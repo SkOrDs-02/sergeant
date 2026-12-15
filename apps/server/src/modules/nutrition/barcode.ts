@@ -12,7 +12,11 @@ import { getSessionUser } from "../../auth.js";
 import { barcodeLookupsTotal } from "../../obs/metrics.js";
 import { logger } from "../../obs/logger.js";
 import { AppError, ValidationError } from "../../obs/errors.js";
-import { lookupInCatalog, upsertIntoCatalog } from "./productCatalog.js";
+import {
+  lookupContribution,
+  lookupInCatalog,
+  upsertIntoCatalog,
+} from "./productCatalog.js";
 import {
   normalizeOFFBarcode,
   normalizeUPCitemdb,
@@ -25,6 +29,7 @@ import {
   isSilpoConnectedUser,
   lookupSilpoBarcode,
 } from "../silpo/foodSource.js";
+import { lookupZakazBarcode } from "./zakazLookup.js";
 import {
   consumeUpstreamBudgetOrThrow,
   UPSTREAM_BUDGET_EXHAUSTED,
@@ -123,6 +128,15 @@ function cacheSet(key: string, product: NormalizedProduct | null): void {
     if (oldest === undefined) break;
     cache.delete(oldest);
   }
+}
+
+/**
+ * Скинути кеш одного коду. Кличе шар спільної бази (`contributions.ts`) після
+ * нового внеску, відкликання чи приховання версії: без цього сканер віддавав
+ * би стару відповідь до кінця TTL (до 6 год для hit, 30 хв для miss).
+ */
+export function invalidateBarcodeCache(barcode: string): void {
+  cache.delete(barcode);
 }
 
 export interface BarcodeTestHooks {
@@ -425,7 +439,7 @@ async function lookupUPCitemdb(
 // Handler
 // ──────────────────────────────────────────────────────────────────────────────
 /**
- * GET /api/barcode?barcode=... — каскадний lookup через OFF → USDA →
+ * GET /api/barcode?barcode=...: каскадний lookup через OFF → zakaz.ua → USDA →
  * UPCitemdb → Silpo (четверте джерело, лише для юзера зі звʼязаним акаунтом
  * — `modules/silpo/foodSource.ts`). Middleware-и роутера (`setModule`,
  * `rateLimitExpress`) забезпечують module-tag і rate-limit; тут лише
@@ -453,6 +467,12 @@ async function lookupUPCitemdb(
  * (знахідка PR-T3 аудиту 2026-09-13, хвиля 10); вебу досить статусу
  * (`useBarcodeProduct.ts` читає 404 як «немає в базах»).
  */
+/** Джерела з етикеткою виробника, що мають перевагу над внеском людини. */
+const LABEL_SOURCES: ReadonlySet<NormalizedProduct["source"]> = new Set([
+  "off",
+  "zakaz",
+]);
+
 function productNotFound(): AppError {
   return new AppError("Продукт не знайдено", {
     status: 404,
@@ -500,8 +520,39 @@ export default async function handler(
   // Помилка БД тут НЕ фатальна: каталог — прискорювач, а не єдине джерело
   // істини. Якщо Postgres недоступний, скан має працювати через upstream-и
   // рівно як до цієї зміни, а не падати.
+  // Спільна база внесків (Р9 спеки `nutrition-shared-products.md`): рядок
+  // каталогу від джерела з етикеткою виробника (OFF, zakaz.ua) має перевагу
+  // над внеском людини, а внесок людини над USDA і UPCitemdb.
+  let fromCatalog: NormalizedProduct | null = null;
+  let catalogFailed = false;
   try {
-    const fromCatalog = await lookupInCatalog(barcode);
+    fromCatalog = await lookupInCatalog(barcode);
+  } catch (e) {
+    catalogFailed = true;
+    recordCatalogLookup("error");
+    logger.warn(
+      { err: e instanceof Error ? e.message : String(e), barcode },
+      "product_catalog lookup failed, falling through to upstreams",
+    );
+  }
+  // Рядок OFF чи zakaz без калорійності веб читає як неповний і веде людину
+  // вводити етикетку вручну; такий рядок не має ховати її ж внесок.
+  const labelRowComplete =
+    fromCatalog != null &&
+    LABEL_SOURCES.has(fromCatalog.source) &&
+    fromCatalog.kcal_100g != null;
+  if (!labelRowComplete) {
+    try {
+      const fromUsers = await lookupContribution(barcode);
+      if (fromUsers) fromCatalog = fromUsers;
+    } catch (e) {
+      logger.warn(
+        { err: e instanceof Error ? e.message : String(e), barcode },
+        "product_contributions lookup failed",
+      );
+    }
+  }
+  try {
     if (fromCatalog) {
       // Валідація СТРОГО перед кешуванням. Якщо в каталозі колись
       // опиниться рядок, що не лягає в контракт (напр. джерело, ще не
@@ -514,16 +565,22 @@ export default async function handler(
         product: fromCatalog,
       });
       recordCatalogLookup("hit");
-      cacheSet(barcode, fromCatalog);
+      if (fromCatalog.source === "user") {
+        // Внесок можуть відкликати чи сховати скаргами будь-якої миті:
+        // ні спільного кешу процесу, ні публічного `Cache-Control`.
+        res.setHeader("Cache-Control", "private, no-store");
+      } else {
+        cacheSet(barcode, fromCatalog);
+      }
       res.status(200).json(payload);
       return;
     }
-    recordCatalogLookup("miss");
+    if (!catalogFailed) recordCatalogLookup("miss");
   } catch (e) {
     recordCatalogLookup("error");
     logger.warn(
       { err: e instanceof Error ? e.message : String(e), barcode },
-      "product_catalog lookup failed, falling through to upstreams",
+      "product_catalog row failed validation, falling through to upstreams",
     );
   }
 
@@ -540,7 +597,7 @@ export default async function handler(
   const silpoConnected = userId ? await isSilpoConnectedUser(userId) : false;
 
   try {
-    // Cascade: OFF → USDA → UPCitemdb → Silpo
+    // Cascade: OFF → zakaz.ua → USDA → UPCitemdb → Silpo
     let product: NormalizedProduct | null = null;
     let upstreamThrew = false;
     // OFF відповів (hit чи авторитетний miss), а не кинув.
@@ -558,6 +615,16 @@ export default async function handler(
       offAnswered = true;
     } catch (e) {
       noteThrow(e);
+    }
+    // zakaz.ua одразу після OFF: на українських кодах USDA і UPCitemdb
+    // дають нуль (замір 2026-12-13), тож він береже їхні квоти. Джерело за
+    // вимикачем і не кидає (`zakazLookup.ts`); збій чи вичерпаний бюджет
+    // ставлять `upstreamThrew` без `hardFailure`, як пропуск за квотою:
+    // «не питали» не можна закешувати як «немає в базі».
+    if (!product) {
+      const zakaz = await lookupZakazBarcode(barcode);
+      product = zakaz.product;
+      if (zakaz.skipped) upstreamThrew = true;
     }
     if (!product) {
       try {

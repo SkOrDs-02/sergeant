@@ -49,6 +49,7 @@ pnpm --filter @sergeant/server db:migrate            # SQL-міграції зі
 pnpm --filter @sergeant/server db:migrate:dev        # SQL-міграції з сорсів через `tsx` (локально)
 pnpm --filter @sergeant/server reencrypt:tokens      # ротація ключа шифрування токенів (`scripts/token-reencrypt-rollover.ts`)
 pnpm --filter @sergeant/server backfill:health-text  # разовий бекфіл шифрування `fizruk_injuries.note` (`src/scripts/healthTextBackfill.ts`; за замовчуванням `--dry-run`)
+pnpm --filter @sergeant/server export:photo-dataset -- --out=./photo-dataset  # датасет фото страв для навчання моделі (`src/scripts/exportPhotoDataset.ts`); у проді `node dist-server/exportPhotoDataset.js > dataset.jsonl`
 pnpm --filter @sergeant/server eval:models           # оцінка моделей (`scripts/model-eval.ts`)
 pnpm --filter @sergeant/server eval:tools            # eval вибору tool-ів на корпусі
 pnpm --filter @sergeant/server eval:stream           # перевірка стрімінгу відповідей чату
