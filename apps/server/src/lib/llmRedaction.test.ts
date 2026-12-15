@@ -251,6 +251,27 @@ describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
     expect(redactTransferParties("From: To Lam")).toBe(`From: ${P}`);
   });
 
+  it("нерозривний пробіл після маркера й між словами імені", () => {
+    expect(redactTransferParties("Від:\u00a0Олена Ш.")).toBe(`Від:\u00a0${P}`);
+    expect(redactTransferParties("Кому: Іван\u00a0Петренко")).toBe(
+      `Кому: ${P}`,
+    );
+    expect(hasTransferParty("Переказ від\u00a0Олега")).toBe(true);
+    // Правова форма впізнається і через нерозривний пробіл.
+    expect(redactTransferParties("Від: ТОВ\u00a0Сільпо")).toBe(
+      "Від: ТОВ\u00a0Сільпо",
+    );
+    expect(hasTransferParty("Від: ТОВ\u00a0Сільпо")).toBe(false);
+  });
+
+  it("імʼя з малої літери лишається: це межа шаблону (клас В)", () => {
+    expect(redactTransferParties("Від: олена")).toBe("Від: олена");
+    expect(redactTransferParties("Кому: мамі на ліки")).toBe(
+      "Кому: мамі на ліки",
+    );
+    expect(hasTransferParty("To: netflix")).toBe(false);
+  });
+
   it("ідемпотентне", () => {
     const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
     expect(once).toBe(`Від: ${P}, Кому: ${P}`);
@@ -267,6 +288,15 @@ describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
   it("maskMachineText ловить сторону переказу без списку відомих імен", () => {
     expect(maskMachineText("Від: Олена Ш., 500 грн", [])).toBe(
       `Від: ${P}, 500 грн`,
+    );
+  });
+
+  it("відоме значення, що покриває лише частину імені, не лишає прізвище", () => {
+    // Клас Б до шаблону давав «Від: [особа] Петренко»: плейсхолдер ховав
+    // імʼя від шаблону, і прізвище йшло моделі.
+    expect(maskMachineText("Від: Іван Петренко", ["Іван"])).toBe(`Від: ${P}`);
+    expect(maskMachineText("Кому: Олена Ш., борг Іван", ["Іван"])).toBe(
+      `Кому: ${P}, борг ${P}`,
     );
   });
 

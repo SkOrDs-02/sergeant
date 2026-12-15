@@ -142,9 +142,13 @@ const NAME_LETTERS = "[\\p{L}'ʼ’-]";
 // першого імені, і друге імʼя лишалось без маски. Заборона діє лише там,
 // де слово справді відкриває маркер (далі двокрапка або «від»): прізвище
 // «Платник» у «Від: Іван Платник» лишається частиною імені.
+// Нерозривний пробіл (U+00A0) стоїть у роздільниках поруч зі звичайним:
+// таблиця з Excel чи банківський опис несуть його після маркера, і без
+// нього «Від:\u00a0Олена Ш.» проходило повз шаблон.
+const SEP = "[ \\t\\u00a0]";
 const NEXT_MARKER =
-  "(?:Від|ВІД|Кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)[ \\t]*:" +
-  "|Переказ від[ \\t]";
+  `(?:Від|ВІД|Кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)${SEP}*:` +
+  `|Переказ від${SEP}`;
 const NAME_WORD = `(?!${NEXT_MARKER})\\p{Lu}${NAME_LETTERS}+`;
 const NAME_INITIAL = "\\p{Lu}\\.";
 /**
@@ -154,18 +158,21 @@ const NAME_INITIAL = "\\p{Lu}\\.";
  *
  * Імʼя тут це 1-4 слова з великої літери або ініціали. Крапка дозволена
  * лише після однієї літери, інакше «Від: Олена. Дякую» зʼїло б і «Дякую».
+ * Імʼя з малої («Від: олена») шаблон свідомо не бере: банк пише імена з
+ * великої, а з малої після маркера стоїть і звичайне слово («Кому: мамі на
+ * ліки», «To: netflix»), тож правило різало б опис. Це межа класу В.
  * Без прапорця `i`: з `u` він зрівнює `\p{Lu}` з малими літерами.
  */
 const TRANSFER_PARTY_SOURCE =
   "(?<![\\p{L}\\p{N}])" +
-  "((?:Від|від|ВІД|Кому|кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)[ \\t]*:[ \\t]*" +
-  "|(?:Переказ|переказ) від[ \\t]+)" +
-  `((?:${NAME_WORD}|${NAME_INITIAL})(?:[ \\t]*${NAME_INITIAL}|[ \\t]+${NAME_WORD}){0,3})`;
+  `((?:Від|від|ВІД|Кому|кому|КОМУ|Отримувач|Одержувач|Відправник|Платник|From|To)${SEP}*:${SEP}*` +
+  `|(?:Переказ|переказ) від${SEP}+)` +
+  `((?:${NAME_WORD}|${NAME_INITIAL})(?:${SEP}*${NAME_INITIAL}|${SEP}+${NAME_WORD}){0,3})`;
 // Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
 const TRANSFER_PARTY = new RegExp(TRANSFER_PARTY_SOURCE, "gu");
 
 function isLegalForm(name: string): boolean {
-  const first = name.split(/[ \t]/u, 1)[0] ?? "";
+  const first = name.split(/[ \t\u00a0]/u, 1)[0] ?? "";
   return LEGAL_FORMS.has(first.toLocaleLowerCase("uk"));
 }
 
@@ -216,9 +223,11 @@ export function maskMachineText(
   text: string,
   knownValues: readonly string[] = [],
 ): string {
-  const afterClassA = maskPii(text);
-  const afterClassB = knownValues.length
-    ? redactKnownValues(afterClassA, knownValues)
-    : afterClassA;
-  return redactTransferParties(afterClassB);
+  // Шаблон переказу стоїть ДО класу Б: якщо серед відомих значень є лише
+  // імʼя («Іван»), клас Б лишав би «Від: [особа] Петренко», і шаблон уже не
+  // впізнавав би прізвище за плейсхолдером.
+  const afterTransfer = redactTransferParties(maskPii(text));
+  return knownValues.length
+    ? redactKnownValues(afterTransfer, knownValues)
+    : afterTransfer;
 }

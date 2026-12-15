@@ -98,13 +98,51 @@ const IBAN_UA = /\bUA(?:[ \t\u00a0-]?\d){27}(?!\d)/gi;
  *  - лише ВЕЛИКІ літери (так рахунок друкують банки), прапорця `i` немає;
  *  - групи рівно по 4 знаки з щонайбільше одним пробілом між ними, тож
  *    «GT86 TOYOTA SPORT» чи довільний ідентифікатор сюди не лягає.
- * Довжина BBAN від 11 (Норвегія) до 31 знака. Повтори обмежені, старт можливий
- * лише на коді країни, тож прохід лінійний.
+ *
+ * Довжина береться з реєстру IBAN для кожної країни. Без неї хвіст із 1-3
+ * знаків зʼїдав суму після рахунку: «PL61…2874 500 грн» ставало «[iban] грн».
+ * Вільна гілка наприкінці лишена для рахунку з помилкою в довжині: там
+ * зайвий хвіст менша втрата, ніж рахунок без маски. Повтори обмежені,
+ * старт можливий лише на коді країни, тож прохід лінійний.
  */
-const IBAN_COUNTRIES =
-  "AD|AE|AL|AT|AZ|BA|BE|BG|BH|BR|BY|CH|CR|CY|CZ|DE|DK|DO|EE|EG|ES|FI|FO|FR|GB|GE|GI|GL|GR|GT|HR|HU|IE|IL|IQ|IS|IT|JO|KW|KZ|LB|LC|LI|LT|LU|LV|MC|MD|ME|MK|MR|MT|MU|NL|NO|PK|PL|PS|PT|QA|RO|RS|SA|SC|SE|SI|SK|SM|ST|SV|TL|TN|TR|VA|VG|XK";
+const IBAN_LENGTHS: Readonly<Record<number, string>> = {
+  15: "NO",
+  16: "BE",
+  18: "DK|FI|FO|GL|NL",
+  19: "MK|SI",
+  20: "AT|BA|EE|KZ|LT|LU|XK",
+  21: "CH|HR|LI|LV",
+  22: "BG|BH|CR|DE|GB|GE|IE|ME|RS|VA",
+  23: "AE|GI|IL|IQ|TL",
+  24: "AD|CZ|ES|MD|PK|RO|SA|SE|SK|TN|VG",
+  25: "PT|ST",
+  26: "IS|TR",
+  27: "FR|GR|IT|MC|MR|SM",
+  28: "AL|AZ|BY|CY|DO|GT|HU|LB|PL|SV",
+  29: "BR|EG|PS|QA",
+  30: "JO|KW|MU",
+  31: "MT|SC",
+  32: "LC",
+};
+const IBAN_SEP = "[ \\t\\u00a0]?";
+/** Рахунок точної довжини: `bban` знаків після коду країни й двох цифр. */
+function ibanOfLength(countries: string, length: number): string {
+  const bban = length - 4;
+  const tail = bban % 4;
+  return (
+    `(?:${countries})\\d{2}(?:${IBAN_SEP}[A-Z0-9]{4}){${Math.floor(bban / 4)}}` +
+    (tail ? `${IBAN_SEP}[A-Z0-9]{${tail}}` : "")
+  );
+}
+const IBAN_EXACT = Object.entries(IBAN_LENGTHS)
+  .map(([length, countries]) => ibanOfLength(countries, Number(length)))
+  .join("|");
+const IBAN_COUNTRIES = Object.values(IBAN_LENGTHS).join("|");
+const IBAN_LOOSE = `(?:${IBAN_COUNTRIES})\\d{2}(?:(?:${IBAN_SEP}[A-Z0-9]{4}){3,7}(?:${IBAN_SEP}[A-Z0-9]{1,3})?|(?:${IBAN_SEP}[A-Z0-9]{4}){2}${IBAN_SEP}[A-Z0-9]{3})`;
+// Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
+// eslint-disable-next-line security/detect-non-literal-regexp
 const IBAN_FOREIGN = new RegExp(
-  `\\b(?:${IBAN_COUNTRIES})\\d{2}(?:(?:[ \\t\\u00a0]?[A-Z0-9]{4}){3,7}(?:[ \\t\\u00a0]?[A-Z0-9]{1,3})?|(?:[ \\t\\u00a0]?[A-Z0-9]{4}){2}[ \\t\\u00a0]?[A-Z0-9]{3})(?![A-Za-z0-9])`,
+  `\\b(?:${IBAN_EXACT}|${IBAN_LOOSE})(?![A-Za-z0-9])`,
   "g",
 );
 

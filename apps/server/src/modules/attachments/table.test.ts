@@ -154,6 +154,21 @@ describe("POST /api/chat/attachments/table", () => {
     );
   });
 
+  it("табуляція всередині клітинки не ховає телефон і рахунок від маски", async () => {
+    const statement = [
+      "Дата;Опис;Телефон;Рахунок",
+      '01.12.2026;Anna;"+48\t601\t234\t567";"PL61\t1090\t1014\t0000\t0712\t1981\t2874"',
+      "02.12.2026;Сільпо;;",
+    ].join("\n");
+    const res = makeRes();
+    await table(req(statement), res);
+    const prompt = textMock.mock.calls[0]![0].prompt as string;
+    expect(prompt).toContain("[phone]");
+    expect(prompt).toContain("[iban]");
+    expect(prompt).not.toContain("601");
+    expect(prompt).not.toContain("1090");
+  });
+
   it("XLSX читається тим самим шляхом", async () => {
     const xlsx = makeXlsx({
       sharedStrings: ["Date", "Exercise", "Weight", "Reps", "Squat"],

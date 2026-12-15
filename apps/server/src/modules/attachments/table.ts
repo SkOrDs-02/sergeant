@@ -17,6 +17,7 @@
  */
 import type { Request, Response } from "express";
 import {
+  ATTACHMENT_TABLE_SAMPLE_ROWS,
   AttachmentTableRequestSchema,
   AttachmentTableResponseSchema,
   type AttachmentTableMapping,
@@ -66,6 +67,25 @@ function notWorkouts(): AppError {
   });
 }
 
+/**
+ * Маска лягає на кожну клітинку ДО серіалізації. Після `JSON.stringify`
+ * табуляція всередині клітинки стає двома знаками `\t`, і шаблони класу А
+ * (роздільник між групами цифр) телефон чи IBAN з такими табами вже не
+ * впізнавали.
+ */
+async function buildMaskedTableMappingPrompt(
+  userId: string,
+  header: readonly string[],
+  rows: readonly string[][],
+): Promise<string> {
+  const names = await getCounterpartyNames(userId);
+  const maskCell = (value: string): string => maskMachineText(value, names);
+  return buildTableMappingPrompt(
+    header.map(maskCell),
+    rows.slice(0, ATTACHMENT_TABLE_SAMPLE_ROWS).map((row) => row.map(maskCell)),
+  );
+}
+
 async function mapWithModel(
   userId: string,
   header: string[],
@@ -94,10 +114,7 @@ async function mapWithModel(
   try {
     ({ text, model } = await callAttachmentsText({
       system: TABLE_MAPPING_SYSTEM_PROMPT,
-      prompt: maskMachineText(
-        buildTableMappingPrompt(header, rows),
-        await getCounterpartyNames(userId),
-      ),
+      prompt: await buildMaskedTableMappingPrompt(userId, header, rows),
       stubText: TABLE_MAPPING_STUB,
       userId,
       signal: abortOnClientClose(res),
