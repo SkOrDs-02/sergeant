@@ -51,7 +51,7 @@ vi.mock("../http/index.js", async () => {
 const ok = (_req: Request, res: Response) => {
   res.status(200).json({ ok: true });
 };
-vi.mock("../modules/finyk/manualExpenses.js", () => ({
+vi.doMock("../modules/finyk/manualExpenses.js", () => ({
   createManualExpense: ok,
 }));
 for (const path of [
@@ -67,7 +67,7 @@ for (const path of [
 ]) {
   vi.doMock(path, () => ({ default: ok }));
 }
-vi.mock("../modules/finyk/import/batches.js", () => ({
+vi.doMock("../modules/finyk/import/batches.js", () => ({
   getImportBatchHandler: ok,
   deleteImportBatchHandler: ok,
 }));
