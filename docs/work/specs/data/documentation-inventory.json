@@ -2902,7 +2902,7 @@
       "canonical_owner": "docs/start/instructions/add-sql-migration.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/instructions/add-sync-table.md",
       "new_path": "docs/start/instructions/add-sync-table.md",
       "action": "keep",
       "genre": "instruction",
@@ -3196,7 +3196,7 @@
       "canonical_owner": "docs/start/instructions/release.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/instructions/rerecord-ai-eval.md",
       "new_path": "docs/start/instructions/rerecord-ai-eval.md",
       "action": "keep",
       "genre": "instruction",
@@ -5380,7 +5380,7 @@
       "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
       "new_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
       "action": "keep",
       "genre": "active-work",
