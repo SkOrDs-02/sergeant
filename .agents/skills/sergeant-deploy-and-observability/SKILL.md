@@ -54,3 +54,10 @@ OpenClaw Gateway decommissioned ([ADR-0075](../../../docs/governance/adr/0075-op
 - [docs/operations/observability/README.md](../../../docs/operations/observability/README.md)
 - [docs/governance/security/logging-redaction-policy.md](../../../docs/governance/security/logging-redaction-policy.md)
 - [docs/start/instructions/investigate-alert.md](../../../docs/start/instructions/investigate-alert.md)
+- [deploy-config-change.md](../../../docs/start/instructions/deploy-config-change.md): зміна env, Coolify чи Vercel-конфігу.
+- [operations-runbook.md](../../../docs/start/instructions/operations-runbook.md): операторська карта проду.
+- [run-locally-after-merge.md](../../../docs/start/instructions/run-locally-after-merge.md): локальний прогін після мержу.
+- [audit-ci-gates.md](../../../docs/start/instructions/audit-ci-gates.md): аудит CI-гейтів, що мовчать.
+- [operational-continuity.md](../../../docs/start/instructions/operational-continuity.md): власник недоступний, L2-ескалація.
+- [run-weekly-operator-digest.md](../../../docs/start/instructions/run-weekly-operator-digest.md): щотижневий операторський дайджест.
+

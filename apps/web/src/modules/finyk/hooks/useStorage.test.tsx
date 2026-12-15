@@ -29,6 +29,7 @@ import {
 } from "../lib/monoMirrorReader";
 import { notifyFinykMonoMirrorRefresh } from "../lib/monoMirrorGate";
 import { useStorage } from "./useStorage";
+import { buildFinykExcludedTxIds } from "@sergeant/finyk-domain";
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({
@@ -218,6 +219,60 @@ describe("useStorage composition root", () => {
 
       expect(result.current.cancelledTxIds).toBe(before.cancelledTxIds);
       expect(result.current.excludedTxIds).toBe(before.excludedTxIds);
+    });
+  });
+
+  // Фідбек власника 2026-12-14: «Витрати сьогодні» на хабі й в Огляді
+  // розходились, бо Огляд не проганяв банківські операції через правила рівня
+  // транзакції, які хаб (`useFinykQuickStatsBoot`) і решта споживачів
+  // `buildFinykExcludedTxIds` застосовують.
+  describe("банківські операції проходять ті самі правила, що й на хабі", () => {
+    const T0 = 1_760_000_000;
+    const bank = (id: string, extra: Record<string, unknown>) =>
+      ({
+        id,
+        amount: -15_700,
+        time: T0,
+        description: "SONIOX.COM",
+        accountId: "usd",
+        _accountId: "usd",
+        ...extra,
+      }) as unknown as Transaction;
+
+    it("операція валютної картки без курсу НБУ не рахується (центи не стають гривнями)", () => {
+      __setFinykMonoMirrorCacheForTests({
+        transactions: [
+          bank("usd-no-rate", { accountCurrencyCode: 840, currencyCode: 840 }),
+          bank("uah", { amount: -58_592, accountId: "black" }),
+        ],
+      });
+      const { result } = renderHook(() => useStorage(), { wrapper });
+
+      expect(result.current.excludedTxIds.has("usd-no-rate")).toBe(true);
+      expect(result.current.excludedTxIds.has("uah")).toBe(false);
+    });
+
+    it("переказ, позначений на самій банківській операції, виходить зі статистики", () => {
+      __setFinykMonoMirrorCacheForTests({
+        transactions: [bank("own-transfer", { type: "transfer" })],
+      });
+      const { result } = renderHook(() => useStorage(), { wrapper });
+
+      expect(result.current.excludedTxIds.has("own-transfer")).toBe(true);
+    });
+
+    it("набір Огляду містить усе, що виключає хаб з тих самих операцій", () => {
+      const transactions = [
+        bank("usd-no-rate", { accountCurrencyCode: 840, currencyCode: 840 }),
+        bank("own-transfer", { type: "transfer" }),
+        bank("uah", { amount: -58_592, accountId: "black" }),
+      ];
+      __setFinykMonoMirrorCacheForTests({ transactions });
+      const { result } = renderHook(() => useStorage(), { wrapper });
+
+      for (const id of buildFinykExcludedTxIds({ transactions })) {
+        expect(result.current.excludedTxIds.has(id)).toBe(true);
+      }
     });
   });
 

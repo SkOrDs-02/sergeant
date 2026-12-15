@@ -15,6 +15,7 @@ import {
 import analyzePhoto from "../modules/nutrition/analyze-photo.js";
 import parsePantry from "../modules/nutrition/parse-pantry.js";
 import refinePhoto from "../modules/nutrition/refine-photo.js";
+import photoFeedback from "../modules/nutrition/photo-feedback.js";
 import { requireRefineGrantOrQuota } from "../modules/nutrition/photoRefineGrant.js";
 import recommendRecipes from "../modules/nutrition/recommend-recipes.js";
 import weekPlan from "../modules/nutrition/week-plan.js";
@@ -22,6 +23,12 @@ import backupUpload from "../modules/nutrition/backup-upload.js";
 import backupDownload from "../modules/nutrition/backup-download.js";
 import dayPlan from "../modules/nutrition/day-plan.js";
 import shoppingList from "../modules/nutrition/shopping-list.js";
+import {
+  reportContributionHandler,
+  saveContributionHandler,
+  withdrawContributionHandler,
+} from "../modules/nutrition/contributions.js";
+import analyzeLabel from "../modules/nutrition/analyze-label.js";
 import {
   resolveCategoryCacheHandler,
   resolveNamesCost,
@@ -139,6 +146,18 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
     requireRefineGrantOrQuota(),
     refinePhoto,
   );
+  // Версія людини для датасету фото страв (міграція 189): малий JSON із
+  // SHA-256 кадру, без моделі й без квоти. Згоду на збір перевірено ще на
+  // analyze-photo: без неї рядка для кадру просто немає.
+  r.post(
+    "/api/nutrition/photo-feedback",
+    rateLimitExpress({
+      key: "nutrition:photo-feedback",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    photoFeedback,
+  );
   // Anthropic text generation — medium-weight (~5–8s, smaller payloads
   // than chat-stream). Cost 2.
   r.post(
@@ -219,6 +238,45 @@ export function createNutritionRouter({ pool }: { pool: Pool }): Router {
       cost: resolveNamesCost,
     }),
     resolveCategoryCacheHandler,
+  );
+  // Спільна база продуктів (спека `nutrition-shared-products.md`). Без моделі
+  // й квот: лише запис у Postgres. Сесія вже обовʼязкова вище (Р2: анонім не
+  // ділиться).
+  const contributionsLimit = rateLimitExpress({
+    key: "nutrition:contributions",
+    limit: 20,
+    windowMs: 60_000,
+  });
+  r.put(
+    "/api/nutrition/contributions/:barcode",
+    contributionsLimit,
+    saveContributionHandler,
+  );
+  r.delete(
+    "/api/nutrition/contributions/:barcode",
+    contributionsLimit,
+    withdrawContributionHandler,
+  );
+  r.post(
+    "/api/nutrition/contributions/:barcode/report",
+    contributionsLimit,
+    reportContributionHandler,
+  );
+  // Розпізнавання етикетки (Р6, Р10, Р11 спеки): той самий vision-транспорт,
+  // що й фото страв, але окреме тижневе відро `week:label` (Free 10) і БЕЗ
+  // `requireHealthConsent()`: етикетка упаковки не є даними про здоровʼя
+  // людини (рішення власника 2026-12-14).
+  r.post(
+    "/api/nutrition/analyze-label",
+    rateLimitExpress({
+      key: "nutrition:analyze-label",
+      limit: 20,
+      windowMs: 60_000,
+      cost: () => 3,
+    }),
+    requireLlmUpstream("vision"),
+    requireAiQuota("label"),
+    analyzeLabel,
   );
   r.post(
     "/api/nutrition/backup-upload",

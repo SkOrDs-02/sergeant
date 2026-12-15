@@ -13,6 +13,10 @@ vi.mock("../../../core/db/sqlite.js", () => ({
 vi.mock("./clientMigrate.js", () => ({
   migrateFinyk: (...a: unknown[]) => migrateFinyk(...a),
 }));
+const reportFinykBootFailure = vi.fn();
+vi.mock("./reportBootFailure.js", () => ({
+  reportFinykBootFailure: (...a: unknown[]) => reportFinykBootFailure(...a),
+}));
 vi.mock("./monoMirrorReader.js", () => ({
   refreshFinykMonoMirrorState: (...a: unknown[]) =>
     refreshFinykMonoMirrorState(...a),
@@ -53,5 +57,17 @@ describe("bootFinykMonoMirror", () => {
   it("returns false and logs on failure", async () => {
     refreshFinykMonoMirrorState.mockRejectedValueOnce(new Error("nope"));
     expect(await bootFinykMonoMirror("u1")).toBe(false);
+  });
+
+  it("про збій буту повідомляє в Sentry", async () => {
+    const err = new Error("pool busy");
+    getSqliteDb.mockRejectedValueOnce(err);
+    expect(await bootFinykMonoMirror("u1")).toBe(false);
+    expect(reportFinykBootFailure).toHaveBeenCalledWith("mono-mirror", err);
+  });
+
+  it("вдалий бут у Sentry нічого не шле", async () => {
+    await bootFinykMonoMirror("u1");
+    expect(reportFinykBootFailure).not.toHaveBeenCalled();
   });
 });

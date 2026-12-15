@@ -20,6 +20,13 @@ import { query } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 
 /**
+ * Tier-1 каскаду штрихкодів читає два шари: цей каталог і спільну базу
+ * внесків (spec nutrition-shared-products Р9). Реекспорт тримає обидва за
+ * одним модулем, тож каскад і його тести бачать Tier-1 як одне ціле.
+ */
+export { lookupContribution } from "./productContributions.js";
+
+/**
  * Пріоритет джерел при читанні.
  *
  * Дзеркалить порядок зовнішнього каскаду (OFF → USDA → UPCitemdb), щоб
@@ -30,6 +37,7 @@ import { logger } from "../../obs/logger.js";
  */
 const SOURCE_PRIORITY: readonly BarcodeProduct["source"][] = [
   "off",
+  "zakaz",
   "usda",
   "upcitemdb",
 ];

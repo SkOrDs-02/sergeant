@@ -24,6 +24,7 @@
  * фейлом» — та сама причина, чому статус аналізу вже inline
  * (page-audit nutrition-overview-01, issue 3).
  */
+import type { PhotoSource } from "../../lib/photoFeedback";
 import { useEffect, useRef, useState, type Ref } from "react";
 import type { NutritionPhotoResult } from "@shared/api";
 import { safeReadLS } from "@shared/lib/storage/storage";
@@ -40,10 +41,11 @@ import { useOpenSignIn } from "../../../../core/auth/useOpenSignIn";
 interface PhotoStepProps {
   /**
    * Перехід photo → fill: результат аналізу застосовано, форма
-   * засівається у батька. `file` — оригінал для мініатюри в журналі
-   * (зчитується ТУТ, бо file input демонтується разом із кроком).
+   * засівається у батька. `photo.file` — оригінал для мініатюри в журналі
+   * (зчитується ТУТ, бо file input демонтується разом із кроком),
+   * `photo.imageBase64` — ключ кадру в датасеті фото (`lib/photoFeedback.ts`).
    */
-  onApply: (result: NutritionPhotoResult, file: File | null) => void;
+  onApply: (result: NutritionPhotoResult, photo: PhotoSource) => void;
 }
 
 export function PhotoStep({ onApply }: PhotoStepProps) {
@@ -180,7 +182,10 @@ export function PhotoStep({ onApply }: PhotoStepProps) {
     // Джерело правди про «збережуване» — серверний `isFood`; не-їжа не
     // може поїхати в журнал (регресія «фото кота»).
     if (!result || result.isFood === false) return;
-    onApply(result, photo.fileRef.current?.files?.[0] ?? null);
+    onApply(result, {
+      file: photo.fileRef.current?.files?.[0] ?? null,
+      imageBase64: photo.lastPhotoPayload?.image_base64 ?? null,
+    });
   };
 
   if (!authenticated) {

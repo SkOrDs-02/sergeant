@@ -103,6 +103,9 @@ describe(
             // а не з фолбеку серіалізатора.
             pushDailyCap: 3,
             healthDataConsent: true,
+            // Міграція 189: згода на збір фото для навчання моделі. Дефолт
+            // колонки `true`, тож `false` доводить, що значення їде з неї.
+            aiTrainingConsent: false,
             // Явний `null`, а не відсутнє поле: після міграції 116
             // серіалізатор `dataRights.ts` ВЗАВЖДИ віддає ключ
             // `activeModules`, і саме ця інтеракція реплеїться проти
@@ -139,6 +142,7 @@ describe(
           expect(typeof out.healthDataConsent).toBe("boolean");
           expect(out.activeModules).toBeNull();
           expect(out.pushDailyCap).toBe(3);
+          expect(out.aiTrainingConsent).toBe(false);
           expect(out.timeZone).toBe("America/New_York");
           expect(out.quietHoursStartMin).toBe(1380);
           expect(out.quietHoursEndMin).toBe(420);

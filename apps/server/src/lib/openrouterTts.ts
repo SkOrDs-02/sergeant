@@ -32,7 +32,7 @@ export interface OpenRouterSpeechOptions {
   signal?: AbortSignal | undefined;
 }
 
-/** Повертає mp3 цілком. Кидає `SpeechUpstreamError` на будь-яку відмову. */
+/** Повертає wav цілком. Кидає `SpeechUpstreamError` на будь-яку відмову. */
 export async function synthesizeSpeechViaOpenRouter(
   opts: OpenRouterSpeechOptions,
 ): Promise<Buffer> {
@@ -60,7 +60,9 @@ export async function synthesizeSpeechViaOpenRouter(
         model,
         input: text,
         voice,
-        response_format: "mp3",
+        // Gemini TTS на шлюзі вміє лише `pcm` і `wav` (відмова 400 на `mp3`,
+        // живий прогін 2026-12-15); `wav` браузер грає без перекодування.
+        response_format: "wav",
         ...(provider ? { provider } : {}),
       }),
       signal,

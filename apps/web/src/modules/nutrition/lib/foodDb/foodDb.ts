@@ -63,6 +63,12 @@ export interface FoodProduct {
    * менеджера власних продуктів, `listUserFoods` класифікує їх за `norm`.
    */
   origin?: FoodOrigin | undefined;
+  /**
+   * Штрихкод, під яким людина поділилась продуктом у спільній базі
+   * (spec nutrition-shared-products Р2, Р7): редагування в «Мої продукти»
+   * оновлює внесок, видалення відкликає. Немає - продукт лише свій.
+   */
+  sharedBarcode?: string | undefined;
   updatedAt: number;
 }
 
@@ -75,6 +81,7 @@ export interface FoodProductInput {
   per100?: unknown;
   portions?: unknown;
   origin?: unknown;
+  sharedBarcode?: unknown;
   updatedAt?: unknown;
 }
 
@@ -208,6 +215,10 @@ export function makeFoodProduct(partial: unknown): FoodProduct {
     per100: normalizeMacros(p.per100),
     portions: normalizePortions(p.portions),
     origin: p.origin === "seed" ? "seed" : "user",
+    ...(typeof p.sharedBarcode === "string" &&
+    /^\d{8,14}$/.test(p.sharedBarcode)
+      ? { sharedBarcode: p.sharedBarcode }
+      : {}),
     updatedAt: Date.now(),
   };
 }

@@ -298,6 +298,7 @@ describe("/api/v1/me data rights", () => {
       sergeantNudges: false,
       // GDPR Art. 9 health-data consent — explicit opt-in only (migration 111).
       healthDataConsent: false,
+      aiTrainingConsent: true,
       // Міграція 116 (знахідка B2): `null` = «серверного вибору нема»,
       // і це НЕ те саме, що `[]` = «вибір є, і він порожній».
       activeModules: null,
@@ -351,6 +352,7 @@ describe("/api/v1/me data rights", () => {
       pushDailyCap: 2,
       sergeantNudges: false,
       healthDataConsent: true,
+      aiTrainingConsent: true,
       activeModules: ["finyk", "routine"],
       // Міграція 137: колонка нова, мок-рядок її не несе — тобто
       // серіалізатор мусить дати `null` («серверних налаштувань вигляду
@@ -387,6 +389,8 @@ describe("/api/v1/me data rights", () => {
       480,
       true,
       // Міграція 175: тумблер push Фініка, дефолт увімкнено.
+      true,
+      // Міграція 189: збір фото для навчання моделі, opt-out.
       true,
     ]);
   });
