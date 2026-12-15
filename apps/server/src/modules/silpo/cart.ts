@@ -476,7 +476,11 @@ function makeApplySelections(
     });
     if (!addResult.ok) {
       if (addResult.error.kind !== "protocol_error") return addResult;
-      const argsShape = describeApplyArgs(shoppingCartId, decoded);
+      const argsShape = describeApplyArgs(
+        shoppingCartId,
+        decoded,
+        cartRef.data.exists,
+      );
       return { ok: false, error: { ...addResult.error, argsShape } };
     }
 

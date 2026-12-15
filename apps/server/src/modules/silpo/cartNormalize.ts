@@ -302,7 +302,13 @@ export function queryMatchKey(text: string): string {
 // ──────────────────── Raw shapes — cart read (get_my_shopping_cart) ─────────
 
 export const CartRefSchema = z
-  .object({ shoppingCartId: z.string().optional() })
+  .object({
+    shoppingCartId: z.string().optional(),
+    // З грудня 2026 документація Сільпо описує `exists: false` для людини без
+    // активного кошика (тоді кошик створює `silpo_create_shopping_cart`). У
+    // фікстурі `tools-list.json` поля ще немає, тож читаємо поблажливо.
+    exists: z.boolean().optional().catch(undefined),
+  })
   .passthrough();
 
 // ───────────────── Raw shapes — get_shopping_cart_by_id (`cart`) ────────────
@@ -431,6 +437,7 @@ const SILPO_UUID_RE =
 export function describeApplyArgs(
   shoppingCartId: string,
   lines: Array<{ ref: SelectionRef; quantity: number }>,
+  cartExists?: boolean,
 ): string {
   const notUuid = (pick: (ref: SelectionRef) => string) =>
     lines.filter(({ ref }) => !SILPO_UUID_RE.test(pick(ref))).length;
@@ -440,6 +447,7 @@ export function describeApplyArgs(
   return [
     `lines=${lines.length}`,
     `cartIdUuid=${SILPO_UUID_RE.test(shoppingCartId) ? 1 : 0}`,
+    `cartExists=${cartExists === undefined ? "?" : cartExists ? 1 : 0}`,
     `productIdNotUuid=${notUuid((r) => r.productId)}`,
     `companyIdNotUuid=${notUuid((r) => r.companyId)}`,
     `branchIdNotUuid=${notUuid((r) => r.branchId)}`,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CartRefSchema,
   describeApplyArgs,
   decodeLagerId,
   deriveUnit,
@@ -394,20 +395,34 @@ describe("describeApplyArgs", () => {
       },
     ]);
     expect(shape).toBe(
-      "lines=2 cartIdUuid=1 productIdNotUuid=1 companyIdNotUuid=0 branchIdNotUuid=1 fractionalQty=1",
+      "lines=2 cartIdUuid=1 cartExists=? productIdNotUuid=1 companyIdNotUuid=0 branchIdNotUuid=1 fractionalQty=1",
     );
   });
 
   it("UUID без версії й варіанта RFC теж не проходить патерн тули", () => {
     const sequential = "00000000-0000-0000-0000-00000000002a";
-    const shape = describeApplyArgs(sequential, [
-      {
-        ref: { productId: sequential, companyId: UUID_A, branchId: UUID_A },
-        quantity: 1,
-      },
-    ]);
+    const shape = describeApplyArgs(
+      sequential,
+      [
+        {
+          ref: { productId: sequential, companyId: UUID_A, branchId: UUID_A },
+          quantity: 1,
+        },
+      ],
+      false,
+    );
     expect(shape).toContain("cartIdUuid=0");
+    expect(shape).toContain("cartExists=0");
     expect(shape).toContain("productIdNotUuid=1");
     expect(shape).not.toContain(sequential);
+  });
+});
+
+describe("CartRefSchema", () => {
+  it("читає `exists` з нового контракту і не падає на чужому типі", () => {
+    expect(
+      CartRefSchema.parse({ shoppingCartId: "x", exists: false }).exists,
+    ).toBe(false);
+    expect(CartRefSchema.parse({ exists: "no" }).exists).toBeUndefined();
   });
 });
