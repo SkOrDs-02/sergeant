@@ -27,12 +27,15 @@ import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqlit
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 
+/** Пробіли всередині зводяться до одного: «Жим  штанги» не стає новою вправою. */
+function squash(s: unknown): string {
+  return String(s ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
 function norm(s: unknown): string {
-  return foldApostrophes(
-    String(s ?? "")
-      .trim()
-      .toLowerCase(),
-  );
+  return foldApostrophes(squash(s).toLowerCase());
 }
 
 function labelsOf(ex: RawExerciseDef): string[] {
@@ -129,7 +132,7 @@ export function createChatExerciseResolver(): ChatExerciseResolver {
   return {
     created,
     resolve(rawName: string): RawExerciseDef {
-      const name = String(rawName ?? "").trim();
+      const name = squash(rawName);
       const q = norm(name);
       const all = pool();
 

@@ -24,6 +24,7 @@ import { lsSet } from "../../hubChatUtils";
 import {
   persistFizrukTemplates,
   persistFizrukWorkouts,
+  readFizrukInjuries,
   readFizrukTemplates,
   readFizrukWorkouts,
 } from "./shared";
@@ -111,5 +112,23 @@ describe("startWorkoutFromTemplate", () => {
     vi.mocked(safeReadStringLS).mockReturnValue("act");
     expect(run({ template_id: "tpl1" })).toContain("Вже є активне");
     expect(persistFizrukWorkouts).not.toHaveBeenCalled();
+  });
+
+  it("називає вправу шаблону на зону з активною травмою", () => {
+    vi.mocked(safeReadStringLS).mockReturnValue(null);
+    vi.mocked(readFizrukWorkouts).mockReturnValue([]);
+    vi.mocked(readFizrukTemplates).mockReturnValue([tpl] as never);
+    vi.mocked(readFizrukInjuries).mockReturnValue([
+      {
+        id: "inj1",
+        site: "spine-lumbar",
+        startedAt: "2026-12-01T10:00:00.000Z",
+        clearedAt: null,
+      },
+    ] as never);
+    const out = run({ template_id: "tpl1" }) as ChatActionUndoableResult;
+    expect(out.result).toContain(
+      "Вправи на зони з активною травмою: Станова тяга (поперек)",
+    );
   });
 });

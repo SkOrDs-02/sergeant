@@ -8,6 +8,12 @@ import {
   isInjurySiteId,
   type InjurySiteId,
 } from "@sergeant/fizruk-domain/data";
+import {
+  activeInjurySites,
+  injuryBlockForExercise,
+  type InjuryCheckableExercise,
+  type InjuryMark,
+} from "@sergeant/fizruk-domain";
 import type { CachedInjury } from "../../../../modules/fizruk/lib/sqliteReader";
 import { persistFizrukInjuries, readFizrukInjuries } from "./shared";
 import type { ChatActionResult, MarkInjuryAction } from "../types";
@@ -35,6 +41,38 @@ export function resolveInjurySite(raw: string): InjurySiteId | null {
 
 export function siteLabel(site: string): string {
   return isInjurySiteId(site) ? INJURY_SITE_LABELS_UK[site] : site;
+}
+
+/**
+ * Застереження для результату старту тренування з чату: вправи, що
+ * навантажують зону з активною позначкою травми (ADR-0083,
+ * `injuryBlockForExercise`). Порожній рядок, якщо таких немає.
+ *
+ * AI-CONTEXT: UI (`useFizrukProgramStart`, старт шаблону) на такій вправі
+ * питає підтвердження ДО старту. Чат підтвердження не має, тож тренування
+ * стартує, а модель отримує назви вправ і зон, як у `suggest_workout`, і
+ * мусить сказати про них людині; прибрати тренування можна скасуванням.
+ * Червоні мʼязи відновлення чат не перевіряє: карти відновлення в нього немає.
+ */
+export function injuryStartNote(
+  exercises: readonly (InjuryCheckableExercise & {
+    name?: { uk?: string; en?: string };
+  })[],
+  marks: readonly InjuryMark[],
+): string {
+  const active = activeInjurySites(marks);
+  if (active.size === 0) return "";
+  const hits = exercises.flatMap((ex) => {
+    const block = injuryBlockForExercise(ex, active);
+    if (!block.blocked) return [];
+    const sites = [...block.viaMuscles, ...block.viaZones].map((s) =>
+      siteLabel(s).toLocaleLowerCase("uk"),
+    );
+    const name = ex.name?.uk || ex.name?.en || ex.id || "";
+    return [`${name} (${[...new Set(sites)].join(", ")})`];
+  });
+  if (hits.length === 0) return "";
+  return `. Вправи на зони з активною травмою: ${hits.join("; ")}. (для моделі: скажи про це людині до початку тренування; прибрати тренування можна через undo_last_action)`;
 }
 
 export function markInjury(action: MarkInjuryAction): ChatActionResult {

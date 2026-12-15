@@ -130,9 +130,15 @@ export function displayFoodName(s: unknown): string {
  * Match-ключ назви: display-назва у нижньому регістрі. Живе тільки у
  * зіставленні — злиття позицій, пошук, аліаси, дедуп списку покупок —
  * і НІКОЛИ не тече у відображення.
+ *
+ * Апостроф між двома літерами зводиться до «ʼ» (U+02BC): клавіатура iOS
+ * ставить «’», чеки й модель «'», і без цього «мʼясо» давало кілька ключів.
+ * Саме U+02BC, бо це літера (\p{L}): токенізатори назв не рвуть на ній слово.
  */
 export function matchFoodName(s: unknown): string {
-  return displayFoodName(s).toLowerCase();
+  return displayFoodName(s)
+    .toLowerCase()
+    .replace(/(\p{L})['’‘`´](?=\p{L})/gu, "$1ʼ");
 }
 
 /**

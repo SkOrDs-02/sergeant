@@ -84,9 +84,27 @@ describe("start_workout · годинник пристрою", () => {
       name: "start_workout",
       input: { date: "2026-02-30", time: "09:00" },
     });
-    expect(out).toBe("Некоректна дата або час.");
+    expect(out).toContain("Некоректна дата або час");
     expect(mockPersist).not.toHaveBeenCalled();
   });
+
+  // До 2026-12-15 дата не у форматі мовчки ставала сьогоднішньою, а час
+  // поточним: «розпочато» звітувалось на інший день без жодного сигналу.
+  it.each([
+    { date: "2026-8-7", time: "09:00" },
+    { date: "завтра", time: undefined },
+    { date: undefined, time: "7pm" },
+  ])(
+    "дата чи час не у форматі ($date, $time): відмова, без запису",
+    (input) => {
+      const out = startWorkout({
+        name: "start_workout",
+        input: input as never,
+      });
+      expect(out).toContain("Некоректна дата або час");
+      expect(mockPersist).not.toHaveBeenCalled();
+    },
+  );
 
   it.skipIf(!deviceOutsideKyiv)(
     "пристрій не в Києві, після київської півночі: сьогодні й година пристрою",
