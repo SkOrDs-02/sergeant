@@ -18,7 +18,10 @@ const rowArb = fc.record({
   id: fc.string({ minLength: 1, maxLength: 4 }),
   sign: fc.constantFrom(-1, 1),
   amount: fc.constantFrom(18_900, 50_000, 12_345),
-  time: fc.integer({ min: 0, max: 40 }).map((h) => T0 + h * 3_600 * 6),
+  // Щільні 10 днів дають нічиї, рідкі 70 днів виводять пари за вікно в 60.
+  time: fc
+    .oneof(fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 280 }))
+    .map((h) => T0 + h * 3_600 * 6),
   merchant: fc.constantFrom("Uklon", "Rozetka", "Bolt"),
   prefix: fc.constantFrom("", "Скасування. ", "Повернення коштів "),
   accountId: fc.constantFrom("black", "white"),

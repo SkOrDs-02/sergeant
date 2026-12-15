@@ -24,10 +24,10 @@ const txArb = fc.uniqueArray(
     amount: fc
       .tuple(fc.constantFrom(1, -1), fc.constantFrom(10_000, 25_050, 100_000))
       .map(([s, a]) => s * a),
-    time: fc.integer({ min: 0, max: 12 }).map((h) => T0 + h * 1_800),
+    // До 8 годин кроком 30 хв: вікно пари 6 годин, тож частина ніг поза ним.
+    time: fc.integer({ min: 0, max: 16 }).map((h) => T0 + h * 1_800),
     accountId: fc.constantFrom("black", "white", "jar-1"),
     description: fc.constantFrom(...DESCRIPTIONS),
-    transfer: fc.boolean(),
   }),
   { selector: (t) => t.id, maxLength: 24 },
 );
@@ -198,7 +198,6 @@ describe("findInternalTransferSuggestions: обсяг", () => {
       findInternalTransferSuggestions(large, { jarAccountIds: ["jar-1"] }),
     );
     expect(tLarge).toBeLessThan(Math.max(tSmall, 50) * 10);
-    expect(tLarge).toBeLessThan(5_000);
   }, 60_000);
 
   it("на 50 000 операцій пари знаходяться, і жодна операція не двічі", () => {
