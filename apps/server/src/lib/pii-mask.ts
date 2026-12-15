@@ -296,10 +296,14 @@ const PATTERNS: [RegExp, Replacement][] = [
   // Phone with separators / brackets / +38 prefix
   [PHONE_WITH_SEPARATORS, "[phone]"],
   // Phone: +380 / 0 prefix + 9 more digits. Compact form inside a slightly
-  // longer run («80501234567») still counts; inside a run with three or more
-  // digits before it (a long number that failed Luhn) it does not, otherwise
-  // the tail of an order number would turn into a phone.
-  [/(?:\+380|(?<!\d{3})0)\d{9}\b/g, "[phone]"],
+  // longer run («80501234567») still counts. Inside a run with three or more
+  // digits before it (a long number that failed Luhn) only a tail with a
+  // mobile operator code counts («1230501112233»): any `0` + 9 digits there
+  // would turn the tail of every tenth order number into a phone.
+  [
+    /(?:\+380\d{9}|(?<!\d{3})0\d{9}|(?<=\d{3})0(?:39|50|6[3678]|7[357]|89|9[1-9])\d{7})\b/g,
+    "[phone]",
+  ],
   // Ukrainian РНОКПП: 10 digits after a label, the label stays
   [TAXID_LABELLED, (_match, label) => `${label ?? ""}[taxid]`],
   // РНОКПП without a label: standalone 10 digits with a valid check digit
