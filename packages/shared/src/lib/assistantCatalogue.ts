@@ -1369,7 +1369,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     prompt: "Склади список покупок з тижневого плану",
     requiresInput: false,
     requiresOnline: true,
-    since: "2026-12-14",
   },
   {
     id: "add_to_silpo_cart",
@@ -1387,7 +1386,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     requiresInput: false,
     risky: true,
     requiresOnline: true,
-    since: "2026-12-14",
     keywords: ["сільпо", "кошик", "замовити", "silpo"],
   },
   {
