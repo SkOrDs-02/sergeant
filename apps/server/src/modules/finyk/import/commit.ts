@@ -250,6 +250,10 @@ export default async function commitImportHandler(
       rowsWithIds.filter((_, idx) => !monoMatchedFlags[idx]),
     );
 
+    // Два рядки тіла з тим самим id (однакові поля і той самий явний
+    // `occurrenceIndex`) дають один рядок у БД; без цього обидва
+    // рахувались би `created`, і лічильники батча розходились би з таблицею.
+    const seenIds = new Set<string>();
     for (const [idx, { id }] of rowsWithIds.entries()) {
       if (monoMatchedFlags[idx]) {
         monoMatched++;
@@ -257,9 +261,11 @@ export default async function commitImportHandler(
         continue;
       }
 
+      const repeated = seenIds.has(id);
+      seenIds.add(id);
       const upserted = upsertedById.get(id);
       let status: ImportCommitRowStatus;
-      if (upserted?.inserted) {
+      if (upserted?.inserted && !repeated) {
         created++;
         createdRowIds.push(id);
         status = "created";
@@ -267,7 +273,7 @@ export default async function commitImportHandler(
         duplicate++;
         status = upserted?.deletedAt ? "tombstoned" : "duplicate";
       }
-      if (upserted && upserted.deletedAt === null) {
+      if (upserted && upserted.deletedAt === null && !repeated) {
         replicable.push({ id, state: upserted });
       }
       rowResults.push({ id, status });
