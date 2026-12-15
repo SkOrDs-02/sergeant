@@ -14,6 +14,13 @@ import { MemoryOnlyStorageBanner } from "./MemoryOnlyStorageBanner";
 
 const m = messages.durability.memoryOnly;
 
+it("warns about possible loss before reload without promising persistence", () => {
+  expect(m.title).toContain("можуть зникнути");
+  expect(m.body).toContain("скопіюй важливі записи");
+  expect(m.bodyUnsupported).toContain("Скопіюй важливі записи");
+  expect(messagesEn.durability?.memoryOnly.body).toContain("before reloading");
+});
+
 beforeEach(() => {
   localStorage.clear();
 });

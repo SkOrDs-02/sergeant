@@ -9,5 +9,6 @@
  */
 export {
   createSqliteAdapter,
+  withSqliteClientLock,
   type SqliteMigrationClient,
 } from "./adapters/sqlite.js";

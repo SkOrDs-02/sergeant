@@ -429,6 +429,9 @@ export function PantryCard({
 }: PantryCardProps) {
   const [mode, setMode] = useState<PantryInputMode>("single");
   const [addOpen, setAddOpen] = useState(false);
+  // Локальні записи можуть надійти після першого символу. Зберігаємо
+  // той самий input і фокус до додавання або переходу в аркуш.
+  const [editingInline, setEditingInline] = useState(false);
   // Введене нічого не дало: поле лишається як є, а підказка каже, що додати.
   const [addHint, setAddHint] = useState("");
   const submitSingle = () => {
@@ -437,6 +440,7 @@ export function PantryCard({
       return;
     }
     setAddHint("");
+    setEditingInline(false);
     setNewItemName("");
   };
   // Перемикання «По одному» ↔ «Списком», поки людина друкує: нове поле
@@ -471,7 +475,7 @@ export function PantryCard({
   // а позиції так і не потрапили б у комору.
   const hasPending =
     (ambiguousPantryItems?.length ?? 0) > 0 || Boolean(parsePreview);
-  const formInline = empty || (hasPending && !addOpen);
+  const formInline = empty || ((hasPending || editingInline) && !addOpen);
 
   const addForm = (
     <div ref={formRef}>
@@ -492,6 +496,7 @@ export function PantryCard({
             <Input
               value={newItemName}
               onChange={(e) => {
+                if (formInline) setEditingInline(true);
                 setNewItemName(e.target.value);
                 if (addHint) setAddHint("");
               }}
@@ -643,7 +648,10 @@ export function PantryCard({
         pantryItemsLength={pantryItemsLength}
         busy={busy}
         placeFilter={placeFilter}
-        onAdd={() => setAddOpen(true)}
+        onAdd={() => {
+          setEditingInline(false);
+          setAddOpen(true);
+        }}
         placeSelector={placeSelector}
       />
 

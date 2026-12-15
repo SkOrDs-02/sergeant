@@ -3,7 +3,11 @@
  * Status: Active
  */
 import { memo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { cn } from "@shared/lib/ui/cn";
 import { AssistantMessageBody } from "@shared/components/AssistantMessageBody";
 import { speakReply, unlockCloudAudio } from "../lib/hubChatCloudSpeech";
@@ -81,11 +85,30 @@ const MODULE_LINK: Partial<
  * і скрін-рідер.
  */
 function ModuleLink({ module }: { module: ChatActionCardModule }) {
+  const navigate = useNavigate();
   const target = MODULE_LINK[module];
   if (!target) return null;
   return (
     <Link
       to={target.to}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        if (navigateAfterDialogBack(() => void navigate(target.to))) {
+          event.preventDefault();
+          return;
+        }
+        if (!takeDismissedEntryForNavigation()) return;
+        event.preventDefault();
+        void navigate(target.to, { replace: true });
+      }}
       data-testid={`chat-card-link-${module}`}
       className={cn(
         "mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-0.5",

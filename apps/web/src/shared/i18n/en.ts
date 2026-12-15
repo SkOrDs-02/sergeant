@@ -258,10 +258,11 @@ export const messagesEn: Partial<{
       backup: "Download a copy",
     },
     memoryOnly: {
-      title: "Entries are not being saved",
-      body: "Browser storage did not open, so new entries live in memory for now. Reload the page to keep them.",
+      title: "New entries may be lost",
+      body: "Browser storage did not open. Copy important entries before reloading the page.",
       bodyOtherTab: "Open in another tab: close the other tabs and reload.",
-      bodyUnsupported: "New entries vanish on restart: update the browser.",
+      bodyUnsupported:
+        "This browser does not support the required storage. Copy important entries, then update your browser or use another one.",
       legacyKept: "Earlier entries are kept and return after the update.",
       legacyKeptOther: "Earlier entries are kept.",
       reload: "Reload",

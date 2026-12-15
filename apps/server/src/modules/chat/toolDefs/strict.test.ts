@@ -187,20 +187,19 @@ describe("applyStrictModeToAll (масив)", () => {
   });
 });
 
-// INCIDENT 2026-05-16: strict-mode на агрегованому TOOLS вимкнено, бо
-// Anthropic API має ліміт 20 strict tools на запит, а в нас 66 — щохвилини
-// падало 400 `Too many strict tools (66)`. Інваріанти strict-режиму на
-// TOOLS не виконуються до того моменту, як ми переробимо стратегію
-// (opt-in на ≤20 high-value tools). Сам декоратор `applyStrictMode` і
-// його одиничні тести вище лишилися активні — інфра готова до повторної
-// активації, але вже точково.
-describe.skip("TOOLS (агрегований Anthropic-payload)", () => {
-  it("є непорожній", () => {
-    expect(TOOLS.length).toBeGreaterThan(0);
+// Перевіряємо перетворення всього реєстру лише локально. У запит
+// провайдеру йде TOOLS із вибірковим strict та лімітом 20 (тести нижче).
+describe("applyStrictModeToAll на повному реєстрі", () => {
+  const converted = applyStrictModeToAll(TOOLS);
+
+  it("зберігає всі інструменти та їх порядок", () => {
+    expect(converted.map((tool) => tool.name)).toEqual(
+      TOOLS.map((tool) => tool.name),
+    );
   });
 
   it("кожен tool має `strict: true` (Anthropic Strict tool use)", () => {
-    for (const tool of TOOLS) {
+    for (const tool of converted) {
       expect(tool.strict, `tool "${tool.name}" повинен мати strict: true`).toBe(
         true,
       );
@@ -208,7 +207,7 @@ describe.skip("TOOLS (агрегований Anthropic-payload)", () => {
   });
 
   it('кожен `type: "object"` (root + nested) має `additionalProperties: false`', () => {
-    for (const tool of TOOLS) {
+    for (const tool of converted) {
       const objects = objectsInSchema(tool.input_schema);
       for (const obj of objects) {
         expect(
@@ -222,7 +221,7 @@ describe.skip("TOOLS (агрегований Anthropic-payload)", () => {
   });
 
   it('кожен `type: "object"` має `properties` (Anthropic вимагає для strict mode)', () => {
-    for (const tool of TOOLS) {
+    for (const tool of converted) {
       const objects = objectsInSchema(tool.input_schema);
       for (const obj of objects) {
         expect(
@@ -234,7 +233,7 @@ describe.skip("TOOLS (агрегований Anthropic-payload)", () => {
   });
 
   it("input_schema root `type` завжди `object`", () => {
-    for (const tool of TOOLS) {
+    for (const tool of converted) {
       expect(tool.input_schema["type"]).toBe("object");
     }
   });

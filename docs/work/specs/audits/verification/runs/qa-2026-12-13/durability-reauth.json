@@ -1,0 +1,502 @@
+[
+  {
+    "phase": "P1-anon-reload",
+    "check": "анонімність: /api/me",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "finyk: створити витрату",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "nutrition: створити продукт у коморі",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "routine: створити звичку",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "fizruk: запис ваги",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "SW activated перед reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "finyk після reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "nutrition після reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "routine після reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "fizruk після reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P1-anon-reload",
+    "check": "profile: сторінка доступна аноніму?",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "тост «Дані перенесено»",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "userId=[test]",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "server: finyk F1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "server: nutrition N1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "server: routine R1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "server: fizruk Z1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "profile: додати факт у памʼять",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "server: profile M1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "KV без дзеркала: обрати вкладку «Статистика»",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "UI після reload: finyk",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "UI після reload: routine",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "UI після reload: memory",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P2-anon-to-account",
+    "check": "UI після reload: KV-вкладка Рутини на місці",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: finyk F1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: nutrition N1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: routine R1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: fizruk 81.2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: memory M1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: KV-вкладка Рутини лишилась локальною на A",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P3-device-B-pull",
+    "check": "B: KV-вкладка Рутини переживає reload",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: finyk F2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: nutrition N2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: routine R2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: fizruk Z2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: memory M2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline: індикатор черги видно",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server НЕ має F2 поки офлайн",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: застосунок відкривається",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: finyk F2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: nutrition N2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: routine R2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: fizruk 82.3",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "offline reload: memory M2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "online: черга спорожніла",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: finyk F2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: nutrition N2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: routine R2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: fizruk Z2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: memory M2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "server: F2 без дубля",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "B після reload: finyk F2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "B після reload: nutrition N2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "B після reload: routine R2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "B після reload: fizruk 82.3",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P4-offline",
+    "check": "B після reload: memory M2",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "B: перейменувати F1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "B: видалити R1",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "B: черга спорожніла",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "server: F1-ed є",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "server: R1 soft-deleted",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "A: бачить F1-ed",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P5-edit-delete-propagation",
+    "check": "A: R1 зник",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "A offline: R2 → R2-A",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "B offline (пізніше): R2 → R2-B",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "A online: черга спорожніла",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "B online: черга спорожніла",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "server: переміг пізніший запис (R2-B)",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "A сходиться до R2-B",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "B сходиться до R2-B",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P6-lww-conflict",
+    "check": "A: R2-A більше не видно",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab2: екран «уже відкрито в іншій вкладці»",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab2: «Працювати тут» переносить роботу",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab1: тепер заблокована",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab2: створити витрату F4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab2: створити звичку R4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab1 розблокувалась, коли до неї повернулись",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab1 після reload: F4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "tab1 після reload: R4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "server: F4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P7-two-tabs",
+    "check": "server: R4",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P8-logout-pending",
+    "check": "offline: F3",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P8-logout-pending",
+    "check": "показано «Є незбережені записи»",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P8-logout-pending",
+    "check": "«Залишитись» лишає сесію",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P8-logout-pending",
+    "check": "online: черга спорожніла",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P8-logout-pending",
+    "check": "server: F3",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "перехід на /sign-in",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "анонім після виходу: F2 не видно",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "анонім після виходу: F1 (колишній анонімний запис) не видно",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "анонім після виходу: звички не видно",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "userC=[test]",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "C: сервер не має жодного рядка користувача A",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "C: UI Фініка без чужих записів",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "C: памʼять профілю порожня",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "C: перший запис після реєстрації доїжджає на сервер",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P9-logout-isolation",
+    "check": "A: дані на сервері цілі після виходу",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P10-relogin-same-device",
+    "check": "перехід на /sign-in",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P10-relogin-same-device",
+    "check": "Фінік: F2 повернувся",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P10-relogin-same-device",
+    "check": "Рутина: R4 повернулась",
+    "verdict": "pass"
+  },
+  {
+    "phase": "P10-relogin-same-device",
+    "check": "після reload F2 на місці",
+    "verdict": "pass"
+  }
+]

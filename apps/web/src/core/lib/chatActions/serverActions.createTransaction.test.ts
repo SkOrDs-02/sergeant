@@ -86,6 +86,33 @@ afterEach(() => {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("create_transaction · автовідмітка Рутини", () => {
+  it("чекає на локальний запис перед підтвердженням витрати", async () => {
+    let complete!: (ok: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
+      complete = resolve;
+    });
+    mockMirror.mockImplementationOnce(() => pending);
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "e1", date: "2026-11-18" },
+    });
+    const result = run({ amount: 120, date: "2026-11-18" });
+    await flush();
+    expect(autoMarks).toEqual([]);
+    complete(true);
+    expect(await result).toContain("записано на сервері");
+    expect(autoMarks).toHaveLength(1);
+  });
+  it("збій дзеркала після POST не створює повторну локальну витрату", async () => {
+    mockMirror.mockRejectedValueOnce(new Error("local write failed"));
+    createManualExpense.mockResolvedValueOnce({
+      expense: { id: "e1", date: "2026-11-18" },
+    });
+    expect(await run({ amount: 120, date: "2026-11-18" })).toContain(
+      "записано на сервері",
+    );
+    expect(createManualExpense).toHaveBeenCalledTimes(1);
+    expect(mockWrite).not.toHaveBeenCalled();
+  });
   it("витрата записана на сервері → одна подія finyk_expense", async () => {
     createManualExpense.mockResolvedValueOnce({
       expense: { id: "e1", date: "2026-11-18" },

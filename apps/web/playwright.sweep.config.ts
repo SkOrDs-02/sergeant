@@ -30,6 +30,25 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 5"] } },
+    ...(process.env["QA_CHAT_ENGINES"] === "1"
+      ? [
+          {
+            name: "webkit",
+            testMatch: "**/chat-action.spec.ts",
+            expect: { timeout: 25_000 },
+            use: { ...devices["iPhone 13"] },
+          },
+          {
+            name: "firefox",
+            testMatch: "**/chat-action.spec.ts",
+            use: {
+              browserName: "firefox" as const,
+              viewport: { width: 393, height: 852 },
+              hasTouch: true,
+            },
+          },
+        ]
+      : []),
   ],
   ...(process.env["PW_SKIP_WEBSERVER"]
     ? {}

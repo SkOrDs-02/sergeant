@@ -295,7 +295,13 @@ async function handleCreateTransaction(
     // path (module UI overlay) shows the AI-created expense — the LS mirror
     // alone never reaches the structured `finyk_manual_expenses` table the
     // UI reads post-cutover.
-    finykChatMirrorManualExpenses(prevManual, nextManual);
+    // Сервер уже прийняв витрату. Не запускай офлайн-дублікат, якщо
+    // локальне дзеркало відмовить, але дай йому завершитися до переходу.
+    try {
+      await finykChatMirrorManualExpenses(prevManual, nextManual);
+    } catch {
+      // Після успішного POST сервер лишається джерелом запису.
+    }
     // Сервер прийняв запис — витрату записано; подію для Рутини шлемо тут,
     // офлайн-фолбек шле її сам у `createTransactionLocal` після запису.
     emitChatExpenseRoutineAutoMark(date, recordedAt);

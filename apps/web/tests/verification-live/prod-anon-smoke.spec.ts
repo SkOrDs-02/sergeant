@@ -48,9 +48,8 @@ for (
     const after = await hasExpense(page, f);
     await page.waitForTimeout(5000);
     await reload(page);
-    console.log(
-      `[prod D1 #${attempt}] expense after immediate reload: ${after} → later ${await hasExpense(page, f)}`,
-    );
+    const later = await hasExpense(page, f);
+    expect({ after, later }).toEqual({ after: "YES", later: "YES" });
   });
 }
 
@@ -116,4 +115,11 @@ test("prod-anon persistence and offline reload (settled writes)", async ({
   console.log(
     `[prod offline] app shell offline=${shell} old expense=${fOff} new offline expense=${offWrite}`,
   );
+  expect({ fOk, hOk, shell, fOff, offWrite }).toEqual({
+    fOk: "YES",
+    hOk: "YES",
+    shell: "YES",
+    fOff: "YES",
+    offWrite: "YES / after offline reload: YES",
+  });
 });

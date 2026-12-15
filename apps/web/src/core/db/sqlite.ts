@@ -1,6 +1,9 @@
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import * as sqliteSchema from "@sergeant/db-schema/sqlite";
-import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import {
+  withSqliteClientLock,
+  type SqliteMigrationClient,
+} from "@sergeant/db-schema/migrate/sqlite";
 import {
   openWithRetry,
   type WorkerOpenAttemptOptions,
@@ -804,8 +807,10 @@ function makeMigrationClient(conn: SqliteConnection): SqliteMigrationClient & {
   readonly batch: SqliteAtomicBatch["batch"] | undefined;
 } {
   const batch: SqliteAtomicBatch["batch"] = (statements) =>
-    conn.batch(statements);
-  return {
+    withSqliteClientLock(client, () => conn.batch(statements));
+  const client: SqliteMigrationClient & {
+    readonly batch: SqliteAtomicBatch["batch"] | undefined;
+  } = {
     exec(sql) {
       return conn.exec(sql);
     },
@@ -827,6 +832,7 @@ function makeMigrationClient(conn: SqliteConnection): SqliteMigrationClient & {
       return rows as R[];
     },
   };
+  return client;
 }
 
 interface OpenedDb {

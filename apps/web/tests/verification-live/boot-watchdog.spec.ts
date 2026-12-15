@@ -1,6 +1,34 @@
 import { expect, test } from "@playwright/test";
+import { goto } from "../utils/liveJourneyHelpers";
+import { seedFTUX } from "../utils/seedFTUX";
+import { waitForServiceWorkerActivated } from "../utils/serviceWorker";
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test("локальні переходи між операціями й звичками під контролем SW", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(
+    new URL(baseURL!).hostname !== "127.0.0.1",
+    "Лише локальний preview",
+  );
+  await seedFTUX(page, "post-ftux");
+  await goto(page, "/");
+  expect(await waitForServiceWorkerActivated(page)).toBe("controlling");
+  for (let i = 0; i < 10; i++) {
+    for (const path of ["/finyk/transactions", "/routine/habits"]) {
+      await goto(page, path);
+      await expect(page).toHaveURL(new URL(path, baseURL).href);
+      await expect(page.getByRole("main").first()).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("sergeant.boot_watchdog_at"),
+        ),
+      ).toBeNull();
+    }
+  }
+});
 
 // Обриваємо ВХІДНИЙ чанк (`index-*.js` зі `<script src>`; перший запит під
 // цей патерн — саме він). До 2026-11-20 тут обривався `vendor-react`, але його
