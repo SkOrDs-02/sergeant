@@ -67,6 +67,7 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 - Технічні правила поверхні: `sergeant-server-api` / `sergeant-data-and-migrations`.
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [add-sync-table.md](../../../docs/start/instructions/add-sync-table.md): нова таблиця в синку, 15 місць і які з них без гейта.
 - [sync-client-e2e.md](../../../docs/start/instructions/sync-client-e2e.md): ручний E2E синку між двома клієнтами.
 - [migrate-client-storage.md](../../../docs/start/instructions/migrate-client-storage.md): перенесення клієнтського сховища між форматами.
 - [migrate-localstorage-to-typedstore.md](../../../docs/start/instructions/migrate-localstorage-to-typedstore.md): сирий `localStorage` на typed-store.
