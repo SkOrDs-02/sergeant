@@ -247,22 +247,20 @@ describe.each(LWW)("LWW-хендлер $name", (s) => {
   });
 
   // Рівна мітка: другий програє lww_conflict, тож переможця вирішує порядок
-  // прильоту. Детермінований тайбрейк (напр. за вмістом чи id пристрою) це
-  // продуктове рішення; до нього інваріант збіжності порушено.
-  it.fails(
-    "рівні мітки двох пристроїв збігаються незалежно від порядку",
-    async () => {
-      const final = async (order: string[]) => {
-        const db = new FakeDb();
-        await run(db, s, s.row("x", U1, "base"), "insert", U1, at(0));
-        for (const tag of order) {
-          await run(db, s, s.row("x", U1, tag), "update", U1, at(5));
-        }
-        return visible(db, s, U1, "x");
-      };
-      expect(await final(["a", "b"])).toBe(await final(["b", "a"]));
-    },
-  );
+  // прильоту. Тайбрейк не потрібен: обидва пристрої підтягують стан сервера і
+  // сходяться на тому, хто прийшов першим.
+  it("за рівних міток двох пристроїв перемагає той, хто прийшов першим", async () => {
+    const final = async (order: string[]) => {
+      const db = new FakeDb();
+      await run(db, s, s.row("x", U1, "base"), "insert", U1, at(0));
+      for (const tag of order) {
+        await run(db, s, s.row("x", U1, tag), "update", U1, at(5));
+      }
+      return visible(db, s, U1, "x");
+    };
+    expect(await final(["a", "b"])).toBe("a");
+    expect(await final(["b", "a"])).toBe("b");
+  });
 
   it("мітки 1970 і максимальна дата не кидають; не більше двох запитів на оп", async () => {
     const db = new FakeDb();

@@ -546,10 +546,8 @@ describe("food-search handler", () => {
     const res = mockRes();
     await handler(asReq({ q: "груша", limit: "10" }), res);
 
-    expect(products(res.body).map((p) => p["id"])).toEqual([
-      "off_987",
-      "usda_9252",
-    ]);
+    // Англійський рядок USDA сховано: у видачі є назва кирилицею (P11).
+    expect(products(res.body).map((p) => p["id"])).toEqual(["off_987"]);
   });
 
   it("throws ValidationError before calling upstreams", async () => {

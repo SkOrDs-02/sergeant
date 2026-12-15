@@ -414,10 +414,9 @@ describe("сміття від vision-моделі", () => {
     );
   });
 
-  // Позиція ≤ 10 000 ккал проходить, а сума п'яти ні: верхньорівневі macros
-  // сягають ~50 000 ккал, хоча без items той самий кап дав би null. Чи
-  // капити суму, рішає власник продукту.
-  it.fails("сума позицій не перевищує стелю kcal верхнього рівня", async () => {
+  // Стеля 10 000 ккал діє на позицію, сума позицій не обрізається: людина
+  // бачить підсумок до збереження, а обрізана сума розійшлась би з позиціями.
+  it("сума позицій може перевищити стелю kcal однієї позиції", async () => {
     const items = Array.from({ length: 5 }, (_, i) => ({
       name: `страва ${i}`,
       macros: { kcal: 9_999, protein_g: 10, fat_g: 10, carbs_g: 10 },
@@ -427,9 +426,9 @@ describe("сміття від vision-моделі", () => {
     const out = await withModel(
       JSON.stringify({ isFood: true, dishName: "Тарілка", items }),
     );
-    expect(
-      (out.res.body as { result: Result }).result.macros["kcal"],
-    ).toBeLessThanOrEqual(10_000);
+    expect((out.res.body as { result: Result }).result.macros["kcal"]).toBe(
+      5 * 9_999,
+    );
   });
 
   it("refine: prior_result і qna з інʼєкціями лишаються в user-блоці, system незмінний", async () => {

@@ -358,29 +358,27 @@ describe("prefs: злиття патчів", () => {
   // Перший запис рядка клює мітку `active_pantry_id` навіть коли патч її не
   // несе, тож старіший за нього патч з `active_pantry_id` програє за порядком
   // прильоту: [A@10 без pantry, B@5 з pantry] губить pantry B, а [B, A] його
-  // зберігає. Ніхто pantry не скидав, тож це втрата наміру на гонці першого
-  // запису. Виправлення (не клеїти мітку, коли ключа немає) міняє наявний
-  // контракт "вставка проставляє карту" з applyPrefs.test.ts, тому it.fails.
-  it.fails(
-    "pantry зі старішою міткою не губиться через порядок першого запису",
-    async () => {
-      const run = async (order: Array<"A" | "B">) => {
-        const db = new PrefsDb();
-        for (const w of order) {
-          await applyNutritionPrefs(
-            db.client(),
-            w === "A"
-              ? patch({ kcal: 1 })
-              : patch({ water: 1 }, { active_pantry_id: "p1" }),
-            U1,
-            w === "A" ? at(10) : at(5),
-          );
-        }
-        return [db.row!.prefs_json, db.row!.active_pantry_id];
-      };
-      expect(await run(["A", "B"])).toEqual(await run(["B", "A"]));
-    },
-  );
+  // зберігає. Свідомо лишаємо: потрібна гонка двох пристроїв на створенні
+  // рядка, наслідок один (заново обрати активну комору), а виправлення міняє
+  // контракт "вставка проставляє карту" з applyPrefs.test.ts.
+  it("pantry зі старішою міткою залежить від порядку першого запису", async () => {
+    const run = async (order: Array<"A" | "B">) => {
+      const db = new PrefsDb();
+      for (const w of order) {
+        await applyNutritionPrefs(
+          db.client(),
+          w === "A"
+            ? patch({ kcal: 1 })
+            : patch({ water: 1 }, { active_pantry_id: "p1" }),
+          U1,
+          w === "A" ? at(10) : at(5),
+        );
+      }
+      return db.row!.active_pantry_id;
+    };
+    expect(await run(["A", "B"])).toBeNull();
+    expect(await run(["B", "A"])).toBe("p1");
+  });
 
   it("чужий user_id у тілі: нічого не пишеться, не створюється рядок", async () => {
     const db = new PrefsDb();

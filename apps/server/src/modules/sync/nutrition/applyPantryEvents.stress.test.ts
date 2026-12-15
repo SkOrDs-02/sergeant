@@ -293,20 +293,25 @@ describe("журнал комори: межі вводу (відмова на р
     expect(Object.keys(r!)).not.toContain("constructor");
   });
 
-  // Знак дельти нічим не гарантований: consume з додатною дельтою ЗБІЛЬШУЄ
-  // залишок у згортці (`derivePantryQty` просто сумує). Клієнти шлють знак
-  // правильно, але `curl` або баг клієнта ламає журнал мовчки. Відмова
-  // (термінальна) vs нормалізація знаку: рішення власника, тому it.fails.
-  it.fails("consume з додатною delta_qty відхиляється", async () => {
+  it.each([
+    ["consume з додатною", { delta_qty: 250 }],
+    ["replenish з відʼємною", { kind: "replenish", delta_qty: -250 }],
+  ])("%s delta_qty відхиляється до SQL", async (_n, over) => {
     const db = new FakeDb();
-    const res = await push(db, ev(1, { delta_qty: 250 }));
-    expect(res.status).toBe("rejected");
+    await expect(push(db, ev(1, over))).resolves.toEqual({
+      status: "rejected",
+      reason: "invalid_qty",
+    });
+    expect(db.queryCount).toBe(0);
   });
 
-  it.fails("replenish з відʼємною delta_qty відхиляється", async () => {
+  it("replenish з нульовою і додатною delta_qty проходить", async () => {
     const db = new FakeDb();
-    const res = await push(db, ev(1, { kind: "replenish", delta_qty: -250 }));
-    expect(res.status).toBe("rejected");
+    for (const [i, delta_qty] of [0, 250].entries()) {
+      await expect(
+        push(db, ev(i, { kind: "replenish", delta_qty })),
+      ).resolves.toEqual({ status: "applied" });
+    }
   });
 });
 

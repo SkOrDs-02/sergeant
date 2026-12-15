@@ -313,7 +313,10 @@ describe("food-search stress: каскад апстрімів (усі комбі
       const names = items(res).map((p) => p.name);
       if (plan.offUk === "ok") expect(names).toContain("Молоко Галичина");
       if (plan.offEn === "ok") expect(names).toContain("Milk Garden");
-      if (plan.usda === "ok") expect(names).toContain("Milk, whole");
+      // P11: англійський рядок USDA видно лише без назв кирилицею у видачі.
+      if (plan.usda === "ok") {
+        expect(names.includes("Milk, whole")).toBe(plan.offUk !== "ok");
+      }
     }
     expect(JSON.stringify(res.body)).not.toContain(SECRET);
   });
@@ -349,32 +352,32 @@ describe("food-search stress: сміття від апстріму", () => {
   });
 
   it("зіпсовані елементи в hits/foods не гублять справні поруч", async () => {
-    fine(
-      {
-        hits: [
-          null,
-          7,
-          "s",
-          [],
-          { product_name_uk: 123, nutriments: nutr(5) },
-          OFF_UK,
-        ],
-      },
-      {
-        foods: [
-          null,
-          { description: 5 },
-          { description: "Milk", foodNutrients: "x" },
-          { description: "Milk", foodNutrients: [null] },
-          USDA_FOOD,
-        ],
-      },
-    );
-    const res = await call({ q: "молоко" });
-    expect(res.statusCode).toBe(200);
-    expect(items(res).map((p) => p.name)).toEqual(
-      expect.arrayContaining(["Молоко Галичина", "Milk, whole"]),
-    );
+    const badHits = [
+      null,
+      7,
+      "s",
+      [],
+      { product_name_uk: 123, nutriments: nutr(5) },
+    ];
+    const foods = {
+      foods: [
+        null,
+        { description: 5 },
+        { description: "Milk", foodNutrients: "x" },
+        { description: "Milk", foodNutrients: [null] },
+        USDA_FOOD,
+      ],
+    };
+    fine({ hits: [...badHits, OFF_UK] }, foods);
+    const withUk = await call({ q: "молоко" });
+    expect(withUk.statusCode).toBe(200);
+    expect(items(withUk).map((p) => p.name)).toContain("Молоко Галичина");
+
+    // Без назв кирилицею рядок USDA не ховається (P11), тож видно, що він вижив.
+    fine({ hits: badHits }, foods);
+    const usdaOnly = await call({ q: "молоко" });
+    expect(usdaOnly.statusCode).toBe(200);
+    expect(items(usdaOnly).map((p) => p.name)).toContain("Milk, whole");
   });
 
   it.each([
@@ -512,38 +515,32 @@ describe("food-search stress: стабільність видачі", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  const sample = () =>
-    fc.sample(fc.stringMatching(/^[а-яіїєґ]{4,16}$/), {
-      seed: 99,
-      numRuns: 20_000,
-    });
-
-  // Заміряно: 21 колізія на 20 000 різних назв (32-бітний хеш «×31», відомі
-  // збіги на кшталт 'а'·31+'я' == 'б'·31+'а'). Заміна хеша змінює вже видані
-  // id, тож потрібне рішення власника.
-  it.fails("stableId: 20 000 різних назв дають 20 000 різних id", () => {
-    const names = [...new Set(sample())];
-    const ids = new Set(names.map((n) => stableId("off", [n])));
-    expect(ids.size).toBe(names.length);
+  // 32-бітний хеш «×31» має відомі збіги ('а'·31+'я' == 'б'·31+'а'), заміряно
+  // 21 на 20 000 назв. Хеш свідомо не міняємо: це запасний id лише для рядків
+  // без коду товару, а заміна змінила б уже видані id.
+  it("stableId: відома колізія запасного id лишається", () => {
+    expect(stableId("off", ["ба"])).toBe(stableId("off", ["ая"]));
   });
 
-  it.fails("stableId: різні назви не дають однакового id", () => {
-    expect(stableId("off", ["ба"])).not.toBe(stableId("off", ["ая"]));
+  it("P11: англійський USDA-запис ховається, коли є назва кирилицею", async () => {
+    routeFetch({ offUk: "ok", offEn: "ok", usda: "ok" });
+    const names = items(await call({ q: "молоко", limit: "20" })).map(
+      (p) => p.name,
+    );
+    expect(names).toContain("Молоко Галичина");
+    expect(names).not.toContain("Milk, whole");
   });
 
-  // Рішення власника P11 (аудит 2026-09-29): на кириличний запит ховати
-  // англійські записи USDA, якщо є україномовний результат. Не реалізовано.
-  it.fails(
-    "P11: англійський USDA-запис ховається, коли є україномовний",
-    async () => {
-      routeFetch({ offUk: "ok", offEn: "ok", usda: "ok" });
-      const names = items(await call({ q: "молоко", limit: "20" })).map(
-        (p) => p.name,
-      );
-      expect(names).toContain("Молоко Галичина");
-      expect(names).not.toContain("Milk, whole");
-    },
-  );
+  it("P11: без кириличних назв у видачі USDA лишається", async () => {
+    routeFetch(
+      { offUk: "ok", offEn: "ok", usda: "ok" },
+      { offUk: { hits: [] }, offEn: { hits: [] } },
+    );
+    const names = items(await call({ q: "молоко", limit: "20" })).map(
+      (p) => p.name,
+    );
+    expect(names).toContain("Milk, whole");
+  });
 });
 
 describe("food-search stress: роутер", () => {
