@@ -23,7 +23,10 @@ import {
   itemMeasure,
   measureHasVolume,
 } from "../domain/workouts/measure.js";
-import { isWorkingSet } from "../domain/workouts/setCompletion.js";
+import {
+  isWorkingSet,
+  positiveOrZero,
+} from "../domain/workouts/setCompletion.js";
 
 interface AggSet {
   weightKg?: number | null | undefined;
@@ -84,9 +87,7 @@ function setVolume(sets: AggSet[] | null | undefined): number {
   for (const s of sets ?? []) {
     // Розминка й незроблене поза обʼємом (П-Фз3-1, спека прапорця).
     if (!isWorkingSet(s)) continue;
-    const w = Number(s?.weightKg) || 0;
-    const r = Number(s?.reps) || 0;
-    vol += w * r;
+    vol += positiveOrZero(s?.weightKg) * positiveOrZero(s?.reps);
   }
   return vol;
 }
@@ -106,7 +107,9 @@ export function calcFizrukPeriodAggregate(
   const list = Array.isArray(workouts) ? workouts : [];
   let workoutsCount = 0;
   let totalVolume = 0;
-  const byExercise: Record<string, number> = {};
+  // Ключ це назва вправи, яку людина може написати сама: без прототипу
+  // «constructor» не підхопить метод Object замість нуля.
+  const byExercise: Record<string, number> = Object.create(null);
 
   for (const w of list) {
     if (!w) continue;
@@ -131,7 +134,7 @@ export function calcFizrukPeriodAggregate(
     }
   }
 
-  const byExerciseRounded: Record<string, number> = {};
+  const byExerciseRounded: Record<string, number> = Object.create(null);
   for (const k of Object.keys(byExercise)) {
     byExerciseRounded[k] = Math.round(byExercise[k] ?? 0);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isSetCompleted } from "./setCompletion.js";
+import { isSetCompleted, positiveOrZero } from "./setCompletion.js";
 
 describe("isSetCompleted — єдине визначення зарахованого підходу", () => {
   it("підхід зараховано, коли є повторення (вага може бути 0: власна вага)", () => {
@@ -71,5 +71,34 @@ describe("isSetCompleted — за типом виміру (спека типу �
     const pushup = { type: "strength", measure: "reps" };
     expect(isSetCompleted({ weightKg: 0, reps: 15 }, pushup)).toBe(true);
     expect(isSetCompleted({ weightKg: 0, reps: 0 }, pushup)).toBe(false);
+  });
+});
+
+describe("positiveOrZero: величина підходу для арифметики", () => {
+  it("додатне число й число-рядок зі сховища дають число", () => {
+    expect(positiveOrZero(80)).toBe(80);
+    expect(positiveOrZero(2.5)).toBe(2.5);
+    expect(positiveOrZero("80")).toBe(80);
+    expect(positiveOrZero(" 7.5 ")).toBe(7.5);
+  });
+
+  it("відʼємне, нуль, нескінченне, не-число й порожнє дають 0", () => {
+    for (const v of [
+      -5,
+      0,
+      -0,
+      Infinity,
+      -Infinity,
+      Number.NaN,
+      "",
+      " ",
+      "abc",
+      "-3",
+      null,
+      undefined,
+      {},
+    ]) {
+      expect(positiveOrZero(v)).toBe(0);
+    }
   });
 });
