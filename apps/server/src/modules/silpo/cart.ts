@@ -1,4 +1,5 @@
 import { z } from "zod";
+import * as Sentry from "@sentry/node";
 import { query as defaultQuery } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 import { ValidationError } from "../../obs/errors.js";
@@ -121,12 +122,47 @@ function makeFetchPreviewQueries(
   };
 }
 
+type DropCounts = Partial<Record<CartHitDropReason | "schema", number>>;
+
+/**
+ * Підсумок прев'ю для діагностики: лише лічильники й імена ключів схеми,
+ * жодних назв товарів чи значень із каталогу (Hard Rule #21).
+ */
+export interface PreviewStats {
+  /** Скільки хітів Сільпо віддало по всіх рядках. */
+  received: number;
+  kept: number;
+  dropped: DropCounts;
+  /** Рядки, для яких у відповіді не знайшлось запису `queries[]`. */
+  missingQueries: number;
+  /** Ключі першого запису `queries[]` і першого хіта: видно дрейф формату. */
+  queryKeys: string[];
+  hitKeys: string[];
+}
+
 export interface BuildPreviewOptions {
   /** Філія пошуку — підставляється замість `null` branchId у хіті. */
   fallbackBranchId?: string | undefined;
+  /** Куди скласти підсумок для діагностики; заповнюється на місці. */
+  stats?: PreviewStats;
 }
 
-type DropCounts = Partial<Record<CartHitDropReason | "schema", number>>;
+export function emptyPreviewStats(): PreviewStats {
+  return {
+    received: 0,
+    kept: 0,
+    dropped: {},
+    missingQueries: 0,
+    queryKeys: [],
+    hitKeys: [],
+  };
+}
+
+function keysOf(value: unknown): string[] {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? Object.keys(value).sort()
+    : [];
+}
 
 /**
  * Matches request items back to raw `queries[]` entries and keeps the first
@@ -199,9 +235,18 @@ export function buildPreviewResults(
     });
   }
 
+  const stats = opts.stats;
+  if (stats) {
+    stats.queryKeys = keysOf(rawQueries[0]);
+    const firstHit = rawQueries.find((q) => (q.products?.length ?? 0) > 0)
+      ?.products?.[0];
+    stats.hitKeys = keysOf(firstHit);
+  }
+
   return names.map((name, itemIndex) => {
     const found = assigned[itemIndex];
     if (!found) {
+      if (stats) stats.missingQueries++;
       logger.warn({
         msg: "silpo_cart_preview_query_missing",
         itemIndex,
@@ -238,6 +283,15 @@ export function buildPreviewResults(
       if (matches.length >= MATCHES_PER_QUERY) break;
     }
 
+    if (stats) {
+      stats.received += received;
+      stats.kept += matches.length;
+      for (const [reason, n] of Object.entries(dropped)) {
+        const key = reason as keyof DropCounts;
+        stats.dropped[key] = (stats.dropped[key] ?? 0) + (n ?? 0);
+      }
+    }
+
     const droppedTotal = examined - matches.length;
     if (droppedTotal > 0 || branchFilled > 0) {
       // `warn`, коли рядок лишився без жодного матчу попри наявні хіти
@@ -272,9 +326,39 @@ export async function previewCart(
     { query: deps.query ?? defaultQuery },
   );
   if (!call.ok) throw silpoErrorToAppError(call.error);
-  return buildPreviewResults(items, call.data.queries, {
+  const stats = emptyPreviewStats();
+  const results = buildPreviewResults(items, call.data.queries, {
     fallbackBranchId: call.data.branchId,
+    stats,
   });
+  if (items.length > 0 && stats.kept === 0) reportEmptyPreview(items, stats);
+  return results;
+}
+
+/**
+ * Прев'ю без жодного матчу: людина бачить «Не знайшлось у Сільпо» на кожен
+ * рядок, а pino-лог до Sentry не доходить. 2026-12-14 так прод простояв
+ * кілька годин без жодного сліду. Лише лічильники й імена ключів.
+ */
+function reportEmptyPreview(
+  items: CartPreviewInput[],
+  stats: PreviewStats,
+): void {
+  logger.warn({
+    msg: "silpo_cart_preview_empty",
+    items: items.length,
+    ...stats,
+  });
+  try {
+    Sentry.captureMessage("Silpo cart preview found nothing", {
+      level: "warning",
+      tags: { integration: "silpo", kind: "preview_empty" },
+      fingerprint: ["silpo-cart-preview-empty"],
+      extra: { items: items.length, ...stats },
+    });
+  } catch {
+    /* Sentry ніколи не має ламати прев'ю */
+  }
 }
 
 // ───────────────────────────── Cart read (shared) ────────────────────────────

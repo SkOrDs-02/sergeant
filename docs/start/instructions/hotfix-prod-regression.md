@@ -1,6 +1,6 @@
 # Playbook: Hotfix Production Regression
 
-> **Last touched:** 2026-09-11 by @claude. **Next review:** 2026-11-19.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-02-22.
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -27,11 +27,15 @@
 
 ### 2. Визнач безпечний шлях стабілізації
 
-- rollback
-- feature flag off
-- env rollback
-- small hotfix
-- temporary mitigation
+Шляхи в Sergeant, від найшвидшого:
+
+- **Фронт (web, лендінг):** у Vercel промоутни попередній production-деплой (Instant Rollback), без нового коміту.
+- **Тумблер:** серверний env-прапорець чи kill-switch з [`feature-flags.md`](../../engineering/architecture/feature-flags.md), якщо зламана поведінка за ним. Зміна env у Coolify діє лише після redeploy.
+- **Revert PR у `main`:** `deploy-api` викотить бекенд після зеленого CI (близько 25 хвилин, [ADR-0102](../../governance/adr/0102-github-actions-ci-and-autodeploy.md)); фронт Vercel збере одразу.
+- **Ручний деплой бекенду:** `pnpm deploy:api -- --yes`, лише після зеленого CI і лише коли `pnpm deploy:status` показує тільки потрібні коміти (`AGENTS.md` § «Прод не оновлюється сам»).
+- **Малий hotfix** тим самим шляхом, що й revert.
+
+Міграції їдуть в ENTRYPOINT образу і назад самі не відкочуються: якщо регресію принесла міграція, revert коду не поверне схему, потрібна down-міграція або нова міграція вперед.
 
 ### 3. Мінімізуй blast radius
 
@@ -41,7 +45,7 @@
 
 ### 4. Внеси і перевір fix
 
-- Відтвори локально або в preview те, що зламалось.
+- Відтвори локально те, що зламалось (прев'ю-деплоїв на PR немає, `AGENTS.md` § Deployment).
 - Зроби мінімальний regression fix.
 - Онови runbook або incident note, якщо це повторюваний class аварій.
 
@@ -50,7 +54,7 @@
 - [ ] Incident symptom зрозумілий і підтверджений
 - [ ] Є явний rollback/backout plan
 - [ ] Цільова перевірка на проблемний surface green
-- [ ] Post-fix verification на `/health`, критичному user flow або alert metric виконано
+- [ ] Post-fix verification на `/health`, критичному user flow або alert metric виконано; `pnpm deploy:status` показує, що прод на виправленому коміті
 - [ ] Якщо змінювався process, docs/runbook оновлено
 
 ## When not to use this playbook

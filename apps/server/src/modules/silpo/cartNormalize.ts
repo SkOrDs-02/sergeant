@@ -93,36 +93,43 @@ export function parseCatalogStep(value: unknown): number | null {
 
 // ──────────────────── Raw shapes — silpo_find_products_batch ────────────────
 
-/** `queries[].products[]` hit (спайк §0 shape, see `tools-list.json`). */
+/**
+ * `queries[].products[]` hit (спайк §0 shape, see `tools-list.json`).
+ *
+ * Кожне поле з `.catch(undefined)`: поле незнайомої форми стає «немає», а
+ * не валить увесь хіт. Хіт без потрібного для запису поля далі відкидає
+ * `evaluateCartMatch` із названою причиною (`no_price` тощо), а не
+ * безіменна `schema`. Живий каталог не збігається з типами `tools-list.json`
+ * (2026-12-14: суворий `step` дав «Не знайшлось у Сільпо» на кожен рядок).
+ */
 export const RawCartCatalogHitSchema = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    price: z.number().optional(), // UAH
+    id: z.string().optional().catch(undefined),
+    name: z.string().optional().catch(undefined),
+    price: z.number().optional().catch(undefined), // UAH
     /**
      * Ціна ДО акції, UAH. Приходить у тому самому хіті
      * `silpo_find_products_batch`, який ми вже робимо для прев'ю — тобто
      * знижка не коштує жодного додаткового MCP-виклику.
      */
-    oldPrice: z.number().nullable().optional(),
+    oldPrice: z.number().nullable().optional().catch(undefined),
     /**
      * Наявність у філії. Теж приходить у хіті пошуку, і теж досі
      * викидалась — через що в кошик можна було покласти те, чого немає,
      * і дізнатись про це вже в застосунку Сільпо.
      */
-    available: z.boolean().optional(),
-    stock: z.number().optional(),
-    companyId: z.string().nullable().optional(),
-    branchId: z.string().nullable().optional(),
-    weighted: z.boolean().optional(),
+    available: z.boolean().optional().catch(undefined),
+    stock: z.number().optional().catch(undefined),
+    companyId: z.string().nullable().optional().catch(undefined),
+    branchId: z.string().nullable().optional().catch(undefined),
+    weighted: z.boolean().optional().catch(undefined),
     /**
      * Мінімальний крок кількості в кошику; для вагових це кілограми.
      * Свідомо `unknown`: це лише підказка степеру, і хіт не можна відкидати
-     * через її форму. З `z.number()` прод 2026-12-14 показав «Не знайшлось
-     * у Сільпо» на кожен рядок, бо живий каталог дає тут не число.
+     * через її форму.
      */
-    step: z.unknown().optional(),
-    displayRatio: z.string().nullable().optional(),
+    step: z.unknown().optional().catch(undefined),
+    displayRatio: z.string().nullable().optional().catch(undefined),
   })
   .passthrough();
 export type RawCartCatalogHit = z.infer<typeof RawCartCatalogHitSchema>;

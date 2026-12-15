@@ -36,3 +36,7 @@ lang-reason: "Body is Ukrainian per Hard Rule #15 (internal docs in Ukrainian); 
 
 - Технічні правила поверхні: `sergeant-server-api`; деплой/env — `sergeant-deploy-and-observability`.
 - Каталог: [docs/start/agents/agent-skills-catalog.md](../../../docs/start/agents/agent-skills-catalog.md).
+- [add-monobank-event-handler.md](../../../docs/start/instructions/add-monobank-event-handler.md): нова подія вебхука Monobank.
+- [enable-silpo-integration.md](../../../docs/start/instructions/enable-silpo-integration.md): ввімкнення й діагностика інтеграції Сільпо.
+- [onboard-external-api.md](../../../docs/start/instructions/onboard-external-api.md): підключення нового зовнішнього API.
+

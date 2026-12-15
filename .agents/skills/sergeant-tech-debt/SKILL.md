@@ -107,3 +107,7 @@ Do not mix dead-code deletion, lint-rule cleanup, and module decomposition in on
 
 - `docs/start/instructions/cleanup-dead-code.md` — step-by-step dead code removal with lifecycle marker guards.
 - Skill catalog: `docs/start/agents/agent-skills-catalog.md`.
+- [dependency-sweeper.md](../../../docs/start/instructions/dependency-sweeper.md): пакетне оновлення залежностей.
+- [prettier-pass-on-docs.md](../../../docs/start/instructions/prettier-pass-on-docs.md): масовий Prettier по доках.
+- [deep-module-audit.md](../../../docs/start/instructions/deep-module-audit.md): глибокий аудит модуля.
+

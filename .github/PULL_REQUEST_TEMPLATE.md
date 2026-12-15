@@ -9,6 +9,8 @@
 
 ## Playbook
 
+<!-- Плейбук бери з розділу Playbooks / Роутинг далі скіла поверхні або за тригером з docs/start/instructions/INDEX.md. «n/a» лише тоді, коли жоден не підходить, з причиною нижче. -->
+
 - Primary playbook:
 - Why this playbook:
 - If no playbook matched, why:
