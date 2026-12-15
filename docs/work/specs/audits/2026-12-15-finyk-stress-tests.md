@@ -103,13 +103,14 @@
 
 ## PR
 
-| PR                                                       | Що                                                                     |
-| -------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [#1844](https://github.com/SkOrDs-02/sergeant/pull/1844) | домен: property-тести без змін коду, `it.fails` для D-6                |
-| [#1845](https://github.com/SkOrDs-02/sergeant/pull/1845) | домен: D-1..D-5, D-7                                                   |
-| [#1846](https://github.com/SkOrDs-02/sergeant/pull/1846) | Monobank: M-1, M-4; тести синку з `it.fails` для M-2 і M-5             |
-| [#1847](https://github.com/SkOrDs-02/sergeant/pull/1847) | веб: property- і стрес-тести без змін коду                             |
-| [#1848](https://github.com/SkOrDs-02/sergeant/pull/1848) | веб: W-1..W-4                                                          |
-| [#1849](https://github.com/SkOrDs-02/sergeant/pull/1849) | сервер: S-1..S-7                                                       |
-| [#1850](https://github.com/SkOrDs-02/sergeant/pull/1850) | сервер: S-10, тести лімітерів і конкурентності                         |
-| гілка `claude/finyk-stress-mono-integration`             | інтеграційні стрес-тести Monobank з `it.fails` для M-3; PR після #1846 |
+| PR                                                       | Що                                                                                                                                            |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#1844](https://github.com/SkOrDs-02/sergeant/pull/1844) | домен: property-тести без змін коду, `it.fails` для D-6                                                                                       |
+| [#1845](https://github.com/SkOrDs-02/sergeant/pull/1845) | домен: D-1..D-5, D-7                                                                                                                          |
+| [#1846](https://github.com/SkOrDs-02/sergeant/pull/1846) | Monobank: M-1, M-4; тести синку з `it.fails` для M-2 і M-5                                                                                    |
+| [#1847](https://github.com/SkOrDs-02/sergeant/pull/1847) | веб: property- і стрес-тести без змін коду                                                                                                    |
+| [#1848](https://github.com/SkOrDs-02/sergeant/pull/1848) | веб: W-1..W-4                                                                                                                                 |
+| [#1849](https://github.com/SkOrDs-02/sergeant/pull/1849) | сервер: S-1..S-7                                                                                                                              |
+| [#1850](https://github.com/SkOrDs-02/sergeant/pull/1850) | сервер: S-10, тести лімітерів і конкурентності                                                                                                |
+| [#1863](https://github.com/SkOrDs-02/sergeant/pull/1863) | домен: хибний оракул property-тесту розкладу з #1844 (n діб по 24 год через перехід часу дають n±1 календарний день), контрприклад закріплено |
+| гілка `claude/finyk-stress-mono-integration`             | інтеграційні стрес-тести Monobank з `it.fails` для M-3; PR після #1846                                                                        |

@@ -4029,7 +4029,7 @@
       "canonical_owner": "docs/work/specs/audits/2026-11-29-finyk-full-review.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
       "new_path": "docs/work/specs/audits/2026-12-15-finyk-stress-tests.md",
       "action": "keep",
       "genre": "active-work",
