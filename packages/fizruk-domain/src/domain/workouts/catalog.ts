@@ -16,13 +16,7 @@ import type {
   WorkoutCatalogGroup,
   WorkoutExerciseCatalogEntry,
 } from "./types.js";
-
-/**
- * Група розтяжки й мобільності. Її вправи тягнуть мʼязи, а не навантажують
- * їх: відновлення, тижневий обсяг і підбір заміни силовій вправі їх не
- * рахують (рішення власника 2026-12-15).
- */
-export const MOBILITY_GROUP = "mobility";
+import { MOBILITY_GROUP } from "../../constants.js";
 
 /** Stable ordering for primary-group buckets, shared by web and mobile. */
 export const PRIMARY_GROUP_ORDER: readonly string[] = [

@@ -5,7 +5,7 @@
 import { deviceDayKey } from "@sergeant/shared";
 import { isSetCompleted } from "../domain/workouts/setCompletion.js";
 import { sumCompletedSets } from "../domain/workouts/measureRecords.js";
-import { MOBILITY_GROUP } from "../domain/workouts/catalog.js";
+import { MOBILITY_GROUP } from "../constants.js";
 import type {
   MuscleState,
   RecoveryStatus,

@@ -7,7 +7,7 @@
  * аргументами; нічого не читає зі сховища.
  */
 
-import { MOBILITY_GROUP } from "../workouts/catalog.js";
+import { MOBILITY_GROUP } from "../../constants.js";
 
 /** Мінімум полів вправи каталогу, потрібних для підбору. */
 export interface SubstituteExercise {
