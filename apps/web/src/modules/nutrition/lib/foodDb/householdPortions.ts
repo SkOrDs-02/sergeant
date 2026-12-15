@@ -319,7 +319,12 @@ export interface HouseholdServing {
 export function householdServingFor(id: unknown): HouseholdServing | null {
   const raw = String(id ?? "");
   if (!raw.startsWith("gen_")) return null;
-  const entry = HOUSEHOLD_PORTIONS[raw.slice(4)];
+  const slug = raw.slice(4);
+  // Не успадковані з прототипу `constructor` / `toString`: це функції, не запис.
+  if (!Object.prototype.hasOwnProperty.call(HOUSEHOLD_PORTIONS, slug)) {
+    return null;
+  }
+  const entry = HOUSEHOLD_PORTIONS[slug];
   if (entry == null) return null;
   if (typeof entry === "number") return { defaultGrams: entry, portions: [] };
   const portions = entry.map(([key, grams]) => {

@@ -793,7 +793,8 @@ export function extractPantrySnapshots(
       items: items.map((it, idx) => ({
         id: ids[idx] as string,
         name: it.name,
-        qty: typeof it.qty === "number" ? it.qty : null,
+        qty:
+          typeof it.qty === "number" && Number.isFinite(it.qty) ? it.qty : null,
         unit: typeof it.unit === "string" ? it.unit : null,
         notes: typeof it.notes === "string" ? it.notes : null,
         // Варіанти покупок їдуть одним JSON-полем разом зі своєю позицією
