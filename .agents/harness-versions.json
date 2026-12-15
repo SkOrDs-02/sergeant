@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.28.0",
+  "current": "8.29.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1093,6 +1093,14 @@
       "passRateBaseline": null
     },
     "8.28.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "плейбуки add-sync-table (нова таблиця в синку: 15 місць, які без гейта) і rerecord-ai-eval (перезапис касет стенду вибору інструментів); посилання з sergeant-module-sync, sergeant-data-and-migrations, sergeant-module-ai"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.29.0": {
       "releasedAt": "2026-12-15",
       "changes": [
         "AGENTS.md § Прод не оновлюється сам: deploy-api викочує найновіший коміт main із зеленими обовʼязковими джобами (checks: read), а не конче свій"
