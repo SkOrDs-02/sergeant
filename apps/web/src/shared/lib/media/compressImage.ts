@@ -69,7 +69,11 @@ export function shouldAttemptCompression(file: {
   size: number;
   type: string;
 }): boolean {
-  if (!/^image\//.test(file.type || "")) return false;
+  // Порожній type (частина Android-файлових менеджерів): пробуємо
+  // декодувати. Вдалося, отже фото стане JPEG без метаданих; ні, отже
+  // колер відхилить файл через `isUploadReadyImageType`.
+  if (!file.type) return true;
+  if (!/^image\//.test(file.type)) return false;
   // HEIC/HEIF/TIFF тощо — нормалізуємо в JPEG незалежно від розміру.
   if (!WEB_SAFE_TYPES.has(file.type)) return true;
   return file.size > COMPRESS_SKIP_BELOW_BYTES;
