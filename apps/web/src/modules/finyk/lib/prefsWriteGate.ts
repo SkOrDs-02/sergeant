@@ -17,6 +17,8 @@
  * Анонімний режим (`local-anon` не синкається) не блокується.
  */
 import {
+  applyPrefsDeltaToColumns,
+  columnsFromRow,
   emptyPrefsColumns,
   columnsToLike,
   computePrefsDelta,
@@ -50,35 +52,74 @@ export function isFinykPrefsWritable(): boolean {
  */
 let deferred: { base: PrefsLike; latest: PrefsLike } | null = null;
 
+/**
+ * Правка `base -> next` поверх уже відкладеного як дельта, а не знімком:
+ * екран не бачить відкладених чат-патчів, а чат будує патч від кешу без
+ * відкладених правок екрана. Знімок затер би те, чого автор правки не бачив.
+ */
+function composeOnto(
+  onto: PrefsLike,
+  base: PrefsLike,
+  next: PrefsLike,
+): PrefsLike {
+  const cols = columnsFromRow({
+    monthly_plan_json: onto.monthlyPlanJson,
+    show_balance: onto.showBalance,
+    excluded_stat_tx_ids_json: onto.excludedStatTxIdsJson,
+    dismissed_recurring_json: onto.dismissedRecurringJson,
+    prefs_json: onto.prefsJson,
+  });
+  return columnsToLike(
+    applyPrefsDeltaToColumns(cols, computePrefsDelta(base, next)),
+  );
+}
+
 /** `base` фіксується першим відкладенням; `latest` - остання думка людини. */
 export function deferFinykPrefsChange(
   base: PrefsLike | null,
   latest: PrefsLike,
 ): void {
-  deferred = {
-    base: deferred?.base ?? base ?? columnsToLike(emptyPrefsColumns()),
-    latest,
-  };
+  deferred =
+    deferred && base
+      ? {
+          base: deferred.base,
+          latest: composeOnto(deferred.latest, base, latest),
+        }
+      : {
+          base: deferred?.base ?? base ?? columnsToLike(emptyPrefsColumns()),
+          latest,
+        };
 }
 
 /**
  * Відкладення ТОЧКОВОЇ зміни (чат-дія знає лише одне поле, наприклад план):
- * якщо вже є відкладена зміна людини, патч накладається НА неї (`latest`),
- * а не на базу з кешу, інакше він затер би попередню відкладену правку (тумблер
- * чи правило), зроблену до першого pull.
+ * якщо вже є відкладена зміна, патч накладається НА неї, а не на базу з
+ * кешу, інакше він затер би попередню відкладену правку (тумблер, правило чи
+ * попередній чат-патч), зроблену до першого pull.
  */
 export function deferFinykPrefsPatch(
   base: PrefsLike,
   patch: Partial<PrefsLike>,
 ): void {
-  if (deferred) {
-    deferred = {
-      base: deferred.base,
-      latest: { ...deferred.latest, ...patch },
-    };
+  if (!deferred) {
+    deferred = { base, latest: { ...base, ...patch } };
     return;
   }
-  deferred = { base, latest: { ...base, ...patch } };
+  // Скаляри патча ставляться явно: «план = X» діє, навіть коли X збігається
+  // з кешем, а відкладена правка екрана його вже змінила.
+  const scalars = {
+    ...(patch.monthlyPlanJson !== undefined && {
+      monthlyPlanJson: patch.monthlyPlanJson,
+    }),
+    ...(patch.showBalance !== undefined && { showBalance: patch.showBalance }),
+  };
+  deferred = {
+    base: deferred.base,
+    latest: {
+      ...composeOnto(deferred.latest, base, { ...base, ...patch }),
+      ...scalars,
+    },
+  };
 }
 
 export function hasDeferredFinykPrefs(): boolean {
