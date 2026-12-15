@@ -52,3 +52,10 @@ Sergeant використовує **два шляхи до БД поверх о�
 - [docs/start/instructions/add-sql-migration.md](../../../docs/start/instructions/add-sql-migration.md)
 - [docs/start/instructions/pre-merge-migration-checklist.md](../../../docs/start/instructions/pre-merge-migration-checklist.md)
 - [docs/governance/adr/0074-hosting-hetzner-coolify.md](../../../docs/governance/adr/0074-hosting-hetzner-coolify.md) — актуальний backend-хостинг (Hetzner + Coolify); міграції в ENTRYPOINT — [`AGENTS.md`](../../../AGENTS.md) § Deployment
+- [db-index-audit-template.md](../../../docs/start/instructions/db-index-audit-template.md): аудит індексів.
+- [database-backup-restore.md](../../../docs/start/instructions/database-backup-restore.md): бекап і відновлення Postgres на Coolify.
+- [restore-from-backup.md](../../../docs/start/instructions/restore-from-backup.md): рішення про відновлення з бекапу.
+- [test-backup-restore.md](../../../docs/start/instructions/test-backup-restore.md): планова перевірка, що бекап відновлюється.
+- [database-connection-pooling.md](../../../docs/start/instructions/database-connection-pooling.md): історичний рецепт pgBouncer (Reference, не виконувати).
+- [postgres-read-replica.md](../../../docs/start/instructions/postgres-read-replica.md): історичний рецепт репліки (Reference, не виконувати).
+
