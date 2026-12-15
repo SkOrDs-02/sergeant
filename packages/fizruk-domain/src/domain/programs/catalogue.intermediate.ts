@@ -12,7 +12,7 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "calisthenics",
     name: "Турнік і бруси",
     description:
-      "Чотири дні на тиждень з власною вагою: верх на турніку й брусах, низ на одній нозі. Для тих, хто вже підтягується й віджимається на брусах кілька разів поспіль.",
+      "Чотири дні на тиждень з власною вагою: верх на турніку й брусах, низ на одній нозі й у стрибках. Для тих, хто вже підтягується й віджимається на брусах кілька разів поспіль.",
     days: 4,
     durationWeeks: 8,
     level: "intermediate",
@@ -26,12 +26,12 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
       {
         day: 2,
         sessionKey: "cal_lower_a",
-        name: "Низ A: присід на одній нозі",
+        name: "Низ A: зашагування й козацький присід",
       },
       {
         day: 4,
         sessionKey: "cal_upper_b",
-        name: "Верх B: стійка й віджимання",
+        name: "Верх B: щука з підвищення й віджимання",
       },
       {
         day: 5,
@@ -56,8 +56,8 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
       cal_lower_a: {
         name: "Низ A",
         exerciseIds: [
-          "pistol_squat",
-          "nordic_curl",
+          "step_up",
+          "hamstring_walkout",
           "cossack_squat",
           "single_leg_calf_raise",
           "l_sit",
@@ -69,9 +69,9 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
         name: "Верх B",
         exerciseIds: [
           "chinup",
-          "handstand_pushup",
+          "elevated_pike_pushup",
           "dips_tricep",
-          "archer_pushup",
+          "decline_pushup",
           "scapular_pullup",
           "hanging_oblique_knee_raise",
         ],
@@ -147,7 +147,7 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
           "dumbbell_leg_curl_lying",
           "dumbbell_calf_raise",
         ],
-        progressionKg: 5,
+        progressionKg: 2.5,
         defaultRestSec: 120,
       },
       uld_upper_b: {
@@ -173,7 +173,7 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
           "side_lying_hip_abduction_weighted",
           "single_leg_calf_raise",
         ],
-        progressionKg: 5,
+        progressionKg: 2.5,
         defaultRestSec: 90,
       },
     },
@@ -214,9 +214,9 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
         name: "Плечі й трицепс A",
         exerciseIds: [
           "overhead_press_barbell",
+          "close_grip_bench_press",
           "lateral_raise",
           "cable_rear_delt_fly",
-          "close_grip_bench_press",
           "skull_crusher",
           "rope_pushdown",
         ],
@@ -287,7 +287,7 @@ export const INTERMEDIATE_PROGRAMS: readonly TrainingProgramDef[] = [
       {
         day: 4,
         sessionKey: "b3_deadlift",
-        name: "Станова тяга: задня поверхня",
+        name: "Станова тяга і присід на ящик",
       },
       {
         day: 5,

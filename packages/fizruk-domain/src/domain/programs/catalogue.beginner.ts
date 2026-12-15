@@ -12,7 +12,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "dumbbell_home",
     name: "Гантелі вдома",
     description:
-      "Три тренування всього тіла на тиждень з парою гантелей і лавою, без штанги й тренажерів. Для тих, хто тренується вдома і тільки починає.",
+      "Три тренування всього тіла на тиждень з парою гантелей і лавою з регульованим нахилом, без штанги й тренажерів. Для тих, хто тренується вдома і тільки починає.",
     days: 3,
     durationWeeks: 6,
     level: "beginner",
@@ -80,7 +80,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "glutes_legs",
     name: "Сідниці й ноги",
     description:
-      "Три дні на тиждень з акцентом на сідниці, задню поверхню стегна й квадрицепс, з окремою роботою на відвідні й привідні м'язи. Для новачків у залі.",
+      "Три дні на тиждень з акцентом на сідниці, задню поверхню стегна й квадрицепс, з окремою роботою на відвідні й привідні мʼязи. Верху тіла в програмі немає. Для новачків у залі.",
     days: 3,
     durationWeeks: 8,
     level: "beginner",
@@ -112,7 +112,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "cable_kickback",
           "abductor_machine",
         ],
-        progressionKg: 5,
+        progressionKg: 2.5,
         defaultRestSec: 90,
       },
       gl_b: {
@@ -125,7 +125,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "cable_hip_abduction",
           "calf_raise_standing",
         ],
-        progressionKg: 5,
+        progressionKg: 2.5,
         defaultRestSec: 90,
       },
       gl_c: {
@@ -138,7 +138,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "machine_glute_kickback",
           "adductor_machine",
         ],
-        progressionKg: 5,
+        progressionKg: 2.5,
         defaultRestSec: 90,
       },
     },
@@ -197,7 +197,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "bands_travel",
     name: "Резинки: дім і подорожі",
     description:
-      "Три тренування на тиждень з резинкою і власною вагою, без лави й турніка: набір вміщається в рюкзак. Для дому, готелю чи відпустки.",
+      "Три тренування на тиждень з резинкою і власною вагою, без лави й турніка. Знадобиться дверне кріплення для резинки, і весь набір вміщається в рюкзак. Для дому, готелю чи відпустки.",
     days: 3,
     durationWeeks: 6,
     level: "beginner",
@@ -238,7 +238,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
         exerciseIds: [
           "band_squat",
           "band_good_morning",
-          "band_hip_thrust",
+          "glute_bridge",
           "lateral_band_walk",
           "band_calf_raise",
           "dead_bug",
@@ -298,7 +298,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "kettlebell_side_bend",
           "plank",
         ],
-        progressionKg: 2.5,
+        progressionKg: 0,
         defaultRestSec: 75,
       },
       kb_b: {
@@ -311,7 +311,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "prone_y_raise",
           "dead_bug",
         ],
-        progressionKg: 2.5,
+        progressionKg: 0,
         defaultRestSec: 75,
       },
       kb_c: {
@@ -324,7 +324,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
           "reverse_lunge",
           "side_plank",
         ],
-        progressionKg: 2.5,
+        progressionKg: 0,
         defaultRestSec: 75,
       },
     },
@@ -383,7 +383,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "core_short",
     name: "Кор за 20 хвилин",
     description:
-      "Три короткі тренування преса й поясниці на тиждень, по п'ять вправ на підлозі. Для тих, хто хоче додати кор до основних тренувань або має лише 20 хвилин.",
+      "Три короткі тренування преса й поясниці на тиждень, по пʼять вправ на підлозі. Для тижнів, коли на тренування є лише 20 хвилин.",
     days: 3,
     durationWeeks: 6,
     level: "beginner",
@@ -448,7 +448,7 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
     id: "back_posture",
     name: "Спина й постава",
     description:
-      "Три дні на тиждень на спину, задню дельту й поперек: тяги згори й до пояса, робота лопатками. Для тих, хто багато сидить і хоче тримати плечі розправленими.",
+      "Три дні на тиждень на спину, задню дельту й поперек: тяги згори й до пояса, робота лопатками. Грудей, рук і ніг у програмі немає. Для тих, хто багато сидить і хоче тримати плечі розправленими.",
     days: 3,
     durationWeeks: 8,
     level: "beginner",
@@ -457,12 +457,12 @@ export const BEGINNER_PROGRAMS: readonly TrainingProgramDef[] = [
       {
         day: 1,
         sessionKey: "bp_a",
-        name: "Спина A: вертикальна тяга",
+        name: "Спина A: широчайші й лопатки",
       },
       {
         day: 3,
         sessionKey: "bp_b",
-        name: "Спина B: горизонтальна тяга",
+        name: "Спина B: тяга до пояса й ротатори",
       },
       {
         day: 5,
