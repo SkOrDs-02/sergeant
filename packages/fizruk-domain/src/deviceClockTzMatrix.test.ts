@@ -17,7 +17,10 @@ import { computeWeeklyTotals } from "./domain/dashboard/dashboardKpis.js";
 import { computeWeeklyStreakBreakdown } from "./domain/dashboard/weeklyStreak.js";
 import { aggregatePlannedByDate } from "./domain/plan/selectors.js";
 import { PROGRAM_CATALOGUE } from "./domain/programs/catalogue.js";
-import { resolveProgramCursor } from "./domain/programs/cursor.js";
+import {
+  resolveProgramCursor,
+  resolveProgramDay,
+} from "./domain/programs/cursor.js";
 import { computeRecoveryBy } from "./lib/recoveryCompute.js";
 import {
   countCompletedInCurrentWeek,
@@ -220,6 +223,19 @@ describe.each(ZONES)("годинник пристрою: %s", (zone) => {
       expect(resolveProgramCursor(ss, [session()], nov(23, 8))?.doneToday).toBe(
         false,
       );
+    });
+  });
+
+  describe("resolveProgramDay: день тижня розкладу", () => {
+    const ss = PROGRAM_CATALOGUE.find((p) => p.id === "starting_strength")!;
+
+    it("понеділок 00:10 пристрою вже тренувальний, неділя 23:50 ще відпочинок", () => {
+      expect(
+        resolveProgramDay(ss, [], nov(23, 0, 10)).today?.schedule.day,
+      ).toBe(1);
+      const sunday = resolveProgramDay(ss, [], nov(22, 23, 50));
+      expect(sunday.today).toBeNull();
+      expect(sunday.rest?.daysFromNow).toBe(1);
     });
   });
 });
