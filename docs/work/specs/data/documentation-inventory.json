@@ -2188,7 +2188,7 @@
       "canonical_owner": "docs/operations/deploy/README.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/operations/deploy/rollback-drill.md",
       "new_path": "docs/operations/deploy/rollback-drill.md",
       "action": "keep",
       "genre": "reference",
@@ -5275,7 +5275,7 @@
       "canonical_owner": "docs/work/specs/nutrition-recipes-in-meal-form-and-pantry-deduction.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/nutrition-shared-products.md",
       "new_path": "docs/work/specs/nutrition-shared-products.md",
       "action": "keep",
       "genre": "active-work",
@@ -5373,7 +5373,7 @@
       "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
       "new_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
       "action": "keep",
       "genre": "active-work",
