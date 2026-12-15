@@ -1,6 +1,5 @@
 import { safeReadStringLS, safeRemoveLS } from "@shared/lib/storage/storage";
 import { lsSet } from "../../hubChatUtils";
-import { MAX_WEIGHT_KG } from "@fizruk/lib/numericBounds";
 import { currentExerciseMeasurePrefs } from "@fizruk/lib/exerciseMeasurePrefsCache";
 import { formatMeasureSets } from "@fizruk/lib/measureFormat";
 import { findActiveWorkout } from "@fizruk/lib/findActiveWorkout";
@@ -23,6 +22,7 @@ import { startWorkoutFromProgramDay } from "./chatPrograms";
 import { startWorkoutFromTemplate } from "./workoutTemplates";
 import {
   buildChatSets,
+  chatSetCount,
   measureForChatSet,
   measureForPlan,
   parseChatSetValues,
@@ -88,6 +88,28 @@ export function deviceWallClockTs(dayKey: string, hhmm: string): number {
   return at.getTime();
 }
 
+/**
+ * День і година з аргументів моделі (`YYYY-MM-DD`, `H:MM`). Не передано:
+ * сьогодні й `fallbackTime`. Передано не в цьому форматі (`2026-8-7`,
+ * `завтра`, `7pm`) чи неможливе (`2026-02-30`, `24:00`): `null`, і викликач
+ * відмовляє. До 2026-12-15 такий аргумент мовчки ставав сьогоднішнім днем чи
+ * поточною годиною, а результат звітував успіх.
+ */
+export function chatWallClock(
+  date: unknown,
+  time: unknown,
+  fallbackTime: string,
+): { readonly day: string; readonly hhmm: string; readonly ts: number } | null {
+  const rawDay = String(date ?? "").trim();
+  const rawTime = String(time ?? "").trim();
+  if (rawDay && !/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) return null;
+  if (rawTime && !/^\d{1,2}:\d{2}$/.test(rawTime)) return null;
+  const day = rawDay || deviceDayKey();
+  const hhmm = rawTime ? rawTime.padStart(5, "0") : fallbackTime;
+  const ts = deviceWallClockTs(day, hhmm);
+  return Number.isFinite(ts) ? { day, hhmm, ts } : null;
+}
+
 /** Поточна година пристрою як `HH:MM` (ADR-0078). */
 function deviceNowHHMM(): string {
   const now = new Date();
@@ -100,17 +122,10 @@ function deviceNowHHMM(): string {
 
 export function planWorkout(action: PlanWorkoutAction): ChatActionResult {
   const { date, time, note, exercises } = action.input || {};
-  const today = deviceDayKey();
-  const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
-  const timeStr =
-    time && /^\d{1,2}:\d{2}$/.test(String(time).trim())
-      ? String(time).trim().padStart(5, "0")
-      : "09:00";
-  const startedAtTs = deviceWallClockTs(targetDate, timeStr);
-  if (!Number.isFinite(startedAtTs)) {
-    return "Некоректна дата або час.";
-  }
-  const startedAt = new Date(startedAtTs).toISOString();
+  const when = chatWallClock(date, time, "09:00");
+  if (!when) return "Некоректна дата або час.";
+  const { day: targetDate, hhmm: timeStr } = when;
+  const startedAt = new Date(when.ts).toISOString();
   const wid = `w_${Date.now().toString(36)}_${crypto.randomUUID()}`;
   // data-11: кожна вправа плану отримує справжній `exerciseId` (каталог або
   // нова custom-вправа) — порожній id сервер відхиляє як missing_exercise_id.
@@ -120,7 +135,7 @@ export function planWorkout(action: PlanWorkoutAction): ChatActionResult {
     ? exercises
         .filter((ex) => ex && ex.name)
         .map((ex, i) => {
-          const setsN = Math.max(1, Math.min(20, Number(ex.sets) || 3));
+          const setsN = chatSetCount(ex.sets, 3);
           const weightKg =
             ex.weight != null && Number.isFinite(Number(ex.weight))
               ? Number(ex.weight)
@@ -192,20 +207,15 @@ export function withMeasure(
 }
 
 export function logSet(action: LogSetAction): ChatActionResult {
-  const { exercise_name, weight_kg, sets } = action.input;
-  const exName = (exercise_name || "").trim();
+  const { exercise_name, sets } = action.input;
+  const exName = String(exercise_name ?? "").trim();
   if (!exName) return "Потрібна назва вправи для підходу.";
-  const weightN = Number(weight_kg);
-  const weightKg = Number.isFinite(weightN) && weightN >= 0 ? weightN : 0;
-  if (weightKg > MAX_WEIGHT_KG) {
-    return `Вага підходу занадто велика (максимум ${formatNumberUk(MAX_WEIGHT_KG)} кг). Перевір число і спробуй ще раз.`;
-  }
   // Хоч одне з reps / duration_sec / distance_m (спека типу виміру, зріз 7):
   // схема цього не виражає, тож перевірка тут, до будь-якого запису.
-  const parsed = parseChatSetValues(action.input, weightKg);
+  const parsed = parseChatSetValues(action.input);
   if (!parsed.ok) return parsed.error;
   const values = parsed.values;
-  const setsN = Math.max(1, Math.min(20, Number(sets) || 1));
+  const setsN = chatSetCount(sets, 1);
 
   const workouts = readFizrukWorkouts();
   const activeId = safeReadStringLS(ACTIVE_KEY, null);
@@ -328,17 +338,10 @@ export function startWorkout(action: StartWorkoutAction): ChatActionResult {
     return startWorkoutFromProgramDay(action);
   }
   const { note, date, time } = action.input || {};
-  const today = deviceDayKey();
-  const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
-  const timeStr =
-    time && /^\d{1,2}:\d{2}$/.test(String(time).trim())
-      ? String(time).trim().padStart(5, "0")
-      : deviceNowHHMM();
-  const startedAtTs = deviceWallClockTs(targetDate, timeStr);
-  if (!Number.isFinite(startedAtTs)) {
-    return "Некоректна дата або час.";
-  }
-  const startedAt = new Date(startedAtTs).toISOString();
+  const when = chatWallClock(date, time, deviceNowHHMM());
+  if (!when) return "Некоректна дата або час.";
+  const timeStr = when.hhmm;
+  const startedAt = new Date(when.ts).toISOString();
   const existingActiveId = safeReadStringLS(ACTIVE_KEY, null);
   const workouts = readFizrukWorkouts();
   if (
@@ -409,12 +412,9 @@ export function copyWorkout(action: CopyWorkoutAction): ChatActionResult {
       )[0];
     if (!source) return "Немає завершених тренувань для копіювання.";
   }
-  const today = deviceDayKey();
-  const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
-  const copyStartedAtTs = deviceWallClockTs(targetDate, deviceNowHHMM());
-  if (!Number.isFinite(copyStartedAtTs)) {
-    return "Некоректна дата.";
-  }
+  const when = chatWallClock(date, null, deviceNowHHMM());
+  if (!when) return "Некоректна дата.";
+  const { day: targetDate, ts: copyStartedAtTs } = when;
   const wid = `w_${Date.now().toString(36)}_${crypto.randomUUID()}`;
   // Item зі старого чат-запису міг лишитись із порожнім `exerciseId` —
   // не переносимо його далі, а резолвимо за назвою (data-11).
