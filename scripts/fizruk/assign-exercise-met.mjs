@@ -41,8 +41,28 @@ const BASE_BY_PRIMARY_GROUP = {
   triceps: 3.5,
   forearms: 3.0,
   calves: 3.3,
+  mobility: 2.3,
 };
 const DEFAULT_BASE = 4.5;
+
+/** Мобільність у русі чи з опорою на власну вагу; статична розтяжка й ролик лишаються на базі групи. */
+const BY_ID = {
+  neck_half_circles: 2.8,
+  arm_circles: 2.8,
+  band_shoulder_dislocates: 2.8,
+  thoracic_rotation_quadruped: 2.8,
+  cat_cow: 2.8,
+  thread_the_needle: 2.8,
+  wall_slides: 2.8,
+  wrist_circles: 2.8,
+  leg_swings_forward_back: 2.8,
+  leg_swings_lateral: 2.8,
+  hip_90_90: 2.8,
+  worlds_greatest_stretch: 2.8,
+  inchworm: 2.8,
+  ankle_knee_to_wall: 2.8,
+  deep_squat_hold: 2.8,
+};
 
 /** Поправка за обладнанням; береться максимальна серед вказаних. */
 const EQUIPMENT_DELTA = {
@@ -61,6 +81,7 @@ const MET_MIN = 2.0;
 const MET_MAX = 12.0;
 
 export function metForExercise(exercise) {
+  if (BY_ID[exercise?.id]) return BY_ID[exercise.id];
   const base = BASE_BY_PRIMARY_GROUP[exercise?.primaryGroup] ?? DEFAULT_BASE;
   const equipment = Array.isArray(exercise?.equipment)
     ? exercise.equipment
@@ -90,6 +111,7 @@ function main() {
     // шукає око, коли читає групу.
     const next = {};
     for (const [key, value] of Object.entries(exercise)) {
+      if (key === "met") continue;
       next[key] = value;
       if (key === "primaryGroup") next.met = metForExercise(exercise);
     }

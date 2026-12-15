@@ -19,6 +19,7 @@ import {
   matchesExerciseLocation,
   mergeExerciseCatalog,
   matchesExerciseSearch,
+  normalizeExerciseQuery,
   searchExercises,
   toExerciseDef,
 } from "./index";
@@ -346,7 +347,23 @@ describe("searchExercises", () => {
   });
 
   it("ignores technique descriptions", () => {
-    expect(searchExercises("лікті")).toEqual([]);
+    // Слово стоїть в описах і ніде більше: ні в інших полях вправ, ні в
+    // словниках підписів, тож знайти вправу за ним можна лише через опис.
+    const word = normalizeExerciseQuery("помилка");
+    const withoutDescription = (ex: (typeof EXERCISES)[number]) =>
+      normalizeExerciseQuery(JSON.stringify({ ...ex, description: "" }));
+    expect(
+      EXERCISES.some((ex) =>
+        normalizeExerciseQuery(ex.description).includes(word),
+      ),
+    ).toBe(true);
+    expect(EXERCISES.some((ex) => withoutDescription(ex).includes(word))).toBe(
+      false,
+    );
+    expect(
+      normalizeExerciseQuery(JSON.stringify(EXERCISE_CATALOG.labels)),
+    ).not.toContain(word);
+    expect(searchExercises(word)).toEqual([]);
   });
 
   it("ranks exact name, then name prefix, then words in a name, then the rest", () => {

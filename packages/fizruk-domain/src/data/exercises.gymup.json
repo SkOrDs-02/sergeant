@@ -3538,6 +3538,808 @@
       "equipment": ["bodyweight"],
       "aliases": ["ведмежа хода на чотирьох"],
       "description": "Стань на долоні й носки, коліна за кілька сантиметрів від підлоги. Рухайся вперед протилежними рукою й ногою, тримаючи таз низько й рівно. Типова помилка: підіймати таз угору й розгойдувати корпус."
+    },
+    {
+      "id": "neck_side_stretch",
+      "name": {
+        "uk": "Нахил шиї вбік",
+        "en": "Neck Side Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["neck"],
+        "secondary": ["trapezius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["розтяжка шиї", "нахил голови вбік", "neck stretch"],
+      "description": "Сядь або стань рівно, плечі опущені. Повільно нахили праве вухо до правого плеча, лівою рукою не тягни голову, лише відчуй розтяг збоку шиї. Утримуй, дихай рівно й повтори на другий бік. Рух без болю."
+    },
+    {
+      "id": "chest_doorway_stretch",
+      "name": {
+        "uk": "Розтяжка грудей у дверному прорізі",
+        "en": "Doorway Chest Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["pectoralis_major", "pectoralis_minor"],
+        "secondary": ["front_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка грудей біля одвірка",
+        "chest stretch",
+        "розтяжка грудних"
+      ],
+      "description": "Стань у дверному прорізі, передпліччя на одвірку, лікті на рівні плечей. Зроби невеликий крок уперед, поки не відчуєш розтяг у грудях і передній частині плеча. Тримай корпус прямо, поперек не прогинай."
+    },
+    {
+      "id": "cross_body_shoulder_stretch",
+      "name": {
+        "uk": "Розтяжка плеча через груди",
+        "en": "Cross-Body Shoulder Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["rear_deltoid"],
+        "secondary": ["trapezius", "rhomboids"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка задньої дельти",
+        "рука через груди",
+        "cross body stretch"
+      ],
+      "description": "Випрями праву руку перед грудьми паралельно підлозі. Лівою рукою притисни її до себе за лікоть, не повертаючи корпус. Розтяг має відчуватись у задній частині правого плеча. Утримуй і зміни руку."
+    },
+    {
+      "id": "triceps_overhead_stretch",
+      "name": {
+        "uk": "Розтяжка трицепса за головою",
+        "en": "Overhead Triceps Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["triceps"],
+        "secondary": ["latissimus_dorsi"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "трицепс за головою",
+        "triceps stretch",
+        "розтяжка задньої поверхні плеча"
+      ],
+      "description": "Підніми праву руку, зігни лікоть і опусти кисть за голову між лопатками. Лівою рукою обережно притисни правий лікоть назад і вгору. Утримуй, ребра не випинай, шию не тягни. Потім зміни руку."
+    },
+    {
+      "id": "childs_pose",
+      "name": {
+        "uk": "Поза дитини",
+        "en": "Child's Pose"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["latissimus_dorsi", "erector_spinae"],
+        "secondary": ["gluteus_maximus", "rear_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["розтяжка у позі дитини", "баласана"],
+      "description": "Стань на коліна, сядь сідницями на п'яти й витягни руки вперед по підлозі, чоло опусти вниз. Розслабляй спину на видиху, відчуваючи розтяг у боках і попереку. Якщо тисне в колінах, підклади згорнутий рушник."
+    },
+    {
+      "id": "wrist_flexor_stretch",
+      "name": {
+        "uk": "Розтяжка згиначів зап'ястя",
+        "en": "Wrist Flexor Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["forearms"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка передпліччя долонею вгору",
+        "wrist stretch",
+        "розтяжка кисті"
+      ],
+      "description": "Випрями руку перед собою долонею вгору. Іншою рукою обережно відтягни пальці до себе, поки не відчуєш розтяг на внутрішній стороні передпліччя. Лікоть тримай прямим. Утримуй і зміни руку, без різких ривків."
+    },
+    {
+      "id": "wrist_extensor_stretch",
+      "name": {
+        "uk": "Розтяжка розгиначів зап'ястя",
+        "en": "Wrist Extensor Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["forearms"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка передпліччя долонею вниз",
+        "розтяжка зовнішньої сторони передпліччя",
+        "reverse wrist stretch"
+      ],
+      "description": "Випрями руку перед собою долонею вниз. Іншою рукою обережно натисни на тильну сторону кисті, відводячи пальці до себе. Відчуй розтяг на зовнішній стороні передпліччя. Лікоть прямий, утримуй і зміни руку."
+    },
+    {
+      "id": "standing_quad_stretch",
+      "name": {
+        "uk": "Розтяжка квадрицепса стоячи",
+        "en": "Standing Quad Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка передньої поверхні стегна",
+        "quad stretch",
+        "п'ятка до сідниці"
+      ],
+      "description": "Стань прямо, за потреби тримайся за опору. Зігни праве коліно й візьми стопу рукою, тягни п'ятку до сідниці. Коліна тримай поруч, таз злегка підкрути. Утримуй і зміни ногу. Без болю в коліні."
+    },
+    {
+      "id": "kneeling_hip_flexor_stretch",
+      "name": {
+        "uk": "Розтяжка згиначів стегна у випаді на коліні",
+        "en": "Kneeling Hip Flexor Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": ["gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка в низькому випаді",
+        "hip flexor stretch",
+        "розтяжка здухвинно-поперекового"
+      ],
+      "description": "Стань на одне коліно, друга нога попереду зі стопою на підлозі. Підкрути таз, напруж сідницю задньої ноги й зсунься трохи вперед. Розтяг відчуй спереду стегна задньої ноги. Спину не прогинай. Під коліно підклади рушник."
+    },
+    {
+      "id": "standing_hamstring_stretch",
+      "name": {
+        "uk": "Розтяжка задньої поверхні стегна стоячи",
+        "en": "Standing Hamstring Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["hamstrings"],
+        "secondary": ["calves", "erector_spinae"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "нахил до прямої ноги",
+        "hamstring stretch",
+        "розтяжка біцепса стегна"
+      ],
+      "description": "Постав п'ятку правої ноги вперед на підвищення чи просто на підлогу, носок підтягни до себе. Тримай спину прямою й нахиляйся від тазу, поки не відчуєш розтяг ззаду стегна. Коліно трохи м'яке. Зміни ногу."
+    },
+    {
+      "id": "pigeon_stretch",
+      "name": {
+        "uk": "Розтяжка «голуб»",
+        "en": "Pigeon Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["gluteus_maximus", "gluteus_medius"],
+        "secondary": ["adductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["поза голуба", "pigeon pose", "розтяжка сідниць у випаді"],
+      "description": "З упору лежачи виведи праве коліно вперед і поклади гомілку навскіс перед собою, ліву ногу витягни назад. Опускай таз і нахиляйся над гомілкою, поки не відчуєш розтяг у сідниці. Без болю в коліні."
+    },
+    {
+      "id": "figure_four_stretch",
+      "name": {
+        "uk": "Розтяжка «четвірка» лежачи",
+        "en": "Figure-Four Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["gluteus_maximus", "gluteus_medius"],
+        "secondary": ["abductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка грушоподібного м'яза",
+        "glute stretch",
+        "четвірка лежачи"
+      ],
+      "description": "Ляж на спину, зігни коліна. Поклади гомілку правої ноги на ліве стегно, потім потягни ліве стегно до грудей. Відчуй розтяг у правій сідниці. Голову й плечі тримай на підлозі. Утримуй і зміни ногу."
+    },
+    {
+      "id": "butterfly_stretch",
+      "name": {
+        "uk": "Розтяжка «метелик»",
+        "en": "Butterfly Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["gluteus_medius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["метелик сидячи", "butterfly", "розтяжка привідних"],
+      "description": "Сядь на підлогу, зведи підошви разом, коліна розведи в сторони. Тримай спину прямою й за потреби злегка нахились уперед від тазу. Розтяг має бути у внутрішній частині стегон. Не тисни на коліна руками."
+    },
+    {
+      "id": "frog_stretch",
+      "name": {
+        "uk": "Розтяжка «жаба»",
+        "en": "Frog Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["adductors"],
+        "secondary": ["gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "жаба на колінах",
+        "frog pose",
+        "розтяжка привідних на колінах"
+      ],
+      "description": "Стань на чотири опори, розведи коліна в сторони настільки, наскільки комфортно, стопи розверни назовні. Опусти таз назад до п'ят, спираючись на передпліччя. Відчуй розтяг у внутрішній частині стегон. Без болю в колінах."
+    },
+    {
+      "id": "calf_stretch_wall",
+      "name": {
+        "uk": "Розтяжка ікр біля стіни",
+        "en": "Wall Calf Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "розтяжка литкових м'язів",
+        "calf stretch",
+        "ікри біля стіни"
+      ],
+      "description": "Обіприся руками об стіну, одну ногу виведи назад. Задню п'ятку тисни в підлогу, коліно випрями, носок дивиться вперед. Нахили таз до стіни, поки не відчуєш розтяг в ікрі. Утримуй і зміни ногу."
+    },
+    {
+      "id": "soleus_stretch",
+      "name": {
+        "uk": "Розтяжка камбалоподібного м'яза",
+        "en": "Soleus Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["розтяжка ікри зі зігнутим коліном", "низька розтяжка ікри"],
+      "description": "Постав стопи біля стіни, одну ногу трохи позаду. Зігни обидва коліна, п'яту задньої ноги тримай на підлозі. Зміщуй вагу вперед, поки не відчуєш розтяг низько в ікрі над ахіллом. Зміни ногу."
+    },
+    {
+      "id": "standing_side_bend",
+      "name": {
+        "uk": "Нахил корпусу вбік стоячи",
+        "en": "Standing Side Bend Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["obliques"],
+        "secondary": ["latissimus_dorsi"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["бічний нахил", "side bend", "розтяжка боку корпусу"],
+      "description": "Стань прямо, стопи на ширині плечей. Підніми праву руку над головою й нахились вліво, не обертаючи корпус. Відчуй розтяг уздовж правого боку. Таз не відводь убік. Утримуй і повтори на другий бік."
+    },
+    {
+      "id": "cobra_stretch",
+      "name": {
+        "uk": "Розтяжка «кобра»",
+        "en": "Cobra Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["rectus_abdominis"],
+        "secondary": ["pectoralis_major"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["кобра лежачи", "cobra pose", "розтяжка живота"],
+      "description": "Ляж на живіт, долоні під плечима. Випрямляючи руки, повільно підніми груди, таз тримай на підлозі. Дивись уперед, шию не закидай. Розтяг відчуй у животі й грудях. Якщо тисне в попереку, піднімайся нижче."
+    },
+    {
+      "id": "knees_to_chest_stretch",
+      "name": {
+        "uk": "Коліна до грудей лежачи",
+        "en": "Knees-to-Chest Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["erector_spinae", "gluteus_maximus"],
+        "secondary": ["hamstrings"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["обійми колін", "knee to chest", "розтяжка попереку лежачи"],
+      "description": "Ляж на спину, підтягни обидва коліна до грудей і обійми їх руками. Поперек розслаблено лежить на підлозі, шия подовжена. Відчуй м'який розтяг у попереку й сідницях. Дихай рівно, не смикай ноги."
+    },
+    {
+      "id": "supine_spinal_twist",
+      "name": {
+        "uk": "Скручування хребта лежачи",
+        "en": "Supine Spinal Twist"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["obliques", "erector_spinae"],
+        "secondary": ["gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["скрутка лежачи", "spinal twist", "ротація корпусу лежачи"],
+      "description": "Ляж на спину, руки в сторони, коліна зігни. Повільно опусти обидва коліна вбік, плечі й лопатки тримай на підлозі, голову поверни в протилежний бік. Відчуй м'яке скручування в попереку. Зміни бік."
+    },
+    {
+      "id": "neck_half_circles",
+      "name": {
+        "uk": "Півкола шиєю",
+        "en": "Neck Half Circles"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["neck"],
+        "secondary": ["trapezius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["повільні кругові рухи шиєю", "neck circles", "розминка шиї"],
+      "description": "Стань прямо, плечі опущені. Опусти підборіддя до грудей і повільно веди праве вухо до плеча, потім назад через центр до лівого. Рух плавний, у межах комфорту, голову назад не закидай."
+    },
+    {
+      "id": "arm_circles",
+      "name": {
+        "uk": "Кола руками",
+        "en": "Arm Circles"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["lateral_deltoid", "front_deltoid"],
+        "secondary": ["rear_deltoid", "trapezius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["махові кола руками", "розминка плечей"],
+      "description": "Стань прямо, руки випрями в сторони на рівні плечей. Роби малі кола, поступово збільшуючи амплітуду, потім зміни напрямок. Плечі тримай опущеними, корпус не гойдай. Темп спокійний і рівний."
+    },
+    {
+      "id": "band_shoulder_dislocates",
+      "name": {
+        "uk": "Перекидання резинки над головою",
+        "en": "Band Shoulder Dislocates"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["front_deltoid", "rear_deltoid"],
+        "secondary": ["pectoralis_major", "trapezius"]
+      },
+      "equipment": ["band"],
+      "aliases": [
+        "перекидання палиці над головою",
+        "shoulder pass-through",
+        "викрути з резинкою"
+      ],
+      "description": "Візьми резинку широким хватом перед собою. Прямими руками підніми її над головою й перенеси за спину, потім поверни назад. Якщо рух стопориться, візьми хват ширше. Ребра не випинай, плавно."
+    },
+    {
+      "id": "thoracic_rotation_quadruped",
+      "name": {
+        "uk": "Ротація грудного відділу на чотирьох",
+        "en": "Quadruped Thoracic Rotation"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["upper_back", "obliques"],
+        "secondary": ["rear_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "відкриття грудного відділу",
+        "thoracic rotation",
+        "поворот корпусу з рукою за головою"
+      ],
+      "description": "Стань на чотири опори, праву кисть постав за голову. Повільно проведи лікоть униз до лівої руки, потім розверни його вгору до стелі, дивлячись за ліктем. Повертай з грудного відділу, таз не рухай. Зміни бік."
+    },
+    {
+      "id": "cat_cow",
+      "name": {
+        "uk": "Кішка-корова",
+        "en": "Cat-Cow"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["erector_spinae", "rectus_abdominis"],
+        "secondary": ["obliques"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["кішка та корова", "cat cow", "вигин і округлення спини"],
+      "description": "Стань на чотири опори, долоні під плечима, коліна під тазом. На видиху округли спину, підтягуючи підборіддя до грудей. На вдиху прогни її, піднімаючи груди й таз. Рухайся плавно, у темпі дихання."
+    },
+    {
+      "id": "thread_the_needle",
+      "name": {
+        "uk": "Нитка в голку",
+        "en": "Thread the Needle"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["upper_back", "rear_deltoid"],
+        "secondary": ["rhomboids", "trapezius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "протягування руки під корпусом",
+        "thread needle",
+        "розкрутка плеча на чотирьох"
+      ],
+      "description": "З положення на чотирьох праву руку проведи долонею вгору під ліву до підлоги, опускаючись плечем і щокою вниз. Повернися назад і підніми руку до стелі. Таз тримай над колінами. Зміни бік."
+    },
+    {
+      "id": "wall_slides",
+      "name": {
+        "uk": "Ковзання руками по стіні",
+        "en": "Wall Slides"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["serratus_anterior", "trapezius"],
+        "secondary": ["lateral_deltoid"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["wall angels", "ангели біля стіни", "слайди по стіні"],
+      "description": "Стань спиною до стіни, ребра й поперек притисни до неї. Передпліччя й кисті тримай на стіні, повільно виводь руки вгору й опускай назад. Лікті й кисті по можливості не відриваються. Без болю в плечах."
+    },
+    {
+      "id": "wrist_circles",
+      "name": {
+        "uk": "Кола кистями",
+        "en": "Wrist Circles"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["forearms"],
+        "secondary": []
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["обертання зап'ясть", "wrist rotations", "розминка кистей"],
+      "description": "Стисни кулаки й випрями руки перед собою або зігни лікті. Роби повільні кола кистями в обидва боки, рухаючи лише зап'ястя. Передпліччя тримай нерухомо. Амплітуда повна, але без болю."
+    },
+    {
+      "id": "leg_swings_forward_back",
+      "name": {
+        "uk": "Махи ногою вперед-назад",
+        "en": "Forward-Back Leg Swings"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["hamstrings", "quadriceps"],
+        "secondary": ["gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["махи ногою", "leg swings", "динамічна розтяжка ніг"],
+      "description": "Стань боком до стіни, тримайся рукою. Махай прямою ногою вперед і назад, поступово збільшуючи амплітуду. Корпус тримай рівно, поперек не прогинай. Виконай серію й зміни ногу."
+    },
+    {
+      "id": "leg_swings_lateral",
+      "name": {
+        "uk": "Махи ногою в сторони",
+        "en": "Lateral Leg Swings"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["adductors", "abductors"],
+        "secondary": ["gluteus_medius"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "бічні махи ногою",
+        "lateral leg swing",
+        "махи ногою перед собою вбік"
+      ],
+      "description": "Стань обличчям до стіни, обіприся долонями. Махай прямою ногою з боку в бік перед собою, амплітуду збільшуй поступово. Корпус не хитай, опорну ногу тримай рівно. Виконай серію й зміни ногу."
+    },
+    {
+      "id": "hip_90_90",
+      "name": {
+        "uk": "Мобільність кульшових суглобів 90/90",
+        "en": "90/90 Hip Mobility"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["gluteus_maximus", "gluteus_medius"],
+        "secondary": ["adductors"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["90 на 90", "hip 90 90", "повороти колін на підлозі"],
+      "description": "Сядь на підлогу, обидва коліна зігни під 90 градусів і опусти в один бік. Спина пряма, повільно переводь коліна на другий бік, спираючись руками. Рух із кульшових суглобів. Без болю в колінах."
+    },
+    {
+      "id": "worlds_greatest_stretch",
+      "name": {
+        "uk": "Випад з ротацією корпусу",
+        "en": "World's Greatest Stretch"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["quadriceps", "hamstrings"],
+        "secondary": ["upper_back", "gluteus_maximus", "obliques"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "найкраща розтяжка у світі",
+        "worlds greatest stretch",
+        "випад із поворотом"
+      ],
+      "description": "Зроби широкий випад уперед, обидві кисті постав на підлогу всередині стопи. Правий лікоть опусти до підлоги, потім розверни праву руку до стелі, поглядом за нею. Поверни кисть на підлогу й зміни ногу."
+    },
+    {
+      "id": "inchworm",
+      "name": {
+        "uk": "Гусениця",
+        "en": "Inchworm"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["hamstrings", "rectus_abdominis"],
+        "secondary": ["front_deltoid", "calves"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["хода руками", "прохід руками в упор"],
+      "description": "Стань прямо, нахились і постав долоні на підлогу, за потреби зігни коліна. Проходь руками вперед до упору лежачи, потім підтягни стопи до рук невеликими кроками. Ноги по можливості випрямляй, повтори."
+    },
+    {
+      "id": "ankle_knee_to_wall",
+      "name": {
+        "uk": "Коліно до стіни: мобільність гомілкостопа",
+        "en": "Knee-to-Wall Ankle Mobility"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": ["quadriceps"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": [
+        "мобільність гомілкостопа",
+        "ankle mobility",
+        "коліно до стіни"
+      ],
+      "description": "Стань обличчям до стіни, одну стопу постав на кілька сантиметрів від неї. Тягни коліно вперед до стіни, п'ятку не відривай. Повертайся й повторюй. Відстань збільшуй за комфортом. Зміни ногу."
+    },
+    {
+      "id": "deep_squat_hold",
+      "name": {
+        "uk": "Утримання глибокого присіду",
+        "en": "Deep Squat Hold"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["quadriceps", "gluteus_maximus"],
+        "secondary": ["adductors", "calves"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["азіатський присід", "deep squat", "присід навпочіпки"],
+      "description": "Стань ширше плечей, носки злегка назовні. Присядь якомога глибше, п'яти на підлозі, спина пряма. Лікті упри в коліна й м'яко розводь їх, утримуючи позу. Якщо п'яти відриваються, підклади щось під них."
+    },
+    {
+      "id": "foam_roll_upper_back",
+      "name": {
+        "uk": "Ролик: верх спини",
+        "en": "Foam Roll Upper Back"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["upper_back", "trapezius"],
+        "secondary": ["rhomboids"]
+      },
+      "equipment": ["other"],
+      "aliases": [
+        "розкатка верху спини",
+        "upper back roll",
+        "масажний ролик на лопатках"
+      ],
+      "description": "Ляж спиною на ролик під лопатками, руки схрести на грудях, таз підніми. Повільно перекочуйся від лопаток до середини спини й назад. Шию не напружуй, поперек не прокочуй. На болючих місцях зупинись."
+    },
+    {
+      "id": "foam_roll_quads",
+      "name": {
+        "uk": "Ролик: квадрицепс",
+        "en": "Foam Roll Quads"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["quadriceps"],
+        "secondary": []
+      },
+      "equipment": ["other"],
+      "aliases": [
+        "розкатка стегна спереду",
+        "quad roll",
+        "масажний ролик на квадрицепсі"
+      ],
+      "description": "Ляж на живіт, ролик під стегнами, спирайся на передпліччя. Повільно перекочуйся від таза до коліна й назад, віддаючи вагу ролику. Корпус тримай рівно. Коліно роликом не навантажуй."
+    },
+    {
+      "id": "foam_roll_hamstrings",
+      "name": {
+        "uk": "Ролик: задня поверхня стегна",
+        "en": "Foam Roll Hamstrings"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["hamstrings"],
+        "secondary": []
+      },
+      "equipment": ["other"],
+      "aliases": [
+        "розкатка стегна ззаду",
+        "hamstring roll",
+        "масажний ролик на задній поверхні"
+      ],
+      "description": "Сядь на підлогу, ролик під стегнами, руки за спиною. Відірви таз і перекочуйся від сідниці до коліна й назад. Для більшого тиску поклади одну ногу на іншу. Коліно роликом не навантажуй."
+    },
+    {
+      "id": "foam_roll_glutes",
+      "name": {
+        "uk": "Ролик: сідниці",
+        "en": "Foam Roll Glutes"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["gluteus_maximus", "gluteus_medius"],
+        "secondary": []
+      },
+      "equipment": ["other"],
+      "aliases": [
+        "розкатка сідниць",
+        "glute roll",
+        "масажний ролик на сідницях"
+      ],
+      "description": "Сядь на ролик однією сідницею, руки за спиною, стопа іншої ноги на підлозі. Нахили корпус у бік ролика й перекочуйся в різних напрямках від попереку до стегна. Утримуйся без різких рухів."
+    },
+    {
+      "id": "foam_roll_lats",
+      "name": {
+        "uk": "Ролик: найширші",
+        "en": "Foam Roll Lats"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["latissimus_dorsi"],
+        "secondary": ["rear_deltoid"]
+      },
+      "equipment": ["other"],
+      "aliases": [
+        "розкатка боку спини",
+        "lat roll",
+        "масажний ролик під пахвою"
+      ],
+      "description": "Ляж на бік, ролик під пахвою, нижня рука випрямлена над головою. Ногою контролюй баланс і повільно перекочуйся вздовж боку спини до середини. Не прокочуй шию й поперек. Зміни бік."
+    },
+    {
+      "id": "foam_roll_calves",
+      "name": {
+        "uk": "Ролик: ікри",
+        "en": "Foam Roll Calves"
+      },
+      "primaryGroup": "mobility",
+      "met": 2.3,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves"],
+        "secondary": []
+      },
+      "equipment": ["other"],
+      "aliases": ["розкатка литок", "calf roll", "масажний ролик на ікрах"],
+      "description": "Сядь на підлогу, ролик під ікрами, руки позаду, таз піднято. Повільно перекочуйся від ахіла до коліна й назад. Для більшого тиску поклади одну ногу на іншу. Коліно роликом не навантажуй."
+    },
+    {
+      "id": "jumping_jacks",
+      "name": {
+        "uk": "Стрибки з розведенням рук і ніг",
+        "en": "Jumping Jacks"
+      },
+      "primaryGroup": "cardio",
+      "met": 8,
+      "measure": "time",
+      "muscles": {
+        "primary": ["calves", "quadriceps"],
+        "secondary": ["lateral_deltoid", "gluteus_maximus"]
+      },
+      "equipment": ["bodyweight"],
+      "aliases": ["джампінг джек", "стрибки зірочкою"],
+      "description": "Стань прямо, ноги разом, руки вздовж тіла. Стрибком розведи ноги ширше плечей, одночасно підіймаючи руки над головою. Наступним стрибком поверни ноги й руки у вихідне положення. Дихай рівно, приземляйся на носки."
     }
   ]
 }
