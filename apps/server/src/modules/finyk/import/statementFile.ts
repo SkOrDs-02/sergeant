@@ -75,9 +75,9 @@ export function locateHeaderRow(rows: string[][]): number {
   return locateTabularHeaderRow(rows, HEADER_HINTS);
 }
 
-export function gridFromStatementFile(bytes: Buffer): StatementGrid {
+function withValidationErrors(build: () => StatementGrid): StatementGrid {
   try {
-    return gridFromTabularFile(bytes, HEADER_HINTS, STATEMENT_MAX_DATA_ROWS);
+    return build();
   } catch (err) {
     if (err instanceof TabularImportError) {
       throw toValidationError(err);
@@ -86,6 +86,16 @@ export function gridFromStatementFile(bytes: Buffer): StatementGrid {
   }
 }
 
+export function gridFromStatementFile(bytes: Buffer): StatementGrid {
+  return withValidationErrors(() =>
+    gridFromTabularFile(bytes, HEADER_HINTS, STATEMENT_MAX_DATA_ROWS),
+  );
+}
+
+/** Та сама стеля рядків, що й у файлу: токенізатор зупиняється одразу за
+ * межею, тож завеликий текст не будує мільйони масивів. */
 export function gridFromCsvText(text: string): StatementGrid {
-  return gridFromTabularCsvText(text, HEADER_HINTS);
+  return withValidationErrors(() =>
+    gridFromTabularCsvText(text, HEADER_HINTS, STATEMENT_MAX_DATA_ROWS),
+  );
 }
