@@ -13,6 +13,7 @@
  *  - Payment card numbers (13-19 digits, compact or 4x4) that pass the Luhn
  *    checksum
  *  - Ukrainian tax IDs (РНОКПП, 10 digits) that follow a label («ІПН», «код»)
+ *    or pass the РНОКПП check digit
  *  - Old-style passport booklets (two Cyrillic capitals and 6 digits)
  */
 
@@ -231,9 +232,10 @@ function maskCardNumber(match: string): string {
 }
 
 /**
- * РНОКПП: 10 цифр лише після підпису (рішення власника 2026-12-15). Раніше
+ * РНОКПП: 10 цифр після підпису (рішення власника 2026-12-15). Раніше
  * `[taxid]` ставали будь-які 10 цифр, зокрема номер замовлення чи сума в
- * копійках. Свідома ціна: податковий номер без підпису йде моделі як є.
+ * копійках. Число без підпису маскується, лише якщо проходить контрольну
+ * суму РНОКПП (`passesTaxIdChecksum` нижче).
  *
  * Між підписом і числом дозволено короткий хвіст без цифр і переводу рядка
  * («ІПН платника: », «код - »); для голого «код» хвіст коротший, бо слово
@@ -243,6 +245,29 @@ function maskCardNumber(match: string): string {
  */
 const TAXID_LABELLED =
   /(?<![\p{L}\p{N}])((?:(?:ІПН|РНОКПП|ІНН|ИНН|ідентифікаційн\p{L}*|податков\p{L}*)[^\d\n]{0,40}?|код\p{L}{0,2}[^\d\n]{0,12}?))(\d{10})(?!\d)/giu;
+
+/**
+ * Контрольна цифра РНОКПП: перші 9 цифр з вагами -1, 5, 7, 9, 4, 6, 10, 5,
+ * 7, сума за модулем 11, далі за модулем 10. Той самий принцип, що сума
+ * Луна для картки: справжній номер проходить завжди, випадкові 10 цифр в
+ * одному випадку з десяти. Так ІПН без підпису (призначення платежу виду
+ * `;101;3012345670;`) не йде моделі як є, а номер замовлення здебільшого
+ * лишається.
+ */
+const TAXID_WEIGHTS = [-1, 5, 7, 9, 4, 6, 10, 5, 7] as const;
+
+function passesTaxIdChecksum(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < TAXID_WEIGHTS.length; i += 1) {
+    sum += (digits.charCodeAt(i) - 48) * (TAXID_WEIGHTS[i] ?? 0);
+  }
+  const control = (((sum % 11) + 11) % 11) % 10;
+  return control === digits.charCodeAt(9) - 48;
+}
+
+function maskBareTaxId(match: string): string {
+  return passesTaxIdChecksum(match) ? "[taxid]" : match;
+}
 
 type Replacement = string | ((match: string, ...groups: string[]) => string);
 
@@ -260,6 +285,9 @@ const PATTERNS: [RegExp, Replacement][] = [
   // Phone of any country written with a leading `+`: before cards, otherwise
   // a compact 13-digit number loses its digits to `[card]` and keeps the `+`
   [PHONE_INTERNATIONAL, "[phone]"],
+  // Ukrainian number with the `00` international prefix: before cards, it is
+  // 14 digits long and no other phone rule starts inside such a run
+  [/(?<![\d+])00380\d{9}(?!\d)/g, "[phone]"],
   // Card numbers: 4 groups of 4 digits (with spaces or dashes), Luhn only
   [/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, maskCardNumber],
   // Card numbers written without separators: 13-19 contiguous digits (PAN),
@@ -274,6 +302,8 @@ const PATTERNS: [RegExp, Replacement][] = [
   [/(?:\+380|(?<!\d{3})0)\d{9}\b/g, "[phone]"],
   // Ukrainian РНОКПП: 10 digits after a label, the label stays
   [TAXID_LABELLED, (_match, label) => `${label ?? ""}[taxid]`],
+  // РНОКПП without a label: standalone 10 digits with a valid check digit
+  [/\b\d{10}\b/g, maskBareTaxId],
   // Old-style passport booklet: series and number
   [PASSPORT_BOOKLET, "[passport]"],
 ];
