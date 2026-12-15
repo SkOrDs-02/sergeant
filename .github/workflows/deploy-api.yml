@@ -43,6 +43,9 @@ permissions:
   contents: read
   # Читати статуси перевірок новіших комітів `main` (крок «Чи є що викочувати»).
   checks: read
+  # PR з міткою `rolled-back` (крок «Чи є що викочувати», rollback-api.yml).
+  issues: read
+  pull-requests: read
 
 jobs:
   deploy:
@@ -155,6 +158,27 @@ jobs:
           if [ "$PROD_SHA" = "$DEPLOY_SHA" ]; then
             skip "прод уже на ${DEPLOY_SHA:0:9}."
           fi
+
+          # Бекенд відкотили (rollback-api.yml): він ставить мітку
+          # `rolled-back` на PR, чиї зміни бекенду прибрав з проду. Поки в
+          # коміті, що викочується, є такий PR без свого revert, деплой
+          # повернув би погане в прод, тож чекаємо. Сигнал - мітка, а не
+          # відкритий revert-PR: revert може й не створитись (конфлікт), а
+          # ручний відкат його не створює зовсім. Знімається тримання revert-ом
+          # у `main` (коміт `revert...(#N)`) або зняттям мітки, коли зміну
+          # полагодили інакше.
+          ROLLED=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=rolled-back&state=all&per_page=100" \
+            --jq '.[] | select(.pull_request) | .number' 2>/dev/null) || ROLLED=""
+          for N in $ROLLED; do
+            [[ "$N" =~ ^[0-9]+$ ]] || continue
+            M=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$N" --jq '.merge_commit_sha // empty' 2>/dev/null) || M=""
+            [ -n "$M" ] && git cat-file -e "${M}^{commit}" 2>/dev/null || continue
+            git merge-base --is-ancestor "$M" "$DEPLOY_SHA" || continue
+            if git log --format=%s "${M}..${DEPLOY_SHA}" | grep -qiE "^revert.*\(#${N}\)"; then
+              continue
+            fi
+            skip "у ${DEPLOY_SHA:0:9} є зміна #$N, яку відкотили з проду (мітка rolled-back), а її revert ще не в main."
+          done
 
           # Прогони CI закінчуються не в порядку комітів: новіший міг уже
           # викотитись, поки цей стояв у черзі. Відкотити прод на старіший

@@ -16,6 +16,7 @@ import {
   readFizrukTemplates,
   readFizrukWorkouts,
 } from "./shared";
+import { injuryStartNote } from "./injuries";
 import { ACTIVE_WORKOUT_KEY } from "./workoutDetail";
 import type {
   ChatActionResult,
@@ -101,9 +102,10 @@ export function startWorkoutFromTemplate(
   if (picks.length === 0) {
     return `У шаблоні «${tpl.name}» немає вправ, які ще є в каталозі (id:${tpl.id}).`;
   }
+  const marks = readFizrukInjuries() as InjuryMark[];
   const built = buildTemplateWorkout(tpl, picks, {
     workouts,
-    injuryMarks: readFizrukInjuries() as InjuryMark[],
+    injuryMarks: marks,
   });
   const note = String(action.input?.note ?? "").trim();
   const workout: Workout = { ...built, note: note || tpl.name, planned: false };
@@ -116,7 +118,7 @@ export function startWorkoutFromTemplate(
   );
   const skipped = tpl.exerciseIds.length - picks.length;
   return {
-    result: `Тренування за шаблоном «${tpl.name}» розпочато: ${picks.length} вправ (id:${workout.id})${skipped > 0 ? `. ${skipped} вправ шаблону зникли з каталогу, їх пропущено` : ""}. Підходи в рядках плану зараховуються, коли їх відмітять виконаними`,
+    result: `Тренування за шаблоном «${tpl.name}» розпочато: ${picks.length} вправ (id:${workout.id})${skipped > 0 ? `. ${skipped} вправ шаблону зникли з каталогу, їх пропущено` : ""}${injuryStartNote(picks, marks)}. Підходи в рядках плану зараховуються, коли їх відмітять виконаними`,
     undo: () => {
       deleteFizrukWorkout(workout);
       if (safeReadStringLS(ACTIVE_WORKOUT_KEY, null) === workout.id) {

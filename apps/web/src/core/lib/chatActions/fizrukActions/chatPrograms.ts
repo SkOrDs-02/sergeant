@@ -43,6 +43,7 @@ import {
   readFizrukInjuries,
   readFizrukWorkouts,
 } from "./shared";
+import { injuryStartNote } from "./injuries";
 import { ACTIVE_WORKOUT_KEY } from "./workoutDetail";
 import type {
   ChatActionResult,
@@ -237,8 +238,9 @@ export function startWorkoutFromProgramDay(
   lsSet(ACTIVE_WORKOUT_KEY, workout.id);
   const skipped = pick.session.exerciseIds.length - picks.length;
   const restNote = day.today ? "" : " (за розкладом сьогодні відпочинок)";
+  const injuryNote = injuryStartNote(picks, marks);
   return {
-    result: `Тренування програми «${program.name}», день «${pick.schedule.name}»${restNote} розпочато: ${picks.length} вправ (id:${workout.id})${skipped > 0 ? `. ${skipped} вправ зникли з каталогу, їх пропущено` : ""}. Підходи в рядках плану зараховуються, коли їх відмітять виконаними`,
+    result: `Тренування програми «${program.name}», день «${pick.schedule.name}»${restNote} розпочато: ${picks.length} вправ (id:${workout.id})${skipped > 0 ? `. ${skipped} вправ зникли з каталогу, їх пропущено` : ""}${injuryNote}. Підходи в рядках плану зараховуються, коли їх відмітять виконаними`,
     undo: () => {
       deleteFizrukWorkout(workout);
       if (safeReadStringLS(ACTIVE_WORKOUT_KEY, null) === workout.id) {

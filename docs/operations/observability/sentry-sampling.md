@@ -46,6 +46,7 @@ to keep the audit pattern consistent.
 | `/api/weekly-digest`           | `0.5`   | Фоновий тижневий дайджест — на його збій ніхто не поскаржиться.                                                                                                     |
 | `/api/nutrition/analyze-photo` | `0.5`   | Vision (~5–10 с). Замінює мертве `/api/photo/analyze` — такого роута застосунок не віддає, тож правило не матчило нічого.                                           |
 | `/api/nutrition/refine-photo`  | `0.5`   | Той самий vision-shape і та сама ціна.                                                                                                                              |
+| `/speech`                      | `1.0`   | Тимчасово, на час порівняння провайдерів озвучки: кожен виклик несе атрибути `speech.*` (провайдер, знаки, затримка, оцінка ціни). Зняти разом із селектором.       |
 | `/api/v2/sync/`                | `0.01`  | v2 op-log sync (push / pull / stream) fires every ~10 s per active client (Initiative 0003 Phase 5 / ADR-0047). 1 % is enough for latency trend without quota burn. |
 | `/api/sync/poll`               | `0.01`  | Chatty heartbeat poll — 1 % is enough for trend.                                                                                                                    |
 | `/api/health`                  | `0.001` | Liveness probe — 0.1 % prevents quota burn.                                                                                                                         |

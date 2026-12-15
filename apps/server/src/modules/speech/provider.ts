@@ -11,6 +11,7 @@ import { synthesizeSpeechViaSoniox } from "../../lib/sonioxTts.js";
  * задано ключ або голос: ендпоінт віддає 503, веб озвучує голосом пристрою.
  */
 export interface SpeechProvider {
+  id: SpeechProviderId;
   /** Іде в бакет стелі (`speech:<model>`) і в тариф. */
   model: string;
   /** Формат аудіо від провайдера, іде в `Content-Type` відповіді. */
@@ -29,6 +30,7 @@ export function resolveSpeechProvider(
     const model = env.OPENROUTER_TTS_MODEL;
     const voice = env.OPENROUTER_TTS_VOICE;
     return {
+      id,
       model,
       contentType: "audio/wav",
       synthesize: (text, signal) =>
@@ -42,6 +44,7 @@ export function resolveSpeechProvider(
     const model = env.SONIOX_TTS_MODEL;
     const voice = env.SONIOX_TTS_VOICE;
     return {
+      id,
       model,
       contentType: "audio/mpeg",
       synthesize: (text, signal) =>
@@ -54,6 +57,7 @@ export function resolveSpeechProvider(
   if (!apiKey || !voiceId) return null;
   const model = env.ELEVENLABS_TTS_MODEL;
   return {
+    id: "elevenlabs",
     model,
     contentType: "audio/mpeg",
     synthesize: (text, signal) =>

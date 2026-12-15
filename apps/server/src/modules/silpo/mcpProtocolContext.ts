@@ -48,5 +48,64 @@ export function withProtocolContext(
     step,
     detail: message.slice(0, SILPO_REFUSAL_LOG_MAX_CHARS),
   });
-  return { ...error, message, tool: toolName, step };
+  const issues = summarizeRpcIssues(error.message);
+  return {
+    ...error,
+    message,
+    tool: toolName,
+    step,
+    ...(issues ? { issues } : {}),
+  };
+}
+
+/** Скільки zod-issue з відмови `-32602` іде в підсумок. */
+const MAX_RPC_ISSUES = 5;
+
+function issueLabel(issue: unknown): string | null {
+  if (issue === null || typeof issue !== "object") return null;
+  const rec = issue as Record<string, unknown>;
+  const code = rec["code"];
+  if (typeof code !== "string" || !/^[\w-]{1,30}$/.test(code)) return null;
+  const qualifier = [rec["format"], rec["expected"]].find(
+    (v): v is string => typeof v === "string" && /^[\w-]{1,30}$/.test(v),
+  );
+  const path = Array.isArray(rec["path"])
+    ? rec["path"]
+        .map((p) => (typeof p === "number" ? "#" : String(p)))
+        .filter((p) => /^[\w#-]{1,40}$/.test(p))
+        .join(".")
+    : "";
+  return `${code}${qualifier ? `:${qualifier}` : ""}@${path}`;
+}
+
+/**
+ * Відмова `-32602` (невалідні аргументи тули) несе zod-issues у JSON:
+ * `[{"code":"invalid_format","format":"uuid","path":["products",0,"productId"],…}]`.
+ * Звідси беремо лише код, формат чи очікуваний тип і шлях (індекси як `#`,
+ * однакові issues з лічильником), тобто назви полів
+ * нашого ж запиту, без значень і без `message` (Hard Rule #21). Саме цього
+ * бракувало 2026-12-15: у Sentry було лише `rpcCode -32602` і жодного
+ * натяку, яке поле Сільпо відкинув. `undefined`, коли issues не знайшлось.
+ */
+export function summarizeRpcIssues(message: string): string | undefined {
+  const start = message.search(/\[\s*\{/);
+  const end = message.lastIndexOf("]");
+  if (start < 0 || end <= start) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(message.slice(start, end + 1));
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed)) return undefined;
+  const counts = new Map<string, number>();
+  for (const issue of parsed) {
+    const label = issueLabel(issue);
+    if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const labels = [...counts].map(([l, n]) => (n > 1 ? `${l} x${n}` : l));
+  if (labels.length === 0) return undefined;
+  const shown = labels.slice(0, MAX_RPC_ISSUES).join(", ");
+  const rest = labels.length - MAX_RPC_ISSUES;
+  return rest > 0 ? `${shown} (+${rest})` : shown;
 }

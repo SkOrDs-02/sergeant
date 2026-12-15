@@ -26,7 +26,7 @@ import {
   WORKOUT_SET_DISTANCE_M_BOUNDS,
   WORKOUT_SET_DURATION_SEC_BOUNDS,
 } from "@sergeant/shared";
-import { MAX_REPS } from "@fizruk/lib/numericBounds";
+import { MAX_REPS, MAX_WEIGHT_KG } from "@fizruk/lib/numericBounds";
 
 /** Величини одного підходу з чату; 0 — величину не передано. */
 export interface ChatSetValues {
@@ -44,51 +44,105 @@ function provided(raw: unknown): boolean {
   return raw !== undefined && raw !== null && String(raw).trim() !== "";
 }
 
-function positiveNumber(raw: unknown): number {
+/**
+ * Величина з аргументу моделі: `0`, якщо її не передано, `null`, якщо
+ * передано не невідʼємне скінченне число. Кома як десятковий роздільник
+ * приймається («80,5»), одиниці в рядку («80кг») ні.
+ */
+function amount(raw: unknown): number | null {
   if (!provided(raw)) return 0;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string"
+        ? Number(raw.trim().replace(",", "."))
+        : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Кількість однакових підходів з аргументу моделі: ціле 1..20. */
+export function chatSetCount(raw: unknown, fallback: number): number {
+  return Math.max(1, Math.min(20, Math.trunc(Number(raw)) || fallback));
 }
 
 /**
- * Розбір величин підходу. Секунди й метри цілі (сервер вимагає ціле,
- * `WORKOUT_SET_*_BOUNDS`), повтори — як і раніше, з межею `MAX_REPS`.
- * Вагу перевіряє викликач (`logSet`), тут вона лише переноситься.
+ * Розбір величин підходу. Повтори, секунди й метри цілі (сервер вимагає
+ * ціле, `WORKOUT_SET_*_BOUNDS`) і з верхніми межами. Величина, яку модель
+ * передала, але не числом (NaN, Infinity, «80кг», відʼємна), дає відмову, а
+ * не мовчазний нуль: інакше «Додано» звітувало б підхід без ваги.
+ * `requireAmount: false` для плану (`plan_workout`): там вправа може бути й
+ * без повторів, секунд і метрів.
  */
 export function parseChatSetValues(
   input: {
+    weight_kg?: unknown;
     reps?: unknown;
     duration_sec?: unknown;
     distance_m?: unknown;
   },
-  weightKg: number,
+  requireAmount = true,
 ): ParsedChatSet {
-  const reps = positiveNumber(input.reps);
+  const weightKg = amount(input.weight_kg);
+  if (weightKg === null) {
+    return {
+      ok: false,
+      error:
+        "Некоректна вага підходу: потрібне число кілограмів (0 для власної ваги).",
+    };
+  }
+  if (weightKg > MAX_WEIGHT_KG) {
+    return {
+      ok: false,
+      error: `Вага підходу занадто велика (максимум ${formatNumberUk(MAX_WEIGHT_KG)} кг). Перевір число і спробуй ще раз.`,
+    };
+  }
+  const rawReps = amount(input.reps);
+  const rawDuration = amount(input.duration_sec);
+  const rawDistance = amount(input.distance_m);
+  if (rawReps === null) {
+    return {
+      ok: false,
+      error:
+        "Некоректна кількість повторень: потрібне ціле число, більше за 0.",
+    };
+  }
+  if (rawDuration === null) {
+    return { ok: false, error: "Некоректна тривалість підходу." };
+  }
+  if (rawDistance === null) {
+    return { ok: false, error: "Некоректна дистанція підходу." };
+  }
+  const reps = Math.round(rawReps);
   if (reps > MAX_REPS) {
     return {
       ok: false,
       error: `Забагато повторень у підході (максимум ${MAX_REPS}). Перевір число і спробуй ще раз.`,
     };
   }
-  const durationSec = Math.round(positiveNumber(input.duration_sec));
+  const durationSec = Math.round(rawDuration);
   if (durationSec > WORKOUT_SET_DURATION_SEC_BOUNDS.max) {
     return {
       ok: false,
       error: `Задовгий підхід (максимум ${formatNumberUk(WORKOUT_SET_DURATION_SEC_BOUNDS.max)} с). Перевір число і спробуй ще раз.`,
     };
   }
-  const distanceM = Math.round(positiveNumber(input.distance_m));
+  const distanceM = Math.round(rawDistance);
   if (distanceM > WORKOUT_SET_DISTANCE_M_BOUNDS.max) {
     return {
       ok: false,
       error: `Задовга дистанція підходу (максимум ${formatNumberUk(WORKOUT_SET_DISTANCE_M_BOUNDS.max)} м). Перевір число і спробуй ще раз.`,
     };
   }
-  if (reps <= 0 && durationSec <= 0 && distanceM <= 0) {
+  if (
+    reps <= 0 &&
+    durationSec <= 0 &&
+    distanceM <= 0 &&
+    (requireAmount || provided(input.reps))
+  ) {
     return {
       ok: false,
       error: provided(input.reps)
-        ? "Некоректна кількість повторень."
+        ? "Некоректна кількість повторень: потрібне ціле число, більше за 0."
         : "Потрібне хоч одне: повторення (reps), секунди (duration_sec) чи метри (distance_m) підходу.",
     };
   }

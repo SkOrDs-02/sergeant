@@ -13,6 +13,12 @@ name: Rollback
 #     «Post-deploy smoke (prod API)» з'являється в ci.yml лише з PR #1823; до
 #     його мержу цей вхід завжди виходить через skip, а працюють два перші.
 #
+# Бекенд не чекає revert-PR: одразу запускається rollback-api.yml з
+# мерж-комітом поганої зміни, і він повертає в прод попередній образ
+# бекенду за кілька хвилин (або пропускає, якщо зміна бекенд не чіпала).
+# Навіть коли revert конфліктує, прод бекенду однаково відкочується, а
+# мітка `rolled-back` на PR не дає deploy-api повернути зміну до revert-у.
+#
 # Що робить: `git revert` мерж-коміту від свіжого `main` у гілці
 # `claude/revert-<N>`, PR з міткою `revert-pr`. Такий PR auto-merge.yml мерджить
 # першим, лише за зеленими чеками, без AI-ревю і смуги, навіть коли `main`
@@ -60,7 +66,9 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-      actions: read
+      # read: джоби прогону CI (вхід workflow_run); write: запустити
+      # rollback-api.yml (workflow_dispatch від GITHUB_TOKEN запускає прогін).
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       HAS_PAT: ${{ secrets.AUTOMERGE_TOKEN != '' }}
@@ -156,3 +164,16 @@ jobs:
           gh api "repos/${repo}/issues/${new}/labels" -f "labels[]=revert-pr" >/dev/null
           gh api "repos/${repo}/issues/${N}/comments" -f body="Відкат запущено: #${new} (${WHY})." >/dev/null
           echo "### Відкат #${N}: PR #${new}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Швидкий відкат бекенду
+        # Окремо від revert-PR і навіть після його падіння: прод бекенду
+        # повертається за хвилини, а не після двох прогонів CI. Чи чіпала
+        # зміна бекенд і чи вона в проді, вирішує сам rollback-api.yml.
+        if: always() && steps.pr.outputs.run == 'true'
+        env:
+          MERGE_SHA: ${{ steps.pr.outputs.merge_sha }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/rollback-api.yml/dispatches" \
+            -f ref=main -f "inputs[bad_sha]=${MERGE_SHA}"
+          echo "Запущено rollback-api.yml для ${MERGE_SHA:0:9}." >> "$GITHUB_STEP_SUMMARY"
