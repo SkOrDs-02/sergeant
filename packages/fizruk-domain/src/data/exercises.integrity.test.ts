@@ -6,6 +6,7 @@ import {
   MUSCLES_BY_PRIMARY_GROUP,
   MUSCLES_UK,
   PRIMARY_GROUPS_UK,
+  normalizeExerciseQuery,
 } from "./index";
 import frozenIds from "./exercises.ids.snapshot.json";
 
@@ -82,7 +83,7 @@ describe("catalog entry gates", () => {
       expect(names.filter((n) => !n)).toEqual([]);
       const seen = new Set<string>();
       const dupes = names.filter((n) => {
-        const key = n.toLowerCase();
+        const key = normalizeExerciseQuery(n);
         if (seen.has(key)) return true;
         seen.add(key);
         return false;
@@ -132,5 +133,15 @@ describe("exercise id snapshot", () => {
 
   it("freezes each id once", () => {
     expect(new Set(frozenIds).size).toBe(frozenIds.length);
+    expect(frozenIds.length).toBeGreaterThanOrEqual(199);
+  });
+
+  // Нова вправа дописується в знімок тим самим PR: інакше її зникнення
+  // наступним PR пройшло б непоміченим.
+  it("freezes every catalog id", () => {
+    const frozen = new Set(frozenIds);
+    expect(
+      EXERCISES.map((ex) => ex.id).filter((id) => !frozen.has(id)),
+    ).toEqual([]);
   });
 });
