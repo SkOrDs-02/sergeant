@@ -19,6 +19,9 @@
 //      а прогони `main` не витісняють один одного. Доти при частих мержах
 //      кожен прогін або скасовувався, або пропускав деплой, бо `main` уже
 //      пішов далі, і бекенд не доїжджав зовсім (2026-12-14).
+//   6. Швидкий відкат `rollback-api.yml`: лише вручну чи з rollback.yml,
+//      звіряє коміт і `/health`, повертає `HEAD`, а deploy-api не викочує
+//      зміну, яку зараз відкочують (2026-12-15).
 //
 // Парсер навмисно рядковий і без залежностей - той самий компроміс, що й
 // у ci-bundle-budget-gates.test.mjs поруч.
@@ -36,6 +39,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const WORKFLOWS = resolve(__dirname, "..", "..", ".github", "workflows");
 const DEPLOY = readFileSync(resolve(WORKFLOWS, "deploy-api.yml"), "utf-8");
 const CI = readFileSync(resolve(WORKFLOWS, "ci.yml"), "utf-8");
+const ROLLBACK_API = readFileSync(
+  resolve(WORKFLOWS, "rollback-api.yml"),
+  "utf-8",
+);
+const ROLLBACK = readFileSync(resolve(WORKFLOWS, "rollback.yml"), "utf-8");
 
 /** @see ci-bundle-budget-gates.test.mjs - той самий 2-space канон. */
 function extractSteps(workflow) {
@@ -291,4 +299,47 @@ test("викочується найновіший зелений коміт main
     "reusable workflow не отримає checks: read без виклику",
   );
   assert.match(DEPLOY.split("\njobs:")[0], /checks: read/);
+});
+
+test("rollback-api.yml: лише вручну, з main, своя черга", () => {
+  const on = ROLLBACK_API.split("\non:\n")[1].split("\n\n")[0];
+  assert.match(on, /workflow_dispatch:/);
+  assert.doesNotMatch(on, /\n {2}(push|pull_request|workflow_run):/);
+  assert.match(ROLLBACK_API, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(
+    ROLLBACK_API,
+    /group: rollback-api\n {2}cancel-in-progress: false/,
+    "у спільній групі deploy-api новіший деплой тихо витіснив би відкат",
+  );
+});
+
+test("rollback-api.yml: звіряє коміт і /health, повертає HEAD", () => {
+  const steps = extractSteps(ROLLBACK_API);
+  const order = steps.find((s) => /- name: Замовити відкат/.test(s));
+  const verify = steps.find((s) =>
+    /- name: Перевірити, що прод відкотився/.test(s),
+  );
+  const unpin = steps.find((s) => /- name: Повернути HEAD у Coolify/.test(s));
+  assert.ok(order && verify && unpin, "крок відкату, перевірки чи HEAD зник");
+  assert.match(order, /\/applications\/\$APP_UUID\/rollback/);
+  assert.match(order, /git_commit_sha/, "запасний шлях через прибитий коміт");
+  assert.match(verify, /\.commit/);
+  assert.match(verify, /HEALTH_URL/);
+  assert.doesNotMatch(ROLLBACK_API, /continue-on-error/);
+  assert.match(
+    unpin,
+    /if: always\(\) && steps\.order\.outputs\.pinned == 'true'/,
+  );
+  assert.match(unpin, /"git_commit_sha":"HEAD"/);
+});
+
+test("rollback.yml запускає швидкий відкат бекенду, deploy-api його не перебиває", () => {
+  assert.match(ROLLBACK, /actions\/workflows\/rollback-api\.yml\/dispatches/);
+  assert.match(ROLLBACK, /inputs\[bad_sha\]/);
+  assert.match(ROLLBACK, /actions: write/);
+  const plan = STEPS.find((s) => /- name: Чи є що викочувати/.test(s));
+  assert.match(plan, /revert-pr/, "деплой поверне в прод зміну, яку відкотили");
+  assert.match(DEPLOY.split("\njobs:")[0], /pull-requests: read/);
+  const job = CI.split("\n  deploy-api:\n")[1].split("\n\n")[0];
+  assert.match(job, /pull-requests: read/);
 });
