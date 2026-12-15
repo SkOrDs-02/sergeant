@@ -129,6 +129,27 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
+      # pre-commit хук fail-closed без gitleaks (scripts/pre-commit-gitleaks.mjs),
+      # тож без бінарника автофікс не може закомітити жодного фіксу (PR #1835,
+      # 2026-12-15). Так само, як у docs-daily-brief.yml: go install, цілісність
+      # через sum.golang.org; шлях модуля zricethezav, бо go.mod не перейменовано.
+      # actions/setup-go v6.5.0 (SHA-pinned for supply-chain hardening)
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        if: steps.gate.outputs.run == 'true'
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install gitleaks (pre-commit hook requires it)
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GITLEAKS_VERSION: v8.30.1
+        run: |
+          set -euo pipefail
+          go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/gitleaks" version
+
       - name: Collect evidence
         if: steps.gate.outputs.run == 'true'
         run: |
