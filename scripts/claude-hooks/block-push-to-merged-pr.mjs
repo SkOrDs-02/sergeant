@@ -20,6 +20,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MAIN = /^(main|master)$/;
@@ -32,7 +33,11 @@ function tokenize(cmd) {
   );
 }
 
-/** Гілки, у які пушить команда; `null` означає поточну гілку. */
+/**
+ * Що пушить команда: `{ branch, src, dir }` на кожен refspec. `branch` = `null`
+ * означає поточну гілку, `src` - локальний ref, який іде в push (`HEAD`, якщо
+ * джерело не назване), `dir` - тека з `git -C` або `null`.
+ */
 export function pushTargets(command) {
   const out = [];
   for (const segment of command.split(/&&|\|\||;|\|/)) {
@@ -40,8 +45,11 @@ export function pushTargets(command) {
     const g = t.indexOf("git");
     if (g === -1) continue;
     let i = g + 1;
-    while (i < t.length && t[i].startsWith("-"))
+    let dir = null;
+    while (i < t.length && t[i].startsWith("-")) {
+      if (t[i] === "-C") dir = t[i + 1] ?? null;
       i += t[i] === "-C" || t[i] === "-c" ? 2 : 1;
+    }
     if (t[i] !== "push") continue;
     // Видалення віддаленої гілки після мержу - легальне прибирання.
     if (t.slice(i + 1).some((a) => a === "--delete" || a === "-d")) continue;
@@ -49,14 +57,19 @@ export function pushTargets(command) {
       .slice(i + 1)
       .filter((a) => !a.startsWith("-"))
       .slice(1);
-    if (refs.length === 0) out.push(null);
+    if (refs.length === 0) out.push({ branch: null, src: "HEAD", dir });
     for (const r of refs) {
-      const dst = r
-        .split(":")
-        .pop()
-        .replace(/^\+/, "")
-        .replace(/^refs\/heads\//, "");
-      out.push(dst === "HEAD" ? null : dst);
+      const spec = r.replace(/^\+/, "");
+      // `:branch` з порожнім джерелом теж видаляє віддалену гілку.
+      if (spec.startsWith(":")) continue;
+      const [rawSrc, rawDst = rawSrc] = spec.split(":");
+      const src = rawSrc.replace(/^refs\/heads\//, "");
+      const dst = rawDst.replace(/^refs\/heads\//, "");
+      out.push({
+        branch: dst === "HEAD" ? null : dst,
+        src: src || "HEAD",
+        dir,
+      });
     }
   }
   return out;
@@ -87,14 +100,15 @@ function sh(cmd, args, cwd) {
 function check(command, cwd) {
   const targets = pushTargets(command);
   if (targets.length === 0) return null;
-  const slug = /github\.com[/:]([^/]+)\/([^/]+?)(\.git)?$/.exec(
-    sh("git", ["remote", "get-url", "origin"], cwd),
-  );
-  if (!slug) return null;
-  const [, owner, repo] = slug;
   for (const target of targets) {
+    const dir = target.dir ? resolve(cwd, target.dir) : cwd;
+    const slug = /github\.com[/:]([^/]+)\/([^/]+?)(\.git)?$/.exec(
+      sh("git", ["remote", "get-url", "origin"], dir),
+    );
+    if (!slug) continue;
+    const [, owner, repo] = slug;
     const branch =
-      target ?? sh("git", ["symbolic-ref", "--short", "HEAD"], cwd);
+      target.branch ?? sh("git", ["symbolic-ref", "--short", "HEAD"], dir);
     if (!branch || MAIN.test(branch)) continue;
     const prs = JSON.parse(
       sh(
@@ -103,12 +117,12 @@ function check(command, cwd) {
           "api",
           `repos/${owner}/${repo}/pulls?state=all&head=${owner}:${branch}&per_page=20`,
         ],
-        cwd,
+        dir,
       ),
     );
     const pr = blockingPr(prs, (sha) => {
       try {
-        sh("git", ["merge-base", "--is-ancestor", sha, "HEAD"], cwd);
+        sh("git", ["merge-base", "--is-ancestor", sha, target.src], dir);
         return true;
       } catch {
         return false;

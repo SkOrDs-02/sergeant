@@ -23,6 +23,7 @@ export const SCOPES = {
   tool: [
     ...SHARED,
     "apps/server/src/modules/chat/",
+    "apps/server/src/lib/adviceBoundary.ts",
     "apps/server/src/__fixtures__/tool-eval/",
     "packages/shared/src/",
     "apps/server/package.json",
@@ -31,6 +32,9 @@ export const SCOPES = {
     ...SHARED,
     "apps/server/src/lib/ragEval/",
     "apps/server/src/modules/ai-memory/",
+    "apps/server/src/env.ts",
+    "apps/server/src/dbContext.ts",
+    "apps/server/src/migrations/",
     "apps/server/src/__fixtures__/rag-eval/",
     "apps/server/vitest.rag-eval.config.ts",
     "scripts/rag-eval/",
@@ -55,7 +59,8 @@ function main(argv) {
   }
   const files = execFileSync(
     "git",
-    ["diff", "--name-only", `${base}...${head}`],
+    // --no-renames: переміщення файлу зі скоупу дає видалення старого шляху.
+    ["diff", "--name-only", "--no-renames", `${base}...${head}`],
     { encoding: "utf-8" },
   )
     .split("\n")

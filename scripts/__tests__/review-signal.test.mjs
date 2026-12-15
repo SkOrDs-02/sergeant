@@ -54,3 +54,18 @@ test("зводить рядкові знахідки по рецензентах
     "Claude (ai-review)": { fixed: 0, rejected: 1, discussed: 0, none: 0 },
   });
 });
+
+test("остання явна відповідь автора перемагає раннє обговорення", () => {
+  const root = { id: 1, user: { login: "coderabbitai[bot]" }, body: "x" };
+  const reply = (id, body) => ({
+    id,
+    in_reply_to_id: 1,
+    user: { login: "me" },
+    body,
+  });
+  const t = tallyInline(
+    [root, reply(2, "Поясню чому так"), reply(3, "Виправлено в abc")],
+    "me",
+  );
+  assert.equal(Object.values(t)[0].fixed, 1);
+});

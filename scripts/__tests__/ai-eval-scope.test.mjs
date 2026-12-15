@@ -30,3 +30,15 @@ test("веб-зміна не вмикає жодного", () => {
     rag: false,
   });
 });
+
+test("інфраструктура, яку імпортують евали, теж у скоупі", () => {
+  assert.deepEqual(scopeFor(["apps/server/src/lib/adviceBoundary.ts"]), {
+    tool: true,
+    rag: false,
+  });
+  assert.deepEqual(scopeFor(["apps/server/src/migrations/190_x.sql"]), {
+    tool: false,
+    rag: true,
+  });
+  assert.equal(scopeFor(["apps/server/src/env.ts"]).rag, true);
+});

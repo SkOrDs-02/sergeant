@@ -6,20 +6,30 @@ import {
   pushTargets,
 } from "../claude-hooks/block-push-to-merged-pr.mjs";
 
+const T = (branch, src = "HEAD", dir = null) => ({ branch, src, dir });
+
 test("розбирає цілі push", () => {
-  assert.deepEqual(pushTargets("git push"), [null]);
-  assert.deepEqual(pushTargets("git push -u origin feat/x"), ["feat/x"]);
+  assert.deepEqual(pushTargets("git push"), [T(null)]);
+  assert.deepEqual(pushTargets("git push -u origin feat/x"), [
+    T("feat/x", "feat/x"),
+  ]);
   assert.deepEqual(pushTargets("git push origin HEAD:refs/heads/a +b"), [
-    "a",
-    "b",
+    T("a"),
+    T("b", "b"),
   ]);
   assert.deepEqual(pushTargets("git add . && git commit -m x && git push"), [
-    null,
+    T(null),
   ]);
   assert.deepEqual(pushTargets("git status"), []);
   assert.deepEqual(pushTargets("git push origin --delete feat/x"), []);
   assert.deepEqual(pushTargets("git push -d origin feat/x"), []);
-  assert.deepEqual(pushTargets("git push origin :feat/x"), ["feat/x"]);
+  assert.deepEqual(pushTargets("git push origin :feat/x"), []);
+  assert.deepEqual(pushTargets("git push origin :old feat/y"), [
+    T("feat/y", "feat/y"),
+  ]);
+  assert.deepEqual(pushTargets("git -C ../wt push"), [
+    T(null, "HEAD", "../wt"),
+  ]);
 });
 
 const merged = {

@@ -83,6 +83,17 @@ function gh(args) {
   return execFileSync("gh", args, { encoding: "utf-8" });
 }
 
+/** Усі сторінки списку з GitHub REST, по 100 записів, щонайбільше 30 сторінок. */
+function pages(urlFor) {
+  const out = [];
+  for (let page = 1; page <= 30; page++) {
+    const batch = JSON.parse(gh(["api", urlFor(page)]));
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 function main(argv) {
   const dry = argv.includes("--dry-run");
   const repo = process.env.GITHUB_REPOSITORY;
@@ -94,23 +105,16 @@ function main(argv) {
   const mainNumbers = migrationNumbers(
     readdirSync(MIGRATIONS_DIR).map((f) => `${MIGRATIONS_DIR}/${f}`),
   );
-  const open = JSON.parse(
-    gh(["api", `repos/${repo}/pulls?state=open&per_page=100`]),
+  const open = pages(
+    (page) => `repos/${repo}/pulls?state=open&per_page=100&page=${page}`,
   );
   const prs = [];
   for (const pr of open) {
-    const files = [];
     // GitHub віддає до 3000 файлів PR, по 100 на сторінку.
-    for (let page = 1; page <= 30; page++) {
-      const batch = JSON.parse(
-        gh([
-          "api",
-          `repos/${repo}/pulls/${pr.number}/files?per_page=100&page=${page}`,
-        ]),
-      );
-      files.push(...batch);
-      if (batch.length < 100) break;
-    }
+    const files = pages(
+      (page) =>
+        `repos/${repo}/pulls/${pr.number}/files?per_page=100&page=${page}`,
+    );
     const added = migrationNumbers(
       files
         .filter((f) => f.status === "added" || f.status === "renamed")
@@ -127,8 +131,9 @@ function main(argv) {
   for (const c of collisions) {
     const body = commentBody(c, free);
     const key = body.split("\n")[0];
-    const existing = JSON.parse(
-      gh(["api", `repos/${repo}/issues/${c.pr}/comments?per_page=100`]),
+    const existing = pages(
+      (page) =>
+        `repos/${repo}/issues/${c.pr}/comments?per_page=100&page=${page}`,
     );
     if (existing.some((x) => x.body?.startsWith(key))) continue;
     process.stdout.write(`#${c.pr}: ${c.num} (${c.reason})\n`);

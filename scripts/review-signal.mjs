@@ -61,10 +61,15 @@ export function tallyInline(comments, author) {
   );
   for (const root of roots) {
     const who = REVIEWERS[root.user.login];
-    const reply = comments.find(
+    // Остання явна відповідь («Виправлено»/«Відхилено») перемагає раннє
+    // обговорення; без явної береться перша відповідь автора.
+    const replies = comments.filter(
       (c) => c.in_reply_to_id === root.id && c.user.login === author,
     );
-    const verdict = classifyReply(reply?.body);
+    const explicit = replies
+      .map((c) => classifyReply(c.body))
+      .filter((v) => v === "fixed" || v === "rejected");
+    const verdict = explicit.at(-1) ?? classifyReply(replies[0]?.body);
     out[who] ??= { fixed: 0, rejected: 0, discussed: 0, none: 0 };
     out[who][verdict]++;
   }
@@ -80,6 +85,19 @@ function gh(path) {
   );
 }
 
+/** Усі сторінки списку, по 100 записів, щонайбільше 30 сторінок. */
+function ghAll(path) {
+  const out = [];
+  for (let page = 1; page <= 30; page++) {
+    const batch = gh(
+      `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+    );
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 function main(argv) {
   const repo = process.env.GITHUB_REPOSITORY ?? "SkOrDs-02/sergeant";
   const i = argv.indexOf("--since");
@@ -87,25 +105,21 @@ function main(argv) {
   const total = {};
   let summaryN = 0;
   let prs = 0;
-  for (let page = 1; page < 10; page++) {
+  for (let page = 1; page <= 30; page++) {
     const batch = gh(
       `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`,
     );
     const merged = batch.filter((p) => p.merged_at && p.merged_at >= since);
     for (const pr of merged) {
       prs++;
-      const inline = gh(
-        `repos/${repo}/pulls/${pr.number}/comments?per_page=100`,
-      );
+      const inline = ghAll(`repos/${repo}/pulls/${pr.number}/comments`);
       for (const [who, t] of Object.entries(
         tallyInline(inline, pr.user.login),
       )) {
         total[who] ??= { fixed: 0, rejected: 0, discussed: 0, none: 0 };
         for (const k of Object.keys(t)) total[who][k] += t[k];
       }
-      const issue = gh(
-        `repos/${repo}/issues/${pr.number}/comments?per_page=100`,
-      );
+      const issue = ghAll(`repos/${repo}/issues/${pr.number}/comments`);
       const first = issue.find((c) => c.body?.startsWith(CLAUDE_MARKER));
       summaryN += summaryFindings(first?.body);
     }
