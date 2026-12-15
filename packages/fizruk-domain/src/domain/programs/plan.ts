@@ -92,9 +92,12 @@ function timedClassFor(
   measure: ExerciseMeasure,
 ): ProgramTimedClass | null {
   if (measure !== "time" && measure !== "weight_time") return null;
-  const mapped = exercise?.id
-    ? PROGRAM_TIMED_EXERCISES[exercise.id]
-    : undefined;
+  // Id приходить зі збережених даних: «constructor» чи «toString» без
+  // `hasOwn` дістав би метод прототипу замість класу.
+  const mapped =
+    exercise?.id && Object.hasOwn(PROGRAM_TIMED_EXERCISES, exercise.id)
+      ? PROGRAM_TIMED_EXERCISES[exercise.id]
+      : undefined;
   return mapped ?? (measure === "weight_time" ? "carry" : "hold");
 }
 
