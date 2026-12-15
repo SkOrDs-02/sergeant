@@ -48,7 +48,7 @@ vi.mock("./monoPushGate.js", () => ({
 vi.mock("../finyk/push/limitPush.js", () => ({
   runFinykLimitPushQuietly: vi.fn(),
 }));
-vi.mock("./tokenStore.js", () => ({
+vi.doMock("./tokenStore.js", () => ({
   monoKeyRing: () => ({ current: { version: 1, key: Buffer.alloc(32) } }),
   decryptAndLazyReencrypt: vi.fn().mockResolvedValue("fake-token"),
 }));
@@ -69,7 +69,7 @@ const bank = {
   gate: null as Promise<void> | null,
   calls: 0,
 };
-vi.mock("../../lib/bankProxy.js", () => ({
+vi.doMock("../../lib/bankProxy.js", () => ({
   bankProxyFetch: async ({ path }: { path: string }) => {
     bank.calls += 1;
     if (bank.gate) await bank.gate;
