@@ -38,6 +38,16 @@ function fillValidProduct() {
   });
 }
 
+function fillFullLabel() {
+  fillValidProduct();
+  fireEvent.change(screen.getByLabelText("Жири / 100 г"), {
+    target: { value: "1.5" },
+  });
+  fireEvent.change(screen.getByLabelText("Вуглеводи / 100 г"), {
+    target: { value: "6" },
+  });
+}
+
 const submit = () =>
   fireEvent.click(screen.getByRole("button", { name: "Далі" }));
 
@@ -69,7 +79,7 @@ describe("спільна база", () => {
     const onCreated = vi.fn();
     render(<PackageEntryStep barcode="4820000000001" onCreated={onCreated} />);
     expect(screen.getByLabelText("Поділитися з усіма")).toBeChecked();
-    fillValidProduct();
+    fillFullLabel();
     submit();
     expect(onCreated.mock.calls[0]?.[0]).toMatchObject({
       sharedBarcode: "4820000000001",
@@ -84,6 +94,24 @@ describe("спільна база", () => {
     fillValidProduct();
     submit();
     expect(onCreated.mock.calls[0]?.[0].sharedBarcode).toBeUndefined();
+  });
+
+  it("ділитися неповною етикеткою не дає: порожнє поле не стане нулем у базі", () => {
+    authState.user = { id: "u1" };
+    const onCreated = vi.fn();
+    render(<PackageEntryStep barcode="4820000000001" onCreated={onCreated} />);
+    fillValidProduct();
+    submit();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/заповни всі чотири поля з етикетки/),
+    ).toBeInTheDocument();
+  });
+
+  it("ваговий код «2…» не пропонує ділитися", () => {
+    authState.user = { id: "u1" };
+    render(<PackageEntryStep barcode="2000000000017" onCreated={vi.fn()} />);
+    expect(screen.queryByLabelText("Поділитися з усіма")).toBeNull();
   });
 
   it("етикетка заповнює поля, не стираючи введену назву", () => {

@@ -22,6 +22,7 @@ import { ApiError } from "@shared/api";
 import {
   barcodeOfScannedFood,
   contributionFromFood,
+  isShareableBarcode,
   reportSharedFood,
   shareFood,
 } from "./sharedProducts";
@@ -57,7 +58,24 @@ describe("sharedProducts", () => {
       }),
     );
     const res = await shareFood("4820000000001", food);
-    expect(res.ok).toBe(false);
+    expect(res).toEqual({
+      ok: false,
+      rejected: true,
+      message: "Калорії не сходяться",
+    });
+  });
+
+  it("збій мережі не вважається відхиленими даними", async () => {
+    saveContribution.mockRejectedValue(new Error("offline"));
+    const res = await shareFood("4820000000001", food);
+    expect(res).toMatchObject({ ok: false, rejected: false });
+  });
+
+  it("ваговий код «2…» і сміття не діляться", () => {
+    expect(isShareableBarcode("4820000000001")).toBe(true);
+    expect(isShareableBarcode("2000000000017")).toBe(false);
+    expect(isShareableBarcode("abc")).toBe(false);
+    expect(isShareableBarcode(null)).toBe(false);
   });
 
   it("успішна скарга каже, чи версію сховано", async () => {

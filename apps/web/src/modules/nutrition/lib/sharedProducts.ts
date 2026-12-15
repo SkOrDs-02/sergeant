@@ -14,7 +14,25 @@ import { isApiError, nutritionApi } from "@shared/api";
 import type { ProductContributionInput } from "@sergeant/shared";
 import type { FoodProduct } from "./foodDb/foodDb";
 
-export type ShareResult = { ok: true } | { ok: false; message: string };
+/**
+ * `rejected`: сервер відхилив самі дані (422, автоперевірка), і людина
+ * може їх виправити. Інакше збій мережі чи сервера: дані в порядку.
+ */
+export type ShareResult =
+  { ok: true } | { ok: false; rejected: boolean; message: string };
+
+/**
+ * Ваговий чи внутрішній код магазину (префікс «2») різний для кожної
+ * фасовки, тож спільним не буває: сервер такий відхиляє (spec Р2).
+ */
+export function isShareableBarcode(code: string | null | undefined): boolean {
+  return (
+    typeof code === "string" && /^\d{8,14}$/.test(code) && !code.startsWith("2")
+  );
+}
+
+export const SHARE_NEEDS_ALL_FIELDS =
+  "Щоб поділитися, заповни всі чотири поля з етикетки або вимкни «Поділитися з усіма».";
 
 const SHARE_FAILED =
   "Не вдалося поділитися продуктом. У тебе він збережений, спробуй змінити його в «Мої продукти».";
@@ -47,9 +65,9 @@ export async function shareFood(
     // 422: автоперевірка (Атвотер, жодного макросу). Текст сервера каже,
     // що саме не так, і людина виправить числа.
     if (isApiError(err) && err.status === 422 && err.serverMessage) {
-      return { ok: false, message: err.serverMessage };
+      return { ok: false, rejected: true, message: err.serverMessage };
     }
-    return { ok: false, message: SHARE_FAILED };
+    return { ok: false, rejected: false, message: SHARE_FAILED };
   }
 }
 

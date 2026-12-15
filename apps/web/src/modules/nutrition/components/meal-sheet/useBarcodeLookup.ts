@@ -18,7 +18,7 @@ import {
   type FoodProduct,
 } from "../../lib/foodDb/foodDb";
 import { useBarcodeProductLookup } from "../../hooks/useBarcodeProduct";
-import { shareFood } from "../../lib/sharedProducts";
+import { isShareableBarcode, shareFood } from "../../lib/sharedProducts";
 import {
   kcalToFieldString,
   macroToFieldString,
@@ -369,6 +369,10 @@ export function useBarcodeLookup({
     pendingBarcodeBind,
     declineBarcodeBind,
     shareableBarcode:
-      missedBarcode && missedBarcode === barcode ? missedBarcode : null,
+      missedBarcode &&
+      missedBarcode === barcode &&
+      isShareableBarcode(missedBarcode)
+        ? missedBarcode
+        : null,
   };
 }

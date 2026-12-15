@@ -20,6 +20,8 @@ vi.mock("../../lib/foodDb/foodDb", () => ({
 
 const shareFoodMock = vi.fn();
 vi.mock("../../lib/sharedProducts", () => ({
+  isShareableBarcode: (code: string | null | undefined) =>
+    typeof code === "string" && !code.startsWith("2"),
   shareFood: (...a: unknown[]) => shareFoodMock(...a),
 }));
 

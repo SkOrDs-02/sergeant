@@ -26,11 +26,16 @@ import { Input } from "@shared/components/ui/Input";
 import { Switch } from "@shared/components/ui/Switch";
 import { useAuthOptional } from "../../../../core/auth/AuthContext";
 import { makeFoodProduct } from "../../lib/foodDb/foodDb";
+import {
+  isShareableBarcode,
+  SHARE_NEEDS_ALL_FIELDS,
+} from "../../lib/sharedProducts";
 import { FoodFields } from "./FoodFields";
 import {
   EMPTY_FOOD_DRAFT,
   validateFoodDraft,
   type FoodDraft,
+  draftHasAllMacros,
 } from "./foodDraft";
 import type { PickedFood } from "./FoodPickerSection";
 import { LabelPhotoButton } from "./LabelPhotoButton";
@@ -76,7 +81,7 @@ export function PackageEntryStep({
   onCreated,
 }: PackageEntryStepProps) {
   const signedIn = Boolean(useAuthOptional()?.user);
-  const canShare = signedIn && Boolean(barcode);
+  const canShare = signedIn && isShareableBarcode(barcode);
   const [share, setShare] = useState(true);
   const [draft, setDraft] = useState<FoodDraft>(
     initialName ? { ...EMPTY_FOOD_DRAFT, name: initialName } : EMPTY_FOOD_DRAFT,
@@ -99,6 +104,10 @@ export function PackageEntryStep({
     if (!result.ok) {
       setErr(result.error);
       setPortionErrors(result.portionErrors);
+      return;
+    }
+    if (canShare && share && !draftHasAllMacros(draft)) {
+      setErr(SHARE_NEEDS_ALL_FIELDS);
       return;
     }
     const serving = result.serving ?? 100;
