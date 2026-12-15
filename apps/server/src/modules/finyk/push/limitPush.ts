@@ -27,10 +27,7 @@ import {
   type FinykLimitProgress,
 } from "@sergeant/finyk-domain/domain/limitPush";
 
-import {
-  claimBudgetSlot,
-  releaseBudgetSlot,
-} from "../../../lib/reminders/budgetSlots.js";
+import { claimBudgetSlot } from "../../../lib/reminders/budgetSlots.js";
 import { logger, serializeError } from "../../../obs/logger.js";
 import { finykPushEvaluationsTotal } from "../../../obs/metrics/finykPush.js";
 import { sendToUserQuietly } from "../../../push/send.js";
@@ -66,31 +63,18 @@ export type FinykPushOutcome =
 const LIMIT_KEY_PREFIX = "finyk_limit_";
 
 /**
- * Застовпити ключ у журналі. `true`, якщо цей процес вставив рядок.
- * `module = 'finyk'`, `day_key` = день людини, у який зроблено claim
- * (ретенція 45 днів довша за місячний період, спека § Дедуп).
- */
-async function claimKey(
-  db: FinykPushDb,
-  userId: string,
-  key: string,
-  dayKey: string,
-): Promise<boolean> {
-  const { rowCount } = await db.query(
-    `INSERT INTO push_reminder_log (user_id, dedup_key, module, day_key)
-          VALUES ($1, $2, 'finyk', $3)
-     ON CONFLICT (user_id, dedup_key) DO NOTHING`,
-    [userId, key, dayKey],
-    "finyk_push_claim",
-  );
-  return (rowCount ?? 0) > 0;
-}
-
-/**
- * Застовпити ключі однієї відправки разом зі слотом стелі. Повертає
- * `sent`, коли цей процес виграв і має слати, `cap_exhausted`, коли слота
- * немає (ключі зайнято, слати не можна), `deduped`, коли всі ключі вже
- * зайняв інший процес.
+ * Застовпити ключі однієї відправки, а тоді слот стелі. Повертає `sent`,
+ * коли цей процес виграв і має слати, `cap_exhausted`, коли слота немає
+ * (ключі зайнято, слати не можна), `deduped`, коли ключі вже зайняв інший
+ * процес. `module = 'finyk'`, `day_key` = день людини, у який зроблено
+ * claim (ретенція 45 днів довша за місячний період, спека § Дедуп).
+ *
+ * Ключі вставляються одним запитом у сталому порядку: процес, що першим
+ * вставив перший ключ, змушує решту чекати на свою транзакцію і забирає
+ * всі ключі. Окремі запити дозволяли двом процесам поділити ключі (80 і
+ * 100) і надіслати обидва. Слот береться лише після виграшу ключів:
+ * навпаки процес зі слотом міг програти ключі тому, хто слота не мав, і
+ * поріг губився при вільній стелі.
  */
 export async function claimFinykSend(
   db: FinykPushDb,
@@ -98,15 +82,17 @@ export async function claimFinykSend(
   keys: readonly string[],
   clock: { dayKey: string; cap: number },
 ): Promise<"sent" | "cap_exhausted" | "deduped"> {
+  const { rowCount } = await db.query(
+    `INSERT INTO push_reminder_log (user_id, dedup_key, module, day_key)
+     SELECT $1, k, 'finyk', $3
+       FROM unnest($2::text[]) WITH ORDINALITY AS t(k, n)
+      ORDER BY n
+     ON CONFLICT (user_id, dedup_key) DO NOTHING`,
+    [userId, keys, clock.dayKey],
+    "finyk_push_claim",
+  );
+  if ((rowCount ?? 0) === 0) return "deduped";
   const slot = await claimBudgetSlot(db, userId, clock.dayKey, clock.cap);
-  let won = 0;
-  for (const key of keys) {
-    if (await claimKey(db, userId, key, clock.dayKey)) won++;
-  }
-  if (won === 0) {
-    if (slot) await releaseBudgetSlot(db, userId, slot);
-    return "deduped";
-  }
   return slot ? "sent" : "cap_exhausted";
 }
 
