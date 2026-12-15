@@ -36,6 +36,8 @@ vi.mock("../../../core/observability/dualWriteTelemetry.js", () => ({
   recordReadFallback: (...a: unknown[]) => recordReadFallback(...a),
 }));
 
+import * as sentry from "../../../core/observability/sentry.js";
+import { __resetFinykBootFailureReportsForTests } from "./reportBootFailure.js";
 import {
   bootFinykSqliteReadPath,
   __resetFinykSqliteReadBootForTests,
@@ -77,6 +79,22 @@ describe("bootFinykSqliteReadPath", () => {
       "finyk",
       expect.stringContaining("boot-failed"),
     );
+  });
+
+  it("про збій буту повідомляє в Sentry", async () => {
+    __resetFinykBootFailureReportsForTests();
+    const capture = vi
+      .spyOn(sentry, "captureExceptionWhenReady")
+      .mockImplementation(() => {});
+    refreshFinykSqliteState.mockRejectedValueOnce(new Error("db gone"));
+    await bootFinykSqliteReadPath("u1");
+    expect(capture).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "db gone" }),
+      expect.objectContaining({
+        tags: expect.objectContaining({ "finyk.boot.failed": "sqlite-read" }),
+      }),
+    );
+    capture.mockRestore();
   });
 
   it("перелиття LS іде ДО першого refresh (data-27), інакше кеш затре слот порожнім; перепостановка - ПІСЛЯ, щоб не гальмувати публікацію кешу", async () => {
