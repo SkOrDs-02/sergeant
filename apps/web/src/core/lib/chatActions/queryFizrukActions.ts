@@ -6,7 +6,11 @@ import {
 } from "./fizrukActions/shared";
 import { clamp, clampDays, normalizeText, round } from "./queryArgs";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
-import { isWorkingSet, workoutTonnageKg } from "@sergeant/fizruk-domain";
+import {
+  MOBILITY_GROUP,
+  isWorkingSet,
+  workoutTonnageKg,
+} from "@sergeant/fizruk-domain";
 import { listFizrukItems } from "./fizrukActions/listItems";
 import { workoutDetail } from "./fizrukActions/workoutDetail";
 import type {
@@ -214,7 +218,9 @@ export function trainingStats(action: TrainingStatsAction): ChatActionResult {
     for (const item of w.items) {
       exerciseFreq.set(item.nameUk, (exerciseFreq.get(item.nameUk) ?? 0) + 1);
       totalSets += workingSets(item).length;
-      for (const m of item.musclesPrimary) {
+      for (const m of item.primaryGroup === MOBILITY_GROUP
+        ? []
+        : item.musclesPrimary) {
         muscleFreq.set(m, (muscleFreq.get(m) ?? 0) + 1);
       }
     }
