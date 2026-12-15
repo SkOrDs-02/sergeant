@@ -402,7 +402,11 @@ export function suggestRefundLinks<T extends RefundTxLike>(
       const gap = credit.timeMs - d.timeMs;
       return gap >= 0 ? gap : maxGapMs + 1 - gap;
     };
-    const best = candidates.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+    // За рівного рангу менший id: інакше вибір залежав би від порядку списку,
+    // і ключ відхиленої пари не збігся б при наступному показі.
+    const best = candidates.reduce((a, b) =>
+      rank(b) < rank(a) || (rank(b) === rank(a) && b.tx.id < a.tx.id) ? b : a,
+    );
     best.remaining -= credit.tx.amount;
     const single = candidates.length === 1;
     const confidence: RefundLinkConfidence =
