@@ -28,19 +28,11 @@ export function defaultActiveProgramState(): ActiveProgramState {
  * trust the result.
  */
 export function normalizeActiveProgramState(raw: unknown): ActiveProgramState {
-  if (raw == null) return defaultActiveProgramState();
-  if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    return {
-      activeProgramId: trimmed.length > 0 ? trimmed : null,
-    };
-  }
-  if (typeof raw === "object") {
-    const src = raw as Record<string, unknown>;
-    const id = src["activeProgramId"];
-    if (typeof id === "string" && id !== "") {
-      return { activeProgramId: id };
-    }
-  }
-  return defaultActiveProgramState();
+  const id =
+    typeof raw === "object" && raw !== null
+      ? (raw as Record<string, unknown>)["activeProgramId"]
+      : raw;
+  if (typeof id !== "string") return defaultActiveProgramState();
+  const trimmed = id.trim();
+  return { activeProgramId: trimmed.length > 0 ? trimmed : null };
 }
