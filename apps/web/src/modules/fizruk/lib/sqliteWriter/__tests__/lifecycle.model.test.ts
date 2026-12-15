@@ -2,10 +2,11 @@
  * Модельний тест запису тренувань у SQLite: довільна послідовність дій
  * життєвого циклу (створити, додати вправу й підхід, видалити підхід чи
  * вправу, завершити, видалити тренування) крутиться на референсній моделі в
- * памʼяті, а diff моделі пишеться в справжній SQLite (sqlite-wasm воркера). Після кожного запису
- * читач бачить рівно модель, а outbox, програний як «останній оп на id»,
- * дає серверу ті самі живі рядки. Запис пачкою кількох дій і повтор того
- * самого запису не змінюють результату.
+ * памʼяті, а diff моделі пишеться в справжній SQLite (sqlite-wasm воркера).
+ * Після кожного запису читач бачить рівно модель, а outbox, програний як
+ * «останній оп на id», дає серверу ті самі живі рядки з тими самими
+ * значеннями. Запис пачкою кількох дій і повтор того самого запису не
+ * змінюють результату.
  */
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,7 +40,9 @@ type Cmd =
   | { t: "deleteWorkout"; w: number }
   | { t: "flush"; repeat: boolean };
 
-const idx = fc.nat({ max: 7 });
+// Малий діапазон індексів тримає дії на тих самих кількох тренуваннях і
+// вправах, інакше «додати підходи, записати, видалити з середини» рідкість.
+const idx = fc.nat({ max: 2 });
 // Ваги: без перекосу в бік додавання підходи майже не народжуються, бо
 // їм потрібен ланцюжок «створити -> вправа -> підхід».
 const cmdArb: fc.Arbitrary<Cmd> = fc.oneof(
@@ -192,39 +195,62 @@ function project(workouts: readonly FizrukWorkoutSnapshot[]) {
     }));
 }
 
-function liveIds(workouts: readonly FizrukWorkoutSnapshot[]) {
-  const items = workouts.flatMap((w) => w.items);
-  return {
-    fizruk_workouts: workouts.map((w) => w.id).sort(),
-    fizruk_workout_items: items.map((it) => it.id).sort(),
-    fizruk_workout_sets: items
-      .flatMap((it) => (it.sets ?? []).map((_, k) => `${it.id}:s${k}`))
-      .sort(),
-  };
+/**
+ * Що має знати сервер: живі рядки з полями, які несе оп. Підходи мають
+ * позиційні id (`item:sK`), тож видалення з середини зсуває значення, і
+ * порівняння самих id цього не помітило б.
+ */
+function serverRows(workouts: readonly FizrukWorkoutSnapshot[]) {
+  const out: Record<string, unknown> = {};
+  for (const w of workouts) {
+    out[`fizruk_workouts|${w.id}`] = {
+      started_at: w.startedAt,
+      ended_at: w.endedAt,
+    };
+    w.items.forEach((it, i) => {
+      out[`fizruk_workout_items|${it.id}`] = {
+        workout_id: w.id,
+        exercise_id: it.exerciseId,
+        sort_order: i,
+      };
+      (it.sets ?? []).forEach((set, k) => {
+        out[`fizruk_workout_sets|${it.id}:s${k}`] = {
+          workout_item_id: it.id,
+          weight_kg: set.weightKg,
+          reps: set.reps,
+          sort_order: k,
+        };
+      });
+    });
+  }
+  return out;
 }
 
-async function outboxLiveIds(handle: WorkerTestSqlite) {
+const OUTBOX_FIELDS: Record<string, readonly string[]> = {
+  fizruk_workouts: ["started_at", "ended_at"],
+  fizruk_workout_items: ["workout_id", "exercise_id", "sort_order"],
+  fizruk_workout_sets: ["workout_item_id", "weight_kg", "reps", "sort_order"],
+};
+
+/** Outbox, програний як «останній оп на id»: стан сервера після синку. */
+async function outboxServerRows(handle: WorkerTestSqlite) {
   const rows = await handle.client.all<{
     table_name: string;
     op: string;
     row: string;
   }>(`SELECT table_name, op, row FROM sync_op_outbox ORDER BY id`);
-  const last = new Map<string, Map<string, string>>();
+  const last = new Map<string, { op: string; row: Record<string, unknown> }>();
   for (const r of rows) {
-    const byId = last.get(r.table_name) ?? new Map<string, string>();
-    byId.set((JSON.parse(r.row) as { id: string }).id, r.op);
-    last.set(r.table_name, byId);
+    const row = JSON.parse(r.row) as Record<string, unknown>;
+    last.set(`${r.table_name}|${String(row["id"])}`, { op: r.op, row });
   }
-  const live = (table: string) =>
-    [...(last.get(table) ?? new Map<string, string>()).entries()]
-      .filter(([, op]) => op !== "delete")
-      .map(([id]) => id)
-      .sort();
-  return {
-    fizruk_workouts: live("fizruk_workouts"),
-    fizruk_workout_items: live("fizruk_workout_items"),
-    fizruk_workout_sets: live("fizruk_workout_sets"),
-  };
+  const out: Record<string, unknown> = {};
+  for (const [key, { op, row }] of last) {
+    if (op === "delete") continue;
+    const fields = OUTBOX_FIELDS[key.split("|")[0]!] ?? [];
+    out[key] = Object.fromEntries(fields.map((f) => [f, row[f]]));
+  }
+  return out;
 }
 
 let handle: WorkerTestSqlite | null = null;
@@ -269,7 +295,7 @@ describe("запис тренувань у SQLite проти моделі", () =
             expect(project(read.workouts as FizrukWorkoutSnapshot[])).toEqual(
               project(model),
             );
-            expect(await outboxLiveIds(db)).toEqual(liveIds(model));
+            expect(await outboxServerRows(db)).toEqual(serverRows(model));
           };
 
           for (const cmd of cmds) {
@@ -279,7 +305,24 @@ describe("запис тренувань у SQLite проти моделі", () =
           await flush(false);
         },
       ),
-      { numRuns: 50 },
+      {
+        numRuns: 50,
+        // Видалення підходу з середини після запису: позиційні id зсуваються.
+        examples: [
+          [
+            [
+              { t: "create" },
+              { t: "addItem", w: 0 },
+              { t: "addSet", w: 0, i: 0, kg: 50, reps: 5 },
+              { t: "addSet", w: 0, i: 0, kg: 40, reps: 6 },
+              { t: "addSet", w: 0, i: 0, kg: 30, reps: 7 },
+              { t: "flush", repeat: false },
+              { t: "deleteSet", w: 0, i: 0, s: 1 },
+              { t: "flush", repeat: false },
+            ],
+          ],
+        ],
+      },
     );
     // ponytail: свіжий sqlite-wasm з міграціями на кожен прогін коштує
     // сотні мс, тож 50 прогонів і щедра стеля замість дефолтних 5 с.
