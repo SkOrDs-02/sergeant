@@ -2167,6 +2167,20 @@
       "canonical_owner": "docs/open-work.md"
     },
     {
+      "old_path": "docs/operations/deploy/deploy-pipeline.md",
+      "new_path": "docs/operations/deploy/deploy-pipeline.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/deploy-pipeline.md"
+    },
+    {
+      "old_path": "docs/operations/deploy/git-hosting.md",
+      "new_path": "docs/operations/deploy/git-hosting.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/git-hosting.md"
+    },
+    {
       "old_path": "docs/operations/deploy/monorepo-deploy-filtering.md",
       "new_path": "docs/operations/deploy/monorepo-deploy-filtering.md",
       "action": "keep",
@@ -2711,6 +2725,13 @@
       "action": "keep",
       "genre": "reference",
       "canonical_owner": "docs/start/agents/decisions.md"
+    },
+    {
+      "old_path": "docs/start/agents/harness-config.md",
+      "new_path": "docs/start/agents/harness-config.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/start/agents/harness-config.md"
     },
     {
       "old_path": "docs/start/agents/harness-golden-tasks.json",
