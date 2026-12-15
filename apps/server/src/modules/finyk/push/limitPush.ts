@@ -74,7 +74,12 @@ const LIMIT_KEY_PREFIX = "finyk_limit_";
  * всі ключі. Окремі запити дозволяли двом процесам поділити ключі (80 і
  * 100) і надіслати обидва. Слот береться лише після виграшу ключів:
  * навпаки процес зі слотом міг програти ключі тому, хто слота не мав, і
- * поріг губився при вільній стелі.
+ * поріг губився при вільній стелі. Порядок задає сам запит (`ORDER BY k`),
+ * а не викликач: два проходи з тими самими ключами в різному порядку
+ * інакше ловили б дедлок.
+ *
+ * Якщо запит слота впаде після вставки ключів, push цього порогу не піде:
+ * краще рідко втратити нагадування, ніж слати його двічі.
  */
 export async function claimFinykSend(
   db: FinykPushDb,
@@ -85,8 +90,8 @@ export async function claimFinykSend(
   const { rowCount } = await db.query(
     `INSERT INTO push_reminder_log (user_id, dedup_key, module, day_key)
      SELECT $1, k, 'finyk', $3
-       FROM unnest($2::text[]) WITH ORDINALITY AS t(k, n)
-      ORDER BY n
+       FROM unnest($2::text[]) AS t(k)
+      ORDER BY k
      ON CONFLICT (user_id, dedup_key) DO NOTHING`,
     [userId, keys, clock.dayKey],
     "finyk_push_claim",
