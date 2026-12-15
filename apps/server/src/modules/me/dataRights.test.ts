@@ -61,6 +61,7 @@ describe("getUserPreferences — contract fixture (Hard Rule #3)", () => {
       pushDailyCap: 2,
       // GDPR Art. 9 health-data consent — explicit opt-in only (migration 111).
       healthDataConsent: false,
+      aiTrainingConsent: true,
       // Міграція 116 (знахідка B2): `null`, а не `[]`. Дефолт `[]`
       // сказав би клієнту «людина свідомо вимкнула всі модулі» і затер
       // би її локальний вибір — дефолт тут частина контракту.
@@ -107,6 +108,7 @@ describe("getUserPreferences — contract fixture (Hard Rule #3)", () => {
       sergeantNudges: true,
       pushDailyCap: 3,
       healthDataConsent: true,
+      aiTrainingConsent: true,
       // Порядок вибору зберігається наскрізь: `TEXT[]` у 116 → `pg` →
       // серіалізатор. Це не косметика — на хабі плитки шикуються саме
       // в порядку вибору.
@@ -325,6 +327,8 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
       420,
       false,
       false,
+      // ai_training_consent (міграція 189): патч його не чіпав, дефолт true.
+      true,
     ]);
     expect(() => UserPreferencesSchema.parse(result)).not.toThrow();
   });
@@ -337,6 +341,7 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
       true,
       1320,
       480,
+      true,
       true,
       true,
     ]);
@@ -469,6 +474,7 @@ describe("buildMeExport — contract fixture (Hard Rule #3)", () => {
       "billingProviderIds",
       "integrationSecrets",
       "silpoPantryLearning",
+      "aiPhotoTraining",
       "sharedMerchantCategories",
       "serviceQueues",
     ]);

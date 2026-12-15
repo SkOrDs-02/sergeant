@@ -120,6 +120,7 @@ describe("createMeEndpoints", () => {
       pushNotifications: true,
       sergeantNudges: true,
       healthDataConsent: false,
+      aiTrainingConsent: true,
       updatedAt: "2026-06-06T10:00:00.000Z",
     });
     const me = createMeEndpoints(createHttpClient());
@@ -132,6 +133,7 @@ describe("createMeEndpoints", () => {
       // Поля нема у відповіді: схема підставляє дефолт колонки (міграція 148).
       pushDailyCap: 2,
       healthDataConsent: false,
+      aiTrainingConsent: true,
       // Відповідь мока не містить `activeModules` (як і будь-який
       // сервер до міграції 116) — схема підставляє `null`, а не `[]`:
       // «сервер не знає вибору», а не «вибору немає».
@@ -389,6 +391,7 @@ describe("createMeEndpoints", () => {
         sergeantNudges: false,
         pushDailyCap: 2,
         healthDataConsent: false,
+        aiTrainingConsent: true,
         activeModules: ["finyk", "routine"],
         // PR-S13: серіалізатор ЗАВЖДИ віддає ключ (а схема має
         // `.default(null)`), тож фікстура експорту мусить його нести —

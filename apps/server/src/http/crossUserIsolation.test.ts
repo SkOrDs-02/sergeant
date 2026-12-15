@@ -295,6 +295,8 @@ const B_SILPO_TX = "iso-b-silpo-tx";
 const B_DEVICE_TOKEN = "iso-b-device-token";
 /** Штрихкод, яким Б поділився у спільній базі продуктів. */
 const B_BARCODE = "4823999000024";
+/** SHA-256 кадру Б у датасеті фото страв (міграція 189). */
+const B_PHOTO_SHA = "b".repeat(64);
 /** Дата, якої нема в жодних даних А: слід Б у відповіді виявляє витік без маркера. */
 const B_ONLY_DATE = "2020-02-02";
 
@@ -893,6 +895,30 @@ const ISOLATION_CASES: IsolationCase[] = [
           }),
       ),
   },
+  {
+    route: "POST /api/nutrition/photo-feedback",
+    // А шле версію людини з хешем кадру Б: пара Б лишається незакритою.
+    act: ({ app }) =>
+      asA(
+        request(app)
+          .post("/api/nutrition/photo-feedback")
+          .set(MUTATING)
+          .send({
+            image_sha256: B_PHOTO_SHA,
+            items: [
+              {
+                name: "Чуже",
+                grams: 100,
+                kcal: 100,
+                protein_g: 1,
+                fat_g: 1,
+                carbs_g: 1,
+              },
+            ],
+          }),
+      ),
+    extra: (res) => expect(res.body.stored).toBe(false),
+  },
   // ── Billing ──
   {
     route: "GET /api/billing/status",
@@ -1139,6 +1165,10 @@ const B_SNAPSHOT_QUERIES: ReadonlyArray<readonly [string, string]> = [
   [
     "nutrition_backups",
     `SELECT to_jsonb(t) AS r FROM nutrition_backups t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
+  ],
+  [
+    "ai_photo_training_samples",
+    `SELECT to_jsonb(t) AS r FROM ai_photo_training_samples t WHERE t.user_id = $1 ORDER BY to_jsonb(t)::text`,
   ],
   [
     "sync_op_log",
@@ -1393,6 +1423,14 @@ async function seed(pool: Pool): Promise<SeedIds> {
       safeBackupKeyFromToken(USER_B, BACKUP_TOKEN, BACKUP_SECRET),
       JSON.stringify({ note: B_SECRET }),
     ],
+  );
+
+  // Датасет фото страв: незакрита пара Б
+  await pool.query(
+    `INSERT INTO ai_photo_training_samples
+       (user_id, image_sha256, image, image_mime, ai_result)
+     VALUES ($1, $2, $3, 'image/jpeg', $4::jsonb)`,
+    [USER_B, B_PHOTO_SHA, BYTES, JSON.stringify({ dishName: B_SECRET })],
   );
 
   // Sync: оп-лог і аудит обох

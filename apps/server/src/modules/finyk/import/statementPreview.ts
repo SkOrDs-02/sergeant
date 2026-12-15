@@ -229,22 +229,10 @@ function buildGrid(input: {
   if (input.fileBase64 !== undefined) {
     return gridFromStatementFile(decodeBase64File(input.fileBase64));
   }
-  const text = input.csvText ?? "";
-  // Дешевий pre-check ДО токенізації (раунд 5 ревʼю): токенізованих
-  // рядків не може бути більше, ніж `\n`+1, тож свідомо завеликий вхід
-  // відкидається без оплати повного парсингу 5MB. NB: closing-quote
-  // переноси всередині полів роблять цю оцінку ВЕРХНЬОЮ межею — фінальна
-  // перевірка по dataRows.length нижче лишається авторитетною.
-  let newlineCount = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) newlineCount += 1;
-  }
-  if (newlineCount > MAX_PREVIEW_DATA_ROWS) {
-    throw new ValidationError(
-      `Виписка завелика: понад ${MAX_PREVIEW_DATA_ROWS} рядків. Розбий файл на менші періоди.`,
-    );
-  }
-  return gridFromCsvText(text);
+  // Стелю рядків тримає сам токенізатор (`gridFromCsvText`). Колишній
+  // pre-check кількості `\n` відкидав і виписку рівно на межі з фінальним
+  // переносом, і переноси всередині лапок рахував як рядки.
+  return gridFromCsvText(input.csvText ?? "");
 }
 
 /**
