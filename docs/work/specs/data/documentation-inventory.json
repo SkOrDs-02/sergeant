@@ -2188,6 +2188,13 @@
       "canonical_owner": "docs/operations/deploy/README.md"
     },
     {
+      "old_path": "docs/operations/deploy/rollback-drill.md",
+      "new_path": "docs/operations/deploy/rollback-drill.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/operations/deploy/rollback-drill.md"
+    },
+    {
       "old_path": "docs/operations/deploy/vercel.md",
       "new_path": "docs/operations/deploy/vercel.md",
       "action": "keep",
@@ -5357,6 +5364,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-03.md"
+    },
+    {
+      "old_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
+      "new_path": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/planning/model-eval-2026-12-14-finyk-merchant.md"
     },
     {
       "old_path": "docs/work/specs/planning/nutrition-my-products.md",

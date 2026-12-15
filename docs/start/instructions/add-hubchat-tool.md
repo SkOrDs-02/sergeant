@@ -1,6 +1,6 @@
 # Playbook: Додати інструмент чату (HubChat tool)
 
-> **Last touched:** 2026-12-14 by @claude. **Next review:** 2027-03-14.
+> **Last touched:** 2026-12-15 by @claude. **Next review:** 2027-04-11.
 > **Status:** Active
 > **Runtime-specific:** no
 

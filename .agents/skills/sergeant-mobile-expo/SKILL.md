@@ -53,3 +53,6 @@ Sergeant mobile — не тонка копія web-app-у. Він викорис
 
 - `docs/start/instructions/release.md` — canonical release-playbook (секції Expo і Capacitor shell).
 - Каталог: `docs/start/agents/agent-skills-catalog.md`.
+- [port-web-screen-to-mobile.md](../../../docs/start/instructions/port-web-screen-to-mobile.md): перенесення екрана з вебу (лише з рішенням власника, ADR-0094).
+- [sync-rn-migration-progress.md](../../../docs/start/instructions/sync-rn-migration-progress.md): звірка прогресу RN-міграції.
+

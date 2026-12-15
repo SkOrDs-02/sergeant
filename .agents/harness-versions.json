@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.27.0",
+  "current": "8.28.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1085,6 +1085,14 @@
       "passRateBaseline": null
     },
     "8.27.0": {
+      "releasedAt": "2026-12-15",
+      "changes": [
+        "скіли поверхонь ведуть до своїх плейбуків (69 з 71 досяжні, було 33; два Deprecated без посилань навмисно), sergeant-start-here вказує на INDEX.md; шаблон PR і README плейбуків: вхід через скіл"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.28.0": {
       "releasedAt": "2026-12-15",
       "changes": [
         "AGENTS.md § Прод не оновлюється сам: deploy-api викочує найновіший коміт main із зеленими обовʼязковими джобами (checks: read), а не конче свій"
