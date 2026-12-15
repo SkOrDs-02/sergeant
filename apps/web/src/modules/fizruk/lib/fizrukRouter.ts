@@ -51,6 +51,16 @@ export interface ParsedFizrukRoute {
   redirectFrom?: string;
 }
 
+// Сегмент з адреси закодований (`buildFizrukPath`); зіпсоване `%` у ручному
+// deep-link лишається як є і далі дає «не знайдено», а не виняток.
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /**
  * Parse the fizruk route segments (page + optional exercise id) from any
  * source — react-router pathname (`/fizruk/workouts` → `["workouts"]`,
@@ -63,8 +73,9 @@ export interface ParsedFizrukRoute {
  * Returns `{ page: "dashboard" }` for empty / unknown / malformed inputs.
  */
 export function parseFizrukSegments(
-  segments: readonly string[],
+  rawSegments: readonly string[],
 ): ParsedFizrukRoute {
+  const segments = rawSegments.map(decodeSegment);
   const page = segments[0];
   if (!page) return { page: "dashboard" };
   if (!VALID_FIZRUK_PAGES.includes(page as FizrukPage)) {
@@ -99,8 +110,10 @@ export function buildFizrukPath(
 ): string {
   const page = next || "dashboard";
   if (page === "dashboard") return "";
-  if (segment && subSegment) return `${page}/${segment}/${subSegment}`;
-  if (segment) return `${page}/${segment}`;
+  if (segment && subSegment) {
+    return `${page}/${encodeURIComponent(segment)}/${encodeURIComponent(subSegment)}`;
+  }
+  if (segment) return `${page}/${encodeURIComponent(segment)}`;
   return page;
 }
 

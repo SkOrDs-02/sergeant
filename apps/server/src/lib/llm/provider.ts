@@ -31,6 +31,7 @@ import { Sentry } from "../../sentry.js";
 import { anthropicMessages, extractAnthropicText } from "../anthropic.js";
 import { getCounterpartyNames } from "../counterpartyNames.js";
 import { maskMachineText } from "../llmRedaction.js";
+import { maskPii } from "../pii-mask.js";
 import {
   noteOpenRouterDataPolicyRejection,
   withOpenRouterProviderPrefs,
@@ -892,6 +893,23 @@ function outcomeFromResult(result: LLMGenerateResult): string {
   return "error";
 }
 
+/** Стеля довжини тексту відмови провайдера в Sentry-breadcrumb. */
+const BREADCRUMB_ERROR_MAX_LENGTH = 200;
+
+/**
+ * Текст відмови провайдера для Sentry-breadcrumb.
+ *
+ * AI-DANGER: це чужий рядок (`error.message` з тіла відповіді або
+ * `e.message`), і провайдер може процитувати в ньому шматок запиту.
+ * `applyBeforeBreadcrumb` чистить `data` лише для категорії `http`, а ключ
+ * `error` не входить у `REDACT_KEY_NAMES`, тож без цієї функції рядок їхав
+ * у Sentry як є (аудит 2026-12-15). Клас А і стеля довжини: код відмови
+ * (`data.code`) для діагностики лишається повним.
+ */
+function breadcrumbErrorText(error: unknown): string {
+  return maskPii(String(error ?? "")).slice(0, BREADCRUMB_ERROR_MAX_LENGTH);
+}
+
 /**
  * Маскує промпт перед відправкою за периметр (рішення founder-а #10).
  *
@@ -903,7 +921,11 @@ function outcomeFromResult(result: LLMGenerateResult): string {
  *
  * `userId` тут уже є для cost-ledger-а, тож клас Б (імена контрагентів)
  * підключається без додаткової проводки в кожного caller-а. Немає
- * `userId` (машинний виклик) → лишається клас А.
+ * `userId` → лишається клас А. Так ідуть категоризація транзакцій,
+ * збагачення Mono, категорія продавця й категорія комори: `userId` туди не
+ * передають свідомо (рішення власника 2026-10-23, `llm-subprocessors.md`
+ * § «Що замасковано перед відправкою»), тож імен контрагентів на цих
+ * чотирьох шляхах клас Б НЕ вирізає.
  */
 async function maskGenerateOpts(
   opts: LLMGenerateOpts,
@@ -958,7 +980,9 @@ export async function invokeLLM(
       endpoint,
       outcome,
       model: opts.model,
-      ...(result.ok ? {} : { code: result.code, error: result.error }),
+      ...(result.ok
+        ? {}
+        : { code: result.code, error: breadcrumbErrorText(result.error) }),
     },
   };
   const emit =

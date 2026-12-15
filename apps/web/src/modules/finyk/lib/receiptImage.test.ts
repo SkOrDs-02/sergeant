@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 const compressImageFileMock = vi.hoisted(() =>
   vi.fn((_file: File): Promise<File | null> => Promise.resolve(null)),
 );
-vi.mock("@shared/lib/media/compressImage", () => ({
+vi.mock("@shared/lib/media/compressImage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/lib/media/compressImage")>()),
   compressImageFile: compressImageFileMock,
 }));
 
@@ -84,6 +85,18 @@ describe("readReceiptImageFile", () => {
       expect(result.payload.mime_type).toBe("image/jpeg");
       expect(result.payload.image_base64.length).toBeGreaterThan(0);
     }
+  });
+
+  it("HEIC, який браузер не перекодував, далі не йде (GPS у метаданих)", async () => {
+    compressImageFileMock.mockResolvedValueOnce(null);
+    const result = await readReceiptImageFile(
+      makeFile(1000, "image/heic", "a.heic"),
+    );
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "Не можу підготувати це фото (HEIC). Обери JPEG чи PNG або зроби скріншот.",
+    });
   });
 
   it("зламане стиснення (reject) не ламає флоу — падає назад на оригінал", async () => {

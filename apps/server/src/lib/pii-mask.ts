@@ -6,7 +6,9 @@
  * Masked patterns:
  *  - Email addresses
  *  - Ukrainian phone numbers (compact or with spaces/dashes/brackets, +38/+380)
- *  - IBAN (UA format, compact or grouped with spaces)
+ *  - IBAN (UA format, compact or grouped with spaces; other countries in the
+ *    compact and the printed 4-char-group form)
+ *  - International phone numbers written with a leading `+`
  *  - Payment card numbers (4–19 digits separated by spaces/dashes)
  *  - Ukrainian tax IDs (РНОКПП, 10 digits)
  */
@@ -86,11 +88,89 @@ const PHONE_WITH_SEPARATORS =
 /** IBAN UA: 27 цифр після `UA`, будь-яке групування (зазвичай по 4). */
 const IBAN_UA = /\bUA(?:[ \t\u00a0-]?\d){27}(?!\d)/gi;
 
+/**
+ * IBAN інших країн (аудит 2026-12-15): рахунок у польському чи німецькому
+ * банку для українця за кордоном така сама адреса грошей, як `UA…`.
+ *
+ * Три запобіжники від хибних спрацювань, бо на відміну від `UA` + 27 цифр
+ * тут дозволені літери:
+ *  - код країни лише з реєстру IBAN, а не будь-які дві літери;
+ *  - лише ВЕЛИКІ літери (так рахунок друкують банки), прапорця `i` немає;
+ *  - групи рівно по 4 знаки з щонайбільше одним пробілом між ними, тож
+ *    «GT86 TOYOTA SPORT» чи довільний ідентифікатор сюди не лягає.
+ *
+ * Довжина береться з реєстру IBAN для кожної країни. Без неї хвіст із 1-3
+ * знаків зʼїдав суму після рахунку: «PL61…2874 500 грн» ставало «[iban] грн».
+ * Вільна гілка наприкінці лишена для рахунку з помилкою в довжині: там
+ * зайвий хвіст менша втрата, ніж рахунок без маски. Повтори обмежені,
+ * старт можливий лише на коді країни, тож прохід лінійний.
+ */
+const IBAN_LENGTHS: Readonly<Record<number, string>> = {
+  15: "NO",
+  16: "BE",
+  18: "DK|FI|FO|GL|NL",
+  19: "MK|SI",
+  20: "AT|BA|EE|KZ|LT|LU|XK",
+  21: "CH|HR|LI|LV",
+  22: "BG|BH|CR|DE|GB|GE|IE|ME|RS|VA",
+  23: "AE|GI|IL|IQ|TL",
+  24: "AD|CZ|ES|MD|PK|RO|SA|SE|SK|TN|VG",
+  25: "PT|ST",
+  26: "IS|TR",
+  27: "FR|GR|IT|MC|MR|SM",
+  28: "AL|AZ|BY|CY|DO|GT|HU|LB|PL|SV",
+  29: "BR|EG|PS|QA",
+  30: "JO|KW|MU",
+  31: "MT|SC",
+  32: "LC",
+};
+const IBAN_SEP = "[ \\t\\u00a0]?";
+/** Рахунок точної довжини: `bban` знаків після коду країни й двох цифр. */
+function ibanOfLength(countries: string, length: number): string {
+  const bban = length - 4;
+  const tail = bban % 4;
+  return (
+    `(?:${countries})\\d{2}(?:${IBAN_SEP}[A-Z0-9]{4}){${Math.floor(bban / 4)}}` +
+    (tail ? `${IBAN_SEP}[A-Z0-9]{${tail}}` : "")
+  );
+}
+const IBAN_EXACT = Object.entries(IBAN_LENGTHS)
+  .map(([length, countries]) => ibanOfLength(countries, Number(length)))
+  .join("|");
+const IBAN_COUNTRIES = Object.values(IBAN_LENGTHS).join("|");
+const IBAN_LOOSE = `(?:${IBAN_COUNTRIES})\\d{2}(?:(?:${IBAN_SEP}[A-Z0-9]{4}){3,7}(?:${IBAN_SEP}[A-Z0-9]{1,3})?|(?:${IBAN_SEP}[A-Z0-9]{4}){2}${IBAN_SEP}[A-Z0-9]{3})`;
+// Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
+// eslint-disable-next-line security/detect-non-literal-regexp
+const IBAN_FOREIGN = new RegExp(
+  `\\b(?:${IBAN_EXACT}|${IBAN_LOOSE})(?![A-Za-z0-9])`,
+  "g",
+);
+
+/**
+ * Телефон будь-якої країни в міжнародному записі: `+`, далі 10-15 цифр
+ * (аудит 2026-12-15). Українські номери з `+` теж лягають сюди, без `+` їх
+ * беруть правила нижче.
+ *
+ * Поріг у 10 цифр свідомий: сума з плюсом («+12 500 000») має менше, а
+ * номери з кодом країни коротшими майже не бувають. Крапка роздільником не
+ * вважається, щоб «+12 500 000.00» лишалось сумою. Між цифрами щонайбільше
+ * один роздільник, дужка з роздільником перед нею або після неї: три гілки
+ * починаються з різних символів, тож розбір однозначний і відкотів немає.
+ */
+const PHONE_INTERNATIONAL =
+  /(?<![\d+])\+\d(?:(?:[ \t\u00a0-]?\(|\)[ \t\u00a0-]?|[ \t\u00a0-])?\d){9,14}(?!\d)/g;
+
 // Порядок важливий: IBAN до карток (група «4x4» сидить усередині IBAN
-// з пробілами), телефони до taxid (компактний `0xxxxxxxxx` — теж 10 цифр).
+// з пробілами), міжнародний телефон з `+` теж до карток, телефони до taxid
+// (компактний `0xxxxxxxxx` — теж 10 цифр).
 const PATTERNS: [RegExp, string][] = [
   // Ukrainian IBAN: UA + 27 digits, optionally grouped with separators
   [IBAN_UA, "[iban]"],
+  // IBAN of other countries: before cards for the same reason as IBAN_UA
+  [IBAN_FOREIGN, "[iban]"],
+  // Phone of any country written with a leading `+`: before cards, otherwise
+  // a compact 13-digit number loses its digits to `[card]` and keeps the `+`
+  [PHONE_INTERNATIONAL, "[phone]"],
   // Card numbers: 4 groups of 4 digits (with spaces or dashes)
   [/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, "[card]"],
   // Card numbers written without separators: 13-19 contiguous digits (PAN).

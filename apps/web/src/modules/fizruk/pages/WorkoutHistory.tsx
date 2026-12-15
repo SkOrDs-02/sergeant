@@ -14,6 +14,7 @@
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { messages } from "@shared/i18n/uk";
 import { useWorkouts } from "../hooks/useWorkouts";
+import { buildFizrukPath } from "../lib/fizrukRouter";
 import { WorkoutHistoryList } from "../components/workouts/WorkoutHistoryList";
 
 export interface WorkoutHistoryProps {
@@ -57,7 +58,7 @@ export function WorkoutHistory({ onNavigate }: WorkoutHistoryProps) {
             workouts={workouts}
             deleteWorkout={deleteWorkout}
             restoreWorkout={restoreWorkout}
-            onOpenWorkout={(id) => onNavigate(`workout/${id}`)}
+            onOpenWorkout={(id) => onNavigate(buildFizrukPath("workout", id))}
             onStartWorkout={() => onNavigate("workouts")}
           />
         )}

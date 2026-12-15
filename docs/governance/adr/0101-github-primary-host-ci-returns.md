@@ -11,7 +11,7 @@
   - [Аудит мертвих GitHub-remote](../../work/specs/audits/2026-09-23-dead-github-remotes.md)
   - [ADR-0074](./0074-hosting-hetzner-coolify.md) (бекенд на Hetzner/Coolify)
   - [ADR-0082](./0082-private-storage-repo-posture.md) (склад воркфлоу, що лишились)
-  - [`AGENTS.md` § Де живе код](../../../AGENTS.md#де-живе-код)
+  - [`git-hosting.md`](../../operations/deploy/git-hosting.md)
 
 ---
 

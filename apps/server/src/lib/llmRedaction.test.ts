@@ -11,10 +11,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   PERSON_PLACEHOLDER,
+  hasTransferParty,
   maskMachineText,
   maskUserText,
   normalizeKnownValues,
   redactKnownValues,
+  redactTransferParties,
 } from "./llmRedaction.js";
 
 describe("normalizeKnownValues", () => {
@@ -161,5 +163,158 @@ describe("maskMachineText", () => {
     // перетворювати «[особа]» на «[[особа]]».
     const once = maskMachineText("Від: Іван Петренко", ["Іван Петренко"]);
     expect(maskMachineText(once, ["Іван Петренко"])).toBe(once);
+  });
+});
+
+describe("redactTransferParties (аудит 2026-12-15, M3)", () => {
+  const P = PERSON_PLACEHOLDER;
+
+  it.each([
+    ["Від: Олена Ш.", `Від: ${P}`],
+    ["Від: Петренко Іван;UA21", `Від: ${P};UA21`],
+    ["Кому: Іван Петренко, дякую", `Кому: ${P}, дякую`],
+    ["ВІД: ІВАН ПЕТРЕНКО", `ВІД: ${P}`],
+    ["Від: Петренко І.І. 500 грн", `Від: ${P} 500 грн`],
+    ["Від: І. Петренко", `Від: ${P}`],
+    ["Від: Мар'яна О'Коннор-Шевченко", `Від: ${P}`],
+    ["Переказ від Олега: «перевір»", `Переказ від ${P}: «перевір»`],
+    ["From: John Smith", `From: ${P}`],
+    ["Отримувач: Ганна К.", `Отримувач: ${P}`],
+    ["+500 грн | Від: Олена Ш. | 12.12", `+500 грн | Від: ${P} | 12.12`],
+  ])("%s", (input, expected) => {
+    expect(redactTransferParties(input)).toBe(expected);
+    expect(hasTransferParty(input)).toBe(true);
+  });
+
+  it("крапка після повного слова це кінець речення, а не імені", () => {
+    expect(redactTransferParties("Від: Олена. Дякую за каву")).toBe(
+      `Від: ${P}. Дякую за каву`,
+    );
+  });
+
+  it.each([
+    // Бізнес із правовою формою лишається: назви крамниць ідуть як є.
+    "Від: ТОВ Сільпо-Фуд",
+    "Від: ФОП Іваненко І.І.",
+    "Кому: LLC Wolt",
+    // Немає маркера з двокрапкою або після нього не імʼя.
+    "Від 2026-11-18 (PR-T1)",
+    "Від стадії 3 це безумовний крок",
+    "Переказ на картку",
+    "Переказ на свою картку 5375***1234",
+    "Переказ від 12.12",
+    "Кому: мамі на ліки",
+    "Завідувач: Іван",
+    "Сільпо, продукти, 342.50 грн",
+    "Олена Ш.",
+  ])("не чіпає: %s", (input) => {
+    expect(redactTransferParties(input)).toBe(input);
+    expect(hasTransferParty(input)).toBe(false);
+  });
+
+  it("людина після бізнесу в тому самому описі не ховається за ним", () => {
+    const text = "Від: ТОВ Сільпо-Фуд, Кому: Олена Ш.";
+    expect(hasTransferParty(text)).toBe(true);
+    expect(redactTransferParties(text)).toBe(`Від: ТОВ Сільпо-Фуд, Кому: ${P}`);
+  });
+
+  it("два маркери поспіль без розділювача: друге імʼя не лишається", () => {
+    expect(redactTransferParties("Від: Олена Ш. Кому: Іван Петренко")).toBe(
+      `Від: ${P} Кому: ${P}`,
+    );
+    expect(redactTransferParties("Від: Олена Коваль Отримувач: Іван П.")).toBe(
+      `Від: ${P} Отримувач: ${P}`,
+    );
+    expect(redactTransferParties("Кому: Іван Петренко Переказ від Олега")).toBe(
+      `Кому: ${P} Переказ від ${P}`,
+    );
+  });
+
+  it("бізнес, а за ним маркер без розділювача: людина не ховається в назві", () => {
+    const text = "Від: ТОВ Сільпо Кому: Олена Ш.";
+    expect(hasTransferParty(text)).toBe(true);
+    expect(redactTransferParties(text)).toBe(`Від: ТОВ Сільпо Кому: ${P}`);
+  });
+
+  it("прізвище, що починається як маркер, лишається частиною імені", () => {
+    expect(redactTransferParties("From: John Toms")).toBe(`From: ${P}`);
+    expect(redactTransferParties("Кому: Олена Відправникова")).toBe(
+      `Кому: ${P}`,
+    );
+  });
+
+  it("слово-маркер без двокрапки це прізвище, а не межа імені", () => {
+    expect(redactTransferParties("Від: Іван Платник")).toBe(`Від: ${P}`);
+    expect(redactTransferParties("Кому: Олена Переказ, дякую")).toBe(
+      `Кому: ${P}, дякую`,
+    );
+    expect(redactTransferParties("From: To Lam")).toBe(`From: ${P}`);
+  });
+
+  it("нерозривний пробіл після маркера й між словами імені", () => {
+    expect(redactTransferParties("Від:\u00a0Олена Ш.")).toBe(`Від:\u00a0${P}`);
+    expect(redactTransferParties("Кому: Іван\u00a0Петренко")).toBe(
+      `Кому: ${P}`,
+    );
+    expect(hasTransferParty("Переказ від\u00a0Олега")).toBe(true);
+    // Правова форма впізнається і через нерозривний пробіл.
+    expect(redactTransferParties("Від: ТОВ\u00a0Сільпо")).toBe(
+      "Від: ТОВ\u00a0Сільпо",
+    );
+    expect(hasTransferParty("Від: ТОВ\u00a0Сільпо")).toBe(false);
+  });
+
+  it("імʼя з малої літери лишається: це межа шаблону (клас В)", () => {
+    expect(redactTransferParties("Від: олена")).toBe("Від: олена");
+    expect(redactTransferParties("Кому: мамі на ліки")).toBe(
+      "Кому: мамі на ліки",
+    );
+    expect(hasTransferParty("To: netflix")).toBe(false);
+  });
+
+  it("ідемпотентне", () => {
+    const once = redactTransferParties("Від: Олена Ш., Кому: Іван П.");
+    expect(once).toBe(`Від: ${P}, Кому: ${P}`);
+    expect(redactTransferParties(once)).toBe(once);
+  });
+
+  it("лінійний час на ворожому вході", () => {
+    const hostile = `Від: ${"А ".repeat(40_000)}${"Від: ".repeat(10_000)}`;
+    const startedAt = performance.now();
+    redactTransferParties(hostile);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
+  it("maskMachineText ловить сторону переказу без списку відомих імен", () => {
+    expect(maskMachineText("Від: Олена Ш., 500 грн", [])).toBe(
+      `Від: ${P}, 500 грн`,
+    );
+  });
+
+  it("відоме значення, що покриває лише частину імені, не лишає прізвище", () => {
+    // Клас Б лишав «Від: [особа] Петренко», і шаблон не впізнавав прізвище
+    // за плейсхолдером.
+    expect(maskMachineText("Від: Іван Петренко", ["Іван"])).toBe(`Від: ${P}`);
+    expect(maskMachineText("Від: Петренко Іван", ["Іван"])).toBe(`Від: ${P}`);
+    expect(maskMachineText("Кому: Олена Ш., борг Іван", ["Іван"])).toBe(
+      `Кому: ${P}, борг ${P}`,
+    );
+  });
+
+  it("відоме імʼя з малою часткою маскується цілим, клас Б іде першим", () => {
+    // Шаблон сам узяв би лише «Олена» й зупинився на «ван».
+    expect(maskMachineText("Від: Олена ван Дейк", ["Олена ван Дейк"])).toBe(
+      `Від: ${P}`,
+    );
+  });
+
+  it("уже замаскована сторона переказу не змінюється", () => {
+    expect(redactTransferParties(`Від: ${P}, 500 грн`)).toBe(
+      `Від: ${P}, 500 грн`,
+    );
+  });
+
+  it("maskUserText сторони переказу не чіпає: це текст людини (клас В)", () => {
+    expect(maskUserText("напиши: Від: Олена Ш.")).toBe("напиши: Від: Олена Ш.");
   });
 });

@@ -41,6 +41,8 @@ on:
 
 permissions:
   contents: read
+  # Читати статуси перевірок новіших комітів `main` (крок «Чи є що викочувати»).
+  checks: read
 
 jobs:
   deploy:
@@ -51,9 +53,10 @@ jobs:
     # Черга, а не скасування: обірваний посередині деплой лишає Coolify у
     # стані, який доводиться розбирати руками. Новіший коміт стане в чергу
     # і, дочекавшись, сам вирішить, чи є що викочувати. GitHub тримає в
-    # групі один очікуваний прогін: новіший витісняє старіший, що чекає, і
-    # це нормально, бо новіший коміт містить старіший. Прогони, що
-    # прийшли не по порядку, відсіює крок «Чи є що викочувати».
+    # групі один очікуваний прогін, і витісняє той, що прийшов пізніше, а
+    # не новіший коміт: прогони CI закінчуються не по порядку. Тому крок
+    # «Чи є що викочувати» бере найновіший зелений коміт `main`, а не
+    # конче свій, і відсіює прогони, що прод уже переріс.
     concurrency:
       group: deploy-api
       cancel-in-progress: false
@@ -92,6 +95,8 @@ jobs:
       - name: Чи є що викочувати
         id: plan
         if: steps.secrets.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           BASE="${COOLIFY_URL%/}"
@@ -104,7 +109,7 @@ jobs:
 
           # Що `main` пішов далі, тут уже не причина пропускати: коміт
           # прибивається через `git_commit_sha`, тож Coolify збере саме
-          # TARGET_SHA, а новіший коміт викотить його власний прогін CI.
+          # обраний коміт.
           # Перевіряється лише, що коміт справді з `main`: `workflow_dispatch`
           # з чужої гілки відсіює `if:` джоби, а це друга лінія.
           if ! git merge-base --is-ancestor "$TARGET_SHA" origin/main; then
@@ -112,12 +117,43 @@ jobs:
             exit 1
           fi
 
+          # Найновіший зелений коміт `main`. Якщо новіший за цей коміт уже
+          # пройшов усі обовʼязкові джоби, викочується він: інакше черга
+          # `deploy-api` тримає один очікуваний прогін, і запізнілий прогін
+          # старішого коміту витісняв новіший, а потім пропускав деплой
+          # («бекенд не змінювався»), і новий бекенд стояв до наступного
+          # мержу (2026-12-15, 5c562d5). Перевіряються ті самі джоби, що в
+          # `needs:` джоби `deploy-api` у ci.yml, і всі чотири мусять бути
+          # зеленими в одному check suite: успіхи з різних прогонів одного
+          # коміту не складаються. Читати їх дає `checks: read`.
+          # checkout з `ref: refs/heads/main` прибиває `origin/main` до коміту
+          # прогону, тож голову `main` треба забрати окремо, інакше обхід
+          # нижче зупиниться на першому ж кроці. Репо публічне, токен не
+          # потрібен.
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          DEPLOY_SHA="$TARGET_SHA"
+          for SHA in $(git rev-list --first-parent --max-count=30 origin/main); do
+            [ "$SHA" = "$TARGET_SHA" ] && break
+            GREEN=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
+              --jq '["check", "Critical-flow E2E (Playwright)",
+                  "Migration lint (AGENTS rule #4)", "Migration down drill (AGENTS rule #4)"] as $req
+                | [.check_runs | group_by(.check_suite.id)[]
+                   | [.[] | select(.conclusion == "success") | .name] as $ok
+                   | select(($req - $ok) | length == 0)] | length > 0' 2>/dev/null) || GREEN=false
+            if [ "$GREEN" = "true" ] && git merge-base --is-ancestor "$TARGET_SHA" "$SHA"; then
+              DEPLOY_SHA="$SHA"
+              echo "Новіший ${SHA:0:9} уже зелений - викочуємо його замість ${TARGET_SHA:0:9}."
+              break
+            fi
+          done
+          echo "DEPLOY_SHA=$DEPLOY_SHA" >> "$GITHUB_ENV"
+
           curl -fsS --max-time 30 -H "Authorization: Bearer $COOLIFY_TOKEN" \
             "$BASE/api/v1/deployments/applications/$APP_UUID" -o /tmp/history.json
           PROD_SHA=$(jq -r '[(.deployments // [])[] | select(.status == "finished")][0].commit // empty' /tmp/history.json)
 
-          if [ "$PROD_SHA" = "$TARGET_SHA" ]; then
-            skip "прод уже на ${TARGET_SHA:0:9}."
+          if [ "$PROD_SHA" = "$DEPLOY_SHA" ]; then
+            skip "прод уже на ${DEPLOY_SHA:0:9}."
           fi
 
           # Прогони CI закінчуються не в порядку комітів: новіший міг уже
@@ -125,8 +161,8 @@ jobs:
           # коміт означало б запустити його код на схемі, яку новіший уже
           # змігрував.
           if [ -n "$PROD_SHA" ] && git cat-file -e "${PROD_SHA}^{commit}" 2>/dev/null \
-            && git merge-base --is-ancestor "$TARGET_SHA" "$PROD_SHA"; then
-            skip "прод уже на новішому ${PROD_SHA:0:9}, який містить ${TARGET_SHA:0:9}."
+            && git merge-base --is-ancestor "$DEPLOY_SHA" "$PROD_SHA"; then
+            skip "прод уже на новішому ${PROD_SHA:0:9}, який містить ${DEPLOY_SHA:0:9}."
           fi
 
           # Ті самі шляхи, що потрапляють в образ (див. COPY у Dockerfile.api).
@@ -134,12 +170,12 @@ jobs:
           # пуша: так зміна бекенду, що приїхала разом із пропущеним деплоєм,
           # не загубиться.
           if [ -n "$PROD_SHA" ] && git cat-file -e "${PROD_SHA}^{commit}" 2>/dev/null; then
-            CHANGED=$(git diff --name-only "$PROD_SHA" "$TARGET_SHA" -- \
+            CHANGED=$(git diff --name-only "$PROD_SHA" "$DEPLOY_SHA" -- \
               Dockerfile.api .dockerignore pnpm-lock.yaml pnpm-workspace.yaml package.json patches \
               apps/server packages/shared packages/config packages/db-schema \
               packages/finyk-domain packages/routine-domain packages/tabular-import | wc -l)
             if [ "$CHANGED" -eq 0 ]; then
-              skip "від ${PROD_SHA:0:9} (прод) до ${TARGET_SHA:0:9} бекенд не змінювався."
+              skip "від ${PROD_SHA:0:9} (прод) до ${DEPLOY_SHA:0:9} бекенд не змінювався."
             fi
             echo "Прод на ${PROD_SHA:0:9}, змінено файлів бекенду: $CHANGED."
           else
@@ -158,10 +194,10 @@ jobs:
           BASE="${COOLIFY_URL%/}"
           CODE=$(curl -sS -X PATCH -o /tmp/coolify-pin.txt -w '%{http_code}' --max-time 30 \
             -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" \
-            --data "{\"git_commit_sha\":\"$TARGET_SHA\"}" \
+            --data "{\"git_commit_sha\":\"$DEPLOY_SHA\"}" \
             "$BASE/api/v1/applications/$APP_UUID") || CODE="000"
           case "$CODE" in
-            2??) echo "Coolify збиратиме ${TARGET_SHA:0:9}." ;;
+            2??) echo "Coolify збиратиме ${DEPLOY_SHA:0:9}." ;;
             *)
               head -c 300 /tmp/coolify-pin.txt | tr -d '\r' | sed 's/^/| /' || true
               echo "::error::Coolify не прийняв git_commit_sha (HTTP $CODE) - деплой НЕ замовлено. 401/403: токену бракує права write на застосунок."
@@ -232,8 +268,8 @@ jobs:
           fi
 
           DEPLOYED=$(jq -r --arg u "$UUID" '[(.deployments // [])[] | select(.deployment_uuid == $u)][0].commit // empty' /tmp/history.json)
-          if [ "$DEPLOYED" != "$TARGET_SHA" ]; then
-            echo "::error::Coolify зібрав ${DEPLOYED:-невідомий коміт}, а не ${TARGET_SHA}. Деплой НЕ підтверджено: Coolify не врахував git_commit_sha або дивиться не на ту гілку."
+          if [ "$DEPLOYED" != "$DEPLOY_SHA" ]; then
+            echo "::error::Coolify зібрав ${DEPLOYED:-невідомий коміт}, а не ${DEPLOY_SHA}. Деплой НЕ підтверджено: Coolify не врахував git_commit_sha або дивиться не на ту гілку."
             exit 1
           fi
 
@@ -246,11 +282,11 @@ jobs:
             sleep 10
           done
           if [ "$HCODE" != "200" ]; then
-            echo "::error::Деплой $UUID finished на ${TARGET_SHA:0:9}, але $HEALTH_URL віддає $HCODE."
+            echo "::error::Деплой $UUID finished на ${DEPLOY_SHA:0:9}, але $HEALTH_URL віддає $HCODE."
             exit 1
           fi
-          echo "Задеплоєно ${TARGET_SHA:0:9} ($UUID), /health 200."
-          echo "Задеплоєно \`${TARGET_SHA:0:9}\`, \`/health\` 200." >> "$GITHUB_STEP_SUMMARY"
+          echo "Задеплоєно ${DEPLOY_SHA:0:9} ($UUID), /health 200."
+          echo "Задеплоєно \`${DEPLOY_SHA:0:9}\`, \`/health\` 200." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Повернути HEAD у Coolify
         # Завжди, коли коміт прибивали, навіть після падіння деплою: інакше
@@ -269,7 +305,7 @@ jobs:
             2??) echo "Coolify знову збирає голову main." ;;
             *)
               head -c 300 /tmp/coolify-unpin.txt | tr -d '\r' | sed 's/^/| /' || true
-              echo "::error::Не вдалося повернути git_commit_sha=HEAD (HTTP $CODE). Поки це не виправлено в Coolify (Configuration -> Git Source -> Commit SHA), ручний деплой збиратиме ${TARGET_SHA:0:9}."
+              echo "::error::Не вдалося повернути git_commit_sha=HEAD (HTTP $CODE). Поки це не виправлено в Coolify (Configuration -> Git Source -> Commit SHA), ручний деплой збиратиме ${DEPLOY_SHA:0:9}."
               exit 1
               ;;
           esac

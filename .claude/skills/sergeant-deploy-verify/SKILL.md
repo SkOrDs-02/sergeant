@@ -7,7 +7,7 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Перевірка прод-деплою
 
-Скіл лише читає стан. Викочування (`pnpm deploy:api -- --yes` тощо) не входить: це рішення власника, див. AGENTS.md § «Прод не оновлюється сам».
+Скіл лише читає стан. Викочування (`pnpm deploy:api -- --yes` тощо) не входить: це рішення власника, див. [deploy-pipeline.md](../../../docs/operations/deploy/deploy-pipeline.md) § «Прод не оновлюється сам».
 
 ## Як деплоїться
 

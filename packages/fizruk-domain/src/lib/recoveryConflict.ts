@@ -4,6 +4,7 @@ import {
   type InjuryCheckableExercise,
 } from "./injuryBlock.js";
 import type { InjurySiteId } from "../data/injurySites.js";
+import { MOBILITY_GROUP } from "../constants.js";
 
 interface RecoveryEntry {
   label?: string;
@@ -21,11 +22,13 @@ interface ConflictRow {
 }
 
 interface ExerciseMuscles {
+  primaryGroup?: string | undefined;
   muscles?: { primary?: string[]; secondary?: string[] };
 }
 
 interface WorkoutItemMuscles {
   exerciseId?: string;
+  primaryGroup?: string | undefined;
   musclesPrimary?: string[];
   musclesSecondary?: string[];
 }
@@ -63,8 +66,12 @@ export function recoveryConflictsForExercise(
     if (m.status === "red") red.push(row);
     else if (m.status === "yellow") yellow.push(row);
   };
-  for (const id of primary) push(id, "primary");
-  for (const id of secondary) push(id, "secondary");
+  // Розтяжка втомленого мʼяза не порада «ще рано» (рішення власника
+  // 2026-12-15). Позначка травми діє далі: це інший механізм (ADR-0083).
+  if (ex?.primaryGroup !== MOBILITY_GROUP) {
+    for (const id of primary) push(id, "primary");
+    for (const id of secondary) push(id, "secondary");
+  }
   const injury: InjuryBlock = injuryBlockForExercise(ex, activeInjurySites);
   return {
     red,
@@ -86,6 +93,7 @@ export function recoveryConflictsForWorkoutItem(
   // injury check silently degrades to muscle-only for every logged item.
   const ex: ExerciseMuscles & InjuryCheckableExercise = {
     muscles: { primary, secondary },
+    primaryGroup: it?.primaryGroup,
     ...(it?.exerciseId ? { exerciseId: it.exerciseId } : {}),
   };
   return recoveryConflictsForExercise(ex, by, activeInjurySites);

@@ -85,6 +85,26 @@ describe("suggestWorkout", () => {
     expect(result).toContain("Всього завершених: 1");
   });
 
+  it("does not count a stretch as training the muscle", () => {
+    const old = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const leg = (primaryGroup: string) => ({
+      nameUk: primaryGroup,
+      primaryGroup,
+      musclesPrimary: ["hamstrings"],
+      musclesSecondary: [],
+      sets: [],
+    });
+    mockReadWorkouts.mockReturnValue([
+      { startedAt: old, endedAt: old, items: [leg("hamstrings")] },
+      { startedAt: RECENT, endedAt: RECENT, items: [leg("mobility")] },
+    ] as unknown as ReturnType<typeof readFizrukWorkouts>);
+    const result = suggestWorkout({
+      name: "suggest_workout",
+      input: {},
+    }) as string;
+    expect(result).toMatch(/найдовше не тренували: .+ \(10д\)/);
+  });
+
   it("skips ongoing workouts (no endedAt)", () => {
     mockReadWorkouts.mockReturnValue([
       { startedAt: RECENT, endedAt: null, items: [] },

@@ -19,6 +19,9 @@ vi.mock("./visionClient.js", () => ({
   callAttachmentsText: textMock,
   attachmentsViaOpenRouter: () => false,
 }));
+vi.mock("../../lib/counterpartyNames.js", () => ({
+  getCounterpartyNames: async () => ["Петренко Іван"],
+}));
 vi.mock("./quota.js", async (orig) => ({
   ...(await orig<typeof import("./quota.js")>()),
   precheckAttachmentsQuota: precheckMock,
@@ -121,6 +124,49 @@ describe("POST /api/chat/attachments/table", () => {
       { mode: "free" },
       new Set(["attachments"]),
     );
+  });
+
+  it("виписка замість журналу: модель бачить зразок замаскованим, клієнт сирим", async () => {
+    const statement = [
+      "Дата;Опис;Рахунок;Телефон;Пошта",
+      "01.12.2026;Від: Петренко Іван;UA213223130000026007233566001;+380671234567;ivan@example.com",
+      "02.12.2026;Сільпо;4149 4991 1234 5678;;",
+    ].join("\n");
+    const res = makeRes();
+    await table(req(statement), res);
+    const prompt = textMock.mock.calls[0]![0].prompt as string;
+    for (const raw of [
+      "Петренко Іван",
+      "UA213223130000026007233566001",
+      "+380671234567",
+      "ivan@example.com",
+      "4149 4991 1234 5678",
+    ]) {
+      expect(prompt).not.toContain(raw);
+    }
+    expect(prompt).toContain("[iban]");
+    expect(prompt).toContain("[особа]");
+    // Назва крамниці й шапка лишаються: без них модель не відрізнить виписку.
+    expect(prompt).toContain("Сільпо");
+    expect(prompt).toContain('1: "Опис"');
+    expect((res.body as { rows: string[][] }).rows[0]![1]).toBe(
+      "Від: Петренко Іван",
+    );
+  });
+
+  it("табуляція всередині клітинки не ховає телефон і рахунок від маски", async () => {
+    const statement = [
+      "Дата;Опис;Телефон;Рахунок",
+      '01.12.2026;Anna;"+48\t601\t234\t567";"PL61\t1090\t1014\t0000\t0712\t1981\t2874"',
+      "02.12.2026;Сільпо;;",
+    ].join("\n");
+    const res = makeRes();
+    await table(req(statement), res);
+    const prompt = textMock.mock.calls[0]![0].prompt as string;
+    expect(prompt).toContain("[phone]");
+    expect(prompt).toContain("[iban]");
+    expect(prompt).not.toContain("601");
+    expect(prompt).not.toContain("1090");
   });
 
   it("XLSX читається тим самим шляхом", async () => {

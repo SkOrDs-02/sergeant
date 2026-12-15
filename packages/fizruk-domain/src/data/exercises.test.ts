@@ -19,6 +19,7 @@ import {
   matchesExerciseLocation,
   mergeExerciseCatalog,
   matchesExerciseSearch,
+  normalizeExerciseQuery,
   searchExercises,
   toExerciseDef,
 } from "./index";
@@ -294,20 +295,95 @@ describe("searchExercises", () => {
     expect(res.some((ex) => ex.id.includes("squat"))).toBe(true);
   });
 
-  it("matches aliases, descriptions, and primary-group labels", () => {
+  it("matches aliases, muscles and primary-group labels, not descriptions", () => {
     const ex = {
       name: { uk: "Тестова вправа", en: "Fixture lift" },
       aliases: ["Жим лежачи"],
       description: "Контрольований рух для тесту",
       primaryGroup: "chest",
-      primaryGroupUk: "Груди",
+      muscles: { primary: ["pectoralis_major"], secondary: ["triceps"] },
     };
 
     expect(matchesExerciseSearch(ex, "лежачи")).toBe(true);
-    expect(matchesExerciseSearch(ex, "контрольований")).toBe(true);
+    expect(matchesExerciseSearch(ex, "контрольований")).toBe(false);
     expect(matchesExerciseSearch(ex, "chest")).toBe(true);
     expect(matchesExerciseSearch(ex, "груди")).toBe(true);
+    expect(matchesExerciseSearch(ex, "великий грудний")).toBe(true);
+    expect(matchesExerciseSearch(ex, "трицепс")).toBe(true);
     expect(matchesExerciseSearch(null, "груди")).toBe(false);
+  });
+
+  it("finds a name by every word in any order", () => {
+    expect(searchExercises("лежачи жим штанги")[0]?.id).toBe(
+      "bench_press_barbell",
+    );
+    expect(searchExercises("жим штанги").map((ex) => ex.id)).toContain(
+      "bench_press_barbell",
+    );
+    expect(searchExercises("жим скакалка")).toEqual([]);
+  });
+
+  it("folds apostrophes in the query and in the catalog", () => {
+    const typed = searchExercises("від'ємним").map((ex) => ex.id);
+    expect(typed).toContain("decline_bench_press");
+    expect(searchExercises("відʼємним").map((ex) => ex.id)).toEqual(typed);
+  });
+
+  it("finds exercises by equipment label", () => {
+    const labels = (ex: (typeof EXERCISES)[number]) =>
+      [ex.name.uk, ex.name.en, ...(ex.aliases ?? [])].join(" ").toLowerCase();
+    const dumbbell = searchExercises("гантелі");
+    expect(dumbbell.every((ex) => ex.equipment?.includes("dumbbell"))).toBe(
+      true,
+    );
+    expect(dumbbell.some((ex) => !labels(ex).includes("гантел"))).toBe(true);
+
+    const press = searchExercises("жим гантелі");
+    expect(press.length).toBeGreaterThan(0);
+    for (const ex of press) {
+      expect(ex.equipment).toContain("dumbbell");
+      expect(labels(ex)).toContain("жим");
+    }
+  });
+
+  it("ignores technique descriptions", () => {
+    // Слово стоїть в описах і ніде більше: ні в інших полях вправ, ні в
+    // словниках підписів, тож знайти вправу за ним можна лише через опис.
+    const word = normalizeExerciseQuery("помилка");
+    const withoutDescription = (ex: (typeof EXERCISES)[number]) =>
+      normalizeExerciseQuery(JSON.stringify({ ...ex, description: "" }));
+    expect(
+      EXERCISES.some((ex) =>
+        normalizeExerciseQuery(ex.description).includes(word),
+      ),
+    ).toBe(true);
+    expect(EXERCISES.some((ex) => withoutDescription(ex).includes(word))).toBe(
+      false,
+    );
+    expect(
+      normalizeExerciseQuery(JSON.stringify(EXERCISE_CATALOG.labels)),
+    ).not.toContain(word);
+    expect(searchExercises(word)).toEqual([]);
+  });
+
+  it("ranks exact name, then name prefix, then words in a name, then the rest", () => {
+    const pool = [
+      {
+        id: "muscle_only",
+        name: { uk: "Тяга", en: "Row" },
+        primaryGroup: "back",
+        muscles: { primary: ["biceps"] },
+      },
+      { id: "words", name: { uk: "Згинання на біцепс" }, primaryGroup: "x" },
+      { id: "prefix", name: { uk: "Біцепс сидячи" }, primaryGroup: "x" },
+      { id: "exact", name: { uk: "Біцепс" }, primaryGroup: "x" },
+    ];
+    expect(searchExercises("біцепс", pool).map((ex) => ex.id)).toEqual([
+      "exact",
+      "prefix",
+      "words",
+      "muscle_only",
+    ]);
   });
 });
 
