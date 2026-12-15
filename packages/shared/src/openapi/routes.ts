@@ -2495,9 +2495,10 @@ export const paths: ZodOpenApiPathsObject = {
       },
       responses: {
         "200": {
-          description: "mp3 цілком.",
+          description: "Аудіо цілком: mp3, для Gemini wav.",
           content: {
             "audio/mpeg": { schema: { type: "string", format: "binary" } },
+            "audio/wav": { schema: { type: "string", format: "binary" } },
           },
         },
         "400": validationError,
