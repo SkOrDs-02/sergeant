@@ -48,7 +48,8 @@ export function withProtocolContext(
     step,
     detail: message.slice(0, SILPO_REFUSAL_LOG_MAX_CHARS),
   });
-  const issues = summarizeRpcIssues(error.message);
+  const issues =
+    summarizeRpcIssues(error.message) ?? asciiRefusalHint(error.message);
   return {
     ...error,
     message,
@@ -108,4 +109,28 @@ export function summarizeRpcIssues(message: string): string | undefined {
   const shown = labels.slice(0, MAX_RPC_ISSUES).join(", ");
   const rest = labels.length - MAX_RPC_ISSUES;
   return rest > 0 ? `${shown} (+${rest})` : shown;
+}
+
+/** Скільки символів ASCII-підказки відмови йде в Sentry. */
+const ASCII_HINT_MAX_CHARS = 160;
+
+/**
+ * Запасна підказка, коли в `-32602` немає JSON-масиву zod-issues
+ * (2026-12-15 саме так: `issues` лишився порожнім). Лишає тільки ASCII:
+ * кирилиця (назви товарів, адреси) вирізається цілком, UUID стають `<id>`,
+ * числа лишаються, бо саме вони кажуть про ліміти. Hard Rule #21.
+ */
+export function asciiRefusalHint(message: string): string | undefined {
+  const body = message.replace(/^.*?JSON-RPC error -?\d+:\s*/, "");
+  const hint = body
+    .replace(/\S+@\S+/g, "<email>")
+    .replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    )
+    .replace(/[^A-Za-z0-9 _.,:;()[\]{}"'<>=/+-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, ASCII_HINT_MAX_CHARS);
+  return hint ? `msg: ${hint}` : undefined;
 }

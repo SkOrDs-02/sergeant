@@ -33,12 +33,39 @@ const CartByIdSchema = z
     cart: z
       .object({
         deliveryType: z.string().optional(),
+        // Опис тули: `cart.timeslot.start/end` іде в `timeslotStart/End`
+        // пошуку. Поблажливо: живі відповіді не збігаються з фікстурою.
+        timeslot: z
+          .object({
+            start: z.string().optional().catch(undefined),
+            end: z.string().optional().catch(undefined),
+          })
+          .passthrough()
+          .optional()
+          .catch(undefined),
         shipments: z
           .array(z.object({ branchId: z.string().optional() }).passthrough())
           .optional(),
       })
       .passthrough()
       .optional(),
+  })
+  .passthrough();
+
+const TimeSlotsSchema = z
+  .object({
+    slots: z
+      .array(
+        z
+          .object({
+            start: z.string().optional().catch(undefined),
+            end: z.string().optional().catch(undefined),
+            available: z.boolean().optional().catch(undefined),
+          })
+          .passthrough(),
+      )
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 
@@ -123,7 +150,51 @@ async function fetchFromCart(
   const branchId = cart.data.cart?.shipments?.find((s) => s.branchId)?.branchId;
   const deliveryType = cart.data.cart?.deliveryType;
   if (!branchId || !deliveryType) return null;
-  return { branchId, deliveryType, timeslotStart: "", timeslotEnd: "" };
+  const cartSlot = cart.data.cart?.timeslot;
+  const slot =
+    cartSlot?.start && cartSlot.end && isFutureSlot(cartSlot.end)
+      ? { start: cartSlot.start, end: cartSlot.end }
+      : await fetchFirstSlot(accessToken, branchId, deliveryType, signal);
+  return {
+    branchId,
+    deliveryType,
+    timeslotStart: slot?.start ?? "",
+    timeslotEnd: slot?.end ?? "",
+  };
+}
+
+function isFutureSlot(end: string): boolean {
+  const t = Date.parse(end);
+  return Number.isFinite(t) && t > Date.now();
+}
+
+/**
+ * Перший доступний слот філії для типу доставки кошика.
+ *
+ * Пошук із порожнім слотом працює для самовивозу, але з доставкою вночі
+ * (2026-12-15, 23:25 за Києвом) Сільпо віддав 0 хітів на всі 35 запитів:
+ * каталог рахується під слот. Документація Сільпо прямо каже брати слот із
+ * кошика, а без нього `silpo_get_time_slots`. Невдача тут не фатальна:
+ * лишається старий порожній слот.
+ */
+async function fetchFirstSlot(
+  accessToken: string,
+  branchId: string,
+  deliveryType: string,
+  signal?: AbortSignal,
+): Promise<{ start: string; end: string } | null> {
+  const res = await callMcpTool({
+    accessToken,
+    toolName: "silpo_get_time_slots",
+    args: { branchId, deliveryTypes: [deliveryType], limit: 10 },
+    schema: TimeSlotsSchema,
+    signal,
+  });
+  if (!res?.ok) return null;
+  const slot = res.data.slots?.find(
+    (s) => s.available !== false && s.start && s.end && isFutureSlot(s.end),
+  );
+  return slot?.start && slot.end ? { start: slot.start, end: slot.end } : null;
 }
 
 async function fetchFromBranches(

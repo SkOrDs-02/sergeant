@@ -28,7 +28,7 @@ import {
   SILPO_REFUSAL_LOG_MAX_CHARS,
   __silpoMcpTestHooks,
 } from "./mcpClient.js";
-import { summarizeRpcIssues } from "./mcpProtocolContext.js";
+import { asciiRefusalHint, summarizeRpcIssues } from "./mcpProtocolContext.js";
 
 function jsonResponse(
   body: unknown,
@@ -211,6 +211,7 @@ describe("callMcpTool", () => {
         rpcCode: -32602,
         tool: "silpo_add_or_update_cart_products",
         step: "tools/call",
+        issues: "msg: Invalid params",
       },
     });
     expect(mocks.loggerWarn).toHaveBeenCalledWith({
@@ -271,6 +272,16 @@ describe("callMcpTool", () => {
       "invalid_format:uuid@products.#.productId x2, invalid_type:number@products.#.quantity",
     );
     expect(result.error.issues).not.toContain("Молоко");
+  });
+
+  it("asciiRefusalHint: без кирилиці, id і пошти, числа лишаються", () => {
+    const hint = asciiRefusalHint(
+      "Silpo MCP JSON-RPC error -32602: Молоко 2,5% 3f2504e0-4f89-41d3-9a0c-0305e82c3301 max 30 items, owner a@b.ua",
+    );
+    expect(hint).toBe("msg: 2,5 <id> max 30 items, owner <email>");
+    expect(asciiRefusalHint("Silpo MCP JSON-RPC error -32602: Молоко")).toBe(
+      undefined,
+    );
   });
 
   it("summarizeRpcIssues: без JSON-масиву issues нічого не вигадує", () => {

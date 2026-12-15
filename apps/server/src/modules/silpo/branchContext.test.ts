@@ -60,6 +60,63 @@ describe("resolveBranchContext", () => {
     });
   });
 
+  it("бере слот із кошика, коли він ще попереду", async () => {
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    mocks.callMcpTool.mockImplementation(
+      async ({ toolName }: { toolName: string }) => {
+        if (toolName === "silpo_get_shopping_cart_by_id") {
+          return {
+            ok: true,
+            data: {
+              cart: {
+                deliveryType: "DeliveryHome",
+                timeslot: { start: "2026-12-16T08:00:00Z", end: future },
+                shipments: [{ branchId: "branch-uuid-1" }],
+              },
+            },
+          };
+        }
+        if (toolName === "silpo_get_time_slots") throw new Error("not needed");
+        return CART_CHAIN[toolName];
+      },
+    );
+
+    const ctx = await resolveBranchContext("user-1", "token");
+
+    expect(ctx.ok && ctx.data.timeslotStart).toBe("2026-12-16T08:00:00Z");
+    expect(ctx.ok && ctx.data.timeslotEnd).toBe(future);
+  });
+
+  it("без слота в кошику бере перший доступний із silpo_get_time_slots", async () => {
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    const later = new Date(Date.now() + 7_200_000).toISOString();
+    mocks.callMcpTool.mockImplementation(
+      async ({ toolName, args }: { toolName: string; args: unknown }) => {
+        if (toolName === "silpo_get_time_slots") {
+          expect(args).toMatchObject({
+            branchId: "branch-uuid-1",
+            deliveryTypes: ["DeliveryHome"],
+          });
+          return {
+            ok: true,
+            data: {
+              slots: [
+                { start: "a", end: soon, available: false },
+                { start: soon, end: later, available: true },
+              ],
+            },
+          };
+        }
+        return CART_CHAIN[toolName];
+      },
+    );
+
+    const ctx = await resolveBranchContext("user-1", "token");
+
+    expect(ctx.ok && ctx.data.timeslotStart).toBe(soon);
+    expect(ctx.ok && ctx.data.timeslotEnd).toBe(later);
+  });
+
   it("кешує контекст: другий виклик того ж користувача без нових MCP-викликів", async () => {
     mocks.callMcpTool.mockImplementation(
       async ({ toolName }: { toolName: string }) => CART_CHAIN[toolName],
