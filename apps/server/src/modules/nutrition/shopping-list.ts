@@ -8,6 +8,7 @@ import { PANTRY_CATEGORY_LABELS } from "@sergeant/shared/data/pantryCategories";
 import { ShoppingListSchema } from "../../http/schemas.js";
 import { ValidationError, makeAiProviderError } from "../../obs/errors.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
+import { clipText } from "../../lib/nutritionResponse.js";
 import {
   JSON_TEXT_STYLE_RULE,
   pantryPromptSection,
@@ -379,7 +380,7 @@ export default async function handler(
       // Назву категорії віддаємо як є (форма відповіді не змінилась): моделі
       // ставлять мітку з переліку, а старі чи вигадані назви клієнт зводить
       // до категорій комори за назвою позиції. Порожня назва - «Інше».
-      const name = String(catRec["name"] || "").trim() || L.other;
+      const name = clipText(catRec["name"]) || L.other;
       const rawItems = Array.isArray(catRec["items"])
         ? (catRec["items"] as unknown[])
         : [];
@@ -387,12 +388,12 @@ export default async function handler(
         .map((item): ShoppingItem | null => {
           if (!item || typeof item !== "object") return null;
           const itemRec = item as Record<string, unknown>;
-          const itemName = String(itemRec["name"] || "").trim();
+          const itemName = clipText(itemRec["name"]);
           if (!itemName) return null;
           // Для тижневого плану позиція з ПОРОЖНЬОЮ кількістю — дефект
           // відповіді (D4/N2). Форму кількості не перевіряємо: «пів кіло»,
           // «1 уп», «за смаком» легітимні, клієнт їх просто не віднімає.
-          const quantity = normalizeQuantity(String(itemRec["quantity"] || ""));
+          const quantity = normalizeQuantity(clipText(itemRec["quantity"]));
           if (weekSource && !quantity) return null;
           const key = normalize(itemName);
           if (seenNames.has(key)) return null;
@@ -401,7 +402,7 @@ export default async function handler(
             id: `si_${Date.now()}_${crypto.randomUUID()}`,
             name: itemName,
             quantity,
-            note: String(itemRec["note"] || "").trim(),
+            note: clipText(itemRec["note"]),
             checked: false,
           };
         })
