@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.26.1",
+  "current": "8.27.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1079,15 +1079,15 @@
     "8.26.0": {
       "releasedAt": "2026-12-15",
       "changes": [
-        "скіли поверхонь ведуть до своїх плейбуків (69 з 71 досяжні, було 33; два Deprecated без посилань навмисно), sergeant-start-here вказує на INDEX.md; шаблон PR і README плейбуків: вхід через скіл"
+        "rollback.yml: one-step revert of a merged PR (label revert, workflow_dispatch from chat, auto on red post-deploy smoke); auto-merge.yml merges revert PRs first on green checks only; REVIEW.md § 11"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
     },
-    "8.26.1": {
+    "8.27.0": {
       "releasedAt": "2026-12-15",
       "changes": [
-        "bump from 8.26.0 -> 8.26.1: typo / link / freshness-only change"
+        "скіли поверхонь ведуть до своїх плейбуків (69 з 71 досяжні, було 33; два Deprecated без посилань навмисно), sergeant-start-here вказує на INDEX.md; шаблон PR і README плейбуків: вхід через скіл"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

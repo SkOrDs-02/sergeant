@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 const useAuthMock = vi.fn();
 const bootMock = vi.fn();
@@ -68,5 +68,19 @@ describe("useFinykSqliteReadBoot", () => {
       expect(bootMock).toHaveBeenCalledWith("u2");
     });
     expect(notifyMock).not.toHaveBeenCalled();
+  });
+  it("повторює невдалий бут на поверненні вкладки (visibilitychange)", async () => {
+    useAuthMock.mockReturnValue({ user: { id: "u5" } });
+    bootMock.mockResolvedValueOnce(false).mockResolvedValue(true);
+
+    renderHook(() => useFinykSqliteReadBoot());
+    await waitFor(() => expect(bootMock).toHaveBeenCalledTimes(1));
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(notifyMock).toHaveBeenCalledTimes(1));
+    expect(bootMock).toHaveBeenCalledTimes(2);
   });
 });
