@@ -149,6 +149,21 @@ jobs:
             --max-turns 120
             --allowedTools "Read,Edit,Write,Grep,Glob,${{ env.WORKSPACE_TOOLS }}Bash(pnpm exec eslint:*),Bash(pnpm exec prettier:*),Bash(pnpm exec tsc:*),Bash(pnpm exec vitest:*),Bash(pnpm docs:gen-inventory),Bash(pnpm docs:gen-open-work),Bash(pnpm docs:gen-status),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(ls:*)"
 
+      # Робоча тека після агента недовірена: у нього є Write, тож він міг
+      # переписати .git/config (insteadOf, credential.helper, proxy, хуки), і
+      # будь-який git-виклик там із PAT у env віддав би токен. Тому коміти
+      # виносимо бандлом кроком без секретів, а пушимо з чистого репо в /tmp.
+      - name: Bundle agent commits
+        if: always() && steps.gate.outputs.run == 'true' && steps.agent.outcome == 'success'
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          [ -n "$BASE" ] || { echo "::error::Немає бази гілки"; exit 1; }
+          if [ "$(git rev-list --count "${BASE}..HEAD")" != "0" ]; then
+            git bundle create /tmp/agent.bundle "${BASE}..HEAD"
+          fi
+
       - name: Push and open PR
         id: pr
         if: always() && steps.gate.outputs.run == 'true'
@@ -164,13 +179,12 @@ jobs:
           say() { gh api "repos/${repo}/issues/${N}/comments" -F body=@- >/dev/null <<< "<!-- sergeant-agent-issue -->
           $1"; }
           run_url="${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}"
+          rm -rf /tmp/push && git init -q /tmp/push && cd /tmp/push
           if [ "$AGENT_OUTCOME" != "success" ]; then
             say "Агент не дійшов до кінця (збій або ліміт часу), PR не відкрито. Постав \`agent:go\` ще раз або передай задачу сесії Claude. Деталі: ${run_url}"
             exit 1
           fi
-          [ -n "$BASE" ] || { echo "::error::Немає бази гілки"; exit 1; }
-          commits=$(git rev-list --count "${BASE}..HEAD")
-          if [ "$commits" = "0" ]; then
+          if [ ! -s /tmp/agent.bundle ]; then
             if [ -s /tmp/questions.md ]; then
               say "Агенту потрібні уточнення, перш ніж братися:
 
@@ -183,6 +197,10 @@ jobs:
             fi
             exit 0
           fi
+          # Репо публічне: базовий коміт тягнемо з GitHub, коміти агента з бандла.
+          git fetch -q --depth=1 "https://github.com/${repo}.git" "$BASE"
+          git fetch -q /tmp/agent.bundle "HEAD:refs/heads/agent"
+          git checkout -q agent
           forbidden=$(git diff --name-only --no-renames "${BASE}..HEAD" | grep -E '^(\.github|\.husky|\.claude|\.codex|scripts/ci)/' || true)
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
@@ -192,8 +210,7 @@ jobs:
           [ -n "$title" ] || title=$(git log -1 --format=%s)
           [ -s /tmp/pr-body.md ] || printf 'Closes #%s\n\nТіло PR агент не залишив; див. %s\n' "$N" "$run_url" > /tmp/pr-body.md
           grep -q "Closes #${N}" /tmp/pr-body.md || sed -i "1i Closes #${N}\n" /tmp/pr-body.md
-          # Хуки беруться з робочої теки, яку правив агент, а тут у env є PAT:
-          # пуш без них. Коміти агента хуки вже пройшли.
+          # Чисте репо без хуків; коміти агента хуки вже пройшли.
           git -c core.hooksPath=/dev/null push "https://x-access-token:${PAT}@github.com/${repo}.git" "HEAD:refs/heads/${BRANCH}"
           url=$(GH_TOKEN="$PAT" gh api "repos/${repo}/pulls" -f title="$title" -f head="$BRANCH" -f base=main \
             -F body=@/tmp/pr-body.md --jq .html_url)
