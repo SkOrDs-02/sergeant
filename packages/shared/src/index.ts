@@ -159,6 +159,9 @@ export * from "./lib/quickStats";
 // for conventions; `fmtAmt` (in `@sergeant/finyk-domain`) remains the
 // transaction-row formatter and is intentionally separate.
 export * from "./lib/formatNumber";
+
+// Кеш `Intl`-форматерів: створення форматера дороге, `format()` дешевий.
+export * from "./lib/intlCache";
 export * from "./lib/formatMoney";
 
 // Hub weekly-digest helpers — week key / storage key / digest freshness.

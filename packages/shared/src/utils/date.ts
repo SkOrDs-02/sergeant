@@ -1,3 +1,5 @@
+import { cachedDateTimeFormat } from "../lib/intlCache";
+
 /**
  * Format a Date as `YYYY-MM-DD` in the **Europe/Kyiv** timezone.
  *
@@ -11,9 +13,8 @@ export function toKyivISODate(d: Date | number | string = new Date()): string {
   if (Number.isNaN(dt.getTime())) return "1970-01-01";
   // en-CA gives YYYY-MM-DD; `timeZone` forces Europe/Kyiv regardless of
   // the runtime environment (server UTC, browser in another tz, etc.).
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(
-    dt,
-  );
+  // Кеш створює форматер ліниво: імпорт модуля не чіпає Intl.
+  return cachedDateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(dt);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

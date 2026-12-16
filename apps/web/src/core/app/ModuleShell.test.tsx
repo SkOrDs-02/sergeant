@@ -12,6 +12,7 @@ const hubShell = {
   goToHub: vi.fn(),
   openModule: vi.fn(),
   moduleAnimClass: "module-enter",
+  hubPending: false,
   ui: { searchOpen: false, closeSearch: vi.fn() },
   shortcutsOpen: false,
   onCloseShortcuts: vi.fn(),
@@ -63,6 +64,7 @@ describe("ModuleShell — shell smoke", () => {
     cleanup();
     hubShell.ui.searchOpen = false;
     hubShell.shortcutsOpen = false;
+    hubShell.hubPending = false;
     vi.clearAllMocks();
   });
 
@@ -90,6 +92,30 @@ describe("ModuleShell — shell smoke", () => {
     expect(screen.queryByRole("main")).toBeNull();
     expect(document.getElementById("main")).toHaveAttribute("id", "main");
     expect(screen.getByTestId("routine-child")).toBeInTheDocument();
+  });
+
+  // Репорт власника 2026-12-16: після тапу «на хаб» модуль стояв без
+  // реакції, доки хаб рендерився у фоні.
+  it("показує скелет хаба поверх модуля, поки хаб рендериться", () => {
+    hubShell.hubPending = true;
+    render(
+      <ModuleShell moduleId="finyk">
+        <div>finyk-body</div>
+      </ModuleShell>,
+    );
+    expect(screen.getByTestId("hub-pending")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(document.getElementById("main")).toHaveAttribute("inert");
+  });
+
+  it("без очікування хаба скелета немає", () => {
+    render(
+      <ModuleShell moduleId="finyk">
+        <div>finyk-body</div>
+      </ModuleShell>,
+    );
+    expect(screen.queryByTestId("hub-pending")).toBeNull();
+    expect(document.getElementById("main")).not.toHaveAttribute("inert");
   });
 
   it("hides the active-workout banner inside fizruk", () => {
