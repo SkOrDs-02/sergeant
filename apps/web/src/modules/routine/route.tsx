@@ -16,7 +16,7 @@ export function Component() {
   return (
     <ModuleShell moduleId="routine">
       <SuspenseWithMinDelay
-        fallback={<ModulePageLoader module="routine" />}
+        fallback={<ModulePageLoader module="routine" withChrome />}
         className="flex-1 min-h-0 flex flex-col"
       >
         <RoutineApp

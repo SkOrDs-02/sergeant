@@ -78,7 +78,7 @@ export function HubChatSheet({
           ніколи не переповнювався і список повідомлень не скролився
           (round-3 UI audit — «чат заблокований по скролу»). */}
       <SuspenseWithMinDelay
-        fallback={<PageLoader />}
+        fallback={<PageLoader variant="chat" />}
         className="flex-1 min-h-0 flex flex-col"
       >
         <HubChat

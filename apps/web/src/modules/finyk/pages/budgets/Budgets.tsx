@@ -4,7 +4,7 @@ import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithR
 import type { UseFlowScheduleParams } from "../../lib/flowSchedule";
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { Skeleton, SkeletonBudgetBar } from "@shared/components/ui/Skeleton";
+import { BudgetsLoadingSkeleton } from "./BudgetsLoadingSkeleton";
 import { HIGHLIGHT_CLEAR_MS } from "@shared/lib/ui/timeouts";
 import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import {
@@ -579,20 +579,7 @@ export function Budgets({
     isLoading: loadingTx,
   };
 
-  const budgetsLoadingSkeleton = (
-    <div
-      className="flex-1 overflow-y-auto px-5 pt-4 page-tabbar-pad space-y-3 max-w-4xl mx-auto w-full"
-      aria-busy="true"
-      aria-live="polite"
-    >
-      {/* Shape-aware: header bar + 3 budget rows so the layout doesn't
-          reflow when data lands. */}
-      <Skeleton className="h-28 rounded-panel" />
-      <SkeletonBudgetBar />
-      <SkeletonBudgetBar className="opacity-80" />
-      <SkeletonBudgetBar className="opacity-60" />
-    </div>
-  );
+  const budgetsLoadingSkeleton = <BudgetsLoadingSkeleton />;
 
   const {
     remaining: remaining2,

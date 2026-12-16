@@ -27,11 +27,20 @@ export interface SkeletonProps {
   /**
    * R2-V-9 · Optional module accent. When set, the placeholder block is
    * tinted with the module hue (`bg-<module>/10`) instead of the neutral
-   * `bg-panelHi`, so loaders feel "at home" inside their module. Leave
+   * `SKELETON_FILL`, so loaders feel "at home" inside their module. Leave
    * unset for chrome/global skeletons that shouldn't imply a module.
    */
   module?: ModuleAccent | undefined;
 }
+
+/**
+ * Нейтральна заливка скелета. Раніше тут стояв `bg-panelHi`, але в redesign
+ * v3 це #ffffff на сторінці #fbfbfa: скелети по всій апці читались як білий
+ * екран (фідбек власника 2026-12-16). Утиліта `skeleton-fill`
+ * (`styles/components.css`) бере колір роздільника (#e3e3e0, у темній темі
+ * #262c35): його видно і на сторінці, і всередині `bg-panel`-картки.
+ */
+export const SKELETON_FILL = "skeleton-fill";
 
 const SHIMMER_OVERLAY =
   "absolute inset-0 -translate-x-full motion-safe:animate-shimmer bg-linear-to-r from-transparent via-white/10 to-transparent";
@@ -88,7 +97,7 @@ export function Skeleton({
   return (
     <div
       className={cn(
-        module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+        module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
         variantClass,
         shimmer
           ? "relative overflow-hidden"
@@ -214,7 +223,7 @@ export function SkeletonText({
   return (
     <div
       className={cn(
-        module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+        module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
         "rounded-mark h-3",
         shimmer
           ? "relative overflow-hidden"
@@ -248,42 +257,35 @@ interface ShapeAwareSkeletonProps extends SkeletonProps {
 
 /**
  * SkeletonTransactionRow — placeholder for a Finyk transaction row.
- * Layout: icon · description (2 lines) · amount on the right.
+ * Layout (мова H): назва і категорія ліворуч, час і сума праворуч, без
+ * іконки й без окремої рамки: рядки стоять у спільній картці дня
+ * (`TransactionList`), а `module` фарбує рядок як ту картку.
  */
 export function SkeletonTransactionRow({
   className,
   shimmer = false,
   module,
   style,
+  pulse = true,
 }: ShapeAwareSkeletonProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-3 px-3 py-2.5 rounded-panel border border-line bg-panel",
+        "flex items-center gap-3 px-4 py-3",
+        module && MODULE_ACCENT_TINT[module],
         className,
       )}
       style={style}
       aria-hidden="true"
     >
-      <div
-        className={cn(
-          "w-10 h-10 rounded-lg shrink-0",
-          shimmer ? "relative overflow-hidden" : "motion-safe:animate-pulse",
-          module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
-        )}
-      >
-        {shimmer && (
-          <div
-            className="absolute inset-0 -translate-x-full motion-safe:animate-shimmer bg-linear-to-r from-transparent via-white/10 to-transparent"
-            aria-hidden="true"
-          />
-        )}
-      </div>
       <div className="flex-1 min-w-0 space-y-1.5">
-        <SkeletonText shimmer={shimmer} className="w-2/3" />
-        <SkeletonText shimmer={shimmer} className="w-1/3 h-2" />
+        <SkeletonText shimmer={shimmer} pulse={pulse} className="w-2/3" />
+        <SkeletonText shimmer={shimmer} pulse={pulse} className="w-1/4 h-2" />
       </div>
-      <SkeletonText shimmer={shimmer} className="w-16 h-3.5" />
+      <div className="flex flex-col items-end gap-1.5">
+        <SkeletonText shimmer={shimmer} pulse={pulse} className="w-10 h-2" />
+        <SkeletonText shimmer={shimmer} pulse={pulse} className="w-16 h-3.5" />
+      </div>
     </div>
   );
 }
@@ -310,12 +312,17 @@ export function SkeletonBudgetBar({
         <SkeletonText shimmer={shimmer} className="w-16 h-2.5" />
       </div>
       {/* Progress track */}
-      <div className="relative h-2 rounded-mark overflow-hidden bg-panelHi">
+      <div
+        className={cn(
+          "relative h-2 rounded-mark overflow-hidden",
+          SKELETON_FILL,
+        )}
+      >
         <div
           className={cn(
             "absolute inset-y-0 left-0 w-2/5 rounded-mark",
             shimmer ? "relative overflow-hidden" : "motion-safe:animate-pulse",
-            module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+            module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
           )}
         >
           {shimmer && (
@@ -357,7 +364,7 @@ export function SkeletonHabitRow({
         shimmer={shimmer}
         className={cn(
           "w-7 h-7 rounded-panel shrink-0",
-          module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+          module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
         )}
       />
       <div className="flex-1 min-w-0 space-y-1.5">
@@ -392,7 +399,7 @@ export function SkeletonWorkoutSet({
         shimmer={shimmer}
         className={cn(
           "w-7 h-7 rounded-panel shrink-0",
-          module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+          module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
         )}
       />
       <Skeleton shimmer={shimmer} className="flex-1 h-7 rounded-panel" />
@@ -423,7 +430,7 @@ export function SkeletonMealCard({
         shimmer={shimmer}
         className={cn(
           "w-14 h-14 rounded-panel shrink-0",
-          module ? MODULE_ACCENT_TINT[module] : "bg-panelHi",
+          module ? MODULE_ACCENT_TINT[module] : SKELETON_FILL,
         )}
       />
       <div className="flex-1 min-w-0 space-y-2">

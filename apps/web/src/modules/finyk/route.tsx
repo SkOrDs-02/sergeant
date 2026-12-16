@@ -19,7 +19,7 @@ export function Component() {
   return (
     <ModuleShell moduleId="finyk">
       <SuspenseWithMinDelay
-        fallback={<ModulePageLoader module="finyk" />}
+        fallback={<ModulePageLoader module="finyk" withChrome />}
         className="flex-1 min-h-0 flex flex-col"
       >
         <FinykApp
