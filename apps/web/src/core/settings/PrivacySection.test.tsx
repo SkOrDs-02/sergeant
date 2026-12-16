@@ -667,7 +667,9 @@ describe("PrivacySection — preferences (analytics / aiMemory / healthDataConse
     await openSection();
 
     const message = await screen.findByRole("alert");
-    expect(message).toHaveTextContent(/Не вдалося завантажити налаштування/i);
+    expect(message).toHaveTextContent(
+      /Не вдалося завантажити це налаштування/i,
+    );
     expect(screen.queryByText(/Увійди в акаунт/i)).not.toBeInTheDocument();
   });
 });

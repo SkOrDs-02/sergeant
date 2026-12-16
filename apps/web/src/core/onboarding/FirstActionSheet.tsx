@@ -203,15 +203,9 @@ export function FirstActionHeroCard({ onDismiss }: FirstActionHeroCardProps) {
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <SectionHeading as="div" size="xs" variant="subtle">
-                {COPY.kicker}
-              </SectionHeading>
-              <h2 className="text-style-body font-semibold text-text mt-0.5">
+              <h2 className="text-style-body font-semibold text-text">
                 {COPY.headingMany}
               </h2>
-              <p className="text-style-body text-muted mt-0.5 leading-snug">
-                {COPY.subtitleSingle}
-              </p>
             </div>
             <Button
               variant="ghost"
@@ -276,15 +270,9 @@ export function FirstActionHeroCard({ onDismiss }: FirstActionHeroCardProps) {
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <SectionHeading as="div" size="xs" variant="subtle">
-                {COPY.kicker}
-              </SectionHeading>
-              <h2 className="text-style-body font-semibold text-text mt-0.5">
+              <h2 className="text-style-body font-semibold text-text">
                 {COPY.headingMany}
               </h2>
-              <p className="text-style-body text-muted mt-0.5 leading-snug">
-                {COPY.subtitleMulti}
-              </p>
             </div>
             <Button
               variant="ghost"

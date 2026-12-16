@@ -94,7 +94,9 @@ describe("NutritionSection", () => {
     const waterLabel = screen.getByText("Денна норма").closest("label")!;
     const waterInput = within(waterLabel).getByRole("spinbutton");
     expect(waterInput).toBeDisabled();
-    const toggle = screen.getByRole("switch", { name: "Автокалібрування" });
+    const toggle = screen.getByRole("switch", {
+      name: "Коригувати норму за вагою",
+    });
     expect(toggle).toBeDisabled();
     fireEvent.click(toggle);
     expect(patchNutritionPrefs).not.toHaveBeenCalled();
@@ -127,7 +129,9 @@ describe("NutritionSection", () => {
   it("data-04: після гідратації тумблер знову працює", () => {
     hydration.value = true;
     renderSection();
-    const toggle = screen.getByRole("switch", { name: "Автокалібрування" });
+    const toggle = screen.getByRole("switch", {
+      name: "Коригувати норму за вагою",
+    });
     expect(toggle).not.toBeDisabled();
     expect(screen.queryByText(/ще завантажуються/i)).not.toBeInTheDocument();
   });
@@ -145,7 +149,9 @@ describe("NutritionSection", () => {
 
   it("toggles adaptiveGoalEnabled and patches only that field", () => {
     renderSection();
-    const toggle = screen.getByRole("switch", { name: "Автокалібрування" });
+    const toggle = screen.getByRole("switch", {
+      name: "Коригувати норму за вагою",
+    });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     fireEvent.click(toggle);
     const lastCall = patchNutritionPrefs.mock.calls.at(-1)?.[0] as Record<

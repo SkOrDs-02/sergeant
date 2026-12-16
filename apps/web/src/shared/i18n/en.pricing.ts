@@ -9,7 +9,6 @@ export const pricingEn: MessageGroupShape<(typeof ukMessages)["pricing"]> = {
   hero: {
     headlineLine1: "Sergeant is free for everyday use.",
     headlineLine2: "Premium, when you need everything at once.",
-    subtitle: "One paid plan. No tiers, no lifetime deal.",
   },
   tiers: {
     freeName: "Free",
@@ -20,7 +19,7 @@ export const pricingEn: MessageGroupShape<(typeof ukMessages)["pricing"]> = {
     premiumName: "Premium",
     premiumPrice: "Soon",
     premiumCadence: "Price announced at launch",
-    premiumTagline: "Everything unlocked. One plan, no tiers, no add-ons.",
+    premiumTagline: "Chat, photo and voice without the weekly limit.",
   },
   features: {
     manualTracking: "Manual tracking with no numeric limits",

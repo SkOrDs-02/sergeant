@@ -272,20 +272,17 @@ export function NotificationsSection() {
 
       <PushNotificationToggle className="py-2 border-b border-line/60" />
 
-      <SettingsSubGroup variant="bounded" title="Скільки на день">
+      <SettingsSubGroup variant="bounded" title="Максимум сповіщень на день">
         <div className="py-2">
-          <p className="text-style-label text-text">
-            Нагадувань на день, не більше
-          </p>
-          <p className="text-style-caption text-muted mt-0.5">
+          <p className="text-style-caption text-muted">
             {pushDailyCap.value === 0
               ? "Усі нагадування вимкнено, і від Сержанта теж."
-              : "Якщо нагадувань більше, вони приходять разом, і сповіщень за день не більше за обране число."}
+              : "Якщо нагадувань більше, вони приходять одним сповіщенням."}
           </p>
           <ChoiceGroup
             size="sm"
             className="mt-2"
-            ariaLabel="Нагадувань на день, не більше"
+            ariaLabel="Максимум сповіщень на день"
             items={CAP_OPTIONS}
             value={String(pushDailyCap.value)}
             onChange={(next) => void pushDailyCap.set(Number(next))}
