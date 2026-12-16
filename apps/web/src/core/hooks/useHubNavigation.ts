@@ -7,6 +7,7 @@ import { capturePostHogEvent } from "../observability/posthog";
 import { trackEvent } from "../observability/analytics";
 import { recordModuleOpen } from "../lib/recentModules";
 import { PATH_BASED_MODULE_IDS } from "../app/appPaths";
+import { isHubRouteWarm } from "../app/hubRouteWarm";
 
 /**
  * Subset of {@link VALID_MODULES} which has graduated from the legacy
@@ -120,18 +121,24 @@ export function useHubNavigation(): HubNavigation {
   // - `navigate(to, { viewTransition: true })` чекає повного рендеру
   //   цільового екрана, і весь цей час браузер тримає заморожений кадр:
   //   на телефоні з реальними даними ~5 с без відгуку.
-  // `flushSync` теж не варіант: у `<Outlet />` немає власної межі
-  // Suspense, і будь-яке довантаження показало б порожній екран.
   // Вхідна анімація лишається CSS-класом `moduleAnimClass`, а
   // `activeModule` синхронізує `useSyncedFromKey` у рендері коміту маршруту.
-  // Відгук на тап «на хаб». Роутер комітить хаб у `startTransition`, тож
-  // до кінця його рендеру на екрані лишався модуль без жодної реакції
-  // (репорт власника 2026-12-16). `hubPending` комітиться одразу, з
-  // дискретним пріоритетом кліку, а хаб доганяє у фоні.
+  // Відгук на тап «на хаб» (репорти власника 2026-12-16). `hubPending`
+  // комітиться одразу і показує скелет хаба, поки роутер довантажує
+  // лінивий маршрут (холодний вхід у модуль за адресою).
+  //
+  // AI-CONTEXT: `flushSync: true`, а не типовий `startTransition` роутера.
+  // У переході React рендерив хаб кілька разів до коміту (ймовірно, рендер
+  // переривали термінові оновлення модуля, і він починався заново): на
+  // замірі з наповненим профілем дашборд рендерився 5 разів, і хаб
+  // з'являвся через 0,88 с після тапу; синхронно 2 рендери і 0,29 с (CPU ×6,
+  // Фінік → хаб). Лінивий маршрут роутер
+  // довантажує ДО коміту, а від порожнього екрана на випадок іншого
+  // довантаження береже межа `Suspense` зі скелетом у `HubPage`.
   const [hubPending, setHubPending] = useState(false);
   const goToHub = useCallback(() => {
     setHubPending(true);
-    navigate("/", { replace: false });
+    navigate("/", { replace: false, flushSync: isHubRouteWarm() });
   }, [navigate]);
 
   const goBackOrHub = useCallback(() => {
