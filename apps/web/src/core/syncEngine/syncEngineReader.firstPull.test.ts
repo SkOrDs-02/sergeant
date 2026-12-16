@@ -61,7 +61,7 @@ function makeRuntime(opts: { seeded: boolean; pull: ReaderDeps["pull"] }) {
     intervalMs: 60_000,
     limit: 100,
   });
-  return { runtime, timers, clearTimeoutMock };
+  return { runtime, timers, clearTimeoutMock, client };
 }
 
 /** Дочекатися, поки тік (і його `.catch`) повністю відпрацює. */
@@ -127,11 +127,15 @@ describe("перший pull: бекоф і фаза порожнього ста�
       .fn<ReaderDeps["pull"]>()
       .mockResolvedValueOnce({ ops: [], next_cursor: null, held_back: true })
       .mockResolvedValue({ ops: [], next_cursor: null });
-    const { runtime } = makeRuntime({ seeded: false, pull });
+    const { runtime, client } = makeRuntime({ seeded: false, pull });
     runtime.start();
     await settle();
     expect(hasCompletedInitialPull("u1")).toBe(false);
     expect(getFirstPullPhase()).toBe("loading");
+    // Догін нотаток теж не закритий: притримані рядки можуть бути нотатками.
+    const wroteBackfillDone = () =>
+      JSON.stringify(client.run.mock.calls).includes("backfill_done:");
+    expect(wroteBackfillDone()).toBe(false);
 
     await runtime.pullOnce();
     expect(hasCompletedInitialPull("u1")).toBe(true);

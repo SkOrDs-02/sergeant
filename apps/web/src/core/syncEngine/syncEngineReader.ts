@@ -545,8 +545,9 @@ export function createSyncEngineReaderRuntime(
         since = page.next_cursor;
       }
 
-      // Повний pull з нуля вже охопив і нотатки: догін не потрібен.
-      if (startedFresh || bootstrap) {
+      // Повний pull з нуля вже охопив і нотатки: догін не потрібен. Але не
+      // тоді, коли сервер притримав рядки: серед них можуть бути нотатки.
+      if ((startedFresh || bootstrap) && !heldBack) {
         await markTxNotesBackfillDone(client, userId);
       }
       if (bootstrap && !heldBack)
