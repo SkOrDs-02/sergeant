@@ -235,7 +235,9 @@ export const MODULE_CHECKLISTS: Record<DashboardModuleId, ChecklistDefinition> =
           id: "check_progress",
           label: "Переглянути прогрес",
           action: "check_progress",
-          after: "complete_workout",
+          // Не `complete_workout`: його доводить лише закрита тижнева серія,
+          // тож після першого тренування крок ховався б тижнями.
+          after: "start_workout",
         },
       ],
     },
