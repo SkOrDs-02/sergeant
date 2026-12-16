@@ -350,7 +350,7 @@ function FamilyRow({ family, items, onActivate }: FamilyRowProps) {
         className={cn(
           "w-full text-left px-4 py-3 flex items-start gap-3",
           "hover:bg-panelHi/60 transition-colors",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus/45",
+          "focus-ring",
         )}
       >
         <span className="flex-1 min-w-0">
