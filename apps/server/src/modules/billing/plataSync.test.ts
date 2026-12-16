@@ -118,8 +118,8 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
     expect(pastDue).toBeDefined();
     // Кінець грейсу лежить у grace_period_ends_at; current_period_end не
     // чіпаємо, інакше getUserPlan додасть ще 3 дні (6 замість 3).
-    expect(pastDue?.sql).toContain(
-      "grace_period_ends_at = COALESCE(grace_period_ends_at, $3)",
+    expect(pastDue?.sql).toMatch(
+      /grace_period_ends_at = COALESCE\(\s*grace_period_ends_at,\s*GREATEST\(\$3::timestamptz, current_period_end \+ make_interval\(days => \$4\)\)/,
     );
     expect(pastDue?.sql).not.toMatch(/current_period_end\s*=/);
     const params = pastDue?.params as [string, string, Date];
@@ -152,7 +152,7 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
 
     const updates = calls.filter((c) => c.sql.includes("UPDATE subscriptions"));
     expect(updates).toHaveLength(1);
-    expect(updates[0]?.sql).toContain("COALESCE(grace_period_ends_at, $3)");
+    expect(updates[0]?.sql).toMatch(/COALESCE\(\s*grace_period_ends_at,/);
     expect(updates[0]?.sql).not.toMatch(/current_period_end\s*=/);
   });
 
@@ -576,8 +576,15 @@ describe("applyPastDue — юзер із кількома plata-рядками",
         }
         for (const r of hits) {
           r.status = "past_due";
-          if (sql.includes("COALESCE(grace_period_ends_at, $3)")) {
-            r.grace_period_ends_at ??= (params?.[2] as Date).toISOString();
+          if (sql.includes("GREATEST($3::timestamptz, current_period_end")) {
+            const fromNow = (params?.[2] as Date).getTime();
+            const fromPeriod = r.current_period_end
+              ? new Date(r.current_period_end).getTime() +
+                (params?.[3] as number) * 24 * 60 * 60 * 1000
+              : -Infinity;
+            r.grace_period_ends_at ??= new Date(
+              Math.max(fromNow, fromPeriod),
+            ).toISOString();
           }
         }
         return { rows: [] };
@@ -670,6 +677,32 @@ describe("applyPastDue — юзер із кількома plata-рядками",
     expect(canceled.status).toBe("canceled");
     expect(canceled.current_period_end).toBe(canceledEnd);
     expect(canceled.grace_period_ends_at).toBeUndefined();
+  });
+
+  it("невдача посеред оплаченого періоду не вкорочує його: грейс від кінця періоду", async () => {
+    stubFailureFetch();
+    const DAY = 24 * 60 * 60 * 1000;
+    const periodEnd = new Date(Date.now() + 10 * DAY).toISOString();
+    const active: FakeRow = {
+      user_id: "usr_mid",
+      provider: "plata",
+      status: "active",
+      current_period_end: periodEnd,
+      updated_at: 1,
+      provider_subscription_id: "s2_multi",
+    };
+    const { pool } = tablePool([active]);
+
+    await reconcileSubscription(pool, {
+      user_id: "usr_mid",
+      subscription_id: "s2_multi",
+    });
+
+    expect(active.status).toBe("past_due");
+    expect(active.current_period_end).toBe(periodEnd);
+    expect(new Date(active.grace_period_ends_at!).getTime()).toBe(
+      new Date(periodEnd).getTime() + 3 * DAY,
+    );
   });
 
   it("другий тік невдачі лишає першу дату грейсу (не поновлює)", async () => {

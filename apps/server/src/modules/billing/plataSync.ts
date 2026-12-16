@@ -258,12 +258,15 @@ async function applyPastDue(
   await pool.query(
     `UPDATE subscriptions
         SET status = 'past_due',
-            grace_period_ends_at = COALESCE(grace_period_ends_at, $3),
+            grace_period_ends_at = COALESCE(
+              grace_period_ends_at,
+              GREATEST($3::timestamptz, current_period_end + make_interval(days => $4))
+            ),
             updated_at = NOW()
       WHERE user_id = $1 AND provider = 'plata'
         AND provider_subscription_id = $2
         AND status IN ('active', 'trialing', 'past_due')`,
-    [userId, subscriptionId, graceUntil],
+    [userId, subscriptionId, graceUntil, GRACE_DAYS],
   );
   billingRecurringChargeTotal.inc({ provider: "plata", result: "past_due" });
 }
