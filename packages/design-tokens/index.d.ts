@@ -61,6 +61,7 @@ export type CategoryColorKey =
   | "transport"
   | "education"
   | "ai"
+  | "delivery"
   | "subscriptions"
   | "shopping"
   | "beauty"

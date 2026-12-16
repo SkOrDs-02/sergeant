@@ -36,8 +36,9 @@ import {
  * Версія питання до моделі: набір категорій і промпт. Зміна набору піднімає
  * число, і старі рішення кешу (сервер) та стору (клієнт) перестають діяти.
  * 2: додано категорію `ai` (2026-12-14).
+ * 3: додано категорію `delivery` (2026-12-16).
  */
-export const MERCHANT_MODEL_CATALOG_VERSION = 2;
+export const MERCHANT_MODEL_CATALOG_VERSION = 3;
 
 /** Від цієї впевненості модель ставить категорію сама (варіант А). */
 export const MERCHANT_MODEL_AUTO_CONFIDENCE = 0.8;
