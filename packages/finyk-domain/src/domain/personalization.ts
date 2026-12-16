@@ -125,6 +125,7 @@ export const CANONICAL_TO_MANUAL_LABEL: Record<string, string> = {
   pets: "pets",
   gifts: "gifts",
   ai: "ai",
+  delivery: "delivery",
   p2p_transfer: "p2p_transfer",
   other: "other",
 };

@@ -12,7 +12,7 @@ import {
   CASH_WITHDRAWAL_FRAGMENTS,
   CASH_WITHDRAWAL_MCCS,
 } from "@sergeant/finyk-domain/domain/cashOnHand";
-import type { ImportDirection } from "@sergeant/shared";
+import { foldApostrophes, type ImportDirection } from "@sergeant/shared";
 
 /**
  * Категорія для рядка імпорту — підказка, не рішення.
@@ -87,6 +87,8 @@ const MCC_CATEGORY_TO_PICKER_SLUG: Readonly<Record<string, string>> = {
   gifts: "gifts",
   // 2026-12-14: ШІ-сервіси, той самий id у ручному пікері.
   ai: "ai",
+  // 2026-12-16: пошта й доставка, той самий id у ручному пікері.
+  delivery: "delivery",
   p2p_transfer: "p2p_transfer",
 };
 
@@ -133,6 +135,7 @@ const BANK_CATEGORY_RULES: readonly BankCategoryRule[] = [
   { fragments: ["дім та ремонт", "ремонт", "меблі", "госпо"], slug: "home" },
   { fragments: ["краса", "салон", "перукар", "косметик"], slug: "shopping" },
   { fragments: ["зоо", "тварин"], slug: "pets" },
+  { fragments: ["пошт", "курʼєр"], slug: "delivery" },
   // Множина: «подарунок» (однина) — це НАДХОДЖЕННЯ (`gift`, правило
   // нижче), і перший збіг у списку вирішує все, тож однина тут повернула б
   // null замість доходу.
@@ -167,7 +170,8 @@ const INCOME_SLUGS: ReadonlySet<string> = new Set(
 );
 
 function normalize(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+  // Апостроф згортається до «ʼ», як у фрагментах («звʼязок», «курʼєр»).
+  return foldApostrophes(raw.trim().toLowerCase().replace(/\s+/g, " "));
 }
 
 /** Назва категорії банку → слаг пікера, або `null`. */

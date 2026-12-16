@@ -29,12 +29,14 @@ import {
 } from "./manualTaxonomy";
 
 // `ai` додано 2026-12-14 (рішення власника): ШІ-сервіси окремо від підписок.
+// `delivery` додано 2026-12-16 (рішення власника): пошта й курʼєри.
 const NEW_IDS = [
   "telecom",
   "home",
   "pets",
   "gifts",
   "ai",
+  "delivery",
   "p2p_transfer",
 ] as const;
 
@@ -69,6 +71,7 @@ describe("нові категорії — цілісність каталогу"
       pets: "Тварини",
       gifts: "Подарунки",
       ai: "ШІ",
+      delivery: "Пошта й доставка",
       p2p_transfer: "Перекази людям",
     });
   });
