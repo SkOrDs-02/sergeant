@@ -68,6 +68,10 @@ function useHideOnScrollDown(): boolean {
           ? t
           : (document.scrollingElement ?? document.documentElement);
       if (!el || !t) return;
+      // Вкладений список, `textarea` чи карусель гортаються самі по собі,
+      // сторінка при цьому стоїть: рахуємо лише контейнери на пів екрана й
+      // вище (ревю PR #1912).
+      if (el.clientHeight < window.innerHeight / 2) return;
       const y = el.scrollTop;
       const prev = last.get(t);
       last.set(t, y);

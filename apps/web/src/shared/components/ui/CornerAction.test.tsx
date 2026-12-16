@@ -180,4 +180,13 @@ describe("CornerAction: прокрутка", () => {
     matches.mockRestore();
     el.remove();
   });
+  it("прокрутка невеликого вкладеного елемента кнопку не ховає", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 120);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
 });
