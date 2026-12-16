@@ -326,3 +326,26 @@ describe("analyzeReceiptHandler", () => {
     expect(body.draft.totalKopiykas).toBe(500);
   });
 });
+
+describe("normalizeVisionResult: сума не числом і не рядком", () => {
+  // `Number({toString: 1})` кидає TypeError: такий обʼєкт легально приходить
+  // із JSON.parse, і чернетка чека падала в 500.
+  const unprintable = JSON.parse('{"toString": 1, "valueOf": 2}') as unknown;
+
+  it("обʼєкт без робочого toString у сумі дає 0, а не виняток", () => {
+    const draft = normalizeVisionResult({
+      total_kopiykas: unprintable,
+      items: [
+        { name: "Хліб", price_kopiykas: [unprintable], sum_kopiykas: true },
+      ],
+    });
+    expect(draft.totalKopiykas).toBe(0);
+    expect(draft.items[0]).toMatchObject({ priceKopiykas: 0, sumKopiykas: 0 });
+  });
+
+  it("число рядком читається, як і раніше", () => {
+    expect(
+      normalizeVisionResult({ total_kopiykas: "12345" }).totalKopiykas,
+    ).toBe(12_345);
+  });
+});

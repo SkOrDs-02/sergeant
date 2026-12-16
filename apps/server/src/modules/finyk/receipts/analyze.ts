@@ -43,7 +43,9 @@ function clamp(n: number, min: number, max: number): number {
  * `ReceiptDraftResponseSchema.parse()` кидав би — 500 замість
  * редагованої чернетки (review-фікс MAJOR). */
 function toSafeIntKopiykas(v: unknown, min: number, max: number): number {
-  const n = typeof v === "number" ? v : Number(v);
+  // Лише число чи рядок: `Number(obj)` кидає TypeError на обʼєкті з
+  // нефункційним `toString` (`{"toString": 1}` легально приходить із JSON).
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   if (!Number.isFinite(n)) return 0;
   return clamp(Math.round(n), min, max);
 }
