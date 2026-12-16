@@ -47,6 +47,7 @@ import { createSqliteKVStore } from "@sergeant/shared";
 import { addSentryBreadcrumb } from "../observability/sentry.js";
 import { logger } from "@shared/lib";
 import type { SqliteDbHandle } from "./sqlite.js";
+import { readDbOwnership } from "./dbOwnership.js";
 import {
   KV_LS_FALLBACK_JOURNAL_KEY,
   readLsFallbackJournal,
@@ -669,6 +670,9 @@ async function runBootstrap(
     sqlite: sqliteClient,
     boot: kvStoreBoot,
     ...(kvStoreCrossTab !== null ? { crossTab: kvStoreCrossTab } : {}),
+    // Чужі записи на диск пише лише власник бази: вкладка, що віддала її
+    // через «Працювати тут», на кожен із них знову відкривала б пул OPFS.
+    persistRemoteWrites: () => readDbOwnership() !== "follower",
     onWriteError: (op, key, error) => {
       logger.warn(`[kvStoreBoot] sqlite ${op} for "${key}" failed`, error);
       addSentryBreadcrumb({

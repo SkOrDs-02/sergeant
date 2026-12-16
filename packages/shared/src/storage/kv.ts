@@ -424,6 +424,12 @@ export interface SqliteKVStoreOptions {
    * comparisons stay deterministic.
    */
   readonly now?: () => number;
+  /**
+   * Чи зберігати в `sqlite` записи, що прийшли від інших вкладок по
+   * `crossTab`. За замовчуванням так. Веб передає «я лідер бази»: вкладка,
+   * що віддала базу, інакше на кожен чужий запис знову відкривала б її.
+   */
+  readonly persistRemoteWrites?: () => boolean;
 }
 
 /**
@@ -550,6 +556,8 @@ export function createSqliteKVStore(opts: SqliteKVStoreOptions): SqliteKVStore {
     fireWrite(result, op, key);
   }
 
+  const persistRemote = opts.persistRemoteWrites ?? (() => true);
+
   if (crossTab) {
     const bcHandler = (event: { data: unknown }): void => {
       if (!isBcMessage(event.data)) return;
@@ -560,11 +568,11 @@ export function createSqliteKVStore(opts: SqliteKVStoreOptions): SqliteKVStore {
       // повідомлення відправнику, тож відлуння немає.
       if (msg.t === "set") {
         boot.warmCache.set(msg.k, msg.val as string);
-        persist(msg.k, msg.val as string);
+        if (persistRemote()) persist(msg.k, msg.val as string);
         notify(msg.k, msg.val as string);
       } else {
         const had = boot.warmCache.delete(msg.k);
-        persist(msg.k, null);
+        if (persistRemote()) persist(msg.k, null);
         if (had) notify(msg.k, null);
       }
     };
