@@ -23,9 +23,12 @@ name: AI review
 # Мовчазна спроба (з 2026-12-16): рецензент тричі завершив роботу успішно, але
 # без коментаря і без вердикту (#1894, двічі #1901), щоразу допоміг один
 # перезапуск. Причину з логу не видно, бо вивід action прихований. Тому джоба
-# сама запускає рецензента ще раз, а транскрипт першої спроби кладе в артефакт
-# `ai-review-silent-*`. Репо публічне, артефакт може завантажити будь-хто з
-# акаунтом GitHub: токени з транскрипту вичищаються до завантаження.
+# сама запускає рецензента ще раз, а скорочений транскрипт першої спроби кладе
+# в артефакт `ai-review-silent-*`. Репо публічне, артефакт може завантажити
+# будь-хто з акаунтом GitHub, а рецензент має Read, тож у сирому транскрипті
+# міг би опинитися будь-який файл раннера. Тому в артефакт іде лише текст
+# рецензента, виклики інструментів і початок відповідей Agent і Bash; вміст
+# прочитаних файлів не йде, токени вичищаються.
 
 on:
   pull_request:
@@ -62,7 +65,6 @@ jobs:
       pull-requests: write
       issues: write
       statuses: write
-      id-token: write
     env:
       HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
@@ -151,9 +153,12 @@ jobs:
           claude_args: ${{ env.REVIEWER_ARGS }}
 
       # Спроба мовчазна, коли action завершився успішно, а вердикту немає.
-      # Транскрипт (повний масив повідомлень SDK) копіюємо до повтору, бо друга
-      # спроба перезапише той самий файл. Значення токенів і рядки, схожі на
-      # токени GitHub чи Anthropic, замінюємо на `***`.
+      # Транскрипт копіюємо до повтору, бо друга спроба перезапише той самий
+      # файл. Копія скорочена за білим списком: текст рецензента, назви й
+      # входи інструментів, для відповідей лише ознака помилки й довжина, а
+      # початок тексту тільки для Agent і Bash (Bash тут обмежений `gh pr` і
+      # читанням git). Значення токенів кроку, змінних ACTIONS_* і рядки,
+      # схожі на токени GitHub, Anthropic чи JWT, замінюємо на `***`.
       - name: Keep the transcript of a silent attempt
         if: ${{ !cancelled() && steps.gate.outputs.run == 'true' }}
         id: silent
@@ -168,20 +173,60 @@ jobs:
           src="${EXEC_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
           if [ -f "$src" ]; then
             mkdir -p /tmp/ai-review-silent
-            node -e '
-              const fs = require("fs");
-              const [src, dst] = process.argv.slice(1);
-              let text = fs.readFileSync(src, "utf8");
-              for (const secret of [process.env.CLAUDE_TOKEN, process.env.JOB_TOKEN]) {
-                if (secret) text = text.split(secret).join("***");
-              }
-              text = text.replace(
-                /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,})/g,
-                "***",
-              );
-              fs.writeFileSync(dst, text);
-            ' "$src" /tmp/ai-review-silent/attempt-1.json
-            echo "saved=true" >> "$GITHUB_OUTPUT"
+            if node - "$src" /tmp/ai-review-silent/attempt-1.json <<'JS'
+          const fs = require("fs");
+          const [src, dst] = process.argv.slice(2);
+          const secrets = Object.entries(process.env)
+            .filter(([name]) => /^(CLAUDE_TOKEN|JOB_TOKEN|ACTIONS_.*)$/.test(name))
+            .map(([, value]) => value)
+            .filter((value) => value && value.length >= 8)
+            .sort((a, b) => b.length - a.length);
+          const TOKEN_LIKE =
+            /gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+          const clean = (value, limit) => {
+            let text = typeof value === "string" ? value : JSON.stringify(value ?? null);
+            for (const secret of secrets) text = text.split(secret).join("***");
+            text = text.replace(TOKEN_LIKE, "***");
+            return text.length > limit ? `${text.slice(0, limit)} [ще ${text.length - limit}]` : text;
+          };
+          const toolNames = new Map();
+          const block = (part) => {
+            if (typeof part === "string") return { type: "text", text: clean(part, 4000) };
+            if (part.type === "text") return { type: "text", text: clean(part.text, 4000) };
+            if (part.type === "thinking") return { type: "thinking", text: clean(part.thinking, 4000) };
+            if (part.type === "tool_use") {
+              toolNames.set(part.id, part.name);
+              return { type: "tool_use", id: part.id, name: part.name, input: clean(part.input, 2000) };
+            }
+            if (part.type === "tool_result") {
+              const tool = toolNames.get(part.tool_use_id) ?? null;
+              const body = typeof part.content === "string" ? part.content : JSON.stringify(part.content ?? null);
+              const kept = { type: "tool_result", tool_use_id: part.tool_use_id, tool, is_error: part.is_error === true, length: body.length };
+              if (tool === "Agent" || tool === "Bash") kept.preview = clean(body, 300);
+              return kept;
+            }
+            return { type: String(part.type) };
+          };
+          const reduced = JSON.parse(fs.readFileSync(src, "utf8")).map((message) => {
+            const kept = { type: message.type };
+            for (const key of ["subtype", "model", "is_error", "num_turns", "duration_ms", "parent_tool_use_id"]) {
+              if (message[key] !== undefined && message[key] !== null) kept[key] = message[key];
+            }
+            if (message.type === "result" && message.result !== undefined) kept.result = clean(message.result, 4000);
+            const content = message.message?.content;
+            if (content !== undefined) {
+              kept.stop_reason = message.message.stop_reason ?? null;
+              kept.content = (Array.isArray(content) ? content : [content]).map(block);
+            }
+            return kept;
+          });
+          fs.writeFileSync(dst, JSON.stringify(reduced, null, 2));
+          JS
+            then
+              echo "saved=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Транскрипт мовчазної спроби не вдалося скоротити, артефакту не буде."
+            fi
           fi
           if [ "$REVIEW_OUTCOME" = "success" ]; then
             echo "::notice::Рецензент завершив без вердикту, запускаю ще раз (REVIEW.md § 9)."

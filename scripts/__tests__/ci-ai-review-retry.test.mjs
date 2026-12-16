@@ -10,8 +10,10 @@
 //      один раз і лише коли перша спроба завершилась успішно.
 //   2. Обидві спроби отримують той самий промпт і ті самі дозволені
 //      інструменти: другий виклик не має власної копії тексту.
-//   3. Транскрипт першої спроби йде в артефакт публічного репо, тому значення
-//      токенів і рядки, схожі на токени, вичищаються до завантаження.
+//   3. Транскрипт першої спроби йде в артефакт публічного репо, а рецензент
+//      має Read. Тому копія скорочена за білим списком: вміст прочитаних
+//      файлів не йде взагалі, токени і JWT вичищаються, а джоба не має
+//      `id-token: write`.
 //
 // Скрипти кроків беруться з воркфлоу і виконуються як є; підмінюються лише
 // шляхи в `/tmp`. Парсер рядковий і без залежностей, як у сусідніх ci-*-тестах.
@@ -180,7 +182,13 @@ function silentScript(dir) {
     .replaceAll("/tmp/ai-review-silent", join(dir, "silent"));
 }
 
-function runSilent({ verdict, transcript, outcome, viaOutput = false }) {
+function runSilent({
+  verdict,
+  transcript,
+  outcome,
+  viaOutput = false,
+  extraEnv = {},
+}) {
   const box = sandbox();
   const runnerTemp = join(box.dir, "runner-temp");
   execFileSync("mkdir", ["-p", runnerTemp]);
@@ -198,6 +206,7 @@ function runSilent({ verdict, transcript, outcome, viaOutput = false }) {
     REVIEW_OUTCOME: outcome,
     CLAUDE_TOKEN: "sk-ant-oat01-EXACTVALUEOFTHESECRET0123456789",
     JOB_TOKEN: "ghs_EXACTJOBTOKEN0123456789abcdefghij",
+    ...extraEnv,
   });
   const saved = join(box.dir, "silent", "attempt-1.json");
   const result = {
@@ -208,11 +217,13 @@ function runSilent({ verdict, transcript, outcome, viaOutput = false }) {
   return result;
 }
 
+const RESULT = JSON.stringify([{ type: "result", subtype: "success" }]);
+
 test("вердикт pass або fail: ні транскрипту, ні повтору", () => {
   for (const verdict of ["pass\n", " fail \n"]) {
     const { output, saved } = runSilent({
       verdict,
-      transcript: "[]",
+      transcript: RESULT,
       outcome: "success",
     });
     assert.equal(output, "");
@@ -224,21 +235,23 @@ test("немає вердикту після успішної спроби: тр
   for (const verdict of [undefined, "", "maybe\n"]) {
     const { output, saved } = runSilent({
       verdict,
-      transcript: '[{"type":"result"}]',
+      transcript: RESULT,
       outcome: "success",
     });
     assert.equal(output, "saved=true\nretry=true\n");
-    assert.equal(saved, '[{"type":"result"}]');
+    assert.deepEqual(JSON.parse(saved), [
+      { type: "result", subtype: "success" },
+    ]);
   }
 });
 
 test("action впав: транскрипт зберігається, повтору немає", () => {
   const { output, saved } = runSilent({
-    transcript: "[]",
+    transcript: RESULT,
     outcome: "failure",
   });
   assert.equal(output, "saved=true\n");
-  assert.equal(saved, "[]");
+  assert.notEqual(saved, null);
 });
 
 test("транскрипту немає: повтор усе одно йде", () => {
@@ -247,37 +260,190 @@ test("транскрипту немає: повтор усе одно йде", (
   assert.equal(saved, null);
 });
 
+test("зіпсований транскрипт: артефакту немає, повтор іде", () => {
+  const { output, saved } = runSilent({
+    transcript: "{не json",
+    outcome: "success",
+  });
+  assert.equal(output, "retry=true\n");
+  assert.equal(saved, null);
+});
+
 test("шлях транскрипту береться з виходу action, коли він є", () => {
   const { output, saved } = runSilent({
-    transcript: '["from output"]',
+    transcript: RESULT,
     outcome: "success",
     viaOutput: true,
   });
   assert.equal(output, "saved=true\nretry=true\n");
-  assert.equal(saved, '["from output"]');
+  assert.notEqual(saved, null);
 });
 
-test("токени вичищаються з транскрипту", () => {
-  const transcript = JSON.stringify([
-    { text: "claude sk-ant-oat01-EXACTVALUEOFTHESECRET0123456789 end" },
-    { text: "job ghs_EXACTJOBTOKEN0123456789abcdefghij end" },
-    {
-      text: "url https://x-access-token:ghs_OTHERTOKEN0123456789abcdefghijkl@github.com/o/r",
+// Несправжній JWT збирається на льоту, щоб сканер секретів не бачив літерала.
+const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const JWT = [
+  b64({ alg: "RS256" }),
+  b64({ sub: "repo:owner/repo" }),
+  "c2ln",
+].join(".");
+
+/** Мовчазна спроба: рецензент читав файли, запускав лінзу і замовк. */
+const SILENT_RUN = [
+  { type: "system", subtype: "init", model: "claude-sonnet-5-5", cwd: "/x" },
+  {
+    type: "assistant",
+    message: {
+      stop_reason: "tool_use",
+      content: [
+        { type: "text", text: "Читаю рубрику." },
+        {
+          type: "tool_use",
+          id: "t1",
+          name: "Read",
+          input: { file_path: "/proc/self/environ" },
+        },
+        {
+          type: "tool_use",
+          id: "t2",
+          name: "Agent",
+          input: { subagent_type: "security-reviewer", prompt: "PR 1" },
+        },
+        {
+          type: "tool_use",
+          id: "t3",
+          name: "Bash",
+          input: { command: "gh pr view 1 --json title" },
+        },
+      ],
     },
-    { text: "pat github_pat_11ABCDEFG0123456789_abcdefghijklmnop end" },
-    { text: "other sk-ant-api03-ANOTHERKEY0123456789abcdef end" },
-    { text: "звичайний текст: ghost_story, sk-ant, ghp_short" },
+  },
+  {
+    type: "user",
+    message: {
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "t1",
+          content: `ACTIONS_ID_TOKEN_REQUEST_TOKEN=${JWT}\0SECRET_FILE_BODY`,
+        },
+        {
+          type: "tool_result",
+          tool_use_id: "t2",
+          content: [{ type: "text", text: "Async agent launched" }],
+        },
+        {
+          type: "tool_result",
+          tool_use_id: "t3",
+          is_error: true,
+          content: `denied ghs_OTHERTOKEN0123456789abcdefghijkl ${JWT}`,
+        },
+      ],
+    },
+  },
+  {
+    type: "assistant",
+    message: {
+      stop_reason: "end_turn",
+      content: [
+        {
+          type: "text",
+          text: "Чекаю лінзи. sk-ant-oat01-EXACTVALUEOFTHESECRET0123456789 ghs_EXACTJOBTOKEN0123456789abcdefghij github_pat_11ABCDEFG0123456789_abcdefghijklmnop ghost_story sk-ant ghp_short",
+        },
+      ],
+    },
+  },
+  {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 11,
+    duration_ms: 42441,
+    result: "Чекаю лінзи.",
+    total_cost_usd: 0.36,
+  },
+];
+
+test("у копію йде текст рецензента і виклики, а не вміст прочитаних файлів", () => {
+  const { saved } = runSilent({
+    transcript: JSON.stringify(SILENT_RUN),
+    outcome: "success",
+    extraEnv: { ACTIONS_RESULTS_URL: "https://results.example/SECRETPATH" },
+  });
+  const messages = JSON.parse(saved);
+  assert.deepEqual(messages[0], {
+    type: "system",
+    subtype: "init",
+    model: "claude-sonnet-5-5",
+  });
+  const [text, read, agent, bashCall] = messages[1].content;
+  assert.deepEqual(text, { type: "text", text: "Читаю рубрику." });
+  assert.equal(read.name, "Read");
+  assert.equal(read.input, '{"file_path":"/proc/self/environ"}');
+  assert.equal(agent.name, "Agent");
+  assert.equal(bashCall.input, '{"command":"gh pr view 1 --json title"}');
+  assert.equal(messages[1].stop_reason, "tool_use");
+
+  const [readResult, agentResult, bashResult] = messages[2].content;
+  assert.deepEqual(Object.keys(readResult).sort(), [
+    "is_error",
+    "length",
+    "tool",
+    "tool_use_id",
+    "type",
   ]);
-  const { saved } = runSilent({ transcript, outcome: "success" });
+  assert.equal(readResult.tool, "Read");
+  assert.ok(agentResult.preview.includes("Async agent launched"));
+  assert.equal(bashResult.is_error, true);
+  assert.equal(bashResult.preview, "denied *** ***");
+
+  assert.equal(messages[3].stop_reason, "end_turn");
+  assert.equal(
+    messages[3].content[0].text,
+    "Чекаю лінзи. *** *** *** ghost_story sk-ant ghp_short",
+  );
+  assert.deepEqual(messages[4], {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 11,
+    duration_ms: 42441,
+    result: "Чекаю лінзи.",
+  });
+
   for (const leaked of [
+    "SECRET_FILE_BODY",
+    "eyJ",
     "EXACTVALUEOFTHESECRET",
     "EXACTJOBTOKEN",
     "OTHERTOKEN",
     "github_pat_11",
-    "ANOTHERKEY",
   ]) {
-    assert.ok(!saved.includes(leaked), `${leaked} має бути вичищено`);
+    assert.ok(!saved.includes(leaked), `${leaked} не має потрапити в копію`);
   }
-  assert.ok(saved.includes("звичайний текст: ghost_story, sk-ant, ghp_short"));
-  assert.doesNotThrow(() => JSON.parse(saved));
+});
+
+test("значення змінних ACTIONS_* вичищаються, довгий текст обрізається", () => {
+  const transcript = JSON.stringify([
+    {
+      type: "assistant",
+      message: {
+        content: [
+          { type: "text", text: "url https://results.example/SECRETPATH end" },
+          { type: "text", text: "я".repeat(5000) },
+        ],
+      },
+    },
+  ]);
+  const { saved } = runSilent({
+    transcript,
+    outcome: "success",
+    extraEnv: { ACTIONS_RESULTS_URL: "https://results.example/SECRETPATH" },
+  });
+  const [message] = JSON.parse(saved);
+  assert.equal(message.content[0].text, "url *** end");
+  assert.equal(message.content[1].text, `${"я".repeat(4000)} [ще 1000]`);
+});
+
+test("джоба рецензента не має id-token: write", () => {
+  assert.ok(!AI_REVIEW.includes("id-token"));
 });
