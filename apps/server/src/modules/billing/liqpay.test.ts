@@ -173,6 +173,23 @@ describe("liqpay processWebhook", () => {
     expect(cancel).toBeDefined();
   });
 
+  it("unsubscribe не скасовує одразу: ставить cancel_at_period_end, canceled лише коли період минув", async () => {
+    const { pool, calls } = mockPool();
+    await liqpayProvider.processWebhook(
+      pool,
+      encodeData({
+        status: "unsubscribed",
+        action: "unsubscribe",
+        order_id: orderId,
+      }),
+    );
+    const upd = calls.find((c) => c.sql.includes("UPDATE subscriptions"));
+    expect(upd?.sql).toContain("cancel_at_period_end = TRUE");
+    expect(upd?.sql).toMatch(
+      /status = CASE\s+WHEN current_period_end IS NULL OR current_period_end <= NOW\(\)\s+THEN 'canceled'\s+ELSE status\s+END/,
+    );
+  });
+
   it("marks past_due on a recurring failure", async () => {
     const { pool, calls } = mockPool();
     const data = encodeData({
@@ -256,7 +273,7 @@ describe("liqpay processWebhook", () => {
     const dedup = calls.find((c) =>
       c.sql.includes("INSERT INTO billing_webhook_events"),
     );
-    expect(dedup?.params?.[0]).toBe("7777");
+    expect(dedup?.params?.[0]).toBe("7777:success");
   });
 
   it("still processes an unsubscribe confirmation without payment_id", async () => {
@@ -650,6 +667,139 @@ describe("liqpay processWebhook — скасування раніше за succe
     expect(calls.some((c) => c.sql.includes("INSERT INTO subscriptions"))).toBe(
       true,
     );
+  });
+});
+
+/**
+ * Дедуп-ключ був голим `payment_id`, тож pending-callback
+ * (`3ds_verify`) з тим самим `payment_id` ковтав подальший `success`, а
+ * `reversed` після `success` губився. Ключ тепер `payment_id:status`.
+ */
+describe("liqpay processWebhook — дедуп-ключ включає статус", () => {
+  const userId = "usr_dedup";
+  const orderId = encodeOrderId(userId);
+
+  /** Мок зі сховищем `billing_webhook_events`, що чесно рахує конфлікти. */
+  function dedupPool(legacy: { eventId: string; eventType: string }[] = []) {
+    const keys = new Set<string>();
+    const calls: { sql: string; params: unknown[] | undefined }[] = [];
+    const query = vi.fn(async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params });
+      if (TX_KEYWORDS.includes(sql)) return { rowCount: 0, rows: [] };
+      if (sql.includes("INSERT INTO billing_webhook_events")) {
+        const eventId = String(params?.[0]);
+        const eventType = String(params?.[1]);
+        const legacyRef = params?.[3];
+        const legacyHit = legacy.some(
+          (l) => l.eventId === legacyRef && l.eventType === eventType,
+        );
+        if (keys.has(eventId) || legacyHit) return { rowCount: 0, rows: [] };
+        keys.add(eventId);
+        return { rowCount: 1, rows: [{ id: keys.size }] };
+      }
+      if (sql.includes("FROM billing_webhook_events")) {
+        return { rowCount: 0, rows: [] };
+      }
+      return { rowCount: 1, rows: [] };
+    });
+    const client = { query, release: vi.fn() };
+    return {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      pool: { query, connect: vi.fn().mockResolvedValue(client) } as any,
+      calls,
+    };
+  }
+
+  const upserts = (calls: { sql: string }[]) =>
+    calls.filter((c) => c.sql.includes("INSERT INTO subscriptions")).length;
+
+  it("success з тим самим payment_id після 3ds_verify активує підписку", async () => {
+    const { pool, calls } = dedupPool();
+    await liqpayProvider.processWebhook(
+      pool,
+      encodeData({
+        status: "3ds_verify",
+        action: "subscribe",
+        order_id: orderId,
+        payment_id: 7001,
+      }),
+    );
+    expect(upserts(calls)).toBe(0);
+    await liqpayProvider.processWebhook(
+      pool,
+      encodeData({
+        status: "success",
+        action: "subscribe",
+        order_id: orderId,
+        payment_id: 7001,
+      }),
+    );
+    expect(upserts(calls)).toBe(1);
+  });
+
+  it("reversed після success з тим самим payment_id не губиться", async () => {
+    const { pool } = dedupPool();
+    loggerMock.warn.mockClear();
+    for (const status of ["success", "reversed"]) {
+      await liqpayProvider.processWebhook(
+        pool,
+        encodeData({
+          status,
+          action: "regular",
+          order_id: orderId,
+          payment_id: 7002,
+        }),
+      );
+    }
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: "liqpay_payment_reversed",
+        paymentId: "7002",
+      }),
+    );
+  });
+
+  it("повторна доставка того самого payment_id:status лишається дублем", async () => {
+    const { pool, calls } = dedupPool();
+    const data = encodeData({
+      status: "success",
+      action: "regular",
+      order_id: orderId,
+      payment_id: 7003,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    await liqpayProvider.processWebhook(pool, data);
+    expect(upserts(calls)).toBe(1);
+  });
+
+  it("рядок зі старим ключем (голий payment_id, той самий тип) лишається дублем після деплою", async () => {
+    const { pool, calls } = dedupPool([
+      { eventId: "7004", eventType: "regular:success" },
+    ]);
+    await liqpayProvider.processWebhook(
+      pool,
+      encodeData({
+        status: "success",
+        action: "regular",
+        order_id: orderId,
+        payment_id: 7004,
+      }),
+    );
+    expect(upserts(calls)).toBe(0);
+  });
+
+  it("unsubscribe-підтвердження без payment_id дедупиться за order_id:status:action", async () => {
+    const { pool, calls } = dedupPool();
+    const data = encodeData({
+      status: "unsubscribed",
+      action: "unsubscribe",
+      order_id: orderId,
+    });
+    await liqpayProvider.processWebhook(pool, data);
+    const insert = calls.find((c) =>
+      c.sql.includes("INSERT INTO billing_webhook_events"),
+    );
+    expect(insert?.params?.[0]).toBe(`${orderId}:unsubscribed:unsubscribe`);
   });
 });
 

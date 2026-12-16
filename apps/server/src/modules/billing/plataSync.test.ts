@@ -88,7 +88,7 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
     expect(confirm).toBeDefined();
   });
 
-  it("a failureDescription in walletData marks past_due with a fresh 3-day grace", async () => {
+  it("a failureDescription in walletData marks past_due with a 3-day grace in grace_period_ends_at", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -102,10 +102,7 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
         ),
       ),
     );
-    // No prior current_period_end (or already-past) → the read returns null.
-    const { pool, calls } = mockPool([
-      { match: "SELECT current_period_end", response: { rows: [] } },
-    ]);
+    const { pool, calls } = mockPool([]);
 
     const before = Date.now();
     await reconcileSubscription(pool, {
@@ -113,13 +110,19 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
       subscription_id: "s2_2",
     });
 
-    const shift = calls.find(
+    const pastDue = calls.find(
       (c) =>
         c.sql.includes("UPDATE subscriptions") &&
-        c.sql.includes("current_period_end = $3"),
+        c.sql.includes("status = 'past_due'"),
     );
-    expect(shift).toBeDefined();
-    const params = shift?.params as [string, string, Date];
+    expect(pastDue).toBeDefined();
+    // Кінець грейсу лежить у grace_period_ends_at; current_period_end не
+    // чіпаємо, інакше getUserPlan додасть ще 3 дні (6 замість 3).
+    expect(pastDue?.sql).toContain(
+      "grace_period_ends_at = COALESCE(grace_period_ends_at, $3)",
+    );
+    expect(pastDue?.sql).not.toMatch(/current_period_end\s*=/);
+    const params = pastDue?.params as [string, string, Date];
     expect(params[0]).toBe("usr_2");
     expect(params[1]).toBe("s2_2");
     const graceMs = params[2].getTime() - before;
@@ -127,7 +130,7 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
     expect(graceMs).toBeLessThan(3.1 * 24 * 60 * 60 * 1000);
   });
 
-  it("a second past_due tick does NOT shift the date again when the grace window is still open", async () => {
+  it("повторна невдача не поновлює грейс: перша дата grace_period_ends_at зберігається через COALESCE", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -140,31 +143,45 @@ describe("reconcileSubscription — subscription/status is the arbiter", () => {
         ),
       ),
     );
-    const future = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
-    const { pool, calls } = mockPool([
-      {
-        match: "SELECT current_period_end",
-        response: { rows: [{ current_period_end: future }] },
-      },
-    ]);
+    const { pool, calls } = mockPool([]);
 
     await reconcileSubscription(pool, {
       user_id: "usr_3",
       subscription_id: "s2_3",
     });
 
-    const dateShiftingUpdate = calls.find(
-      (c) =>
-        c.sql.includes("UPDATE subscriptions") &&
-        c.sql.includes("current_period_end = $2"),
+    const updates = calls.filter((c) => c.sql.includes("UPDATE subscriptions"));
+    expect(updates).toHaveLength(1);
+    expect(updates[0]?.sql).toContain("COALESCE(grace_period_ends_at, $3)");
+    expect(updates[0]?.sql).not.toMatch(/current_period_end\s*=/);
+  });
+
+  it("status=active без nextChargeDate не затирає наявний current_period_end і скидає грейс", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ subscriptionId: "s2_7", status: "active" }),
+          ),
+        ),
     );
-    expect(dateShiftingUpdate).toBeUndefined();
-    const statusOnlyUpdate = calls.find(
-      (c) =>
-        c.sql.includes("UPDATE subscriptions") &&
-        c.sql.includes("status = 'past_due'"),
+    const { pool, calls } = mockPool([]);
+
+    await reconcileSubscription(pool, {
+      user_id: "usr_7",
+      subscription_id: "s2_7",
+    });
+
+    const upsert = calls.find((c) =>
+      c.sql.includes("INSERT INTO subscriptions"),
     );
-    expect(statusOnlyUpdate).toBeDefined();
+    expect(upsert?.params?.[2]).toBeNull();
+    expect(upsert?.sql).toContain(
+      "current_period_end = COALESCE(EXCLUDED.current_period_end, subscriptions.current_period_end)",
+    );
+    expect(upsert?.sql).toContain("grace_period_ends_at = NULL");
   });
 
   it("an unrecognized status value does not throw and leaves subscriptions untouched", async () => {
@@ -515,6 +532,7 @@ describe("applyPastDue — юзер із кількома plata-рядками",
     provider: string;
     status: string;
     current_period_end: string | null;
+    grace_period_ends_at?: string | null;
     updated_at: number;
     /** id підписки, яку тримає рядок; `applyPastDue` скоупиться по ньому (data-21). */
     provider_subscription_id?: string;
@@ -542,17 +560,6 @@ describe("applyPastDue — юзер із кількома plata-рядками",
         (!scopedToSubscription || r.provider_subscription_id === params?.[1]) &&
         (!scopedToActive || ACTIVE_SET.includes(r.status));
 
-      if (sql.includes("SELECT current_period_end")) {
-        let hits = rows.filter(matches);
-        if (sql.includes("ORDER BY updated_at DESC")) {
-          hits = [...hits].sort((a, b) => b.updated_at - a.updated_at);
-        }
-        if (sql.includes("LIMIT 1")) hits = hits.slice(0, 1);
-        return {
-          rows: hits.map((r) => ({ current_period_end: r.current_period_end })),
-        };
-      }
-
       if (sql.includes("UPDATE subscriptions")) {
         const hits = rows.filter(matches);
         // Частковий унікальний індекс перевіряється до застосування —
@@ -569,8 +576,8 @@ describe("applyPastDue — юзер із кількома plata-рядками",
         }
         for (const r of hits) {
           r.status = "past_due";
-          if (sql.includes("current_period_end = $3")) {
-            r.current_period_end = (params?.[2] as Date).toISOString();
+          if (sql.includes("COALESCE(grace_period_ends_at, $3)")) {
+            r.grace_period_ends_at ??= (params?.[2] as Date).toISOString();
           }
         }
         return { rows: [] };
@@ -627,17 +634,16 @@ describe("applyPastDue — юзер із кількома plata-рядками",
     expect(canceled.current_period_end).toBeNull();
   });
 
-  it("читає грейс із рядка, що тримає ентайтлмент, а не з першого-ліпшого", async () => {
+  it("пише грейс лише в рядок, що тримає ентайтлмент, і не чіпає current_period_end", async () => {
     stubFailureFetch();
-    // Скасований рядок має грейс у майбутньому і СТАРШИЙ updated_at —
-    // без фільтра і ORDER BY саме він приїжджав у rows[0].
+    const canceledEnd = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000,
+    ).toISOString();
     const canceled: FakeRow = {
       user_id: "usr_pick",
       provider: "plata",
       status: "canceled",
-      current_period_end: new Date(
-        Date.now() + 10 * 24 * 60 * 60 * 1000,
-      ).toISOString(),
+      current_period_end: canceledEnd,
       updated_at: 5,
     };
     const active: FakeRow = {
@@ -648,7 +654,7 @@ describe("applyPastDue — юзер із кількома plata-рядками",
       updated_at: 1,
       provider_subscription_id: "s2_multi",
     };
-    const { pool, calls } = tablePool([canceled, active]);
+    const { pool } = tablePool([canceled, active]);
 
     const before = Date.now();
     await reconcileSubscription(pool, {
@@ -656,20 +662,44 @@ describe("applyPastDue — юзер із кількома plata-рядками",
       subscription_id: "s2_multi",
     });
 
-    // Грейс відкривається вперше → зсув дати має статись.
-    const shift = calls.find(
-      (c) =>
-        c.sql.includes("UPDATE subscriptions") &&
-        c.sql.includes("current_period_end = $3"),
-    );
-    expect(shift).toBeDefined();
     expect(active.status).toBe("past_due");
-    const graceMs = new Date(active.current_period_end!).getTime() - before;
+    expect(active.current_period_end).toBeNull();
+    const graceMs = new Date(active.grace_period_ends_at!).getTime() - before;
     expect(graceMs).toBeGreaterThan(2.9 * 24 * 60 * 60 * 1000);
     expect(graceMs).toBeLessThan(3.1 * 24 * 60 * 60 * 1000);
+    expect(canceled.status).toBe("canceled");
+    expect(canceled.current_period_end).toBe(canceledEnd);
+    expect(canceled.grace_period_ends_at).toBeUndefined();
   });
 
-  it("SELECT звужений до активного набору з ORDER BY/LIMIT, обидва UPDATE — теж", async () => {
+  it("другий тік невдачі лишає першу дату грейсу (не поновлює)", async () => {
+    stubFailureFetch();
+    const active: FakeRow = {
+      user_id: "usr_renew",
+      provider: "plata",
+      status: "active",
+      current_period_end: null,
+      updated_at: 1,
+      provider_subscription_id: "s2_multi",
+    };
+    const { pool } = tablePool([active]);
+
+    await reconcileSubscription(pool, {
+      user_id: "usr_renew",
+      subscription_id: "s2_multi",
+    });
+    const first = active.grace_period_ends_at;
+    expect(first).toBeTruthy();
+
+    await new Promise((r) => setTimeout(r, 5));
+    await reconcileSubscription(pool, {
+      user_id: "usr_renew",
+      subscription_id: "s2_multi",
+    });
+    expect(active.grace_period_ends_at).toBe(first);
+  });
+
+  it("UPDATE звужений до активного набору і до підписки", async () => {
     stubFailureFetch();
     const { pool, calls } = tablePool([
       {
@@ -686,18 +716,11 @@ describe("applyPastDue — юзер із кількома plata-рядками",
       subscription_id: "s2_multi",
     });
 
-    const select = calls.find((c) =>
-      c.sql.includes("SELECT current_period_end"),
-    );
-    expect(select?.sql).toContain(
-      "status IN ('active', 'trialing', 'past_due')",
-    );
-    expect(select?.sql).toContain("ORDER BY updated_at DESC");
-    expect(select?.sql).toContain("LIMIT 1");
-    for (const c of calls.filter((x) =>
-      x.sql.includes("UPDATE subscriptions"),
-    )) {
+    const updates = calls.filter((x) => x.sql.includes("UPDATE subscriptions"));
+    expect(updates.length).toBeGreaterThan(0);
+    for (const c of updates) {
       expect(c.sql).toContain("status IN ('active', 'trialing', 'past_due')");
+      expect(c.sql).toContain("provider_subscription_id = $2");
     }
   });
 });

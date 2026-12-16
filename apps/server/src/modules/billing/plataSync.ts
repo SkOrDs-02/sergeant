@@ -198,7 +198,8 @@ async function applyActive(
          END,
          provider = 'plata',
          provider_subscription_id = EXCLUDED.provider_subscription_id,
-         current_period_end = EXCLUDED.current_period_end,
+         current_period_end = COALESCE(EXCLUDED.current_period_end, subscriptions.current_period_end),
+         grace_period_ends_at = NULL,
          updated_at = NOW()`,
       [row.user_id, row.subscription_id, nextChargeDate],
     );
@@ -225,20 +226,25 @@ async function applyActive(
 }
 
 /**
- * Грейс — рівно один раз за цикл: якщо `current_period_end` уже в
- * майбутньому (попередній грейс ще не спливов), дату не зсуваємо вдруге.
- * Read-then-write (не одна CASE-UPDATE) навмисно: звірка сама read-only й
- * ідемпотентна (не рухає гроші), тож гонки тут нема — а два прогони з
- * ідентичним DB-станом дають ідентичний результат.
+ * Грейс — рівно один раз за цикл, 3 дні від першої невдачі. Кінець грейсу
+ * пишемо в `grace_period_ends_at`, а `current_period_end` не чіпаємо: інакше
+ * `getUserPlan` (`COALESCE(grace_period_ends_at, current_period_end + 3 дні)`)
+ * додавав би ще 3 дні поверх зсунутої дати, а кожен наступний тік, щойно
+ * вікно спливло, відкривав би нове.
+ *
+ * `COALESCE(grace_period_ends_at, $3)` робить запис ідемпотентним: наступні
+ * тіки під час невдачі лишають першу дату, тож грейс не поновлюється. Нова
+ * успішна оплата (`applyActive`) повертає `status = 'active'`, і
+ * `getUserPlan` для `active` колонку не читає.
  *
  * Кілька plata-рядків у одного юзера — норма: скасовані нікуди не діваються
  * (частковий унікальний індекс `subscriptions_user_active_idx` стереже лише
- * активний набір). Тому і SELECT, і обидва UPDATE фільтрують саме той рядок,
- * що зараз тримає ентайтлмент. Без фільтра дунінг бив по ВСІХ рядках юзера і
- * давав одне з двох: або воскрешав скасований рядок у `past_due` (для
- * `getUserPlan` = активний доступ), або штовхав два рядки одночасно в
- * частковий унікальний індекс → 23505, який `reconcileSubscription` ковтає
- * своїм catch — і дунінг тихо не застосовувався взагалі.
+ * активний набір). Тому UPDATE фільтрує саме той рядок, що зараз тримає
+ * ентайтлмент. Без фільтра дунінг бив по ВСІХ рядках юзера і давав одне з
+ * двох: або воскрешав скасований рядок у `past_due` (для `getUserPlan` =
+ * активний доступ), або штовхав два рядки одночасно в частковий унікальний
+ * індекс → 23505, який `reconcileSubscription` ковтає своїм catch — і
+ * дунінг тихо не застосовувався взагалі.
  */
 async function applyPastDue(
   pool: Pool,
@@ -248,42 +254,17 @@ async function applyPastDue(
   // Скоуп - ЛИШЕ рядок, що тримає саме цю підписку: у користувача може бути
   // кілька plata-підписок (1:N, data-21), і невдача НЕоплаченого другого
   // checkout-у не має переводити в дунінг живу першу.
-  const { rows } = await pool.query<{
-    current_period_end: Date | string | null;
-  }>(
-    `SELECT current_period_end FROM subscriptions
+  const graceUntil = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
+  await pool.query(
+    `UPDATE subscriptions
+        SET status = 'past_due',
+            grace_period_ends_at = COALESCE(grace_period_ends_at, $3),
+            updated_at = NOW()
       WHERE user_id = $1 AND provider = 'plata'
         AND provider_subscription_id = $2
-        AND status IN ('active', 'trialing', 'past_due')
-      ORDER BY updated_at DESC
-      LIMIT 1`,
-    [userId, subscriptionId],
+        AND status IN ('active', 'trialing', 'past_due')`,
+    [userId, subscriptionId, graceUntil],
   );
-  const currentPeriodEnd = rows[0]?.current_period_end
-    ? new Date(rows[0].current_period_end)
-    : null;
-  const alreadyGraced =
-    currentPeriodEnd !== null && currentPeriodEnd.getTime() > Date.now();
-  if (alreadyGraced) {
-    await pool.query(
-      `UPDATE subscriptions
-          SET status = 'past_due', updated_at = NOW()
-        WHERE user_id = $1 AND provider = 'plata'
-          AND provider_subscription_id = $2
-          AND status IN ('active', 'trialing', 'past_due')`,
-      [userId, subscriptionId],
-    );
-  } else {
-    const graceUntil = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
-    await pool.query(
-      `UPDATE subscriptions
-          SET status = 'past_due', current_period_end = $3, updated_at = NOW()
-        WHERE user_id = $1 AND provider = 'plata'
-          AND provider_subscription_id = $2
-          AND status IN ('active', 'trialing', 'past_due')`,
-      [userId, subscriptionId, graceUntil],
-    );
-  }
   billingRecurringChargeTotal.inc({ provider: "plata", result: "past_due" });
 }
 
