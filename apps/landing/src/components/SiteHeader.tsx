@@ -36,7 +36,7 @@ const MOBILE_GROUPS = [
     ],
   },
   {
-    label: "Про продукт",
+    label: "Проєкт",
     items: [
       { href: "/obitsyanky", label: "Що обіцяю" },
       { href: "/stan", label: "Доповідь про стан" },

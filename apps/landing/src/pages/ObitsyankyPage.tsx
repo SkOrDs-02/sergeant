@@ -130,7 +130,7 @@ export default function ObitsyankyPage() {
 
       <div className="mt-12 border-t-2 border-foreground-strong pt-8">
         <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
-          Що можна перевірити вже зараз
+          Що перевірити, коли отримаєш доступ
         </h2>
         <ul className="mt-5 flex max-w-2xl flex-col gap-3">
           {CHECKS.map((check) => (

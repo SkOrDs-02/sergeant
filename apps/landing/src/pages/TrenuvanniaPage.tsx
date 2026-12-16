@@ -4,7 +4,6 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 
 const METRICS = [
   "Тоннаж: вага × повторення за тренування і за тиждень.",
@@ -28,7 +27,6 @@ const NOT_YET = [
   "Не враховує оцінку зусилля у втомі: пʼять підходів на межі й пʼять упівсили дають однакову втому.",
   "Не діагностує й не лікує. Позначка болю лише прибирає навантаження з порад.",
   "Не нагадує про забуту позначку. Зона, яку ти позначив і не зняв, мовчки лишається поза порадами.",
-  MOBILE_CLAIM_SHORT,
 ];
 
 export default function TrenuvanniaPage() {
@@ -131,10 +129,10 @@ export default function TrenuvanniaPage() {
           сухожилля, поперек і шийний відділ.
         </p>
         <p className={body}>
-          Кожна вправа каталогу знає, які зони навантажує, і позначка прибирає
-          всі вправи, що їх зачіпають, за мʼязом або за зоною. Без зон біль у
-          плечі довелось би записати як передню дельту, і жим лежачи лишився б у
-          порадах.
+          Для кожної вправи каталогу розмічено зони навантаження, і позначка
+          прибирає всі вправи, що їх зачіпають, за мʼязом або за зоною. Без зон
+          біль у плечі довелось би записати як передню дельту, і жим лежачи
+          лишився б у порадах.
         </p>
         <h3 className={h3}>На практиці</h3>
         <ul className="mt-4 flex max-w-2xl flex-col gap-3">

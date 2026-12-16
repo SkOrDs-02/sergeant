@@ -17,7 +17,7 @@ export default function GuideKilkaBankivPage() {
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "Article",
-      headline: "Як звести витрати докупи, якщо карти в кількох банках",
+      headline: "Як звести витрати докупи, якщо картки в кількох банках",
       inLanguage: "uk",
       dateModified: ROUTE_META["/guides/kilka-bankiv"].lastmod,
       author: AUTHOR_JSON_LD,
@@ -36,7 +36,7 @@ export default function GuideKilkaBankivPage() {
             Гайди <span className="font-sans">·</span> Фінанси
           </p>
           <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
-            Як звести витрати докупи, якщо карти в кількох банках
+            Як звести витрати докупи, якщо картки в кількох банках
           </h1>
           <p className="mt-4 text-sm text-subtle">
             Оновлено{" "}
@@ -51,7 +51,7 @@ export default function GuideKilkaBankivPage() {
             Коротка відповідь
           </p>
           <p className="mt-3 leading-relaxed text-ink-text">
-            Автоматично операції присилає лише Monobank. Решта карт заводиться
+            Автоматично операції надсилає лише Monobank. Решта карток додається
             випискою файлом: раз на місяць вивантажуєш CSV або XLSX з
             інтернет-банку і завантажуєш у Фінік. Свіжі операції можна додати й
             скріном банкінгу. Витрати з усіх банків опиняються в одній стрічці.
@@ -67,7 +67,7 @@ export default function GuideKilkaBankivPage() {
             підключень у Фініку немає.
           </p>
           <p className="mt-4 leading-relaxed text-muted">
-            Другу карту не доведеться забивати руками: вона заходить випискою.
+            Другу картку не доведеться вводити вручну: вона додається випискою.
           </p>
         </section>
 
@@ -109,10 +109,11 @@ export default function GuideKilkaBankivPage() {
         <section>
           <h2 className={h2}>Що робити з готівкою і переказами між своїми</h2>
           <p className="mt-4 leading-relaxed text-muted">
-            Готівку закриває фото чека. Переказ між своїми картками – найчастіша
-            причина подвійного рахунку: сума виходить з однієї карти, заходить
-            на іншу і виглядає як витрата плюс дохід. Фінік пробує впізнати такі
-            пари сам, остаточне рішення за тобою в таблиці перевірки.
+            Готівку можна записати з фото чека. Переказ між своїми картками –
+            найчастіша причина подвійного рахунку: сума виходить з однієї карти,
+            заходить на іншу і виглядає як витрата плюс дохід. Фінік пробує
+            впізнати такі пари сам, остаточне рішення за тобою в таблиці
+            перевірки.
           </p>
         </section>
 

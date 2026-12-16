@@ -1,14 +1,13 @@
 import SiteLayout from "../components/SiteLayout";
 import TelegramCta from "../components/TelegramCta";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
-import ExportClaimShort from "../components/ExportClaimShort";
 
 const GIVE = [
   // До 2026-10-08 тут стояло «на час бети відкрито й те, що потім увійде в
   // Premium», хоча тижневі ліміти Free діють і в беті. Рішення власника:
   // коротко, без обіцянки Premium (аудит сайту 2026-10-08, T5).
   "Повний доступ до всіх чотирьох модулів. Ядро безкоштовне назавжди.",
-  "Прямий канал до автора: на питання відповідаю сам",
+  "Прямий канал до автора: на питання відповідаю сам.",
 ];
 
 const ASK =
@@ -28,7 +27,13 @@ const MINI_FAQ = [
     a: (
       <>
         Попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме.{" "}
-        <ExportClaimShort />
+        <a
+          href="/vyhid"
+          className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          Як забрати свої дані
+        </a>
+        .
       </>
     ),
   },

@@ -25,7 +25,7 @@ const ASK = [
   },
   {
     q: "Що я їв сьогодні?",
-    a: "Збере записи Харчування за день і порахує КБЖВ.",
+    a: "Збере записи Їжі за день і порахує КБЖВ.",
   },
   {
     q: "Стан моїх звичок",
@@ -71,7 +71,7 @@ export default function PomichnykPage() {
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
       <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-        Поверх модулів
+        Спільний чат для всіх модулів
       </p>
       <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Сержант

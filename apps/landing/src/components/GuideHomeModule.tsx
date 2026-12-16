@@ -19,7 +19,7 @@ interface GuideHomeModuleProps {
 export default function GuideHomeModule({ href, label }: GuideHomeModuleProps) {
   return (
     <p className="mt-4 text-sm text-subtle">
-      {MODULE_PAGES.has(href) ? "Рідний модуль:" : "Докладніше:"}{" "}
+      {MODULE_PAGES.has(href) ? "Про модуль:" : "Докладніше:"}{" "}
       <a
         href={href}
         className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
