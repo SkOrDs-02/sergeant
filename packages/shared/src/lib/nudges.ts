@@ -8,6 +8,7 @@
 
 import type { DashboardModuleId } from "./dashboard";
 import { readJSON, writeJSON, type KVStore } from "../storage/kv";
+import { cachedDateTimeFormat } from "./intlCache";
 
 // ---------------------------------------------------------------------------
 // Storage keys
@@ -194,9 +195,7 @@ function todayKey(now?: Date): string {
   // Europe/Kyiv day boundary (domain invariant) — NOT UTC. A user active at
   // 01:00 Kyiv (23:00 UTC the day before) must count as "today", otherwise the
   // re-engagement gap is off by a day near midnight. `en-CA` formats YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(
-    d,
-  );
+  return cachedDateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(d);
 }
 
 /** Record the current date as last active. Call on every hub mount. */

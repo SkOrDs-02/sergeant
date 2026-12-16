@@ -383,6 +383,7 @@ function RootLayoutInner() {
     goBackOrHub,
     goToModuleSettings,
     moduleAnimClass,
+    hubPending,
   } = navigation;
 
   // Hub UI state (search, hub view tab)
@@ -558,6 +559,7 @@ function RootLayoutInner() {
     goBackOrHub,
     goToModuleSettings,
     moduleAnimClass,
+    hubPending,
     ui,
     pwaAction,
     clearPwaAction,

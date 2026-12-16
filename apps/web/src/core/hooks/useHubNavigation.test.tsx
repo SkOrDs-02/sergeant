@@ -19,6 +19,23 @@ vi.mock("../observability/posthog", () => ({
 vi.mock("../lib/recentModules", () => ({
   recordModuleOpen: vi.fn(),
 }));
+// Тримає навігацію «в польоті»: справжній data router комітить хаб
+// асинхронно, а MemoryRouter синхронно, тож без цього тест не бачить
+// піднятого `hubPending`.
+const navHold = { on: false };
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return {
+    ...actual,
+    useNavigate: () => {
+      const real = actual.useNavigate();
+      return (...args: Parameters<typeof real>) => {
+        if (navHold.on) return undefined;
+        return real(...args);
+      };
+    },
+  };
+});
 const trackEventMock = vi.fn();
 vi.mock("../observability/analytics", () => ({
   trackEvent: (...args: unknown[]) => trackEventMock(...args),
@@ -53,6 +70,7 @@ function makeWrapper(initialEntries: string[]) {
 describe("useHubNavigation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    navHold.on = false;
   });
 
   // Repro for the bug the user flagged on 2026-05-08: tapping the gear
@@ -116,6 +134,45 @@ describe("useHubNavigation", () => {
     expect(locationRef.current?.pathname).toBe("/");
     expect(result.current.activeModule).toBeNull();
     expect(result.current.moduleAnimClass).toBe("hub-enter");
+  });
+
+  it("hubPending знімається, щойно маршрут хаба закомічено", () => {
+    const { Wrapper } = makeWrapper(["/finyk"]);
+    const { result } = renderHook<HubNavigation, void>(
+      () => useHubNavigation(),
+      { wrapper: Wrapper },
+    );
+    expect(result.current.hubPending).toBe(false);
+    // MemoryRouter комітить навігацію синхронно, тож у тому ж `act`
+    // прапорець встигає і піднятись, і впасти.
+    act(() => result.current.goToHub());
+    expect(result.current.hubPending).toBe(false);
+  });
+
+  it("hubPending піднімається, поки хаб не закомічено, і падає за стелею 8 с", () => {
+    vi.useFakeTimers();
+    try {
+      navHold.on = true;
+      const { Wrapper, locationRef } = makeWrapper(["/finyk"]);
+      const { result } = renderHook<HubNavigation, void>(
+        () => useHubNavigation(),
+        { wrapper: Wrapper },
+      );
+      act(() => result.current.goToHub());
+      expect(result.current.hubPending).toBe(true);
+      expect(locationRef.current?.pathname).toBe("/finyk");
+
+      act(() => {
+        vi.advanceTimersByTime(7999);
+      });
+      expect(result.current.hubPending).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.hubPending).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("openModule виставляє модуль із маршруту", () => {

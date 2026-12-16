@@ -100,6 +100,11 @@ export interface McpError {
   issues?: string;
   /** Форма нашого запиту без значень: скільки рядків, скільки id не UUID тощо. */
   argsShape?: string;
+  /**
+   * Які тули бачить НАША сесія, коли Сільпо відповів «Tool … not found»:
+   * загальна кількість і імена з «cart». Лише ідентифікатори тул Сільпо.
+   */
+  toolsSeen?: string;
 }
 
 export type McpResult<T> =
@@ -805,6 +810,7 @@ export const McpToolDescriptorSchema = z
   .passthrough();
 export const McpToolsListSchema = z.object({
   tools: z.array(McpToolDescriptorSchema),
+  nextCursor: z.string().optional().catch(undefined),
 });
 export type McpToolsList = z.infer<typeof McpToolsListSchema>;
 

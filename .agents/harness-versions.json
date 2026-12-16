@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.31.1",
+  "current": "8.31.2",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1128,6 +1128,14 @@
       "releasedAt": "2026-12-15",
       "changes": [
         "REVIEW.md § 11: швидкий шлях відкату (без AI-ревю і ліміту розміру) лише для PR, чий діф дорівнює git revert мерж-коміту; звірку робить scripts/ci/pure-revert.mjs в auto-merge.yml"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.31.2": {
+      "releasedAt": "2026-12-16",
+      "changes": [
+        "agent-issue.yml: джоба агента лише з contents: read і токеном джоби замість токена застосунку Claude, окрема джоба gate, ширший список заборонених шляхів у publish; ai-review.yml бере REVIEW.md з main (REVIEW.md § 9, § 12)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
