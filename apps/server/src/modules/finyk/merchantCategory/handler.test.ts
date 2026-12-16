@@ -148,6 +148,34 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
+  it("надходження від компанії: ключ in:…, людина й слова надходжень skipped", async () => {
+    const res = makeRes();
+    await resolveMerchantCategoriesHandler(
+      req({
+        merchants: [
+          { description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"', kind: "income" },
+          { description: "Від: Олена Ш.", kind: "income" },
+          { description: "Від: ТОВ Ромашка, зарплата", kind: "income" },
+        ],
+      }),
+      res,
+    );
+    const body = res.body as {
+      entries: Array<{ status: string; merchantKey: string }>;
+    };
+    expect(body.entries.map((e) => e.status)).toEqual([
+      "pending",
+      "skipped",
+      "skipped",
+    ]);
+    expect(body.entries[0]?.merchantKey).toBe("in:тов інжур кепітал");
+    expect(lookupMerchantCategories).toHaveBeenCalledWith(
+      ["in:тов інжур кепітал"],
+      MERCHANT_MODEL_CATALOG_VERSION,
+    );
+    expect(schedule).toHaveBeenCalledWith("in:тов інжур кепітал");
+  });
+
   it("опис без літер дає порожній ключ і skipped", async () => {
     const res = makeRes();
     await resolveMerchantCategoriesHandler(

@@ -28,12 +28,12 @@
 import { useMemo, useSyncExternalStore } from "react";
 import {
   MERCHANT_MODEL_CATALOG_VERSION,
+  merchantModelKeyOfTransaction,
   merchantModelVerdict,
   type MerchantModelDecisions,
   type MerchantModelVerdict,
 } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import {
-  merchantKeyOfTransaction,
   type MerchantRuleIndex,
   type MerchantRuleTxLike,
 } from "@sergeant/finyk-domain/lib/merchantRules";
@@ -302,7 +302,11 @@ export function useMerchantModelVerdict(
     merchantRules,
     customCategories ?? [],
   );
-  if (verdict && !verdict.auto && dismissed.has(merchantKeyOfTransaction(tx))) {
+  if (
+    verdict &&
+    !verdict.auto &&
+    dismissed.has(merchantModelKeyOfTransaction(tx))
+  ) {
     return null;
   }
   return verdict;

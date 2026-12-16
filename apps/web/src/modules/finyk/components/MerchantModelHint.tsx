@@ -44,7 +44,7 @@ export function MerchantModelHint({
     );
   }
   const category = merchantRuleCategoryName(
-    "expense",
+    verdict.kind,
     verdict.categoryId,
     customCategories,
   );

@@ -87,6 +87,28 @@ describe("фоновий refiner мерчантів", () => {
     expect(readAskedAt()["фоп ковальчук"]).toBeTypeOf("number");
   });
 
+  it("надходження йде з kind income, витрата без поля", async () => {
+    const { refiner, resolve } = setup();
+    refiner.enqueue([
+      item("фоп ковальчук"),
+      {
+        merchantKey: "in:тов інжур кепітал",
+        description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+        mcc: null,
+        kind: "income",
+      },
+    ]);
+    await vi.runOnlyPendingTimersAsync();
+    expect(resolve.mock.calls[0]?.[0].merchants).toEqual([
+      { description: "ФОП КОВАЛЬЧУК", mcc: null },
+      {
+        description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+        mcc: null,
+        kind: "income",
+      },
+    ]);
+  });
+
   it("пачки не більші за 30", async () => {
     const { refiner, resolve } = setup();
     refiner.enqueue(

@@ -43,6 +43,8 @@ export interface MerchantAskItem {
   merchantKey: string;
   description: string;
   mcc: number | null;
+  /** Надходження від компанії (ключ `in:…`); без поля це витрата. */
+  kind?: "income";
 }
 
 export interface MerchantRefinerDeps {
@@ -150,6 +152,7 @@ export function createMerchantCategoryRefiner(
       merchants: batch.map((b) => ({
         description: b.description,
         mcc: b.mcc,
+        ...(b.kind ? { kind: b.kind } : {}),
       })),
     });
     apply(res, batch);
@@ -282,6 +285,7 @@ export function createMerchantCategoryRefiner(
             .trim()
             .slice(0, MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN),
           mcc: item.mcc,
+          ...(item.kind ? { kind: item.kind } : {}),
         });
         added = true;
       }

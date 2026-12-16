@@ -93,16 +93,17 @@ function TxRowImpl({
     merchantRules,
     customCategories as readonly unknown[],
   );
+  const modelAutoId = modelVerdict?.auto ? modelVerdict.categoryId : null;
   const cat = isIncome
     ? getIncomeCategoryForTransaction(
         tx,
-        overrideCatId,
+        overrideCatId ?? modelAutoId,
         customCategories as readonly unknown[],
         merchantRules,
       )
     : getExpenseCategoryForTransaction(
         tx,
-        overrideCatId ?? (modelVerdict?.auto ? modelVerdict.categoryId : null),
+        overrideCatId ?? modelAutoId,
         customCategories as readonly unknown[],
         merchantRules,
       );

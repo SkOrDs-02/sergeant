@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-14
+ * Last validated: 2026-12-16
  * Status: Active
  *
  * Крок 5 каскаду: коли рішення моделі діє, а коли сильніший доказ його
@@ -7,7 +7,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  incomePayerModelKey,
+  isIncomeMerchantModelKey,
   MERCHANT_MODEL_CATEGORY_IDS,
+  MERCHANT_MODEL_INCOME_CATEGORY_IDS,
   merchantKeyNeedingModel,
   merchantModelVerdict,
   type MerchantModelDecisions,
@@ -39,7 +42,7 @@ describe("merchantKeyNeedingModel", () => {
     expect(merchantKeyNeedingModel(opaque, null, null)).toBe("тов вектор плюс");
   });
 
-  it("MCC, слово, override, правило, ручний запис і дохід моделі не потребують", () => {
+  it("MCC, слово, override, правило і ручний запис моделі не потребують", () => {
     expect(
       merchantKeyNeedingModel({ ...opaque, mcc: 8043 } as never, null, null),
     ).toBe("");
@@ -57,9 +60,81 @@ describe("merchantKeyNeedingModel", () => {
     expect(
       merchantKeyNeedingModel({ ...opaque, manual: true }, null, null),
     ).toBe("");
+  });
+});
+
+describe("надходження від компаній (2026-12-16)", () => {
+  const income = {
+    id: "i1",
+    description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+    amount: 120000,
+  };
+
+  it("ключ платника береться після маркера і має префікс in:", () => {
+    expect(incomePayerModelKey('Від: ТОВ "ІНЖУР КЕПІТАЛ"')).toBe(
+      "in:тов інжур кепітал",
+    );
+    expect(incomePayerModelKey("Відправник: ФОП Коваль О.")).toBe(
+      "in:фоп коваль",
+    );
+    expect(incomePayerModelKey("ТОВ Епам Системз")).toBe("in:тов епам системз");
+    expect(merchantKeyNeedingModel(income, null, null)).toBe(
+      "in:тов інжур кепітал",
+    );
+  });
+
+  it("переказ від людини, слова надходжень і override моделі не йдуть", () => {
+    expect(incomePayerModelKey("Від: Олена Ш.")).toBe("");
+    expect(incomePayerModelKey("Переказ від Олега")).toBe("");
     expect(
-      merchantKeyNeedingModel({ ...opaque, amount: 50000 }, null, null),
+      merchantKeyNeedingModel(
+        { ...income, description: "Від: Олена Ш." },
+        null,
+        null,
+      ),
     ).toBe("");
+    expect(
+      merchantKeyNeedingModel(
+        { ...income, description: "Від: ТОВ Ромашка, зарплата" },
+        null,
+        null,
+      ),
+    ).toBe("");
+    expect(merchantKeyNeedingModel(income, "salary", null)).toBe("");
+    expect(
+      merchantKeyNeedingModel({ ...income, manual: true }, null, null),
+    ).toBe("");
+  });
+
+  it("вердикт надходження бере свій перелік і не плутається з витратою", () => {
+    const own: MerchantModelDecisions = {
+      "in:тов інжур кепітал": { categoryId: "in_assets", confidence: 0.85 },
+      "тов інжур кепітал": { categoryId: "food", confidence: 0.95 },
+    };
+    expect(merchantModelVerdict(income, own, null, null)).toEqual({
+      kind: "income",
+      categoryId: "in_assets",
+      confidence: 0.85,
+      auto: true,
+    });
+    expect(
+      merchantModelVerdict(
+        income,
+        { "in:тов інжур кепітал": { categoryId: "food", confidence: 0.9 } },
+        null,
+        null,
+      ),
+    ).toBeNull();
+    expect(MERCHANT_MODEL_INCOME_CATEGORY_IDS).not.toContain("other-income");
+    expect(MERCHANT_MODEL_INCOME_CATEGORY_IDS).not.toContain("debt-income");
+    expect(isIncomeMerchantModelKey("in:тов х")).toBe(true);
+  });
+
+  it("впевнене рішення про надходження стає виведеним записом", () => {
+    const derived = withMerchantRuleOverrides([income], {}, null, [], {
+      "in:тов інжур кепітал": { categoryId: "salary", confidence: 0.9 },
+    });
+    expect(derived).toEqual({ i1: "salary" });
   });
 });
 
@@ -68,6 +143,7 @@ describe("merchantModelVerdict", () => {
     expect(
       merchantModelVerdict(opaque, decisions("health", 0.8), null, null),
     ).toEqual({
+      kind: "expense",
       categoryId: "health",
       confidence: 0.8,
       auto: true,

@@ -111,6 +111,9 @@ export const MerchantCategoryResolveSchema = z.object({
           .min(1)
           .max(MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN),
         mcc: z.number().int().min(0).max(9999).nullish(),
+        // Надходження питаються про платника-компанію (ключ `in:…`). Без
+        // поля це витрата: так шле клієнт до 2026-12-16.
+        kind: z.enum(["expense", "income"]).optional(),
       }),
     )
     .min(1)

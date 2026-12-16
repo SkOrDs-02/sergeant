@@ -20,12 +20,18 @@
  * Опис переказу з імʼям людини отримує `skipped` так само: спільний кеш
  * чужих імен не зберігає.
  *
+ * Надходження (`kind: "income"`) питаються лише про платника-компанію чи ФОП
+ * («Від: ТОВ …»), під ключем `in:…` (`incomePayerModelKey`), рішення
+ * власника 2026-12-16.
+ *
  * Кеш спільний і без посилань на користувача: `req.user` тут не читається.
  * AI-квоту не списує; ліміти ставить роутер.
  */
 import type { Request, Response } from "express";
 import {
   getCategory,
+  getIncomeCategory,
+  incomePayerModelKey,
   MERCHANT_MODEL_CATALOG_VERSION,
   normalizeMerchantKey,
 } from "@sergeant/finyk-domain/lib";
@@ -56,6 +62,16 @@ export async function resolveMerchantCategoriesHandler(
   const { merchants } = parseBody(MerchantCategoryResolveSchema, req);
 
   const keyed = merchants.map((m) => {
+    if (m.kind === "income") {
+      // Надходження: лише платник-компанія чи ФОП (ключ `in:…`), і лише коли
+      // слова надходжень нічого не дали.
+      const merchantKey = incomePayerModelKey(m.description);
+      const askable =
+        merchantKey !== "" &&
+        !hasTransferParty(m.description) &&
+        getIncomeCategory(m.description).id === "other-income";
+      return { merchantKey, askable };
+    }
     const merchantKey = normalizeMerchantKey(m.description);
     const mcc = m.mcc ?? null;
     // Переказ від людини чи людині («Від: Олена Ш.») не мерчант: ключ з
