@@ -68,12 +68,12 @@ describe("Skeleton", () => {
     );
     let el = container.querySelector(".tinted") as HTMLElement;
     expect(el.className).toContain("bg-finyk/10");
-    expect(el.className).not.toContain("bg-panelHi");
+    expect(el.className).not.toContain("skeleton-fill");
 
     // Without a module it falls back to the neutral surface.
     rerender(<Skeleton className="tinted" />);
     el = container.querySelector(".tinted") as HTMLElement;
-    expect(el.className).toContain("bg-panelHi");
+    expect(el.className).toContain("skeleton-fill");
   });
 
   it("tints single-line SkeletonText with the module accent (R2-V-9)", () => {
@@ -82,7 +82,7 @@ describe("Skeleton", () => {
     );
     const el = container.querySelector(".tinted-line") as HTMLElement;
     expect(el.className).toContain("bg-nutrition/10");
-    expect(el.className).not.toContain("bg-panelHi");
+    expect(el.className).not.toContain("skeleton-fill");
   });
 
   it("renders shape-aware module placeholders", () => {
@@ -102,9 +102,7 @@ describe("Skeleton", () => {
         "true",
       );
     }
-    expect(
-      document.querySelector(".tx-row .bg-finyk\\/10"),
-    ).toBeInTheDocument();
+    expect(document.querySelector(".tx-row.bg-finyk\\/10")).toBeInTheDocument();
     expect(
       document.querySelector(".budget .bg-nutrition\\/10"),
     ).toBeInTheDocument();

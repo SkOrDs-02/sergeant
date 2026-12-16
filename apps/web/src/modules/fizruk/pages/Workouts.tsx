@@ -205,15 +205,25 @@ export function Workouts({
   const addedTotal = o.activeWorkout?.items?.length ?? 0;
 
   const workoutsLoadingSkeleton = (
+    // Форма журналу: картка активного тренування (два рядки й дві
+    // кнопки на всю ширину) і картка «Останні тренування».
     <div
-      className="space-y-3"
+      className="space-y-3 motion-safe:animate-pulse"
       role="status"
       aria-live="polite"
       aria-label={messages.loadingActions.loadingWorkouts}
     >
-      <Skeleton className="h-28 w-full" />
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-20 w-full" />
+      <div className="flex flex-col items-center gap-2 rounded-panel bg-panel p-4">
+        <Skeleton pulse={false} className="h-4 w-48" />
+        <Skeleton pulse={false} className="h-3 w-56" />
+        <Skeleton pulse={false} className="mt-2 h-11 w-full" />
+        <Skeleton pulse={false} className="h-11 w-full" />
+      </div>
+      <div className="space-y-3 rounded-panel bg-panel p-4">
+        <Skeleton pulse={false} className="h-5 w-44" />
+        <Skeleton pulse={false} className="h-3 w-full" />
+        <Skeleton pulse={false} className="h-3 w-2/3" />
+      </div>
     </div>
   );
 

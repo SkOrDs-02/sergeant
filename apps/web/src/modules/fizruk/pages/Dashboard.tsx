@@ -45,7 +45,7 @@ import type {
   ProgramSessionDef,
   TrainingProgramDef,
 } from "@sergeant/fizruk-domain/domain";
-import { Skeleton } from "@shared/components/ui/Skeleton";
+import { ModuleOverviewSkeleton } from "@shared/components/ui/ModulePageLoader";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
@@ -537,15 +537,14 @@ export function Dashboard({
   if (bootInFlight && (!workoutsLoaded || !templatesLoaded)) {
     return (
       <div className="flex-1 overflow-y-auto">
-        <div
-          className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7"
-          role="status"
-          aria-live="polite"
-          aria-label="Завантаження дашборду"
-        >
-          <Skeleton className="h-44 w-full" variant="card" />
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-32 w-full" />
+        <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+          <h1 className="text-style-headline text-text">
+            {messages.nav.fizrukOverview}
+          </h1>
+          <ModuleOverviewSkeleton
+            module="fizruk"
+            label="Завантаження дашборду"
+          />
         </div>
       </div>
     );

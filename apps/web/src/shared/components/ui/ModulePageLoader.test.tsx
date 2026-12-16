@@ -5,6 +5,11 @@ import { ModulePageLoader } from "./ModulePageLoader";
 
 afterEach(cleanup);
 
+function navTabs(container: HTMLElement): number {
+  const grid = container.querySelector(".bottom-nav-shell > div");
+  return grid ? grid.children.length : 0;
+}
+
 describe("ModulePageLoader", () => {
   it("renders an accessible busy status region", () => {
     render(<ModulePageLoader />);
@@ -13,33 +18,31 @@ describe("ModulePageLoader", () => {
     expect(status.getAttribute("aria-label")).toBeTruthy();
   });
 
-  it("defaults to the generic loader and renders skeleton blocks", () => {
-    const { container } = render(<ModulePageLoader />);
-    // Generic loader renders several rounded panel cards.
-    expect(container.querySelectorAll(".bg-panel").length).toBeGreaterThan(0);
-  });
-
-  it("renders the finyk-specific loader layout", () => {
+  it("без withChrome малює лише вміст, без шапки й навбару", () => {
     const { container } = render(<ModulePageLoader module="finyk" />);
-    // Finyk summary card carries the finyk-soft tint.
-    expect(container.querySelector('[class*="finyk-soft"]')).not.toBeNull();
+    expect(container.querySelector(".bottom-nav-shell")).toBeNull();
+    expect(container.querySelector(".bg-panel")).not.toBeNull();
   });
 
-  it("renders the fizruk-specific loader layout", () => {
-    const { container } = render(<ModulePageLoader module="fizruk" />);
-    expect(container.querySelector('[class*="fizruk-soft"]')).not.toBeNull();
+  // Кількість вкладок збігається з `ModuleBottomNav` модуля, тож навбар
+  // скелета не стрибає, коли приходить справжній.
+  it.each([
+    ["finyk", 5],
+    ["fizruk", 4],
+    ["routine", 3],
+    ["nutrition", 4],
+  ] as const)("%s з withChrome: навбар на %i вкладок", (module, tabs) => {
+    const { container } = render(
+      <ModulePageLoader module={module} withChrome />,
+    );
+    expect(navTabs(container)).toBe(tabs);
   });
 
-  it("renders the routine-specific loader layout", () => {
-    const { container } = render(<ModulePageLoader module="routine" />);
-    expect(
-      container.querySelector('[class*="routine-surface"]'),
-    ).not.toBeNull();
-  });
-
-  it("renders the nutrition-specific loader layout", () => {
-    const { container } = render(<ModulePageLoader module="nutrition" />);
-    expect(container.querySelector('[class*="nutrition-soft"]')).not.toBeNull();
+  it("картка огляду фарбується акцентом свого модуля", () => {
+    const { container } = render(
+      <ModulePageLoader module="routine" withChrome />,
+    );
+    expect(container.querySelector(".bg-routine\\/10")).not.toBeNull();
   });
 
   it("forwards className onto the outer wrapper", () => {

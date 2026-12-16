@@ -33,6 +33,19 @@
   }
 }
 
+/* Заливка скелетів (`SKELETON_FILL` у Skeleton.tsx). Колір роздільника:
+   його видно і на сторінці, і в `bg-panel`-картці (`bg-panelHi` у redesign v3
+   це #fff на #fbfbfa, скелети читались як білий екран, 2026-12-16). У
+   високому контрасті роздільник темний (≥4.5:1), і суцільні блоки читались би
+   як текст, тож там він напівпрозорий. */
+@utility skeleton-fill {
+  background-color: rgb(var(--c-line));
+
+  html.hc & {
+    background-color: rgb(var(--c-line) / 0.3);
+  }
+}
+
 .skeleton-text {
   @apply skeleton h-4 w-full;
 }

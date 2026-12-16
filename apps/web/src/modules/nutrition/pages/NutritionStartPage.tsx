@@ -15,7 +15,7 @@
  */
 import type { MealTypeId, NutritionPrefs } from "@sergeant/nutrition-domain";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
-import { Skeleton } from "@shared/components/ui/Skeleton";
+import { ModuleOverviewSkeleton } from "@shared/components/ui/ModulePageLoader";
 import { useLocale } from "@shared/i18n/useLocale";
 import { NutritionDashboard } from "../components/NutritionDashboard";
 import type { SilpoPantryOffersCardProps } from "../components/SilpoPantryOffersCard";
@@ -56,15 +56,10 @@ export function NutritionStartPage({
           {messages.nav.nutritionOverview}
         </h1>
         {coldLoading ? (
-          <div
-            role="status"
-            aria-label={messages.loaders.loadingSection}
-            className="space-y-3"
-          >
-            <Skeleton className="h-56 rounded-panel" />
-            <Skeleton className="h-32 rounded-panel" />
-            <Skeleton className="h-24 rounded-panel" />
-          </div>
+          <ModuleOverviewSkeleton
+            module="nutrition"
+            label={messages.loaders.loadingSection}
+          />
         ) : (
           <NutritionDashboard
             log={log.nutritionLog}

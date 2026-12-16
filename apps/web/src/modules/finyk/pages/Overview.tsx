@@ -1,6 +1,6 @@
 import { TodayOperations } from "./overview/TodayOperations";
 import { useMemo } from "react";
-import { Skeleton } from "@shared/components/ui/Skeleton";
+import { ModuleOverviewSkeleton } from "@shared/components/ui/ModulePageLoader";
 import {
   DataState,
   type DataStateQueryLike,
@@ -61,12 +61,10 @@ interface OverviewProps {
 
 const overviewLoadingSkeleton = (
   <div className="flex-1">
-    <div className="px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
-      <Skeleton className="h-[168px] rounded-panel" />
-      <Skeleton className="h-[120px] opacity-80 rounded-panel" />
-      <Skeleton className="h-[110px] opacity-60 rounded-panel" />
-      <Skeleton className="h-[90px] opacity-40 rounded-panel" />
-    </div>
+    <ModuleOverviewSkeleton
+      module="finyk"
+      className="px-5 pt-4 page-tabbar-pad max-w-4xl mx-auto"
+    />
   </div>
 );
 

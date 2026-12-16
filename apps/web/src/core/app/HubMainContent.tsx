@@ -269,7 +269,7 @@ export const HubMainContent = memo(function HubMainContent({
               className="pt-2"
             >
               <h1 className="sr-only">{messages.nav.reports}</h1>
-              <SuspenseWithMinDelay fallback={<PageLoader />}>
+              <SuspenseWithMinDelay fallback={<PageLoader variant="section" />}>
                 <HubReports />
                 <TabReadyProbe tab="reports" />
               </SuspenseWithMinDelay>
@@ -293,7 +293,7 @@ export const HubMainContent = memo(function HubMainContent({
               // сусідніх вкладок одного хаба, яку V-10 і фіксує, просто
               // переїхала б на рівень вище.
             >
-              <SuspenseWithMinDelay fallback={<PageLoader />}>
+              <SuspenseWithMinDelay fallback={<PageLoader variant="section" />}>
                 <ProfilePage scrollContainer={scrollElement} />
                 <TabReadyProbe tab="profile" />
               </SuspenseWithMinDelay>
@@ -308,7 +308,7 @@ export const HubMainContent = memo(function HubMainContent({
               role="tabpanel"
               aria-labelledby="hub-tab-settings"
             >
-              <SuspenseWithMinDelay fallback={<PageLoader />}>
+              <SuspenseWithMinDelay fallback={<PageLoader variant="section" />}>
                 <HubSettingsPage scrollContainer={scrollElement} />
                 <TabReadyProbe tab="settings" />
               </SuspenseWithMinDelay>

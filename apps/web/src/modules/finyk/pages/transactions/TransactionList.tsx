@@ -5,7 +5,10 @@ import { useCallback, useState, useMemo, type ReactNode } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { TxListItem } from "../../components/TxListItem";
 import type { TxRowTx } from "../../components/TxRow";
-import { SkeletonTransactionRow } from "@shared/components/ui/Skeleton";
+import {
+  SkeletonText,
+  SkeletonTransactionRow,
+} from "@shared/components/ui/Skeleton";
 import { Button } from "@shared/components/ui/Button";
 import { EmptyState, ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { PullToRefresh } from "@shared/components/ui/PullToRefresh";
@@ -331,27 +334,20 @@ export function TransactionList({
   };
 
   const skeleton = (
-    // Skeleton — shape-aware: matches a real TxRow (icon · 2-line
-    // description · amount). Stagger fades down so the list feels
-    // like it's "loading from the top" instead of pulsing as a slab.
-    <div className="space-y-2" aria-busy="true" aria-live="polite">
-      {Array(10)
-        .fill(0)
-        .map((_, i) => (
-          <SkeletonTransactionRow
-            key={i}
-            module="finyk"
-            className={cn(
-              i < 3
-                ? "opacity-100"
-                : i < 6
-                  ? "opacity-80"
-                  : i < 8
-                    ? "opacity-60"
-                    : "opacity-40",
-            )}
-          />
-        ))}
+    // Skeleton — shape-aware: картка дня, як у справжньому списку
+    // (заголовок «Сьогодні · N» із сумою, далі рядки через роздільник).
+    <div
+      className="overflow-hidden rounded-panel divide-y divide-line motion-safe:animate-pulse"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-between gap-3 bg-finyk/10 px-4 py-3">
+        <SkeletonText pulse={false} className="w-24 h-3.5" />
+        <SkeletonText pulse={false} className="w-16 h-3.5" />
+      </div>
+      {Array.from({ length: 8 }, (_, i) => (
+        <SkeletonTransactionRow key={i} module="finyk" pulse={false} />
+      ))}
     </div>
   );
 

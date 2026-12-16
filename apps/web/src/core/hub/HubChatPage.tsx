@@ -88,7 +88,7 @@ export function HubChatPage() {
       {/* Той самий height-chain фікс, що в HubChatOverlay: wrapper мусить
           бути flex-item з min-h-0, інакше список повідомлень не скролиться. */}
       <SuspenseWithMinDelay
-        fallback={<PageLoader />}
+        fallback={<PageLoader variant="chat" />}
         className="flex-1 min-h-0 flex flex-col"
       >
         <HubChat
