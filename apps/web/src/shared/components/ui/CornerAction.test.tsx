@@ -165,4 +165,19 @@ describe("CornerAction: прокрутка", () => {
     expect(btn.className).not.toContain("opacity-0");
     el.remove();
   });
+  it("фокус після тапу не тримає кнопку, фокус із клавіатури тримає", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    const matches = vi.spyOn(btn, "matches").mockReturnValue(false);
+    fireEvent.focus(btn);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    matches.mockReturnValue(true);
+    fireEvent.focus(btn);
+    expect(btn.className).not.toContain("opacity-0");
+    matches.mockRestore();
+    el.remove();
+  });
 });

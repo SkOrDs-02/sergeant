@@ -150,7 +150,9 @@ export function CornerAction({
         ref={buttonRef}
         type="button"
         aria-label={iconOnly ? label : undefined}
-        onFocus={() => setFocused(true)}
+        // Лише фокус із клавіатури тримає кнопку видимою: після тапу чи кліку
+        // вона лишається у фокусі, і FAB більше не ховався б (ревю PR #1912).
+        onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
         onBlur={() => setFocused(false)}
         className={cn(
           "inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
