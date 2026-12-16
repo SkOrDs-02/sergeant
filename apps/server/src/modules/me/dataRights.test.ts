@@ -35,6 +35,19 @@ function mockPoolWithTransaction(rows: unknown[] = []): Pool {
   } as unknown as Pool;
 }
 
+/**
+ * Pool поверх одного `query`: `connect()` віддає клієнта з тим самим `query`,
+ * тож тест бачить увесь потік SQL (BEGIN / SELECT FOR UPDATE / UPSERT / COMMIT).
+ */
+function poolOverQuery(query: ReturnType<typeof vi.fn>) {
+  const release = vi.fn();
+  const pool = {
+    query,
+    connect: vi.fn().mockResolvedValue({ query, release }),
+  } as unknown as Pool;
+  return { pool, release };
+}
+
 const ME_USER = {
   id: "user-123",
   email: "test@example.com",
@@ -255,23 +268,22 @@ describe("getUserPreferences — contract fixture (Hard Rule #3)", () => {
 
 describe("upsertUserPreferences — contract fixture (Hard Rule #3)", () => {
   it("merges patch with current prefs and returns updated shape", async () => {
-    // First call (SELECT current) → no row; second call (UPSERT RETURNING) → updated row.
-    const db = {
-      query: vi
-        .fn()
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({
-          rows: [
-            {
-              analytics: false,
-              ai_memory: true,
-              push_notifications: false,
-              updated_at: new Date("2026-06-06T10:05:00.000Z"),
-            },
-          ],
-        }),
-    };
-    const result = await upsertUserPreferences(db, "user-1", {
+    // SELECT current → no row; UPSERT RETURNING → updated row; решта (BEGIN/COMMIT) → порожньо.
+    const query = vi.fn(async (sql: string) => {
+      if (!sql.includes("INSERT INTO user_preferences")) return { rows: [] };
+      return {
+        rows: [
+          {
+            analytics: false,
+            ai_memory: true,
+            push_notifications: false,
+            updated_at: new Date("2026-06-06T10:05:00.000Z"),
+          },
+        ],
+      };
+    });
+    const { pool } = poolOverQuery(query);
+    const result = await upsertUserPreferences(pool, "user-1", {
       analytics: false,
     });
     expect(result.analytics).toBe(false);
@@ -280,8 +292,90 @@ describe("upsertUserPreferences — contract fixture (Hard Rule #3)", () => {
   });
 });
 
+describe("upsertUserPreferences — одна транзакція (priv-аудит, знахідки 3 і 4)", () => {
+  const upsertRow = {
+    rows: [{ updated_at: new Date("2026-12-16T10:00:00.000Z") }],
+  };
+
+  /** SELECT віддає поточні налаштування, UPSERT повертає рядок. */
+  function txPool(current: Record<string, unknown> | null, failOn?: string) {
+    const query = vi.fn(async (sql: string) => {
+      if (failOn && sql.includes(failOn)) throw new Error("boom");
+      if (sql.includes("INSERT INTO user_preferences")) return upsertRow;
+      if (sql.includes("FROM user_preferences")) {
+        return { rows: current ? [current] : [] };
+      }
+      return { rows: [] };
+    });
+    return { ...poolOverQuery(query), query };
+  }
+  const sqls = (q: ReturnType<typeof vi.fn>) =>
+    q.mock.calls.map(([sql]) => String(sql).trim().split(/\s+/)[0]);
+
+  it("читає рядок під FOR UPDATE в тій самій транзакції, що й пише", async () => {
+    const { pool, query, release } = txPool({ analytics: true });
+    await upsertUserPreferences(pool, "user-1", { analytics: false });
+    const calls = query.mock.calls.map(([sql]) => String(sql));
+    expect(calls[0]).toBe("BEGIN");
+    expect(calls[1]).toMatch(/FROM user_preferences[\s\S]*FOR UPDATE/);
+    expect(calls[2]).toContain("INSERT INTO user_preferences");
+    expect(calls.at(-1)).toBe("COMMIT");
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("відкликання навчання: DELETE фото між UPSERT і COMMIT", async () => {
+    const { pool, query } = txPool({ ai_training_consent: true });
+    await upsertUserPreferences(pool, "user-1", { aiTrainingConsent: false });
+    const calls = query.mock.calls.map(([sql]) => String(sql));
+    const upsert = calls.findIndex((c) =>
+      c.includes("INSERT INTO user_preferences"),
+    );
+    const del = calls.findIndex((c) =>
+      c.includes("DELETE FROM ai_photo_training_samples"),
+    );
+    const commit = calls.indexOf("COMMIT");
+    expect(upsert).toBeGreaterThan(0);
+    expect(del).toBeGreaterThan(upsert);
+    expect(commit).toBeGreaterThan(del);
+  });
+
+  it("відкликання здоровʼя теж стирає фото", async () => {
+    const { pool, query } = txPool({ health_data_consent: true });
+    await upsertUserPreferences(pool, "user-1", { healthDataConsent: false });
+    expect(
+      query.mock.calls.some(([sql]) =>
+        String(sql).includes("DELETE FROM ai_photo_training_samples"),
+      ),
+    ).toBe(true);
+  });
+
+  it("без відкликання фото не чіпаємо", async () => {
+    const { pool, query } = txPool({ ai_training_consent: true });
+    await upsertUserPreferences(pool, "user-1", { analytics: false });
+    expect(
+      query.mock.calls.some(([sql]) =>
+        String(sql).includes("ai_photo_training_samples"),
+      ),
+    ).toBe(false);
+  });
+
+  it("збій DELETE фото відкочує і згоду: COMMIT не викликається", async () => {
+    const { pool, query, release } = txPool(
+      { ai_training_consent: true },
+      "DELETE FROM ai_photo_training_samples",
+    );
+    await expect(
+      upsertUserPreferences(pool, "user-1", { aiTrainingConsent: false }),
+    ).rejects.toThrow("boom");
+    const calls = sqls(query);
+    expect(calls).toContain("ROLLBACK");
+    expect(calls).not.toContain("COMMIT");
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("upsertUserPreferences — сповіщення, міграція 168", () => {
-  /** SELECT поточних (порожньо) → UPSERT RETURNING луною параметрів. */
+  /** BEGIN/SELECT (порожньо) → UPSERT RETURNING луною параметрів. */
   function echoDb() {
     const query = vi.fn(async (sql: string, params?: unknown[]) => {
       if (!sql.includes("INSERT INTO user_preferences")) return { rows: [] };
@@ -300,7 +394,7 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
         ],
       };
     });
-    return { db: { query } as unknown as Pool, query };
+    return { db: poolOverQuery(query).pool, query };
   }
 
   it("пише пояс, межі й тумблери і повертає їх", async () => {
@@ -320,7 +414,7 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
       pushMonoTransactions: false,
       pushFinykAlerts: false,
     });
-    expect(query.mock.calls[1]?.[1]?.slice(9)).toEqual([
+    expect(query.mock.calls[2]?.[1]?.slice(9)).toEqual([
       "America/New_York",
       true,
       1380,
@@ -336,7 +430,7 @@ describe("upsertUserPreferences — сповіщення, міграція 168",
   it("патч без нових полів лишає їхні дефолти, а не скидає в NULL", async () => {
     const { db, query } = echoDb();
     await upsertUserPreferences(db, "user-1", { analytics: true });
-    expect(query.mock.calls[1]?.[1]?.slice(9)).toEqual([
+    expect(query.mock.calls[2]?.[1]?.slice(9)).toEqual([
       null,
       true,
       1320,
@@ -636,6 +730,55 @@ describe("purgeUserData — contract fixture (Hard Rule #3)", () => {
     );
     expect(purgeCall).toBeDefined();
     expect(purgeCall![1]).toEqual(["user-1"]);
+  });
+
+  // priv-20 (рішення власника 2026-11-21): таблиці без каскаду чистяться
+  // явно і ДО `DELETE FROM "user"`, в одній транзакції.
+  it("purges waitlist, feedback, push audit and campaign log before deleting the user", async () => {
+    const pool = mockPoolWithTransaction(MATURED_ROWS);
+    await purgeUserData(pool, "user-1");
+
+    const client = await (pool.connect as ReturnType<typeof vi.fn>).mock
+      .results[0]?.value;
+    const calls = (client.query as ReturnType<typeof vi.fn>).mock
+      .calls as unknown[][];
+    const find = (needle: string) =>
+      calls.findIndex(
+        (c) => typeof c[0] === "string" && (c[0] as string).includes(needle),
+      );
+    const userDelete = find('DELETE FROM "user"');
+    expect(userDelete).toBeGreaterThan(0);
+
+    const waitlist = find("DELETE FROM waitlist_entries");
+    expect(waitlist).toBeGreaterThan(0);
+    expect(waitlist).toBeLessThan(userDelete);
+    expect(calls[waitlist]![1]).toEqual(["user-1", "gone@example.com"]);
+
+    for (const [table, column] of [
+      ["feedback_entries", "user_id"],
+      ["push_send_audit", "target_user_id"],
+      ["email_campaigns_log", "recipient_id"],
+    ] as const) {
+      const idx = find(`DELETE FROM ${table}`);
+      expect(idx, table).toBeGreaterThan(0);
+      expect(idx, table).toBeLessThan(userDelete);
+      expect(calls[idx]![0], table).toContain(column);
+      expect(calls[idx]![1], table).toEqual(["user-1"]);
+    }
+  });
+
+  // Відписки свідомо НЕ чистимо: opt-out має пережити акаунт (питання
+  // власнику, докладно в PR).
+  it("does not touch email_unsubscribes", async () => {
+    const pool = mockPoolWithTransaction(MATURED_ROWS);
+    await purgeUserData(pool, "user-1");
+    const client = await (pool.connect as ReturnType<typeof vi.fn>).mock
+      .results[0]?.value;
+    const calls = (client.query as ReturnType<typeof vi.fn>).mock
+      .calls as unknown[][];
+    expect(calls.some((c) => String(c[0]).includes("email_unsubscribes"))).toBe(
+      false,
+    );
   });
 
   // Canon (this audit): hard-delete via FK CASCADE only — no separate

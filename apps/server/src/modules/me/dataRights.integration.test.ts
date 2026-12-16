@@ -255,6 +255,61 @@ describe("DELETE /api/me — GDPR account deletion + CASCADE", () => {
     expect(prefRows).toHaveLength(0);
   });
 
+  it("purgeUserData removes waitlist, feedback, push audit and campaign log rows (priv-20)", async (ctx) => {
+    if (!dockerAvailable || !pool) return ctx.skip();
+
+    await pool.query(
+      `INSERT INTO waitlist_entries (email, tier_interest, user_id)
+       VALUES ($1, 'pro', $2), (UPPER($3), 'pro', NULL)`,
+      [`linked-${TEST_USER_EMAIL}`, TEST_USER_ID, TEST_USER_EMAIL],
+    );
+    await pool.query(
+      `INSERT INTO feedback_entries (category, message, user_id)
+       VALUES ('idea', 'privacy-test', $1)`,
+      [TEST_USER_ID],
+    );
+    await pool.query(
+      `INSERT INTO push_send_audit (target_user_id, payload_hash)
+       VALUES ($1, 'h')`,
+      [TEST_USER_ID],
+    );
+    await pool.query(
+      `INSERT INTO email_campaigns_log
+         (campaign_key, recipient_id, recipient_email_hash)
+       VALUES ('privacy-test', $1, 'h')`,
+      [TEST_USER_ID],
+    );
+
+    await markMatured(pool);
+    const res = await purgeUserData(pool, TEST_USER_ID);
+    expect(res?.ok).toBe(true);
+
+    const left = async (sql: string, params: unknown[]) =>
+      (await pool!.query(sql, params)).rows.length;
+    expect(
+      await left(
+        `SELECT 1 FROM waitlist_entries
+          WHERE user_id = $1 OR LOWER(email) = LOWER($2)`,
+        [TEST_USER_ID, TEST_USER_EMAIL],
+      ),
+    ).toBe(0);
+    expect(
+      await left(`SELECT 1 FROM feedback_entries WHERE user_id = $1`, [
+        TEST_USER_ID,
+      ]),
+    ).toBe(0);
+    expect(
+      await left(`SELECT 1 FROM push_send_audit WHERE target_user_id = $1`, [
+        TEST_USER_ID,
+      ]),
+    ).toBe(0);
+    expect(
+      await left(`SELECT 1 FROM email_campaigns_log WHERE recipient_id = $1`, [
+        TEST_USER_ID,
+      ]),
+    ).toBe(0);
+  });
+
   it("purgeUserData enqueues one gdpr_cleanup_queue row per external service (ADR-0016 § ADR-6.3)", async (ctx) => {
     if (!dockerAvailable || !pool) return ctx.skip();
 

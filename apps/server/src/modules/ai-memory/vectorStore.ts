@@ -21,6 +21,7 @@ import { env } from "../../env.js";
 import { logger } from "../../obs/logger.js";
 import { runWithBypassContext, runWithUserContext } from "../../dbContext.js";
 import type {
+  InTransactionHook,
   MemoryQueryOptions,
   MemoryQueryResult,
   MemorySource,
@@ -250,7 +251,10 @@ export function createPgVectorStore(pool: pg.Pool): VectorStore {
       );
     },
 
-    async deleteAllForUser(userId: string): Promise<number> {
+    async deleteAllForUser(
+      userId: string,
+      afterDelete?: InTransactionHook,
+    ): Promise<number> {
       assertNonEmptyUserId(userId);
       return runWithUserContext(pool, userId, async (client) => {
         const result = await client.query(
@@ -264,6 +268,7 @@ export function createPgVectorStore(pool: pg.Pool): VectorStore {
           `DELETE FROM ai_memory_ingest_failed WHERE user_id = $1`,
           [userId],
         );
+        if (afterDelete) await afterDelete(client);
         return result.rowCount ?? 0;
       });
     },

@@ -143,6 +143,19 @@ describe("ftux drip mail dispatcher", () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
+  it("акаунт у вікні видалення не отримує листа (запит відсікає deletion_requested_at)", async () => {
+    const { jobs, mail } = await loadHarness();
+    const query = vi.fn().mockResolvedValueOnce({ rows: [] });
+
+    mail.configureFtuxDripDispatcher({ pool: { query } as never });
+
+    await expect(jobs.processFtuxDripJob(job())).resolves.toBeUndefined();
+    expect(String(query.mock.calls[0]?.[0])).toMatch(
+      /u\.deletion_requested_at IS NULL/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("soft-skips opt-out and already-sent rows before calling Resend", async () => {
     const { jobs, mail } = await loadHarness();
     const optOutQuery = vi

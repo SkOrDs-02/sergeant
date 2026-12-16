@@ -17,6 +17,7 @@
 import { env } from "../../env.js";
 import { logger } from "../../obs/logger.js";
 import type {
+  InTransactionHook,
   EmbeddingProvider,
   MemoryQueryResult,
   MemorySource,
@@ -107,8 +108,11 @@ export interface AiMemoryService {
    */
   recall(input: RecallInput): Promise<MemoryQueryResult[]>;
 
-  /** Hard-delete всіх memory користувача (GDPR). */
-  forgetUser(userId: string): Promise<number>;
+  /**
+   * Hard-delete всіх memory користувача (GDPR). `afterDelete` біжить у тій
+   * самій транзакції, що й видалення (див. `VectorStore.deleteAllForUser`).
+   */
+  forgetUser(userId: string, afterDelete?: InTransactionHook): Promise<number>;
 
   /** Hard-delete конкретного source-row-у. */
   forgetSource(
@@ -362,13 +366,16 @@ export function createAiMemoryService(
       return visible;
     },
 
-    async forgetUser(userId: string): Promise<number> {
+    async forgetUser(
+      userId: string,
+      afterDelete?: InTransactionHook,
+    ): Promise<number> {
       // GDPR cascade: нагадуємо, що `ai_memories.user_id` має ON DELETE
       // CASCADE до `"user"(id)`, тому Better Auth user-delete вже
       // видаляє row-и автоматично. Цей метод — escape-hatch для
       // внутрішніх admin-tools / тестів. Виклик безпечний навіть
       // якщо AI memory disabled (просто видалить row-и якщо вони є).
-      return deps.vectorStore.deleteAllForUser(userId);
+      return deps.vectorStore.deleteAllForUser(userId, afterDelete);
     },
 
     async forgetSource(

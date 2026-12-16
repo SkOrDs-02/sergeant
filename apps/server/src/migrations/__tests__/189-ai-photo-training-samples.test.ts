@@ -160,12 +160,15 @@ describe("189 — живий Postgres", () => {
     );
     if (consent === undefined) {
       // Рядок без явного значення: діє DEFAULT колонки.
-      await pool!.query(`INSERT INTO user_preferences (user_id) VALUES ($1)`, [
-        id,
-      ]);
+      // `health_data_consent` DEFAULT FALSE, а експорт вимагає обидві згоди
+      // (фото їжі це дані здоровʼя), тож тут вона виставлена явно.
+      await pool!.query(
+        `INSERT INTO user_preferences (user_id, health_data_consent) VALUES ($1, TRUE)`,
+        [id],
+      );
     } else {
       await pool!.query(
-        `INSERT INTO user_preferences (user_id, ai_training_consent) VALUES ($1, $2)`,
+        `INSERT INTO user_preferences (user_id, ai_training_consent, health_data_consent) VALUES ($1, $2, TRUE)`,
         [id, consent],
       );
     }
@@ -300,6 +303,32 @@ describe("189 — живий Postgres", () => {
     expect(typeof rec.id).toBe("number");
     expect(rec.image_base64).toBe(IMAGE_B64);
     expect(rec.final_items[0].name).toBe("Сирники");
+  });
+
+  it("експорт не віддає закриті пари без однієї з двох згод, навіть якщо рядок лишився", async (ctx) => {
+    if (!dockerAvailable) return ctx.skip();
+    // ds-u5: навчання вимкнено; ds-u6: немає згоди на дані здоровʼя.
+    // Рядки вставлені повз `upsertUserPreferences` (імітація збою чистки).
+    await seedUser("ds-u5", false);
+    await seedUser("ds-u6");
+    await pool!.query(
+      `UPDATE user_preferences SET health_data_consent = FALSE WHERE user_id = 'ds-u6'`,
+    );
+    for (const id of ["ds-u5", "ds-u6"]) {
+      await pool!.query(
+        `INSERT INTO ai_photo_training_samples
+           (user_id, image_sha256, image, image_mime, ai_result, final_items, corrected_at)
+         VALUES ($1, 'stale', 'x', 'image/jpeg', '{}'::jsonb, '[]'::jsonb, NOW())`,
+        [id],
+      );
+    }
+    const lines: string[] = [];
+    const count = await runExport(
+      pool!,
+      { out: null, since: null, help: false },
+      (l) => lines.push(l),
+    );
+    expect(count).toBe(1);
   });
 
   it("відкликання згоди на навчання чи на дані здоровʼя стирає зібране; видалення акаунта теж", async (ctx) => {

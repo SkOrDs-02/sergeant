@@ -302,7 +302,10 @@ describe("DELETE /api/ai-memory", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true, deleted: 3 });
-    expect(forgetUserMock).toHaveBeenCalledWith("u-clear");
+    expect(forgetUserMock).toHaveBeenCalledWith(
+      "u-clear",
+      expect.any(Function),
+    );
   });
 });
 

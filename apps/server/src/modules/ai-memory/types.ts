@@ -11,6 +11,14 @@
  */
 
 /**
+ * Хук, що біжить у транзакції видалення (pgvector-бекенд: клієнт `pg`).
+ * Збій хука відкочує й саме видалення.
+ */
+export type InTransactionHook = (
+  client: import("pg").PoolClient,
+) => Promise<void>;
+
+/**
  * Доменний source memory. Мап-се на `source` стовпчик у SQL-таблиці
  * `ai_memories` (CHECK constraint у `025_ai_memories_pgvector.sql`).
  *
@@ -219,8 +227,16 @@ export interface VectorStore {
     source: MemorySource,
     sourceRef: string,
   ): Promise<void>;
-  /** Видаляє всі memory одного юзера. Виклик при GDPR hard-delete. */
-  deleteAllForUser(userId: string): Promise<number>;
+  /**
+   * Видаляє всі memory одного юзера. Виклик при GDPR hard-delete.
+   *
+   * `afterDelete` біжить у ТІЙ САМІЙ транзакції (pgvector-бекенд): збій хука
+   * відкочує і видалення. Для зміни, яка мусить приземлитись разом із ним.
+   */
+  deleteAllForUser(
+    userId: string,
+    afterDelete?: InTransactionHook,
+  ): Promise<number>;
   health(): Promise<{ ok: boolean; provider: "pgvector" | "turbopuffer" }>;
 }
 
