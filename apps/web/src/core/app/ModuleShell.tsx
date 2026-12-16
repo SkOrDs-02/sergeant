@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useModuleNoticeSlot } from "@shared/components/layout/moduleNoticeSlot";
 import { cn } from "@shared/lib/ui/cn";
@@ -59,6 +59,16 @@ export function ModuleShell({
   // лягали під статус-бар iOS (moduleNoticeSlot.ts). Без шапки (лоадер,
   // екран помилки) лишаються на старому місці.
   const noticeSlot = useModuleNoticeSlot();
+
+  // Поки хаб рендериться під скелетом, модуль не приймає ні тапів, ні
+  // фокуса з клавіатури. Атрибут ставиться вручну: React 18 не знає `inert`.
+  const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || !hubPending) return undefined;
+    el.setAttribute("inert", "");
+    return () => el.removeAttribute("inert");
+  }, [hubPending]);
   const storageNotices = (
     <>
       <MemoryOnlyStorageBanner />
@@ -74,6 +84,7 @@ export function ModuleShell({
       <Tag
         id="main"
         tabIndex={-1}
+        ref={mainRef}
         className={cn(moduleAnimClass, "h-full flex flex-col outline-none")}
       >
         <ModuleErrorBoundary onBackToHub={goToHub}>

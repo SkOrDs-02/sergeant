@@ -105,6 +105,7 @@ describe("ModuleShell — shell smoke", () => {
     );
     expect(screen.getByTestId("hub-pending")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(document.getElementById("main")).toHaveAttribute("inert");
   });
 
   it("без очікування хаба скелета немає", () => {
@@ -114,6 +115,7 @@ describe("ModuleShell — shell smoke", () => {
       </ModuleShell>,
     );
     expect(screen.queryByTestId("hub-pending")).toBeNull();
+    expect(document.getElementById("main")).not.toHaveAttribute("inert");
   });
 
   it("hides the active-workout banner inside fizruk", () => {
