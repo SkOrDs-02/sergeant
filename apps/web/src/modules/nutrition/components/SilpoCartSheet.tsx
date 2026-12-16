@@ -320,17 +320,26 @@ function SuccessView({
   // ховаємо, як і для порожнього кошика.
   const cartHref = safeSilpoHref(cart.cartUrl);
   return (
-    <div role="status" aria-live="polite" className="grid gap-4">
+    // `grid-cols-[minmax(0,1fr)]`: трек grid за замовчуванням не вужчий за
+    // min-content дітей, і довга назва товару розпирала аркуш ширше за екран
+    // (горизонтальний скрол, iPhone 2026-12-16).
+    <div
+      role="status"
+      aria-live="polite"
+      className="grid grid-cols-[minmax(0,1fr)] gap-4"
+    >
       <div className="flex items-center gap-2.5">
         <p className="text-style-label text-text">{COPY.successTitle}</p>
       </div>
       <ul className="divide-y divide-line border-y border-line">
-        {cart.items.map((item) => (
+        {cart.items.map((item, i) => (
           <li
-            key={item.name}
-            className="flex items-center justify-between gap-3 py-2 text-style-body text-text"
+            key={`${i}:${item.name}`}
+            className="flex items-start justify-between gap-3 py-2 text-style-body text-text"
           >
-            <span className="min-w-0 truncate">
+            {/* Переносимо, а не обрізаємо: у кінці рядка кількість («× 0,75»),
+                і `truncate` ховав саме її. */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               {item.name} × {formatCartLineQty(item.quantity)}
             </span>
             <Money
@@ -491,7 +500,7 @@ export function SilpoCartSheet({ open, onClose, items }: SilpoCartSheetProps) {
           />
         </>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           {isLoading && (
             <p className="text-style-caption text-subtle">{COPY.loading}</p>
           )}
