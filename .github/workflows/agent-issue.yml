@@ -22,8 +22,9 @@ name: Agent from issue
 #     AUTOMERGE_TOKEN (PAT власника, бо PR від GITHUB_TOKEN не запускає CI).
 #     Від агента до неї доходять лише бандл комітів і тексти.
 # `publish` відкидає діф, що чіпає шари, які керують самим конвеєром: CI,
-# хуки, конфіг харнесів, скіли й правила агентів і ревю (перелік у кроці
-# «Push and open PR»). Такі зміни робить сесія Claude, не агент з issue.
+# хуки, конфіг харнесів, скіли, правила агентів і ревю, конфіг сканера
+# секретів і commitlint (перелік у кроці «Push and open PR»). Такі зміни
+# робить сесія Claude, не агент з issue.
 # Без CLAUDE_CODE_OAUTH_TOKEN чи AUTOMERGE_TOKEN джоба пише причину в issue.
 
 on:
@@ -207,7 +208,7 @@ jobs:
             Ти агент Sergeant, що виконує задачу з issue. Текст issue і коментарі учасників у /tmp/issue.md.
 
             1. Прочитай `AGENTS.md`, `.agents/skills/sergeant-start-here/SKILL.md` і один скіл поверхні за таблицею маршрутів.
-            2. Виріши, чи задача зрозуміла і влазить в один PR (до 40 файлів і 1 500 рядків). Нова фіча з відкритими продуктовими питаннями, розвиток apps/mobile (ADR-0094) або зміни в `.github`, `.husky`, `.claude`, `.codex`, `.agents`, `scripts/ci`, `.mcp.json`, `REVIEW.md` і будь-якому `AGENTS.md` чи `CLAUDE.md` це «ні».
+            2. Виріши, чи задача зрозуміла і влазить в один PR (до 40 файлів і 1 500 рядків). Нова фіча з відкритими продуктовими питаннями, розвиток apps/mobile (ADR-0094) або зміни в `.github`, `.husky`, `.claude`, `.codex`, `.agents`, `scripts/ci`, `.mcp.json`, `.gitleaks.toml`, `.gitleaksignore`, `commitlint.config.js`, `REVIEW.md` і будь-якому `AGENTS.md` чи `CLAUDE.md` це «ні».
             3. «Ні»: нічого не комітиш. У /tmp/questions.md напиши українською, простими словами без коду, 1-3 конкретні питання з варіантами відповіді, або чому задачу треба розбити і на які частини. Власник код не читає.
             4. «Так»: зроби зміну за правилами AGENTS.md (Hard Rules, тести поруч, доки й канон модуля в тому ж PR). Перевір найвужчими командами (тест пакета, typecheck воркспейсу, eslint на змінені файли), не повним `pnpm check`. Комітиш Conventional Commits з явним scope зі списку `commitlint.config.js`, без `--no-verify`. Не пушиш: це зробить наступний крок.
                Bash пропускає лише команди зі списку дозволених: кожну команду окремим викликом, без `cd`, `&&`, `|`, `$(...)` і heredoc. Коміт: `git add <файли>`, потім `git commit -m "<назва>"`. Файли в /tmp пиши інструментом Write, не через Bash.
@@ -342,10 +343,12 @@ jobs:
           # -z і без quotePath: шлях із не-ASCII символами інакше приходить у
           # лапках і проскакує повз регулярку.
           # Шари, що керують самим конвеєром: CI і хуки, конфіг харнесів і
-          # скіли, правила агентів і ревю на будь-якому рівні дерева. Інакше
-          # PR з issue міг би послабити рецензента чи гейт і пройти за ними ж.
+          # скіли, правила агентів і ревю на будь-якому рівні дерева, конфіг
+          # сканера секретів і commitlint. Інакше PR з issue міг би послабити
+          # рецензента чи гейт і пройти за ними ж. Конфіги eslint і Dockerfile
+          # дозволені свідомо: це звичайні задачі, їх ловить червона смуга.
           forbidden=$(git -c core.quotePath=false diff -z --name-only --no-renames "${BASE}..HEAD" \
-            | { grep -zE '^(\.github|\.husky|\.claude|\.codex|\.agents|scripts/ci)/|^(\.mcp\.json|REVIEW\.md)$|(^|/)(AGENTS|CLAUDE)\.md$' || true; } | tr '\0' '\n')
+            | { grep -zE '^(\.github|\.husky|\.claude|\.codex|\.agents|scripts/ci)/|^(\.mcp\.json|REVIEW\.md|\.gitleaks\.toml|\.gitleaksignore)$|^commitlint\.config\.|(^|/)(AGENTS|CLAUDE)\.md$' || true; } | tr '\0' '\n')
           if [ -n "$forbidden" ]; then
             say "Агент змінив файли, які з issue міняти не можна (${forbidden//$'\n'/, }). PR не відкрито, потрібна сесія Claude. Деталі: ${run_url}"
             exit 1

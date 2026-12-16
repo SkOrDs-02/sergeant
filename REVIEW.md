@@ -166,7 +166,7 @@
 
 - Мітку може поставити, issue відкрити і коментарі для агента писати лише учасник з правом запису (репо публічне).
 - Агент не має токена на запис: його джоба має лише `contents: read`, а action отримує саме цей токен (`github_token`), тож не бере токен застосунку Claude. Текст задачі збирає окрема джоба `gate` і передає артефактом.
-- Гілку і PR робить джоба `publish` на чистому раннері від `AUTOMERGE_TOKEN` (від агента туди доходять лише бандл комітів і тексти). Вона відкидає діф, що чіпає шари, які керують самим конвеєром: `.github`, `.husky`, `.claude`, `.codex`, `.agents`, `scripts/ci`, `.mcp.json`, `REVIEW.md` і будь-який `AGENTS.md` чи `CLAUDE.md`. Такі зміни робить сесія Claude.
+- Гілку і PR робить джоба `publish` на чистому раннері від `AUTOMERGE_TOKEN` (від агента туди доходять лише бандл комітів і тексти). Вона відкидає діф, що чіпає шари, які керують самим конвеєром: `.github`, `.husky`, `.claude`, `.codex`, `.agents`, `scripts/ci`, `.mcp.json`, `.gitleaks.toml`, `.gitleaksignore`, `commitlint.config.*`, `REVIEW.md` і будь-який `AGENTS.md` чи `CLAUDE.md`. Такі зміни робить сесія Claude.
 - Поки агент працює, на issue мітка `agent:working`; повторна `agent:go` при відкритому PR цього issue нічого не запускає.
 
 **Прибиральник.** [`issue-janitor.yml`](./.github/workflows/issue-janitor.yml) щопонеділка о 07:17 за Києвом, без LLM, за правилами [`scripts/ci/issue-janitor.mjs`](./scripts/ci/issue-janitor.mjs):

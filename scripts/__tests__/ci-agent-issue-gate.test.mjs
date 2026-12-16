@@ -12,7 +12,8 @@
 //      `github_token`: action обмінював OIDC на токен застосунку Claude з
 //      правом запису і клав його в `.git/config` робочої теки.
 //   2. `publish` відкидає діф, що чіпає шари, які керують самим конвеєром:
-//      CI, хуки, конфіг харнесів, скіли, правила агентів і ревю.
+//      CI, хуки, конфіг харнесів, скіли, правила агентів і ревю, конфіг
+//      сканера секретів і commitlint.
 //   3. Рецензент бере `REVIEW.md` з `main`, а не з гілки PR, інакше PR міг би
 //      послабити рубрику і пройти ревю вже за послабленою.
 //
@@ -101,6 +102,9 @@ test("publish відкидає шари, що керують конвеєром"
     ".agents/harness-versions.json",
     "scripts/ci/risk-tier.mjs",
     ".mcp.json",
+    ".gitleaks.toml",
+    ".gitleaksignore",
+    "commitlint.config.js",
     "REVIEW.md",
     "AGENTS.md",
     "CLAUDE.md",
@@ -115,6 +119,8 @@ test("publish відкидає шари, що керують конвеєром"
     "docs/product/modules/finyk.md",
     "docs/start/agents/onboarding.md",
     "scripts/cifoo.mjs",
+    "eslint.config.js",
+    "apps/web/.gitleaks.toml.bak",
     "scripts/check-rq-keys-catalog.mjs",
     "apps/web/src/AGENTS.md.ts",
     "docs/NOT-AGENTS.md",
