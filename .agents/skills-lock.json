@@ -84,7 +84,7 @@
     "sergeant-module-billing": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "45bcb6b2540f12f9adf6132426de6a75a8f71aa6b833d070d196f55ee8dd28fd"
+      "computedHash": "a3d39fe5e8b0074c1ba18dacfc4934fd9af534d03d06633df0209d79f58208ed"
     },
     "sergeant-module-finyk": {
       "source": "local",

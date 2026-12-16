@@ -2090,7 +2090,7 @@ Downgrade-роут поруч (`internal/billing.ts:88-91`) ставить і st
 
 ### `logic-32` [low] Plata dunning дає 6 днів grace замість 3 за спекою
 
-- **Стан:** відкрито
+- **Стан:** виправлено в гілці `claude/billing-audit-fixes-*` (2026-12-16): `applyPastDue` пише `grace_period_ends_at = COALESCE(grace_period_ends_at, now + 3 дні)` і не чіпає `current_period_end`; повторні тіки невдачі грейс не поновлюють, `applyActive` скидає колонку; тест у `plataSync.test.ts`
 - **Перевірка:** підтверджено · **Зусилля:** S · **Швидкий виграш** · **Область:** server: білінг / Plata
 - **Де:** apps/server/src/modules/billing/plataSync.ts:144-163; apps/server/src/modules/billing/getUserPlan.ts:84-89, 113-121
 - **Першопричина:** applyPastDue ставить current_period_end = now + 3 дні і не пише grace_period_ends_at. getUserPlan і accessStateOf поверх цього додають COALESCE(grace_period_ends_at, current_period_end + 3 дні), тож разом виходить 6 днів. Тест plataSync.test.ts закріплює саме цю поведінку.

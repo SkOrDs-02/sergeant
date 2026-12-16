@@ -281,9 +281,19 @@ async function applyLiqPayCallback(
   { userId, orderId, status, action, paymentId }: LiqPayCallbackContext,
 ): Promise<PreviousRecurrence | null> {
   if (action === "unsubscribe") {
+    // Оплачений період доживає до кінця: `cancel_at_period_end` + статус
+    // лишається, доступ згасає сам, коли `current_period_end` мине
+    // (`getUserPlan` відсікає прострочені рядки). `canceled` одразу лише
+    // для рядка, чий період уже минув або не заданий.
     await client.query(
       `UPDATE subscriptions
-          SET status = 'canceled', updated_at = NOW()
+          SET cancel_at_period_end = TRUE,
+              status = CASE
+                WHEN current_period_end IS NULL OR current_period_end <= NOW()
+                THEN 'canceled'
+                ELSE status
+              END,
+              updated_at = NOW()
         WHERE user_id = $1 AND provider = 'liqpay'
           AND (provider_subscription_id = $2 OR provider_subscription_id IS NULL)
           AND status IN ('active', 'trialing', 'past_due')`,
@@ -498,12 +508,18 @@ export const liqpayProvider: BillingProvider = {
       return;
     }
 
-    // Idempotency: dedup по (provider, provider_event_id). Природний ключ —
-    // payment_id/transaction_id; fallback — order_id:status:action лише для
-    // unsubscribe-підтверджень без payment id.
-    const eventId = String(
-      hasPaymentRef ? paymentRef : `${orderId}:${status}:${action}`,
-    );
+    // Idempotency: dedup по (provider, provider_event_id). Ключ — це
+    // payment_id/transaction_id І статус: один платіж проходить кілька
+    // статусів (`3ds_verify` -> `success` -> `reversed`), і ключ лише з
+    // payment_id ковтав би кожен наступний як дубль. Fallback
+    // `order_id:status:action` — лише для unsubscribe-підтверджень без payment id.
+    const eventId = hasPaymentRef
+      ? `${String(paymentRef)}:${status}`
+      : `${orderId}:${status}:${action}`;
+    // До цього ключа рядки писались голим payment_id: такий рядок з тим самим
+    // типом події теж вважаємо дублем, щоб ретрай callback-у, що був оброблений
+    // до деплою, не застосувався вдруге.
+    const legacyEventId = hasPaymentRef ? String(paymentRef) : null;
 
     // Дедуп-рядок І вся обробка — в ОДНІЙ транзакції (дзеркало
     // `processStripeWebhook`). Доти дедуп-INSERT ішов окремим автокоміт-ним
@@ -517,10 +533,16 @@ export const liqpayProvider: BillingProvider = {
       await client.query("BEGIN");
       const inserted = await client.query(
         `INSERT INTO billing_webhook_events (provider, provider_event_id, event_type, payload)
-         VALUES ('liqpay', $1, $2, $3)
+         SELECT 'liqpay', $1, $2, $3::jsonb
+          WHERE NOT EXISTS (
+            SELECT 1 FROM billing_webhook_events
+             WHERE provider = 'liqpay'
+               AND provider_event_id = $4::text
+               AND event_type = $2
+          )
          ON CONFLICT (provider, provider_event_id) DO NOTHING
          RETURNING id`,
-        [eventId, `${action}:${status}`, JSON.stringify(cb)],
+        [eventId, `${action}:${status}`, JSON.stringify(cb), legacyEventId],
       );
       if (inserted.rowCount === 0) {
         // Повторна доставка — вже оброблено.
