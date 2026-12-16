@@ -27,6 +27,8 @@ interface PullRow {
    * «порожнім» рядком (усі поля опа `null`), коли сторінка порожня.
    */
   floor_id?: string | number | null;
+  /** `pg_snapshot_xmin` снапшота цього ж запиту (xid8 як текст). */
+  snapshot_xmin?: string | null;
   id: string;
   table_name: string;
   op: "insert" | "update" | "delete";
@@ -62,7 +64,12 @@ export async function selectPullPage(
   since: number,
   originDeviceId: string | null,
   limit: number,
-): Promise<{ rows: PullRow[]; truncatedByBudget: boolean; floorId: number }> {
+): Promise<{
+  rows: PullRow[];
+  truncatedByBudget: boolean;
+  floorId: number;
+  snapshotXmin: string | null;
+}> {
   const budget = pullByteBudget();
   // ADR-0105 §1: бюджет рахує сам Postgres. `page` бере до `limit` рядків,
   // `sized` додає суму `octet_length(row::text)` ПОПЕРЕДНІХ рядків вікна;
@@ -80,7 +87,8 @@ export async function selectPullPage(
   // eslint-disable-next-line no-restricted-syntax -- інтерполюється лише константа `SYNC_OP_LOG_FLOOR_SQL` з нашого коду; усі значення - $-параметри.
   const result = await pool.query<PullRow>(
     `WITH fl AS (
-       SELECT ${SYNC_OP_LOG_FLOOR_SQL}::bigint AS floor_id
+       SELECT ${SYNC_OP_LOG_FLOOR_SQL}::bigint AS floor_id,
+              pg_snapshot_xmin(pg_current_snapshot())::text AS snapshot_xmin
      ), page AS (
        SELECT id, table_name, op, row, client_ts, server_ts, origin_device_id,
               octet_length(row::text) AS row_bytes
@@ -101,7 +109,7 @@ export async function selectPullPage(
               LEAD(id) OVER (ORDER BY id) AS next_id
          FROM page
      )
-     SELECT fl.floor_id, s.id, s.table_name, s.op, s.row, s.client_ts,
+     SELECT fl.floor_id, fl.snapshot_xmin, s.id, s.table_name, s.op, s.row, s.client_ts,
             s.server_ts, s.origin_device_id, s.row_bytes, s.next_id
        FROM fl
        LEFT JOIN sized s ON s.bytes_before < $5
@@ -120,7 +128,36 @@ export async function selectPullPage(
     rows,
     truncatedByBudget: lastRow != null && lastRow.next_id != null,
     floorId,
+    snapshotXmin: result.rows[0]?.snapshot_xmin ?? null,
   };
+}
+
+/**
+ * Чи притримав вотермарк видимості рядки за `since` (аудит sync #11).
+ * Довга транзакція кластера (міграція деплою) ховає всі новіші оп-и, і без
+ * цього прапора новий пристрій отримав би порожню останню сторінку й
+ * позначив початковий pull завершеним. `xmin` - зі снапшота запиту сторінки,
+ * тож перевірка ловить рівно ті рядки, які сторінка відкинула. Діапазон
+ * короткий: викликається лише на останній сторінці.
+ */
+async function hasHeldBackRows(
+  userId: string,
+  since: number,
+  originDeviceId: string | null,
+  snapshotXmin: string,
+): Promise<boolean> {
+  const result = await pool.query<{ held_back: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM sync_op_log
+        WHERE user_id = $1
+          AND id > $2
+          AND status = 'applied'
+          AND (origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
+          AND tx_id >= $4::xid8
+     ) AS held_back`,
+    [userId, since, originDeviceId, snapshotXmin],
+  );
+  return result.rows[0]?.held_back === true;
 }
 
 export async function syncV2Pull(req: Request, res: Response): Promise<void> {
@@ -141,12 +178,8 @@ export async function syncV2Pull(req: Request, res: Response): Promise<void> {
   const originDeviceId = readOriginDeviceId(req);
 
   try {
-    const { rows, truncatedByBudget, floorId } = await selectPullPage(
-      user.id,
-      since,
-      originDeviceId,
-      limit,
-    );
+    const { rows, truncatedByBudget, floorId, snapshotXmin } =
+      await selectPullPage(user.id, since, originDeviceId, limit);
     if (isCursorExpired(since, floorId)) {
       recordSyncV2("v2_pull", "invalid", {
         ms: elapsedMs(start),
@@ -172,6 +205,10 @@ export async function syncV2Pull(req: Request, res: Response): Promise<void> {
       opsOut.length === limit || truncatedByBudget
         ? opsOut[opsOut.length - 1]!.id
         : null;
+    const heldBack =
+      nextCursor === null &&
+      snapshotXmin !== null &&
+      (await hasHeldBackRows(user.id, since, originDeviceId, snapshotXmin));
 
     const pageBytes = rows.reduce(
       (acc, r) => acc + (Number(r.row_bytes) || 0),
@@ -207,6 +244,7 @@ export async function syncV2Pull(req: Request, res: Response): Promise<void> {
     res.json({
       ops: opsOut,
       next_cursor: nextCursor,
+      ...(heldBack ? { held_back: true } : {}),
     });
   } catch (err) {
     // 410 уже записано як `invalid` вище; не дублюємо його як `error`.

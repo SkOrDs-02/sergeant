@@ -981,7 +981,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Op-и з `id > since`; `next_cursor` = null лише коли більше нічого немає (сторінку, обрізану байтовим бюджетом, теж продовжуй).",
+            "description": "Op-и з `id > since`; `next_cursor` = null лише коли більше нічого немає (сторінку, обрізану байтовим бюджетом, теж продовжуй). `held_back: true` на останній сторінці: вотермарк видимості притримав рядки, початковий pull ще не завершено.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1043,6 +1043,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "held_back": {
+                      "type": "boolean"
                     }
                   },
                   "required": ["ops", "next_cursor"],
