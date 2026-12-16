@@ -1,7 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cachedDateTimeFormat, cachedNumberFormat } from "./intlCache";
 
 describe("intlCache", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("без явного timeZone бере новий форматер, коли змінилась зона пристрою", () => {
+    const offset = vi
+      .spyOn(Date.prototype, "getTimezoneOffset")
+      .mockReturnValue(-120);
+    const kyivWinter = cachedDateTimeFormat("uk-UA", { day: "numeric" });
+    expect(cachedDateTimeFormat("uk-UA", { day: "numeric" })).toBe(kyivWinter);
+    offset.mockReturnValue(300);
+    expect(cachedDateTimeFormat("uk-UA", { day: "numeric" })).not.toBe(
+      kyivWinter,
+    );
+  });
+
   it("повертає той самий форматер для тих самих локалі й опцій", () => {
     const a = cachedDateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" });
     const b = cachedDateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" });

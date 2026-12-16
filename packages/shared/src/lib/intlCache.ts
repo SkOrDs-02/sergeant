@@ -11,6 +11,12 @@
  *
  * Ключ: локаль + опції. Набір опцій у продукті скінченний (кілька десятків
  * поєднань), тож кеш не росте без меж.
+ *
+ * `DateTimeFormat` без явного `timeZone` фіксує зону пристрою в момент
+ * створення (ADR-0078: персональні дати в зоні пристрою). Щоб зміна зони
+ * посеред сесії PWA (подорож, ручне перемикання) не лишала старий форматер,
+ * у ключ такого форматера входить поточне зміщення зони: дешевий
+ * `getTimezoneOffset()` замість побудови форматера.
  */
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
@@ -25,7 +31,9 @@ export function cachedDateTimeFormat(
   locale: string,
   options?: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
-  const key = cacheKey(locale, options);
+  const key = options?.timeZone
+    ? cacheKey(locale, options)
+    : `${cacheKey(locale, options)}@${new Date().getTimezoneOffset()}`;
   let fmt = dateTimeFormats.get(key);
   if (!fmt) {
     fmt = new Intl.DateTimeFormat(locale, options);
