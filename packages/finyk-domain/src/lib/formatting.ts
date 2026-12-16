@@ -1,5 +1,9 @@
 import { CURRENCY, CURRENCY_SYMBOL } from "../constants";
-import { formatNumberUk, toKyivISODate } from "@sergeant/shared";
+import {
+  formatNumberUk,
+  kyivDayStartMs,
+  toKyivISODate,
+} from "@sergeant/shared";
 
 export function fmtAmt(
   amount: number,
@@ -19,7 +23,7 @@ export function fmtDate(ts: number): string {
   // mirrors `formatStickyDayLabel` in transactionsLib.ts).
   const dayKey = toKyivISODate(d);
   const todayKey = toKyivISODate(Date.now());
-  const yesterdayKey = toKyivISODate(Date.now() - 86400000);
+  const yesterdayKey = toKyivISODate(kyivDayStartMs(todayKey) - 1);
   const t = d.toLocaleTimeString("uk-UA", {
     hour: "2-digit",
     minute: "2-digit",

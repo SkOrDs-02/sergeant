@@ -2,7 +2,7 @@ import { getExpenseCategoryForTransaction } from "../utils";
 import { toKyivISODate } from "@sergeant/shared";
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { txSplitsFor } from "../domain/debtLinkKeys";
-import { sanitizeTxSplitList } from "./transactions";
+import { sanitizeTxSplitList, txTimeMs } from "./transactions";
 import { getCurrentMonthContext, projectMonthEndSpend } from "../domain/budget";
 import type { Category, TxCategoriesMap, TxSplitsMap } from "../domain/types";
 
@@ -57,7 +57,7 @@ function buildDailySpending(
 
   for (const tx of transactions) {
     if (tx.amount >= 0) continue;
-    const txDate = new Date(tx.time * 1000);
+    const txDate = new Date(txTimeMs(tx.time));
     if (txDate < monthStart || txDate > today) continue;
 
     const dayKey = toKyivISODate(txDate);

@@ -23,7 +23,7 @@ function daysUntilDue(dueDate: string | null | undefined): number | null {
   // Compare against Kyiv-local today to respect Europe/Kyiv day boundaries.
   const todayParts = getKyivDateParts();
   const today = new Date(todayParts.year, todayParts.month - 1, todayParts.day);
-  return Math.ceil((date.getTime() - today.getTime()) / 86400000);
+  return Math.round((date.getTime() - today.getTime()) / 86400000);
 }
 
 function formatDueText(days: number): string {
