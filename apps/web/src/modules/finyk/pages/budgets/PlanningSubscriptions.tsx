@@ -1,5 +1,5 @@
 import { Card } from "@shared/components/ui/Card";
-import { useInCardGroup } from "@shared/components/ui/CardGroup";
+import { CardGroupExit, useInCardGroup } from "@shared/components/ui/CardGroup";
 /**
  * Last validated: 2026-09-11
  * Status: Active
@@ -203,10 +203,12 @@ export function PlanningSubscriptions({
         showBalance={showBalance}
         onSelectSubscription={upcoming.open}
       />
-      <UpcomingSubscriptionSheet
-        {...upcoming.sheet}
-        showBalance={showBalance}
-      />
+      <CardGroupExit>
+        <UpcomingSubscriptionSheet
+          {...upcoming.sheet}
+          showBalance={showBalance}
+        />
+      </CardGroupExit>
 
       <RecurringSuggestions
         transactions={recurringTx}

@@ -5,7 +5,11 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "../../lib/ui/cn";
-import { CARD_IN_GROUP_CLASSES, useInCardGroup } from "./CardGroup";
+import {
+  CARD_IN_GROUP_CLASSES,
+  CardGroupExit,
+  useInCardGroup,
+} from "./CardGroup";
 
 /**
  * Sergeant Design System - Card (мова H, redesign v3).
@@ -103,7 +107,7 @@ export const Card = forwardRef<HTMLElement, CardProps>(function Card(
       )}
       {...props}
     >
-      {children}
+      {inGroup ? <CardGroupExit>{children}</CardGroupExit> : children}
     </Component>
   );
 });

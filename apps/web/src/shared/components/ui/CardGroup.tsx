@@ -42,6 +42,23 @@ export function CardGroup({
   );
 }
 
+/**
+ * Межа групи: усе всередині знову бачить звичайні картки.
+ *
+ * AI-CONTEXT: контекст React проходить до всіх нащадків і крізь портали,
+ * тож без межі рядком ставала б і форма «Додати підписку» всередині
+ * розділу, і картка в шторці (ревю PR #1912). Рядком має бути лише сам
+ * розділ: `Card` у групі обгортає свій вміст цією межею, а розділ, що не є
+ * `Card`, ставить її сам навколо вмісту й оверлеїв.
+ */
+export function CardGroupExit({ children }: { children: ReactNode }) {
+  return (
+    <CardGroupContext.Provider value={false}>
+      {children}
+    </CardGroupContext.Provider>
+  );
+}
+
 /** Класи панелі, яку `CardGroup` перетворює на рядок. */
 export const CARD_IN_GROUP_CLASSES =
   "bg-transparent rounded-none border-t border-line";
