@@ -34,8 +34,8 @@ export function HubPendingSkeleton() {
             <div className={`${BLOCK} h-3.5 w-56`} />
           </div>
           <div className="flex gap-2">
-            <div className="h-10 w-10 rounded-full bg-line" />
-            <div className="h-10 w-10 rounded-full bg-line" />
+            <div className="h-10 w-10 rounded-lg bg-line" />
+            <div className="h-10 w-10 rounded-lg bg-line" />
           </div>
         </div>
         <div className={`${BLOCK} h-36 w-full`} />
