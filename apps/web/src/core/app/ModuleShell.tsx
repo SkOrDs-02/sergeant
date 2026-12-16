@@ -5,7 +5,7 @@ import { cn } from "@shared/lib/ui/cn";
 import { lazyImport } from "../../core/lib/lazyImport";
 import { ActiveWorkoutBanner } from "../../core/app/ActiveWorkoutBanner";
 import { HubModals } from "../../core/app/HubModals";
-import { PageLoader } from "../../core/app/PageLoader";
+import { HubPendingSkeleton } from "../../core/app/HubPendingSkeleton";
 import { OfflineBanner } from "../../core/app/OfflineBanner";
 import { MemoryOnlyStorageBanner } from "../durability/MemoryOnlyStorageBanner";
 import { StorageDegradedBanner } from "../durability/StorageDegradedBanner";
@@ -95,7 +95,7 @@ export function ModuleShell({
           className="fixed inset-0 z-50 flex flex-col bg-bg"
           data-testid="hub-pending"
         >
-          <PageLoader />
+          <HubPendingSkeleton />
         </div>
       )}
       {shortcutsOpen && (
