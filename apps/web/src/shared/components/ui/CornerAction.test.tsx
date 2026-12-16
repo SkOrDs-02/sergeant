@@ -189,4 +189,18 @@ describe("CornerAction: прокрутка", () => {
     expect(btn.className).not.toContain("opacity-0");
     el.remove();
   });
+  it("повільна прокрутка вгору дрібними кроками повертає кнопку", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    for (let y = 399; y >= 380; y--) scrollTo(y);
+    expect(btn.className).not.toContain("opacity-0");
+    scrollTo(500);
+    for (let y = 499; y >= 0; y--) scrollTo(y);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
 });

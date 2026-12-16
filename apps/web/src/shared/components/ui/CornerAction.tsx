@@ -73,15 +73,25 @@ function useHideOnScrollDown(): boolean {
       // вище (ревю PR #1912).
       if (el.clientHeight < window.innerHeight / 2) return;
       const y = el.scrollTop;
-      const prev = last.get(t);
-      last.set(t, y);
-      if (prev === undefined) return;
-      const dy = y - prev;
-      if (Math.abs(dy) < SCROLL_JITTER_PX) return;
       const nearEdge =
         y < SCROLL_EDGE_PX ||
         y + el.clientHeight >= el.scrollHeight - SCROLL_EDGE_PX;
-      setHidden(dy > 0 && !nearEdge);
+      if (nearEdge) {
+        last.set(t, y);
+        setHidden(false);
+        return;
+      }
+      // Базу зсуваємо лише на прийнятому русі: інакше повільна прокрутка
+      // дрібними кроками ніколи не набрала б порогу (ревю PR #1912).
+      const prev = last.get(t);
+      if (prev === undefined) {
+        last.set(t, y);
+        return;
+      }
+      const dy = y - prev;
+      if (Math.abs(dy) < SCROLL_JITTER_PX) return;
+      last.set(t, y);
+      setHidden(dy > 0);
     };
     document.addEventListener("scroll", onScroll, {
       capture: true,

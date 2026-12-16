@@ -172,24 +172,26 @@ export function PlanningSubscriptions({
 
   if (state.txPicker) {
     return (
-      <AssetsTxPickerView
-        txPicker={state.txPicker}
-        setTxPicker={state.setTxPicker}
-        accounts={state.accounts as never}
-        transactions={state.transactions}
-        loading={state.loadingTx}
-        error={state.transactionsError}
-        onRetry={state.refetchTransactions}
-        monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
-        toggleMonoDebtTx={state.toggleMonoDebtTx}
-        subscriptions={state.subscriptions}
-        updateSubscription={state.updateSubscription}
-        manualDebts={state.manualDebts}
-        receivables={state.receivables}
-        setLinkedTxRole={state.setLinkedTxRole}
-        showBalance={state.showBalance}
-        customCategories={state.customCategories}
-      />
+      <CardGroupExit>
+        <AssetsTxPickerView
+          txPicker={state.txPicker}
+          setTxPicker={state.setTxPicker}
+          accounts={state.accounts as never}
+          transactions={state.transactions}
+          loading={state.loadingTx}
+          error={state.transactionsError}
+          onRetry={state.refetchTransactions}
+          monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
+          toggleMonoDebtTx={state.toggleMonoDebtTx}
+          subscriptions={state.subscriptions}
+          updateSubscription={state.updateSubscription}
+          manualDebts={state.manualDebts}
+          receivables={state.receivables}
+          setLinkedTxRole={state.setLinkedTxRole}
+          showBalance={state.showBalance}
+          customCategories={state.customCategories}
+        />
+      </CardGroupExit>
     );
   }
 
