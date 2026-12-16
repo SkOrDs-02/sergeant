@@ -583,6 +583,7 @@ function protocolErrorExtra(
       | "issues"
       | "argsShape"
       | "toolsSeen"
+      | "schemaShape"
     >
   >,
 ): Record<string, string> | undefined {
@@ -590,6 +591,7 @@ function protocolErrorExtra(
   if (error.issues) extra["issues"] = error.issues;
   if (error.argsShape) extra["argsShape"] = error.argsShape;
   if (error.toolsSeen) extra["toolsSeen"] = error.toolsSeen;
+  if (error.schemaShape) extra["schemaShape"] = error.schemaShape;
   if (error.tool) extra["tool"] = error.tool;
   if (error.step) extra["step"] = error.step;
   if (error.status !== undefined) extra["httpStatus"] = String(error.status);

@@ -3,12 +3,14 @@ import * as Sentry from "@sentry/node";
 import { query as defaultQuery } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 import { ValidationError } from "../../obs/errors.js";
+import { callMcpTool, listMcpTools, type McpResult } from "./mcpClient.js";
 import {
-  callMcpTool,
-  listMcpTools,
-  type McpError,
-  type McpResult,
-} from "./mcpClient.js";
+  buildWriteArgs,
+  describeSchemaShape,
+  looksLikeToolNotFound,
+  planWriteGroups,
+  summarizeTools,
+} from "./cartWrite.js";
 import { callWithFreshAccessToken, type QueryFn } from "./tokenStore.js";
 import { resolveBranchContext } from "./branchContext.js";
 import { silpoErrorToAppError } from "./receipts.js";
@@ -439,8 +441,11 @@ export interface CartSelectionInput {
   quantity: number;
 }
 
-/** Скільки позицій іде в один виклик `silpo_add_or_update_cart_products`. */
+/** Скільки позицій іде в один виклик тули запису в кошик. */
 export const APPLY_CHUNK_SIZE = 20;
+
+/** Дедлайн `tools/list` перед записом: зависання Сільпо не тримає відповідь. */
+const TOOLS_LIST_DEADLINE_MS = 5_000;
 
 /**
  * Один товар один раз: два рядки списку, що зійшлись на той самий товар,
@@ -466,34 +471,6 @@ export function mergeApplyLines(
   }));
 }
 
-const TOOL_NAME_RE = /^[a-z0-9_]{1,64}$/;
-
-/** `-32602 Tool <name> not found`: так MCP-сервер каже про тулу, якої сесія не бачить. */
-export function looksLikeToolNotFound(error: McpError): boolean {
-  return /\btool\b.*\bnot found\b/i.test(
-    `${error.issues ?? ""} ${error.message}`,
-  );
-}
-
-/**
- * 2026-12-16 запис у кошик відмовив `Tool ? not found`, хоча в документації
- * Сільпо `silpo_add_or_update_cart_products` є. Щоб не гадати, чи тулу
- * перейменували, чи сховали від нашого клієнта, на такій відмові питаємо
- * `tools/list` з тим самим токеном (`listMcpTools` відкриває свіжу сесію) і
- * кладемо в Sentry кількість тул та імена з «cart». Лише ідентифікатори
- * тул, жодних даних людини (Hard Rule #21).
- */
-export async function describeToolsSeen(accessToken: string): Promise<string> {
-  const list = await listMcpTools(accessToken);
-  if (!list.ok) return `list_failed=${list.error.kind}`;
-  const names = list.data.tools
-    .map((t) => t.name)
-    .filter((n) => TOOL_NAME_RE.test(n));
-  const cart = names.filter((n) => n.includes("cart")).sort();
-  const more = list.data.nextCursor ? " more=1" : "";
-  return `total=${list.data.tools.length}${more} cart=${cart.join(",") || "-"}`;
-}
-
 function makeApplySelections(
   decoded: Array<{ ref: SelectionRef; quantity: number }>,
 ): (accessToken: string) => Promise<McpResult<NormalizedCart>> {
@@ -516,55 +493,57 @@ function makeApplySelections(
       };
     }
 
-    // `addQuantity: false` — REPLACE, not accumulate: confirm-before-write
-    // means exactly these positions land in the cart, nothing on top of
-    // whatever was already there.
+    // REPLACE, not accumulate: confirm-before-write means exactly these
+    // positions land in the cart, nothing on top of whatever was there.
+    // Тула й імена полів ідуть із живого `tools/list` (див. `cartWrite.ts`).
     //
     // Пачками по APPLY_CHUNK_SIZE: 2026-12-15 запис 35 позицій одним викликом
     // Сільпо відкинув як -32602, а їхній пошук має стелю 30 на виклик.
     const lines = mergeApplyLines(decoded);
-    for (let i = 0; i < lines.length; i += APPLY_CHUNK_SIZE) {
-      const chunk = lines.slice(i, i + APPLY_CHUNK_SIZE);
-      const addChunk = () =>
-        callMcpTool({
-          accessToken,
-          toolName: "silpo_add_or_update_cart_products",
-          args: {
-            shoppingCartId,
-            products: chunk.map(({ ref, quantity }) => ({
-              productId: ref.productId,
-              companyId: ref.companyId,
-              branchId: ref.branchId,
-              quantity,
-              addQuantity: false,
-            })),
-          },
-          schema: z.unknown(),
-        });
-      let addResult = await addChunk();
-      // «Tool not found» може бути наслідком закешованої сесії: callMcpTool
-      // після protocol_error її скидає, тож повтор іде через свіжий initialize.
-      const retried =
-        !addResult.ok &&
-        addResult.error.kind === "protocol_error" &&
-        looksLikeToolNotFound(addResult.error);
-      if (retried) addResult = await addChunk();
-      if (!addResult.ok) {
-        if (addResult.error.kind !== "protocol_error") return addResult;
+    const tools = await listMcpTools(
+      accessToken,
+      AbortSignal.timeout(TOOLS_LIST_DEADLINE_MS),
+    );
+    const plan = await planWriteGroups({
+      accessToken,
+      shoppingCartId,
+      lines,
+      tools,
+    });
+    if (!plan.ok) return plan;
+    for (const group of plan.data) {
+      const total = Math.ceil(group.lines.length / APPLY_CHUNK_SIZE);
+      for (let i = 0; i < group.lines.length; i += APPLY_CHUNK_SIZE) {
+        const chunk = group.lines.slice(i, i + APPLY_CHUNK_SIZE);
+        const write = () =>
+          callMcpTool({
+            accessToken,
+            toolName: group.tool,
+            args: buildWriteArgs(group.schema, shoppingCartId, chunk),
+            schema: z.unknown(),
+          });
+        let result = await write();
+        // «Tool not found» може бути наслідком закешованої сесії: callMcpTool
+        // після protocol_error її скидає, тож повтор іде через свіжий initialize.
+        const retried =
+          !result.ok &&
+          result.error.kind === "protocol_error" &&
+          looksLikeToolNotFound(result.error);
+        if (retried) result = await write();
+        if (result.ok) continue;
+        if (result.error.kind !== "protocol_error") return result;
         const argsShape = `${describeApplyArgs(
           shoppingCartId,
           chunk,
           cartRef.data.exists,
-        )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${Math.ceil(lines.length / APPLY_CHUNK_SIZE)} merged=${decoded.length - lines.length}${retried ? " retried=1" : ""}`;
-        const toolsSeen = looksLikeToolNotFound(addResult.error)
-          ? await describeToolsSeen(accessToken)
-          : undefined;
+        )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${total} merged=${decoded.length - lines.length}${retried ? " retried=1" : ""}`;
         return {
           ok: false,
           error: {
-            ...addResult.error,
+            ...result.error,
             argsShape,
-            ...(toolsSeen ? { toolsSeen } : {}),
+            toolsSeen: summarizeTools(tools),
+            schemaShape: describeSchemaShape(group.tool, group.schema),
           },
         };
       }
