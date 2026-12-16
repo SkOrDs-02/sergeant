@@ -195,7 +195,7 @@ export function normalizeTextForSpeech(text: string): string {
       // одиницею, бо «16.12» частіше дата чи версія.
       .replace(
         new RegExp(
-          `(?<![\\d.,])(\\d+)([.,])(\\d{1,3})(?![\\d.,:])(?:\\s?(${UNIT_PATTERN})${UNIT_END})?`,
+          `(?<![\\d.,])(\\d+)([.,])(\\d{1,3})(?!\\d|[.,]\\d|:)(?:\\s?(${UNIT_PATTERN})${UNIT_END})?`,
           "gu",
         ),
         (
