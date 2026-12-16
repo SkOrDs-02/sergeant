@@ -35,6 +35,11 @@ export interface WriteGroup {
   /** `inputSchema` з `tools/list`; `undefined` — список не дістали. */
   schema: unknown;
   lines: WriteLine[];
+  /**
+   * Тула оновлення для повтору по одному: якщо відхилена пачка встигла
+   * частково лягти в кошик, повтор через add подвоїв би кількість.
+   */
+  update?: { tool: string; schema: unknown };
 }
 
 const NAME_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -225,6 +230,9 @@ export async function planWriteGroups(opts: {
       tool: ADD_TOOL,
       schema: schemas.get(ADD_TOOL),
       lines: toAdd,
+      ...(schemas.has(UPDATE_TOOL)
+        ? { update: { tool: UPDATE_TOOL, schema: schemas.get(UPDATE_TOOL) } }
+        : {}),
     });
   }
   return { ok: true, data: groups };
@@ -262,16 +270,35 @@ export async function writeLinesOneByOne(opts: {
 }): Promise<McpResult<LineRefusals>> {
   const refused: WriteLine[] = [];
   const hints = new Set<string>();
+  const update = opts.group.update;
+  let landed = new Set<string>();
+  if (update) {
+    const detail = await callMcpTool({
+      accessToken: opts.accessToken,
+      toolName: "silpo_get_shopping_cart_by_id",
+      args: { shoppingCartId: opts.shoppingCartId },
+      schema: z.unknown(),
+    });
+    if (!detail.ok) {
+      return {
+        ok: false,
+        error: annotateToolError(detail.error, "silpo_get_shopping_cart_by_id"),
+      };
+    }
+    landed = cartProductIds(detail.data);
+  }
   for (const line of opts.lines) {
+    const target =
+      update && landed.has(line.ref.productId) ? update : opts.group;
     const r = await callMcpTool({
       accessToken: opts.accessToken,
-      toolName: opts.group.tool,
-      args: buildWriteArgs(opts.group.schema, opts.shoppingCartId, [line]),
+      toolName: target.tool,
+      args: buildWriteArgs(target.schema, opts.shoppingCartId, [line]),
       schema: z.unknown(),
     });
     if (r.ok) continue;
     if (r.error.kind !== "tool_error") {
-      return { ok: false, error: annotateToolError(r.error, opts.group.tool) };
+      return { ok: false, error: annotateToolError(r.error, target.tool) };
     }
     refused.push(line);
     if (hints.size < 3)

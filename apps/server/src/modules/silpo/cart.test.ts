@@ -795,6 +795,62 @@ describe("applyCart", () => {
       required: ["shoppingCartId", "products"],
     });
 
+    it("відхилена пачка частково лягла: повтор такого товару йде в update, не подвоює", async () => {
+      passThroughAccessToken();
+      mocks.listMcpTools.mockResolvedValue({
+        ok: true,
+        data: {
+          tools: [
+            { name: "silpo_add_cart_products", inputSchema: itemSchema() },
+            { name: "silpo_update_cart_products", inputSchema: itemSchema() },
+          ],
+        },
+      });
+      let cartReads = 0;
+      mocks.callMcpTool.mockImplementation(
+        async ({
+          toolName,
+          args,
+        }: {
+          toolName: string;
+          args: { products?: Array<{ productId: string }> };
+        }) => {
+          if (toolName === "silpo_get_my_shopping_cart") {
+            return { ok: true, data: { shoppingCartId: "cart-1" } };
+          }
+          if (toolName === "silpo_get_shopping_cart_by_id") {
+            cartReads += 1;
+            const products = cartReads === 1 ? [] : [{ productId: "p-ok" }];
+            return { ok: true, data: { cart: { shipments: [{ products }] } } };
+          }
+          const bad = (args.products ?? []).some(
+            (p) => p.productId === "p-bad",
+          );
+          return bad
+            ? {
+                ok: false,
+                error: { kind: "tool_error", message: "Товар недоступний" },
+              }
+            : { ok: true, data: { success: true } };
+        },
+      );
+      await applyCart("user-1", [
+        { lagerId: encodeLagerId({ ...REF, productId: "p-ok" }), quantity: 1 },
+        { lagerId: encodeLagerId({ ...REF, productId: "p-bad" }), quantity: 1 },
+      ]);
+      const singles = mocks.callMcpTool.mock.calls
+        .map((c) => c[0])
+        .filter(
+          (a) =>
+            /_cart_products$/.test(a.toolName) && a.args.products.length === 1,
+        )
+        .map((a) => [a.toolName, a.args.products[0].productId]);
+      expect(singles).toEqual([
+        ["silpo_update_cart_products", "p-ok"],
+        ["silpo_add_cart_products", "p-bad"],
+      ]);
+    });
+
     it("товар із кошика оновлює, новий додає, поля бере зі схеми", async () => {
       passThroughAccessToken();
       mocks.listMcpTools.mockResolvedValue({
