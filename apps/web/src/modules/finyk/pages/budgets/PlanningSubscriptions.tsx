@@ -1,4 +1,5 @@
 import { Card } from "@shared/components/ui/Card";
+import { CardGroupExit, useInCardGroup } from "@shared/components/ui/CardGroup";
 /**
  * Last validated: 2026-09-11
  * Status: Active
@@ -75,6 +76,7 @@ export function PlanningSubscriptions({
    */
   openSubscriptionSignal?: number;
 }) {
+  const inGroup = useInCardGroup();
   const state = useAssetsState({
     mono,
     storage,
@@ -170,38 +172,45 @@ export function PlanningSubscriptions({
 
   if (state.txPicker) {
     return (
-      <AssetsTxPickerView
-        txPicker={state.txPicker}
-        setTxPicker={state.setTxPicker}
-        accounts={state.accounts as never}
-        transactions={state.transactions}
-        loading={state.loadingTx}
-        error={state.transactionsError}
-        onRetry={state.refetchTransactions}
-        monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
-        toggleMonoDebtTx={state.toggleMonoDebtTx}
-        subscriptions={state.subscriptions}
-        updateSubscription={state.updateSubscription}
-        manualDebts={state.manualDebts}
-        receivables={state.receivables}
-        setLinkedTxRole={state.setLinkedTxRole}
-        showBalance={state.showBalance}
-        customCategories={state.customCategories}
-      />
+      <CardGroupExit>
+        <AssetsTxPickerView
+          txPicker={state.txPicker}
+          setTxPicker={state.setTxPicker}
+          accounts={state.accounts as never}
+          transactions={state.transactions}
+          loading={state.loadingTx}
+          error={state.transactionsError}
+          onRetry={state.refetchTransactions}
+          monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
+          toggleMonoDebtTx={state.toggleMonoDebtTx}
+          subscriptions={state.subscriptions}
+          updateSubscription={state.updateSubscription}
+          manualDebts={state.manualDebts}
+          receivables={state.receivables}
+          setLinkedTxRole={state.setLinkedTxRole}
+          showBalance={state.showBalance}
+          customCategories={state.customCategories}
+        />
+      </CardGroupExit>
     );
   }
 
   return (
-    <div className="space-y-7" id="finyk-subscriptions-section">
+    <div
+      className={inGroup ? undefined : "space-y-7"}
+      id="finyk-subscriptions-section"
+    >
       <PlannedFlowsCard
         plannedFlows={upcoming.flowsWithHints}
         showBalance={showBalance}
         onSelectSubscription={upcoming.open}
       />
-      <UpcomingSubscriptionSheet
-        {...upcoming.sheet}
-        showBalance={showBalance}
-      />
+      <CardGroupExit>
+        <UpcomingSubscriptionSheet
+          {...upcoming.sheet}
+          showBalance={showBalance}
+        />
+      </CardGroupExit>
 
       <RecurringSuggestions
         transactions={recurringTx}

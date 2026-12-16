@@ -129,3 +129,78 @@ describe("CornerAction", () => {
     expect(root.style.getPropertyValue(FAB_INSET_VAR)).toBe("");
   });
 });
+
+describe("CornerAction: прокрутка", () => {
+  function scroller(scrollHeight: number, clientHeight: number) {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "scrollHeight", { value: scrollHeight });
+    Object.defineProperty(el, "clientHeight", { value: clientHeight });
+    document.body.appendChild(el);
+    const scrollTo = (y: number) => {
+      el.scrollTop = y;
+      fireEvent.scroll(el);
+    };
+    return { el, scrollTo };
+  }
+
+  it("ховається, поки гортають донизу, і вертається при прокрутці вгору", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    expect(btn.className).toContain("pointer-events-none");
+    scrollTo(300);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+
+  it("біля кінця сторінки кнопка на місці навіть при прокрутці донизу", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(1500);
+    scrollTo(2190);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+  it("фокус після тапу не тримає кнопку, фокус із клавіатури тримає", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    const matches = vi.spyOn(btn, "matches").mockReturnValue(false);
+    fireEvent.focus(btn);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    matches.mockReturnValue(true);
+    fireEvent.focus(btn);
+    expect(btn.className).not.toContain("opacity-0");
+    matches.mockRestore();
+    el.remove();
+  });
+  it("прокрутка невеликого вкладеного елемента кнопку не ховає", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 120);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+  it("повільна прокрутка вгору дрібними кроками повертає кнопку", () => {
+    render(<CornerAction label="Додати" onClick={() => {}} />);
+    const btn = screen.getByRole("button", { name: "Додати" });
+    const { el, scrollTo } = scroller(3000, 800);
+    scrollTo(100);
+    scrollTo(400);
+    expect(btn.className).toContain("opacity-0");
+    for (let y = 399; y >= 380; y--) scrollTo(y);
+    expect(btn.className).not.toContain("opacity-0");
+    scrollTo(500);
+    for (let y = 499; y >= 0; y--) scrollTo(y);
+    expect(btn.className).not.toContain("opacity-0");
+    el.remove();
+  });
+});

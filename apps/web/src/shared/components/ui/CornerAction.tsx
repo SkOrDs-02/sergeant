@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "../../lib/ui/cn";
 import { hapticTap } from "../../lib/adapters/haptic";
@@ -38,6 +44,65 @@ export interface CornerActionProps {
   className?: string;
 }
 
+/** Скільки пікселів прокрутки вважати рухом, а не тремтінням пальця. */
+const SCROLL_JITTER_PX = 8;
+/** Біля верху й низу сторінки кнопка завжди на місці. */
+const SCROLL_EDGE_PX = 48;
+
+/**
+ * Кнопка ховається, поки сторінку гортають донизу, і повертається, щойно
+ * гортають угору або доходять до кінця. Запас `page-tabbar-pad` рятує лише
+ * останній рядок; посеред прокрутки кнопка лягала на суми, чипи води й
+ * рядки журналу (слоп-аудит 2026-12, F19, F35, F55, F76). Слухаємо
+ * `scroll` у фазі захоплення, бо прокручується не завжди вікно, а й
+ * контейнер сторінки.
+ */
+function useHideOnScrollDown(): boolean {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const last = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      const el =
+        t instanceof Element
+          ? t
+          : (document.scrollingElement ?? document.documentElement);
+      if (!el || !t) return;
+      // Вкладений список, `textarea` чи карусель гортаються самі по собі,
+      // сторінка при цьому стоїть: рахуємо лише контейнери на пів екрана й
+      // вище (ревю PR #1912).
+      if (el.clientHeight < window.innerHeight / 2) return;
+      const y = el.scrollTop;
+      const nearEdge =
+        y < SCROLL_EDGE_PX ||
+        y + el.clientHeight >= el.scrollHeight - SCROLL_EDGE_PX;
+      if (nearEdge) {
+        last.set(t, y);
+        setHidden(false);
+        return;
+      }
+      // Базу зсуваємо лише на прийнятому русі: інакше повільна прокрутка
+      // дрібними кроками ніколи не набрала б порогу (ревю PR #1912).
+      const prev = last.get(t);
+      if (prev === undefined) {
+        last.set(t, y);
+        return;
+      }
+      const dy = y - prev;
+      if (Math.abs(dy) < SCROLL_JITTER_PX) return;
+      last.set(t, y);
+      setHidden(dy > 0);
+    };
+    document.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () =>
+      document.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
+  return hidden;
+}
+
 /** Бічне поле колонки кнопки: збігається з `px-4` контейнера нижче. */
 const FAB_EDGE_GAP_PX = 16;
 /** Зазор між правою межею тексту рядка й кнопкою (довільний, оптичний). */
@@ -53,6 +118,9 @@ export function CornerAction({
   const ref = useRef<HTMLDivElement>(null);
   const kbOpen = useVisualKeyboardInset(true) > 0;
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const scrolledAway = useHideOnScrollDown();
+  const [focused, setFocused] = useState(false);
+  const hidden = scrolledAway && !focused;
   useBottomInsetVar(ref, FAB_INSET_VAR, !kbOpen);
   // Ширину міряємо, а не рахуємо: підпис змінний («Додати», «Запланувати»).
   // Під клавіатурою кнопки нема, тож і змінну знімаємо.
@@ -96,8 +164,18 @@ export function CornerAction({
         ref={buttonRef}
         type="button"
         aria-label={iconOnly ? label : undefined}
+        // Лише фокус із клавіатури тримає кнопку видимою: після тапу чи кліку
+        // вона лишається у фокусі, і FAB більше не ховався б (ревю PR #1912).
+        onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
+        onBlur={() => setFocused(false)}
         className={cn(
-          "pointer-events-auto inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring motion-safe:transition-colors",
+          "inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
+          // Ховаємо саму кнопку, а не обгортку: обгортку міряє
+          // `useBottomInsetVar`, і трансформ зсунув би запас для тостів.
+          "motion-safe:transition-[transform,opacity,background-color] duration-base",
+          hidden
+            ? "pointer-events-none translate-y-4 opacity-0"
+            : "pointer-events-auto",
           iconOnly ? "h-14 w-14 justify-center" : "h-11 gap-1.5 px-4",
         )}
         onClick={() => {
