@@ -165,6 +165,12 @@ export interface DrainedOutboxRowShape {
   readonly lastError: string | null;
   /** Schema-default `created_at`. */
   readonly createdAt: string;
+  /**
+   * `true`, якщо в черзі є старший рядок цього користувача в `dead_letter`.
+   * Тоді `fk_violation` чи `not_found` на delete може означати «батько ще
+   * не доїхав», тож рядок іде в retry, а не в `rejected`.
+   */
+  readonly olderDeadLetter?: boolean;
 }
 
 /**
@@ -526,10 +532,20 @@ export async function runSyncEnginePushOnce(
           typeof result.reason === "string" && result.reason.length > 0
             ? result.reason
             : "unspecified";
-        if (reason === "fk_violation" && olderRowHeldBack) {
+        // AI-CONTEXT: старший рядок, що лишився в черзі (retry цього тіку
+        // або `dead_letter`), може бути батьком чи create цього опа. Тоді
+        // `fk_violation` і `not_found` на delete не остаточні: рядок палить
+        // спроби і врешті сам іде в `dead_letter`, звідки ручний повтор
+        // оживить його разом із батьком у порядку id. Блокувати ж чергу на
+        // `dead_letter` у drain не можна: оживляє його лише ручний тап.
+        if (
+          (reason === "fk_violation" ||
+            (reason === "not_found" && row.op === "delete")) &&
+          (olderRowHeldBack || row.olderDeadLetter === true)
+        ) {
           await deps.markRetry(
             row.id,
-            callPlanRetry(deps, row.attempts, now, "server_retry:fk_violation"),
+            callPlanRetry(deps, row.attempts, now, `server_retry:${reason}`),
           );
           retried += 1;
           continue;

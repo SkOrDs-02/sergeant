@@ -149,6 +149,44 @@ describe("drainSyncOpOutbox", () => {
       expect(drained.map((r) => r.id)).toEqual([ok.id]);
     });
 
+    it("marks rows behind an older dead_letter row of the same user (sync audit #6)", async () => {
+      const now = new Date("2026-05-05T12:00:00.000Z");
+      const enqueue = (userId: string, key: string) =>
+        enqueueOutboxIncrement(client, {
+          userId,
+          table: "routine_streaks",
+          row: { delta: 1 },
+          clientTs: "2026-05-05T11:00:00.000+00:00",
+          idempotencyKey: key,
+        });
+      const before = await enqueue("u-test", "idem-before");
+      const dead = await enqueue("u-test", "idem-dead-parent");
+      const after = await enqueue("u-test", "idem-after");
+      const other = await enqueue("u-other", "idem-other");
+      db.prepare(`UPDATE sync_op_outbox SET status = ? WHERE id = ?`).run(
+        "dead_letter",
+        dead.id,
+      );
+
+      const drained = await drainSyncOpOutbox(client, {
+        userId: "u-test",
+        limit: 100,
+        now,
+      });
+      expect(drained.map((r) => [r.id, r.olderDeadLetter])).toEqual([
+        [before.id, false],
+        [after.id, true],
+      ]);
+      const otherDrained = await drainSyncOpOutbox(client, {
+        userId: "u-other",
+        limit: 100,
+        now,
+      });
+      expect(otherDrained.map((r) => [r.id, r.olderDeadLetter])).toEqual([
+        [other.id, false],
+      ]);
+    });
+
     it("returns next_retry_at IS NULL and next_retry_at <= now together; skips next_retry_at > now", async () => {
       const now = new Date("2026-05-05T12:00:00.000Z");
       const fresh = await enqueueOutboxIncrement(client, {

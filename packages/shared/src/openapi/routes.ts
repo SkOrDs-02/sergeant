@@ -498,7 +498,7 @@ export const paths: ZodOpenApiPathsObject = {
       responses: {
         "200": {
           description:
-            "Op-и з `id > since`; `next_cursor` = null лише коли більше нічого немає (сторінку, обрізану байтовим бюджетом, теж продовжуй).",
+            "Op-и з `id > since`; `next_cursor` = null лише коли більше нічого немає (сторінку, обрізану байтовим бюджетом, теж продовжуй). `held_back: true` на останній сторінці: вотермарк видимості притримав рядки, початковий pull ще не завершено.",
           content: {
             "application/json": {
               schema: z.object({
@@ -514,6 +514,7 @@ export const paths: ZodOpenApiPathsObject = {
                   }),
                 ),
                 next_cursor: z.number().int().nullable(),
+                held_back: z.boolean().optional(),
               }),
             },
           },

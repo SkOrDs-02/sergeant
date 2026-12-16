@@ -926,6 +926,108 @@ describe("runSyncEnginePushOnce — fk_violation behind a held-back row", () => 
   });
 });
 
+describe("runSyncEnginePushOnce — старший рядок у dead_letter (аудит sync #6)", () => {
+  it("fk_violation дочірнього опа йде в retry, коли старший рядок у dead_letter", async () => {
+    const { deps, drain, push, markRetry, markRejected } = makeDeps();
+    drain.mockResolvedValueOnce([
+      {
+        ...makeRow({
+          id: 5,
+          idempotencyKey: IDEM_A,
+          table: "fizruk_workout_sets",
+        }),
+        olderDeadLetter: true,
+      },
+    ]);
+    push.mockResolvedValueOnce({
+      accepted: 0,
+      last_op_id: 0,
+      results: [
+        { idempotency_key: IDEM_A, status: "rejected", reason: "fk_violation" },
+      ],
+    });
+
+    const out = await runSyncEnginePushOnce(deps, { limit: 100 });
+
+    expect(markRejected).not.toHaveBeenCalled();
+    expect(markRetry.mock.calls[0]![1]).toMatchObject({
+      lastError: "server_retry:fk_violation",
+    });
+    expect(out.retried).toBe(1);
+  });
+
+  it("not_found на delete йде в retry, коли старший рядок у dead_letter", async () => {
+    const { deps, drain, push, markRetry, markRejected } = makeDeps();
+    drain.mockResolvedValueOnce([
+      {
+        ...makeRow({ id: 5, idempotencyKey: IDEM_A, op: "delete" }),
+        olderDeadLetter: true,
+      },
+    ]);
+    push.mockResolvedValueOnce({
+      accepted: 0,
+      last_op_id: 0,
+      results: [
+        { idempotency_key: IDEM_A, status: "rejected", reason: "not_found" },
+      ],
+    });
+
+    const out = await runSyncEnginePushOnce(deps, { limit: 100 });
+
+    expect(markRejected).not.toHaveBeenCalled();
+    expect(markRetry.mock.calls[0]![1]).toMatchObject({
+      lastError: "server_retry:not_found",
+    });
+    expect(out.retried).toBe(1);
+  });
+
+  it("not_found на delete йде в retry, коли старший рядок цього тіку отримав retry", async () => {
+    const { deps, drain, push, markRetry, markRejected } = makeDeps();
+    drain.mockResolvedValueOnce([
+      makeRow({ id: 1, idempotencyKey: IDEM_A, op: "insert" }),
+      makeRow({ id: 2, idempotencyKey: IDEM_B, op: "delete" }),
+    ]);
+    push.mockResolvedValueOnce({
+      accepted: 0,
+      last_op_id: 0,
+      results: [
+        {
+          idempotency_key: IDEM_A,
+          status: "retry",
+          reason: "deadlock_detected",
+        },
+        { idempotency_key: IDEM_B, status: "rejected", reason: "not_found" },
+      ],
+    });
+
+    await runSyncEnginePushOnce(deps, { limit: 100 });
+
+    expect(markRejected).not.toHaveBeenCalled();
+    expect(markRetry.mock.calls.map((call) => call[0])).toEqual([1, 2]);
+  });
+
+  it("без старшого незавершеного рядка not_found на delete і fk_violation відхиляються", async () => {
+    const { deps, drain, push, markRejected } = makeDeps();
+    drain.mockResolvedValueOnce([
+      makeRow({ id: 1, idempotencyKey: IDEM_A, op: "delete" }),
+      makeRow({ id: 2, idempotencyKey: IDEM_B }),
+    ]);
+    push.mockResolvedValueOnce({
+      accepted: 0,
+      last_op_id: 0,
+      results: [
+        { idempotency_key: IDEM_A, status: "rejected", reason: "not_found" },
+        { idempotency_key: IDEM_B, status: "rejected", reason: "fk_violation" },
+      ],
+    });
+
+    const out = await runSyncEnginePushOnce(deps, { limit: 100 });
+
+    expect(markRejected.mock.calls.map((call) => call[0])).toEqual([1, 2]);
+    expect(out.rejected).toBe(2);
+  });
+});
+
 describe("runSyncEnginePushOnce — retry/unknown_table (data-48)", () => {
   it("не палить спроби: attempts лишається, чекає 5 хв, не dead_letter", async () => {
     const { deps, drain, push, markRetry } = makeDeps();

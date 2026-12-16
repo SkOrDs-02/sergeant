@@ -1592,6 +1592,29 @@ describe("syncV2Pull · happy-path", () => {
     expect(body.next_cursor).toBe(101);
   });
 
+  describe("held_back: вотермарк притримав рядки (аудит sync #11)", () => {
+    const flOnly = { floor_id: "0", snapshot_xmin: "5000", id: null };
+
+    it("остання сторінка, за вотермарком є рядки → held_back: true", async () => {
+      pool.query.mockResolvedValueOnce({ rows: [flOnly] });
+      pool.query.mockResolvedValueOnce({ rows: [{ held_back: true }] });
+      const res = makeRes();
+      await syncV2Pull(makeReq({ query: { since: "7" } }), res);
+      expect(res.body).toEqual({ ops: [], next_cursor: null, held_back: true });
+      const [sql, args] = pool.query.mock.calls[1]!;
+      expect(sql).toContain("tx_id >= $4::xid8");
+      expect(args).toEqual(["u_1", 7, null, "5000"]);
+    });
+
+    it("остання сторінка без притриманих рядків → поля held_back немає", async () => {
+      pool.query.mockResolvedValueOnce({ rows: [flOnly] });
+      pool.query.mockResolvedValueOnce({ rows: [{ held_back: false }] });
+      const res = makeRes();
+      await syncV2Pull(makeReq(), res);
+      expect(res.body).toEqual({ ops: [], next_cursor: null });
+    });
+  });
+
   describe("байтовий бюджет сторінки (ADR-0105, rel-06)", () => {
     const ts = new Date("2026-01-01T00:00:00.000Z");
     const mkRow = (id: string) => ({

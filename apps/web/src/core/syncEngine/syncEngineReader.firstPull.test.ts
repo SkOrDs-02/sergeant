@@ -22,6 +22,7 @@ import {
 import {
   __resetInitialPullStateForTests,
   getFirstPullPhase,
+  hasCompletedInitialPull,
 } from "./initialPullState.js";
 
 /** `seeded`: копія вже пройшла разове відновлення (`replicaBootstrap`). */
@@ -60,7 +61,7 @@ function makeRuntime(opts: { seeded: boolean; pull: ReaderDeps["pull"] }) {
     intervalMs: 60_000,
     limit: 100,
   });
-  return { runtime, timers, clearTimeoutMock };
+  return { runtime, timers, clearTimeoutMock, client };
 }
 
 /** Дочекатися, поки тік (і його `.catch`) повністю відпрацює. */
@@ -118,6 +119,26 @@ describe("перший pull: бекоф і фаза порожнього ста�
     const tick = runtime.pullOnce();
     await settle();
     await tick;
+    expect(getFirstPullPhase()).toBe("idle");
+  });
+
+  it("сервер притримав рядки (held_back): pull не позначається завершеним (аудит sync #11)", async () => {
+    const pull = vi
+      .fn<ReaderDeps["pull"]>()
+      .mockResolvedValueOnce({ ops: [], next_cursor: null, held_back: true })
+      .mockResolvedValue({ ops: [], next_cursor: null });
+    const { runtime, client } = makeRuntime({ seeded: false, pull });
+    runtime.start();
+    await settle();
+    expect(hasCompletedInitialPull("u1")).toBe(false);
+    expect(getFirstPullPhase()).toBe("loading");
+    // Догін нотаток теж не закритий: притримані рядки можуть бути нотатками.
+    const wroteBackfillDone = () =>
+      JSON.stringify(client.run.mock.calls).includes("backfill_done:");
+    expect(wroteBackfillDone()).toBe(false);
+
+    await runtime.pullOnce();
+    expect(hasCompletedInitialPull("u1")).toBe(true);
     expect(getFirstPullPhase()).toBe("idle");
   });
 

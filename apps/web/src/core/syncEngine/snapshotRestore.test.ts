@@ -185,6 +185,36 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(isSnapshotRestoring()).toBe(false);
   });
 
+  it("рядок, записаний і спушений під час завантаження знімка, не видаляється (аудит sync #12)", async () => {
+    await seedLocal("h-stale");
+    const fetchSnapshot = vi
+      .fn<(opts: SyncV2SnapshotOptions) => Promise<SyncV2SnapshotResponse>>()
+      .mockImplementationOnce(async () => {
+        // Локальний запис посеред відновлення; push уже доставив його і
+        // прибрав рядок із черги, тож захисту чергою немає.
+        db.prepare(
+          `INSERT INTO routine_habits (id, user_id, name, updated_at)
+           VALUES (?, ?, ?, ?)`,
+        ).run(
+          "h-fresh",
+          USER_ID,
+          "fresh",
+          new Date(Date.now() + 1).toISOString(),
+        );
+        return snapshotPage(["h1"], 40, null);
+      });
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot,
+      isConstraintFailure,
+    });
+
+    expect(result).toMatchObject({ status: "restored", removed: 1 });
+    expect(await habitIds()).toEqual(["h-fresh", "h1"]);
+  });
+
   it("з неспушеним у черзі відкладається і нічого не змінює", async () => {
     await seedLocal("h-stale");
     queue("h-new", "pending");
