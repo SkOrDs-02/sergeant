@@ -170,6 +170,11 @@ export async function applyNutritionPantryEvents(
     if (deltaQty == null) {
       return { status: "rejected", reason: "missing_delta_or_abs" };
     }
+    // Журнал append-only: списання з плюсом лишилось би в залишку до наступного
+    // чекпойнта. Відʼємний `replenish` законний: так веб відкочує поповнення.
+    if (kind === "consume" && deltaQty > 0) {
+      return { status: "rejected", reason: "invalid_qty" };
+    }
   } else if (absQty == null) {
     return { status: "rejected", reason: "missing_delta_or_abs" };
   }

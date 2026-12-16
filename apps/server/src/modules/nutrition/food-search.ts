@@ -547,7 +547,18 @@ export default async function handler(
 
     // Каталог попереду: це вже перевірені воротами Атвотера картки, тоді
     // як upstream віддає сире.
-    const products = [...ownFirst, ...upstreamFiltered].slice(0, limit);
+    // Рішення P11 (аудит 2026-09-29): на кириличний запит англійська назва
+    // USDA зайва, щойно у видачі є хоч одна назва кирилицею.
+    const cyrillic = /[а-яіїєґ]/i;
+    const merged = [...ownFirst, ...upstreamFiltered];
+    const hideEnglishUsda =
+      cyrillic.test(query) && merged.some((p) => cyrillic.test(p.name || ""));
+    const usdaRows = new Set<NormalizedSearchProduct>(usdaProducts);
+    const products = (
+      hideEnglishUsda
+        ? merged.filter((p) => !usdaRows.has(p) || cyrillic.test(p.name || ""))
+        : merged
+    ).slice(0, limit);
 
     if (usdaSkipped) {
       // Пропуск за бюджетом (rel-35) робить видачу неповною: порожня — це не

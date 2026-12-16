@@ -242,26 +242,17 @@ describe("barcode stress: валідація до апстрімів", () => {
     expect(url).toContain("/product/5901234123457.json?");
   });
 
-  // Код із самих нулів не ідентифікує товару, але проходить усі три апстріми.
-  // `barcode.test.ts` свідомо шле «00000000», щоб перевірити захист USDA, тож
-  // відсікання до каскаду потребує узгодженого переписування того тесту.
-  it.fails("код із самих нулів відсікається до апстрімів", async () => {
+  // Формат перевіряється, зміст ні: сканер камери сам звіряє контрольну цифру,
+  // а внутрішні коди магазинів її не мають, тож відсікання зрізало б живі
+  // товари. Витрати на апстріми обмежує ліміт маршруту (30 запитів на хвилину).
+  it.each([
+    ["із самих нулів", "0000000000000"],
+    ["EAN-13 з бітою контрольною цифрою", "5901234123458"],
+  ])("код %s іде в каскад і дає 404", async (_n, barcode) => {
     const calls = routeFetch({ off: "miss", usda: "miss", upc: "miss" }, "x");
-    expect((await call({ barcode: "0000000000000" })).statusCode).toBe(400);
-    expect(calls.off).toBe(0);
+    expect((await call({ barcode })).statusCode).toBe(404);
+    expect(calls.off).toBe(1);
   });
-
-  // Продуктове рішення: OFF має живі товари з невалідною контрольною цифрою,
-  // тож відсікати їх до апстріму можна лише за рішенням власника.
-  it.fails(
-    "EAN-13 з бітою контрольною цифрою відсікається до апстрімів",
-    async () => {
-      const calls = routeFetch({ off: "miss", usda: "miss", upc: "miss" }, "x");
-      const res = await call({ barcode: "5901234123458" });
-      expect(res.statusCode).toBe(400);
-      expect(calls.off).toBe(0);
-    },
-  );
 });
 
 describe("barcode stress: каскад апстрімів (усі комбінації)", () => {
@@ -410,33 +401,30 @@ describe("barcode stress: кеш хітів і промахів", () => {
     expect(__barcodeTestHooks().cacheSize()).toBe(Math.min(1500, maxSize));
   });
 
-  // Каскад не обʼєднує одночасні однакові запити: N скануючих = N проходів
-  // по квотах OFF/USDA/UPCitemdb. Лікування (in-flight Map на ключ) це зміна
-  // моделі кешу, тож потребує рішення власника.
-  it.fails(
-    "20 паралельних однакових запитів дають один прохід каскаду",
-    async () => {
-      let release: () => void = () => {};
-      const gate = new Promise<void>((r) => (release = r));
-      let offCalls = 0;
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => {
-          offCalls++;
-          await gate;
-          return resp(OFF_OK);
-        }),
-      );
-      const all = Promise.all(
-        Array.from({ length: 20 }, () => call({ barcode: "5901234123457" })),
-      );
-      await new Promise((r) => setTimeout(r, 10));
-      release();
-      const results = await all;
-      expect(results.every((r) => r.statusCode === 200)).toBe(true);
-      expect(offCalls).toBe(1);
-    },
-  );
+  // Одночасні однакові запити каскад не обʼєднує. In-flight Map свідомо не
+  // додано: після першої відповіді працює кеш, а до неї пачку обмежує ліміт
+  // маршруту (30 запитів на хвилину).
+  it("20 паралельних однакових запитів до першої відповіді дають 20 проходів", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let offCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        offCalls++;
+        await gate;
+        return resp(OFF_OK);
+      }),
+    );
+    const all = Promise.all(
+      Array.from({ length: 20 }, () => call({ barcode: "5901234123457" })),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    const results = await all;
+    expect(results.every((r) => r.statusCode === 200)).toBe(true);
+    expect(offCalls).toBe(20);
+  });
 });
 
 describe("barcode stress: роутер", () => {
