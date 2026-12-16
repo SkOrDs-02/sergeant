@@ -239,9 +239,12 @@ export function RecurringSuggestions({
             <SectionHeading as="span" size="lg" variant="text">
               Можливі підписки
               {strong.length > 0 && (
-                <span className="ml-2 text-style-label font-normal text-muted tabular-nums">
-                  {strong.length}
-                </span>
+                <>
+                  {" "}
+                  <span className="ml-1 text-style-label font-normal text-muted tabular-nums">
+                    {strong.length}
+                  </span>
+                </>
               )}
             </SectionHeading>
             <div className="text-style-caption text-muted mt-0.5">

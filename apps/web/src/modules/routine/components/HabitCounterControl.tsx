@@ -68,6 +68,7 @@ export function HabitCounterControl({
         >
           {progress}
         </span>
+        {done ? <span className="sr-only">{M.doneSr}</span> : null}
         {unit ? (
           <span className="max-w-full truncate text-style-caption text-muted">
             {unit}

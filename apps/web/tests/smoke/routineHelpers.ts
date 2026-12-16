@@ -146,7 +146,7 @@ export async function reloadRoutine(
 }
 
 export interface AddHabitOptions {
-  /** Назва радіо-кнопки періодичності: «Щодня», «Разів/тиждень», … */
+  /** Назва радіо-кнопки періодичності: «Щодня», «Разів на тиждень», … */
   recurrence?: string;
   /** Дії у відкритій формі до натиску «Додати звичку». */
   before?: (dialog: Locator) => Promise<void>;

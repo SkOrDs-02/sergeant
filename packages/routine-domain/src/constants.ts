@@ -38,11 +38,11 @@ export interface RecurrenceOption {
 export const RECURRENCE_OPTIONS: readonly RecurrenceOption[] = [
   { value: "daily", label: "Щодня" },
   { value: "weekdays", label: "Будні (пн-пт)", shortLabel: "Будні" },
-  { value: "weekly", label: "Обрані дні тижня", shortLabel: "По тижню" },
+  { value: "weekly", label: "Обрані дні тижня", shortLabel: "Дні тижня" },
   {
     value: "flexible",
     label: "N разів на тиждень",
-    shortLabel: "Разів/тиждень",
+    shortLabel: "Разів на тиждень",
   },
   {
     value: "monthly",

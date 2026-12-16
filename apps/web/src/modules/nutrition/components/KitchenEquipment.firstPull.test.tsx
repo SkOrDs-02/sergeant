@@ -46,7 +46,7 @@ function Harness({ initial }: { initial?: Partial<NutritionPrefs> }) {
 }
 
 const open = () =>
-  fireEvent.click(screen.getByRole("button", { name: /^Моя техніка/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Кухонна техніка/ }));
 
 describe("техніка і перший pull", () => {
   beforeEach(() => {

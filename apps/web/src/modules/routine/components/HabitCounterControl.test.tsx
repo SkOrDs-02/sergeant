@@ -35,6 +35,22 @@ describe("HabitCounterControl", () => {
     expect(onStep.mock.calls).toEqual([[1], [-1]]);
   });
 
+  it("виконаний вручну день називає стан для скрінрідера, навіть при «1 з 3»", () => {
+    render(
+      <HabitCounterControl
+        name="Вода"
+        count={1}
+        target={3}
+        done
+        futureDay={false}
+        onStep={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("1 з 3").closest("[aria-live]")).toHaveTextContent(
+      "Вода: 1 з 3, зроблено",
+    );
+  });
+
   it("показує одиницю під числом і не блідить лічильник (зйомка 2026-11-18)", () => {
     const { rerender } = render(
       <HabitCounterControl

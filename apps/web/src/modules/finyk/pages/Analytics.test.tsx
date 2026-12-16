@@ -684,7 +684,7 @@ describe("Analytics page", () => {
       );
     });
     expect(
-      await screen.findByText(/Відкладено 93\s?% доходу/),
+      await screen.findByText(/Лишилось 93\s?% доходу/),
     ).toBeInTheDocument();
     expect(screen.getByText(/План відкласти/)).toHaveTextContent(/30\s?000/);
     expect(screen.getByText(/План відкласти/)).toHaveTextContent(/39\s?160/);
@@ -709,7 +709,7 @@ describe("Analytics page", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Попередній місяць" }));
     expect(
-      await screen.findByText(/Відкладено 93\s?% доходу/),
+      await screen.findByText(/Лишилось 93\s?% доходу/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/План відкласти/)).not.toBeInTheDocument();
   });

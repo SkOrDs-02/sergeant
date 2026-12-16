@@ -101,7 +101,7 @@ describe("computePrefsPatch (data-04)", () => {
         initial: normalizeNutritionPrefs(JSON.parse(row0.prefsJson)),
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Моя техніка/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Кухонна техніка/ }));
     fireEvent.click(screen.getByRole("button", { name: "Аерогриль" }));
     // Запис prefs пише об'єкт стану як є (`persistNutritionPrefs`), сирим.
     const row1 = { ...base, prefsJson: JSON.stringify(latest) };

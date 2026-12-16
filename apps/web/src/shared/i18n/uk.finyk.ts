@@ -113,7 +113,8 @@ export const finykPageMessages = {
       "Огляд, категорії та бюджети рахуються в гривні. Інші валюти в загальний баланс не конвертуються.",
     currencyInfoAria: "Про валюту в підрахунках",
     incomePrefix: "дохід",
-    forecastPrefix: "прогноз ~",
+    // Голе «прогноз ~» не казало, чого прогноз (повторний аудит 2026-12-15).
+    forecastPrefix: "витрати за місяць ~",
     recurringPrefix: "Враховано планових:",
     recurringSuffixNoSum: "без суми",
   },

@@ -170,7 +170,7 @@ test("@routine routine: лічильник «Ціль на день» 3", async 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
 
-test("@routine routine: «Разів/тиждень» ховається після квоти і вертається в понеділок", async ({
+test("@routine routine: «Разів на тиждень» ховається після квоти і вертається в понеділок", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -179,7 +179,7 @@ test("@routine routine: «Разів/тиждень» ховається піс�
   // «Опора» щодня: за нею відрізняємо «дані завантажились» від порожнього стану.
   await addHabit(page, "Опора", { recurrence: "Щодня" });
   await addHabit(page, "Тренування", {
-    recurrence: "Разів/тиждень",
+    recurrence: "Разів на тиждень",
     before: async (dialog) => {
       await dialog
         .getByRole("radio", { name: "3 рази на тиждень", exact: true })

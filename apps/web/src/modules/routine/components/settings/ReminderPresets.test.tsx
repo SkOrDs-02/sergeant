@@ -72,8 +72,10 @@ describe("ReminderPresets", () => {
 
   it("clears reminders via «Без» option", () => {
     render(<Harness initial={{ reminderTimes: ["08:00"] }} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Без" }));
-    expect(screen.getByRole("radio", { name: "Без" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Без нагадування" }));
+    expect(
+      screen.getByRole("radio", { name: "Без нагадування" }),
+    ).toBeChecked();
   });
 
   it("removes a custom reminder time", () => {
