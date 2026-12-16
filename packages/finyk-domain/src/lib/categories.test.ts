@@ -158,6 +158,13 @@ describe("getCategory — таблиця описів (регресії кате
     ["PRECURSOR LAB", 0, "other"],
     ["GROKHOT", 0, "other"],
     ["Netflix", 4899, "subscriptions"],
+    // пошта й курʼєри (2026-12-16): ключові слова і MCC 4215 / 9402
+    ["Нова пошта", 4215, "delivery"],
+    ["Нова пошта", 0, "delivery"],
+    ["NOVA POSHTA", 5999, "delivery"],
+    ["Укрпошта", 9402, "delivery"],
+    ["MEEST EXPRESS", 0, "delivery"],
+    ["DHL EXPRESS", 4215, "delivery"],
     ["Steam", 5734, "subscriptions"],
     ["MEGOGO", 0, "subscriptions"],
     ["SWEET.TV", 0, "subscriptions"],

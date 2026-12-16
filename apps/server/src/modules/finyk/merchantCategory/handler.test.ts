@@ -1,4 +1,5 @@
 // Ендпоінт кроку 5 каскаду: шар БД і резолвер підмінені, модель недосяжна.
+import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import type { Request, Response } from "express";
 import { normalizeMerchantKey } from "@sergeant/finyk-domain/lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,7 +74,7 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     );
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({
-      catalogVersion: 2,
+      catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
       entries: [
         {
           status: "resolved",
@@ -117,7 +118,10 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     );
     const body = res.body as { entries: Array<{ status: string }> };
     expect(body.entries.map((e) => e.status)).toEqual(["skipped", "skipped"]);
-    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 2);
+    expect(lookupMerchantCategories).toHaveBeenCalledWith(
+      [],
+      MERCHANT_MODEL_CATALOG_VERSION,
+    );
     expect(schedule).not.toHaveBeenCalled();
   });
 
@@ -134,7 +138,10 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
     );
     const body = res.body as { entries: Array<{ status: string }> };
     expect(body.entries.map((e) => e.status)).toEqual(["skipped", "skipped"]);
-    expect(lookupMerchantCategories).toHaveBeenCalledWith([], 2);
+    expect(lookupMerchantCategories).toHaveBeenCalledWith(
+      [],
+      MERCHANT_MODEL_CATALOG_VERSION,
+    );
     expect(schedule).not.toHaveBeenCalled();
   });
 
@@ -145,7 +152,7 @@ describe("POST /api/finyk/merchant-categories/resolve", () => {
       res,
     );
     expect(res.body).toEqual({
-      catalogVersion: 2,
+      catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
       entries: [{ status: "skipped", merchantKey: "" }],
     });
   });

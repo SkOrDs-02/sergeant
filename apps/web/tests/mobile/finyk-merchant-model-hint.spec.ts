@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 
 import { getWorld, type ScenarioWorld } from "../fixtures/worlds";
 import { applyScenario } from "../utils/scenario";
@@ -58,7 +59,7 @@ async function mockResolve(page: Page, calls: ResolveCall[]) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        catalogVersion: 2,
+        catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
         // Невпевнено (0,6): нижче порогу 0,8 категорія сама не ставиться,
         // а показується підказка.
         entries: body.merchants.map((m, i) => ({

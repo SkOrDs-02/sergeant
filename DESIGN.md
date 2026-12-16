@@ -41,6 +41,7 @@
 | utilities     | `#fee9d4`     | `#7e4a00`        | `#bd7200`        | `#37230e` | `#f4c392` |
 | smoking       | `#f6ebda`     | `#6b542d`        | `#a18049`        | `#2f2618` | `#e0cba9` |
 | charity       | `#f7edce`     | `#6b5603`        | `#a18304`        | `#30270a` | `#e2cd8d` |
+| delivery      | `#f0eddc`     | `#605931`        | `#92874f`        | `#2b281a` | `#d5cfac` |
 | sport         | `#f0efcf`     | `#605a01`        | `#928a07`        | `#2b290c` | `#d6d190` |
 | food          | `#dcf5dc`     | `#2c6730`        | `#479c4d`        | `#192d1a` | `#abddac` |
 | pets          | `#e1f2e5`     | `#3c6247`        | `#5e956d`        | `#1e2c21` | `#b6d8be` |
