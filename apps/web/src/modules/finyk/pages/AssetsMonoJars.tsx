@@ -2,6 +2,7 @@ import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
 import type { JarLike } from "./useAssetsState";
+import { accountCurrencySymbol } from "../lib/accountCurrencySymbol";
 
 const t = messages.finyk.monoJars;
 
@@ -14,10 +15,10 @@ const t = messages.finyk.monoJars;
  * з підключеного Monobank.
  */
 
+// Банка без коду валюти рахується в капіталі як гривнева (`sumJarsUAH`),
+// тож і підписана гривнею.
 function currencySymbol(code: number | undefined): string {
-  if (code === 980) return "₴";
-  if (code === 840) return "$";
-  return "€";
+  return accountCurrencySymbol(code ?? 980);
 }
 
 export function AssetsMonoJars({

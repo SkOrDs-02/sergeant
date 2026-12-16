@@ -20,7 +20,10 @@ export interface ReceiptMatchInput {
  *   1. Сильний лінк — `mono_transaction.receipt_id` (Monobank-івський
  *      receiptId з їхнього statement API, НЕ FK на нашу `receipts`
  *      таблицю; міграція 008) дорівнює `fiscalNum` чека.
- *   2. Слабкий лінк — точна сума (`ABS(amount)`) + дата в межах ±1 доба
+ *   2. Слабкий лінк: точна ГРИВНЕВА сума (чек завжди в гривні, а `amount`
+ *      лежить у валюті рахунку: для гривневої картки береться `amount`, для
+ *      валютної з гривневою покупкою `operation_amount`; валютна покупка
+ *      валютною карткою не кандидат) + дата в межах ±1 доба
  *      **Kyiv** від `purchasedAt` (ADR-0078 "Kyiv"-режим: фінансовий
  *      timestamp, не device-local день-ключ). "±1 доба" читається як
  *      Kyiv-КАЛЕНДАРНИЙ день ±1 (учора/сьогодні/завтра відносно Kyiv-дня
@@ -85,10 +88,15 @@ export async function matchReceiptToMono(
   const weak = await client.query<{ mono_tx_id: string }>(
     `SELECT t.mono_tx_id
        FROM mono_transaction t
+       JOIN mono_account a
+         ON a.user_id = t.user_id AND a.mono_account_id = t.mono_account_id
       WHERE t.user_id = $1
         AND t.deleted_at IS NULL
         AND t.amount < 0
-        AND ABS(t.amount) = $2::bigint
+        AND ABS(CASE
+              WHEN a.currency_code = 980 THEN t.amount
+              WHEN t.currency_code = 980 THEN t.operation_amount
+            END) = $2::bigint
         AND ABS(
           (timezone('Europe/Kyiv', t.time))::date
           - (timezone('Europe/Kyiv', $3::timestamptz))::date

@@ -10,6 +10,20 @@ import type {
   ChatActionResult,
 } from "../types";
 
+// Модель називає валюту й словом чи символом. Капітал знає лише коди, тож
+// «ГРН» чи «₴» без словника ставали «валютою без курсу», і гривневий актив
+// випадав із капіталу. Ключі: перші три символи у верхньому регістрі.
+const CURRENCY_ALIASES: Readonly<Record<string, string>> = {
+  ГРН: "UAH",
+  ГРИ: "UAH",
+  HRN: "UAH",
+  "₴": "UAH",
+  ДОЛ: "USD",
+  $: "USD",
+  ЄВР: "EUR",
+  "€": "EUR",
+};
+
 export function addAsset(action: AddAssetAction): ChatActionResult {
   const { name, amount, currency } = action.input;
   const trimmed = (name || "").trim();
@@ -17,8 +31,9 @@ export function addAsset(action: AddAssetAction): ChatActionResult {
   if (!trimmed) return "Потрібна назва активу.";
   if (!Number.isFinite(amt) || amt <= 0)
     return "Сума активу має бути додатною.";
-  const cur =
+  const code =
     (currency && String(currency).trim().slice(0, 3).toUpperCase()) || "UAH";
+  const cur = CURRENCY_ALIASES[code] ?? code;
   const cache = warmFinykCache();
   if (!cache) return FINYK_COLD_CACHE_MESSAGE;
   const prevAssets = cache.manualAssets;

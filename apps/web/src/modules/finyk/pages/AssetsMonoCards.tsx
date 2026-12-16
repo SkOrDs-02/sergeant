@@ -8,6 +8,7 @@ import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { getAccountVisual } from "../lib/accountVisual";
+import { accountCurrencySymbol } from "../lib/accountCurrencySymbol";
 import {
   getMonoDebt,
   getMonoOwnFunds,
@@ -36,10 +37,8 @@ interface CardAccount {
   [extra: string]: unknown;
 }
 
-function currencySymbol(code: number | undefined): string {
-  if (code === 980) return "₴";
-  if (code === 840) return "$";
-  return "€";
+function currencySymbol(account: CardAccount): string {
+  return accountCurrencySymbol(account.currencyCode, account["currency"]);
 }
 
 function firstMaskedPan(account: CardAccount): string | undefined {
@@ -144,7 +143,7 @@ export function AssetsMonoCards({
                   <Money
                     amount={displayBalance / 100}
                     kopecks
-                    symbol={currencySymbol(a.currencyCode)}
+                    symbol={currencySymbol(a)}
                   />
                 ) : (
                   "••••"
@@ -173,7 +172,7 @@ export function AssetsMonoCards({
                 <Money
                   amount={creditDebt}
                   tone="inherit"
-                  symbol={currencySymbol(a.currencyCode)}
+                  symbol={currencySymbol(a)}
                 />{" "}
                 {t.debtHintSuffix}
               </div>

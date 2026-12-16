@@ -241,3 +241,26 @@ describe("cold SQLite cache (data-08)", () => {
     expect(mockWrite).not.toHaveBeenCalled();
   });
 });
+
+describe("addAsset: валюта словом чи символом", () => {
+  const savedCurrency = (currency: string) => {
+    mockWrite.mockClear();
+    addAsset({ name: "add_asset", input: { name: "A", amount: 1, currency } });
+    return (mockWrite.mock.calls[0]![1] as Array<{ currency: string }>).at(-1)!
+      .currency;
+  };
+
+  it.each([
+    ["грн", "UAH"],
+    ["Гривня", "UAH"],
+    ["₴", "UAH"],
+    ["uah", "UAH"],
+    ["$", "USD"],
+    ["долари", "USD"],
+    ["€", "EUR"],
+    ["євро", "EUR"],
+    ["pln", "PLN"],
+  ])("%s зберігається як %s", (input, expected) => {
+    expect(savedCurrency(input)).toBe(expected);
+  });
+});

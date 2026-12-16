@@ -64,7 +64,10 @@ export function computeAmountUah(
   if (exact !== null) return exact;
   if (uahPerUnit === null) return null;
   if (!convertibleAccountCurrency(input.accountCurrencyCode)) return null;
-  return Math.round(input.amount * uahPerUnit);
+  // Округлення від нуля: `Math.round` тягне рівну половину до +∞, тож
+  // списання −412.5 коп. ставало −412, а його скасування +412.5 ставало 413.
+  const converted = input.amount * uahPerUnit;
+  return Math.sign(converted) * Math.round(Math.abs(converted));
 }
 
 interface PendingRow {

@@ -49,7 +49,19 @@ describe("computeAmountUah", () => {
         { ...usd, amount: -1_099, operationAmount: -1_000, currencyCode: 978 },
         41.5,
       ),
-    ).toBe(Math.round(-1_099 * 41.5));
+    ).toBe(-45_609); // 1099 × 41.5 = 45 608.5, половина йде від нуля
+  });
+
+  it("rounds a debit and its reversal to the same hryvnia amount", () => {
+    const leg = (amount: number) =>
+      computeAmountUah(
+        { ...usd, amount, operationAmount: amount, currencyCode: 840 },
+        41.25,
+      );
+    // 10 коп. валюти × 41.25 = 412.5 коп.
+    expect(leg(-10)).toBe(-413);
+    expect(leg(10)).toBe(413);
+    expect(leg(0)).toBe(0);
   });
 
   it("never substitutes the foreign number as hryvnias without a rate", () => {
