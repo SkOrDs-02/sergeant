@@ -114,7 +114,7 @@ export function HubInsightsBlock({
       onOpenChange={onInsightsOpenChange}
       openSignal={openSignal}
       revealRef={weekReportRef}
-      title="Порада й тиждень"
+      title="Порада Сержанта і звіт тижня"
       collapsedSubtitle={
         coachLoading
           ? (weekHeadline ?? "Порада Сержанта на день")

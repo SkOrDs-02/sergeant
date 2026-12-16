@@ -248,14 +248,14 @@ describe("AssistantCataloguePage — group collapsing", () => {
   it("renders only badge types currently present in the catalogue", () => {
     render(<AssistantCataloguePage onClose={() => {}} />);
     const legend = screen.getByTestId("catalogue-legend");
-    // BadgeChip renders sentence-case labels ("У чаті", "Без скасування", "Новинка");
+    // BadgeChip renders sentence-case labels ("У чаті", "Питає підтвердження", "Новинка");
     // any visual UPPERCASE comes from CSS `text-transform`, which jsdom
     // does not apply to `textContent`. Match against the rendered text.
     expect(legend.textContent).toMatch(/Позначки/);
     expect(legend.textContent).toMatch(/У чаті/);
     expect(legend.textContent).toMatch(/готова кнопка над полем чату/);
-    expect(legend.textContent).toMatch(/Без скасування/);
-    expect(legend.textContent).toMatch(/дію не можна скасувати/);
+    expect(legend.textContent).toMatch(/Питає підтвердження/);
+    expect(legend.textContent).toMatch(/Сержант перепитає перед виконанням/);
     expect(legend.textContent).not.toMatch(/Новинка/);
     expect(legend.textContent).not.toMatch(/нещодавно додано/);
   });

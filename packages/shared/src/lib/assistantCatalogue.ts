@@ -128,9 +128,9 @@ export const CAPABILITY_MODULE_META: Record<
   fizruk: { title: "Фізрук", icon: "dumbbell" },
   routine: { title: "Рутина", icon: "check" },
   nutrition: { title: "Їжа", icon: "utensils" },
-  cross: { title: "Кросмодульні", icon: "sparkles" },
+  cross: { title: "Між модулями", icon: "sparkles" },
   analytics: { title: "Аналітика", icon: "bar-chart" },
-  utility: { title: "Утиліти", icon: "tool" },
+  utility: { title: "Інструменти", icon: "tool" },
   memory: { title: "Памʼять", icon: "brain" },
 };
 
@@ -166,7 +166,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     label: "Змінити категорію",
     progressLabel: "Змінюю категорію",
     icon: "tag",
-    description: "Перенести існуючу операцію в іншу категорію.",
+    description: "Перенести операцію в іншу категорію.",
     examples: [
       "перенеси останню операцію в їжу",
       "зміни категорію m_42 на транспорт",
@@ -199,7 +199,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "batch_categorize",
     module: "finyk",
-    label: "Категоризувати масово",
+    label: "Змінити категорію кількох операцій",
     progressLabel: "Змінюю категорії операцій",
     icon: "tags",
     description:
@@ -539,7 +539,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "query_transactions",
     module: "finyk",
-    label: "Запит по операціях",
+    label: "Операції за умовою",
     progressLabel: "Шукаю операції",
     shortLabel: "Запит",
     icon: "search",
@@ -559,9 +559,9 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "aggregate_spending",
     module: "finyk",
-    label: "Агрегувати витрати",
+    label: "Порахувати витрати",
     progressLabel: "Рахую витрати",
-    shortLabel: "Агрегація",
+    shortLabel: "Підрахунок",
     icon: "pie-chart",
     description:
       "Порахувати витрати або доходи за період із розбивкою за категоріями, днями, тижнями, місяцями чи магазинами.",
@@ -741,7 +741,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "query_workouts",
     module: "fizruk",
-    label: "Запит по тренуваннях",
+    label: "Тренування за період",
     progressLabel: "Шукаю тренування",
     shortLabel: "Тренування",
     icon: "list",
@@ -1106,7 +1106,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "query_habits",
     module: "routine",
-    label: "Запит по звичці",
+    label: "Як іде звичка",
     progressLabel: "Шукаю відмітки звички",
     shortLabel: "Звичка",
     icon: "bar-chart-2",
@@ -1126,9 +1126,9 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "habit_correlation",
     module: "routine",
-    label: "Кореляція звички",
+    label: "Звичка і витрати чи тренування",
     progressLabel: "Рахую звʼязок звички",
-    shortLabel: "Кореляція",
+    shortLabel: "Звʼязок",
     icon: "activity",
     description:
       "Порівняти дні зі звичкою і без неї за витратами у Фініку або тренуваннями у Фізруку.",
@@ -1501,7 +1501,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "query_nutrition",
     module: "nutrition",
-    label: "Запит по їжі",
+    label: "Їжа за період",
     progressLabel: "Шукаю записи їжі",
     shortLabel: "Їжа",
     icon: "search",
@@ -1543,7 +1543,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "morning_briefing",
     module: "cross",
-    label: "Ранковий брифінг",
+    label: "План на сьогодні",
     progressLabel: "Збираю брифінг",
     shortLabel: "Брифінг",
     icon: "sun",
@@ -1894,7 +1894,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   {
     id: "set_profile",
     module: "memory",
-    label: "Біометрія профілю",
+    label: "Зріст, вік і активність",
     progressLabel: "Записую профіль",
     icon: "user",
     description: "Записати зріст, дату народження, стать чи рівень активності.",

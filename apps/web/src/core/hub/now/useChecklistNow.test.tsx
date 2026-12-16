@@ -49,6 +49,20 @@ describe("useChecklistNow", () => {
     expect(result.current.done.map((step) => step.id)).toContain("add_expense");
   });
 
+  it("«Переглянути аналітику» зʼявляється лише після першої витрати", async () => {
+    const { result } = renderHook(() => useChecklistNow("finyk"), { wrapper });
+    expect(result.current.open.map((s) => s.id)).not.toContain(
+      "view_analytics",
+    );
+    signalsMock.mockReturnValue({ add_expense: true });
+    const second = renderHook(() => useChecklistNow("finyk"), { wrapper });
+    await waitFor(() =>
+      expect(second.result.current.open.map((s) => s.id)).toContain(
+        "view_analytics",
+      ),
+    );
+  });
+
   it("switches module state and shows one completion toast on the transition", async () => {
     signalsMock.mockReturnValue({});
     const { result, rerender } = renderHook(

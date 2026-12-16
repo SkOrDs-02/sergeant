@@ -16,14 +16,14 @@ describe("deriveChecklistSignals — finyk", () => {
     expect(signals["set_budget"]).toBe(false);
   });
 
-  it("proves add_expense from a zero-spend day", () => {
-    // 0 грн spent today is real data, not an empty state — the quick-stats
-    // selector makes the same distinction.
+  it("does not prove add_expense from a zero-spend day", () => {
+    // Фінік пише `todaySpent: 0` і людині, яка ще нічого не записала, а
+    // крок «Аналітика» відкривається лише після першої витрати.
     store.setString(
       STORAGE_KEYS.FINYK_QUICK_STATS,
       JSON.stringify({ todaySpent: 0, budgetLeft: null }),
     );
-    expect(deriveChecklistSignals(store, "finyk")["add_expense"]).toBe(true);
+    expect(deriveChecklistSignals(store, "finyk")["add_expense"]).toBe(false);
   });
 
   it("proves set_budget from an overspent plan (budgetLeft ≤ 0)", () => {

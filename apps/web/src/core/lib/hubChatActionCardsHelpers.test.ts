@@ -225,7 +225,7 @@ describe("titleFor", () => {
   });
 
   it("covers cross-module, utility, memory, query titles", () => {
-    expect(titleFor("morning_briefing", "completed")).toBe("Ранковий брифінг");
+    expect(titleFor("morning_briefing", "completed")).toBe("План на сьогодні");
     expect(titleFor("set_goal", "completed")).toBe("Ціль встановлено");
     expect(titleFor("calculate_1rm", "completed")).toBe("1RM розраховано");
     expect(titleFor("remember", "completed")).toBe("Памʼять оновлено");

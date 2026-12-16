@@ -152,9 +152,8 @@ export function HubChatHeader({
           type="button"
           onClick={onClearChat}
           className="flex min-h-[44px] min-w-[44px] shrink-0 items-center px-2 text-style-label-lg font-semibold text-text focus-ring"
-          aria-label="Нова бесіда"
         >
-          Нова
+          Нова бесіда
         </button>
         <button
           type="button"
