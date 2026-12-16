@@ -27,6 +27,20 @@ import { formatNumberUk } from "@sergeant/shared";
 export const RECURRING_MIN_OCCURRENCES = 2;
 
 /**
+ * Для частих каденцій двох операцій замало: два походи в магазин з
+ * інтервалом у два тижні ще не ритм. Повторний аудит слопу 2026-12-15
+ * («Знайшов повторення: Сільпо ~805 ₴ раз на два тижні» за двома чеками,
+ * 5 моделей з 5). Місячна підписка з двох списань лишається сигналом.
+ */
+export const RECURRING_MIN_OCCURRENCES_FREQUENT = 3;
+
+function minOccurrences(cadence: RecurringCadence): number {
+  return cadence === "weekly" || cadence === "biweekly"
+    ? RECURRING_MIN_OCCURRENCES_FREQUENT
+    : RECURRING_MIN_OCCURRENCES;
+}
+
+/**
  * Частота словами з тієї ж каденції, що знайшов детектор. До 2026-12-14
  * рядок казав «щомісяця» для будь-якого кандидата, і щотижнева покупка
  * читалась як місячний платіж (аудит екранів з даними).
@@ -79,8 +93,10 @@ export function useRecurringDetectedInsight({
     );
 
     // detectRecurring already sorts by confidence desc → amount desc.
-    const top = candidates[0];
-    if (!top || top.occurrences < RECURRING_MIN_OCCURRENCES) return null;
+    const top = candidates.find(
+      (c) => c.occurrences >= minOccurrences(c.cadence),
+    );
+    if (!top) return null;
 
     const merchantName = top.displayName || top.key;
     const amountDisplay = formatNumberUk(top.avgAmount, {

@@ -75,6 +75,26 @@ describe("useRecurringDetectedInsight", () => {
     expect(weekly.result.current!.subtitle).not.toContain("щомісяця");
   });
 
+  it("дві покупки з інтервалом у два тижні ще не ритм", () => {
+    const two = renderHook(() =>
+      useRecurringDetectedInsight({
+        transactions: [tx("s1", 2, 80500), tx("s2", 16, 80500)],
+      }),
+    );
+    expect(two.result.current).toBeNull();
+
+    const three = renderHook(() =>
+      useRecurringDetectedInsight({
+        transactions: [
+          tx("s1", 2, 80500),
+          tx("s2", 16, 80500),
+          tx("s3", 30, 80500),
+        ],
+      }),
+    );
+    expect(three.result.current).not.toBeNull();
+  });
+
   it("веде на Планування з розкритим блоком, а не на Активи", () => {
     // Регресія 2026-09-13: підписки й «Можливі підписки» переїхали з
     // «Активів» у «Планування» ще 2026-09-03, а інсайт лишився вести на

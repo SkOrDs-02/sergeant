@@ -232,7 +232,7 @@ describe("BudgetsLimitsSection (branches)", () => {
         {...buildProps({ limitBudgets: limits, budgets: limits as Budget[] })}
       />,
     );
-    expect(screen.getByText("(2)")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
   });
 
   it("shows empty state when open with no limits", () => {

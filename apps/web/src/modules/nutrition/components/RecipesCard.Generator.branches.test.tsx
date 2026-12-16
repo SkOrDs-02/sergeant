@@ -411,7 +411,7 @@ describe("BoundedIntField — розмонтування і власний ст�
       );
       expect(screen.queryByText("Сьогодні готую в")).toBeNull();
       expect(
-        screen.getByRole("button", { name: "Моя техніка: не вказано" }),
+        screen.getByRole("button", { name: "Кухонна техніка: не вказано" }),
       ).toBeInTheDocument();
     });
 
@@ -426,7 +426,7 @@ describe("BoundedIntField — розмонтування і власний ст�
       );
       expect(screen.getByText("Сьогодні готую в")).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Моя техніка: 1" }),
+        screen.getByRole("button", { name: "Кухонна техніка: 1" }),
       ).toBeInTheDocument();
     });
 

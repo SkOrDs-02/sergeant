@@ -35,7 +35,7 @@ export const routinePageMessages = {
     "Нова ціль діятиме з понеділка, {date}. Цей тиждень дораховую за старою.",
   addTag: "Додати",
   addTime: "Додати час",
-  noReminder: "Без",
+  noReminder: "Без нагадування",
   completionHeading: "Виконано",
   // Пояснення до лічильника «N/M» у «Зведенні», коли серед звичок є гнучкі.
   completionCountNote:
@@ -49,7 +49,7 @@ export const routinePageMessages = {
     streak: "Серія дійшла до {n}.",
     freeze: "Пропуск закрила заморозка. Лишилось заморозок: {left}.",
     freezeLast: "Пропуск закрила заморозка. Більше заморозок немає.",
-    threshold: "Найпослідовніший місяць уже у Звітах.",
+    threshold: "Найстабільніший місяць уже у Звітах.",
     approach: "До найпослідовнішого місяця лишилось {n}.",
   },
   dayReport: "Денний звіт",
@@ -132,6 +132,8 @@ export const routinePageMessages = {
     increment: "Додати: {name}",
     decrement: "Відняти: {name}",
     progressAria: "{name}: {progress}",
+    // Стан для скрінрідера: виконаний день лічильник показує лише вагою.
+    doneSr: ", зроблено",
   },
   // Автовідмітка (OD-29, Р-1 (в), рішення founder-а 2026-11-18).
   autoMark: {

@@ -27,13 +27,13 @@ function Harness({ initial }: { initial?: Partial<NutritionPrefs> }) {
 }
 
 const open = () =>
-  fireEvent.click(screen.getByRole("button", { name: /^Моя техніка/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Кухонна техніка/ }));
 
 describe("KitchenEquipmentSelect", () => {
   it("згорнутий за замовчуванням: підсумок «не вказано», чипів немає", () => {
     render(<Harness />);
     const toggle = screen.getByRole("button", {
-      name: "Моя техніка: не вказано",
+      name: "Кухонна техніка: не вказано",
     });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Плита" })).toBeNull();
@@ -49,7 +49,7 @@ describe("KitchenEquipmentSelect", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Моя техніка: 3" }),
+      screen.getByRole("button", { name: "Кухонна техніка: 3" }),
     ).toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe("KitchenEquipmentSelect", () => {
     expect(latest.kitchenEquipment).toEqual(["stove", "airfryer"]);
     expect(chip).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByRole("button", { name: "Моя техніка: 2" }),
+      screen.getByRole("button", { name: "Кухонна техніка: 2" }),
     ).toBeInTheDocument();
     fireEvent.click(chip);
     expect(latest.kitchenEquipment).toEqual(["stove"]);
@@ -259,7 +259,7 @@ describe("KitchenEquipmentSelect", () => {
 
   it("a11y: aria-controls лише коли панель у DOM", () => {
     render(<Harness />);
-    const toggle = screen.getByRole("button", { name: /^Моя техніка/ });
+    const toggle = screen.getByRole("button", { name: /^Кухонна техніка/ });
     expect(toggle).not.toHaveAttribute("aria-controls");
     fireEvent.click(toggle);
     const id = toggle.getAttribute("aria-controls");

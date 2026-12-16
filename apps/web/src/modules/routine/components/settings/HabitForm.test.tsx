@@ -341,10 +341,10 @@ describe("HabitForm – advanced options disclosure", () => {
 });
 
 describe("HabitForm – recurrence", () => {
-  it("shows the weekday picker when 'По тижню' is selected", () => {
+  it("shows the weekday picker when «Дні тижня» is selected", () => {
     render(<Harness />);
-    // Click the 'По тижню' chip
-    fireEvent.click(screen.getByRole("radio", { name: "По тижню" }));
+    // Click the «Дні тижня» chip
+    fireEvent.click(screen.getByRole("radio", { name: "Дні тижня" }));
     expect(screen.getByText("WeekdayPicker")).toBeInTheDocument();
   });
 
@@ -372,7 +372,7 @@ describe("HabitForm – field errors", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("shows the weekdays error when 'По тижню' is active and weekdays error is set", () => {
+  it("shows the weekdays error when «Дні тижня» is active and weekdays error is set", () => {
     render(
       <Harness
         initialDraft={{ recurrence: "weekly" }}

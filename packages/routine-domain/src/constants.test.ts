@@ -35,7 +35,13 @@ describe("routine-domain/constants", () => {
       RECURRENCE_OPTIONS.filter((option) => option.shortLabel).map(
         (option) => option.shortLabel,
       ),
-    ).toEqual(["Будні", "По тижню", "Разів/тиждень", "Щомісяця", "Одноразово"]);
+    ).toEqual([
+      "Будні",
+      "Дні тижня",
+      "Разів на тиждень",
+      "Щомісяця",
+      "Одноразово",
+    ]);
   });
 
   it("exports Monday-first Ukrainian weekday labels", () => {
