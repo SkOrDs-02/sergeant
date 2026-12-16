@@ -7,6 +7,9 @@
  * ЛИШЕ відповіді сервера на власні `resolve` цього клієнта: дзеркала
  * спільного кешу немає.
  *
+ * Кожне рішення несе час отримання (`t`): слабке («Інше» або < 0,5)
+ * через 14 днів перепитується (рішення власника 2026-12-16).
+ *
  * Ключ: `normalizeMerchantKey` (той самий код, що на сервері) плюс версія
  * каталогу в самому записі; зміна `MERCHANT_MODEL_CATALOG_VERSION` робить
  * збережене застарілим. Сховище: `webKVStore` з префіксом `finyk_`, тож
@@ -55,7 +58,7 @@ const MAX_DISMISSED = 2000;
 
 interface DecisionsRecord {
   v: number;
-  d: Record<string, { c: string; f: number }>;
+  d: Record<string, { c: string; f: number; t?: number }>;
 }
 
 interface AskedRecord {
@@ -141,13 +144,20 @@ export function readMerchantModelDecisions(): MerchantModelDecisions {
     return {};
   const d = raw["d"];
   if (!isPlainObject(d)) return {};
-  const out: Record<string, { categoryId: string; confidence: number }> = {};
+  const out: Record<
+    string,
+    { categoryId: string; confidence: number; receivedAt?: number }
+  > = {};
   for (const [k, v] of Object.entries(d)) {
     if (!k || !isPlainObject(v)) continue;
     const c = v["c"];
     const f = v["f"];
+    const t = v["t"];
     if (typeof c === "string" && c && typeof f === "number") {
-      out[k] = { categoryId: c, confidence: f };
+      out[k] =
+        typeof t === "number"
+          ? { categoryId: c, confidence: f, receivedAt: t }
+          : { categoryId: c, confidence: f };
     }
   }
   return out;
@@ -202,6 +212,7 @@ export function recordMerchantModelDecisions(
     categoryId: string;
     confidence: number;
   }>,
+  now: number = Date.now(),
 ): void {
   if (entries.length === 0) return;
   const raw = safeReadLS<unknown>(MERCHANT_CATEGORY_DECISIONS_KEY);
@@ -214,10 +225,10 @@ export function recordMerchantModelDecisions(
   let changed = false;
   for (const e of entries) {
     if (!e.merchantKey || !e.categoryId) continue;
-    const cur = d[e.merchantKey];
-    if (cur && cur.c === e.categoryId && cur.f === e.confidence) continue;
+    // Та сама відповідь теж оновлює час: інакше слабке рішення, яке сервер
+    // підтвердив, перепитувалось би при кожному відкритті.
     delete d[e.merchantKey];
-    d[e.merchantKey] = { c: e.categoryId, f: e.confidence };
+    d[e.merchantKey] = { c: e.categoryId, f: e.confidence, t: now };
     changed = true;
   }
   if (!changed) return;

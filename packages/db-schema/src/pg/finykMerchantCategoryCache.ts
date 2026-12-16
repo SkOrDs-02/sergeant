@@ -5,6 +5,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -12,7 +13,8 @@ import { sql } from "drizzle-orm";
 
 /**
  * Postgres schema for `finyk_merchant_category_cache`.
- * Mirrors migration `186_finyk_merchant_category_cache.sql`.
+ * Mirrors migrations `186_finyk_merchant_category_cache.sql` and
+ * `191_finyk_merchant_cache_weak_attempts.sql`.
  *
  * AI-DANGER: таблиця СПІЛЬНА для всіх користувачів і не має (і не повинна
  * мати) жодного посилання на користувача: ані `user_id`, ані суми, дати чи id
@@ -47,6 +49,11 @@ export const finykMerchantCategoryCache = pgTable(
     })
       .notNull()
       .defaultNow(),
+    /**
+     * Слабкі відповіді поспіль («Інше» або впевненість < 0,5; міграція 191).
+     * Сильна відповідь скидає в 0; від 3 мерчанта більше не перепитуємо.
+     */
+    weakAttempts: smallint("weak_attempts").notNull().default(1),
   },
   (table) => [
     primaryKey({ columns: [table.merchantKey, table.catalogVersion] }),
@@ -69,6 +76,10 @@ export const finykMerchantCategoryCache = pgTable(
     check(
       "finyk_merchant_category_cache_source_check",
       sql`${table.source} IN ('ai', 'human')`,
+    ),
+    check(
+      "finyk_merchant_category_cache_weak_attempts_check",
+      sql`${table.weakAttempts} >= 0`,
     ),
   ],
 );

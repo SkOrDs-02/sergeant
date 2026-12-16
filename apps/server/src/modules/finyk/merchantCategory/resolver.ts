@@ -8,6 +8,9 @@
  *
  *  - Один ключ дає один виклик моделі: паралельні запити зливаються
  *    (`inFlight`), запис іде з `ON CONFLICT DO NOTHING`.
+ *  - Застаріла слабка відповідь («Інше» або < 0,5, старша за 14 днів)
+ *    перепитується з `refresh: true`: перевірки «рядок уже є» немає, а запис
+ *    іде умовним `UPDATE` (рішення власника 2026-12-16).
  *  - Збій, ліміт чи відповідь поза переліком у кеш не пишуться; ключ іде на
  *    охолодження, щоб клієнт, який перепитує, не довбав мертвий шлюз.
  *  - AI-квоту користувача не списує (модель доступна на Free, рішення
@@ -21,7 +24,11 @@ import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib";
 import { getPerTargetRateLimit } from "../../../http/rateLimit.js";
 import { isAnthropicBudgetHardExceeded } from "../../../obs/anthropicBudgetGuard.js";
 import { logger } from "../../../obs/logger.js";
-import { merchantCategoryExists, storeMerchantAiResolution } from "./cache.js";
+import {
+  merchantCategoryExists,
+  refreshMerchantAiResolution,
+  storeMerchantAiResolution,
+} from "./cache.js";
 import {
   askModelForMerchantCategory,
   type MerchantModelAnswer,
@@ -48,6 +55,7 @@ export const DEFAULT_MERCHANT_RESOLVER_LIMITS: MerchantResolverLimits = {
 export interface MerchantResolverDeps {
   ask: (merchantKey: string) => Promise<MerchantModelAnswer>;
   store: typeof storeMerchantAiResolution;
+  refresh: typeof refreshMerchantAiResolution;
   exists: (merchantKey: string, catalogVersion: number) => Promise<boolean>;
   consumeHourlyCall: (limit: number) => Promise<boolean>;
   budgetBreached: () => boolean;
@@ -58,8 +66,16 @@ export interface MerchantResolverDeps {
 
 export type MerchantScheduleOutcome = "scheduled" | "in_flight" | "deferred";
 
+export interface MerchantScheduleOptions {
+  /** Перепитати застарілу слабку відповідь, а не заповнити порожнє місце. */
+  refresh?: boolean;
+}
+
 export interface MerchantCategoryResolver {
-  schedule: (merchantKey: string) => MerchantScheduleOutcome;
+  schedule: (
+    merchantKey: string,
+    options?: MerchantScheduleOptions,
+  ) => MerchantScheduleOutcome;
   idle: () => Promise<void>;
   stats: () => { running: number; queued: number };
 }
@@ -69,7 +85,7 @@ export function createMerchantCategoryResolver(
 ): MerchantCategoryResolver {
   const { limits } = deps;
   const inFlight = new Set<string>();
-  const queue: string[] = [];
+  const queue: Array<{ key: string; refresh: boolean }> = [];
   const cooldownUntil = new Map<string, number>();
   let running = 0;
   let idleWaiters: Array<() => void> = [];
@@ -98,7 +114,7 @@ export function createMerchantCategoryResolver(
     }
   }
 
-  async function resolveOne(key: string): Promise<void> {
+  async function resolveOne(key: string, refresh: boolean): Promise<void> {
     if (deps.budgetBreached()) {
       startCooldown(key, limits.unavailableCooldownMs);
       logger.warn({
@@ -108,7 +124,7 @@ export function createMerchantCategoryResolver(
       return;
     }
     try {
-      if (await deps.exists(key, deps.catalogVersion)) return;
+      if (!refresh && (await deps.exists(key, deps.catalogVersion))) return;
     } catch {
       startCooldown(key, limits.unavailableCooldownMs);
       logger.warn({
@@ -145,7 +161,7 @@ export function createMerchantCategoryResolver(
       return;
     }
     try {
-      await deps.store({
+      await (refresh ? deps.refresh : deps.store)({
         merchantKey: key,
         catalogVersion: deps.catalogVersion,
         categoryId: answer.categoryId,
@@ -163,9 +179,9 @@ export function createMerchantCategoryResolver(
       const next = queue.shift();
       if (next === undefined) break;
       running += 1;
-      void resolveOne(next).finally(() => {
+      void resolveOne(next.key, next.refresh).finally(() => {
         running -= 1;
-        inFlight.delete(next);
+        inFlight.delete(next.key);
         pump();
         notifyIdle();
       });
@@ -173,12 +189,12 @@ export function createMerchantCategoryResolver(
   }
 
   return {
-    schedule(key) {
+    schedule(key, options) {
       if (inFlight.has(key)) return "in_flight";
       if (inCooldown(key) || queue.length >= limits.maxQueue) return "deferred";
       if (deps.budgetBreached()) return "deferred";
       inFlight.add(key);
-      queue.push(key);
+      queue.push({ key, refresh: options?.refresh === true });
       pump();
       return "scheduled";
     },
@@ -211,6 +227,7 @@ export function getMerchantCategoryResolver(): MerchantCategoryResolver {
   singleton ??= createMerchantCategoryResolver({
     ask: askModelForMerchantCategory,
     store: storeMerchantAiResolution,
+    refresh: refreshMerchantAiResolution,
     exists: merchantCategoryExists,
     consumeHourlyCall: consumeMerchantHourlyCall,
     budgetBreached: isAnthropicBudgetHardExceeded,

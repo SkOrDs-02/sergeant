@@ -25,7 +25,9 @@ import {
   ASK_AGAIN_MS,
   readAskedAt,
   readMerchantModelDecisions,
+  recordMerchantModelDecisions,
 } from "./merchantCategoryDecisions";
+import { MERCHANT_MODEL_WEAK_REASK_MS } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 
 const item = (key: string) => ({
   merchantKey: key,
@@ -76,7 +78,11 @@ describe("фоновий refiner мерчантів", () => {
     await vi.runOnlyPendingTimersAsync();
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(readMerchantModelDecisions()).toEqual({
-      "фоп ковальчук": { categoryId: "beauty", confidence: 0.9 },
+      "фоп ковальчук": {
+        categoryId: "beauty",
+        confidence: 0.9,
+        receivedAt: expect.any(Number),
+      },
     });
     expect(readAskedAt()["фоп ковальчук"]).toBeTypeOf("number");
   });
@@ -145,5 +151,55 @@ describe("фоновий refiner мерчантів", () => {
     refiner.enqueue([item("x y")]);
     await vi.runOnlyPendingTimersAsync();
     expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  describe("перепитування слабких рішень (2026-12-16)", () => {
+    const T0 = 1_000_000_000_000;
+    function setupAt(clock: { t: number }) {
+      return setup(undefined, { now: () => clock.t });
+    }
+
+    it("слабке рішення до 14 днів не шлеться, після шлеться", async () => {
+      const clock = { t: T0 };
+      recordMerchantModelDecisions(
+        [{ merchantKey: "нова пошта", categoryId: "other", confidence: 0.5 }],
+        T0,
+      );
+      const { refiner, resolve } = setupAt(clock);
+      clock.t = T0 + MERCHANT_MODEL_WEAK_REASK_MS - 1;
+      refiner.enqueue([item("нова пошта")]);
+      await vi.runOnlyPendingTimersAsync();
+      expect(resolve).not.toHaveBeenCalled();
+
+      clock.t = T0 + MERCHANT_MODEL_WEAK_REASK_MS;
+      refiner.enqueue([item("нова пошта")]);
+      await vi.runOnlyPendingTimersAsync();
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it("сильне рішення не перепитується ніколи", async () => {
+      const clock = { t: T0 };
+      recordMerchantModelDecisions(
+        [{ merchantKey: "сільпо", categoryId: "food", confidence: 0.9 }],
+        T0,
+      );
+      const { refiner, resolve } = setupAt(clock);
+      clock.t = T0 + 10 * MERCHANT_MODEL_WEAK_REASK_MS;
+      refiner.enqueue([item("сільпо")]);
+      await vi.runOnlyPendingTimersAsync();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it("та сама слабка відповідь сервера оновлює час рішення", () => {
+      recordMerchantModelDecisions(
+        [{ merchantKey: "k", categoryId: "other", confidence: 0.4 }],
+        T0,
+      );
+      recordMerchantModelDecisions(
+        [{ merchantKey: "k", categoryId: "other", confidence: 0.4 }],
+        T0 + 5,
+      );
+      expect(readMerchantModelDecisions()["k"]?.receivedAt).toBe(T0 + 5);
+    });
   });
 });

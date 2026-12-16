@@ -7,13 +7,17 @@
  * хук вантажить його після першого рендера.
  *
  * Правила:
- *  - питаємо лише ключі без рішення, яких не питали останні `ASK_AGAIN_MS`;
+ *  - питаємо ключі без рішення і зі слабким рішенням, старшим за 14 днів
+ *    (`isMerchantModelDecisionDue`), яких не питали останні `ASK_AGAIN_MS`;
  *    пачками до 30;
  *  - `pending` перепитується з експоненційним backoff і стелею за сесію;
  *  - 4xx (крім 429) остаточне до кінця сесії; 429 і мережа мовчки;
  *  - офлайн і анонім нічого не шлють.
  */
-import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib/merchantModelCategory";
+import {
+  isMerchantModelDecisionDue,
+  MERCHANT_MODEL_CATALOG_VERSION,
+} from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import { MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN } from "@sergeant/shared";
 import type {
   MerchantCategoryResolveBody,
@@ -134,7 +138,7 @@ export function createMerchantCategoryRefiner(
         polling.delete(key);
       }
     });
-    recordMerchantModelDecisions(decided);
+    recordMerchantModelDecisions(decided, now());
     markMerchantsAsked(
       batch.map((b) => b.merchantKey),
       now(),
@@ -266,8 +270,9 @@ export function createMerchantCategoryRefiner(
       let added = false;
       for (const item of items) {
         const key = item.merchantKey;
-        if (!key || decisions[key] || rejected.has(key) || inFlight.has(key))
-          continue;
+        if (!key || rejected.has(key) || inFlight.has(key)) continue;
+        const decision = decisions[key];
+        if (decision && !isMerchantModelDecisionDue(decision, t)) continue;
         if (fresh.has(key) || polling.has(key)) continue;
         const at = askedAt[key];
         if (at !== undefined && t - at < ASK_AGAIN_MS) continue;
