@@ -138,6 +138,54 @@ describe("BankTransactionDetailsSheet: рішення моделі", () => {
     expect(screen.queryByTestId("merchant-model-auto")).toBeNull();
   });
 
+  it("надходження від компанії: підказка з категорією надходження", () => {
+    const income: Transaction = {
+      ...OPAQUE,
+      id: "bank-income",
+      amount: 120000,
+      type: "income",
+      description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+      mcc: 4829,
+    };
+    recordMerchantModelDecisions([
+      {
+        merchantKey: "in:тов інжур кепітал",
+        categoryId: "in_assets",
+        confidence: 0.7,
+      },
+    ]);
+    const { onCategoryChange } = renderSheet({ transaction: income });
+    expect(screen.getByTestId("merchant-model-suggestion")).toHaveTextContent(
+      "Дохід з активів",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Поставити «/ }));
+    expect(onCategoryChange).toHaveBeenCalledWith("bank-income", "in_assets");
+  });
+
+  it("впевнене рішення про надходження ставить категорію саме", () => {
+    const income: Transaction = {
+      ...OPAQUE,
+      id: "bank-income",
+      amount: 120000,
+      type: "income",
+      description: "Від: ТОВ Пенсійний фонд",
+      mcc: 4829,
+    };
+    recordMerchantModelDecisions([
+      {
+        merchantKey: "in:тов пенсійний фонд",
+        categoryId: "pension",
+        confidence: 0.95,
+      },
+    ]);
+    renderSheet({ transaction: income });
+    expect(screen.getByTestId("merchant-model-auto")).toBeInTheDocument();
+    // Закритий пікер показує обрану категорію на кнопці-тригері.
+    expect(
+      screen.getByRole("button", { name: /Пенсія\/соц\./ }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
+  });
+
   it("«Не те» ховає підказку для мерчанта і не міняє категорію", () => {
     recordMerchantModelDecisions([
       { merchantKey: KEY, categoryId: "beauty", confidence: 0.6 },

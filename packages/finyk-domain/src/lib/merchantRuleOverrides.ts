@@ -73,14 +73,7 @@ export function withMerchantRuleOverrides(
     );
     const effectiveId =
       categoryId ??
-      (kind === "expense"
-        ? autoModelCategoryId(
-            tx,
-            modelDecisions,
-            merchantRules,
-            customCategories,
-          )
-        : null);
+      autoModelCategoryId(tx, modelDecisions, merchantRules, customCategories);
     if (!effectiveId) continue;
     if (!derived) derived = { ...txCategories };
     derived[tx.id] = effectiveId;

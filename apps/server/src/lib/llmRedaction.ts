@@ -36,6 +36,7 @@
  * 500». Якщо колись знімеш це обмеження — спершу зроби повернення.
  */
 
+import { startsWithLegalForm } from "@sergeant/finyk-domain/lib/legalForms";
 import { maskPii } from "./pii-mask.js";
 
 /** Заміна для вирізаного імені контрагента. */
@@ -112,30 +113,6 @@ export function redactKnownValues(
   return out;
 }
 
-/**
- * Правові форми, після яких стоїть назва бізнесу, а не імʼя людини. Власник
- * (#10): назви крамниць ідуть як є, і ФОП свого імені не втрачає.
- */
-const LEGAL_FORMS: ReadonlySet<string> = new Set([
-  "тов",
-  "фоп",
-  "пп",
-  "ат",
-  "пат",
-  "прат",
-  "кп",
-  "дп",
-  "тзов",
-  "тдв",
-  "го",
-  "бф",
-  "осбб",
-  "llc",
-  "ltd",
-  "inc",
-  "gmbh",
-]);
-
 const NAME_LETTERS = "[\\p{L}'ʼ’-]";
 // Слово-маркер з великої літери саме підпадає під «слово імені». Без цієї
 // заборони «Від: Олена Ш. Кому: Іван Петренко» зʼїдало «Кому» як частину
@@ -176,11 +153,6 @@ const TRANSFER_PARTY_SOURCE =
 // Джерело складене з літеральних шматків вище, чужого вводу в ньому немає.
 const TRANSFER_PARTY = new RegExp(TRANSFER_PARTY_SOURCE, "gu");
 
-function isLegalForm(name: string): boolean {
-  const first = name.split(/[ \t\u00a0]/u, 1)[0] ?? "";
-  return LEGAL_FORMS.has(first.toLocaleLowerCase("uk"));
-}
-
 /**
  * Вирізає імʼя сторони переказу після маркера («Від:», «Кому:», «Переказ
  * від»), лишаючи сам маркер. Рішення власника 2026-12-15 (аудит M3).
@@ -191,7 +163,7 @@ function isLegalForm(name: string): boolean {
 export function redactTransferParties(text: string): string {
   if (!text) return text;
   return text.replace(TRANSFER_PARTY, (match, marker: string, name: string) =>
-    isLegalForm(name) ? match : `${marker}${PERSON_PLACEHOLDER}`,
+    startsWithLegalForm(name) ? match : `${marker}${PERSON_PLACEHOLDER}`,
   );
 }
 
@@ -200,7 +172,7 @@ export function hasTransferParty(text: string): boolean {
   // Усі збіги, не перший: у «Від: ТОВ Сільпо, Кому: Олена Ш.» перший це
   // бізнес, а людина стоїть другою.
   for (const found of text.matchAll(TRANSFER_PARTY)) {
-    if (!isLegalForm(found[2] ?? "")) return true;
+    if (!startsWithLegalForm(found[2] ?? "")) return true;
   }
   return false;
 }

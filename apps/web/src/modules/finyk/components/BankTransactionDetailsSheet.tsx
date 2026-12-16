@@ -37,9 +37,9 @@ import {
   getExpenseCategoryForTransaction,
   getIncomeCategoryForTransaction,
 } from "../utils";
+import { merchantModelKeyOfTransaction } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import {
   findMerchantRule,
-  merchantKeyOfTransaction,
   type MerchantRule,
   type MerchantRuleIndex,
 } from "@sergeant/finyk-domain/lib/merchantRules";
@@ -197,16 +197,17 @@ export function BankTransactionDetailsSheet({
     merchantRules,
     customCategories as readonly unknown[],
   );
+  const modelAutoId = modelVerdict?.auto ? modelVerdict.categoryId : null;
   const category = isIncome
     ? getIncomeCategoryForTransaction(
         transaction,
-        overrideCatId,
+        overrideCatId ?? modelAutoId,
         customCategories,
         merchantRules,
       )
     : getExpenseCategoryForTransaction(
         transaction,
-        overrideCatId ?? (modelVerdict?.auto ? modelVerdict.categoryId : null),
+        overrideCatId ?? modelAutoId,
         customCategories as readonly unknown[],
         merchantRules,
       );
@@ -406,7 +407,7 @@ export function BankTransactionDetailsSheet({
               onDismiss={() => {
                 trackModelCategoryReviewed(modelVerdict, null, "dismiss");
                 dismissMerchantModelHint(
-                  merchantKeyOfTransaction(transaction),
+                  merchantModelKeyOfTransaction(transaction),
                   Date.now(),
                 );
               }}

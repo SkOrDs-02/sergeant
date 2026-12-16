@@ -11,11 +11,15 @@ import {
   ANALYTICS_EVENTS,
   trackEvent,
 } from "../../../core/observability/analytics";
+import { MANUAL_INCOME_TAXONOMY } from "@sergeant/finyk-domain/lib/manualTaxonomy";
 import { MCC_CATEGORIES, INCOME_CATEGORIES } from "../constants";
 
+// Вибір категорії надходження пише id з `MANUAL_INCOME_TAXONOMY` («salary»),
+// тож і вони вбудовані, а не кастомні (надходження в моделі з 2026-12-16).
 const BUILTIN_IDS: ReadonlySet<string> = new Set([
   ...MCC_CATEGORIES.map((c) => c.id),
   ...INCOME_CATEGORIES.map((c) => c.id),
+  ...MANUAL_INCOME_TAXONOMY.map((c) => c.id),
 ]);
 
 export type ModelCategoryReviewPayload = {

@@ -46,15 +46,36 @@ describe("collectMerchantAskItems", () => {
     ]);
   });
 
-  it("не питає про те, що вже знає автоматика, override, надходження й ручне", () => {
+  it("не питає про те, що вже знає автоматика, override, переказ людини й ручне", () => {
     expect(
       collect([
         { ...base, id: "s", description: "Сільпо", mcc: 5411 },
-        { ...base, id: "i", amount: 5000 },
+        { ...base, id: "i", amount: 5000, description: "Від: Олена Ш." },
         { ...base, id: "m", _manual: true, manual: true },
       ]),
     ).toEqual([]);
     expect(collect([base], { t1: "beauty" })).toEqual([]);
+  });
+
+  it("надходження від компанії питається з ключем in: і kind income", () => {
+    expect(
+      collect([
+        {
+          ...base,
+          id: "i",
+          amount: 120000,
+          description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+          mcc: 4829,
+        },
+      ]),
+    ).toEqual([
+      {
+        merchantKey: "in:тов інжур кепітал",
+        description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+        mcc: 4829,
+        kind: "income",
+      },
+    ]);
   });
 
   it("невідомий MCC стає null", () => {

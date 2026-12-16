@@ -4,6 +4,7 @@ import {
   buildMerchantUserMessage,
   merchantAuditModelName,
   MERCHANT_CATEGORY_SYSTEM,
+  MERCHANT_INCOME_SYSTEM,
   parseMerchantModelAnswer,
 } from "./model.js";
 
@@ -78,5 +79,41 @@ describe("merchantAuditModelName", () => {
     expect(
       merchantAuditModelName({ provider: "anthropic", classifyModel: "c" }),
     ).toBe("c");
+  });
+});
+
+describe("надходження (2026-12-16)", () => {
+  it("свій перелік: категорія витрат для надходження поза переліком", () => {
+    expect(
+      parseMerchantModelAnswer(
+        '{"category":"salary","confidence":0.7}',
+        "m",
+        "income",
+      ),
+    ).toMatchObject({ ok: true, categoryId: "salary", confidence: 0.7 });
+    expect(
+      parseMerchantModelAnswer(
+        '{"category":"food","confidence":0.9}',
+        "m",
+        "income",
+      ),
+    ).toEqual({ ok: false, failure: "out_of_catalog" });
+    expect(
+      parseMerchantModelAnswer('{"category":"salary","confidence":0.9}', "m"),
+    ).toEqual({ ok: false, failure: "out_of_catalog" });
+  });
+
+  it("промпт без боргу, повернення й «Надходження» серед id", () => {
+    expect(MERCHANT_INCOME_SYSTEM).toContain("- salary: Зарплата");
+    expect(MERCHANT_INCOME_SYSTEM).toContain("- in_assets: Дохід з активів");
+    expect(MERCHANT_INCOME_SYSTEM).not.toContain("- debt-income:");
+    expect(MERCHANT_INCOME_SYSTEM).not.toContain("- refund:");
+    expect(MERCHANT_INCOME_SYSTEM).not.toContain("- other-income:");
+  });
+
+  it("моделі йде платник без префікса ключа", () => {
+    expect(buildMerchantUserMessage("in:тов інжур кепітал")).toBe(
+      "Платник: тов інжур кепітал",
+    );
   });
 });

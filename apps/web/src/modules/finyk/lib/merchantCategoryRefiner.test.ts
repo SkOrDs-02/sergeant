@@ -87,6 +87,61 @@ describe("фоновий refiner мерчантів", () => {
     expect(readAskedAt()["фоп ковальчук"]).toBeTypeOf("number");
   });
 
+  it("надходження йде з kind income, витрата без поля", async () => {
+    const { refiner, resolve } = setup();
+    refiner.enqueue([
+      item("фоп ковальчук"),
+      {
+        merchantKey: "in:тов інжур кепітал",
+        description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+        mcc: null,
+        kind: "income",
+      },
+    ]);
+    await vi.runOnlyPendingTimersAsync();
+    expect(resolve.mock.calls[0]?.[0].merchants).toEqual([
+      { description: "ФОП КОВАЛЬЧУК", mcc: null },
+      {
+        description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+        mcc: null,
+        kind: "income",
+      },
+    ]);
+  });
+
+  it("відповідь старого сервера про витрату не пишеться під ключ надходження", async () => {
+    const income = {
+      merchantKey: "in:тов інжур кепітал",
+      description: 'Від: ТОВ "ІНЖУР КЕПІТАЛ"',
+      mcc: null,
+      kind: "income" as const,
+    };
+    const { refiner } = setup(() => [
+      {
+        status: "resolved",
+        merchantKey: "від тов інжур кепітал",
+        categoryId: "investments",
+        confidence: 0.9,
+      },
+    ]);
+    refiner.enqueue([income]);
+    await vi.runOnlyPendingTimersAsync();
+    expect(readMerchantModelDecisions()).toEqual({});
+
+    const second = setup(() => [
+      {
+        status: "resolved",
+        merchantKey: income.merchantKey,
+        categoryId: "groceries",
+        confidence: 0.9,
+      },
+    ]);
+    vi.advanceTimersByTime(ASK_AGAIN_MS + 1);
+    second.refiner.enqueue([income]);
+    await vi.runOnlyPendingTimersAsync();
+    expect(readMerchantModelDecisions()).toEqual({});
+  });
+
   it("пачки не більші за 30", async () => {
     const { refiner, resolve } = setup();
     refiner.enqueue(

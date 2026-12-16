@@ -9,22 +9,29 @@
  * і лежать у локальному сторі клієнта. Тут лише чисті правила, коли рішення
  * діє:
  *
- *   - лише банківська ВИТРАТА: ручні записи несуть явну категорію людини;
+ *   - лише банківська операція: ручні записи несуть явну категорію людини;
+ *   - витрата за ключем мерчанта; надходження лише від компанії чи ФОП
+ *     («Від: ТОВ …»), за ключем платника з префіксом `in:` (рішення власника
+ *     2026-12-16). Переказ від людини моделі не йде;
  *   - без явного override-а і без правила мерчанта: обидва сильніші;
  *   - лише коли каскад без моделі дав «Інше»: модель не перебиває MCC і слова;
  *   - впевненість ≥ 0,8 ставить категорію з позначкою «авто», нижче лише
  *     підказка (рішення власника 2026-12-14, варіант А).
  */
 import {
+  ASSET_INCOME_CATEGORY_ID,
   MCC_CATEGORIES,
   INTERNAL_TRANSFER_ID,
   P2P_TRANSFER_ID,
 } from "../constants.js";
 import {
   getExpenseCategoryForTransaction,
+  getIncomeCategoryForTransaction,
   getMerchantRuleCategoryId,
   type CategorizedTransactionLike,
 } from "./categories.js";
+import { startsWithLegalForm } from "./legalForms.js";
+import { normalizeMerchantKey } from "./recurringDetect.js";
 import {
   merchantKeyOfTransaction,
   merchantRuleKindOf,
@@ -89,6 +96,65 @@ export function isMerchantModelCategoryId(id: unknown): id is string {
   );
 }
 
+/**
+ * Префікс ключа платника надходження. Ключ витрат і ключ надходжень живуть
+ * в одному кеші й одному сторі рішень, а «тов нова пошта» як продавець і як
+ * платник це різні питання з різними відповідями.
+ */
+export const MERCHANT_MODEL_INCOME_KEY_PREFIX = "in:";
+
+/**
+ * Категорії надходжень, які модель може назвати (id вибору категорії
+ * надходження). Без «Надходження» (це відмова, модель каже `other`), без
+ * боргу (доказ, не здогад) і без повернення (його ставить людина з
+ * привʼязкою до покупки). «Дохід з активів» для фондів, дивідендів і
+ * відсотків (рішення власника 2026-12-16).
+ */
+export const MERCHANT_MODEL_INCOME_CATEGORY_IDS: readonly string[] = [
+  "salary",
+  "freelance",
+  "cashback",
+  "pension",
+  ASSET_INCOME_CATEGORY_ID,
+];
+
+export function isMerchantModelIncomeCategoryId(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    (MERCHANT_MODEL_INCOME_CATEGORY_IDS as readonly string[]).includes(id)
+  );
+}
+
+export function isIncomeMerchantModelKey(key: string): boolean {
+  return key.startsWith(MERCHANT_MODEL_INCOME_KEY_PREFIX);
+}
+
+const PAYER_MARKER = /(?:^|[^\p{L}])(?:від|відправник|платник|from)\s*:\s*/iu;
+
+/**
+ * Ключ платника надходження для моделі або `""`. Лише компанія чи ФОП: назва
+ * після маркера («Від: ТОВ "Х"») чи сам опис мусять починатись із правової
+ * форми. Так імʼя людини у спільний кеш не потрапляє.
+ */
+export function incomePayerModelKey(
+  description: string | null | undefined,
+): string {
+  const text = String(description ?? "");
+  const marker = PAYER_MARKER.exec(text);
+  const payer = marker ? text.slice(marker.index + marker[0].length) : text;
+  if (!startsWithLegalForm(payer)) return "";
+  const key = normalizeMerchantKey(payer);
+  return key ? `${MERCHANT_MODEL_INCOME_KEY_PREFIX}${key}` : "";
+}
+
+/** Ключ, під яким лежить рішення моделі про цю операцію (`""`, якщо нема). */
+export function merchantModelKeyOfTransaction(tx: MerchantRuleTxLike): string {
+  const kind = merchantRuleKindOf(tx);
+  if (kind === "income") return incomePayerModelKey(tx.description);
+  if (kind === "expense") return merchantKeyOfTransaction(tx);
+  return "";
+}
+
 export interface MerchantModelDecision {
   /** Id з `MERCHANT_MODEL_CATEGORY_IDS` або `"other"` (модель не знає). */
   categoryId: string;
@@ -118,6 +184,7 @@ export type MerchantModelDecisions = Readonly<
 >;
 
 export interface MerchantModelVerdict {
+  kind: "expense" | "income";
   categoryId: string;
   confidence: number;
   /** `true`: категорія ставиться сама; `false`: лише підказка. */
@@ -131,8 +198,9 @@ function isManual(tx: TxLike): boolean {
 }
 
 /**
- * Ключ мерчанта, про якого варто спитати модель, або `""`. Банківська
- * витрата без override-а і правила, яку каскад лишив «Іншим».
+ * Ключ, про який варто спитати модель, або `""`. Банківська операція без
+ * override-а і правила, яку каскад лишив «Іншим» (витрата) чи
+ * «Надходженням» (надходження від компанії чи ФОП).
  */
 export function merchantKeyNeedingModel(
   tx: TxLike,
@@ -141,11 +209,21 @@ export function merchantKeyNeedingModel(
   customCategories: readonly unknown[] = [],
 ): string {
   if (!tx || isManual(tx) || explicitOverrideId) return "";
-  if (merchantRuleKindOf(tx) !== "expense") return "";
-  const key = merchantKeyOfTransaction(tx);
+  const kind = merchantRuleKindOf(tx);
+  if (!kind) return "";
+  const key = merchantModelKeyOfTransaction(tx);
   if (!key) return "";
-  if (getMerchantRuleCategoryId(tx, merchantRules, "expense", customCategories))
+  if (getMerchantRuleCategoryId(tx, merchantRules, kind, customCategories))
     return "";
+  if (kind === "income") {
+    const income = getIncomeCategoryForTransaction(
+      tx as CategorizedTransactionLike,
+      null,
+      customCategories,
+      null,
+    );
+    return income.id === "other-income" ? key : "";
+  }
   const base = getExpenseCategoryForTransaction(
     tx as CategorizedTransactionLike,
     null,
@@ -168,9 +246,15 @@ export function merchantModelVerdict(
 ): MerchantModelVerdict | null {
   if (!decisions) return null;
   // Дешевий відсів спершу: ключ без рішення не вартий повного каскаду.
-  const quickKey = merchantKeyOfTransaction(tx);
+  const quickKey = merchantModelKeyOfTransaction(tx);
   const decision = quickKey ? decisions[quickKey] : undefined;
-  if (!decision || !isMerchantModelCategoryId(decision.categoryId)) return null;
+  if (!decision) return null;
+  const kind = isIncomeMerchantModelKey(quickKey) ? "income" : "expense";
+  const known =
+    kind === "income"
+      ? isMerchantModelIncomeCategoryId(decision.categoryId)
+      : isMerchantModelCategoryId(decision.categoryId);
+  if (!known) return null;
   const key = merchantKeyNeedingModel(
     tx,
     explicitOverrideId,
@@ -179,6 +263,7 @@ export function merchantModelVerdict(
   );
   if (!key) return null;
   return {
+    kind,
     categoryId: decision.categoryId,
     confidence: decision.confidence,
     auto: decision.confidence >= MERCHANT_MODEL_AUTO_CONFIDENCE,

@@ -90,10 +90,12 @@ export type ManualExpenseCreateResponse = z.infer<
 // ────────────── Категорія мерчанта від моделі (крок 5 каскаду) ──────────────
 //
 // Спека `docs/work/specs/finyk-smart-categorization.md`, етап 2. Клієнт питає
-// лише про банківські витрати, яких уся автоматика лишила «Іншим». У тілі
+// про банківські витрати, яких уся автоматика лишила «Іншим», і (з 2026-12-16)
+// про надходження від компаній і ФОП, що лишились «Надходженням». У тілі
 // опис операції і MCC (рішення власника 2026-12-14: опис у модель можна), без
 // суми, картки, дати й користувача. Ключ мерчанта рахує сервер тією самою
-// `normalizeMerchantKey`, що й правила мерчантів.
+// `normalizeMerchantKey`, що й правила мерчантів; ключ платника надходження
+// має префікс `in:` (`incomePayerModelKey`).
 
 /** Скільки мерчантів клієнт може спитати одним запитом. */
 export const MERCHANT_CATEGORY_RESOLVE_MAX = 30;
@@ -111,6 +113,9 @@ export const MerchantCategoryResolveSchema = z.object({
           .min(1)
           .max(MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN),
         mcc: z.number().int().min(0).max(9999).nullish(),
+        // Надходження питаються про платника-компанію (ключ `in:…`). Без
+        // поля це витрата: так шле клієнт до 2026-12-16.
+        kind: z.enum(["expense", "income"]).optional(),
       }),
     )
     .min(1)
@@ -126,7 +131,11 @@ export const MerchantCategoryResolveEntrySchema = z.discriminatedUnion(
     z.object({
       status: z.literal("resolved"),
       merchantKey: z.string(),
-      /** Id категорії витрат або `"other"`: модель не знає, і це теж відповідь. */
+      /**
+       * Id категорії витрат, для ключа `in:…` id категорії надходження
+       * (`salary`, `freelance`, `cashback`, `pension`, `in_assets`), або
+       * `"other"`: модель не знає, і це теж відповідь.
+       */
       categoryId: z.string(),
       confidence: z.number().min(0).max(1),
     }),

@@ -9913,6 +9913,10 @@
                       "type": "null"
                     }
                   ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["expense", "income"]
                 }
               },
               "required": ["description"]

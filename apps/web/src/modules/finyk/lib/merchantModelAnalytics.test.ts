@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { modelCategoryReviewPayload } from "./merchantModelAnalytics";
 
-const auto = { categoryId: "home", confidence: 0.9, auto: true };
-const hint = { categoryId: "home", confidence: 0.6, auto: false };
+const auto = {
+  kind: "expense" as const,
+  categoryId: "home",
+  confidence: 0.9,
+  auto: true,
+};
+const hint = {
+  kind: "expense" as const,
+  categoryId: "home",
+  confidence: 0.6,
+  auto: false,
+};
 
 describe("modelCategoryReviewPayload", () => {
   it("прийняту підказку пише як accepted", () => {
@@ -54,5 +64,19 @@ describe("modelCategoryReviewPayload", () => {
       confidence_bucket: "50_80",
     });
     expect(modelCategoryReviewPayload(auto, null, "dismiss")).toBeNull();
+  });
+
+  it("прийнята підказка надходження пише вбудований id вибору", () => {
+    const income = {
+      kind: "income" as const,
+      categoryId: "salary",
+      confidence: 0.7,
+      auto: false,
+    };
+    expect(modelCategoryReviewPayload(income, "salary", "hint")).toMatchObject({
+      outcome: "accepted",
+      chosen_kind: "builtin",
+      chosen_category: "salary",
+    });
   });
 });

@@ -5,6 +5,7 @@
  * Фоновий крок 5 каскаду категорій (спека
  * `docs/work/specs/finyk-smart-categorization.md`, етап 2): після першого
  * рендера Фініка збирає банківські витрати, які каскад лишив «Іншим», і
+ * надходження від компаній, які лишились «Надходженням» (2026-12-16), і
  * питає про їхніх мерчантів сервер. Мережа ніколи не на шляху рендера:
  * відповідь лише додає рішення в локальний стор, і категорія з'являється
  * при наступному перерахунку.
@@ -12,7 +13,10 @@
  * Анонім, офлайн і стан до готовності сховища нічого не шлють.
  */
 import { useEffect, useMemo, useRef } from "react";
-import { merchantKeyNeedingModel } from "@sergeant/finyk-domain/lib/merchantModelCategory";
+import {
+  isIncomeMerchantModelKey,
+  merchantKeyNeedingModel,
+} from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { useAuthOptional } from "../../../core/auth/AuthContext";
@@ -65,6 +69,7 @@ export function collectMerchantAskItems({
       merchantKey: key,
       description,
       mcc: Number.isInteger(mcc) && mcc > 0 && mcc <= 9999 ? mcc : null,
+      ...(isIncomeMerchantModelKey(key) ? { kind: "income" as const } : {}),
     });
   }
   return [...seen.values()];
