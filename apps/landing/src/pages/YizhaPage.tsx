@@ -4,7 +4,6 @@ import UpdatedOn from "../components/UpdatedOn";
 import TelegramCta from "../components/TelegramCta";
 import ModuleFooterLinks from "../components/ModuleFooterLinks";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { MOBILE_CLAIM_SHORT } from "../content/mobileClaim";
 import { FREE_LIMITS } from "../content/freeLimitsClaim";
 
 const FORMATS = [
@@ -25,7 +24,6 @@ const BOUNDARIES = [
   "Не купує сам: оформлення й оплата лишаються тобі в застосунку магазину.",
   "Комора не шле сповіщень: позиція, що вичерпується, отримує позначку «Закінчується» і сама додається в список покупок.",
   "Ціль КБЖВ лишається орієнтиром: залишок показується без оцінок.",
-  MOBILE_CLAIM_SHORT,
 ];
 
 const GUIDES = [
@@ -33,7 +31,7 @@ const GUIDES = [
     href: "/guides/kbzhv",
     title: "Як рахувати КБЖВ, коли в базі немає українських продуктів",
     teaser:
-      "Штрихкод, українська база і рецепти замість щоденного перебирання інгредієнтів. І яка похибка допустима.",
+      "Штрихкод, українська база і рецепти замість щоденного перебирання інгредієнтів. І як порівнювати тижні.",
   },
   {
     href: "/guides/foto-kalorii",
@@ -64,14 +62,14 @@ export default function YizhaPage() {
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
       <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-nutrition">
-        Модуль <span className="font-sans">·</span> Харчування
+        Модуль <span className="font-sans">·</span> Їжа
       </p>
       <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Харчування: звідки береться кожне число
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
         Українські продукти міжнародні бази знаходять через раз, і часто без
-        білків і жирів. Харчування рахує калорії й КБЖВ за власною українською
+        білків і жирів. Модуль Їжа рахує калорії й КБЖВ за власною українською
         базою, штрихкодом, збереженими стравами і фото з уточненнями.
       </p>
       <p className="mt-3 text-sm text-subtle">
@@ -122,7 +120,7 @@ export default function YizhaPage() {
         <p className={body}>
           Страва, обрана з комори, списується з неї сама, в одиницях позиції:
           грамах, мілілітрах чи штуках. Якщо записав страву інакше, але назва
-          збігається з позицією комори, Харчування запропонує списати вагу одним
+          збігається з позицією комори, застосунок запропонує списати вагу одним
           дотиком. Молоко 2,6% і 1% лежать в одній картці «Молоко», але кожне
           зберігає свою назву й кількість.
         </p>
@@ -156,10 +154,10 @@ export default function YizhaPage() {
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">
         <h2 className={h2}>Знак ≈ там, де більшість калорій дня з фото</h2>
         <p className={body}>
-          Кожна цифра КБЖВ у журналі памʼятає, звідки взялась: база продуктів,
-          рецепт, ручний ввід, фото або чат. Частка фото рахується за калоріями:
-          три ручні прийоми по 100 ккал і одне фото на 900 ккал дають 75%
-          оціненого дня.
+          Біля запису в журналі видно, звідки КБЖВ: «продукт», «рецепт», «рецепт
+          Сержанта» або «Сержант» для фото й чату. Ручний запис позначки не має.
+          Частка фото рахується за калоріями: три ручні прийоми по 100 ккал і
+          одне фото на 900 ккал дають 75% оціненого дня.
         </p>
         <p className={body}>
           Коли задано денну ціль і більшість калорій дня з фото, над смугою дня
@@ -234,7 +232,7 @@ export default function YizhaPage() {
             className="paper-shadow w-full rounded-[var(--radius-card)] border border-cardline-strong bg-card"
           />
           <figcaption className="mt-2.5 text-xs text-subtle">
-            Харчування: екран бети з демо-даними.
+            Їжа: екран бети з демо-даними.
           </figcaption>
         </figure>
       </section>

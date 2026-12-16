@@ -3,7 +3,6 @@ import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
 import TelegramCta from "../components/TelegramCta";
 import { formatDateUk } from "../lib/dates";
 import { AUTHOR_JSON_LD } from "../content/author";
-import { EXPORT_CLAIM_SHORT } from "../content/exportClaim";
 import { MOBILE_CLAIM } from "../content/mobileClaim";
 import { STATUS_UPDATED } from "../content/statusUpdated";
 
@@ -19,7 +18,6 @@ const NOW = [
 ];
 
 const SOON = [
-  "Глибший розбір звʼязків між сферами",
   "Динамічні цілі в решті модулів: у Харчуванні калорійна ціль уже підлаштовується сама",
   "Єдиний експорт, що зводить серверні дані й локальний бекап в один файл",
 ];
@@ -32,7 +30,7 @@ const SOON = [
  */
 const PROBLEMS = [
   {
-    text: EXPORT_CLAIM_SHORT,
+    text: "Єдиного експорту поки немає: дані з акаунта і записи, яких сервер не бачив, забираються окремими файлами.",
     href: "/vyhid",
     label: "Забрати свої дані",
   },
@@ -156,17 +154,9 @@ export default function StanPage() {
       </div>
 
       <div className="mt-12 border-t border-cardline pt-8">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
-          Що означають ці слова
-        </h2>
-        <p className="mt-3 max-w-2xl leading-relaxed text-muted">
-          «Вже працює» – можна відкрити й скористатись сьогодні.
-        </p>
-        <p className="mt-3 max-w-2xl leading-relaxed text-muted">
-          «У розробці» – роблю, дати не називаю.
-        </p>
-        <p className="mt-3 max-w-2xl leading-relaxed text-muted">
-          Чого в списку немає, того я найближчим часом не планую.
+        <p className="max-w-2xl leading-relaxed text-muted">
+          Дат для пунктів «У розробці» не називаю. Чого в списку немає, того
+          найближчим часом не планую.
         </p>
         <div className="mt-6">
           <TelegramCta placement="footer" label="Стати в чергу" />

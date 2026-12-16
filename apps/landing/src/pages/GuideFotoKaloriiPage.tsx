@@ -214,7 +214,7 @@ export default function GuideFotoKaloriiPage() {
           <p className="text-sm text-subtle">
             У безкоштовному плані {FREE_LIMITS.aiPhoto} фото на тиждень, Premium
             знімає ліміт; штрихкод і ручний запис безкоштовні назавжди. Як
-            влаштоване Харчування –{" "}
+            влаштована Їжа –{" "}
             <a href="/yizha" className={link}>
               на сторінці модуля
             </a>

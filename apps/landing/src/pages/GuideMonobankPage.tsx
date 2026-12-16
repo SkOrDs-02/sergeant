@@ -151,7 +151,7 @@ export default function GuideMonobankPage() {
 
         <section>
           <p className="text-sm text-subtle">
-            Усі входи витрат Фініка –{" "}
+            Інші способи додати витрату у Фініку –{" "}
             <a
               href="/hroshi"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
