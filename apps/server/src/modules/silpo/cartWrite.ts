@@ -19,6 +19,7 @@ import {
   type McpToolsList,
 } from "./mcpClient.js";
 import type { SelectionRef } from "./cartNormalize.js";
+import { asciiRefusalHint } from "./mcpProtocolContext.js";
 
 export const LEGACY_WRITE_TOOL = "silpo_add_or_update_cart_products";
 export const ADD_TOOL = "silpo_add_cart_products";
@@ -227,4 +228,54 @@ export async function planWriteGroups(opts: {
     });
   }
   return { ok: true, data: groups };
+}
+
+/**
+ * Відмова тули (`tool_error`) з назвою тули й безпечною підказкою з тексту
+ * відмови: лише слова з білого списку, решта `?` (Hard Rule #21).
+ */
+export function annotateToolError(error: McpError, tool: string): McpError {
+  if (error.kind !== "tool_error") return error;
+  return {
+    ...error,
+    tool: error.tool ?? tool,
+    issues: error.issues ?? asciiRefusalHint(error.message) ?? "msg: -",
+  };
+}
+
+export interface LineRefusals {
+  refused: WriteLine[];
+  /** Різні підказки відмов, до трьох. */
+  hints: string[];
+}
+
+/**
+ * Пачку відхилено як `tool_error`: пишемо її по одному товару, щоб решта
+ * все одно потрапила в кошик, а відмова назвала конкретні рядки. Інший вид
+ * збою (мережа, протокол) обриває запис і повертається як є.
+ */
+export async function writeLinesOneByOne(opts: {
+  accessToken: string;
+  shoppingCartId: string;
+  group: WriteGroup;
+  lines: readonly WriteLine[];
+}): Promise<McpResult<LineRefusals>> {
+  const refused: WriteLine[] = [];
+  const hints = new Set<string>();
+  for (const line of opts.lines) {
+    const r = await callMcpTool({
+      accessToken: opts.accessToken,
+      toolName: opts.group.tool,
+      args: buildWriteArgs(opts.group.schema, opts.shoppingCartId, [line]),
+      schema: z.unknown(),
+    });
+    if (r.ok) continue;
+    if (r.error.kind !== "tool_error") {
+      return { ok: false, error: annotateToolError(r.error, opts.group.tool) };
+    }
+    refused.push(line);
+    if (hints.size < 3)
+      hints.add(asciiRefusalHint(r.error.message) ?? "msg: -");
+  }
+  return { ok: true, data: { refused, hints: [...hints] } };
 }

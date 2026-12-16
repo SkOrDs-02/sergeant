@@ -704,6 +704,74 @@ describe("applyCart", () => {
     });
   });
 
+  describe("відмова тули запису (tool_error, 2026-12-16)", () => {
+    function refuse(refusedIds: string[]) {
+      passThroughAccessToken();
+      mocks.callMcpTool.mockImplementation(
+        async ({
+          toolName,
+          args,
+        }: {
+          toolName: string;
+          args: { products?: Array<{ productId: string }> };
+        }) => {
+          if (toolName === "silpo_get_my_shopping_cart") {
+            return { ok: true, data: { shoppingCartId: "cart-1" } };
+          }
+          if (toolName === "silpo_add_or_update_cart_products") {
+            const bad = (args.products ?? []).some((p) =>
+              refusedIds.includes(p.productId),
+            );
+            return bad
+              ? {
+                  ok: false,
+                  error: {
+                    kind: "tool_error",
+                    message: "Товар недоступний: Молоко Галичина",
+                  },
+                }
+              : { ok: true, data: { success: true } };
+          }
+          return { ok: true, data: { cart: { shipments: [] } } };
+        },
+      );
+    }
+    const two = [
+      { lagerId: encodeLagerId({ ...REF, productId: "p-ok" }), quantity: 1 },
+      { lagerId: encodeLagerId({ ...REF, productId: "p-bad" }), quantity: 1 },
+    ];
+
+    it("частину відхилено: решта лягає по одному, запис успішний", async () => {
+      refuse(["p-bad"]);
+      await expect(applyCart("user-1", two)).resolves.toBeDefined();
+      const singles = mocks.callMcpTool.mock.calls
+        .map((c) => c[0])
+        .filter(
+          (a) =>
+            a.toolName === "silpo_add_or_update_cart_products" &&
+            a.args.products.length === 1,
+        );
+      expect(singles.map((a) => a.args.products[0].productId)).toEqual([
+        "p-ok",
+        "p-bad",
+      ]);
+      expect(mocks.loggerWarn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          msg: "silpo_cart_apply_partial",
+          tool: "silpo_add_or_update_cart_products",
+          issues: "msg: Товар недоступний : ?",
+        }),
+      );
+    });
+
+    it("відхилено все: помилка, без назв товарів у логах", async () => {
+      refuse(["p-ok", "p-bad"]);
+      await expect(applyCart("user-1", two)).rejects.toThrow();
+      const logged = JSON.stringify(mocks.loggerWarn.mock.calls);
+      expect(logged).not.toContain("Галичина");
+    });
+  });
+
   describe("розділені add/update тули (2026-12-16)", () => {
     const one = [{ lagerId: encodeLagerId(REF), quantity: 1 }];
     const itemSchema = (extra: Record<string, unknown> = {}) => ({

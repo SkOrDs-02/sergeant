@@ -131,20 +131,32 @@ const REFUSAL_HINT_WORDS = new Set(
     "duplicate uuid format type value values error mcp path code message " +
     "too_big too_small invalid_type invalid_format invalid_value custom out " +
     "range available per request batch allowed only with in on and " +
-    "addquantity comment positive negative s"
+    "addquantity comment positive negative s " +
+    // Відмови бекенду Сільпо (tool_error) бувають українською.
+    "товар товару товари товарів кошик кошика кошику кількість кількості " +
+    "недоступний недоступна недоступно недоступні немає нема в у на " +
+    "наявності залишок залишку не знайдено знайдений помилка помилки " +
+    "максимальна максимальний максимум мінімальна мінімальний мінімум крок " +
+    "кроку кратна кратне має мають бути більше менше ніж перевищує " +
+    "перевищено доставка доставки слот слоту магазин магазині філія філії " +
+    "обмеження ліміт неправильний неправильна невірний невірна некоректний " +
+    "некоректна значення формат поле поля і та або для з до від по " +
+    "продається продажу ваговий вагового вага кг шт"
   ).split(" "),
 );
 
 /** Слова, після яких число в підказці лишається (межа ліміту). */
 const LIMIT_WORDS = new Set(
-  "most least than max maximum min minimum limit step have exceeds exceed equal".split(
-    " ",
-  ),
+  (
+    "most least than max maximum min minimum limit step have exceeds exceed " +
+    "equal quantity ніж максимум мінімум ліміт крок кроку перевищує більше менше до кількість"
+  ).split(" "),
 );
 
 /**
  * Запасна підказка, коли в `-32602` немає JSON-масиву zod-issues
- * (2026-12-15 саме так: `issues` лишився порожнім). Пропускає лише слова зі
+ * (2026-12-15 саме так: `issues` лишився порожнім), і підказка з відмови
+ * тули кошика (`tool_error`, з 2026-12-16; там текст буває українською). Пропускає лише слова зі
  * списку {@link REFUSAL_HINT_WORDS} і одне число до 4 цифр одразу після слова
  * ліміту ({@link LIMIT_WORDS}); решта стає `?`, тож імена, адреси, телефони, номери замовлень і
  * токени в Sentry не потрапляють (Hard Rule #21).
@@ -152,31 +164,33 @@ const LIMIT_WORDS = new Set(
 export function asciiRefusalHint(message: string): string | undefined {
   const body = message.replace(/^.*?JSON-RPC error -?\d+:\s*/, "");
   let prevWord = "";
-  const tokens = body.split(/([^A-Za-z0-9_]+)/).map((part, idx) => {
-    if (idx % 2 === 1) {
-      // Роздільник може нести кирилицю: лишаємо лише пунктуацію.
-      const punct = part.replace(/[^,.:;()[\]<>=]/g, "");
-      return punct || " ";
-    }
-    if (part === "") return "";
-    const word = part.toLowerCase();
-    // Число лише одне і лише одразу після слова ліміту («at most 30»):
-    // група цифр після іншої групи (картка, телефон, дата) стає `?`.
-    const kept = /^\d{1,4}$/.test(part)
-      ? LIMIT_WORDS.has(prevWord)
-        ? part
-        : "?"
-      : REFUSAL_HINT_WORDS.has(word)
-        ? part
-        : "?";
-    prevWord = kept === "?" || /^\d/.test(kept) ? "" : word;
-    return kept;
-  });
+  const tokens = body
+    .split(/([^A-Za-z0-9_\u0400-\u04FF]+)/)
+    .map((part, idx) => {
+      if (idx % 2 === 1) {
+        // З роздільника лишаємо лише пунктуацію.
+        const punct = part.replace(/[^,.:;()[\]<>=]/g, "");
+        return punct || " ";
+      }
+      if (part === "") return "";
+      const word = part.toLowerCase();
+      // Число лише одне і лише одразу після слова ліміту («at most 30»):
+      // група цифр після іншої групи (картка, телефон, дата) стає `?`.
+      const kept = /^\d{1,4}$/.test(part)
+        ? LIMIT_WORDS.has(prevWord)
+          ? part
+          : "?"
+        : REFUSAL_HINT_WORDS.has(word)
+          ? part
+          : "?";
+      prevWord = kept === "?" || /^\d/.test(kept) ? "" : word;
+      return kept;
+    });
   const hint = tokens
     .join(" ")
     .replace(/\s+/g, " ")
     .replace(/\?(?:\s*[,.:;]?\s*\?)+/g, "?")
     .trim()
     .slice(0, REFUSAL_HINT_MAX_CHARS);
-  return /[A-Za-z]/.test(hint) ? `msg: ${hint}` : undefined;
+  return /[A-Za-z\u0400-\u04FF]/.test(hint) ? `msg: ${hint}` : undefined;
 }
