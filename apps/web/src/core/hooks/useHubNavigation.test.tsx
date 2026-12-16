@@ -8,6 +8,7 @@ import {
   useLocation,
   Outlet,
 } from "react-router-dom";
+import { markHubRouteWarm } from "../app/hubRouteWarm";
 import { useHubNavigation, type HubNavigation } from "./useHubNavigation";
 
 // `goToModuleSettings` calls into the analytics + recent-modules side
@@ -23,6 +24,7 @@ vi.mock("../lib/recentModules", () => ({
 // асинхронно, а MemoryRouter синхронно, тож без цього тест не бачить
 // піднятого `hubPending`.
 const navHold = { on: false };
+const navCalls: unknown[][] = [];
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
   return {
@@ -30,6 +32,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
     useNavigate: () => {
       const real = actual.useNavigate();
       return (...args: Parameters<typeof real>) => {
+        navCalls.push(args);
         if (navHold.on) return undefined;
         return real(...args);
       };
@@ -147,6 +150,24 @@ describe("useHubNavigation", () => {
     // прапорець встигає і піднятись, і впасти.
     act(() => result.current.goToHub());
     expect(result.current.hubPending).toBe(false);
+  });
+
+  it("goToHub комітить хаб синхронно лише на теплому маршруті хаба", () => {
+    const { Wrapper } = makeWrapper(["/finyk"]);
+    const { result } = renderHook<HubNavigation, void>(
+      () => useHubNavigation(),
+      { wrapper: Wrapper },
+    );
+    navCalls.length = 0;
+    act(() => result.current.goToHub());
+    expect(navCalls).toContainEqual([
+      "/",
+      { replace: false, flushSync: false },
+    ]);
+    markHubRouteWarm();
+    navCalls.length = 0;
+    act(() => result.current.goToHub());
+    expect(navCalls).toContainEqual(["/", { replace: false, flushSync: true }]);
   });
 
   it("hubPending піднімається, поки хаб не закомічено, і падає за стелею 8 с", () => {

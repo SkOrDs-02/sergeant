@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { Suspense, useCallback, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBrowserLocation } from "../hooks/useBrowserLocation";
 import { shouldShowOnboarding } from "../onboarding/onboardingGate";
@@ -7,6 +7,7 @@ import { useHubShell } from "./HubShellContext";
 import { renderStandaloneRoute } from "./StandaloneRoutes";
 import { HubHomeView } from "./HubHomeView";
 import { HubPendingSkeleton } from "./HubPendingSkeleton";
+import { markHubRouteWarm } from "./hubRouteWarm";
 import { RedirectTo } from "./RedirectTo";
 import { SIGN_IN_PATH, WELCOME_PATH } from "./appPaths";
 import { clearSessionExpired } from "../auth/sessionExpiredMarker";
@@ -24,6 +25,9 @@ import { clearSessionExpired } from "../auth/sessionExpiredMarker";
  *  4. Hub home (dashboard)
  */
 export function HubPage() {
+  useEffect(() => {
+    markHubRouteWarm();
+  }, []);
   const location = useLocation();
   const browserLocation = useBrowserLocation(location);
   const navigate = useNavigate();
@@ -139,20 +143,33 @@ export function HubPage() {
   }
 
   // 4. Hub home (dashboard)
+  //
+  // AI-CONTEXT: `goToHub` комітить хаб синхронно (`flushSync` у
+  // `useHubNavigation`), а синхронний рендер, що впав на лінивому імпорті,
+  // показує фолбек найближчої межі `Suspense`. Над `<Outlet />` такої межі
+  // немає, тож без цієї обгортки вийшов би порожній екран; з нею буде
+  // скелет хаба. Відомі ліниві частини хаба мають свої межі нижче.
+  const hubFallback = (
+    <div className="flex min-h-dvh flex-col bg-bg">
+      <HubPendingSkeleton />
+    </div>
+  );
   return (
-    <HubHomeView
-      ui={shell.ui}
-      user={shell.user}
-      authLoading={shell.authLoading}
-      onOpenAuth={openAuth}
-      canInstall={shell.canInstall}
-      onInstall={shell.onInstall}
-      onDismissInstall={shell.onDismissInstall}
-      updateAvailable={shell.updateAvailable}
-      onApplyUpdate={shell.onApplyUpdate}
-      openModule={shell.openModule}
-      shortcutsOpen={shell.shortcutsOpen}
-      onCloseShortcuts={shell.onCloseShortcuts}
-    />
+    <Suspense fallback={hubFallback}>
+      <HubHomeView
+        ui={shell.ui}
+        user={shell.user}
+        authLoading={shell.authLoading}
+        onOpenAuth={openAuth}
+        canInstall={shell.canInstall}
+        onInstall={shell.onInstall}
+        onDismissInstall={shell.onDismissInstall}
+        updateAvailable={shell.updateAvailable}
+        onApplyUpdate={shell.onApplyUpdate}
+        openModule={shell.openModule}
+        shortcutsOpen={shell.shortcutsOpen}
+        onCloseShortcuts={shell.onCloseShortcuts}
+      />
+    </Suspense>
   );
 }
