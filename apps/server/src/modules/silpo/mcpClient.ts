@@ -105,6 +105,8 @@ export interface McpError {
    * загальна кількість і імена з «cart». Лише ідентифікатори тул Сільпо.
    */
   toolsSeen?: string;
+  /** Форма `inputSchema` тули запису: імена полів і обовʼязкові, без описів. */
+  schemaShape?: string;
 }
 
 export type McpResult<T> =
@@ -816,12 +818,14 @@ export type McpToolsList = z.infer<typeof McpToolsListSchema>;
 
 export async function listMcpTools(
   accessToken: string,
+  signal?: AbortSignal,
 ): Promise<McpResult<McpToolsList>> {
-  const init = await mcpInitialize(accessToken);
+  const init = await mcpInitialize(accessToken, signal);
   if (!init.ok) return errResult(init.error);
 
   const listResult = await mcpRpcCall({
     accessToken,
+    signal,
     sessionId: init.data.sessionId,
     method: "tools/list",
   });

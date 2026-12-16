@@ -39,7 +39,6 @@ import {
   applyCart,
   buildPreviewResults,
   clearCart,
-  describeToolsSeen,
   emptyPreviewStats,
   getCart,
   previewCart,
@@ -50,6 +49,10 @@ beforeEach(() => {
   mocks.callWithFreshAccessToken.mockReset();
   mocks.callMcpTool.mockReset();
   mocks.listMcpTools.mockReset();
+  mocks.listMcpTools.mockResolvedValue({
+    ok: false,
+    error: { kind: "upstream_unavailable", message: "x" },
+  });
   mocks.resolveBranchContext.mockReset();
   mocks.dbQuery.mockReset();
   mocks.loggerWarn.mockReset();
@@ -660,18 +663,24 @@ describe("applyCart", () => {
     }
     const one = [{ lagerId: encodeLagerId(REF), quantity: 1 }];
 
-    it("питає tools/list лише на «not found»", async () => {
+    it("на «not found» повторює пачку і кладе в помилку список тул", async () => {
       rejectAdd("msg: Tool ? not found");
-      mocks.listMcpTools.mockResolvedValue({
-        ok: true,
-        data: { tools: [{ name: "silpo_get_my_shopping_cart" }] },
-      });
       await expect(applyCart("user-1", one)).rejects.toThrow();
       expect(mocks.listMcpTools).toHaveBeenCalledTimes(1);
       const adds = mocks.callMcpTool.mock.calls.filter(
         (c) => c[0].toolName === "silpo_add_or_update_cart_products",
       );
       expect(adds).toHaveLength(2);
+    });
+
+    it("не повторює звичайну -32602", async () => {
+      rejectAdd("too_big@products");
+      await expect(applyCart("user-1", one)).rejects.toThrow();
+      expect(
+        mocks.callMcpTool.mock.calls.filter(
+          (c) => c[0].toolName === "silpo_add_or_update_cart_products",
+        ),
+      ).toHaveLength(1);
     });
 
     it("повтор через свіжу сесію рятує запис", async () => {
@@ -692,43 +701,117 @@ describe("applyCart", () => {
       );
       await expect(applyCart("user-1", one)).resolves.toBeDefined();
       expect(addCalls).toBe(2);
-      expect(mocks.listMcpTools).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("розділені add/update тули (2026-12-16)", () => {
+    const one = [{ lagerId: encodeLagerId(REF), quantity: 1 }];
+    const itemSchema = (extra: Record<string, unknown> = {}) => ({
+      type: "object",
+      properties: {
+        shoppingCartId: { type: "string" },
+        products: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              productId: {},
+              companyId: {},
+              branchId: {},
+              quantity: {},
+              ...extra,
+            },
+          },
+        },
+      },
+      required: ["shoppingCartId", "products"],
     });
 
-    it("не питає tools/list на звичайній -32602", async () => {
-      rejectAdd("too_big@products");
-      await expect(applyCart("user-1", one)).rejects.toThrow();
-      expect(mocks.listMcpTools).not.toHaveBeenCalled();
-      expect(
-        mocks.callMcpTool.mock.calls.filter(
-          (c) => c[0].toolName === "silpo_add_or_update_cart_products",
-        ),
-      ).toHaveLength(1);
-    });
-
-    it("describeToolsSeen: кількість і лише імена з cart, без чужих рядків", async () => {
+    it("товар із кошика оновлює, новий додає, поля бере зі схеми", async () => {
+      passThroughAccessToken();
       mocks.listMcpTools.mockResolvedValue({
         ok: true,
         data: {
           tools: [
-            { name: "silpo_get_my_shopping_cart" },
-            { name: "silpo_list_branches" },
-            { name: "silpo_clear_shopping_cart" },
-            { name: "Cart of Олена +380" },
+            { name: "silpo_add_cart_products", inputSchema: itemSchema() },
+            { name: "silpo_update_cart_products", inputSchema: itemSchema() },
           ],
-          nextCursor: "c2",
         },
       });
-      expect(await describeToolsSeen("t")).toBe(
-        "total=4 more=1 cart=silpo_clear_shopping_cart,silpo_get_my_shopping_cart",
+      mocks.callMcpTool.mockImplementation(
+        async ({ toolName }: { toolName: string }) => {
+          if (toolName === "silpo_get_my_shopping_cart") {
+            return { ok: true, data: { shoppingCartId: "cart-1" } };
+          }
+          if (toolName === "silpo_get_shopping_cart_by_id") {
+            return {
+              ok: true,
+              data: {
+                cart: { shipments: [{ products: [{ productId: "p-old" }] }] },
+              },
+            };
+          }
+          return { ok: true, data: { success: true } };
+        },
       );
-      mocks.listMcpTools.mockResolvedValue({
-        ok: false,
-        error: { kind: "upstream_unavailable", message: "x" },
+      await applyCart("user-1", [
+        { lagerId: encodeLagerId({ ...REF, productId: "p-old" }), quantity: 2 },
+        { lagerId: encodeLagerId({ ...REF, productId: "p-new" }), quantity: 1 },
+      ]);
+      const writes = mocks.callMcpTool.mock.calls
+        .map((c) => c[0])
+        .filter((a) => /_cart_products$/.test(a.toolName));
+      expect(writes.map((w) => w.toolName)).toEqual([
+        "silpo_update_cart_products",
+        "silpo_add_cart_products",
+      ]);
+      expect(writes[0].args).toEqual({
+        shoppingCartId: "cart-1",
+        products: [
+          {
+            productId: "p-old",
+            companyId: "company-1",
+            branchId: "branch-1",
+            quantity: 2,
+          },
+        ],
       });
-      expect(await describeToolsSeen("t")).toBe(
-        "list_failed=upstream_unavailable",
+      expect(writes[1].args.products[0].productId).toBe("p-new");
+      expect(
+        mocks.callMcpTool.mock.calls.some(
+          (c) => c[0].toolName === "silpo_add_or_update_cart_products",
+        ),
+      ).toBe(false);
+    });
+
+    it("стара тула ще є — пише нею, як раніше", async () => {
+      passThroughAccessToken();
+      mocks.listMcpTools.mockResolvedValue({
+        ok: true,
+        data: {
+          tools: [
+            {
+              name: "silpo_add_or_update_cart_products",
+              inputSchema: itemSchema({ addQuantity: {} }),
+            },
+            { name: "silpo_add_cart_products", inputSchema: itemSchema() },
+          ],
+        },
+      });
+      mocks.callMcpTool.mockImplementation(
+        async ({ toolName }: { toolName: string }) => {
+          if (toolName === "silpo_get_my_shopping_cart") {
+            return { ok: true, data: { shoppingCartId: "cart-1" } };
+          }
+          return { ok: true, data: { cart: { shipments: [] } } };
+        },
       );
+      await applyCart("user-1", one);
+      const write = mocks.callMcpTool.mock.calls
+        .map((c) => c[0])
+        .find((a) => /_cart_products$/.test(a.toolName));
+      expect(write.toolName).toBe("silpo_add_or_update_cart_products");
+      expect(write.args.products[0].addQuantity).toBe(false);
     });
   });
 
