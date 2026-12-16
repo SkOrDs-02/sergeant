@@ -668,12 +668,42 @@ describe("applyCart", () => {
       });
       await expect(applyCart("user-1", one)).rejects.toThrow();
       expect(mocks.listMcpTools).toHaveBeenCalledTimes(1);
+      const adds = mocks.callMcpTool.mock.calls.filter(
+        (c) => c[0].toolName === "silpo_add_or_update_cart_products",
+      );
+      expect(adds).toHaveLength(2);
+    });
+
+    it("повтор через свіжу сесію рятує запис", async () => {
+      rejectAdd("msg: Tool ? not found");
+      const fail = mocks.callMcpTool.getMockImplementation()!;
+      let addCalls = 0;
+      mocks.callMcpTool.mockImplementation(
+        async (opts: { toolName: string }) => {
+          if (opts.toolName === "silpo_add_or_update_cart_products") {
+            addCalls += 1;
+            if (addCalls > 1) return { ok: true, data: { success: true } };
+          }
+          if (opts.toolName === "silpo_get_shopping_cart_by_id") {
+            return { ok: true, data: { cart: { shipments: [] } } };
+          }
+          return fail(opts);
+        },
+      );
+      await expect(applyCart("user-1", one)).resolves.toBeDefined();
+      expect(addCalls).toBe(2);
+      expect(mocks.listMcpTools).not.toHaveBeenCalled();
     });
 
     it("не питає tools/list на звичайній -32602", async () => {
       rejectAdd("too_big@products");
       await expect(applyCart("user-1", one)).rejects.toThrow();
       expect(mocks.listMcpTools).not.toHaveBeenCalled();
+      expect(
+        mocks.callMcpTool.mock.calls.filter(
+          (c) => c[0].toolName === "silpo_add_or_update_cart_products",
+        ),
+      ).toHaveLength(1);
     });
 
     it("describeToolsSeen: кількість і лише імена з cart, без чужих рядків", async () => {

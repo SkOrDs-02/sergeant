@@ -524,28 +524,37 @@ function makeApplySelections(
     const lines = mergeApplyLines(decoded);
     for (let i = 0; i < lines.length; i += APPLY_CHUNK_SIZE) {
       const chunk = lines.slice(i, i + APPLY_CHUNK_SIZE);
-      const addResult = await callMcpTool({
-        accessToken,
-        toolName: "silpo_add_or_update_cart_products",
-        args: {
-          shoppingCartId,
-          products: chunk.map(({ ref, quantity }) => ({
-            productId: ref.productId,
-            companyId: ref.companyId,
-            branchId: ref.branchId,
-            quantity,
-            addQuantity: false,
-          })),
-        },
-        schema: z.unknown(),
-      });
+      const addChunk = () =>
+        callMcpTool({
+          accessToken,
+          toolName: "silpo_add_or_update_cart_products",
+          args: {
+            shoppingCartId,
+            products: chunk.map(({ ref, quantity }) => ({
+              productId: ref.productId,
+              companyId: ref.companyId,
+              branchId: ref.branchId,
+              quantity,
+              addQuantity: false,
+            })),
+          },
+          schema: z.unknown(),
+        });
+      let addResult = await addChunk();
+      // «Tool not found» може бути наслідком закешованої сесії: callMcpTool
+      // після protocol_error її скидає, тож повтор іде через свіжий initialize.
+      const retried =
+        !addResult.ok &&
+        addResult.error.kind === "protocol_error" &&
+        looksLikeToolNotFound(addResult.error);
+      if (retried) addResult = await addChunk();
       if (!addResult.ok) {
         if (addResult.error.kind !== "protocol_error") return addResult;
         const argsShape = `${describeApplyArgs(
           shoppingCartId,
           chunk,
           cartRef.data.exists,
-        )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${Math.ceil(lines.length / APPLY_CHUNK_SIZE)} merged=${decoded.length - lines.length}`;
+        )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${Math.ceil(lines.length / APPLY_CHUNK_SIZE)} merged=${decoded.length - lines.length}${retried ? " retried=1" : ""}`;
         const toolsSeen = looksLikeToolNotFound(addResult.error)
           ? await describeToolsSeen(accessToken)
           : undefined;
