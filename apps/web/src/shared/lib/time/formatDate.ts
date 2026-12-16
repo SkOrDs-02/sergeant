@@ -51,6 +51,8 @@
  * `timeZone` явно — так само, як це робить `formatUaWeekdayDate`.
  */
 
+import { cachedDateTimeFormat } from "@sergeant/shared/lib/intlCache";
+
 /** IANA-зона Києва — щоб викликачі не писали рядок руками. */
 export const KYIV_TIME_ZONE = "Europe/Kyiv";
 
@@ -85,7 +87,7 @@ export function formatDateShort(
 ): string {
   if (!guard(date)) return "";
   const { timeZone, withYear = false } = options;
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     day: "numeric",
     month: "short",
     ...(withYear ? { year: "numeric" as const } : {}),
@@ -99,7 +101,7 @@ export function formatDateFull(
   options: DateFormatOptions = {},
 ): string {
   if (!guard(date)) return "";
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -113,7 +115,7 @@ export function formatTimeHm(
   options: DateFormatOptions = {},
 ): string {
   if (!guard(date)) return "";
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     hour: "2-digit",
     minute: "2-digit",
     ...tz(options.timeZone),
@@ -127,7 +129,7 @@ export function formatMonthYear(
 ): string {
   if (!guard(date)) return "";
   const { timeZone, capitalize = false } = options;
-  const out = new Intl.DateTimeFormat("uk-UA", {
+  const out = cachedDateTimeFormat("uk-UA", {
     month: "long",
     year: "numeric",
     ...tz(timeZone),
@@ -153,7 +155,7 @@ export function formatDayMonth(
   options: DateFormatOptions = {},
 ): string {
   if (!guard(date)) return "";
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     day: "numeric",
     month: "long",
     ...tz(options.timeZone),
@@ -179,7 +181,7 @@ export function formatDateTimeShort(
 ): string {
   if (!guard(date)) return "";
   const { timeZone, withYear = false } = options;
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     day: "numeric",
     month: "short",
     ...(withYear ? { year: "numeric" as const } : {}),
@@ -204,7 +206,7 @@ export function formatDateNumeric(
   options: DateFormatOptions = {},
 ): string {
   if (!guard(date)) return "";
-  return new Intl.DateTimeFormat("uk-UA", {
+  return cachedDateTimeFormat("uk-UA", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

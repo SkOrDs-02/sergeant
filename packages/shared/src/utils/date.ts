@@ -6,14 +6,16 @@
  * періодів, а день-ключ відмітки звички, логу їжі й денного запису визначає
  * годинник ПРИСТРОЮ — там ця функція не підходить.
  */
+const KYIV_ISO_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Kyiv",
+});
+
 export function toKyivISODate(d: Date | number | string = new Date()): string {
   const dt = d instanceof Date ? d : new Date(d);
   if (Number.isNaN(dt.getTime())) return "1970-01-01";
   // en-CA gives YYYY-MM-DD; `timeZone` forces Europe/Kyiv regardless of
   // the runtime environment (server UTC, browser in another tz, etc.).
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv" }).format(
-    dt,
-  );
+  return KYIV_ISO_DATE_FORMATTER.format(dt);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

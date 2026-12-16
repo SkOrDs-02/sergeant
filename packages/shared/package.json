@@ -17,7 +17,8 @@
     "./lib/pii": "./src/lib/pii.ts",
     "./lib/copySlop": "./src/lib/copySlop.ts",
     "./lib/analyticsEvents": "./src/lib/analyticsEvents.ts",
-    "./lib/landingAttribution": "./src/lib/landingAttribution.ts"
+    "./lib/landingAttribution": "./src/lib/landingAttribution.ts",
+    "./lib/intlCache": "./src/lib/intlCache.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
