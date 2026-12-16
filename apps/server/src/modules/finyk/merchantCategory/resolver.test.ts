@@ -20,6 +20,7 @@ function setup(over: Partial<MerchantResolverDeps> = {}) {
   const deps: MerchantResolverDeps = {
     ask: vi.fn(async () => OK_BEAUTY),
     store: vi.fn(async () => true),
+    refresh: vi.fn(async () => true),
     exists: vi.fn(async () => false),
     consumeHourlyCall: vi.fn(async (limit: number) => ++calls <= limit),
     budgetBreached: () => false,
@@ -32,6 +33,8 @@ function setup(over: Partial<MerchantResolverDeps> = {}) {
     resolver: createMerchantCategoryResolver(deps),
     ask: deps.ask as Mock<MerchantResolverDeps["ask"]>,
     store: deps.store as Mock<MerchantResolverDeps["store"]>,
+    refresh: deps.refresh as Mock<MerchantResolverDeps["refresh"]>,
+    exists: deps.exists as Mock<MerchantResolverDeps["exists"]>,
     clock,
   };
 }
@@ -91,5 +94,24 @@ describe("резолвер мерчантів", () => {
   it("вичерпаний бюджет: не ставить у чергу", () => {
     const { resolver } = setup({ budgetBreached: () => true });
     expect(resolver.schedule("k")).toBe("deferred");
+  });
+
+  it("refresh: перепитує наявний рядок без перевірки exists і пише через refresh", async () => {
+    const { resolver, ask, store, refresh, exists } = setup({
+      exists: vi.fn(async () => true),
+    });
+    expect(resolver.schedule("нова пошта", { refresh: true })).toBe(
+      "scheduled",
+    );
+    await resolver.idle();
+    expect(exists).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith("нова пошта");
+    expect(store).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledWith(
+      expect.objectContaining({
+        merchantKey: "нова пошта",
+        categoryId: "beauty",
+      }),
+    );
   });
 });

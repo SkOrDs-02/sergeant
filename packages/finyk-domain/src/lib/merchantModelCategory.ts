@@ -44,6 +44,29 @@ export const MERCHANT_MODEL_CATALOG_VERSION = 3;
 export const MERCHANT_MODEL_AUTO_CONFIDENCE = 0.8;
 
 /**
+ * Слабка відповідь моделі: «не знаю» (`other`) або впевненість нижче 0,5.
+ * Такі відповіді не закріплюються назавжди, а перепитуються (рішення
+ * власника 2026-12-16): модель на тому самому мерчанті відповідає по-різному,
+ * і випадкове «Інше» не має лишатись у спільному кеші на все життя ключа.
+ */
+export const MERCHANT_MODEL_WEAK_CONFIDENCE = 0.5;
+
+/** Слабку відповідь перепитуємо не раніше, ніж через стільки. */
+export const MERCHANT_MODEL_WEAK_REASK_MS = 14 * 24 * 60 * 60_000;
+
+/** Після стількох слабких відповідей поспіль мерчанта більше не питаємо. */
+export const MERCHANT_MODEL_MAX_WEAK_ATTEMPTS = 3;
+
+export function isWeakMerchantModelDecision(d: {
+  categoryId: string;
+  confidence: number;
+}): boolean {
+  return (
+    d.categoryId === "other" || d.confidence < MERCHANT_MODEL_WEAK_CONFIDENCE
+  );
+}
+
+/**
  * Категорії, які модель може назвати. Без «Іншого» (це відмова, не
  * відповідь), без переказів (внутрішній і людям визначає парний матчер і
  * MCC 4829, не опис) і без боргів: борг визначається доказом, а не здогадом
@@ -70,6 +93,23 @@ export interface MerchantModelDecision {
   /** Id з `MERCHANT_MODEL_CATEGORY_IDS` або `"other"` (модель не знає). */
   categoryId: string;
   confidence: number;
+  /** Коли клієнт отримав рішення (мс); для перепитування слабких. */
+  receivedAt?: number;
+}
+
+/**
+ * Чи пора клієнту перепитати локальне рішення: слабке і старше за
+ * `MERCHANT_MODEL_WEAK_REASK_MS`. Рішення без часу (записане до появи
+ * поля) вважається старим.
+ */
+export function isMerchantModelDecisionDue(
+  d: MerchantModelDecision,
+  now: number,
+): boolean {
+  return (
+    isWeakMerchantModelDecision(d) &&
+    now - (d.receivedAt ?? 0) >= MERCHANT_MODEL_WEAK_REASK_MS
+  );
 }
 
 /** Рішення за ключем мерчанта (`normalizeMerchantKey`). */

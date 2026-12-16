@@ -6,6 +6,11 @@
  * спільному кеші повертаємо одразу; відсутнє ставимо в фонову чергу моделі й
  * повертаємо `pending`. Моделі відповідь не чекає ніколи.
  *
+ * Застаріла слабка відповідь (`isStaleWeakEntry`: «Інше» або < 0,5, старша
+ * за 14 днів, менше трьох спроб) теж дає `pending` і йде на перепитування:
+ * клієнт тримає своє попереднє рішення, доки не прийде нове (рішення
+ * власника 2026-12-16).
+ *
  * Ключ рахує сервер (`normalizeMerchantKey`) тим самим кодом, що клієнт, тож
  * обидва бачать один ключ. Сервер ще раз проганяє детермінований каскад
  * (`getCategory` за описом і MCC): мерчант, якого ловлять слова чи MCC,
@@ -32,7 +37,7 @@ import {
 import { parseBody } from "../../../http/validate.js";
 import { hasTransferParty } from "../../../lib/llmRedaction.js";
 import { logger } from "../../../obs/logger.js";
-import { lookupMerchantCategories } from "./cache.js";
+import { isStaleWeakEntry, lookupMerchantCategories } from "./cache.js";
 import { getMerchantCategoryResolver } from "./resolver.js";
 
 /**
@@ -70,20 +75,28 @@ export async function resolveMerchantCategoriesHandler(
     MERCHANT_MODEL_CATALOG_VERSION,
   );
 
+  const now = Date.now();
+  const stale = new Set<string>();
+  for (const [key, hit] of hits) {
+    if (isStaleWeakEntry(hit, now)) stale.add(key);
+  }
+
   const resolver = getMerchantCategoryResolver();
   const scheduled = new Set<string>();
   for (const k of keyed) {
-    if (!k.askable || hits.has(k.merchantKey) || scheduled.has(k.merchantKey))
-      continue;
+    if (!k.askable || scheduled.has(k.merchantKey)) continue;
+    const refresh = stale.has(k.merchantKey);
+    if (hits.has(k.merchantKey) && !refresh) continue;
     scheduled.add(k.merchantKey);
     // Модель бачить лише ключ, не опис (AI-DANGER у `model.ts`).
-    resolver.schedule(k.merchantKey);
+    if (refresh) resolver.schedule(k.merchantKey, { refresh: true });
+    else resolver.schedule(k.merchantKey);
   }
 
   const entries: MerchantCategoryResolveEntry[] = keyed.map((k) => {
     if (!k.askable) return { status: "skipped", merchantKey: k.merchantKey };
     const hit = hits.get(k.merchantKey);
-    if (hit) {
+    if (hit && !stale.has(k.merchantKey)) {
       return {
         status: "resolved",
         merchantKey: k.merchantKey,
@@ -99,6 +112,7 @@ export async function resolveMerchantCategoriesHandler(
     msg: "finyk_merchant_category.resolve",
     asked: askableKeys.length,
     hits: hits.size,
+    stale: stale.size,
     scheduled: scheduled.size,
   });
 

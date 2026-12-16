@@ -9,7 +9,10 @@ const { lookupMerchantCategories, schedule } = vi.hoisted(() => ({
   schedule: vi.fn(),
 }));
 
-vi.mock("./cache.js", () => ({ lookupMerchantCategories }));
+vi.mock("./cache.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./cache.js")>()),
+  lookupMerchantCategories,
+}));
 vi.mock("./resolver.js", () => ({
   getMerchantCategoryResolver: () => ({ schedule }),
 }));
@@ -172,5 +175,63 @@ describe("resolveMerchantsCost", () => {
       ),
     ).toBe(2);
     expect(resolveMerchantsCost(req({ merchants: "x" }))).toBe(1);
+  });
+
+  describe("перепитування слабких відповідей", () => {
+    const DAY = 24 * 60 * 60_000;
+    function hit(over: Record<string, unknown>) {
+      return new Map([
+        [
+          OPAQUE_KEY,
+          {
+            merchantKey: OPAQUE_KEY,
+            categoryId: "other",
+            confidence: 0.3,
+            source: "ai",
+            resolvedAt: Date.now() - 15 * DAY,
+            weakAttempts: 1,
+            ...over,
+          },
+        ],
+      ]);
+    }
+    async function ask() {
+      const res = makeRes();
+      await resolveMerchantCategoriesHandler(
+        req({ merchants: [{ description: OPAQUE, mcc: null }] }),
+        res,
+      );
+      return (res.body as { entries: Array<{ status: string }> }).entries[0];
+    }
+
+    it("застаріла слабка відповідь дає pending і перепитується з refresh", async () => {
+      lookupMerchantCategories.mockResolvedValue(hit({}));
+      expect((await ask())?.status).toBe("pending");
+      expect(schedule).toHaveBeenCalledWith(OPAQUE_KEY, { refresh: true });
+    });
+
+    it("свіжа слабка відповідь лишається resolved", async () => {
+      lookupMerchantCategories.mockResolvedValue(
+        hit({ resolvedAt: Date.now() - 13 * DAY }),
+      );
+      expect((await ask())?.status).toBe("resolved");
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it("після трьох слабких спроб мерчанта більше не питаємо", async () => {
+      lookupMerchantCategories.mockResolvedValue(hit({ weakAttempts: 3 }));
+      expect((await ask())?.status).toBe("resolved");
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it("сильну відповідь і правку людини не перепитуємо", async () => {
+      lookupMerchantCategories.mockResolvedValue(
+        hit({ categoryId: "beauty", confidence: 0.6 }),
+      );
+      expect((await ask())?.status).toBe("resolved");
+      lookupMerchantCategories.mockResolvedValue(hit({ source: "human" }));
+      expect((await ask())?.status).toBe("resolved");
+      expect(schedule).not.toHaveBeenCalled();
+    });
   });
 });

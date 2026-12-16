@@ -121,7 +121,7 @@ describe("локальне сховище Фініка: зіпсований в�
         recordMerchantModelDecisions([
           { merchantKey: "сільпо", categoryId: "food", confidence: 0.9 },
         ]);
-        expect(readMerchantModelDecisions()["сільпо"]).toEqual({
+        expect(readMerchantModelDecisions()["сільпо"]).toMatchObject({
           categoryId: "food",
           confidence: 0.9,
         });

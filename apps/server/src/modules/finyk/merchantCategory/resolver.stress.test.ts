@@ -41,6 +41,7 @@ function harness(over: Partial<MerchantResolverDeps> = {}) {
       stored.add(r.merchantKey);
       return true;
     }),
+    refresh: vi.fn(async () => true),
     exists: vi.fn(async (key: string) => stored.has(key)),
     consumeHourlyCall: vi.fn(async (limit: number) => ++hourly <= limit),
     budgetBreached: () => false,
