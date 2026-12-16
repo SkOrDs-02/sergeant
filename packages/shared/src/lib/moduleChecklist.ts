@@ -92,6 +92,12 @@ export interface ChecklistStep {
    * habit. Resolved transitively by {@link resolveChecklistSteps}.
    */
   impliedBy?: readonly string[];
+  /**
+   * Крок має сенс лише після іншого: «Переглянути аналітику» без жодної
+   * витрати веде на порожній екран (повторний аудит слопу 2026-12-15). Поки
+   * крок `after` не зроблено, цей не показується серед відкритих.
+   */
+  after?: string;
 }
 
 /**
@@ -209,6 +215,7 @@ export const MODULE_CHECKLISTS: Record<DashboardModuleId, ChecklistDefinition> =
           id: "view_analytics",
           label: "Переглянути аналітику",
           action: "view_analytics",
+          after: "add_expense",
         },
       ],
     },
@@ -228,6 +235,9 @@ export const MODULE_CHECKLISTS: Record<DashboardModuleId, ChecklistDefinition> =
           id: "check_progress",
           label: "Переглянути прогрес",
           action: "check_progress",
+          // Не `complete_workout`: його доводить лише закрита тижнева серія,
+          // тож після першого тренування крок ховався б тижнями.
+          after: "start_workout",
         },
       ],
     },

@@ -14,11 +14,11 @@ import { cn } from "@shared/lib/ui/cn";
 import { fieldFocus } from "@shared/components/ui/Input";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { messages } from "@shared/i18n/uk";
-import { pluralUa } from "@sergeant/shared";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import {
   ASSISTANT_CAPABILITIES,
   CAPABILITY_MODULE_META,
+  capabilityAsksConfirmation,
   CAPABILITY_MODULE_ORDER,
   groupCapabilitiesByModule,
   isRecentCapability,
@@ -163,8 +163,7 @@ export function AssistantCataloguePage({
                 {messages.sergeant.capabilitiesSectionTitle}
               </h1>
               <p className="text-style-body text-subtle mt-1 leading-relaxed">
-                Що можна попросити в Сержанта. Натисни картку, щоб запустити дію
-                або побачити приклади запитів.
+                Натисни картку, щоб запустити дію або побачити приклади запитів.
               </p>
             </div>
           </div>
@@ -286,14 +285,6 @@ function ModuleGroup({
           >
             {meta.title}
           </span>
-          <span className="block text-style-caption text-subtle mt-0.5">
-            {capabilities.length}{" "}
-            {pluralizeUk(capabilities.length, [
-              "сценарій",
-              "сценарії",
-              "сценаріїв",
-            ])}
-          </span>
         </span>
         <MorphChevron open={!collapsed} className="text-subtle" />
       </button>
@@ -308,13 +299,6 @@ function ModuleGroup({
       )}
     </ContentGroup>
   );
-}
-
-function pluralizeUk(
-  n: number,
-  forms: readonly [string, string, string],
-): string {
-  return pluralUa(n, { one: forms[0], few: forms[1], many: forms[2] });
 }
 
 interface CapabilityRowProps {
@@ -352,11 +336,11 @@ function CapabilityRow({ capability, onActivate }: CapabilityRowProps) {
               title="Є готовою кнопкою над полем чату"
             />
           )}
-          {capability.risky && (
+          {capabilityAsksConfirmation(capability) && (
             <BadgeChip
               tone="warning"
-              label="Без скасування"
-              title="Цю дію не можна скасувати"
+              label="Питає підтвердження"
+              title="Перед виконанням Сержант перепитає"
             />
           )}
         </span>
@@ -386,8 +370,8 @@ function CapabilityLegend({ showNew }: { showNew: boolean }) {
         готова кнопка над полем чату
       </span>
       <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-        <BadgeChip tone="warning" label="Без скасування" />
-        дію не можна скасувати
+        <BadgeChip tone="warning" label="Питає підтвердження" />
+        Сержант перепитає перед виконанням
       </span>
       {showNew && (
         <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">

@@ -204,7 +204,7 @@ describe("buildActionCard", () => {
       result: "ok",
     });
     expect(card?.module).toBe("hub");
-    expect(card?.title).toContain("брифінг");
+    expect(card?.title).toBe("План на сьогодні");
   });
 
   it("картка для morning_briefing і weekly_summary не risky", () => {

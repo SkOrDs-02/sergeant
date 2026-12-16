@@ -109,8 +109,11 @@ export function useChecklistNow(
   }, [completed, total, def, toast]);
 
   if (!moduleId) return NONE;
+  const doneIds = new Set(steps.filter((s) => s.done).map((s) => s.id));
   return {
-    open: steps.filter((s) => !s.done),
+    open: steps.filter(
+      (s) => !s.done && (s.after === undefined || doneIds.has(s.after)),
+    ),
     done: steps.filter((s) => s.done),
   };
 }

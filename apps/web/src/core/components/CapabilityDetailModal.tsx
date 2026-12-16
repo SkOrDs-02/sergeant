@@ -3,6 +3,7 @@ import { Modal } from "@shared/components/ui/Modal";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import {
   CAPABILITY_MODULE_META,
+  capabilityAsksConfirmation,
   type AssistantCapability,
 } from "@sergeant/shared";
 
@@ -68,8 +69,9 @@ export function CapabilityDetailModal({
           {cap.risky && (
             <div className="flex items-start gap-2 bg-panel rounded-panel px-3 py-2 text-style-caption text-warning-strong dark:text-warning">
               <span>
-                Критична дія. Перевір дані перед відправкою, зміну може бути не
-                скасувати.
+                {capabilityAsksConfirmation(cap)
+                  ? "Змінює дані. Перед виконанням Сержант покаже, що саме зробить, і чекатиме твого «Так»."
+                  : "Змінює дані одразу, без перепитування."}
               </span>
             </div>
           )}
@@ -98,7 +100,7 @@ export function CapabilityDetailModal({
           <p className="text-style-caption text-subtle">
             {cap.requiresInput
               ? "Відкриє чат і вставить заготовку у поле вводу, допиши деталі й надішли."
-              : cap.risky
+              : capabilityAsksConfirmation(cap)
                 ? "Відкриє чат і одразу надішле запит. Перед зміною Сержант ще раз перепитає."
                 : "Відкриє чат і одразу надішле запит."}
           </p>

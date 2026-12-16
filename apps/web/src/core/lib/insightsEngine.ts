@@ -308,7 +308,7 @@ export function bestHabitMonthInsight(
   return {
     id: "best_habit_month",
     iconName: "flame",
-    title: "Найпослідовніший місяць за звичками",
+    title: "Найстабільніший місяць за звичками",
     stat: `${bestPct}%`,
     detail: label,
   };

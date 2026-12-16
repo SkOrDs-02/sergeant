@@ -159,6 +159,19 @@ describe("mergeNowItems — шкала і порядок", () => {
     ]);
   });
 
+  it("перевищений ліміт — стан, а не справа: без чекбокса і поза лічильником", () => {
+    const [over, other] = mergeNowItems(
+      [
+        rec({ id: "budget_over_food", priority: 90, module: "finyk" }),
+        rec({ id: "finyk_no_tx_recent", priority: 70, module: "finyk" }),
+      ],
+      [],
+    );
+    expect(over?.checkbox).toEqual({ kind: "none" });
+    expect(over?.represents).toBe(0);
+    expect(other?.checkbox).toBeUndefined();
+  });
+
   it("дублікат id у межах одного джерела — перший виграє", () => {
     const items = mergeNowItems(
       [

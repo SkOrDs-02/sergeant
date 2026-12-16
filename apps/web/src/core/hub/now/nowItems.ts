@@ -213,8 +213,22 @@ export function withoutWeekReportTarget(item: NowItem): NowItem {
   };
 }
 
+/**
+ * Попередження-стан, яке не можна «виконати»: перевищений ліміт лишається
+ * перевищеним до кінця періоду. Рядок без чекбокса і не рахується справою в
+ * шапці (повторний аудит слопу 2026-12-15: чекбокс робив перевитрату
+ * задачею). Зникає сам, коли ліміт підняли або період закінчився.
+ */
+const STATE_ALERT_REC_PREFIXES = ["budget_over_"] as const;
+
+function isStateAlert(recId: string): boolean {
+  return STATE_ALERT_REC_PREFIXES.some((p) => recId.startsWith(p));
+}
+
 function fromRec(rec: Rec, insight?: Insight): NowItem {
+  const alert = isStateAlert(rec.id);
   return {
+    ...(alert ? { checkbox: { kind: "none" as const }, represents: 0 } : {}),
     id: rec.id,
     module: rec.module,
     priority: rec.priority,
