@@ -292,6 +292,11 @@ describe("callMcpTool", () => {
     expect(asciiRefusalHint("Silpo MCP JSON-RPC error -32602: Молоко")).toBe(
       undefined,
     );
+    expect(
+      asciiRefusalHint(
+        "Товар «Молоко Галичина 2,5%» недоступний: максимальна кількість 5 шт, Олена +380501234567",
+      ),
+    ).toBe("msg: Товар ? недоступний : максимальна кількість 5 шт , ?");
   });
 
   it("summarizeRpcIssues: без JSON-масиву issues нічого не вигадує", () => {

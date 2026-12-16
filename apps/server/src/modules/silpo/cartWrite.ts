@@ -19,6 +19,7 @@ import {
   type McpToolsList,
 } from "./mcpClient.js";
 import type { SelectionRef } from "./cartNormalize.js";
+import { asciiRefusalHint } from "./mcpProtocolContext.js";
 
 export const LEGACY_WRITE_TOOL = "silpo_add_or_update_cart_products";
 export const ADD_TOOL = "silpo_add_cart_products";
@@ -34,6 +35,11 @@ export interface WriteGroup {
   /** `inputSchema` з `tools/list`; `undefined` — список не дістали. */
   schema: unknown;
   lines: WriteLine[];
+  /**
+   * Тула оновлення для повтору по одному: якщо відхилена пачка встигла
+   * частково лягти в кошик, повтор через add подвоїв би кількість.
+   */
+  update?: { tool: string; schema: unknown };
 }
 
 const NAME_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -224,7 +230,79 @@ export async function planWriteGroups(opts: {
       tool: ADD_TOOL,
       schema: schemas.get(ADD_TOOL),
       lines: toAdd,
+      ...(schemas.has(UPDATE_TOOL)
+        ? { update: { tool: UPDATE_TOOL, schema: schemas.get(UPDATE_TOOL) } }
+        : {}),
     });
   }
   return { ok: true, data: groups };
+}
+
+/**
+ * Відмова тули (`tool_error`) з назвою тули й безпечною підказкою з тексту
+ * відмови: лише слова з білого списку, решта `?` (Hard Rule #21).
+ */
+export function annotateToolError(error: McpError, tool: string): McpError {
+  if (error.kind !== "tool_error") return error;
+  return {
+    ...error,
+    tool: error.tool ?? tool,
+    issues: error.issues ?? asciiRefusalHint(error.message) ?? "msg: -",
+  };
+}
+
+export interface LineRefusals {
+  refused: WriteLine[];
+  /** Різні підказки відмов, до трьох. */
+  hints: string[];
+}
+
+/**
+ * Пачку відхилено як `tool_error`: пишемо її по одному товару, щоб решта
+ * все одно потрапила в кошик, а відмова назвала конкретні рядки. Інший вид
+ * збою (мережа, протокол) обриває запис і повертається як є.
+ */
+export async function writeLinesOneByOne(opts: {
+  accessToken: string;
+  shoppingCartId: string;
+  group: WriteGroup;
+  lines: readonly WriteLine[];
+}): Promise<McpResult<LineRefusals>> {
+  const refused: WriteLine[] = [];
+  const hints = new Set<string>();
+  const update = opts.group.update;
+  let landed = new Set<string>();
+  if (update) {
+    const detail = await callMcpTool({
+      accessToken: opts.accessToken,
+      toolName: "silpo_get_shopping_cart_by_id",
+      args: { shoppingCartId: opts.shoppingCartId },
+      schema: z.unknown(),
+    });
+    if (!detail.ok) {
+      return {
+        ok: false,
+        error: annotateToolError(detail.error, "silpo_get_shopping_cart_by_id"),
+      };
+    }
+    landed = cartProductIds(detail.data);
+  }
+  for (const line of opts.lines) {
+    const target =
+      update && landed.has(line.ref.productId) ? update : opts.group;
+    const r = await callMcpTool({
+      accessToken: opts.accessToken,
+      toolName: target.tool,
+      args: buildWriteArgs(target.schema, opts.shoppingCartId, [line]),
+      schema: z.unknown(),
+    });
+    if (r.ok) continue;
+    if (r.error.kind !== "tool_error") {
+      return { ok: false, error: annotateToolError(r.error, target.tool) };
+    }
+    refused.push(line);
+    if (hints.size < 3)
+      hints.add(asciiRefusalHint(r.error.message) ?? "msg: -");
+  }
+  return { ok: true, data: { refused, hints: [...hints] } };
 }

@@ -630,7 +630,13 @@ export function silpoErrorToAppError(
       // відмови вже в логах (`silpo_mcp_tool_error`); людині він нічого не
       // дає, тож копія лишається про стан, а не про формат — і в подію
       // Sentry він теж не йде (може нести поля покупки, Hard Rule #21).
-      captureSilpoFailure("tool_error");
+      // Кошик (`cart.ts`) кладе в помилку тулу й підказку з білого списку
+      // слів; синк чеків цих полів не ставить, і його подія лишається такою ж.
+      captureSilpoFailure(
+        "tool_error",
+        undefined,
+        "tool" in error && error.tool ? protocolErrorExtra(error) : undefined,
+      );
       return new ExternalServiceError(
         "Сільпо не віддав чеки, спробуй пізніше",
         { code: "SILPO_TOOL_ERROR" },

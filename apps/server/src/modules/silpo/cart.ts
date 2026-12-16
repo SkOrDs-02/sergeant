@@ -5,11 +5,14 @@ import { logger } from "../../obs/logger.js";
 import { ValidationError } from "../../obs/errors.js";
 import { callMcpTool, listMcpTools, type McpResult } from "./mcpClient.js";
 import {
+  annotateToolError,
   buildWriteArgs,
   describeSchemaShape,
   looksLikeToolNotFound,
   planWriteGroups,
   summarizeTools,
+  writeLinesOneByOne,
+  type WriteLine,
 } from "./cartWrite.js";
 import { callWithFreshAccessToken, type QueryFn } from "./tokenStore.js";
 import { resolveBranchContext } from "./branchContext.js";
@@ -369,6 +372,21 @@ function reportEmptyPreview(
   }
 }
 
+/** Частину товарів Сільпо не взяв: лише форма й безпечні підказки (Hard Rule #21). */
+function reportPartialRefusal(extra: Record<string, string>): void {
+  logger.warn({ msg: "silpo_cart_apply_partial", ...extra });
+  try {
+    Sentry.captureMessage("Silpo cart apply partially refused", {
+      level: "warning",
+      tags: { integration: "silpo", kind: "apply_partial" },
+      fingerprint: ["silpo-cart-apply-partial"],
+      extra,
+    });
+  } catch {
+    /* Sentry ніколи не має ламати запис у кошик */
+  }
+}
+
 // ───────────────────────────── Cart read (shared) ────────────────────────────
 
 async function fetchNormalizedCart(
@@ -510,7 +528,16 @@ function makeApplySelections(
       lines,
       tools,
     });
-    if (!plan.ok) return plan;
+    if (!plan.ok) {
+      return {
+        ok: false,
+        error: annotateToolError(plan.error, "silpo_get_shopping_cart_by_id"),
+      };
+    }
+    const refused: WriteLine[] = [];
+    const hints = new Set<string>();
+    let refusedTool = "";
+    let refusedSchema: unknown;
     for (const group of plan.data) {
       const total = Math.ceil(group.lines.length / APPLY_CHUNK_SIZE);
       for (let i = 0; i < group.lines.length; i += APPLY_CHUNK_SIZE) {
@@ -531,6 +558,20 @@ function makeApplySelections(
           looksLikeToolNotFound(result.error);
         if (retried) result = await write();
         if (result.ok) continue;
+        if (result.error.kind === "tool_error") {
+          const oneByOne = await writeLinesOneByOne({
+            accessToken,
+            shoppingCartId,
+            group,
+            lines: chunk,
+          });
+          if (!oneByOne.ok) return oneByOne;
+          refused.push(...oneByOne.data.refused);
+          for (const h of oneByOne.data.hints) hints.add(h);
+          refusedTool ||= group.tool;
+          refusedSchema ??= group.schema;
+          continue;
+        }
         if (result.error.kind !== "protocol_error") return result;
         const argsShape = `${describeApplyArgs(
           shoppingCartId,
@@ -547,6 +588,29 @@ function makeApplySelections(
           },
         };
       }
+    }
+
+    if (refused.length > 0) {
+      const extra = {
+        tool: refusedTool,
+        issues: [...hints].slice(0, 3).join(" | ").slice(0, 300),
+        argsShape: `${describeApplyArgs(shoppingCartId, refused, cartRef.data.exists)} refused=${refused.length}/${lines.length}`,
+        schemaShape: describeSchemaShape(refusedTool, refusedSchema),
+      };
+      // Усе відхилено: це збій, людина бачить банер. Частина пройшла: кошик
+      // із прийнятими товарами людина бачить у відповіді, а відмову
+      // пишемо в Sentry, щоб знати, які рядки Сільпо не бере.
+      if (refused.length === lines.length) {
+        return {
+          ok: false,
+          error: {
+            kind: "tool_error",
+            message: "Silpo refused every cart line",
+            ...extra,
+          },
+        };
+      }
+      reportPartialRefusal(extra);
     }
 
     // Tool contract mandates verifying via `silpo_get_shopping_cart_by_id`
