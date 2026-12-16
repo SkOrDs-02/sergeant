@@ -210,13 +210,35 @@ function pickLastIncident(input: {
 }
 
 /**
+ * TTL кешу відповіді. Ендпоїнт публічний і без rate-limit, а кожен виклик
+ * `buildStatusResponse` робить 3 SQL-запити, тож анонім міг навантажувати БД.
+ * Статус-сторінці достатньо 10-секундної свіжості.
+ */
+export const STATUS_CACHE_TTL_MS = 10_000;
+
+let cached: { body: StatusResponse; at: number } | null = null;
+
+/** Скидає кеш відповіді; лише для тестів. */
+export function resetStatusCacheForTests(): void {
+  cached = null;
+}
+
+/**
  * Express handler factory. Defers all work to `buildStatusResponse`.
  * Always returns 200 — see the file header for the rationale.
+ * Успішно зібрана відповідь кешується в памʼяті на `STATUS_CACHE_TTL_MS`;
+ * defensive fallback у кеш не потрапляє.
  */
 export function createStatusHandler(pool: Pool): RequestHandler {
   return async (_req: Request, res: Response) => {
     try {
-      const body = await buildStatusResponse(pool);
+      const nowMs = Date.now();
+      if (cached && nowMs - cached.at < STATUS_CACHE_TTL_MS) {
+        res.status(200).json(cached.body);
+        return;
+      }
+      const body = await buildStatusResponse(pool, { now: new Date(nowMs) });
+      cached = { body, at: nowMs };
       res.status(200).json(body);
     } catch (err) {
       logger.error({

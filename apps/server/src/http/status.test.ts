@@ -1,9 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import type { Pool } from "pg";
+import type { Request, Response } from "express";
 import {
   N8N_DEGRADED_THRESHOLD,
   N8N_RECENT_WINDOW_MS,
+  STATUS_CACHE_TTL_MS,
   buildStatusResponse,
   computeOverallStatus,
+  createStatusHandler,
+  resetStatusCacheForTests,
 } from "./status.js";
 
 /**
@@ -275,5 +280,64 @@ describe("buildStatusResponse", () => {
     ]);
     const body = await buildStatusResponse(pool, { now: FIXED_NOW });
     expect(body.lastIncident?.at).toBe(recentIncident.toISOString());
+  });
+});
+
+describe("createStatusHandler cache", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
+    resetStatusCacheForTests();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    resetStatusCacheForTests();
+  });
+
+  async function call(handler: ReturnType<typeof createStatusHandler>) {
+    const json = vi.fn();
+    const res = {
+      status: vi.fn().mockReturnThis(),
+      json,
+    } as unknown as Response;
+    await handler({} as Request, res, vi.fn());
+    return json.mock.calls[0]?.[0] as { timestamp: string };
+  }
+
+  it("two calls within 10 s hit the DB once", async () => {
+    const pool = fakePool([
+      { match: "SELECT 1", rows: [{ ok: 1 }] },
+      { match: /COUNT\(\*\)/, rows: [{ count: "0" }] },
+      { match: /FROM n8n_failure_events/i, rows: [] },
+    ]);
+    const handler = createStatusHandler(pool as unknown as Pool);
+
+    const first = await call(handler);
+    const queriesAfterFirst = pool.calls.length;
+    expect(queriesAfterFirst).toBe(3);
+
+    vi.advanceTimersByTime(STATUS_CACHE_TTL_MS - 1);
+    const second = await call(handler);
+
+    expect(pool.calls.length).toBe(queriesAfterFirst);
+    expect(second).toEqual(first);
+  });
+
+  it("refreshes from the DB once the TTL has elapsed", async () => {
+    const pool = fakePool([
+      { match: "SELECT 1", rows: [{ ok: 1 }] },
+      { match: /COUNT\(\*\)/, rows: [{ count: "0" }] },
+      { match: /FROM n8n_failure_events/i, rows: [] },
+    ]);
+    const handler = createStatusHandler(pool as unknown as Pool);
+
+    await call(handler);
+    vi.advanceTimersByTime(STATUS_CACHE_TTL_MS);
+    const refreshed = await call(handler);
+
+    expect(pool.calls.length).toBe(6);
+    expect(refreshed.timestamp).toBe(
+      new Date(FIXED_NOW.getTime() + STATUS_CACHE_TTL_MS).toISOString(),
+    );
   });
 });
