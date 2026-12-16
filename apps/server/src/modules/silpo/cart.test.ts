@@ -4,6 +4,7 @@ import { vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   callWithFreshAccessToken: vi.fn(),
   callMcpTool: vi.fn(),
+  listMcpTools: vi.fn(),
   resolveBranchContext: vi.fn(),
   dbQuery: vi.fn(),
   loggerWarn: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("./tokenStore.js", () => ({
 
 vi.mock("./mcpClient.js", () => ({
   callMcpTool: mocks.callMcpTool,
+  listMcpTools: mocks.listMcpTools,
 }));
 
 vi.mock("./branchContext.js", () => ({
@@ -37,6 +39,7 @@ import {
   applyCart,
   buildPreviewResults,
   clearCart,
+  describeToolsSeen,
   emptyPreviewStats,
   getCart,
   previewCart,
@@ -46,6 +49,7 @@ import { decodeLagerId, encodeLagerId } from "./cartNormalize.js";
 beforeEach(() => {
   mocks.callWithFreshAccessToken.mockReset();
   mocks.callMcpTool.mockReset();
+  mocks.listMcpTools.mockReset();
   mocks.resolveBranchContext.mockReset();
   mocks.dbQuery.mockReset();
   mocks.loggerWarn.mockReset();
@@ -629,6 +633,72 @@ describe("applyCart", () => {
           addQuantity: false,
         },
       ],
+    });
+  });
+
+  describe("«Tool ? not found» на записі (2026-12-16)", () => {
+    function rejectAdd(issues: string) {
+      passThroughAccessToken();
+      mocks.callMcpTool.mockImplementation(
+        async ({ toolName }: { toolName: string }) => {
+          if (toolName === "silpo_get_my_shopping_cart") {
+            return { ok: true, data: { shoppingCartId: "cart-1" } };
+          }
+          return {
+            ok: false,
+            error: {
+              kind: "protocol_error",
+              message: "Silpo MCP JSON-RPC error -32602",
+              rpcCode: -32602,
+              tool: toolName,
+              step: "tools/call",
+              issues,
+            },
+          };
+        },
+      );
+    }
+    const one = [{ lagerId: encodeLagerId(REF), quantity: 1 }];
+
+    it("питає tools/list лише на «not found»", async () => {
+      rejectAdd("msg: Tool ? not found");
+      mocks.listMcpTools.mockResolvedValue({
+        ok: true,
+        data: { tools: [{ name: "silpo_get_my_shopping_cart" }] },
+      });
+      await expect(applyCart("user-1", one)).rejects.toThrow();
+      expect(mocks.listMcpTools).toHaveBeenCalledTimes(1);
+    });
+
+    it("не питає tools/list на звичайній -32602", async () => {
+      rejectAdd("too_big@products");
+      await expect(applyCart("user-1", one)).rejects.toThrow();
+      expect(mocks.listMcpTools).not.toHaveBeenCalled();
+    });
+
+    it("describeToolsSeen: кількість і лише імена з cart, без чужих рядків", async () => {
+      mocks.listMcpTools.mockResolvedValue({
+        ok: true,
+        data: {
+          tools: [
+            { name: "silpo_get_my_shopping_cart" },
+            { name: "silpo_list_branches" },
+            { name: "silpo_clear_shopping_cart" },
+            { name: "Cart of Олена +380" },
+          ],
+          nextCursor: "c2",
+        },
+      });
+      expect(await describeToolsSeen("t")).toBe(
+        "total=4 more=1 cart=silpo_clear_shopping_cart,silpo_get_my_shopping_cart",
+      );
+      mocks.listMcpTools.mockResolvedValue({
+        ok: false,
+        error: { kind: "upstream_unavailable", message: "x" },
+      });
+      expect(await describeToolsSeen("t")).toBe(
+        "list_failed=upstream_unavailable",
+      );
     });
   });
 

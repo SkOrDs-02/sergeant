@@ -3,7 +3,12 @@ import * as Sentry from "@sentry/node";
 import { query as defaultQuery } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 import { ValidationError } from "../../obs/errors.js";
-import { callMcpTool, type McpResult } from "./mcpClient.js";
+import {
+  callMcpTool,
+  listMcpTools,
+  type McpError,
+  type McpResult,
+} from "./mcpClient.js";
 import { callWithFreshAccessToken, type QueryFn } from "./tokenStore.js";
 import { resolveBranchContext } from "./branchContext.js";
 import { silpoErrorToAppError } from "./receipts.js";
@@ -461,6 +466,33 @@ export function mergeApplyLines(
   }));
 }
 
+const TOOL_NAME_RE = /^[a-z0-9_]{1,64}$/;
+
+/** `-32602 Tool <name> not found`: так MCP-сервер каже про тулу, якої сесія не бачить. */
+export function looksLikeToolNotFound(error: McpError): boolean {
+  return /\btool\b.*\bnot found\b/i.test(
+    `${error.issues ?? ""} ${error.message}`,
+  );
+}
+
+/**
+ * 2026-12-16 запис у кошик відмовив `Tool ? not found`, хоча в документації
+ * Сільпо `silpo_add_or_update_cart_products` є. Щоб не гадати, чи тулу
+ * перейменували, чи сховали від нашого клієнта, на такій відмові питаємо
+ * `tools/list` тієї ж сесії і кладемо в Sentry кількість тул та імена з
+ * «cart». Лише ідентифікатори тул, жодних даних людини (Hard Rule #21).
+ */
+export async function describeToolsSeen(accessToken: string): Promise<string> {
+  const list = await listMcpTools(accessToken);
+  if (!list.ok) return `list_failed=${list.error.kind}`;
+  const names = list.data.tools
+    .map((t) => t.name)
+    .filter((n) => TOOL_NAME_RE.test(n));
+  const cart = names.filter((n) => n.includes("cart")).sort();
+  const more = list.data.nextCursor ? " more=1" : "";
+  return `total=${list.data.tools.length}${more} cart=${cart.join(",") || "-"}`;
+}
+
 function makeApplySelections(
   decoded: Array<{ ref: SelectionRef; quantity: number }>,
 ): (accessToken: string) => Promise<McpResult<NormalizedCart>> {
@@ -514,7 +546,17 @@ function makeApplySelections(
           chunk,
           cartRef.data.exists,
         )} chunk=${i / APPLY_CHUNK_SIZE + 1}/${Math.ceil(lines.length / APPLY_CHUNK_SIZE)} merged=${decoded.length - lines.length}`;
-        return { ok: false, error: { ...addResult.error, argsShape } };
+        const toolsSeen = looksLikeToolNotFound(addResult.error)
+          ? await describeToolsSeen(accessToken)
+          : undefined;
+        return {
+          ok: false,
+          error: {
+            ...addResult.error,
+            argsShape,
+            ...(toolsSeen ? { toolsSeen } : {}),
+          },
+        };
       }
     }
 
