@@ -119,7 +119,13 @@ interface Queryable {
   query<R>(text: string, values?: unknown[]): Promise<{ rows: R[] }>;
 }
 
-/** Keyset за `id` лише по підтверджених парах. */
+/**
+ * Keyset за `id` лише по підтверджених парах ТИХ, хто зараз має обидві згоди:
+ * на навчання (`ai_training_consent`) і на дані здоровʼя
+ * (`health_data_consent`): фото їжі це дані здоровʼя. Відкликання стирає
+ * рядки в `upsertUserPreferences`, а цей фільтр страхує експорт від рядка,
+ * що лишився попри збій чи старий код. Немає рядка налаштувань: fail-closed.
+ */
 export async function* iterateSamples(
   db: Queryable,
   since: Date | null,
@@ -127,12 +133,16 @@ export async function* iterateSamples(
   let afterId = 0;
   for (;;) {
     const { rows } = await db.query<SampleRow>(
-      `SELECT id, image, image_mime, ai_model, ai_result, refined_result,
-              refine_qna, refine_count, final_items, created_at, corrected_at
-         FROM ai_photo_training_samples
-        WHERE corrected_at IS NOT NULL AND id > $1
-          AND ($2::timestamptz IS NULL OR corrected_at >= $2)
-        ORDER BY id
+      `SELECT s.id, s.image, s.image_mime, s.ai_model, s.ai_result,
+              s.refined_result, s.refine_qna, s.refine_count, s.final_items,
+              s.created_at, s.corrected_at
+         FROM ai_photo_training_samples s
+         JOIN user_preferences p ON p.user_id = s.user_id
+        WHERE s.corrected_at IS NOT NULL AND s.id > $1
+          AND p.ai_training_consent = TRUE
+          AND p.health_data_consent = TRUE
+          AND ($2::timestamptz IS NULL OR s.corrected_at >= $2)
+        ORDER BY s.id
         LIMIT $3`,
       [afterId, since, BATCH_SIZE],
     );

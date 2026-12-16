@@ -272,6 +272,20 @@ describe("/api/v1/me data rights", () => {
     emailVerified: true,
   };
 
+  // `upsertUserPreferences` пише в одній транзакції (BEGIN / SELECT FOR UPDATE
+  // / UPSERT / COMMIT) на клієнті з пулу. Клієнт ділить `queryMock`, але
+  // керувальні запити транзакції до нього не доходять: черги
+  // `mockResolvedValueOnce` і індекси `mock.calls` лишаються «SELECT, UPSERT».
+  beforeEach(() => {
+    mockPool.connect.mockImplementation(async () => ({
+      query: (sql: string, params?: unknown[]) =>
+        /^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)
+          ? Promise.resolve({ rows: [] })
+          : queryMock(sql, params),
+      release: vi.fn(),
+    }));
+  });
+
   it("GET /api/v1/me/preferences без auth → 401", async () => {
     const app = createApp();
     const res = await request(app).get("/api/v1/me/preferences");

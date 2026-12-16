@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
 import { UserProfileResponseSchema } from "@sergeant/shared";
 import {
+  clearMemoryBank,
   getUserProfile,
   removeMemoryBankEntry,
   upsertUserProfile,
@@ -298,5 +299,50 @@ describe("removeMemoryBankEntry — узгоджене видалення (Hard 
     const result = await removeMemoryBankEntry(db, "user-1", "fact-1");
     expect(result).toEqual({ removed: false });
     expect(db.query).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("clearMemoryBank — «Очистити памʼять» чистить серверний профіль", () => {
+  function dbWithPayload(payload: unknown, hasRow = true) {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: hasRow ? [{ payload }] : [] })
+      .mockResolvedValueOnce({ rows: [] });
+    return { query };
+  }
+
+  it("лишає entries порожніми, бампає updatedAt і не чіпає біометрію", async () => {
+    const db = dbWithPayload({
+      heightCm: 170,
+      memoryBank: {
+        entries: [{ id: "fact-1", fact: "алергія на горіхи" }],
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
+    });
+    const before = Date.now();
+    const result = await clearMemoryBank(db, "user-1");
+    expect(result).toEqual({ cleared: true });
+
+    expect(db.query.mock.calls[0]![0]).toMatch(/FOR UPDATE/);
+    const [sql, params] = db.query.mock.calls[1]!;
+    expect(sql).toMatch(/UPDATE user_profile SET payload/);
+    const next = JSON.parse(params[1] as string);
+    expect(next.heightCm).toBe(170);
+    expect(next.memoryBank.entries).toEqual([]);
+    expect(Date.parse(next.memoryBank.updatedAt)).toBeGreaterThanOrEqual(
+      before,
+    );
+  });
+
+  it("нема рядка профілю або секції memoryBank: нічого не пише", async () => {
+    const noRow = dbWithPayload(null, false);
+    expect(await clearMemoryBank(noRow, "user-1")).toEqual({ cleared: false });
+    expect(noRow.query).toHaveBeenCalledTimes(1);
+
+    const noBank = dbWithPayload({ heightCm: 170 });
+    expect(await clearMemoryBank(noBank, "user-1")).toEqual({
+      cleared: false,
+    });
+    expect(noBank.query).toHaveBeenCalledTimes(1);
   });
 });

@@ -182,29 +182,60 @@ function serializeHubPrefs(
   return out;
 }
 
-export async function getUserPreferences(
-  db: Queryable,
-  userId: string,
-): Promise<UserPreferences> {
-  const result = await db.query<Record<string, unknown>>(
-    `SELECT analytics, ai_memory, push_notifications, sergeant_nudges,
+const SELECT_PREFERENCES = `SELECT analytics, ai_memory, push_notifications, sergeant_nudges,
             push_daily_cap, health_data_consent, ai_training_consent,
             active_modules, hub_prefs, time_zone, quiet_hours_enabled, quiet_hours_start_min,
             quiet_hours_end_min, push_mono_transactions, push_finyk_alerts,
             updated_at
        FROM user_preferences
-      WHERE user_id = $1`,
+      WHERE user_id = $1`;
+
+export async function getUserPreferences(
+  db: Queryable,
+  userId: string,
+  { forUpdate = false }: { forUpdate?: boolean } = {},
+): Promise<UserPreferences> {
+  const result = await db.query<Record<string, unknown>>(
+    forUpdate ? `${SELECT_PREFERENCES} FOR UPDATE` : SELECT_PREFERENCES,
     [userId],
   );
   return serializePreferences(result.rows[0]);
 }
 
+/**
+ * AI-DANGER: читання, запис і стирання фото йдуть ОДНІЄЮ транзакцією.
+ *
+ * - `FOR UPDATE` на читанні: два паралельні PATCH не гублять згоду одне
+ *   одного (read-merge-write цілого рядка без лока давав lost update).
+ * - DELETE фото в тій самій транзакції: якщо він упаде, прапорець згоди
+ *   теж відкотиться. Раніше після збою повтор бачив `false` у БД, не бачив
+ *   «відкликання» і фото лишалися в датасеті назавжди.
+ */
 export async function upsertUserPreferences(
+  pool: Pool,
+  userId: string,
+  patch: UserPreferencesPatch,
+): Promise<UserPreferences> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const saved = await upsertUserPreferencesTx(client, userId, patch);
+    await client.query("COMMIT");
+    return saved;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function upsertUserPreferencesTx(
   db: Queryable,
   userId: string,
   patch: UserPreferencesPatch,
 ): Promise<UserPreferences> {
-  const current = await getUserPreferences(db, userId);
+  const current = await getUserPreferences(db, userId, { forUpdate: true });
   const next = {
     analytics: patch.analytics ?? current.analytics,
     aiMemory: patch.aiMemory ?? current.aiMemory,
@@ -664,6 +695,32 @@ export async function purgeUserData(
     // user two statements later, which destroyed the very rows the
     // soft-delete had just marked — a self-contradicting no-op write.
     // Canon: hard-delete via cascade, no separate soft-delete step.
+    // priv-20 (рішення власника 2026-11-21): таблиці без каскаду від "user"
+    // чистимо явно, до `DELETE FROM "user"`. `waitlist_entries.user_id` має
+    // ON DELETE SET NULL (міграція 009), тож email лишився б; запис міг бути
+    // зроблений і без акаунта, тому шукаємо ще й за email. `feedback_entries`,
+    // `push_send_audit` і `email_campaigns_log` не мають FK узагалі.
+    // `email_unsubscribes` свідомо НЕ чіпаємо: opt-out має пережити акаунт,
+    // рішення за власником.
+    const email = userRow.rows[0]!.email;
+    await client.query(
+      `DELETE FROM waitlist_entries
+        WHERE user_id = $1
+           OR ($2::text IS NOT NULL AND LOWER(email) = LOWER($2::text))`,
+      [userId, email],
+    );
+    await client.query(`DELETE FROM feedback_entries WHERE user_id = $1`, [
+      userId,
+    ]);
+    await client.query(
+      `DELETE FROM push_send_audit WHERE target_user_id = $1`,
+      [userId],
+    );
+    await client.query(
+      `DELETE FROM email_campaigns_log WHERE recipient_id = $1`,
+      [userId],
+    );
+
     await client.query(
       `DELETE FROM "user"
         WHERE id = $1`,

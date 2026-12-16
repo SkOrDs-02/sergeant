@@ -4,6 +4,7 @@
  */
 import type { Request, Response } from "express";
 import type { AiMemoryClearResponse } from "@sergeant/shared";
+import { clearMemoryBank } from "../me/profile.js";
 import { getAiMemory } from "./bootstrap.js";
 import { purgeQueuedIngestForUser } from "./ingestQueue.js";
 import { cancelPendingProfileMirror } from "./profileMirrorDebounce.js";
@@ -21,7 +22,11 @@ export async function clearAiMemoryHandler(
   // лежали в Redis, повертали б стерті факти після «Очистити памʼять».
   await cancelPendingProfileMirror(userId);
   await purgeQueuedIngestForUser(userId);
-  const deleted = await getAiMemory().forgetUser(userId);
+  // `memoryBank` у серверному профілі чиститься в тій самій транзакції, що й
+  // `ai_memories`: інакше наступний пуш профілю воскресив би факти.
+  const deleted = await getAiMemory().forgetUser(userId, (client) =>
+    clearMemoryBank(client, userId).then(() => undefined),
+  );
   const payload: AiMemoryClearResponse = { ok: true, deleted };
   res.status(200).json(payload);
 }

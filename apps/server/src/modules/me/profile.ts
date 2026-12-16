@@ -254,3 +254,47 @@ export async function removeMemoryBankEntry(
   );
   return { removed: true };
 }
+
+/**
+ * «Очистити памʼять Сержанта»: стирає `memoryBank.entries` у серверному
+ * профілі. Викликається з `ai-memory/clearRoute.ts` в ОДНІЙ транзакції з
+ * `DELETE FROM ai_memories`, тож збій відкочує обидва кроки.
+ *
+ * Раніше це робив лише клієнт окремим PUT-ом: якщо він не доходив, а також
+ * якщо інший пристрій тримав стару копію, наступний пуш профілю
+ * повертав факти назад (дзеркалення `profileMirror.ts` знову клало їх в
+ * `ai_memories`). Тепер сервер сам чистить банк і бампить
+ * `memoryBank.updatedAt`: LWW-гард `resolveMemoryBankGuard` відхиляє
+ * вхідний банк зі старішою міткою, а клієнтський reconcile приймає
+ * порожній серверний банк як новіший. Інша секція payload (біометрія)
+ * не чіпається. `FOR UPDATE` як і в {@link removeMemoryBankEntry}.
+ *
+ * Межа: пристрій із мітками `updatedAt` НОВІШОЮ за цей момент (годинник
+ * наперед) гард пропустить; це відома межа клієнтської мітки (див. шапку).
+ */
+export async function clearMemoryBank(
+  db: Queryable,
+  userId: string,
+): Promise<{ cleared: boolean }> {
+  const result = await db.query<{ payload: unknown }>(
+    `SELECT payload FROM user_profile WHERE user_id = $1 FOR UPDATE`,
+    [userId],
+  );
+  const payload = result.rows[0]?.payload;
+  const memoryBank = extractMemoryBankSection(payload);
+  if (!memoryBank) return { cleared: false };
+
+  const nextPayload = {
+    ...(payload as Record<string, unknown>),
+    memoryBank: {
+      ...memoryBank,
+      entries: [],
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  await db.query(
+    `UPDATE user_profile SET payload = $2::jsonb, updated_at = NOW() WHERE user_id = $1`,
+    [userId, JSON.stringify(nextPayload)],
+  );
+  return { cleared: true };
+}

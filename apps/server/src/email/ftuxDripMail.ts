@@ -40,7 +40,8 @@ import {
  *     ON CONFLICT DO NOTHING. Якщо row вже є — лист не шлеться (не плодимо
  *     дублікатів через retry-и BullMQ або race у concurrent-deploy-ах).
  *   - Перевірка `user`-ряду перед send-ом: якщо юзера видалено між Day 0
- *     та Day 3 (cascade), drip-job помічається `skipped_user_deleted`.
+ *     та Day 3 (cascade) або він у вікні видалення (`deletion_requested_at`,
+ *     ADR-0098), drip-job помічається `skipped_user_deleted`.
  *
  * Згода (priv-22, рішення власника 2026-11-21): серія — онбординг з opt-out,
  * не маркетинг. Тому лист іде лише на ПІДТВЕРДЖЕНУ адресу
@@ -71,6 +72,7 @@ const FTUX_DRIP_LOOKUP_USER_QUERY = `
          ) AS has_push
   FROM "user" u
   WHERE u.id = $1
+    AND u.deletion_requested_at IS NULL
   LIMIT 1
 `;
 

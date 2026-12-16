@@ -66,7 +66,7 @@ describe("clearAiMemoryHandler", () => {
     const res = makeRes();
     await clearAiMemoryHandler(req, res);
 
-    expect(forgetUser).toHaveBeenCalledWith("user_1");
+    expect(forgetUser).toHaveBeenCalledWith("user_1", expect.any(Function));
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ ok: true, deleted: 7 });
   });
@@ -97,5 +97,44 @@ describe("clearAiMemoryHandler", () => {
     expect(cancelPendingProfileMirror).toHaveBeenCalledWith("user_3");
     expect(purgeQueuedIngestForUser).toHaveBeenCalledWith("user_3");
     expect(callOrder).toEqual(["cancelMirror", "purgeQueue", "forgetUser"]);
+  });
+
+  // Знахідка 10 приватного аудиту: клієнт чистив `memoryBank` окремим
+  // запитом, і збій або застарілий пристрій воскрешали факти. Тепер хук
+  // чистить серверний банк у транзакції видалення `ai_memories`.
+  it("передає хук, що чистить memoryBank у транзакції видалення", async () => {
+    const forgetUser = vi.fn().mockResolvedValue(2);
+    __resetAiMemoryForTest({ forgetUser } as unknown as AiMemoryService);
+
+    await clearAiMemoryHandler(makeReq("user_4"), makeRes());
+
+    const hook = forgetUser.mock.calls[0]?.[1] as
+      ((client: unknown) => Promise<void>) | undefined;
+    expect(hook).toBeTypeOf("function");
+
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            payload: {
+              heightCm: 170,
+              memoryBank: {
+                entries: [{ id: "f1", fact: "x" }],
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              },
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    await hook!({ query });
+
+    const [sql, params] = query.mock.calls[1]!;
+    expect(sql).toMatch(/UPDATE user_profile/);
+    expect(params[0]).toBe("user_4");
+    const next = JSON.parse(params[1] as string);
+    expect(next.memoryBank.entries).toEqual([]);
+    expect(next.heightCm).toBe(170);
   });
 });
