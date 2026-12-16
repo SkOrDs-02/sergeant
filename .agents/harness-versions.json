@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.31.2",
+  "current": "8.31.3",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1136,6 +1136,14 @@
       "releasedAt": "2026-12-16",
       "changes": [
         "agent-issue.yml: джоба агента лише з contents: read і токеном джоби замість токена застосунку Claude, окрема джоба gate, ширший список заборонених шляхів у publish; ai-review.yml бере REVIEW.md з main (REVIEW.md § 9, § 12)"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.31.3": {
+      "releasedAt": "2026-12-16",
+      "changes": [
+        "REVIEW.md § 9: якщо рецензент завершив роботу успішно, але вердикту не записав, ai-review.yml запускає його ще раз (один повтор) і лишає транскрипт мовчазної спроби з вичищеними токенами в артефакті ai-review-silent-*"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
