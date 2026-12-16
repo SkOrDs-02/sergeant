@@ -6,7 +6,7 @@ import { useStorageReady } from "../db/storageReady";
 import { useHubShell } from "./HubShellContext";
 import { renderStandaloneRoute } from "./StandaloneRoutes";
 import { HubHomeView } from "./HubHomeView";
-import { PageLoader } from "./PageLoader";
+import { HubPendingSkeleton } from "./HubPendingSkeleton";
 import { RedirectTo } from "./RedirectTo";
 import { SIGN_IN_PATH, WELCOME_PATH } from "./appPaths";
 import { clearSessionExpired } from "../auth/sessionExpiredMarker";
@@ -118,7 +118,11 @@ export function HubPage() {
   //    slower of the two, so waiting for the session costs no extra phase.
   if (!shell.activeModule) {
     if (!storageReady || shell.authLoading) {
-      return <PageLoader />;
+      return (
+        <div className="flex min-h-dvh flex-col bg-bg">
+          <HubPendingSkeleton />
+        </div>
+      );
     }
     // `/welcome` is the ANONYMOUS cold-start surface: a demo dashboard plus
     // «Почати» / «У мене вже є акаунт». `shouldShowOnboarding()` is purely
