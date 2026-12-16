@@ -479,8 +479,9 @@ export function looksLikeToolNotFound(error: McpError): boolean {
  * 2026-12-16 запис у кошик відмовив `Tool ? not found`, хоча в документації
  * Сільпо `silpo_add_or_update_cart_products` є. Щоб не гадати, чи тулу
  * перейменували, чи сховали від нашого клієнта, на такій відмові питаємо
- * `tools/list` тієї ж сесії і кладемо в Sentry кількість тул та імена з
- * «cart». Лише ідентифікатори тул, жодних даних людини (Hard Rule #21).
+ * `tools/list` з тим самим токеном (`listMcpTools` відкриває свіжу сесію) і
+ * кладемо в Sentry кількість тул та імена з «cart». Лише ідентифікатори
+ * тул, жодних даних людини (Hard Rule #21).
  */
 export async function describeToolsSeen(accessToken: string): Promise<string> {
   const list = await listMcpTools(accessToken);
