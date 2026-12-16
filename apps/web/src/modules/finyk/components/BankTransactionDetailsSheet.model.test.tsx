@@ -180,6 +180,10 @@ describe("BankTransactionDetailsSheet: рішення моделі", () => {
     ]);
     renderSheet({ transaction: income });
     expect(screen.getByTestId("merchant-model-auto")).toBeInTheDocument();
+    // Закритий пікер показує обрану категорію на кнопці-тригері.
+    expect(
+      screen.getByRole("button", { name: /Пенсія\/соц\./ }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
   });
 
   it("«Не те» ховає підказку для мерчанта і не міняє категорію", () => {

@@ -15,7 +15,9 @@
  *  - офлайн і анонім нічого не шлють.
  */
 import {
+  isIncomeMerchantModelKey,
   isMerchantModelDecisionDue,
+  isMerchantModelIncomeCategoryId,
   MERCHANT_MODEL_CATALOG_VERSION,
 } from "@sergeant/finyk-domain/lib/merchantModelCategory";
 import { MERCHANT_CATEGORY_DESCRIPTION_MAX_LEN } from "@sergeant/shared";
@@ -127,6 +129,18 @@ export function createMerchantCategoryRefiner(
       const item = batch[i];
       const key = item?.merchantKey ?? e.merchantKey;
       if (!key) return;
+      // Сервер до 2026-12-16 поле `kind` ігнорує і відповідає про витрату
+      // під своїм ключем. Таку відповідь під ключем надходження не пишемо:
+      // впевнена категорія витрат закріпилась би й не перепитувалась.
+      if (isIncomeMerchantModelKey(key)) {
+        if (e.merchantKey !== key) return;
+        if (
+          e.status === "resolved" &&
+          e.categoryId !== "other" &&
+          !isMerchantModelIncomeCategoryId(e.categoryId)
+        )
+          return;
+      }
       if (e.status === "resolved") {
         decided.push({
           merchantKey: key,

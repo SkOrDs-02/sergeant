@@ -29,8 +29,12 @@ export const LEGAL_FORMS: ReadonlySet<string> = new Set([
   "gmbh",
 ]);
 
-/** Чи перше слово назви це правова форма («ТОВ Сільпо» → так). */
+/**
+ * Чи перше слово назви це правова форма («ТОВ Сільпо» → так). Слово
+ * закінчується на першій не-літері, тож «ТОВ"Сільпо"» і «ТОВ«Сільпо»» теж
+ * так.
+ */
 export function startsWithLegalForm(name: string): boolean {
-  const first = name.trim().split(/[ \t\u00a0]/u, 1)[0] ?? "";
+  const first = /^\p{L}+/u.exec(name.trim())?.[0] ?? "";
   return LEGAL_FORMS.has(first.toLocaleLowerCase("uk"));
 }

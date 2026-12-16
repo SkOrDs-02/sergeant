@@ -70,8 +70,8 @@
 
 Поле на операції (`categorySuggestion`) замінено окремим ендпоінтом за зразком комори: категорію рахує клієнт, а сервер не бачить ефективної категорії операції (override-и, правила й кастомні категорії живуть у `finyk_prefs` на клієнті).
 
-- `POST /api/finyk/merchant-categories/resolve`, тіло `{ merchants: [{ description, mcc? }] }` (1..30). Відповідь `{ catalogVersion, entries }` у порядку запиту: `resolved { merchantKey, categoryId, confidence }`, `pending { merchantKey }`, `skipped { merchantKey }`. `categoryId: "other"` теж відповідь (модель не знає) і кешується, щоб не питати щоразу.
-- Сервер сам рахує ключ і ще раз проганяє `getCategory(опис, MCC)`: що знає автоматика, те `skipped` і моделі не коштує.
+- `POST /api/finyk/merchant-categories/resolve`, тіло `{ merchants: [{ description, mcc?, kind? }] }` (1..30); `kind: "income"` питає про платника надходження (ключ `in:…`), без поля це витрата. Відповідь `{ catalogVersion, entries }` у порядку запиту: `resolved { merchantKey, categoryId, confidence }`, `pending { merchantKey }`, `skipped { merchantKey }`. `categoryId: "other"` теж відповідь (модель не знає) і кешується, щоб не питати щоразу.
+- Сервер сам рахує ключ і ще раз проганяє `getCategory(опис, MCC)` (для надходження `getIncomeCategory(опис)` і перевірку платника-компанії): що знає автоматика, те `skipped` і моделі не коштує.
 - Модель питається у фоні, відповідь ніколи не чекає. Один ключ дає один виклик (злиття в черзі, `ON CONFLICT DO NOTHING`). Без AI-квоти (Free), ліміти: 20 запитів за хвилину, 600 мерчантів на добу на акаунт, глобальна стеля 600 викликів моделі на годину, денний стоп бюджету.
 - Трійка: схеми в `packages/shared/src/schemas/finyk.ts`, `apiClient.finyk.resolveMerchantCategories`, pact `finyk-merchant-category.contract.test.ts` (Hard Rule #3).
 

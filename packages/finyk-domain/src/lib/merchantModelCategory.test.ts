@@ -78,6 +78,9 @@ describe("надходження від компаній (2026-12-16)", () => {
       "in:фоп коваль",
     );
     expect(incomePayerModelKey("ТОВ Епам Системз")).toBe("in:тов епам системз");
+    expect(incomePayerModelKey('Від: ТОВ"ІНЖУР КЕПІТАЛ"')).toBe(
+      "in:тов інжур кепітал",
+    );
     expect(merchantKeyNeedingModel(income, null, null)).toBe(
       "in:тов інжур кепітал",
     );
