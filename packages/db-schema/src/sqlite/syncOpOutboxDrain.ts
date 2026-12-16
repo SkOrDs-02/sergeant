@@ -173,6 +173,11 @@ export interface DrainedOutboxRow {
   readonly lastError: string | null;
   /** Schema-default `created_at` (server-style ISO-8601, no offset). */
   readonly createdAt: string;
+  /**
+   * Є старший рядок цього користувача в `dead_letter`. Push-цикл тоді не
+   * відхиляє `fk_violation` чи `not_found` на delete назавжди, а ретраїть.
+   */
+  readonly olderDeadLetter: boolean;
 }
 
 interface OutboxRowFromDb extends Record<string, unknown> {
@@ -186,6 +191,7 @@ interface OutboxRowFromDb extends Record<string, unknown> {
   next_retry_at: string | null;
   last_error: string | null;
   created_at: string;
+  older_dead_letter: number;
 }
 
 const SUPPORTED_OPS: ReadonlySet<string> = new Set(SYNC_OP_OUTBOX_OPS);
@@ -232,10 +238,18 @@ export async function drainSyncOpOutbox(
   // сервер назавжди відхиляє його як `fk_violation`. Виняток - рядки, які
   // чекають, поки сервер дізнається про нову таблицю (`unknown_table`,
   // мітка з `syncV2.pushLoop.ts`): вони не бувають батьками відомих таблиць,
-  // а чекати можуть довго, тож чергу за собою не тримають.
+  // а чекати можуть довго, тож чергу за собою не тримають. `dead_letter`
+  // теж не тримає (оживляє його лише ручний тап), лише позначає молодші
+  // рядки `older_dead_letter`, див. `syncV2.pushLoop.ts`.
   const rows = await client.all<OutboxRowFromDb>(
     `SELECT id, table_name, op, row, client_ts, idempotency_key,
-            attempts, next_retry_at, last_error, created_at
+            attempts, next_retry_at, last_error, created_at,
+            EXISTS (
+              SELECT 1 FROM sync_op_outbox AS d
+               WHERE d.status = 'dead_letter'
+                 AND d.user_id = o.user_id
+                 AND d.id < o.id
+            ) AS older_dead_letter
        FROM sync_op_outbox AS o
       WHERE status = 'pending'
         AND user_id = ?
@@ -333,6 +347,7 @@ function tryParseDrainedRow(raw: OutboxRowFromDb): ParseResult {
       nextRetryAt: raw.next_retry_at,
       lastError: raw.last_error,
       createdAt: raw.created_at,
+      olderDeadLetter: raw.older_dead_letter === 1,
     },
   };
 }
