@@ -87,13 +87,25 @@ async function loadCandidateTransactions(
     // (`@sergeant/finyk-domain`): `amount` ЗАВЖДИ додатний у ГРИВНЯХ, напрям
     // несе `kind`. Звідси `-ROUND(amount*100)`: matcher чекає копійки й
     // відʼємну суму для витрати, як у mono.
+    //
+    // Чек завжди в гривні, а `mono_transaction.amount` лежить у валюті
+    // РАХУНКУ. Тому сума кандидата: `amount` для гривневої картки,
+    // `operation_amount` для гривневої покупки валютною карткою. Валютна
+    // покупка валютною карткою гривневої суми не має: 0 лишає її поза
+    // матчем за сумою, але не чіпає сильний збіг за `receipt_id`.
     `SELECT t.mono_tx_id AS "id",
-            t.amount AS "amountKop",
+            CASE
+              WHEN a.currency_code = 980 THEN t.amount
+              WHEN t.currency_code = 980 THEN t.operation_amount
+              ELSE 0
+            END AS "amountKop",
             EXTRACT(EPOCH FROM t.time)::bigint AS "timeSeconds",
             t.mcc,
             t.description,
             t.receipt_id AS "receiptId"
        FROM mono_transaction t
+       JOIN mono_account a
+         ON a.user_id = t.user_id AND a.mono_account_id = t.mono_account_id
       WHERE t.user_id = $1
         -- Скасований холд (soft delete, holdReconcile.ts) не кандидат.
         AND t.deleted_at IS NULL

@@ -42,6 +42,8 @@ interface MonoTxRow {
   description: string | null;
   currency_code: number;
   category_slug: string | null;
+  /** Сума у валюті рахунку для не-гривневої картки; `amount` там гривня. */
+  account_amount?: string | number | null;
 }
 
 /**
@@ -51,7 +53,7 @@ interface MonoTxRow {
  */
 export function monoRowToTransaction(row: MonoTxRow): Transaction {
   const amount = Number(row.amount);
-  return normalizeTransaction(
+  const tx = normalizeTransaction(
     {
       id: row.mono_tx_id,
       time: Math.floor(new Date(row.time).getTime() / 1000),
@@ -63,6 +65,11 @@ export function monoRowToTransaction(row: MonoTxRow): Transaction {
     },
     { source: "monobank", accountId: row.mono_account_id },
   );
+  // Пара «списання ↔ скасування» на валютній картці звіряється за сумою
+  // рахунку: гривня ніг рахується за курсом НБУ кожного свого дня.
+  return row.account_amount == null
+    ? tx
+    : { ...tx, accountAmount: Number(row.account_amount) };
 }
 
 /** День-ключ, з якого фільтруємо ручні записи: на добу раніше за вікно. */
@@ -90,7 +97,9 @@ export async function loadFinykTransactions(
             t.mcc, t.description,
             CASE WHEN a.currency_code <> 980 THEN 980
                  ELSE t.currency_code END AS currency_code,
-            t.category_slug, NULL AS manual
+            t.category_slug,
+            CASE WHEN a.currency_code <> 980 THEN t.amount END AS account_amount,
+            NULL AS manual
        FROM mono_transaction t
        JOIN mono_account a
          ON a.user_id = t.user_id AND a.mono_account_id = t.mono_account_id
@@ -99,7 +108,7 @@ export async function loadFinykTransactions(
         AND (t.time >= $2 OR t.mono_tx_id = ANY($3::text[]))
         AND (a.currency_code = 980 OR t.amount_uah IS NOT NULL)
      UNION ALL
-     SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
             m.data_json || jsonb_build_object('id', m.id::text)
        FROM finyk_manual_expenses m
       WHERE m.user_id = $1
