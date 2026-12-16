@@ -19,6 +19,9 @@
  *     локальної правки, інакше перебив би її (`postponed`, наступний тік);
  *   - рядок із записом у `sync_op_outbox` БУДЬ-якого статусу при зведенні не
  *     видаляється: сервер його не має, а людина ще може відновити;
+ *   - рядок з `updated_at` пізніше за старт відновлення теж: його записали
+ *     й, можливо, вже спушили (черга порожня) поки качався знімок, а власні
+ *     оп-и pull назад не повертає;
  *   - таблиця, локальний первинний ключ якої не знайшовся в рядках знімка або
  *     в черзі, у зведенні не бере участі зовсім (не вгадуємо);
  *   - зведення — лише після повного проходу всіх сторінок; обрив посеред
@@ -74,7 +77,7 @@ export type SnapshotRestoreResult =
 async function localPrimaryKey(
   client: SqliteMigrationClient,
   table: string,
-): Promise<{ pk: string[]; hasUserId: boolean } | null> {
+): Promise<{ pk: string[]; hasUserId: boolean; hasUpdatedAt: boolean } | null> {
   try {
     const cols = await client.all<{ name: string; pk: number }>(
       `PRAGMA table_info(${table})`,
@@ -84,7 +87,11 @@ async function localPrimaryKey(
       .filter((c) => c.pk > 0)
       .sort((a, b) => a.pk - b.pk)
       .map((c) => c.name);
-    return { pk, hasUserId: cols.some((c) => c.name === "user_id") };
+    return {
+      pk,
+      hasUserId: cols.some((c) => c.name === "user_id"),
+      hasUpdatedAt: cols.some((c) => c.name === "updated_at"),
+    };
   } catch {
     return null;
   }
@@ -113,13 +120,14 @@ export async function restoreFromSnapshot(
 ): Promise<SnapshotRestoreResult> {
   const { client, userId } = deps;
   if (await hasPendingOutbox(client, userId)) return { status: "postponed" };
+  const startedAt = new Date().toISOString();
 
   setSnapshotRestoring(true);
   try {
     const tables = [...CLIENT_PULL_SUPPORTED_TABLES];
     const pkByTable = new Map<
       string,
-      { pk: string[]; hasUserId: boolean } | null
+      { pk: string[]; hasUserId: boolean; hasUpdatedAt: boolean } | null
     >();
     for (const table of tables) {
       pkByTable.set(table, await localPrimaryKey(client, table));
@@ -205,10 +213,24 @@ export async function restoreFromSnapshot(
       const info = pkByTable.get(table);
       if (!info) continue;
       const cols = info.pk.join(", ");
-      const scope = info.hasUserId ? ` WHERE user_id = ?` : "";
+      const conditions: string[] = [];
+      const params: unknown[] = [];
+      if (info.hasUserId) {
+        conditions.push("user_id = ?");
+        params.push(userId);
+      }
+      if (info.hasUpdatedAt) {
+        // julianday читає і `datetime('now')`, і ISO з офсетом.
+        conditions.push(
+          "COALESCE(julianday(updated_at) > julianday(?), 0) = 0",
+        );
+        params.push(startedAt);
+      }
+      const scope =
+        conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
       const rows = await client.all<Record<string, unknown>>(
         `SELECT ${cols} FROM ${table}${scope}`,
-        info.hasUserId ? [userId] : [],
+        params,
       );
       for (const row of rows) {
         const key = rowKey(info.pk, row);

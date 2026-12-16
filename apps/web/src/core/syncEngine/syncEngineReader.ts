@@ -369,6 +369,7 @@ export function createSyncEngineReaderRuntime(
       let skipped = 0;
       let rejected = 0;
       let maxOpId = since;
+      let heldBack = false;
       if (
         pendingRefresh === null ||
         pendingRefresh.userId !== userId ||
@@ -537,7 +538,10 @@ export function createSyncEngineReaderRuntime(
           await writePullSinceCursor(client, userId, maxOpId);
         }
 
-        if (page.next_cursor === null) break;
+        if (page.next_cursor === null) {
+          heldBack = page.held_back === true;
+          break;
+        }
         since = page.next_cursor;
       }
 
@@ -545,7 +549,8 @@ export function createSyncEngineReaderRuntime(
       if (startedFresh || bootstrap) {
         await markTxNotesBackfillDone(client, userId);
       }
-      if (bootstrap) await markReplicaBootstrapDone(client, userId);
+      if (bootstrap && !heldBack)
+        await markReplicaBootstrapDone(client, userId);
 
       // Не `applied > 0`: у множині можуть лежати таблиці з попереднього
       // невдалого тіка (див. `pendingRefresh`).
@@ -557,7 +562,9 @@ export function createSyncEngineReaderRuntime(
       // Сюди доходимо лише через `break` на `next_cursor === null` (будь-яка
       // помилка вилітає вище). Ставимо ПІСЛЯ оновлення кешів, щоб споживач,
       // який побачив прапор, уже читав прогрітий кеш.
-      markInitialPullComplete(userId, client);
+      // Сервер притримав рядки за вотермарком (довга транзакція кластера):
+      // акаунт ще не весь тут, наступний тік спробує знову.
+      if (!heldBack) markInitialPullComplete(userId, client);
 
       return {
         pulled,
