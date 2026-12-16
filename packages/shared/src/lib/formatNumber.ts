@@ -1,3 +1,5 @@
+import { cachedNumberFormat } from "./intlCache";
+
 /**
  * Форматування чисел під uk-UA з ОДНИМ роздільником розрядів на весь продукт.
  *
@@ -28,8 +30,8 @@ export function formatNumberUk(
   options?: Intl.NumberFormatOptions,
 ): string {
   try {
-    return value
-      .toLocaleString("uk-UA", options)
+    return cachedNumberFormat("uk-UA", options)
+      .format(value)
       .replace(INTL_GROUP_SEPARATOR, GROUP_SEPARATOR);
   } catch {
     // Рантайми без повного Intl — віддаємо число без групування, аби не

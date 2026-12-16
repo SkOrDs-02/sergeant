@@ -201,7 +201,9 @@ test.describe("голос в iOS standalone-PWA", () => {
   test("чат: відповідь на голосове звучить природним голосом через /api/speech", async ({
     page,
   }) => {
-    const reply = "За тиждень ти витратив 1 250 грн.";
+    const reply =
+      "За тиждень ти витратив 1 250 грн, це на 12,5% менше, ніж минулого. Найбільше пішло на продукти та кафе.";
+    test.setTimeout(90_000);
     await boot(page, "скільки я витратив цього тижня");
     // Обидва тумблери ввімкнені: озвучка відповідей на голосові і природний
     // голос (його людина вмикає через попередження в налаштуваннях).
@@ -252,15 +254,20 @@ test.describe("голос в iOS standalone-PWA", () => {
     // Кнопка «зупинити озвучення» зʼявляється, лише коли аудіо справді грає.
     const stopSpeech = page.getByRole("button", { name: "Зупинити озвучення" });
     await expect(stopSpeech).toBeVisible({ timeout: 10_000 });
-    expect(speechTexts).toEqual([reply]);
+    // Числа йдуть словами, а текст частинами по реченнях: друга частина
+    // запитується наперед, поки грає перша.
+    expect(speechTexts).toEqual([
+      "За тиждень ти витратив 1250 гривень, це на 12 цілих 5 десятих відсотка менше, ніж минулого.",
+      "Найбільше пішло на продукти та кафе.",
+    ]);
     await page.screenshot({
       path: test.info().outputPath("chat-speaking.png"),
     });
 
-    // Після кінця аудіо на місці кнопки знову мікрофон.
+    // Після кінця обох частин (по 8 с кожна) на місці кнопки знову мікрофон.
     await expect(
       page.getByRole("button", { name: "Голосовий ввід" }),
-    ).toBeVisible({ timeout: 15_000 });
+    ).toBeVisible({ timeout: 30_000 });
     await expect(stopSpeech).toBeHidden();
   });
 

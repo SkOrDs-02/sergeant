@@ -1,10 +1,11 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useModuleNoticeSlot } from "@shared/components/layout/moduleNoticeSlot";
 import { cn } from "@shared/lib/ui/cn";
 import { lazyImport } from "../../core/lib/lazyImport";
 import { ActiveWorkoutBanner } from "../../core/app/ActiveWorkoutBanner";
 import { HubModals } from "../../core/app/HubModals";
+import { HubPendingSkeleton } from "../../core/app/HubPendingSkeleton";
 import { OfflineBanner } from "../../core/app/OfflineBanner";
 import { MemoryOnlyStorageBanner } from "../durability/MemoryOnlyStorageBanner";
 import { StorageDegradedBanner } from "../durability/StorageDegradedBanner";
@@ -40,6 +41,7 @@ export function ModuleShell({
     goToHub,
     openModule,
     moduleAnimClass,
+    hubPending,
     ui,
     shortcutsOpen,
     onCloseShortcuts,
@@ -57,6 +59,16 @@ export function ModuleShell({
   // лягали під статус-бар iOS (moduleNoticeSlot.ts). Без шапки (лоадер,
   // екран помилки) лишаються на старому місці.
   const noticeSlot = useModuleNoticeSlot();
+
+  // Поки хаб рендериться під скелетом, модуль не приймає ні тапів, ні
+  // фокуса з клавіатури. Атрибут ставиться вручну: React 18 не знає `inert`.
+  const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el || !hubPending) return undefined;
+    el.setAttribute("inert", "");
+    return () => el.removeAttribute("inert");
+  }, [hubPending]);
   const storageNotices = (
     <>
       <MemoryOnlyStorageBanner />
@@ -72,6 +84,7 @@ export function ModuleShell({
       <Tag
         id="main"
         tabIndex={-1}
+        ref={mainRef}
         className={cn(moduleAnimClass, "h-full flex flex-col outline-none")}
       >
         <ModuleErrorBoundary onBackToHub={goToHub}>
@@ -85,6 +98,17 @@ export function ModuleShell({
         onCloseSearchAfterNavigation={ui.closeSearchAfterNavigation}
         onOpenModule={openModule}
       />
+      {/* Тап «на хаб» прийнято, хаб рендериться у фоні: показуємо його
+          скелет одразу, а не лишаємо модуль без реакції. Шар перекриває й
+          тапи, щоб вони не діяли на модуль, який уже покидаємо. */}
+      {hubPending && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-bg"
+          data-testid="hub-pending"
+        >
+          <HubPendingSkeleton />
+        </div>
+      )}
       {shortcutsOpen && (
         <Suspense fallback={null}>
           <KeyboardShortcutsModalLazy
