@@ -424,6 +424,12 @@ export interface SqliteKVStoreOptions {
    * comparisons stay deterministic.
    */
   readonly now?: () => number;
+  /**
+   * Чи зберігати в `sqlite` записи, що прийшли від інших вкладок по
+   * `crossTab`. За замовчуванням так. Веб передає «я лідер бази»: вкладка,
+   * що віддала базу, інакше на кожен чужий запис знову відкривала б її.
+   */
+  readonly persistRemoteWrites?: () => boolean;
 }
 
 /**
@@ -535,15 +541,38 @@ export function createSqliteKVStore(opts: SqliteKVStoreOptions): SqliteKVStore {
     );
   }
 
+  function persist(key: string, value: string | null): void {
+    const op = value === null ? "remove" : "upsert";
+    let result: void | Promise<void>;
+    try {
+      result =
+        value === null
+          ? sqlite.remove(key)
+          : sqlite.upsert({ key, value, updatedAt: now() });
+    } catch (err) {
+      reportWriteError(op, key, err);
+      result = undefined;
+    }
+    fireWrite(result, op, key);
+  }
+
+  const persistRemote = opts.persistRemoteWrites ?? (() => true);
+
   if (crossTab) {
     const bcHandler = (event: { data: unknown }): void => {
       if (!isBcMessage(event.data)) return;
       const msg = event.data;
+      // Запис іншої вкладки зберігаємо і в нашу базу: на диск її відкриває
+      // лише лідер (`dbOwnership.ts`), тож запис послідовника інакше жив би
+      // тільки в памʼяті. Повторно не розсилаємо: BC не доставляє
+      // повідомлення відправнику, тож відлуння немає.
       if (msg.t === "set") {
         boot.warmCache.set(msg.k, msg.val as string);
+        if (persistRemote()) persist(msg.k, msg.val as string);
         notify(msg.k, msg.val as string);
       } else {
         const had = boot.warmCache.delete(msg.k);
+        if (persistRemote()) persist(msg.k, null);
         if (had) notify(msg.k, null);
       }
     };
@@ -567,14 +596,7 @@ export function createSqliteKVStore(opts: SqliteKVStoreOptions): SqliteKVStore {
         throw new KVStoreNotReadyError(key);
       }
       boot.warmCache.set(key, value);
-      let result: void | Promise<void>;
-      try {
-        result = sqlite.upsert({ key, value, updatedAt: now() });
-      } catch (err) {
-        reportWriteError("upsert", key, err);
-        result = undefined;
-      }
-      fireWrite(result, "upsert", key);
+      persist(key, value);
       try {
         crossTab?.postMessage({
           v: 1,
@@ -592,14 +614,7 @@ export function createSqliteKVStore(opts: SqliteKVStoreOptions): SqliteKVStore {
         throw new KVStoreNotReadyError(key);
       }
       const had = boot.warmCache.delete(key);
-      let result: void | Promise<void>;
-      try {
-        result = sqlite.remove(key);
-      } catch (err) {
-        reportWriteError("remove", key, err);
-        result = undefined;
-      }
-      fireWrite(result, "remove", key);
+      persist(key, null);
       if (had) {
         try {
           crossTab?.postMessage({

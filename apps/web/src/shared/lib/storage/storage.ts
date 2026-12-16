@@ -43,6 +43,7 @@ import type {
 } from "@sergeant/shared";
 import type { z } from "zod";
 import { getActiveSqliteKvStore } from "../../../core/db/kvStoreBoot";
+import { noteLsFallbackWrite } from "../../../core/db/kvLsFallbackJournal";
 
 /**
  * KVStore adapter for `@sergeant/shared` functions. Wraps
@@ -160,9 +161,11 @@ export const webKVStore: KVStore = {
   },
   setString(key: string, value: string): void {
     resolveStore().setString(key, value);
+    if (getActiveSqliteKvStore() === null) noteLsFallbackWrite(key);
   },
   remove(key: string): void {
     resolveStore().remove(key);
+    if (getActiveSqliteKvStore() === null) noteLsFallbackWrite(key);
   },
   listKeys(): string[] {
     return resolveStore().listKeys();

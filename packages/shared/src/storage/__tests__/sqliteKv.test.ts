@@ -494,6 +494,43 @@ describe("createSqliteKVStore — BroadcastChannel cross-tab parity", () => {
     expect(listener).toHaveBeenCalledWith(null);
   });
 
+  it("inbound BC set/del persists into this tab's SQLite without re-broadcasting", () => {
+    // Знахідка 7: запис із вкладки-послідовника (база в памʼяті) приходить
+    // лідеру лише по BC; без запису тут він зникав після закриття вкладок.
+    const { client, calls } = makeSyncSqliteSpy();
+    const crossTab = makeFakeBroadcastChannel();
+    createSqliteKVStore({
+      sqlite: client,
+      boot: makeBoot({ gone: "old" }),
+      crossTab,
+      now: () => 42,
+    });
+    crossTab.receive({ v: 1, t: "set", k: "k", val: "from-tab-2" });
+    crossTab.receive({ v: 1, t: "del", k: "gone" });
+    expect(calls.upsert).toEqual([
+      { key: "k", value: "from-tab-2", updatedAt: 42 },
+    ]);
+    expect(calls.remove).toEqual(["gone"]);
+    expect(crossTab.outbound).toEqual([]);
+  });
+
+  it("inbound BC writes are not persisted when persistRemoteWrites says no", () => {
+    // Вкладка, що віддала базу, лише оновлює кеш і не відкриває базу знову.
+    const { client, calls } = makeSyncSqliteSpy();
+    const crossTab = makeFakeBroadcastChannel();
+    const store = createSqliteKVStore({
+      sqlite: client,
+      boot: makeBoot({ gone: "old" }),
+      crossTab,
+      persistRemoteWrites: () => false,
+    });
+    crossTab.receive({ v: 1, t: "set", k: "k", val: "from-tab-2" });
+    crossTab.receive({ v: 1, t: "del", k: "gone" });
+    expect(calls.upsert).toEqual([]);
+    expect(calls.remove).toEqual([]);
+    expect(store.getString("k")).toBe("from-tab-2");
+  });
+
   it("inbound BC del on a key the local cache never had is a no-op", () => {
     const { client } = makeSyncSqliteSpy();
     const crossTab = makeFakeBroadcastChannel();
