@@ -29,6 +29,7 @@ export interface HubShellValue {
   goBackOrHub: HubNavigation["goBackOrHub"];
   goToModuleSettings: HubNavigation["goToModuleSettings"];
   moduleAnimClass: HubNavigation["moduleAnimClass"];
+  hubPending: HubNavigation["hubPending"];
 
   // UI state (from useHubUIState)
   ui: HubUIState;

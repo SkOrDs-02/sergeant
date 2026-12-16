@@ -118,6 +118,19 @@ describe("useHubNavigation", () => {
     expect(result.current.moduleAnimClass).toBe("hub-enter");
   });
 
+  it("hubPending знімається, щойно маршрут хаба закомічено", () => {
+    const { Wrapper } = makeWrapper(["/finyk"]);
+    const { result } = renderHook<HubNavigation, void>(
+      () => useHubNavigation(),
+      { wrapper: Wrapper },
+    );
+    expect(result.current.hubPending).toBe(false);
+    // MemoryRouter комітить навігацію синхронно, тож у тому ж `act`
+    // прапорець встигає і піднятись, і впасти.
+    act(() => result.current.goToHub());
+    expect(result.current.hubPending).toBe(false);
+  });
+
   it("openModule виставляє модуль із маршруту", () => {
     const { Wrapper, locationRef } = makeWrapper(["/"]);
     const { result } = renderHook<HubNavigation, void>(

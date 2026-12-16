@@ -5,6 +5,7 @@ import { cn } from "@shared/lib/ui/cn";
 import { lazyImport } from "../../core/lib/lazyImport";
 import { ActiveWorkoutBanner } from "../../core/app/ActiveWorkoutBanner";
 import { HubModals } from "../../core/app/HubModals";
+import { PageLoader } from "../../core/app/PageLoader";
 import { OfflineBanner } from "../../core/app/OfflineBanner";
 import { MemoryOnlyStorageBanner } from "../durability/MemoryOnlyStorageBanner";
 import { StorageDegradedBanner } from "../durability/StorageDegradedBanner";
@@ -40,6 +41,7 @@ export function ModuleShell({
     goToHub,
     openModule,
     moduleAnimClass,
+    hubPending,
     ui,
     shortcutsOpen,
     onCloseShortcuts,
@@ -85,6 +87,17 @@ export function ModuleShell({
         onCloseSearchAfterNavigation={ui.closeSearchAfterNavigation}
         onOpenModule={openModule}
       />
+      {/* Тап «на хаб» прийнято, хаб рендериться у фоні: показуємо його
+          скелет одразу, а не лишаємо модуль без реакції. Шар перекриває й
+          тапи, щоб вони не діяли на модуль, який уже покидаємо. */}
+      {hubPending && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-bg"
+          data-testid="hub-pending"
+        >
+          <PageLoader />
+        </div>
+      )}
       {shortcutsOpen && (
         <Suspense fallback={null}>
           <KeyboardShortcutsModalLazy
