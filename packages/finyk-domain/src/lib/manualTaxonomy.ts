@@ -222,6 +222,13 @@ export const MANUAL_EXPENSE_TAXONOMY: readonly ManualCategoryDef[] = [
     canonicalId: "ai",
   },
   {
+    // 2026-12-16 (рішення власника): Нова пошта, Укрпошта, Meest.
+    id: "delivery",
+    label: "Пошта й доставка",
+    iconName: "package",
+    canonicalId: "delivery",
+  },
+  {
     id: "p2p_transfer",
     label: "Перекази людям",
     iconName: "hand-coins",

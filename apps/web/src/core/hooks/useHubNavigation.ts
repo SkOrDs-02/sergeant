@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSyncedFromKey } from "@shared/hooks/useSyncedFromKey";
 import { isHubModuleId, type HubModuleId } from "@shared/lib/modules/hubNav";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -45,6 +45,11 @@ export interface HubNavigation {
    * to `/` (used by swipe-back and the module error boundary).
    */
   goBackOrHub: () => void;
+  /**
+   * Тап «на хаб» уже прийнято, а хаб ще рендериться у фоні. Модуль у цей
+   * час показує екран завантаження, щоб тап мав видимий відгук одразу.
+   */
+  hubPending: boolean;
   /** Navigate to hub and scroll to the given module's settings section. */
   goToModuleSettings: (moduleId: HubModuleId) => void;
   moduleAnimClass: "module-enter" | "hub-enter";
@@ -119,7 +124,13 @@ export function useHubNavigation(): HubNavigation {
   // Suspense, і будь-яке довантаження показало б порожній екран.
   // Вхідна анімація лишається CSS-класом `moduleAnimClass`, а
   // `activeModule` синхронізує `useSyncedFromKey` у рендері коміту маршруту.
+  // Відгук на тап «на хаб». Роутер комітить хаб у `startTransition`, тож
+  // до кінця його рендеру на екрані лишався модуль без жодної реакції
+  // (репорт власника 2026-12-16). `hubPending` комітиться одразу, з
+  // дискретним пріоритетом кліку, а хаб доганяє у фоні.
+  const [hubPending, setHubPending] = useState(false);
   const goToHub = useCallback(() => {
+    setHubPending(true);
     navigate("/", { replace: false });
   }, [navigate]);
 
@@ -131,8 +142,8 @@ export function useHubNavigation(): HubNavigation {
       return;
     }
     // Fresh entry / deep link with no in-app history — land on the hub.
-    navigate("/", { replace: false });
-  }, [navigate]);
+    goToHub();
+  }, [navigate, goToHub]);
 
   const goToModuleSettings = useCallback(
     (moduleId: HubModuleId) => {
@@ -199,8 +210,22 @@ export function useHubNavigation(): HubNavigation {
     setActiveModule(mod);
   });
 
+  // Будь-яка закомічена навігація (хаб, а також назад/вперед посеред
+  // очікування) знімає екран завантаження. Ключ локації, а не шлях: перехід
+  // на той самий URL теж дає новий ключ.
+  useSyncedFromKey(location.key, () => setHubPending(false));
+
+  // Стеля: навігація, що так і не закомітилась (помилка чанка, заблокований
+  // маршрут), не повинна лишити екран завантаження назавжди.
+  useEffect(() => {
+    if (!hubPending) return undefined;
+    const id = window.setTimeout(() => setHubPending(false), 8000);
+    return () => window.clearTimeout(id);
+  }, [hubPending]);
+
   return {
     activeModule,
+    hubPending,
     openModule,
     goToHub,
     goBackOrHub,

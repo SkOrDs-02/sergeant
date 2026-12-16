@@ -96,6 +96,13 @@ jobs:
         id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Рубрика з `main`, а не з гілки PR: інакше PR, що послаблює REVIEW.md,
+      # рецензувався б уже за послабленими правилами. Лінзи з `.claude/agents`
+      # action відновлює з `main` сам. Зміну самого файла видно в діфі PR.
+      - name: Take the review rubric from main
+        if: steps.gate.outputs.run == 'true'
+        run: git show origin/main:REVIEW.md > REVIEW.md
+
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: steps.gate.outputs.run == 'true'
         with:
@@ -108,7 +115,7 @@ jobs:
 
             Ти CI-рецензент Sergeant. Гілка PR уже в робочій теці, `origin/main` підтягнуто.
 
-            1. Прочитай `REVIEW.md` повністю: це твоя рубрика (що не перевіряти, Stage 1, маршрут лінз, рівні, перевірка знахідок, формат, великі PR, петля).
+            1. Прочитай `REVIEW.md` повністю: це твоя рубрика (що не перевіряти, Stage 1, маршрут лінз, рівні, перевірка знахідок, формат, великі PR, петля). Файл у робочій теці взято з `main`: якщо PR змінює `REVIEW.md`, його версію видно лише в діфі, і правилом вона стане після мержу.
             2. Візьми diff і контекст: `gh pr diff ${{ env.PR_NUMBER }}` і `gh pr view ${{ env.PR_NUMBER }} --json title,body,files,comments`.
             3. Раунд = кількість наявних коментарів PR, що починаються з `<!-- sergeant-ai-review -->`, плюс 1.
             4. Зроби Stage 1 (REVIEW.md § 2).

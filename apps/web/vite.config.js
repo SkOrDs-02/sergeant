@@ -558,6 +558,12 @@ export default defineConfig(({ mode, command }) => {
           __dirname,
           "../../packages/shared/src/data/pantryCategories.ts",
         ),
+        // Кеш Intl-форматерів: `formatDate.ts` бере його підшляхом, щоб не
+        // тягнути барель заради одного хелпера.
+        "@sergeant/shared/lib/intlCache": resolve(
+          __dirname,
+          "../../packages/shared/src/lib/intlCache.ts",
+        ),
         "@sergeant/shared": resolve(
           __dirname,
           "../../packages/shared/src/index.ts",

@@ -219,6 +219,87 @@ describe("speakReply", () => {
   });
 });
 
+describe("довга відповідь частинами", () => {
+  const first = "Перше речення достатньо довге, щоб закрити першу частину.";
+  const second =
+    "Друге речення теж не коротке і йде окремим запитом до сервера.";
+  const long = `${first} ${second}`;
+
+  it("числа йдуть на сервер словами", async () => {
+    synthesizeMock.mockResolvedValue(okBlob);
+    speakReply("Вага 72,4 кг");
+    await flush();
+    expect(synthesizeMock.mock.calls[0]![0]).toEqual({
+      text: "Вага 72 цілих 4 десятих кілограма",
+    });
+  });
+
+  it("другу частину просить наперед і грає після першої, onStart і onEnd по разу", async () => {
+    synthesizeMock.mockResolvedValue(okBlob);
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+
+    speakReply(long, { onStart, onEnd });
+    await flush();
+
+    expect(synthesizeMock.mock.calls.map((call) => call[0])).toEqual([
+      { text: first },
+      { text: second },
+    ]);
+    const audio = FakeAudio.last!;
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    audio.onplaying?.();
+
+    audio.onended?.();
+    await flush();
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(isReplySpeaking()).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    audio.onplaying?.();
+    audio.ended = true;
+    audio.onended?.();
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(isReplySpeaking()).toBe(false);
+    expect(speakMock).not.toHaveBeenCalled();
+  });
+
+  it("відмова на другій частині: решту договорює голос пристрою", async () => {
+    synthesizeMock
+      .mockResolvedValueOnce(okBlob)
+      .mockResolvedValueOnce({ outcome: "unavailable", status: 502 });
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+
+    speakReply(long, { onStart, onEnd });
+    await flush();
+    FakeAudio.last!.onplaying?.();
+    FakeAudio.last!.onended?.();
+    await flush();
+
+    expect(speakMock).toHaveBeenCalledTimes(1);
+    expect(speakMock).toHaveBeenCalledWith(second, { onEnd });
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("зупинка скасовує і запити наступних частин", async () => {
+    const signals: AbortSignal[] = [];
+    synthesizeMock.mockImplementation((_b, opts: { signal: AbortSignal }) => {
+      signals.push(opts.signal);
+      return Promise.resolve(okBlob);
+    });
+    speakReply(long);
+    await flush();
+    FakeAudio.last!.onplaying?.();
+
+    stopReplySpeech();
+
+    expect(signals.length).toBe(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+});
+
 describe("тимчасовий вибір провайдера", () => {
   it("без вибору провайдера в запиті немає і замір не повідомляється", async () => {
     synthesizeMock.mockResolvedValue(okBlob);

@@ -184,7 +184,8 @@ export const chartPaletteList = Object.values(chartPalette);
  * `p2p_transfer`, `gifts`. Вільного hue для них немає, тож кожна сіла на
  * середину наявного проміжку з приглушеною хромою (C×0.3–0.65) — мотивація
  * й заміри відстаней у `categoryColors.gen.js`. Так само 2026-12-14 сіла
- * `ai` (ШІ-сервіси, рішення власника).
+ * `ai` (ШІ-сервіси, рішення власника), а 2026-12-16 `delivery` (пошта й
+ * курʼєри).
  */
 export const categoryColors = {
   restaurant: {
@@ -235,6 +236,14 @@ export const categoryColors = {
     tintDark: "#30270a",
     inkDark: "#e2cd8d",
   }, // H 92
+  delivery: {
+    tint: "#f0eddc",
+    border: "#dedac3",
+    ink: "#605931",
+    solid: "#92874f",
+    tintDark: "#2b281a",
+    inkDark: "#d5cfac",
+  }, // H 98.5, C×0.55: пошта й курʼєри між charity і sport
   sport: {
     tint: "#f0efcf",
     border: "#dedcb2",

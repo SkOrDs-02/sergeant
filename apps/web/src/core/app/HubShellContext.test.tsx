@@ -17,6 +17,7 @@ function makeShellValue(over: Partial<HubShellValue> = {}): HubShellValue {
     goBackOrHub: () => {},
     goToModuleSettings: () => {},
     moduleAnimClass: "module-enter",
+    hubPending: false,
     ui: {
       searchOpen: false,
       hubView: "dashboard",
