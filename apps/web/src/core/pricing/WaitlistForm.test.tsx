@@ -95,7 +95,9 @@ describe("WaitlistForm — client-side validation", () => {
   it("показує inline помилку для порожнього email і не викликає API", async () => {
     render(<WaitlistForm source="pricing_page" />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Некоректна email-адреса")).toBeTruthy();
@@ -107,7 +109,9 @@ describe("WaitlistForm — client-side validation", () => {
     render(<WaitlistForm source="pricing_page" />);
 
     fillEmail("not-an-email");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Некоректна email-адреса")).toBeTruthy();
@@ -130,7 +134,9 @@ describe("WaitlistForm — submit flow", () => {
     );
 
     fillEmail("user@example.com");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(submitMock).toHaveBeenCalledWith({
@@ -173,7 +179,9 @@ describe("WaitlistForm — submit flow", () => {
     render(<WaitlistForm source="paywall" onSuccess={onSuccess} />);
 
     fillEmail("dupe@example.com");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(toastInfoMock).toHaveBeenCalledWith("Цей email уже в списку.");
@@ -201,7 +209,9 @@ describe("WaitlistForm — вибір плану (ChoiceGroup)", () => {
     ).toHaveAttribute("aria-checked", "true");
 
     fillEmail("free@example.com");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
     await waitFor(() => {
       expect(submitMock).toHaveBeenCalledWith(
         expect.objectContaining({ tier_interest: "free" }),
@@ -225,7 +235,9 @@ describe("WaitlistForm — server error mapping", () => {
     render(<WaitlistForm source="pricing_page" />);
 
     fillEmail("user@example.com");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith(
@@ -256,7 +268,9 @@ describe("WaitlistForm — server error mapping", () => {
     render(<WaitlistForm source="pricing_page" />);
 
     fillEmail("user@example.com");
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Email уже у списку")).toBeTruthy();
@@ -289,7 +303,9 @@ describe("WaitlistForm — email сесії (bv-waitlist-email-prefill)", () => 
     expect(emailInput().value).toBe("me@example.com");
     expect(emailInput().disabled).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: /Підписатись/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повідомити мене про запуск/ }),
+    );
     await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
     expect(submitMock.mock.calls[0]?.[0]).toMatchObject({
       email: "me@example.com",

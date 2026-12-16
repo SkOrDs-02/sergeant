@@ -366,9 +366,6 @@ export function PricingPage() {
               <br />
               {t.hero.headlineLine2}
             </h2>
-            <p className="text-style-body text-muted max-w-2xl mx-auto">
-              {t.hero.subtitle}
-            </p>
             {checkoutResult ? (
               <p className="text-style-label text-success-strong">
                 {t.status.checkoutCreatedPrefix} ({checkoutResult.mode} mode).

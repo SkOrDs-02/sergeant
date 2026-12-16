@@ -91,7 +91,7 @@ describe("DashboardSection", () => {
     renderSection();
     openSection();
     expect(
-      screen.getByRole("switch", { name: "Порада й тиждень" }),
+      screen.getByRole("switch", { name: "Порада Сержанта і звіт тижня" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "Лічильник записів" }),
@@ -110,7 +110,9 @@ describe("DashboardSection", () => {
   it("flips «Порада й тиждень» on click and persists it to HUB_PREFS", () => {
     renderSection();
     openSection();
-    const toggle = screen.getByRole("switch", { name: "Порада й тиждень" });
+    const toggle = screen.getByRole("switch", {
+      name: "Порада Сержанта і звіт тижня",
+    });
     expect(toggle).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(toggle);

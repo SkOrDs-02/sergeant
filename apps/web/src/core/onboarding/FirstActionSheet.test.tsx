@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FirstActionHeroCard } from "./FirstActionSheet";
-import { messages } from "@shared/i18n/uk";
 import { ANALYTICS_EVENTS, trackEvent } from "../observability/analytics";
 import { isFirstActionPending, markFirstActionPending } from "./vibePicks";
 
@@ -61,10 +60,8 @@ describe("FirstActionHeroCard", () => {
   it("asks the user to choose when no modules were picked", () => {
     render(<FirstActionHeroCard />);
 
-    expect(screen.getByText("Перший запис")).toBeInTheDocument();
-    expect(
-      screen.getByText(messages.firstAction.subtitleSingle),
-    ).toBeInTheDocument();
+    expect(screen.getByText("З чого почати")).toBeInTheDocument();
+    expect(screen.queryByText("Старт")).toBeNull();
     expect(screen.getByRole("button", { name: /Рутина/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Фінік/ })).toBeInTheDocument();
     expect(
@@ -81,10 +78,7 @@ describe("FirstActionHeroCard", () => {
 
     render(<FirstActionHeroCard />);
 
-    expect(screen.getByText("Перший запис")).toBeInTheDocument();
-    expect(
-      screen.getByText(messages.firstAction.subtitleMulti),
-    ).toBeInTheDocument();
+    expect(screen.getByText("З чого почати")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Фінік/ })).toBeInTheDocument();
   });
 
@@ -107,9 +101,7 @@ describe("FirstActionHeroCard", () => {
     const onDismiss = vi.fn();
     markFirstActionPending();
     render(<FirstActionHeroCard onDismiss={onDismiss} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: /Створи першу звичку/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Створити звичку/ }));
     fireEvent.click(screen.getByRole("button", { name: "navigate-preset" }));
     expect(onDismiss).not.toHaveBeenCalled();
     expect(isFirstActionPending()).toBe(true);
@@ -123,9 +115,7 @@ describe("FirstActionHeroCard", () => {
     );
     render(<FirstActionHeroCard />);
     expect(screen.getByText(/Встанови бюджет/)).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: /Додай першу витрату/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Додати витрату/ }));
     expect(presetMock.moduleId).toBe("finyk");
     expect(
       vi

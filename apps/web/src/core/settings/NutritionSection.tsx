@@ -149,9 +149,9 @@ export function NutritionSection() {
         />
       </SettingsSubGroup>
 
-      <SettingsSubGroup variant="bounded" title="Автокалібрування цілі">
+      <SettingsSubGroup variant="bounded" title="Ціль калорій">
         <ToggleRow
-          label="Автокалібрування"
+          label="Коригувати норму за вагою"
           description="Щотижня уточнює ціль за журналом їжі й вагою. Ручна правка денного плану ставить його на паузу."
           checked={prefs.adaptiveGoalEnabled}
           disabled={!hydrated}

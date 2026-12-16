@@ -71,8 +71,8 @@ export function DashboardSection() {
           <ThemeSwitcher className="w-full" />
         </div>
         <ToggleRow
-          label="Порада й тиждень"
-          description="Порада Сержанта і звіт тижня внизу головної."
+          label="Порада Сержанта і звіт тижня"
+          description="Блок унизу головної."
           checked={showInsights !== false}
           onChange={setShowInsights}
         />

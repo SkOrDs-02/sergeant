@@ -230,10 +230,10 @@ function SwipeToActionImpl({
   const showRight = offset > 0 && onSwipeRight;
 
   const defaultHintText = onSwipeLeft
-    ? "Свайпни вліво для дії"
+    ? "Проведи вліво для дії"
     : onSwipeRight
-      ? "Свайпни вправо для дії"
-      : "Свайпни для дії";
+      ? "Проведи вправо для дії"
+      : "Проведи для дії";
 
   return (
     <>

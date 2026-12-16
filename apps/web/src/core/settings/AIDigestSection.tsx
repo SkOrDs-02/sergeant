@@ -166,7 +166,7 @@ export function AIDigestSection() {
         </div>
         <ToggleRow
           label="Автогенерація звіту"
-          description="Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта не витрачає."
+          description="Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта цей звіт не зменшує."
           checked={mondayAuto}
           onChange={handleToggleMondayAuto}
         />
