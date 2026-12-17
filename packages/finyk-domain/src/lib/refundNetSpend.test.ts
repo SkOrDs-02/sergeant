@@ -85,6 +85,25 @@ describe("refund: єдине правило нетто по категорії",
     ).toBe(2000);
   });
 
+  it("повне повернення дає рівно +0, а не -0 від похибки float", () => {
+    const r = netSpendWithRefunds({
+      transactions: [
+        { id: "a", amount: -100_246, time: 1_772_323_200 },
+        { id: "b", amount: -1_080_046, time: 1_772_323_200 },
+      ] as never,
+      txCategories: { a: "food", b: "food" },
+      refundCredits: [
+        {
+          txId: "r-a",
+          timeMs: 1_772_323_200_000,
+          amountMinor: 1_180_292,
+          categoryId: "food",
+        },
+      ] as never,
+    });
+    expect(Object.is(r.netTotal, 0)).toBe(true);
+  });
+
   it("1. часткове повернення знімає лише свою категорію", () => {
     const r = netSpendWithRefunds({
       transactions: stat2,
