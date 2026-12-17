@@ -103,6 +103,9 @@ export function buildWriteArgs(
   const products = lines.map(({ ref, quantity }) => {
     const item: Record<string, unknown> = {};
     if (want("productId")) item["productId"] = ref.productId;
+    // `silpo_update_cart_products` (2026-12-16) називає товар `id`, а не
+    // `productId`; без цього поля Сільпо відкидав кожен рядок оновлення.
+    else if (itemProps?.includes("id")) item["id"] = ref.productId;
     if (want("companyId")) item["companyId"] = ref.companyId;
     if (want("branchId")) item["branchId"] = ref.branchId;
     if (want("quantity")) item["quantity"] = quantity;
