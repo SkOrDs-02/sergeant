@@ -112,7 +112,8 @@ export function netSpendWithRefunds(input: NetSpendInput): NetSpendResult {
     appliedMinorByCategory: net.appliedMinorByKey,
     appliedTotalMinor: net.appliedMinor,
     rawTotal,
-    netTotal: rawTotal - net.appliedMinor / 100,
+    // AI-NOTE: віднімання в копійках, бо в гривнях float дає -0 або -1e-12, коли повернення дорівнює витраті.
+    netTotal: (Math.round(rawTotal * 100) - net.appliedMinor) / 100,
   };
 }
 
