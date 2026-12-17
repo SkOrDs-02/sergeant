@@ -36,6 +36,28 @@ describe("buildWriteArgs", () => {
       items: [{ productId: "p-1", quantity: 0.5 }],
     });
   });
+
+  it("тула оновлення з полем id отримує id товару (SERGEANT-API-1A)", () => {
+    const schema = {
+      properties: {
+        shoppingCartId: { type: "string" },
+        products: {
+          type: "array",
+          items: {
+            properties: { id: {}, quantity: {}, comment: {} },
+            required: ["id", "quantity"],
+          },
+        },
+      },
+      required: ["shoppingCartId", "products"],
+    };
+    expect(
+      buildWriteArgs(schema, "cart-1", [{ ref: REF, quantity: 3 }]),
+    ).toEqual({
+      shoppingCartId: "cart-1",
+      products: [{ id: "p-1", quantity: 3 }],
+    });
+  });
 });
 
 describe("describeSchemaShape", () => {
