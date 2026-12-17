@@ -158,7 +158,7 @@ export function buildSubscriptionFlows(
       transactions as never,
     );
     const dueDate = getNextBillingDate(sub.billingDay, now);
-    const daysLeft = Math.ceil(
+    const daysLeft = Math.round(
       (dueDate.getTime() - todayStart.getTime()) / 86400000,
     );
     return {
@@ -190,7 +190,7 @@ export function buildDebtOutFlows(
     .filter((d) => d.dueDate && d.remaining > 0)
     .map((d) => {
       const dueDate = parseLocalDate(d.dueDate);
-      const daysLeft = Math.ceil(
+      const daysLeft = Math.round(
         (dueDate.getTime() - todayStart.getTime()) / 86400000,
       );
       return {
@@ -224,7 +224,7 @@ export function buildReceivableInFlows(
     .filter((r) => r.dueDate && r.remaining > 0)
     .map((r) => {
       const dueDate = parseLocalDate(r.dueDate);
-      const daysLeft = Math.ceil(
+      const daysLeft = Math.round(
         (dueDate.getTime() - todayStart.getTime()) / 86400000,
       );
       return {

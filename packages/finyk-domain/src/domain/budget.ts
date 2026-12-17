@@ -16,6 +16,7 @@ import {
   type TxCategoriesLike,
   type TxSplitsLike,
 } from "../utils";
+import { txTimeMs } from "../lib/transactions.js";
 import { calcLimitCategorySpent } from "../lib/limitCategorySpend.js";
 import type { RefundCredit } from "../lib/refundNet.js";
 import type {
@@ -248,7 +249,7 @@ export function filterTransactionsForLimitPeriod<
   return transactions.filter((transaction) => {
     const timeMs =
       typeof transaction.time === "number"
-        ? transaction.time * 1000
+        ? txTimeMs(transaction.time)
         : transaction.date
           ? Date.parse(transaction.date)
           : NaN;
@@ -643,9 +644,21 @@ export function calculateGoalProgress(
     target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
   // Нечитана дата -> null (не NaN: картка читала б це як «Термін минув»);
   // `|| 0` прибирає -0 у день дедлайну.
-  const rawDays = goal?.targetDate
-    ? Math.ceil(
-        (new Date(goal.targetDate).getTime() - now.getTime()) / 86400000,
+  const targetRaw = goal?.targetDate ? String(goal.targetDate) : null;
+  const targetKey =
+    targetRaw === null
+      ? null
+      : /^\d{4}-\d{2}-\d{2}$/.test(targetRaw)
+        ? targetRaw
+        : Number.isFinite(Date.parse(targetRaw))
+          ? toKyivISODate(Date.parse(targetRaw))
+          : null;
+  // Календарні київські дні (не різниця інстантів: дедлайн - UTC-північ, а
+  // доба переходу DST має 23/25 год).
+  const rawDays = targetKey
+    ? Math.round(
+        (kyivDayStartMs(targetKey) - kyivDayStartMs(toKyivISODate(now))) /
+          86400000,
       )
     : null;
   const daysLeft =

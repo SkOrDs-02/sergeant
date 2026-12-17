@@ -111,7 +111,9 @@ export function formatShortDate(d: Date): string {
 }
 
 export function formatRelativeDue(dueDate: Date, todayStart: Date): string {
-  const days = Math.ceil((dueDate.getTime() - todayStart.getTime()) / 86400000);
+  const days = Math.round(
+    (dueDate.getTime() - todayStart.getTime()) / 86400000,
+  );
   if (days <= 0) return "сьогодні";
   if (days === 1) return "завтра";
   if (days <= 7) return `через ${days} ${pluralDays(days)}`;

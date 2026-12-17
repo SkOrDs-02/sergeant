@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from "@sergeant/shared";
+import { STORAGE_KEYS, kyivDayStartMs } from "@sergeant/shared";
 import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { INTERNAL_TRANSFER_ID } from "@sergeant/finyk-domain/constants";
@@ -251,7 +251,7 @@ export function formatStickyDayLabel(key: string): string {
   const todayKey = getKyivDayKey();
   if (key === todayKey) return "Сьогодні";
 
-  const yesterdayKey = getKyivDayKey(new Date(Date.now() - 86400000));
+  const yesterdayKey = getKyivDayKey(kyivDayStartMs(todayKey) - 1);
   if (key === yesterdayKey) return "Вчора";
   const [y = 1970, m = 1, da = 1] = key.split("-").map(Number);
   // UTC-парс календарної дати ключа: weekday/day/month цієї дати
