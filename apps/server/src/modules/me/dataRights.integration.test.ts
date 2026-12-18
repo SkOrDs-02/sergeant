@@ -195,6 +195,9 @@ describe("DELETE /api/me — GDPR account deletion + CASCADE", () => {
       [TEST_USER_ID],
     );
 
+    await pool.query("DELETE FROM gdpr_cleanup_queue WHERE user_id = $1", [
+      TEST_USER_ID,
+    ]);
     await seedPasswordAccount(pool);
 
     const res = await request(app)
@@ -210,6 +213,15 @@ describe("DELETE /api/me — GDPR account deletion + CASCADE", () => {
       (Date.parse(res.body.scheduledPurgeAt) - Date.parse(res.body.deletedAt)) /
       (24 * 60 * 60 * 1000);
     expect(Math.round(deltaDays)).toBe(ACCOUNT_DELETION_GRACE_DAYS);
+
+    // Навіть прямий виклик очищення одразу після DELETE має зберегти
+    // можливість відновлення й не запускати видалення у провайдерів.
+    expect(await purgeUserData(pool, TEST_USER_ID)).toBeNull();
+    const queued = await pool.query(
+      "SELECT service FROM gdpr_cleanup_queue WHERE user_id = $1",
+      [TEST_USER_ID],
+    );
+    expect(queued.rows).toHaveLength(0);
 
     // Рядок лишається до кінця вікна, лише з міткою.
     const { rows: userRows } = await pool.query<{
@@ -463,6 +475,7 @@ describe("GET /api/me/export — GDPR data export", () => {
       "billingProviderIds",
       "integrationSecrets",
       "silpoPantryLearning",
+      "aiPhotoTraining",
       "sharedMerchantCategories",
       "serviceQueues",
     ]);

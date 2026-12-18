@@ -80,8 +80,17 @@ export function requestLogMiddleware(
   const start = process.hrtime.bigint();
   httpInFlight.inc({ method: req.method });
 
-  res.on("finish", () => {
+  // При розриві до завершення відповіді Node надсилає лише close.
+  // Успішна відповідь породжує обидві події, тому знімаємо обидва слухачі.
+  const release = () => {
+    res.off("finish", release);
+    res.off("close", release);
     httpInFlight.dec({ method: req.method });
+  };
+  res.once("close", release);
+  res.once("finish", release);
+
+  res.on("finish", () => {
     const ms = elapsedMs(start);
     const routePath = req.route?.path;
     const basePath = typeof req.baseUrl === "string" ? req.baseUrl : "";

@@ -10,6 +10,7 @@ import type { NextFunction, Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "../obs/logger.js";
 import {
+  httpInFlight,
   httpRequestDurationMs,
   httpRequestsTotal,
   register,
@@ -111,6 +112,23 @@ describe("requestLogMiddleware — проби", () => {
     expect(await requestsTotal("/api/me")).toBe(1);
     expect(await histogramCount("/api/me")).toBe(1);
   });
+
+  it.each(["close", "finish"] as const)(
+    "лічильник активних запитів зменшується рівно раз після %s",
+    async (event) => {
+      const active = async () =>
+        (await httpInFlight.get()).values.find((v) => v.labels.method === "GET")
+          ?.value;
+      const res = fakeRes();
+      run(fakeReq("/api/me", "/api/me"), res);
+      expect(await active()).toBe(1);
+      res.emit(event);
+      expect(await active()).toBe(0);
+      if (event === "finish") res.emit("close");
+      expect(await active()).toBe(0);
+      expect(await requestsTotal("/api/me")).toBe(event === "finish" ? 1 : 0);
+    },
+  );
 
   it("статика не пише ні логу, ні метрик", async () => {
     const info = vi.spyOn(logger, "info");
