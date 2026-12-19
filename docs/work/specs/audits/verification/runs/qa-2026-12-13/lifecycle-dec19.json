@@ -1,0 +1,579 @@
+{
+  "before": {
+    "summary": {
+      "count": 1000,
+      "peak": 1000,
+      "completed": {
+        "register": 1000,
+        "write": 1000,
+        "secondDevice": 1000,
+        "peak50": 1000,
+        "peak200": 1000,
+        "warm": 1000,
+        "peak1000": 1000,
+        "update": 1000,
+        "delete": 1000,
+        "purge": 1000
+      },
+      "metrics": {
+        "signup": {
+          "requests": 1000,
+          "p95ms": 425,
+          "maxMs": 1047
+        },
+        "me": {
+          "requests": 1000,
+          "p95ms": 37,
+          "maxMs": 97
+        },
+        "push": {
+          "requests": 1000,
+          "p95ms": 170,
+          "maxMs": 306
+        },
+        "retry": {
+          "requests": 1000,
+          "p95ms": 80,
+          "maxMs": 238
+        },
+        "login": {
+          "requests": 1000,
+          "p95ms": 266,
+          "maxMs": 341
+        },
+        "pull": {
+          "requests": 1000,
+          "p95ms": 38,
+          "maxMs": 141
+        },
+        "peak50": {
+          "requests": 1000,
+          "p95ms": 420,
+          "maxMs": 568
+        },
+        "peak200": {
+          "requests": 1000,
+          "p95ms": 1442,
+          "maxMs": 1491
+        },
+        "warm": {
+          "requests": 1000,
+          "p95ms": 233,
+          "maxMs": 285
+        },
+        "peak1000": {
+          "requests": 1000,
+          "p95ms": 5620,
+          "maxMs": 5654
+        },
+        "edit": {
+          "requests": 1000,
+          "p95ms": 106,
+          "maxMs": 470
+        },
+        "returnSync": {
+          "requests": 1000,
+          "p95ms": 63,
+          "maxMs": 113
+        },
+        "delete": {
+          "requests": 1000,
+          "p95ms": 510,
+          "maxMs": 1353
+        },
+        "revoked": {
+          "requests": 1000,
+          "p95ms": 21,
+          "maxMs": 79
+        }
+      },
+      "burstFailures": {},
+      "code": 0
+    },
+    "profiles": [
+      {
+        "width": 50,
+        "n": 8003,
+        "waiting": 30,
+        "elu": 0.9997114013285973,
+        "p95wait": 24.98170000000391
+      },
+      {
+        "width": 200,
+        "n": 7934,
+        "waiting": 279,
+        "elu": 0.9970232442917978,
+        "p95wait": 345.4664000000048
+      },
+      {
+        "width": 1000,
+        "n": 7071,
+        "waiting": 985,
+        "elu": 0.9961210550317368,
+        "p95wait": 1289.8077000000048
+      }
+    ],
+    "http": [
+      {
+        "width": 50,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 7249,
+        "burstFailures": {}
+      },
+      {
+        "width": 200,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 6626,
+        "burstFailures": {}
+      },
+      {
+        "width": 1000,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 5822,
+        "burstFailures": {}
+      }
+    ]
+  },
+  "after": {
+    "summary": {
+      "count": 1000,
+      "peak": 1000,
+      "completed": {
+        "register": 1000,
+        "write": 1000,
+        "secondDevice": 1000,
+        "peak50": 1000,
+        "peak200": 1000,
+        "warm": 1000,
+        "peak1000": 1000,
+        "browser1000": 1000,
+        "update": 1000,
+        "delete": 1000,
+        "purge": 1000
+      },
+      "metrics": {
+        "signup": {
+          "requests": 1000,
+          "p95ms": 278,
+          "maxMs": 547
+        },
+        "me": {
+          "requests": 1000,
+          "p95ms": 27,
+          "maxMs": 61
+        },
+        "push": {
+          "requests": 1000,
+          "p95ms": 157,
+          "maxMs": 220
+        },
+        "retry": {
+          "requests": 1000,
+          "p95ms": 77,
+          "maxMs": 146
+        },
+        "login": {
+          "requests": 1000,
+          "p95ms": 425,
+          "maxMs": 941
+        },
+        "pull": {
+          "requests": 1000,
+          "p95ms": 55,
+          "maxMs": 692
+        },
+        "peak50": {
+          "requests": 1000,
+          "p95ms": 500,
+          "maxMs": 607
+        },
+        "peak200": {
+          "requests": 1000,
+          "p95ms": 1463,
+          "maxMs": 1590
+        },
+        "warm": {
+          "requests": 2000,
+          "p95ms": 213,
+          "maxMs": 543
+        },
+        "peak1000": {
+          "requests": 1000,
+          "p95ms": 5322,
+          "maxMs": 5378
+        },
+        "browser1000": {
+          "requests": 1000,
+          "p95ms": 3694,
+          "maxMs": 3732
+        },
+        "edit": {
+          "requests": 1000,
+          "p95ms": 90,
+          "maxMs": 419
+        },
+        "returnSync": {
+          "requests": 1000,
+          "p95ms": 56,
+          "maxMs": 99
+        },
+        "delete": {
+          "requests": 1000,
+          "p95ms": 306,
+          "maxMs": 347
+        },
+        "revoked": {
+          "requests": 1000,
+          "p95ms": 20,
+          "maxMs": 34
+        }
+      },
+      "burstFailures": {},
+      "code": 0
+    },
+    "profiles": [
+      {
+        "width": 50,
+        "n": 7005,
+        "waiting": 47,
+        "elu": 0.984309054130731,
+        "p95wait": 30.972500000003492
+      },
+      {
+        "width": 200,
+        "n": 6918,
+        "waiting": 279,
+        "elu": 0.9968566902723123,
+        "p95wait": 411.58969999998226
+      },
+      {
+        "width": 1000,
+        "n": 6067,
+        "waiting": 985,
+        "elu": 0.9978665968638268,
+        "p95wait": 1221.0516999999818
+      },
+      {
+        "width": 1000,
+        "n": 4092,
+        "waiting": 982,
+        "elu": 0.9988147748033154,
+        "p95wait": 1387.880300000019
+      }
+    ],
+    "http": [
+      {
+        "width": 50,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 7870,
+        "burstFailures": {}
+      },
+      {
+        "width": 200,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 6801,
+        "burstFailures": {}
+      },
+      {
+        "width": 1000,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 5545,
+        "burstFailures": {}
+      },
+      {
+        "width": 1000,
+        "received": 1000,
+        "closed": 0,
+        "statuses": {
+          "200": 1000
+        },
+        "elapsedMs": 3889,
+        "burstFailures": {}
+      }
+    ]
+  },
+  "warm": {
+    "summary": {
+      "count": 12,
+      "peak": 12,
+      "cookies": true,
+      "peaks": [
+        {
+          "width": 12,
+          "mode": "warm",
+          "attempted": 12,
+          "succeeded": 12,
+          "received": 12,
+          "closed": 0,
+          "statuses": {
+            "200": 12
+          },
+          "elapsedMs": 127
+        }
+      ],
+      "completed": {
+        "register": 12,
+        "write": 12,
+        "secondDevice": 12,
+        "warm": 12,
+        "peak12": 12,
+        "update": 12,
+        "delete": 12,
+        "purge": 12
+      },
+      "metrics": {
+        "signup": {
+          "requests": 12,
+          "p50ms": 376,
+          "p99ms": 686,
+          "p95ms": 686,
+          "maxMs": 686
+        },
+        "me": {
+          "requests": 12,
+          "p50ms": 52,
+          "p99ms": 110,
+          "p95ms": 110,
+          "maxMs": 110
+        },
+        "push": {
+          "requests": 12,
+          "p50ms": 230,
+          "p99ms": 289,
+          "p95ms": 289,
+          "maxMs": 289
+        },
+        "retry": {
+          "requests": 12,
+          "p50ms": 123,
+          "p99ms": 159,
+          "p95ms": 159,
+          "maxMs": 159
+        },
+        "login": {
+          "requests": 12,
+          "p50ms": 312,
+          "p99ms": 333,
+          "p95ms": 333,
+          "maxMs": 333
+        },
+        "pull": {
+          "requests": 12,
+          "p50ms": 62,
+          "p99ms": 86,
+          "p95ms": 86,
+          "maxMs": 86
+        },
+        "warm": {
+          "requests": 12,
+          "p50ms": 127,
+          "p99ms": 138,
+          "p95ms": 138,
+          "maxMs": 138
+        },
+        "peak12": {
+          "requests": 12,
+          "p50ms": 110,
+          "p99ms": 124,
+          "p95ms": 124,
+          "maxMs": 124
+        },
+        "edit": {
+          "requests": 12,
+          "p50ms": 77,
+          "p99ms": 94,
+          "p95ms": 94,
+          "maxMs": 94
+        },
+        "returnSync": {
+          "requests": 12,
+          "p50ms": 112,
+          "p99ms": 119,
+          "p95ms": 119,
+          "maxMs": 119
+        },
+        "delete": {
+          "requests": 12,
+          "p50ms": 327,
+          "p99ms": 356,
+          "p95ms": 356,
+          "maxMs": 356
+        },
+        "revoked": {
+          "requests": 12,
+          "p50ms": 25,
+          "p99ms": 37,
+          "p95ms": 37,
+          "maxMs": 37
+        }
+      },
+      "burstFailures": {},
+      "code": 0
+    },
+    "profiles": [],
+    "http": [
+      {
+        "width": 12,
+        "mode": "warm",
+        "attempted": 12,
+        "succeeded": 12,
+        "received": 12,
+        "closed": 0,
+        "statuses": {
+          "200": 12
+        },
+        "elapsedMs": 127
+      }
+    ]
+  },
+  "cold": {
+    "summary": {
+      "count": 12,
+      "peak": 12,
+      "cookies": false,
+      "peaks": [
+        {
+          "width": 12,
+          "mode": "cold",
+          "attempted": 12,
+          "succeeded": 12,
+          "received": 12,
+          "closed": 0,
+          "statuses": {
+            "200": 12
+          },
+          "elapsedMs": 150
+        }
+      ],
+      "completed": {
+        "register": 12,
+        "write": 12,
+        "secondDevice": 12,
+        "peak12": 12,
+        "update": 12,
+        "delete": 12,
+        "purge": 12
+      },
+      "metrics": {
+        "signup": {
+          "requests": 12,
+          "p50ms": 315,
+          "p99ms": 538,
+          "p95ms": 538,
+          "maxMs": 538
+        },
+        "me": {
+          "requests": 12,
+          "p50ms": 41,
+          "p99ms": 73,
+          "p95ms": 73,
+          "maxMs": 73
+        },
+        "push": {
+          "requests": 12,
+          "p50ms": 236,
+          "p99ms": 252,
+          "p95ms": 252,
+          "maxMs": 252
+        },
+        "retry": {
+          "requests": 12,
+          "p50ms": 99,
+          "p99ms": 104,
+          "p95ms": 104,
+          "maxMs": 104
+        },
+        "login": {
+          "requests": 12,
+          "p50ms": 283,
+          "p99ms": 307,
+          "p95ms": 307,
+          "maxMs": 307
+        },
+        "pull": {
+          "requests": 12,
+          "p50ms": 46,
+          "p99ms": 58,
+          "p95ms": 58,
+          "maxMs": 58
+        },
+        "peak12": {
+          "requests": 12,
+          "p50ms": 112,
+          "p99ms": 140,
+          "p95ms": 140,
+          "maxMs": 140
+        },
+        "edit": {
+          "requests": 12,
+          "p50ms": 96,
+          "p99ms": 113,
+          "p95ms": 113,
+          "maxMs": 113
+        },
+        "returnSync": {
+          "requests": 12,
+          "p50ms": 72,
+          "p99ms": 81,
+          "p95ms": 81,
+          "maxMs": 81
+        },
+        "delete": {
+          "requests": 12,
+          "p50ms": 284,
+          "p99ms": 304,
+          "p95ms": 304,
+          "maxMs": 304
+        },
+        "revoked": {
+          "requests": 12,
+          "p50ms": 19,
+          "p99ms": 25,
+          "p95ms": 25,
+          "maxMs": 25
+        }
+      },
+      "burstFailures": {},
+      "code": 0
+    },
+    "profiles": [],
+    "http": [
+      {
+        "width": 12,
+        "mode": "cold",
+        "attempted": 12,
+        "succeeded": 12,
+        "received": 12,
+        "closed": 0,
+        "statuses": {
+          "200": 12
+        },
+        "elapsedMs": 150
+      }
+    ]
+  }
+}

@@ -1,0 +1,450 @@
+/**
+ * Status: Active. Ізольований цикл користувача, без зовнішніх ключів і URL.
+ * З apps/server: node --import tsx scripts/qa-lifecycle.mjs 1000
+ * Другий аргумент задає ширину піку. --cold відкриває нові TCP-з'єднання.
+ * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import { Agent, get } from "node:http";
+import { once } from "node:events";
+import { strict as assert } from "node:assert";
+
+const count = Number(process.argv[2] ?? 5);
+const peak = Number(process.argv[3] ?? count);
+const cold = process.argv.includes("--cold");
+const cookies = process.argv.includes("--cookies");
+const peaks = [];
+for (const n of [count, peak])
+  assert(Number.isInteger(n) && n > 0 && n <= count && count <= 1000);
+for (const key of Object.keys(process.env)) {
+  if (
+    !/^(path|home|userprofile|systemroot|windir|comspec|pathext|appdata|localappdata|temp|tmp|programdata|programfiles|os)$/i.test(
+      key,
+    )
+  )
+    delete process.env[key];
+}
+Object.assign(process.env, {
+  NODE_ENV: "test",
+  LOG_LEVEL: "fatal",
+  BETTER_AUTH_SECRET: randomBytes(40).toString("hex"),
+  BETTER_AUTH_URL: "http://localhost:3000",
+});
+process.env.DOCKER_HOST =
+  process.platform === "win32"
+    ? "npipe:////./pipe/docker_engine"
+    : "unix:///var/run/docker.sock";
+const { bootIntegrationHarness, shutdownIntegrationHarness } =
+  await import("../src/test/createIntegrationApp.ts");
+const users = Array.from({ length: count }, (_, i) => ({
+  i,
+  email: "qa.mass." + i + "@example.com",
+  password: randomBytes(24).toString("hex"),
+}));
+let server, base, stage;
+const times = {},
+  completed = {},
+  burstFailures = {};
+// Відкриваємо з'єднання поступово. Пік вимірює обробку HTTP, а не чергу TCP.
+function connectedPull(u, path, headers, expectReuse) {
+  return new Promise((resolve, reject) => {
+    const request = get(
+      base + path,
+      { agent: u.agent, headers, signal: AbortSignal.timeout(60000) },
+      (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (part) => {
+          body += part;
+        });
+        response.on("error", reject);
+        response.on("end", () => {
+          if (expectReuse !== request.reusedSocket)
+            return reject(Error("unexpected socket reuse state"));
+          resolve({
+            status: response.statusCode,
+            json: async () => JSON.parse(body),
+          });
+        });
+      },
+    );
+    request.on("error", reject);
+  });
+}
+async function call(
+  u,
+  name,
+  path,
+  body,
+  cookie,
+  device = "a",
+  method = body ? "POST" : "GET",
+  statuses = [200],
+) {
+  const headers = {
+    "X-Requested-With": "XMLHttpRequest",
+    "x-origin-device-id": device + "-" + u.i,
+    // createApp довіряє локальному проксі. Окрема синтетична адреса на персону.
+    "X-Forwarded-For":
+      "10.19." + Math.floor(u.i / 250) + "." + (1 + (u.i % 250)),
+  };
+  if (cookie) headers.Cookie = cookie;
+  if (body) headers["Content-Type"] = "application/json";
+  const start = performance.now();
+  const res = u.agent
+    ? await connectedPull(u, path, headers, !cold && name !== "warm")
+    : await fetch(base + path, {
+        method,
+        headers,
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(60000),
+      });
+  const data = await res.json();
+  (times[name] ??= []).push(performance.now() - start);
+  if (!statuses.includes(res.status))
+    throw Error(
+      name +
+        " HTTP " +
+        res.status +
+        " " +
+        String(data?.code ?? data?.error?.code ?? "").slice(0, 48),
+    );
+  if (name === "signup" || name === "login") {
+    assert(data.user?.email === u.email, name + " identity");
+    if (u.id) assert(data.user.id === u.id, "login identity");
+    u.id = data.user.id;
+    const session = res.headers
+      .getSetCookie()
+      .map((s) => s.split(";")[0])
+      .find((s) => s.split("=")[0].endsWith("session_token"));
+    assert(session, name + " session");
+    if (cookies && name === "login")
+      return res.headers
+        .getSetCookie()
+        .map((s) => s.split(";")[0])
+        .filter((s) => !s.endsWith("="))
+        .join("; ");
+    return session;
+  }
+  return data;
+}
+async function phase(label, width, fn) {
+  stage = label;
+  let index = 0,
+    failed;
+  completed[label] = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(width, count) }, async () => {
+      while (!failed && index < count) {
+        const u = users[index++];
+        try {
+          if ((await fn(u)) === false) continue;
+          if (++completed[label] % 100 === 0)
+            console.log(label, completed[label]);
+        } catch (e) {
+          failed ??= e;
+        }
+      }
+    }),
+  );
+  if (failed) throw failed;
+  console.log(label, "succeeded", completed[label], "/", count);
+}
+function makeOps(u) {
+  const ts = new Date().toISOString();
+  return Object.entries({
+    routine_entries: { name: "QA " + u.i, completed_at: ts },
+    fizruk_measurements: { measured_at: ts, weight_kg: 60 + (u.i % 40) },
+    nutrition_meals: {
+      eaten_at: ts,
+      meal_type: "lunch",
+      name: "QA " + u.i,
+      kcal: 300 + (u.i % 99),
+      protein_g: 12.5,
+    },
+    finyk_budgets: { data_json: { categoryId: "food", limit: 1000 + u.i } },
+  }).map(([table, row]) => ({
+    table,
+    op: "insert",
+    client_ts: ts,
+    idempotency_key: randomUUID(),
+    row: { id: randomUUID(), user_id: u.id, ...row },
+  }));
+}
+async function pull(u, name) {
+  const r = await call(
+    u,
+    name,
+    "/api/v2/sync/pull?since=0&limit=500",
+    undefined,
+    u.b,
+    "b",
+  );
+  assert(Array.isArray(r.ops), "pull shape");
+  for (const o of r.ops)
+    assert(!o.row?.user_id || o.row.user_id === u.id, "foreign owner");
+  for (const item of u.ops) {
+    const rows = r.ops.filter((o) => o.table === item.table);
+    assert(
+      rows.length === 1 && rows[0].row.id === item.row.id,
+      "wrong or duplicate " + item.table + " count=" + rows.length,
+    );
+    const row = rows[0].row;
+    for (const key of ["name", "weight_kg", "kcal", "data_json"]) {
+      if (Object.hasOwn(item.row, key))
+        assert.deepEqual(
+          row[key],
+          item.row[key],
+          "value " + item.table + " " + key,
+        );
+    }
+  }
+}
+async function run() {
+  const { app, pool, connectionUri } = await bootIntegrationHarness();
+  assert(
+    ["localhost", "127.0.0.1", "[::1]"].includes(
+      new URL(connectionUri).hostname,
+    ),
+    "Docker must be local",
+  );
+  assert(
+    await pool
+      .query('SELECT count(*) AS n FROM "user"')
+      .then((r) => Number(r.rows[0].n) === 0),
+    "expected empty database",
+  );
+  const { purgeUserData } = await import("../src/modules/me/dataRights.ts");
+  server = app.listen(0, "127.0.0.1");
+  server.keepAliveTimeout = 90000;
+  await once(server, "listening");
+  base = "http://127.0.0.1:" + server.address().port;
+  await phase("register", 4, async (u) => {
+    u.a = await call(u, "signup", "/api/auth/sign-up/email", {
+      email: u.email,
+      password: u.password,
+      name: "QA " + u.i,
+    });
+    const me = await call(u, "me", "/api/me", undefined, u.a);
+    assert(me.user?.id === u.id, "identity");
+  });
+  assert(new Set(users.map((u) => u.id)).size === count, "unique ids");
+  await phase("write", 8, async (u) => {
+    u.ops = makeOps(u);
+    for (const name of ["push", "retry"]) {
+      const data = await call(
+        u,
+        name,
+        "/api/v2/sync/push",
+        { ops: u.ops },
+        u.a,
+      );
+      assert(
+        data.accepted === 4,
+        name +
+          " " +
+          JSON.stringify(
+            data.results?.map((r) => [r.status, r.reason, r.code]),
+          ),
+      );
+    }
+  });
+  await phase("secondDevice", 4, async (u) => {
+    u.b = await call(u, "login", "/api/auth/sign-in/email", {
+      email: u.email,
+      password: u.password,
+    });
+    assert(u.a !== u.b, "independent sessions");
+    await pull(u, "pull");
+  });
+  for (const width of [...new Set([50, 200, peak].filter((n) => n <= peak))]) {
+    const connected = width === peak;
+    if (connected) {
+      for (const u of users)
+        u.agent = new Agent({ keepAlive: true, maxSockets: 1 });
+      if (!cold)
+        await phase("warm", 25, async (u) => {
+          await pull(u, "warm");
+        });
+    }
+    const retry = [],
+      statuses = {};
+    let received = 0,
+      closed = 0;
+    const sample = (_req, res) => {
+      received++;
+      res.once("finish", () => {
+        statuses[res.statusCode] = (statuses[res.statusCode] ?? 0) + 1;
+      });
+      res.once("close", () => {
+        if (!res.writableFinished) closed++;
+      });
+    };
+    server.prependListener("request", sample);
+    const label = "peak" + width;
+    const begin = performance.now();
+    await phase(label, width, async (u) => {
+      try {
+        await pull(u, label);
+      } catch (e) {
+        if (e.name === "AssertionError") throw e;
+        const reason =
+          label +
+          " " +
+          (e.cause?.code ?? e.code ?? e.name) +
+          " " +
+          String(e.message).slice(0, 80);
+        burstFailures[reason] = (burstFailures[reason] ?? 0) + 1;
+        retry.push(u);
+        return false;
+      }
+    });
+    server.off("request", sample);
+    if (connected)
+      for (const u of users) {
+        u.agent.destroy();
+        delete u.agent;
+      }
+    peaks.push({
+      width,
+      mode: connected ? (cold ? "cold" : "warm") : "pool",
+      attempted: count,
+      succeeded: completed[label],
+      received,
+      closed,
+      statuses,
+      elapsedMs: Math.round(performance.now() - begin),
+    });
+    console.log("peak report", JSON.stringify(peaks.at(-1)));
+    for (const u of retry) await pull(u, "recovery");
+  }
+  await phase("update", 8, async (u) => {
+    const item = u.ops.find((o) => o.table === "finyk_budgets");
+    const edit = {
+      ...item,
+      op: "update",
+      row: {
+        ...item.row,
+        data_json: { categoryId: "food", limit: 2500 + u.i },
+      },
+      client_ts: new Date().toISOString(),
+      idempotency_key: randomUUID(),
+    };
+    const result = await call(
+      u,
+      "edit",
+      "/api/v2/sync/push",
+      { ops: [edit] },
+      u.b,
+      "b",
+    );
+    assert(result.accepted === 1, "edit failed");
+    const sync = await call(
+      u,
+      "returnSync",
+      "/api/v2/sync/pull?since=0&limit=500",
+      undefined,
+      u.a,
+    );
+    const budget = sync.ops.filter((o) => o.table === item.table).at(-1);
+    assert(
+      budget?.row?.id === edit.row.id &&
+        budget.row.data_json.limit === 2500 + u.i,
+      "reverse sync",
+    );
+  });
+  await phase("delete", 4, async (u) => {
+    const del = await call(
+      u,
+      "delete",
+      "/api/me",
+      { password: u.password },
+      u.b,
+      "b",
+      "DELETE",
+    );
+    assert(del.ok && del.scheduledPurgeAt, "deletion scheduled");
+    await call(u, "revoked", "/api/me", undefined, u.a, "a", "GET", [401, 403]);
+  });
+  const dbCount = async (sql) => Number((await pool.query(sql)).rows[0].n);
+  assert(
+    (await dbCount("SELECT count(*) n FROM session")) === 0,
+    "sessions not revoked",
+  );
+  assert((await purgeUserData(pool, users[0].id)) === null, "premature purge");
+  // Імітуємо сплив вікна лише для створених тут ID в одноразовій БД.
+  const aged = await pool.query(
+    "UPDATE \"user\" SET deletion_requested_at=now()-interval '31 days' WHERE id=ANY($1) AND deletion_requested_at IS NOT NULL",
+    [users.map((u) => u.id)],
+  );
+  assert(aged.rowCount === count, "pending count");
+  await phase("purge", 4, async (u) => {
+    assert((await purgeUserData(pool, u.id))?.ok, "purge failed");
+  });
+  for (const table of [
+    "user",
+    "account",
+    "session",
+    "sync_op_log",
+    "routine_entries",
+    "nutrition_meals",
+    "fizruk_measurements",
+    "finyk_budgets",
+  ]) {
+    assert(
+      (await dbCount('SELECT count(*) n FROM "' + table + '"')) === 0,
+      "remaining " + table,
+    );
+  }
+  assert(
+    (await dbCount(
+      "SELECT count(*) n FROM (SELECT user_id FROM gdpr_cleanup_queue GROUP BY user_id HAVING count(*)=4 AND count(DISTINCT service)=4) q",
+    )) === count,
+    "external queue",
+  );
+  console.log("verified", count, "users removed, external queue isolated");
+}
+let code = 0;
+try {
+  await run();
+} catch (e) {
+  code = 1;
+  console.error(
+    "FAILED",
+    stage,
+    e.name,
+    String(e.message).slice(0, 160),
+    e.cause?.code,
+  );
+} finally {
+  for (const u of users) u.agent?.destroy();
+  server?.closeAllConnections();
+  server?.close();
+  await shutdownIntegrationHarness();
+  const metrics = {};
+  for (const [name, values] of Object.entries(times)) {
+    values.sort((a, b) => a - b);
+    metrics[name] = {
+      requests: values.length,
+      p50ms: Math.round(values[Math.ceil(values.length * 0.5) - 1]),
+      p99ms: Math.round(values[Math.ceil(values.length * 0.99) - 1]),
+      p95ms: Math.round(values[Math.ceil(values.length * 0.95) - 1]),
+      maxMs: Math.round(values.at(-1)),
+    };
+  }
+  if (Object.keys(burstFailures).length) code = 1;
+  process.stdout.write(
+    JSON.stringify({
+      count,
+      peak,
+      cookies,
+      peaks,
+      completed,
+      metrics,
+      burstFailures,
+      code,
+    }) + "\n",
+    () => process.exit(code),
+  );
+}

@@ -1593,25 +1593,34 @@ describe("syncV2Pull · happy-path", () => {
   });
 
   describe("held_back: вотермарк притримав рядки (аудит sync #11)", () => {
-    const flOnly = { floor_id: "0", snapshot_xmin: "5000", id: null };
+    const flOnly = { floor_id: "0", id: null };
 
     it("остання сторінка, за вотермарком є рядки → held_back: true", async () => {
-      pool.query.mockResolvedValueOnce({ rows: [flOnly] });
-      pool.query.mockResolvedValueOnce({ rows: [{ held_back: true }] });
+      pool.query.mockResolvedValueOnce({
+        rows: [{ ...flOnly, held_back: true }],
+      });
       const res = makeRes();
       await syncV2Pull(makeReq({ query: { since: "7" } }), res);
       expect(res.body).toEqual({ ops: [], next_cursor: null, held_back: true });
-      const [sql, args] = pool.query.mock.calls[1]!;
-      expect(sql).toContain("tx_id >= $4::xid8");
-      expect(args).toEqual(["u_1", 7, null, "5000"]);
+      expect(
+        pool.query.mock.calls.filter(([sql]) =>
+          String(sql).includes("FROM sync_op_log"),
+        ),
+      ).toHaveLength(1);
     });
 
     it("остання сторінка без притриманих рядків → поля held_back немає", async () => {
-      pool.query.mockResolvedValueOnce({ rows: [flOnly] });
-      pool.query.mockResolvedValueOnce({ rows: [{ held_back: false }] });
+      pool.query.mockResolvedValueOnce({
+        rows: [{ ...flOnly, held_back: false }],
+      });
       const res = makeRes();
       await syncV2Pull(makeReq(), res);
       expect(res.body).toEqual({ ops: [], next_cursor: null });
+      expect(
+        pool.query.mock.calls.filter(([sql]) =>
+          String(sql).includes("FROM sync_op_log"),
+        ),
+      ).toHaveLength(1);
     });
   });
 
