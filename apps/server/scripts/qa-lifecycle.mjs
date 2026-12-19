@@ -6,7 +6,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { Agent, get } from "node:http";
-import { once } from "node:events";
+import { fork } from "node:child_process";
 import { strict as assert } from "node:assert";
 
 const count = Number(process.argv[2] ?? 5);
@@ -42,6 +42,29 @@ const users = Array.from({ length: count }, (_, i) => ({
   password: randomBytes(24).toString("hex"),
 }));
 let server, base, stage;
+function responseFromApi(command) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => fail(Error("API IPC timeout")), 90000);
+    function cleanup() {
+      clearTimeout(timeout);
+      server.off("message", done);
+      server.off("exit", fail);
+      server.off("error", fail);
+    }
+    function done(value) {
+      cleanup();
+      resolve(value);
+    }
+    function fail(error) {
+      cleanup();
+      reject(error instanceof Error ? error : Error("API exited " + error));
+    }
+    server.once("message", done);
+    server.once("exit", fail);
+    server.once("error", fail);
+    if (command) server.send(command);
+  });
+}
 const times = {},
   completed = {},
   burstFailures = {};
@@ -202,7 +225,7 @@ async function pull(u, name) {
   }
 }
 async function run() {
-  const { app, pool, connectionUri } = await bootIntegrationHarness();
+  const { pool, connectionUri } = await bootIntegrationHarness({ app: false });
   assert(
     ["localhost", "127.0.0.1", "[::1]"].includes(
       new URL(connectionUri).hostname,
@@ -216,10 +239,10 @@ async function run() {
     "expected empty database",
   );
   const { purgeUserData } = await import("../src/modules/me/dataRights.ts");
-  server = app.listen(0, "127.0.0.1");
-  server.keepAliveTimeout = 90000;
-  await once(server, "listening");
-  base = "http://127.0.0.1:" + server.address().port;
+  server = fork(new URL("./qa-lifecycle-api.mjs", import.meta.url));
+  const port = await responseFromApi();
+  assert(Number.isInteger(port) && port > 0 && port <= 65535);
+  base = "http://127.0.0.1:" + port;
   await phase("register", 4, async (u) => {
     u.a = await call(u, "signup", "/api/auth/sign-up/email", {
       email: u.email,
@@ -268,20 +291,8 @@ async function run() {
           await pull(u, "warm");
         });
     }
-    const retry = [],
-      statuses = {};
-    let received = 0,
-      closed = 0;
-    const sample = (_req, res) => {
-      received++;
-      res.once("finish", () => {
-        statuses[res.statusCode] = (statuses[res.statusCode] ?? 0) + 1;
-      });
-      res.once("close", () => {
-        if (!res.writableFinished) closed++;
-      });
-    };
-    server.prependListener("request", sample);
+    const retry = [];
+    await responseFromApi("begin");
     const label = "peak" + width;
     const begin = performance.now();
     await phase(label, width, async (u) => {
@@ -300,7 +311,8 @@ async function run() {
         return false;
       }
     });
-    server.off("request", sample);
+    const elapsedMs = Math.round(performance.now() - begin);
+    const stats = await responseFromApi("end");
     if (connected)
       for (const u of users) {
         u.agent.destroy();
@@ -311,10 +323,8 @@ async function run() {
       mode: connected ? (cold ? "cold" : "warm") : "pool",
       attempted: count,
       succeeded: completed[label],
-      received,
-      closed,
-      statuses,
-      elapsedMs: Math.round(performance.now() - begin),
+      ...stats,
+      elapsedMs,
     });
     console.log("peak report", JSON.stringify(peaks.at(-1)));
     for (const u of retry) await pull(u, "recovery");
@@ -419,8 +429,7 @@ try {
   );
 } finally {
   for (const u of users) u.agent?.destroy();
-  server?.closeAllConnections();
-  server?.close();
+  if (server?.connected) server.disconnect();
   await shutdownIntegrationHarness();
   const metrics = {};
   for (const [name, values] of Object.entries(times)) {
