@@ -33,6 +33,8 @@ export interface BootIntegrationOptions {
   env?: Record<string, string | undefined>;
   /** Skip `createApp()` — pool-only harness (handler-direct tests). */
   app?: boolean;
+  /** Лише для локального профілювання одноразового контейнера. */
+  statementStats?: boolean;
 }
 
 let activeContainer: StartedTestContainer | undefined;
@@ -83,7 +85,14 @@ export async function bootIntegrationHarness(
 ): Promise<IntegrationHarness> {
   const wantApp = options.app !== false;
 
-  const container = await new GenericContainer("pgvector/pgvector:pg17")
+  const image = new GenericContainer("pgvector/pgvector:pg17");
+  if (options.statementStats)
+    image.withCommand([
+      "postgres",
+      "-c",
+      "shared_preload_libraries=pg_stat_statements",
+    ]);
+  const container = await image
     .withEnvironment({
       POSTGRES_USER: "hub",
       POSTGRES_PASSWORD: "hub",

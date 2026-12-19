@@ -1,6 +1,7 @@
 // Status: Active. Дочірній процес ізольованого стенда qa-lifecycle.mjs.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { Session } from "node:inspector/promises";
 
 assert(process.send && process.env.NODE_ENV === "test");
 const db = new URL(process.env.DATABASE_URL);
@@ -15,6 +16,20 @@ const server = createApp().listen(0, "127.0.0.1");
 server.keepAliveTimeout = 90000;
 await once(server, "listening");
 let sample, timer;
+// pool.query отримує з'єднання через callback, явний connect — також через Promise.
+const connect = pool.connect.bind(pool);
+pool.connect = (callback) => {
+  const s = sample;
+  if (!s) return callback ? connect(callback) : connect();
+  const start = performance.now();
+  const record = () => s.waits.push(performance.now() - start);
+  if (callback)
+    return connect((...args) => {
+      record();
+      callback(...args);
+    });
+  return connect().finally(record);
+};
 server.prependListener("request", (_req, res) => {
   const s = sample;
   if (!s) return;
@@ -28,13 +43,45 @@ server.prependListener("request", (_req, res) => {
     if (!res.writableFinished) s.closed++;
   });
 });
-process.on("message", (command) => {
+// Локальна сесія V8 без мережевого порту. Не зберігаємо абсолютні шляхи.
+const profiler = process.argv.includes("--profile") ? new Session() : null;
+if (profiler) {
+  profiler.connect();
+  await profiler.post("Profiler.enable");
+}
+function cpuSummary({ nodes }) {
+  const hits = new Map();
+  let total = 0;
+  for (const {
+    hitCount,
+    callFrame: { url, functionName },
+  } of nodes) {
+    if (!hitCount) continue;
+    const pkg = url.split("/node_modules/").at(-1);
+    const label = url.includes("/node_modules/")
+      ? pkg
+          .split("/")
+          .slice(0, pkg.startsWith("@") ? 2 : 1)
+          .join("/")
+      : url.startsWith("node:")
+        ? url
+        : url
+          ? url.split("/").at(-1)
+          : functionName || "anonymous";
+    hits.set(label, (hits.get(label) ?? 0) + hitCount);
+    total += hitCount;
+  }
+  return { total, top: [...hits].sort((a, b) => b[1] - a[1]).slice(0, 15) };
+}
+process.on("message", async (command) => {
   if (command === "begin") {
+    await profiler?.post("Profiler.start");
     sample = {
       received: 0,
       closed: 0,
       statuses: {},
       times: [],
+      waits: [],
       maxWaiting: 0,
       start: performance.eventLoopUtilization(),
     };
@@ -44,13 +91,21 @@ process.on("message", (command) => {
     process.send("ok");
   } else if (command === "end") {
     clearInterval(timer);
-    const { times, start, ...stats } = sample;
+    const { times, waits, start, ...stats } = sample;
     sample = undefined;
     const elu = performance.eventLoopUtilization(start).utilization;
+    if (profiler)
+      stats.cpu = cpuSummary((await profiler.post("Profiler.stop")).profile);
     times.sort((a, b) => a - b);
+    waits.sort((a, b) => a - b);
     process.send({
       ...stats,
       elu,
+      checkouts: waits.length,
+      poolSize: pool.options.max,
+      acquireP95ms: waits.length
+        ? Number(waits[Math.ceil(waits.length * 0.95) - 1].toFixed(2))
+        : null,
       serverP95ms: times.length
         ? Math.round(times[Math.ceil(times.length * 0.95) - 1])
         : null,
