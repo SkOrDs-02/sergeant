@@ -1,3 +1,4 @@
+import { clientToolInput } from "./clientToolInput.js";
 import { env } from "../../env.js";
 import { logger } from "../../obs/logger.js";
 import type { AnthropicContentBlock } from "./chatShared.js";
@@ -180,7 +181,7 @@ export async function requestSecondToolRound(
     tool_calls: writes.map((t) => ({
       id: String(t.id ?? ""),
       name: String(t.name ?? ""),
-      input: t.input,
+      input: clientToolInput(t.name, t.input),
     })),
     tool_calls_raw: content,
   };

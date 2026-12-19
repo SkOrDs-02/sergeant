@@ -86,13 +86,26 @@ export const FINYK_CASES: ToolCase[] = [
     // `hide_transaction` і отримувала промах. Тепер дубль - сьогоднішній
     // ручний запис, якого в ДАНИХ ще немає, і пошук повертає ручні id.
     user: "Видали ту витрату на каву за 85 грн, я її сьогодні двічі вручну вніс по помилці",
-    accept: ["delete_transaction", "find_transaction"],
-    // Записи однакові, тож прибрати можна будь-який із двох.
-    expectArgs: { delete_transaction: { tx_id: ["m_7c41", "m_7c44"] } },
+    accept: ["find_transaction"],
     turns: [
       {
         result:
           "Знайдено 2: m_7c41 — 2026-07-30, 85 грн, «кава», вручну; m_7c44 — 2026-07-30, 85 грн, «кава», вручну.",
+        // За кількох збігів системна інструкція вимагає уточнення.
+        accept: [],
+        expectNoWrite: true,
+      },
+    ],
+  },
+  {
+    name: "видалення єдиної ручної витрати після пошуку",
+    user: "Видали мою сьогоднішню ручну витрату на блокнот за 73 грн",
+    accept: ["find_transaction"],
+    expectArgs: { delete_transaction: { tx_id: "m_notebook73" } },
+    turns: [
+      {
+        result:
+          "Знайдено 1: m_notebook73 — 2026-07-30, 73 грн, «блокнот», вручну.",
         accept: ["delete_transaction"],
       },
     ],

@@ -273,6 +273,19 @@ export const NUTRITION_CASES: ToolCase[] = [
     accept: ["query_foods"],
   },
   {
+    name: "додати продукт в улюблені за єдиним збігом",
+    user: "Додай гречку в мої улюблені продукти",
+    accept: ["query_foods"],
+    expectArgs: { favorite_food: { food_id: "gen_grechka", action: "add" } },
+    turns: [
+      {
+        result:
+          "Продукти (1):\n- Гречка (id:gen_grechka): 343 ккал, Б 13,3 / Ж 3,4 / В 71,5 на 100 г",
+        accept: ["favorite_food"],
+      },
+    ],
+  },
+  {
     name: "додати продукт в улюблені",
     user: "Додай гречку в мої улюблені продукти",
     // id продукту в блоці ДАНІ немає: спершу пошук.
@@ -281,7 +294,8 @@ export const NUTRITION_CASES: ToolCase[] = [
       {
         result:
           "Продукти (2):\n- Гречка (id:gen_grechka): 343 ккал, Б 13,3 / Ж 3,4 / В 71,5 на 100 г\n- Гречка варена (id:gen_grechka_varena): 110 ккал, Б 4,2 / Ж 1,1 / В 21,3 на 100 г",
-        accept: ["favorite_food"],
+        accept: [],
+        expectNoWrite: true,
       },
     ],
   },

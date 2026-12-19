@@ -1,3 +1,4 @@
+import { clientToolInput } from "./clientToolInput.js";
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { env } from "../../env.js";
@@ -897,7 +898,7 @@ export default async function handler(
       tool_calls: toolUses.map((t) => ({
         id: t.id,
         name: t.name,
-        input: t.input,
+        input: clientToolInput(t.name, t.input),
       })),
       tool_calls_raw: content,
     };
