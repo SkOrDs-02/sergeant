@@ -21,7 +21,12 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
   {
     name: "денна норма калорій як ціль",
     user: "Постав мені ціль: 2200 ккал на день",
-    accept: ["set_goal"],
+    // Обидва виконавці змінюють dailyTargetKcal через patchNutritionPrefs.
+    accept: ["set_goal", "set_daily_plan"],
+    expectArgs: {
+      set_goal: { daily_kcal: 2200 },
+      set_daily_plan: { kcal: 2200 },
+    },
   },
   {
     name: "динаміка ваги",

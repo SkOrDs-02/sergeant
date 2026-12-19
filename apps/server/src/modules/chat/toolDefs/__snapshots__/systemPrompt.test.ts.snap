@@ -27,6 +27,7 @@ exports[`SYSTEM_PREFIX — registry-driven > matches the canonical snapshot 1`] 
   - Утиліти: calculate_1rm, convert_units, save_note, list_notes, delete_note, notification_settings, undo_last_action (відкат останньої дії чату), set_one_time_reminder (разове, з датою), one_time_reminders, export_module_data
   - Памʼять: remember, forget, my_profile, set_profile, recall_memory
 - Інструменти, що змінюють дані, викликай ЛИШЕ з id із блоку ДАНІ. Не вигадуй id і дати.
+- БЕЗ інструментів: видалити всі транзакції чи спогади, призначити дню тижня тип тренування (день ніг тощо). Спершу уточни намір.
 - Бракує id: спершу read-інструмент (find_transaction, query_*, my_profile, list_notes), потім запис.
 - Read дав кілька кандидатів: покажи список і перепитай; один збіг: дій одразу.
 - Якщо людина ділиться стабільним фактом про себе (алергії, уподобання, цілі, обмеження), виклич remember. Інтерфейс сам попросить у неї підтвердження, у чаті дозволу не питай.

@@ -53,7 +53,7 @@ export const CASSETTE_ANSWERS: readonly CassetteAnswer[] = [
     turn: 0,
     textLine: 689,
     fedLine: null,
-    userSrc: "apps/server/src/modules/chat/toolSelectionCases/finyk.ts:126",
+    userSrc: "apps/server/src/modules/chat/toolSelectionCases/finyk.ts:139",
     user: `Підтягни ще раз транзакції з Монобанку за весь серпень, здається щось не доїхало`,
     fed: null,
     answer: `Сьогодні 30 липня 2026 року, тож серпень ще не настав. Якщо ти мав на увазі весь липень або серпень минулого року, уточни період, і я запущу оновлення.`,
@@ -64,7 +64,7 @@ export const CASSETTE_ANSWERS: readonly CassetteAnswer[] = [
     turn: 0,
     textLine: 709,
     fedLine: null,
-    userSrc: "apps/server/src/modules/chat/toolSelectionCases/finyk.ts:139",
+    userSrc: "apps/server/src/modules/chat/toolSelectionCases/finyk.ts:152",
     user: `Розділи цю покупку в АТБ: 200 грн на їжу, 150 грн на побут`,
     fed: null,
     answer: `Покупка в АТБ була на 640 грн, а твої суми дають разом лише 350 грн (200 грн і 150 грн), тому 290 грн залишаються неврахованими. Окрім цього, у списку твоїх категорій немає категорії для побуту. Уточни розподіл повної суми на 640 грн та потрібні категорії.`,
@@ -76,7 +76,7 @@ export const CASSETTE_ANSWERS: readonly CassetteAnswer[] = [
     textLine: 2195,
     fedLine: null,
     userSrc:
-      "apps/server/src/modules/chat/toolSelectionCases/crossModule.ts:101",
+      "apps/server/src/modules/chat/toolSelectionCases/crossModule.ts:106",
     user: `Що я там собі записував останнім часом?`,
     fed: null,
     answer: `**Фінанси**: за 27–29 липня записано три витрати: 95 грн на метро, 640 грн у «АТБ» і 120 грн на каву.
