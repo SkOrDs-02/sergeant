@@ -12,15 +12,22 @@ import { parseArgs } from "node:util";
 
 const {
   positionals,
-  values: { cold, cookies },
+  values: { cold, cookies, poolSize, profile },
 } = parseArgs({
   allowPositionals: true,
   options: {
     cold: { type: "boolean", default: false },
     cookies: { type: "boolean", default: false },
+    poolSize: { type: "string" },
+    profile: { type: "boolean", default: false },
   },
 });
-assert(positionals.length <= 2, "Expected [count] [peak] [--cold] [--cookies]");
+assert(
+  positionals.length <= 2,
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--profile]",
+);
+if (poolSize !== undefined)
+  assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
 const count = Number(positionals[0] ?? 5);
 const peak = Number(positionals[1] ?? count);
 const peaks = [];
@@ -37,6 +44,7 @@ for (const key of Object.keys(process.env)) {
 Object.assign(process.env, {
   NODE_ENV: "test",
   LOG_LEVEL: "fatal",
+  ...(poolSize === undefined ? {} : { PG_POOL_SIZE: poolSize }),
   BETTER_AUTH_SECRET: randomBytes(40).toString("hex"),
   BETTER_AUTH_URL: "http://localhost:3000",
 });
@@ -235,7 +243,10 @@ async function pull(u, name) {
   }
 }
 async function run() {
-  const { pool, connectionUri } = await bootIntegrationHarness({ app: false });
+  const { pool, connectionUri } = await bootIntegrationHarness({
+    app: false,
+    statementStats: true,
+  });
   assert(
     ["localhost", "127.0.0.1", "[::1]"].includes(
       new URL(connectionUri).hostname,
@@ -248,8 +259,12 @@ async function run() {
       .then((r) => Number(r.rows[0].n) === 0),
     "expected empty database",
   );
+  await pool.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
   const { purgeUserData } = await import("../src/modules/me/dataRights.ts");
-  server = fork(new URL("./qa-lifecycle-api.mjs", import.meta.url));
+  server = fork(
+    new URL("./qa-lifecycle-api.mjs", import.meta.url),
+    profile ? ["--profile"] : [],
+  );
   const port = await responseFromApi();
   assert(Number.isInteger(port) && port > 0 && port <= 65535);
   base = "http://127.0.0.1:" + port;
@@ -302,6 +317,7 @@ async function run() {
         });
     }
     const retry = [];
+    await pool.query("SELECT pg_stat_statements_reset()");
     await responseFromApi("begin");
     const label = "peak" + width;
     const begin = performance.now();
@@ -323,6 +339,24 @@ async function run() {
     });
     const elapsedMs = Math.round(performance.now() - begin);
     const stats = await responseFromApi("end");
+    // З контейнера виходять тільки агрегати, без текстів запитів і параметрів.
+    stats.sql = (
+      await pool.query(`
+      SELECT CASE
+        WHEN query ILIKE '%sync_op_log%' THEN 'sync'
+        WHEN query ILIKE '%rate_limit_buckets%' THEN 'rate'
+        WHEN query ILIKE '%sync_audit_log%' THEN 'audit'
+        WHEN query ILIKE '%deletion_requested_at%' THEN 'deletion'
+        ELSE 'other' END AS category,
+        sum(calls)::int AS calls,
+        round(sum(total_exec_time)::numeric,2)::float8 AS "totalMs",
+        round(max(max_exec_time)::numeric,2)::float8 AS "maxMs"
+      FROM pg_stat_statements
+      WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+        AND query NOT ILIKE '%pg_stat_statements%'
+      GROUP BY 1 ORDER BY 1
+    `)
+    ).rows;
     if (connected)
       for (const u of users) {
         u.agent.destroy();
