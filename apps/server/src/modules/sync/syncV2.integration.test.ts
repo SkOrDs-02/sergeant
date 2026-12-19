@@ -5884,9 +5884,11 @@ describe("syncV2Pull — вотермарк транзакцій (міграці
           res,
         );
         expect(res.statusCode).toBe(200);
-        return (res.body as { ops: Array<{ id: number }> }).ops.map(
-          (o) => o.id,
-        );
+        const body = res.body as {
+          ops: Array<{ id: number }>;
+          held_back?: boolean;
+        };
+        return { ids: body.ops.map((o) => o.id), heldBack: body.held_back };
       };
 
       const long = await testPool.connect();
@@ -5934,14 +5936,16 @@ describe("syncV2Pull — вотермарк транзакцій (міграці
         // Довга транзакція ще відкрита: короткий оп вже закомічений, але
         // pull його не віддає, бо він новіший за найстарішу активну.
         const first = await pull(0);
-        expect(first).not.toContain(shortId);
-        const cursor = Math.max(0, ...first);
+        expect(first.ids).not.toContain(shortId);
+        expect(first.heldBack).toBe(true);
+        const cursor = Math.max(0, ...first.ids);
 
         await long.query("COMMIT");
 
         // Клієнт тягне від свого курсора, як справжній: мусить отримати обидва.
         const second = await pull(cursor);
-        expect(second).toEqual([longId, shortId]);
+        expect(second.ids).toEqual([longId, shortId]);
+        expect(second.heldBack).toBeUndefined();
       } finally {
         await long.query("ROLLBACK").catch(() => {});
         long.release();

@@ -260,7 +260,9 @@ describe("syncV2Stream handler — handshake & replay", () => {
 
     const [sql, params] = pool.query.mock.calls[0]!;
     expect(sql).toContain("octet_length(row::text)");
-    expect(params).toHaveLength(5);
+    // SSE не потребує ознаки held_back, яку використовує HTTP pull.
+    expect(params).toHaveLength(6);
+    expect(params[5]).toBe(false);
     const caughtUpFrame = res.writes[res.writes.length - 1];
     expect(caughtUpFrame).toContain('"truncated":true');
   });
