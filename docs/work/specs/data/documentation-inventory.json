@@ -4771,6 +4771,20 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/k6.json"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-dec19.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-dec19.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-dec19.json"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-split.json",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-split.json",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/lifecycle-split.json"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md",
       "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md",
       "action": "keep",
