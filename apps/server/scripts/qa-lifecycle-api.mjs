@@ -12,6 +12,16 @@ assert(
 process.on("disconnect", () => process.exit(0));
 const { createApp } = await import("../src/app.ts");
 const { pool } = await import("../src/db.ts");
+const { connectRedis, getRedis } = await import("../src/lib/redis.ts");
+if (process.env.REDIS_URL) {
+  assert(new URL(process.env.REDIS_URL).hostname === "127.0.0.1");
+  connectRedis();
+  const client = getRedis();
+  assert(client);
+  if (client.status !== "ready")
+    await once(client, "ready", { signal: AbortSignal.timeout(15000) });
+  assert.equal(await client.ping(), "PONG");
+}
 const server = createApp().listen(0, "127.0.0.1");
 server.keepAliveTimeout = 90000;
 await once(server, "listening");
@@ -74,6 +84,11 @@ function cpuSummary({ nodes }) {
   return { total, top: [...hits].sort((a, b) => b[1] - a[1]).slice(0, 15) };
 }
 process.on("message", async (command) => {
+  if (command === "evalCount") {
+    const info = await getRedis().info("commandstats");
+    process.send(Number(info.match(/cmdstat_eval:calls=(\d+)/)?.[1] ?? 0));
+    return;
+  }
   if (command === "begin") {
     await profiler?.post("Profiler.start");
     sample = {

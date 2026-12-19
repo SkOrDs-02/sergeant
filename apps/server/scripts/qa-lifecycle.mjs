@@ -9,10 +9,20 @@ import { Agent, get } from "node:http";
 import { fork } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { parseArgs } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 
 const {
   positionals,
-  values: { cold, cookies, poolSize, profile, replicas, repeat },
+  values: {
+    cold,
+    cookies,
+    poolSize,
+    profile,
+    replicas,
+    repeat,
+    redis,
+    holdBack,
+  },
 } = parseArgs({
   allowPositionals: true,
   options: {
@@ -22,11 +32,13 @@ const {
     profile: { type: "boolean", default: false },
     replicas: { type: "string", default: "1" },
     repeat: { type: "string", default: "1" },
+    redis: { type: "boolean", default: false },
+    holdBack: { type: "boolean", default: false },
   },
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
@@ -43,6 +55,7 @@ if (replicas !== "1")
   );
 const peak = Number(positionals[1] ?? count);
 const peaks = [];
+const deferred = { users: 0, retries: 0 };
 for (const n of [count, peak])
   assert(Number.isInteger(n) && n > 0 && n <= count && count <= 1000);
 for (const key of Object.keys(process.env)) {
@@ -72,6 +85,7 @@ const users = Array.from({ length: count }, (_, i) => ({
   password: randomBytes(24).toString("hex"),
 }));
 let stage;
+let redisContainer;
 const servers = [];
 // Для p95 об’єднуємо вихідні виміри, а не перцентилі різних процесів.
 function aggregate(reports) {
@@ -301,6 +315,16 @@ async function run() {
     "expected empty database",
   );
   await pool.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+  if (redis) {
+    const { GenericContainer } = await import("testcontainers");
+    const password = randomBytes(32).toString("hex");
+    redisContainer = await new GenericContainer("redis:7-alpine")
+      .withCommand(["redis-server", "--requirepass", password, "--save", ""])
+      .withExposedPorts(6379)
+      .start();
+    assert(["localhost", "127.0.0.1"].includes(redisContainer.getHost()));
+    process.env.REDIS_URL = `redis://:${password}@127.0.0.1:${redisContainer.getMappedPort(6379)}`;
+  }
   const origins = [];
   for (let i = 0; i < Number(replicas); i++) {
     const server = fork(
@@ -369,6 +393,9 @@ async function run() {
     }
     const retry = [];
     await pool.query("SELECT pg_stat_statements_reset()");
+    const evalStart = redis
+      ? await responseFromApi(servers[0], "evalCount")
+      : 0;
     await Promise.all(
       servers.map((server) => responseFromApi(server, "begin")),
     );
@@ -395,11 +422,17 @@ async function run() {
       servers.map((server) => responseFromApi(server, "end")),
     );
     const stats = aggregate(reports);
+    if (redis) {
+      stats.redisEvalCalls =
+        (await responseFromApi(servers[0], "evalCount")) - evalStart;
+      assert(stats.redisEvalCalls > 0, "Redis limiter inactive");
+    }
     // З контейнера виходять тільки агрегати, без текстів запитів і параметрів.
     stats.sql = (
       await pool.query(`
       SELECT CASE
         WHEN query ILIKE '%sync_op_log%' THEN 'sync'
+        WHEN query ILIKE 'DELETE FROM rate_limit_buckets%' THEN 'rate-cleanup'
         WHEN query ILIKE '%rate_limit_buckets%' THEN 'rate'
         WHEN query ILIKE '%sync_audit_log%' THEN 'audit'
         WHEN query ILIKE '%deletion_requested_at%' THEN 'deletion'
@@ -442,27 +475,70 @@ async function run() {
       client_ts: new Date().toISOString(),
       idempotency_key: randomUUID(),
     };
-    const result = await call(
-      u,
-      "edit",
-      "/api/v2/sync/push",
-      { ops: [edit] },
-      u.b,
-      "b",
-    );
-    assert(result.accepted === 1, "edit failed");
-    const sync = await call(
-      u,
-      "returnSync",
-      "/api/v2/sync/pull?since=0&limit=500",
-      undefined,
-      u.a,
-    );
+    // У контрольному прогоні фіксуємо xmin до запису першого бюджету.
+    const blocker = holdBack && u.i === 0 ? await pool.connect() : null;
+    let sync;
+    try {
+      if (blocker) {
+        await blocker.query("BEGIN");
+        await blocker.query("SELECT pg_current_xact_id()");
+      }
+      const result = await call(
+        u,
+        "edit",
+        "/api/v2/sync/push",
+        { ops: [edit] },
+        u.b,
+        "b",
+      );
+      assert(result.accepted === 1, "edit failed");
+      sync = await call(
+        u,
+        "returnSync",
+        "/api/v2/sync/pull?since=0&limit=500",
+        undefined,
+        u.a,
+      );
+      if (blocker) {
+        assert.equal(sync.held_back, true, "watermark did not defer budget");
+        assert(
+          !sync.ops.some(
+            (o) =>
+              o.table === item.table && o.row?.data_json?.limit === 2500 + u.i,
+          ),
+          "budget visible before watermark",
+        );
+      }
+    } finally {
+      if (blocker) {
+        try {
+          await blocker.query("ROLLBACK");
+        } finally {
+          blocker.release();
+        }
+      }
+    }
+    // Як і syncEngineReader, не вважаємо сторінку з held_back завершеною.
+    // Повторюємо лише явно відкладене читання, поза вимірами піка.
+    if (sync.held_back === true) deferred.users++;
+    for (const ms of [50, 100, 200, 400, 800]) {
+      if (sync.held_back !== true) break;
+      deferred.retries++;
+      await delay(ms);
+      sync = await call(
+        u,
+        "returnSyncDeferred",
+        "/api/v2/sync/pull?since=0&limit=500",
+        undefined,
+        u.a,
+      );
+    }
+    assert(sync.held_back !== true, "reverse sync still held back");
     const budget = sync.ops.filter((o) => o.table === item.table).at(-1);
     assert(
       budget?.row?.id === edit.row.id &&
         budget.row.data_json.limit === 2500 + u.i,
-      "reverse sync",
+      "reverse sync: budget missing or wrong without held_back",
     );
   });
   await phase("delete", 4, async (u) => {
@@ -532,7 +608,11 @@ try {
 } finally {
   for (const u of users) u.agent?.destroy();
   for (const server of servers) if (server.connected) server.disconnect();
-  await shutdownIntegrationHarness();
+  try {
+    await redisContainer?.stop();
+  } finally {
+    await shutdownIntegrationHarness();
+  }
   const metrics = {};
   for (const [name, values] of Object.entries(times)) {
     values.sort((a, b) => a - b);
@@ -550,6 +630,9 @@ try {
       count,
       peak,
       cookies,
+      redis,
+      holdBack,
+      deferred,
       peaks,
       completed,
       metrics,
