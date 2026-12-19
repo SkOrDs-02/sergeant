@@ -80,6 +80,7 @@ export type FinykPrefsState = PrefsState;
 
 interface Meta {
   floor: number;
+  scalarFloor?: number;
   ts: Record<string, number>;
   /** Тег пристрою, що поставив мітку (тайбрейк рівних `ts`). */
   dv: Record<string, string>;
@@ -101,6 +102,14 @@ export function readMeta(prefs: Json): Meta {
   if (!isObj(raw)) return meta;
   if (typeof raw["floor"] === "number" && Number.isFinite(raw["floor"]))
     meta.floor = raw["floor"];
+  const scalarFloor = raw["scalarFloor"];
+  if (
+    typeof scalarFloor === "number" &&
+    Number.isFinite(scalarFloor) &&
+    scalarFloor >= 0 &&
+    scalarFloor <= meta.floor
+  )
+    meta.scalarFloor = scalarFloor;
   if (isObj(raw["ts"])) {
     for (const [k, v] of Object.entries(raw["ts"])) {
       if (typeof v === "number" && Number.isFinite(v)) meta.ts[k] = v;
@@ -114,10 +123,17 @@ export function readMeta(prefs: Json): Meta {
   return meta;
 }
 
+const isScalar = (key: string) => key === "s:plan" || key === "s:bal";
+
 function writeMeta(prefs: Json, meta: Meta): void {
   const entries = Object.entries(meta.ts);
   if (entries.length > FINYK_PREFS_META_MAX) {
-    entries.sort((a, b) => b[1] - a[1]);
+    // Дві скалярні мітки завжди лишаються в межах ліміту. Для старого
+    // запису зберігаємо попередню межу, бо його мітки вже могли зникнути.
+    meta.scalarFloor ??= meta.floor;
+    entries.sort(
+      (a, b) => Number(isScalar(b[0])) - Number(isScalar(a[0])) || b[1] - a[1],
+    );
     const dropped = entries.slice(FINYK_PREFS_META_MAX);
     for (const [, t] of dropped) meta.floor = Math.max(meta.floor, t);
     const kept = entries.slice(0, FINYK_PREFS_META_MAX);
@@ -128,7 +144,7 @@ function writeMeta(prefs: Json, meta: Meta): void {
       ),
     );
   }
-  prefs[FINYK_PREFS_META_KEY] = { floor: meta.floor, ts: meta.ts, dv: meta.dv };
+  prefs[FINYK_PREFS_META_KEY] = meta;
 }
 
 /** `prefs_json` без службового `_sync` (для журналу й клієнтів). */
@@ -194,7 +210,8 @@ export function mergeFinykPrefsDelta(
 
   let droppedByFloor = 0;
   const accepts = (key: string): boolean => {
-    if (!(opTsMs > meta.floor)) {
+    const floor = isScalar(key) ? (meta.scalarFloor ?? meta.floor) : meta.floor;
+    if (!(opTsMs > floor)) {
       droppedByFloor += 1;
       return false;
     }
@@ -359,6 +376,18 @@ export function mergeFinykPrefsDelta(
       if (tomb(id)) {
         create = undefined;
       } else if (cur && cur.createdAt === id) {
+        // Два пристрої перестворили рахунок в одну мілісекунду.
+        // clear стосувався старої ідентичності. Початкову суму вирішує
+        // мітка створення, пізнішу правку суми та коригування зберігаємо.
+        if (d.clear) {
+          const previous = ctsOf(id);
+          if (opTsMs === previous.ts && tag === previous.dv) return undefined;
+          if (!accepts(`ca:${id}`)) return undefined;
+          stamp(`ca:${id}`);
+          // Ручна правка вже бачила цей рахунок навіть за відсталого годинника.
+          if (meta.ts[`cm:${id}`] !== undefined) return undefined;
+          return { baseCreatedAt: id, amount: create.initialAmount };
+        }
         // Той самий рахунок: `create` розкладається на правки (ідемпотентно).
         amountEdit = create.initialAmount;
         editId = id;

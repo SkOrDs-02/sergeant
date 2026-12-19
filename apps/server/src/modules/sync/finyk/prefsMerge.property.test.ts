@@ -162,7 +162,7 @@ function edit(
       p["cashOnHand"] = {
         initialAmount: pick % 9_000,
         // Ідентичність рахунку різна на кожному пристрої: збіг `createdAt` до
-        // мілісекунди на двох пристроях окремо зафіксовано it.fails нижче.
+        // мілісекунди на двох пристроях окремо перевірено тестом нижче.
         createdAt: ts * 10 + device,
         adjustments: [],
         countAsExpenseTxIds: [],
@@ -318,33 +318,43 @@ describe("злиття finyk_prefs: конкурентні опи кількох
     );
   });
 
-  // Знахідка: два пристрої в ту саму мілісекунду перестворюють готівку
-  // (clear старого + create з однаковим `createdAt`). Другий оп бачить «той
-  // самий рахунок», але гілка правок пропускає його через `d.clear`, тож сума
-  // залежить від порядку прибуття, а не від тега пристрою, як для інших
-  // рівних міток. Збіг до мілісекунди малоймовірний, виправлення зачіпає
-  // семантику злиття готівки, тому лишається відкритим.
-  it.fails(
-    "рівночасне перестворення готівки двома пристроями не залежить від порядку",
-    () => {
-      const recreate = (amount: number, tag: string): Op => ({
-        delta: {
-          v: 2,
-          cash: {
-            clear: true,
-            baseCreatedAt: BASE_CASH_CREATED,
-            create: { initialAmount: amount, createdAt: 1_001 },
-          },
+  it("рівночасне перестворення готівки двома пристроями не залежить від порядку", () => {
+    const recreate = (amount: number, tag: string): Op => ({
+      delta: {
+        v: 2,
+        cash: {
+          clear: true,
+          baseCreatedAt: BASE_CASH_CREATED,
+          create: { initialAmount: amount, createdAt: 1_001 },
         },
-        ts: 1_001,
-        tag: deviceTag(tag),
-      });
-      const a = recreate(0, "device-a");
-      const b = recreate(1, "device-b");
-      const { state } = serverBase();
-      expect(visible(applyAll(state, [a, b]))).toBe(
-        visible(applyAll(state, [b, a])),
-      );
-    },
-  );
+      },
+      ts: 1_001,
+      tag: deviceTag(tag),
+    });
+    const a = recreate(0, "device-a");
+    const b = recreate(1, "device-b");
+    const { state } = serverBase();
+    const winner = a.tag > b.tag ? a : b;
+    const loser = winner === a ? b : a;
+    const merged = applyAll(state, [loser, winner, loser]);
+    expect(merged.prefs["cashOnHand"]).toMatchObject({
+      initialAmount: winner === a ? 0 : 1,
+    });
+    const edit: Op = {
+      delta: { v: 2, cash: { baseCreatedAt: 1001, amount: 123 } },
+      ts: 1002,
+      tag: deviceTag("phone"),
+    };
+    expect(
+      applyAll(state, [loser, edit, winner]).prefs["cashOnHand"],
+    ).toMatchObject({ initialAmount: 123 });
+    expect(
+      applyAll(state, [loser, { ...edit, ts: 999 }, winner, winner]).prefs[
+        "cashOnHand"
+      ],
+    ).toMatchObject({ initialAmount: 123 });
+    expect(visible(applyAll(state, [a, b]))).toBe(
+      visible(applyAll(state, [b, a])),
+    );
+  });
 });
