@@ -114,37 +114,67 @@ describe("великі finyk_prefs", () => {
     expect(rules.filter((r) => r.categoryId === "cafe")).toHaveLength(1);
   });
 
-  // Знахідка: обрізка міток ставить `floor` рівно на мітку великого опа, бо
-  // відкинуті мітки мають ту саму мітку часу. Після цього БУДЬ-ЯКА правка
-  // іншого пристрою, зроблена на мить раніше (звичайна конкурентність), мовчки
-  // відкидається цілком, навіть коли торкається не повʼязаного поля (план).
-  // Виправлення змінює політику обрізки міток, тож лишається відкритим.
-  it.fails(
-    "конкурентна правка плану іншим пристроєм на секунду раніше за великий оп не губиться",
-    () => {
-      const cols = bigColumns(FINYK_PREFS_META_MAX + 1, 0);
-      const big = mergeFinykPrefsDelta(
-        EMPTY,
-        deltaFrom(emptyPrefsColumns(), cols),
-        T0,
-        deviceTag("importer"),
-      ).state;
-      const planEdit = deltaFrom(emptyPrefsColumns(), {
-        ...emptyPrefsColumns(),
-        monthlyPlanJson: JSON.stringify({ income: 5_000 }),
-      });
+  it("обрізка зберігає план і баланс та не відкриває старі записи для запізнілих правок", () => {
+    const scalars = { monthlyPlanJson: '{"income":42}', showBalance: false };
+    const initial = mergeFinykPrefsDelta(
+      EMPTY,
+      { v: 2, scalars },
+      T0 - 100,
+    ).state;
+    const imported = mergeFinykPrefsDelta(
+      initial,
+      deltaFrom(emptyPrefsColumns(), bigColumns(FINYK_PREFS_META_MAX + 1, 0)),
+      T0,
+    ).state;
+    const meta = readMeta(imported.prefs);
+    expect(Object.keys(meta.ts)).toHaveLength(FINYK_PREFS_META_MAX);
+    expect(meta.ts["s:plan"]).toBe(T0 - 100);
+    expect(meta.ts["s:bal"]).toBe(T0 - 100);
+    const edit = {
+      v: 2,
+      scalars: { monthlyPlanJson: "{}", showBalance: true },
+    } as const;
+    expect(mergeFinykPrefsDelta(imported, edit, T0 - 200).state).toMatchObject(
+      scalars,
+    );
+    expect(mergeFinykPrefsDelta(imported, edit, T0 - 50).state).toMatchObject(
+      edit.scalars,
+    );
+    const old = {
+      ...initial,
+      prefs: { _sync: { floor: T0 - 100, ts: {}, dv: {} } },
+    };
+    const upgraded = mergeFinykPrefsDelta(
+      old,
+      deltaFrom(emptyPrefsColumns(), bigColumns(FINYK_PREFS_META_MAX + 1, 0)),
+      T0,
+    ).state;
+    expect(mergeFinykPrefsDelta(upgraded, edit, T0 - 100).droppedByFloor).toBe(
+      2,
+    );
+  });
 
-      const after = mergeFinykPrefsDelta(
-        big,
-        planEdit,
-        T0 - 1_000,
-        deviceTag("phone"),
-      );
+  it("конкурентна правка плану іншим пристроєм на секунду раніше за великий оп не губиться", () => {
+    const cols = bigColumns(FINYK_PREFS_META_MAX + 1, 0);
+    const big = mergeFinykPrefsDelta(
+      EMPTY,
+      deltaFrom(emptyPrefsColumns(), cols),
+      T0,
+      deviceTag("importer"),
+    ).state;
+    const planEdit = deltaFrom(emptyPrefsColumns(), {
+      ...emptyPrefsColumns(),
+      monthlyPlanJson: JSON.stringify({ income: 5_000 }),
+    });
 
-      expect(after.droppedByFloor).toBe(0);
-      expect(after.state.monthlyPlanJson).toBe(
-        JSON.stringify({ income: 5_000 }),
-      );
-    },
-  );
+    const after = mergeFinykPrefsDelta(
+      big,
+      planEdit,
+      T0 - 1_000,
+      deviceTag("phone"),
+    );
+
+    expect(after.droppedByFloor).toBe(0);
+    expect(after.state.monthlyPlanJson).toBe(JSON.stringify({ income: 5_000 }));
+  });
 });
