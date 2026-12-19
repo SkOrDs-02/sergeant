@@ -100,6 +100,8 @@ process.on("message", async (command) => {
     waits.sort((a, b) => a - b);
     process.send({
       ...stats,
+      times,
+      waits,
       elu,
       checkouts: waits.length,
       poolSize: pool.options.max,

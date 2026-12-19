@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 
 const {
   positionals,
-  values: { cold, cookies, poolSize, profile },
+  values: { cold, cookies, poolSize, profile, replicas, repeat },
 } = parseArgs({
   allowPositionals: true,
   options: {
@@ -20,15 +20,27 @@ const {
     cookies: { type: "boolean", default: false },
     poolSize: { type: "string" },
     profile: { type: "boolean", default: false },
+    replicas: { type: "string", default: "1" },
+    repeat: { type: "string", default: "1" },
   },
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--profile]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
 const count = Number(positionals[0] ?? 5);
+assert(
+  /^[1-4]$/.test(replicas) && Number(replicas) <= count,
+  "replicas must be 1..4 and <= count",
+);
+assert(/^[1-5]$/.test(repeat), "repeat must be 1..5");
+if (replicas !== "1")
+  assert(
+    poolSize && Number(poolSize) * Number(replicas) <= 60,
+    "Specify --poolSize per replica, total <= 60",
+  );
 const peak = Number(positionals[1] ?? count);
 const peaks = [];
 for (const n of [count, peak])
@@ -59,8 +71,37 @@ const users = Array.from({ length: count }, (_, i) => ({
   email: "qa.mass." + i + "@example.com",
   password: randomBytes(24).toString("hex"),
 }));
-let server, base, stage;
-function responseFromApi(command) {
+let stage;
+const servers = [];
+// Для p95 об’єднуємо вихідні виміри, а не перцентилі різних процесів.
+function aggregate(reports) {
+  const replicas = reports.map(
+    ({ times: _times, waits: _waits, ...stats }) => stats,
+  );
+  if (replicas.length === 1) return replicas[0];
+  function p95(field) {
+    const values = reports.flatMap((r) => r[field]).sort((a, b) => a - b);
+    return values.length
+      ? Number(values[Math.ceil(values.length * 0.95) - 1].toFixed(2))
+      : null;
+  }
+  const statuses = {};
+  for (const r of replicas)
+    for (const [code, n] of Object.entries(r.statuses))
+      statuses[code] = (statuses[code] ?? 0) + n;
+  const sum = (key) => replicas.reduce((total, r) => total + r[key], 0);
+  return {
+    replicas,
+    received: sum("received"),
+    closed: sum("closed"),
+    statuses,
+    checkouts: sum("checkouts"),
+    poolSize: sum("poolSize"),
+    serverP95ms: p95("times"),
+    acquireP95ms: p95("waits"),
+  };
+}
+function responseFromApi(server, command) {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => fail(Error("API IPC timeout")), 90000);
     function cleanup() {
@@ -90,7 +131,7 @@ const times = {},
 function connectedPull(u, path, headers, expectReuse) {
   return new Promise((resolve, reject) => {
     const request = get(
-      base + path,
+      u.base + path,
       { agent: u.agent, headers, signal: AbortSignal.timeout(60000) },
       (response) => {
         let body = "";
@@ -134,7 +175,7 @@ async function call(
   const start = performance.now();
   const res = u.agent
     ? await connectedPull(u, path, headers, !cold && name !== "warm")
-    : await fetch(base + path, {
+    : await fetch(u.base + path, {
         method,
         headers,
         body: JSON.stringify(body),
@@ -260,14 +301,18 @@ async function run() {
     "expected empty database",
   );
   await pool.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
-  const { purgeUserData } = await import("../src/modules/me/dataRights.ts");
-  server = fork(
-    new URL("./qa-lifecycle-api.mjs", import.meta.url),
-    profile ? ["--profile"] : [],
-  );
-  const port = await responseFromApi();
-  assert(Number.isInteger(port) && port > 0 && port <= 65535);
-  base = "http://127.0.0.1:" + port;
+  const origins = [];
+  for (let i = 0; i < Number(replicas); i++) {
+    const server = fork(
+      new URL("./qa-lifecycle-api.mjs", import.meta.url),
+      profile ? ["--profile"] : [],
+    );
+    servers.push(server);
+    const port = await responseFromApi(server);
+    assert(Number.isInteger(port) && port > 0 && port <= 65535);
+    origins.push("http://127.0.0.1:" + port);
+  }
+  for (const u of users) u.base = origins[u.i % origins.length];
   await phase("register", 4, async (u) => {
     u.a = await call(u, "signup", "/api/auth/sign-up/email", {
       email: u.email,
@@ -306,20 +351,28 @@ async function run() {
     assert(u.a !== u.b, "independent sessions");
     await pull(u, "pull");
   });
-  for (const width of [...new Set([50, 200, peak].filter((n) => n <= peak))]) {
+  const widths = [50, 200]
+    .filter((n) => n < peak)
+    .concat(Array(Number(repeat)).fill(peak));
+  let round = 0;
+  for (const width of widths) {
     const connected = width === peak;
+    if (connected) round++;
+    const suffix = round > 1 ? "_" + round : "";
     if (connected) {
       for (const u of users)
         u.agent = new Agent({ keepAlive: true, maxSockets: 1 });
       if (!cold)
-        await phase("warm", 25, async (u) => {
+        await phase("warm" + suffix, 25, async (u) => {
           await pull(u, "warm");
         });
     }
     const retry = [];
     await pool.query("SELECT pg_stat_statements_reset()");
-    await responseFromApi("begin");
-    const label = "peak" + width;
+    await Promise.all(
+      servers.map((server) => responseFromApi(server, "begin")),
+    );
+    const label = "peak" + width + suffix;
     const begin = performance.now();
     await phase(label, width, async (u) => {
       try {
@@ -338,7 +391,10 @@ async function run() {
       }
     });
     const elapsedMs = Math.round(performance.now() - begin);
-    const stats = await responseFromApi("end");
+    const reports = await Promise.all(
+      servers.map((server) => responseFromApi(server, "end")),
+    );
+    const stats = aggregate(reports);
     // З контейнера виходять тільки агрегати, без текстів запитів і параметрів.
     stats.sql = (
       await pool.query(`
@@ -363,6 +419,7 @@ async function run() {
         delete u.agent;
       }
     peaks.push({
+      label,
       width,
       mode: connected ? (cold ? "cold" : "warm") : "pool",
       attempted: count,
@@ -426,6 +483,7 @@ async function run() {
     (await dbCount("SELECT count(*) n FROM session")) === 0,
     "sessions not revoked",
   );
+  const { purgeUserData } = await import("../src/modules/me/dataRights.ts");
   assert((await purgeUserData(pool, users[0].id)) === null, "premature purge");
   // Імітуємо сплив вікна лише для створених тут ID в одноразовій БД.
   const aged = await pool.query(
@@ -473,7 +531,7 @@ try {
   );
 } finally {
   for (const u of users) u.agent?.destroy();
-  if (server?.connected) server.disconnect();
+  for (const server of servers) if (server.connected) server.disconnect();
   await shutdownIntegrationHarness();
   const metrics = {};
   for (const [name, values] of Object.entries(times)) {
