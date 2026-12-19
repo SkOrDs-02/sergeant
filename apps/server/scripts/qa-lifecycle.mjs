@@ -8,11 +8,21 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Agent, get } from "node:http";
 import { fork } from "node:child_process";
 import { strict as assert } from "node:assert";
+import { parseArgs } from "node:util";
 
-const count = Number(process.argv[2] ?? 5);
-const peak = Number(process.argv[3] ?? count);
-const cold = process.argv.includes("--cold");
-const cookies = process.argv.includes("--cookies");
+const {
+  positionals,
+  values: { cold, cookies },
+} = parseArgs({
+  allowPositionals: true,
+  options: {
+    cold: { type: "boolean", default: false },
+    cookies: { type: "boolean", default: false },
+  },
+});
+assert(positionals.length <= 2, "Expected [count] [peak] [--cold] [--cookies]");
+const count = Number(positionals[0] ?? 5);
+const peak = Number(positionals[1] ?? count);
 const peaks = [];
 for (const n of [count, peak])
   assert(Number.isInteger(n) && n > 0 && n <= count && count <= 1000);
