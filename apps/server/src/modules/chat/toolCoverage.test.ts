@@ -64,9 +64,12 @@ describe("покриття реєстру інструментів кейсам�
         `${c.name}: ланцюжок довший за три ходи`,
       ).toBeLessThanOrEqual(2);
       for (const turn of turns) {
-        expect(turn.accept.length, `${c.name}: хід без accept`).toBeGreaterThan(
-          0,
-        );
+        if (turn.expectNoWrite) expect(turn.accept).toEqual([]);
+        else
+          expect(
+            turn.accept.length,
+            `${c.name}: хід без accept`,
+          ).toBeGreaterThan(0);
         expect(
           turn.result.length,
           `${c.name}: хід без tool_result`,

@@ -6,6 +6,7 @@
  * тут почервоніло при валідному маніфесті, зламали ми, а не постачальник.
  */
 
+import { clientToolInput } from "../clientToolInput.js";
 import { isStateMutatingTool } from "@sergeant/shared";
 import { SYSTEM_PREFIX } from "../tools.js";
 import type { ToolCase } from "../toolSelectionCases/index.js";
@@ -86,12 +87,18 @@ export function replayCase(
 
   recorded.turns.forEach((turn, index) => {
     if (turn.fedResult !== null) context += `\n${turn.fedResult}`;
-    const picked = pickedFrom(turn.blocks);
+    // Оцінюємо ті аргументи, які отримує клієнт. Сирі блоки касети лишаються без змін.
+    const delivered = turn.blocks.map((block) =>
+      block.type === "tool_use"
+        ? { ...block, input: clientToolInput(block.name, block.input) }
+        : block,
+    );
+    const picked = pickedFrom(delivered);
     pickedByTurn.push(picked);
     hallucinated.push(...hallucinatedIds(turn.blocks, context));
     argViolations.push(
-      ...schemaViolations(turn.blocks),
-      ...expectedArgViolations(toolCase, turn.blocks),
+      ...schemaViolations(delivered),
+      ...expectedArgViolations(toolCase, delivered),
     );
     const expected = expectedTurns[index - 1];
     turnHits.push(
