@@ -49,7 +49,7 @@ export function ReplaceCatalogSheet({
     >
       <WorkoutCatalogSection
         {...catalog}
-        mode="log"
+        mode="replace"
         handleExerciseInListClick={onPick}
       />
     </Sheet>

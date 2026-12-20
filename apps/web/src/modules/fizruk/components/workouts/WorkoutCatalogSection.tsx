@@ -46,7 +46,7 @@ const LOCATION_OPTIONS: ReadonlyArray<{
 ];
 
 type WorkoutCatalogSectionProps = {
-  mode: "log" | "catalog";
+  mode: "log" | "catalog" | "replace";
   q: string;
   setQ: Dispatch<SetStateAction<string>>;
   equipmentFilter: string[];
@@ -258,6 +258,12 @@ export function WorkoutCatalogSection({
         </ul>
       </Sheet>
 
+      {mode === "replace" && (
+        <p className="text-style-body text-muted mb-2 leading-relaxed">
+          Розкрий групу й обери вправу на заміну. Щоб переглянути мʼязи й
+          обладнання, відкрий «Деталі вправи».
+        </p>
+      )}
       {mode === "log" && (
         <p className="text-style-body text-muted mb-2 leading-relaxed">
           Розкрий групу й тапни по вправі: вона додасться в тренування. «Деталі
@@ -425,7 +431,7 @@ export function WorkoutCatalogSection({
                             </div>
                           </button>
 
-                          {mode === "log" && (
+                          {mode !== "catalog" && (
                             <button
                               type="button"
                               className="shrink-0 w-12 min-h-[48px] flex items-center justify-center border-l border-line text-muted hover:text-text hover:bg-panelHi transition-colors"
