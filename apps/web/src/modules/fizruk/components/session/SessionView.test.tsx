@@ -195,13 +195,14 @@ describe("SessionView — list", () => {
       screen.getByRole("menuitem", { name: "Обʼєднати в суперсет" }),
     );
     fireEvent.click(screen.getByRole("checkbox", { name: /Жим лежачи/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Присідання/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Тяга штанги/ }));
     fireEvent.click(screen.getByRole("button", { name: /Суперсет \(2\/3\)/ }));
     expect(updateWorkout).toHaveBeenCalledWith("w1", {
+      items: [workout().items[0], workout().items[2], workout().items[1]],
       groups: [
         expect.objectContaining({
           type: "superset",
-          itemIds: ["a", "b"],
+          itemIds: ["a", "c"],
           restSec: 60,
         }),
       ],
@@ -524,6 +525,7 @@ describe("SessionView — групи вправ", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Жим лежачи/ }));
     fireEvent.click(screen.getByRole("button", { name: /Коло \(2\/3\)/ }));
     expect(updateWorkout).toHaveBeenCalledWith("w1", {
+      items: workout().items,
       groups: [
         expect.objectContaining({ type: "circuit", itemIds: ["a", "b"] }),
       ],

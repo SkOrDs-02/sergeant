@@ -16,6 +16,26 @@ const ex = (id: string) =>
   }) as never;
 
 describe("buildTemplateWorkout", () => {
+  it("збирає розділені групи без втрати інших вправ", () => {
+    const w = buildTemplateWorkout(
+      {
+        groups: [
+          { id: "g", type: "superset", exerciseIds: ["e", "a"] },
+          { id: "h", type: "circuit", exerciseIds: ["d", "b"] },
+        ],
+      },
+      ["a", "b", "c", "d", "e", "f"].map(ex),
+    );
+    expect(w.items.map((i) => i.exerciseId)).toEqual([
+      "a",
+      "e",
+      "b",
+      "d",
+      "c",
+      "f",
+    ]);
+  });
+
   it("нумерує суперсет за новим порядком вправ після редагування шаблону", () => {
     const w = buildTemplateWorkout(
       { groups: [{ id: "g", type: "superset", exerciseIds: ["a", "b"] }] },
