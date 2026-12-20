@@ -39,6 +39,8 @@ export interface SwipeToActionProps {
    * якщо це рядок; інакше кнопка не показується.
    */
   rightActionLabel?: string | undefined;
+  /** Вимкни дубль, якщо рядок уже має власну кнопку дії. */
+  showDesktopActions?: boolean | undefined;
   leftActionLabel?: string | undefined;
 }
 
@@ -72,6 +74,7 @@ function SwipeToActionImpl({
   disabled = false,
   showHint = false,
   hintText,
+  showDesktopActions = true,
   rightActionLabel,
   leftActionLabel,
 }: SwipeToActionProps) {
@@ -303,7 +306,7 @@ function SwipeToActionImpl({
         </div>
         {/* Дії для миші й клавіатури (де свайпу немає): з'являються на
           наведення/фокус рядка, на дотикових пристроях сховані. */}
-        {!disabled && (onSwipeLeft || onSwipeRight) && (
+        {showDesktopActions && !disabled && (onSwipeLeft || onSwipeRight) && (
           <div
             className={cn(
               "absolute inset-y-0 right-2 z-10 flex items-center gap-1",

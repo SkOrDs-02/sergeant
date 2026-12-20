@@ -20,6 +20,12 @@ import {
   trackEvent,
 } from "../../../core/observability/analytics";
 import { applyAutoMarkFromSignal } from "../lib/routineCounterStorage";
+import {
+  routineReadAwaitingData,
+  routineReadUserGeneration,
+  subscribeRoutineReadBoot,
+} from "../lib/readBootState";
+import { pendingRoutineReplay } from "../lib/sqliteWriter/index";
 import { recordRoutineMoment } from "../lib/routineMoments";
 
 export function handleRoutineAutoMarkSignal(detail: {
@@ -47,5 +53,40 @@ export function handleRoutineAutoMarkSignal(detail: {
 }
 
 export function useRoutineAutoMark(): void {
-  useEffect(() => onHubBus("routineAutoMark", handleRoutineAutoMarkSignal), []);
+  useEffect(() => {
+    const pending = new Map<
+      string,
+      Parameters<typeof handleRoutineAutoMarkSignal>[0]
+    >();
+    let generation = routineReadUserGeneration();
+    const flush = () => {
+      if (generation !== routineReadUserGeneration()) {
+        generation = routineReadUserGeneration();
+        pending.clear();
+        return;
+      }
+      if (!pending.size || routineReadAwaitingData()) return;
+      const replay = pendingRoutineReplay();
+      if (replay) {
+        const owner = generation;
+        void replay.then(() => {
+          if (owner === generation) flush();
+        });
+        return;
+      }
+      for (const signal of pending.values())
+        handleRoutineAutoMarkSignal(signal);
+      pending.clear();
+    };
+    const unsubscribeBoot = subscribeRoutineReadBoot(flush);
+    const unsubscribeBus = onHubBus("routineAutoMark", (signal) => {
+      pending.set(signal.source + signal.dayKey, signal);
+      flush();
+    });
+    return () => {
+      generation++;
+      unsubscribeBus();
+      unsubscribeBoot();
+    };
+  }, []);
 }

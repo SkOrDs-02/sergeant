@@ -5,16 +5,21 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoutineState } from "@sergeant/routine-domain";
+import { webKVStore } from "@shared/lib/storage/storage";
 import { STORAGE_KEYS } from "@sergeant/shared";
 
 const TODAY = "2026-01-10";
 
 const mocks = vi.hoisted(() => ({
   store: { current: null as unknown as RoutineState },
+  pendingReplay: vi.fn<() => Promise<void> | null>(() => null),
   trackEvent: vi.fn(),
   recordRoutineMoment: vi.fn(),
 }));
 
+vi.mock("./sqliteWriter/index", () => ({
+  pendingRoutineReplay: mocks.pendingReplay,
+}));
 vi.mock("./routineStorage", () => ({
   loadRoutineState: () => mocks.store.current,
   saveRoutineState: (s: RoutineState) => {
@@ -41,6 +46,13 @@ import {
   handleRoutineAutoMarkSignal,
   useRoutineAutoMark,
 } from "../hooks/useRoutineAutoMark";
+import {
+  expectRoutineReadBootNow,
+  markRoutineReadBootStarted,
+  settleRoutineReadBoot,
+  resetRoutineReadBootForUserChange,
+  __resetRoutineReadBootStateForTests,
+} from "./readBootState";
 import { renderHook } from "@testing-library/react";
 import {
   noteManualCompletionChange,
@@ -104,6 +116,76 @@ describe("stepHabitCounter", () => {
 });
 
 describe("автовідмітка", () => {
+  it("чекає повернення звички з журналу після початкового читання", async () => {
+    const disk = mocks.store.current;
+    mocks.store.current = seed({ habits: [] });
+    const replay = Promise.resolve();
+    mocks.pendingReplay.mockReturnValueOnce(replay);
+    const { unmount } = renderHook(() => useRoutineAutoMark());
+    emitHubBus("routineAutoMark", { source: "fizruk_workout", dayKey: TODAY });
+    mocks.store.current = disk;
+    await replay;
+    expect(mocks.store.current.completions["gym"]).toEqual([TODAY]);
+    unmount();
+  });
+
+  it("не губить подію між очікуванням і стартом читання", () => {
+    expectRoutineReadBootNow();
+    const { unmount } = renderHook(() => useRoutineAutoMark());
+    try {
+      emitHubBus("routineAutoMark", {
+        source: "fizruk_workout",
+        dayKey: TODAY,
+      });
+      markRoutineReadBootStarted();
+      expect(mocks.recordRoutineMoment).not.toHaveBeenCalled();
+      settleRoutineReadBoot();
+      expect(mocks.store.current.completions["gym"]).toEqual([TODAY]);
+    } finally {
+      unmount();
+      __resetRoutineReadBootStateForTests();
+    }
+  });
+
+  it("після читання диска обробляє ранню подію лише раз", () => {
+    const disk = mocks.store.current;
+    mocks.store.current = seed({ habits: [] });
+    markRoutineReadBootStarted();
+    const { unmount } = renderHook(() => useRoutineAutoMark());
+    try {
+      emitHubBus("routineAutoMark", {
+        source: "fizruk_workout",
+        dayKey: TODAY,
+      });
+      expect(mocks.recordRoutineMoment).not.toHaveBeenCalled();
+      mocks.store.current = disk;
+      settleRoutineReadBoot();
+      expect(mocks.store.current.completions["gym"]).toEqual([TODAY]);
+      expect(mocks.recordRoutineMoment).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+      __resetRoutineReadBootStateForTests();
+    }
+  });
+
+  it("не переносить відкладену подію на інший акаунт", () => {
+    markRoutineReadBootStarted();
+    const { unmount } = renderHook(() => useRoutineAutoMark());
+    try {
+      emitHubBus("routineAutoMark", {
+        source: "fizruk_workout",
+        dayKey: TODAY,
+      });
+      resetRoutineReadBootForUserChange();
+      markRoutineReadBootStarted();
+      settleRoutineReadBoot();
+      expect(mocks.recordRoutineMoment).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      __resetRoutineReadBootStateForTests();
+    }
+  });
+
   it("подія шини відмічає привʼязану звичку за сьогодні з моментом і подією auto", () => {
     renderHook(() => useRoutineAutoMark());
     emitHubBus("routineAutoMark", { source: "fizruk_workout", dayKey: TODAY });
@@ -126,6 +208,21 @@ describe("автовідмітка", () => {
       }),
     ).toEqual([]);
     expect(mocks.store.current.completions["gym"]).toBeUndefined();
+  });
+
+  it("зняття переживає перезавантаження до запису SQLite", () => {
+    const write = vi
+      .spyOn(webKVStore, "setString")
+      .mockImplementation(() => {});
+    const read = vi.spyOn(webKVStore, "getString").mockReturnValue(null);
+    try {
+      const marked = seed({ completions: { gym: [TODAY] } });
+      noteManualCompletionChange(marked, seed(), "gym", TODAY);
+      expect(readAutoMarkSuppressed(TODAY).has("gym")).toBe(true);
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
   });
 
   it("знята сьогодні відмітка не повертається того дня (П-13 (А))", () => {

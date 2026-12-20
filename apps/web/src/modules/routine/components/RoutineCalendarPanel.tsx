@@ -337,12 +337,20 @@ export function RoutineCalendarPanel({
                         ? () => onToggleHabit(habitId, e.date)
                         : undefined
                     }
+                    // Кнопка стану вже виконує дію свайпу. Дубль поверх неї
+                    // перехоплює клік мишею навіть за нульової прозорості.
+                    showDesktopActions={counterTarget !== null}
                     leftLabel="Виконано"
                     leftColor="bg-success-strong"
                     rightLabel="Скасувати"
                     rightColor="bg-brand-strong"
                   >
-                    <div className="border-b border-line py-1.5 flex flex-col gap-2">
+                    <div
+                      className={cn(
+                        "border-b border-line py-1.5 flex flex-col gap-2",
+                        counterTarget !== null && "pointer-fine:pr-12",
+                      )}
+                    >
                       <div className="flex items-start justify-between gap-3 sm:gap-2">
                         <div
                           className={cn(

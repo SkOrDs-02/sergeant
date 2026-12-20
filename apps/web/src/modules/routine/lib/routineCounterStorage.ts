@@ -14,7 +14,10 @@ import {
   type RoutineState,
 } from "@sergeant/routine-domain";
 import { STORAGE_KEYS } from "@sergeant/shared";
-import { safeReadLSValidated, safeWriteLS } from "@shared/lib/storage/storage";
+import {
+  safeReadLSDurable,
+  safeWriteLSDurable,
+} from "@shared/lib/storage/storage";
 
 import { anchoredCompletionBounds, anchoredTodayKey } from "./dayAnchor";
 import { loadRoutineState, saveRoutineState } from "./routineStorage";
@@ -29,11 +32,11 @@ const SuppressedSchema = z.object({
  * синку — відповідь founder-а 2026-11-18). Учорашній запис = порожньо.
  */
 export function readAutoMarkSuppressed(todayKey: string): Set<string> {
-  const stored = safeReadLSValidated<z.infer<typeof SuppressedSchema> | null>(
-    STORAGE_KEYS.ROUTINE_AUTO_MARK_SUPPRESSED,
-    SuppressedSchema,
-    null,
+  // Повторна дія може прийти до завершення запису або прогріву SQLite.
+  const parsed = SuppressedSchema.safeParse(
+    safeReadLSDurable(STORAGE_KEYS.ROUTINE_AUTO_MARK_SUPPRESSED),
   );
+  const stored = parsed.success ? parsed.data : null;
   return new Set(stored && stored.dayKey === todayKey ? stored.habitIds : []);
 }
 
@@ -41,7 +44,7 @@ function rememberSuppressed(habitId: string, todayKey: string): void {
   const ids = readAutoMarkSuppressed(todayKey);
   if (ids.has(habitId)) return;
   ids.add(habitId);
-  safeWriteLS(STORAGE_KEYS.ROUTINE_AUTO_MARK_SUPPRESSED, {
+  safeWriteLSDurable(STORAGE_KEYS.ROUTINE_AUTO_MARK_SUPPRESSED, {
     dayKey: todayKey,
     habitIds: [...ids],
   });

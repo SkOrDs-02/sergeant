@@ -39,6 +39,17 @@ let settled = false;
 let gateReleased = false;
 let exhausted = false;
 let version = 0;
+let userGeneration = 0;
+
+/** Відрізняє зміну акаунта від очікування старту першого читання. */
+export function routineReadUserGeneration(): number {
+  return userGeneration;
+}
+
+/** Стеля показу порожнього екрана не означає готовності даних. */
+export function routineReadAwaitingData(): boolean {
+  return expected && !settled;
+}
 let timer: ReturnType<typeof setTimeout> | null = null;
 let runTimer: ReturnType<typeof setTimeout> | null = null;
 let waiters: Array<() => void> = [];
@@ -129,6 +140,7 @@ export function isRoutineReadBootExhausted(): boolean {
  * (їхні опи підуть у нову партицію після нового рішення, а не повиснуть).
  */
 export function resetRoutineReadBootForUserChange(): void {
+  userGeneration++;
   settled = false;
   started = false;
   gateReleased = false;
@@ -191,6 +203,7 @@ export function __resetRoutineReadBootStateForTests(): void {
   gateReleased = false;
   exhausted = false;
   version = 0;
+  userGeneration = 0;
   if (timer !== null) {
     clearTimeout(timer);
     timer = null;
