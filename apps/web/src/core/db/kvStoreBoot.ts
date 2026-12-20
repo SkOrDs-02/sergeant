@@ -184,6 +184,7 @@ const anonWrites = new Set<string>();
 
 /** Лічильник перемикань: перечитування, яке наздогнав новий світч, не застосовується. */
 let partitionGeneration = 0;
+let resetGeneration = 0;
 let refreshQueue: Promise<void> = Promise.resolve();
 let bootInFlight: Promise<unknown> = Promise.resolve();
 let bootSource: BootstrapKvStoreOptions = {};
@@ -235,6 +236,7 @@ function noteKvWrite(key: string): void {
  * re-bootstrap reuses it.
  */
 export function resetKvStoreBoot(): void {
+  resetGeneration += 1;
   kvStoreBoot.warmCache.clear();
   kvStoreBoot.loaded = false;
   activeSqliteClient = null;
@@ -560,7 +562,9 @@ export function bootstrapKvStore(
 
 async function runBootstrap(
   opts: BootstrapKvStoreOptions,
+  canRetrySwitch = true,
 ): Promise<BootstrapKvStoreResult> {
+  const initialReset = resetGeneration;
   if (kvStoreBoot.loaded) {
     return {
       boot: kvStoreBoot,
@@ -598,6 +602,19 @@ async function runBootstrap(
   const { kvStore } = deps;
   const getDb = opts.getDb;
 
+  // Вхід може закрити гостьовий воркер посеред міграції або сканування.
+  // Перечитування кешу чекає на цей бут і без нього не створить KVStore.
+  // Повторюємо лише для іншого з'єднання й лише один раз.
+  const handleChanged = async () => {
+    if (!canRetrySwitch || initialReset !== resetGeneration) return false;
+    try {
+      const live = await (getDb ?? deps.getSqliteDb)();
+      return initialReset === resetGeneration && live !== handle;
+    } catch {
+      return false;
+    }
+  };
+
   const migrationClient: SqliteMigrationClient = handle.migrationClient();
   try {
     await deps.runMigrations({
@@ -606,6 +623,7 @@ async function runBootstrap(
       tableName: deps.KV_STORE_MIGRATIONS_TABLE,
     });
   } catch (err) {
+    if (await handleChanged()) return runBootstrap(opts, false);
     onError("kv-store-migration", err);
     return {
       boot: kvStoreBoot,
@@ -624,6 +642,7 @@ async function runBootstrap(
       kvStoreBoot.warmCache.set(row.key, row.value);
     }
   } catch (err) {
+    if (await handleChanged()) return runBootstrap(opts, false);
     onError("kv-store-scan", err);
     return {
       boot: kvStoreBoot,
