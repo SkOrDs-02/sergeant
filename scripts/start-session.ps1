@@ -90,10 +90,18 @@ if ($ResumePath) {
     Write-NewSettings "$tree\apps\web\.env.local" @("VITE_API_PROXY_TARGET=$api","SERGEANT_WEB_PORT=$($meta.web)")
     Write-NewSettings "$tree\apps\server\.env" @("PG_CONNECTION_TIMEOUT_MS=30000","PORT=$($meta.api)","DATABASE_URL=$db","MIGRATE_DATABASE_URL=$db","BETTER_AUTH_SECRET=$(Get-LocalSecret)","BETTER_AUTH_URL=$api","ALLOWED_ORIGINS=$web,http://127.0.0.1:$($meta.preview)")
 }
+$originalPath=$env:Path
 Push-Location -LiteralPath $tree
 try {
     if ((Invoke-CheckedTool git branch --show-current) -ne $meta.branch) {throw 'Branch changed'}
-    foreach ($key in 'DATABASE_URL','DATABASE_URL_POOL','MIGRATE_DATABASE_URL','BETTER_AUTH_SECRET','BETTER_AUTH_URL','ALLOWED_ORIGINS','PORT','VITE_API_PROXY_TARGET','VITE_API_BASE_URL','PW_BASE_URL','PW_SKIP_WEBSERVER') {
+    # Optional private runtime, scoped to the launcher and its child processes.
+    $runtime=Join-Path $env:LOCALAPPDATA 'SergeantSessions\node-22.24.0'
+    if ((Test-Path "$runtime\node.exe") -and (Test-Path "$runtime\pnpm.cmd")) {
+        $env:Path="$runtime;$env:Path"
+        if ((Invoke-CheckedTool node.exe --version) -ne 'v22.24.0') {throw 'Unexpected local Node version'}
+        Write-Host 'Sergeant Node v22.24.0'
+    }
+    foreach ($key in 'DATABASE_URL','DATABASE_URL_POOL','MIGRATE_DATABASE_URL','BETTER_AUTH_SECRET','BETTER_AUTH_URL','ALLOWED_ORIGINS','PORT','VITE_API_PROXY_TARGET','VITE_API_BASE_URL','PW_BASE_URL','PW_SKIP_WEBSERVER','PW_PORT','SERGEANT_WEB_PORT','SERGEANT_SMOKE_ISOLATED') {
         [Environment]::SetEnvironmentVariable($key,$null,'Process')
     }
     if ($Surface -ne 'docs') {
@@ -158,4 +166,4 @@ try {
         'codex'   { Invoke-CheckedTool codex.cmd -C $tree }
         'claude'  { Invoke-CheckedTool claude.cmd }
     }
-} finally { Pop-Location }
+} finally { $env:Path=$originalPath; Pop-Location }
