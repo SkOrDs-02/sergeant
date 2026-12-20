@@ -133,6 +133,36 @@ function setup() {
   return { db, dev, edit, push, pull, base };
 }
 
+it.each([true, false])(
+  "незалежні поля плану переживають офлайн-правку (A першим: %s)",
+  async (aFirst) => {
+    const { db, dev, edit, push, pull, base } = setup();
+    const a = dev("A");
+    const b = dev("B");
+    const plan = { income: "10240.75", expense: "9250.25", savings: "990.5" };
+    const cols = (patch: Partial<typeof plan>) => ({
+      ...base,
+      monthlyPlanJson: JSON.stringify({ ...plan, ...patch }),
+    });
+    edit(a, cols({}), 50);
+    await push(a);
+    pull(b);
+    edit(a, cols({ income: "11000.35" }), 100);
+    edit(b, cols({ expense: "8012.75", savings: "" }), 200);
+    const [first, second] = aFirst ? ([a, b] as const) : ([b, a] as const);
+    await push(first);
+    pull(second);
+    const expected = { income: "11000.35", expense: "8012.75", savings: "" };
+    expect(JSON.parse(second.cols.monthlyPlanJson)).toEqual(expected);
+    await push(second);
+    pull(a);
+    pull(b);
+    expect(db.get()!.monthly_plan_json).toEqual(expected);
+    for (const device of [a, b])
+      expect(JSON.parse(device.cols.monthlyPlanJson)).toEqual(expected);
+  },
+);
+
 describe("P1: два пристрої через справжній apply", () => {
   it("контрприклад перевіряльника: план 1000 (ts=100) і 2000 (ts=200) -> усі троє збігаються", async () => {
     const { db, dev, edit, push, pull, base } = setup();

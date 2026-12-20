@@ -16,6 +16,35 @@ import {
 
 const T = (hhmm: string): number => Date.parse(`2026-11-29T${hhmm}:00.000Z`);
 
+it("старий знімок враховує новіші правки полів і відсікає давніші", () => {
+  const income: FinykPrefsDelta = {
+    v: 2,
+    scalars: {
+      monthlyPlanJson: '{"income":45,"expense":1}',
+      planFields: ["income"],
+    },
+  };
+  const snapshot: FinykPrefsDelta = {
+    v: 2,
+    scalars: { monthlyPlanJson: '{"income":12,"expense":8}' },
+  };
+  const first = mergeFinykPrefsDelta(baseState(), income, 300).state;
+  const second = mergeFinykPrefsDelta(first, snapshot, 200).state;
+  expect(JSON.parse(second.monthlyPlanJson)).toEqual({
+    income: 45,
+    expense: 8,
+  });
+  const stale = mergeFinykPrefsDelta(
+    second,
+    { v: 2, scalars: { monthlyPlanJson: "{}", planFields: ["expense"] } },
+    100,
+  );
+  expect(stale.state.monthlyPlanJson).toBe(second.monthlyPlanJson);
+  expect(
+    mergeFinykPrefsDelta(second, snapshot, 400).state.monthlyPlanJson,
+  ).toBe(snapshot.scalars?.monthlyPlanJson);
+});
+
 const rule = (id: string, key: string, cat = "food") => ({
   id,
   kind: "expense",

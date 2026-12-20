@@ -32,6 +32,7 @@ describe("deferFinykPrefsPatch", () => {
     expect(d?.scalars).toEqual({
       showBalance: false,
       monthlyPlanJson: '{"income":5}',
+      planFields: ["income"],
     });
   });
 
@@ -39,6 +40,7 @@ describe("deferFinykPrefsPatch", () => {
     deferFinykPrefsPatch(base, { monthlyPlanJson: '{"income":5}' });
     expect(takeDeferredFinykPrefs()?.scalars).toEqual({
       monthlyPlanJson: '{"income":5}',
+      planFields: ["income"],
     });
   });
 });

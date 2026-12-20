@@ -96,10 +96,17 @@ export interface CashCreateDelta {
   extra?: Json;
 }
 
+export const PLAN_FIELDS = ["income", "expense", "savings"] as const;
+type PlanField = (typeof PLAN_FIELDS)[number];
+
 export interface FinykPrefsDelta {
   /** Єдина версія формату (ідентичність рахунку готівки = `createdAt`). */
   v: 2;
-  scalars?: { monthlyPlanJson?: string; showBalance?: boolean };
+  scalars?: {
+    monthlyPlanJson?: string;
+    planFields?: PlanField[];
+    showBalance?: boolean;
+  };
   rules?: { upsert: Json[]; remove: string[] };
   excluded?: IdSetDelta;
   dismissed?: IdSetDelta;
@@ -544,8 +551,22 @@ export function parsePrefsDelta(raw: unknown): FinykPrefsDelta | null {
   const sc = value["scalars"];
   if (isObj(sc)) {
     const scalars: NonNullable<FinykPrefsDelta["scalars"]> = {};
-    if (validJsonObjectString(sc["monthlyPlanJson"]))
-      scalars.monthlyPlanJson = sc["monthlyPlanJson"];
+    if (validJsonObjectString(sc["monthlyPlanJson"])) {
+      const fields = sc["planFields"];
+      if (fields === undefined) {
+        scalars.monthlyPlanJson = sc["monthlyPlanJson"];
+      } else if (
+        Array.isArray(fields) &&
+        fields.length &&
+        fields.length <= PLAN_FIELDS.length
+      ) {
+        const known = PLAN_FIELDS.filter((k) => fields.includes(k));
+        if (known.length === fields.length) {
+          scalars.planFields = known;
+          scalars.monthlyPlanJson = sc["monthlyPlanJson"];
+        }
+      }
+    }
     if (typeof sc["showBalance"] === "boolean")
       scalars.showBalance = sc["showBalance"];
     if (Object.keys(scalars).length) out.scalars = scalars;
@@ -609,6 +630,21 @@ function prefsObj(json: string): Json {
   return isObj(v) ? v : {};
 }
 
+/** Відсутній ключ у змінених полях означає видалення, порожній рядок лишається значенням. */
+export function mergePlanFields(
+  base: string,
+  patch: string,
+  fields: readonly PlanField[],
+): string {
+  const merged = prefsObj(base);
+  const incoming = prefsObj(patch);
+  for (const key of fields) {
+    if (Object.hasOwn(incoming, key)) merged[key] = incoming[key];
+    else delete merged[key];
+  }
+  return JSON.stringify(merged);
+}
+
 function rulesOf(prefs: Json): Json[] {
   return Array.isArray(prefs["merchantRules"])
     ? (prefs["merchantRules"] as unknown[]).filter(isRule)
@@ -623,8 +659,19 @@ export function computePrefsDelta(
   const out: FinykPrefsDelta = { v: 2 };
 
   const scalars: NonNullable<FinykPrefsDelta["scalars"]> = {};
-  if (prev.monthlyPlanJson !== next.monthlyPlanJson)
-    scalars.monthlyPlanJson = next.monthlyPlanJson;
+  if (prev.monthlyPlanJson !== next.monthlyPlanJson) {
+    const before = prefsObj(prev.monthlyPlanJson);
+    const after = prefsObj(next.monthlyPlanJson);
+    const fields = PLAN_FIELDS.filter((k) => before[k] !== after[k]);
+    // Невідомі поля імпортованих планів лишаємо у форматі повного знімка.
+    const known = new Set<string>(PLAN_FIELDS);
+    if (Object.keys({ ...before, ...after }).some((k) => !known.has(k))) {
+      scalars.monthlyPlanJson = next.monthlyPlanJson;
+    } else if (fields.length) {
+      scalars.monthlyPlanJson = next.monthlyPlanJson;
+      scalars.planFields = fields;
+    }
+  }
   if (prev.showBalance !== next.showBalance)
     scalars.showBalance = next.showBalance;
   if (Object.keys(scalars).length) out.scalars = scalars;
@@ -731,8 +778,16 @@ export function applyPrefsDelta(
   let monthlyPlanJson = state.monthlyPlanJson;
   let showBalance = state.showBalance;
 
-  if (typeof delta.scalars?.monthlyPlanJson === "string")
+  if (typeof delta.scalars?.monthlyPlanJson === "string") {
     monthlyPlanJson = delta.scalars.monthlyPlanJson;
+    if (delta.scalars.planFields) {
+      monthlyPlanJson = mergePlanFields(
+        state.monthlyPlanJson,
+        monthlyPlanJson,
+        delta.scalars.planFields,
+      );
+    }
+  }
   if (typeof delta.scalars?.showBalance === "boolean")
     showBalance = delta.scalars.showBalance;
 
