@@ -13,6 +13,7 @@
  * Registration is now `userId`-gated only.
  */
 
+import { safeReadStringSS, safeWriteSS } from "@shared/lib/storage/storage";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
 import {
@@ -43,6 +44,10 @@ export interface BootFizrukDualWriteInput {
 let migrationsApplied = false;
 
 let lastClientTsMs = 0;
+const TAB_CLOCK_KEY = "fizruk_client_ts_ms_v1";
+// Не переносимо у новий документ довільно далеку дату з пошкодженого
+// сховища або після виправлення суттєво неправильного годинника.
+const MAX_RELOAD_SKEW_MS = 5 * 60 * 1000;
 
 /**
  * Монотонний годинник для `clientTs`: `max(now, last + 1)`.
@@ -54,7 +59,18 @@ let lastClientTsMs = 0;
  * зростаюча мітка прибирає нічию.
  */
 export function monotonicClientTs(nowMs: number = Date.now()): string {
+  if (!lastClientTsMs) {
+    const previous = Number(safeReadStringSS(TAB_CLOCK_KEY));
+    if (
+      Number.isSafeInteger(previous) &&
+      previous > 0 &&
+      previous <= nowMs + MAX_RELOAD_SKEW_MS
+    ) {
+      lastClientTsMs = previous;
+    }
+  }
   lastClientTsMs = Math.max(nowMs, lastClientTsMs + 1);
+  safeWriteSS(TAB_CLOCK_KEY, String(lastClientTsMs));
   return new Date(lastClientTsMs).toISOString();
 }
 

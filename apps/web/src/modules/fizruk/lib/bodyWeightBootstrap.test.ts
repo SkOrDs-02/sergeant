@@ -16,7 +16,8 @@ vi.mock("./sqliteReader.js", () => ({
 
 import { bootstrapBodyWeightFromBiometrics } from "./bodyWeightBootstrap";
 
-const client = { __label: "client" } as never;
+const all = vi.fn();
+const client = { all } as never;
 
 const EMPTY_JOURNAL = { dailyLog: [], measurements: [] };
 
@@ -40,6 +41,7 @@ function seedBiometrics(
 
 beforeEach(() => {
   localStorage.clear();
+  all.mockReset().mockResolvedValue([]);
   mockApply.mockReset();
   mockRefresh.mockReset();
   mockGetCache.mockReset();
@@ -49,6 +51,18 @@ beforeEach(() => {
 });
 
 describe("bootstrapBodyWeightFromBiometrics", () => {
+  it("не відновлює видалене зважування з кешу профілю", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    seedBiometrics(80, at);
+    all.mockResolvedValueOnce([{ seen: 1 }]);
+    expect(await bootstrapBodyWeightFromBiometrics(client, "u1")).toBe(false);
+    expect(all).toHaveBeenCalledWith(
+      expect.stringContaining("fizruk_daily_log"),
+      ["u1", at, "u1", at],
+    );
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
   it("no-ops when biometrics has no weight", async () => {
     const wrote = await bootstrapBodyWeightFromBiometrics(client, "u1");
     expect(wrote).toBe(false);
