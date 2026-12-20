@@ -7,7 +7,7 @@ import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { DateField } from "@shared/components/ui/DateField";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
-import { FIELD_LABEL } from "@shared/components/ui/Input";
+import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
 import {
   addDaysISODate,
@@ -66,15 +66,14 @@ export function CopyMealSheet({
       >
         {copy.tomorrow}
       </Button>
-      <label className="mb-4 block py-2 text-style-label text-text">
-        {copy.time}
-        <input
+      <div className="mb-4 py-2">
+        <Input
+          label={copy.time}
           type="time"
           value={time}
           onChange={(e) => setTime(e.target.value)}
-          className="focus-ring min-h-11 w-full rounded-lg border border-border-strong bg-panel px-3"
         />
-      </label>
+      </div>
       <div className="mb-4">
         <div id={mealLabelId} className={cn(FIELD_LABEL, "mb-2")}>
           {copy.mealLabel}
