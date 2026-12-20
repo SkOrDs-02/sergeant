@@ -167,6 +167,7 @@ export type Biometrics = z.infer<typeof BiometricsSchema>;
  * be treated as "belongs to the current user".
  */
 const StoredBiometricsSchema = BiometricsSchema.extend({
+  weightFromFizruk: z.boolean().optional(),
   ownerId: z.string().nullable().default(null),
 });
 
@@ -199,10 +200,13 @@ export function setBiometricsOwner(userId: string | null): void {
  * out/anonymous.
  */
 export function readBiometricsOwnerId(): string | null {
+  return readStoredBiometrics().ownerId;
+}
+function readStoredBiometrics() {
   return safeReadLSValidatedDurable(BIOMETRICS_KEY, StoredBiometricsSchema, {
     ...BIOMETRICS_DEFAULT,
     ownerId: null,
-  }).ownerId;
+  });
 }
 
 const EPOCH = new Date(0).toISOString();
@@ -236,6 +240,11 @@ export function isBiometricsForeign(): boolean {
     storedOwner !== LOCAL_ANON_USER_ID &&
     storedOwner !== currentBiometricsOwner
   );
+}
+
+/** Дзеркало журналу не є джерелом для імпорту, навіть до першого pull. */
+export function readWeightBootstrapSource(): Biometrics | null {
+  return readStoredBiometrics().weightFromFizruk ? null : readBiometrics();
 }
 
 export function readBiometrics(): Biometrics {
@@ -274,7 +283,21 @@ export function subscribeBiometrics(listener: BiometricsListener): () => void {
  * `profileWriteThrough.ts`'s cross-account upload guard.
  */
 export function writeBiometrics(b: Biometrics): void {
-  safeWriteLSDurable(BIOMETRICS_KEY, { ...b, ownerId: currentBiometricsOwner });
+  const stored = readStoredBiometrics();
+  const keepMirror =
+    stored.weightFromFizruk === true &&
+    stored.weightKg === b.weightKg &&
+    stored.weightUpdatedAt === b.weightUpdatedAt &&
+    stored.ownerId === currentBiometricsOwner;
+  persistBiometrics(b, keepMirror);
+}
+
+function persistBiometrics(b: Biometrics, weightFromFizruk: boolean): void {
+  safeWriteLSDurable(BIOMETRICS_KEY, {
+    ...b,
+    ownerId: currentBiometricsOwner,
+    weightFromFizruk,
+  });
   for (const listener of Array.from(biometricsListeners)) {
     try {
       listener(b);
@@ -298,13 +321,21 @@ export function mirrorWeightToBiometrics(
   at: string = new Date().toISOString(),
 ): void {
   const cur = readBiometrics();
-  if (cur.weightKg === weightKg && cur.weightUpdatedAt === at) return;
-  writeBiometrics({
-    ...cur,
-    weightKg,
-    weightUpdatedAt: at,
-    updatedAt: at,
-  });
+  if (
+    cur.weightKg === weightKg &&
+    cur.weightUpdatedAt === at &&
+    readStoredBiometrics().weightFromFizruk
+  )
+    return;
+  persistBiometrics(
+    {
+      ...cur,
+      weightKg,
+      weightUpdatedAt: at,
+      updatedAt: at,
+    },
+    true,
+  );
 }
 
 /**

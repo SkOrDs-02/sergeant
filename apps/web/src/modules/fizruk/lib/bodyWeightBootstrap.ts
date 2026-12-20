@@ -23,7 +23,7 @@
 import { selectLatestBodyWeight } from "@sergeant/fizruk-domain";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { logger } from "@shared/lib";
-import { readBiometrics } from "../../../core/profile/biometrics.js";
+import { readWeightBootstrapSource } from "../../../core/profile/biometrics.js";
 import { applyFizrukDualWriteOps } from "./sqliteWriter/adapter.js";
 import {
   getCachedFizrukSqliteState,
@@ -49,8 +49,8 @@ export async function bootstrapBodyWeightFromBiometrics(
   const existing = selectLatestBodyWeight(cache.dailyLog, cache.measurements);
   if (existing != null) return false;
 
-  const biometrics = readBiometrics();
-  if (biometrics.weightKg == null) return false;
+  const biometrics = readWeightBootstrapSource();
+  if (biometrics?.weightKg == null) return false;
   const at = biometrics.weightUpdatedAt ?? biometrics.updatedAt;
 
   try {
