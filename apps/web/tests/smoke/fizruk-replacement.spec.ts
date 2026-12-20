@@ -3,7 +3,12 @@ import { test, expect } from "@playwright/test";
 import { seedFTUX } from "../utils/seedFTUX";
 import { waitForInitialSqliteRefresh, collectPageErrors } from "./smokeHelpers";
 
-test.use({ serviceWorkers: "block" });
+// Кожна перевірка залишає власну чернетку. Спільний акаунт smoke
+// синхронізує її в наступну перевірку й блокує старт нової сесії.
+test.use({
+  serviceWorkers: "block",
+  storageState: { cookies: [], origins: [] },
+});
 for (const viaDetails of [true, false])
   test(`@critical Фізрук замінює вправу через ${viaDetails ? "деталі" : "рядок каталогу"}`, async ({
     page,
