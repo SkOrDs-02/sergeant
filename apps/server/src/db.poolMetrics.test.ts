@@ -66,7 +66,7 @@ function setupMocks(): { logger: MockedLogger } {
       }
       connect(): Promise<FakeClient>;
       connect(callback: CheckoutCallback): void;
-      connect(callback?: CheckoutCallback) {
+      connect(callback?: CheckoutCallback): Promise<FakeClient> | void {
         if (!callback) return this.obtain();
         if (checkoutError) {
           callback(checkoutError, undefined, () => {});
