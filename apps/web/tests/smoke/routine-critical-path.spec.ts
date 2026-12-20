@@ -52,7 +52,7 @@ test("@critical routine: відмітка → reload → стан і серія 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expectHero(page, 1, 1);
-  await expect(streakLine(page, "Найкраща серія 1 день")).toBeVisible();
+  await expect(streakLine(page, "Найдовша активна серія 1 день")).toBeVisible();
 
   // Свідомо БЕЗ барʼєра сервіс-воркера і без очікування перед reload: сценарій
   // «створив одразу -> відмітив -> перезавантажив одразу» і є регресією дефекту
@@ -65,7 +65,7 @@ test("@critical routine: відмітка → reload → стан і серія 
     "true",
   );
   await expectHero(page, 1, 1);
-  await expect(streakLine(page, "Найкраща серія 1 день")).toBeVisible();
+  await expect(streakLine(page, "Найдовша активна серія 1 день")).toBeVisible();
 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
@@ -83,7 +83,7 @@ test("@critical routine: серія і заморозка через кільк�
     if (day > 2) await openDay(page, kyivMorning(day), "Читати");
     await markDone(page, "Читати");
     await expect(
-      streakLine(page, `Найкраща серія ${dayWord(day - 1)}`),
+      streakLine(page, `Найдовша активна серія ${dayWord(day - 1)}`),
     ).toBeVisible();
   }
   // 10-го пропуск; 11..13 знову відмічено: заморозка рятує серію → 11 днів.
@@ -91,13 +91,15 @@ test("@critical routine: серія і заморозка через кільк�
     await openDay(page, kyivMorning(day), "Читати");
     await markDone(page, "Читати");
   }
-  await expect(streakLine(page, "Найкраща серія 11 днів")).toBeVisible();
+  await expect(
+    streakLine(page, "Найдовша активна серія 11 днів"),
+  ).toBeVisible();
 
   // 14-го і 15-го пропуск: два дні поспіль заморозка не прощає.
   await openDay(page, kyivMorning(16), "Читати");
-  await expect(page.getByText(/^Найкраща серія /)).toHaveCount(0);
+  await expect(page.getByText(/^Найдовша активна серія /)).toHaveCount(0);
   await markDone(page, "Читати");
-  await expect(streakLine(page, "Найкраща серія 1 день")).toBeVisible();
+  await expect(streakLine(page, "Найдовша активна серія 1 день")).toBeVisible();
 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
@@ -405,7 +407,7 @@ test("@routine routine: гість після reload не бачить «Зви�
   expect(errors, "Uncaught page errors").toEqual([]);
 });
 
-/** «1 день», «2 дні», «5 днів» для рядка «Найкраща серія …». */
+/** «1 день», «2 дні», «5 днів» для рядка «Найдовша активна серія …». */
 function dayWord(n: number): string {
   if (n === 0) return "0 днів";
   if (n === 1) return "1 день";

@@ -4078,7 +4078,7 @@
       "canonical_owner": "docs/work/specs/audits/2026-12-15-llm-data-masking-audit.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/audits/2026-12-20-product-gaps.md",
       "new_path": "docs/work/specs/audits/2026-12-20-product-gaps.md",
       "action": "keep",
       "genre": "active-work",
