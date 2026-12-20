@@ -69,14 +69,9 @@ function composeOnto(
     dismissed_recurring_json: onto.dismissedRecurringJson,
     prefs_json: onto.prefsJson,
   });
-  const composed = columnsToLike(
+  return columnsToLike(
     applyPrefsDeltaToColumns(cols, computePrefsDelta(base, next)),
   );
-  // До першого pull чат і форма задають план цілком на одному пристрої.
-  // Окремі суми для інших пристроїв визначить takeDeferredFinykPrefs.
-  return base.monthlyPlanJson === next.monthlyPlanJson
-    ? composed
-    : { ...composed, monthlyPlanJson: next.monthlyPlanJson };
 }
 
 /** `base` фіксується першим відкладенням; `latest` - остання думка людини. */
@@ -110,19 +105,15 @@ export function deferFinykPrefsPatch(
     deferred = { base, latest: { ...base, ...patch } };
     return;
   }
-  // Скаляри патча ставляться явно: «план = X» діє, навіть коли X збігається
-  // з кешем, а відкладена правка екрана його вже змінила.
-  const scalars = {
-    ...(patch.monthlyPlanJson !== undefined && {
-      monthlyPlanJson: patch.monthlyPlanJson,
-    }),
-    ...(patch.showBalance !== undefined && { showBalance: patch.showBalance }),
-  };
+  // У плані накладаємо лише змінені суми. Тумблер ставиться явно,
+  // навіть якщо збігається з кешем і відрізняється від відкладеного.
   deferred = {
     base: deferred.base,
     latest: {
       ...composeOnto(deferred.latest, base, { ...base, ...patch }),
-      ...scalars,
+      ...(patch.showBalance !== undefined && {
+        showBalance: patch.showBalance,
+      }),
     },
   };
 }
