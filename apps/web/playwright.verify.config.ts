@@ -1,3 +1,4 @@
+import { previewURL } from "./playwrightSession";
 import { defineConfig, devices } from "@playwright/test";
 
 // Живий прогін durability (офлайн, reload, sync, анонім → акаунт, кілька
@@ -13,7 +14,7 @@ export default defineConfig({
   outputDir: process.env["PW_VERIFY_OUT"] || "test-results-verify",
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     actionTimeout: 20_000,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

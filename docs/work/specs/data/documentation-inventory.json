@@ -2825,6 +2825,13 @@
       "canonical_owner": "docs/start/agents/specialists-mapping.md"
     },
     {
+      "old_path": "docs/start/agents/windows-sessions.md",
+      "new_path": "docs/start/agents/windows-sessions.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/start/agents/windows-sessions.md"
+    },
+    {
       "old_path": "docs/start/documentation-architecture.md",
       "new_path": "docs/start/documentation-architecture.md",
       "action": "keep",

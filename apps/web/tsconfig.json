@@ -47,6 +47,7 @@
   },
   "include": [
     "src/**/*",
+    "playwrightSession.ts",
     "tests/fixtures/worlds/**/*",
     "tests/utils/scenario.ts"
   ],

@@ -1,3 +1,4 @@
+import { previewURL, previewPort } from "./playwrightSession";
 import { defineConfig } from "@playwright/test";
 
 /**
@@ -17,7 +18,7 @@ export default defineConfig({
   timeout: 30 * 60_000,
   reporter: [["list"]],
   use: {
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     actionTimeout: 10_000,
     navigationTimeout: 20_000,
     trace: "off",
@@ -35,11 +36,10 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command:
-            "npm run build && npm run preview -- --port 4173 --host 127.0.0.1",
-          url: "http://127.0.0.1:4173",
+          command: `npm run build && npm run preview -- --port ${previewPort} --host 127.0.0.1 --strictPort`,
+          url: previewURL,
           env: { VITE_E2E_SEED: "true" },
-          reuseExistingServer: true,
+          reuseExistingServer: false,
           timeout: 360_000,
           stdout: "pipe" as const,
           stderr: "pipe" as const,

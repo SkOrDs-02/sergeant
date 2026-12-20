@@ -54,7 +54,7 @@
     "sergeant-e2e-testing": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "4b66eabf5ccc44d46272f91a9675d4c046e627d73712e0dbe55d984cecfa6912"
+      "computedHash": "81f9e79d21e508c5e8735fad2228173a5a92cddd4c208c65ec5dc2bca80c0687"
     },
     "sergeant-feature-delivery": {
       "source": "local",

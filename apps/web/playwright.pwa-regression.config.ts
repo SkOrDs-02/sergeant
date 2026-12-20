@@ -1,3 +1,4 @@
+import { previewURL, previewPort } from "./playwrightSession";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -12,7 +13,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: previewURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     // Та сама ручка, що в `playwright.config.ts` (a11y) і
@@ -33,8 +34,8 @@ export default defineConfig({
     { name: "mobile-safari", use: { ...devices["iPhone 14"] } },
   ],
   webServer: {
-    command: "pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    url: "http://127.0.0.1:4173",
+    command: `pnpm exec vite preview --host 127.0.0.1 --port ${previewPort} --strictPort`,
+    url: previewURL,
     reuseExistingServer: false,
     timeout: 120_000,
     stdout: "pipe",

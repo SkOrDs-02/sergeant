@@ -1,3 +1,4 @@
+import { previewURL } from "./playwrightSession";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -25,7 +26,7 @@ export default defineConfig({
   timeout: 90_000,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     // Та сама ручка, що в `playwright.config.ts` (a11y): контейнерні
