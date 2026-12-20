@@ -1,6 +1,6 @@
 # Sergeant — Панель керування
 
-> **Last touched:** 2026-12-15 by docs:gen-status. **Next review:** 2026-12-22.
+> **Last touched:** 2026-12-20 by docs:gen-status. **Next review:** 2026-12-27.
 > **Status:** Reference
 
 <!-- AUTO-GENERATED, ОКРІМ блоку FOCUS. Редагуй лише між `<!-- FOCUS:START -->` / `<!-- FOCUS:END -->`; решту регенеруй через `pnpm docs:gen-status`. -->
@@ -45,10 +45,10 @@
 - [`work/specs/tech-debt/frontend.md`](./work/specs/tech-debt/frontend.md) — Frontend Tech Debt — Sergeant Web — Active _(Активні спеки)_
 - [`work/specs/tech-debt/backend.md`](./work/specs/tech-debt/backend.md) — Backend Tech Debt Inventory — Active _(Активні спеки)_
 - [`work/specs/launch/product-os/ftux-master-tracker.md`](./work/specs/launch/product-os/ftux-master-tracker.md) — FTUX Master Tracker — стан, проблеми, план — Active — **single source of truth** для First-Time User Experience. _(Активні спеки)_
+- [`work/specs/audits/verification/runs/qa-2026-12-13/handoff.md`](./work/specs/audits/verification/runs/qa-2026-12-13/handoff.md) — Аудит Sergeant за 13 грудня 2026 року — Active _(Активні спеки)_
 - [`work/specs/audits/2026-12-15-llm-data-masking-audit.md`](./work/specs/audits/2026-12-15-llm-data-masking-audit.md) — Аудит маскування даних на дорозі до AI (2026-12-15) — Active - закрито кодом: M1, M3, M4a, M4c, M5, M6a, M6b, M7, M10, M11a, M11b, M12, M13, M14a, M14b; рішення власника без _(Активні спеки)_
 - [`work/specs/finyk-smart-categorization.md`](./work/specs/finyk-smart-categorization.md) — SPEC: Розумна категоризація банківських операцій Фініка — Active _(Активні спеки)_
 - [`work/specs/audits/2026-11-25-copy-visual-audit.md`](./work/specs/audits/2026-11-25-copy-visual-audit.md) — Візуальний аудит тексту після вичитки копії (PR #1724) — Draft _(Активні спеки)_
-- [`work/specs/audits/2026-10-01-full-app-audit/domain-logic.md`](./work/specs/audits/2026-10-01-full-app-audit/domain-logic.md) — Аудит 2026-10-01 · Логіка доменів — Active. 67 кластерів (90 знахідок) за першопричиною. Загальний план, метод і обмеження — у _(Активні спеки)_
 
 ## ⏭️ Наступний крок / заблоковано
 

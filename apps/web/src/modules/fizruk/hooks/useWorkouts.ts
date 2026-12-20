@@ -80,18 +80,24 @@ export function makeDefaultCooldown(): ChecklistItem[] {
  */
 export function useWorkouts() {
   const sqliteCacheTick = useFizrukSqliteReadTick();
-  const [workouts, setWorkouts] = useSqliteTickOverlay<Workout[]>(
+  // Список і готовність мають відповідати одному сповіщенню. Між записом
+  // кешу й сповіщенням сторонній рендер ще бачить попередній список.
+  const [{ workouts, loaded }, setSnapshot] = useSqliteTickOverlay<{
+    workouts: Workout[];
+    loaded: boolean;
+  }>(
     sqliteCacheTick,
     () => {
       const cache = getCachedFizrukSqliteState();
-      return cache.refreshedAt === null ? undefined : cache.workouts;
+      return cache.refreshedAt === null
+        ? undefined
+        : { workouts: cache.workouts, loaded: true };
     },
     () => {
       const cache = getCachedFizrukSqliteState();
-      return cache.refreshedAt === null ? [] : cache.workouts;
+      return { workouts: cache.workouts, loaded: cache.refreshedAt !== null };
     },
   );
-  const loaded = getCachedFizrukSqliteState().refreshedAt !== null;
 
   /**
    * Persist an updated workouts array. Stage 8 PR #057f-tombstone: the
@@ -105,10 +111,10 @@ export function useWorkouts() {
 
   const persist = useCallback(
     (nextOrUpdater: Workout[] | ((prev: Workout[]) => Workout[])) => {
-      setWorkouts((prevState) => {
+      setSnapshot((previous) => {
         const next =
           typeof nextOrUpdater === "function"
-            ? nextOrUpdater(prevState)
+            ? nextOrUpdater(previous.workouts)
             : nextOrUpdater;
 
         const transition = fizrukDualWriteTransition(
@@ -138,10 +144,10 @@ export function useWorkouts() {
           }
         }
 
-        return next;
+        return { ...previous, workouts: next };
       });
     },
-    [intended, setWorkouts],
+    [intended, setSnapshot],
   );
 
   /**

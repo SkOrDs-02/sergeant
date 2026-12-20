@@ -30,6 +30,26 @@ describe("useWorkouts – finish flow edge cases", () => {
     clearFizrukSqliteCache();
   });
 
+  it("не оголошує порожній список завантаженим між читанням SQLite і сповіщенням", () => {
+    const { result, rerender } = renderHook(() => useWorkouts());
+    const workout: Workout = {
+      id: "from-disk",
+      startedAt: "2026-12-20T10:00:00Z",
+      endedAt: null,
+      items: [],
+      groups: [],
+      warmup: null,
+      cooldown: null,
+      note: "",
+    };
+    __setFizrukSqliteCacheForTests({ workouts: [workout] });
+    rerender();
+    expect(result.current.loaded).toBe(false);
+    act(() => notifyFizrukSqliteCacheRefresh());
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.workouts).toEqual([workout]);
+  });
+
   it("eventually reports loaded=true after mount", async () => {
     seedWorkouts([]);
     const { result } = renderHook(() => useWorkouts());
