@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { withMeasureMirror } from "@sergeant/fizruk-domain/domain";
 import type { ItemPatch } from "../lib/restoreDeletedSet";
+import type { WorkoutPatch } from "../lib/sessionItemOps";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import type {
   ChecklistItem,
@@ -223,9 +224,13 @@ export function useWorkouts() {
   );
 
   const updateWorkout = useCallback(
-    (id: string, patch: Partial<Workout>) => {
+    (id: string, patch: WorkoutPatch) => {
       persist((prev: Workout[]) =>
-        prev.map((w: Workout) => (w.id === id ? { ...w, ...patch } : w)),
+        prev.map((w: Workout) => {
+          if (w.id !== id) return w;
+          const edit = typeof patch === "function" ? patch(w) : patch;
+          return edit ? { ...w, ...edit } : w;
+        }),
       );
     },
     [persist],

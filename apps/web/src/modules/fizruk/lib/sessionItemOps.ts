@@ -9,6 +9,7 @@
  */
 import {
   type ExerciseMeasurePrefs,
+  type Workout,
   type WorkoutGroup,
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
@@ -29,9 +30,64 @@ export interface ReplacementExercise {
 
 export type MoveBlockedReason = "edge" | "group";
 
-export interface SessionOrder {
-  items: WorkoutItem[];
-  groups: WorkoutGroup[];
+export type SessionOrder = { items: WorkoutItem[]; groups: WorkoutGroup[] };
+
+export type WorkoutPatch =
+  Partial<Workout> | ((current: Workout) => Partial<Workout> | null);
+
+/** Відновлюємо тільки видалений рядок. За час показу тосту людина може
+ * змінити порядок, додати вправу або об'єднати сусідів у нову групу. */
+export function restoreRemovedItem(
+  before: SessionOrder,
+  current: SessionOrder,
+  itemId: string,
+): SessionOrder | null {
+  const position = before.items.findIndex((item) => item.id === itemId);
+  const removed = before.items[position];
+  if (!removed || current.items.some((item) => item.id === itemId)) return null;
+
+  const items = [...current.items];
+  const groups = [...current.groups];
+  let index = Math.min(position, items.length);
+  const previousGroup = groupContaining(before.groups, itemId);
+  if (previousGroup) {
+    const existing = groups.find((group) => group.id === previousGroup.id);
+    // Видалення з пари розпускає її. Повертаємо пару, тільки якщо
+    // партнер досі тут і не увійшов до іншої групи.
+    const partner = previousGroup.itemIds.find((id) => id !== itemId);
+    const members =
+      existing?.itemIds ??
+      (previousGroup.itemIds.length === 2 &&
+      partner &&
+      !groupContaining(groups, partner)
+        ? [partner]
+        : []);
+    if (members.length) {
+      const start = items.findIndex((item) => members.includes(item.id));
+      if (start >= 0) {
+        const offset = Math.min(
+          previousGroup.itemIds.indexOf(itemId),
+          members.length,
+        );
+        items.splice(start + offset, 0, removed);
+        if (existing) {
+          groups[groups.indexOf(existing)] = {
+            ...existing,
+            itemIds: [...members, itemId],
+          };
+        } else {
+          groups.push(previousGroup);
+        }
+        return { items, groups: sortGroupsByItems(items, groups) };
+      }
+    }
+  }
+  // Не розрізаємо новий суперсет старою позицією видаленої вправи.
+  const right = items[index];
+  const block = right && groupContaining(groups, right.id);
+  if (block) index = items.findIndex((item) => block.itemIds.includes(item.id));
+  items.splice(index, 0, removed);
+  return { items, groups };
 }
 
 function groupContaining(

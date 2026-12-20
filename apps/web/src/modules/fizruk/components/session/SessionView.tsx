@@ -39,7 +39,10 @@ import { SessionExerciseList } from "./SessionExerciseList";
 import { SessionExerciseFocus } from "./SessionExerciseFocus";
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
-import { hasCountedProgress } from "../../lib/sessionItemOps";
+import {
+  hasCountedProgress,
+  type WorkoutPatch,
+} from "../../lib/sessionItemOps";
 import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
 import {
   exercisesGenitiveWord,
@@ -64,7 +67,7 @@ export interface SessionViewProps {
   injurySites: ReadonlySet<InjurySiteId>;
   removeItem: (workoutId: string, itemId: string) => void;
   updateItem: (workoutId: string, itemId: string, patch: ItemPatch) => void;
-  updateWorkout: (id: string, patch: Partial<Workout>) => void;
+  updateWorkout: (id: string, patch: WorkoutPatch) => void;
   onFinishClick: () => void;
   onDeleteWorkout: () => void;
   /** «Згорнути» — назад на `/fizruk/workouts`, сесія живе далі. */
