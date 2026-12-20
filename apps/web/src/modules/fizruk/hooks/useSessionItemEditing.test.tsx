@@ -106,13 +106,18 @@ describe("useSessionItemEditing", () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it("«Повернути» одним записом повертає попередні items", () => {
+  it("«Повернути» скасовує лише заміну, зберігаючи новий порядок і повторення", () => {
     const { result, updateWorkout } = setup();
     act(() => result.current.replaceItem("b", fly));
+    const replaced = updateWorkout.mock.calls[0]![1].items[1];
+    const edited = { ...items[0]!, sets: [{ weightKg: 42, reps: 11 }] };
+    const current = { items: [items[2], replaced, edited], endedAt: null };
     updateWorkout.mockClear();
     act(() => undo.last!.onUndo());
     expect(updateWorkout).toHaveBeenCalledTimes(1);
-    expect(updateWorkout).toHaveBeenCalledWith("w1", { items });
+    const patch = updateWorkout.mock.calls[0]![1];
+    const next = typeof patch === "function" ? patch(current) : patch;
+    expect(next.items).toEqual([items[2], items[1], edited]);
   });
 
   it("«Повернути» нічого не пише, коли тренування вже завершено", () => {

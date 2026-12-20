@@ -5,6 +5,7 @@ import {
   moveBlockedReason,
   moveSessionItem,
   replaceSessionItem,
+  restoreRemovedItem,
 } from "./sessionItemOps";
 
 const mk = (id: string): WorkoutItem =>
@@ -26,6 +27,57 @@ const grp = (id: string, itemIds: string[]): WorkoutGroup => ({
   restSec: 60,
 });
 const ids = (r: { items: WorkoutItem[] }) => r.items.map((x) => x.id);
+
+describe("restoreRemovedItem", () => {
+  const before = {
+    items: ["a", "b", "c"].map(mk),
+    groups: [grp("pair", ["a", "b"])],
+  };
+
+  it("повертає пару біля переміщеного партнера, зберігає додану вправу", () => {
+    const current = { items: ["c", "d", "a"].map(mk), groups: [] };
+    const result = restoreRemovedItem(before, current, "b")!;
+    expect(ids(result)).toEqual(["c", "d", "a", "b"]);
+    expect(result.groups).toEqual(before.groups);
+    expect(ids(current)).toEqual(["c", "d", "a"]);
+    expect(restoreRemovedItem(before, result, "b")).toBeNull();
+  });
+
+  it("не розриває нову групу партнера й не відновлює стару поверх неї", () => {
+    const current = {
+      items: ["a", "c"].map(mk),
+      groups: [grp("new", ["a", "c"])],
+    };
+    const result = restoreRemovedItem(before, current, "b")!;
+    expect(ids(result)).toEqual(["b", "a", "c"]);
+    expect(result.groups).toEqual(current.groups);
+  });
+
+  it("зберігає поточний порядок і налаштування в групі з трьох вправ", () => {
+    const triple = { ...before, groups: [grp("g", ["a", "b", "c"])] };
+    const current = {
+      items: ["c", "a"].map(mk),
+      groups: [{ ...grp("g", ["c", "a"]), restSec: 90 }],
+    };
+    const result = restoreRemovedItem(triple, current, "b")!;
+    expect(ids(result)).toEqual(["c", "b", "a"]);
+    expect(result.groups).toEqual([
+      { ...grp("g", ["c", "b", "a"]), restSec: 90 },
+    ]);
+  });
+
+  it("не повертає відсутнього партнера чи розпущену трійку", () => {
+    expect(
+      restoreRemovedItem(before, { items: [mk("c")], groups: [] }, "b")?.groups,
+    ).toEqual([]);
+    const triple = { ...before, groups: [grp("g", ["a", "b", "c"])] };
+    const current = { items: ["a", "c"].map(mk), groups: [] };
+    expect(restoreRemovedItem(triple, current, "b")).toEqual({
+      ...before,
+      groups: [],
+    });
+  });
+});
 
 describe("moveSessionItem", () => {
   const items = [mk("a"), mk("b"), mk("c")];

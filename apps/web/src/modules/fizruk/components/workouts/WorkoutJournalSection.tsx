@@ -50,6 +50,7 @@ import {
 } from "../../lib/workoutMoments";
 import { reopenWorkoutDetached } from "../../lib/reopenWorkoutDetached";
 import { deleteWorkoutWithUndo } from "../../lib/deleteWorkoutWithUndo";
+import type { WorkoutPatch } from "../../lib/sessionItemOps";
 import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
 import { restoreWorkoutDetached } from "../../lib/restoreWorkoutDetached";
 import { signalFinishedWorkoutForRoutine } from "../../lib/routineAutoMarkSignal";
@@ -109,7 +110,7 @@ interface WorkoutJournalSectionProps {
   injurySites: ReadonlySet<InjurySiteId>;
   lastByExerciseId: Record<string, unknown>;
   setRestTimer: (s: RestTimerState | null) => void;
-  updateWorkout: (id: string, patch: Partial<Workout>) => void;
+  updateWorkout: (id: string, patch: WorkoutPatch) => void;
   updateItem: (workoutId: string, itemId: string, patch: ItemPatch) => void;
   removeItem: (workoutId: string, itemId: string) => void;
   setFinishFlash: (

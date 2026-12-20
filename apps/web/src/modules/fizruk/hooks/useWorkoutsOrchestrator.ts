@@ -12,6 +12,7 @@ import {
   type WorkoutTemplate,
 } from "./useWorkoutTemplates";
 import { useWorkouts } from "./useWorkouts";
+import { restoreRemovedItem } from "../lib/sessionItemOps";
 import {
   useActiveWorkoutIdPersistence,
   useStaleActiveWorkoutCleanup,
@@ -102,10 +103,11 @@ export function useWorkoutsOrchestrator(
       showUndoToast(toast, {
         msg: "Вправу видалено з тренування",
         onUndo: () =>
-          updateWorkout(workoutId, {
-            items: snapshot.items,
-            groups: snapshot.groups,
-          }),
+          updateWorkout(workoutId, (current) =>
+            current.endedAt === w.endedAt
+              ? restoreRemovedItem(snapshot, current, itemId)
+              : null,
+          ),
       });
     },
     [workouts, removeItem, updateWorkout, toast],

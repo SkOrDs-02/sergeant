@@ -369,7 +369,7 @@ describe("useWorkoutsOrchestrator – removeItemWithUndo", () => {
     expect(mockRemoveItem).toHaveBeenCalledWith("nonexistent-wid", "item-1");
   });
 
-  it("calls removeItem and showUndoToast when workout found", () => {
+  it("calls removeItem and showUndoToast when workout found", async () => {
     mockWorkoutsList.push({
       id: "w-1",
       startedAt: "2026-07-10T10:00:00Z",
@@ -384,6 +384,12 @@ describe("useWorkoutsOrchestrator – removeItemWithUndo", () => {
     act(() => result.current.removeItemWithUndo("w-1", "item-1"));
     expect(mockRemoveItem).toHaveBeenCalledWith("w-1", "item-1");
     expect(mockShowUndoToast).toHaveBeenCalled();
+    const added = { id: "new", exerciseId: "ex-back", nameUk: "Тяга" };
+    const current = { items: [added], groups: [], endedAt: null };
+    await act(() => mockShowUndoToast.mock.calls.at(-1)![1].onUndo());
+    const patch = mockUpdateWorkout.mock.calls.at(-1)![1];
+    const next = typeof patch === "function" ? patch(current) : patch;
+    expect(next.items).toEqual([mockWorkoutsList.at(-1)!.items[0], added]);
   });
 });
 

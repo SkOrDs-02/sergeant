@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
   recoveryConflictsForExercise,
-  type Workout,
   type WorkoutGroup,
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
@@ -19,6 +18,7 @@ import {
   moveSessionItem,
   replaceSessionItem,
   type ReplacementExercise,
+  type WorkoutPatch,
 } from "../lib/sessionItemOps";
 import { messages } from "@shared/i18n/uk";
 
@@ -29,7 +29,7 @@ export interface UseSessionItemEditingArgs {
   items: readonly WorkoutItem[];
   recBy: Record<string, unknown>;
   injurySites: ReadonlySet<InjurySiteId>;
-  updateWorkout: (id: string, patch: Partial<Workout>) => void;
+  updateWorkout: (id: string, patch: WorkoutPatch) => void;
   /** Тренування завершено: «Повернути» після заміни вже не діє. */
   endedAt?: string | null | undefined;
 }
@@ -103,12 +103,19 @@ export function useSessionItemEditing({
         ),
       });
       if (cf.injury.blocked) toast.warning(copy.injuryReplaceWarning);
-      const snapshot = [...items];
+      const original = items.find((item) => item.id === itemId);
       showUndoToast(toast, {
         msg: copy.replacedToast,
         onUndo: () => {
-          if (endedRef.current) return;
-          updateWorkout(workoutId, { items: snapshot });
+          if (endedRef.current || !original) return;
+          updateWorkout(workoutId, (current) => {
+            if (current.endedAt) return null;
+            const index = current.items.findIndex((item) => item.id === itemId);
+            if (current.items[index]?.exerciseId !== exercise.id) return null;
+            const restored = [...current.items];
+            restored[index] = original;
+            return { items: restored };
+          });
         },
       });
     },
