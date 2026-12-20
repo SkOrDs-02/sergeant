@@ -2,6 +2,10 @@ import {
   safeReadLSDurable,
   safeWriteLSDurable,
 } from "@shared/lib/storage/storage";
+import {
+  formatDateTimeShort,
+  KYIV_TIME_ZONE,
+} from "@shared/lib/time/formatDate";
 import { useState } from "react";
 import { buildExportCsv, type ExportCsvSection } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
@@ -80,11 +84,10 @@ export function DataExportSection() {
   });
   const lastLabel =
     last !== null
-      ? new Intl.DateTimeFormat("uk-UA", {
-          dateStyle: "short",
-          timeStyle: "short",
-          timeZone: "Europe/Kyiv",
-        }).format(last)
+      ? formatDateTimeShort(new Date(last), {
+          timeZone: KYIV_TIME_ZONE,
+          withYear: true,
+        })
       : undefined;
   const [serverExportBusy, setServerExportBusy] = useState(false);
   const [serverMessage, setServerMessage] = useState<string | null>(null);

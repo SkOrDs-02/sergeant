@@ -5,19 +5,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reconcileAccount } from "@sergeant/finyk-domain/domain/balanceReconciliation";
 import { monoWebhookApi, type MonoTransactionDto } from "@shared/api";
 import { finykKeys } from "@shared/lib/api/queryKeys";
-import { KYIV_TIME_ZONE } from "@shared/lib/time/formatDate";
+import {
+  formatDateTimeShort,
+  KYIV_TIME_ZONE,
+} from "@shared/lib/time/formatDate";
 import { Money } from "@shared/components/ui/Money";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 
 const copy = messages.finyk.balanceReview;
-const stamp = new Intl.DateTimeFormat("uk-UA", {
-  timeZone: KYIV_TIME_ZONE,
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const stamp = (date: Date) =>
+  formatDateTimeShort(date, { timeZone: KYIV_TIME_ZONE });
 type Entry = Pick<
   MonoTransactionDto,
   | "monoAccountId"
@@ -153,8 +151,7 @@ export function BalanceReview({
           <p>{copy.explanation}</p>
           <p>
             {copy.snapshot}{" "}
-            {Number.isFinite(Date.parse(seen)) && stamp.format(new Date(seen))}{" "}
-            ·{" "}
+            {Number.isFinite(Date.parse(seen)) && stamp(new Date(seen))} ·{" "}
             {showBalance ? (
               <Money symbol={symbol} amount={balance / 100} kopecks />
             ) : (
@@ -162,7 +159,7 @@ export function BalanceReview({
             )}
           </p>
           <p>
-            {copy.lastTransaction} {stamp.format(new Date(anchor.time))} ·{" "}
+            {copy.lastTransaction} {stamp(new Date(anchor.time))} ·{" "}
             {showBalance ? (
               <Money symbol={symbol} amount={anchor.balance / 100} kopecks />
             ) : (
