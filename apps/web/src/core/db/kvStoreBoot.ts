@@ -184,6 +184,7 @@ const anonWrites = new Set<string>();
 
 /** Лічильник перемикань: перечитування, яке наздогнав новий світч, не застосовується. */
 let partitionGeneration = 0;
+let resetGeneration = 0;
 let refreshQueue: Promise<void> = Promise.resolve();
 let bootInFlight: Promise<unknown> = Promise.resolve();
 let bootSource: BootstrapKvStoreOptions = {};
@@ -235,6 +236,7 @@ function noteKvWrite(key: string): void {
  * re-bootstrap reuses it.
  */
 export function resetKvStoreBoot(): void {
+  resetGeneration += 1;
   kvStoreBoot.warmCache.clear();
   kvStoreBoot.loaded = false;
   activeSqliteClient = null;
@@ -560,7 +562,16 @@ export function bootstrapKvStore(
 
 async function runBootstrap(
   opts: BootstrapKvStoreOptions,
+  retryGeneration?: number,
 ): Promise<BootstrapKvStoreResult> {
+  const initialReset = retryGeneration ?? resetGeneration;
+  const cancelled = (): BootstrapKvStoreResult => ({
+    boot: kvStoreBoot,
+    crossTab: kvStoreCrossTab,
+    sqlite: null,
+    loaded: false,
+  });
+  if (initialReset !== resetGeneration) return cancelled();
   if (kvStoreBoot.loaded) {
     return {
       boot: kvStoreBoot,
@@ -585,7 +596,9 @@ async function runBootstrap(
     // failure lands on the same `sqlite-init` fallback path as an
     // OPFS/WASM init failure — both leave `loaded = false` + LS fallback.
     deps = await loadDbDeps();
+    if (initialReset !== resetGeneration) return cancelled();
     handle = await (opts.getDb ?? deps.getSqliteDb)();
+    if (initialReset !== resetGeneration) return cancelled();
   } catch (err) {
     onError("sqlite-init", err);
     return {
@@ -598,6 +611,20 @@ async function runBootstrap(
   const { kvStore } = deps;
   const getDb = opts.getDb;
 
+  // Вхід може закрити гостьовий воркер посеред міграції або сканування.
+  // Перечитування кешу чекає на цей бут і без нього не створить KVStore.
+  // Повторюємо лише для іншого з'єднання й лише один раз.
+  const handleChanged = async () => {
+    if (retryGeneration !== undefined || initialReset !== resetGeneration)
+      return false;
+    try {
+      const live = await (getDb ?? deps.getSqliteDb)();
+      return initialReset === resetGeneration && live !== handle;
+    } catch {
+      return false;
+    }
+  };
+
   const migrationClient: SqliteMigrationClient = handle.migrationClient();
   try {
     await deps.runMigrations({
@@ -606,6 +633,7 @@ async function runBootstrap(
       tableName: deps.KV_STORE_MIGRATIONS_TABLE,
     });
   } catch (err) {
+    if (await handleChanged()) return runBootstrap(opts, initialReset);
     onError("kv-store-migration", err);
     return {
       boot: kvStoreBoot,
@@ -616,14 +644,17 @@ async function runBootstrap(
   }
 
   // Populate warm cache from a single SELECT scan.
+  if (initialReset !== resetGeneration) return cancelled();
   try {
     const rows = await handle.drizzle
       .select({ key: kvStore.key, value: kvStore.value })
       .from(kvStore);
+    if (initialReset !== resetGeneration) return cancelled();
     for (const row of rows) {
       kvStoreBoot.warmCache.set(row.key, row.value);
     }
   } catch (err) {
+    if (await handleChanged()) return runBootstrap(opts, initialReset);
     onError("kv-store-scan", err);
     return {
       boot: kvStoreBoot,
@@ -660,6 +691,7 @@ async function runBootstrap(
   //      (e.g. after a failed migration run).
   // We only populate the in-memory warm cache — no SQLite DB writes here.
   // Pass `opts.localStorage = null` to disable (e.g. in unit tests).
+  if (initialReset !== resetGeneration) return cancelled();
   seedFromLocalStorage(kvStoreBoot.warmCache, seedStorage);
 
   scannedHandle = handle;

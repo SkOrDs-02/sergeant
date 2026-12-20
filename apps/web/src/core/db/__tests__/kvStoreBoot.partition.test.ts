@@ -108,6 +108,90 @@ afterEach(() => {
 });
 
 describe("KV warm-cache після перемикання на розділ користувача", () => {
+  it("скасовує повтор, якщо вихід наздогнав перевірку нового з’єднання", async () => {
+    await openPartition("anon");
+    await openPartition("user", { fresh: "new" });
+    const guest = partitions.get("anon")!;
+    const user = partitions.get("user")!;
+    const client = guest.migrationClient();
+    vi.spyOn(guest, "migrationClient").mockReturnValue({
+      ...client,
+      exec: async () => {
+        throw new Error("SQLite worker terminated");
+      },
+    });
+    const getDb = vi
+      .fn(() => Promise.resolve(user))
+      .mockResolvedValueOnce(guest)
+      .mockImplementationOnce(() => {
+        // Між відновленням handleChanged і відновленням його виклику.
+        queueMicrotask(() => queueMicrotask(resetKvStoreBoot));
+        return Promise.resolve(user);
+      });
+    const result = await bootstrapKvStore({
+      getDb,
+      broadcastChannel: null,
+      localStorage: null,
+      onError: vi.fn(),
+    });
+    expect(result.loaded).toBe(false);
+    expect(getDb).toHaveBeenCalledTimes(2);
+    expect(getActiveSqliteKvStore()).toBeNull();
+  });
+
+  it("не відкриває базу повторно після очищення при виході", async () => {
+    await openPartition("user", { private: "old" });
+    const user = partitions.get("user")!;
+    const client = user.migrationClient();
+    vi.spyOn(user, "migrationClient").mockReturnValue({
+      ...client,
+      exec: async () => {
+        resetKvStoreBoot();
+        throw new Error("SQLite worker terminated");
+      },
+    });
+    const getDb = vi.fn(async () => user);
+    const result = await bootstrapKvStore({
+      getDb,
+      broadcastChannel: null,
+      localStorage: null,
+      onError: vi.fn(),
+    });
+    expect(result.loaded).toBe(false);
+    expect(getDb).toHaveBeenCalledTimes(1);
+    expect(getActiveSqliteKvStore()).toBeNull();
+  });
+
+  it("завершує бут на новій базі, якщо вхід закрив гостьову під час міграції", async () => {
+    await openPartition("anon", { guest: "old" });
+    await openPartition("user", { fresh: "new" });
+    __resetSqliteDbForTests();
+    activePartition = "anon";
+    const guest = partitions.get("anon")!;
+    const client = guest.migrationClient();
+    let switching: Promise<void> | undefined;
+    vi.spyOn(guest, "migrationClient").mockReturnValue({
+      ...client,
+      exec: async () => {
+        switching = signIn("user");
+        throw new Error("SQLite worker terminated");
+      },
+    });
+    const onError = vi.fn();
+    const result = await bootstrapKvStore({
+      getDb: () => Promise.resolve(partitions.get(activePartition)!),
+      broadcastChannel: null,
+      localStorage: null,
+      onError,
+    });
+    expect(switching).toBeDefined();
+    await switching;
+    expect(result.loaded).toBe(true);
+    expect(onError).not.toHaveBeenCalled();
+    expect(getActiveSqliteKvStore()?.getString("fresh")).toBe("new");
+    expect(getActiveSqliteKvStore()?.getString("guest")).toBeNull();
+  });
+
   it("віддає значення розділу користувача і сповіщає лише про змінені ключі", async () => {
     await openPartition("anon", { same: "x", changed: "anon", gone: "1" });
     await openPartition("u1", { same: "x", changed: "u1", fresh: "2" });
