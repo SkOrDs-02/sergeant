@@ -113,6 +113,27 @@ function sortGroupsByItems(
   }));
 }
 
+/** Збираємо блок на місці першого учасника, зберігаючи порядок решти вправ. */
+export function groupSessionItems(
+  items: WorkoutItem[],
+  groups: WorkoutGroup[],
+): SessionOrder {
+  if (!groups.length) return { items, groups };
+  const sorted = sortGroupsByItems(items, groups);
+  const blocks = new Map<string, WorkoutItem[]>();
+  for (const group of sorted) {
+    const block: WorkoutItem[] = [];
+    for (const id of group.itemIds) blocks.set(id, block);
+  }
+  const ordered: WorkoutItem[][] = [];
+  for (const item of items) {
+    const block = blocks.get(item.id) ?? [];
+    if (!block.length) ordered.push(block);
+    block.push(item);
+  }
+  return { items: ordered.flat(), groups: sorted };
+}
+
 /**
  * Чому вправу не можна пересунути: `edge` — краї списку; `group` — вправа
  * в групі впирається в край свого блоку (члени групи завжди суміжні, тож

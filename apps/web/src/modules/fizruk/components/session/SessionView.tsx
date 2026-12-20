@@ -41,6 +41,7 @@ import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
 import {
   hasCountedProgress,
+  groupSessionItems,
   type WorkoutPatch,
 } from "../../lib/sessionItemOps";
 import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
@@ -221,11 +222,18 @@ export function SessionView({
         ),
         newGroup,
       ];
-      updateWorkout(activeWorkout.id, { groups: newGroups });
+      const order = groupSessionItems(activeWorkout.items, newGroups);
+      updateWorkout(activeWorkout.id, order);
       setGroupSelected(new Set<string>());
       setGroupSelectMode(false);
     },
-    [activeWorkout.id, groupSelected, groups, updateWorkout],
+    [
+      activeWorkout.id,
+      activeWorkout.items,
+      groupSelected,
+      groups,
+      updateWorkout,
+    ],
   );
 
   const handleUngroup = useCallback(

@@ -35,6 +35,7 @@ import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
 import { exerciseItemSeed } from "./exerciseItemSeed";
 import { currentExerciseMeasurePrefs } from "./exerciseMeasurePrefsCache";
 import { returnModeSeedWeightKg } from "./returnModeSeedWeight";
+import { groupSessionItems } from "./sessionItemOps";
 
 export interface TemplateGroupInput {
   id: string;
@@ -130,8 +131,7 @@ export function buildTemplateWorkout(
     // eslint-disable-next-line no-restricted-syntax -- UTC-anchored wall-clock instant для startedAt (не Kyiv-межа доби)
     startedAt: new Date().toISOString(),
     endedAt: null,
-    items,
-    groups,
+    ...groupSessionItems(items, groups),
     warmup: null,
     cooldown: null,
     note: "",
