@@ -279,6 +279,18 @@ export interface StartedAuthMailWorker {
   close(): Promise<void>;
 }
 
+// removeOnComplete/Fail=true прибирає лише поточне завдання. Для старих
+// записів зберігаємо попередні строки, навіть якщо нових листів немає.
+async function pruneLegacyAuthMail(): Promise<void> {
+  const queue = getOrCreateAuthMailQueue();
+  if (!queue) return;
+  const day = 86_400_000;
+  await Promise.all([
+    queue.clean(7 * day, 500, "completed"),
+    queue.clean(30 * day, 500, "failed"),
+  ]);
+}
+
 /**
  * Стартує BullMQ Worker. Повертає null, якщо Redis недоступний — caller
  * (`index.ts`) розуміє, що працюємо у fallback-режимі.
@@ -323,9 +335,19 @@ export function startAuthMailWorker(): StartedAuthMailWorker | null {
   }, 30_000);
   if (typeof sampleInterval.unref === "function") sampleInterval.unref();
 
+  const prune = () => {
+    void pruneLegacyAuthMail().catch(() => {
+      logger.warn({ msg: "auth_mail_cleanup_failed" });
+    });
+  };
+  prune();
+  const cleanupInterval = setInterval(prune, 3_600_000);
+  cleanupInterval.unref?.();
+
   return {
     async close() {
       clearInterval(sampleInterval);
+      clearInterval(cleanupInterval);
       await closeAuthMailModule();
     },
   };

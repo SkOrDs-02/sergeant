@@ -352,6 +352,7 @@ describe("enqueueAuthMail — BullMQ path", () => {
     const workerOnMock = vi.fn();
     const workerCloseMock = vi.fn().mockResolvedValue(undefined);
     const queueCloseMock = vi.fn().mockResolvedValue(undefined);
+    const clean = vi.fn().mockResolvedValue([]);
     const getJobCountsMock = vi.fn().mockResolvedValue({
       waiting: 2,
       active: 1,
@@ -365,6 +366,7 @@ describe("enqueueAuthMail — BullMQ path", () => {
         on: vi.fn(),
         close: queueCloseMock,
         getJobCounts: getJobCountsMock,
+        clean,
       };
     }
     function MockWorker(this: unknown, ...args: unknown[]) {
@@ -383,8 +385,15 @@ describe("enqueueAuthMail — BullMQ path", () => {
 
     await mod.enqueueAuthMail(sample);
     const started = mod.startAuthMailWorker();
-    await vi.advanceTimersByTimeAsync(30_000);
+    expect(clean.mock.calls).toEqual([
+      [7 * 86_400_000, 500, "completed"],
+      [30 * 86_400_000, 500, "failed"],
+    ]);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(clean).toHaveBeenCalledTimes(4);
     await started?.close();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(clean).toHaveBeenCalledTimes(4);
 
     expect(started).not.toBeNull();
     expect(workerArgs?.[0]).toBe("auth-mail");
