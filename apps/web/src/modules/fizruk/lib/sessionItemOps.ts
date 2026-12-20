@@ -30,10 +30,7 @@ export interface ReplacementExercise {
 
 export type MoveBlockedReason = "edge" | "group";
 
-export interface SessionOrder {
-  items: WorkoutItem[];
-  groups: WorkoutGroup[];
-}
+export type SessionOrder = { items: WorkoutItem[]; groups: WorkoutGroup[] };
 
 export type WorkoutPatch =
   Partial<Workout> | ((current: Workout) => Partial<Workout> | null);
