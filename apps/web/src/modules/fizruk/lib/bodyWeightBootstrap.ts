@@ -18,11 +18,7 @@
  * therefore an empty weight history / TDEE input once the cache
  * expires or the device changes).
  *
- * Idempotent by construction: it only writes when the freshly-refreshed
- * fizruk cache has zero body-weight samples (`selectLatestBodyWeight`
- * across `dailyLog` + `measurements`). Once the seed row lands, every
- * later boot sees a non-empty union and no-ops — no dedup key or flag
- * needed beyond "does the canonical journal already have an entry".
+ * Видалене зважування також є історією. Кеш профілю не має відновлювати його.
  */
 import { selectLatestBodyWeight } from "@sergeant/fizruk-domain";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
@@ -58,6 +54,18 @@ export async function bootstrapBodyWeightFromBiometrics(
   const at = biometrics.weightUpdatedAt ?? biometrics.updatedAt;
 
   try {
+    // Кеш читання приховує видалені рядки. Перевіряємо обидва джерела
+    // до запису, щоб не створити нову копію з іншим id після видалення.
+    const deleted = await client.all<{ seen: number }>(
+      `SELECT 1 AS seen FROM fizruk_measurements
+        WHERE user_id = ? AND weight_kg IS NOT NULL AND deleted_at >= ?
+       UNION ALL
+       SELECT 1 AS seen FROM fizruk_daily_log
+        WHERE user_id = ? AND weight_kg IS NOT NULL AND deleted_at >= ?
+       LIMIT 1`,
+      [userId, at, userId, at],
+    );
+    if (deleted.length) return false;
     await applyFizrukDualWriteOps(
       client,
       [

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   __resetFizrukDualWriteBootForTests,
@@ -6,8 +6,33 @@ import {
 } from "./dualWriteBoot";
 
 describe("monotonicClientTs", () => {
-  beforeEach(() => __resetFizrukDualWriteBootForTests());
+  beforeEach(() => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+    });
+    __resetFizrukDualWriteBootForTests();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it("перезавантаження вкладки зберігає порядок за однакового часу й відкату годинника", () => {
+    const t = Date.parse("2026-11-29T10:00:00.000Z");
+    const a = monotonicClientTs(t);
+    __resetFizrukDualWriteBootForTests();
+    const b = monotonicClientTs(t);
+    __resetFizrukDualWriteBootForTests();
+    expect(b > a).toBe(true);
+    expect(monotonicClientTs(t - 1000) > b).toBe(true);
+  });
 
+  it("не переносить далеко майбутню мітку після перезапуску", () => {
+    const t = Date.parse("2026-11-29T10:00:00.000Z");
+    monotonicClientTs(t + 86400000);
+    __resetFizrukDualWriteBootForTests();
+    expect(monotonicClientTs(t)).toBe(new Date(t).toISOString());
+  });
   it("серія записів в одному тіку дає строго зростаючі мітки", () => {
     const now = Date.parse("2026-11-29T10:00:00.000Z");
     const stamps = Array.from({ length: 5 }, () => monotonicClientTs(now));
