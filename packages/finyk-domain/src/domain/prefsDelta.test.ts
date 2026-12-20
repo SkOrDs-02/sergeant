@@ -24,6 +24,37 @@ const cols = (
   ...over,
 });
 
+it("зміна витрат і видалення накопичень не відкочують дохід", () => {
+  const prev = cols(
+    {},
+    { monthlyPlanJson: '{"income":1,"expense":2,"savings":3}' },
+  );
+  const next = cols({}, { monthlyPlanJson: '{"income":1,"expense":4}' });
+  const delta = computePrefsDelta(columnsToLike(prev), columnsToLike(next));
+  expect(delta.scalars?.planFields).toEqual(["expense", "savings"]);
+  expect(parsePrefsDelta(delta)).toEqual(delta);
+  const current = {
+    ...prev,
+    monthlyPlanJson: '{"income":8,"expense":2,"savings":3}',
+  };
+  expect(
+    JSON.parse(applyPrefsDeltaToColumns(current, delta).monthlyPlanJson),
+  ).toEqual({ income: 8, expense: 4 });
+});
+
+it("невідома маска не перетворюється на перезапис усього плану", () => {
+  expect(
+    parsePrefsDelta({
+      v: 2,
+      scalars: {
+        monthlyPlanJson: "{}",
+        planFields: ["unknown"],
+        showBalance: false,
+      },
+    }),
+  ).toEqual({ v: 2, scalars: { showBalance: false } });
+});
+
 const rule = (id: string, cat = "food") => ({
   id,
   kind: "expense",

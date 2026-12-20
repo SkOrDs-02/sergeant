@@ -58,7 +58,7 @@ function normalized(c: PrefsColumns) {
     .map((r) => `${r.id}:${r.categoryId}`)
     .sort();
   return {
-    plan: c.monthlyPlanJson,
+    plan: JSON.parse(c.monthlyPlanJson) as Record<string, number>,
     balance: c.showBalance,
     excluded: [...c.excluded].sort(),
     rules,
@@ -122,20 +122,40 @@ function step(m: Model, a: Action): Model {
 /** Прогін через гейт; повертає стан рядка після накладання дельти на базу. */
 function run(actions: readonly Action[]) {
   let ui = BASE_MODEL;
+  let chat = BASE_MODEL;
   let intended = BASE_MODEL;
+  // Кожен автор бачить власну попередню версію. Зміна суми не є
+  // видаленням інших сум, яких автор ще не бачив.
+  function record(previous: Model, action: Action) {
+    if (action.kind !== "plan") {
+      intended = step(intended, action);
+      return;
+    }
+    const before = JSON.parse(previous.plan) as Record<string, number>;
+    const after = JSON.parse(action.value) as Record<string, number>;
+    const plan = JSON.parse(intended.plan) as Record<string, number>;
+    for (const key of ["income", "expense", "savings"]) {
+      if (before[key] === after[key]) continue;
+      const amount = after[key];
+      if (amount !== undefined) plan[key] = amount;
+      else delete plan[key];
+    }
+    intended = { ...intended, plan: JSON.stringify(plan) };
+  }
   for (const a of actions) {
     if (a.by === "ui") {
       const next = step(ui, a);
       // A "change" to what the screen already shows never reaches the gate:
       // the dual-write diff is empty.
       if (JSON.stringify(next) === JSON.stringify(ui)) continue;
-      intended = step(intended, a);
+      record(ui, a);
       deferFinykPrefsChange(toLike(ui), toLike(next));
       ui = next;
     } else {
-      intended = step(intended, a);
-      // chatBridge builds its base from the pre-pull cache, i.e. BASE.
-      const base = toLike(BASE_MODEL);
+      record(chat, a);
+      // chatBridge отримує попередній план до оптимістичної правки кешу.
+      const base = toLike({ ...BASE_MODEL, plan: chat.plan });
+      chat = step(chat, a);
       deferFinykPrefsPatch(
         base,
         a.kind === "plan"
@@ -175,6 +195,31 @@ describe("prefsWriteGate: відкладені зміни до першого pu
     );
   });
 
+  it("до першого pull витрати з форми зберігають дохід чату в обох порядках", () => {
+    const { got, want } = run([
+      { by: "chat", kind: "plan", value: '{"income":1}' },
+      { by: "ui", kind: "plan", value: '{"expense":2}' },
+    ]);
+    expect(got).toEqual(want);
+    expect(got.plan).toEqual({ income: 1, expense: 2 });
+    expect(
+      run([
+        { by: "ui", kind: "plan", value: '{"expense":2}' },
+        { by: "chat", kind: "plan", value: '{"income":1}' },
+      ]).got.plan,
+    ).toEqual({ income: 1, expense: 2 });
+  });
+
+  it("явне очищення доходу чату залишає витрати форми", () => {
+    expect(
+      run([
+        { by: "chat", kind: "plan", value: '{"income":1}' },
+        { by: "ui", kind: "plan", value: '{"expense":2}' },
+        { by: "chat", kind: "plan", value: "{}" },
+      ]).got.plan,
+    ).toEqual({ expense: 2 });
+  });
+
   it("правки екрана й чату в будь-якому порядку не губляться", () => {
     fc.assert(
       fc.property(
@@ -194,7 +239,7 @@ describe("prefsWriteGate: відкладені зміни до першого pu
       { by: "ui", kind: "balance", value: false },
     ]);
     expect(got).toEqual(want);
-    expect(got.plan).toBe('{"income":5}');
+    expect(got.plan).toEqual({ income: 5 });
   });
 
   it("зміна й повернення назад: дельти немає", () => {

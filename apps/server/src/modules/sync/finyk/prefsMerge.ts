@@ -16,7 +16,7 @@
  * `_sync` ніколи не приймається):
  *  - множини (правила за id, виключені/відхилені id, `countAsExpenseTxIds`,
  *    `ignoredDepositTxIds`): add/remove по елементу, конфлікт вирішує мітка;
- *  - скаляри (`monthlyPlanJson`, `showBalance`, `preferForManual`, невідомі
+ *  - скаляри (окремі суми плану, `showBalance`, `preferForManual`, невідомі
  *    ключі, сам рахунок готівки): LWW на поле;
  *  - рахунок готівки: ІДЕНТИЧНІСТЬ = `createdAt`. Правки (сума, поправки,
  *    множини, прапорці) несуть `baseCreatedAt` і діють лише на чинний рахунок з
@@ -42,6 +42,8 @@ import {
   applyPrefsDelta,
   CASH_FLOW_OPTION_KEYS,
   FINYK_PREFS_META_KEY,
+  PLAN_FIELDS,
+  mergePlanFields,
   isObj,
   readCash,
   type CashCreateDelta,
@@ -123,12 +125,17 @@ export function readMeta(prefs: Json): Meta {
   return meta;
 }
 
-const isScalar = (key: string) => key === "s:plan" || key === "s:bal";
+const scalarKeys = new Set([
+  "s:plan",
+  "s:bal",
+  ...PLAN_FIELDS.map((k) => "s:plan:" + k),
+]);
+const isScalar = (key: string) => scalarKeys.has(key);
 
 function writeMeta(prefs: Json, meta: Meta): void {
   const entries = Object.entries(meta.ts);
   if (entries.length > FINYK_PREFS_META_MAX) {
-    // Дві скалярні мітки завжди лишаються в межах ліміту. Для старого
+    // Скалярні мітки завжди лишаються в межах ліміту. Для старого
     // запису зберігаємо попередню межу, бо його мітки вже могли зникнути.
     meta.scalarFloor ??= meta.floor;
     entries.sort(
@@ -274,9 +281,23 @@ export function mergeFinykPrefsDelta(
 
   if (delta.scalars) {
     const s: NonNullable<FinykPrefsDelta["scalars"]> = {};
-    if (delta.scalars.monthlyPlanJson !== undefined && accepts("s:plan")) {
-      stamp("s:plan");
-      s.monthlyPlanJson = delta.scalars.monthlyPlanJson;
+    const { monthlyPlanJson, planFields } = delta.scalars;
+    if (monthlyPlanJson !== undefined && accepts("s:plan")) {
+      if (planFields) {
+        const accepted = planFields.filter((k) => accepts("s:plan:" + k));
+        if (accepted.length) {
+          for (const k of accepted) stamp("s:plan:" + k);
+          s.monthlyPlanJson = monthlyPlanJson;
+          s.planFields = accepted;
+        }
+      } else {
+        // Старий клієнт пише весь план. Зберігаємо новіші окремі правки.
+        const newer = PLAN_FIELDS.filter((k) => !accepts("s:plan:" + k));
+        stamp("s:plan");
+        s.monthlyPlanJson = newer.length
+          ? mergePlanFields(monthlyPlanJson, state.monthlyPlanJson, newer)
+          : monthlyPlanJson;
+      }
     }
     if (delta.scalars.showBalance !== undefined && accepts("s:bal")) {
       stamp("s:bal");
