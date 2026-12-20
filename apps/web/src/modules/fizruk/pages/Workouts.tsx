@@ -174,6 +174,10 @@ export function Workouts({
     updateWorkout: o.updateWorkout,
     endedAt: o.activeWorkout?.endedAt,
   });
+  const pickReplacement = (ex: Parameters<typeof replaceItem>[1]) => {
+    if (replaceTargetId) replaceItem(replaceTargetId, ex);
+    setReplaceTargetId(null);
+  };
   // Пікер заміни живе лише в журналі; з виду пішли чи тренування змінилось —
   // ціль заміни скидається (інакше при поверненні каталог відкрився б сам).
   const replaceViewOk = o.view === "log" && Boolean(o.activeWorkout);
@@ -517,10 +521,7 @@ export function Workouts({
               !o.activeWorkout?.endedAt
             }
             onClose={() => setReplaceTargetId(null)}
-            onPick={(ex) => {
-              if (replaceTargetId) replaceItem(replaceTargetId, ex);
-              setReplaceTargetId(null);
-            }}
+            onPick={pickReplacement}
             catalog={{
               q: o.q,
               setQ: o.setQ,
@@ -552,6 +553,7 @@ export function Workouts({
           recoveryConflictsForExercise={o.recoveryConflictsForExercise}
           activeWorkoutId={o.activeWorkoutId}
           activeWorkout={o.activeWorkout}
+          onReplace={replaceTargetId ? pickReplacement : undefined}
           addExerciseToActive={o.addExerciseToActive}
           updateItem={o.updateItem}
           onDeleteRequest={() => o.setDeleteExerciseConfirm(true)}

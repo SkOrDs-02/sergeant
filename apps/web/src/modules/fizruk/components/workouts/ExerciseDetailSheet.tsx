@@ -5,6 +5,7 @@ import type {
 } from "@sergeant/fizruk-domain";
 import { useState } from "react";
 import { FizrukData } from "@sergeant/fizruk-domain";
+import { messages } from "@shared/i18n/uk";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -33,6 +34,7 @@ type ExerciseDetailSheetProps = {
   recoveryConflictsForExercise: RecExerciseFn;
   activeWorkoutId: string | null | undefined;
   activeWorkout: Workout | null | undefined;
+  onReplace?: ((ex: FizrukData.RawExerciseDef) => void) | undefined;
   addExerciseToActive: (ex: FizrukData.RawExerciseDef) => void;
   onDeleteRequest: () => void;
   toast?: ToastApi;
@@ -64,6 +66,7 @@ export function ExerciseDetailSheet({
   recoveryConflictsForExercise,
   activeWorkoutId,
   activeWorkout,
+  onReplace,
   addExerciseToActive,
   onDeleteRequest,
   toast,
@@ -77,7 +80,7 @@ export function ExerciseDetailSheet({
   if (!selected) return null;
 
   const activeItem =
-    mode === "log"
+    mode === "log" && !onReplace
       ? (activeWorkout?.items.find((i) => i.exerciseId === selected.id) ?? null)
       : null;
 
@@ -310,6 +313,11 @@ export function ExerciseDetailSheet({
               );
               return;
             }
+            if (onReplace) {
+              onReplace(selected);
+              onClose();
+              return;
+            }
             if (cf.injury.blocked) {
               toast?.warning?.(
                 "Ти позначив біль у цій групі. Вправу додав, але навантажувати не раджу.",
@@ -319,7 +327,9 @@ export function ExerciseDetailSheet({
             onClose();
           }}
         >
-          + Додати в активне тренування
+          {onReplace
+            ? messages.fizruk.sessionReorder.replace
+            : "+ Додати в активне тренування"}
         </Button>
       )}
 
