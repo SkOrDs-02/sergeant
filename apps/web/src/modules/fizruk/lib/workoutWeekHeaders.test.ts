@@ -47,7 +47,7 @@ describe.each(["Europe/Kyiv", "UTC", "America/Los_Angeles"])(
       const crossing = workout("cross", new Date(2025, 2, 9, 23, 30, 0), 60);
       const earlier = workout("earlier", new Date(2025, 2, 5, 9, 0, 0), 45);
       const headers = workoutWeekHeaders([crossing, earlier]);
-      expect(headers.get("cross")).toBe("Цей тиждень · 1 з 2");
+      expect(headers.get("cross")).toBe("Цей тиждень · занять 1 · ціль 2");
       expect(headers.get("earlier")).toBe("Тиждень з 3 бер.");
     });
 
@@ -59,7 +59,7 @@ describe.each(["Europe/Kyiv", "UTC", "America/Los_Angeles"])(
       const b = workout("b", new Date(2025, 2, 10, 9, 0, 0), 45);
       const headers = workoutWeekHeaders([a, b]);
       expect(headers.size).toBe(1);
-      expect(headers.get("a")).toBe("Цей тиждень · 2 з 2");
+      expect(headers.get("a")).toBe("Цей тиждень · занять 2 · ціль 2");
     });
   },
 );

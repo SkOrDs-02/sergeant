@@ -31,6 +31,9 @@ export type HubModuleId = ModuleAccent;
 // row. Kept separate from `CHECKLIST_ACTIONS` (packages/shared) so that
 // canonical list stays scoped to "what a checklist step may ask for".
 const HUB_ONLY_ACTIONS = [
+  "scan_receipt",
+  "scan_barcode",
+  "log_past_workout",
   "add_meal",
   "add_meal_photo",
   "add_habit",

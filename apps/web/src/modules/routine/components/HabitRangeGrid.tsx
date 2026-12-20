@@ -18,7 +18,7 @@ import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
  * оголошується скрінрідеру одним `role="img"` із підсумком, а клітинки
  * лишаються декоративними.
  */
-import { useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   buildHabitRangeRows,
   dateKeyInPauseInterval,
@@ -113,6 +113,11 @@ export function HabitRangeGrid({
   days,
   hint,
 }: HabitRangeGridProps) {
+  const [detail, setDetail] = useState<{
+    id: string;
+    offset: number;
+    range: number;
+  } | null>(null);
   const dayKey = useDeviceDayKey();
   const rows = useMemo(() => {
     void dayKey;
@@ -160,6 +165,25 @@ export function HabitRangeGrid({
         )
       ) : (
         <>
+          <div
+            role="group"
+            aria-label={M.legendLabel}
+            className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-style-caption text-subtle select-none"
+          >
+            {LEGEND.map((state) => (
+              <span key={state} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]",
+                    CELL_BG[state],
+                  )}
+                />
+                {CELL_LABEL[state]}
+              </span>
+            ))}
+          </div>
+          <p className="my-2 text-style-caption text-muted">{M.selectHabit}</p>
           {showWeekdayLabels && firstRowCells && (
             <div
               aria-hidden="true"
@@ -204,85 +228,124 @@ export function HabitRangeGrid({
                 (row.skipped > 0
                   ? M.rowSkippedSuffix.replace("{skipped}", String(row.skipped))
                   : "");
+              const open = detail?.id === row.habitId && detail.range === days;
+              const offset = open ? detail.offset : 0;
+              const end = row.cells.length - offset;
+              const start = Math.max(0, end - 7);
+              const select = (next: number) =>
+                setDetail({ id: row.habitId, offset: next, range: days });
               return (
                 <li key={row.habitId} className="flex flex-col gap-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-style-label-lg font-semibold text-text">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {name}
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => (open ? setDetail(null) : select(0))}
+                    className="min-h-11 w-full text-left rounded-md focus-visible:outline-2 focus-visible:outline-text"
+                  >
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 text-style-label-lg font-semibold text-text">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {name}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-style-label text-muted tabular-nums">
+                        {!percentOnly && (
+                          <>
+                            {counts.completed}/{counts.scheduled} ·{" "}
+                          </>
+                        )}
+                        {/* Усі заплановані дні заявлені «не зміг»: знаменник
+                          порожній, відсотка немає (канон §5), а не «0 %». */}
+                        {row.scheduled > 0 ? (
+                          <Measure value={percent} unit="%" />
+                        ) : (
+                          "–"
+                        )}
                       </span>
                     </span>
-                    <span className="shrink-0 text-style-label text-muted tabular-nums">
-                      {!percentOnly && (
-                        <>
-                          {counts.completed}/{counts.scheduled} ·{" "}
-                        </>
-                      )}
-                      {/* Усі заплановані дні заявлені «не зміг»: знаменник
-                          порожній, відсотка немає (канон §5), а не «0 %». */}
-                      {row.scheduled > 0 ? (
-                        <Measure value={percent} unit="%" />
-                      ) : (
-                        "–"
-                      )}
+                    <span
+                      role="img"
+                      aria-label={`${summary} · ${hint}`}
+                      className="grid gap-0.5"
+                      style={gridStyle}
+                    >
+                      {row.cells.map((cell, index) => (
+                        <span
+                          key={cell.dateKey}
+                          aria-hidden="true"
+                          // Людський підпис, а не сирий день-ключ: у
+                          // нативному тултипі стояло «2026-09-01: виконано»
+                          // (browser-QA 2026-09-02). `relative: false` — тут
+                          // потрібна саме дата: у сітці за 30 днів «сьогодні»
+                          // не каже, ПРО ЯКУ клітинку йдеться.
+                          title={`${formatDayKeyUk(cell.dateKey, {
+                            relative: false,
+                          })}: ${CELL_LABEL[displayState(cell, habit)]}`}
+                          className={cn(
+                            // `max-w-5` + `mx-auto`: колонки — `1fr`, тож на
+                            // тижневому зрізі клітинка інакше роздувалась би до
+                            // ~44px і рядок ставав стіною блоків (браузерна
+                            // перевірка 2026-08-17). Стеля 20px тримає той самий
+                            // «дот», що й на 30 днях, і лишає клітинку по центру
+                            // своєї колонки — під підписом дня тижня.
+                            "aspect-square w-full max-w-5 mx-auto rounded-[3px]",
+                            CELL_BG[displayState(cell, habit)],
+                            index > 0 &&
+                              cell.weekday === 0 &&
+                              days > 7 &&
+                              "border-l-2 border-l-panel",
+                            cell.isToday &&
+                              "outline outline-1 outline-text outline-offset-2",
+                          )}
+                        />
+                      ))}
                     </span>
-                  </div>
-                  <div
-                    role="img"
-                    aria-label={`${summary} · ${hint}`}
-                    className="grid gap-0.5"
-                    style={gridStyle}
-                  >
-                    {row.cells.map((cell) => (
-                      <span
-                        key={cell.dateKey}
-                        aria-hidden="true"
-                        // Людський підпис, а не сирий день-ключ: у
-                        // нативному тултипі стояло «2026-09-01: виконано»
-                        // (browser-QA 2026-09-02). `relative: false` — тут
-                        // потрібна саме дата: у сітці за 30 днів «сьогодні»
-                        // не каже, ПРО ЯКУ клітинку йдеться.
-                        title={`${formatDayKeyUk(cell.dateKey, {
-                          relative: false,
-                        })}: ${CELL_LABEL[displayState(cell, habit)]}`}
-                        className={cn(
-                          // `max-w-5` + `mx-auto`: колонки — `1fr`, тож на
-                          // тижневому зрізі клітинка інакше роздувалась би до
-                          // ~44px і рядок ставав стіною блоків (браузерна
-                          // перевірка 2026-08-17). Стеля 20px тримає той самий
-                          // «дот», що й на 30 днях, і лишає клітинку по центру
-                          // своєї колонки — під підписом дня тижня.
-                          "aspect-square w-full max-w-5 mx-auto rounded-[3px]",
-                          CELL_BG[displayState(cell, habit)],
-                          cell.isToday &&
-                            "outline outline-1 outline-text outline-offset-2",
-                        )}
-                      />
-                    ))}
-                  </div>
+                  </button>
+                  {open && (
+                    <div className="border-y border-line py-1">
+                      {days > 7 && (
+                        <div className="flex justify-between text-style-label">
+                          <button
+                            type="button"
+                            className="focus-ring min-h-11 px-2 disabled:text-subtle"
+                            disabled={start === 0}
+                            onClick={() => select(offset + 7)}
+                          >
+                            {M.earlier}
+                          </button>
+                          <button
+                            type="button"
+                            className="focus-ring min-h-11 px-2 disabled:text-subtle"
+                            disabled={!offset}
+                            onClick={() => select(offset - 7)}
+                          >
+                            {M.later}
+                          </button>
+                        </div>
+                      )}
+                      <div aria-live="polite">
+                        {row.cells.slice(start, end).map((cell) => (
+                          <a
+                            key={cell.dateKey}
+                            className="focus-ring flex min-h-11 max-w-md items-center justify-between gap-2 text-style-label hover:underline"
+                            href={`/routine?routineDay=${cell.dateKey}`}
+                          >
+                            <span>
+                              {WEEKDAY_LABELS[cell.weekday]} ·{" "}
+                              {formatDayKeyUk(cell.dateKey, {
+                                relative: false,
+                              })}
+                            </span>
+                            <span>{CELL_LABEL[displayState(cell, habit)]}</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
-
-          <div
-            role="group"
-            aria-label={M.legendLabel}
-            className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-style-caption text-subtle select-none"
-          >
-            {LEGEND.map((state) => (
-              <span key={state} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]",
-                    CELL_BG[state],
-                  )}
-                />
-                {CELL_LABEL[state]}
-              </span>
-            ))}
-          </div>
         </>
       )}
     </Card>

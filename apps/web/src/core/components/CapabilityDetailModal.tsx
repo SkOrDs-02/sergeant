@@ -92,17 +92,12 @@ export function CapabilityDetailModal({
             </ul>
           </div>
 
-          {/* AI-NOTE: `text-style-caption` тут навмисно — це підказка ПІД
-              контролом («кнопка нижче…»), тобто рівно той випадок, який
-              `no-sentence-in-caption` називає легітимним. Підняти до
-              `text-style-body` означало б зрівняти вагу підказки з тілом
-              модалки над нею. */}
-          <p className="text-style-caption text-subtle">
+          <p className="text-style-body text-text">
             {cap.requiresInput
-              ? "Відкриє чат і вставить заготовку у поле вводу, допиши деталі й надішли."
-              : capabilityAsksConfirmation(cap)
-                ? "Відкриє чат і одразу надішле запит. Перед зміною Сержант ще раз перепитає."
-                : "Відкриє чат і одразу надішле запит."}
+              ? "Сержант вставить чернетку у поле вводу. Допиши деталі й надішли запит."
+              : "Сержант одразу надішле запит у чат."}
+            {capabilityAsksConfirmation(cap) &&
+              " Перед зміною Сержант ще раз перепитає."}
           </p>
         </div>
       )}

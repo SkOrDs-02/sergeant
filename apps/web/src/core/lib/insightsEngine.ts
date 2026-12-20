@@ -212,7 +212,7 @@ function activeWeeksSpendingInsight(): Insight | null {
     return {
       id: "active_weeks_spending",
       iconName: "lightbulb",
-      title: `У тижні з 3+ тренуваннями ти витрачаєш на ${diffPct}% менше`,
+      title: "Менші витрати в тижні з 3+ тренуваннями",
       stat: `−${diffPct}%`,
       detail: `${formatNumberUk(Math.round(avgActive))} ₴ проти ${formatNumberUk(Math.round(avgRest))} ₴ витрат/тиж.`,
     };
@@ -222,7 +222,7 @@ function activeWeeksSpendingInsight(): Insight | null {
   return {
     id: "active_weeks_spending",
     iconName: "lightbulb",
-    title: `У активні тижні ти витрачаєш на ${morePct}% більше`,
+    title: "Більші витрати в тижні з 3+ тренуваннями",
     stat: `+${morePct}%`,
     detail: `${formatNumberUk(Math.round(avgActive))} ₴ проти ${formatNumberUk(Math.round(avgRest))} ₴ витрат/тиж.`,
   };

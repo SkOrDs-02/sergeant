@@ -183,14 +183,14 @@ describe("WorkoutCatalogSection — equipment sheet", () => {
     expect(updater([])).toEqual(["barbell"]);
   });
 
-  it("shows the selected count instead of the kind count", () => {
+  it("shows selected equipment instead of the kind count", () => {
     render(
       <WorkoutCatalogSection
         {...baseProps({ equipmentFilter: ["barbell"] })}
       />,
     );
     expect(screen.queryByText("3 видів")).not.toBeInTheDocument();
-    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.getByText(/· Штанга/)).toBeInTheDocument();
   });
 
   it("clears the equipment selection with the reset control", () => {

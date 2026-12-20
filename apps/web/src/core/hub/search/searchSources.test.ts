@@ -78,8 +78,20 @@ function seedFizruk(partial: {
 describe("searchSources.performSearch (audit 03 F22 — scoring)", () => {
   it("returns only the quick-add Actions for an empty query (launcher landing)", () => {
     const results = performSearch("");
-    expect(results.length).toBeGreaterThan(0);
+    expect(results).toHaveLength(4);
     expect(results.every((r) => r.module === "actions")).toBe(true);
+  });
+
+  it.each([
+    ["чек", "scan_receipt"],
+    ["штрихкод", "scan_barcode"],
+    ["проведене", "log_past_workout"],
+  ])("відкриває конкретну дію за запитом %s", (query, action) => {
+    expect(
+      performSearch(query!).some(
+        (hit) => hit.target.kind === "action" && hit.target.action === action,
+      ),
+    ).toBe(true);
   });
 
   it("matches a Finyk transaction by description token", () => {

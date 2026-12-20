@@ -45,7 +45,7 @@ describe("StreakIndicator — same-tab storage refresh (F10)", () => {
   // PR-R10 (аудит 2026-09-13, хвиля 6; ревізія 2026-11-17): число це
   // максимум поточних серій по звичках, тож рядок має назвати агрегат, а не
   // казати «N днів поспіль» (так на хабі підписані дні з усім виконаним).
-  it("names the cross-habit maximum as «найкраща серія», not «днів поспіль»", () => {
+  it("names the cross-habit maximum as «найдовша активна серія», not «днів поспіль»", () => {
     localStorage.setItem(
       STORAGE_KEYS.ROUTINE_QUICK_STATS,
       JSON.stringify({ streak: 5 }),
@@ -53,7 +53,9 @@ describe("StreakIndicator — same-tab storage refresh (F10)", () => {
 
     render(<StreakIndicator />);
 
-    expect(document.body.textContent).toBe("Звички · найкраща серія 5 днів");
+    expect(document.body.textContent).toBe(
+      "Звички · найдовша активна серія 5 днів",
+    );
     expect(document.body.textContent).not.toContain("поспіль");
   });
 

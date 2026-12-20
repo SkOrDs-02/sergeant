@@ -20,6 +20,7 @@
  * нічого: видно, що звʼязок є, з ким він і наскільки впевнений.
  */
 import { useState } from "react";
+import { evidenceReturn } from "./EvidenceDayRow";
 import {
   CrossModuleLinkCard,
   MODULE_TEXT_CLASS,
@@ -38,7 +39,9 @@ import {
  * розгортання другого не має нічого знати про третій.
  */
 export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() =>
+    Boolean(evidenceReturn(props.poleA, props.poleB)),
+  );
   const { poleA, poleB, observations, strength, phrase, checks } = props;
 
   // Той самий градієнт, що і в картці. Якщо звʼязку не видно, ступеня немає

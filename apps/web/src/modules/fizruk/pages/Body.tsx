@@ -1,3 +1,6 @@
+import { formatShortDayKey } from "../lib/dateFmt";
+import { entriesForDay } from "../lib/evidenceDay";
+import { JournalEntryCard } from "./Body/JournalEntryCard";
 import { useCallback, useMemo } from "react";
 import { messages } from "@shared/i18n/uk";
 import { InjuryManager } from "../components/InjuryManager";
@@ -24,6 +27,7 @@ import { formatDateShort } from "@shared/lib/time/formatDate";
 
 // Модуль фізичного щоденника: форма запису + графіки динаміки + журнал.
 interface BodyProps {
+  evidenceDate?: string | undefined;
   /** Navigates the shell to the Atlas silhouette page (passed in by the router to avoid hash coupling). */
   onOpenAtlas?: () => void;
 }
@@ -35,7 +39,7 @@ export { hasAnyBodyEntryValue } from "./Body/BodyEntryForm";
 /** Скільки останніх точок показує графік ваги (день = одна точка). */
 const WEIGHT_TREND_POINTS = 30;
 
-export function Body({ onOpenAtlas }: BodyProps) {
+export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
   const { entries, addEntry, deleteEntry, restoreEntry, recentWith } =
     useDailyLog();
   // W1-WEIGHT-SOT стадія 1: вага живе у ДВОХ сховищах (`fizruk_daily_log` +
@@ -130,9 +134,54 @@ export function Body({ onOpenAtlas }: BodyProps) {
         : null;
     const latestWeight =
       selectLatestBodyWeight(entries, measurementEntries)?.weightKg ?? null;
-    return { latestWeight, avgSleep, avgEnergy };
+    return {
+      latestWeight,
+      avgSleep,
+      avgEnergy,
+      sleepCount: sEntries.length,
+      energyCount: eEntries.length,
+    };
   }, [recentWith, entries, measurementEntries]);
 
+  if (evidenceDate) {
+    const rows = entriesForDay(entries, evidenceDate, (e) => e.at);
+    const weights = entriesForDay(
+      measurementEntries,
+      evidenceDate,
+      (e) => e.at,
+    ).filter((e): e is typeof e & { weightKg: number } => e.weightKg != null);
+    return (
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto p-5 page-tabbar-pad space-y-4">
+          <h1 className="text-style-headline">
+            {messages.fizruk.historyDay.journal} ·{" "}
+            {formatShortDayKey(evidenceDate)}
+          </h1>
+          {rows.map((entry) => (
+            <JournalEntryCard
+              key={entry.id}
+              entry={entry}
+              initialOpen
+              onDelete={handleDeleteJournalEntry}
+            />
+          ))}
+          {weights.map((e) => (
+            <p key={e.id}>
+              {messages.fizruk.historyDay.measurementWeight} ·{" "}
+              <Measure
+                value={e.weightKg}
+                fractionDigits={1}
+                unit={messages.fizruk.body.kgUnit}
+              />
+            </p>
+          ))}
+          {!rows.length && !weights.length && (
+            <p>{messages.fizruk.historyDay.empty}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
@@ -224,6 +273,15 @@ export function Body({ onOpenAtlas }: BodyProps) {
           (вага/сон/енергія за секунди), а не другорядна дія, тож ховати її
           за додатковим кліком сенсу не має.
         */}
+        <p className="text-style-caption text-muted">
+          {stats.latestWeight != null && "Вага за останнім зважуванням. "}
+          {stats.sleepCount > 0 &&
+            "Сон у середньому за останні записи (" + stats.sleepCount + "). "}
+          {stats.energyCount > 0 &&
+            "Енергія в середньому за останні записи (" +
+              stats.energyCount +
+              ")."}
+        </p>
         {onOpenAtlas && <RecoveryFocusCard onOpenAtlas={onOpenAtlas} />}
 
         <BodyEntryForm onSubmitEntry={handleSubmitEntry} />

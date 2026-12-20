@@ -159,6 +159,8 @@ export function SwipePages<Id extends string>({
 
   return (
     <div
+      // Резервуємо смугу дії поза скролом навіть посеред довгого списку.
+      style={{ marginBottom: "var(--sgt-add-clearance, 0px)" }}
       className={cn(
         "flex-1 overflow-hidden flex flex-col min-h-0 touch-pan-y relative",
         className,

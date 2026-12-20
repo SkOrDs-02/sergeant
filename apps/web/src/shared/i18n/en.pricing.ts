@@ -10,12 +10,14 @@ export const pricingEn: MessageGroupShape<(typeof ukMessages)["pricing"]> = {
     headlineLine1: "Sergeant is free for everyday use.",
     headlineLine2: "Premium, when you need everything at once.",
   },
+  otherFeatures: "All other features",
+  futureFeatures: "What Premium adds",
   tiers: {
     freeName: "Free",
     freePrice: "₴0",
     freeCadence: "forever",
     freeTagline:
-      "All modules, unlimited manual tracking. AI: 20 actions a week.",
+      "All modules, unlimited manual tracking. Limits reset on Monday.",
     premiumName: "Premium",
     premiumPrice: "Soon",
     premiumCadence: "Price announced at launch",

@@ -94,7 +94,10 @@ describe("HubSpendHero money presentation", () => {
       snap({
         todaySpent: 100,
         dayPlan: null,
-        todayPoints: [[480, 100]],
+        todayPoints: [
+          [480, 40],
+          [510, 60],
+        ],
       }),
     );
     const { rerender } = render(<HubSpendHero storageBump={0} />);
@@ -118,7 +121,9 @@ describe("HubSpendHero money presentation", () => {
       }),
     );
     render(<HubSpendHero />);
-    expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("23:59");
+    const hero = screen.getByTestId("hub-spend-hero");
+    expect(hero).toHaveTextContent("08:00 · 50 ₴");
+    expect(hero.querySelector("svg path")).toBeNull();
     act(() => {
       vi.setSystemTime(new Date("2026-10-16T06:00:00Z"));
       document.dispatchEvent(new Event("visibilitychange"));

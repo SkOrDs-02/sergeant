@@ -13,7 +13,7 @@ import { MemoryRouter } from "react-router-dom";
  * Тести для `ResetPasswordPage` після міграції на `useApiForm` + zod.
  * Покривають:
  *
- * - відсутній `?token=` → показується error-state з кнопкою "На сторінку входу"
+ * - відсутній `?token=` → показується error-state з кнопкою "Запросити новий лист"
  * - порожні поля → inline zod-помилки, `resetPassword` не викликається
  * - короткий пароль (<10) → "Пароль має бути мінімум 10 символів."
  * - неспівпадіння паролів → "Паролі не збігаються."
@@ -104,18 +104,22 @@ describe("ResetPasswordPage — missing token", () => {
       screen.getByText(/Посилання на скидання пароля неповне/),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "На сторінку входу" }),
+      screen.getByRole("button", { name: "Запросити новий лист" }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Встановити новий пароль" }),
     ).toBeNull();
   });
 
-  it("navigates to /sign-in when 'На сторінку входу' is clicked", () => {
+  it("navigates to /sign-in when 'Запросити новий лист' is clicked", () => {
     renderAt("/reset-password");
 
-    fireEvent.click(screen.getByRole("button", { name: "На сторінку входу" }));
-    expect(navigateMock).toHaveBeenCalledWith("/sign-in", { replace: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Запросити новий лист" }),
+    );
+    expect(navigateMock).toHaveBeenCalledWith("/sign-in?forgot=1", {
+      replace: true,
+    });
   });
 });
 
@@ -242,7 +246,7 @@ describe("ResetPasswordPage — submit flow", () => {
     });
     renderAt("/reset-password?token=bogus");
 
-    expect(screen.queryByRole("button", { name: "На сторінку входу" })).toBe(
+    expect(screen.queryByRole("button", { name: "Запросити новий лист" })).toBe(
       null,
     );
 
@@ -257,10 +261,12 @@ describe("ResetPasswordPage — submit flow", () => {
     );
 
     const back = await screen.findByRole("button", {
-      name: "На сторінку входу",
+      name: "Запросити новий лист",
     });
     fireEvent.click(back);
-    expect(navigateMock).toHaveBeenCalledWith("/sign-in", { replace: true });
+    expect(navigateMock).toHaveBeenCalledWith("/sign-in?forgot=1", {
+      replace: true,
+    });
     expect(resetPasswordMock).toHaveBeenCalledTimes(1);
   });
 });

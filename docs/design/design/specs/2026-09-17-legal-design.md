@@ -1,9 +1,9 @@
-<!-- Lifecycle: Active | Owner: product | Added: 2026-09-17 | Next review: 2027-03-17 -->
+<!-- Lifecycle: Active | Owner: product | Added: 2026-09-17 | Next review: 2027-03-20 -->
 
 # Дизайн-контракт: юридичні сторінки
 
-> **Last touched:** 2026-10-01 by @claude (юридичні тексти переписано під крок згоди, дата оновлення — своя в кожного документа; раніше того ж дня — згода на аналітику стала кроком онбордингу, банер запасний і мовчить на `/legal/*`). **Next review:** 2027-04-20.
-> **Status:** Active — контракт as-built: описує `core/legal/{LegalPage,LegalDocumentView,LegalLinks}.tsx`, `legalShared.ts`, `legalDocumentTypes.ts`, чотири документи `{privacy,terms,cookies,offer}Document.ts`, маршрути `/legal/*` у `core/app/StandaloneRoutes.tsx` і копі `messages.legal` у `shared/i18n/uk.ts` станом на 2026-09-17. Код не правився: кожна розбіжність із каноном позначена **[борг]** із файлом і рядком; відкритих боргів дизайну — 8 (перелік у підсумку внизу). Юридичні знахідки аудиту 2026-07-31 (реквізити, explicit consent, opt-in) — не в цьому контракті, вони в [реєстрі верифікації](../../../work/specs/audits/verification/findings.json) під `LEGAL-20260731-*`, усі десять зі статусом `open`.
+> **Last touched:** 2026-12-20 by @codex (попередження про бету). Раніше 2026-10-01 by @claude (юридичні тексти переписано під крок згоди, дата оновлення — своя в кожного документа; раніше того ж дня — згода на аналітику стала кроком онбордингу, банер запасний і мовчить на `/legal/*`). **Next review:** 2027-03-20.
+> **Status:** Active — контракт as-built: описує `core/legal/{LegalPage,LegalDocumentView,LegalLinks}.tsx`, `legalShared.ts`, `legalDocumentTypes.ts`, чотири документи `{privacy,terms,cookies,offer}Document.ts`, маршрути `/legal/*` у `core/app/StandaloneRoutes.tsx` і копі `messages.legal` у `shared/i18n/uk.ts` станом на 2026-09-17. Код не правився: кожна розбіжність із каноном позначена **[борг]** із файлом і рядком; відкритих боргів дизайну — 7 (перелік у підсумку внизу). Юридичні знахідки аудиту 2026-07-31 (реквізити, explicit consent, opt-in) — не в цьому контракті, вони в [реєстрі верифікації](../../../work/specs/audits/verification/findings.json) під `LEGAL-20260731-*`, усі десять зі статусом `open`.
 
 Поверхня, де продукт говорить не голосом коуча, а голосом сторони
 договору: чотири публічні сторінки `/legal/privacy`, `/legal/terms`,
@@ -163,14 +163,7 @@ react-router.
   `signInOrCreate` (`uk.ts:581-591`). Живе в лінивому `uk.ts`, не в
   `uk.core.ts` — правильно: `LegalPage` лінивий (`StandaloneRoutes.tsx:67`),
   до першого екрана цей текст не їде.
-- **[борг]** Англійський літерал у JSX: `<strong>Founder/lawyer review
-gate:</strong>` (`LegalDocumentView.tsx:48`) зашитий у компонент поза
-  каталогом і англійською на UA-only поверхні (так її називає сам
-  `uk.ts:576`). Лінт `no-cyrillic-jsx-literal` його не бачить, бо він не
-  кириличний. Той самий рядок `reviewGateNotice` мішає латинські терміни
-  «draft», «refunds», «processors» (`uk.ts:586-587`), а `goToPricing` —
-  «Перейти до pricing» (`uk.ts:589`), хоча поверхня `/pricing` у власному
-  контракті зветься «тарифи». Один борг, три місця.
+- **Оновлено 2026-12-20.** На чотирьох сторінках і в аркуші приватності показуємо українське попередження про чернетку, доступ за запрошеннями й вимкнену оплату. Перед відкритою реєстрацією засновник або юрист має перевірити реквізити, правила повернення коштів, перелік обробників і застосовне право. Ця зміна тексту не є погодженням документів.
 - **[борг]** Підписи `LegalLinks` («Приватність», «Умови», «Cookies»,
   «Оферта») лежать у локальному масиві `links` (`LegalLinks.tsx:15-20`), а
   не в `messages.legal` — той самий випадок, що `PresetSheet` в
@@ -305,7 +298,7 @@ inside the fixed PWA shell` на `vite preview` без бекенду. Той с
 | 1   | Абзаци роллю `label` замість `body`                       | `LegalDocumentView.tsx:63`                  |
 | 2   | `headline` на кожній із 8–16 секцій поверх `display`-h1   | `LegalDocumentView.tsx:62`                  |
 | 3   | Немає `max-w-prose` на довгому тексті                     | `LegalDocumentView.tsx:28, 63`              |
-| 4   | Англійський JSX-літерал + латинські терміни в хромі       | `LegalDocumentView.tsx:48`, `uk.ts:586-589` |
+| 4   | Закрито 2026-12-20. Попередження і тарифи українською     | `messages.legal`                            |
 | 5   | Підписи `LegalLinks` поза каталогом                       | `LegalLinks.tsx:15-20`                      |
 | 6   | Кікери англійською без `lang="en"`                        | `LegalDocumentView.tsx:39-41`               |
 | 7   | `/legal/*` відсутні в axe-матриці (light і dark/hc)       | `tests/a11y/axe.spec.ts:184-207, 287-306`   |

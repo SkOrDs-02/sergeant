@@ -44,8 +44,13 @@ export default function ReceiptPantryOfferHost(): ReactElement | null {
 
   useEffect(
     () =>
-      onHubBus("receiptPantryOffer", ({ receipt: next }) => {
+      onHubBus("receiptPantryOffer", ({ receipt: next, review }) => {
         if (!readActiveModules().includes("nutrition")) return;
+        if (review) {
+          setReceipt(next);
+          setOpen(true);
+          return;
+        }
         if (isReceiptAppliedAnywhere(next)) return;
         const n = countEdibleReceiptItems(next.items);
         if (n === 0) return;
@@ -70,10 +75,11 @@ export default function ReceiptPantryOfferHost(): ReactElement | null {
     [],
   );
 
-  if (!receipt) return null;
+  if (!receipt || !open) return null;
   return (
     <Suspense fallback={null}>
       <ReceiptPantrySheet
+        key={receipt.id}
         open={open}
         onClose={() => setOpen(false)}
         receipt={receipt}

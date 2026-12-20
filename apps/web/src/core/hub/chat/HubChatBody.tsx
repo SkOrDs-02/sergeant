@@ -2,7 +2,8 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useEffect, useRef } from "react";
+import { ReplyMemory } from "./ReplyMemory";
+import { Fragment, useEffect, useRef } from "react";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { ChatMessage, TypingIndicator } from "../../components/ChatMessage";
 import type { AttachmentCardChangeHandler } from "./attachments/MessageAttachments";
@@ -13,6 +14,8 @@ import { messages as uiCopy } from "@shared/i18n/uk";
 type ChatMessageEntry = HubChatSession["messages"][number];
 
 export interface HubChatBodyProps {
+  memoryOwner?: string | undefined;
+  prepareQuestion?: ((text: string) => void) | undefined;
   messages: ChatMessageEntry[];
   loading: boolean;
   /**
@@ -41,6 +44,8 @@ export interface HubChatBodyProps {
 const STICK_THRESHOLD_PX = 32;
 
 export function HubChatBody({
+  memoryOwner,
+  prepareQuestion,
   messages,
   loading,
   step = null,
@@ -134,14 +139,27 @@ export function HubChatBody({
       <p className="text-style-caption text-subtle leading-snug text-pretty text-center px-2">
         {uiCopy.hub.chatEmptyAiDisclosure}
       </p>
-      {messages.map((m) => (
-        <ChatMessage
-          key={m.id}
-          message={m}
-          onSpeak={onSpeak}
-          {...(onRetry && !loading ? { onRetry } : {})}
-          onAttachmentCardChange={onAttachmentCardChange}
-        />
+      {messages.map((m, i) => (
+        <Fragment key={m.id}>
+          <ChatMessage
+            message={m}
+            onSpeak={onSpeak}
+            {...(onRetry && !loading ? { onRetry } : {})}
+            onAttachmentCardChange={onAttachmentCardChange}
+          />
+          {memoryOwner &&
+            (Boolean(m.memoryIds?.length) || i === messages.length - 1) &&
+            m.role === "assistant" &&
+            !m.error &&
+            messages[i - 1]?.role === "user" && (
+              <ReplyMemory
+                key={memoryOwner}
+                ids={m.memoryIds}
+                question={messages[i - 1]?.text ?? ""}
+                prepareQuestion={prepareQuestion}
+              />
+            )}
+        </Fragment>
       ))}
       {loading && (
         <div className="flex items-center gap-2">

@@ -1,3 +1,4 @@
+import { formatShortDate } from "../lib/dateFmt";
 import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 /**
@@ -282,7 +283,9 @@ export function Dashboard({
           if (monthlyPlan.todayTemplateId === tpl.id) {
             hint = "З місячного плану";
           } else if (recentlyUsed[0]?.id === tpl.id) {
-            hint = "Останнє тренування";
+            hint = tpl.lastUsedAt
+              ? "Шаблон востаннє використано " + formatShortDate(tpl.lastUsedAt)
+              : null;
           }
           return {
             kind: "template" as const,

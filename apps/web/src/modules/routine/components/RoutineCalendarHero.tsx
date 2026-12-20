@@ -81,7 +81,7 @@ export function RoutineCalendarHero({
   // бо прогрес тоді показує тире.
   const streakText =
     currentStreak > 0
-      ? `Найкраща серія ${currentStreak} ${pluralDays(currentStreak)}`
+      ? `Найдовша активна серія ${currentStreak} ${pluralDays(currentStreak)}`
       : "";
   const metaText = [
     // Без жодної звички порожній стан уже показує список нижче, дубль не потрібен.

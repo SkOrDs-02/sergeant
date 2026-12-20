@@ -2,11 +2,7 @@
  * Last validated: 2026-08-08
  * Status: Active
  */
-import type {
-  OneRmSessionPoint,
-  WorkoutItem,
-  WorkoutSet,
-} from "@sergeant/fizruk-domain";
+import type { WorkoutItem, WorkoutSet } from "@sergeant/fizruk-domain";
 import { messages } from "@shared/i18n/uk";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 import {
@@ -18,13 +14,63 @@ import {
 import { calcCardioMetrics } from "./activeWorkoutLib";
 import { isSetCompleted } from "@sergeant/fizruk-domain/domain";
 
-export type LastByExerciseEntry = WorkoutItem & {
-  _startedAt?: string;
-  /** Силові сесії вправи (`collectLastByExerciseId`), див. `LastExerciseItem`. */
-  _sessions?: OneRmSessionPoint[];
-  /** Зняття позначки травми для вправи, див. `LastExerciseItem`. */
-  _injuryClearedAt?: string | null;
-};
+import type { LastExerciseItem } from "../../pages/Workouts.types";
+import { deriveWorkoutTitle } from "@sergeant/fizruk-domain";
+export type LastByExerciseEntry = LastExerciseItem;
+export function referenceLabel(entry: LastByExerciseEntry) {
+  const day = entry._programRef;
+  return [
+    entry._startedAt ? formatDateShort(new Date(entry._startedAt)) : null,
+    day
+      ? (deriveWorkoutTitle({ programRef: day })?.title ??
+        "День програми " + (day.slot + 1))
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function SetReference({
+  source,
+  canSwitch,
+  missing,
+  selected,
+  toggle,
+}: {
+  source: LastByExerciseEntry | undefined;
+  canSwitch: boolean;
+  missing: boolean;
+  selected: boolean;
+  toggle: () => void;
+}) {
+  if (!missing && !source?._startedAt) return null;
+  return (
+    <div className="text-style-caption text-muted">
+      {source?._startedAt && (
+        <p aria-live="polite">
+          {messages.fizruk.historyDay.previous} · {referenceLabel(source)}
+        </p>
+      )}
+      {missing && <p>{messages.fizruk.historyDay.noSets}</p>}
+      {canSwitch && (
+        <div className="flex flex-wrap gap-2">
+          {["Остання сесія", "Цей день програми"].map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              className="min-h-[44px] px-2 focus-ring aria-pressed:font-semibold aria-pressed:underline"
+              aria-pressed={Boolean(i) === selected}
+              onClick={() => {
+                if (Boolean(i) !== selected) toggle();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export interface WorkoutItemLastTimeHintProps {
   last: LastByExerciseEntry | undefined;

@@ -154,17 +154,17 @@ describe("NotificationsSection", () => {
     vi.unstubAllGlobals();
   });
 
-  it("значення рядка: «Недоступно», коли браузер заблокував чи не вміє push", () => {
+  it("значення рядка: окремі причини відмови й відсутності підтримки", () => {
     const group = () => screen.getByRole("button", { name: "Сповіщення" });
     stubNotification("denied");
     const { unmount } = renderSettingsSection(<WithQuery />);
-    expect(group()).toHaveAccessibleDescription("Недоступно");
+    expect(group()).toHaveAccessibleDescription("Браузер блокує сповіщення");
     unmount();
 
     vi.unstubAllGlobals();
     vi.stubGlobal("Notification", undefined);
     const second = renderSettingsSection(<WithQuery />);
-    expect(group()).toHaveAccessibleDescription("Недоступно");
+    expect(group()).toHaveAccessibleDescription("Пристрій не підтримує push");
     second.unmount();
 
     stubNotification("granted");

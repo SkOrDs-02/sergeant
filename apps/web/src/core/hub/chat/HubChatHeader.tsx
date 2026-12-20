@@ -18,7 +18,7 @@ export interface HubChatHeaderProps {
   sessionInfo: { historyCount: number; chars: number };
   sessionsCount: number;
   onOpenHistory: () => void;
-  onClearChat: () => void;
+  onClearChat?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -147,14 +147,18 @@ export function HubChatHeader({
           назви, дістається пігулці, а кнопки тримаються правого краю, і
           в одному рядку, і перенесеними. */}
       <div className="flex grow items-center justify-end gap-1 min-w-0">
-        <ChatUsageCounter />
-        <button
-          type="button"
-          onClick={onClearChat}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center px-2 text-style-label-lg font-semibold text-text focus-ring"
-        >
-          Нова бесіда
-        </button>
+        {onClearChat && (
+          <>
+            <ChatUsageCounter />
+            <button
+              type="button"
+              onClick={onClearChat}
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center px-2 text-style-label-lg font-semibold text-text focus-ring"
+            >
+              Нова бесіда
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={onClose}

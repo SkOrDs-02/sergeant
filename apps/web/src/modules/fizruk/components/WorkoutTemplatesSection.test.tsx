@@ -242,12 +242,13 @@ describe("WorkoutTemplatesSection", () => {
     ] as unknown as WorkoutTemplate[];
     const props = baseProps(templates);
     render(wrap(<WorkoutTemplatesSection {...props} />));
+    fireEvent.click(screen.getByLabelText("Інші дії шаблону Bye"));
     const deleteBtn = screen.getByRole("button", {
       name: "Видалити шаблон Bye",
     });
     fireEvent.click(deleteBtn);
     // ConfirmDialog appears.
-    fireEvent.click(screen.getByText("Видалити"));
+    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
     expect(props.removeTemplate).toHaveBeenCalledWith("t1");
   });
 

@@ -510,6 +510,7 @@ import { requestCloudPull } from "@shared/lib/modules/cloudPullRequest";
 function mockRoute(activePage: NutritionPage): UseNutritionRouteResult {
   return {
     activePage,
+    linkedDate: null,
     setActivePage: vi.fn(),
     setActivePageAndHash: vi.fn(),
     pantrySubTab: "items",

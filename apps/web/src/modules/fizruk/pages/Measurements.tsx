@@ -340,7 +340,9 @@ export function Measurements() {
               <div className="flex items-center justify-between">
                 <div>
                   <SectionHeading as="div" size="xs" variant="text">
-                    {messages.fizruk.measurements.lastEntry}{" "}
+                    {record && latestWeight && latestWeight.at !== record.at
+                      ? "Обхвати"
+                      : messages.fizruk.measurements.lastEntry}{" "}
                     <span className="ml-1 normal-case tracking-normal font-medium text-muted">
                       ·{" "}
                       {latest
@@ -375,6 +377,10 @@ export function Measurements() {
                       </div>
                       {(() => {
                         const delta = deltas[f.id];
+                        const baseAt =
+                          f.id === "weightKg"
+                            ? weightSamples[1]?.at
+                            : entries[1]?.at;
                         return delta != null ? (
                           <div
                             className={cn(
@@ -383,7 +389,13 @@ export function Measurements() {
                             )}
                           >
                             {delta > 0 ? "+" : ""}
-                            {fmt(delta, 1)} {f.unit}
+                            {fmt(delta, 1)} {f.unit}{" "}
+                            {baseAt && (
+                              <span className="block text-muted">
+                                {messages.fizruk.historyDay.since}{" "}
+                                {formatDateShort(new Date(baseAt))}
+                              </span>
+                            )}
                           </div>
                         ) : null;
                       })()}

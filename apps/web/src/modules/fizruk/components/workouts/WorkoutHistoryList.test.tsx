@@ -429,7 +429,7 @@ describe("WorkoutHistoryList – тижні (F3)", () => {
         })}
       />,
     );
-    expect(screen.getByText("Цей тиждень · 2 з 2")).toBeTruthy();
+    expect(screen.getByText("Цей тиждень · занять 2 · ціль 2")).toBeTruthy();
     expect(screen.getByText("Тиждень з 3 бер.")).toBeTruthy();
     // Підзаголовок один на тиждень, а не на кожен рядок.
     expect(screen.getAllByText(/^Цей тиждень/)).toHaveLength(1);

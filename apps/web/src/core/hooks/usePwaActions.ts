@@ -3,6 +3,9 @@ import { safeWriteLS } from "@shared/lib/storage/storage";
 import { PWA_ACTION_KEY, consumePwaAction } from "../app/pwaAction";
 
 export type PwaAction =
+  | "scan_receipt"
+  | "scan_barcode"
+  | "log_past_workout"
   | "add_expense"
   | "start_workout"
   | "add_meal"
@@ -15,6 +18,9 @@ export type PwaAction =
 // The last three are Фінік checklist steps. Without them here `useAppEffects`
 // dropped the step's action and every step opened Огляд.
 const VALID_ACTIONS = new Set<PwaAction>([
+  "scan_receipt",
+  "scan_barcode",
+  "log_past_workout",
   "add_expense",
   "start_workout",
   "add_meal",

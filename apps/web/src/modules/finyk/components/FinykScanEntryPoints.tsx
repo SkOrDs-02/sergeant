@@ -21,7 +21,12 @@
  * `vendor-zxing` для сканера) на повільному звʼязку виглядав би так, ніби
  * тап взагалі нічого не зробив.
  */
-import { Suspense, useState } from "react";
+import {
+  safeReadStringSS,
+  safeWriteSS,
+  safeRemoveSS,
+} from "@shared/lib/storage/storage";
+import { Suspense, useEffect, useState } from "react";
 import { AddAction } from "@shared/components/ui/CornerAction";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
@@ -51,6 +56,8 @@ function SheetOpeningFallback() {
 }
 
 export interface FinykScanEntryPointsProps {
+  scanRequested?: boolean;
+  onScanHandled?: (() => void) | undefined;
   onAddExpense: () => void;
   storage: ManualExpenseWriteThroughStorage;
   onReceiptLinked: (txRef: string, receiptId: number) => void;
@@ -80,7 +87,11 @@ export interface FinykScanEntryPointsProps {
   showCorner?: boolean | undefined;
 }
 
+const pendingSource = "finyk:pendingSource";
+type Source = "receipt" | "import";
 export function FinykScanEntryPoints({
+  scanRequested,
+  onScanHandled,
   onAddExpense,
   storage,
   onReceiptLinked,
@@ -93,22 +104,53 @@ export function FinykScanEntryPoints({
   const toast = useToast();
   const auth = useAuthOptional();
   const [showReceiptScan, setShowReceiptScan] = useState(false);
-  const [showAccountGate, setShowAccountGate] = useState(false);
+  const [requested, setRequested] = useState<Source | null>(null);
   // `null` is possible only in isolated component tests; the production
   // tree always mounts AuthProvider, where a missing user means anonymous.
   const isAnonymous = auth !== null && !auth.user;
-  const requireAccount = (open: () => void) => {
+  useEffect(() => {
+    if (auth?.isLoading || (!scanRequested && !auth?.user)) return;
+    // Споживаємо намір після монтування. Якщо змінився акаунт або
+    // StrictMode повторив ефект, попередній виклик не зачіпає сховище.
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const saved = auth?.user ? safeReadStringSS(pendingSource) : null;
+      if (saved) safeRemoveSS(pendingSource);
+      if (scanRequested) {
+        if (isAnonymous) setRequested("receipt");
+        else setShowReceiptScan(true);
+        onScanHandled?.();
+        return;
+      }
+      if (!saved) return;
+      const [source, createdAt] = saved.split(":");
+      const age = Date.now() - Number(createdAt);
+      if (!(age >= 0 && age < 600000)) return;
+      if (source === "receipt") setShowReceiptScan(true);
+      if (source === "import") onBulkImportOpenChange(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    scanRequested,
+    auth?.isLoading,
+    auth?.user,
+    isAnonymous,
+    onScanHandled,
+    onBulkImportOpenChange,
+  ]);
+  const requireAccount = (source: Source, open: () => void) => {
     if (!isAnonymous) {
       open();
       return;
     }
     // Не викидаємо на /sign-in мовчки: спершу пояснення й вибір.
-    setShowAccountGate(true);
+    setRequested(source);
   };
   const src = messages.finyk.addSources;
   const gate = messages.finyk.scanAccountGate;
-  const hintFor = (hint: string) =>
-    isAnonymous ? src.accountRequiredHint : hint;
 
   return (
     <>
@@ -116,27 +158,29 @@ export function FinykScanEntryPoints({
         <AddAction
           // Колонки Фініка `max-w-4xl`; без цього кнопка висить посеред списку.
           className="max-w-4xl"
+          gatedHint={isAnonymous ? src.accountRequiredHint : undefined}
           sources={[
             { id: "manual", ...src.manual, onSelect: onAddExpense },
             {
               id: "receipt",
               ...src.receipt,
-              hint: hintFor(src.receipt.hint),
-              onSelect: () => requireAccount(() => setShowReceiptScan(true)),
+              gated: isAnonymous,
+              onSelect: () =>
+                requireAccount("receipt", () => setShowReceiptScan(true)),
             },
             {
               id: "import",
               ...src.import,
-              hint: hintFor(src.import.hint),
+              gated: isAnonymous,
               onSelect: () =>
-                requireAccount(() => onBulkImportOpenChange(true)),
+                requireAccount("import", () => onBulkImportOpenChange(true)),
             },
           ]}
         />
       )}
 
       <ConfirmDialog
-        open={showAccountGate}
+        open={requested !== null}
         title={gate.title}
         description={gate.description}
         confirmLabel={gate.confirm}
@@ -144,10 +188,12 @@ export function FinykScanEntryPoints({
         // Вхід в акаунт не руйнівна дія: без цього «Увійти» було червоним.
         danger={false}
         onConfirm={() => {
-          setShowAccountGate(false);
+          if (requested)
+            safeWriteSS(pendingSource, requested + ":" + Date.now());
+          setRequested(null);
           onOpenAuth();
         }}
-        onCancel={() => setShowAccountGate(false)}
+        onCancel={() => setRequested(null)}
       />
 
       {showReceiptScan && (

@@ -1,3 +1,5 @@
+import { AtlasSideContext } from "../lib/atlasSide";
+import { useContext } from "react";
 /**
  * Last validated: 2026-06-12
  * Status: Active
@@ -167,6 +169,11 @@ const LEGEND_COPY: Record<
   },
 };
 
+function statusPill(datum: AtlasMuscleDatum) {
+  if (datum.daysSince == null && !datum.fatigue && !datum.load7d)
+    return { label: "Немає записів", dot: "bg-line" };
+  return STATUS_PILL[datum.status];
+}
 const STATUS_PILL: Record<RecoveryStatus, { label: string; dot: string }> = {
   green: { label: "готовий до роботи", dot: "bg-success" },
   yellow: { label: "відновлюється", dot: "bg-warning" },
@@ -251,12 +258,14 @@ export function BodyAtlas({
   // `focusMuscleId` via lazy `useState` initializers (evaluated once, on
   // mount) rather than a `setState`-in-effect — the latter trips
   // `react-hooks/set-state-in-effect` and would double-render besides.
+  const sharedSide = useContext(AtlasSideContext);
+  const [enlarged, setEnlarged] = useState(false);
   const [side, setSide] = useState<BodyAtlasSide>(() => {
     if (focusMuscleId && isBodyAtlasMuscleId(focusMuscleId)) {
       const s = BODY_ATLAS_MUSCLE_SIDE[focusMuscleId];
       if (s !== "both") return s;
     }
-    return "front";
+    return sharedSide?.side ?? "front";
   });
   const [mode, setMode] = useState<AtlasMode>("recovery");
   const [selected, setSelected] = useState<BodyAtlasMuscleId | null>(() =>
@@ -275,11 +284,15 @@ export function BodyAtlas({
 
   function fillFor(id: BodyAtlasMuscleId): string {
     const d = data[id];
-    if (!d) return NEUTRAL_BASE;
-    return heatColor(metricFor(d, mode, maxLoad)) ?? NEUTRAL_BASE;
+    if (!d || (d.daysSince == null && !d.load7d && !d.fatigue))
+      return NEUTRAL_BASE;
+    return (
+      heatColor(Math.max(0.03, metricFor(d, mode, maxLoad))) ?? NEUTRAL_BASE
+    );
   }
 
   function pickSide(next: BodyAtlasSide) {
+    sharedSide?.setSide(next);
     setSide(next);
     setSelected(null);
   }
@@ -289,7 +302,7 @@ export function BodyAtlas({
   function selectionAnnouncement(id: BodyAtlasMuscleId): string {
     const d = data[id];
     const label = BODY_ATLAS_MUSCLE_LABELS_UK[id];
-    const status = d ? STATUS_PILL[d.status].label : undefined;
+    const status = d ? statusPill(d).label : "Немає записів";
     return status
       ? `${t.selectedPrefix} ${label}, ${status}`
       : `${t.selectedPrefix} ${label}`;
@@ -400,10 +413,25 @@ export function BodyAtlas({
             `aria-label` below) *and* exposes interactive descendants — the
             fix is strictly "remove the role", not add a different one.
           */}
+          <p className="text-center text-style-caption text-muted">
+            Сірий · немає записів
+          </p>
+          {!compact && (
+            <button
+              type="button"
+              className="min-h-[44px] w-full text-style-label focus-ring"
+              onClick={() => setEnlarged((v) => !v)}
+            >
+              {enlarged ? "Вся фігура" : "Збільшити фігуру"}
+            </button>
+          )}
           <SilhouetteTap onOpenFull={compact ? onOpenFull : undefined}>
             <svg
               viewBox={ATLAS_WEB_VIEWBOX}
-              className="mx-auto block w-full max-w-[220px]"
+              className={cn(
+                "mx-auto block w-full max-w-[220px]",
+                !compact && !enlarged && "max-h-[42dvh]",
+              )}
               style={{ "--atlas-neutral": NEUTRAL_VAR } as CSSProperties}
               aria-label={fillVars(t.imageLabel, {
                 view: side === "front" ? t.viewFront : t.viewBack,
@@ -607,6 +635,10 @@ export function BodyAtlas({
                   datum={selectedDatum}
                   onAskCoach={onAskCoach}
                 />
+              ) : selected ? (
+                <p className="text-style-label">
+                  {BODY_ATLAS_MUSCLE_LABELS_UK[selected]} · немає записів
+                </p>
               ) : (
                 <>
                   <p className="text-style-label text-text">{t.emptyTitle}</p>
@@ -632,7 +664,7 @@ function SelectedCard({
   datum: AtlasMuscleDatum;
   onAskCoach?: ((muscleLabel: string) => void) | undefined;
 }) {
-  const pill = STATUS_PILL[datum.status];
+  const pill = statusPill(datum);
   return (
     <>
       <div className="mb-1 flex items-center gap-2.5">

@@ -64,6 +64,12 @@ describe("pairwiseMeans", () => {
 });
 
 describe("pairwiseDays", () => {
+  it("зберігає десяті кілограма, включно з нульовою десятою", () => {
+    const data = series({ weight: [81.8, 82, 82.2], workouts: [0, 1, 2] }, 3);
+    const days = pairwiseDays(data, "workouts", "weight");
+    expect(days.map((d) => d.valueB)).toEqual(["82,2", "82,0", "81,8"]);
+    expect(days.map((d) => d.valueA)).toEqual(["2", "1", "0"]);
+  });
   it("віддає лише спільні дні, найновіші перші", () => {
     const out = pairwiseDays(
       series(

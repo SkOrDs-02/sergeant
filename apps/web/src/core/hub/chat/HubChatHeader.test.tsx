@@ -78,6 +78,11 @@ function renderHeader(props: HubChatHeaderProps) {
 describe("HubChatHeader", () => {
   afterEach(() => cleanup());
 
+  it("не пропонує гостю нову бесіду", () => {
+    renderHeader(makeProps({ onClearChat: undefined }));
+    expect(screen.queryByRole("button", { name: "Нова бесіда" })).toBeNull();
+  });
+
   it("renders the assistant trigger and toggles the details popover", () => {
     const props = makeProps();
     renderHeader(props);

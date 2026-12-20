@@ -35,6 +35,7 @@ export const hubNewcomerEn: Pick<
   HubShape,
   | "searchClear"
   | "searchHabitWeeklyTarget"
+  | "firstLocalResult"
   | "welcomeLinkExamplePhrase"
   | "welcomeLinkExample"
   | "newcomerTimeline"
@@ -42,6 +43,12 @@ export const hubNewcomerEn: Pick<
 > = {
   searchClear: "Clear search",
   searchHabitWeeklyTarget: "{count} {unit} a week",
+  firstLocalResult: {
+    finyk: "Log a purchase to see today's spending.",
+    fizruk: "Log a workout to see it in your history.",
+    routine: "Create a habit and check it off in the calendar.",
+    nutrition: "Log a meal with calories to see your daily total.",
+  },
   welcomeLinkExamplePhrase: "on workout days you spend less",
   welcomeLinkExample: "For example, Sergeant will check whether {phrase}.",
   newcomerTimeline: newcomerTimelineEn,

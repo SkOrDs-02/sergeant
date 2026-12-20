@@ -11015,6 +11015,14 @@
       "ChatFirstTurnResponse": {
         "type": "object",
         "properties": {
+          "memory_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
           "text": {
             "type": ["string", "null"]
           },
@@ -11075,6 +11083,14 @@
               "final": {
                 "type": "object",
                 "properties": {
+                  "memory_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
                   "text": {
                     "type": ["string", "null"]
                   },

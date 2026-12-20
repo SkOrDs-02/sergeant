@@ -11,14 +11,16 @@ import { fmtLoose } from "../../lib/numberFmt";
 
 export function JournalEntryCard({
   entry,
+  initialOpen,
   onDelete,
 }: {
+  initialOpen?: boolean;
   entry: JournalEntry;
   onDelete: (id: string) => void;
 }) {
   const storageKey = JOURNAL_ENTRY_OPEN_PREFIX + entry.id;
-  const [open, setOpen] = useState<boolean>(() =>
-    readPersistedOpen(storageKey, false),
+  const [open, setOpen] = useState<boolean>(
+    () => initialOpen ?? readPersistedOpen(storageKey, false),
   );
   const contentId = `journal-entry-${entry.id}`;
 

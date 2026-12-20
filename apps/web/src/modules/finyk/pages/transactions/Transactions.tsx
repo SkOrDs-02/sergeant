@@ -4,7 +4,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { useTransactionsPullRefresh } from "./useTransactionsPullRefresh";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { failedCopy } from "@shared/i18n/failedCopy";
-import { TransactionsHeader } from "./TransactionsHeader";
+import { TransactionsHeader, ReviewToggle } from "./TransactionsHeader";
 import { exportTransactionsCsv } from "./exportTransactionsCsv";
 import { TransactionsBatchToolbar } from "./TransactionsBatchToolbar";
 import { TransactionFilters } from "./TransactionFilters";
@@ -453,7 +453,7 @@ export function Transactions({
               query={filters.searchQuery}
               onQueryChange={filters.setSearchQuery}
               resultCount={filters.filtered.length}
-              narrowed={filters.advancedActive}
+              narrowed={filters.advancedActive || filters.reviewOnly}
               scope={filterActions.scopeControl}
               trailing={
                 <TransactionsFiltersButton
@@ -528,6 +528,7 @@ export function Transactions({
               hasCreditAccounts={filters.creditAccIds.size > 0}
               activeCategoryLabel={filters.activeCategoryLabel}
             />
+            <ReviewToggle filters={filters} />
             {filters.activeCategoryLabel && (
               <CategoryTrend
                 categoryId={filters.filter}

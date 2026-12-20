@@ -323,10 +323,27 @@ export function createCategory(
 export function createHabit(
   state: RoutineState,
   opts: Partial<CreateHabitOptions> | HabitDraftPatch = {},
+  cue?: string,
 ): RoutineState {
   const next = applyCreateHabit(state, opts as Partial<CreateHabitOptions>);
   if (next === state) return state;
-  return persist(next);
+  const created = cue?.trim()
+    ? next.habits.find(
+        (h) => !state.habits.some((existing) => existing.id === h.id),
+      )
+    : undefined;
+  return persist(created && cue ? withHabitCue(next, created.id, cue) : next);
+}
+
+function withHabitCue(
+  state: RoutineState,
+  id: string,
+  cue: string,
+): RoutineState {
+  const key = `habitCue:${id}`;
+  const value = cue.trim().slice(0, 120);
+  noteColdPrefChoice(key, value);
+  return applySetPref(state, key, value);
 }
 
 /** Apply a partial patch to a habit by id, persist, and return next state. */
@@ -334,8 +351,14 @@ export function updateHabit(
   state: RoutineState,
   id: string,
   patch: Partial<Habit> | HabitDraftPatch,
+  cue?: string,
 ): RoutineState {
-  return persist(applyUpdateHabit(state, id, patch as Partial<Habit>));
+  const next = applyUpdateHabit(state, id, patch as Partial<Habit>);
+  return persist(
+    cue !== undefined && next.habits.some((h) => h.id === id)
+      ? withHabitCue(next, id, cue)
+      : next,
+  );
 }
 
 export function setPref<K extends string>(

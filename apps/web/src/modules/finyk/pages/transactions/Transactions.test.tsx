@@ -243,6 +243,22 @@ describe("Transactions page shell", () => {
   // пінили чипи й список, але не те, що сторінка будує набір із
   // `storage.excludedStatTxIds`. Без цієї ланки пакетна дія знову міняла б
   // підсумки без сліду в списку.
+  it("дії місяця згорнуті, перевірка показує лише витрати з іншої категорії", () => {
+    const unknown = { ...mkJuneTx("unknown", -400), description: "Тест 521" };
+    const known = { ...mkJuneTx("known", 500), description: "Дохід 522" };
+    renderTransactions({ mono: { realTx: [unknown, known] } });
+    const actions = screen.getByRole("button", { name: "Дії" });
+    expect(actions).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(actions);
+    expect(actions).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Перевірити витрати без категорії/ }),
+    );
+    expect(screen.getByText("Тест 521")).toBeInTheDocument();
+    expect(screen.queryByText("Дохід 522")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Скинути перевірку/ }));
+    expect(screen.queryByText("Тест 521")).toBeNull();
+  });
   it("marks only the rows the person excluded from stats", () => {
     const kept = { ...mkJuneTx("tx-kept", -300), description: "Аптека" };
     const excluded = { ...mkJuneTx("tx-out", -400), description: "Борг Олі" };
@@ -255,7 +271,7 @@ describe("Transactions page shell", () => {
         excludedTxIds: new Set(["tx-out"]),
       },
     });
-    const day = screen.getByRole("button", { expanded: false });
+    const day = screen.getByRole("button", { expanded: false, name: /−3,00/ });
     // Сума дня рахує лише рядок, що лишився в статистиці.
     expect(day).toHaveTextContent(/−3,00/);
     fireEvent.click(day);

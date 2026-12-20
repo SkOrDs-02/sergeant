@@ -687,7 +687,9 @@ describe("Analytics page", () => {
       await screen.findByText(/Лишилось 93\s?% доходу/),
     ).toBeInTheDocument();
     expect(screen.getByText(/План відкласти/)).toHaveTextContent(/30\s?000/);
-    expect(screen.getByText(/План відкласти/)).toHaveTextContent(/39\s?160/);
+    expect(screen.getByText(/План відкласти/)).not.toHaveTextContent(
+      /39\s?160/,
+    );
   });
 
   // План фінплану діє лише на поточний місяць.

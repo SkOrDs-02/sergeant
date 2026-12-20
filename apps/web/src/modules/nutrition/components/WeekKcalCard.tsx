@@ -29,6 +29,7 @@ import { getKyivMondayIndex, parseKyivDate } from "@shared/lib/time/kyivTime";
 import {
   computeWeekKcalChart,
   type MacrosRow,
+  type NutritionLog,
 } from "@sergeant/nutrition-domain";
 import { formatNumberUk } from "@sergeant/shared";
 
@@ -50,6 +51,7 @@ function dayLabel(dateIso: string): string {
 
 export interface WeekKcalCardProps {
   rows: MacrosRow[];
+  log?: NutritionLog;
   /**
    * Ціль на КОЖЕН день тижня, вирівняна з `rows`. Не одне число: ціль може
    * змінитись серед тижня, і минулі дні судяться тією, що діяла тоді
@@ -77,6 +79,7 @@ export interface WeekKcalCardProps {
 
 export function WeekKcalCard({
   rows,
+  log,
   goalsByDay,
   todayIso,
   onGoToLog,
@@ -90,6 +93,7 @@ export function WeekKcalCard({
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
+  const copy = messages.nutrition.completeness;
   const selected = model.bars.find((b) => b.date === selectedDate) ?? null;
 
   // Підрядок несе рівно одне повідомлення за раз: обраний день, якщо він є,
@@ -136,14 +140,48 @@ export function WeekKcalCard({
       </SectionHeading>
 
       <div className="mt-1 mb-3 flex items-baseline justify-between gap-2">
-        <span
-          className={cn(
-            "text-style-label truncate tabular-nums",
-            selected ? "text-text" : "text-muted",
-          )}
-        >
-          {summaryText}
-        </span>
+        {!selected && log && !loadingFromCloud ? (
+          <details className="min-w-0 text-style-label text-muted tabular-nums">
+            <summary className="touch-target cursor-pointer focus-ring py-3">
+              {summaryText}
+            </summary>
+            <p>
+              {copy.weekRule} {model.daysLogged}
+            </p>
+            <ul className="divide-y divide-line">
+              {rows.map((r) => {
+                const meals = log[r.date]?.meals ?? [];
+                return (
+                  <li key={r.date} className="py-2">
+                    {r.date} · {copy.rows} {meals.length} ·{" "}
+                    {r.date > todayIso
+                      ? copy.future
+                      : !meals.length
+                        ? copy.empty
+                        : meals.every((m) => m.macros?.kcal == null)
+                          ? copy.missing
+                          : r.kcal > 0
+                            ? fmtKcal(r.kcal) +
+                              " " +
+                              t.kcalUnit +
+                              " · " +
+                              copy.included
+                            : copy.zero}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        ) : (
+          <span
+            className={cn(
+              "text-style-label tabular-nums",
+              selected ? "text-text" : "text-muted",
+            )}
+          >
+            {summaryText}
+          </span>
+        )}
         {scaleText !== null && (
           <span className="text-style-caption text-subtle tabular-nums shrink-0">
             {scaleText}

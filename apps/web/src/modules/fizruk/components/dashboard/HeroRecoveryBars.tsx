@@ -126,15 +126,22 @@ function RecoveryRowButton({
     <button
       type="button"
       onClick={() => onOpenAtlas(row.atlasId)}
-      className="flex min-h-[44px] w-full items-center gap-3 px-1 py-1.5 text-left focus-ring hover:bg-line/30"
+      className="grid grid-cols-[minmax(0,1fr)_4rem_6rem] min-h-[44px] w-full items-center gap-2 px-1 py-1.5 text-left focus-ring hover:bg-line/30"
       aria-label={`${row.label}: ${caption.long}. Відкрити в атласі`}
     >
-      <span className="min-w-0 shrink truncate text-style-label-lg text-text">
+      <span className="min-w-0 break-words text-style-label-lg text-text">
         {row.label}
       </span>
-      <span className="min-w-0 flex-1" />
-      {row.kind === "muscle" && <FatigueBar percent={pct} />}
-      <span className="shrink-0 text-style-body text-muted">
+
+      {row.kind === "muscle" ? (
+        <FatigueBar percent={pct} />
+      ) : (
+        <span aria-hidden />
+      )}
+      <span className="break-words text-right text-style-caption text-muted">
+        {caption.short.startsWith("до ") && (
+          <span className="block">Відновлення</span>
+        )}
         {caption.short}
       </span>
     </button>
@@ -165,22 +172,33 @@ export function HeroRecoveryBars({
   onOpenAtlas,
 }: HeroRecoveryBarsProps) {
   if (rows.length === 0) return <EmptyBody />;
+  const groups = new Map<string, HeroRecoveryRow[]>();
+  for (const row of rows) {
+    const key = captionFor(row, recoverByDate).long;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
   return (
     <div
       // `role="group"` тут не косметика: на голому `div` без ролі
       // `aria-label` не експонується в accessibility tree взагалі, тож
       // підпис «Стан тіла» скрінрідер просто не озвучив би.
       role="group"
-      className="mt-4 flex flex-col divide-y divide-line"
+      className="mt-4 max-w-lg flex flex-col divide-y divide-line"
       aria-label="Стан тіла"
     >
-      {rows.map((row) => (
-        <RecoveryRowButton
-          key={row.atlasId}
-          row={row}
-          recoverByDate={recoverByDate}
-          onOpenAtlas={onOpenAtlas}
-        />
+      {Array.from(groups, ([caption, group]) => (
+        <div key={caption} className="py-1">
+          {group.map((row) => (
+            <RecoveryRowButton
+              key={row.atlasId}
+              row={row}
+              recoverByDate={recoverByDate}
+              onOpenAtlas={onOpenAtlas}
+            />
+          ))}
+        </div>
       ))}
     </div>
   );

@@ -81,6 +81,7 @@ interface WorkoutsProps {
    * зміну значення, не на саме значення: аркуш, закритий після першого
    * запиту, має відкритись знову на другому.
    */
+  pastRequest?: boolean | undefined;
   quickStartRequest?: number | undefined;
   /**
    * Сторінка відкрила аркуш на запит. Власник лічильника скидає його в 0,
@@ -98,6 +99,7 @@ export function Workouts({
   onNavigate,
   onOpenRoutine,
   programStart,
+  pastRequest,
   quickStartRequest = 0,
   onQuickStartHandled,
 }: WorkoutsProps = {}) {
@@ -153,6 +155,13 @@ export function Workouts({
   // з пропа вважало цей запит побаченим, і аркуш відкривався лише з другого
   // тапу (browser-QA 2026-12-08). Повторне монтування аркуш не відкриває,
   // бо власник скидає обслужений запит у 0 (`onQuickStartHandled`).
+  const { setLogPastOpen } = o;
+  useEffect(() => {
+    if (pastRequest) {
+      setLogPastOpen(true);
+      onQuickStartHandled?.();
+    }
+  }, [pastRequest, setLogPastOpen, onQuickStartHandled]);
   const [seenQuickStartRequest, setSeenQuickStartRequest] = useState(0);
   if (quickStartRequest !== seenQuickStartRequest) {
     setSeenQuickStartRequest(quickStartRequest);

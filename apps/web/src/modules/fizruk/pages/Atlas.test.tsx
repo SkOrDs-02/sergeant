@@ -26,7 +26,7 @@ Element.prototype.scrollIntoView = vi.fn();
 describe("Atlas page", () => {
   it("renders the hero heading and the BodyAtlas card", () => {
     render(<Atlas />);
-    expect(screen.getByText("Атлас мʼязів")).toBeInTheDocument();
+    expect(screen.getByText("Як читати карту")).toBeInTheDocument();
     expect(screen.getByText("Стан відновлення")).toBeInTheDocument();
     expect(screen.getByLabelText("Атлас мʼязів")).toBeInTheDocument();
   });
@@ -43,7 +43,7 @@ describe("Atlas page", () => {
     "сміттєвий focusMuscleId %j не підсвічує нічого і не падає",
     (id) => {
       render(<Atlas focusMuscleId={id} />);
-      expect(screen.getByText("Атлас мʼязів")).toBeInTheDocument();
+      expect(screen.getByText("Як читати карту")).toBeInTheDocument();
       expect(
         screen
           .queryAllByRole("button")

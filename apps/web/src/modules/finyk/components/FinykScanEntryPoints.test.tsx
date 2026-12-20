@@ -103,6 +103,7 @@ function renderEntryPoints(onAddExpense = vi.fn(), onOpenAuth = vi.fn()) {
 }
 
 afterEach(() => {
+  sessionStorage.removeItem("finyk:pendingSource");
   useAuthOptionalMock.mockReturnValue(null);
 });
 
@@ -185,11 +186,11 @@ describe("FinykScanEntryPoints", () => {
     expect(onOpenAuth).not.toHaveBeenCalled();
   });
 
-  it("анонім бачить підпис «Доступно після входу» на «Чек» і «Документи»", () => {
+  it("анонім бачить підпис «Доступно після входу» один раз для «Чек» і «Документи»", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     renderEntryPoints();
     fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(screen.getAllByText("Доступно після входу")).toHaveLength(2);
+    expect(screen.getAllByText("Доступно після входу")).toHaveLength(1);
   });
 
   it("анонім, який тапає «Документи», теж отримує onOpenAuth", () => {
@@ -201,4 +202,31 @@ describe("FinykScanEntryPoints", () => {
     expect(onOpenAuth).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("bulk-import-sheet")).not.toBeInTheDocument();
   });
+});
+
+it.each(["receipt", "import"])(
+  "відновлює %s після входу лише один раз",
+  async (source) => {
+    sessionStorage.setItem("finyk:pendingSource", source + ":" + Date.now());
+    useAuthOptionalMock.mockReturnValue({ user: {} });
+    renderEntryPoints();
+    expect(
+      await screen.findByTestId(
+        source === "receipt" ? "receipt-scan-sheet" : "bulk-import-sheet",
+      ),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem("finyk:pendingSource")).toBeNull();
+  },
+);
+
+it("не відкриває давній намір після входу", async () => {
+  sessionStorage.setItem(
+    "finyk:pendingSource",
+    "receipt:" + (Date.now() - 610000),
+  );
+  useAuthOptionalMock.mockReturnValue({ user: {} });
+  renderEntryPoints();
+  await Promise.resolve();
+  expect(screen.queryByTestId("receipt-scan-sheet")).toBeNull();
+  expect(sessionStorage.getItem("finyk:pendingSource")).toBeNull();
 });

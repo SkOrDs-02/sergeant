@@ -49,6 +49,12 @@ describe("CapabilitiesPage", () => {
 
   it("renders factual capability rows without decorative glyphs", () => {
     const { container } = renderPage();
+    expect(screen.getByTestId("capability-finyk")).toHaveTextContent(
+      "Перейти до ручного обліку",
+    );
+    expect(screen.getByTestId("capability-chat")).toHaveTextContent(
+      "Відкрити чат",
+    );
     expect(container.querySelectorAll("svg")).toHaveLength(0);
   });
 

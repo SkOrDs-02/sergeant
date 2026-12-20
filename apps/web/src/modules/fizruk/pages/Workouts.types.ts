@@ -3,6 +3,7 @@
  * Status: Active
  */
 import type {
+  Workout,
   OneRmSessionPoint,
   WorkoutFinishSummary,
   WorkoutItem,
@@ -33,6 +34,8 @@ export interface FinishFlashState extends WorkoutFinishSummary {
  */
 export type LastExerciseItem = WorkoutItem & {
   _startedAt?: string;
+  _programRef?: Workout["programRef"];
+  _sameDay?: LastExerciseItem;
   /**
    * Усі силові сесії цієї вправи поза активним тренуванням — для режиму
    * повернення в підказці наступного підходу (`computeNextSetAging`, аудит

@@ -184,9 +184,7 @@ describe("HeroCard · today state", () => {
     // назвою шаблону тут немає, назва живе рівно в одному місці — у CTA.
     expect(screen.queryByRole("heading", { name: "Push A" })).toBeNull();
     expect(screen.queryByText(/Сьогоднішнє тренування/i)).toBeNull();
-    expect(
-      screen.getByText(/6 вправ · ~45 хв · З місячного плану/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/У плані · 6 вправ · ~45 хв/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Почати тренування: Push A/i));
     expect(onStartToday).toHaveBeenCalledTimes(1);
@@ -198,8 +196,8 @@ describe("HeroCard · today state", () => {
       label: "Legs",
       exerciseCount: 5,
     });
-    // Only "5 вправ" should appear in the meta line — no " · ".
-    const meta = screen.getByText(/^5 вправ$/i);
+
+    const meta = screen.getByText(/^У плані · 5 вправ$/i);
     expect(meta).toBeInTheDocument();
   });
 });

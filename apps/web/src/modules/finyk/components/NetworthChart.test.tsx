@@ -1,9 +1,39 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { NetworthChart } from "./NetworthChart";
 
 describe("NetworthChart", () => {
+  it("завершує оновлення графіка без анімації", () => {
+    let reads = 0;
+    const media = vi.fn(() => ({
+      matches: ++reads < 15,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal("matchMedia", media);
+    try {
+      const data = [
+        { month: "2026-01", networth: 100 },
+        { month: "2026-02", networth: 120 },
+      ];
+      const { container, rerender } = render(<NetworthChart data={data} />);
+      const before = container
+        .querySelector("polyline")
+        ?.getAttribute("points");
+      rerender(
+        <NetworthChart
+          data={[{ month: "2026-01", networth: 170 }, data[1]!]}
+        />,
+      );
+      expect(
+        container.querySelector("polyline")?.getAttribute("points"),
+      ).not.toBe(before);
+      expect(reads).toBeLessThan(15);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("renders nothing without data", () => {
     const { container } = render(<NetworthChart />);
     expect(container.firstChild).toBeNull();

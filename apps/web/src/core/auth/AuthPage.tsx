@@ -126,6 +126,24 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
 
           <SessionExpiredNotice />
 
+          {typeof onContinueWithoutAccount === "function" && (
+            <div className="mb-4 space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                className="w-full"
+                onClick={onContinueWithoutAccount}
+              >
+                Поки що пропустити
+              </Button>
+              <p className="text-center text-style-body text-subtle leading-relaxed px-2">
+                Без акаунта облік працює на цьому пристрої. Вхід потрібен для
+                Сержанта, чеків і нагадувань при закритому застосунку.
+              </p>
+            </div>
+          )}
+
           <Card
             prominence="hero"
             padding="lg"
@@ -218,24 +236,6 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
               </>
             )}
           </Card>
-
-          {typeof onContinueWithoutAccount === "function" && (
-            <div className="mt-4 space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                className="w-full"
-                onClick={onContinueWithoutAccount}
-              >
-                Поки що пропустити
-              </Button>
-              <p className="text-center text-style-body text-subtle leading-relaxed px-2">
-                Без акаунта облік працює на цьому пристрої. Вхід потрібен для
-                Сержанта, чеків і нагадувань при закритому застосунку.
-              </p>
-            </div>
-          )}
 
           <LegalLinks compact className="mt-5" />
         </main>

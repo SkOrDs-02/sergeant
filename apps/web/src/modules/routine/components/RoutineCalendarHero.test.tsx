@@ -140,6 +140,6 @@ describe("RoutineCalendarHero", () => {
         onOpenDayReport={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Найкраща серія 12/)).toBeInTheDocument();
+    expect(screen.getByText(/Найдовша активна серія 12/)).toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import { formatShortDayKey } from "../lib/dateFmt";
+import { entriesForDay } from "../lib/evidenceDay";
 /**
  * Last validated: 2026-08-08
  * Status: Active
@@ -18,13 +20,20 @@ import { buildFizrukPath } from "../lib/fizrukRouter";
 import { WorkoutHistoryList } from "../components/workouts/WorkoutHistoryList";
 
 export interface WorkoutHistoryProps {
+  evidenceDate?: string | undefined;
   onNavigate: (target: string) => void;
 }
 
-export function WorkoutHistory({ onNavigate }: WorkoutHistoryProps) {
+export function WorkoutHistory({
+  onNavigate,
+  evidenceDate,
+}: WorkoutHistoryProps) {
   const { workouts, loaded, deleteWorkout, restoreWorkout } = useWorkouts();
   const copy = messages.fizruk.workoutHistory;
-  const finishedCount = workouts.filter((w) => w.endedAt).length;
+  const visible = evidenceDate
+    ? entriesForDay(workouts, evidenceDate, (w) => w.startedAt)
+    : workouts;
+  const finishedCount = visible.filter((w) => w.endedAt).length;
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -37,6 +46,7 @@ export function WorkoutHistory({ onNavigate }: WorkoutHistoryProps) {
           <div className="flex-1">
             <h1 className="text-style-headline text-text">{copy.title}</h1>
             <p className="text-style-caption text-subtle mt-0.5">
+              {evidenceDate && formatShortDayKey(evidenceDate) + " · "}
               {copy.subtitlePrefix} {finishedCount}
             </p>
           </div>
@@ -55,7 +65,8 @@ export function WorkoutHistory({ onNavigate }: WorkoutHistoryProps) {
           </div>
         ) : (
           <WorkoutHistoryList
-            workouts={workouts}
+            singleDay={!!evidenceDate}
+            workouts={visible}
             deleteWorkout={deleteWorkout}
             restoreWorkout={restoreWorkout}
             onOpenWorkout={(id) => onNavigate(buildFizrukPath("workout", id))}

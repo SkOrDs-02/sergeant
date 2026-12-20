@@ -13,12 +13,12 @@ describe("WeeklyVolumeChart", () => {
     expect(screen.getByText("Поки без обʼєму за тиждень")).toBeInTheDocument();
   });
 
-  it("renders the empty-state for missing / malformed input", () => {
+  it("distinguishes unavailable data for missing / malformed input", () => {
     render(<WeeklyVolumeChart todayIndex={6} />);
-    expect(screen.getByText("Поки без обʼєму за тиждень")).toBeInTheDocument();
+    expect(screen.getByText("Дані за тиждень недоступні.")).toBeInTheDocument();
   });
 
-  it("renders the area chart with non-zero weekly volume", () => {
+  it("renders the bar chart with non-zero weekly volume", () => {
     render(
       <WeeklyVolumeChart
         todayIndex={6}
@@ -51,11 +51,12 @@ describe("WeeklyVolumeChart", () => {
         todayIndex={2}
       />,
     );
-    expect(container.querySelectorAll("svg circle")).toHaveLength(3);
+    expect(container.querySelectorAll("svg rect")).toHaveLength(3);
     // Підписи осі лишаються на весь тиждень — видно, скільки ще попереду.
     expect(screen.getByText("Нд")).toBeInTheDocument();
     const summary = document.getElementById("fizruk-weekly-volume-summary");
     expect(summary?.textContent).not.toMatch(/Чт:/);
+    expect(screen.getByText(/Ср, .*сьогодні.*300 кг×повт/)).toBeInTheDocument();
   });
 
   // PR-Z3 (аудит 2026-09-13, хвиля 6; ревізія 2026-11-17): тижневий обʼєм

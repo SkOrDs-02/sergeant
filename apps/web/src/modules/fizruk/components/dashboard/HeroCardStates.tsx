@@ -248,7 +248,7 @@ export function TodayState({
     `${state.exerciseCount} ${pluralExercises(state.exerciseCount)}`,
   ];
   if (state.estimatedMin) metaParts.push(`~${state.estimatedMin}\u202Fхв`);
-  if (state.hint) metaParts.push(state.hint);
+
   return (
     <HeroShell ariaLabel="Сьогоднішнє тренування" cornerSlot={cornerSlot}>
       <HeroKicker {...kicker} />
@@ -258,7 +258,10 @@ export function TodayState({
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}
       />
-      <p className="text-style-body text-muted">{metaParts.join(" · ")}</p>
+      <div className="text-style-body text-muted">
+        <p>У плані · {metaParts.join(" · ")}</p>
+        {state.hint && <p className="text-style-caption">{state.hint}</p>}
+      </div>
       <Button
         variant="solid"
         onClick={onStartToday}

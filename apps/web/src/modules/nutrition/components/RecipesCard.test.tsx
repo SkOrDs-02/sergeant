@@ -237,7 +237,7 @@ describe("RecipesCard — saved-recipes section", () => {
 describe("RecipesCard — recipe generator section", () => {
   it("renders the generator card heading", () => {
     renderCard(makeProps());
-    expect(screen.getByText("Рецепти")).toBeTruthy();
+    expect(screen.getByText("Підібрати новий рецепт")).toBeTruthy();
   });
 
   it("renders the 'Запропонувати рецепти' button", () => {

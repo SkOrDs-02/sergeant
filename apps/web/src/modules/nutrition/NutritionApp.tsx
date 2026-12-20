@@ -104,6 +104,7 @@ export default function NutritionApp({
 
   const {
     activePage,
+    linkedDate,
     setActivePageAndHash: setActivePageAndHashRaw,
     pantrySubTab,
     menuSubTab,
@@ -156,6 +157,10 @@ export default function NutritionApp({
     pantryRef.current = pantry;
   }, [pantry, pantryRef]);
   const log = useNutritionLog();
+  const { setSelectedDate } = log;
+  useEffect(() => {
+    if (linkedDate) setSelectedDate(linkedDate);
+  }, [linkedDate, setSelectedDate]);
   const ui = useNutritionUiState();
   const shopping = useShoppingList();
 
@@ -278,10 +283,6 @@ export default function NutritionApp({
     },
     [log, setEditingMeal],
   );
-  const handleOpenAddMeal = useCallback(
-    () => openAddMealAt(undefined),
-    [openAddMealAt],
-  );
 
   // Форма додавання з уже обраним типом прийому. Той самий аркуш і той
   // самий крок «Джерело», що й у FAB, — різниця рівно в обраному типі.
@@ -333,7 +334,7 @@ export default function NutritionApp({
   useNutritionPwaAction({
     pwaAction,
     setActivePageAndHash,
-    onOpenAddMeal: handleOpenAddMeal,
+    onOpenAddMeal: openAddMealAt,
     onOpenMealPhoto: handleOpenMealPhoto,
     onPwaActionConsumed,
   });
@@ -379,7 +380,7 @@ export default function NutritionApp({
     setDayPlan,
     setDayPlanBusy,
     log,
-    shopping,
+    shopping: { setGeneratedList: shopping.previewGeneratedList },
     setShoppingBusy,
   });
 

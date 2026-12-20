@@ -41,7 +41,6 @@ export function LegalDocumentView({ document }: LegalDocumentViewProps) {
             </p>
           </div>
           <div className="rounded-lg border border-warning-soft bg-warning-soft/40 p-4 text-left text-style-label text-text">
-            <strong>Founder/lawyer review gate:</strong>{" "}
             {messages.legal.reviewGateNotice}
           </div>
           <p className="text-style-caption text-subtle">

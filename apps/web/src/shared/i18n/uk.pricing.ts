@@ -25,11 +25,13 @@ export const pricingMessages = {
     // прибрано 2026-12-15: стос заперечень і калька «no tiers, no LTD»
     // (повторний аудит слопу).
   },
+  otherFeatures: "Усі інші можливості",
+  futureFeatures: "Що додасть Premium",
   tiers: {
     freeName: "Free",
     freePrice: "0 ₴",
     freeCadence: "назавжди",
-    freeTagline: "Усі модулі й ручні записи. Сержант: 20 дій на тиждень.",
+    freeTagline: "Усі модулі й ручні записи. Ліміти оновлюються в понеділок.",
     premiumName: "Premium",
     // B4: конкретна ціна («199 ₴ / місяць») знята до запуску — вона
     // суперечила waitlist-у «Один лист, коли Premium стартує».

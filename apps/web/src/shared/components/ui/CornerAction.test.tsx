@@ -11,6 +11,26 @@ afterEach(() => {
 });
 
 describe("AddAction", () => {
+  it("пояснює спільну умову входу один раз і прив'язує до обох дій", () => {
+    render(
+      <AddAction
+        gatedHint="Після входу"
+        sources={["Чек", "Документ"].map((label) => ({
+          id: label,
+          label,
+          gated: true,
+          hint: "",
+          onSelect: vi.fn(),
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(screen.getAllByText("Після входу")).toHaveLength(1);
+    for (const name of ["Чек", "Документ"])
+      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription(
+        "Після входу",
+      );
+  });
   it("прокидає className ширини колонки; без нього лишається max-w-lg", () => {
     const src = [{ id: "m", label: "Вручну", hint: "Запис", onSelect() {} }];
     const { rerender } = render(<AddAction sources={src} />);

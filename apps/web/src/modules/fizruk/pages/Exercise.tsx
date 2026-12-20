@@ -301,18 +301,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           святкування, і констатацію регресу. Людина щойно повернулась;
           мірятись із власним рекордом тут не час.
         */}
-        {best.isNewPR && !aging.returnMode && (
-          <div className="flex items-center gap-2.5 rounded-panel border border-line bg-panelHi px-4 py-3">
-            <div>
-              <p className="text-style-label text-text">
-                Новий особистий рекорд!
-              </p>
-              <p className="text-style-caption text-text">
-                Найкращий результат за всю історію
-              </p>
-            </div>
-          </div>
-        )}
 
         <ReturnProtocolNotice aging={aging} />
 
@@ -335,7 +323,9 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
             >
               <SectionHeading as="h2" size="lg" variant="text">
                 {isStrengthCard
-                  ? recordCopy.strengthTitle
+                  ? best.isNewPR && !aging.returnMode
+                    ? recordCopy.newStrengthTitle
+                    : recordCopy.strengthTitle
                   : recordDim === "time"
                     ? recordCopy.timeTitle
                     : recordDim === "distance"
@@ -345,13 +335,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               {isStrengthCard ? (
                 <>
                   <div className="text-style-headline text-text mt-1 tabular-nums">
-                    {best.best1rm ? (
-                      <Quantity value={best.best1rm} unit="кг" />
-                    ) : (
-                      "—"
-                    )}
-                  </div>
-                  <div className="text-style-caption text-muted mt-1">
                     {best.bestSet ? (
                       <>
                         <Quantity
@@ -365,6 +348,12 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                       recordCopy.strengthEmpty
                     )}
                   </div>
+                  {best.best1rm > 0 && (
+                    <p className="text-style-body text-muted mt-1">
+                      Оцінка максимуму на одне повторення ≈{" "}
+                      <Quantity value={best.best1rm} unit="кг" />
+                    </p>
+                  )}
                   {best.bestSet?.at && (
                     <div className="text-style-caption text-muted mt-1">
                       {formatShortDate(best.bestSet.at)}

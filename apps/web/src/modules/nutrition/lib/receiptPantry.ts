@@ -33,6 +33,7 @@ import {
   updatePantry,
   type Pantry,
 } from "@sergeant/nutrition-domain";
+import { saveReceiptResult, getReceiptResult } from "./receiptPantryHistory";
 import { mapReceiptItemToCategory } from "@sergeant/finyk-domain/domain";
 import type { SilpoReceiptItemDto } from "@shared/api";
 import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
@@ -220,7 +221,12 @@ export function applyReceiptToPantry({
   crossOut,
   source,
 }: ApplyReceiptParams): ApplyReceiptOutcome {
-  if (rows.length === 0) return { ok: false, reason: "nothing" };
+  if (
+    rows.length === 0 ||
+    isReceiptPantryApplied(receiptId) ||
+    getReceiptResult(receiptId, purchasedAt)
+  )
+    return { ok: false, reason: "nothing" };
   const pantries = loadPantries();
   const placed = buildPlacedItems(pantries);
   const placeOf = (name: unknown): string =>
@@ -274,6 +280,7 @@ export function applyReceiptToPantry({
 
   const matches = crossOut ?? findShoppingMatches(rows);
   const crossedOut: string[] = [];
+  let shoppingFailed = false;
   if (matches.length > 0) {
     const ids = new Set(matches.map((m) => m.itemId));
     const list = loadShoppingList();
@@ -285,14 +292,22 @@ export function applyReceiptToPantry({
         return { ...it, checked: true };
       }),
     }));
-    if (crossedOut.length > 0) persistShoppingList({ ...list, categories });
+    if (
+      crossedOut.length > 0 &&
+      !persistShoppingList({ ...list, categories })
+    ) {
+      crossedOut.length = 0;
+      shoppingFailed = true;
+    }
   }
   markReceiptPantryApplied(receiptId);
-  return {
-    ok: true,
-    added: rows.map((r) =>
-      r.keepFull ? r.item.name : (r.genericName ?? r.item.name),
-    ),
+  const added = rows.map((r) =>
+    r.keepFull ? r.item.name : (r.genericName ?? r.item.name),
+  );
+  saveReceiptResult(receiptId, purchasedAt, {
+    added,
     crossedOut,
-  };
+    shoppingFailed,
+  });
+  return { ok: true, added, crossedOut };
 }

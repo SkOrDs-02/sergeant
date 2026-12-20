@@ -587,6 +587,12 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     }),
     // Computed values
     networth,
+    capitalSources: [
+      { label: "Ручні активи", amount: assetsSummary.manualAssetTotal },
+      { label: "Готівка", amount: assetsSummary.cashOnHandTotal },
+      { label: "Банки Monobank", amount: assetsSummary.jarsTotal },
+      { label: "Мені винні", amount: assetsSummary.receivableTotal },
+    ],
     monoTotal,
     totalDebt,
     nonUahManualAssetCount,

@@ -116,6 +116,8 @@ function formatRagBlock(
 }
 
 interface BuildRagContextOptions {
+  /** Лише ідентифікатори рядків, які потрапили у блок цього запиту. */
+  onIncluded?: (ids: number[]) => void;
   userId: string | null | undefined;
   baseContext: string;
   messages: readonly MaybeUserChatMessage[];
@@ -146,6 +148,7 @@ export async function buildRagContext({
   baseContext,
   messages,
   resolveMaxItems,
+  onIncluded,
 }: BuildRagContextOptions): Promise<string> {
   if (!env.AI_MEMORY_ENABLED) return baseContext;
   const envTopK = env.AI_MEMORY_RAG_TOP_K;
@@ -196,6 +199,9 @@ export async function buildRagContext({
       queryLen: query.length,
     });
 
+    const ids = (winner as Array<{ id: number }>).map((row) => row.id);
+    if (ids.every((id) => Number.isSafeInteger(id) && id > 0))
+      onIncluded?.(ids);
     if (!baseContext) return ragBlock.replace(/^\n/, "");
     return `${baseContext}\n${ragBlock}`;
   } catch (err) {

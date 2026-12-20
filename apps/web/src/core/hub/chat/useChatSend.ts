@@ -475,6 +475,9 @@ export function useChatSend({
         );
 
         let replyLength = 0;
+        const sources = data.memory_ids?.length
+          ? { memoryIds: data.memory_ids }
+          : {};
         const hadTools = Boolean(data.tool_calls && data.tool_calls.length > 0);
 
         if (data.tool_calls && data.tool_calls.length > 0) {
@@ -566,6 +569,7 @@ export function useChatSend({
             id: assistantId,
             role: "assistant",
             text: prefix,
+            ...sources,
             ...(cards.length > 0 ? { cards } : {}),
             ...turnRefsField(toolCalls, handlerResults),
           });
@@ -710,7 +714,7 @@ export function useChatSend({
           replyLength = uncardedText.length + followUpText.length;
         } else {
           const answer = data.text || reply.text || "Немає відповіді.";
-          reply.put(makeAssistantMsg(answer));
+          reply.put({ ...makeAssistantMsg(answer), ...sources });
           if (shouldSpeak) maybeSpeak(answer);
           replyLength = answer.length;
         }

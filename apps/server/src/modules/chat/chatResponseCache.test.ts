@@ -58,6 +58,17 @@ describe("buildChatCacheKey", () => {
 });
 
 describe("get/set", () => {
+  it("ідентифікатори джерел лишаються за початковим акаунтом і контекстом", () => {
+    const key = buildChatCacheKey(KEY_INPUT);
+    const body = { text: "ok", memory_ids: [54, 13] };
+    setCachedChatResponse(key, { status: 200, body });
+    expect(getCachedChatResponse(key)?.body).toEqual(body);
+    for (const change of [{ userId: "other" }, { system: "Змінені записи" }]) {
+      expect(
+        getCachedChatResponse(buildChatCacheKey({ ...KEY_INPUT, ...change })),
+      ).toBeNull();
+    }
+  });
   it("round-trip: збережене повертається", () => {
     const key = buildChatCacheKey(KEY_INPUT);
     setCachedChatResponse(key, { status: 200, body: { text: "ok" } });

@@ -384,7 +384,7 @@ export function PricingPage() {
           </section>
 
           <section
-            className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mx-auto w-full"
+            className="grid grid-cols-1 md:grid-cols-2 items-start gap-4 max-w-3xl mx-auto w-full"
             aria-label={t.plansAriaLabel}
           >
             {tiers.map((tier, idx) => {
@@ -439,30 +439,18 @@ export function PricingPage() {
               // checkout). Один/нуль → звичайна одна CTA (server-default).
               const showProviderChoice =
                 isPremium && !isPremiumActive && enabledProviders.length > 1;
-              // Premium — «чорнило хаба», не hero-градієнт Фініка. До
-              // 2026-09-24 картка рендерилась `module="finyk"
-              // prominence="hero"` («Чорнило» v3.1 § 3), але Тарифи живуть
-              // на нейтральному хабі, а Premium відкриває всі чотири модулі,
-              // тож teal читався як чужий акцент (критика екранів
-              // 2026-09-23; рішення власника 2026-09-24 після порівняння
-              // двох живих кадрів). Заливка та сама, що в primary-кнопки
-              // хаба: stone-800 у світлій темі, інвертована світла плитка з
-              // темним чорнилом у «Чорнилі». Same JSX block serves both
-              // tiers, so ink tone must branch on `isPremium`.
-              // Світла тема: картка лишається темною (`bg-brand-strong`), тож
-              // текст на ній `text-white`, як на інших `-strong` заливках.
-              // `text-hero-ink` тут не годиться: він = `--c-text`, темне
-              // чорнило сторінки, і давав темне на темному.
+              const compact = prelaunch && !isPremiumActive;
+              const ink = isPremium && !compact;
               const inkTone = "text-white dark:text-brand-900";
-              const headingTone = isPremium ? inkTone : "text-text";
+              const headingTone = ink ? inkTone : "text-text";
               // Чорнило без альфи (A9, рішення власника 2026-10-01): на
               // Premium-картці приглушені рівні `muted`/`subtle` раніше були
               // `/95` і `/90` від `hero-ink`. Тепер це те саме повне чорнило,
               // а ієрархію тримають кегль (`text-style-caption` для лімітів)
               // і ваги, не прозорість. Храповик `heroInkAlpha` = 0.
-              const mutedTone = isPremium ? inkTone : "text-muted";
-              const subtleTone = isPremium ? inkTone : "text-subtle";
-              const checkTone = isPremium ? inkTone : "text-brand-strong";
+              const mutedTone = ink ? inkTone : "text-muted";
+              const subtleTone = ink ? inkTone : "text-subtle";
+              const checkTone = ink ? inkTone : "text-brand-strong";
               // Solid-кнопка має ту саму заливку, що й чорнильна картка
               // (stone-800 / світла плитка в «Чорнилі»), тож на Premium
               // вона зливалась із фоном. Інверсія: світла плитка на
@@ -470,6 +458,51 @@ export function PricingPage() {
               const premiumCtaInverse =
                 "bg-brand-100 text-brand-900 hover:bg-brand-200 active:bg-brand-200 dark:bg-brand-strong dark:text-white dark:hover:bg-brand-900";
 
+              const list = (features: Tier["features"]) => (
+                <ul className="space-y-2 grow">
+                  {features.map((f) => {
+                    const excluded = f.included === false;
+                    return (
+                      <li
+                        key={f.label}
+                        className={cn(
+                          "flex items-start gap-2 text-style-label",
+                          excluded ? subtleTone : headingTone,
+                        )}
+                      >
+                        <Icon
+                          name={excluded ? "close" : "check"}
+                          size="md"
+                          className={cn(
+                            "mt-0.5 shrink-0",
+                            excluded ? subtleTone : checkTone,
+                          )}
+                        />
+                        <span className="min-w-0">
+                          {/* Іконка декоративна (`Icon` без `title` йде
+                                `aria-hidden`), тож стан рядка озвучує текст. */}
+                          <span className="sr-only">
+                            {excluded
+                              ? t.features.excludedSr
+                              : t.features.includedSr}{" "}
+                          </span>
+                          <span>{f.label}</span>
+                          {f.limit ? (
+                            <span
+                              className={cn(
+                                "block text-style-caption",
+                                subtleTone,
+                              )}
+                            >
+                              {f.limit}
+                            </span>
+                          ) : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              );
               return (
                 <Card
                   key={tier.id}
@@ -477,7 +510,7 @@ export function PricingPage() {
                   padding="lg"
                   className={cn(
                     "flex flex-col gap-4 motion-safe:",
-                    isPremium &&
+                    ink &&
                       "bg-brand-strong border-transparent dark:bg-brand-100",
                   )}
                   // Hard Rule #17: між дітьми стагеру максимум 30 мс,
@@ -540,49 +573,23 @@ export function PricingPage() {
                     </span>
                   </div>
 
-                  <ul className="space-y-2 grow">
-                    {tier.features.map((f) => {
-                      const excluded = f.included === false;
-                      return (
-                        <li
-                          key={f.label}
-                          className={cn(
-                            "flex items-start gap-2 text-style-label",
-                            excluded ? subtleTone : headingTone,
-                          )}
-                        >
-                          <Icon
-                            name={excluded ? "close" : "check"}
-                            size="md"
-                            className={cn(
-                              "mt-0.5 shrink-0",
-                              excluded ? subtleTone : checkTone,
-                            )}
-                          />
-                          <span className="min-w-0">
-                            {/* Іконка декоративна (`Icon` без `title` йде
-                                `aria-hidden`), тож стан рядка озвучує текст. */}
-                            <span className="sr-only">
-                              {excluded
-                                ? t.features.excludedSr
-                                : t.features.includedSr}{" "}
-                            </span>
-                            <span>{f.label}</span>
-                            {f.limit ? (
-                              <span
-                                className={cn(
-                                  "block text-style-caption",
-                                  subtleTone,
-                                )}
-                              >
-                                {f.limit}
-                              </span>
-                            ) : null}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {compact ? (
+                    <>
+                      {!isPremium && list(tier.features.filter((f) => f.limit))}
+                      <details>
+                        <summary className="min-h-11 py-3 cursor-pointer text-style-label font-semibold text-text focus-ring">
+                          {isPremium ? t.futureFeatures : t.otherFeatures}
+                        </summary>
+                        {list(
+                          isPremium
+                            ? tier.features
+                            : tier.features.filter((f) => !f.limit),
+                        )}
+                      </details>
+                    </>
+                  ) : (
+                    list(tier.features)
+                  )}
 
                   {showProviderChoice ? (
                     <div className="flex flex-col gap-2">
@@ -603,15 +610,13 @@ export function PricingPage() {
                     </div>
                   ) : (
                     <Button
-                      // Канон `(variant, tone)`: `solid`/`outline` при
-                      // нейтральному тоні — це рівно те, що давали легасі
-                      // `primary`/`secondary` (мапа `EMPHASIS_TONE_MAP` у
-                      // `Button.tsx`), тобто вигляд не змінився. Храповик
-                      // `legacyButton` тернарного виразу не бачить, тож цей
-                      // рядок дожив до боргу дизайн-контракту тарифів.
-                      variant={isPremium ? "solid" : "outline"}
+                      variant={
+                        ink || (compact && !isPremium && signedOut)
+                          ? "solid"
+                          : "outline"
+                      }
                       size="md"
-                      className={isPremium ? premiumCtaInverse : undefined}
+                      className={ink ? premiumCtaInverse : undefined}
                       onClick={
                         isPremium
                           ? onPremiumClick

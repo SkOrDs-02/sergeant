@@ -1,3 +1,4 @@
+import { AtlasSideContext } from "./lib/atlasSide";
 /**
  * Last validated: 2026-06-05
  * Status: Active
@@ -76,7 +77,9 @@ function FizrukAppBody({
   pwaAction,
   onPwaActionConsumed,
 }: FizrukAppProps = {}) {
-  const { page, segments, navigate } = useFizrukRoute("dashboard");
+  const [side, setSide] = useState<"front" | "back">("front");
+  const { page, segments, navigate, evidenceDate } =
+    useFizrukRoute("dashboard");
   const exerciseId =
     page === "exercise" && segments[0] ? segments[0] : undefined;
   const workoutId = page === "workout" && segments[0] ? segments[0] : undefined;
@@ -178,16 +181,21 @@ function FizrukAppBody({
   // відкрити аркуш і після того, як його закрили. Порожньої сесії в один
   // тап немає ніде (канон §3, рішення власника 2026-09-16 і 2026-11-29).
   const [quickStartRequest, setQuickStartRequest] = useState(0);
+  const [pastRequest, setPastRequest] = useState(false);
   const openStartSheet = () => {
     navigate("workouts");
     setQuickStartRequest((n) => n + 1);
   };
-  const handleQuickStartHandled = useCallback(
-    () => setQuickStartRequest(0),
-    [],
-  );
+  const handleQuickStartHandled = useCallback(() => {
+    setQuickStartRequest(0);
+    setPastRequest(false);
+  }, []);
   usePwaAction(pwaAction, onPwaActionConsumed, {
     start_workout: openStartSheet,
+    log_past_workout: () => {
+      navigate("workouts");
+      setPastRequest(true);
+    },
   });
 
   // First-run flag bookkeeping. Fizruk's Dashboard already surfaces an
@@ -296,32 +304,36 @@ function FizrukAppBody({
             activeId={page}
             onChange={(next) => navigate(next)}
           >
-            <FizrukRouter
-              page={page}
-              exerciseId={exerciseId}
-              workoutId={workoutId}
-              workoutItemId={workoutItemId}
-              atlasMuscleId={atlasMuscleId}
-              activeProgramId={activeProgramId}
-              activeProgram={activeProgram}
-              activateProgram={activateProgram}
-              deactivateProgram={deactivateProgram}
-              todaySession={todaySession}
-              restSession={restSession}
-              quickStartRequest={quickStartRequest}
-              onQuickStartHandled={handleQuickStartHandled}
-              onNavigate={(target, options) =>
-                options ? navigate(target, options) : navigate(target)
-              }
-              onStartProgramWorkout={(session, program, slot) =>
-                handleStartProgramWorkout(session, {
-                  programId: program.id,
-                  slot,
-                })
-              }
-              onRequestStart={openStartSheet}
-              onOpenModule={onOpenModule}
-            />
+            <AtlasSideContext.Provider value={{ side, setSide }}>
+              <FizrukRouter
+                evidenceDate={evidenceDate}
+                page={page}
+                exerciseId={exerciseId}
+                workoutId={workoutId}
+                workoutItemId={workoutItemId}
+                atlasMuscleId={atlasMuscleId}
+                activeProgramId={activeProgramId}
+                activeProgram={activeProgram}
+                activateProgram={activateProgram}
+                deactivateProgram={deactivateProgram}
+                todaySession={todaySession}
+                restSession={restSession}
+                pastRequest={pastRequest}
+                quickStartRequest={quickStartRequest}
+                onQuickStartHandled={handleQuickStartHandled}
+                onNavigate={(target, options) =>
+                  options ? navigate(target, options) : navigate(target)
+                }
+                onStartProgramWorkout={(session, program, slot) =>
+                  handleStartProgramWorkout(session, {
+                    programId: program.id,
+                    slot,
+                  })
+                }
+                onRequestStart={openStartSheet}
+                onOpenModule={onOpenModule}
+              />
+            </AtlasSideContext.Provider>
           </SwipePages>
           <ConfirmDialog
             open={pendingRiskyProgramStart !== null}

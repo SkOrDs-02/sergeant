@@ -55,8 +55,92 @@ function renderBody(overrides: Partial<HubChatBodyProps> = {}) {
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
+const list = vi.hoisted(() => vi.fn());
+vi.mock("@shared/api", () => ({ meApi: { listAiMemory: list } }));
+
 describe("HubChatBody", () => {
-  afterEach(() => cleanup());
+  it("перевіряє записи на запит, приховує недоступні та змінює лише чернетку", async () => {
+    const prepareQuestion = vi.fn();
+    const onRetry = vi.fn();
+    list.mockResolvedValueOnce({
+      items: [
+        { id: 71, content: "Мій факт" },
+        { id: 15, content: "Сусідній запис" },
+      ],
+      nextCursor: 15,
+    });
+    const { props, rerender } = renderBody({
+      memoryOwner: "one",
+      prepareQuestion,
+      onRetry,
+      messages: [
+        { role: "user", text: "Початковий запит", id: "u" },
+        { role: "assistant", text: "Відповідь", id: "a", memoryIds: [71, 16] },
+      ],
+    });
+    expect(list).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Що враховано"));
+    expect(await screen.findByText("Мій факт")).toBeTruthy();
+    expect(list).toHaveBeenCalledWith(
+      { limit: 20, cursor: 72 },
+      expect.anything(),
+    );
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Сусідній запис")).toBeNull();
+    expect(screen.getByText(/вже недоступні/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Повернути текст/));
+    expect(prepareQuestion).toHaveBeenCalledWith("Початковий запит");
+    expect(onRetry).not.toHaveBeenCalled();
+    rerender(<HubChatBody {...props} memoryOwner="two" />);
+    expect(screen.queryByText("Мій факт")).toBeNull();
+  });
+  afterEach(() => {
+    cleanup();
+    list.mockReset();
+  });
+  it("дістає давній запис без читання всіх проміжних сторінок", async () => {
+    list
+      .mockResolvedValueOnce({
+        items: [{ id: 940, content: "Новий" }],
+        nextCursor: 940,
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: 2, content: "Давній" }],
+        nextCursor: null,
+      });
+    renderBody({
+      memoryOwner: "one",
+      messages: [
+        msg("u", "user", "Запит"),
+        { ...msg("a", "assistant", "Відповідь"), memoryIds: [2, 940] },
+      ],
+    });
+    fireEvent.click(screen.getByText("Що враховано"));
+    expect(await screen.findByText("Давній")).toBeTruthy();
+    expect(screen.getByText("Новий")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenLastCalledWith(
+      { limit: 20, cursor: 3 },
+      expect.anything(),
+    );
+  });
+  it("перериває незавершений запит при зміні акаунта", () => {
+    list.mockClear();
+    list.mockImplementationOnce(() => new Promise(() => {}));
+    const { props, rerender } = renderBody({
+      memoryOwner: "first",
+      messages: [
+        { role: "user", text: "Запит", id: "u" },
+        { role: "assistant", text: "Відповідь", id: "a", memoryIds: [13] },
+      ],
+    });
+    fireEvent.click(screen.getByText("Що враховано"));
+    const signal = list.mock.calls[0]?.[1].signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    rerender(<HubChatBody {...props} memoryOwner="second" />);
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByText(/Перевіряю доступні/)).toBeNull();
+  });
 
   // Регресія з browser-QA 2026-09-02: розкриття «це AI» (EU AI Act ст. 50(1))
   // жило всередині `ChatEmpty`, а `normalizeStoredMessages` підставляла

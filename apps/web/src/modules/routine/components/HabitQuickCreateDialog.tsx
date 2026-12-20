@@ -138,6 +138,8 @@ export function HabitQuickCreateDialog({
     if (editingId) {
       const habit = routine.habits.find((h) => h.id === editingId);
       const seeded = habit ? habitToDraft(habit) : emptyHabitDraft();
+      const cue = routine.prefs[`habitCue:${editingId}`];
+      if (typeof cue === "string") seeded.cue = cue;
       setDraft(seeded);
       setBaseDraft(habit ? seeded : null);
     } else {
@@ -233,13 +235,22 @@ export function HabitQuickCreateDialog({
       }
       // Рахуємо поза updater-ом: `updateHabit` пише у сховище й емітить подію,
       // а побічний ефект в updater-і викликає setState слухача посеред рендеру.
-      setRoutine(updateHabit(fresh, editingId, changed));
+      setRoutine(
+        updateHabit(
+          fresh,
+          editingId,
+          changed,
+          draft.cue === baseDraft?.cue ? undefined : draft.cue,
+        ),
+      );
       hapticSuccess();
       toast.success("Звичку оновлено.");
     } else {
       // id фіксується на відкриття аркуша — подвійний тап приходить у
       // `applyCreateHabit` з тим самим id і відкидається як дубль.
-      setRoutine(createHabit(loadRoutineState(), { ...patch, id: draftId }));
+      setRoutine(
+        createHabit(loadRoutineState(), { ...patch, id: draftId }, draft.cue),
+      );
       hapticSuccess();
       toast.success("Звичку створено.");
     }
@@ -253,13 +264,13 @@ export function HabitQuickCreateDialog({
   // open pushes "Додати звичку" below the fold and forces a scroll-hunt on
   // every save. Rendered via the Sheet footer slot (outside the scroll area).
   const footer = (
-    <div className={cn("flex gap-2", editingId ? "flex-row" : "flex-col")}>
+    <div className={cn("flex gap-2", editingId ? "flex-wrap" : "flex-col")}>
       {editingId && (
         <Button
           tone="neutral"
           type="button"
           variant="outline"
-          className="flex-1"
+          className="shrink-0"
           onClick={onClose}
         >
           {messages.actions.cancel}
@@ -269,7 +280,7 @@ export function HabitQuickCreateDialog({
         type="button"
         variant="solid"
         tone="neutral"
-        className="w-full"
+        className={editingId ? "flex-auto" : "w-full"}
         onClick={handleSave}
       >
         {editingId ? "Зберегти зміни" : "Додати звичку"}

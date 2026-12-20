@@ -686,9 +686,9 @@ export const messages = {
     // LegalPage chrome.
     homeLogoAria: "На головну Sergeant",
     reviewGateNotice:
-      "це робочий draft до public launch, не юридична консультація. Перед відкритою реєстрацією засновник або юрист має підтвердити реквізити, refunds, processors і застосовне право.",
+      "Чернетка для закритої бети. Доступ за запрошеннями, оплата вимкнена. Перед відкритою реєстрацією умови можуть змінитися.",
     lastUpdatedPrefix: "Останнє оновлення:",
-    goToPricing: "Перейти до pricing",
+    goToPricing: "Перейти до тарифів",
     signInOrCreate: "Увійти або створити акаунт",
   },
 

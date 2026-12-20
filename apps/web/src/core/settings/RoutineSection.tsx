@@ -1,3 +1,4 @@
+import { reminderSummary } from "./reminderSummary";
 /**
  * Last validated: 2026-08-03
  * Status: Active
@@ -34,7 +35,10 @@ export function RoutineSection() {
   return (
     // V-13 — акцент бейджа вимагає пари `icon` + `module`; чому саме так,
     // розписано у `FinykSection.tsx`.
-    <SettingsGroup title="Рутина">
+    <SettingsGroup
+      title="Рутина"
+      value={reminderSummary(Boolean(routine.prefs?.routineRemindersEnabled))}
+    >
       <div className="space-y-7 [&_[data-row]]:mx-0 [&_[data-row]]:px-0">
         <SettingsSubGroup variant="bounded" title="Календар">
           <ToggleRow

@@ -8,7 +8,6 @@ import { InjurySection } from "../components/InjurySection";
 import { buildAtlasData } from "../lib/atlasData";
 import { useRecovery } from "../hooks/useRecovery";
 import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 
 interface AtlasProps {
   /** Перехід на «Моє тіло» — там живе єдиний пікер зон болю (див. шапку
@@ -34,12 +33,7 @@ export function Atlas({ onOpenBody, focusMuscleId }: AtlasProps = {}) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      {/* Atlas is one of the two sub-pages (`FizrukApp.showBottomNav`)
-          rendered without the module bottom nav, so the 88px
-          `page-tabbar-pad` clearance meant for that chrome would just be
-          dead space here. `safe-area-pb` still clears the iOS home
-          indicator on standalone/PWA. */}
-      <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+      <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-3">
         <Card
           as="section"
           tone="fizruk"
@@ -48,25 +42,22 @@ export function Atlas({ onOpenBody, focusMuscleId }: AtlasProps = {}) {
           className="relative overflow-hidden"
           aria-label="Атлас мʼязів"
         >
-          <div className="relative p-5">
-            <SectionHeading
-              size="xs"
-              variant="text"
-              as="p"
-              className={hasData ? "text-fizruk-tint-label" : "text-muted"}
-            >
-              Атлас мʼязів
-            </SectionHeading>
-            <h1 className="text-style-headline font-black text-text mt-2 leading-tight">
+          <div className="relative flex flex-wrap items-center justify-between px-3 py-1">
+            <h1 className="text-style-title font-bold text-text">
               Стан відновлення
             </h1>
-            <p className="text-style-body text-text mt-2">
-              Карта втоми, давності тренувань і обʼєму по групах мʼязів.
-            </p>
+            <details>
+              <summary className="text-style-caption focus-ring cursor-pointer min-h-[44px] py-3">
+                Як читати карту
+              </summary>
+              <p className="text-style-body text-text mt-2">
+                Карта втоми, давності тренувань і обʼєму по групах мʼязів.
+              </p>
+            </details>
           </div>
         </Card>
 
-        <Card padding="lg">
+        <Card padding="sm">
           <BodyAtlas data={atlasData} focusMuscleId={focusMuscleId} />
         </Card>
 

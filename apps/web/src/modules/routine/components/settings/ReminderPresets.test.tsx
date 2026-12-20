@@ -157,13 +157,15 @@ describe("ReminderPresets", () => {
       expect(routineMock.updatePref).not.toHaveBeenCalled();
     });
 
-    it("не показує підказку, коли тумблер увімкнений і дозвіл granted", () => {
+    it("показує наданий дозвіл без кнопки повторного запиту", () => {
       routineMock.prefs = { routineRemindersEnabled: true };
       render(<Harness initial={{ reminderTimes: ["08:00"] }} />);
       expect(
         screen.queryByRole("button", { name: "Увімкнути нагадування" }),
       ).toBeNull();
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Сповіщення дозволені на цьому пристрої",
+      );
     });
 
     it("iPhone у вкладці Safari: показує підказку встановлення замість тосту", async () => {

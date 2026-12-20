@@ -123,6 +123,7 @@ export function HabitForm({
   const savedStartDate = editingId
     ? routine.habits.find((h) => h.id === editingId)?.startDate
     : undefined;
+  const cueId = useId();
   const nameMaxLen = Math.max(HABIT_NAME_MAX_LEN, savedNameLen);
   const [voiceTrimmed, setVoiceTrimmed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -349,6 +350,23 @@ export function HabitForm({
           "+ Додати час" affordance still live in advanced for users who
           want to customise — the inline version only renders the preset
           chips. */}
+      <label
+        htmlFor={cueId}
+        className="block space-y-1 text-style-label text-muted"
+      >
+        Коли це зручно (необовʼязково)
+        <Input
+          className="w-full"
+          id={cueId}
+          placeholder="Коли закрию робочий ноутбук"
+          maxLength={120}
+          value={habitDraft.cue ?? ""}
+          onChange={(e) => {
+            const cue = e.target.value;
+            setHabitDraft((d) => ({ ...d, cue }));
+          }}
+        />
+      </label>
       <ReminderPresets habitDraft={habitDraft} setHabitDraft={setHabitDraft} />
 
       <Button

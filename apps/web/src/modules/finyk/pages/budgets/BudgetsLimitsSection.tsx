@@ -88,9 +88,11 @@ export function BudgetsLimitsSection({
 }: BudgetsLimitsSectionProps) {
   // Секція згорнута за замовчуванням, тож перевищення, яке вже бачить
   // Головна хаба, мусить бути видно в самій шапці, а не лише всередині.
-  const overCount = limitBudgets.filter(
-    (b) => calculateLimitUsage(b, calcSpent(b)).overLimit,
-  ).length;
+  const ranked = limitBudgets
+    .map((b) => ({ b, usage: calculateLimitUsage(b, calcSpent(b)) }))
+    .sort((a, b) => b.usage.pctRaw - a.usage.pctRaw);
+  const top = ranked[0];
+  const overCount = ranked.filter((x) => x.usage.overLimit).length;
   return (
     <Card padding="none" className="px-4">
       <button
@@ -129,6 +131,17 @@ export function BudgetsLimitsSection({
               </>
             )}
           </SectionHeading>
+          {!limitsOpen && top && top.usage.pctRounded > 0 && showBalance && (
+            <span className="mt-1 block text-style-caption text-muted">
+              Найбільше використано ·{" "}
+              {formatLimitBudgetLabel(top.b, (id) =>
+                stripLeadingEmoji(
+                  resolveExpenseCategoryMeta(id, customCategories)?.label ?? id,
+                ),
+              )}{" "}
+              · {top.usage.pctRounded}%
+            </span>
+          )}
           {overCount > 0 && (
             <span className="mt-1 block text-style-caption font-medium text-danger-strong dark:text-danger">
               {overCount} перевищено

@@ -38,8 +38,11 @@ export function applyDeleteHabit(
   // синк і воскресають, якщо id колись збігся б (undo, повторний імпорт).
   const skips = withoutKey(state.skips, id);
   const counts = withoutKey(state.counts, id);
+  const prefs = { ...state.prefs };
+  delete prefs[`habitCue:${id}`];
   return {
     ...state,
+    prefs,
     habits: state.habits.filter((h) => h.id !== id),
     completions,
     completionNotes: notes,
@@ -50,6 +53,7 @@ export function applyDeleteHabit(
 }
 
 export interface HabitSnapshot {
+  cue?: string;
   habit: Habit;
   completions: string[];
   notes: Record<string, string>;
@@ -82,8 +86,10 @@ export function snapshotHabit(
   const orderIndex = order.indexOf(id);
   const skips = state.skips?.[id];
   const counts = state.counts?.[id];
+  const cue = state.prefs[`habitCue:${id}`];
   return {
     habit,
+    ...(typeof cue === "string" && cue ? { cue } : {}),
     completions,
     notes,
     orderIndex,
@@ -131,6 +137,9 @@ export function applyRestoreHabit(
   return {
     ...state,
     habits: [...state.habits, normalizeHabit(habit)],
+    ...(snapshot.cue
+      ? { prefs: { ...state.prefs, [`habitCue:${habit.id}`]: snapshot.cue } }
+      : {}),
     completions: nextCompletions,
     completionNotes: nextNotes,
     ...(nextSkips ? { skips: nextSkips } : {}),

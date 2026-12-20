@@ -250,6 +250,7 @@ export function useStorage(
     const rounded = Math.round(networth);
     const snap = networthSnapshotRef.current;
     if (snap.date === today && snap.value !== null) {
+      if (snap.value === rounded) return;
       const changePct =
         snap.value !== 0 ? Math.abs((rounded - snap.value) / snap.value) : 1;
       if (changePct < 0.01) return;

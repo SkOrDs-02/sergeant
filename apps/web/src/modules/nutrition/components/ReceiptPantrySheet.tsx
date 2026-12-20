@@ -16,9 +16,15 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
 import { ReceiptRows } from "./ReceiptReplenishRows";
+import {
+  getReceiptDraft,
+  saveReceiptDraft,
+  getReceiptResult,
+} from "../lib/receiptPantryHistory";
 import { reportReceiptPantryApplied } from "../lib/receiptPantryServerMark";
 import {
   applyReceiptToPantry,
+  isReceiptPantryApplied,
   buildReceiptPantryRows,
   findShoppingMatches,
   type FinykReceiptLike,
@@ -40,10 +46,16 @@ export function ReceiptPantrySheet({
 }: ReceiptPantrySheetProps) {
   const toast = useToast();
   const headingId = useId();
-  const [checkedState, setCheckedState] = useState<Record<number, boolean>>({});
-  const [keepFullState, setKeepFullState] = useState<Record<number, boolean>>(
-    {},
+  const [draft, setDraft] = useState(() =>
+    receipt
+      ? getReceiptDraft(receipt.id, receipt.purchasedAt)
+      : { checked: {}, full: {} },
   );
+  const { checked: checkedState, full: keepFullState } = draft;
+  function update(next: typeof draft) {
+    setDraft(next);
+    if (receipt) saveReceiptDraft(receipt.id, receipt.purchasedAt, next);
+  }
   const [busy, setBusy] = useState(false);
   // Знімок комори на момент відкриття: рядки не мають стрибати від кожного
   // чужого запису, поки людина вибирає.
@@ -73,15 +85,16 @@ export function ReceiptPantrySheet({
   );
 
   function toggleItem(itemId: number) {
-    setCheckedState((cur) => {
-      const row = rows.find((r) => r.item.id === itemId);
-      if (!row || row.locked) return cur;
-      return { ...cur, [itemId]: !(cur[itemId] ?? row.checked) };
-    });
+    const row = rows.find((r) => r.item.id === itemId);
+    if (!row || row.locked) return;
+    update({ ...draft, checked: { ...checkedState, [itemId]: !row.checked } });
   }
 
   function toggleKeepFull(itemId: number) {
-    setKeepFullState((cur) => ({ ...cur, [itemId]: !cur[itemId] }));
+    update({
+      ...draft,
+      full: { ...keepFullState, [itemId]: !keepFullState[itemId] },
+    });
   }
 
   function handleConfirm() {
@@ -120,6 +133,43 @@ export function ReceiptPantrySheet({
     }
   }
 
+  const result = receipt
+    ? getReceiptResult(receipt.id, receipt.purchasedAt)
+    : null;
+  if (
+    receipt &&
+    (receipt.pantryAppliedAt || isReceiptPantryApplied(receipt.id) || result)
+  ) {
+    const copy = messages.nutrition.receiptResult;
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={copy.heading}
+        panelClassName="nutrition-sheet"
+        zIndex={100}
+      >
+        <p className="text-style-body">
+          {receipt.store} · {copy.total} {receipt.items.length}
+        </p>
+        {result ? (
+          <>
+            <h3 className="mt-3 text-style-body font-bold">
+              {copy.added} {result.added.length}
+            </h3>
+            <p className="break-words">{result.added.join(", ")}</p>
+            <h3 className="mt-3 text-style-body font-bold">
+              {copy.crossed} {result.crossedOut.length}
+            </h3>
+            <p className="break-words">{result.crossedOut.join(", ")}</p>
+            {result.shoppingFailed && <p role="alert">{copy.failed}</p>}
+          </>
+        ) : (
+          <p>{copy.unavailable}</p>
+        )}
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       open={open}

@@ -132,7 +132,7 @@ describe("LogCardAnalytics", () => {
       avgFat: 55,
       avgCarbs: 200,
       daysLogged: 1,
-      daysWithMeals: 1,
+      daysWithMeals: 2, // Другий день має запис без калорій і не входить у середнє.
     });
 
     render(<LogCardAnalytics log={log} selectedDate="2026-06-20" />);

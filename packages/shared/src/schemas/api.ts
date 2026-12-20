@@ -791,6 +791,7 @@ export const ChatRequestSchema = z.object({
  * самим кодом після відповіді. `round_trip_ticket` — лише коли є `tool_calls`.
  */
 export const ChatFirstTurnResponseSchema = z.object({
+  memory_ids: z.array(z.number().int().positive()).optional(),
   text: z.string().nullable().optional(),
   tool_calls: z
     .array(

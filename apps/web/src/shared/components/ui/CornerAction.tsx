@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -31,6 +32,8 @@ import { Sheet } from "./Sheet";
  * клавіатурою кнопка зникає, як і нав.
  */
 export interface CornerActionProps {
+  /** Окрема смуга поза прокруткою SwipePages. */
+  docked?: boolean;
   label: string;
   onClick: () => void;
   /** Іконка «+» перед підписом: лише для «Додати». */
@@ -57,9 +60,10 @@ const SCROLL_EDGE_PX = 48;
  * `scroll` у фазі захоплення, бо прокручується не завжди вікно, а й
  * контейнер сторінки.
  */
-function useHideOnScrollDown(): boolean {
+function useHideOnScrollDown(enabled: boolean): boolean {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const last = new WeakMap<EventTarget, number>();
     const onScroll = (e: Event) => {
       const t = e.target;
@@ -99,7 +103,7 @@ function useHideOnScrollDown(): boolean {
     });
     return () =>
       document.removeEventListener("scroll", onScroll, { capture: true });
-  }, []);
+  }, [enabled]);
   return hidden;
 }
 
@@ -109,6 +113,7 @@ const FAB_EDGE_GAP_PX = 16;
 const FAB_ROW_GAP_PX = 12;
 
 export function CornerAction({
+  docked = false,
   label,
   onClick,
   plus = false,
@@ -118,15 +123,16 @@ export function CornerAction({
   const ref = useRef<HTMLDivElement>(null);
   const kbOpen = useVisualKeyboardInset(true) > 0;
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const scrolledAway = useHideOnScrollDown();
+  const scrolledAway = useHideOnScrollDown(!docked);
   const [focused, setFocused] = useState(false);
-  const hidden = scrolledAway && !focused;
+  const hidden = !docked && scrolledAway && !focused;
   useBottomInsetVar(ref, FAB_INSET_VAR, !kbOpen);
+  useBottomInsetVar(ref, "--sgt-add-inset", docked && !kbOpen);
   // Ширину міряємо, а не рахуємо: підпис змінний («Додати», «Запланувати»).
   // Під клавіатурою кнопки нема, тож і змінну знімаємо.
   useLayoutEffect(() => {
     const el = buttonRef.current;
-    if (kbOpen || !el) return;
+    if (kbOpen || docked || !el) return;
     const root = document.documentElement;
     const publish = () => {
       const w =
@@ -145,7 +151,7 @@ export function CornerAction({
       observer?.disconnect();
       root.style.removeProperty(FAB_WIDTH_VAR);
     };
-  }, [kbOpen, label, plus, iconOnly]);
+  }, [kbOpen, docked, label, plus, iconOnly]);
   if (kbOpen) return null;
 
   return (
@@ -155,6 +161,7 @@ export function CornerAction({
       className={cn(
         "pointer-events-none fixed inset-x-0 z-40 mx-auto flex max-w-lg justify-end px-4 pb-3.5",
         "bottom-[max(var(--sgt-bottom-nav-inset,0px),var(--sgt-consent-banner-inset,0px))]",
+        docked && "border-t border-line bg-bg py-1.5",
         className,
       )}
     >
@@ -192,6 +199,7 @@ export function CornerAction({
 
 export interface AddSource {
   id: string;
+  gated?: boolean;
   label: string;
   hint: string;
   onSelect: () => void;
@@ -209,12 +217,14 @@ export interface AddSource {
  */
 export function AddAction({
   sources,
+  gatedHint,
   lead,
   hidden = false,
   iconOnly = false,
   className,
 }: {
   sources: readonly AddSource[];
+  gatedHint?: string | undefined;
   lead?: ((close: () => void) => ReactNode) | undefined;
   /**
    * Сховати кнопку, поки на сторінці відкрита інлайн-форма з власними
@@ -227,12 +237,15 @@ export function AddAction({
   className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const hintId = useId();
+  const gatedStart = sources.findIndex((s) => s.gated);
   const title = messages.actions.add;
 
   return (
     <>
       {!hidden && (
         <CornerAction
+          docked
           label={title}
           plus
           iconOnly={iconOnly}
@@ -253,10 +266,19 @@ export function AddAction({
           data-testid="add-sources"
           className="divide-y divide-line border-y border-line"
         >
-          {sources.map((s) => (
+          {sources.map((s, index) => (
             <li key={s.id}>
+              {gatedHint && index === gatedStart && (
+                <p
+                  id={hintId}
+                  className="pt-3 text-style-label font-semibold text-muted"
+                >
+                  {gatedHint}
+                </p>
+              )}
               <button
                 type="button"
+                aria-describedby={s.gated && gatedHint ? hintId : undefined}
                 className="flex min-h-14 w-full flex-col justify-center py-2 text-left focus-ring"
                 onClick={() => {
                   setOpen(false);

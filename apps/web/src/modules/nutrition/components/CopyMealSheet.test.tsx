@@ -5,10 +5,27 @@
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { todayISODate } from "@sergeant/nutrition-domain";
+import { addDaysISODate, todayISODate } from "@sergeant/nutrition-domain";
 import { CopyMealSheet } from "./CopyMealSheet";
 
 describe("CopyMealSheet", () => {
+  it("пропонує завтра з вибраним часом без списання запасу", () => {
+    const onCopy = vi.fn();
+    render(
+      <CopyMealSheet mealType="breakfast" onClose={vi.fn()} onCopy={onCopy} />,
+    );
+    expect(screen.getByText(/Копія не списує продукти/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Завтра" }));
+    fireEvent.change(screen.getByLabelText(/Час копії/), {
+      target: { value: "08:25" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Скопіювати" }));
+    expect(onCopy).toHaveBeenCalledWith(
+      addDaysISODate(todayISODate(), 1),
+      "breakfast",
+      "08:25",
+    );
+  });
   it("за замовчуванням: сьогодні і той самий прийом", () => {
     const onCopy = vi.fn();
     render(

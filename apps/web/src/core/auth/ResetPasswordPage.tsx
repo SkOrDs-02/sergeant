@@ -165,9 +165,9 @@ export function ResetPasswordPage() {
                 variant="outline"
                 size="md"
                 className="w-full"
-                onClick={() => navigate("/sign-in", { replace: true })}
+                onClick={() => navigate("/sign-in?forgot=1", { replace: true })}
               >
-                На сторінку входу
+                Запросити новий лист
               </Button>
             </div>
           ) : (
@@ -257,9 +257,11 @@ export function ResetPasswordPage() {
                   variant="outline"
                   size="md"
                   className="w-full"
-                  onClick={() => navigate("/sign-in", { replace: true })}
+                  onClick={() =>
+                    navigate("/sign-in?forgot=1", { replace: true })
+                  }
                 >
-                  На сторінку входу
+                  Запросити новий лист
                 </Button>
               )}
 

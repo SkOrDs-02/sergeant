@@ -17,7 +17,6 @@ import { NetworthSection } from "./overview/NetworthSection";
 import { BudgetAlertsList } from "./overview/BudgetAlertsList";
 import { useOverviewData } from "./overview/useOverviewData";
 import { useStorageWarmGate } from "../hooks/useStorageWarmGate";
-import { pluralize } from "../../../core/hub/useHubDashboardState";
 import { messages } from "@shared/i18n/uk";
 import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { getOnboardingGoals } from "@sergeant/shared";
@@ -225,6 +224,8 @@ export function Overview({
                   <>
                     <HeroCard
                       networth={d.networth}
+                      capitalSources={d.capitalSources}
+                      excludedAssets={d.nonUahManualAssetCount}
                       monoTotal={d.monoTotal}
                       totalDebt={d.totalDebt}
                       daysInMonth={d.daysInMonth}
@@ -290,20 +291,6 @@ export function Overview({
                       networthHistory={d.networthHistory}
                       showBalance={showBalance}
                     />
-
-                    {d.nonUahManualAssetCount > 0 && (
-                      <div className="rounded-panel px-4 py-3 border bg-panel border-warning/20">
-                        <span className="text-style-caption text-warning-strong dark:text-warning">
-                          {d.nonUahManualAssetCount}{" "}
-                          {pluralize(
-                            d.nonUahManualAssetCount,
-                            messages.finyk.nonUahAssetsExcluded.one,
-                            messages.finyk.nonUahAssetsExcluded.few,
-                            messages.finyk.nonUahAssetsExcluded.many,
-                          )}
-                        </span>
-                      </div>
-                    )}
 
                     <BudgetAlertsList
                       budgetAlerts={d.budgetAlerts}

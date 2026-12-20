@@ -8,6 +8,7 @@ const copy = messages.finyk.analyticsPage;
 
 interface AnalyticsSummaryProps {
   title: string;
+  asOf?: string | undefined;
   loading: boolean | undefined;
   summary: {
     spent: number;
@@ -26,6 +27,7 @@ interface AnalyticsSummaryProps {
 /** «Підсумок»: витрати, дохід, баланс і рівень заощаджень (Р15). */
 export function AnalyticsSummary({
   title,
+  asOf,
   loading,
   summary,
   savingsRate,
@@ -33,8 +35,7 @@ export function AnalyticsSummary({
   showBalance,
 }: AnalyticsSummaryProps) {
   // Баланс з уже округлених складових: інакше 45 000 − 31 493 давало
-  // «+13 508» через окреме округлення 13 507,50. Те саме число йде у факт
-  // плану накопичень, щоб два рядки не розходились на гривню.
+  // «+13 508» через окреме округлення 13 507,50.
   const roundedBalance = Math.round(summary.income) - Math.round(summary.spent);
   return (
     <AnalyticsSection
@@ -57,7 +58,11 @@ export function AnalyticsSummary({
           ) : (
             "••••"
           )}{" "}
-          · {messages.finykRedesign.balance}{" "}
+          ·{" "}
+          {asOf
+            ? "Різниця доходів і витрат на " +
+              asOf.split("-").reverse().join(".")
+            : messages.finykRedesign.balance}{" "}
           {showBalance ? (
             <Money amount={roundedBalance} signed tone="inherit" />
           ) : (
@@ -78,7 +83,6 @@ export function AnalyticsSummary({
           {plannedSavings > 0 && showBalance && (
             <p>
               {copy.planPrefix} <Money amount={plannedSavings} tone="inherit" />
-              , {copy.planFact} <Money amount={roundedBalance} tone="inherit" />
             </p>
           )}
         </div>

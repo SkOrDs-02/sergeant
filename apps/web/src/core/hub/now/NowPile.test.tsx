@@ -423,6 +423,8 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
     );
     expect(onOpenTarget).toHaveBeenCalledWith("routine", undefined);
     // Лічильник «зараз N» рахує справи, а не рядки.
-    expect(screen.getByText("3", { selector: "span" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Справи · 3", { selector: "span" }),
+    ).toBeInTheDocument();
   });
 });

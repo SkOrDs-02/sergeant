@@ -194,7 +194,7 @@ describe("NutritionDashboard", () => {
         onGoToDailyPlan={onGoToDailyPlan}
       />,
     );
-    const cta = screen.getByRole("button", { name: "Задати ціль" });
+    const cta = screen.getByRole("button", { name: "Задати ціль вручну" });
     expect(cta).toBeInTheDocument();
     fireEvent.click(cta);
     expect(onGoToDailyPlan).toHaveBeenCalledTimes(1);
@@ -265,7 +265,9 @@ describe("NutritionDashboard", () => {
         onGoToDailyPlan={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Задати ціль" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Задати ціль вручну" }),
+    ).toBeNull();
     expect(screen.queryByText(/^0\s*г$/)).toBeNull();
     expect(
       screen.getByRole("img", { name: "Білки: Завантажую з хмари…" }),
@@ -311,7 +313,7 @@ describe("NutritionDashboard", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Задати ціль" }),
+      screen.getByRole("button", { name: "Задати ціль вручну" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("0 г")).toBeNull();
     expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
@@ -339,7 +341,9 @@ describe("NutritionDashboard", () => {
         prefs={GOAL_PREFS}
       />,
     );
-    expect(screen.getByText("Записано 1 із 4")).toBeInTheDocument();
+    expect(
+      screen.getByText("Записано 1 із 4 категорій із калоріями"),
+    ).toBeInTheDocument();
   });
 
   it("показує «Записано N із 4» і без цілі (канон §5.2 від цілі не залежить)", () => {
@@ -350,7 +354,9 @@ describe("NutritionDashboard", () => {
         prefs={{} as never}
       />,
     );
-    expect(screen.getByText("Записано 1 із 4")).toBeInTheDocument();
+    expect(
+      screen.getByText("Записано 1 із 4 категорій із калоріями"),
+    ).toBeInTheDocument();
   });
 
   it("новачок (жодного прийому за весь час): є «Додай перший прийом», але немає «Записано 0 із 4»", () => {
@@ -404,7 +410,7 @@ describe("NutritionDashboard", () => {
       />,
     );
     expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
-    expect(screen.getByText(/3 прийоми їжі/)).toBeInTheDocument();
+    expect(screen.getByText(/Сьогодні · 900 ккал/)).toBeInTheDocument();
   });
 
   it("does NOT clear the incomplete-day note when a photo saves 3 rows of the SAME meal type (nutrition audit PR-N2)", () => {
@@ -419,8 +425,10 @@ describe("NutritionDashboard", () => {
         prefs={GOAL_PREFS}
       />,
     );
-    expect(screen.getByText("Записано 1 із 4")).toBeInTheDocument();
-    expect(screen.getByText(/1 прийом їжі/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Записано 1 із 4 категорій із калоріями"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Сьогодні · 900 ккал/)).toBeInTheDocument();
     expect(screen.queryByText(/3 прийом/)).not.toBeInTheDocument();
   });
 

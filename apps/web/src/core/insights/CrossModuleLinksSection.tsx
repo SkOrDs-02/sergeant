@@ -195,10 +195,29 @@ export default function CrossModuleLinksSection() {
     // секція застигає на холодному першому рендері (B1). Не прибирай.
   }, [storageBump, finykTick, nutritionTick, fizrukTick, dayKey]);
 
+  const previous =
+    typeof window === "undefined" ? null : window.history.state?.evidenceDay;
+  const missingDay =
+    previous &&
+    !links.some(
+      ({ link }) =>
+        link.poleA.metric === previous.a &&
+        link.poleB.metric === previous.b &&
+        link.days?.some((d) => d.key === previous.day),
+    );
   return (
     <section className="space-y-3">
+      {missingDay && (
+        <p role="status" className="text-style-label text-muted">
+          {messages.crossModuleLink.missingDay}
+        </p>
+      )}
       <div className="space-y-1">
-        <SectionHeading as="h2" size="lg">
+        <SectionHeading
+          as="h2"
+          size="lg"
+          meta={messages.crossModuleLink.windowLabel}
+        >
           {messages.crossModuleLink.sectionTitle}
         </SectionHeading>
         <p className="text-style-label text-muted">

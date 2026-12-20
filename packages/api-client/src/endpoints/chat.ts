@@ -99,6 +99,8 @@ export interface ChatRequestPayload {
 }
 
 export interface ChatResponse {
+  /** Рядки памʼяті в контексті першого ходу, без тексту записів. */
+  memory_ids?: number[];
   text?: string;
   tool_calls?: Array<{ id: string; [key: string]: unknown }>;
   tool_calls_raw?: unknown;

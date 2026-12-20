@@ -1,8 +1,5 @@
-import {
-  MODULE_PRIMARY_ACTION,
-  type ModulePrimaryAction,
-} from "@shared/lib/modules/moduleQuickActions";
-import type { HubModuleId } from "@shared/lib/modules/hubNav";
+import { MODULE_PRIMARY_ACTION } from "@shared/lib/modules/moduleQuickActions";
+import type { HubModuleAction, HubModuleId } from "@shared/lib/modules/hubNav";
 import { type Hit, pushScored } from "./searchTypes";
 
 /**
@@ -21,7 +18,7 @@ import { type Hit, pushScored } from "./searchTypes";
 
 interface ActionDef {
   moduleId: HubModuleId;
-  action: ModulePrimaryAction["action"];
+  action: HubModuleAction;
   /** Visible row title — uses the same Ukrainian label as the bento. */
   title: string;
   /** One-line hint shown under the title. */
@@ -69,6 +66,33 @@ const ACTIONS: ActionDef[] = [
   },
 ];
 
+const searchable: ActionDef[] = [
+  ...ACTIONS,
+  {
+    moduleId: "finyk",
+    action: "scan_receipt",
+    title: "Сканувати чек",
+    subtitle: "Фінік",
+    icon: "credit-card",
+    keywords: "чек квитанція receipt",
+  },
+  {
+    moduleId: "nutrition",
+    action: "scan_barcode",
+    title: "Сканувати штрихкод",
+    subtitle: "Їжа",
+    icon: "utensils",
+    keywords: "штрих код barcode",
+  },
+  {
+    moduleId: "fizruk",
+    action: "log_past_workout",
+    title: "Записати проведене тренування",
+    subtitle: "Фізрук",
+    icon: "dumbbell",
+    keywords: "минуле вчора past workout",
+  },
+];
 export function searchActions(tokens: string[]): Hit[] {
   // Empty query → return all actions in module order so the launcher
   // surfaces them as the default landing state.
@@ -88,7 +112,7 @@ export function searchActions(tokens: string[]): Hit[] {
   }
 
   const results: Hit[] = [];
-  for (const a of ACTIONS) {
+  for (const a of searchable) {
     pushScored(
       results,
       {
@@ -103,14 +127,14 @@ export function searchActions(tokens: string[]): Hit[] {
         target: { kind: "action", moduleId: a.moduleId, action: a.action },
       },
       tokens,
-      ACTIONS.length,
+      searchable.length,
     );
   }
   return results
     .map((r) => ({
       ...r,
       subtitle:
-        ACTIONS.find((a) => `action_${a.action}` === r.id)?.subtitle ||
+        searchable.find((a) => `action_${a.action}` === r.id)?.subtitle ||
         r.subtitle,
     }))
     .sort((a, b) => b._score - a._score);

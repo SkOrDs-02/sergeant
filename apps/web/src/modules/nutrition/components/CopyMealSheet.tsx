@@ -9,7 +9,11 @@ import { DateField } from "@shared/components/ui/DateField";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { FIELD_LABEL } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
-import { todayISODate, type MealTypeId } from "@sergeant/nutrition-domain";
+import {
+  addDaysISODate,
+  todayISODate,
+  type MealTypeId,
+} from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
 import { MEAL_TYPES } from "../lib/mealTypes";
 
@@ -19,7 +23,7 @@ interface CopyMealSheetProps {
   /** Прийом-джерело; `null` закриває аркуш. */
   mealType: MealTypeId | null;
   onClose: () => void;
-  onCopy: (date: string, mealType: MealTypeId) => void;
+  onCopy: (date: string, mealType: MealTypeId, time?: string) => void;
 }
 
 /**
@@ -32,6 +36,7 @@ export function CopyMealSheet({
   onCopy,
 }: CopyMealSheetProps) {
   const [date, setDate] = useState(() => todayISODate());
+  const [time, setTime] = useState("");
   const [target, setTarget] = useState<MealTypeId | null>(null);
   const mealLabelId = useId();
   if (!mealType) return null;
@@ -54,6 +59,22 @@ export function CopyMealSheet({
           aria-label={copy.dateAria}
         />
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setDate(addDaysISODate(todayISODate(), 1))}
+      >
+        {copy.tomorrow}
+      </Button>
+      <label className="mb-4 block py-2 text-style-label text-text">
+        {copy.time}
+        <input
+          type="time"
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          className="focus-ring min-h-11 w-full rounded-lg border border-border-strong bg-panel px-3"
+        />
+      </label>
       <div className="mb-4">
         <div id={mealLabelId} className={cn(FIELD_LABEL, "mb-2")}>
           {copy.mealLabel}
@@ -70,7 +91,9 @@ export function CopyMealSheet({
           type="button"
           className="h-12 min-h-[44px]"
           disabled={!date}
-          onClick={() => onCopy(date, chosen)}
+          onClick={() =>
+            time ? onCopy(date, chosen, time) : onCopy(date, chosen)
+          }
         >
           {copy.submit}
         </Button>

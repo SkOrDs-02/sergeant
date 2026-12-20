@@ -1,3 +1,4 @@
+import { flexibleMaxActiveStreak } from "@sergeant/routine-domain";
 /**
  * Last validated: 2026-05-19
  * Status: Active
@@ -146,14 +147,37 @@ export function RoutineCalendarPanel({
   const { noteDrafts, scheduleNoteFlush, flushNoteDraft } =
     useCompletionNoteDrafts(setRoutine);
 
+  const [remainingDay, setRemainingDay] = useState<string | null>(null);
+  const remaining = new Set(
+    filtered
+      .filter(
+        (e) =>
+          e.habitId && !e.completed && !routine.skips?.[e.habitId]?.[e.date],
+      )
+      .map((e) => e.habitId),
+  );
+  const canFilter =
+    singleDay && remaining.size > 0 && remaining.size < filtered.length;
+  if (remainingDay && (!canFilter || remainingDay !== progressDayKey))
+    setRemainingDay(null);
+  const onlyRemaining = canFilter && remainingDay === progressDayKey;
   const flatGroupedItems = useMemo<GroupedListItem[]>(() => {
     const items: GroupedListItem[] = [];
     for (const [label, rows] of grouped || []) {
+      const visible = onlyRemaining
+        ? rows.filter(
+            (e) =>
+              e.habitId &&
+              !e.completed &&
+              !routine.skips?.[e.habitId]?.[e.date],
+          )
+        : rows;
+      if (!visible.length) continue;
       items.push({ kind: "header", label });
-      for (const e of rows || []) items.push({ kind: "event", e });
+      for (const e of visible) items.push({ kind: "event", e });
     }
     return items;
-  }, [grouped]);
+  }, [grouped, onlyRemaining, routine.skips]);
 
   // Денний звіт іде за ТИМ днем, який показує кільце прогресу
   // (`progressDayKey` — обраний день для однодневних режимів, інакше
@@ -226,6 +250,21 @@ export function RoutineCalendarPanel({
         open={dayReportOpen}
         onClose={() => setDayReportOpen(false)}
         dayLabel={dayLabel}
+        activeLeaders={
+          dayReportOpen && currentStreak > 0
+            ? routine.habits
+                .filter(
+                  (h) =>
+                    flexibleMaxActiveStreak(
+                      [h],
+                      routine.completions,
+                      todayKey,
+                      routine.skips,
+                    ) === currentStreak,
+                )
+                .map((h) => h.name)
+            : []
+        }
         scheduledHabits={scheduledHabitsForReport}
         onToggleHabit={onToggleHabit}
         dateKey={progressDayKey}
@@ -240,12 +279,29 @@ export function RoutineCalendarPanel({
       {/* Список дня стоїть одразу під героєм, фільтри й тиждень під ним.
           «Відмітити всі» тиха дія в шапці списку: великою кнопкою над
           списком вона підштовхувала відмічати не глядя. */}
-      <section className="space-y-3 pb-2">
-        {canBulkMark && (
-          <div className="flex justify-end">
-            <Button variant="text" size="sm" onClick={onBulkMarkDay}>
-              {messages.routine.bulkMarkAll}
-            </Button>
+      <section className="space-y-3 pb-2 max-w-2xl mx-auto">
+        {(canFilter || canBulkMark) && (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {canFilter && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setRemainingDay(onlyRemaining ? null : progressDayKey)
+                }
+              >
+                {onlyRemaining
+                  ? "Показати всі"
+                  : `Показати решту · ${remaining.size}`}
+              </Button>
+            )}
+            {canBulkMark && !onlyRemaining && (
+              <div className="ml-auto">
+                <Button variant="text" size="sm" onClick={onBulkMarkDay}>
+                  {messages.routine.bulkMarkAll}
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {listIsEmpty && hasListFilter && (

@@ -116,21 +116,31 @@ function formatItemDetail(item: WorkoutItem, rpeLabel: string): string {
     // Той самий предикат, що й плитка «Підходів» (`computeWorkoutSetCount`).
     const sets = (item.sets || []).filter((s) => isSetCompleted(s, item));
     if (sets.length === 0) return "—";
-    return sets
-      .map((s) => {
-        // Тип підходу літерою перед значеннями («Р 40×10»): розминка тут
-        // видна, хоча в «Підходів» не входить (П-Фз3-1).
-        const letter = isWorkoutSetType(s.setType)
-          ? `${setNumberLabel(s.setType, 0)} `
-          : "";
-        const base = `${letter}${fmtLoose(s.weightKg ?? 0)}×${s.reps ?? 0}`;
-        const rpe = s["rpe"];
-        // RPE is strictly optional (Borg 1..10) — omit the suffix entirely
-        // rather than print a misleading "RPE 0" when it was never filled
-        // in (canon `fizruk.md` §3).
-        return typeof rpe === "number" ? `${base} · ${rpeLabel} ${rpe}` : base;
-      })
-      .join(", ");
+    const labels = sets.map((s) => {
+      // Тип підходу літерою перед значеннями («Р 40×10»): розминка тут
+      // видна, хоча в «Підходів» не входить (П-Фз3-1).
+      const letter = isWorkoutSetType(s.setType)
+        ? `${setNumberLabel(s.setType, 0)} `
+        : "";
+      const base = `${letter}${fmtLoose(s.weightKg ?? 0)}×${s.reps ?? 0}`;
+      const rpe = s["rpe"];
+      // RPE is strictly optional (Borg 1..10) — omit the suffix entirely
+      // rather than print a misleading "RPE 0" when it was never filled
+      // in (canon `fizruk.md` §3).
+      return typeof rpe === "number" ? `${base} · ${rpeLabel} ${rpe}` : base;
+    });
+    const groups: string[] = [];
+    for (let i = 0; i < labels.length;) {
+      let end = i + 1;
+      while (end < labels.length && labels[i] === labels[end]) end++;
+      groups.push(
+        end - i > 1 && labels.length >= 4 && labels.length === item.sets?.length
+          ? "№" + (i + 1) + "–" + end + " · " + labels[i]
+          : labels.slice(i, end).join(", "),
+      );
+      i = end;
+    }
+    return groups.join(", ");
   }
   if (item.type === "distance") {
     const distM = Number(item.distanceM) || 0;
@@ -276,7 +286,7 @@ export function WorkoutSummaryView({
                       <Button
                         variant="text"
                         size="sm"
-                        className="-mr-2 shrink-0"
+                        className="-mr-2 shrink-0 min-w-[44px] min-h-[44px]"
                         aria-expanded={editing}
                         aria-label={
                           editing
@@ -287,7 +297,11 @@ export function WorkoutSummaryView({
                           setEditingItemId(editing ? null : item.id)
                         }
                       >
-                        {editing ? editCopy.done : editCopy.edit}
+                        {editing ? (
+                          editCopy.done
+                        ) : (
+                          <Icon name="edit" size="md" aria-hidden />
+                        )}
                       </Button>
                     ) : null}
                   </div>
@@ -353,15 +367,19 @@ export function WorkoutSummaryView({
         {/* ux-11: свайп в історії — touch-only жест (WCAG 2.1.1 / 2.5.1), тож
             завершене тренування видаляється ще й цією кнопкою. Захист від
             помилкового тапу — undo-тост, а не діалог (unified undo policy). */}
-        <Button
-          variant="soft"
-          tone="danger"
-          className="w-full h-12 mt-2"
-          type="button"
-          onClick={onDelete}
-        >
-          {copy.deleteCta}
-        </Button>
+        <details className="mt-2">
+          <summary className="cursor-pointer min-h-[44px] py-3 text-style-label text-center focus-ring">
+            {messages.fizruk.historyDay.otherActions}
+          </summary>
+          <Button
+            variant="outline"
+            className="w-full h-12 mt-2"
+            type="button"
+            onClick={onDelete}
+          >
+            {copy.deleteCta}
+          </Button>
+        </details>
       </div>
     </div>
   );

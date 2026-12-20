@@ -1,3 +1,5 @@
+import { useMonthlyPlan } from "../../modules/fizruk/hooks/useMonthlyPlan";
+import { reminderSummary } from "./reminderSummary";
 import {
   useRestSettings,
   REST_CATEGORY_LABELS,
@@ -16,13 +18,17 @@ type RestCategory = keyof typeof REST_CATEGORY_LABELS;
 export function FizrukSection() {
   const { settings, updateSetting, keepScreenOn, setKeepScreenOn } =
     useRestSettings();
+  const plan = useMonthlyPlan();
   const typedSettings = settings as Record<RestCategory, number>;
   const during = messages.fizruk.duringWorkoutSettings;
   // Де API немає, тумблер не обіцяє того, чого не буде: вимкнений і з
   // підказкою, що робити замість нього (Фз-1).
   const wakeLockSupported = isScreenWakeLockSupported();
   return (
-    <SettingsGroup title="Фізрук">
+    <SettingsGroup
+      title="Фізрук"
+      value={reminderSummary(Boolean(plan.reminderEnabled))}
+    >
       <SettingsSubGroup variant="bounded" title={during.title}>
         <ToggleRow
           label={during.keepScreenOnLabel}
