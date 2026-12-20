@@ -225,6 +225,7 @@ export function SessionExerciseFocus({
                 size="md"
                 iconOnly
                 type="button"
+                id={`session-exercise-menu-${it.id}`}
                 aria-label={`${ss.moreActions}: ${it.nameUk}`}
               >
                 <Icon name="more-horizontal" size="md" aria-hidden />

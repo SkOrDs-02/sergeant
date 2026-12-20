@@ -515,6 +515,7 @@ export function Workouts({
 
         {o.view === "log" && (
           <ReplaceCatalogSheet
+            itemId={replaceTargetId}
             open={
               replaceTargetId !== null &&
               Boolean(o.activeWorkout) &&

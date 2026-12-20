@@ -13,6 +13,7 @@ const copy = messages.fizruk.sessionReorder;
 type CatalogProps = ComponentProps<typeof WorkoutCatalogSection>;
 
 export interface ReplaceCatalogSheetProps {
+  itemId: string | null;
   open: boolean;
   onClose: () => void;
   /** Одиночний вибір: тап по вправі каталогу замінює її й закриває аркуш. */
@@ -26,6 +27,7 @@ export interface ReplaceCatalogSheetProps {
  * ПІСЛЯ закриття аркуша заміни, тож у стеку діалогів він один.
  */
 export function ReplaceCatalogSheet({
+  itemId,
   open,
   onClose,
   onPick,
@@ -34,6 +36,11 @@ export function ReplaceCatalogSheet({
   return (
     <Sheet
       open={open}
+      returnFocusFallback={() =>
+        itemId
+          ? document.getElementById(`session-exercise-menu-${itemId}`)
+          : null
+      }
       onClose={onClose}
       title={copy.replaceSheetTitle}
       footer={
