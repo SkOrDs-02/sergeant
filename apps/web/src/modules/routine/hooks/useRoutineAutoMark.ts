@@ -21,8 +21,8 @@ import {
 } from "../../../core/observability/analytics";
 import { applyAutoMarkFromSignal } from "../lib/routineCounterStorage";
 import {
-  isRoutineReadBootBlockingWrites,
-  isRoutineReadBootPending,
+  routineReadAwaitingData,
+  routineReadUserGeneration,
   subscribeRoutineReadBoot,
 } from "../lib/readBootState";
 import { pendingRoutineReplay } from "../lib/sqliteWriter/index";
@@ -58,15 +58,14 @@ export function useRoutineAutoMark(): void {
       string,
       Parameters<typeof handleRoutineAutoMarkSignal>[0]
     >();
-    let generation = 0;
+    let generation = routineReadUserGeneration();
     const flush = () => {
-      if (isRoutineReadBootBlockingWrites()) return;
-      if (isRoutineReadBootPending()) {
-        generation++;
+      if (generation !== routineReadUserGeneration()) {
+        generation = routineReadUserGeneration();
         pending.clear();
         return;
       }
-      if (!pending.size) return;
+      if (!pending.size || routineReadAwaitingData()) return;
       const replay = pendingRoutineReplay();
       if (replay) {
         const owner = generation;

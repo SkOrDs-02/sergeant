@@ -47,6 +47,7 @@ import {
   useRoutineAutoMark,
 } from "../hooks/useRoutineAutoMark";
 import {
+  expectRoutineReadBootNow,
   markRoutineReadBootStarted,
   settleRoutineReadBoot,
   resetRoutineReadBootForUserChange,
@@ -126,6 +127,24 @@ describe("автовідмітка", () => {
     await replay;
     expect(mocks.store.current.completions["gym"]).toEqual([TODAY]);
     unmount();
+  });
+
+  it("не губить подію між очікуванням і стартом читання", () => {
+    expectRoutineReadBootNow();
+    const { unmount } = renderHook(() => useRoutineAutoMark());
+    try {
+      emitHubBus("routineAutoMark", {
+        source: "fizruk_workout",
+        dayKey: TODAY,
+      });
+      markRoutineReadBootStarted();
+      expect(mocks.recordRoutineMoment).not.toHaveBeenCalled();
+      settleRoutineReadBoot();
+      expect(mocks.store.current.completions["gym"]).toEqual([TODAY]);
+    } finally {
+      unmount();
+      __resetRoutineReadBootStateForTests();
+    }
   });
 
   it("після читання диска обробляє ранню подію лише раз", () => {
