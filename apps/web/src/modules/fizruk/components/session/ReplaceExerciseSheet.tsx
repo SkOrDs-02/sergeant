@@ -150,6 +150,11 @@ export function ReplaceExerciseSheet({
   return (
     <Sheet
       open={open && Boolean(item)}
+      returnFocusFallback={() =>
+        item
+          ? document.getElementById(`session-exercise-menu-${item.id}`)
+          : null
+      }
       onClose={onClose}
       title={copy.replaceSheetTitle}
       description={

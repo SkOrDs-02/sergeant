@@ -48,6 +48,7 @@ for (const viaDetails of [true, false])
     await btn("Закрити").last().click();
     await btn("Скасувати").click();
     await expect(bench).toBeVisible();
+    await expect(btn(/Ще дії з вправою: Жим штанги лежачи/)).toBeFocused();
     await expect(rows).toHaveCount(1);
     await browse();
     if (viaDetails) {

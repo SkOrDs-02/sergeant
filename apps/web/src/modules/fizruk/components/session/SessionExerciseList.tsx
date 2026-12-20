@@ -351,6 +351,7 @@ export function SessionExerciseList({
                         size="md"
                         iconOnly
                         type="button"
+                        id={`session-exercise-menu-${it.id}`}
                         aria-label={`${copy.rowMenu}: ${it.nameUk}`}
                       >
                         <Icon name="more-horizontal" size="md" aria-hidden />
