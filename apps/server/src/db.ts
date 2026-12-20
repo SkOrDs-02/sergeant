@@ -117,10 +117,8 @@ pool.on("error", (err: Error) => {
  * Tests load the module з clean cache (`vi.resetModules()`), тому wrap
  * відбувається раз на load і не leak-ає state між тестами.
  *
- * pg-pool exposes two overloads: zero-arg returning Promise<PoolClient>, і
- * callback-style. У repo всі call-site-и — Promise; callback-варіант
- * лишений як прозорий passthrough щоб не ламати external консьюмерів,
- * якщо такі зʼявляться.
+ * pg-pool використовує callback усередині pool.query(), навіть коли
+ * виклик повертає Promise. Вимірюємо до передачі клієнта, без часу SQL.
  */
 type PoolConnect = typeof pool.connect;
 const originalConnect = pool.connect.bind(pool);
@@ -173,33 +171,25 @@ function observeSlowConnect(elapsedMs: number): void {
     });
 }
 
-const instrumentedConnect = ((...args: Parameters<PoolConnect>) => {
+const instrumentedConnect = ((callback?: Parameters<PoolConnect>[0]) => {
   const start = process.hrtime.bigint();
-  const result = (originalConnect as (...a: unknown[]) => unknown).apply(
-    pool,
-    args,
-  );
-  if (
-    result &&
-    typeof (result as { then?: unknown }).then === "function" &&
-    typeof (result as Promise<PoolClient>).finally === "function"
-  ) {
-    return (result as Promise<PoolClient>).finally(() => {
-      const ms = elapsedMs(start);
-      try {
-        dbPoolAcquireDurationSeconds.observe(ms / 1000);
-      } catch {
-        /* ignore */
-      }
+  const record = () => {
+    const ms = elapsedMs(start);
+    try {
+      dbPoolAcquireDurationSeconds.observe(ms / 1000);
       observeSlowConnect(ms);
+    } catch {
+      // Збій телеметрії не має завадити передачі або звільненню клієнта.
+    }
+  };
+  if (callback) {
+    return originalConnect((...args) => {
+      record();
+      callback(...args);
     });
   }
-  // Callback overload — pg-pool fires the callback synchronously after
-  // checkout; we cannot observe acquire latency here without rewriting
-  // the callback. Skip instrumentation for that variant (no-op passthrough).
-  return result;
+  return originalConnect().finally(record);
 }) as PoolConnect;
-
 pool.connect = instrumentedConnect;
 
 const SLOW_MS = env.SLOW_QUERY_THRESHOLD_MS;

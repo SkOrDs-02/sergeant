@@ -26,11 +26,18 @@ interface MockedLogger {
   debug: ReturnType<typeof vi.fn>;
 }
 
+type CheckoutCallback = (
+  error: Error | undefined,
+  client: FakeClient | undefined,
+  release: () => void,
+) => void;
+type Connect = { (): Promise<FakeClient>; (callback: CheckoutCallback): void };
+let checkoutError: Error | undefined;
 interface FakePool {
   totalCount: number;
   idleCount: number;
   waitingCount: number;
-  connect: () => Promise<FakeClient>;
+  connect: Connect;
   on: () => unknown;
   query: () => Promise<{ rows: unknown[]; rowCount: number }>;
   end: () => Promise<void>;
@@ -57,7 +64,19 @@ function setupMocks(): { logger: MockedLogger } {
       on() {
         return this;
       }
-      async connect(): Promise<FakeClient> {
+      connect(): Promise<FakeClient>;
+      connect(callback: CheckoutCallback): void;
+      connect(callback?: CheckoutCallback): Promise<FakeClient> | void {
+        if (!callback) return this.obtain();
+        if (checkoutError) {
+          callback(checkoutError, undefined, () => {});
+          return;
+        }
+        void this.obtain().then((client) =>
+          callback(undefined, client, client.release),
+        );
+      }
+      async obtain(): Promise<FakeClient> {
         if (connectDelayMs > 0) {
           await new Promise<void>((r) => setTimeout(r, connectDelayMs));
         }
@@ -89,13 +108,13 @@ function setupMocks(): { logger: MockedLogger } {
 }
 
 async function loadDbWithMocks(): Promise<{
-  db: { pool: { connect: () => Promise<FakeClient> } };
+  db: { pool: { connect: Connect } };
 }> {
   vi.stubEnv("DATABASE_URL", "postgres://app:app@db.internal:5432/sergeant");
   vi.resetModules();
   setupMocks();
   const db = (await import("./db.js")) as unknown as {
-    pool: { connect: () => Promise<FakeClient> };
+    pool: { connect: Connect };
   };
   return { db };
 }
@@ -106,12 +125,40 @@ describe("pool metrics — acquire duration histogram + labeled state gauge", ()
   });
 
   afterEach(() => {
+    checkoutError = undefined;
     vi.unstubAllEnvs();
     vi.resetModules();
     vi.doUnmock("@sentry/node");
     vi.doUnmock("./obs/logger.js");
     vi.doUnmock("pg");
     connectDelayMs = 0;
+  });
+
+  it("counts callback acquisitions once and forwards the client, release and error", async () => {
+    const { db } = await loadDbWithMocks();
+    const { dbPoolAcquireDurationSeconds: hist } =
+      await import("./obs/metrics.js");
+    const count = async () =>
+      (await hist.get()).values.find(
+        (v) => v.metricName === "db_pool_acquire_duration_seconds_count",
+      )?.value ?? 0;
+    const before = await count();
+    const args = await new Promise<Parameters<CheckoutCallback>>((resolve) => {
+      expect(db.pool.connect((...result) => resolve(result))).toBeUndefined();
+    });
+    expect(args[0]).toBeUndefined();
+    expect(args[1]?.release).toBe(args[2]);
+    args[2]();
+    expect(await count()).toBe(before + 1);
+    checkoutError = new Error("timeout");
+    const callback = vi.fn();
+    db.pool.connect(callback);
+    expect(callback).toHaveBeenCalledWith(
+      checkoutError,
+      undefined,
+      expect.any(Function),
+    );
+    expect(await count()).toBe(before + 2);
   });
 
   it("observes pool.connect() duration into db_pool_acquire_duration_seconds histogram on every checkout", async () => {
