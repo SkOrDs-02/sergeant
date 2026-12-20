@@ -217,7 +217,7 @@ describe("enqueueAuthMail — BullMQ path", () => {
     __resetAuthMailQueueForTesting();
   });
 
-  it("з Redis: викликає queue.add() з jobId-дедуплікацією і інкрементує mode=queued", async () => {
+  it("з Redis: дедуплікує за хвилиною, адресою й типом без адреси в ключі", async () => {
     // Мокаємо connection → ненульове, і Queue → spy на add().
     const { createBullConnection } = await import("./connection.js");
     vi.mocked(createBullConnection).mockReturnValue(
@@ -232,7 +232,9 @@ describe("enqueueAuthMail — BullMQ path", () => {
     // `vi.fn(() => ({...}))` повертає arrow function, а arrow-функції не можна
     // викликати з `new` (TypeError "is not a constructor"). Описуємо явну
     // конструкторну фабрику, щоб `new MockQueue()` повертало shape з add/on/close.
-    function MockQueue(this: unknown) {
+    const constructed = vi.fn();
+    function MockQueue(this: unknown, name: string, options: unknown) {
+      constructed(name, options);
       return { add: addMock, on: onMock, close: closeMock };
     }
     function MockWorker(this: unknown) {
@@ -252,15 +254,43 @@ describe("enqueueAuthMail — BullMQ path", () => {
     await mod.enqueueAuthMail(sample);
 
     expect(addMock).toHaveBeenCalledTimes(1);
+    expect(constructed).toHaveBeenCalledWith(
+      "auth-mail",
+      expect.objectContaining({
+        defaultJobOptions: expect.objectContaining({
+          attempts: 5,
+          removeOnComplete: true,
+          removeOnFail: true,
+        }),
+      }),
+    );
     const [name, data, opts] = addMock.mock.calls[0] as [
       string,
       AuthMailJobData,
-      { jobId: string },
+      { deduplication: { id: string; ttl: number } },
     ];
     expect(name).toBe("password_reset");
     expect(data).toEqual(sample);
-    // jobId формат: kind:to:minute_bucket → дедуп подвійних кліків
-    expect(opts.jobId).toMatch(/^password_reset:u@example\.com:\d+$/);
+    expect(opts).not.toHaveProperty("jobId");
+    expect(opts.deduplication.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(opts.deduplication.ttl).toBe(60_000);
+    const now = vi.spyOn(Date, "now").mockReturnValue(120000);
+    try {
+      const idFor = async (data: AuthMailJobData) => {
+        await mod.enqueueAuthMail(data);
+        return addMock.mock.lastCall?.[2].deduplication.id;
+      };
+      const id = await idFor(sample);
+      expect(await idFor({ ...sample, to: sample.to.toUpperCase() })).toBe(id);
+      expect(await idFor({ ...sample, to: "other@example.com" })).not.toBe(id);
+      expect(await idFor({ ...sample, kind: "email_verification" })).not.toBe(
+        id,
+      );
+      now.mockReturnValue(180000);
+      expect(await idFor(sample)).not.toBe(id);
+    } finally {
+      now.mockRestore();
+    }
 
     vi.doUnmock("bullmq");
   });
@@ -322,6 +352,7 @@ describe("enqueueAuthMail — BullMQ path", () => {
     const workerOnMock = vi.fn();
     const workerCloseMock = vi.fn().mockResolvedValue(undefined);
     const queueCloseMock = vi.fn().mockResolvedValue(undefined);
+    const clean = vi.fn().mockResolvedValue([]);
     const getJobCountsMock = vi.fn().mockResolvedValue({
       waiting: 2,
       active: 1,
@@ -335,6 +366,7 @@ describe("enqueueAuthMail — BullMQ path", () => {
         on: vi.fn(),
         close: queueCloseMock,
         getJobCounts: getJobCountsMock,
+        clean,
       };
     }
     function MockWorker(this: unknown, ...args: unknown[]) {
@@ -353,8 +385,15 @@ describe("enqueueAuthMail — BullMQ path", () => {
 
     await mod.enqueueAuthMail(sample);
     const started = mod.startAuthMailWorker();
-    await vi.advanceTimersByTimeAsync(30_000);
+    expect(clean.mock.calls).toEqual([
+      [7 * 86_400_000, 500, "completed"],
+      [30 * 86_400_000, 500, "failed"],
+    ]);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(clean).toHaveBeenCalledTimes(4);
     await started?.close();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(clean).toHaveBeenCalledTimes(4);
 
     expect(started).not.toBeNull();
     expect(workerArgs?.[0]).toBe("auth-mail");

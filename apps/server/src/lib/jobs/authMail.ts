@@ -1,6 +1,8 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { Queue, Worker, type Job } from "bullmq";
 import type { Redis as IORedisClient } from "ioredis";
 
+import { env } from "../../env.js";
 import { logger, serializeError } from "../../obs/logger.js";
 import {
   authMailJobsEnqueuedTotal,
@@ -14,6 +16,10 @@ import {
   BULLMQ_QUEUE_PREFIX,
   createBullConnection,
 } from "./connection.js";
+
+// У production секрет обов’язковий і спільний для реплік. Для локального
+// запуску без нього достатньо випадкового ключа на час життя процесу.
+const mailDedupKey = env.BETTER_AUTH_SECRET?.trim() || randomBytes(32);
 
 /**
  * BullMQ-based durable queue для транзакційних листів Better Auth
@@ -137,8 +143,9 @@ function getOrCreateAuthMailQueue(): Queue<AuthMailJobData> | null {
       // 5 спроб: миттєво → 5min → 30min → 2h → 6h. Сумарно ~9 годин.
       attempts: 5,
       backoff: { type: "exponential", delay: 5 * 60_000 },
-      removeOnComplete: { age: 7 * 24 * 3600, count: 1000 },
-      removeOnFail: { age: 30 * 24 * 3600 },
+      // Не зберігати адреси й посилання після завершення всіх спроб.
+      removeOnComplete: true,
+      removeOnFail: true,
     },
   });
 
@@ -187,12 +194,21 @@ export async function enqueueAuthMail(data: AuthMailJobData): Promise<void> {
 
   try {
     await queue.add(data.kind, data, {
-      // jobId дедуплікує idempotently: якщо BullMQ вже бачив цей kind+to у
-      // recent-window, новий enqueue буде no-op. Without it Better Auth
-      // подвійним кліком "send reset link" створив би 2 листи.
-      // 60s window: достатньо для подвійних кліків, але не для legitimate
-      // re-send через 5 хвилин.
-      jobId: `${data.kind}:${data.to.toLowerCase()}:${Math.floor(Date.now() / 60_000)}`,
+      // Ключ живе окремо від завдання, тож подвійний клік після швидкої
+      // доставки не надсилає ще один лист у тій самій хвилині.
+      deduplication: {
+        id: createHmac("sha256", mailDedupKey)
+          .update(
+            JSON.stringify([
+              "auth-mail",
+              data.kind,
+              data.to.toLowerCase(),
+              Math.floor(Date.now() / 60_000),
+            ]),
+          )
+          .digest("hex"),
+        ttl: 60_000,
+      },
     });
     authMailJobsEnqueuedTotal.inc({ mode: "queued" });
   } catch (err) {
@@ -263,6 +279,18 @@ export interface StartedAuthMailWorker {
   close(): Promise<void>;
 }
 
+// removeOnComplete/Fail=true прибирає лише поточне завдання. Для старих
+// записів зберігаємо попередні строки, навіть якщо нових листів немає.
+async function pruneLegacyAuthMail(): Promise<void> {
+  const queue = getOrCreateAuthMailQueue();
+  if (!queue) return;
+  const day = 86_400_000;
+  await Promise.all([
+    queue.clean(7 * day, 500, "completed"),
+    queue.clean(30 * day, 500, "failed"),
+  ]);
+}
+
 /**
  * Стартує BullMQ Worker. Повертає null, якщо Redis недоступний — caller
  * (`index.ts`) розуміє, що працюємо у fallback-режимі.
@@ -307,9 +335,19 @@ export function startAuthMailWorker(): StartedAuthMailWorker | null {
   }, 30_000);
   if (typeof sampleInterval.unref === "function") sampleInterval.unref();
 
+  const prune = () => {
+    void pruneLegacyAuthMail().catch(() => {
+      logger.warn({ msg: "auth_mail_cleanup_failed" });
+    });
+  };
+  prune();
+  const cleanupInterval = setInterval(prune, 3_600_000);
+  cleanupInterval.unref?.();
+
   return {
     async close() {
       clearInterval(sampleInterval);
+      clearInterval(cleanupInterval);
       await closeAuthMailModule();
     },
   };
