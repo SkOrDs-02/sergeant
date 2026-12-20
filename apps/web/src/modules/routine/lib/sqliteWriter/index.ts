@@ -174,6 +174,7 @@ export function __clearRoutineDualWriteContextForTests(): void {
   // Запуски «померлої» сторінки не мають тримати наступні (`routineDualWriteIdle`).
   inFlight = Promise.resolve();
   replayRefreshes = Promise.resolve();
+  pendingReplay = null;
   __resetColdWriteGuardForTests();
 }
 
@@ -329,6 +330,12 @@ let inFlight: Promise<unknown> = Promise.resolve();
  * запис: взаємне очікування до стелі. `routineDualWriteIdle` дочекається обох.
  */
 let replayRefreshes: Promise<unknown> = Promise.resolve();
+let pendingReplay: Promise<unknown> | null = null;
+
+/** Поки журнал відновлює звички, перше читання може ще не бачити їх. */
+export function pendingRoutineReplay() {
+  return pendingReplay;
+}
 
 /**
  * Resolves once every dual-write started so far has settled.
@@ -543,6 +550,13 @@ function startRoutineRun(
     next === null && wroteRows(outcome) ? refreshAfterReplay(ctx) : undefined,
   );
   replayRefreshes = Promise.allSettled([replayRefreshes, refresh]);
+  if (next === null) {
+    const current = replayRefreshes;
+    pendingReplay = current;
+    void current.then(() => {
+      if (pendingReplay === current) pendingReplay = null;
+    });
+  }
 }
 
 function wroteRows(outcome: DualWriteOutcome | null): boolean {

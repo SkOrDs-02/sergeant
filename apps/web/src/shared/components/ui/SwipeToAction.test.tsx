@@ -32,6 +32,27 @@ describe("SwipeToAction — mobile gesture regressions", () => {
     vi.useRealTimers();
   });
 
+  it("лишає свайп без дубля кнопки поверх власної дії рядка", () => {
+    const onSwipeLeft = vi.fn();
+    const { container } = render(
+      <SwipeToAction
+        showDesktopActions={false}
+        onSwipeLeft={onSwipeLeft}
+        rightLabel="Скасувати"
+      >
+        <button type="button">Виконано</button>
+      </SwipeToAction>,
+    );
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    const target = getTouchTarget(container);
+    fireEvent.touchStart(target, { touches: touches(200, 50) });
+    fireEvent.touchMove(target, { touches: touches(100, 50) });
+    fireEvent.touchEnd(target);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onSwipeLeft).toHaveBeenCalledTimes(1);
+  });
   it("горизонтальний свайп за threshold викликає onSwipeLeft рівно один раз", () => {
     const onSwipeLeft = vi.fn();
     const { container } = render(
