@@ -373,10 +373,19 @@ test("@critical pantry: списання з позиції на два варі�
     timeout: 15_000,
   });
 
-  await expect(page.getByLabel("Вага порції, г")).toBeVisible({
-    timeout: 15_000,
-  });
-  await page.getByLabel("Вага порції, г").fill("150");
+  const portion = page.getByLabel("Вага порції, г");
+  await expect(portion).toBeVisible({ timeout: 15_000 });
+  if ((await portion.getAttribute("role")) === "spinbutton") {
+    // На сенсорному екрані PageUp прокручує колесо на пʼять кроків по 5 г.
+    await expect(portion).toHaveAttribute("aria-valuenow", "100");
+    for (const grams of ["125", "150"]) {
+      await portion.press("PageUp");
+      await expect(portion).toHaveAttribute("aria-valuenow", grams);
+    }
+  } else {
+    await portion.fill("150");
+    await expect(portion).toHaveValue("150");
+  }
   await page.getByLabel("Ккал").fill("120");
   await page.getByRole("button", { name: "Додати прийом" }).click();
 
@@ -395,6 +404,16 @@ test("@critical pantry: списання з позиції на два варі�
 
   await choice.getByText("Молоко Галичина 1%").click();
   await expect(choice).toHaveCount(0);
+  await page.getByRole("button", { name: "Комора", exact: true }).click();
+  await page.getByRole("button", { name: "Показати покупки" }).click();
+  // 150 г молока за густини 1,03 г/мл забирають 146 мл лише з другої покупки.
+  const purchases = page.getByRole("listitem");
+  await expect(
+    purchases.filter({ hasText: "Молоко Яготинське" }),
+  ).toContainText(/874\s*мл/);
+  await expect(purchases.filter({ hasText: "Молоко Галичина" })).toContainText(
+    /854\s*мл/,
+  );
 });
 
 /**
