@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { withMeasureMirror } from "@sergeant/fizruk-domain/domain";
+import type { ItemPatch } from "../lib/restoreDeletedSet";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import type {
   ChecklistItem,
@@ -278,18 +279,20 @@ export function useWorkouts() {
   );
 
   const updateItem = useCallback(
-    (workoutId: string, itemId: string, patch: Partial<WorkoutItem>) => {
+    (workoutId: string, itemId: string, patch: ItemPatch) => {
       persist((prev: Workout[]) =>
         prev.map((w: Workout): Workout => {
           if (w.id !== workoutId) return w;
           return {
             ...w,
-            items: (w.items || []).map((i: WorkoutItem) =>
+            items: (w.items || []).map((i: WorkoutItem) => {
+              if (i.id !== itemId) return i;
+              const edit = typeof patch === "function" ? patch(i) : patch;
               // Дзеркало типу виміру (`withMeasureMirror`): похідний `type`
               // і суми секунд / метрів зарахованих підходів на вправі, щоб
               // старий клієнт і калорії бачили правдиву суму.
-              i.id === itemId ? withMeasureMirror({ ...i, ...patch }) : i,
-            ),
+              return edit ? withMeasureMirror({ ...i, ...edit }) : i;
+            }),
           };
         }),
       );

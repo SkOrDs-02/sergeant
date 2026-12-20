@@ -374,16 +374,26 @@ describe("SessionView — exercise screen", () => {
     ).toBeNull();
   });
 
-  it("shows an undo toast after deleting a set and restores the snapshot", () => {
+  it("restores the deleted set before a new set and ignores a replacement exercise", () => {
     renderView({ focusItemId: "a" });
     fireEvent.click(
       screen.getByRole("button", { name: "Видалити підхід 1: Жим лежачи" }),
     );
     expect(undoMocks.last?.msg).toBe("Підхід видалено");
     undoMocks.last?.onUndo();
-    expect(updateItem).toHaveBeenLastCalledWith("w1", "a", {
-      sets: [{ weightKg: 80, reps: 8 }],
+    expect(updateItem).toHaveBeenLastCalledWith(
+      "w1",
+      "a",
+      expect.any(Function),
+    );
+    const restore = updateItem.mock.calls.at(-1)?.[2];
+    expect(restore(item("a", "Жим лежачи", [[70, 10]]))).toEqual({
+      sets: [
+        { weightKg: 80, reps: 8 },
+        { weightKg: 70, reps: 10 },
+      ],
     });
+    expect(restore({ ...item("b", "Присідання", []), id: "a" })).toBeNull();
   });
 });
 

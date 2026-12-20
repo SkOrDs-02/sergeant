@@ -40,6 +40,7 @@ import { SessionExerciseFocus } from "./SessionExerciseFocus";
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
 import { hasCountedProgress } from "../../lib/sessionItemOps";
+import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
 import {
   exercisesGenitiveWord,
   groupByItemId,
@@ -62,11 +63,7 @@ export interface SessionViewProps {
   /** Активні позначки травми (ADR-0083) для чипа відновлення. */
   injurySites: ReadonlySet<InjurySiteId>;
   removeItem: (workoutId: string, itemId: string) => void;
-  updateItem: (
-    workoutId: string,
-    itemId: string,
-    patch: Partial<WorkoutItem>,
-  ) => void;
+  updateItem: (workoutId: string, itemId: string, patch: ItemPatch) => void;
   updateWorkout: (id: string, patch: Partial<Workout>) => void;
   onFinishClick: () => void;
   onDeleteWorkout: () => void;
@@ -257,20 +254,24 @@ export function SessionView({
 
   /**
    * Картка вже викликала `updateItem` з відфільтрованим масивом; тут лише
-   * undo-тост, що повертає знімок. Undo відновлює тільки підходи — вже
+   * тост повертає лише видалений підхід. Уже
    * відправлена аналітика не відкочується (та сама політика, що й для
    * undo всього тренування).
    */
   const handleDeleteSet = useCallback(
     (workoutId: string, itemId: string, snapshot: WorkoutSet[]) => {
+      const restore = restoreDeletedSet(
+        activeWorkout.items?.find((item) => item.id === itemId),
+        snapshot,
+      );
       showUndoToast(toast, {
         msg: "Підхід видалено",
         onUndo: () => {
-          updateItem(workoutId, itemId, { sets: snapshot });
+          updateItem(workoutId, itemId, restore);
         },
       });
     },
-    [toast, updateItem],
+    [activeWorkout.items, toast, updateItem],
   );
 
   const skipRest = useCallback(() => {
