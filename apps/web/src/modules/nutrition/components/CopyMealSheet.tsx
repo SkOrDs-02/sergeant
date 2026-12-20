@@ -39,6 +39,7 @@ export function CopyMealSheet({
   const [time, setTime] = useState("");
   const [target, setTarget] = useState<MealTypeId | null>(null);
   const mealLabelId = useId();
+  const timeId = useId();
   if (!mealType) return null;
   const chosen = target ?? mealType;
 
@@ -68,6 +69,7 @@ export function CopyMealSheet({
       </Button>
       <div className="mb-4 py-2">
         <Input
+          id={timeId}
           label={copy.time}
           type="time"
           value={time}
