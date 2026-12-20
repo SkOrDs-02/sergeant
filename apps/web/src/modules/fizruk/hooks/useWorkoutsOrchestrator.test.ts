@@ -15,6 +15,7 @@ import { renderHook, act } from "@testing-library/react";
 // ─── Storage ──────────────────────────────────────────────────────────────
 vi.mock("@shared/lib/storage/storage", () => ({
   safeReadStringLS: vi.fn(() => null),
+  safeReadStringLSDurable: vi.fn(() => null),
   safeWriteLS: vi.fn(),
   safeRemoveLS: vi.fn(),
   safeReadStringSS: vi.fn(() => null),
@@ -237,6 +238,7 @@ vi.mock("@shared/lib/time/kyivTime", () => ({
 
 // ─── import under test ─────────────────────────────────────────────────────
 import { useWorkoutsOrchestrator } from "./useWorkoutsOrchestrator";
+import { __setFizrukReadBootInFlightForTests } from "./useFizrukSqliteReadBoot";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 function makeTpl(over: Record<string, unknown> = {}) {
@@ -285,6 +287,26 @@ describe("useWorkoutsOrchestrator – initial state", () => {
     expect(result.current.mode).toBe("catalog");
     expect(result.current.activeWorkout).toBeNull();
     expect(result.current.activeWorkoutId).toBeNull();
+  });
+
+  it("чекає завершення читання, перш ніж оголосити тренування відсутнім", () => {
+    __setFizrukReadBootInFlightForTests(true);
+    try {
+      const { result, rerender } = renderHook(() =>
+        useWorkoutsOrchestrator({
+          requestedWorkoutId: "pending",
+          initialView: "log",
+        }),
+      );
+      expect(result.current.journalQuery.isLoading).toBe(true);
+      expect(result.current.journalQuery.data).toBeUndefined();
+      __setFizrukReadBootInFlightForTests(false);
+      rerender();
+      expect(result.current.journalQuery.isLoading).toBe(false);
+      expect(result.current.journalQuery.data).toEqual([]);
+    } finally {
+      __setFizrukReadBootInFlightForTests(false);
+    }
   });
 
   it("journalQuery reflects loaded state", () => {
