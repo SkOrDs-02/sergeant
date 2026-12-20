@@ -15,3 +15,5 @@ Harnesses keep their config outside the checkout, with four deliberate exception
 Harness-specific primitives (session recall, worktree/branch managers, MCP tool names, dev-server runners) live in that harness's **own wrapper**, never in `AGENTS.md`. **If you are reading `AGENTS.md` and see a tool you don't have, it is not yours; use your own harness's equivalent.**
 
 > **SECURITY.** A harness that wires a `github` (or any) MCP with a Personal Access Token keeps that token in its **own** global config, outside git. Treat such tokens as secrets: never echo, commit, or log them. Hard Rule #20 also forbids OpenClaw PATs in production.
+
+[Окремі сесії Sergeant у Windows](./windows-sessions.md) — встановлення, відновлення та ізоляція портів і PostgreSQL на D:.

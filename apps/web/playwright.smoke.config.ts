@@ -1,3 +1,4 @@
+import { previewURL, previewPort, configureSmoke } from "./playwrightSession";
 import { defineConfig, devices } from "@playwright/test";
 import { HUB_USER_AUTH_STATE } from "./tests/smoke/authState";
 
@@ -29,6 +30,7 @@ import { HUB_USER_AUTH_STATE } from "./tests/smoke/authState";
  * satisfy `noPropertyAccessFromIndexSignature`/`exactOptionalPropertyTypes`
  * when this config is type-checked in isolation (pre-commit staged-typecheck).
  */
+configureSmoke();
 const isCI = !!process.env["CI"];
 
 const webServer = process.env["PW_SKIP_WEBSERVER"]
@@ -37,13 +39,14 @@ const webServer = process.env["PW_SKIP_WEBSERVER"]
       // Keep `@sergeant/server dev` in background and
       // leave `web preview` in foreground for Playwright to manage.
       command: "node ./tests/smoke/start-smoke-webserver.mjs",
-      url: "http://127.0.0.1:4173",
-      reuseExistingServer: !isCI,
+      url: previewURL,
+      reuseExistingServer: false,
       timeout: 360_000,
       stdout: "pipe" as const,
       stderr: "pipe" as const,
       env: {
         ...process.env,
+        PW_PORT: String(previewPort),
         DATABASE_URL:
           process.env["DATABASE_URL"] ||
           "postgresql://hub:hub@127.0.0.1:5432/hub",
@@ -65,8 +68,7 @@ const webServer = process.env["PW_SKIP_WEBSERVER"]
           process.env["EMAIL_VERIFICATION_REQUIRED_FROM"] ?? "2026-01-01",
         VITE_API_BASE_URL:
           process.env["VITE_API_BASE_URL"] || "http://127.0.0.1:3000",
-        ALLOWED_ORIGINS:
-          process.env["ALLOWED_ORIGINS"] || "http://127.0.0.1:4173",
+        ALLOWED_ORIGINS: process.env["ALLOWED_ORIGINS"] || previewURL,
         // Better Auth derives cookie domain from baseURL. Without this,
         // baseURL falls back to `http://localhost:3000`, which sets cookies
         // for `localhost`. The web preview and API both run on 127.0.0.1,
@@ -100,7 +102,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

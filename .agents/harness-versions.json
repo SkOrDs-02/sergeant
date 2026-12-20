@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.31.3",
+  "current": "8.32.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1144,6 +1144,14 @@
       "releasedAt": "2026-12-16",
       "changes": [
         "REVIEW.md § 9: якщо рецензент завершив роботу успішно, але вердикту не записав, ai-review.yml запускає його ще раз (один повтор) і лишає скорочений транскрипт мовчазної спроби (без вмісту прочитаних файлів, з вичищеними токенами) в артефакті ai-review-silent-*; джоба рецензента більше не має id-token: write"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.32.0": {
+      "releasedAt": "2026-12-20",
+      "changes": [
+        "Додано перевірку паралельних worktree у скілі E2E. Розділено короткі інструкції web і server та їхні довідники."
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

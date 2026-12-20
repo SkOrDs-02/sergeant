@@ -1,3 +1,4 @@
+import { previewURL } from "./playwrightSession";
 import { defineConfig } from "@playwright/test";
 
 /**
@@ -17,7 +18,7 @@ export default defineConfig({
   // `finyk-month` на слабкому залізі готується довше за хвилину.
   timeout: 180_000,
   use: {
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     hasTouch: true,

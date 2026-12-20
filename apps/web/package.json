@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5173 --host 0.0.0.0",
+    "dev": "vite",
     "build": "vite build",
     "build:capacitor": "cross-env VITE_TARGET=capacitor vite build",
     "build:analyze": "cross-env ANALYZE=1 vite build",

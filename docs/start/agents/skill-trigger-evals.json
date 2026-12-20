@@ -238,6 +238,14 @@
       "forbiddenSkills": []
     },
     {
+      "id": "sergeant-e2e-testing-trigger-isolated-preview",
+      "skill": "sergeant-e2e-testing",
+      "kind": "trigger",
+      "prompt": "У двох worktree Playwright перевіряє чужу збірку на 4173. Перевір ізоляцію preview і помилку на зайнятому порту.",
+      "expectedSkills": ["sergeant-start-here", "sergeant-e2e-testing"],
+      "forbiddenSkills": []
+    },
+    {
       "id": "sergeant-e2e-testing-anti-unit-pure",
       "skill": "sergeant-e2e-testing",
       "kind": "anti-trigger",

@@ -1,3 +1,4 @@
+import { previewURL, previewPort } from "./playwrightSession";
 import { defineConfig, devices } from "@playwright/test";
 
 // Mobile coarse-pointer UI audit lane. A dedicated config (not a project on
@@ -15,7 +16,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: process.env["PW_BASE_URL"] || "http://127.0.0.1:4173",
+    baseURL: process.env["PW_BASE_URL"] || previewURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     // Та сама ручка, що в `playwright.config.ts` (a11y): контейнерні
@@ -42,11 +43,10 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command:
-            "npm run build && npm run preview -- --port 4173 --host 127.0.0.1",
-          url: "http://127.0.0.1:4173",
+          command: `npm run build && npm run preview -- --port ${previewPort} --host 127.0.0.1 --strictPort`,
+          url: previewURL,
           env: { VITE_E2E_SEED: "true", VITE_ENABLE_VOICE_INPUT: "1" },
-          reuseExistingServer: !process.env["CI"],
+          reuseExistingServer: false,
           timeout: 360_000,
           stdout: "pipe",
           stderr: "pipe",

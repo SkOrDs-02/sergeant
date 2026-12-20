@@ -149,20 +149,26 @@ process.on("SIGTERM", () => {
 process.on("exit", stopChildren);
 
 try {
-  await runOnce(["db:up"]);
-  await waitForPostgresHealth();
+  if (!process.env.SERGEANT_SMOKE_ISOLATED) {
+    await runOnce(["db:up"]);
+    await waitForPostgresHealth();
+  }
   await runOnce(["--filter", "@sergeant/db-schema", "build"]);
   await runOnce(["--filter", "@sergeant/server", "db:migrate:dev"]);
   const api = spawnLogged(["--filter", "@sergeant/server", "dev"]);
-  await waitForHttp("http://127.0.0.1:3000/health", "API server", api);
+  await waitForHttp(
+    `http://127.0.0.1:${process.env.PORT || 3000}/health`,
+    "API server",
+    api,
+  );
   await runOnce(["--filter", "@sergeant/web", "build"]);
   const preview = spawnLogged([
     "--filter",
     "@sergeant/web",
     "preview",
-    "--",
     "--port",
-    "4173",
+    String(Number(process.env.PW_PORT || 4173)),
+    "--strictPort",
     "--host",
     "127.0.0.1",
   ]);

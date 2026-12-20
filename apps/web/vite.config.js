@@ -510,8 +510,8 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     server: {
-      host: true,
-      port: 3000,
+      host: env.SERGEANT_WEB_PORT ? "127.0.0.1" : true,
+      port: Number(env.SERGEANT_WEB_PORT || 5173),
       strictPort: true,
       // Паритет із `preview.headers` (браузерна верифікація 2026-08-06):
       // без COOP/COEP dev-сервер щодня працює на kvvfs-fallback замість

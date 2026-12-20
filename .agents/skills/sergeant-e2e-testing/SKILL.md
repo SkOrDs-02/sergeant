@@ -7,7 +7,14 @@ lang-reason: Agent-runtime SKILL — body kept EN to maximize tool-calling stabi
 
 # E2E Testing (Playwright) у Sergeant
 
-Playwright tests in Sergeant run against a preview build (`vite build && vite preview`). The test suite lives in `apps/web/tests/`, split into 7 dirs: `smoke/` (auth and critical path), `a11y/` (axe-core accessibility snapshots), `fixtures/` (shared seed data — not a spec lane), `ledger/` (Finyk ledger flows), `mobile/` (44px touch-target audit, `pnpm --filter @sergeant/web e2e:mobile` — CI-джоба щопонеділка і вручну, не на PR), `profiles/` (user-profile flows), and `utils/` (shared helpers — not a spec lane). Each spec lane has its own Playwright config: `playwright.config.ts` (base — a11y, self-managed build+preview `webServer`), `playwright.smoke.config.ts` (boots Postgres + server + build + preview via `tests/smoke/start-smoke-webserver.mjs`), `playwright.ledger.config.ts`, `playwright.mobile.config.ts`, `playwright.profiles.config.ts`, `playwright.pwa-regression.config.ts`, `playwright.visual.config.ts`, plus `playwright.audit.config.ts`, `playwright.sweep.config.ts` and `playwright.verify.config.ts` — 10 config files total.
+Playwright uses Vite preview. Match the target to `apps/web/playwright*.config.ts` and the relevant directory under `apps/web/tests/`. For screenshots use `playwright.shots.config.ts` against a running preview. Enumerate the configs before relying on an old checklist.
+
+## Parallel worktrees
+
+- Read the local `.sergeant-session.json` when present. Check the worktree path, branch and assigned ports. Never paste database credentials into a report.
+- For managed previews, `apps/web/playwrightSession.ts` selects `PW_PORT`, the session preview port or 4173. Keep `--strictPort` and `reuseExistingServer: false`. When occupied, choose a free port. Never kill an unknown listener.
+- For a manually started preview, check a build marker from this checkout, then set both `PW_SKIP_WEBSERVER=1` and `PW_BASE_URL` to that server for lanes supporting these overrides. The PWA regression lane owns its server. Do not point a smoke run at shared data.
+- Example: two simultaneous previews must show their own different markers. A third launch on a busy port must fail. Run `node --test scripts/__tests__/playwright-session.test.mjs` from the root to reproduce.
 
 ## 8 Golden Rules
 
