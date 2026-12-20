@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  mirrorWeightToBiometrics,
+  readBiometrics,
+  writeBiometrics,
+} from "../../../core/profile/biometrics";
 import { STORAGE_KEYS } from "@sergeant/shared";
 
 const mockApply = vi.fn();
@@ -61,6 +66,23 @@ describe("bootstrapBodyWeightFromBiometrics", () => {
       ["u1", at, "u1", at],
     );
     expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it("не створює копію ваги з Фізрука навіть до отримання видалення з іншого пристрою", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    mirrorWeightToBiometrics(81, at);
+    const snapshot = readBiometrics();
+    expect(snapshot.weightKg).toBe(81);
+    expect(snapshot).not.toHaveProperty("weightFromFizruk");
+    writeBiometrics({ ...snapshot, heightCm: 178 });
+    expect(await bootstrapBodyWeightFromBiometrics(client, "u1")).toBe(false);
+    expect(mockApply).not.toHaveBeenCalled();
+    writeBiometrics({
+      ...snapshot,
+      weightKg: 82,
+      weightUpdatedAt: "2026-01-02T00:00:00.000Z",
+    });
+    expect(await bootstrapBodyWeightFromBiometrics(client, "u1")).toBe(true);
   });
 
   it("no-ops when biometrics has no weight", async () => {
