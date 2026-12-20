@@ -108,6 +108,37 @@ afterEach(() => {
 });
 
 describe("KV warm-cache після перемикання на розділ користувача", () => {
+  it("скасовує повтор, якщо вихід наздогнав перевірку нового з’єднання", async () => {
+    await openPartition("anon");
+    await openPartition("user", { fresh: "new" });
+    const guest = partitions.get("anon")!;
+    const user = partitions.get("user")!;
+    const client = guest.migrationClient();
+    vi.spyOn(guest, "migrationClient").mockReturnValue({
+      ...client,
+      exec: async () => {
+        throw new Error("SQLite worker terminated");
+      },
+    });
+    const getDb = vi
+      .fn(() => Promise.resolve(user))
+      .mockResolvedValueOnce(guest)
+      .mockImplementationOnce(() => {
+        // Між відновленням handleChanged і відновленням його виклику.
+        queueMicrotask(() => queueMicrotask(resetKvStoreBoot));
+        return Promise.resolve(user);
+      });
+    const result = await bootstrapKvStore({
+      getDb,
+      broadcastChannel: null,
+      localStorage: null,
+      onError: vi.fn(),
+    });
+    expect(result.loaded).toBe(false);
+    expect(getDb).toHaveBeenCalledTimes(2);
+    expect(getActiveSqliteKvStore()).toBeNull();
+  });
+
   it("не відкриває базу повторно після очищення при виході", async () => {
     await openPartition("user", { private: "old" });
     const user = partitions.get("user")!;
