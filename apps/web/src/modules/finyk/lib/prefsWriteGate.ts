@@ -69,9 +69,14 @@ function composeOnto(
     dismissed_recurring_json: onto.dismissedRecurringJson,
     prefs_json: onto.prefsJson,
   });
-  return columnsToLike(
+  const composed = columnsToLike(
     applyPrefsDeltaToColumns(cols, computePrefsDelta(base, next)),
   );
+  // До першого pull чат і форма задають план цілком на одному пристрої.
+  // Окремі суми для інших пристроїв визначить takeDeferredFinykPrefs.
+  return base.monthlyPlanJson === next.monthlyPlanJson
+    ? composed
+    : { ...composed, monthlyPlanJson: next.monthlyPlanJson };
 }
 
 /** `base` фіксується першим відкладенням; `latest` - остання думка людини. */

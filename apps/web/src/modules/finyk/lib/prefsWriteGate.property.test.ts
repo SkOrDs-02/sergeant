@@ -175,6 +175,15 @@ describe("prefsWriteGate: відкладені зміни до першого pu
     );
   });
 
+  it("до першого pull явно заданий у формі план замінює відкладений план чату", () => {
+    const { got, want } = run([
+      { by: "chat", kind: "plan", value: '{"income":1}' },
+      { by: "ui", kind: "plan", value: '{"expense":2}' },
+    ]);
+    expect(got).toEqual(want);
+    expect(got.plan).toBe('{"expense":2}');
+  });
+
   it("правки екрана й чату в будь-якому порядку не губляться", () => {
     fc.assert(
       fc.property(
