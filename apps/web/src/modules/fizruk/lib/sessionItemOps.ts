@@ -98,7 +98,7 @@ function groupContaining(
 }
 
 /** `itemIds` кожної групи в порядку `items`: A1/A2 і відпочинок рахуються за ним. */
-function sortGroupsByItems(
+export function sortGroupsByItems(
   items: readonly WorkoutItem[],
   groups: readonly WorkoutGroup[],
 ): WorkoutGroup[] {

@@ -35,6 +35,7 @@ import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
 import { exerciseItemSeed } from "./exerciseItemSeed";
 import { currentExerciseMeasurePrefs } from "./exerciseMeasurePrefsCache";
 import { returnModeSeedWeightKg } from "./returnModeSeedWeight";
+import { sortGroupsByItems } from "./sessionItemOps";
 
 export interface TemplateGroupInput {
   id: string;
@@ -131,7 +132,7 @@ export function buildTemplateWorkout(
     startedAt: new Date().toISOString(),
     endedAt: null,
     items,
-    groups,
+    groups: sortGroupsByItems(items, groups),
     warmup: null,
     cooldown: null,
     note: "",

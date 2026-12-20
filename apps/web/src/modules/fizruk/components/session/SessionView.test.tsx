@@ -519,8 +519,9 @@ describe("SessionView — групи вправ", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Обʼєднати в суперсет" }),
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: /Жим лежачи/ }));
+    // Вибираємо знизу вгору. A1 і A2 визначає порядок вправ у сесії.
     fireEvent.click(screen.getByRole("checkbox", { name: /Присідання/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Жим лежачи/ }));
     fireEvent.click(screen.getByRole("button", { name: /Коло \(2\/3\)/ }));
     expect(updateWorkout).toHaveBeenCalledWith("w1", {
       groups: [
