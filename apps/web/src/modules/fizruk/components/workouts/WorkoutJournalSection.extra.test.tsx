@@ -66,7 +66,12 @@ vi.mock("../workouts/WorkoutSummaryView", () => ({
       </button>
       <button
         type="button"
-        onClick={() => onDeleteSet?.("i1", [{ weightKg: 50, reps: 5 }])}
+        onClick={() =>
+          onDeleteSet?.("i1", [
+            { weightKg: 40, reps: 8 },
+            { weightKg: 50, reps: 5 },
+          ])
+        }
       >
         Видалити підхід
       </button>
@@ -197,9 +202,25 @@ describe("WorkoutJournalSection – правка підходів заверше
     expect(updateWorkout).not.toHaveBeenCalled();
   });
 
-  it("видалений підхід повертається з тосту тим самим знімком", () => {
+  it("повернення підходу не скидає виправлені повторення в завершеному тренуванні", () => {
     const updateItem = vi.fn();
-    const ended = makeWorkout({ endedAt: "2025-03-10T11:00:00.000Z" });
+    const original: Workout["items"][number] = {
+      id: "i1",
+      exerciseId: "bench",
+      nameUk: "Жим",
+      type: "strength",
+      primaryGroup: "chest",
+      musclesPrimary: [],
+      musclesSecondary: [],
+      sets: [
+        { weightKg: 40, reps: 8 },
+        { weightKg: 50, reps: 5 },
+      ],
+    };
+    const ended = makeWorkout({
+      endedAt: "2025-03-10T11:00:00.000Z",
+      items: [original],
+    });
     renderWithToast(
       <WorkoutJournalSection
         {...baseProps({ activeWorkout: ended, updateItem })}
@@ -208,8 +229,15 @@ describe("WorkoutJournalSection – правка підходів заверше
     fireEvent.click(screen.getByRole("button", { name: "Видалити підхід" }));
     expect(screen.getByText("Підхід видалено")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Повернути" }));
-    expect(updateItem).toHaveBeenCalledWith("w1", "i1", {
-      sets: [{ weightKg: 50, reps: 5 }],
+    expect(updateItem).toHaveBeenCalledWith("w1", "i1", expect.any(Function));
+    const restore = updateItem.mock.calls.at(-1)?.[2];
+    expect(
+      restore({ ...original, sets: [{ weightKg: 40, reps: 11 }] }),
+    ).toEqual({
+      sets: [
+        { weightKg: 40, reps: 11 },
+        { weightKg: 50, reps: 5 },
+      ],
     });
   });
 });

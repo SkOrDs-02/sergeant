@@ -40,7 +40,6 @@ import {
   computeWorkoutDoneItemCount,
   computeWorkoutSetCount,
   type Workout,
-  type WorkoutItem,
 } from "@sergeant/fizruk-domain/domain";
 import type { WorkoutFinishSummary } from "@sergeant/fizruk-domain";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
@@ -51,6 +50,7 @@ import {
 } from "../../lib/workoutMoments";
 import { reopenWorkoutDetached } from "../../lib/reopenWorkoutDetached";
 import { deleteWorkoutWithUndo } from "../../lib/deleteWorkoutWithUndo";
+import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
 import { restoreWorkoutDetached } from "../../lib/restoreWorkoutDetached";
 import { signalFinishedWorkoutForRoutine } from "../../lib/routineAutoMarkSignal";
 import {
@@ -110,11 +110,7 @@ interface WorkoutJournalSectionProps {
   lastByExerciseId: Record<string, unknown>;
   setRestTimer: (s: RestTimerState | null) => void;
   updateWorkout: (id: string, patch: Partial<Workout>) => void;
-  updateItem: (
-    workoutId: string,
-    itemId: string,
-    patch: Partial<WorkoutItem>,
-  ) => void;
+  updateItem: (workoutId: string, itemId: string, patch: ItemPatch) => void;
   removeItem: (workoutId: string, itemId: string) => void;
   setFinishFlash: (
     f:
@@ -234,9 +230,13 @@ export function WorkoutJournalSection({
         onRemoveItem={(itemId) => removeItem(activeWorkout.id, itemId)}
         onDeleteSet={(itemId, snapshot) => {
           const wid = activeWorkout.id;
+          const restore = restoreDeletedSet(
+            activeWorkout.items?.find((item) => item.id === itemId),
+            snapshot,
+          );
           showUndoToast(toast, {
             msg: messages.fizruk.editFinishedSets.setDeleted,
-            onUndo: () => updateItem(wid, itemId, { sets: snapshot }),
+            onUndo: () => updateItem(wid, itemId, restore),
           });
         }}
         onDelete={() => {
