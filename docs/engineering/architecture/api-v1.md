@@ -68,7 +68,7 @@ Web прокидає `apiPrefix` через `getApiPrefix()` (div. `apps/web/src
 | Endpoint              | Method | Опис                                                                                          |
 | --------------------- | ------ | --------------------------------------------------------------------------------------------- |
 | `/api/v2/sync/push`   | POST   | Sync op-log batch push. Body: `{ops}`. Device ID передається заголовком `X-Origin-Device-Id`. |
-| `/api/v2/sync/pull`   | GET    | Pull remote ops. Query: `?since=<cursor>`                                                     |
+| `/api/v2/sync/pull`   | GET    | `?since=<cursor>`. Без `X-Origin-Device-Id` повертає також серверні операції без пристрою.    |
 | `/api/v2/sync/stream` | GET    | SSE long-poll для realtime pull (PR #041). Окремий rate-limit.                                |
 
 ### Видалено (тепер голий 404)
