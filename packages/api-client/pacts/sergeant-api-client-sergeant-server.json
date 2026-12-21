@@ -2367,6 +2367,52 @@
       }
     },
     {
+      "description": "a POST /api/finyk/nbu-rates request with two pairs",
+      "providerStates": [
+        {
+          "name": "authenticated user-pact-001; nbu_fx_rate has 840 on 2026-03-08 from 2026-03-06 and lacks 978 on 2026-03-10"
+        }
+      ],
+      "request": {
+        "body": {
+          "pairs": [
+            {
+              "currencyCode": 840,
+              "date": "2026-03-08"
+            },
+            {
+              "currencyCode": 978,
+              "date": "2026-03-10"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "accept": "application/json",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/v1/finyk/nbu-rates"
+      },
+      "response": {
+        "body": {
+          "rates": [
+            {
+              "currencyCode": 840,
+              "date": "2026-03-08",
+              "sourceDate": "2026-03-06",
+              "uahPerUnit": 41.5
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "content-type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "a POST /api/nutrition/analyze-label request",
       "providerStates": [
         {

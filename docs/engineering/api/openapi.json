@@ -6124,6 +6124,62 @@
         }
       }
     },
+    "/api/finyk/nbu-rates": {
+      "post": {
+        "summary": "Курс НБУ на дату для внесків і повернень валютних активів (USD, EUR; до 14 дат)",
+        "tags": ["finyk"],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NbuRatesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Курси для пар, де курс є. Пара без курсу (НБУ недоступний, сьогоднішнього курсу ще немає) відсутня.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NbuRatesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — payload не пройшов zod-валідацію.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — потрібна активна сесія.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/csp-report": {
       "post": {
         "summary": "Приймач CSP-порушень від браузера",
@@ -9928,6 +9984,40 @@
         },
         "required": ["merchants"],
         "description": "POST /api/finyk/merchant-categories/resolve: описи й MCC банківських витрат, які автоматика лишила «Іншим»."
+      },
+      "NbuRatesRequest": {
+        "type": "object",
+        "properties": {
+          "pairs": {
+            "minItems": 1,
+            "maxItems": 28,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currencyCode": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 840
+                    },
+                    {
+                      "type": "number",
+                      "const": 978
+                    }
+                  ]
+                },
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
+              },
+              "required": ["currencyCode", "date"]
+            }
+          }
+        },
+        "required": ["pairs"],
+        "description": "POST /api/finyk/nbu-rates: пари (числовий код валюти, дата), для яких потрібен курс НБУ."
       },
       "CspReportBody": {
         "anyOf": [
@@ -15364,6 +15454,39 @@
         "required": ["catalogVersion", "entries"],
         "additionalProperties": false,
         "description": "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped)."
+      },
+      "NbuRatesResponse": {
+        "type": "object",
+        "properties": {
+          "rates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currencyCode": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "date": {
+                  "type": "string"
+                },
+                "uahPerUnit": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "sourceDate": {
+                  "type": "string"
+                }
+              },
+              "required": ["currencyCode", "date", "uahPerUnit", "sourceDate"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["rates"],
+        "additionalProperties": false,
+        "description": "Відповідь nbu-rates: курси лише для пар, де курс є; пара без курсу відсутня."
       },
       "SilpoDisconnectResponse": {
         "type": "object",

@@ -2709,6 +2709,33 @@ export const paths: ZodOpenApiPathsObject = {
     },
   },
 
+  // ──────────────────────── /api/finyk/nbu-rates ────────────────────────
+  "/api/finyk/nbu-rates": {
+    post: {
+      summary:
+        "Курс НБУ на дату для внесків і повернень валютних активів (USD, EUR; до 14 дат)",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.NbuRatesRequest },
+        },
+      },
+      responses: {
+        "200": {
+          description:
+            "Курси для пар, де курс є. Пара без курсу (НБУ недоступний, сьогоднішнього курсу ще немає) відсутня.",
+          content: {
+            "application/json": { schema: namedSchemas.NbuRatesResponse },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+      },
+    },
+  },
+
   // ────────────────────── /api/csp-report ──────────────────────
   "/api/csp-report": {
     post: {

@@ -150,6 +150,8 @@ const NOT_USER_SCOPED: Record<string, string> = {
     "спільний кеш категорій товарів: таблиця без user_id за дизайном (спека pantry-categorization-ai, §3); відповідь містить лише назви, які користувач сам запитав, і їхню категорію, повного дзеркала чужих назв немає",
   "POST /api/finyk/merchant-categories/resolve":
     "спільний кеш категорій мерчантів: таблиця без user_id за дизайном (спека finyk-smart-categorization, етап 2); відповідь містить лише ключі мерчантів, які користувач сам запитав, і їхню категорію, дзеркала чужих немає",
+  "POST /api/finyk/nbu-rates":
+    "курс НБУ на дату: публічні дані зі спільного кешу без user_id (спека finyk-saved-fx-at-contribution); сесія потрібна, але відповідь від користувача не залежить",
   "GET /api/push/vapid-public": "публічний VAPID-ключ",
   "GET /api/billing/providers":
     "перелік провайдерів за країною, без user-даних",
