@@ -7,6 +7,10 @@ import { capturePostHogEvent } from "../observability/posthog";
 import { trackEvent } from "../observability/analytics";
 import { recordModuleOpen } from "../lib/recentModules";
 import { PATH_BASED_MODULE_IDS } from "../app/appPaths";
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { isHubRouteWarm } from "../app/hubRouteWarm";
 
 /**
@@ -138,7 +142,10 @@ export function useHubNavigation(): HubNavigation {
   const [hubPending, setHubPending] = useState(false);
   const goToHub = useCallback(() => {
     setHubPending(true);
-    navigate("/", { replace: false, flushSync: isHubRouteWarm() });
+    const enter = (replace: boolean) =>
+      navigate("/", { replace, flushSync: isHubRouteWarm() });
+    if (navigateAfterDialogBack(() => enter(false))) return;
+    enter(takeDismissedEntryForNavigation());
   }, [navigate]);
 
   const goBackOrHub = useCallback(() => {
