@@ -357,6 +357,12 @@ export default defineConfig(({ mode, command }) => {
         // такий модуль тут мовчки випаде з бандла.
         treeshake: {
           moduleSideEffects: [
+            // The two browser readers import the library barrel. Keep the
+            // QR and 1D decoders without loading unrelated writers and readers.
+            {
+              test: /[\\/]@zxing[\\/]library[\\/]esm[\\/]/,
+              sideEffects: false,
+            },
             {
               test: /[\\/]packages[\\/]shared[\\/]src[\\/]/,
               sideEffects: false,
@@ -456,6 +462,9 @@ export default defineConfig(({ mode, command }) => {
               if (
                 id.includes("/node_modules/@capacitor/") ||
                 id.includes("/node_modules/@capacitor-mlkit/") ||
+                id.includes(
+                  "/node_modules/@aparajita/capacitor-secure-storage/",
+                ) ||
                 id.includes("/node_modules/@capacitor-community/")
               ) {
                 return undefined;

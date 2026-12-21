@@ -270,14 +270,30 @@ describe("AuthContext", () => {
   // (`ops/n8n-workflows/60-growth-funnel-snapshot.json`). Без цієї події
   // funnel'у-крок зчитується як 0; контракт фіксуємо тут, щоб майбутній
   // refactor реєстрації не зніс інструментацію мовчки.
-  it("fires signup_completed analytics event after successful email register", async () => {
+  it("attributes signup_completed once after the first live email profile", async () => {
     setUser({ data: undefined });
     const { Wrapper } = makeWrapper();
-    const { result } = renderHook(() => useAuth(), { wrapper: Wrapper });
+    const { result, rerender } = renderHook(() => useAuth(), {
+      wrapper: Wrapper,
+    });
+    let createdAt = "";
+    signUpEmail.mockImplementationOnce(async () => {
+      createdAt = new Date().toISOString();
+      return { data: { token: "session-token" }, error: null };
+    });
     await act(async () => {
       const ok = await result.current.register("a@b.c", "pw", "A");
       expect(ok).toBe(true);
     });
+    expect(trackEventMock).not.toHaveBeenCalled();
+    setUser({ data: { user: { ...SAMPLE_USER, createdAt } } });
+    rerender();
+    rerender();
+    expect(
+      trackEventMock.mock.calls.filter(
+        ([event]) => event === "signup_completed",
+      ),
+    ).toHaveLength(1);
     expect(trackEventMock).toHaveBeenCalledWith("signup_completed", {
       method: "email",
     });

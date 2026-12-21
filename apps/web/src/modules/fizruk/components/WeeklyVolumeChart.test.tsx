@@ -70,6 +70,9 @@ describe("WeeklyVolumeChart", () => {
       />,
     );
     expect(screen.getByText("кг×повт")).toBeInTheDocument();
+    expect(screen.getByText(/Від понеділка до сьогодні/)).toHaveTextContent(
+      /вага × повтори/,
+    );
     const summary = document.getElementById("fizruk-weekly-volume-summary");
     expect(summary?.textContent).toMatch(/кг×повт/);
     expect(summary?.textContent).not.toMatch(/\d кг(?!×)/);

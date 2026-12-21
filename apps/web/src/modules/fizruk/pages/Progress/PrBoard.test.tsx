@@ -51,7 +51,7 @@ describe("PrBoard", () => {
     );
     expect(screen.getByText("Жим лежачи")).toBeInTheDocument();
     expect(screen.getByText("Присідання")).toBeInTheDocument();
-    expect(screen.getByText(/Рекорди \(PR\) · 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Особисті рекорди · 2/)).toBeInTheDocument();
   });
 
   it("filters rows to the selected muscle group", () => {
@@ -123,7 +123,7 @@ describe("PrBoard", () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByText("Поки немає силових PR")).toBeInTheDocument();
+    expect(screen.getByText("Поки немає силових рекордів")).toBeInTheDocument();
   });
 
   it("shows the per-group empty state when the active filter has no rows", () => {
@@ -137,7 +137,7 @@ describe("PrBoard", () => {
       />,
     );
     expect(
-      screen.getByText("Немає PR для цієї групи мʼязів"),
+      screen.getByText("Для цієї групи мʼязів ще немає рекордів"),
     ).toBeInTheDocument();
   });
 });

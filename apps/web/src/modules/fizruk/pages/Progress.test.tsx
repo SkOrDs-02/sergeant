@@ -116,7 +116,7 @@ describe("Progress page", () => {
     // The muscle-volume and PR-board sections never mount at all — no
     // second/third/fourth empty card stacked beneath the top one.
     expect(screen.queryByText("Обʼєм по мʼязах")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Рекорди \(PR\)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Особисті рекорди/)).not.toBeInTheDocument();
 
     const cta = screen.getByRole("button", { name: "Почати тренування" });
     fireEvent.click(cta);
@@ -203,7 +203,7 @@ describe("Progress page", () => {
     });
     render(<Progress onNavigate={onNavigate} />);
     // PrBoard heading reflects exactly one PR.
-    expect(screen.getByText(/Рекорди \(PR\) · 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Особисті рекорди · 1/)).toBeInTheDocument();
     expect(screen.getByText("Жим лежачи")).toBeInTheDocument();
   });
 

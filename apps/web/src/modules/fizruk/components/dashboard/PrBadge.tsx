@@ -3,7 +3,7 @@
  *
  * Mounts at the top of the hero card, right-aligned (mirroring where
  * Routine's `StreakFlame` lives on its hero) and surfaces the user's
- * most-recent personal record as a short pill: «PR · {вправа} ·
+ * most-recent personal record as a short pill: «Рекорд · {вправа} ·
  * {вага} кг». Pure presentational — `usePrLatest` does the
  * derivation; this component just decides whether the result is
  * fresh enough to render and how to format the copy.
@@ -76,7 +76,8 @@ export function PrBadge({ pr }: PrBadgeProps) {
 
   return (
     <p aria-hidden className="text-style-caption text-muted text-right">
-      PR · {exerciseShort} · {weightLabel} {messages.fizruk.kgUnit}
+      {messages.fizruk.recordLabel} · {exerciseShort} · {weightLabel}{" "}
+      {messages.fizruk.kgUnit}
     </p>
   );
 }

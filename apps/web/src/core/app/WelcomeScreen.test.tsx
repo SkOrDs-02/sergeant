@@ -193,7 +193,7 @@ describe("WelcomeScreen — handlePicksComplete side-effects", () => {
     const onDone = vi.fn();
     render(<WelcomeScreen onDone={onDone} onOpenAuth={() => {}} />);
 
-    const cta = screen.getByRole("button", { name: "Почати" });
+    const cta = screen.getByRole("button", { name: "Почати з усіма" });
     fireEvent.click(cta);
 
     expect(saveVibePicksMock).toHaveBeenCalledTimes(1);
@@ -246,14 +246,14 @@ describe("WelcomeScreen — крок згоди на аналітику післ
     const onDone = vi.fn();
     render(<WelcomeScreen onDone={onDone} onOpenAuth={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Почати" }));
+    fireEvent.click(screen.getByRole("button", { name: "Почати з усіма" }));
 
     expect(screen.getByTestId("onboarding-consent-step")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: consent.title }),
     ).toBeInTheDocument();
     // Екран модулів замінено кроком; сам онбординг ще не завершено.
-    expect(screen.queryByRole("button", { name: "Почати" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Почати з усіма" })).toBeNull();
     expect(onDone).not.toHaveBeenCalled();
     expect(saveVibePicksMock).not.toHaveBeenCalled();
     expect(markOnboardingDoneMock).not.toHaveBeenCalled();
@@ -265,22 +265,18 @@ describe("WelcomeScreen — крок згоди на аналітику післ
     const onDone = vi.fn();
     render(<WelcomeScreen onDone={onDone} onOpenAuth={() => {}} />);
 
-    // Знімаємо один модуль: вибір має пережити крок згоди.
-    fireEvent.click(screen.getByRole("button", { name: /^Рутина/ }));
+    // Вибір однієї справи має пережити крок згоди.
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Рутина/ }));
     fireEvent.click(screen.getByRole("button", { name: "Почати" }));
     fireEvent.click(screen.getByRole("button", { name: consent.accept }));
 
     expect(getAnalyticsDecision()).toBe("granted");
     expect(getAnalyticsConsent()).toBe(true);
-    expect(saveVibePicksMock).toHaveBeenCalledWith([
-      "finyk",
-      "fizruk",
-      "nutrition",
-    ]);
+    expect(saveVibePicksMock).toHaveBeenCalledWith(["routine"]);
     expect(markOnboardingDoneMock).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith(null, {
       intent: "preset_picker",
-      picks: ["finyk", "fizruk", "nutrition"],
+      picks: ["routine"],
     });
     // Обидві події воронки — після рішення, тож PostHog їх не відкине.
     expect(trackedEvents.map((e) => e.name)).toEqual([
@@ -294,7 +290,7 @@ describe("WelcomeScreen — крок згоди на аналітику післ
     const onDone = vi.fn();
     render(<WelcomeScreen onDone={onDone} onOpenAuth={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Почати" }));
+    fireEvent.click(screen.getByRole("button", { name: "Почати з усіма" }));
     fireEvent.click(screen.getByRole("button", { name: consent.decline }));
 
     expect(getAnalyticsDecision()).toBe("denied");
@@ -309,7 +305,7 @@ describe("WelcomeScreen — крок згоди на аналітику післ
     const onDone = vi.fn();
     render(<WelcomeScreen onDone={onDone} onOpenAuth={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Почати" }));
+    fireEvent.click(screen.getByRole("button", { name: "Почати з усіма" }));
 
     expect(screen.queryByTestId("onboarding-consent-step")).toBeNull();
     expect(onDone).toHaveBeenCalledTimes(1);
