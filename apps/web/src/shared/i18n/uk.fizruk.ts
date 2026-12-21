@@ -472,11 +472,11 @@ export const fizrukPageMessages = {
     // Тиждень без жодного запису — справжній нуль, а не пропуск: людина
     // не тренувалась, і це відповідь, а не брак даних.
     muscleVolumeRestWeek: "нуль",
-    recordsHeading: "Рекорди (PR)",
+    recordsHeading: "Особисті рекорди",
     shown: "показано",
     filterAll: "Всі",
-    noPrTitle: "Поки немає силових PR",
-    noPrGroupTitle: "Немає PR для цієї групи мʼязів",
+    noPrTitle: "Поки немає силових рекордів",
+    noPrGroupTitle: "Для цієї групи мʼязів ще немає рекордів",
     noPrDescription: "Рекорди рахуються з підходів із вагою.",
     noPrGroupDescription: "Спробуй іншу групу або скинь фільтр.",
   },

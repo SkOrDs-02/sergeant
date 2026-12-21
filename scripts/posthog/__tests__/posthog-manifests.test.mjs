@@ -77,6 +77,23 @@ test("schema rejects a retention panel without cohortizing_event", () => {
   assert.equal(validate(bad), false);
 });
 
+test("Founder Pulse separates profile states, new record days and explicit helpful votes", () => {
+  const sql = founderPulse.panels.find((p) => p.key === "entry-and-link-reach")
+    .query.query;
+  assert.match(sql, /GROUP BY env, identity_state, distinct_id/);
+  assert.match(sql, /uniqExactIf\(toDate\(timestamp, 'Europe\/Kyiv'\)/);
+  assert.match(sql, /countIf\(entry_days > 1\) AS returned/);
+  assert.match(
+    sql,
+    /event = 'cross_module_link_rated' AND toString\(properties.helpful\) = 'true'/,
+  );
+  assert.match(sql, /signup_email_pending/);
+  assert.doesNotMatch(
+    sql,
+    /first_real_entry|first_action_completed|properties\.(email|amount|text)/,
+  );
+});
+
 test("Founder Pulse counts records after signup and leaves incomplete retention days blank", () => {
   const sql = (key) =>
     founderPulse.panels.find((p) => p.key === key).query.query;

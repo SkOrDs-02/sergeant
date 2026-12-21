@@ -332,24 +332,18 @@ export const messages = {
   // surface. Taglines are kept short (~5-7 words each) so the cards stay
   // scannable at the 2-col mobile breakpoint without truncation.
   welcomeModulePicker: {
-    heading: "Модулі",
-    // Копія мусить описувати ФАКТИЧНИЙ стан гріда: усі чотири модулі вже
-    // ввімкнені (`WelcomeModulePicker` стартує з `[...ALL_MODULES]`). Стара
-    // фраза «Обери модулі, з яких хочеш почати» читалася як «нічого не
-    // обрано» — і природний жест «тапнути потрібне» насправді ВИМИКАВ модуль:
-    // людина тапала «Фінік» і «Їжа», а стартувала з Фізруком і Рутиною
-    // (browser QA 2026-08-05, F-001).
-    subtitle: "Залиш потрібні.",
+    heading: "Обери першу справу",
+    subtitle: "Можна вибрати кілька.",
     gridAriaLabel: "Модулі для старту",
     cta: "Почати",
-    emptyHint: "Залиш хоча б один.",
+    startAll: "Почати з усіма",
     lateHint: "Змінити можна в налаштуваннях.",
     haveAccount: "У мене вже є акаунт",
     taglines: {
-      finyk: "Витрати й бюджети",
-      fizruk: "Тренування й заміри",
-      routine: "Звички й нагадування",
-      nutrition: "Калорії й меню",
+      finyk: "Записати витрату",
+      fizruk: "Почати тренування",
+      routine: "Відмітити звичку",
+      nutrition: "Записати, що їм",
     },
   },
 
@@ -412,15 +406,20 @@ export const messages = {
   fizruk: {
     returnToActiveWorkout: "Повернутись до активного тренування",
     workoutRest: "Відпочинок",
+    weeklyVolumeHint:
+      "Від понеділка до сьогодні. Обʼєм охоплює всі виконані робочі підходи (вага × повтори).",
+    weeklyVolumeEmpty:
+      "Заверши тренування з вагою. Тут побачиш обʼєм за кожен день від понеділка.",
+    recordLabel: "Рекорд",
     // PrBadge weight-unit suffix on the Fizruk hero PR pill.
     kgUnit: "кг",
     // Strength PR leaderboard on the Progress page (`Progress/PrBoard.tsx`).
     prBoard: {
-      heading: "Рекорди (PR)",
+      heading: "Особисті рекорди",
       shownSuffix: "показано",
       filterAll: "Всі",
-      emptyTitle: "Поки немає силових PR",
-      emptyFilteredTitle: "Немає PR для цієї групи мʼязів",
+      emptyTitle: "Поки немає силових рекордів",
+      emptyFilteredTitle: "Для цієї групи мʼязів ще немає рекордів",
       emptyDescription: "Рекорди рахуються з підходів із вагою.",
       emptyFilteredDescription: "Спробуй іншу групу або скинь фільтр.",
       /** Канон §6: борд бачить не лише рух угору. */

@@ -8,6 +8,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import ModuleErrorBoundary from "./ModuleErrorBoundary";
 import * as chunkReload from "./lib/chunkReload";
+import { trackEvent } from "./observability/analytics";
 
 vi.mock("./lib/chunkReload", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/chunkReload")>()),
@@ -18,6 +19,7 @@ vi.mock("./observability/analytics", () => ({
   trackEvent: vi.fn(),
   ANALYTICS_EVENTS: {
     ERROR_BOUNDARY_REQUEST_ID_COPIED: "error_boundary_request_id_copied",
+    MODULE_LOAD_FAILED: "module_load_failed",
   },
 }));
 
@@ -140,6 +142,32 @@ describe("ModuleErrorBoundary", () => {
   describe("chunk-load error", () => {
     afterEach(() => {
       vi.unstubAllGlobals();
+    });
+
+    it("offline: explains recovery without reloading or recording the URL", () => {
+      const online = vi
+        .spyOn(navigator, "onLine", "get")
+        .mockReturnValue(false);
+      try {
+        render(
+          <ModuleErrorBoundary moduleId="nutrition" onBackToHub={vi.fn()}>
+            <ChunkBomb />
+          </ModuleErrorBoundary>,
+        );
+        expect(screen.getByText(/Віднови зʼєднання/)).toBeInTheDocument();
+        expect(screen.getByText("Перезавантажити")).toBeEnabled();
+        expect(chunkReload.reloadOnceForChunkError).not.toHaveBeenCalled();
+        expect(trackEvent).toHaveBeenCalledExactlyOnceWith(
+          "module_load_failed",
+          {
+            module: "nutrition",
+            reason: "chunk",
+            offline: true,
+          },
+        );
+      } finally {
+        online.mockRestore();
+      }
     });
 
     it("shows a reload button (not retry) and reloads the page on click", () => {

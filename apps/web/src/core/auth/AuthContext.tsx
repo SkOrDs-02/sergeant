@@ -31,7 +31,11 @@ import {
   type LogoutOptions,
 } from "./logoutBeforeNavigate";
 import { buildIdentifyTraits } from "../observability/identifyTraits";
-import { trackEvent, ANALYTICS_EVENTS } from "../observability/analytics";
+import {
+  markPendingOAuthProvider,
+  rememberEmailRequest,
+  attributeSignup,
+} from "./signupAttribution";
 import { billingKeys } from "@shared/lib/api/queryKeys";
 import {
   deviceOwnerIsUser,
@@ -81,12 +85,7 @@ import {
 // бачать ні typecheck, ні юніти. Змінюєш тут імпорт — перевіряй буту на
 // prod-білді, а не лише сьютом.
 import { coreMessages as messages } from "@shared/i18n/uk.core";
-import {
-  safeReadStringSS,
-  safeWriteSS,
-  safeRemoveSS,
-  webKVStore,
-} from "@shared/lib/storage/storage";
+import { webKVStore } from "@shared/lib/storage/storage";
 
 // Діалог «є незбережені записи» — лише за потреби, поза eager-чанком
 // (`apps/web/AGENTS.md § Bundle budget`). Власний файл без `@sergeant/shared`.
@@ -108,59 +107,6 @@ const UnsyncedLossDialog = lazy(() => import("./UnsyncedLossDialog"));
  * typecheck і юніти цю поломку не бачать.
  */
 const SYNC_ORIGIN_DEVICE_ID_KEY = "sync_origin_device_id_v1";
-
-// WF-60 OAuth signup attribution — `signIn.social` full-page-redirects to the
-// provider, so `loginWithGoogle`/`loginWithApple` never resolve on success and
-// can't fire `SIGNUP_COMPLETED` themselves (see their JSDoc). We stash which
-// provider button was pressed in sessionStorage right before the redirect —
-// together with the timestamp of that redirect — then resolve signup-vs-login
-// after the callback lands back on `/`: Better Auth stamps `createdAt` once, at
-// row insert, so an account created no earlier than the redirect we just made
-// is by definition an account this redirect created, while a repeat login's
-// `createdAt` predates it by however long the account has existed. The flag is
-// read-once (removed unconditionally) so a login that merely follows an
-// earlier abandoned signup attempt can't misfire on a later real login.
-const PENDING_OAUTH_PROVIDER_KEY = "sergeant.auth.pendingOAuthProvider";
-
-// The account counts as created *by this redirect* if its `createdAt` is not
-// older than the moment we left for the provider. Anchoring to the redirect
-// start rather than to `Date.now()` keeps slow flows honest — 2FA, account
-// chooser or a distracted user can stretch an OAuth round-trip well past any
-// fixed "recent enough" window, and a missed signup here is exactly the
-// undercount this whole fix exists to remove.
-//
-// The tolerance absorbs client/server clock skew only: `createdAt` is stamped
-// by the server, the redirect timestamp by the browser. It is deliberately not
-// a "recency" budget — widening it does not make a stale login look fresh,
-// because a repeat login's account is older by days, not minutes.
-const OAUTH_CLOCK_SKEW_TOLERANCE_MS = 10 * 60 * 1000;
-
-function markPendingOAuthProvider(provider: "google" | "apple"): void {
-  safeWriteSS(PENDING_OAUTH_PROVIDER_KEY, `${provider}:${Date.now()}`);
-}
-
-function consumePendingOAuthSignup(createdAt: string | null): void {
-  const raw = safeReadStringSS(PENDING_OAUTH_PROVIDER_KEY);
-  safeRemoveSS(PENDING_OAUTH_PROVIDER_KEY);
-  if (!raw) return;
-
-  const sep = raw.lastIndexOf(":");
-  const provider = sep === -1 ? raw : raw.slice(0, sep);
-  if (provider !== "google" && provider !== "apple") return;
-
-  // Pre-timestamp flags (written by an older build still in a live tab) fall
-  // back to "now" so an in-flight upgrade degrades to the previous behaviour
-  // instead of dropping the event outright.
-  const startedAtMs = sep === -1 ? Date.now() : Number(raw.slice(sep + 1));
-  if (!Number.isFinite(startedAtMs)) return;
-
-  if (!createdAt) return;
-  const createdAtMs = new Date(createdAt).getTime();
-  if (Number.isNaN(createdAtMs)) return;
-
-  if (createdAtMs < startedAtMs - OAUTH_CLOCK_SKEW_TOLERANCE_MS) return;
-  trackEvent(ANALYTICS_EVENTS.SIGNUP_COMPLETED, { method: provider });
-}
 
 /**
  * AuthContext — єдине джерело правди «хто я» для веб-додатку.
@@ -758,6 +704,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (email: string, password: string, name: string) => {
       setAuthError(null);
       try {
+        const startedAt = Date.now();
         const result = await signUp.email({ email, password, name });
         if (result?.error) {
           setAuthError(
@@ -765,18 +712,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
           );
           return false;
         }
-        // WF-60 growth funnel рахує цю подію як перехід
-        // visit → signup. Fire-and-forget — `trackEvent` ловить власні
-        // помилки і ніколи не кидає. Викликаємо до `invalidateMe`, щоб
-        // ивент полетів навіть якщо рефетч `me` зависне.
-        trackEvent(ANALYTICS_EVENTS.SIGNUP_COMPLETED, { method: "email" });
-        // sec-46: без токена сесії немає. Повторна реєстрація зайнятої
-        // адреси відповідає так само, тож нічого не розрізняємо і не
-        // кличемо `me`: людина входить кліком у листі. Анонімні дані
-        // лишаються на пристрої і переносяться при першому вході. Подія
-        // вище тут рахує і повтор зайнятої адреси: клієнт за задумом не
-        // відрізняє його від нової реєстрації.
-        if (!result?.data?.token) return "check-email";
+        // sec-46: the opaque reply can also mean an existing address. Only
+        // the first live profile after identification can confirm a signup.
+        const pending = !result?.data?.token;
+        rememberEmailRequest(startedAt, pending);
+        if (pending) return "check-email";
         pendingSignOut.clearPendingSignOut();
         setSignedOut(false);
         await invalidateMe();
@@ -1001,13 +941,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
         logger.warn("[auth.identify] swSetActiveUser failed", err),
       );
     } else if (currentId && sessionUser && currentId !== prevId) {
-      // WF-60: resolve any pending OAuth signup attribution now that `me`
-      // has resolved post-redirect — see `consumePendingOAuthSignup` JSDoc.
-      consumePendingOAuthSignup(sessionUser.createdAt ?? null);
       // `IdentifyTraits` має index-signature `[key: string]: unknown`,
       // тому присвоюється до `Record<string, unknown>` без касту.
       // Типи трейтів захищає сам `buildIdentifyTraits`.
       identifyPostHogUser(currentId, buildIdentifyTraits(sessionUser));
+      // A signup must share the identity used for subsequent record events.
+      attributeSignup(sessionUser.createdAt, sessionUser.emailVerified);
       lastIdentifiedUserIdRef.current = currentId;
       // Audit 03 / Decision #2 (C): partition SW cache keys per user.
       // Fire-and-forget; SW зберігає ключ у `sw-meta`, а при `anon` кеш /api

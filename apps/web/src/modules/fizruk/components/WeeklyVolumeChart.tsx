@@ -3,6 +3,7 @@
  * Status: Active — updated with #1 scrub + #2 goal line + `isLoading` skeleton
  */
 import { useRef, useMemo } from "react";
+import { messages } from "@shared/i18n/uk";
 import { Measure } from "@shared/components/ui/Measure";
 import { cn } from "@shared/lib/ui/cn";
 import { EmptyState } from "@shared/components/ui/EmptyState";
@@ -139,7 +140,7 @@ export function WeeklyVolumeChart({
           compact
           className="rounded-panel border border-dashed border-line bg-panelHi/50"
           title="Поки без обʼєму за тиждень"
-          description="Заверши тренування з силовими підходами, і тут зʼявиться обʼєм (кг×повт) по днях."
+          description={messages.fizruk.weeklyVolumeEmpty}
         />
       </div>
     );
@@ -201,6 +202,9 @@ export function WeeklyVolumeChart({
           )}
         </span>
       </div>
+      <p className="text-style-body text-muted mb-2">
+        {messages.fizruk.weeklyVolumeHint}
+      </p>
       {/*
         Підписи осей — HTML поверх SVG, а не <text>: viewBox стискається до
         ширини картки, і 12px у координатах давали ~8-11px на екрані.

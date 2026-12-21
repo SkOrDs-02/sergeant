@@ -4,6 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { CrossModuleLinkCard } from "./CrossModuleLinkCard";
+import * as analytics from "../observability/analytics";
+import {
+  __resetAnalyticsConsentForTests,
+  setAnalyticsConsent,
+} from "../observability/analyticsConsent";
 import { MIN_N, REPEATING_R, STABLE_N } from "./crossModuleLinkTiers";
 import { REQUIRED_CONSECUTIVE_CHECKS } from "./crossModuleLinkHistory";
 
@@ -82,12 +87,50 @@ describe("CrossModuleLinkCard — перевірка доказів", () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
+    __resetAnalyticsConsentForTests();
+    vi.restoreAllMocks();
   });
 
   const days = [
     { key: "2026-08-03", valueA: "1,5", valueB: "380" },
     { key: "2026-08-02", valueA: "1,0", valueB: "520" },
   ];
+
+  it.each([true, false])(
+    "оцінка %s після перегляду днів не містить самих даних",
+    async (helpful) => {
+      const user = userEvent.setup();
+      const track = vi
+        .spyOn(analytics, "trackEvent")
+        .mockImplementation(() => {});
+      setAnalyticsConsent(true);
+      render(
+        <CrossModuleLinkCard
+          poleA={poleA}
+          poleB={poleB}
+          observations={STABLE_N}
+          strength={0.62}
+          checks={REPEATED}
+          days={days}
+        />,
+      );
+      expect(screen.queryByText("Це порівняння допомогло?")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Показати ці дні" }));
+      await user.click(
+        screen.getByRole("button", {
+          name: helpful ? "Так, допомогло" : "Ні, не допомогло",
+        }),
+      );
+      expect(screen.getByText("Дякую за оцінку.")).toHaveFocus();
+      expect(track).toHaveBeenCalledExactlyOnceWith("cross_module_link_rated", {
+        helpful,
+      });
+      await user.click(screen.getByRole("button", { name: "Сховати" }));
+      await user.click(screen.getByRole("button", { name: "Показати ці дні" }));
+      expect(screen.getByText("Дякую за оцінку.")).toBeInTheDocument();
+      expect(screen.queryByText("Це порівняння допомогло?")).toBeNull();
+    },
+  );
 
   it("дні сховані, поки не попросили, і показуються після тапу", async () => {
     const user = userEvent.setup();
@@ -107,6 +150,7 @@ describe("CrossModuleLinkCard — перевірка доказів", () => {
     const toggle = screen.getByRole("button", { name: "Показати ці дні" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
+    expect(screen.queryByText("Це порівняння допомогло?")).toBeNull();
 
     expect(screen.getByText("3 серп")).toBeInTheDocument();
     expect(screen.getByText("2 серп")).toBeInTheDocument();

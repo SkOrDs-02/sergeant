@@ -8,7 +8,7 @@
   "timezone": "Europe/Kyiv",
   "events_contract": {
     "signup_completed": {
-      "payload": { "method": "email | google" },
+      "payload": { "method": "email | google | apple" },
       "fired_by": "apps/web/src/core/auth/AuthContext.tsx",
       "introduced_by": "PR-06 (#1983)"
     },
@@ -57,6 +57,14 @@
       },
       "fired_by": "тап «Увійти» в LocalOnlyDataBanner (web) / SoftAuthPromptCard (mobile)",
       "introduced_by": "рішення власника 2026-11-17 (web: банер локальних даних замість SoftAuthPromptCard)"
+    },
+    "signup_email_pending": {
+      "payload": {},
+      "fired_by": "apps/web/src/core/auth/signupAttribution.ts"
+    },
+    "cross_module_link_rated": {
+      "payload": { "helpful": "boolean" },
+      "fired_by": "apps/web/src/core/insights/CrossModuleLinkCard.tsx"
     }
   },
   "super_properties": ["platform", "is_capacitor", "environment"],
@@ -251,6 +259,23 @@
         "kind": "HogQLQuery",
         "query": "SELECT toDate(timestamp) AS day, properties.environment AS environment, uniq(distinct_id) AS active_users, countIf(event = 'signup_completed') AS signups, countIf(event = 'hubchat_message_sent') AS hubchat_messages FROM events WHERE timestamp >= now() - INTERVAL 14 DAY GROUP BY day, environment ORDER BY day, environment"
       }
+    },
+    {
+      "key": "entry-and-link-reach",
+      "name": "Meaningful activity by identity and environment (30 days)",
+      "name_uk": "Від візиту до корисного порівняння за 30 днів",
+      "description_uk": "Кожен ідентифікатор рахується раз на стовпець, окремо за середовищем і станом входу. Повтор — записи у два різні дні за Києвом. Користь — хоча б одна відповідь «Так» після перегляду днів. Стовпці незалежні, один відвідувач може бути у двох рядках. Це не конверсія.",
+      "type": "hogql",
+      "size": "wide",
+      "description": "Separate anonymous and identified activity, confirmed records on different Kyiv days, and explicit votes on comparisons.",
+      "rationale": "Separate profiles from repeated events and a helpful vote from a mere impression.",
+      "targets": {
+        "Data quality": "Repeated visits, votes and same-day records must not inflate reach."
+      },
+      "query": {
+        "kind": "HogQLQuery",
+        "query": "WITH journeys AS ( SELECT coalesce(properties.environment, 'unknown') AS env, multiIf(toString(properties.$is_identified) = 'true', 'identified', toString(properties.$is_identified) = 'false', 'anonymous', 'unknown') AS identity_state, distinct_id, countIf(event = '$pageview') AS views, countIf(event = 'signup_email_pending') AS waiting, countIf(event = 'signup_completed') AS registrations, uniqExactIf(toDate(timestamp, 'Europe/Kyiv'), event IN ('expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished') OR (event = 'routine_habit_checked' AND properties.state = 'done' AND coalesce(properties.source, '') != 'auto')) AS entry_days, countIf(event = 'cross_module_link_rated') AS votes, countIf(event = 'cross_module_link_rated' AND toString(properties.helpful) = 'true') AS positive FROM events WHERE timestamp >= now() - INTERVAL 30 DAY AND event IN ('$pageview', 'signup_email_pending', 'signup_completed', 'expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished', 'routine_habit_checked', 'cross_module_link_rated') GROUP BY env, identity_state, distinct_id ) SELECT env, identity_state, countIf(views > 0) AS visited, countIf(waiting > 0) AS pending_email, countIf(registrations > 0) AS registered, countIf(entry_days > 0) AS recorded, countIf(entry_days > 1) AS returned, countIf(votes > 0) AS rated, countIf(positive > 0) AS found_helpful FROM journeys GROUP BY env, identity_state ORDER BY env, identity_state"
+      }
     }
   ],
   "alerts": [
@@ -294,7 +319,8 @@
       { "panel": "auth-prompt-funnel", "row": 5, "width": "half" },
       { "panel": "retention-d1-d7-d30", "row": 6, "width": "full" },
       { "panel": "funnel-zeroes-canary", "row": 7, "width": "full" },
-      { "panel": "traffic-by-environment", "row": 8, "width": "full" }
+      { "panel": "traffic-by-environment", "row": 8, "width": "full" },
+      { "panel": "entry-and-link-reach", "row": 9, "width": "full" }
     ]
   }
 }

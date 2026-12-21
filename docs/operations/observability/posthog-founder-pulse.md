@@ -61,12 +61,14 @@ funnel breakdown, D1/D7/D30 retention, activation rate, new-MRR і
 
 Усі панелі читають **тільки** з канонічного реєстру в [`analyticsEvents.ts`](../../../packages/shared/src/lib/analyticsEvents.ts). Імена заморожено.
 
-| Event                    | Fired by                                                                                                                                                                                                  | Required payload                                                                                                                                                                                                           | Idempotency                                                                            | Introduced by                                               |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `signup_completed`       | [`AuthContext.tsx`](../../../apps/web/src/core/auth/AuthContext.tsx) (після успішного `signUpEmail`)                                                                                                      | `method: "email" \| "google"`                                                                                                                                                                                              | none (single-shot per signup)                                                          | [PR #1983](https://github.com/Skords-01/Sergeant/pull/1983) |
-| `onboarding_completed`   | [`WelcomeScreen.tsx`](../../../apps/web/src/core/app/WelcomeScreen.tsx) after module selection and consent                                                                                                | `intent: "preset_picker"`, `picksCount: number`                                                                                                                                                                            | `hub_onboarding_completed_v1` KV flag (once per account)                               | [PR #2566](https://github.com/Skords-01/Sergeant/pull/2566) |
-| `first_action_completed` | [`firstRealEntry.ts`](../../../packages/shared/src/lib/firstRealEntry.ts) `detectFirstActionCompletedPerModule()`                                                                                         | `module: "finyk" \| "fizruk" \| "routine" \| "nutrition"`                                                                                                                                                                  | `hub_first_action_completed_v1:<module>` KV flag (once per module per account)         | [PR #2025](https://github.com/Skords-01/Sergeant/pull/2025) |
-| `subscription_started`   | [`stripeLifecycle.ts`](../../../apps/server/src/modules/billing/stripeLifecycle.ts) `emitSubscriptionStarted` (виклик із [`stripeWebhook.ts`](../../../apps/server/src/modules/billing/stripeWebhook.ts)) | `plan: string`, `cadence: "monthly" \| "yearly"`, `source: "stripe_webhook"`, `status: string`, `price_cents: number`, `currency: string`, `$revenue: number`, `stripe_event_id: string`, `stripe_subscription_id: string` | PostHog dedupe via `uuid = event.id` + DB `stripe_webhook_events.event_id` (двошарово) | [PR #2525](https://github.com/Skords-01/Sergeant/pull/2525) |
+| Event                     | Fired by                                                                                                                                                                                                  | Required payload                                                                                                                                                                                                           | Idempotency                                                                            | Introduced by                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `signup_email_pending`    | signupAttribution.ts                                                                                                                                                                                      | без полів                                                                                                                                                                                                                  | відповідь без сесії                                                                    | 2026-12-21                                                  |
+| `cross_module_link_rated` | CrossModuleLinkCard.tsx                                                                                                                                                                                   | helpful (boolean)                                                                                                                                                                                                          | одна відповідь до закриття картки                                                      | 2026-12-21                                                  |
+| `signup_completed`        | [`AuthContext.tsx`](../../../apps/web/src/core/auth/AuthContext.tsx) (після ідентифікації нового профілю)                                                                                                 | `method: "email" \| "google" \| "apple"`                                                                                                                                                                                   | none (single-shot per signup)                                                          | [PR #1983](https://github.com/Skords-01/Sergeant/pull/1983) |
+| `onboarding_completed`    | [`WelcomeScreen.tsx`](../../../apps/web/src/core/app/WelcomeScreen.tsx) after module selection and consent                                                                                                | `intent: "preset_picker"`, `picksCount: number`                                                                                                                                                                            | `hub_onboarding_completed_v1` KV flag (once per account)                               | [PR #2566](https://github.com/Skords-01/Sergeant/pull/2566) |
+| `first_action_completed`  | [`firstRealEntry.ts`](../../../packages/shared/src/lib/firstRealEntry.ts) `detectFirstActionCompletedPerModule()`                                                                                         | `module: "finyk" \| "fizruk" \| "routine" \| "nutrition"`                                                                                                                                                                  | `hub_first_action_completed_v1:<module>` KV flag (once per module per account)         | [PR #2025](https://github.com/Skords-01/Sergeant/pull/2025) |
+| `subscription_started`    | [`stripeLifecycle.ts`](../../../apps/server/src/modules/billing/stripeLifecycle.ts) `emitSubscriptionStarted` (виклик із [`stripeWebhook.ts`](../../../apps/server/src/modules/billing/stripeWebhook.ts)) | `plan: string`, `cadence: "monthly" \| "yearly"`, `source: "stripe_webhook"`, `status: string`, `price_cents: number`, `currency: string`, `$revenue: number`, `stripe_event_id: string`, `stripe_subscription_id: string` | PostHog dedupe via `uuid = event.id` + DB `stripe_webhook_events.event_id` (двошарово) | [PR #2525](https://github.com/Skords-01/Sergeant/pull/2525) |
 
 **Super-properties** (`posthog.register`, [`apps/web/src/core/observability/posthog.ts`](../../../apps/web/src/core/observability/posthog.ts)):
 
@@ -85,7 +87,7 @@ funnel breakdown, D1/D7/D30 retention, activation rate, new-MRR і
 
 ---
 
-## 3. Сім панелей дашборду
+## 3. Панелі дашборду
 
 Усі HogQL-запити нижче — це нормативний текст. Manifest у `ops/posthog/dashboards/founder-pulse.json` містить байт-у-байт ті самі стрінги в `panels[].query.query`. **Розсинхронізація → fail-the-PR через manual review.**
 
@@ -294,9 +296,15 @@ ORDER BY day, environment
 
 ---
 
+### 3.9 Повторні записи й оцінка порівнянь
+
+Панель `entry-and-link-reach` у [Founder Pulse](https://eu.posthog.com/project/167740/dashboard/777283) рахує окремі `distinct_id` за останні 30 днів у кожному середовищі й стані входу. Відвідування, запит листа, перший запис у вікні, записи у два різні київські дні та позитивна оцінка дають максимум по одиниці на ідентифікатор у рядку. Анонімні та ідентифіковані рядки не додаємо. Це охоплення за наявної згоди. Порядок кроків не гарантований.
+
+`signup_email_pending` позначає однакову відповідь без сесії для нової й зайнятої адреси. `signup_completed` для пошти потребує живого профілю, створеного під час запиту, та підтвердження адреси, якщо лист був потрібен. Час запиту зберігається в браузері без адреси. Маркер одноразовий, після доби не зараховується. Інший пристрій, розбіжність годинників або недоступність сховища можуть занижувати атрибуцію. `cross_module_link_rated` передає тільки `helpful`. Позитивна відповідь означає заявлену користь, а не перевірену правильність рішення.
+
 ## 4. Umbrella dashboard
 
-`Dashboards → Founder Pulse` (id TBD, заповнити після першого імпорту) пінить:
+Порядок у маніфесті. Фактичне розташування у PostHog може відрізнятись. Стан на 21.12.2026. Панелі §3.4 і §3.6 оновлено через API, решта раніше опублікованих панелей лишилися на місці.
 
 | Row | Tile                                                             | Width |
 | --- | ---------------------------------------------------------------- | ----- |
@@ -305,9 +313,11 @@ ORDER BY day, environment
 | 3   | §3.3 WF-60 activation funnel per module                          | full  |
 | 4   | §3.4 Activation rate (D1)                                        | half  |
 | 4   | §3.5 New subscriptions — count + new MRR                         | half  |
-| 5   | §3.6 Cohort retention — D1 / D7 / D30                            | full  |
-| 6   | §3.7 Funnel ZEROES canary                                        | full  |
-| 7   | §3.8 Traffic by environment — prod vs beta                       | full  |
+| 5   | auth-prompt-funnel (лише маніфест)                               | half  |
+| 6   | §3.6 Повернення до записів D1 / D7 / D30                         | full  |
+| 7   | §3.7 Перевірка нулів                                             | full  |
+| 8   | §3.8 Трафік за середовищем (лише маніфест)                       | full  |
+| 9   | §3.9 Повторні записи й оцінка порівнянь                          | full  |
 
 **Refresh cadence:** PostHog default (30 хв). On-call ротується через umbrella під час morning standup.
 
@@ -352,7 +362,7 @@ PostHog → **Alerts** (subscriptions, Telegram-mirror через server-side di
 
 ## 7. Open questions / TODOs
 
-- **Auto-import.** Manifest у `ops/posthog/dashboards/founder-pulse.json` — portable shape. Зараз — manual import via PostHog UI. Auto-import (CLI) — окремий PR під [PR-11 з pr-plan-2026-05](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/planning/archive/pr-plan-2026-05.md) (WF-16 розширення або новий планований скрипт `scripts/posthog/import-dashboard` (`.mjs`)).
+- Імпорт доступний через pnpm posthog:import. Перед оновленням перевір список змін у режимі --dry-run.
 - **Mobile parity.** Поки `apps/mobile` не пише в PostHog (планується в [`ftux-sprint-plan.md` §2 S0.3](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/01-product/launch/archive/product-os/ftux-sprint-plan.md#2-sprint-0--analytics-live-1-тиждень)), усі панелі представляють **web-only** користувачів. Super-property `platform` уже зареєстрована, тож insights почнуть segmenting cleanly щойно mobile приземлиться без правок dashboard.
 - **MRR з renewals/cancellations.** `SUBSCRIPTION_CANCELED` / `SUBSCRIPTION_RENEWED` уже емітяться з [`stripeLifecycle.ts`](../../../apps/server/src/modules/billing/stripeLifecycle.ts) (`emitSubscriptionRenewed` / `emitSubscriptionCanceled`, викликаються з `stripeWebhook.ts`), але §3.5 досі показує **new-MRR contribution**, не cumulative active-MRR — панель не оновлювали. Відкритий крок: додати §3.6.5 cumulative-MRR панель і апдейтити targets.
 - **A/B testing.** Sprint 5 (goal-first wizard з `ftux-sprint-plan.md`) вводить feature flags. Коли це лендиться — додати §3.8 insight, що breaks down §3.2 by активним variant.
@@ -621,7 +631,7 @@ curl -X PATCH "https://eu.posthog.com/api/projects/167740/" \
 Те саме варто зробити для `dev serg` (id `167756`), інакше preview і прод
 рахуватимуть добу по-різному.
 
-**Після зміни перевірити:** 7 панелей дашборда `777283` відкриваються без
+**Після зміни перевірити:** усі панелі дашборда `777283` відкриваються без
 помилок; наступний нічний прогін WF-60 і WF-63 не впав і поклав рівно один
 рядок; `snapshotDate` у Telegram-звіті збігається з добою, за яку прийшли
 числа.

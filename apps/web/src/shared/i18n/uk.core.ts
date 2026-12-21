@@ -162,6 +162,8 @@ export const coreMessages = {
       cannotRenderPage: "Не вдалось показати сторінку",
       sectionFailed: "Цей блок не відкрився, решта модуля працює.",
       moduleFailed: "Помилка в модулі",
+      moduleOffline:
+        "Модуль не завантажився без мережі. Віднови зʼєднання й перезавантаж сторінку.",
       backToModulePicker: "До вибору модуля",
       requestIdLabel: "Код помилки:",
       copyRequestId: "Копіювати",

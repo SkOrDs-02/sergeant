@@ -87,7 +87,7 @@ export function ModuleShell({
         ref={mainRef}
         className={cn(moduleAnimClass, "h-full flex flex-col outline-none")}
       >
-        <ModuleErrorBoundary onBackToHub={goToHub}>
+        <ModuleErrorBoundary moduleId={moduleId} onBackToHub={goToHub}>
           {children}
         </ModuleErrorBoundary>
       </Tag>

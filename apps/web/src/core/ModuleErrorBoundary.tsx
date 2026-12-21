@@ -8,8 +8,10 @@ import {
 } from "./observability/requestId";
 import { trackEvent, ANALYTICS_EVENTS } from "./observability/analytics";
 import { isChunkLoadError, reloadOnceForChunkError } from "./lib/chunkReload";
+import type { HubModuleId } from "@shared/lib/modules/hubNav";
 
 interface ModuleErrorBoundaryProps {
+  moduleId?: HubModuleId;
   onBackToHub: () => void;
   children?: ReactNode;
 }
@@ -54,12 +56,23 @@ export default class ModuleErrorBoundary extends Component<
   }
 
   override componentDidCatch(error: Error) {
+    const chunk = isChunkLoadError(error);
+    const offline = navigator.onLine === false;
+    try {
+      trackEvent(ANALYTICS_EVENTS.MODULE_LOAD_FAILED, {
+        module: this.props.moduleId ?? "unknown",
+        reason: chunk ? "chunk" : "render",
+        offline,
+      });
+    } catch {
+      // Recovery must still work if telemetry is unavailable.
+    }
     // Авто-відновлення: одне охоронюване перезавантаження підтягує свіжий
     // HTML і хеші чанків. Коли guard відмовляє — render() дає ручну кнопку.
     // Гейт незбереженого вводу вимкнено (data-45): `getDerivedStateFromError`
     // уже підмінив дерево модуля карткою помилки, форма зникла, і відмова не
     // повернула б її, а лише лишила б ручне «Перезавантажити».
-    if (isChunkLoadError(error)) {
+    if (chunk && !offline) {
       reloadOnceForChunkError(undefined, { guardUnsavedInput: false });
     }
   }
@@ -127,7 +140,9 @@ export default class ModuleErrorBoundary extends Component<
             </svg>
           </div>
           <p className="text-style-body text-muted mb-2 text-center">
-            {messages.errors.generic.moduleFailed}
+            {isChunkError && navigator.onLine === false
+              ? messages.errors.generic.moduleOffline
+              : messages.errors.generic.moduleFailed}
           </p>
           {import.meta.env.DEV && (
             <pre className="text-style-code text-danger-strong dark:text-danger mb-6 max-w-lg w-full overflow-auto whitespace-pre-wrap wrap-break-word">
