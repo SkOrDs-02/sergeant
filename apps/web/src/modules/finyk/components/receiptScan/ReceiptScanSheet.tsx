@@ -132,11 +132,6 @@ export function ReceiptScanSheet({
   const [batchCapNote, setBatchCapNote] = useState<string | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [processing, setProcessing] = useState<ScanStatusState>(RECOGNIZING);
-  // Попередження «Куди їде фото» (рішення власника 2026-07-26, гейт за
-  // зразком Харчування 2026-08-13): доки його не підтверджено, вибір фото
-  // нічого не відправляє, а лишає файли тут і чекає тапу «Зрозуміло,
-  // аналізувати». Читаємо ту саму пару safeReadLS/safeWriteLS, що й нотіс.
-  const [privacyAcked, setPrivacyAcked] = useState(readFinykPhotoPrivacyAck);
   const [pendingPhotos, setPendingPhotos] = useState<File[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
@@ -271,37 +266,22 @@ export function ReceiptScanSheet({
     void bulkReceipts.startFiles(files);
   };
 
-  // Гейт приватності: до ack фото нікуди не їде (ні vision, ні пачка).
-  const handleFileSelected = (file: File) => {
-    if (!privacyAcked) {
-      setFlowError(null);
-      setPendingPhotos([file]);
-      setStage("choose");
-      return;
-    }
-    void analyzeSingleFile(file);
+  const analyzePhotos = (files: File[]) => {
+    const first = files[0];
+    if (!first) return;
+    if (files.length === 1) void analyzeSingleFile(first);
+    else analyzeBatch(files);
   };
 
-  const handleBatchSelected = (files: File[]) => {
-    if (!privacyAcked) {
+  const handlePhotosSelected = (files: File[]) => {
+    if (!files.length) return;
+    if (!readFinykPhotoPrivacyAck("receipt")) {
       setFlowError(null);
       setPendingPhotos(files);
       setStage("choose");
       return;
     }
-    analyzeBatch(files);
-  };
-
-  // Тап «Зрозуміло, аналізувати»: аналіз іде для вже вибраних файлів, без
-  // повторного вибору.
-  const handlePrivacyAck = () => {
-    setPrivacyAcked(true);
-    const pending = pendingPhotos;
-    setPendingPhotos(null);
-    const first = pending?.[0];
-    if (!pending || !first) return;
-    if (pending.length === 1) void analyzeSingleFile(first);
-    else analyzeBatch(pending);
+    analyzePhotos(files);
   };
 
   // Повний review одного чека пачки: живий лише поки item існує і ще
@@ -405,26 +385,31 @@ export function ReceiptScanSheet({
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          const first = files[0];
-          if (!first) return;
-          if (files.length === 1) handleFileSelected(first);
-          else handleBatchSelected(files);
+          handlePhotosSelected(files);
         }}
         className="sr-only"
         aria-label="Завантажити фото чеків"
       />
 
-      {stage === "choose" && (
+      {stage === "choose" && pendingPhotos && (
+        <FinykPhotoPrivacyNotice
+          kind="receipt"
+          files={pendingPhotos.slice(0, BATCH_RECEIPTS_MAX_FILES)}
+          onReplace={() => fileInputRef.current?.click()}
+          onCancel={() => setPendingPhotos(null)}
+          onAck={() => {
+            setPendingPhotos(null);
+            analyzePhotos(pendingPhotos);
+          }}
+        />
+      )}
+      {stage === "choose" && !pendingPhotos && (
         <div className="space-y-3">
           {flowError && (
             <p className="text-style-caption text-danger-strong dark:text-danger">
               {flowError}
             </p>
           )}
-          <FinykPhotoPrivacyNotice
-            onAck={handlePrivacyAck}
-            blockingAnalysis={pendingPhotos !== null}
-          />
           {DPS_QR_SCAN_ENABLED && (
             <Button
               variant="solid"

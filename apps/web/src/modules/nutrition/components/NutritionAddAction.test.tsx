@@ -25,7 +25,10 @@ function meal(id: string, mealType: Meal["mealType"], kcal: number): Meal {
   };
 }
 
-function setup(nutritionLog: NutritionLog) {
+function setup(
+  nutritionLog: NutritionLog,
+  activePage: "start" | "log" = "start",
+) {
   const log = {
     nutritionLog,
     getActiveDate: () => "2026-11-18",
@@ -37,7 +40,7 @@ function setup(nutritionLog: NutritionLog) {
   const onOpenAt = vi.fn();
   render(
     <NutritionAddAction
-      activePage="start"
+      activePage={activePage}
       log={log}
       pantryItems={[]}
       toast={toast}
@@ -46,7 +49,9 @@ function setup(nutritionLog: NutritionLog) {
       onQuickAdd={onQuickAdd}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+  const add = screen.getByRole("button", { name: "Додати" });
+  expect(add).toHaveTextContent("Додати");
+  fireEvent.click(add);
   return { log, toast, onQuickAdd, onOpenAt };
 }
 
@@ -57,23 +62,33 @@ describe("NutritionAddAction", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("«Як учора» бере вчорашню вечерю (тип за годинником) і копіює її в день", () => {
-    const { log, toast } = setup({
-      "2026-11-17": {
-        meals: [meal("Омлет", "breakfast", 310), meal("Лосось", "dinner", 655)],
-      },
-      "2026-11-18": { meals: [meal("Йогурт", "breakfast", 118)] },
-    });
-    expect(screen.getByText("Лосось · 655 ккал")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Як учора/ }));
-    expect(log.handleCopyMeals).toHaveBeenCalledWith(
-      [expect.objectContaining({ id: "Лосось" })],
-      "2026-11-18",
-      "dinner",
-    );
-    expect(toast.show).toHaveBeenCalled();
-    expect(screen.queryByRole("dialog", { name: "Додати" })).toBeNull();
-  });
+  it.each(["start", "log"] as const)(
+    "%s: «Додати» → «Як учора» копіює вчорашню вечерю за два натискання",
+    (page) => {
+      const { log, toast } = setup(
+        {
+          "2026-11-17": {
+            meals: [
+              meal("Омлет", "breakfast", 310),
+              meal("Лосось", "dinner", 655),
+            ],
+          },
+          "2026-11-18": { meals: [meal("Йогурт", "breakfast", 118)] },
+        },
+        page,
+      );
+      expect(screen.getByText("Лосось · 655 ккал")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Як учора/ }));
+      expect(log.handleCopyMeals).toHaveBeenCalledTimes(1);
+      expect(log.handleCopyMeals).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: "Лосось" })],
+        "2026-11-18",
+        "dinner",
+      );
+      expect(toast.show).toHaveBeenCalled();
+      expect(screen.queryByRole("dialog", { name: "Додати" })).toBeNull();
+    },
+  );
 
   it("чип «Нещодавні» записує одним тапом, без типу (його дасть годинник)", () => {
     const { onQuickAdd } = setup({

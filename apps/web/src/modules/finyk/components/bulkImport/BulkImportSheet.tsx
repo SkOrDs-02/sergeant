@@ -181,10 +181,6 @@ export function BulkImportSheet({
   const [mapperHeaders, setMapperHeaders] = useState<string[]>([]);
   const [mapperSampleRows, setMapperSampleRows] = useState<string[][]>([]);
   const [processing, setProcessing] = useState<ScanStatusState | null>(null);
-  // Попередження «Куди їде фото» (рішення власника 2026-07-26): доки його
-  // не підтверджено, скрін нікуди не їде, а чекає тапу в нотісі. Див.
-  // `ReceiptScanSheet` — той самий гейт і той самий ключ.
-  const [privacyAcked, setPrivacyAcked] = useState(readFinykPhotoPrivacyAck);
   const [pendingScreenshot, setPendingScreenshot] = useState<File | null>(null);
 
   // Підказку категорії від сервера приймаємо лише коли пікер справді має
@@ -288,7 +284,7 @@ export function BulkImportSheet({
   };
 
   const handleScreenshotSelected = (file: File) => {
-    if (!privacyAcked) {
+    if (!readFinykPhotoPrivacyAck("bank")) {
       setFlowError(null);
       setPendingScreenshot(file);
       return;
@@ -298,7 +294,6 @@ export function BulkImportSheet({
 
   // Тап «Зрозуміло, аналізувати»: аналіз іде для вже вибраного скріна.
   const handlePrivacyAck = () => {
-    setPrivacyAcked(true);
     const pending = pendingScreenshot;
     setPendingScreenshot(null);
     if (pending) void analyzeScreenshot(pending);
@@ -481,6 +476,7 @@ export function BulkImportSheet({
       />
       <input
         ref={csvInputRef}
+        disabled={!!pendingScreenshot}
         type="file"
         accept={IMPORT_STATEMENT_FILE_ACCEPT}
         onChange={(e) => {
@@ -498,12 +494,17 @@ export function BulkImportSheet({
         </p>
       )}
 
-      {stage === "choose" && (
+      {stage === "choose" && pendingScreenshot && (
+        <FinykPhotoPrivacyNotice
+          kind="bank"
+          files={[pendingScreenshot]}
+          onReplace={() => screenshotInputRef.current?.click()}
+          onCancel={() => setPendingScreenshot(null)}
+          onAck={handlePrivacyAck}
+        />
+      )}
+      {stage === "choose" && !pendingScreenshot && (
         <div className="space-y-3">
-          <FinykPhotoPrivacyNotice
-            onAck={handlePrivacyAck}
-            blockingAnalysis={pendingScreenshot !== null}
-          />
           <Button
             variant="solid"
             className="w-full"

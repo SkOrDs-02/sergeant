@@ -352,6 +352,32 @@ describe("Transactions: IW1", () => {
     expect(toggle).toHaveBeenCalledWith("tx-today");
   });
 
+  it("повтор витрати з рядка відкриває заповнену форму без запису, в режимі вибору дія зникає", () => {
+    const onDuplicate = vi.fn();
+    const addManualExpense = vi.fn();
+    renderTransactions({
+      mono: { realTx: [TODAY_SILPO] },
+      storage: {
+        manualExpenses: [MANUAL_A, { ...MANUAL_B, kind: "income" }],
+        txTags: { manual_ma: ["Ринок"] },
+        addManualExpense,
+      },
+      onDuplicateManualExpense: onDuplicate,
+    });
+    expect(
+      screen.getAllByRole("button", { name: /Повторити витрату/ }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Повторити витрату.*Ринок А/ }),
+    );
+    expect(onDuplicate).toHaveBeenCalledWith(MANUAL_A, ["Ринок"]);
+    expect(addManualExpense).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Вибрати/ }));
+    expect(
+      screen.queryByRole("button", { name: /Повторити витрату/ }),
+    ).toBeNull();
+  });
+
   it("«Дублювати» зʼявляється лише для одного ручного запису й за наявного колбека", () => {
     const onDuplicate = vi.fn();
     renderTransactions({

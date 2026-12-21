@@ -14,10 +14,8 @@
  * названа явно: лінія цілі, а без цілі — підписана стеля «макс N».
  *
  * Цифра дня показується для ОДНОГО вибраного дня в підрядку, а не для всіх
- * семи. Патерн дзеркалить `core/hub/NutritionCard.tsx` (`BarChart`) — там
- * той самий tap-to-select із `data-compact`: сім колонок фізично не можуть
- * бути по 44px на 360px-екрані, і саме для таких щільних cells існує
- * опт-аут із `apps/web/src/styles/mobile.css`.
+ * семи. На телефоні віддаємо графіку по 8 px з обох полів картки,
+ * щоб на ширині 360 px залишалось місце для семи кнопок по 44 px.
  */
 import { useMemo, useState } from "react";
 import { Card } from "@shared/components/ui/Card";
@@ -123,7 +121,7 @@ export function WeekKcalCard({
   }
 
   return (
-    <Card as="section" padding="md">
+    <Card as="section" padding="md" className="min-w-0">
       <SectionHeading
         size="lg"
         action={
@@ -190,7 +188,7 @@ export function WeekKcalCard({
       </div>
 
       <div
-        className="flex items-end gap-1"
+        className="-mx-3 -my-1 flex items-end overflow-x-auto p-1 sm:-mx-1"
         role="group"
         aria-label={t.chartAriaLabel}
       >
@@ -205,7 +203,6 @@ export function WeekKcalCard({
             <button
               key={bar.date}
               type="button"
-              data-compact
               aria-pressed={isSelected}
               aria-label={
                 bar.isEmpty
@@ -223,7 +220,6 @@ export function WeekKcalCard({
                   // Лінія цілі малюється в КОЖНІЙ колонці окремо — і тепер це
                   // не лише зручність розмітки: висота береться з ЦЬОГО дня,
                   // тож у тижні зі зміненою ціллю лінія йде сходинкою.
-                  // Пунктир і так має розриви, тож 4px проміжки не видно.
                   <div
                     aria-hidden="true"
                     className="absolute inset-x-0 border-t border-dashed border-subtle"

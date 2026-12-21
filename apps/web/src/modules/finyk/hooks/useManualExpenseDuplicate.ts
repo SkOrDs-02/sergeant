@@ -54,6 +54,31 @@ export function prefillSheetProps(prefill: ManualExpensePrefill | null): {
   };
 }
 
+/** Рядок списку передає лише ID, тому для повтору беремо актуальний запис і його теги. */
+export function useRepeatExpense(
+  {
+    manualExpenses,
+    txTags,
+  }: {
+    manualExpenses: readonly ManualExpense[] | undefined;
+    txTags?:
+      Readonly<Record<string, readonly string[] | undefined>> | undefined;
+  },
+  duplicate:
+    ((expense: ManualExpense, tags: readonly string[]) => void) | undefined,
+) {
+  const repeat = useCallback(
+    (manualId: string) => {
+      const expense = manualExpenses?.find((item) => item.id === manualId);
+      if (expense && expense.kind !== "income") {
+        duplicate?.(expense, txTags?.[manualLinkKey(expense.id)] ?? []);
+      }
+    },
+    [manualExpenses, duplicate, txTags],
+  );
+  return duplicate ? repeat : undefined;
+}
+
 export function useManualExpenseDuplicate(opts: { openAddSheet: () => void }): {
   prefill: ManualExpensePrefill | null;
   sheetProps: ReturnType<typeof prefillSheetProps>;

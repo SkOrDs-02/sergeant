@@ -422,6 +422,40 @@ describe("RoutineCalendarPanel", () => {
     expect(setListQuery).toHaveBeenCalledWith("");
   });
 
+  it("фільтрує лише невиконані звички без «Не зміг» і повертає список дня", () => {
+    const events = [
+      makeEvent(),
+      makeEvent({ id: "e2", habitId: "h2", title: "Біг", completed: true }),
+      makeEvent({ id: "e3", habitId: "h3", title: "Йога" }),
+    ];
+    dataFixture.mockReturnValue(
+      baseData({
+        timeMode: "today",
+        listIsEmpty: false,
+        filtered: events,
+        grouped: [["Будь-коли", events]],
+        routine: {
+          ...defaultRoutineState(),
+          skips: {
+            h3: {
+              "2026-06-23": { reason: "busy", at: "2026-06-23T09:00:00Z" },
+            },
+          },
+        },
+      }),
+    );
+    render(<RoutineCalendarPanel />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Лише невиконані · 1" }),
+    );
+    expect(screen.getByText("Пити воду")).toBeVisible();
+    expect(screen.queryByText("Біг")).toBeNull();
+    expect(screen.queryByText("Йога")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Показати всі" }));
+    expect(screen.getByText("Біг")).toBeVisible();
+    expect(screen.getByText("Йога")).toBeVisible();
+  });
+
   it("renders the bulk-mark CTA and wires it when canBulkMark is true", () => {
     dataFixture.mockReturnValue(baseData({ canBulkMark: true }));
     render(<RoutineCalendarPanel />);

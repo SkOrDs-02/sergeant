@@ -59,7 +59,7 @@ vi.mock("@sergeant/shared", async () => {
 
 import { safeWriteLS } from "@shared/lib/storage/storage";
 import { BulkImportSheet } from "./BulkImportSheet";
-import { FINYK_PHOTO_PRIVACY_ACK_KEY } from "../receiptScan/FinykPhotoPrivacyNotice";
+import { BANK_PHOTO_PRIVACY_ACK_KEY } from "../receiptScan/FinykPhotoPrivacyNotice";
 import type { ManualExpenseWriteThroughStorage } from "../../hooks/manualExpenseWriteThrough";
 
 function makeStorage(): ManualExpenseWriteThroughStorage & {
@@ -132,7 +132,7 @@ beforeEach(() => {
   saveReceiptMock.mockReset();
   // Більшість тестів перевіряє сам vision-флоу, тож нотіс уже підтверджено;
   // гейт приватності має власний describe нижче й скидає ack.
-  safeWriteLS(FINYK_PHOTO_PRIVACY_ACK_KEY, true);
+  safeWriteLS(BANK_PHOTO_PRIVACY_ACK_KEY, true);
 });
 
 describe("BulkImportSheet — нарізка commit-у на частини (ux-07)", () => {

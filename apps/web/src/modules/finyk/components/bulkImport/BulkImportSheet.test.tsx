@@ -53,7 +53,10 @@ import {
   safeWriteLS,
 } from "@shared/lib/storage/storage";
 import { BulkImportSheet } from "./BulkImportSheet";
-import { FINYK_PHOTO_PRIVACY_ACK_KEY } from "../receiptScan/FinykPhotoPrivacyNotice";
+import {
+  BANK_PHOTO_PRIVACY_ACK_KEY,
+  RECEIPT_PHOTO_PRIVACY_ACK_KEY,
+} from "../receiptScan/FinykPhotoPrivacyNotice";
 import type { ManualExpenseWriteThroughStorage } from "../../hooks/manualExpenseWriteThrough";
 
 function makeStorage(): ManualExpenseWriteThroughStorage & {
@@ -126,7 +129,7 @@ beforeEach(() => {
   saveReceiptMock.mockReset();
   // Більшість тестів перевіряє сам vision-флоу, тож нотіс уже підтверджено;
   // гейт приватності має власний describe нижче й скидає ack.
-  safeWriteLS(FINYK_PHOTO_PRIVACY_ACK_KEY, true);
+  safeWriteLS(BANK_PHOTO_PRIVACY_ACK_KEY, true);
 });
 
 describe("BulkImportSheet — choose stage", () => {
@@ -1055,7 +1058,7 @@ describe("BulkImportSheet — попередження «Куди їде фот�
     new File([new Uint8Array(10)], "s.png", { type: "image/png" });
 
   beforeEach(() => {
-    safeRemoveLS(FINYK_PHOTO_PRIVACY_ACK_KEY);
+    safeRemoveLS(BANK_PHOTO_PRIVACY_ACK_KEY);
     analyzeImportScreenshotMock.mockResolvedValue({
       draft: {
         docType: "bank_screenshot",
@@ -1072,6 +1075,23 @@ describe("BulkImportSheet — попередження «Куди їде фот�
         ],
       },
     });
+  });
+
+  it("згода на чек або старе спільне підтвердження не дозволяють надіслати скрін", async () => {
+    safeWriteLS("sergeant.finyk.photoPrivacyAck.v1", true);
+    safeWriteLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, true);
+    renderSheet();
+    await act(async () => {
+      fireEvent.change(fileInputFor(/скрін банкінгу/i), {
+        target: { files: [shot()] },
+      });
+    });
+    expect(screen.getByAltText("s.png")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(screen.queryByAltText("s.png")).toBeNull();
+    expect(analyzeImportScreenshotMock).not.toHaveBeenCalled();
+    safeRemoveLS("sergeant.finyk.photoPrivacyAck.v1");
+    safeRemoveLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY);
   });
 
   it("без ack вибір скріна не викликає analyzeImportScreenshot і показує нотіс", async () => {
@@ -1097,6 +1117,7 @@ describe("BulkImportSheet — попередження «Куди їде фот�
     });
     expect(analyzeImportScreenshotMock).not.toHaveBeenCalled();
 
+    fireEvent.load(screen.getByAltText("s.png"));
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Зрозуміло, аналізувати" }),
@@ -1106,7 +1127,7 @@ describe("BulkImportSheet — попередження «Куди їде фот�
     await waitFor(() =>
       expect(analyzeImportScreenshotMock).toHaveBeenCalledTimes(1),
     );
-    expect(safeReadLS<boolean>(FINYK_PHOTO_PRIVACY_ACK_KEY, false)).toBe(true);
+    expect(safeReadLS<boolean>(BANK_PHOTO_PRIVACY_ACK_KEY, false)).toBe(true);
     await waitFor(() =>
       expect(screen.getByDisplayValue("Сільпо")).toBeInTheDocument(),
     );

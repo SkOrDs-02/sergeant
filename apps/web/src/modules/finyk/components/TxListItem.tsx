@@ -1,4 +1,7 @@
 import { memo } from "react";
+import { IconButton } from "@shared/components/ui/IconButton";
+import { Icon } from "@shared/components/ui/Icon";
+import { finykOpsMessages as copy } from "@shared/i18n/uk.finykOps";
 import { cn } from "@shared/lib/ui/cn";
 import { NARROW_NBSP, splitMoneyParts } from "@sergeant/shared";
 import { useInertWhileCollapsed } from "@shared/hooks/useInertWhileCollapsed";
@@ -53,6 +56,7 @@ interface TxListItemProps {
   /** Threaded straight to `TxRow` — see its docstring. */
   hasReceipt?: boolean | undefined;
   onToggleSelect: (id: string) => void;
+  onRepeatExpense?: ((manualId: string) => void) | undefined;
   onSwipeHideTx?: ((id: string) => void) | undefined;
   onSwipeDeleteManual?: ((tx: TxRowTx) => void) | undefined;
   /** Canonical entry point for both manual and imported transaction details. */
@@ -78,9 +82,14 @@ function TxListItemImpl({
   onToggleSelect,
   onSwipeHideTx,
   onSwipeDeleteManual,
+  onRepeatExpense,
   onOpenDetails,
 }: TxListItemProps) {
   const isManual = !!tx._manual;
+  const repeatId =
+    isManual && tx.amount < 0 && !selectMode && !isCancelled
+      ? tx._manualId
+      : undefined;
   // У режимі вибору рядок під оверлеєм-кнопкою не повинен ловити Tab/Enter:
   // Enter мусить вибирати операцію, а не відкривати деталі.
   const rowInertRef = useInertWhileCollapsed(!selectMode);
@@ -145,28 +154,43 @@ function TxListItemImpl({
               : "Проведи вліво, щоб приховати"
           }
         >
-          <TxRow
-            tx={tx}
-            onClick={
-              selectMode
-                ? () => onToggleSelect(tx.id)
-                : onOpenDetails
-                  ? () => onOpenDetails(tx)
-                  : undefined
-            }
-            hidden={hidden}
-            isExcludedFromStats={isExcludedFromStats}
-            isCancelled={isCancelled}
-            overrideCatId={overrideCatId}
-            merchantRules={merchantRules}
-            accounts={accounts}
-            hideAmount={hideAmount}
-            txSplits={txSplits}
-            note={isManual ? undefined : note}
-            customCategories={customCategories}
-            hasReceipt={hasReceipt}
-            divider={false}
-          />
+          <div className="flex items-center">
+            <div className="min-w-0 flex-1">
+              <TxRow
+                tx={tx}
+                onClick={
+                  selectMode
+                    ? () => onToggleSelect(tx.id)
+                    : onOpenDetails
+                      ? () => onOpenDetails(tx)
+                      : undefined
+                }
+                hidden={hidden}
+                isExcludedFromStats={isExcludedFromStats}
+                isCancelled={isCancelled}
+                overrideCatId={overrideCatId}
+                merchantRules={merchantRules}
+                accounts={accounts}
+                hideAmount={hideAmount}
+                txSplits={txSplits}
+                note={isManual ? undefined : note}
+                customCategories={customCategories}
+                hasReceipt={hasReceipt}
+                divider={false}
+              />
+            </div>
+            {repeatId && onRepeatExpense && (
+              <IconButton
+                variant="ghost"
+                className="shrink-0"
+                aria-label={copy.repeatExpense + " " + selectionName(tx)}
+                title={copy.repeatExpense}
+                onClick={() => onRepeatExpense(repeatId)}
+              >
+                <Icon name="repeat" size="sm" aria-hidden />
+              </IconButton>
+            )}
+          </div>
         </SwipeToAction>
       </div>
     </div>

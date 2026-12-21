@@ -41,7 +41,7 @@ vi.mock("../../hooks/useReceiptQrScanner", () => ({
 
 import { safeWriteLS } from "@shared/lib/storage/storage";
 import { ReceiptScanSheet } from "./ReceiptScanSheet";
-import { FINYK_PHOTO_PRIVACY_ACK_KEY } from "./FinykPhotoPrivacyNotice";
+import { RECEIPT_PHOTO_PRIVACY_ACK_KEY } from "./FinykPhotoPrivacyNotice";
 import type { ReceiptSaveStorageSlice } from "../../hooks/useReceiptSave";
 
 const HINT = "Підсумку на фото не видно, введи суму.";
@@ -92,7 +92,7 @@ function savedReceipt(totalKopiykas: number) {
 beforeEach(() => {
   analyzeReceiptMock.mockReset();
   saveReceiptMock.mockReset();
-  safeWriteLS(FINYK_PHOTO_PRIVACY_ACK_KEY, true);
+  safeWriteLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, true);
 });
 
 function renderSheet() {
