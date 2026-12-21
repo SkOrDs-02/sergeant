@@ -83,6 +83,12 @@ Hetzner + Coolify ([ADR-0074](../../docs/governance/adr/0074-hosting-hetzner-coo
 
 `TRUST_PROXY=true` **навмисно заборонено** — це робить кожен `req.ip` client-controlled і знеосмислює rate-limit / audit-логи. `parseTrustProxy` падає з помилкою при boot-у. Деталі: [`M2-trust-proxy-parameterize.md`](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/04-governance/security/hardening/archive/M2-trust-proxy-parameterize.md).
 
+### Фоновий обхід чеків Сільпо
+
+Для кількох API потрібен спільний Redis у межах одного середовища. На час обходу планувальник займає ключ `sergeant:silpo:scheduled-sweep:v1`. Після завершення звільняє його лише власник. Якщо процес зупинився, ключ спливає за годину від початку обходу. Евікція ключа, перезапуск Redis або обхід довше години можуть знову допустити паралельну роботу.
+
+Без `REDIS_URL` працює локальний захист одного процесу. Якщо Redis налаштований, але недоступний, планувальник пропускає поточний обхід і повторює спробу наступної години. Діагностика в логах за `silpo_sync_tick_no_redis`, `silpo_sync_lease_acquire_failed` і `silpo_sync_lease_release_failed`. Ручний імпорт і внутрішній HTTP-виклик працюють незалежно від планувальника.
+
 ## Hard rules
 
 - **bigint → number:** `pg` повертає `bigint` як string — завжди `Number()` у serializers ([AGENTS.md #1](../../AGENTS.md)).

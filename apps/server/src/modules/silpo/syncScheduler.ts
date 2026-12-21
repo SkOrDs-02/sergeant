@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { getRedis } from "../../lib/redis.js";
 import { env } from "../../env/env.js";
 import { logger } from "../../obs/logger.js";
 import { waitUntilIdle } from "../../lib/pollerDrain.js";
@@ -151,7 +153,42 @@ export class SilpoSyncPoller {
     if (this.running || this.stopping) return null;
     this.running = true;
     try {
-      return await this.run({ minAgeHours: this.minAgeHours });
+      const run = () => this.run({ minAgeHours: this.minAgeHours });
+      const redis = getRedis();
+      if (!redis) {
+        // Без Redis підтримуємо один процес. При збої налаштованого
+        // Redis уникаємо одночасного обходу з кількох реплік.
+        if (env.REDIS_URL) {
+          logger.warn({ msg: "silpo_sync_tick_no_redis" });
+          return null;
+        }
+        return await run();
+      }
+      const key = "sergeant:silpo:scheduled-sweep:v1";
+      const owner = randomUUID();
+      // TTL звільняє ключ після аварійного завершення процесу.
+      try {
+        if (!(await redis.set(key, owner, "PX", DEFAULT_TICK_MS, "NX")))
+          return null;
+      } catch {
+        logger.warn({ msg: "silpo_sync_lease_acquire_failed" });
+        return null;
+      }
+      try {
+        return await run();
+      } finally {
+        // Після закінчення TTL ключ міг уже перейти до іншої репліки.
+        try {
+          await redis.eval(
+            "if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",
+            1,
+            key,
+            owner,
+          );
+        } catch {
+          logger.warn({ msg: "silpo_sync_lease_release_failed" });
+        }
+      }
     } catch (err) {
       logger.error({
         msg: "silpo_sync_tick_failed",
