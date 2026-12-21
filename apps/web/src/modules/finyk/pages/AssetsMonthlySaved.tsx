@@ -14,6 +14,13 @@ import type { ManualAsset } from "../hooks/useStorage";
 
 const t = messages.finyk.monthlySaved;
 
+/** Рядок про внески й повернення у валюті, яким ще немає курсу дня. */
+export function monthlySavedNoRateLine(count: number): string {
+  return count === 1
+    ? t.noRateOne
+    : t.noRateMany.replace("{count}", String(count));
+}
+
 /** Межі поточного київського місяця як `YYYY-MM-DD` (`to` — виключно). */
 export function kyivMonthWindow(nowMs: number): { from: string; to: string } {
   const { year, month } = getKyivDateParts(nowMs);
@@ -81,7 +88,7 @@ export function AssetsMonthlySaved({
       )}
       {saved.noRateEventCount > 0 && (
         <p className="text-style-caption text-muted">
-          {t.unconverted.replace("{n}", String(saved.noRateEventCount))}
+          {monthlySavedNoRateLine(saved.noRateEventCount)}
         </p>
       )}
     </Card>
