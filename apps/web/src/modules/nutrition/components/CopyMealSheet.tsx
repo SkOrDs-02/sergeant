@@ -7,9 +7,13 @@ import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { DateField } from "@shared/components/ui/DateField";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
-import { FIELD_LABEL } from "@shared/components/ui/Input";
+import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
-import { todayISODate, type MealTypeId } from "@sergeant/nutrition-domain";
+import {
+  addDaysISODate,
+  todayISODate,
+  type MealTypeId,
+} from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
 import { MEAL_TYPES } from "../lib/mealTypes";
 
@@ -19,7 +23,7 @@ interface CopyMealSheetProps {
   /** Прийом-джерело; `null` закриває аркуш. */
   mealType: MealTypeId | null;
   onClose: () => void;
-  onCopy: (date: string, mealType: MealTypeId) => void;
+  onCopy: (date: string, mealType: MealTypeId, time?: string) => void;
 }
 
 /**
@@ -32,8 +36,10 @@ export function CopyMealSheet({
   onCopy,
 }: CopyMealSheetProps) {
   const [date, setDate] = useState(() => todayISODate());
+  const [time, setTime] = useState("");
   const [target, setTarget] = useState<MealTypeId | null>(null);
   const mealLabelId = useId();
+  const timeId = useId();
   if (!mealType) return null;
   const chosen = target ?? mealType;
 
@@ -54,6 +60,22 @@ export function CopyMealSheet({
           aria-label={copy.dateAria}
         />
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setDate(addDaysISODate(todayISODate(), 1))}
+      >
+        {copy.tomorrow}
+      </Button>
+      <div className="mb-4 py-2">
+        <Input
+          id={timeId}
+          label={copy.time}
+          type="time"
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+        />
+      </div>
       <div className="mb-4">
         <div id={mealLabelId} className={cn(FIELD_LABEL, "mb-2")}>
           {copy.mealLabel}
@@ -70,7 +92,9 @@ export function CopyMealSheet({
           type="button"
           className="h-12 min-h-[44px]"
           disabled={!date}
-          onClick={() => onCopy(date, chosen)}
+          onClick={() =>
+            time ? onCopy(date, chosen, time) : onCopy(date, chosen)
+          }
         >
           {copy.submit}
         </Button>

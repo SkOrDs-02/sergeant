@@ -1,9 +1,11 @@
+import { messages } from "@shared/i18n/uk";
 import { memo } from "react";
 import { Money, Delta } from "@shared/components/ui/Money";
 
 interface ComparisonRowProps {
   label: string;
   current: number;
+  previous?: number;
   /** Абсолютна дельта в гривнях, з домену. */
   diff: number;
   /** Відсоток з точних сум або `null`, коли попередній місяць не база (Р4). */
@@ -21,15 +23,25 @@ interface ComparisonRowProps {
 export const ComparisonRow = memo(function ComparisonRow({
   label,
   current,
+  previous,
   diff,
   pct,
   kind = "expense",
   showBalance = true,
 }: ComparisonRowProps) {
   return (
-    <div className="flex items-center justify-between text-style-label">
+    <div className="flex flex-wrap gap-2 items-center justify-between text-style-label">
       <span className="text-muted">{label}</span>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap justify-end items-center gap-2">
+        {showBalance && previous != null && (
+          <span className="text-muted">
+            {messages.finyk.comparisonLabels.previous}{" "}
+            <Money amount={previous} tone="inherit" /> →{" "}
+            <span className="sr-only">
+              {messages.finyk.comparisonLabels.current}
+            </span>
+          </span>
+        )}
         {showBalance ? (
           <Money amount={current} className="text-text font-medium" />
         ) : (
@@ -44,7 +56,7 @@ export const ComparisonRow = memo(function ComparisonRow({
             value={pct === null ? diff : Math.round(pct)}
             symbol={pct === null ? "₴" : "%"}
             polarity={kind === "income" ? "positive" : "negative"}
-            className="text-style-caption font-normal"
+            className="min-w-16 text-right text-style-caption font-normal"
           />
         )}
       </div>

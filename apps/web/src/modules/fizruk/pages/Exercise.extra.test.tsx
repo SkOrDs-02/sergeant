@@ -194,7 +194,7 @@ describe("Exercise page — strength history", () => {
       ],
     });
     render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    expect(screen.getByText("Новий особистий рекорд!")).toBeInTheDocument();
+    expect(screen.getByText("Новий особистий рекорд")).toBeInTheDocument();
   });
 
   it("renders the load calculator when a 1RM exists", () => {
@@ -255,7 +255,7 @@ describe("Exercise page — старіння 1RM і повернення (кан
       ],
     });
     render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    expect(screen.queryByText("Новий особистий рекорд!")).toBeNull();
+    expect(screen.queryByText("Новий особистий рекорд")).toBeNull();
     expect(screen.getByText("Рекорд застарів")).toBeInTheDocument();
   });
 

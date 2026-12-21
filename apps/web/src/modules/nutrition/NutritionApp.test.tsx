@@ -114,7 +114,7 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
     // «Меню → План на день» (форма AI-плану з порожніми цілями).
     renderApp();
     expect(
-      await screen.findByRole("button", { name: "Задати ціль" }),
+      await screen.findByRole("button", { name: "Задати ціль вручну" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Додай перший прийом" }),

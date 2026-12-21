@@ -98,12 +98,17 @@ export function WelcomeModulePicker({
             не показує цифр до першого запису. */}
         <p
           className="text-style-body text-muted leading-relaxed text-balance max-w-xs mx-auto"
+          aria-live="polite"
           data-testid="welcome-link-example"
         >
-          {coreMessages.hub.welcomeLinkExample.replace(
-            "{phrase}",
-            coreMessages.hub.welcomeLinkExamplePhrase,
-          )}
+          {!picks[0]
+            ? copy.gridAriaLabel
+            : !picks.includes("finyk") || !picks.includes("fizruk")
+              ? coreMessages.hub.firstLocalResult[picks[0]]
+              : coreMessages.hub.welcomeLinkExample.replace(
+                  "{phrase}",
+                  coreMessages.hub.welcomeLinkExamplePhrase,
+                )}
         </p>
       </div>
 

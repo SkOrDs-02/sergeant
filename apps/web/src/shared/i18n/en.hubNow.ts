@@ -5,6 +5,10 @@ import type { messages as ukMessages, MessageGroupShape } from "./uk";
 export const nowPileEn: MessageGroupShape<
   (typeof ukMessages)["hub"]["nowPile"]
 > = {
+  habitHistory: "Habit history",
+  moduleSettings: "Module settings",
+  tips: "Tips",
+  tasks: "Tasks",
   heading: "Now",
   empty: "Everything is closed for today, nothing needs your attention.",
   more: "more",

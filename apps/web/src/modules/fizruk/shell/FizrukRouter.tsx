@@ -79,6 +79,7 @@ export interface FizrukRouterProps {
    * Спека `fizruk-hero-recovery-bars.md` рішення 4 — атласна зона (або
    * зона травми), яку hero-рядок просить підсвітити на сторінці «Атлас».
    */
+  evidenceDate?: string | undefined;
   atlasMuscleId?: string | undefined;
   activeProgramId: string | null;
   activeProgram: TrainingProgramDef | null;
@@ -92,6 +93,7 @@ export interface FizrukRouterProps {
    * `start_workout`, клавіша `N`). Кожен інкремент відкриває аркуш на
    * домашній «Тренувань»; `0` — нічого не просили.
    */
+  pastRequest?: boolean | undefined;
   quickStartRequest?: number | undefined;
   onQuickStartHandled?: (() => void) | undefined;
   /**
@@ -128,6 +130,7 @@ function renderPage(props: FizrukRouterProps) {
     deactivateProgram,
     todaySession,
     restSession,
+    pastRequest,
     quickStartRequest,
     onQuickStartHandled,
     onNavigate,
@@ -170,6 +173,7 @@ function renderPage(props: FizrukRouterProps) {
               ? () => onOpenModule("routine", { hash: "calendar" })
               : undefined
           }
+          pastRequest={pastRequest}
           quickStartRequest={quickStartRequest}
           onQuickStartHandled={onQuickStartHandled}
           onNavigate={onNavigate}
@@ -202,7 +206,12 @@ function renderPage(props: FizrukRouterProps) {
         />
       );
     case "history":
-      return <WorkoutHistory onNavigate={onNavigate} />;
+      return (
+        <WorkoutHistory
+          evidenceDate={props.evidenceDate}
+          onNavigate={onNavigate}
+        />
+      );
     case "progress":
       return <Progress onNavigate={onNavigate} />;
     case "measurements":
@@ -218,7 +227,12 @@ function renderPage(props: FizrukRouterProps) {
         />
       );
     case "body":
-      return <Body onOpenAtlas={() => onNavigate("atlas")} />;
+      return (
+        <Body
+          evidenceDate={props.evidenceDate}
+          onOpenAtlas={() => onNavigate("atlas")}
+        />
+      );
     case "exercise":
       return <Exercise exerciseId={exerciseId ?? ""} onNavigate={onNavigate} />;
     default:

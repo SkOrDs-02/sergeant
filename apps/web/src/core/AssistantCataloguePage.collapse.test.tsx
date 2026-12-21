@@ -266,6 +266,7 @@ describe("AssistantCataloguePage — group collapsing", () => {
     fireEvent.click(screen.getByTestId("catalogue-family-cross-summaries"));
     fireEvent.click(screen.getByTestId("catalogue-family-finyk-transactions"));
     const row = screen.getByTestId("catalogue-capability-compare_weeks");
+    expect(row.textContent).toMatch(/Переглянути .*запит/);
     expect(row.textContent).not.toMatch(/Новинка/);
     const plainRow = screen.getByTestId(
       "catalogue-capability-create_transaction",

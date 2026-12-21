@@ -554,6 +554,8 @@ export default function App({
 
         {!showLoginOverlay && (
           <FinykScanEntryPoints
+            scanRequested={pwaAction === "scan_receipt"}
+            onScanHandled={onPwaActionConsumed}
             onAddExpense={() => {
               setEditingManualExpenseId(null);
               setShowExpenseSheet(true);

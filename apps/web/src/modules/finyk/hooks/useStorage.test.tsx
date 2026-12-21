@@ -290,6 +290,15 @@ describe("useStorage composition root", () => {
     expect(last.month).toMatch(/^\d{4}-\d{2}$/);
   });
 
+  it("не переписує нульовий капітал на кожному рендері", () => {
+    const { result } = renderHook(() => useStorage(), { wrapper });
+    act(() => result.current.saveNetworthSnapshot(0));
+    const first = result.current.networthHistory;
+    act(() => result.current.saveNetworthSnapshot(0));
+    expect(result.current.networthHistory).toBe(first);
+    act(() => result.current.saveNetworthSnapshot(15));
+    expect(result.current.networthHistory).not.toBe(first);
+  });
   it("saveNetworthSnapshot skips a same-day sub-1% change", () => {
     const { result } = renderHook(() => useStorage(), { wrapper });
     act(() => {

@@ -71,15 +71,22 @@ export function ActiveHabitsSection({
 
   return (
     <Card as="section" padding="md" className="space-y-3">
-      <SectionHeading
-        as="h2"
-        size="lg"
-        tabIndex={-1}
-        className="focus-ring rounded-md"
-        {...focusFallbackProps(HABITS_FOCUS_FALLBACK)}
-      >
-        Активні звички
-      </SectionHeading>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionHeading
+          as="h2"
+          size="lg"
+          tabIndex={-1}
+          className="focus-ring rounded-md"
+          {...focusFallbackProps(HABITS_FOCUS_FALLBACK)}
+        >
+          Активні звички
+        </SectionHeading>
+        {hasActive && (
+          <Button variant="outline" onClick={onCreateHabit}>
+            Додати звичку
+          </Button>
+        )}
+      </div>
       {/* Пошук лише від 10 звичок (redesign v3.2, 12): на чотирьох рядках
           він нічого не шукає. Запит лишається видимим, щоб його можна було
           стерти. */}

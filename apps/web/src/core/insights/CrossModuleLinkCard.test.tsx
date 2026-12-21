@@ -115,10 +115,13 @@ describe("CrossModuleLinkCard — перевірка доказів", () => {
     expect(screen.getByText("Дні порівняння")).toBeInTheDocument();
   });
 
-  it("довгий список обрізається, і про це сказано, а не приховано", async () => {
+  it("довантажує всі дні й відкриває обидва журнали за датою", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 40 }, (_, i) => ({
-      key: `2026-07-${String(i + 1).padStart(2, "0")}`,
+      key:
+        i < 31
+          ? `2026-07-${String(31 - i).padStart(2, "0")}`
+          : `2026-06-${61 - i}`,
       valueA: String(i),
       valueB: String(i * 2),
     }));
@@ -141,6 +144,22 @@ describe("CrossModuleLinkCard — перевірка доказів", () => {
     expect(
       screen.getByText(/Показано останні 14 днів із 40/),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Показати ще/ }));
+    expect(screen.getAllByRole("row")).toHaveLength(29);
+    await user.click(screen.getByRole("button", { name: /Показати ще/ }));
+    expect(screen.getAllByRole("row")).toHaveLength(41);
+    expect(screen.queryByRole("button", { name: /Показати ще/ })).toBeNull();
+    await user.click(
+      screen.getAllByRole("rowheader").at(-1)!.querySelector("button")!,
+    );
+    expect(screen.getByRole("link", { name: /Фізрук/ })).toHaveAttribute(
+      "href",
+      "/fizruk/history?date=2026-06-22",
+    );
+    expect(screen.getByRole("link", { name: /Фінік/ })).toHaveAttribute(
+      "href",
+      "/finyk/transactions?date=2026-06-22",
+    );
   });
 
   it("без днів кнопки немає — нема чого розгортати", () => {

@@ -191,35 +191,41 @@ export function DailyPlanCard({
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                { key: "dailyTargetKcal", label: "Ккал/день", unit: "" },
-                { key: "dailyTargetProtein_g", label: "Білки", unit: "г" },
-                { key: "dailyTargetFat_g", label: "Жири", unit: "г" },
-                { key: "dailyTargetCarbs_g", label: "Вуглеводи", unit: "г" },
-              ] as const
-            ).map(({ key, label, unit }) => (
-              <div key={key}>
-                {/* Підпис стоїть НАД інпутом навмисно: правило «підпис під
+          <details className="space-y-2" open={Boolean(prefs.dailyTargetKcal)}>
+            <summary className="focus-ring touch-target cursor-pointer py-3 text-style-body text-text">
+              Ввести калорії та БЖВ вручну
+            </summary>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { key: "dailyTargetKcal", label: "Ккал/день", unit: "" },
+                  { key: "dailyTargetProtein_g", label: "Білки", unit: "г" },
+                  { key: "dailyTargetFat_g", label: "Жири", unit: "г" },
+                  { key: "dailyTargetCarbs_g", label: "Вуглеводи", unit: "г" },
+                ] as const
+              ).map(({ key, label, unit }) => (
+                <div key={key}>
+                  {/* Підпис стоїть НАД інпутом навмисно: правило «підпис під
                     числом» діє для чисел, які читають, а не для полів, які
                     заповнюють. Усі чотири підписи нейтральні: колір макро
                     живе лише в даних (мова H). */}
-                <div className="mb-1 text-style-label text-muted">
-                  {label}
-                  {unit && ` (${unit})`}
+                  <div className="mb-1 text-style-label text-muted">
+                    {label}
+                    {unit && ` (${unit})`}
+                  </div>
+                  <GoalNumberInput
+                    value={prefs[key] ?? null}
+                    field={GOAL_FIELD[key]}
+                    onCommit={(v) =>
+                      setPrefs((p) => applyGoalCommit(p, key, v))
+                    }
+                    aria-label={unit ? `${label} (${unit})` : label}
+                    disabled={busy || dayPlanBusy || firstPullLoading}
+                  />
                 </div>
-                <GoalNumberInput
-                  value={prefs[key] ?? null}
-                  field={GOAL_FIELD[key]}
-                  onCommit={(v) => setPrefs((p) => applyGoalCommit(p, key, v))}
-                  aria-label={unit ? `${label} (${unit})` : label}
-                  disabled={busy || dayPlanBusy || firstPullLoading}
-                />
-              </div>
-            ))}
-          </div>
-
+              ))}
+            </div>
+          </details>
           <MacroRatioBar prefs={prefs} />
 
           <MissingMacrosHint prefs={prefs} setPrefs={setPrefs} busy={busy} />

@@ -1,3 +1,4 @@
+import { Icon } from "@shared/components/ui/Icon";
 /**
  * Купа «Зараз» — перша з двох куп осі дії (A1, спека `hub-action-axis.md`),
  * у формі мови H (redesign v3): кожен пункт це рядок 56 px на hairline —
@@ -38,6 +39,7 @@ import type { NowItem } from "./nowItems";
 import { ChecklistNowRows, type ChecklistNowProps } from "./ChecklistNowRows";
 import {
   countNowItems,
+  DUE_CHARGES_ROW_ID,
   HABIT_ROW_ID_PREFIX,
   HABITS_MORE_ROW_ID,
 } from "./hubNowRows";
@@ -205,33 +207,39 @@ function NowRow({ item, onRun, onCheck }: NowRowProps) {
           />
         </button>
       )}
-      <span className="min-w-0 flex-1 pl-2">
-        <span
-          className={
-            item.severity === "danger"
-              ? "block text-style-body font-semibold leading-snug text-danger-strong"
-              : "block text-style-body font-semibold leading-snug text-text"
-          }
-        >
-          {item.title}
-        </span>
-        {item.body && (
-          <span className="mt-0.5 block text-style-label text-muted">
-            {item.body}
-          </span>
-        )}
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
+      <button
+        type="button"
+        className="min-w-11 min-h-[44px] flex flex-1 items-center gap-2 text-left rounded-lg focus-ring"
         onClick={() => onRun(item)}
-        // Кілька рядків можуть мати однакову дію («Відкрити Фінік»), і в
-        // списку кнопок скрінрідера їх не можна було б розрізнити.
-        aria-label={`${label}: ${item.title}`}
-        className="max-w-[45%] shrink-0 text-right"
+        aria-label={`${box?.kind === "habit" ? coreMessages.hub.nowPile.habitHistory : label}: ${item.title}`}
       >
-        {visibleActionLabel(item)}
-      </Button>
+        <span className="min-w-0 flex-1 pl-2">
+          <span
+            className={
+              item.severity === "danger"
+                ? "block text-style-body font-semibold leading-snug text-danger-strong"
+                : "block text-style-body font-semibold leading-snug text-text"
+            }
+          >
+            {item.title}
+          </span>
+          {item.body && (
+            <span className="mt-0.5 block text-style-label text-muted">
+              {item.body}
+            </span>
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className="max-w-[45%] text-style-label text-muted"
+        >
+          {item.action.kind === "open_module" ? (
+            <Icon name="chevron-right" size="sm" aria-hidden />
+          ) : (
+            visibleActionLabel(item)
+          )}
+        </span>
+      </button>
     </li>
   );
 }
@@ -260,7 +268,15 @@ export function NowPile({
   const runAction = useRunAction(onOpenTarget);
   const { announce } = useAnnounce();
   const [tailOpen, setTailOpen] = useState(false);
-  const total = countNowItems(items) + (checklist?.steps.length ?? 0);
+  const total = countNowItems(
+    items.filter(
+      (item) =>
+        item.checkbox?.kind === "habit" ||
+        item.id === HABITS_MORE_ROW_ID ||
+        item.id === DUE_CHARGES_ROW_ID,
+    ),
+  );
+  const tips = countNowItems(items) - total;
   usePublishHubDayCount("now", total);
 
   const { visible, tail } = useMemo(
@@ -319,7 +335,13 @@ export function NowPile({
         id="now-pile-heading"
         tabIndex={-1}
         className="focus:outline-none"
-        meta={total}
+        meta={
+          tips > 0
+            ? `${coreMessages.hub.nowPile.tips} · ${tips}`
+            : total > 0
+              ? `${coreMessages.hub.nowPile.tasks} · ${total}`
+              : undefined
+        }
       >
         {coreMessages.hub.nowPile.heading}
       </SectionHeading>
@@ -330,14 +352,13 @@ export function NowPile({
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-line border-y border-line">
-          {hasChecklist && checklist && <ChecklistNowRows {...checklist} />}
           {rows.map((item) => (
             <NowRow key={item.id} item={item} onRun={run} onCheck={onCheck} />
           ))}
         </ul>
       )}
 
-      {/* Один перемикач на обидва стани: той самий DOM-вузол, тож фокус
+      {/* Спільний перемикач на обидва стани: той самий DOM-вузол, тож фокус
           клавіатури не губиться при перемиканні. Розгорнутий хвіст нічого
           не ховає, тож «ще N» зникає (зйомка 2026-11-18: «ще 1» після
           розгортання). Видимий текст стану заборонений UI-каноном
@@ -354,6 +375,16 @@ export function NowPile({
           {!tailOpen && `${coreMessages.hub.nowPile.more} ${hiddenCount}`}
           <MorphChevron open={tailOpen} className="text-subtle" />
         </Button>
+      )}
+      {hasChecklist && checklist && (
+        <details className="mt-2 border-t border-line">
+          <summary className="focus-ring min-h-11 cursor-pointer py-3 text-style-label text-muted">
+            {coreMessages.hub.nowPile.moduleSettings} · {checklist.steps.length}
+          </summary>
+          <ul className="divide-y divide-line">
+            <ChecklistNowRows {...checklist} />
+          </ul>
+        </details>
       )}
     </section>
   );

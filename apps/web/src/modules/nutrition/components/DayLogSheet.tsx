@@ -75,6 +75,7 @@ export function DayLogSheet({
       <DayStrip meals={meals} />
 
       <VirtualMealList
+        key={selectedDate}
         groups={groups}
         selectedDate={selectedDate}
         onRemoveMeal={onRemoveMeal}

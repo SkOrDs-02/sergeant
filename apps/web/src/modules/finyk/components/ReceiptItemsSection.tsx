@@ -1,3 +1,4 @@
+import { readActiveModules } from "@shared/lib/modules/moduleFacts";
 /**
  * Last validated: 2026-08-17
  * Status: Active
@@ -9,6 +10,8 @@
  * хук для того, чому індикатор бачить лише те, що зіскановано НА ЦЬОМУ
  * пристрої).
  */
+import { emitHubBus } from "@shared/lib/modules/hubBus";
+import { Button } from "@shared/components/ui/Button";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@shared/api";
 import { finykKeys } from "@shared/lib/api/queryKeys";
@@ -31,6 +34,7 @@ export function ReceiptItemsSection({ receiptId }: ReceiptItemsSectionProps) {
     staleTime: 5 * 60_000,
   });
 
+  const receipt = query.data?.receipt;
   return (
     <Card
       as="section"
@@ -109,6 +113,18 @@ export function ReceiptItemsSection({ receiptId }: ReceiptItemsSectionProps) {
           Позиції не розпізнано, лише сума й магазин.
         </p>
       ) : null}
+      {receipt &&
+        receipt.items.length > 0 &&
+        readActiveModules().includes("nutrition") && (
+          <Button
+            variant="outline"
+            onClick={() =>
+              emitHubBus("receiptPantryOffer", { receipt, review: true })
+            }
+          >
+            Переглянути в коморі
+          </Button>
+        )}
     </Card>
   );
 }

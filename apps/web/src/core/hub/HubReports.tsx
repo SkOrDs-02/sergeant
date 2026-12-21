@@ -282,12 +282,9 @@ export function HubReports() {
       */}
       {insights.length > 0 && (
         <section className="space-y-1">
-          <SectionHeading as="h2" size="lg">
+          <SectionHeading as="h2" size="lg" meta="За весь час">
             Закономірності
           </SectionHeading>
-          <p className="text-style-caption text-muted">
-            Що повторюється у твоїх даних за весь час.
-          </p>
           <ul className="divide-y divide-line">
             {insights.map((ins) => (
               <InsightRow key={ins.id} {...ins} />

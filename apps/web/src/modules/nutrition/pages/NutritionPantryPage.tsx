@@ -7,6 +7,7 @@ import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { useToast } from "@shared/hooks/useToast";
 import { PantryCard } from "../components/PantryCard";
+import { ShoppingPreview } from "../components/ShoppingPreview";
 import { ShoppingListCard } from "../components/ShoppingListCard";
 import { SubTabs } from "../components/SubTabs";
 import { BarcodeLookupNotice } from "../components/BarcodeLookupNotice";
@@ -158,50 +159,58 @@ export function NutritionPantryPage({
             )}
           </>
         ) : (
-          <ShoppingListCard
-            recipes={recipes}
-            savedRecipes={savedRecipes}
-            savedRecipesBusy={savedRecipesBusy}
-            savedRecipesError={savedRecipesError}
-            weekPlan={weekPlan}
-            pantryItems={pantry.effectiveItems}
-            shoppingList={shopping.shoppingList}
-            shoppingBusy={shoppingBusy}
-            onGenerate={generateShoppingList}
-            onToggleItem={shopping.toggle}
-            onClearChecked={() => {
-              // Один тап без підтвердження: прибрані позиції лишаються для
-              // «Повернути» (повертаються лише вони, решта списку ціла).
-              const removed = pickShoppingEntries(
-                shopping.shoppingList,
-                (i) => i.checked,
-              );
-              shopping.clearChecked();
-              showUndoToast(toast, {
-                msg: `Прибрано позначені: ${removed.length}`,
-                onUndo: () => shopping.restoreItems(removed),
-              });
-            }}
-            onClearAll={() => {
-              const removed = pickShoppingEntries(shopping.shoppingList);
-              shopping.clearAll();
-              showUndoToast(toast, {
-                msg: `Список очищено: ${removed.length}`,
-                onUndo: () => shopping.restoreItems(removed),
-              });
-            }}
-            onAddItem={shopping.addItem}
-            awaitingUnitIds={shoppingToPantry.ambiguousShopIds}
-            pantryBar={{
-              readyCount: shoppingToPantry.readyCount,
-              onAddToPantry: shoppingToPantry.addCheckedToPantry,
-              ambiguousItems: shoppingToPantry.ambiguousItems,
-              onResolveAmbiguous: shoppingToPantry.resolveAmbiguous,
-              onDismissAmbiguous: shoppingToPantry.dismissAmbiguous,
-              syncing: shopping.syncing,
-              storageErr: shopping.storageErr,
-            }}
-          />
+          <>
+            {shopping.preview && (
+              <ShoppingPreview
+                shopping={shopping}
+                pantryItems={pantry.effectiveItems}
+              />
+            )}
+            <ShoppingListCard
+              recipes={recipes}
+              savedRecipes={savedRecipes}
+              savedRecipesBusy={savedRecipesBusy}
+              savedRecipesError={savedRecipesError}
+              weekPlan={weekPlan}
+              pantryItems={pantry.effectiveItems}
+              shoppingList={shopping.shoppingList}
+              shoppingBusy={shoppingBusy}
+              onGenerate={generateShoppingList}
+              onToggleItem={shopping.toggle}
+              onClearChecked={() => {
+                // Один тап без підтвердження: прибрані позиції лишаються для
+                // «Повернути» (повертаються лише вони, решта списку ціла).
+                const removed = pickShoppingEntries(
+                  shopping.shoppingList,
+                  (i) => i.checked,
+                );
+                shopping.clearChecked();
+                showUndoToast(toast, {
+                  msg: `Прибрано позначені: ${removed.length}`,
+                  onUndo: () => shopping.restoreItems(removed),
+                });
+              }}
+              onClearAll={() => {
+                const removed = pickShoppingEntries(shopping.shoppingList);
+                shopping.clearAll();
+                showUndoToast(toast, {
+                  msg: `Список очищено: ${removed.length}`,
+                  onUndo: () => shopping.restoreItems(removed),
+                });
+              }}
+              onAddItem={shopping.addItem}
+              awaitingUnitIds={shoppingToPantry.ambiguousShopIds}
+              pantryBar={{
+                readyCount: shoppingToPantry.readyCount,
+                onAddToPantry: shoppingToPantry.addCheckedToPantry,
+                ambiguousItems: shoppingToPantry.ambiguousItems,
+                onResolveAmbiguous: shoppingToPantry.resolveAmbiguous,
+                onDismissAmbiguous: shoppingToPantry.dismissAmbiguous,
+                syncing: shopping.syncing,
+                storageErr: shopping.storageErr,
+              }}
+            />
+          </>
         )}
       </>
     </SectionErrorBoundary>

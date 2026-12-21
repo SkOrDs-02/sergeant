@@ -2,7 +2,7 @@
  * Last validated: 2026-07-20
  * Status: Active
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { VirtualList } from "@shared/components/ui/VirtualList";
@@ -37,6 +37,9 @@ export function VirtualMealList({
   onEditMeal,
   onCopyMeals,
 }: VirtualMealListProps) {
+  const [folded, setFolded] = useState<Partial<Record<MealTypeId, boolean>>>(
+    {},
+  );
   const activeTypes = useMemo(
     () =>
       MEAL_ORDER.filter((t: MealTypeId) => groups[t]?.length) as MealTypeId[],
@@ -46,12 +49,13 @@ export function VirtualMealList({
     const items: MealListItem[] = [];
     for (const type of activeTypes) {
       items.push({ kind: "header", type });
+      if (folded[type] && groups[type]?.length > 1) continue;
       for (const meal of groups[type] ?? []) {
         items.push({ kind: "meal", type, meal });
       }
     }
     return items;
-  }, [groups, activeTypes]);
+  }, [groups, activeTypes, folded]);
 
   return (
     <VirtualList
@@ -75,22 +79,42 @@ export function VirtualMealList({
           );
           return (
             <div className="flex items-center gap-2 pt-3 pb-1">
-              <span className="text-style-body font-bold text-text">
-                {meta.label}
-              </span>
-              <span className="ml-auto text-style-label font-semibold text-text tabular-nums">
-                {formatNumberUk(Math.round(groupKcal))} ккал
-              </span>
+              {groups[item.type].length > 1 ? (
+                <button
+                  type="button"
+                  className="focus-ring touch-target flex flex-1 items-center gap-2 text-left text-style-body font-bold text-text"
+                  aria-expanded={!folded[item.type]}
+                  onClick={() =>
+                    setFolded((prev) => ({
+                      ...prev,
+                      [item.type]: !prev[item.type],
+                    }))
+                  }
+                >
+                  {meta.label}
+                  <Icon
+                    name={folded[item.type] ? "chevron-right" : "chevron-down"}
+                    size="sm"
+                    aria-hidden
+                  />
+                  <span className="ml-auto text-style-label font-semibold tabular-nums">
+                    {formatNumberUk(Math.round(groupKcal))} ккал
+                  </span>
+                </button>
+              ) : (
+                <span className="mr-auto text-style-body font-bold text-text">
+                  {meta.label}
+                </span>
+              )}
               {onCopyMeals && (
                 <Button
-                  variant="ghost"
+                  variant="text"
                   size="xs"
-                  iconOnly
                   onClick={() => onCopyMeals(item.type)}
                   aria-label={`Скопіювати прийом: ${meta.label}`}
                   className="text-muted hover:text-text"
                 >
-                  <Icon name="more-horizontal" size="sm" aria-hidden />
+                  Скопіювати
                 </Button>
               )}
             </div>

@@ -16,6 +16,7 @@ export interface DayReportSheetProps {
   open: boolean;
   onClose: () => void;
   dayLabel: string;
+  activeLeaders?: string[];
   scheduledHabits: ScheduledHabitForReport[];
   onToggleHabit: (habitId: string, dateKey: string) => void;
   dateKey: string;
@@ -31,6 +32,7 @@ export function DayReportSheet({
   open,
   onClose,
   dayLabel,
+  activeLeaders,
   scheduledHabits,
   onToggleHabit,
   dateKey,
@@ -65,6 +67,11 @@ export function DayReportSheet({
       panelClassName="routine-sheet"
       zIndex={200}
     >
+      {!!activeLeaders?.length && (
+        <p className="text-style-label text-muted break-words">
+          Найдовша активна серія сьогодні · {activeLeaders.join(", ")}
+        </p>
+      )}
       {scheduledHabits.length === 0 && (
         <p className="text-style-label-lg font-semibold text-text text-center py-6">
           На цей день немає запланованих звичок

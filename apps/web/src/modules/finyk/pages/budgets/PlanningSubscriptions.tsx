@@ -1,3 +1,5 @@
+import { KYIV_TIME_ZONE, formatDayMonth } from "@shared/lib/time/formatDate";
+import { Money } from "@shared/components/ui/Money";
 import { Card } from "@shared/components/ui/Card";
 import { CardGroupExit, useInCardGroup } from "@shared/components/ui/CardGroup";
 /**
@@ -136,7 +138,7 @@ export function PlanningSubscriptions({
 
   const nowMs = useKyivDayNow();
   const kyivToday = getKyivDateParts(nowMs);
-  const { plannedFlows } = useFlowSchedule({
+  const { plannedFlows, subscriptionFlows } = useFlowSchedule({
     subscriptions,
     manualDebts,
     receivables,
@@ -146,6 +148,11 @@ export function PlanningSubscriptions({
     kyivDay: kyivToday.day,
   });
 
+  const dueSubscriptions = subscriptionFlows
+    .filter((s) => s.daysLeft >= 0 && Number.isFinite(s.dueDate.getTime()))
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+  const nextSub = dueSubscriptions[0];
+  const week = dueSubscriptions.filter((s) => s.daysLeft < 7);
   const [editRequest, setEditRequest] = useState<{
     subId: string;
     n: number;
@@ -212,16 +219,6 @@ export function PlanningSubscriptions({
         />
       </CardGroupExit>
 
-      <RecurringSuggestions
-        transactions={recurringTx}
-        subscriptions={subscriptions}
-        dismissedRecurring={dismissedRecurring}
-        excludedTxIds={excludedTxIds}
-        onAdd={(candidate) => addSubscriptionFromRecurring?.(candidate)}
-        onDismiss={(key) => dismissRecurring?.(key)}
-        defaultOpen={initialOpenRecurring}
-      />
-
       <Card padding="none" className="overflow-hidden">
         <SectionBar
           title={t.subscriptionsTitle}
@@ -237,8 +234,49 @@ export function PlanningSubscriptions({
             setOpen((v) => ({ ...v, subscriptions: !v.subscriptions }))
           }
         />
+        {!open.subscriptions && nextSub && (
+          <div className="px-4 pb-3 text-style-caption text-muted">
+            {t.upcoming} ·{" "}
+            {formatDayMonth(nextSub.dueDate, { timeZone: KYIV_TIME_ZONE })} ·{" "}
+            {nextSub.title}{" "}
+            {showBalance && nextSub.currency && nextSub.amount != null && (
+              <Money
+                amount={nextSub.amount}
+                symbol={nextSub.currency}
+                kopecks
+              />
+            )}
+          </div>
+        )}
         {open.subscriptions && (
           <div className="px-4 pt-4">
+            {week.length > 1 && (
+              <div className="mb-3 text-style-caption">
+                <p className="font-medium text-text">{t.nextWeek}</p>
+                {week.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="flex flex-wrap items-baseline gap-x-2 py-1"
+                  >
+                    <span className="text-muted">
+                      {formatDayMonth(sub.dueDate, {
+                        timeZone: KYIV_TIME_ZONE,
+                      })}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words">
+                      {sub.title}
+                    </span>
+                    {showBalance && sub.currency && sub.amount != null && (
+                      <Money
+                        amount={sub.amount}
+                        symbol={sub.currency}
+                        kopecks
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             <AssetsSubscriptionsSection
               state={state}
               fxRates={fxRates}
@@ -248,6 +286,15 @@ export function PlanningSubscriptions({
           </div>
         )}
       </Card>
+      <RecurringSuggestions
+        transactions={recurringTx}
+        subscriptions={subscriptions}
+        dismissedRecurring={dismissedRecurring}
+        excludedTxIds={excludedTxIds}
+        onAdd={(candidate) => addSubscriptionFromRecurring?.(candidate)}
+        onDismiss={(key) => dismissRecurring?.(key)}
+        defaultOpen={initialOpenRecurring}
+      />
     </div>
   );
 }

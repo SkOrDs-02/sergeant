@@ -107,7 +107,9 @@ export const HabitListItem = memo(function HabitListItem({
           <p className="text-style-label text-muted mt-0.5">
             {recLabel}
             {h.timeOfDay ? ` · ${h.timeOfDay}` : ""}
-            {h.startDate ? ` · з ${dayKeyShort(h.startDate)}` : ""}
+            {h.startDate && h.startDate > anchoredTodayKey()
+              ? ` · з ${dayKeyShort(h.startDate)}`
+              : ""}
             {h.endDate ? ` до ${dayKeyShort(h.endDate)}` : ""}
           </p>
         </button>

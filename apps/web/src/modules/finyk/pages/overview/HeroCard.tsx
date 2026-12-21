@@ -6,6 +6,8 @@ import { messages } from "@shared/i18n";
 import { MonthStrip, type MonthStripDay } from "./MonthStrip";
 interface HeroCardProps {
   networth: number;
+  capitalSources?: { label: string; amount: number }[];
+  excludedAssets?: number;
   monoTotal: number;
   totalDebt: number;
   daysInMonth: number;
@@ -50,6 +52,8 @@ interface HeroCardProps {
 const copy = messages.finykRedesign;
 const HeroCardImpl = function HeroCard({
   networth,
+  capitalSources = [],
+  excludedAssets = 0,
   monoTotal,
   totalDebt,
   daysInMonth,
@@ -68,6 +72,9 @@ const HeroCardImpl = function HeroCard({
   onSetPlan,
   onOpenDay,
 }: HeroCardProps) {
+  const largest = capitalSources
+    .filter((x) => x.amount > 0)
+    .sort((a, b) => b.amount - a.amount)[0];
   // Hero несе ярлик, число, одну дію, стрічку і один рядок-підсумок
   // (redesign v3.2, позиція 05); капітал живе окремою панеллю під ним.
   return (
@@ -155,7 +162,9 @@ const HeroCardImpl = function HeroCard({
               · {spendPlanRatio > 1 ? copy.overPlan : copy.withinPlan}
             </>
           )}{" "}
-          · {daysPassed}/{daysInMonth}
+          <span className="block mt-1">
+            Сьогодні {daysPassed}-й день місяця з {daysInMonth}
+          </span>
         </p>
       </Card>
       <Card padding="lg" className="text-style-label text-text">
@@ -164,6 +173,16 @@ const HeroCardImpl = function HeroCard({
           {showBalance ? <Money amount={networth} tone="inherit" /> : "••••"}
         </p>
         <p className="mt-1 text-style-caption text-text">
+          {showBalance && largest && largest.amount > monoTotal && (
+            <span className="block">
+              {largest.label} <Money amount={largest.amount} tone="inherit" />
+            </span>
+          )}
+          {excludedAssets > 0 && (
+            <span className="block">
+              {messages.finyk.missingExchangeRates} · {excludedAssets}
+            </span>
+          )}
           {copy.cards}{" "}
           {showBalance ? <Money amount={monoTotal} tone="inherit" /> : "••••"} ·{" "}
           {copy.debts}{" "}

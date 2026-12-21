@@ -149,7 +149,7 @@ export function GeneratorCard({
   return (
     <Card as="section" padding="md">
       <SectionHeading as="div" size="lg">
-        Рецепти
+        Підібрати новий рецепт
       </SectionHeading>
       {/* AI-NOTE: `text-style-caption` тут правильний — це підказка ПІД
           контролом (named-виняток правила `no-sentence-in-caption`), а не
@@ -159,8 +159,7 @@ export function GeneratorCard({
           `main` живе тихо (CI лінт warning-и пропускає), блокує будь-який
           мерж-коміт у довгоживучу гілку. Сам текст не змінювався. */}
       <div className="text-style-caption text-muted mt-0.5">
-        Рекомендації на базі продуктів з комори. Можна вказати час, порції та
-        «не хочу».
+        Обери час, порції та продукти, яких слід уникати.
         {(recipeCacheEntry?.recipes?.length ?? 0) > 0 && (
           <span className="ml-1">
             (є кеш сеансу, натисни «Запропонувати рецепти» для оновлення)
@@ -265,6 +264,10 @@ export function GeneratorCard({
           />
         )}
 
+        <p className="text-style-label text-muted break-words">
+          {messages.nutrition.pantryMode[prefs.recipePantryMode]} · Виключення:{" "}
+          {prefs.exclude?.trim() || "не задано"}
+        </p>
         <Button
           type="button"
           variant="solid"

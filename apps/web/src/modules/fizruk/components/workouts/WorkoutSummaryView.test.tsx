@@ -345,9 +345,12 @@ describe("WorkoutSummaryView", () => {
     );
     const del = screen.getByRole("button", { name: "Видалити тренування" });
 
-    // Tab-ом із початку сторінки: back → «Повторити» → «Видалити».
+    // Перейти з «Повторити» до меню й відкрити його клавіатурою.
     await user.tab();
     await user.tab();
+    await user.tab();
+    expect(screen.getByText("Інші дії")).toHaveFocus();
+    await user.keyboard("{Enter}");
     await user.tab();
     expect(del).toHaveFocus();
 

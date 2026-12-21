@@ -47,7 +47,6 @@ export function PrivacyPolicySheet({ open, onClose }: PrivacyPolicySheetProps) {
           </section>
         ))}
         <div className="rounded-panel border border-warning-soft bg-warning-soft/40 p-3 text-left text-style-caption text-text">
-          <strong>Founder/lawyer review gate:</strong>{" "}
           {messages.legal.reviewGateNotice}
         </div>
       </div>

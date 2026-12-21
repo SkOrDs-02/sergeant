@@ -1,3 +1,4 @@
+import { ChoiceCheckbox } from "@shared/components/ui/Choice";
 /**
  * Last validated: 2026-05-14
  * Status: Active
@@ -18,6 +19,11 @@ import {
 } from "@sergeant/nutrition-domain";
 import { isMealTypeId, mealTypeFromLabel } from "../lib/mealTypes";
 import { formatLogDateSubline } from "../lib/formatLogDateSubline";
+import {
+  readConfirmations,
+  isConfirmed,
+  saveConfirmation,
+} from "../lib/dayConfirmation";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { DayLogSheet } from "./DayLogSheet";
 import { LogCardSearch } from "./LogCardSearch";
@@ -76,6 +82,9 @@ export function LogCard({
   onDuplicateYesterday,
   onTrimLog,
 }: LogCardProps) {
+  const [confirmations, setConfirmations] = useState(readConfirmations);
+  const [failed, setFailed] = useState(false);
+  const copy = messages.nutrition.completeness;
   const [duplicateConfirm, setDuplicateConfirm] = useState(false);
   const [trimConfirm, setTrimConfirm] = useState(false);
   const [copyType, setCopyType] = useState<MealTypeId | null>(null);
@@ -184,6 +193,22 @@ export function LogCard({
           />
         )}
 
+        {meals.length > 0 && selectedDate <= todayISODate() && (
+          <div>
+            <ChoiceCheckbox
+              label={copy.toggle}
+              checked={isConfirmed(confirmations, selectedDate, meals)}
+              onChange={(checked) => {
+                const next = saveConfirmation(selectedDate, meals, checked);
+                setFailed(!next);
+                if (next) setConfirmations(next);
+              }}
+            />
+
+            <p className="text-style-label text-muted">{copy.note}</p>
+            {failed && <p role="alert">{copy.error}</p>}
+          </div>
+        )}
         <MealMomentLine date={selectedDate} />
 
         {hasHistory && (
@@ -210,7 +235,11 @@ export function LogCard({
         <LogCardWeeklyTable log={log} selectedDate={selectedDate} />
 
         {hasHistory && (
-          <LogCardAnalytics log={log} selectedDate={selectedDate} />
+          <LogCardAnalytics
+            confirmations={confirmations}
+            log={log}
+            selectedDate={selectedDate}
+          />
         )}
       </div>
 
@@ -218,8 +247,13 @@ export function LogCard({
         key={copyType ?? "closed"}
         mealType={copyType}
         onClose={() => setCopyType(null)}
-        onCopy={(date, mealType) => {
-          if (copyType) onCopyMeals?.(groups[copyType] ?? [], date, mealType);
+        onCopy={(date, mealType, time) => {
+          if (copyType)
+            onCopyMeals?.(
+              (groups[copyType] ?? []).map((m) => (time ? { ...m, time } : m)),
+              date,
+              mealType,
+            );
           setCopyType(null);
         }}
       />

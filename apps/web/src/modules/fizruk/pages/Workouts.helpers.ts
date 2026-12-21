@@ -8,6 +8,7 @@ import type {
   Workout,
 } from "@sergeant/fizruk-domain";
 import {
+  isSetCompleted,
   PRIMARY_GROUP_ORDER,
   collectStrengthSessionPoints,
   latestClearedInjuryAtForExercise,
@@ -86,6 +87,8 @@ export function collectLastByExerciseId(
   injuryMarks: readonly InjuryMark[],
 ): Record<string, LastExerciseItem> {
   const out: Record<string, LastExerciseItem> = {};
+  const programDay = workouts.find((w) => w.id === activeWorkoutId)?.programRef;
+  const matches: Record<string, LastExerciseItem> = {};
   const historyByEx: Record<string, ExerciseHistoryEntry[]> = {};
   for (const w of workouts || []) {
     if (w.id === activeWorkoutId) continue;
@@ -93,12 +96,27 @@ export function collectLastByExerciseId(
       const exId = it.exerciseId;
       if (!exId) continue;
       (historyByEx[exId] ??= []).push({ workout: w, item: it });
+      const source = {
+        ...it,
+        _startedAt: w.startedAt,
+        _programRef: w.programRef,
+      };
+      // Слот позначає день у фіксованому розкладі програми. Заміна вправи його не змінює.
+      if (
+        programDay &&
+        w.endedAt &&
+        w.programRef?.programId === programDay.programId &&
+        w.programRef.slot === programDay.slot &&
+        it.sets?.some((set) => isSetCompleted(set, it)) &&
+        w.startedAt > (matches[exId]?._startedAt ?? "")
+      )
+        matches[exId] = source;
       const existing = out[exId];
       if (
         !existing ||
         (w.startedAt || "").localeCompare(existing._startedAt || "") > 0
       ) {
-        out[exId] = { ...it, _startedAt: w.startedAt };
+        out[exId] = { ...source };
       }
     }
   }
@@ -108,6 +126,7 @@ export function collectLastByExerciseId(
   // як на сторінці вправи. Перевірка за мʼязами запису і за зоною з реєстру
   // (через `exerciseId`).
   for (const [exId, entry] of Object.entries(out)) {
+    if (matches[exId]) entry._sameDay = matches[exId];
     entry._sessions = collectStrengthSessionPoints(historyByEx[exId] ?? []);
     entry._injuryClearedAt = latestClearedInjuryAtForExercise(
       entry,

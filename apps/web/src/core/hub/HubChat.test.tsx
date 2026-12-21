@@ -295,6 +295,9 @@ describe("HubChat", () => {
 
     expect(screen.queryByTestId("chat-composer")).toBeNull();
     const gate = screen.getByTestId("chat-auth-gate");
+    expect(
+      screen.getByRole("link", { name: "Що можна записати вручну" }),
+    ).toHaveAttribute("href", "/capabilities");
     expect(gate).toHaveTextContent("Сержант працює після входу");
     expect(screen.getByTestId("chat-auth-gate-signin")).toHaveAttribute(
       "href",

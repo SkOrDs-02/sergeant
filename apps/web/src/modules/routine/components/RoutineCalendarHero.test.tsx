@@ -126,7 +126,7 @@ describe("RoutineCalendarHero", () => {
    * `scope: "max_across_habits"`), а не «тримаю все N днів». Підпис мусить
    * казати це прямо.
    */
-  it("серія в героєві названа «найкраща», а не безумовна «серія N днів»", () => {
+  it("підсумок показує найдовшу активну серію", () => {
     render(
       <RoutineCalendarHero
         rangeLabel="Сьогодні"
@@ -140,6 +140,6 @@ describe("RoutineCalendarHero", () => {
         onOpenDayReport={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Найкраща серія 12/)).toBeInTheDocument();
+    expect(screen.getByText(/Найдовша активна серія 12/)).toBeInTheDocument();
   });
 });

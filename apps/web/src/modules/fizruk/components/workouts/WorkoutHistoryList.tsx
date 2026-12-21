@@ -16,7 +16,6 @@
  */
 import { useCallback, useMemo } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { Card } from "@shared/components/ui/Card";
@@ -34,6 +33,7 @@ import { formatShortDate } from "../../lib/dateFmt";
 import { workoutWeekHeaders } from "../../lib/workoutWeekHeaders";
 
 export interface WorkoutHistoryListProps {
+  singleDay?: boolean;
   workouts: readonly Workout[];
   deleteWorkout: (id: string) => void;
   restoreWorkout: (workout: Workout) => void;
@@ -119,7 +119,7 @@ function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
             </Badge>
           ) : null}
           {isEnded ? (
-            <Badge variant="neutral">{copy.endedBadge}</Badge>
+            <span className="sr-only">{copy.endedBadge}</span>
           ) : (
             <Badge variant="fizruk">{copy.activeBadge}</Badge>
           )}
@@ -135,6 +135,7 @@ function WorkoutRow({ w, onOpen }: WorkoutRowProps) {
 }
 
 export function WorkoutHistoryList({
+  singleDay,
   workouts,
   deleteWorkout,
   restoreWorkout,
@@ -160,19 +161,19 @@ export function WorkoutHistoryList({
   );
 
   const weekHeaders = useMemo(
-    () => workoutWeekHeaders(workoutList),
-    [workoutList],
+    () =>
+      singleDay ? new Map<string, string>() : workoutWeekHeaders(workoutList),
+    [workoutList, singleDay],
   );
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <div className="px-4 py-3 bg-panelHi border-b border-line">
-        <SectionHeading as="div" size="xs" variant="fizruk">
-          {copy.title}
-        </SectionHeading>
-      </div>
-
-      {workoutList.length === 0 && (
+      {workoutList.length === 0 && singleDay && (
+        <p className="p-4 text-style-body">
+          {messages.fizruk.historyDay.noWorkouts}
+        </p>
+      )}
+      {!singleDay && workoutList.length === 0 && (
         <ModuleEmptyState
           module="fizruk"
           variant="compact"

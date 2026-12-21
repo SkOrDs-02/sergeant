@@ -81,13 +81,26 @@ async function capturedResolver(): Promise<(userId: string) => unknown> {
     response: { ok: true, status: 200 },
     data: { content: [{ type: "text", text: "Привіт!" }] },
   });
+  buildRagContextMock.mockImplementationOnce(
+    async (opts: {
+      baseContext: string;
+      onIncluded?: (ids: number[]) => void;
+    }) => {
+      opts.onIncluded?.([41, 18]);
+      return opts.baseContext;
+    },
+  );
+  const res = makeRes();
   await handler(
     {
       anthropicKey: "sk-test",
       body: { messages: [{ role: "user", content: "Що я їв учора?" }] },
     } as unknown as Request,
-    makeRes(),
+    res,
   );
+  expect((res as unknown as { body: unknown }).body).toMatchObject({
+    memory_ids: [41, 18],
+  });
   expect(buildRagContextMock).toHaveBeenCalledTimes(1);
   const opts = buildRagContextMock.mock.calls[0]?.[0] as unknown as {
     resolveMaxItems?: (userId: string) => unknown;

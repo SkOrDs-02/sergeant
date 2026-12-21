@@ -1,3 +1,4 @@
+import { useAuthOptional } from "../auth/AuthContext";
 import { useState } from "react";
 import { isStreakAtRiskAlertEnabled } from "@sergeant/routine-domain";
 import { cn } from "@shared/lib/ui/cn";
@@ -49,6 +50,7 @@ type PermStatus = NotificationPermission | "unsupported";
 type InstallHintSource = "routine" | "fizruk" | "nutrition";
 
 export function NotificationsSection() {
+  const auth = useAuthOptional();
   const [permStatus, setPermStatus] = useState<PermStatus>(() =>
     typeof Notification !== "undefined"
       ? Notification.permission
@@ -66,7 +68,7 @@ export function NotificationsSection() {
   // разом із вкладкою. Тепер їх шле сервер, але лише тим, у кого є жива
   // push-підписка. Тож обіцянку віддаємо умовно, за фактичним станом:
   // мовчазний перемикач, що нічого не робить, — гірший за чесний рядок.
-  const { subscribed: pushSubscribed } = usePushNotifications();
+  const { subscribed: pushSubscribed, supported } = usePushNotifications();
   // Пояснення про вхід і push один раз на початку секції, не під кожним
   // тумблером. Локальні нагадування модулів (`useModuleReminder`) у
   // відкритій вкладці працюють без акаунта, тож вхід потрібен лише для
@@ -223,11 +225,17 @@ export function NotificationsSection() {
     <SettingsGroup
       title={settingsSectionTitle("notifications")}
       value={
-        permStatus === "unsupported" || permStatus === "denied"
-          ? "Недоступно"
-          : pushSubscribed
-            ? "Push увімкнено"
-            : "Push вимкнено"
+        permStatus === "unsupported" || supported === false
+          ? "Пристрій не підтримує push"
+          : permStatus === "denied"
+            ? "Браузер блокує сповіщення"
+            : permStatus === "default"
+              ? "Потрібен дозвіл браузера"
+              : auth && !auth.isLoading && !auth.user && !pushSubscribed
+                ? "Для push потрібен вхід"
+                : pushSubscribed
+                  ? "Push увімкнено"
+                  : "Push вимкнено"
       }
     >
       <p

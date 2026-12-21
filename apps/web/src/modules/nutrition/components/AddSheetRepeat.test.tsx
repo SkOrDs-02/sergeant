@@ -37,6 +37,19 @@ function chip(label: string, kcal: number): QuickChip {
 }
 
 describe("AddSheetRepeat", () => {
+  it("не повторює тотожну порцію, але залишає іншу", () => {
+    const yogurt = chip("Йогурт", 120);
+    render(
+      <AddSheetRepeat
+        yesterdayMeals={[{ ...meal("Йогурт", 120), amount_g: 100 }]}
+        onCopyYesterday={vi.fn()}
+        chips={[yogurt, { ...yogurt, grams: 110 }]}
+        onQuickAdd={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
   it("«Як учора» показує страви й суму і копіює одним тапом", () => {
     const onCopyYesterday = vi.fn();
     const onDone = vi.fn();

@@ -281,7 +281,7 @@ export function CollapsibleSection({
         ref={gridRef}
         className={cn(
           "grid transition-[grid-template-rows] duration-base ease-standard",
-          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr] invisible",
         )}
       >
         <div className="overflow-hidden">

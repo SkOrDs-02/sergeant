@@ -494,16 +494,27 @@ export function WorkoutTemplatesSection({
                   >
                     Змінити
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="soft"
-                    tone="danger"
-                    aria-label={`Видалити шаблон ${t.name}`}
-                    className="h-10 min-w-[44px] px-3"
-                    onClick={() => setConfirmDeleteId(t.id)}
-                  >
-                    <Icon name="trash" size="sm" aria-hidden />
-                  </Button>
+                  <details>
+                    <summary
+                      className="flex items-center justify-center list-none cursor-pointer focus-ring text-style-label min-w-[44px] min-h-[44px] text-center py-3"
+                      aria-label={"Інші дії шаблону " + t.name}
+                    >
+                      <Icon name="more-horizontal" size="sm" aria-hidden />
+                    </summary>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={"Видалити шаблон " + t.name}
+                      onClick={(event) => {
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        setConfirmDeleteId(t.id);
+                      }}
+                    >
+                      Видалити
+                    </Button>
+                  </details>
                 </div>
               </div>
               <TemplateExercisePlanList

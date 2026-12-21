@@ -146,14 +146,18 @@ describe("RoutineStatsPanel", () => {
           currentStreak={0}
         />,
       );
-      expect(screen.getByText("4/7")).toBeInTheDocument();
+      expect(
+        screen.getByText("Виконано 4 із 7 запланованих відміток"),
+      ).toBeInTheDocument();
       // Пояснення видиме (один елемент, не `title` і не sr-only дубль).
       const note = screen.getByText(
         /Лічильник без звичок „N разів на тиждень“/,
       );
       expect(note).toBeVisible();
       expect(note).not.toHaveClass("sr-only");
-      expect(screen.getByText("4/7")).not.toHaveAttribute("title");
+      expect(
+        screen.getByText("Виконано 4 із 7 запланованих відміток"),
+      ).not.toHaveAttribute("title");
       cleanup();
       completionRateForRange.mockImplementation((() => ({
         completed: 3,
@@ -166,7 +170,9 @@ describe("RoutineStatsPanel", () => {
           currentStreak={0}
         />,
       );
-      expect(screen.getByText("3/7")).toBeInTheDocument();
+      expect(
+        screen.getByText("Виконано 3 із 7 запланованих відміток"),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/Лічильник без звичок/)).toBeNull();
     } finally {
       completionRateForRange.mockReset();

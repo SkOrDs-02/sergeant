@@ -198,9 +198,26 @@ function CategorySection({
         className="flex items-baseline justify-between w-full gap-2 min-h-[44px] text-left rounded-lg focus-ring"
         aria-expanded={open}
       >
-        <SectionHeading as="span" size="md" className="truncate">
-          {cat.label}
-        </SectionHeading>
+        <span className="flex min-w-0 flex-col">
+          <SectionHeading as="span" size="md" className="truncate">
+            {cat.label}
+          </SectionHeading>
+          {!open && items[0] && (
+            <span className="text-style-caption text-muted truncate">
+              {items.length === 1
+                ? [
+                    items[0].item.name,
+                    formatPantryQty(items[0].item.qty, items[0].item.unit),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : items
+                    .slice(0, 2)
+                    .map(({ item }) => item.name)
+                    .join(", ")}
+            </span>
+          )}
+        </span>
         <span className="flex shrink-0 items-center gap-2 text-style-caption text-subtle">
           <span className="tabular-nums">{items.length}</span>
           <MorphChevron open={open} className="text-subtle" />

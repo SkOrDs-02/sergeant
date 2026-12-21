@@ -1,3 +1,8 @@
+import {
+  type Workout,
+  deriveWorkoutTitle,
+  isWorkingSet,
+} from "@sergeant/fizruk-domain";
 /**
  * Last validated: 2026-05-14
  * Status: Active
@@ -324,7 +329,17 @@ export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
     [workout],
   );
   const lines = useMemo(() => workoutHistoryMetaLines(full as never), [full]);
-  const title = workoutHistoryTitle(full as never);
+  const saved = full as Workout;
+  const title = workoutHistoryTitle(saved);
+  const completed = saved.items.filter((item) =>
+    item.sets?.some((set) => isWorkingSet(set, item)),
+  );
+  const named = (completed.length ? completed : saved.items)
+    .map((item) => item.nameUk?.trim())
+    .filter(Boolean);
+  const first =
+    deriveWorkoutTitle(saved)?.source === "exercises" ? named[0] : null;
+  const rest = first && title.startsWith(first) ? named.length - 1 : 0;
   const firstLine = joinMetaParts([
     formatShortDate(workout.startedAt),
     ...lines.primary,
@@ -337,9 +352,14 @@ export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
   return (
     <div className="min-w-0 flex-1 pr-2">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 truncate text-style-label text-text">
-          {title}
+        <span className="min-w-0 line-clamp-2 text-style-label text-text">
+          {rest ? first : title}
         </span>
+        {rest > 0 && (
+          <span className="shrink-0 text-style-caption text-muted">
+            ще {rest}
+          </span>
+        )}
         {!summary.isFinished ? (
           <span className="text-style-caption font-semibold text-text bg-panelHi px-2 py-0.5 rounded-lg">
             Чернетка

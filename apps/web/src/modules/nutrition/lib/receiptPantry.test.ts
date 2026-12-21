@@ -2,6 +2,11 @@
  * `receiptPantry.ts`: адаптер позицій чека Фініка, зіставлення зі списком
  * покупок, запис у комору і захист від повторного застосування.
  */
+import {
+  getReceiptDraft,
+  getReceiptResult,
+  saveReceiptDraft,
+} from "./receiptPantryHistory";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pantry } from "@sergeant/nutrition-domain";
 
@@ -104,6 +109,14 @@ describe("applyReceiptToPantry", () => {
     const chosen = rows.filter((r) => r.checked);
     expect(chosen.map((r) => r.item.id)).toEqual([1, 3]);
 
+    const at = "2026-12-03T10:00:00Z";
+    const draft = {
+      checked: { 1: true, 2: false, 3: true },
+      full: { 1: false },
+    };
+    saveReceiptDraft(5, at, draft);
+    expect(getReceiptDraft(5, at)).toEqual(draft);
+    expect(getReceiptDraft(5, "інша дата")).toEqual({ checked: {}, full: {} });
     const out = applyReceiptToPantry({
       receiptId: 5,
       purchasedAt: "2026-12-03T10:00:00Z",
@@ -124,6 +137,23 @@ describe("applyReceiptToPantry", () => {
     expect(flat.find((i) => i.id === "s1")?.checked).toBe(true);
     expect(flat.find((i) => i.id === "s2")?.checked).toBe(false);
     expect(isReceiptPantryApplied(5)).toBe(true);
+    expect(getReceiptDraft(5, at)).toEqual({ checked: {}, full: {} });
+    expect(getReceiptResult(5, at)).toMatchObject({
+      added: out.added,
+      crossedOut: ["Молоко"],
+    });
+    for (let repeat = 0; repeat < 2; repeat++) {
+      expect(
+        applyReceiptToPantry({
+          receiptId: 5,
+          purchasedAt: at,
+          rows: chosen,
+          source: "manual",
+        }).ok,
+      ).toBe(false);
+    }
+    expect(state.persistPantries).toHaveBeenCalledTimes(1);
+    expect(state.persistShoppingList).toHaveBeenCalledTimes(1);
   });
 
   it("без рядків нічого не пише і позначки не ставить", () => {

@@ -4,7 +4,7 @@
  * покупок і запис лише після підтвердження.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
 
 const state = vi.hoisted(() => ({
@@ -61,6 +61,24 @@ beforeEach(() => {
 });
 
 describe("ReceiptPantrySheet", () => {
+  it("відновлює вибір, після запису двічі показує лише підсумок", () => {
+    renderSheet();
+    fireEvent.click(screen.getByText(/Молоко Яготинське/));
+    cleanup();
+    renderSheet();
+    expect(screen.getByText("Додати продуктів у комору: 0")).toBeTruthy();
+    fireEvent.click(screen.getByText(/Молоко Яготинське/));
+    fireEvent.click(screen.getByText("Додати продуктів у комору: 1"));
+    for (let i = 0; i < 2; i++) {
+      cleanup();
+      renderSheet();
+      expect(screen.getAllByText("Молоко").length).toBeGreaterThan(0);
+      expect(screen.getByText("Викреслено зі списку 1")).toBeTruthy();
+      expect(screen.queryByText(/Додати продуктів/)).toBeNull();
+    }
+    expect(state.persistPantries).toHaveBeenCalledTimes(1);
+    expect(state.persistShoppingList).toHaveBeenCalledTimes(1);
+  });
   it("показує їстівне з галочкою, збіг списку, і нічого не пише до підтвердження", () => {
     renderSheet();
     expect(screen.getByText(/Молоко Яготинське/)).toBeTruthy();

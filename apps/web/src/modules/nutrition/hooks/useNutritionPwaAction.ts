@@ -9,7 +9,7 @@ interface UseNutritionPwaActionArgs {
   pwaAction?: string | null | undefined;
   setActivePageAndHash: (page: NutritionPage) => void;
   /** Відкрити AddMealSheet на звичайному кроці вибору джерела. */
-  onOpenAddMeal: () => void;
+  onOpenAddMeal: (tab?: "scan") => void;
   /** Відкрити AddMealSheet одразу на кроці аналізу фото. */
   onOpenMealPhoto: () => void;
   onPwaActionConsumed?: (() => void) | undefined;
@@ -38,9 +38,10 @@ export function useNutritionPwaAction({
   onPwaActionConsumed,
 }: UseNutritionPwaActionArgs): void {
   useEffect(() => {
-    if (pwaAction === "add_meal") {
+    if (pwaAction === "add_meal" || pwaAction === "scan_barcode") {
       setActivePageAndHash("log");
-      onOpenAddMeal();
+      if (pwaAction === "scan_barcode") onOpenAddMeal("scan");
+      else onOpenAddMeal();
       onPwaActionConsumed?.();
       return;
     }

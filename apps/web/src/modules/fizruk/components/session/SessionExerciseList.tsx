@@ -23,7 +23,10 @@ import {
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { fmtLoose } from "../../lib/numberFmt";
 import type { LastByExerciseEntry } from "../workouts/WorkoutItemLastTimeHint";
-import { filterNonEmptyStrengthSets } from "../workouts/WorkoutItemLastTimeHint";
+import {
+  referenceLabel,
+  filterNonEmptyStrengthSets,
+} from "../workouts/WorkoutItemLastTimeHint";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemMeasure, itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
 import {
@@ -113,7 +116,7 @@ function rowSubline(
         : undefined;
     if (ghost) {
       return {
-        text: `${ss.lastTime}: ${fmtLoose(ghost.weightKg ?? 0)} кг × ${ghost.reps}`,
+        text: `${ss.lastTime}: ${fmtLoose(ghost.weightKg ?? 0)} кг × ${ghost.reps}${last?._startedAt ? " · " + referenceLabel(last) : ""}`,
         danger: false,
       };
     }

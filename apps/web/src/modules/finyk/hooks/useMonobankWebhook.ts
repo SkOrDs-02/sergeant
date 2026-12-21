@@ -184,6 +184,7 @@ export function useMonobankWebhook({
         .filter((a) => a.currencyCode === CURRENCY.UAH)
         .map((a) => ({
           id: a.monoAccountId,
+          lastSeenAt: a.lastSeenAt,
           sendId: a.sendId ?? undefined,
           currencyCode: a.currencyCode,
           cashbackType: a.cashbackType ?? undefined,

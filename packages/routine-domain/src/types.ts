@@ -247,6 +247,8 @@ export interface HabitDraftPatch {
  * empty strings / empty arrays) so inputs are always controlled.
  */
 export interface HabitDraft {
+  /** Особиста умова дії, у prefs з ключем habitCue:<id>. */
+  cue?: string;
   name: string;
   emoji: string;
   tagIds: string[];

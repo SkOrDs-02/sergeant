@@ -80,7 +80,7 @@ export function LogCardWeeklyTable({
               {weekRows.map((r) => (
                 <tr key={r.date} className="border-t border-line text-text">
                   <td className="py-1.5 pr-2">{formatDayLabel(r.date)}</td>
-                  {r.kcal <= 0 ? (
+                  {!log[r.date]?.meals.length ? (
                     // Порожній день це неповні дані, а не нульове
                     // споживання (канон §5.2).
                     <td colSpan={4} className="py-1 text-subtle">
@@ -88,10 +88,30 @@ export function LogCardWeeklyTable({
                     </td>
                   ) : (
                     <>
-                      <td className="py-1 pr-2">{Math.round(r.kcal)}</td>
-                      <td className="py-1 pr-2">{Math.round(r.protein_g)}</td>
-                      <td className="py-1 pr-2">{Math.round(r.fat_g)}</td>
-                      <td className="py-1">{Math.round(r.carbs_g)}</td>
+                      <td className="py-1 pr-2">
+                        {log[r.date]?.meals.some((m) => m.macros?.kcal != null)
+                          ? Math.round(r.kcal)
+                          : "—"}
+                      </td>
+                      <td className="py-1 pr-2">
+                        {log[r.date]?.meals.some(
+                          (m) => m.macros?.protein_g != null,
+                        )
+                          ? Math.round(r.protein_g)
+                          : "—"}
+                      </td>
+                      <td className="py-1 pr-2">
+                        {log[r.date]?.meals.some((m) => m.macros?.fat_g != null)
+                          ? Math.round(r.fat_g)
+                          : "—"}
+                      </td>
+                      <td className="py-1">
+                        {log[r.date]?.meals.some(
+                          (m) => m.macros?.carbs_g != null,
+                        )
+                          ? Math.round(r.carbs_g)
+                          : "—"}
+                      </td>
                     </>
                   )}
                 </tr>

@@ -1,3 +1,4 @@
+import { BalanceReview } from "./BalanceReview";
 import { useState } from "react";
 
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -105,52 +106,52 @@ export function AssetsMonoCards({
         // від `getMonoOwnFunds`, що віддає копійки. Тому тут без /100.
         const creditDebt = isCredit ? getMonoDebt(a) : 0;
         return (
-          <button
-            key={id || i}
-            type="button"
-            disabled={id === ""}
-            onClick={() => setOpenId(id)}
-            aria-label={`${visual.name}: ${t.settingsAriaSuffix}`}
-            className={cn(
-              "touch-target flex w-full flex-col gap-1 border-b border-line py-3 last:border-0 text-left transition-colors",
-              "hover:bg-line/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45",
-              !included && "opacity-50",
-            )}
-          >
-            <div className="flex w-full items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="min-w-0">
-                  <div className="text-style-body font-semibold truncate">
-                    {visual.name}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-style-caption text-subtle">
-                      {included ? t.bankLabel : t.excluded}
-                    </span>
-                    {isCredit && (
-                      <Badge variant="warning" size="xs">
-                        {t.creditLabel}
-                      </Badge>
-                    )}
+          <div key={id || i}>
+            <button
+              type="button"
+              disabled={id === ""}
+              onClick={() => setOpenId(id)}
+              aria-label={`${visual.name}: ${t.settingsAriaSuffix}`}
+              className={cn(
+                "touch-target flex w-full flex-col gap-1 border-b border-line py-3 last:border-0 text-left transition-colors",
+                "hover:bg-line/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45",
+                !included && "opacity-50",
+              )}
+            >
+              <div className="flex w-full items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="min-w-0">
+                    <div className="text-style-body font-semibold truncate">
+                      {visual.name}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-style-caption text-subtle">
+                        {included ? t.bankLabel : t.excluded}
+                      </span>
+                      {isCredit && (
+                        <Badge variant="warning" size="xs">
+                          {t.creditLabel}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 </div>
+                <div className="text-style-body font-medium tabular-nums text-text text-right shrink-0">
+                  {showBalance ? (
+                    // `kopecks` увімкнено навмисно: це залишок на рахунку
+                    // банку, де копійка — частина факту, а не шум. На
+                    // зведених сумах (капітал, підсумки) вона вимкнена.
+                    <Money
+                      amount={displayBalance / 100}
+                      kopecks
+                      symbol={currencySymbol(a)}
+                    />
+                  ) : (
+                    "••••"
+                  )}
+                </div>
               </div>
-              <div className="text-style-body font-medium tabular-nums text-text text-right shrink-0">
-                {showBalance ? (
-                  // `kopecks` увімкнено навмисно: це залишок на рахунку
-                  // банку, де копійка — частина факту, а не шум. На
-                  // зведених сумах (капітал, підсумки) вона вимкнена.
-                  <Money
-                    amount={displayBalance / 100}
-                    kopecks
-                    symbol={currencySymbol(a)}
-                  />
-                ) : (
-                  "••••"
-                )}
-              </div>
-            </div>
-            {/*
+              {/*
               Кредитка з боргом інакше читається як порожня картка:
               зверху чесний 0 (власних коштів понад ліміт справді
               немає), а сам борг лежить у «Пасивах» без жодного
@@ -166,18 +167,34 @@ export function AssetsMonoCards({
               Ховається разом із балансом: під `showBalance = false`
               борг — така сама приватна цифра, як і залишок.
             */}
-            {showBalance && creditDebt > 0 && (
-              <div className="pl-13 text-style-caption text-warning-strong dark:text-warning">
-                {t.debtHintPrefix}{" "}
-                <Money
-                  amount={creditDebt}
-                  tone="inherit"
+              {showBalance && creditDebt > 0 && (
+                <div className="pl-13 text-style-caption text-warning-strong dark:text-warning">
+                  {t.debtHintPrefix}{" "}
+                  <Money
+                    amount={creditDebt}
+                    tone="inherit"
+                    symbol={currencySymbol(a)}
+                  />{" "}
+                  {t.debtHintSuffix}
+                </div>
+              )}
+            </button>
+            {groupOpen &&
+              id &&
+              a["_source"] === "monobank" &&
+              typeof a.currencyCode === "number" &&
+              typeof a["lastSeenAt"] === "string" &&
+              typeof a.balance === "number" && (
+                <BalanceReview
+                  accountId={id}
+                  currencyCode={a.currencyCode}
                   symbol={currencySymbol(a)}
-                />{" "}
-                {t.debtHintSuffix}
-              </div>
-            )}
-          </button>
+                  balance={a.balance}
+                  seen={a["lastSeenAt"]}
+                  showBalance={showBalance}
+                />
+              )}
+          </div>
         );
       })}
 

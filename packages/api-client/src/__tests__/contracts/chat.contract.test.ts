@@ -19,6 +19,22 @@ import { createHttpClient } from "../../httpClient";
 import { createChatEndpoints } from "../../endpoints/chat";
 import { CONTRACT_SUITE_OPTIONS, createPact } from "./_pact";
 
+it("перший хід приймає номери джерел без тексту спогадів", async () => {
+  const chat = createChatEndpoints(
+    createHttpClient({
+      baseUrl: "https://api.example.com",
+      fetchImpl: async () =>
+        Response.json({ text: "Готово", memory_ids: [91, 18] }),
+    }),
+  );
+  const reply = await chat.send({
+    context: "hub",
+    messages: [{ role: "user", content: "Пригадай" }],
+  });
+  const ids: number[] | undefined = reply.memory_ids;
+  expect(ids).toEqual([91, 18]);
+});
+
 describe(
   "contract @ POST /api/v1/chat (non-streaming)",
   CONTRACT_SUITE_OPTIONS,

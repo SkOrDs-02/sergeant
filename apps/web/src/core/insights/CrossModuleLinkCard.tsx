@@ -30,6 +30,8 @@
  * лише на полюсах, по одному на модуль (module-accent containment).
  */
 import { useState } from "react";
+import type { DailyMetric } from "../lib/chatActions/crossActions/dailySeries";
+import { EvidenceDayRow, evidenceReturn } from "./EvidenceDayRow";
 import { Button } from "@shared/components/ui/Button";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
@@ -60,6 +62,7 @@ export interface CrossModuleLinkDay {
 
 export interface CrossModuleLinkPole {
   module: CrossModuleLinkModule;
+  metric?: DailyMetric;
   /** Канонічна назва модуля, як у налаштуваннях («Фінік», «Фізрук»…). */
   label: string;
   /** Головний факт полюса — велике число чи коротка фраза («3+», «−18%»). */
@@ -275,11 +278,7 @@ function formatDayLabel(key: string): string {
 /**
  * Розгорнутий список спільних днів під смугою доказів.
  *
- * Обрізається до `MAX_EVIDENCE_DAY_ROWS` найновіших: сенс списку — дати
- * ЗМОГУ перевірити твердження, а не вивалити весь ряд. Зі структурними
- * нулями (`ABSENCE_MEANS` у `dailySeries.ts`) порівняних днів буває всі 60,
- * і повна таблиця всередині картки читається як стіна. Що приховано —
- * сказано текстом, а не мовчки.
+ * Спершу показуємо останні два тижні спостережень, решту на запит.
  */
 function EvidenceDays({
   days,
@@ -290,7 +289,14 @@ function EvidenceDays({
   poleA: CrossModuleLinkPole;
   poleB: CrossModuleLinkPole;
 }) {
-  const shown = days.slice(0, MAX_EVIDENCE_DAY_ROWS);
+  const backToDay = evidenceReturn(poleA, poleB);
+  const [limit, setLimit] = useState(() =>
+    Math.max(
+      MAX_EVIDENCE_DAY_ROWS,
+      days.findIndex((day) => day.key === backToDay) + 1,
+    ),
+  );
+  const shown = days.slice(0, limit);
   const truncated = days.length > shown.length;
 
   return (
@@ -309,7 +315,9 @@ function EvidenceDays({
       >
         <thead>
           <tr className="text-subtle">
-            <th scope="col" className="text-left font-normal" />
+            <th scope="col" className="text-left font-normal">
+              {messages.crossModuleLink.date}
+            </th>
             <th
               scope="col"
               className={cn(
@@ -318,6 +326,7 @@ function EvidenceDays({
               )}
             >
               {poleA.label}
+              <span className="block font-normal text-muted">{poleA.unit}</span>
             </th>
             <th
               scope="col"
@@ -327,21 +336,36 @@ function EvidenceDays({
               )}
             >
               {poleB.label}
+              <span className="block font-normal text-muted">{poleB.unit}</span>
             </th>
           </tr>
         </thead>
         <tbody>
           {shown.map((d) => (
-            <tr key={d.key}>
-              <th scope="row" className="text-left font-normal text-muted">
-                {formatDayLabel(d.key)}
-              </th>
-              <td className="text-right text-text">{d.valueA}</td>
-              <td className="text-right text-text">{d.valueB}</td>
-            </tr>
+            <EvidenceDayRow
+              key={d.key}
+              day={d}
+              label={formatDayLabel(d.key)}
+              poleA={poleA}
+              poleB={poleB}
+              restore={d.key === backToDay}
+            />
           ))}
         </tbody>
       </table>
+      {truncated && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={() => setLimit((n) => n + MAX_EVIDENCE_DAY_ROWS)}
+        >
+          {messages.crossModuleLink.showMore.replace(
+            "{count}",
+            String(Math.min(MAX_EVIDENCE_DAY_ROWS, days.length - shown.length)),
+          )}
+        </Button>
+      )}
     </div>
   );
 }
@@ -411,7 +435,9 @@ export function CrossModuleLinkCard({
   days,
 }: CrossModuleLinkCardProps) {
   const tier = gradeCrossModuleLink(observations, strength, checks);
-  const [daysOpen, setDaysOpen] = useState(false);
+  const [daysOpen, setDaysOpen] = useState(() =>
+    Boolean(evidenceReturn(poleA, poleB)),
+  );
 
   return (
     // Мова H (redesign v3): звʼязок стоїть на сторінці без боксу; ступінь
@@ -421,6 +447,11 @@ export function CrossModuleLinkCard({
         <SilentBody poleA={poleA} poleB={poleB} observations={observations} />
       ) : (
         <>
+          {days?.length ? (
+            <p className="mb-2 text-style-caption text-muted">
+              {messages.crossModuleLink.means}
+            </p>
+          ) : null}
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3">
             <Pole pole={poleA} align="left" />
             <LinkBond tier={tier} />
@@ -434,7 +465,12 @@ export function CrossModuleLinkCard({
               саме повторюється.
             */}
             {phrase && (
-              <p className="text-style-body font-semibold leading-snug text-text">
+              <p
+                className={cn(
+                  "text-style-body leading-snug text-text",
+                  tier !== 1 && "font-semibold",
+                )}
+              >
                 {phrase}
               </p>
             )}
@@ -444,7 +480,14 @@ export function CrossModuleLinkCard({
                 phrase && "mt-1",
               )}
             >
-              <span className={TIER_WORD_CLASS[tier]}>{tierWord(tier)}</span>
+              <span
+                className={cn(
+                  TIER_WORD_CLASS[tier],
+                  tier === 1 && "font-bold text-text",
+                )}
+              >
+                {tierWord(tier)}
+              </span>
               <span className="text-style-caption tabular-nums text-muted">
                 {tierMeta(tier, observations, weeks)}
               </span>

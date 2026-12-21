@@ -308,3 +308,10 @@ describe("useFizrukRoute", () => {
     });
   });
 });
+
+it.each(["history", "body"])("opens the evidence day on %s", (page) => {
+  const { result } = renderHook(() => useFizrukRoute(), {
+    wrapper: wrapper("/fizruk/" + page + "?date=2026-12-20"),
+  });
+  expect(result.current.evidenceDate).toBe("2026-12-20");
+});

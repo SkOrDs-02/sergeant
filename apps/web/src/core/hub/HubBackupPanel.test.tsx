@@ -138,11 +138,13 @@ describe("HubBackupPanel", () => {
   });
 
   it("export button calls buildHubBackupPayload(includeChat:false) and downloadJson", async () => {
-    render(<HubBackupPanel />);
+    const onExported = vi.fn();
+    render(<HubBackupPanel onExported={onExported} />);
     await act(async () => {
       fireEvent.click(screen.getByText("Експорт JSON"));
     });
     expect(buildPayloadMock).toHaveBeenCalledWith({ includeChat: false });
+    expect(onExported).toHaveBeenCalledTimes(1);
     expect(downloadJsonMock).toHaveBeenCalledTimes(1);
     expect(downloadJsonMock).toHaveBeenCalledWith(
       expect.stringMatching(/^hub-backup-\d{4}-\d{2}-\d{2}\.json$/),

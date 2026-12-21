@@ -49,6 +49,14 @@ export function ServerErrorPage({ onReset }: ServerErrorPageProps) {
         // all (same reasoning as `NotFoundPage`).
         titleAs="h1"
         description="Сервер не зміг обробити запит. Спробуй оновити сторінку."
+        secondaryAction={
+          <a
+            className="focus-ring inline-flex min-h-11 items-center px-3 text-style-label font-semibold underline"
+            href="/"
+          >
+            На головну
+          </a>
+        }
         primaryAction={
           <Button type="button" variant="solid" size="lg" onClick={reload}>
             Оновити сторінку

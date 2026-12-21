@@ -66,6 +66,15 @@ function CapabilityCard({ item }: { item: Capability }) {
         <span className="block text-style-caption text-subtle mt-1 leading-relaxed">
           {item.description}
         </span>
+        <span className="mt-2 block text-style-label font-semibold text-text underline underline-offset-4">
+          {item.module
+            ? messages.sergeant.openManual
+            : item.opensChat
+              ? messages.sergeant.openChatAction
+              : item.id === "assistant-catalogue"
+                ? messages.sergeant.showExamples
+                : messages.sergeant.openSection}
+        </span>
       </span>
     </button>
   );

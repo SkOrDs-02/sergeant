@@ -372,24 +372,26 @@ export function MealStrip({
                     )}
                   </span>
                 </div>
-                <div
-                  role="img"
-                  aria-label={
-                    m.goal > 0
-                      ? `${m.label}: ${m.consumed} з ${m.goal} ${unit}${
-                          over > 0
-                            ? `, на ${Math.round(over)} ${unit} понад ціль`
-                            : ""
-                        }`
-                      : `${m.label}: ${m.consumed} ${unit}`
-                  }
-                  className="h-[3px] rounded-[3px] bg-line overflow-hidden"
-                >
+                {m.goal > 0 && (
                   <div
-                    className="h-full rounded-[3px] bg-chart-nutrition motion-safe:transition-[width] motion-safe:duration-slow"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
+                    role="img"
+                    aria-label={
+                      m.goal > 0
+                        ? `${m.label}: ${m.consumed} з ${m.goal} ${unit}${
+                            over > 0
+                              ? `, на ${Math.round(over)} ${unit} понад ціль`
+                              : ""
+                          }`
+                        : `${m.label}: ${m.consumed} ${unit}`
+                    }
+                    className="h-[3px] rounded-[3px] bg-line overflow-hidden"
+                  >
+                    <div
+                      className="h-full rounded-[3px] bg-chart-nutrition motion-safe:transition-[width] motion-safe:duration-slow"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

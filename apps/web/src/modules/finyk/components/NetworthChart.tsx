@@ -106,7 +106,9 @@ function NetworthChartInner({
   goalValue?: number | undefined;
   showBalance: boolean;
 }) {
-  const values = data.map((d) => d.networth);
+  // useTweenedValues залежить від ідентичності масиву. Нове посилання
+  // на кожному кадрі перезапускало ефект навіть з вимкненим рухом.
+  const values = useMemo(() => data.map((d) => d.networth), [data]);
   const { min, max, range } = seriesExtent(values);
 
   const chartW = W - PAD.left - PAD.right;

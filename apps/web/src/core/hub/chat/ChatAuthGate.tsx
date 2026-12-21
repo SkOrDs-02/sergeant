@@ -33,7 +33,7 @@ export function ChatAuthGate() {
     <div
       role="note"
       data-testid="chat-auth-gate"
-      className="shrink-0 border-t border-line bg-bg px-4 py-4 space-y-3"
+      className="max-h-full overflow-y-auto mx-auto w-full max-w-lg border-t border-line bg-bg px-4 py-4 space-y-3"
     >
       <div>
         <div className="space-y-1">
@@ -51,6 +51,12 @@ export function ChatAuthGate() {
         className="flex min-h-11 w-full items-center justify-center rounded-lg bg-text text-style-label font-semibold text-bg focus-ring"
       >
         Увійти в акаунт
+      </a>
+      <a
+        href="/capabilities"
+        className="focus-ring flex min-h-11 items-center justify-center text-style-label font-semibold text-text underline"
+      >
+        Що можна записати вручну
       </a>
     </div>
   );

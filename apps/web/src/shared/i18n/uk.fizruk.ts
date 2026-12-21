@@ -152,17 +152,6 @@ export const fizrukPageMessages = {
     ungroup: "Розпустити групу",
     nothingFound: "Нічого не знайшов",
   },
-  /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
-  exerciseRecord: {
-    strengthTitle: "Особистий рекорд",
-    strengthEmpty: "Немає силових підходів",
-    timeTitle: "Найдовший час",
-    timeEmpty: "Немає записів часу",
-    distanceTitle: "Найбільша дистанція",
-    distanceEmpty: "Немає записів дистанції",
-    paceTitle: "Темп (хв/км): кардіо",
-    paceHint: "Менше – краще (швидший темп)",
-  },
   activeWorkoutConflict: {
     title: "Уже є активне тренування",
     description: "Заверши поточне або викинь, тоді починай нове.",

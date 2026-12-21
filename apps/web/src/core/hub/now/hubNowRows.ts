@@ -70,7 +70,7 @@ export function habitNowItems(habits: HabitsForNow): NowItem[] {
     priority: HABIT_ROW_PRIORITY,
     title: h.name,
     body: h.timeOfDay || undefined,
-    action: { kind: "open_module", module: "routine" },
+    action: { kind: "open_module", module: "routine", hash: "stats" },
     checkbox: { kind: "habit", habitId: h.habitId },
   }));
   if (habits.moreCount > 0) {

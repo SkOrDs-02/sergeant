@@ -152,7 +152,7 @@ function MonthlyPlanCardComponent({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left hover:bg-line/40 transition-colors"
+        className="w-full flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-left hover:bg-line/40 transition-colors"
       >
         <div className="flex items-center gap-2 min-w-0">
           <SectionHeading as="span" size="lg" variant="text">
@@ -178,7 +178,7 @@ function MonthlyPlanCardComponent({
                 <Money amount={planExpense - totalExpenseFact} tone="inherit" />
               ) : planExpense > 0 ? (
                 <>
-                  {pctExpense}% · <Money amount={remaining} tone="inherit" />
+                  Залишилось <Money amount={remaining} tone="inherit" />
                 </>
               ) : (
                 <Money amount={planIncome} signed tone="inherit" />
@@ -196,7 +196,7 @@ function MonthlyPlanCardComponent({
           {isOver
             ? messages.finykRedesign.overPlan
             : messages.finykRedesign.withinPlan}
-          {showBalance && ` · ${pctExpense}%`}
+          {showBalance && ` · Витрачено ${pctExpense}%`}
         </p>
       )}
       {/* Без плану й доходу «дефіцит» нічого не означає: це просто витрати

@@ -1,11 +1,23 @@
 /** @status Active */
 
 /**
- * Фізрук: тексти рекордів не-силових вправ: група «Час і дистанція» на
+ * Фізрук: тексти рекордів вправ: група «Час і дистанція» на
  * «Прогресі» і картка рекорду на сторінці вправи. Спредиться в
- * `messages.fizruk` в `uk.ts` (`messages.fizruk.records.*`).
+ * `messages.fizruk` в `uk.ts` (`records` і `exerciseRecord`).
  */
 export const fizrukRecordsMessages = {
+  /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
+  exerciseRecord: {
+    newStrengthTitle: "Новий особистий рекорд",
+    strengthTitle: "Особистий рекорд",
+    strengthEmpty: "Немає силових підходів",
+    timeTitle: "Найдовший час",
+    timeEmpty: "Немає записів часу",
+    distanceTitle: "Найбільша дистанція",
+    distanceEmpty: "Немає записів дистанції",
+    paceTitle: "Темп (хв/км): кардіо",
+    paceHint: "Менше – краще (швидший темп)",
+  },
   records: {
     /** Заголовок групи на PR-борді «Прогресу». */
     boardHeading: "Час і дистанція",

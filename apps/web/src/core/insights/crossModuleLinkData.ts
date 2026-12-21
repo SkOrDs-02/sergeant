@@ -81,8 +81,14 @@ export function metricModule(metric: DailyMetric): CrossModuleLinkModule {
   return METRIC_MODULE[metric];
 }
 
-function formatPoleValue(mean: number): string {
+function formatPoleValue(mean: number, metric: DailyMetric): string {
   if (!Number.isFinite(mean)) return "—";
+  if (metric === "weight") {
+    return formatNumberUk(mean, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  }
   const abs = Math.abs(mean);
   if (abs >= 10) return formatNumberUk(Math.round(mean));
   return formatNumberUk(Math.round(mean * 10) / 10);
@@ -133,7 +139,8 @@ function pole(metric: DailyMetric, mean: number): CrossModuleLinkPole {
   return {
     module,
     label: messages.crossModuleLink.moduleLabel[module],
-    value: formatPoleValue(mean),
+    value: formatPoleValue(mean, metric),
+    metric,
     unit: messages.crossModuleLink.metricUnit[metric],
   };
 }
@@ -164,8 +171,8 @@ export function pairwiseDays(
     if (!Number.isFinite(va) || !Number.isFinite(vb)) continue;
     out.push({
       key,
-      valueA: formatPoleValue(va),
-      valueB: formatPoleValue(vb),
+      valueA: formatPoleValue(va, a),
+      valueB: formatPoleValue(vb, b),
     });
   }
   return out.reverse();
@@ -200,7 +207,10 @@ export function linkFromPair(
     poleB: pole(pair.b, means.meanB),
     observations: pair.n,
     strength: pair.pearson,
-    phrase: capitalizeFirst(pair.phrase),
+    phrase:
+      pair.a === "weight" && pair.b === "kcal"
+        ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю раціону`
+        : capitalizeFirst(pair.phrase),
     days: pairwiseDays(series, pair.a, pair.b),
   };
 }

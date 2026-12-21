@@ -18,6 +18,7 @@ import type {
 } from "@sergeant/fizruk-domain";
 import { WorkoutItemCard, restSecAfterCheck } from "./WorkoutItemCard";
 
+import { collectLastByExerciseId } from "../../pages/Workouts.helpers";
 const updateItem = vi.fn();
 const setRestTimer = vi.fn();
 const onDeleteSet = vi.fn();
@@ -729,4 +730,39 @@ describe("WorkoutItemCard — recovery chip and read-only", () => {
       screen.queryByRole("button", { name: /^Видалити підхід/ }),
     ).toBeNull();
   });
+});
+
+it("довідка за днем програми змінює тільки підказки", () => {
+  const active = makeWorkout({ programRef: { programId: "p", slot: 0 } });
+  const previous = (id: string, slot: number, reps: number) =>
+    makeWorkout({
+      id,
+      startedAt: "2026-06-" + id + "T10:00:00Z",
+      endedAt: "2026-06-" + id + "T11:00:00Z",
+      programRef: { programId: "p", slot },
+      items: [makeItem({ sets: [{ weightKg: 60, reps }] })],
+    });
+  const lastByExerciseId = collectLastByExerciseId(
+    [
+      active,
+      previous("19", 0, 12),
+      previous("21", 1, 8),
+      previous("17", 0, 15),
+    ],
+    active.id,
+    [],
+  );
+  renderCard({
+    activeWorkout: active,
+    it: makeItem({ sets: [{ weightKg: 55, reps: 0 }] }),
+    lastByExerciseId,
+  });
+  const reps = screen.getByRole("spinbutton", { name: "Кількість повторень" });
+  expect(reps).toHaveAttribute("placeholder", "8");
+  fireEvent.click(screen.getByRole("button", { name: "Цей день програми" }));
+  expect(reps).toHaveAttribute("placeholder", "12");
+  expect(
+    screen.getByRole("textbox", { name: "Вага в кілограмах" }),
+  ).toHaveValue("55");
+  expect(updateItem).not.toHaveBeenCalled();
 });

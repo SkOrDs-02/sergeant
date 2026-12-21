@@ -1,3 +1,4 @@
+import { reminderSummary } from "./reminderSummary";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
@@ -118,7 +119,10 @@ export function NutritionSection() {
   return (
     // V-13 — акцент бейджа вимагає пари `icon` + `module`; чому саме так,
     // розписано у `FinykSection.tsx`.
-    <SettingsGroup title="Їжа">
+    <SettingsGroup
+      title="Їжа"
+      value={reminderSummary(Boolean(prefs.reminderEnabled))}
+    >
       {storageErr && (
         <div className="rounded-panel border border-danger/40 bg-danger/10 px-3 py-2 text-style-body text-danger-strong">
           {storageErr}

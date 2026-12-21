@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { WeekKcalCard } from "./WeekKcalCard";
-import type { MacrosRow } from "@sergeant/nutrition-domain";
+import type { Meal, MacrosRow } from "@sergeant/nutrition-domain";
 
 function row(date: string, kcal: number): MacrosRow {
   return { date, kcal, protein_g: 0, fat_g: 0, carbs_g: 0 };
@@ -35,6 +35,42 @@ function flat(goal: number, rows: readonly unknown[]): (number | null)[] {
 const TODAY = "2026-08-12";
 
 describe("WeekKcalCard", () => {
+  it("пояснює сім дат, відрізняє нуль, невідоме, пропуск і майбутнє", () => {
+    function meal(kcal: number | null): Meal {
+      return {
+        id: String(kcal),
+        name: "Каша",
+        time: "08:00",
+        mealType: "breakfast",
+        label: "Сніданок",
+        macros: { kcal, protein_g: null, fat_g: null, carbs_g: null },
+        source: "manual",
+        macroSource: "manual",
+        amount_g: null,
+        foodId: null,
+      };
+    }
+    render(
+      <WeekKcalCard
+        rows={WEEK}
+        goalsByDay={flat(0, WEEK)}
+        todayIso="2026-08-14"
+        log={{
+          "2026-08-10": { meals: [meal(0)] },
+          "2026-08-11": { meals: [meal(1200)] },
+          "2026-08-12": { meals: [meal(1800)] },
+          "2026-08-13": { meals: [meal(null)] },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByText(/1\s?500/));
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(screen.getByText(/Враховано днів – 2/)).toBeTruthy();
+    expect(screen.getByText(/2026-08-10.*0 ккал · поза середнім/)).toBeTruthy();
+    expect(screen.getByText(/2026-08-13.*Калорійність невідома/)).toBeTruthy();
+    expect(screen.getByText(/2026-08-14.*Без записів/)).toBeTruthy();
+    expect(screen.getByText(/2026-08-15.*Майбутній день/)).toBeTruthy();
+  });
   it("називає опору шкали ціллю, коли ціль задана", () => {
     render(
       <WeekKcalCard

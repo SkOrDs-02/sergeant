@@ -1,3 +1,4 @@
+import { evidenceDay } from "../lib/evidenceDay";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBrowserLocation } from "../../../core/hooks/useBrowserLocation";
@@ -57,6 +58,7 @@ export interface UseFizrukRouteResult {
    * inside the session).
    */
   segments: readonly string[];
+  evidenceDate?: string | undefined;
   navigate: (
     next: FizrukPage | string,
     options?: FizrukNavigateOptions,
@@ -201,5 +203,10 @@ export function useFizrukRoute(
     [location.pathname, navigateRR, page, routerLocation.state],
   );
 
-  return { page, segments, navigate };
+  return {
+    page,
+    segments,
+    navigate,
+    evidenceDate: evidenceDay(location.search),
+  };
 }

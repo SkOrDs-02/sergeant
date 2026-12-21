@@ -174,7 +174,7 @@ describe("MealStrip", () => {
         onSetGoal={onSetGoal}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Задати ціль" }));
+    fireEvent.click(screen.getByRole("button", { name: "Задати ціль вручну" }));
     expect(onSetGoal).toHaveBeenCalledTimes(1);
   });
 
@@ -191,7 +191,7 @@ describe("MealStrip", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: "Задати ціль" }),
+      screen.queryByRole("button", { name: "Задати ціль вручну" }),
     ).not.toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe("MealStrip", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: "Задати ціль" }),
+      screen.queryByRole("button", { name: "Задати ціль вручну" }),
     ).not.toBeInTheDocument();
   });
 
@@ -370,11 +370,7 @@ describe("MealStrip", () => {
         '[role="img"][aria-label^="Білки"], [role="img"][aria-label^="Жири"], [role="img"][aria-label^="Вугл."]',
       ),
     );
-    expect(bars).toHaveLength(3);
-    for (const bar of bars) {
-      const fill = bar.firstElementChild as HTMLElement;
-      expect(fill.style.width).toBe("0%");
-    }
+    expect(bars).toHaveLength(0);
     // Саме число нікуди не дівається — його несе підпис, а не смуга.
     expect(screen.getByText(/12/)).toBeInTheDocument();
   });

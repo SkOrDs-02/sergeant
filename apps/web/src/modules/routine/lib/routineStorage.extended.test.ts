@@ -57,6 +57,15 @@ function fresh() {
 }
 
 describe("createHabit", () => {
+  it("зберігає умову лише біля обраної звички, дозволяє змінити й очистити", () => {
+    const created = createHabit(fresh(), { name: "Ходьба" }, " Після вечері ");
+    const id = created.habits[0]!.id;
+    const key = `habitCue:${id}`;
+    expect(created.prefs[key]).toBe("Після вечері");
+    const changed = updateHabit(created, id, {}, "Після обіду");
+    expect(changed.prefs[key]).toBe("Після обіду");
+    expect(updateHabit(changed, id, {}, "").prefs[key]).toBeFalsy();
+  });
   it("додає нову звичку і habit_order", () => {
     const s1 = fresh();
     const s2 = createHabit(s1, { name: "Читати" });

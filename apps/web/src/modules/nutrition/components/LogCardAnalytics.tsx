@@ -4,6 +4,8 @@
  */
 /* eslint-disable sergeant-design/no-cyrillic-jsx-literal -- pre-existing i18n tech debt; strings moved from LogCard.tsx during T3 decomposition */
 import { useMemo, useState } from "react";
+import { isConfirmed } from "../lib/dayConfirmation";
+import { messages } from "@shared/i18n/uk";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Measure } from "@shared/components/ui/Measure";
 import {
@@ -35,11 +37,17 @@ const ACTIVE_DAYS_FORMS = {
 };
 
 interface LogCardAnalyticsProps {
+  confirmations?: Record<string, string>;
   log: NutritionLog;
   selectedDate: string;
 }
 
-export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
+export function LogCardAnalytics({
+  log,
+  selectedDate,
+  confirmations = {},
+}: LogCardAnalyticsProps) {
+  const copy = messages.nutrition.completeness;
   const [statsRange, setStatsRange] = useState(30);
 
   const statsRows = useMemo(
@@ -47,7 +55,7 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
     [log, selectedDate, statsRange],
   );
   // Канон `calcNutritionPeriodAverages` (nutrition.md §5.2): знаменник —
-  // дні з ≥1 прийомом їжі (`daysLogged`), а не дні з макросами. Той самий
+  // дні з додатною сумою ккал (`daysLogged`), а не дні з макросами. Той самий
   // список дат, що вже породив `statsRows`, тож повторного проходу по логу
   // немає.
   const statsAvg = useMemo(
@@ -58,6 +66,12 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
       ),
     [log, statsRows],
   );
+  const completeDays = statsRows
+    .filter((row) =>
+      isConfirmed(confirmations, row.date, log[row.date]?.meals ?? []),
+    )
+    .map((row) => row.date);
+  const completeAvg = calcNutritionPeriodAverages(log, completeDays);
   const weekCompare = useMemo(
     () => compareWeekToPrevious(log, selectedDate),
     [log, selectedDate],
@@ -71,9 +85,60 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
     [log, selectedDate, statsRange],
   );
 
+  const details = (
+    <details className="text-left">
+      <summary className="touch-target focus-ring cursor-pointer py-3 text-style-label text-muted underline">
+        {statsAvg.daysLogged > 0
+          ? "за " +
+            statsAvg.daysLogged +
+            " " +
+            pluralUa(statsAvg.daysLogged, ACTIVE_DAYS_FORMS)
+          : copy.details}
+      </summary>
+      <p className="text-style-label text-muted">{copy.rule}</p>
+      <ul className="max-h-64 overflow-y-auto divide-y divide-line">
+        {[...statsRows].reverse().map((r) => {
+          const meals = log[r.date]?.meals ?? [];
+          const known = (key: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
+            meals.some((m) => m.macros?.[key] != null);
+          return (
+            <li key={r.date} className="py-2 text-style-label tabular-nums">
+              {r.date} ·{" "}
+              {!r.hasMeals ? (
+                copy.empty
+              ) : (
+                <>
+                  {copy.rows} {r.mealCount} ·{" "}
+                  {r.kcal > 0
+                    ? copy.included
+                    : known("kcal")
+                      ? copy.zero
+                      : copy.missing}
+                  {completeDays.includes(r.date) && " · " + copy.complete}
+                  <div>
+                    {known("kcal") &&
+                      r.kcal > 0 &&
+                      Math.round(r.kcal) + " " + copy.kcal + " · "}
+                    {(["protein_g", "fat_g", "carbs_g"] as const).map(
+                      (key, i) => (
+                        <span key={key}>
+                          {i > 0 ? " · " : ""}
+                          {copy[key]} {known(key) ? Math.round(r[key]) : "?"}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center flex-wrap justify-between gap-2">
         <SectionHeading as="h2" size="lg">
           Аналітика (тренди)
         </SectionHeading>
@@ -82,6 +147,7 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
           semantics="filter"
           ariaLabel="Період трендів"
           items={[
+            { value: "7", label: "7 днів" },
             { value: "30", label: "30 днів" },
             { value: "90", label: "90 днів" },
           ]}
@@ -98,6 +164,7 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
         // б саме той анти-патерн, який документ empty-states забороняє.
         <FirstCloudPullGate compact>
           <EmptyState compact title="Ще немає трендів" />
+          {statsAvg.daysWithMeals > 0 && details}
         </FirstCloudPullGate>
       ) : (
         <>
@@ -114,9 +181,17 @@ export function LogCardAnalytics({ log, selectedDate }: LogCardAnalyticsProps) {
             value={
               <Measure value={Math.round(statsAvg.avgKcal) || 0} unit="ккал" />
             }
-            sublabel={`за ${statsAvg.daysWithMeals} ${pluralUa(statsAvg.daysWithMeals, ACTIVE_DAYS_FORMS)}`}
+            sublabel={details}
             size="md"
           />
+          {completeAvg.daysLogged > 0 && (
+            <p className="text-style-body">
+              {copy.compare} ({completeAvg.daysLogged}{" "}
+              {pluralUa(completeAvg.daysLogged, ACTIVE_DAYS_FORMS)}) ·{" "}
+              {Math.round(completeAvg.avgKcal)} {copy.kcal}
+            </p>
+          )}
+
           <p className="text-style-label text-muted" data-testid="week-compare">
             {weekCompare.kind === "none"
               ? "Тиждень проти минулого: немає з чим порівняти"

@@ -430,6 +430,11 @@ function CapabilityRow({ capability, onActivate }: CapabilityRowProps) {
         <span className="block text-style-body text-subtle mt-0.5">
           {capability.description}
         </span>
+        <span className="mt-1 block text-style-label font-semibold text-text underline underline-offset-4">
+          {capability.requiresInput
+            ? messages.sergeant.previewDraft
+            : messages.sergeant.previewSend}
+        </span>
       </span>
     </button>
   );

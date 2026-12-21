@@ -196,11 +196,25 @@ export function Programs({
                     })}
                   </div>
 
+                  {!isActive && prog.schedule[0] && (
+                    <p className="text-style-caption text-muted mt-2">
+                      {messages.fizruk.programPreview.first} ·{" "}
+                      {prog.sessions[prog.schedule[0].sessionKey]?.name}
+                    </p>
+                  )}
+                  {!isActive && activeProgram && (
+                    <p className="text-style-caption text-muted">
+                      {messages.fizruk.programPreview.replace.replace(
+                        "{name}",
+                        () => activeProgram.name,
+                      )}
+                    </p>
+                  )}
                   <div className="flex gap-2 mt-3">
                     {!isActive ? (
                       <button
                         type="button"
-                        className="focus-ring flex-1 py-2.5 rounded-lg bg-text text-bg dark:text-bg text-style-label transition-[background-color,opacity,transform]"
+                        className="focus-ring min-h-[44px] flex-1 py-2.5 rounded-lg border border-line text-text text-style-label"
                         onClick={() => activateProgram(prog.id)}
                       >
                         {messages.fizruk.programs.activate}
@@ -260,7 +274,7 @@ export function Programs({
                       </>
                     )}
                     <Button
-                      variant="text"
+                      variant={isActive ? "text" : "solid"}
                       className="gap-2"
                       onClick={() =>
                         setExpandedProgram(isExpanded ? null : prog.id)

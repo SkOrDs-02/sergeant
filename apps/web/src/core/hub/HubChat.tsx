@@ -175,21 +175,25 @@ function HubChat({
         sessionInfo={sessionInfo}
         sessionsCount={sessions.length}
         onOpenHistory={() => setHistoryOpen(true)}
-        onClearChat={handleCreateSession}
+        onClearChat={signedOut ? undefined : handleCreateSession}
         onClose={onClose}
       />
 
-      <HubChatBody
-        messages={messages}
-        loading={loading}
-        step={step}
-        onSpeak={() => setSpeaking(true)}
-        onCancel={cancelInFlight}
-        onRetry={(text) => {
-          void send(text);
-        }}
-        onAttachmentCardChange={onAttachmentCardChange}
-      />
+      {(!signedOut || messages.length > 0) && (
+        <HubChatBody
+          memoryOwner={auth?.user?.id}
+          prepareQuestion={!loading && !input.trim() ? setInput : undefined}
+          messages={messages}
+          loading={loading}
+          step={step}
+          onSpeak={() => setSpeaking(true)}
+          onCancel={cancelInFlight}
+          onRetry={(text) => {
+            void send(text);
+          }}
+          onAttachmentCardChange={onAttachmentCardChange}
+        />
+      )}
 
       {signedOut ? (
         <ChatAuthGate />

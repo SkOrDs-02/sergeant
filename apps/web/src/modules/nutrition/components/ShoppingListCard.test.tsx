@@ -104,7 +104,7 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("ShoppingListCard", () => {
-  it("renders the empty state and disabled generate when no source data", () => {
+  it("offers manual entry and a recipe link when no source exists", () => {
     render(<ShoppingListCard {...baseProps()} />);
     expect(screen.getByText(/Список покупок порожній/)).toBeInTheDocument();
     // Tier 2 канону: `EmptyState` з `role="status"`, а не голий рядок
@@ -114,9 +114,10 @@ describe("ShoppingListCard", () => {
         .getAllByRole("status")
         .some((el) => /Список покупок порожній/.test(el.textContent ?? "")),
     ).toBe(true);
-    // Порожньо і в збережених, і в згенерованих: підказка називає обидва шляхи.
-    expect(screen.getByText(/Збережених рецептів немає/)).toBeInTheDocument();
-    expect(screen.getByText("Згенерувати список покупок")).toBeDisabled();
+    expect(
+      screen.getByRole("link", { name: /Вибрати рецепт/ }),
+    ).toHaveAttribute("href", "/nutrition/menu/recipes");
+    expect(screen.queryByText("Згенерувати список покупок")).toBeNull();
   });
 
   it("D4: без рецептів, але з тижневим планом джерело за замовчуванням — тижневий план і кнопка активна", () => {

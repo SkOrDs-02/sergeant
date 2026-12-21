@@ -35,7 +35,20 @@ export function AddSheetRepeat({
   onQuickAdd,
   onDone,
 }: AddSheetRepeatProps) {
-  const shown = chips.slice(0, MAX_CHIPS);
+  // A chip repeats one entry. A whole multi-entry meal is a different action.
+  const single = yesterdayMeals.length === 1 ? yesterdayMeals[0] : null;
+  const shown = chips
+    .filter(
+      (chip) =>
+        !single ||
+        chip.label !== single.name ||
+        (chip.foodId ?? null) !== (single.foodId ?? null) ||
+        chip.grams !== single.amount_g ||
+        (["kcal", "protein_g", "fat_g", "carbs_g"] as const).some(
+          (k) => chip.macros[k] !== single.macros?.[k],
+        ),
+    )
+    .slice(0, MAX_CHIPS);
   if (yesterdayMeals.length === 0 && shown.length === 0) return null;
   const copy = messages.nutrition.repeat;
   const kcal = Math.round(

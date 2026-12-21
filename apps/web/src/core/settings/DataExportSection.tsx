@@ -1,3 +1,11 @@
+import {
+  safeReadLSDurable,
+  safeWriteLSDurable,
+} from "@shared/lib/storage/storage";
+import {
+  formatDateTimeShort,
+  KYIV_TIME_ZONE,
+} from "@shared/lib/time/formatDate";
 import { useState } from "react";
 import { buildExportCsv, type ExportCsvSection } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
@@ -67,6 +75,20 @@ export function DataExportSection() {
    */
   const signedIn: boolean | null =
     auth == null || auth.isLoading ? null : auth.user != null;
+  const key = "hub_last_json_export_v1";
+  const [last, setLast] = useState(() => {
+    const saved = safeReadLSDurable<number>(key);
+    return typeof saved === "number" && saved > 0 && saved <= Date.now()
+      ? saved
+      : null;
+  });
+  const lastLabel =
+    last !== null
+      ? formatDateTimeShort(new Date(last), {
+          timeZone: KYIV_TIME_ZONE,
+          withYear: true,
+        })
+      : undefined;
   const [serverExportBusy, setServerExportBusy] = useState(false);
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -99,12 +121,22 @@ export function DataExportSection() {
   };
 
   return (
-    <SettingsGroup title={settingsSectionTitle("dataExport")}>
+    <SettingsGroup
+      title={settingsSectionTitle("dataExport")}
+      value={lastLabel ? `Експорт · ${lastLabel}` : undefined}
+    >
       <p className="text-style-body text-subtle leading-snug">
         Збережи локальні дані у файл, щоб потім імпортувати назад. Експорт даних
         акаунта нижче.
       </p>
-      <HubBackupPanel className="" />
+      <HubBackupPanel
+        className=""
+        onExported={() => {
+          const now = Date.now();
+          safeWriteLSDurable(key, now);
+          setLast(now);
+        }}
+      />
 
       {/* V-12 (аудит 2026-08-08, docs/work/specs/audits/2026-08-08-profile-settings-deep-audit.md
           §5): три саморобні `<h3 class="text-style-label">` → спільний

@@ -8,11 +8,16 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigateMock = vi.fn();
+let currentSearch = "";
 let currentPathname = "/nutrition";
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigateMock,
-  useLocation: () => ({ pathname: currentPathname, search: "", hash: "" }),
+  useLocation: () => ({
+    pathname: currentPathname,
+    search: currentSearch,
+    hash: "",
+  }),
 }));
 
 // `useBrowserLocation` just echoes the router location in tests — the
@@ -24,6 +29,7 @@ vi.mock("../../../core/hooks/useBrowserLocation", () => ({
 import { useNutritionRoute } from "./useNutritionRoute";
 
 beforeEach(() => {
+  currentSearch = "";
   navigateMock.mockClear();
   currentPathname = "/nutrition";
   window.location.hash = "";
@@ -34,6 +40,19 @@ afterEach(() => {
 });
 
 describe("useNutritionRoute derived state", () => {
+  it("accepts only a valid calendar day on the log route", () => {
+    currentPathname = "/nutrition/log";
+    currentSearch = "?date=2026-02-28";
+    const { result, rerender } = renderHook(() => useNutritionRoute());
+    expect(result.current.linkedDate).toBe("2026-02-28");
+    currentSearch = "?date=2026-02-30";
+    rerender();
+    expect(result.current.linkedDate).toBeNull();
+    currentPathname = "/nutrition";
+    currentSearch = "?date=2026-02-28";
+    rerender();
+    expect(result.current.linkedDate).toBeNull();
+  });
   it("derives start from /nutrition", () => {
     currentPathname = "/nutrition";
     const { result } = renderHook(() => useNutritionRoute());

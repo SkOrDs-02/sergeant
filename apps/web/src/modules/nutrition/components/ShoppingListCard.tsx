@@ -387,88 +387,104 @@ export function ShoppingListCard({
           </p>
         )}
 
-        <div>
-          <div id={sourceLabelId} className="text-style-label text-muted mb-1">
-            Джерело для списку
-          </div>
-          <ChoiceGroup
-            variant="rows"
-            ariaLabelledBy={sourceLabelId}
-            className="border-y border-line"
-            value={source}
-            onChange={setSource}
-            disabled={shoppingBusy}
-            items={[
-              {
-                value: "recipes",
-                label: "Рецепти",
-                description: hasRecipes
-                  ? `${allRecipeOptions.length} ${pluralUa(
-                      allRecipeOptions.length,
-                      { one: "рецепт", few: "рецепти", many: "рецептів" },
-                    )}`
-                  : "немає рецептів",
-              },
-              {
-                value: "weekplan",
-                label: "Тижневий план",
-                description: hasWeekPlan
-                  ? `${weekPlan?.days?.length ?? 0} ${pluralDays(
-                      weekPlan?.days?.length ?? 0,
-                    )}`
-                  : "немає плану",
-              },
-            ]}
-          />
-
-          {source === "recipes" && (
-            <div className="mt-2">
-              <ShoppingRecipePicker
-                saved={recipeOptions.saved}
-                generated={recipeOptions.generated}
-                savedBusy={savedRecipesBusy}
-                savedError={savedRecipesError}
-                selectedKeys={selectedKeys}
-                onToggle={toggleRecipe}
-                onSelectAll={() =>
-                  setSelectedKeys(
-                    new Set(
-                      allRecipeOptions
-                        .slice(0, SHOPPING_RECIPES_MAX)
-                        .map((o) => o.key),
-                    ),
-                  )
-                }
-                onClear={() => setSelectedKeys(new Set())}
+        {!hasRecipes &&
+        !hasWeekPlan &&
+        !savedRecipesBusy &&
+        !savedRecipesError ? (
+          <a
+            href="/nutrition/menu/recipes"
+            className="focus-ring touch-target flex items-center underline"
+          >
+            Вибрати рецепт для списку
+          </a>
+        ) : (
+          <>
+            <div>
+              <div
+                id={sourceLabelId}
+                className="text-style-label text-muted mb-1"
+              >
+                Джерело для списку
+              </div>
+              <ChoiceGroup
+                variant="rows"
+                ariaLabelledBy={sourceLabelId}
+                className="border-y border-line"
+                value={source}
+                onChange={setSource}
                 disabled={shoppingBusy}
+                items={[
+                  {
+                    value: "recipes",
+                    label: "Рецепти",
+                    description: hasRecipes
+                      ? `${allRecipeOptions.length} ${pluralUa(
+                          allRecipeOptions.length,
+                          { one: "рецепт", few: "рецепти", many: "рецептів" },
+                        )}`
+                      : "немає рецептів",
+                  },
+                  {
+                    value: "weekplan",
+                    label: "Тижневий план",
+                    description: hasWeekPlan
+                      ? `${weekPlan?.days?.length ?? 0} ${pluralDays(
+                          weekPlan?.days?.length ?? 0,
+                        )}`
+                      : "немає плану",
+                  },
+                ]}
               />
+
+              {source === "recipes" && (
+                <div className="mt-2">
+                  <ShoppingRecipePicker
+                    saved={recipeOptions.saved}
+                    generated={recipeOptions.generated}
+                    savedBusy={savedRecipesBusy}
+                    savedError={savedRecipesError}
+                    selectedKeys={selectedKeys}
+                    onToggle={toggleRecipe}
+                    onSelectAll={() =>
+                      setSelectedKeys(
+                        new Set(
+                          allRecipeOptions
+                            .slice(0, SHOPPING_RECIPES_MAX)
+                            .map((o) => o.key),
+                        ),
+                      )
+                    }
+                    onClear={() => setSelectedKeys(new Set())}
+                    disabled={shoppingBusy}
+                  />
+                </div>
+              )}
+
+              {!canGenerate && generateHint && (
+                <div className="mt-2 text-style-caption text-muted text-center">
+                  {generateHint}
+                </div>
+              )}
             </div>
-          )}
 
-          {!canGenerate && generateHint && (
-            <div className="mt-2 text-style-caption text-muted text-center">
-              {generateHint}
-            </div>
-          )}
-        </div>
-
-        <Button
-          type="button"
-          variant="solid"
-          onClick={() =>
-            source === "recipes"
-              ? onGenerate(
-                  source,
-                  selectedRecipes.map((o) => o.source),
-                )
-              : onGenerate(source)
-          }
-          disabled={shoppingBusy || !canGenerate}
-          className="w-full pointer-coarse:min-h-[44px]"
-        >
-          {shoppingBusy ? "Генерую список…" : "Згенерувати список покупок"}
-        </Button>
-
+            <Button
+              type="button"
+              variant="solid"
+              onClick={() =>
+                source === "recipes"
+                  ? onGenerate(
+                      source,
+                      selectedRecipes.map((o) => o.source),
+                    )
+                  : onGenerate(source)
+              }
+              disabled={shoppingBusy || !canGenerate}
+              className="w-full pointer-coarse:min-h-[44px]"
+            >
+              {shoppingBusy ? "Генерую список…" : "Згенерувати список покупок"}
+            </Button>
+          </>
+        )}
         <ShoppingPantryBar {...pantryBar} />
 
         {hasItems && (

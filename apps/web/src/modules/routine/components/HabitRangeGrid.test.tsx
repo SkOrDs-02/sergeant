@@ -7,7 +7,13 @@
  * summary per row, a legend, and the empty state.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  cleanup,
+  within,
+} from "@testing-library/react";
 import type { Habit, RoutineState } from "../lib/types";
 
 import { HabitRangeGrid } from "./HabitRangeGrid";
@@ -51,6 +57,24 @@ function renderGrid(days = 7, extra: Partial<RoutineState> = {}) {
     />,
   );
 }
+
+it("розгортає сім дат і зберігає порядок під час переходу назад", () => {
+  renderGrid(30);
+  const row = screen.getAllByRole("button")[0]!;
+  fireEvent.click(row);
+  expect(screen.getAllByRole("link")).toHaveLength(7);
+  expect(screen.getAllByRole("link")[6]).toHaveAttribute(
+    "href",
+    "/routine?routineDay=2026-01-10",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Раніше" }));
+  expect(screen.getAllByRole("link")[6]).toHaveAttribute(
+    "href",
+    "/routine?routineDay=2026-01-03",
+  );
+  fireEvent.click(row);
+  expect(screen.queryByRole("link")).toBeNull();
+});
 
 afterEach(() => {
   vi.useRealTimers();

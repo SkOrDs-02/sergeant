@@ -3,6 +3,7 @@
  * Status: Active
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { isValidDayKey } from "@sergeant/nutrition-domain";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBrowserLocation } from "../../../core/hooks/useBrowserLocation";
 import {
@@ -24,6 +25,7 @@ import {
  * render — no separate `useState`-shadow.
  */
 export interface UseNutritionRouteResult {
+  linkedDate: string | null;
   activePage: NutritionPage;
   setActivePage: (page: NutritionPage) => void;
   setActivePageAndHash: (page: NutritionPage, subTab?: string) => void;
@@ -65,6 +67,9 @@ export function useNutritionRoute(): UseNutritionRouteResult {
   );
 
   const activePage = parsed.page;
+  const date = new URLSearchParams(routerLocation.search).get("date");
+  const linkedDate =
+    activePage === "log" && date && isValidDayKey(date) ? date : null;
   const pantrySubTab: PantrySubTab =
     parsed.page === "pantry" && parsed.subTab
       ? (parsed.subTab as PantrySubTab)
@@ -163,6 +168,7 @@ export function useNutritionRoute(): UseNutritionRouteResult {
   );
 
   return {
+    linkedDate,
     activePage,
     setActivePage,
     setActivePageAndHash,

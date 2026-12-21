@@ -560,6 +560,10 @@ describe("PricingPage (Phase 7 D3 — Free + Premium)", () => {
       );
       expect(screen.queryByText("Зараз твій план")).toBeNull();
 
+      const premium = screen.getByText("Скоро").closest("article");
+      expect(premium?.className).not.toContain("bg-brand-strong");
+      expect(premium?.querySelector("details")).not.toHaveAttribute("open");
+      expect(screen.getByText("20 / тиждень").closest("details")).toBeNull();
       const signIn = screen.getByRole("button", { name: "Увійти й почати" });
       expect(signIn).not.toBeDisabled();
       fireEvent.click(signIn);

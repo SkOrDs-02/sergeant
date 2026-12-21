@@ -33,6 +33,7 @@ import {
 import { findExerciseById } from "@sergeant/fizruk-domain/data";
 import {
   filterNonEmptyStrengthSets,
+  SetReference,
   WorkoutItemLastTimeHint,
   type LastByExerciseEntry,
 } from "./WorkoutItemLastTimeHint";
@@ -245,6 +246,16 @@ export function WorkoutItemCard({
     last && itemUsesSetRows(last) && itemMeasure(last) === measure
       ? filterNonEmptyStrengthSets(last.sets, last)
       : [];
+  const [byDay, setByDay] = useState(false);
+  const match = last?._sameDay;
+  const matchingSets =
+    match && itemUsesSetRows(match) && itemMeasure(match) === measure
+      ? filterNonEmptyStrengthSets(match.sets, match)
+      : [];
+  const switchable =
+    !!matchingSets.length && match?._startedAt !== last?._startedAt;
+  const selected = byDay && switchable;
+  const referenceSets = selected ? matchingSets : lastFilteredSets;
   // Без «було» поле секунд показує діапазон плану програми (спека типу
   // виміру): лише підказка, ✓ її не підставляє.
   const plan =
@@ -340,6 +351,15 @@ export function WorkoutItemCard({
         recBy={recBy}
         injurySites={injurySites}
       />
+      {usesRows && (
+        <SetReference
+          source={selected ? match : lastFilteredSets.length ? last : undefined}
+          canSwitch={switchable}
+          missing={!!activeWorkout.programRef && !matchingSets.length}
+          selected={selected}
+          toggle={() => setByDay(!selected)}
+        />
+      )}
       {!usesRows && <WorkoutItemLastTimeHint last={last} />}
 
       {showTypeSwitcher && (
@@ -401,7 +421,7 @@ export function WorkoutItemCard({
               key={setKeys[idx]}
               index={idx}
               set={s}
-              ghost={placeholderSetFor(sets, idx, lastFilteredSets, it)}
+              ghost={placeholderSetFor(sets, idx, referenceSets, it)}
               measure={measure}
               item={it}
               timePlaceholder={timePlaceholder}
@@ -420,7 +440,7 @@ export function WorkoutItemCard({
                 const ghost = placeholderSetFor(
                   it.sets || [],
                   idx,
-                  lastFilteredSets,
+                  referenceSets,
                   it,
                 );
                 if (!ghost) return;

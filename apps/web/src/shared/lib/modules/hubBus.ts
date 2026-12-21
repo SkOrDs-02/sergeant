@@ -96,6 +96,8 @@ export interface HubBusEvents {
    * уже застосовано.
    */
   receiptPantryOffer: {
+    /** Відкрити результат або продовжити попередній вибір із чека. */
+    review?: boolean;
     receipt: {
       id: number;
       store: string;

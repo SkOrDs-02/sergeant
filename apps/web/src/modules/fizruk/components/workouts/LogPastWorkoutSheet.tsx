@@ -428,14 +428,19 @@ export function LogPastWorkoutSheet({
               if (next === "manual") setActivity("");
             }}
           />
+          {mode === "activity" && (
+            <p className="text-style-body text-muted">
+              {messages.fizruk.pastExamples.activity}
+            </p>
+          )}
           {mode === "manual" ? (
-            <p className="text-style-caption text-subtle">
-              {t.activityNoneHint}
+            <p className="text-style-body text-muted">
+              {t.activityNoneHint} {messages.fizruk.pastExamples.manual}
             </p>
           ) : null}
           {mode === "quick" ? (
-            <p className="text-style-caption text-subtle">
-              {messages.fizruk.quickLog.description}
+            <p className="text-style-body text-muted">
+              {messages.fizruk.pastExamples.quick}
             </p>
           ) : null}
         </div>

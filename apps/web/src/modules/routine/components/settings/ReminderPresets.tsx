@@ -54,6 +54,41 @@ export function ReminderPresets({
       <div id={labelId} className={FIELD_LABEL}>
         Нагадування (необовʼязково)
       </div>
+      {showDeliveryHint && !needsInstall && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3"
+        >
+          <p className="text-style-label text-muted min-w-0 flex-1">
+            {prefEnabled
+              ? permission === "default"
+                ? "Час збережеться, але для сповіщень потрібен дозвіл браузера"
+                : permission === "unsupported"
+                  ? "У цьому браузері сповіщення недоступні"
+                  : "Браузер блокує сповіщення, нагадування не прийдуть"
+              : "Нагадування вимкнені в налаштуваннях"}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            tone="neutral"
+            size="sm"
+            onClick={async () => {
+              const result = await setReminders(true);
+              if (result === "install-required") setNeedsInstall(true);
+              setAskCount((n) => n + 1);
+            }}
+          >
+            Увімкнути нагадування
+          </Button>
+        </div>
+      )}
+      {needsInstall && <IosInstallPushHint />}
+      {times.length > 0 && !showDeliveryHint && !needsInstall && (
+        <p role="status" className="text-style-label text-muted">
+          Сповіщення дозволені на цьому пристрої
+        </p>
+      )}
       <ChoiceGroup
         ariaLabelledBy={labelId}
         className="grid grid-cols-2"
@@ -117,32 +152,6 @@ export function ReminderPresets({
           </IconButton>
         </div>
       ))}
-      {showDeliveryHint && !needsInstall && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3"
-        >
-          <p className="text-style-label text-muted min-w-0 flex-1">
-            {prefEnabled
-              ? "Браузер блокує сповіщення, нагадування не прийдуть"
-              : "Нагадування вимкнені в налаштуваннях"}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            tone="neutral"
-            size="sm"
-            onClick={async () => {
-              const result = await setReminders(true);
-              if (result === "install-required") setNeedsInstall(true);
-              setAskCount((n) => n + 1);
-            }}
-          >
-            Увімкнути нагадування
-          </Button>
-        </div>
-      )}
-      {needsInstall && <IosInstallPushHint />}
       {times.length < 5 && times.length > 0 && (
         <Button
           variant="text"

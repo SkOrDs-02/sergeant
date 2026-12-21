@@ -88,6 +88,23 @@ export function ExerciseProgressChart({
 
   return (
     <div className="w-full">
+      <div className="flex items-baseline gap-2 mt-1">
+        <span className="text-lg font-extrabold tabular-nums text-text">
+          {show(lastVal)} {unit}
+        </span>
+        {delta !== 0 && Number.isFinite(delta) && (
+          <span
+            className={cn(
+              "text-style-caption",
+              delta > 0
+                ? "text-success-strong dark:text-success"
+                : "text-warning-strong dark:text-warning",
+            )}
+          >
+            {showDelta(delta)} {unit}
+          </span>
+        )}
+      </div>
       {/*
         Підписи осей — HTML поверх SVG, а не <text>: viewBox стискається до
         ширини картки, і 10px у системі координат давали ~8px на екрані.
@@ -177,37 +194,25 @@ export function ExerciseProgressChart({
           );
         })}
       </div>
-      <div id={summaryId} className="sr-only">
-        <p>
+      <div className="text-style-caption text-muted">
+        <p id={summaryId} className="sr-only">
           Прогрес {label}. Поточне значення: {show(lastVal)} {unit}.
           {delta !== 0 && Number.isFinite(delta)
             ? ` Зміна від першого запису: ${showDelta(delta)} ${unit}.`
             : ""}
         </p>
-        <ul>
-          {points.map((p, i) => (
-            <li key={i}>
-              {p.dateLabel}: {show(p.value)} {unit}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="flex items-baseline gap-2 mt-1">
-        <span className="text-lg font-extrabold tabular-nums text-text">
-          {show(lastVal)} {unit}
-        </span>
-        {delta !== 0 && Number.isFinite(delta) && (
-          <span
-            className={cn(
-              "text-style-caption",
-              delta > 0
-                ? "text-success-strong dark:text-success"
-                : "text-warning-strong dark:text-warning",
-            )}
-          >
-            {showDelta(delta)} {unit}
-          </span>
-        )}
+        <details>
+          <summary className="cursor-pointer py-3 min-h-[44px] focus-ring">
+            Значення за датами
+          </summary>
+          <ul className="divide-y divide-line tabular-nums">
+            {points.map((p, i) => (
+              <li className="py-2 text-text" key={i}>
+                {p.dateLabel}: {show(p.value)} {unit}
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
     </div>
   );

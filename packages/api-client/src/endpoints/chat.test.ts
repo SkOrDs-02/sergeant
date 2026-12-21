@@ -286,6 +286,7 @@ describe("createChatEndpoints.firstTurn (стрім першого ходу, С-
       tool_calls: [{ id: "t1", name: "find_transaction", input: { q: "x" } }],
       tool_calls_raw: [],
       round_trip_ticket: "tk",
+      memory_ids: [83, 52],
     };
     const { chat, fetchMock } = setup(
       sse([

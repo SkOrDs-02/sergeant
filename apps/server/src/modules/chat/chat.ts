@@ -706,9 +706,13 @@ export default async function handler(
   // **тільки на першому турі** (тут), не на tool-result-турі вище. Sync
   // за дизайном: блокуємо handler на ≤RAG_TIMEOUT_MS перш ніж дзвонити
   // Anthropic. Failure-mode → no-op (повертає baseContext).
+  const sources: { memory_ids?: number[] } = {};
   const augmentedContext = maskMachineText(
     await timePhase("rag", () =>
       buildRagContext({
+        onIncluded: (ids) => {
+          sources.memory_ids = ids;
+        },
         userId: sessionUser?.id ?? null,
         baseContext: contextWithCorrelations,
         messages: cleaned,
@@ -894,6 +898,7 @@ export default async function handler(
   if (toolUses.length > 0) {
     recordToolProposals(content);
     const body = {
+      ...sources,
       text: textParts || null,
       tool_calls: toolUses.map((t) => ({
         id: t.id,
@@ -929,6 +934,7 @@ export default async function handler(
     }),
   });
   const textBody = {
+    ...sources,
     text: textParts || "Сержант не відповів. Спробуй ще раз.",
   };
   setCachedChatResponse(cacheKey, { status: 200, body: textBody });

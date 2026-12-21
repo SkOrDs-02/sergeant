@@ -1,6 +1,7 @@
 import TelegramCta from "./TelegramCta";
 import { LogoMark } from "./Wordmark";
 import { CONFIDENCE } from "../content/confidenceLevels";
+import { CORRELATION_MIN_N } from "@sergeant/shared";
 import { formatDateUk } from "../lib/dates";
 import { STATUS_UPDATED } from "../content/statusUpdated";
 import { AUTHOR_NAME } from "../content/author";
@@ -139,10 +140,20 @@ export function ConnectionExamples() {
           <span className="text-routine-strong">Рутина</span>
         </div>
         <blockquote className="text-lg font-medium leading-snug text-foreground">
-          «У дні з виконаними звичками записано менше калорій»
+          «У дні, коли виконано більше звичок, у журналі менше калорій»
         </blockquote>
         <figcaption className="mt-auto text-xs text-subtle">
-          {CONFIDENCE.coincidence} · 2 тижні даних
+          {CONFIDENCE.coincidence} · 12 спільних днів
+          <details className="mt-2 text-sm leading-relaxed text-foreground">
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              Порівняти без останніх 3 днів
+            </summary>
+            <p>
+              <strong>9 спільних днів.</strong> Поки рано порівнювати. Потрібно
+              хоча б {CORRELATION_MIN_N} днів із записами і про звички, і про
+              їжу.
+            </p>
+          </details>
         </figcaption>
       </figure>
 

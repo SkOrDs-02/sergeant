@@ -34,6 +34,11 @@ export interface UseShoppingListResult {
   toggle: (categoryName: string, itemId: string) => void;
   clearChecked: () => void;
   clearAll: () => void;
+  preview: ShoppingCategory[] | null;
+  setPreview: (next: ShoppingCategory[] | null) => void;
+  previewGeneratedList: (
+    categories: ShoppingCategory[] | null | undefined,
+  ) => void;
   setGeneratedList: (categories: ShoppingCategory[] | null | undefined) => void;
   addItem: (input: AddShoppingItemInput) => void;
   checkedItems: ShoppingItem[];
@@ -116,6 +121,11 @@ export function useShoppingList(): UseShoppingListResult {
     [setShoppingList],
   );
 
+  const [preview, setPreview] = useState<ShoppingCategory[] | null>(null);
+  const previewGeneratedList = useCallback(
+    (next: ShoppingCategory[] | null | undefined) => setPreview(next ?? []),
+    [],
+  );
   const setGeneratedList = useCallback(
     // Merge, не replace: ручні позиції (`source: "manual"`) переживають
     // регенерацію AI-списку — див. `mergeGeneratedShoppingList`.
@@ -142,6 +152,9 @@ export function useShoppingList(): UseShoppingListResult {
     toggle,
     clearChecked,
     clearAll,
+    preview,
+    setPreview,
+    previewGeneratedList,
     setGeneratedList,
     addItem,
     checkedItems,

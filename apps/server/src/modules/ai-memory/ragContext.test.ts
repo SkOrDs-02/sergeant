@@ -187,11 +187,14 @@ describe("buildRagContext — happy path", () => {
         metadata: {},
       },
     ]);
+    const onIncluded = vi.fn();
     const out = await buildRagContext({
+      onIncluded,
       userId: "u1",
       baseContext: SHORT_CONTEXT,
       messages: [userMsg(LONG_QUERY)],
     });
+    expect(onIncluded).toHaveBeenCalledWith([1, 2]);
     expect(recallMock).toHaveBeenCalledTimes(1);
     expect(recallMock).toHaveBeenCalledWith({
       userId: "u1",

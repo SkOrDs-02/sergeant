@@ -1,4 +1,5 @@
 /** @status Active */
+import { finykReviewMessages } from "./uk.finykReview";
 import { finykSavingsMessages } from "./uk.finykSavings";
 import { finykDebtAssetsMessages } from "./uk.finykDebtAssets";
 import { finykReceiptTotalMessages } from "./uk.finykReceiptTotal";
@@ -6,6 +7,7 @@ import { finykMonoDisconnectMessages } from "./uk.finykMonoDisconnect";
 import { finykModelHintMessages } from "./uk.finykModelHint";
 
 export const finykPageMessages = {
+  ...finykReviewMessages,
   ...finykSavingsMessages,
   ...finykDebtAssetsMessages,
   ...finykReceiptTotalMessages,
@@ -123,6 +125,8 @@ export const finykPageMessages = {
    * клітинки-кнопки (спека finyk-hero-month-strip.md § Верифікація, п.6).
    */
   planning: {
+    upcoming: "Найближча",
+    nextWeek: "Найближчі 7 днів",
     upcomingTitle: "Найближчі платежі",
     subscriptionsTitle: "Підписки",
     addSubscription: "Підписка",
@@ -192,10 +196,6 @@ export const finykPageMessages = {
     archivedToast: "Ціль перенесено в архів",
     unarchivedToast: "Ціль повернено з архіву",
     archivedSection: "Досягнуті цілі",
-  },
-  networthSection: {
-    title: "Динаміка капіталу",
-    monthsSuffix: "міс.",
   },
   monthStrip: {
     groupAriaPrefix: "Витрати за днями",

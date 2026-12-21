@@ -454,6 +454,7 @@ export function Analytics({
         ) && (
           <AnalyticsSummary
             title={copy.summaryTitle[period.kind]}
+            asOf={period.kind === "month" && isCurrent ? todayKey : undefined}
             loading={pageLoading}
             summary={summary}
             savingsRate={savingsRate}
@@ -490,6 +491,7 @@ export function Analytics({
                 <ComparisonRow
                   label="Витрати"
                   current={comparison.currentSpent}
+                  previous={comparison.prevSpent}
                   diff={comparison.diff}
                   pct={comparison.diffPct}
                   showBalance={showBalance}
@@ -497,6 +499,7 @@ export function Analytics({
                 <ComparisonRow
                   label="Дохід"
                   current={comparison.currentIncome}
+                  previous={comparison.prevIncome}
                   diff={comparison.incomeDiff}
                   pct={comparison.incomeDiffPct}
                   kind="income"

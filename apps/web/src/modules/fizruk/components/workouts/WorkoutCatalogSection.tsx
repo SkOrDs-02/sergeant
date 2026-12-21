@@ -1,3 +1,4 @@
+import { MorphChevron } from "@shared/components/ui/MorphChevron";
 /**
  * Last validated: 2026-11-19
  * Status: Active
@@ -188,7 +189,12 @@ export function WorkoutCatalogSection({
               <span className="flex items-center gap-2 text-style-caption text-muted">
                 {selectedEquipment.length > 0 ? (
                   <span className="rounded-lg bg-panelHi px-2 py-0.5 font-semibold text-text">
-                    {fmt(selectedEquipment.length)}
+                    {
+                      LOCATION_OPTIONS.find((o) => o.id === locationFilter)
+                        ?.label
+                    }{" "}
+                    ·{" "}
+                    {selectedEquipment.map((id) => equipmentUk[id]).join(", ")}
                   </span>
                 ) : (
                   <span>{fmt(availableEquipment.length)} видів</span>
@@ -326,11 +332,7 @@ export function WorkoutCatalogSection({
                   <div className="text-style-label text-text">{g.label}</div>
                   <div className="text-style-caption text-muted flex items-center gap-2">
                     <span>{g.total}</span>
-                    <span className="text-style-body text-muted">
-                      {isOpen
-                        ? messages.fizruk.disclosure.hide
-                        : messages.fizruk.disclosure.show}
-                    </span>
+                    <MorphChevron open={isOpen} className="text-muted" />
                   </div>
                 </button>
 

@@ -71,9 +71,8 @@ export function TransactionsHeader({
   monthsBack = 0,
 }: TransactionsHeaderProps) {
   const [picking, setPicking] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   return (
-    // На 360 px навігація місяцем і три текст-кнопки («N приховані», «Експорт»,
-    // «Вибрати») у ряд не вміщаються, тож дії переносяться під місяць.
     <div className="flex flex-wrap items-center justify-between gap-x-2 mb-3">
       <PeriodNav
         label={monthLabel}
@@ -98,7 +97,24 @@ export function TransactionsHeader({
       )}
       {/* Дії над видимим списком тихими текст-кнопками (redesign v3.1,
           Б5): іконки в боксах були єдиними такими в контенті. */}
-      <div className="flex items-center gap-1">
+      {!selectMode && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="sm:hidden"
+          aria-expanded={actionsOpen}
+          onClick={() => setActionsOpen(!actionsOpen)}
+        >
+          Дії
+        </Button>
+      )}
+      <div
+        className={
+          actionsOpen || selectMode
+            ? "flex flex-wrap items-center gap-1"
+            : "hidden sm:flex sm:flex-wrap sm:items-center sm:gap-1"
+        }
+      >
         {selectMode ? (
           <>
             {selectedCount === 0 && (
@@ -144,7 +160,10 @@ export function TransactionsHeader({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setSelectMode(true)}
+              onClick={() => {
+                setActionsOpen(false);
+                setSelectMode(true);
+              }}
             >
               Вибрати
             </Button>
@@ -152,5 +171,34 @@ export function TransactionsHeader({
         )}
       </div>
     </div>
+  );
+}
+
+export function ReviewToggle({
+  filters,
+}: {
+  filters: {
+    reviewCount: number;
+    reviewOnly: boolean;
+    setReviewOnly: (active: boolean) => void;
+  };
+}) {
+  const {
+    reviewCount: count,
+    reviewOnly: active,
+    setReviewOnly: onChange,
+  } = filters;
+  if (!active && count === 0) return null;
+  return (
+    <button
+      type="button"
+      className="min-h-11 text-style-caption text-text underline focus-ring"
+      onClick={() => onChange(!active)}
+    >
+      {active
+        ? messages.finyk.transactionReview.clear
+        : messages.finyk.transactionReview.show}{" "}
+      · {count}
+    </button>
   );
 }

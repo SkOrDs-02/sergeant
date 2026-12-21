@@ -25,6 +25,7 @@ import { useHubRestoreBlock } from "./useHubRestoreReady";
 const UA_TEXT_RE = /[А-Яа-яІіЇїЄєҐґ]/;
 
 interface HubBackupPanelProps {
+  onExported?: () => void;
   className?: string;
 }
 
@@ -78,7 +79,7 @@ function sectionsThatWillBeOverwritten(data: unknown): string[] {
   return sections;
 }
 
-export function HubBackupPanel({ className }: HubBackupPanelProps) {
+export function HubBackupPanel({ className, onExported }: HubBackupPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   // Розібраний, ще НЕ застосований JSON. `null` — діалог закритий і дані
@@ -102,13 +103,21 @@ export function HubBackupPanel({ className }: HubBackupPanelProps) {
   const signedIn = Boolean(useAuthOptional()?.user);
 
   const exportJson = async () => {
-    const payload = await withNutritionRecipes(
-      await withNutritionFoods(buildHubBackupPayload({ includeChat: false })),
-    );
-    await downloadJson(
-      `hub-backup-${new Date().toISOString().slice(0, 10)}.json`,
-      payload,
-    );
+    try {
+      const payload = await withNutritionRecipes(
+        await withNutritionFoods(buildHubBackupPayload({ includeChat: false })),
+      );
+      await downloadJson(
+        `hub-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        payload,
+      );
+      onExported?.();
+    } catch {
+      toast.error("Не вдалося експортувати копію.", undefined, {
+        label: "Спробувати ще раз",
+        onClick: () => void exportJson(),
+      });
+    }
   };
 
   const showParseError = (err: unknown) => {

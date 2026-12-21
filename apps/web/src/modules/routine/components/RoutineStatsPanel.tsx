@@ -173,7 +173,8 @@ export function RoutineStatsPanel({
         {summary.rate.scheduled > 0 && summary.counts.scheduled > 0 && (
           <>
             <p className="mt-2 text-style-label text-muted tabular-nums">
-              {summary.counts.completed}/{summary.counts.scheduled}
+              Виконано {summary.counts.completed} із {summary.counts.scheduled}{" "}
+              запланованих відміток
             </p>
             {/* Пояснення видиме, а не в `title`: на тач-пристрої наведення
                 немає, і розбіжність «18/22» з відсотком по ВСІХ звичках

@@ -132,6 +132,7 @@ export function HabitDetailSheet({
   if (!habit) return null;
 
   const habitName = habit.name;
+  const cue = routine.prefs[`habitCue:${habit.id}`];
   const canMutate = typeof setRoutine === "function";
   const isOnce = (habit.recurrence || "daily") === "once";
 
@@ -239,6 +240,11 @@ export function HabitDetailSheet({
         panelClassName="routine-sheet max-w-4xl"
         zIndex={200}
       >
+        {typeof cue === "string" && cue && (
+          <p className="mb-3 text-style-body text-text [overflow-wrap:anywhere]">
+            {cue} · {habitName}
+          </p>
+        )}
         {dayNote && <div className="mb-5">{dayNote}</div>}
         <div className="text-style-label text-muted space-y-1 mb-7">
           <p>

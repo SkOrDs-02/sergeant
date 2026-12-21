@@ -22,6 +22,8 @@ export const CHAT_HISTORY_WRITE_DEBOUNCE_MS = 600;
 export type ChatRole = "user" | "assistant";
 
 export interface ChatMessage {
+  /** Ідентифікатори джерел першого ходу без вмісту памʼяті. */
+  memoryIds?: number[];
   id: string;
   role: ChatRole;
   text: string;

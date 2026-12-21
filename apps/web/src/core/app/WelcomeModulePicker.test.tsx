@@ -88,6 +88,24 @@ describe("WelcomeModulePicker — preset grid shell", () => {
     expect(onOpenAuth).toHaveBeenCalledTimes(1);
   });
 
+  it("не пропонує вимкнені сфери та показує локальний результат", async () => {
+    const user = userEvent.setup();
+    render(<WelcomeModulePicker onComplete={vi.fn()} onOpenAuth={vi.fn()} />);
+    for (const id of ["finyk", "fizruk", "nutrition"] as const) {
+      await user.click(
+        screen.getByRole("button", {
+          name: new RegExp("^" + MODULE_LABELS[id]),
+        }),
+      );
+      expect(screen.getByTestId("welcome-link-example")).not.toHaveTextContent(
+        coreMessages.hub.welcomeLinkExamplePhrase,
+      );
+    }
+    expect(screen.getByTestId("welcome-link-example")).toHaveTextContent(
+      coreMessages.hub.firstLocalResult.routine,
+    );
+  });
+
   it("показує один приклад звʼязку з курованої пари, без чисел", () => {
     render(<WelcomeModulePicker onComplete={vi.fn()} onOpenAuth={vi.fn()} />);
     const phrase = coreMessages.hub.welcomeLinkExamplePhrase;

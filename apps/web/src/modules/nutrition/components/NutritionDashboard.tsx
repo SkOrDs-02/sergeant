@@ -14,7 +14,7 @@ import { Card } from "@shared/components/ui/Card";
 import { MealStrip, type MealStripSegment } from "./MealStrip";
 import { messages } from "@shared/i18n/uk";
 import { coreMessages } from "@shared/i18n/uk.core";
-import { pluralUa } from "@sergeant/shared";
+
 import {
   MEAL_META,
   MEAL_ORDER,
@@ -321,10 +321,9 @@ export function NutritionDashboard({
         <p className="text-style-overline text-nutrition-tint-label">
           {heroLoading
             ? coreMessages.firstCloudPull.loadingTitle
-            : `Сьогодні · ${summary.loggedMealTypesCount} ${pluralUa(
-                summary.loggedMealTypesCount,
-                { one: "прийом", few: "прийоми", many: "прийомів" },
-              )} їжі`}
+            : summary.hasMeals
+              ? `Сьогодні · ${Math.round(summary.kcal)} ккал`
+              : "Сьогодні · без записів"}
         </p>
         <div className="mt-2 flex flex-col gap-2">
           {hasGoal && isMostlyEstimated && (
@@ -365,7 +364,7 @@ export function NutritionDashboard({
             // Канон §5.2: підпис «Записано N із 4» від цілі не залежить.
             incompleteNote={
               isIncompleteDay && summary.loggedMealTypesCount > 0
-                ? `Записано ${summary.loggedMealTypesCount} із ${MEAL_ORDER.length}`
+                ? `Записано ${summary.loggedMealTypesCount} із ${MEAL_ORDER.length} категорій із калоріями`
                 : undefined
             }
           />
@@ -420,6 +419,7 @@ export function NutritionDashboard({
       ))}
 
       <WeekKcalCard
+        log={log}
         rows={weekRows}
         goalsByDay={weekGoals}
         todayIso={today}

@@ -7,29 +7,21 @@ import { Measure } from "@shared/components/ui/Measure";
 import { cn } from "@shared/lib/ui/cn";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { Skeleton } from "@shared/components/ui/Skeleton";
-import {
-  chartGradients,
-  chartGrid,
-  pointStep,
-  xAt,
-  linearY,
-  buildLinePath,
-  buildAreaPath,
-} from "@shared/charts";
+import { chartGrid, pointStep, xAt, linearY } from "@shared/charts";
 import { useChartScrub } from "@shared/hooks";
 import { ChartScrubOverlay, ChartGoalLine } from "@shared/components/charts";
-import { formatNumberUk } from "@sergeant/shared";
+import { formatShortDate } from "../lib/dateFmt";
+import { deviceMondayStart, formatNumberUk } from "@sergeant/shared";
 
 const LABELS_UK = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 
 // AI-CONTEXT: theme-reactive fizruk chart color — mirrors ProgressRing.tsx's
 // `chartVar` map and `chartSeries.fizruk.primary` (chartTheme.ts, now
 // var-backed too — design-audit TH1/TH7). The `--c-chart-fizruk` CSS var
-// flips per theme (see theme.css); `chartGradients.fizruk` below derives
-// from the same var, so the area fill is theme-reactive as well.
+// flips per theme (see theme.css).
 const FIZRUK_CHART_COLOR = "rgb(var(--c-chart-fizruk))";
 
-/** Легкий area-chart без залежностей; акцент — module accent (fizruk/cyan). */
+/** Стовпчики за днями без залежностей; акцент — module accent (fizruk/cyan). */
 interface WeeklyVolumeChartProps {
   volumeKg?: number[];
   className?: string;
@@ -49,7 +41,7 @@ interface WeeklyVolumeChartProps {
   isLoading?: boolean;
   /**
    * Індекс сьогоднішнього дня (0=Пн … 6=Нд, `weeklyVolumeSeriesNow`).
-   * Дні після нього ще не настали: лінія закінчується на сьогодні, а не
+   * Дні після нього ще не настали: ряд закінчується на сьогодні, а не
    * падає в 0 до неділі — інакше середина тижня читалась як провал обʼєму
    * (скрин /fizruk/progress, 2026-11-17). Підписи осі лишаються на весь
    * тиждень. Обовʼязковий, щоб нулі майбутніх днів не повернулись мовчки.
@@ -75,7 +67,7 @@ export function WeeklyVolumeChart({
   const w = 320;
   const h = 120;
   const padL = 44;
-  const padR = 8;
+  const padR = 12;
   const padT = 12;
   const padB = 28;
   const innerW = w - padL - padR;
@@ -109,6 +101,22 @@ export function WeeklyVolumeChart({
     );
   }
 
+  if (
+    !volumeKg ||
+    volumeKg.length !== 7 ||
+    vals.slice(0, shown).some((v) => !Number.isFinite(v))
+  )
+    return (
+      <p className="text-style-body text-muted">Дані за тиждень недоступні.</p>
+    );
+  const monday = deviceMondayStart();
+  function dayLabel(index: number) {
+    const day = new Date(monday);
+    // ADR-0078. Локальний полудень від понеділка за календарем пристрою.
+    // setHours переносить дату через межу доби й враховує зміну поясного часу.
+    day.setHours(12 + index * 24);
+    return formatShortDate(day);
+  }
   if (totalVol <= 0) {
     return (
       <div className={cn("w-full", className)}>
@@ -145,9 +153,6 @@ export function WeeklyVolumeChart({
     const y = linearY(Math.min(Number(v) || 0, max), 0, max, padT, innerH);
     return { x, y, v: Number(v) || 0 };
   });
-
-  const lineD = buildLinePath(points);
-  const areaD = buildAreaPath(points, padT + innerH);
 
   const yTicks = [0, 0.5, 1].map((fr) => ({
     y: padT + innerH * (1 - fr),
@@ -219,13 +224,6 @@ export function WeeklyVolumeChart({
           aria-describedby={summaryId}
           {...bind}
         >
-          <defs>
-            <linearGradient id="wvFill" x1="0" y1="0" x2="0" y2="1">
-              {chartGradients.fizruk.map((stop, i) => (
-                <stop key={i} {...stop} />
-              ))}
-            </linearGradient>
-          </defs>
           {yTicks.map((t, i) => (
             <g key={i}>
               <line
@@ -254,24 +252,15 @@ export function WeeklyVolumeChart({
             />
           )}
 
-          <path d={areaD} fill="url(#wvFill)" />
-          <path
-            d={lineD}
-            fill="none"
-            stroke={FIZRUK_CHART_COLOR}
-            strokeWidth="2.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
           {points.map((p, i) => (
-            <circle
+            <rect
               key={i}
-              cx={p.x}
-              cy={p.y}
-              r="3.5"
+              x={p.x - 7}
+              y={p.y}
+              width={14}
+              height={Math.max(1, padT + innerH - p.y)}
+              rx={2}
               fill={FIZRUK_CHART_COLOR}
-              stroke="white"
-              strokeWidth="2"
             />
           ))}
           {/* #1 — scrub crosshair + tooltip */}
@@ -321,14 +310,21 @@ export function WeeklyVolumeChart({
           Тижневий обʼєм тренувань. Сума за тиждень: {formatNumberUk(totalVol)}{" "}
           кг×повт.
         </p>
+      </div>
+      <details className="text-style-caption text-muted">
+        <summary className="min-h-[44px] cursor-pointer py-3 focus-ring">
+          Обсяг за датами · сьогодні день ще триває
+        </summary>
         <ul>
           {LABELS_UK.slice(0, shown).map((lab, i) => (
             <li key={lab}>
-              {lab}: {formatNumberUk(Number(vals[i]) || 0)} кг×повт
+              {lab}, {dayLabel(i)}
+              {i === todayIndex ? " (сьогодні)" : ""} ·{" "}
+              {formatNumberUk(Number(vals[i]) || 0)} кг×повт
             </li>
           ))}
         </ul>
-      </div>
+      </details>
     </div>
   );
 }
