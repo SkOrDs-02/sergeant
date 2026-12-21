@@ -150,8 +150,7 @@ async function pull(
   };
   const req = {
     query: { since: String(since) },
-    // Без заголовка pull відсіює і серверні оп-и (`NULL IS DISTINCT FROM
-    // NULL` = false); справжній клієнт його шле завжди.
+    // Звичайний клієнт надсилає ідентифікатор пристрою.
     headers: { "x-origin-device-id": "device-it" },
     user: { id: userId },
   } as unknown as Request;

@@ -413,6 +413,8 @@ describe("nutrition_water_log: дельти", () => {
       (o) => o.table === "nutrition_water_log" && o.origin_device_id === null,
     );
     expect(srv).toHaveLength(1);
+    // Без заголовка пристрою серверна корекція теж має дійти до читача.
+    expect(await pull("npw-b", "")).toContainEqual(srv[0]);
     expect(Date.parse(srv[0]!.client_ts)).toBeGreaterThan(maxOp);
     const db = await testPool!.query<{ t: Date }>(
       `SELECT updated_at AS t FROM nutrition_water_log

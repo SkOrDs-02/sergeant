@@ -81,11 +81,8 @@ export const syncOpLogApplyTotal = new client.Counter({
 /**
  * Counter for `sync_op_log` inserts where `origin_device_id` came in as
  * NULL on the client side (i.e. the client did not forward
- * `X-Origin-Device-Id`). The pull/SSE filter rejects every NULL-origin
- * row when called with a NULL header (`NULL IS DISTINCT FROM NULL`
- * evaluates to `FALSE` in PG), so a sustained non-zero rate here is a
- * data-integrity regression: multi-device convergence is silently
- * broken for the affected user(s).
+ * `X-Origin-Device-Id`). Pull and SSE cannot suppress echoes of these writes
+ * because their originating device is unknown.
  *
  * Labels:
  *   - `module` is always `"v2"` for label-uniformity with the other
@@ -98,7 +95,7 @@ export const syncOpLogApplyTotal = new client.Counter({
  */
 export const syncOpLogNullOriginDeviceIdTotal = new client.Counter({
   name: "sync_op_log_null_origin_device_id_total",
-  help: "Inserts into sync_op_log where origin_device_id arrived as NULL (client did not forward X-Origin-Device-Id). Sustained non-zero = multi-device convergence broken.",
+  help: "Inserts into sync_op_log where origin_device_id arrived as NULL (client did not forward X-Origin-Device-Id). Unknown origins prevent echo suppression.",
   labelNames: ["module"],
   registers: [register],
 });

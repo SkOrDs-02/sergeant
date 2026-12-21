@@ -99,7 +99,7 @@ export async function selectPullPage(
           AND id > $2
           AND $2 >= (SELECT floor_id FROM fl)
           AND status = 'applied'
-          AND (origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
+          AND ($3::text IS NULL OR origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
           AND (tx_id IS NULL OR tx_id < pg_snapshot_xmin(pg_current_snapshot()))
         ORDER BY id ASC
         LIMIT $4
@@ -119,7 +119,7 @@ export async function selectPullPage(
                  THEN EXISTS (
                    SELECT 1 FROM sync_op_log
                     WHERE user_id = $1 AND id > $2 AND status = 'applied'
-                      AND (origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
+                      AND ($3::text IS NULL OR origin_device_id IS DISTINCT FROM $3 OR table_name = 'finyk_prefs')
                       AND tx_id >= pg_snapshot_xmin(pg_current_snapshot())
                  ) ELSE false END AS held_back
        FROM fl

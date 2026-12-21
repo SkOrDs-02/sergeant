@@ -1740,12 +1740,8 @@ describe("syncV2Pull · happy-path", () => {
 // ────────────────────────────────────────────────────────────────────────────
 //
 // Без `X-Origin-Device-Id` сервер кладе у `sync_op_log` row із
-// `origin_device_id = NULL`. Pull-filter `WHERE origin_device_id IS
-// DISTINCT FROM $3` для $3=NULL відсікає такі рядки повністю (PG:
-// `NULL IS DISTINCT FROM NULL` = FALSE) — multi-device convergence
-// silently broken. Counter `sync_op_log_null_origin_device_id_total`
-// — це observability-gate для регресії, щоб alert спрацьовував
-// до того, як клієнти почнуть масово втрачати ops через pull.
+// `origin_device_id = NULL`. Тоді pull не може відсіяти власні зміни автора.
+// Лічильник виявляє клієнти, які втратили заголовок.
 
 describe("syncV2Push · NULL origin-device-id telemetry", () => {
   async function readCounterValue(): Promise<number> {
