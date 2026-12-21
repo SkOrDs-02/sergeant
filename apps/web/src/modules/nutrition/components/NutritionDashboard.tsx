@@ -384,6 +384,8 @@ export function NutritionDashboard({
         </div>
       </Card>
 
+      <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
+
       <AdaptiveGoalCard state={adaptiveGoal} />
 
       {pantry && <SilpoPantryOffersCard {...pantry} />}
@@ -427,8 +429,6 @@ export function NutritionDashboard({
         }
         onGoToLog={onGoToLog}
       />
-
-      <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
     </div>
   );
 }
