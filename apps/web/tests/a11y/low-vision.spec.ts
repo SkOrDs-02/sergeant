@@ -298,7 +298,8 @@ for (const { name, open } of [
     test(`text-scale: chat ${name} keeps its controls on screen under 200% text at ${width}px`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 780 });
+      const height = 780;
+      await page.setViewportSize({ width, height });
       await installWorld(page, getWorld("finyk-month"));
       await page.addInitScript(() => {
         document.addEventListener("DOMContentLoaded", () => {
@@ -325,37 +326,22 @@ for (const { name, open } of [
       await nextFrames(page);
       await settleAnimations(page);
 
-      const report = await region.evaluate((root, labels) => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const offscreen: string[] = [];
-        for (const label of labels) {
-          const el = root.querySelector(`[aria-label="${label}"]`);
-          if (!el) {
-            offscreen.push(`${label}: missing`);
-            continue;
-          }
-          const r = el.getBoundingClientRect();
-          if (r.left < 0 || r.right > vw + 1) {
-            offscreen.push(
-              `${label}: ${Math.round(r.left)}..${Math.round(r.right)}`,
-            );
-          }
-          // Вертикаль теж: переповнений по висоті чат сам прокручував
-          // кліпер `overflow: hidden` до поля вводу, і шапка з «Закрити
-          // чат» опинялась над верхнім краєм (y=-117 при 320px), куди
-          // пальцем уже не дістатись.
-          if (r.top < 0 || r.bottom > vh + 1) {
-            offscreen.push(
-              `${label}: y ${Math.round(r.top)}..${Math.round(r.bottom)}`,
-            );
-          }
-          if (r.width < 44 || r.height < 44) {
-            offscreen.push(
-              `${label}: ${Math.round(r.width)}x${Math.round(r.height)}`,
-            );
-          }
-        }
+      // Назву кнопки дає видимий текст або aria-label. Перевіряємо до
+      // кліку, щоб автоматичне прокручування не сховало переповнення.
+      for (const label of CHAT_CONTROLS) {
+        const button = region.getByRole("button", { name: label, exact: true });
+        await expect(button).toBeVisible();
+        const bounds = await button.boundingBox();
+        if (!bounds) throw new Error(label + ": missing");
+        expect(bounds.width, label).toBeGreaterThanOrEqual(44);
+        expect(bounds.height, label).toBeGreaterThanOrEqual(44);
+        expect(bounds.x, label).toBeGreaterThanOrEqual(0);
+        expect(bounds.y, label).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width, label).toBeLessThanOrEqual(width + 1);
+        expect(bounds.y + bounds.height, label).toBeLessThanOrEqual(height + 1);
+      }
+
+      const report = await region.evaluate((root) => {
         const clipped: string[] = [];
         for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
           const style = getComputedStyle(el);
@@ -374,13 +360,10 @@ for (const { name, open } of [
             );
           }
         }
-        return { offscreen, clipped: clipped.slice(0, 5) };
-      }, CHAT_CONTROLS);
-
-      expect(report, `chat ${name} at ${width}px under 200% text`).toEqual({
-        offscreen: [],
-        clipped: [],
+        return clipped.slice(0, 5);
       });
+
+      expect(report, `chat ${name} at ${width}px under 200% text`).toEqual([]);
     });
   }
 }
