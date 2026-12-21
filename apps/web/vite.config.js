@@ -357,6 +357,14 @@ export default defineConfig(({ mode, command }) => {
         // такий модуль тут мовчки випаде з бандла.
         treeshake: {
           moduleSideEffects: [
+            // Обидва сканери імпортують читачі через барель @zxing/library.
+            // Залишаємо граф QR та одновимірних кодів без решти декодерів.
+            // При оновленні ZXing перевірити ініціалізацію модулів і читання
+            // кодів у зібраному застосунку.
+            {
+              test: /[\\/]@zxing[\\/]library[\\/]esm[\\/]/,
+              sideEffects: false,
+            },
             {
               test: /[\\/]packages[\\/]shared[\\/]src[\\/]/,
               sideEffects: false,
@@ -456,7 +464,12 @@ export default defineConfig(({ mode, command }) => {
               if (
                 id.includes("/node_modules/@capacitor/") ||
                 id.includes("/node_modules/@capacitor-mlkit/") ||
-                id.includes("/node_modules/@capacitor-community/")
+                id.includes("/node_modules/@capacitor-community/") ||
+                // auth-storage імпортує цей плагін поза простором @capacitor.
+                // У спільному vendor він тягне і сам Capacitor на перший екран.
+                id.includes(
+                  "/node_modules/@aparajita/capacitor-secure-storage/",
+                )
               ) {
                 return undefined;
               }
