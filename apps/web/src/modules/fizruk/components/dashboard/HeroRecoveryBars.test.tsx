@@ -38,6 +38,36 @@ describe("HeroRecoveryBars", () => {
     expect(screen.getByText(/Історії тренувань ще немає/)).toBeInTheDocument();
   });
 
+  it("однаковий стан кількох мʼязів сказаний раз, одним реченням", () => {
+    const onOpenAtlas = vi.fn();
+    const { rerender } = render(
+      <HeroRecoveryBars
+        rows={[
+          muscleRow({ status: "yellow" }),
+          muscleRow({ atlasId: "biceps", label: "Біцепс", status: "yellow" }),
+        ]}
+        recoverByDate={{}}
+        onOpenAtlas={onOpenAtlas}
+      />,
+    );
+    expect(screen.getByText("Майже відновились")).toBeInTheDocument();
+    expect(screen.getByText("Груди, біцепс")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button"));
+    expect(onOpenAtlas).toHaveBeenCalledWith("chest");
+
+    rerender(
+      <HeroRecoveryBars
+        rows={[
+          muscleRow({ status: "yellow" }),
+          muscleRow({ atlasId: "biceps", label: "Біцепс", status: "green" }),
+        ]}
+        recoverByDate={{}}
+        onOpenAtlas={onOpenAtlas}
+      />,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
   it("bar width equals fatiguePercent(fatigue)", () => {
     const { container } = render(
       <HeroRecoveryBars

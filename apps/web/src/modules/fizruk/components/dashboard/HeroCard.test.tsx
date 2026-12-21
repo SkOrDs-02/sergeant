@@ -36,8 +36,6 @@ function renderHero(
     <HeroCard
       state={state}
       today="середа, 23 квітня"
-      streakWeeks={0}
-      weeklyWorkoutsCount={0}
       recoveryRows={[]}
       recoverByDate={{}}
       {...cbs}
@@ -154,8 +152,6 @@ describe("HeroCard · active state — screen-reader milestone announce", () => 
           // regardless of real wall-clock time when the test runs.
           state={{ kind: "active", startedAtIso: new Date().toISOString() }}
           today="середа, 23 квітня"
-          streakWeeks={0}
-          weeklyWorkoutsCount={0}
           recoveryRows={[]}
           recoverByDate={{}}
           {...cbs}
@@ -171,7 +167,7 @@ describe("HeroCard · active state — screen-reader milestone announce", () => 
 });
 
 describe("HeroCard · today state", () => {
-  it("names the template once — in the CTA, not as a second heading", () => {
+  it("назва плану в заголовку, кнопка каже лише «Почати тренування»", () => {
     const { onStartToday } = renderHero({
       kind: "today",
       label: "Push A",
@@ -180,11 +176,11 @@ describe("HeroCard · today state", () => {
       hint: "З місячного плану",
     });
 
-    // Hero відповідає на «що з тілом», а не «що в розкладі»: заголовка з
-    // назвою шаблону тут немає, назва живе рівно в одному місці — у CTA.
-    expect(screen.queryByRole("heading", { name: "Push A" })).toBeNull();
-    expect(screen.queryByText(/Сьогоднішнє тренування/i)).toBeNull();
-    expect(screen.getByText(/У плані · 6 вправ · ~45 хв/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Push A" })).toBeVisible();
+    expect(screen.getAllByText(/Push A/)).toHaveLength(1);
+    expect(screen.getByText(/^6 вправ · близько 45\sхв$/)).toBeInTheDocument();
+    expect(screen.getByText("З місячного плану")).toBeInTheDocument();
+    expect(screen.getByText("Почати тренування")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Почати тренування: Push A/i));
     expect(onStartToday).toHaveBeenCalledTimes(1);
@@ -197,7 +193,7 @@ describe("HeroCard · today state", () => {
       exerciseCount: 5,
     });
 
-    const meta = screen.getByText(/^У плані · 5 вправ$/i);
+    const meta = screen.getByText("5 вправ");
     expect(meta).toBeInTheDocument();
   });
 });
@@ -331,9 +327,8 @@ describe("HeroCard · empty state", () => {
 });
 
 // Спека `fizruk-hero-recovery-bars.md` § Рішення дизайну 1-3: рядки «стан
-// тіла» рендеряться в `today`/`upcoming`/`empty`, ніколи в `active`, а
-// кікер несе серію/тиждень замість колишнього тайл-рядка знизу hero.
-describe("HeroCard · recovery bars + kicker", () => {
+// тіла» рендеряться в `today`/`upcoming`/`empty`, ніколи в `active`.
+describe("HeroCard · recovery bars", () => {
   it.each([
     ["today", { kind: "today", label: "Push A", exerciseCount: 6 }],
     [
@@ -365,16 +360,6 @@ describe("HeroCard · recovery bars + kicker", () => {
   it("shows the empty-body message when there are no recovery rows", () => {
     renderHero({ kind: "empty", hasTemplates: false });
     expect(screen.getByText(/Історії тренувань ще немає/)).toBeInTheDocument();
-  });
-
-  it("kicker contains the streak-weeks and weekly-workouts readout", () => {
-    renderHero(
-      { kind: "empty", hasTemplates: false },
-      { streakWeeks: 1, weeklyWorkoutsCount: 1 },
-    );
-    expect(
-      screen.getByText(/серія 1 тиждень · 1 тренування/),
-    ).toBeInTheDocument();
   });
 
   it("tapping a recovery row calls onOpenAtlas with the row's atlasId", () => {

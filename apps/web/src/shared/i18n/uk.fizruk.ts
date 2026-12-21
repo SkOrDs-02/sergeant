@@ -20,7 +20,15 @@ export const fizrukPageMessages = {
     start: "Почати",
     activeLabel: "Тренування триває",
     openSession: "Сесія відкрита",
+    planned: "У плані",
     recovery: "Стан відновлення",
+    /** Коли всі мʼязи в одному стані, він сказаний раз, а не шість разів. */
+    allGreen: "Відновились",
+    allYellow: "Майже відновились",
+    allRed: "Ще відновлюються",
+    allRedUntil: "Відновлюються до {day}",
+    allInjury: "Травми",
+    openInAtlas: "Відкрити в атласі",
     noPlan: "На сьогодні нічого не заплановано",
     noHistory: "Історії тренувань ще немає",
     openPlan: "Відкрити план",
@@ -138,13 +146,24 @@ export const fizrukPageMessages = {
     savedToast: "Записано: {n} · {exercise}",
     invalidReps: "Введи число від 1 до 1000.",
   },
-  /** Рядок шаблону на Огляді: старт — явна дія, а не тап по всьому рядку. */
+  /** Рядки фактів під hero Огляду. */
+  dashboardFacts: {
+    ariaLabel: "Підсумок тренувань",
+    last: "Останнє тренування",
+    today: "сьогодні",
+    yesterday: "вчора",
+    ago: "тому",
+    streak: "Серія",
+    week: "Цього тижня",
+    thisWeek: "цього тижня",
+  },
+  /** Рядок шаблону на Огляді: старт це явна дія, а не тап по всьому рядку. */
   dashboardTemplateStart: {
     label: "Почати",
     aria: "Почати тренування за шаблоном «{name}»",
     title: "Шаблони",
-    recent: "Нещодавно використані",
-    latest: "Останні шаблони",
+    /** Коли hero вже пропонує тренування, шаблони стають альтернативою. */
+    otherTitle: "Інший план",
     noExercises: "Немає вправ у каталозі",
   },
   /** Секція шаблонів: одна дія — одна назва з сесією (`session.ungroup`). */
@@ -253,8 +272,6 @@ export const fizrukPageMessages = {
     deleteLastSet: "Видалити останній підхід",
     cardioSecondsPlaceholder: "сек",
     cardioMetersPlaceholder: "метри",
-    cardioDurationAria: "Тривалість у секундах",
-    cardioDistanceAria: "Дистанція в метрах",
     cardioTimeHint: "Напр: планка, ізометрія",
     /** Утримання з програми: план підходів × секунд і що вписати в поле. */
     timedPlanPrefix: "План програми:",
@@ -441,7 +458,6 @@ export const fizrukPageMessages = {
     measurementMany: "замірів",
     emptyTitle: "Даних ще немає",
     emptyDescription: "Запиши тренування або заміри.",
-    crossModuleHeading: "Активність з інших модулів",
     weight: "Вага",
     // Точка відліку дельти: вага має різні дельти на Тілі, Прогресі й
     // Замірах, і без підпису вони читались як суперечність.
@@ -472,13 +488,8 @@ export const fizrukPageMessages = {
     // Тиждень без жодного запису — справжній нуль, а не пропуск: людина
     // не тренувалась, і це відповідь, а не брак даних.
     muscleVolumeRestWeek: "нуль",
-    recordsHeading: "Особисті рекорди",
     shown: "показано",
     filterAll: "Всі",
-    noPrTitle: "Поки немає силових рекордів",
-    noPrGroupTitle: "Для цієї групи мʼязів ще немає рекордів",
-    noPrDescription: "Рекорди рахуються з підходів із вагою.",
-    noPrGroupDescription: "Спробуй іншу групу або скинь фільтр.",
   },
 
   // Programs page (`pages/Programs.tsx`) — built-in training programmes.
@@ -657,7 +668,6 @@ export const fizrukPageMessages = {
     saveCta: "Зберегти позначки",
     /** Короткі підписи кнопок кроку болю: у два рядки на 360 px не переносяться. */
     shortSave: "Зберегти",
-    musclesToggleHint: "розгорнути",
     markedSuffix: "уже позначено",
     today: "сьогодні",
     yesterday: "вчора",

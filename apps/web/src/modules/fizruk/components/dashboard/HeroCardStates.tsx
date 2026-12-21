@@ -2,7 +2,7 @@
  * Fizruk Dashboard — Hero card state renderers (web).
  *
  * Split out of `HeroCard.tsx` to stay under Hard Rule #18's 600-line cap
- * once the hero-kicker (серія/тиждень, спека рішення 3) and the recovery
+ * once the recovery
  * bars (`HeroRecoveryBars.tsx`, спека рішення 1/5) landed alongside the
  * four existing states. `HeroCard.tsx` keeps the public type/props surface
  * and the state-selection switch; this file owns each state's own layout.
@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { pluralDays, pluralExercises, pluralUa } from "@sergeant/shared";
+import { pluralDays, pluralExercises } from "@sergeant/shared";
 import type { HeroRecoveryRow } from "@sergeant/fizruk-domain";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
@@ -26,12 +26,10 @@ import { formatDayMonth } from "@shared/lib/time/formatDate";
 function HeroShell({
   ariaLabel,
   children,
-  cornerSlot,
   tinted = true,
 }: {
   readonly ariaLabel: string;
   readonly children: ReactNode;
-  readonly cornerSlot?: ReactNode;
   readonly tinted?: boolean;
 }) {
   return (
@@ -42,7 +40,6 @@ function HeroShell({
       aria-label={ariaLabel}
       className="space-y-3"
     >
-      {cornerSlot}
       {children}
     </Card>
   );
@@ -131,12 +128,10 @@ function formatDaysAway(days: number): string {
     .replace("{days}", pluralDays(days));
 }
 
-/** Shared kicker inputs — bundled so every state threads one prop, not three. */
+/** Shared kicker inputs. */
 export interface HeroKickerInfo {
   /** Localized date label, e.g. "середа, 23 квітня". */
   readonly today: string;
-  readonly streakWeeks: number;
-  readonly weeklyWorkoutsCount: number;
 }
 
 /** Shared "стан тіла" bars inputs — forwarded as-is to `HeroRecoveryBars`. */
@@ -146,39 +141,9 @@ export interface HeroBodyInfo {
   readonly onOpenAtlas: (atlasId: string) => void;
 }
 
-/**
- * Renders the `<день тижня, дата> · серія N тижнів · M тренувань` kicker
- * (zero segments are dropped, so a first-run hero shows just the date).
- * Shared across all states so the top of the hero always anchors "when am
- * I" — and, since the three-tile streak/week strip that used to render
- * below the hero is gone (спека рішення 3), now also carries that
- * streak/week readout. `greeting` dropped intentionally: the demo mock and
- * click-through checklist both show the kicker as `<дата> · серія N тижнів ·
- * M тренувань`, no separate time-of-day greeting segment.
- */
-function HeroKicker({
-  today,
-  streakWeeks,
-  weeklyWorkoutsCount,
-}: HeroKickerInfo) {
-  const workoutsLabel = pluralUa(weeklyWorkoutsCount, {
-    one: "тренування",
-    few: "тренування",
-    many: "тренувань",
-  });
-  const weeksLabel = pluralUa(streakWeeks, {
-    one: "тиждень",
-    few: "тижні",
-    many: "тижнів",
-  });
-  // Нулі не показуємо: «серія 0 тижн. · 0 тренувань» поруч із порожнім
-  // планом: рівно те, що принцип «порожній стан, не нулі» (#17) прибирає.
-  const parts = [
-    today,
-    streakWeeks > 0 ? `серія ${streakWeeks} ${weeksLabel}` : null,
-    weeklyWorkoutsCount > 0 ? `${weeklyWorkoutsCount} ${workoutsLabel}` : null,
-  ].filter(Boolean);
-  return <p className="text-style-body text-muted">{parts.join(" · ")}</p>;
+/** Дата над станами, де немає тренування на сьогодні. */
+function HeroKicker({ today }: HeroKickerInfo) {
+  return <p className="text-style-body text-muted">{today}</p>;
 }
 
 function HeroStateLabel({ children }: { readonly children: ReactNode }) {
@@ -195,11 +160,9 @@ function HeroStateLabel({ children }: { readonly children: ReactNode }) {
 export function ActiveState({
   state,
   kicker,
-  cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "active" }>;
   readonly kicker: HeroKickerInfo;
-  readonly cornerSlot?: ReactNode;
 }) {
   const elapsedSec = useElapsedSec(state.startedAtIso);
   const { announce } = useAnnounce();
@@ -212,7 +175,7 @@ export function ActiveState({
     );
   }, [announce, elapsedSec]);
   return (
-    <HeroShell ariaLabel="Активне тренування" cornerSlot={cornerSlot}>
+    <HeroShell ariaLabel="Активне тренування">
       <HeroKicker {...kicker} />
       <HeroStateLabel>{messages.fizruk.hero.activeLabel}</HeroStateLabel>
       <p
@@ -233,41 +196,41 @@ export function ActiveState({
 
 export function TodayState({
   state,
-  kicker,
   body,
   onStartToday,
-  cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "today" }>;
-  readonly kicker: HeroKickerInfo;
   readonly body: HeroBodyInfo;
   readonly onStartToday: () => void;
-  readonly cornerSlot?: ReactNode;
 }) {
   const metaParts = [
     `${state.exerciseCount} ${pluralExercises(state.exerciseCount)}`,
   ];
-  if (state.estimatedMin) metaParts.push(`~${state.estimatedMin}\u202Fхв`);
+  if (state.estimatedMin)
+    metaParts.push(`близько ${state.estimatedMin}\u202Fхв`);
 
   return (
-    <HeroShell ariaLabel="Сьогоднішнє тренування" cornerSlot={cornerSlot}>
-      <HeroKicker {...kicker} />
-      <HeroStateLabel>{messages.fizruk.hero.recovery}</HeroStateLabel>
+    <HeroShell ariaLabel="Сьогоднішнє тренування">
+      <div className="space-y-1">
+        <HeroStateLabel>{messages.fizruk.hero.planned}</HeroStateLabel>
+        <h2 className="text-style-headline text-text">{state.label}</h2>
+        <p className="text-style-label text-text">{metaParts.join(" · ")}</p>
+        {state.hint && (
+          <p className="text-style-label text-muted">{state.hint}</p>
+        )}
+      </div>
       <HeroRecoveryBars
         rows={body.recoveryRows}
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}
       />
-      <div className="text-style-body text-muted">
-        <p>У плані · {metaParts.join(" · ")}</p>
-        {state.hint && <p className="text-style-caption">{state.hint}</p>}
-      </div>
       <Button
         variant="solid"
+        className="w-full"
         onClick={onStartToday}
-        aria-label={`Почати тренування: ${state.label}`}
+        aria-label={`${messages.fizruk.hero.startWorkout}: ${state.label}`}
       >
-        {messages.fizruk.hero.start} · {state.label}
+        {messages.fizruk.hero.startWorkout}
       </Button>
     </HeroShell>
   );
@@ -278,13 +241,11 @@ export function UpcomingState({
   kicker,
   body,
   onOpenPlan,
-  cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "upcoming" }>;
   readonly kicker: HeroKickerInfo;
   readonly body: HeroBodyInfo;
   readonly onOpenPlan: () => void;
-  readonly cornerSlot?: ReactNode;
 }) {
   const metaParts = [
     state.label,
@@ -296,7 +257,7 @@ export function UpcomingState({
       `${state.exerciseCount} ${pluralExercises(state.exerciseCount)}`,
     );
   return (
-    <HeroShell ariaLabel="Наступне тренування" cornerSlot={cornerSlot}>
+    <HeroShell ariaLabel="Наступне тренування">
       <HeroKicker {...kicker} />
       <HeroStateLabel>{messages.fizruk.hero.recovery}</HeroStateLabel>
       <HeroRecoveryBars
@@ -328,13 +289,11 @@ export function RestState({
   kicker,
   body,
   onStartNext,
-  cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "rest" }>;
   readonly kicker: HeroKickerInfo;
   readonly body: HeroBodyInfo;
   readonly onStartNext?: (() => void) | undefined;
-  readonly cornerSlot?: ReactNode;
 }) {
   const hero = messages.fizruk.hero;
   const metaParts = [
@@ -347,7 +306,7 @@ export function RestState({
     );
   const heading = state.doneToday ? hero.programDoneToday : hero.restToday;
   return (
-    <HeroShell ariaLabel={heading} cornerSlot={cornerSlot}>
+    <HeroShell ariaLabel={heading}>
       <HeroKicker {...kicker} />
       <h2 className="text-style-title font-bold text-text">{heading}</h2>
       <HeroRecoveryBars
@@ -376,7 +335,6 @@ export function EmptyState({
   onOpenTemplates,
   onOpenPrograms,
   onRequestStart,
-  cornerSlot,
 }: {
   readonly state: Extract<HeroCardState, { kind: "empty" }>;
   readonly kicker: HeroKickerInfo;
@@ -384,7 +342,6 @@ export function EmptyState({
   readonly onOpenTemplates: () => void;
   readonly onOpenPrograms: () => void;
   readonly onRequestStart?: (() => void) | undefined;
-  readonly cornerSlot?: ReactNode;
 }) {
   const templatesLabel = state.hasTemplates
     ? messages.fizruk.hero.chooseTemplate
@@ -401,7 +358,7 @@ export function EmptyState({
   return (
     <HeroShell
       ariaLabel="План на сьогодні порожній"
-      cornerSlot={cornerSlot}
+
       tinted={body.recoveryRows.length > 0}
     >
       <HeroKicker {...kicker} />
