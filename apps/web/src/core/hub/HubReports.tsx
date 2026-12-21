@@ -237,7 +237,7 @@ export function HubReports() {
             content: trustedReportHtml(`<p>${esc(label)}</p>`),
           },
           {
-            title: `Закономірності (${insights.length})`,
+            title: `Закономірності за різні періоди (${insights.length})`,
             content: trustedReportHtml(insightsContent),
           },
         ],
@@ -279,7 +279,7 @@ export function HubReports() {
       */}
       {insights.length > 0 && (
         <section className="space-y-1">
-          <SectionHeading as="h2" size="lg">
+          <SectionHeading as="h2" size="lg" meta="Різні періоди">
             Закономірності
           </SectionHeading>
           <ul className="divide-y divide-line">
